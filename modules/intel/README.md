@@ -1,11 +1,11 @@
-# iSpy (Intel)
+# iSpy: My captures (Intel)
 
-The app is called **iSpy** in the product (dashboard card, sidebar, page title) and lives at `/ispy` on an organization's host. Old `/intel` addresses redirect there permanently, so bookmarks and earlier digest links keep working. Its code, route folders, permissions (`intel.*`), the Gmail callback (`/api/intel/gmail/callback`) and the cron route (`/api/intel/cron`) keep the name Intel.
+The app is called **iSpy** in the product and lives at `/ispy` (old `/intel` links redirect). Its code, route folders and permissions (`intel.*`) keep the name Intel.
 
-Competitor intelligence: what competing publishers send and promote. Route `/ispy`. Permissions `intel.read` (view) and `intel.write` (change). Plan entitlement `intel`. Data belongs to the current brand.
+The `intel` module is shown as **iSpy**: its main screens are the shared iSpy feed (see `modules/ispy/README.md`). This file covers **My captures**, the part that stays private to one brand: competitor mail and videos an organization uploads or syncs itself. Permissions `intel.read` (view) and `intel.write` (change). Plan entitlement `intel`. Data belongs to the current brand and never reaches other organizations.
 
 ## Screens
-- **Inbox** (`/ispy`): competitor emails with filters (competitor, type, date range, search, and list / expert / topic), plus **Export CSV** of exactly what is filtered.
+- **Inbox** (`/ispy/captures`): competitor emails with filters (competitor, type, date range, search, and list / expert / topic), plus **Export CSV** of exactly what is filtered.
 - **Email** (`/ispy/emails/<id>`): sanitized HTML in a sandboxed iframe (remote images blocked unless turned on), plain text, links, the AI extraction, its list/experts/topics, the captured **landing page** (text only, "Fetch page" re-runs extraction with it), manual competitor assignment, raw `.eml` download, Send to Promo Analyzer.
 - **Promo Radar** (`/ispy/radar?week=YYYY-MM-DD`): one week grouped by competitor, promos merged across re-sends, new promos flagged, recurring angles, and an AI read when a key is set.
 - **Videos** (`/ispy/videos`, `/ispy/videos/<id>`), the old VidRipper: paste a sales page, webinar replay, YouTube, Vimeo or Wistia link. A background capture finds the player on the page, downloads it (yt-dlp, max 480p), takes the transcript (platform captions first, else speech-to-text), keeps up to six small keyframes and the page text, then runs the same AI extraction as emails. The video file is deleted. Transcript download, re-capture, competitor assignment, Send transcript to Promo Analyzer.

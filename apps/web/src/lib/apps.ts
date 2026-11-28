@@ -60,8 +60,8 @@ const CARDS: AppCard[] = [
   {
     moduleId: "intel",
     name: "iSpy",
-    description: "Competitor emails and promos in your market.",
-    icon: "🔎",
+    description: "What every publisher mails: internal, external and affiliate sends, new promos, reused copy and niche trends.",
+    icon: "🕵️",
     category: "Research & Knowledge",
   },
   {

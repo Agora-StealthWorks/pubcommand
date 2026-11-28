@@ -101,7 +101,10 @@ export async function middleware(request: NextRequest) {
     moved.pathname = `/ispy${pathname.slice("/intel".length)}`;
     return NextResponse.redirect(moved, 308);
   }
-  const routePath = (site.kind === "org" || site.kind === "admin") && (pathname === "/ispy" || pathname.startsWith("/ispy/")) ? `/intel${pathname.slice("/ispy".length)}` : pathname;
+  // The console's own iSpy pages live at /ispy (sites/admin/ispy); only its reuse of iSpy's video
+  // pages (/ispy/videos…) maps onto the console's /intel/videos (VidRipper).
+  const ispyRoute = site.kind === "org" ? pathname === "/ispy" || pathname.startsWith("/ispy/") : site.kind === "admin" && (pathname === "/ispy/videos" || pathname.startsWith("/ispy/videos/"));
+  const routePath = ispyRoute ? `/intel${pathname.slice("/ispy".length)}` : pathname;
 
   const url = request.nextUrl.clone();
   const suffix = routePath === "/" ? "" : routePath;
