@@ -145,7 +145,8 @@ function PublisherNode({
         </details>
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="text-muted">Catch-all:</span>
-          {catchAlls.length ? catchAlls.map((i) => <InboxChip key={i.id} inbox={i} />) : <CreateInboxButton level="PUBLISHER_CATCHALL" publisherId={p.id} name={p.name} back={back} labelText="+ Create catch-all inbox" />}
+          {catchAlls.map((i) => <InboxChip key={i.id} inbox={i} />)}
+          <CreateInboxButton level="PUBLISHER_CATCHALL" publisherId={p.id} name={p.name} back={back} labelText={catchAlls.length ? "+ New catch-all inbox" : "+ Create catch-all inbox"} />
         </div>
         {publications.map((pub) => {
           const lists = registry.lists.filter((l) => l.publicationId === pub.id);
@@ -160,7 +161,8 @@ function PublisherNode({
                 {pub.linkedBrandId ? <Pill tone="ok">↔ {brandName.get(pub.linkedBrandId) ?? "brand"}</Pill> : null}
                 {pub.linkedCalendarPublicationId ? <Pill tone="ok">Publication Setup: {cals.find((c) => c.id === pub.linkedCalendarPublicationId)?.code ?? "linked"}</Pill> : null}
                 <span className="text-sm text-muted">inbox:</span>
-                {pubInboxes.length ? pubInboxes.map((i) => <InboxChip key={i.id} inbox={i} />) : <CreateInboxButton level="PUBLICATION" publisherId={p.id} publicationId={pub.id} name={pub.name} back={back} labelText="+ Create inbox" />}
+                {pubInboxes.map((i) => <InboxChip key={i.id} inbox={i} />)}
+                <CreateInboxButton level="PUBLICATION" publisherId={p.id} publicationId={pub.id} name={pub.name} back={back} labelText={pubInboxes.length ? "+ New inbox" : "+ Create inbox"} />
                 <Link href={`/ispy/inboxes?publication=${pub.id}`} className="ml-auto text-sm underline">
                   Routing rules →
                 </Link>
@@ -244,16 +246,16 @@ function ListTable({ lists, registry, publisherId, back, publications }: { lists
                 </td>
                 <td className="px-3 py-2">{LIST_CATEGORY_LABELS[l.category as ListCategory] ?? l.category}</td>
                 <td className="px-3 py-2">
-                  {inboxes.length ? (
-                    inboxes.map((i) => (
-                      <div key={i.id} className="flex flex-wrap items-center gap-1">
-                        <InboxChip inbox={i} />
-                        <span className="text-xs text-muted">last {ago(i.lastMessageAt)}</span>
-                      </div>
-                    ))
-                  ) : (
-                    <CreateInboxButton level="LIST" publisherId={publisherId} publicationId={l.publicationId} listId={l.id} name={l.name} back={back} labelText="+ Create inbox" />
-                  )}
+                  {inboxes.map((i) => (
+                    <div key={i.id} className="flex flex-wrap items-center gap-1">
+                      <InboxChip inbox={i} />
+                      <span className="text-xs text-muted">last {ago(i.lastMessageAt)}</span>
+                    </div>
+                  ))}
+                  {/* A list has one working inbox; once it is retired a new one can be made (on the current domain). */}
+                  {inboxes.every((i) => i.status === "RETIRED") ? (
+                    <CreateInboxButton level="LIST" publisherId={publisherId} publicationId={l.publicationId} listId={l.id} name={l.name} back={back} labelText={inboxes.length ? "+ New inbox" : "+ Create inbox"} />
+                  ) : null}
                 </td>
                 <td className="px-3 py-2 text-right tabular-nums">{l.perWeek}</td>
                 <td className="px-3 py-2">
