@@ -1,5 +1,5 @@
 import { EMAIL_TYPE_LABELS, EMAIL_TYPES, type IspyEmailType, FEED_LABELS, FEEDS, LIST_CATEGORIES, LIST_CATEGORY_LABELS, PUBLISHER_TYPE_LABELS, PUBLISHER_TYPES } from "../../../../../modules/ispy/index";
-import { makeListOfAction, moveListAction, mergePublicationAction, mergePublisherAction, setCopyType, createInboxAction, deleteList, deletePublication, deletePublisher, saveList, savePublication, savePublisher } from "./console-actions";
+import { addListToSetupAction, makeListOfAction, moveListAction, mergePublicationAction, mergePublisherAction, setCopyType, createInboxAction, deleteList, deletePublication, deletePublisher, saveList, savePublication, savePublisher } from "./console-actions";
 import { Back, btnDanger, btnPrimary, btnSm, input, label } from "./console-ui";
 
 /** The iSpy console's registry forms (server components posting to server actions). */
@@ -402,6 +402,19 @@ export function MoveForm({ kind, id, options, back }: { kind: "list" | "publicat
         {kind === "list" ? "Move" : "Make it a list"}
       </button>
       {kind === "publication" ? <p className="w-full text-xs text-muted">For a “publication” that is really one list of another (Grey Swan Daily → Grey Swan Fraternity): it becomes a list there, with its mail, inbox and Publication Setup record.</p> : null}
+    </form>
+  );
+}
+
+/** Add a list to Publication Setup as a free publication of its linked brand. */
+export function AddListToSetupButton({ listId, back }: { listId: string; back: string }) {
+  return (
+    <form action={addListToSetupAction}>
+      <Back to={back} />
+      <input type="hidden" name="listId" value={listId} />
+      <button type="submit" className={btnSm} title="Creates a free publication with this list's name in the brand linked to its publication, and links the list to it.">
+        + Add to Publication Setup as a free list
+      </button>
     </form>
   );
 }

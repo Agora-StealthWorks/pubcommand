@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Flash } from "@/components/ui";
 import { FEED_LABELS, FEEDS, LIST_CATEGORY_LABELS, PUBLISHER_TYPE_LABELS, isOneOf, type Feed, type ListCategory, type PublisherType } from "../../../../../../../../modules/ispy/index";
 import { loadCalendarPublications, loadOrgOptions, loadRegistry, type Registry } from "@/features/ispy/console-data";
-import { CreateInboxButton, MergeIntoForm, MoveForm, DeleteListButton, DeletePublicationButton, DeletePublisherButton, ListForm, PublicationForm, PublisherForm, type OrgOption, type CalOption } from "@/features/ispy/console-forms";
+import { AddListToSetupButton, CreateInboxButton, MergeIntoForm, MoveForm, DeleteListButton, DeletePublicationButton, DeletePublisherButton, ListForm, PublicationForm, PublisherForm, type OrgOption, type CalOption } from "@/features/ispy/console-forms";
 import { ago, card, Pill, statusTone } from "@/features/ispy/console-ui";
 import { autoLinkAction, mergePublicationAction } from "@/features/ispy/console-actions";
 import { reviewDuplicates } from "@/features/ispy/merge";
@@ -330,6 +330,7 @@ function ListTable({ lists, registry, publisherId, back, publications, cals }: {
                     <summary className="cursor-pointer text-sm underline">Edit</summary>
                     <div className="mt-2 flex min-w-[520px] flex-col gap-2">
                       <ListForm publisherId={publisherId} publicationId={l.publicationId} list={l} publications={publications} back={back} cals={calsFor(l.publicationId)} />
+                      {calsFor(l.publicationId).some((c) => c.id === l.linkedCalendarPublicationId) ? null : calsFor(l.publicationId).length || publisherBrand || registry.publications.find((x) => x.id === l.publicationId)?.linkedBrandId ? <AddListToSetupButton listId={l.id} back={back} /> : null}
                       <MoveForm kind="list" id={l.id} options={registry.publications.filter((x) => x.id !== l.publicationId).map((x) => ({ id: x.id, label: `${x.name} — ${registry.publishers.find((y) => y.id === x.publisherId)?.name ?? ""}` })).sort((a, b) => a.label.localeCompare(b.label))} back={back} />
                       <DeleteListButton id={l.id} back={back} />
                     </div>

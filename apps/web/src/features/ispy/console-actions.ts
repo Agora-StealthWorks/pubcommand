@@ -16,6 +16,7 @@ import { decideCopyType, syncCopyNote } from "./brain";
 import { requireIspyStaff } from "./console-auth";
 import { backPath, checked, list, optional, readConditionRows, text, uuidOrNull } from "./console-form";
 import { recordTypeFix, senderCopyIds, syncCorrectionsNote } from "./corrections";
+import { addListToPublicationSetup } from "./setup-record";
 import { makeListOf, mergePublications, mergePublishers, moveListTo, removePublication, syncListsToAssignments } from "./merge";
 import { ispyDb } from "./db";
 import { afterIngest } from "./pipeline";
@@ -692,4 +693,14 @@ export async function makeListOfAction(formData: FormData) {
   const result = await makeListOf(fromId, intoId, staff.userId);
   if ("error" in result) go(back, { error: result.error });
   go(back, { notice: `It is now a list there, with its mail and inbox${result.inboxesDeleted ? `; ${result.inboxesDeleted} unused inbox${result.inboxesDeleted === 1 ? "" : "es"} deleted` : ""}.` });
+}
+
+export async function addListToSetupAction(formData: FormData) {
+  const staff = await requireIspyStaff();
+  const back = backPath(formData, "/ispy/publications");
+  const listId = uuidOrNull(formData.get("listId"));
+  if (!listId) go(back, { error: "Unknown list." });
+  const result = await addListToPublicationSetup(listId, staff.userId);
+  if ("error" in result) go(back, { error: result.error });
+  go(back, { notice: `Added to ${result.brandName}'s Publication Setup as a free publication (${result.code}) and linked.` });
 }

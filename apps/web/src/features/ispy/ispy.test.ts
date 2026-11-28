@@ -1,6 +1,10 @@
 import { execSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+// Publication Setup saves schedule follow-up work with next/server's after(): run it on demand.
+const pendingAfter: (() => unknown)[] = [];
+vi.mock("next/server", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/server")>()), after: (fn: () => unknown) => void pendingAfter.push(fn) }));
 import { rawPrisma, tenantDb, TenantIsolationError } from "@pubcommand/db";
 import { approveCandidate, previewRuleOnRecent } from "./admin";
 import { ispyDb } from "./db";
@@ -393,6 +397,35 @@ describe("iSpy shared data", () => {
       await tx.ispyInbox.deleteMany({ where: { publisherId: made.publisher.id } });
       await tx.ispyPublisher.deleteMany({ where: { id: made.publisher.id } });
     });
+    await db.organization.deleteMany({ where: { id: org.id } });
+  });
+
+  it("adds a list to Publication Setup as a free publication of its brand, without a second iSpy publication", async () => {
+    const { addListToPublicationSetup, codeFor } = await import("./setup-record");
+    expect(codeFor("Tim Sykes Daily")).toBe("TSD");
+    const org = await db.organization.create({ data: { name: `${suffix} Banyan Two`, slug: `b2-${suffix}`, planId: ids.plan, seatLimit: 5 } });
+    const t = tenantDb(org.id);
+    const brand = await t.brand.create({ data: { organizationId: org.id, name: `${suffix} Banyan Edge`, slug: `be-${suffix}`, niche: "finance" } });
+    await t.calendarPublication.create({ data: { organizationId: org.id, brandId: brand.id, code: "TSD", name: "Taken code" } });
+    const made = await ispyDb(async (tx) => {
+      const publisher = await tx.ispyPublisher.create({ data: { name: `${suffix} Banyan Edge`, type: "INTERNAL", linkedOrganizationId: org.id, linkedBrandId: brand.id } });
+      const pub = await tx.ispyPublication.create({ data: { publisherId: publisher.id, name: `${suffix} Edge Main`, linkedBrandId: brand.id, linkedOrganizationId: org.id } });
+      const list = await tx.ispyList.create({ data: { publisherId: publisher.id, publicationId: pub.id, name: "Tim Sykes Daily" } });
+      return { publisher, pub, list };
+    });
+    const result = await addListToPublicationSetup(made.list.id, ids.org);
+    expect(result).toMatchObject({ ok: true, code: "TSD2" });
+    const record = await t.calendarPublication.findFirst({ where: { brandId: brand.id, code: "TSD2" } });
+    expect(record).toMatchObject({ name: "Tim Sykes Daily", tier: "Free", status: "active" });
+    expect(await ispyDb((tx) => tx.ispyList.findUnique({ where: { id: made.list.id }, select: { linkedCalendarPublicationId: true } }))).toEqual({ linkedCalendarPublicationId: record!.id });
+    // Set-up's follow-up runs: the list stands for the record, so no separate publication appears.
+    for (const fn of pendingAfter.splice(0)) await Promise.resolve(fn()).catch(() => undefined);
+    expect(await ispyDb((tx) => tx.ispyPublication.count({ where: { linkedCalendarPublicationId: record!.id } }))).toBe(0);
+    // And it is set up in the brand's list assignments.
+    expect(await t.calendarListMapping.findFirst({ where: { brandId: brand.id, labelKey: "tim sykes daily" } })).toMatchObject({ pubCode: "TSD2" });
+    expect(await addListToPublicationSetup(made.list.id, ids.org)).toMatchObject({ error: expect.stringContaining("already") });
+
+    await ispyDb((tx) => tx.ispyPublisher.deleteMany({ where: { id: made.publisher.id } }));
     await db.organization.deleteMany({ where: { id: org.id } });
   });
 });
