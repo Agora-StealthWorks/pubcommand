@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 // Publication Setup saves schedule follow-up work with next/server's after(): run it on demand.
 const pendingAfter: (() => unknown)[] = [];
-vi.mock("next/server", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/server")>()), after: (fn: () => unknown) => void pendingAfter.push(fn) }));
+vi.mock("next/server", async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), after: (fn: () => unknown) => void pendingAfter.push(fn) }));
 import { rawPrisma, tenantDb, TenantIsolationError } from "@pubcommand/db";
 import { approveCandidate, previewRuleOnRecent } from "./admin";
 import { ispyDb } from "./db";
