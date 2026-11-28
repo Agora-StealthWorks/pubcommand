@@ -75,6 +75,11 @@ describe("platform staff", () => {
     }
   });
 
+  it("lets iSpy's signed image proxy through without a session (the email frame sends no cookies)", () => {
+    expect(decideAdminAccess({ pathname: "/api/ispy/img", hasSession: false, staffRole: null, mfaVerified: false })).toEqual({ type: "allow" });
+    expect(decideAdminAccess({ pathname: "/api/ispy/inbound", hasSession: false, staffRole: null, mfaVerified: false })).toEqual({ type: "login" });
+  });
+
   it("rejects a non-staff session on the admin host and holds staff at 2FA", () => {
     expect(
       decideAdminAccess({ pathname: "/orgs", hasSession: true, staffRole: null, mfaVerified: false }),
