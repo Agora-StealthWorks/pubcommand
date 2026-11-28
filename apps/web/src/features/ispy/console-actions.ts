@@ -222,10 +222,9 @@ export async function setInboxAffiliate(formData: FormData) {
   const back = backPath(formData, "/ispy/affiliates");
   const id = uuidOrNull(formData.get("id"));
   const publisherId = uuidOrNull(formData.get("publisherId"));
-  const listId = uuidOrNull(formData.get("listId"));
   if (!id) go(back, { error: "Unknown inbox." });
   const seed = checked(formData, "affiliateSeed");
-  await ispyDb((tx) => tx.ispyInbox.update({ where: { id }, data: { affiliateSeed: seed, ...(seed ? { publisherId, listId } : {}) } }));
+  await ispyDb((tx) => tx.ispyInbox.update({ where: { id }, data: { affiliateSeed: seed, ...(seed ? { publisherId, listId: null, publicationId: null } : {}) } }));
   await audit(staff.userId, seed ? "ispy.inbox.seed_set" : "ispy.inbox.seed_cleared", "ispy_inbox", id);
   go(back, { notice: seed ? "Inbox is now an affiliate seed." : "Inbox is no longer an affiliate seed." });
 }

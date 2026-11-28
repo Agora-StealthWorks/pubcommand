@@ -104,20 +104,18 @@ export async function importLegacyIspy(options: { dryRun: boolean; databaseUrl?:
       }
       const publisherId = l.publisherId ? pubId.get(String(l.publisherId)) ?? (await unassignedPublisher()) : await unassignedPublisher();
       const publisherType = publishers.find((p) => String(p.id) === String(l.publisherId))?.type;
-      const isAffiliateFile = String(l.category) === "MARKETING_FILE" && publisherType === "AFFILIATE_MARKETER";
-      let publicationId: string | null = null;
-      if (!isAffiliateFile) {
-        const key = canonListName(String(l.name));
-        const known = publicationsByPublisher.get(publisherId) ?? [];
-        const parent = known.find((p) => key === p.key || key.startsWith(`${p.key} `));
-        if (parent) publicationId = parent.id;
-        else {
-          const created = await ispyDb((tx) => tx.ispyPublication.create({ data: { publisherId, name: String(l.name) }, select: { id: true } }));
-          publicationId = created.id;
-          known.push({ id: created.id, key });
-          publicationsByPublisher.set(publisherId, known);
-          add("publications");
-        }
+      // Affiliates are sorted by the affiliate alone: their iSpy "lists" are not imported.
+      if (publisherType === "AFFILIATE_MARKETER") continue;
+      // One publication per masthead: "Trade of the Day Wakeup Watchlist" joins "Trade of the Day".
+      const key = canonListName(String(l.name));
+      const known = publicationsByPublisher.get(publisherId) ?? [];
+      let publicationId = known.find((p) => key === p.key || key.startsWith(`${p.key} `))?.id ?? null;
+      if (!publicationId) {
+        const made = await ispyDb((tx) => tx.ispyPublication.create({ data: { publisherId, name: String(l.name) }, select: { id: true } }));
+        publicationId = made.id;
+        known.push({ id: made.id, key });
+        publicationsByPublisher.set(publisherId, known);
+        add("publications");
       }
       const created = await ispyDb((tx) =>
         tx.ispyList.create({
@@ -177,7 +175,6 @@ export async function importLegacyIspy(options: { dryRun: boolean; databaseUrl?:
       const address = String(a.email).toLowerCase();
       const seed = AFFILIATE_SEEDS[address];
       const seedPublisherId = seed ? (await ispyDb((tx) => tx.ispyPublisher.findFirst({ where: { name: seed, type: "AFFILIATE" }, select: { id: true } })))?.id ?? null : null;
-      const seedListId = seedPublisherId ? (await ispyDb((tx) => tx.ispyList.findFirst({ where: { publisherId: seedPublisherId, category: "MARKETING_FILE" }, select: { id: true } })))?.id ?? null : null;
       const row = await ispyDb((tx) =>
         tx.ispyInbox.upsert({
           where: { address },
@@ -188,7 +185,6 @@ export async function importLegacyIspy(options: { dryRun: boolean; databaseUrl?:
             feed: "FINPUB",
             affiliateSeed: !!seed,
             publisherId: seedPublisherId,
-            listId: seedListId,
             status: a.isActive === false ? "RETIRED" : "ACTIVE",
             refreshTokenEnc: a.refreshToken ? encryptToken(String(a.refreshToken), secret) : null,
             accessTokenEnc: a.accessToken ? encryptToken(String(a.accessToken), secret) : null,
@@ -281,8 +277,8 @@ export async function importLegacyIspy(options: { dryRun: boolean; databaseUrl?:
         const inboxId = [...inboxByAccount.entries()].find(([addr]) => to.includes(addr))?.[1] ?? [...inboxByAccount.values()][0] ?? null;
         const isSeed = [...inboxByAccount.keys()].some((addr) => to.includes(addr) && AFFILIATE_SEEDS[addr]);
         const publisherId = e.publisherId ? pubId.get(String(e.publisherId)) ?? null : null;
-        const list = e.listId ? listId.get(String(e.listId)) ?? null : null;
         const pType = publisherId ? publisherType.get(publisherId) ?? null : null;
+        const list = !isSeed && pType !== "AFFILIATE" && e.listId ? listId.get(String(e.listId)) ?? null : null;
         const sendKind = isSeed || pType === "AFFILIATE" ? "AFFILIATE" : pType === "INTERNAL" ? "INTERNAL" : "EXTERNAL";
         const html = s(e.bodyHtml);
         const text = s(e.bodyText) || (html ? htmlToText(html) : "");
@@ -323,8 +319,8 @@ export async function importLegacyIspy(options: { dryRun: boolean; databaseUrl?:
                 publisherId,
                 publicationId: list ? listPublication.get(list) ?? null : null,
                 listId: list,
-                routeStatus: list ? "ROUTED" : "UNSORTED",
-                routeReason: "Imported from iSpy with its list and publisher.",
+                routeStatus: list || sendKind === "AFFILIATE" ? "ROUTED" : "UNSORTED",
+                routeReason: sendKind === "AFFILIATE" ? "Imported from iSpy: affiliate send (sorted by the affiliate)." : "Imported from iSpy with its list and publisher.",
                 sendKind,
                 emailType: EMAIL_TYPE_MAP[String(e.emailType)] ?? "OTHER",
                 subject: String(e.subject).slice(0, 500),

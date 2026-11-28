@@ -5,7 +5,7 @@ What every publisher mails, in one shared feed for every organization that has t
 ## Who sees what
 - An organization sees the feed that matches its brands' niche (finance or general → FinPub, health → Health). Staff can grant or block a feed per organization in Admin → iSpy → Access.
 - Mail from a publication or publisher **linked** to an organization is **Internal** for that organization and External for everyone else (it is public marketing mail). Staff can hide a publisher from other organizations.
-- **Affiliate** sends are mail from affiliate marketing files (MarketBeat and others), credited to the advertiser on the landing page.
+- **Affiliate** sends are mail from affiliates (MarketBeat and others), sorted by the affiliate only (no lists, no list detection) and credited to the advertiser on the landing page.
 - Org members read; `intel.write` can also send to Promo Analyzer and report "not a promo" / "duplicate". Everything else (registry, inboxes, rules, approvals) is staff-only in the console (`platform.ispy.manage`, given to OPS and super admins).
 - Agents read the same data through the `ispy_*` tools (`docs/AI-AGENTS.md`), limited to the organization's feeds.
 
@@ -26,7 +26,7 @@ Overview, Publications (group → publisher → publication → lists → inboxe
 - When an organization with iSpy creates a publication in Publication Setup, iSpy adds it to the registry (as Internal, linked to that brand) and creates its publication inbox.
 
 ## Routing (which list)
-1. Mail to a list's own inbox belongs to that list. Mail to an affiliate seed inbox belongs to that affiliate's marketing file.
+1. **Affiliates first:** mail to an affiliate's seed inbox, from an affiliate's sender domains or addresses, or caught by an affiliate rule is credited to that affiliate alone. It gets no list, no list matching and no new-list candidate. Mail to a list's own inbox belongs to that list.
 2. Otherwise the first enabled **routing rule** that matches, by priority. Conditions (all must match): from address, from domain (subdomains count), from name, subject, masthead / first lines, List-Id, any header, body, the inbox it arrived at, campaign ID. Actions: route to a list, mark as affiliate file, ignore. Staff see each rule's hits, test a rule on the last 200 emails without changing anything, and re-route history.
 3. Otherwise an existing list whose name or synonym matches the masthead or sender.
 4. Otherwise, if it looks like a new list, a **candidate** waits in New lists to approve; else it is Unsorted. **iSpy never creates a list by itself.** Approving picks the list type (Free editorial, Paid editorial, Hotlist, Marketing file), saves the rule, creates the list's own inbox and moves the waiting mail. Routed mail is moved to its list's inbox (`receivedInboxId` keeps where it arrived).

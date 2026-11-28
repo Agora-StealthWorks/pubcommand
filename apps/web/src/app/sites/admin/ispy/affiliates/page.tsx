@@ -2,13 +2,13 @@ import { Flash } from "@/components/ui";
 import { FEED_LABELS, FEEDS, isOneOf, type Feed } from "../../../../../../../../modules/ispy/index";
 import { setInboxAffiliate } from "@/features/ispy/console-actions";
 import { loadOrgOptions } from "@/features/ispy/console-data";
-import { CreateInboxButton, ListForm, PublisherForm } from "@/features/ispy/console-forms";
+import { CreateInboxButton, PublisherForm } from "@/features/ispy/console-forms";
 import { ago, Back, btnSm, card, Pill, SortTh, sortRows, statusTone, td, th } from "@/features/ispy/console-ui";
 import { ispyDb } from "@/features/ispy/db";
 
 export const metadata = { title: "iSpy · Affiliate Lists" };
 
-/** Marketing files paid to mail other publishers' offers (MarketBeat and the others). */
+/** Affiliates paid to mail other publishers' offers (MarketBeat and the others). Sorted by affiliate only: no lists. */
 export default async function AffiliatesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const query = await searchParams;
   const feed: Feed = isOneOf(FEEDS, query.feed) ? query.feed : "FINPUB";
@@ -17,14 +17,13 @@ export default async function AffiliatesPage({ searchParams }: { searchParams: P
     ispyDb(async (tx) => {
       const affiliates = await tx.ispyPublisher.findMany({ where: { deletedAt: null, type: "AFFILIATE", feed }, orderBy: { name: "asc" }, select: { id: true, name: true, type: true, feed: true, parentId: true, domains: true, fromAddresses: true, website: true, notes: true, excludeBrands: true, linkedOrganizationId: true, linkedBrandId: true, hideFromOtherOrgs: true } });
       const ids = affiliates.map((a) => a.id);
-      const [lists, inboxes, weekly, legacy, top] = await Promise.all([
-        tx.ispyList.findMany({ where: { publisherId: { in: ids }, deletedAt: null }, select: { id: true, name: true, publisherId: true, category: true, synonyms: true, isIgnored: true, editorialPubCode: true, dedicatedPubCode: true, publicationId: true } }),
-        tx.ispyInbox.findMany({ where: { OR: [{ publisherId: { in: ids } }, { list: { publisherId: { in: ids } } }] }, select: { id: true, address: true, provider: true, status: true, affiliateSeed: true, publisherId: true, listId: true, lastMessageAt: true } }),
+      const [inboxes, weekly, legacy, top] = await Promise.all([
+        tx.ispyInbox.findMany({ where: { publisherId: { in: ids } }, select: { id: true, address: true, provider: true, status: true, affiliateSeed: true, publisherId: true, listId: true, lastMessageAt: true } }),
         tx.ispyEmail.groupBy({ by: ["publisherId"], where: { publisherId: { in: ids }, receivedAt: { gte: since } }, _count: { _all: true } }),
         tx.ispyInbox.findMany({ where: { provider: "GMAIL_LEGACY", affiliateSeed: false, status: { not: "RETIRED" } }, select: { id: true, address: true } }),
         tx.ispyPromoSighting.findMany({ where: { sendKind: "AFFILIATE", day: { gte: since }, publisherId: { in: ids } }, select: { publisherId: true, promo: { select: { advertiserLabel: true, advertiser: { select: { label: true } } } } }, take: 5000 }),
       ]);
-      return { affiliates, lists, inboxes, weekly, legacy, top };
+      return { affiliates, inboxes, weekly, legacy, top };
     }),
     loadOrgOptions(),
   ]);
@@ -45,7 +44,7 @@ export default async function AffiliatesPage({ searchParams }: { searchParams: P
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">Affiliate Lists</h2>
-          <p className="max-w-3xl text-sm text-muted">Marketing files paid to mail other publishers&apos; offers. Not publications: every email is credited to the advertiser on the landing page.</p>
+          <p className="max-w-3xl text-sm text-muted">Paid to mail other publishers&apos; offers. iSpy sorts their mail by the affiliate only (no lists), and credits each promo to the advertiser on the landing page.</p>
         </div>
         <nav aria-label="Feed" className="inline-flex gap-1 rounded-lg border border-line bg-white p-1">
           {FEEDS.map((f) => (
@@ -62,7 +61,6 @@ export default async function AffiliatesPage({ searchParams }: { searchParams: P
             <thead className="bg-[#fafbfc]">
               <tr>
                 <SortTh base="/ispy/affiliates" params={{ ...query, feed }} sortKey="name">Affiliate</SortTh>
-                <th scope="col" className={th}>Marketing file</th>
                 <th scope="col" className={th}>Seed inboxes</th>
                 <SortTh base="/ispy/affiliates" params={{ ...query, feed }} sortKey="sends" align="right">Sends / 7 days</SortTh>
                 <th scope="col" className={th}>Top advertisers this week</th>
@@ -72,13 +70,11 @@ export default async function AffiliatesPage({ searchParams }: { searchParams: P
             <tbody>
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-3 py-6 text-center text-sm text-muted">No affiliates in {FEED_LABELS[feed]} yet. Add MarketBeat and the others below.</td>
+                  <td colSpan={5} className="px-3 py-6 text-center text-sm text-muted">No affiliates in {FEED_LABELS[feed]} yet. Add MarketBeat and the others below.</td>
                 </tr>
               ) : null}
               {rows.map((a) => {
-                const lists = data.lists.filter((l) => l.publisherId === a.id);
-                const seeds = data.inboxes.filter((i) => i.publisherId === a.id || lists.some((l) => l.id === i.listId));
-                const file = lists.find((l) => l.category === "MARKETING_FILE") ?? lists[0];
+                const seeds = data.inboxes.filter((i) => i.publisherId === a.id);
                 return (
                   <tr key={a.id} className="border-t border-line align-top">
                     <td className={`${td} font-bold`}>
@@ -91,15 +87,6 @@ export default async function AffiliatesPage({ searchParams }: { searchParams: P
                       </details>
                     </td>
                     <td className={td}>
-                      {lists.length ? lists.map((l) => <div key={l.id}>{l.name}</div>) : <span className="text-muted">none</span>}
-                      <details className="mt-1">
-                        <summary className="cursor-pointer text-sm underline">+ Add list</summary>
-                        <div className="mt-2 min-w-[520px]">
-                          <ListForm publisherId={a.id} publicationId={null} back={back} defaultCategory="MARKETING_FILE" />
-                        </div>
-                      </details>
-                    </td>
-                    <td className={td}>
                       {seeds.map((i) => (
                         <div key={i.id} className="flex flex-wrap items-center gap-1">
                           <code className="pc-break text-xs">{i.address}</code>
@@ -108,12 +95,11 @@ export default async function AffiliatesPage({ searchParams }: { searchParams: P
                           <span className="text-xs text-muted">{ago(i.lastMessageAt)}</span>
                         </div>
                       ))}
-                      {file ? <CreateInboxButton level="LIST" publisherId={a.id} listId={file.id} name={a.name} back={back} labelText="+ Create seed inbox" affiliateSeed /> : null}
-                      {file && data.legacy.length ? (
+                      <CreateInboxButton level="PUBLISHER_CATCHALL" publisherId={a.id} name={a.name} back={back} labelText="+ Create seed inbox" affiliateSeed />
+                      {data.legacy.length ? (
                         <form action={setInboxAffiliate} className="mt-2 flex flex-wrap items-center gap-2">
                           <Back to={back} />
                           <input type="hidden" name="publisherId" value={a.id} />
-                          <input type="hidden" name="listId" value={file.id} />
                           <input type="hidden" name="affiliateSeed" value="on" />
                           <select name="id" aria-label="Legacy inbox" className="pc-control" required defaultValue="">
                             <option value="" disabled>Use a legacy Gmail inbox…</option>
@@ -142,15 +128,15 @@ export default async function AffiliatesPage({ searchParams }: { searchParams: P
         <summary className="cursor-pointer text-sm font-semibold">+ Add an affiliate</summary>
         <div className="mt-3">
           <PublisherForm groups={[]} orgs={orgs} back={back} defaultFeed={feed} defaultType="AFFILIATE" />
-          <p className="mt-2 text-xs text-muted">Then add its marketing-file list and a seed inbox above.</p>
+          <p className="mt-2 text-xs text-muted">Then create its seed inbox above (or make a legacy Gmail inbox its seed). Sign that address up to the affiliate.</p>
         </div>
       </details>
 
       <section className={`${card} p-4 text-sm`}>
         <h3 className="mb-2 font-semibold">Rules every affiliate follows</h3>
         <ul className="list-disc pl-5">
-          <li>Every email to a seed inbox is credited to the affiliate and its marketing-file list.</li>
-          <li>A guru in the byline is recorded as who the promo is for, never as a member of the affiliate&apos;s list.</li>
+          <li>Every email to a seed inbox, or from the affiliate's sender domains or addresses, is credited to the affiliate. No lists, no list detection.</li>
+          <li>A guru in the byline is recorded as who the promo is for, never as one of the affiliate&apos;s own gurus.</li>
           <li>The advertiser comes from the landing page, so a MarketBeat send of a Paradigm promo counts toward Paradigm&apos;s promo.</li>
           <li>The affiliate&apos;s own house ads are never treated as the promo.</li>
           <li>Copy first sent on a publisher&apos;s own list that shows up here raises an internal → affiliate reuse alert.</li>

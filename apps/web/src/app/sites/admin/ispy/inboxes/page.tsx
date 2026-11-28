@@ -162,7 +162,7 @@ export default async function InboxesPage({ searchParams }: { searchParams: Prom
                           <Back to={back} />
                           <input type="hidden" name="id" value={i.id} />
                           <input type="hidden" name="status" value="RETIRED" />
-                          <button className={btnDanger} type="submit">Retire</button>
+                          <button className={btnDanger} type="submit" title="Stop polling and syncing this inbox. Its mail stays in the feed; the address is not deleted at MachineMail or Google, and you can set it back to active.">Retire</button>
                         </form>
                       ) : null}
                     </div>

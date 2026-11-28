@@ -97,7 +97,8 @@ describe("iSpy shared data", () => {
     expect(emails[0]!.inboxId).toBe(ids.listInbox);
     expect(emails[0]!.sendKind).toBe("INTERNAL");
     expect(emails[1]!.sendKind).toBe("AFFILIATE");
-    expect(emails[1]!.listId).toBe(ids.mbList);
+    expect(emails[1]!.listId).toBeNull();
+    expect(emails[1]!.publisherId).toBe(ids.mb);
     expect(emails[0]!.copyId).toBe(emails[1]!.copyId);
     const copy = await ispyDb((tx) => tx.ispyCopy.findUnique({ where: { id: emails[0]!.copyId! } }));
     expect(copy).toMatchObject({ sendCount: 2, subjectCount: 2, firstSeenKind: "INTERNAL", affiliateCount: 1 });
@@ -117,7 +118,7 @@ describe("iSpy shared data", () => {
     const internal = await listFeed(viewer, { kind: "INTERNAL", publisherId: ids.mta });
     expect(internal.rows.map((r) => r.subject)).toEqual(["Last chance: Bull Run Bonanza"]);
     expect(internal.rows[0]!.seen).toBe(2);
-    const affiliate = await listFeed(viewer, { kind: "AFFILIATE", listId: ids.mbList, sort: "seen" });
+    const affiliate = await listFeed(viewer, { kind: "AFFILIATE", publisherId: ids.mb, sort: "seen" });
     expect(affiliate.rows[0]!.reuse).toContain("first sent internal");
     const other = await listFeed({ orgId: null, feeds: ["FINPUB"] }, { kind: "INTERNAL", publisherId: ids.mta });
     expect(other.total).toBe(1);

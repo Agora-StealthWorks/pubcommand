@@ -113,12 +113,20 @@ export function decideRoute(input: { facts: RoutingFacts; subject: string; inbox
     candidateName: null,
   });
 
-  if (inbox.level === "LIST" && inbox.listId && listById.has(inbox.listId)) return pick(listById.get(inbox.listId)!, `Arrived at the list's own inbox ${inbox.address}.`, null, null);
-
+  // Affiliates (MarketBeat and the others) are sorted by the affiliate alone: no lists, no list
+  // detection, no candidates. A seed inbox, an affiliate sender or an affiliate rule all mean that.
+  const affiliate = (id: string | null | undefined, reason: string, ruleId: string | null = null): RouteDecision | null => {
+    const p = id ? registry.publishers.find((x) => x.id === id && x.type === "AFFILIATE") : undefined;
+    return p ? { listId: null, publicationId: null, publisherId: p.id, ruleId, action: "AFFILIATE", status: "ROUTED", reason: `Affiliate: ${p.name}. ${reason}`, candidateName: null } : null;
+  };
   if (inbox.affiliateSeed) {
-    const list = (inbox.listId && listById.get(inbox.listId)) || registry.lists.find((l) => l.publisherId === inbox.publisherId && l.category === "MARKETING_FILE" && !l.isIgnored);
-    if (list) return pick(list, `Affiliate seed inbox ${inbox.address}: every email is credited to this affiliate's file.`, null, "AFFILIATE");
+    const seed = affiliate(inbox.publisherId, `Arrived at its seed inbox ${inbox.address}.`);
+    if (seed) return seed;
   }
+  const affiliateSender = matchPublisher(facts.fromAddress, registry.publishers.filter((p) => p.type === "AFFILIATE"));
+  if (affiliateSender) return affiliate(affiliateSender.publisher.id, `Sender matches the affiliate's ${affiliateSender.by}.`)!;
+
+  if (inbox.level === "LIST" && inbox.listId && listById.has(inbox.listId)) return pick(listById.get(inbox.listId)!, `Arrived at the list's own inbox ${inbox.address}.`, null, null);
 
   const sender = matchPublisher(facts.fromAddress, registry.publishers);
   const scopePublisherId = sender?.publisher.id ?? inbox.publisherId;
@@ -128,6 +136,10 @@ export function decideRoute(input: { facts: RoutingFacts; subject: string; inbox
       (!r.publicationId || r.publicationId === inbox.publicationId || (r.listId !== null && listById.get(r.listId)?.publicationId === r.publicationId)),
   );
   const rule = firstMatchingRule(facts, applicable);
+  if (rule?.action === "AFFILIATE") {
+    const viaRule = affiliate(rule.publisherId, `Matched routing rule #${rule.priority}.`, rule.id);
+    if (viaRule) return viaRule;
+  }
   if (rule) {
     if (rule.action === "IGNORE") return { listId: null, publicationId: null, publisherId: scopePublisherId, ruleId: rule.id, action: "IGNORE", status: "IGNORED", reason: `Rule #${rule.priority} says ignore.`, candidateName: null };
     const list = rule.listId ? listById.get(rule.listId) : undefined;
