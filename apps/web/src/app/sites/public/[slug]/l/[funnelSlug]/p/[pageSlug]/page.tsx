@@ -4,7 +4,7 @@ import { isClosed } from "../../../../../../../../../../../modules/funnels/state
 import { funnelRules } from "@/features/funnels/data";
 import { loadPublicFunnel, publicSiteMatches, viewerFacts, type PreviewOptions } from "@/features/funnels/public";
 import { pageContext } from "@/features/funnels/public-context";
-import { FunnelShell, funnelIcons } from "@/features/funnels/public-shell";
+import { FunnelShell, funnelIcons, funnelShare } from "@/features/funnels/public-shell";
 import type { SmsQuery } from "@/features/funnels/sms-slot";
 import { ClosedPage, PreviewBar, previewLabel } from "@/features/funnels/public-view";
 import { CustomPageView, customPageNav } from "@/features/funnels/custom-page-view";
@@ -23,7 +23,8 @@ export async function generateMetadata({ params, searchParams }: { params: Param
   const { slug, funnelSlug, pageSlug } = await params;
   const found = await load(slug, funnelSlug, pageSlug, await searchParams);
   if (!found) return { title: { absolute: "Not found" } };
-  return { title: { absolute: `${found.item.title || found.item.label || "Page"} · ${found.loaded.funnel.name}` }, icons: funnelIcons(found.loaded.funnel), robots: found.loaded.preview ? { index: false, follow: false } : undefined };
+  const title = `${found.item.title || found.item.label || "Page"} · ${found.loaded.funnel.name}`;
+  return { ...(await funnelShare(found.loaded.funnel, title)), title: { absolute: title }, icons: funnelIcons(found.loaded.funnel), robots: found.loaded.preview ? { index: false, follow: false } : undefined };
 }
 
 /** A custom page: /l/<funnel>/p/<page>. Rich text in the content box, or admin HTML in a sandbox; optional opt-in under it. */

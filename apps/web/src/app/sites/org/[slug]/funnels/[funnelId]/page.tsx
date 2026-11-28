@@ -316,7 +316,7 @@ async function linksTab(organizationId: string, funnel: FunnelRow, days: DayRow[
       label: day.title ? `${dayLabel(day)}: ${day.title}` : dayLabel(day),
       detail: `Module ${day.position}`,
       url: urls.at(`/day-${day.position}`),
-      keyUrl: keyLinks ? urls.at(`/day-${day.position}`, { k: day.unlockKey }) : null,
+      keyUrl: urls.at(`/day-${day.position}`, { k: day.unlockKey }),
     })),
     ...(funnel.mode === "live" ? [{ id: "calendar", label: "Add every session to your calendar", detail: "Downloads a calendar file with all live sessions.", url: urls.at("/ics", { series: "1" }) }] : []),
   ];

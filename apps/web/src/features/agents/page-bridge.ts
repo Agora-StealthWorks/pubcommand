@@ -224,7 +224,26 @@ function pickForm(forms: PageForm[], wanted: number | string): PageForm {
   return matches[0]!;
 }
 
-export async function submitForm(agent: BridgeAgent, rawPath: string, input: SubmitInput): Promise<{ result: "done" | "error" | "shown"; message: string | null; now_at: string; page: Pick<PageView, "title" | "text" | "links"> & { forms: ReturnType<typeof describeForm>[] } }> {
+type SubmitResult = { result: "done" | "error" | "shown"; message: string | null; warning?: string; now_at: string; page: Pick<PageView, "title" | "text" | "links"> & { forms: ReturnType<typeof describeForm>[] } };
+
+/**
+ * One agent's form submissions run one after another (in this process): several saves fired
+ * at once used to race each other and the slower ones could fail with a 502 and be lost.
+ */
+const submitQueues = new Map<string, Promise<unknown>>();
+
+export function submitForm(agent: BridgeAgent, rawPath: string, input: SubmitInput): Promise<SubmitResult> {
+  const key = agent.agentId;
+  const previous = submitQueues.get(key) ?? Promise.resolve();
+  const run = previous.catch(() => undefined).then(() => submitFormNow(agent, rawPath, input));
+  submitQueues.set(key, run);
+  void run.finally(() => {
+    if (submitQueues.get(key) === run) submitQueues.delete(key);
+  }).catch(() => undefined);
+  return run;
+}
+
+async function submitFormNow(agent: BridgeAgent, rawPath: string, input: SubmitInput): Promise<SubmitResult> {
   const path = checkPath(rawPath);
   const page = await getPage(agent, path);
   if (page.status >= 400) throw new ToolError(`The page did not load (${page.status}).`);
@@ -297,12 +316,13 @@ export async function submitForm(agent: BridgeAgent, rawPath: string, input: Sub
     }
     return {
       result: error ? "error" : "done",
-      message: (error ?? notice ?? null) && extra.length ? `${error ?? notice} (sent extra fields: ${extra.join(", ")})` : (error ?? notice ?? null),
+      message: error ?? notice ?? null,
+      ...(extra.length ? { warning: `Not saved: ${extra.join(", ")} ${extra.length === 1 ? "is" : "are"} not a field of this form, so ${extra.length === 1 ? "it was" : "they were"} ignored. Check the field names with open_page.` } : {}),
       now_at: next.pathname + next.search,
       page: { title: after?.title ?? "", text: (after?.text ?? "").slice(0, 4000), links: after?.links.slice(0, 40) ?? [], forms: (after?.forms ?? []).map(describeForm) },
     };
   }
-  if (response.status >= 500) throw new ToolError(`The app could not do that (${response.status}). Check the values and try again.`);
+  if (response.status >= 500) throw new ToolError(`The app could not do that (${response.status}), so the change may not be saved. Open the page to check, then send it again (one form at a time).`);
   // No redirect: the page was shown again (e.g. a form that reports its result in place).
   const shown = readPage(page.path, response.status, await response.text());
   return { result: "shown", message: shown.message.error ?? shown.message.notice ?? null, now_at: page.path, page: { title: shown.title, text: shown.text.slice(0, 4000), links: shown.links.slice(0, 40), forms: shown.forms.map(describeForm) } };

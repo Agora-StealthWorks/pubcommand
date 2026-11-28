@@ -37,7 +37,16 @@ export function ColorField({ name, label, value }: { name: string; label: string
 }
 
 /** `advanced`: hidden until "Show advanced options" is on (the inputs still submit their values). */
-export function Section({ title, description, children, advanced }: { title: string; description?: string; children: ReactNode; advanced?: boolean }) {
+/** A link to another builder tab. Opens in a new browser tab, so nothing unsaved on this one is lost. */
+export function TabLink({ funnelId, tab, children }: { funnelId: string; tab: string; children: ReactNode }) {
+  return (
+    <a href={`/funnels/${funnelId}?tab=${tab}`} target="_blank" rel="noopener" className="font-semibold text-accent underline underline-offset-2" title="Opens in a new tab, so nothing unsaved here is lost">
+      {children} ↗
+    </a>
+  );
+}
+
+export function Section({ title, description, children, advanced }: { title: string; description?: ReactNode; children: ReactNode; advanced?: boolean }) {
   return (
     <section className="rounded-xl border border-line bg-white p-4 sm:p-5" {...(advanced ? { "data-advanced": "" } : {})}>
       <h2 className="text-base font-semibold">{title}</h2>

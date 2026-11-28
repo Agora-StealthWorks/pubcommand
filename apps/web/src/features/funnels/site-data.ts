@@ -95,6 +95,8 @@ export type FunnelTheme = {
   /** Where the header logo goes (null = not a link). */
   logoHref: string | null;
   footerLogoSrc: string | null;
+  /** A separate header logo for phones (under 768 px); null = the main logo. */
+  logoPhoneSrc: string | null;
   footerLogoHeight: number;
   footerLinks: FooterLink[];
 };
@@ -116,6 +118,7 @@ export async function funnelTheme(organizationId: string, funnel: FunnelRow, bas
     fontHref: fontHref(effective),
     logoHref: design.header.logoLink === "home" ? homeHref : design.header.logoLink === "url" ? design.header.logoLinkUrl : null,
     footerLogoSrc: design.footer.showLogo ? footerLogo : null,
+    logoPhoneSrc: design.header.logoMobileAssetId ? assetSrc(funnel, design.header.logoMobileAssetId, version) : design.header.logoMobileUrl,
     footerLogoHeight: design.footer.logoHeight ?? branding.logoHeight,
     footerLinks: design.footer.links,
   };

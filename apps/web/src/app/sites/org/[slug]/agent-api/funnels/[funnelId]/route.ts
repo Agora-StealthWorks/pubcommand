@@ -3,11 +3,28 @@ import { tenantDb } from "@pubcommand/db";
 import { readAgentPassFromRequest } from "@/lib/auth";
 import { decodeInlineImage, fetchRemoteImage } from "@/features/agents/remote-image";
 import { funnelDesign, loadFunnelForBrand } from "@/features/funnels/data";
-import { funnelsAccess } from "@/features/funnels/guard";
+import { funnelLinks, funnelsAccess } from "@/features/funnels/guard";
 import { saveDesign, saveHomePage, saveOfferSection, uploadFunnelImage } from "@/features/funnels/site-actions";
 import { listSmsForms } from "@/features/funnels/sms-data";
-import { BLOCK_DEFAULTS, BLOCK_INFO, BLOCK_TYPES, normalizeBlocks } from "../../../../../../../../../../modules/funnels/blocks";
-import { FONTS, FONT_KEYS } from "../../../../../../../../../../modules/funnels/design";
+import { BLOCK_ALIGNS, BLOCK_DEFAULTS, BLOCK_GRADIENTS, BLOCK_INFO, BLOCK_PADDINGS, BLOCK_TYPES, BLOCK_WIDTHS, BUTTON_SIZES, PHOTO_SHAPES, RADIAL_POSITIONS, TONES, normalizeBlocks } from "../../../../../../../../../../modules/funnels/blocks";
+import {
+  ACTIVE_STYLES,
+  ALIGNS,
+  BUTTON_SIZES as DESIGN_BUTTON_SIZES,
+  BUTTON_STYLES,
+  COUNTDOWN_SIZES,
+  FONTS,
+  FONT_KEYS,
+  GRADIENT_DIRS,
+  HEADER_WIDTHS,
+  IMAGE_FITS,
+  IMAGE_POSITIONS,
+  LABEL_FONTS,
+  LOCKED_STYLES,
+  LOGO_LINKS,
+  NAV_FADES,
+  THUMB_STYLES,
+} from "../../../../../../../../../../modules/funnels/design";
 
 /**
  * The funnel builder's Design, Home page and Offer section editors for AI agents. Those editors
@@ -36,8 +53,15 @@ export async function GET(_request: Request, { params }: Params) {
     db.form.findMany({ where: { brandId: ctx.brand.id, deletedAt: null, status: "OPEN" }, orderBy: { title: "asc" }, select: { slug: true, title: true } }),
     listSmsForms(ctx.resolved.id, funnel.id),
   ]);
+  const links = await funnelLinks({ organizationId: ctx.resolved.id, orgSlug: ctx.resolved.slug, requestHost: ctx.request.host, funnel });
   return NextResponse.json({
     funnel: { id: funnel.id, name: funnel.name, slug: funnel.slug, type: funnel.siteType, status: funnel.status, can_edit: canWrite },
+    // Signed preview links (no sign-in needed, view only, expire in about a week): open them in a browser to see or
+    // screenshot the draft. draft=1 also shows unsaved Design / Home / Offer drafts.
+    preview_links: {
+      main: links.preview("", { draft: "1" }),
+      modules: days.map((day) => ({ position: day.position, title: day.title, url: links.preview(`/day-${day.position}`, { draft: "1" }) })),
+    },
     design: {
       design: funnelDesign(funnel),
       logoAssetId: funnel.logoAssetId,
@@ -57,6 +81,33 @@ export async function GET(_request: Request, { params }: Params) {
       module_targets: days.map((day) => ({ target: `module:${day.position}`, title: day.title })),
       // design.page.font (body) and design.page.headingFont (null = same as body) take one of these keys.
       fonts: FONT_KEYS.map((key) => ({ key, label: FONTS[key].label })),
+      // Every allowed value of the design's and blocks' option fields (anything else falls back to the default).
+      design_options: {
+        "header.gradientDir": GRADIENT_DIRS,
+        "header.imageFit": IMAGE_FITS,
+        "header.imagePos": IMAGE_POSITIONS,
+        "header.width": HEADER_WIDTHS,
+        "header.logoAlign": ALIGNS,
+        "header.logoLink": LOGO_LINKS,
+        "page.buttonStyle": BUTTON_STYLES,
+        "page.buttonSize": DESIGN_BUTTON_SIZES,
+        "nav.thumbStyle": THUMB_STYLES,
+        "nav.activeStyle": ACTIVE_STYLES,
+        "nav.lockedStyle": LOCKED_STYLES,
+        "nav.fade": NAV_FADES,
+        "countdown.size": COUNTDOWN_SIZES,
+        "countdown.labelFont": LABEL_FONTS,
+      },
+      block_options: {
+        "style.padding": BLOCK_PADDINGS,
+        "style.width": BLOCK_WIDTHS,
+        "style.align": BLOCK_ALIGNS,
+        "style.gradient": BLOCK_GRADIENTS,
+        "style.radialAt": RADIAL_POSITIONS,
+        tone: TONES,
+        "button.size": BUTTON_SIZES,
+        "hosts.photoShape": PHOTO_SHAPES,
+      },
       page_targets: navItems.filter((item) => item.kind === "page").map((item) => ({ target: `page:${item.slug}`, title: item.title || item.label || item.slug })),
     },
     blocks: BLOCK_TYPES.map((type) => ({ type, ...BLOCK_INFO[type], fields: BLOCK_DEFAULTS[type] })),

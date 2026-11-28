@@ -2,7 +2,7 @@ import { Badge, Button, Input, Textarea } from "@pubcommand/ui";
 import { maskPhone, smsConsentText, smsFormProblems } from "../../../../../modules/funnels/sms";
 import { saveFunnel } from "./actions";
 import type { FunnelRow } from "./data";
-import { Check, ColorField, Field, Section } from "./fields";
+import { Check, ColorField, Field, Section, TabLink } from "./fields";
 import { addDelegate, addSmsForm, deleteSmsForm, removeDelegate, saveSmsForm } from "./more-actions";
 import { RichTextArea } from "./rich-text-area";
 import type { SmsFormRow } from "./sms-data";
@@ -46,7 +46,7 @@ export function SmsFormsTab({
   return (
     <div className="space-y-4">
       <Notice>SMS forms collect a mobile number with the exact consent text shown, for your texting platform. PubCommand does not send text messages yet (no SMS provider is connected): download the sign-ups as CSV from here or the Publish tab.</Notice>
-      <Section title="SMS opt-in forms" description="Place a form on the waitlist (Waitlist tab), in a home page Opt-in block, under a module's video (Modules tab) or under a custom page (Pages & links).">
+      <Section title="SMS opt-in forms" description={<>Place a form on the waitlist (<TabLink funnelId={funnel.id} tab="waitlist">Waitlist tab</TabLink>), in a home page Opt-in block, under a module's video (<TabLink funnelId={funnel.id} tab="days">Modules tab</TabLink>) or under a custom page (<TabLink funnelId={funnel.id} tab="pages">Pages &amp; links</TabLink>).</>}>
         {forms.length === 0 ? <p className="text-sm text-muted">No SMS forms yet.</p> : null}
         {canWrite ? (
           <form action={addSmsForm} className="flex flex-wrap items-end gap-2">

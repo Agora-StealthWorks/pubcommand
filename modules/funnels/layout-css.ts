@@ -180,6 +180,29 @@ a.pcf-ep:hover{background:rgba(127,127,127,.1)}
 .pcf-rating-stars{position:relative;display:inline-block;font-size:26px;letter-spacing:3px;line-height:1;color:rgba(127,127,127,.35)}
 .pcf-rating-stars>span{position:absolute;inset:0 auto 0 0;overflow:hidden;white-space:nowrap;color:#f2b43a}
 .pcf-avatar{width:48px;height:48px;border-radius:50%;object-fit:cover;flex:none}
+.pcf-tier-slot{display:flex;flex-direction:column;align-items:center;gap:0;min-width:0}
+.pcf-tier-slot>.pcf-tier{width:100%;flex:1}
+@media (min-width:641px){.pcf-tier-slot{margin-top:var(--pcf-offset,0)}}
+.pcf-tier-badge-img{display:block;height:72px;width:auto;max-width:90%;margin:0 auto -14px;position:relative;z-index:1;object-fit:contain}
+.pcf-tier-sum{display:none;list-style:none;cursor:pointer;justify-content:space-between;gap:12px;align-items:center}
+.pcf-tier-sum::-webkit-details-marker{display:none}
+@media (max-width:640px){.pcf-tiers.is-acc .pcf-tier-name,.pcf-tiers.is-acc .pcf-tier-amount{display:none}.pcf-tiers.is-acc .pcf-tier-sum{display:flex}.pcf-tiers.is-acc details.pcf-tier[open]>.pcf-tier-sum{padding-bottom:10px;border-bottom:1px solid rgba(127,127,127,.3)}}
+.pcf-hostgrid{grid-template-columns:1fr}
+@media (min-width:768px){.pcf-hostgrid[style*="--pcf-cols"]{grid-template-columns:repeat(var(--pcf-cols),minmax(0,1fr))}}
+.pcf-quote summary{list-style:none;cursor:pointer}
+.pcf-quote summary::-webkit-details-marker{display:none}
+.pcf-quote:not([open]) .pcf-quote-short{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.pcf-quote-more{display:inline-block;margin-top:6px;font-size:14px;font-weight:700;color:var(--pcf-accent)}
+.pcf-quote[open] .pcf-quote-more{display:none}
+.pcf-grid-play{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;display:grid;place-items:center;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.pcf-bonus-card{display:flex;gap:24px;align-items:center;padding:24px;border-radius:16px;background:rgba(127,127,127,.1)}
+.pcf-bonus-card.is-flip{flex-direction:row-reverse}
+.pcf-bonus-cover{width:min(320px,40%);height:auto;flex:none;border-radius:8px;object-fit:contain}
+.pcf-bonus-value{margin:0 0 6px;font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--pcf-accent2,var(--pcf-accent))}
+.pcf-checks{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.pcf-checks li{position:relative;padding-left:26px}
+.pcf-checks li::before{content:"✓";position:absolute;left:0;top:0;font-weight:800;color:var(--pcf-accent)}
+@media (max-width:640px){.pcf-bonus-card,.pcf-bonus-card.is-flip{flex-direction:column;align-items:stretch}.pcf-bonus-cover{width:100%;max-width:320px;margin:0 auto}}
 .pcf-faq{border:1px solid rgba(127,127,127,.28);border-radius:12px;overflow:hidden}
 .pcf-faq details{border-bottom:1px solid rgba(127,127,127,.2)}
 .pcf-faq details:last-child{border-bottom:0}
@@ -199,7 +222,8 @@ a.pcf-ep:hover{background:rgba(127,127,127,.1)}
   .pcf-eplist{max-height:none}
   .pcf-eplist-nav{max-width:none}
   .pcf-topbar{justify-content:center}
-  .pcf-topbar-logo{display:none}
+  .pcf-topbar-logo:not(.has-phone-logo){display:none}
+  .pcf-topbar-logo.has-phone-logo{max-width:100%;justify-content:center;flex-basis:100%}
   .pcf-topbar-clock{flex-direction:column;gap:8px}
   .pcf-topbar-text{font-size:22px;text-align:center}
   .pcf-tier{padding:20px}

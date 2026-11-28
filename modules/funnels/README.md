@@ -32,11 +32,25 @@ On the Design tab (`design.ts`, stored in `Funnel.design`; agents set the same f
 - **Partial saves**: `save_funnel_editor` part `design` merges what it is sent into the saved design section by section, so sending only `{ page: { font } }` or only the logo leaves everything else as it was.
 - **Fonts**: a body font and a separate **heading font** (titles, block headings, prices; “Same as body” by default). Both Google Fonts load in one stylesheet. Choices: System, Classic serif, Inter, Montserrat, Lato, Merriweather, Playfair Display, Instrument Serif, Instrument Sans, DM Serif Display, Source Serif 4, Oswald, Roboto, Open Sans (`FONTS` in `design.ts`; agents get the keys in `get_funnel_editor` → `choices.fonts`). Instrument Serif and DM Serif Display come in one weight, so bold headings in them are drawn by the browser.
 - **Colours**: accent, plus a **second accent** (e.g. gold for a premium package) and a **highlight** (e.g. red: “was” prices, crossed-off lines, urgency). Unset, both follow the accent. Blocks pick one through their colour setting.
+- **Buttons**: hover colour, size (medium / large / extra large ≈ 16 × 64 px padding), CAPITAL LETTERS, and a focus ring for keyboard users. Button blocks and pricing packages can override colour, size and corner radius.
+- **Header**: colour strength (below 100 % the page shows through, with a light blur), stay at the top while scrolling, and a separate **phone logo** (under 768 px; also shown in the header bar on phones, where the main logo is hidden).
+- **Episode list and countdowns**: row, hover / current row and divider colours, the “Expires in…” text and play circle colours; countdown size, message font (body or heading), and whether to show the HOURS / MINUTES / SECONDS captions and the colons.
+- **Sharing**: a share image (1200 × 630) and text used as the link preview (`og:image`, `og:description`, Twitter card) on every page of the funnel.
 - **Layout**: page column width (600–1600 px, default 960), video + episode list width (default 1440), episode list width (default 440), video corner radius (0–40 px) and the frame around the video (0 = no frame, edge to edge).
 
 ## Block backgrounds
 
 Every block's Style has a background colour and, under **Gradient and background image**, a second colour for a **linear gradient** (Background → Gradient to, at an angle) or a **radial glow** (the glow colour in the middle, top or bottom, fading to the background), plus an optional **background image** (upload or https) with the colour laid over it at a set strength (`BlockStyle.bg2`, `gradient`, `angle`, `radialAt`, `imageAssetId`, `imageSrc`, `imageDim`; CSS from `blockBackground` in `blocks.ts`).
+
+## Block options (offer section and home page)
+
+- **Pricing**: card width (e.g. two 448 px cards, centred), and **fold on phones** (only the highlighted package starts open). Per package: card and text colours, button colour / text colour / corner radius / capitals, a **badge image** above the card, **push down** (a shorter card beside a taller one on wide screens), and passing the visitor's tracking values to the order link.
+- **Button**: colour, size, corner radius, capitals, full width, new tab, and **pass the visitor's tracking values** (`utm_…`, first or last touch per the org's Funnels settings) to a web address, so the order system sees the source. Such buttons count as offer clicks.
+- **Bonus stack**: cards with a cover image (left; covers can alternate sides on wide screens; stacked on phones), a value label (“Value: $36”), a title in the heading font and check-mark bullets.
+- **Meet your hosts**: columns (automatic or 1–4), photo shape (circle, rounded, square), card colour and how many show before **Load more** (0 = all). Large photos and heading-font names with three or four columns. Hosts themselves are added on the Hosts tab (the block links there).
+- **Testimonials**: 1–3 columns and **Read more** for long quotes.
+- **Episode grid**: 2–4 columns, card colour, a play circle on open modules, and a different button text for modules not open yet (e.g. “Unlock Now”).
+- Builder hints that mention another tab link to it; the link opens in a new browser tab, so nothing unsaved is lost.
 
 ## Episode page order
 
@@ -63,6 +77,8 @@ Email opt-ins are still collected (waitlist / opt-in blocks) and exported as CSV
 own email tool. The old email templates and send log stay in the database (`funnel_emails`,
 `funnel_email_sends`) but nothing reads or sends them, and a duplicated funnel no longer copies
 them. Unsubscribe links in emails sent earlier still work (`/l/<funnel>/unsubscribe`).
+
+Every module also shows its **force-unlock link** (`/day-<n>?k=<key>`, opens that module early for whoever clicks it), with the same copy options. It only works once force-unlock links are on (Progression & messages) or with link-key progression; the tab says so.
 
 ## Public URLs (org host, no sign-in)
 

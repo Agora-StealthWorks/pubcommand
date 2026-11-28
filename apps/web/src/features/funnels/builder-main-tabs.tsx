@@ -9,7 +9,7 @@ import { formatZoned } from "../../../../../modules/funnels/time";
 import { PROGRESS_SOURCE, PROVIDER_LABELS, formatDuration, watchUrl } from "../../../../../modules/funnels/video";
 import { addDay, deleteDay, moveDay, saveDay, saveFunnel, setAgendaOnAllDays } from "./actions";
 import { dayLabel, dayThumb, dayVideo, hasBody, isTextModule, type DayRow, type FunnelRow } from "./data";
-import { Check, Field, LinkBox, Section } from "./fields";
+import { Check, Field, LinkBox, Section, TabLink } from "./fields";
 import { RichTextArea } from "./rich-text-area";
 import type { FunnelLinks } from "./guard";
 
@@ -416,7 +416,7 @@ export function AgendaSettings({ funnel, canWrite, returnTab }: { funnel: Funnel
       <Hidden funnel={funnel} section="agenda" />
       <input type="hidden" name="returnTab" value={returnTab} />
       <fieldset disabled={!canWrite}>
-        <Section title={funnel.siteType === "microsite" ? "Agenda" : "Agenda (below the countdown)"} description="Built from each module's title, date and topics (Modules tab). To also show it under a module's video, turn it on per module.">
+        <Section title={funnel.siteType === "microsite" ? "Agenda" : "Agenda (below the countdown)"} description={<>Built from each module's title, date and topics (<TabLink funnelId={funnel.id} tab="days">Modules tab</TabLink>). To also show it under a module's video, turn it on per module.</>}>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Agenda title" htmlFor="agendaTitle">
               <Input id="agendaTitle" name="agendaTitle" defaultValue={funnel.agendaTitle} maxLength={200} />

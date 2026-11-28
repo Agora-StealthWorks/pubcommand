@@ -11,7 +11,7 @@
  */
 import { isHexColor, isHttpUrl } from "./checks";
 
-export const BLOCK_TYPES = ["headline", "text", "event", "countdown", "agenda", "optin", "hosts", "button", "image", "html", "divider", "pricing", "testimonials", "logos", "faq", "episodes", "rating"] as const;
+export const BLOCK_TYPES = ["headline", "text", "event", "countdown", "agenda", "optin", "hosts", "button", "image", "html", "divider", "pricing", "testimonials", "logos", "faq", "episodes", "rating", "bonuses"] as const;
 export type BlockType = (typeof BLOCK_TYPES)[number];
 
 export const BLOCK_INFO: Record<BlockType, { label: string; description: string }> = {
@@ -32,7 +32,13 @@ export const BLOCK_INFO: Record<BlockType, { label: string; description: string 
   faq: { label: "FAQ", description: "Questions that open to show their answers" },
   episodes: { label: "Episode grid", description: "Every module as a card with its short description and an unlock button" },
   rating: { label: "Star rating", description: "An overall score like “4.9 out of 5” with stars and a review count" },
+  bonuses: { label: "Bonus stack", description: "Bonus cards with cover art, a value label, title and check-mark bullets" },
 };
+
+export const BUTTON_SIZES = ["", "md", "lg", "xl"] as const;
+export type ButtonSize = (typeof BUTTON_SIZES)[number];
+export const PHOTO_SHAPES = ["circle", "rounded", "square"] as const;
+export type PhotoShape = (typeof PHOTO_SHAPES)[number];
 
 /** Which design colour a button or accent text uses: the main accent, the second accent or the highlight. */
 export const TONES = ["accent", "accent2", "highlight"] as const;
@@ -82,9 +88,14 @@ export type CountdownBlock = Base<"countdown"> & { heading: string; target: "sta
 export type AgendaBlock = Base<"agenda"> & { heading: string; layout: "list" | "cards"; linkModules: boolean };
 /** mode "sms": `smsFormId` is one of the funnel's SMS opt-in forms. */
 export type OptinBlock = Base<"optin"> & { heading: string; intro: string; mode: "email" | "form" | "sms"; formSlug: string; smsFormId: string; buttonText: string };
-export type HostsBlock = Base<"hosts"> & { heading: string; layout: "grid" | "stacked" };
+/** columns 0 = automatic; initialCount 0 = show all (more appear with Load more). */
+export type HostsBlock = Base<"hosts"> & { heading: string; layout: "grid" | "stacked"; columns: number; photoShape: PhotoShape; cardBg: string | null; initialCount: number };
 /** `target` = an http(s) URL, `module:<n>` or `page:<slug>`. */
-export type ButtonBlock = Base<"button"> & { label: string; target: string; newTab: boolean; tone: Tone };
+/**
+ * radius -1 = the design's button radius; size "" = the design's size. passParams: add the
+ * visitor's tracked URL parameters (utm_… from the org's Funnels settings) to a web address.
+ */
+export type ButtonBlock = Base<"button"> & { label: string; target: string; newTab: boolean; tone: Tone; radius: number; size: ButtonSize; uppercase: boolean; passParams: boolean; fullWidth: boolean };
 export type ImageBlock = Base<"image"> & { assetId: string; src: string; alt: string; href: string; newTab: boolean; widthPercent: number };
 export type HtmlBlock = Base<"html"> & { title: string; html: string; height: number };
 export type DividerBlock = Base<"divider">;
@@ -92,16 +103,51 @@ export type DividerBlock = Base<"divider">;
  * features / bonuses: one per line; a bonus line is "Name | value" (value optional).
  * A line starting with "~" is shown crossed off (what this package does NOT include).
  */
-export type PricingTier = { name: string; price: string; was: string; badge: string; features: string; bonuses: string; buttonText: string; url: string; highlight: boolean; newTab: boolean; tone: Tone; imageAssetId: string; imageSrc: string };
-export type PricingBlock = Base<"pricing"> & { heading: string; tiers: PricingTier[]; footnote: string };
+export type PricingTier = {
+  name: string;
+  price: string;
+  was: string;
+  badge: string;
+  features: string;
+  bonuses: string;
+  buttonText: string;
+  url: string;
+  highlight: boolean;
+  newTab: boolean;
+  tone: Tone;
+  imageAssetId: string;
+  imageSrc: string;
+  /** Card colours; null = the default card. */
+  cardBg: string | null;
+  cardText: string | null;
+  /** Button colours; null = the tone's colour. */
+  buttonColor: string | null;
+  buttonTextColor: string | null;
+  /** -1 = the design's button radius. */
+  buttonRadius: number;
+  uppercase: boolean;
+  /** An image badge above the card (e.g. a "Best value" ribbon) instead of / as well as the text badge. */
+  badgeImageAssetId: string;
+  badgeImageSrc: string;
+  /** Push the card down (px) so cards overlap in height, e.g. a shorter Basic beside a taller Gold. */
+  offsetTop: number;
+  passParams: boolean;
+};
+/** cardWidth 0 = cards share the row; otherwise each card is at most that wide (px), centred. phoneAccordion: on phones only the highlighted card starts open. */
+export type PricingBlock = Base<"pricing"> & { heading: string; tiers: PricingTier[]; footnote: string; cardWidth: number; phoneAccordion: boolean };
 export type Testimonial = { quote: string; name: string; role: string; rating: number; photoAssetId: string; photoSrc: string };
-export type TestimonialsBlock = Base<"testimonials"> & { heading: string; items: Testimonial[] };
+/** columns 1–3; expandable: long quotes show the first lines with “Read more”. */
+export type TestimonialsBlock = Base<"testimonials"> & { heading: string; items: Testimonial[]; columns: number; expandable: boolean };
 export type LogoItem = { assetId: string; src: string; alt: string };
 export type LogosBlock = Base<"logos"> & { heading: string; items: LogoItem[] };
 export type FaqItem = { q: string; a: string };
 export type FaqBlock = Base<"faq"> & { heading: string; items: FaqItem[] };
 /** `target`: where each card's button goes (normalizeTarget; "#offer" = this page's offer section). */
-export type EpisodesBlock = Base<"episodes"> & { heading: string; buttonText: string; target: string; showSummary: boolean };
+/** lockedButtonText: the button on modules not open yet ("" = buttonText). playColor: a play circle on open modules (null = none). */
+export type EpisodesBlock = Base<"episodes"> & { heading: string; buttonText: string; target: string; showSummary: boolean; columns: number; cardBg: string | null; playColor: string | null; lockedButtonText: string };
+export type BonusItem = { imageAssetId: string; imageSrc: string; value: string; title: string; bullets: string };
+/** bullets: one per line. alternate: covers switch sides card by card (desktop). */
+export type BonusesBlock = Base<"bonuses"> & { heading: string; items: BonusItem[]; alternate: boolean; cardBg: string | null; valueLabel: string };
 /** score e.g. "4.9" (0–outOf); count e.g. "2,341 reviews"; note e.g. "on Trustpilot". */
 export type RatingBlock = Base<"rating"> & { heading: string; score: string; outOf: number; count: string; note: string };
 
@@ -122,7 +168,8 @@ export type Block =
   | LogosBlock
   | FaqBlock
   | EpisodesBlock
-  | RatingBlock;
+  | RatingBlock
+  | BonusesBlock;
 
 export const MAX_TIERS = 3;
 export const MAX_ITEMS = 30;
@@ -147,6 +194,7 @@ const STYLE_BY_TYPE: Partial<Record<BlockType, Partial<BlockStyle>>> = {
   faq: { width: "narrow" },
   episodes: { align: "center", width: "wide" },
   rating: { align: "center", padding: "small" },
+  bonuses: { width: "wide" },
 };
 
 /** Per-type field defaults (without id, type and style). */
@@ -157,24 +205,27 @@ export const BLOCK_DEFAULTS = {
   countdown: { heading: "", target: "start", at: "" },
   agenda: { heading: "Schedule", layout: "cards", linkModules: true },
   optin: { heading: "Save your seat", intro: "", mode: "email", formSlug: "", smsFormId: "", buttonText: "Sign me up" },
-  hosts: { heading: "Meet your hosts", layout: "grid" },
-  button: { label: "Watch the first video", target: "module:1", newTab: false, tone: "accent" },
+  hosts: { heading: "Meet your hosts", layout: "grid", columns: 0, photoShape: "circle", cardBg: null, initialCount: 6 },
+  button: { label: "Watch the first video", target: "module:1", newTab: false, tone: "accent", radius: -1, size: "", uppercase: false, passParams: false, fullWidth: false },
   image: { assetId: "", src: "", alt: "", href: "", newTab: false, widthPercent: 100 },
   html: { title: "Embed", html: "", height: 0 },
   divider: {},
   pricing: {
     heading: "Choose your package",
     tiers: [
-      { name: "Basic", price: "", was: "", badge: "", features: "", bonuses: "", buttonText: "Buy now", url: "", highlight: false, newTab: false, tone: "accent", imageAssetId: "", imageSrc: "" },
-      { name: "Gold", price: "", was: "", badge: "Most popular", features: "", bonuses: "", buttonText: "Yes, I want this now", url: "", highlight: true, newTab: false, tone: "accent", imageAssetId: "", imageSrc: "" },
+      { name: "Basic", price: "", was: "", badge: "", features: "", bonuses: "", buttonText: "Buy now", url: "", highlight: false, newTab: false, tone: "accent", imageAssetId: "", imageSrc: "", cardBg: null, cardText: null, buttonColor: null, buttonTextColor: null, buttonRadius: -1, uppercase: false, badgeImageAssetId: "", badgeImageSrc: "", offsetTop: 0, passParams: false },
+      { name: "Gold", price: "", was: "", badge: "Most popular", features: "", bonuses: "", buttonText: "Yes, I want this now", url: "", highlight: true, newTab: false, tone: "accent", imageAssetId: "", imageSrc: "", cardBg: null, cardText: null, buttonColor: null, buttonTextColor: null, buttonRadius: -1, uppercase: false, badgeImageAssetId: "", badgeImageSrc: "", offsetTop: 0, passParams: false },
     ],
     footnote: "",
+    cardWidth: 0,
+    phoneAccordion: false,
   },
-  testimonials: { heading: "What viewers are saying", items: [{ quote: "", name: "", role: "", rating: 5, photoAssetId: "", photoSrc: "" }] },
+  testimonials: { heading: "What viewers are saying", items: [{ quote: "", name: "", role: "", rating: 5, photoAssetId: "", photoSrc: "" }], columns: 3, expandable: false },
   logos: { heading: "As featured in", items: [] },
   faq: { heading: "Frequently asked questions", items: [{ q: "", a: "" }] },
-  episodes: { heading: "The complete series", buttonText: "Unlock now", target: "#offer", showSummary: true },
+  episodes: { heading: "The complete series", buttonText: "Unlock now", target: "#offer", showSummary: true, columns: 3, cardBg: null, playColor: null, lockedButtonText: "" },
   rating: { heading: "", score: "4.9", outOf: 5, count: "", note: "" },
+  bonuses: { heading: "Your bonuses", items: [{ imageAssetId: "", imageSrc: "", value: "", title: "", bullets: "" }], alternate: true, cardBg: null, valueLabel: "Value:" },
 } satisfies { [K in BlockType]: Omit<Extract<Block, { type: K }>, "id" | "type" | "style"> };
 
 export function isBlockType(value: unknown): value is BlockType {
@@ -312,9 +363,32 @@ export function normalizeBlock(raw: unknown, options: NormalizeOptions = {}): Bl
         buttonText: line(input.buttonText, 40, d.optin.buttonText) || d.optin.buttonText,
       };
     case "hosts":
-      return { id, type, style, heading: line(input.heading, 200, d.hosts.heading), layout: oneOf(input.layout, ["grid", "stacked"] as const, "grid") };
+      return {
+        id,
+        type,
+        style,
+        heading: line(input.heading, 200, d.hosts.heading),
+        layout: oneOf(input.layout, ["grid", "stacked"] as const, "grid"),
+        columns: num(input.columns, 0, 0, 4),
+        photoShape: oneOf(input.photoShape, PHOTO_SHAPES, "circle"),
+        cardBg: colorOrNull(input.cardBg, null),
+        initialCount: num(input.initialCount, 6, 0, 60),
+      };
     case "button":
-      return { id, type, style, label: line(input.label, 80, d.button.label), target: normalizeTarget(input.target), newTab: flag(input.newTab, false), tone: tone(input.tone) };
+      return {
+        id,
+        type,
+        style,
+        label: line(input.label, 80, d.button.label),
+        target: normalizeTarget(input.target),
+        newTab: flag(input.newTab, false),
+        tone: tone(input.tone),
+        radius: num(input.radius, -1, -1, 40),
+        size: oneOf(input.size, BUTTON_SIZES, ""),
+        uppercase: flag(input.uppercase, false),
+        passParams: flag(input.passParams, false),
+        fullWidth: flag(input.fullWidth, false),
+      };
     case "image": {
       const src = line(input.src, 1000);
       const href = normalizeTarget(input.href);
@@ -354,8 +428,23 @@ export function normalizeBlock(raw: unknown, options: NormalizeOptions = {}): Bl
           tone: tone(tier.tone),
           imageAssetId: assetIdOf(tier.imageAssetId),
           imageSrc: httpsSrc(tier.imageSrc),
+          cardBg: colorOrNull(tier.cardBg, null),
+          cardText: colorOrNull(tier.cardText, null),
+          buttonColor: colorOrNull(tier.buttonColor, null),
+          buttonTextColor: colorOrNull(tier.buttonTextColor, null),
+          buttonRadius: num(tier.buttonRadius, -1, -1, 40),
+          uppercase: flag(tier.uppercase, false),
+          badgeImageAssetId: assetIdOf(tier.badgeImageAssetId),
+          badgeImageSrc: httpsSrc(tier.badgeImageSrc),
+          offsetTop: num(tier.offsetTop, 0, 0, 200),
+          passParams: flag(tier.passParams, false),
         })),
         footnote: str(input.footnote, 600).trim(),
+        cardWidth: (() => {
+          const width = num(input.cardWidth, 0, 0, 640);
+          return width && width < 240 ? 240 : width;
+        })(),
+        phoneAccordion: flag(input.phoneAccordion, false),
       };
     case "testimonials":
       return {
@@ -364,6 +453,8 @@ export function normalizeBlock(raw: unknown, options: NormalizeOptions = {}): Bl
         style,
         heading: line(input.heading, 200),
         items: list(input.items, MAX_ITEMS).map((item) => ({ quote: str(item.quote, 2000).trim(), name: line(item.name, 120), role: line(item.role, 120), rating: num(item.rating, 0, 0, 5), photoAssetId: assetIdOf(item.photoAssetId), photoSrc: httpsSrc(item.photoSrc) })),
+        columns: num(input.columns, 3, 1, 3),
+        expandable: flag(input.expandable, false),
       };
     case "logos":
       return {
@@ -379,7 +470,30 @@ export function normalizeBlock(raw: unknown, options: NormalizeOptions = {}): Bl
     case "faq":
       return { id, type, style, heading: line(input.heading, 200), items: list(input.items, MAX_ITEMS).map((item) => ({ q: line(item.q, 300), a: str(item.a, 4000).trim() })) };
     case "episodes":
-      return { id, type, style, heading: line(input.heading, 200), buttonText: line(input.buttonText, 60), target: normalizeTarget(input.target), showSummary: flag(input.showSummary, true) };
+      return {
+        id,
+        type,
+        style,
+        heading: line(input.heading, 200),
+        buttonText: line(input.buttonText, 60),
+        target: normalizeTarget(input.target),
+        showSummary: flag(input.showSummary, true),
+        columns: num(input.columns, 3, 2, 4),
+        cardBg: colorOrNull(input.cardBg, null),
+        playColor: colorOrNull(input.playColor, null),
+        lockedButtonText: line(input.lockedButtonText, 60),
+      };
+    case "bonuses":
+      return {
+        id,
+        type,
+        style,
+        heading: line(input.heading, 200),
+        items: list(input.items, MAX_ITEMS).map((item) => ({ imageAssetId: assetIdOf(item.imageAssetId), imageSrc: httpsSrc(item.imageSrc), value: line(item.value, 40), title: line(item.title, 200), bullets: str(item.bullets, 3000).trim() })),
+        alternate: flag(input.alternate, true),
+        cardBg: colorOrNull(input.cardBg, null),
+        valueLabel: line(input.valueLabel, 30, d.bonuses.valueLabel),
+      };
     case "rating": {
       const outOf = num(input.outOf, 5, 1, 10);
       return { id, type, style, heading: line(input.heading, 200), score: ratingScore(input.score, outOf), outOf, count: line(input.count, 80), note: line(input.note, 120) };
@@ -571,6 +685,8 @@ export function blockSummary(block: Block): string {
       return `${block.heading || "FAQ"} · ${block.items.length} questions`;
     case "episodes":
       return block.heading || "Episode grid";
+    case "bonuses":
+      return `${block.heading || "Bonus stack"} · ${block.items.length} bonus${block.items.length === 1 ? "" : "es"}`;
     case "rating":
       return block.score ? `${block.score} out of ${block.outOf}${block.count ? ` · ${block.count}` : ""}` : "No score yet";
   }

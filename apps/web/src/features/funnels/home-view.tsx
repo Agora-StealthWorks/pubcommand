@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { blockBandStyle, lines, offerLine, parseBonus, WIDTH_PX, type Block, type Tone } from "../../../../../modules/funnels/blocks";
 import { eventBoxEvent } from "../../../../../modules/funnels/calendar";
 import { agendaSequence } from "../../../../../modules/funnels/nav";
@@ -9,7 +9,8 @@ import { orgPublicUrl } from "./guard";
 import type { LoadedFunnel } from "./public";
 import { viewerFacts } from "./public";
 import { Countdown } from "./public-client";
-import { LoadMore } from "./site-client";
+import { LoadMore, PhoneCollapse } from "./site-client";
+import { contrastText, readableOn } from "../../../../../modules/funnels/checks";
 import { AddToCalendar } from "./public-shell";
 import { Agenda, dayWhen, EmailOptin, FormOptin, Rich, type AgendaPlaceholder } from "./public-view";
 import { HtmlFrame } from "./site-client";
@@ -31,17 +32,20 @@ export function hostPhoto(funnel: Pick<FunnelRow, "slug">, host: HostRow): strin
 }
 
 /** Host cards: photo, name, title, bio. Used by the waitlist and the hosts block. */
-export function HostCards({ funnel, hosts, layout = "grid" }: { funnel: FunnelRow; hosts: HostRow[]; layout?: "grid" | "stacked" }) {
+const SHAPE_CLASS = { circle: "rounded-full", rounded: "rounded-xl", square: "rounded-none" } as const;
+
+export function HostCards({ funnel, hosts, layout = "grid", columns = 0, photoShape = "circle", cardBg = null }: { funnel: FunnelRow; hosts: HostRow[]; layout?: "grid" | "stacked"; columns?: number; photoShape?: keyof typeof SHAPE_CLASS; cardBg?: string | null }) {
   if (!hosts.length) return null;
+  const big = columns >= 3;
   return (
-    <div className={layout === "grid" ? "grid gap-4 sm:grid-cols-2" : "space-y-4"}>
+    <div className={layout === "grid" ? `pcf-hostgrid grid gap-4 ${columns ? "" : "sm:grid-cols-2"}` : "space-y-4"} style={layout === "grid" && columns ? ({ "--pcf-cols": columns } as CSSProperties) : undefined}>
       {hosts.map((host) => {
         const photo = hostPhoto(funnel, host);
         return (
-          <article key={host.id} className={`pcf-content flex gap-4 text-left ${layout === "grid" ? "flex-col items-center text-center sm:items-start sm:text-left" : "flex-col sm:flex-row"}`}>
-            {photo ? <img src={photo} alt={host.name} className="h-28 w-28 shrink-0 rounded-full object-cover" loading="lazy" /> : null}
+          <article key={host.id} className={`pcf-content flex gap-4 text-left ${layout === "grid" ? (big ? "flex-col items-center text-center" : "flex-col items-center text-center sm:items-start sm:text-left") : "flex-col sm:flex-row"}`} style={cardBg ? { background: cardBg, borderColor: cardBg, color: contrastText(cardBg) } : undefined}>
+            {photo ? <img src={photo} alt={host.name} className={`${big ? "aspect-square w-full max-w-[305px]" : "h-28 w-28"} shrink-0 object-cover ${SHAPE_CLASS[photoShape]}`} loading="lazy" /> : null}
             <div className="min-w-0">
-              <h3 className="text-lg font-bold [overflow-wrap:anywhere]">{host.name}</h3>
+              <h3 className={`${big ? "pcf-heading text-2xl sm:text-3xl" : "text-lg"} font-bold [overflow-wrap:anywhere]`}>{host.name}</h3>
               {host.title ? <p className="text-sm font-semibold opacity-75 [overflow-wrap:anywhere]">{host.title}</p> : null}
               <Rich html={host.bioHtml} className="mt-2 text-sm" />
             </div>
@@ -92,6 +96,19 @@ function resolveHref(ctx: HomeContext, target: string): { href: string; external
   const page = /^page:([a-z0-9-]+)$/.exec(target);
   if (page) return ctx.loaded.navItems.some((item) => item.kind === "page" && item.slug === page[1]) ? { href: pageHref(ctx.loaded.funnel, ctx.base, page[1]!, ctx.loaded.carry), external: false } : null;
   return /^https?:\/\//i.test(target) ? { href: target, external: true } : null;
+}
+
+/** An outbound link with the visitor's tracked URL parameters (first or last touch) added, keeping any it already has. */
+function withVisitorParams(href: string, ctx: HomeContext): string {
+  const params = ctx.viewer?.params;
+  if (!params) return href;
+  try {
+    const url = new URL(href);
+    for (const [key, value] of Object.entries(params)) if (typeof value === "string" && value && !url.searchParams.has(key)) url.searchParams.set(key, value);
+    return url.toString();
+  } catch {
+    return href;
+  }
 }
 
 function Eyebrow({ text }: { text: string }) {
@@ -279,17 +296,28 @@ function renderBlock(ctx: HomeContext, block: Block): ReactNode {
       return (
         <>
           <Heading text={block.heading} />
-          {/* Long lists show the first six, then a "Load more" button. */}
-          <LoadMore first={6} count={ctx.loaded.hosts.length} label="Load more">
-            <HostCards funnel={funnel} hosts={ctx.loaded.hosts} layout={block.layout} />
-          </LoadMore>
+          {/* Long lists show the first few (initialCount, 0 = all), then a "Load more" button. */}
+          {block.initialCount && ctx.loaded.hosts.length > block.initialCount ? (
+            <LoadMore first={block.initialCount} count={ctx.loaded.hosts.length} label="Load more" more={<div className="mt-4"><HostCards funnel={funnel} hosts={ctx.loaded.hosts.slice(block.initialCount)} layout={block.layout} columns={block.columns} photoShape={block.photoShape} cardBg={block.cardBg} /></div>}>
+              <HostCards funnel={funnel} hosts={ctx.loaded.hosts.slice(0, block.initialCount)} layout={block.layout} columns={block.columns} photoShape={block.photoShape} cardBg={block.cardBg} />
+            </LoadMore>
+          ) : (
+            <HostCards funnel={funnel} hosts={ctx.loaded.hosts} layout={block.layout} columns={block.columns} photoShape={block.photoShape} cardBg={block.cardBg} />
+          )}
         </>
       );
     case "button": {
       const link = resolveHref(ctx, block.target);
       if (!link || !block.label) return null;
       return (
-        <a href={link.href} className={`pcf-btn text-lg${block.tone !== "accent" ? ` is-${block.tone}` : ""}`} {...(block.newTab ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
+        <a
+          href={block.passParams && link.external ? withVisitorParams(link.href, ctx) : link.href}
+          className={`pcf-btn${block.size ? ` is-${block.size}` : " text-lg"}${block.tone !== "accent" ? ` is-${block.tone}` : ""}${block.uppercase ? " uppercase" : ""}${block.fullWidth ? " w-full" : ""}`}
+          style={block.radius >= 0 ? { borderRadius: block.radius } : undefined}
+          data-track={link.external ? "offer" : undefined}
+          data-track-target={link.external ? block.label : undefined}
+          {...(block.newTab ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+        >
           {block.label}
         </a>
       );
@@ -314,23 +342,37 @@ function renderBlock(ctx: HomeContext, block: Block): ReactNode {
     case "pricing": {
       const tiers = block.tiers.filter((tier) => tier.name || tier.price);
       if (!tiers.length) return null;
+      const columns = block.cardWidth ? `repeat(auto-fit, minmax(min(100%, 240px), ${block.cardWidth}px))` : `repeat(auto-fit, minmax(min(100%, 280px), 1fr))`;
       return (
         <>
           <Heading text={block.heading} />
-          <div className="pcf-tiers" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, 280px), 1fr))` }}>
+          <div className={`pcf-tiers${block.phoneAccordion ? " is-acc" : ""}`} style={{ gridTemplateColumns: columns, ...(block.cardWidth ? { justifyContent: "center" } : {}) }}>
             {tiers.map((tier, index) => {
               const link = tier.url ? resolveHref(ctx, tier.url) : null;
+              const href = link ? (tier.passParams && link.external ? withVisitorParams(link.href, ctx) : link.href) : null;
               const image = tier.imageAssetId ? assetSrc(funnel, tier.imageAssetId) : tier.imageSrc;
-              return (
-                <article key={index} className={`pcf-tier${tier.highlight ? " is-on" : ""}${tier.tone !== "accent" ? ` is-${tier.tone}` : ""}`}>
+              const badgeImage = tier.badgeImageAssetId ? assetSrc(funnel, tier.badgeImageAssetId) : tier.badgeImageSrc;
+              const cardStyle: CSSProperties = { ...(tier.cardBg ? { background: tier.cardBg, borderColor: tier.cardBg, color: tier.cardText ?? contrastText(tier.cardBg) } : tier.cardText ? { color: tier.cardText } : {}) };
+              const buttonStyle: CSSProperties = {
+                ...(tier.buttonColor ? { background: tier.buttonColor, borderColor: tier.buttonColor, color: tier.buttonTextColor ?? readableOn(tier.buttonColor, "#ffffff") } : tier.buttonTextColor ? { color: tier.buttonTextColor } : {}),
+                ...(tier.buttonRadius >= 0 ? { borderRadius: tier.buttonRadius } : {}),
+              };
+              const button =
+                href && tier.buttonText ? (
+                  <a href={href} className={`pcf-btn mt-auto w-full text-lg${tier.tone !== "accent" ? ` is-${tier.tone}` : ""}${tier.uppercase ? " uppercase" : ""}`} style={buttonStyle} data-track="offer" data-track-target={tier.name || tier.buttonText} {...(tier.newTab ? { target: "_blank", rel: "noopener noreferrer" } : link?.external ? { rel: "noopener" } : {})}>
+                    {tier.buttonText}
+                  </a>
+                ) : null;
+              const content = (
+                <>
                   {image ? <img src={image} alt="" className="pcf-tier-img" loading="lazy" /> : null}
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-2xl font-extrabold [overflow-wrap:anywhere]">{tier.name}</h3>
+                    <h3 className="pcf-tier-name text-2xl font-extrabold [overflow-wrap:anywhere]">{tier.name}</h3>
                     {tier.badge ? <span className="pcf-tier-badge">{tier.badge}</span> : null}
                   </div>
                   {tier.price ? (
                     <p className="flex flex-wrap items-baseline gap-2">
-                      <span className="text-4xl font-extrabold">{tier.price}</span>
+                      <span className="pcf-tier-amount text-4xl font-extrabold">{tier.price}</span>
                       {tier.was ? <s className="pcf-highlight opacity-80">{tier.was}</s> : null}
                     </p>
                   ) : null}
@@ -369,15 +411,30 @@ function renderBlock(ctx: HomeContext, block: Block): ReactNode {
                       })}
                     </ul>
                   ) : null}
-                  {link && tier.buttonText ? (
-                    <a href={link.href} className={`pcf-btn mt-auto w-full text-lg${tier.tone !== "accent" ? ` is-${tier.tone}` : ""}`} data-track="offer" data-track-target={tier.name || tier.buttonText} {...(tier.newTab ? { target: "_blank", rel: "noopener noreferrer" } : link.external ? { rel: "noopener" } : {})}>
-                      {tier.buttonText}
-                    </a>
-                  ) : null}
-                </article>
+                  {button}
+                </>
+              );
+              return (
+                <div key={index} className="pcf-tier-slot" style={tier.offsetTop ? ({ "--pcf-offset": `${tier.offsetTop}px` } as CSSProperties) : undefined}>
+                  {badgeImage ? <img src={badgeImage} alt={tier.badge || ""} className="pcf-tier-badge-img" loading="lazy" /> : null}
+                  {block.phoneAccordion ? (
+                    <details className={`pcf-tier${tier.highlight ? " is-on" : ""}${tier.tone !== "accent" ? ` is-${tier.tone}` : ""}`} style={cardStyle} open data-phone-closed={tier.highlight ? undefined : "1"}>
+                      <summary className="pcf-tier-sum">
+                        <span className="text-xl font-extrabold [overflow-wrap:anywhere]">{tier.name}</span>
+                        <span className="text-xl font-extrabold">{tier.price}</span>
+                      </summary>
+                      {content}
+                    </details>
+                  ) : (
+                    <article className={`pcf-tier${tier.highlight ? " is-on" : ""}${tier.tone !== "accent" ? ` is-${tier.tone}` : ""}`} style={cardStyle}>
+                      {content}
+                    </article>
+                  )}
+                </div>
               );
             })}
           </div>
+          {block.phoneAccordion ? <PhoneCollapse /> : null}
           {block.footnote ? <p className="mt-4 whitespace-pre-line text-sm opacity-80 [overflow-wrap:anywhere]">{block.footnote}</p> : null}
         </>
       );
@@ -388,7 +445,7 @@ function renderBlock(ctx: HomeContext, block: Block): ReactNode {
       return (
         <>
           <Heading text={block.heading} />
-          <div className="grid gap-4 text-left sm:grid-cols-2 lg:grid-cols-3">
+          <div className={`grid gap-4 text-left ${block.columns >= 2 ? "sm:grid-cols-2" : ""} ${block.columns >= 3 ? "lg:grid-cols-3" : ""}`}>
             {items.map((item, index) => (
               <figure key={index} className="pcf-content m-0 flex flex-col gap-2">
                 {item.photoAssetId || item.photoSrc ? <img src={item.photoAssetId ? assetSrc(funnel, item.photoAssetId) : item.photoSrc} alt={item.name} className="pcf-avatar" loading="lazy" /> : null}
@@ -398,7 +455,16 @@ function renderBlock(ctx: HomeContext, block: Block): ReactNode {
                     <span className="opacity-30">{"★".repeat(5 - item.rating)}</span>
                   </span>
                 ) : null}
-                <blockquote className="m-0 whitespace-pre-line [overflow-wrap:anywhere]">{item.quote}</blockquote>
+                {block.expandable && item.quote.length > 280 ? (
+                  <details className="pcf-quote">
+                    <summary>
+                      <blockquote className="pcf-quote-short m-0 whitespace-pre-line [overflow-wrap:anywhere]">{item.quote}</blockquote>
+                      <span className="pcf-quote-more">Read more</span>
+                    </summary>
+                  </details>
+                ) : (
+                  <blockquote className="m-0 whitespace-pre-line [overflow-wrap:anywhere]">{item.quote}</blockquote>
+                )}
                 {item.name || item.role ? <figcaption className="text-sm opacity-80 [overflow-wrap:anywhere]">— {[item.name, item.role].filter(Boolean).join(", ")}</figcaption> : null}
               </figure>
             ))}
@@ -467,30 +533,76 @@ function renderBlock(ctx: HomeContext, block: Block): ReactNode {
     case "episodes": {
       if (!ctx.days.length) return null;
       const link = block.target ? resolveHref(ctx, block.target) : null;
+      const cols = { 2: "sm:grid-cols-2", 3: "sm:grid-cols-2 lg:grid-cols-3", 4: "sm:grid-cols-2 lg:grid-cols-4" }[block.columns] ?? "sm:grid-cols-2 lg:grid-cols-3";
       return (
         <>
           <Heading text={block.heading} />
-          <ol className="grid gap-4 text-left sm:grid-cols-2 lg:grid-cols-3">
+          <ol className={`grid gap-4 text-left ${cols}`}>
             {ctx.days.map((day) => {
               const index = ctx.loaded.days.findIndex((item) => item.id === day.id);
+              const open = ctx.states[index]?.kind === "video" || ctx.states[index]?.kind === "live";
               const thumb = dayThumb(day, ctx.base, ctx.states[index]?.kind === "video");
+              const label = !open && block.lockedButtonText ? block.lockedButtonText : block.buttonText;
               return (
-                <li key={day.id} className="pcf-content flex flex-col gap-2">
+                <li key={day.id} className="pcf-content flex flex-col gap-2" style={block.cardBg ? { background: block.cardBg, borderColor: block.cardBg, color: contrastText(block.cardBg) } : undefined}>
                   <span className="pcf-thumb relative block bg-black/80" style={{ aspectRatio: "16 / 9" }}>
                     {thumb ? <img src={thumb} alt="" className="h-full w-full object-cover" loading="lazy" /> : null}
+                    {block.playColor && open ? (
+                      <span className="pcf-grid-play" aria-hidden="true" style={{ background: block.playColor, color: readableOn(block.playColor, "#ffffff") }}>
+                        <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+                          <path d="M8 5v14l11-7z" />
+                        </svg>
+                      </span>
+                    ) : null}
                   </span>
                   <span className="text-xs font-bold uppercase tracking-wider opacity-70">{dayLabel(day)}</span>
                   <span className={`font-semibold [overflow-wrap:anywhere]${block.showSummary && day.summary ? "" : " flex-1"}`}>{day.title || dayLabel(day)}</span>
                   {block.showSummary && day.summary ? <span className="flex-1 text-sm opacity-80 [overflow-wrap:anywhere]">{day.summary}</span> : null}
-                  {link && block.buttonText ? (
+                  {link && label ? (
                     <a href={link.href} className="pcf-btn w-full" data-track="offer" data-track-target={dayLabel(day)}>
-                      {block.buttonText}
+                      {label}
                     </a>
                   ) : null}
                 </li>
               );
             })}
           </ol>
+        </>
+      );
+    }
+    case "bonuses": {
+      const items = block.items.filter((item) => item.title || item.imageAssetId || item.imageSrc);
+      if (!items.length) return null;
+      return (
+        <>
+          <Heading text={block.heading} />
+          <div className="flex flex-col gap-5 text-left">
+            {items.map((item, index) => {
+              const cover = item.imageAssetId ? assetSrc(funnel, item.imageAssetId) : item.imageSrc;
+              return (
+                <article key={index} className={`pcf-bonus-card${block.alternate && index % 2 === 1 ? " is-flip" : ""}`} style={block.cardBg ? { background: block.cardBg, color: contrastText(block.cardBg) } : undefined}>
+                  {cover ? <img src={cover} alt="" className="pcf-bonus-cover" loading="lazy" /> : null}
+                  <div className="min-w-0 flex-1">
+                    {item.value ? (
+                      <p className="pcf-bonus-value">
+                        {block.valueLabel} {item.value}
+                      </p>
+                    ) : null}
+                    {item.title ? <h3 className="pcf-heading text-2xl font-bold [overflow-wrap:anywhere] sm:text-3xl">{item.title}</h3> : null}
+                    {lines(item.bullets).length ? (
+                      <ul className="pcf-checks">
+                        {lines(item.bullets).map((bullet, at) => (
+                          <li key={at} className="[overflow-wrap:anywhere]">
+                            {bullet}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
         </>
       );
     }

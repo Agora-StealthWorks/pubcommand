@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { headers } from "next/headers";
 import type { ReactNode } from "react";
 import { googleCalendarUrl, type CalendarEvent } from "../../../../../modules/funnels/calendar";
 import { reactAttrs, splitHeadCode } from "../../../../../modules/funnels/code";
@@ -6,7 +8,7 @@ import { RichContentStyles } from "@/components/rich-text-editor/content-css";
 import { readableOn, safeColor } from "../../../../../modules/funnels/checks";
 import { navStrip } from "../../../../../modules/funnels/nav";
 import type { DayState } from "../../../../../modules/funnels/state";
-import { dayLabel, dayThumb, funnelRules, isTextModule, type DayRow, type FunnelRow, type NavItemRow } from "./data";
+import { dayLabel, dayThumb, funnelDesign, funnelRules, isTextModule, type DayRow, type FunnelRow, type NavItemRow } from "./data";
 import type { LoadedFunnel } from "./public";
 import { viewerFacts } from "./public";
 import type { ViewerCookie } from "../../../../../modules/funnels/viewer";
@@ -111,7 +113,16 @@ export function FunnelShell({
       ? { at: headerTiming.at, text: deadlineText(loaded.funnel.deadlineBarText, headerTiming.at, loaded.timeZone), button: headerHref ? { text: loaded.funnel.deadlineBarButtonText.trim(), href: headerHref } : null }
       : null;
   const logo = branding.logoSrc ? (
-    <img src={branding.logoSrc} alt={branding.brandName} className="pcf-logo" />
+    theme.logoPhoneSrc ? (
+      <picture>
+        <source media="(max-width: 767px)" srcSet={theme.logoPhoneSrc} />
+        <img src={branding.logoSrc} alt={branding.brandName} className="pcf-logo" />
+      </picture>
+    ) : (
+      <img src={branding.logoSrc} alt={branding.brandName} className="pcf-logo" />
+    )
+  ) : theme.logoPhoneSrc ? (
+    <img src={theme.logoPhoneSrc} alt={branding.brandName} className="pcf-logo" />
   ) : (
     <span className="block truncate text-lg font-bold tracking-tight">{branding.brandName}</span>
   );
@@ -128,7 +139,7 @@ export function FunnelShell({
       {hideHeader ? null : headerBar ? (
         <header className="pcf-header sticky top-0 z-40" style={{ background: safeColor(loaded.funnel.deadlineBarBg, "#0a0f0d"), color: safeColor(loaded.funnel.deadlineBarColor, "#ffffff") }} data-deadline-bar="header">
           <div className="pcf-wrap pcf-topbar py-3" style={{ maxWidth: 1440 }}>
-            <span className="pcf-topbar-logo inline-flex max-w-[40%] items-center">{theme.logoHref ? <a href={theme.logoHref} aria-label={branding.brandName}>{logo}</a> : logo}</span>
+            <span className={`pcf-topbar-logo inline-flex max-w-[40%] items-center${theme.logoPhoneSrc ? " has-phone-logo" : ""}`}>{theme.logoHref ? <a href={theme.logoHref} aria-label={branding.brandName}>{logo}</a> : logo}</span>
             <div className="pcf-topbar-clock">
               <span className="pcf-topbar-text [overflow-wrap:anywhere]">{headerBar.text}</span>
               <Countdown
@@ -221,6 +232,29 @@ export function funnelIcons(funnel: Pick<FunnelRow, "slug" | "faviconAssetId" | 
   if (funnel.faviconAssetId) return { icon: `/l/${funnel.slug}/asset/${funnel.faviconAssetId}?v=${funnel.updatedAt.getTime()}` };
   if (funnel.faviconUrl && /^https:\/\//i.test(funnel.faviconUrl)) return { icon: funnel.faviconUrl };
   return undefined;
+}
+
+/**
+ * Link-preview tags (Facebook, X, iMessage, Slack): the Design tab's share image and text.
+ * The image address is made absolute from the request host, as link previewers need.
+ */
+export async function funnelShare(funnel: FunnelRow, title: string): Promise<Pick<Metadata, "description" | "openGraph" | "twitter">> {
+  const design = funnelDesign(funnel);
+  const image = design.share.imageAssetId ? `/l/${funnel.slug}/asset/${design.share.imageAssetId}` : design.share.imageUrl;
+  const description = design.share.description || undefined;
+  if (!image && !description) return {};
+  let absolute = image;
+  if (image && image.startsWith("/")) {
+    const list = await headers();
+    const host = list.get("x-forwarded-host")?.split(",")[0]?.trim() || list.get("host");
+    const proto = list.get("x-forwarded-proto")?.split(",")[0]?.trim() || "https";
+    absolute = host ? `${proto}://${host}${image}` : null;
+  }
+  return {
+    ...(description ? { description } : {}),
+    openGraph: { title, ...(description ? { description } : {}), ...(absolute ? { images: [{ url: absolute }] } : {}) },
+    twitter: { card: absolute ? "summary_large_image" : "summary", title, ...(description ? { description } : {}), ...(absolute ? { images: [absolute] } : {}) },
+  };
 }
 
 function LockBadge() {

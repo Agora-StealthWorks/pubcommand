@@ -9,6 +9,7 @@ import { useState, type ReactNode } from "react";
 import {
   BLOCK_ALIGNS,
   RADIAL_POSITIONS,
+  PHOTO_SHAPES,
   BLOCK_INFO,
   BLOCK_PADDINGS,
   BLOCK_TYPES,
@@ -54,7 +55,16 @@ export type HomeBuilderProps = {
 const input = "block h-11 w-full min-w-0 rounded-md border border-line bg-white px-3 text-sm text-ink";
 const small = "inline-flex min-h-9 items-center justify-center rounded-md border border-line bg-white px-2.5 text-xs font-semibold hover:bg-canvas disabled:opacity-40";
 
-function Labelled({ label, htmlFor, hint, children, className = "" }: { label: string; htmlFor: string; hint?: string; children: ReactNode; className?: string }) {
+/** A link to another builder tab. Opens in a new browser tab, so nothing unsaved here is lost. */
+function TabLink({ funnelId, tab, children }: { funnelId: string; tab: string; children: ReactNode }) {
+  return (
+    <a href={`/funnels/${funnelId}?tab=${tab}`} target="_blank" rel="noopener" className="font-semibold text-accent underline underline-offset-2" title="Opens in a new tab, so nothing unsaved here is lost">
+      {children} ↗
+    </a>
+  );
+}
+
+function Labelled({ label, htmlFor, hint, children, className = "" }: { label: string; htmlFor: string; hint?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <div className={`min-w-0 ${className}`}>
       <label htmlFor={htmlFor} className="text-sm font-medium text-ink">
@@ -66,7 +76,7 @@ function Labelled({ label, htmlFor, hint, children, className = "" }: { label: s
   );
 }
 
-function TextInput({ id, label, value, onChange, hint, type = "text", placeholder, className }: { id: string; label: string; value: string; onChange: (value: string) => void; hint?: string; type?: string; placeholder?: string; className?: string }) {
+function TextInput({ id, label, value, onChange, hint, type = "text", placeholder, className }: { id: string; label: string; value: string; onChange: (value: string) => void; hint?: ReactNode; type?: string; placeholder?: string; className?: string }) {
   return (
     <Labelled label={label} htmlFor={id} hint={hint} className={className}>
       <input id={id} type={type} className={input} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
@@ -74,7 +84,7 @@ function TextInput({ id, label, value, onChange, hint, type = "text", placeholde
   );
 }
 
-function SelectInput({ id, label, value, options, onChange, hint, className }: { id: string; label: string; value: string; options: Option[]; onChange: (value: string) => void; hint?: string; className?: string }) {
+function SelectInput({ id, label, value, options, onChange, hint, className }: { id: string; label: string; value: string; options: Option[]; onChange: (value: string) => void; hint?: ReactNode; className?: string }) {
   return (
     <Labelled label={label} htmlFor={id} hint={hint} className={className}>
       <select id={id} className="pc-control w-full text-sm" value={value} onChange={(event) => onChange(event.target.value)}>
@@ -88,7 +98,7 @@ function SelectInput({ id, label, value, options, onChange, hint, className }: {
   );
 }
 
-function Toggle({ label, checked, onChange, hint }: { label: string; checked: boolean; onChange: (value: boolean) => void; hint?: string }) {
+function Toggle({ label, checked, onChange, hint }: { label: string; checked: boolean; onChange: (value: boolean) => void; hint?: ReactNode }) {
   return (
     <label className="flex items-start gap-2 text-sm">
       <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-accent" />
@@ -228,6 +238,13 @@ function UploadField({ id, label = "Image", assetId, src, onChange, funnelId, pu
   );
 }
 
+const SIZE_OPTIONS = [
+  { value: "", label: "The design's size" },
+  { value: "md", label: "Medium" },
+  { value: "lg", label: "Large" },
+  { value: "xl", label: "Extra large" },
+];
+
 const TONE_OPTIONS = [
   { value: "accent", label: "Accent colour" },
   { value: "accent2", label: "Second accent" },
@@ -246,7 +263,7 @@ function BlockFields({ block, set, props }: { block: Block; set: (patch: Record<
           <span className="hidden sm:block" />
           <TextInput id={id("heading")} label="Headline" value={block.heading} onChange={(heading) => set({ heading })} />
           <TextInput id={id("accent")} label="Accent part" hint="Shown after the headline in a design colour." value={block.accent} onChange={(accent) => set({ accent })} />
-          <SelectInput id={id("tone")} label="Accent part colour" value={block.accentTone} options={TONE_OPTIONS} onChange={(accentTone) => set({ accentTone })} hint="Set the colours on the Design tab." />
+          <SelectInput id={id("tone")} label="Accent part colour" value={block.accentTone} options={TONE_OPTIONS} onChange={(accentTone) => set({ accentTone })} hint={<>Set the colours on the <TabLink funnelId={props.funnelId} tab="design">Design tab</TabLink>.</>} />
           <Labelled label="Subhead" htmlFor={id("sub")} className="sm:col-span-2">
             <textarea id={id("sub")} rows={2} className="block w-full rounded-md border border-line px-3 py-2 text-sm" value={block.sub} onChange={(event) => set({ sub: event.target.value })} />
           </Labelled>
@@ -302,7 +319,7 @@ function BlockFields({ block, set, props }: { block: Block; set: (patch: Record<
           <div className="pt-6">
             <Toggle label="Link open modules" checked={block.linkModules} onChange={(linkModules) => set({ linkModules })} />
           </div>
-          <p className="text-xs text-muted sm:col-span-3">Built from the modules (Days tab) and placeholders marked “list in the agenda” (Pages & links).</p>
+          <p className="text-xs text-muted sm:col-span-3">Built from the modules (<TabLink funnelId={props.funnelId} tab="days">Modules tab</TabLink>) and placeholders marked “list in the agenda” (<TabLink funnelId={props.funnelId} tab="pages">Pages & links</TabLink>).</p>
         </div>
       );
     case "optin":
@@ -346,7 +363,11 @@ function BlockFields({ block, set, props }: { block: Block; set: (patch: Record<
             ]}
             onChange={(layout) => set({ layout })}
           />
-          <p className="text-xs text-muted sm:col-span-2">{props.hostCount ? `Shows the ${props.hostCount} host${props.hostCount === 1 ? "" : "s"} from the Hosts tab.` : "Add hosts on the Hosts tab; this block stays hidden until then."}</p>
+          <SelectInput id={id("cols")} label="Columns (wide screens)" value={String(block.columns)} options={[{ value: "0", label: "Automatic" }, ...[1, 2, 3, 4].map((n) => ({ value: String(n), label: String(n) }))]} onChange={(value) => set({ columns: Number(value) })} />
+          <SelectInput id={id("shape")} label="Photo shape" value={block.photoShape} options={PHOTO_SHAPES.map((value) => ({ value, label: cap(value) }))} onChange={(photoShape) => set({ photoShape })} />
+          <ColorOrNone id={id("cardBg")} label="Card colour" value={block.cardBg} onChange={(cardBg) => set({ cardBg })} noneLabel="Content box" />
+          <TextInput id={id("initial")} label="Show first (then Load more)" type="number" hint="0 = show everyone." value={String(block.initialCount)} onChange={(value) => set({ initialCount: Math.max(0, Math.min(60, Number(value) || 0)) })} />
+          <p className="text-xs text-muted sm:col-span-2">{props.hostCount ? <>Shows the {props.hostCount} host{props.hostCount === 1 ? "" : "s"} from the <TabLink funnelId={props.funnelId} tab="hosts">Hosts tab</TabLink>. Add, edit or reorder them there.</> : <>Add hosts on the <TabLink funnelId={props.funnelId} tab="hosts">Hosts tab</TabLink>; this block stays hidden until then.</>}</p>
         </div>
       );
     case "button":
@@ -354,8 +375,15 @@ function BlockFields({ block, set, props }: { block: Block; set: (patch: Record<
         <div className="space-y-3">
           <TextInput id={id("label")} label="Button text" value={block.label} onChange={(label) => set({ label })} />
           <TargetField id={id("target")} label="Goes to" value={block.target} onChange={(target) => set({ target })} props={props} />
-          <SelectInput id={id("tone")} label="Button colour" value={block.tone} options={TONE_OPTIONS} onChange={(tone) => set({ tone })} />
+          <div className="grid gap-3 sm:grid-cols-3">
+            <SelectInput id={id("tone")} label="Button colour" value={block.tone} options={TONE_OPTIONS} onChange={(tone) => set({ tone })} />
+            <SelectInput id={id("size")} label="Size" value={block.size} options={SIZE_OPTIONS} onChange={(size) => set({ size })} />
+            <TextInput id={id("radius")} label="Corner radius (px)" type="number" hint="-1 = the design's." value={String(block.radius)} onChange={(value) => set({ radius: Math.max(-1, Math.min(40, Number(value))) })} />
+          </div>
           <Toggle label="Open in a new tab" checked={block.newTab} onChange={(newTab) => set({ newTab })} />
+          <Toggle label="CAPITAL LETTERS" checked={block.uppercase} onChange={(uppercase) => set({ uppercase })} />
+          <Toggle label="Full width" checked={block.fullWidth} onChange={(fullWidth) => set({ fullWidth })} />
+          <Toggle label="Pass the visitor's tracking values (utm_…) on to the web address" checked={block.passParams} onChange={(passParams) => set({ passParams })} hint="For checkout links: your order system sees which email or ad the buyer came from." />
         </div>
       );
     case "image":
@@ -391,7 +419,7 @@ function BlockFields({ block, set, props }: { block: Block; set: (patch: Record<
             label="Packages"
             max={MAX_TIERS}
             items={block.tiers}
-            blank={{ name: "", price: "", was: "", badge: "", features: "", bonuses: "", buttonText: "Buy now", url: "", highlight: false, newTab: false, tone: "accent" as const, imageAssetId: "", imageSrc: "" }}
+            blank={{ name: "", price: "", was: "", badge: "", features: "", bonuses: "", buttonText: "Buy now", url: "", highlight: false, newTab: false, tone: "accent" as const, imageAssetId: "", imageSrc: "", cardBg: null, cardText: null, buttonColor: null, buttonTextColor: null, buttonRadius: -1, uppercase: false, badgeImageAssetId: "", badgeImageSrc: "", offsetTop: 0, passParams: false }}
             onChange={(tiers) => set({ tiers })}
             render={(tier, put, at) => (
               <div className="grid gap-3 sm:grid-cols-2">
@@ -414,9 +442,31 @@ function BlockFields({ block, set, props }: { block: Block; set: (patch: Record<
                 <span className="hidden sm:block" />
                 <Toggle label="Highlight this package" checked={tier.highlight} onChange={(highlight) => put({ highlight })} />
                 <Toggle label="Open the order link in a new tab" checked={tier.newTab} onChange={(newTab) => put({ newTab })} />
+                <Toggle label="Pass the visitor's tracking values (utm_…) to the order link" checked={tier.passParams} onChange={(passParams) => put({ passParams })} />
+                <details className="sm:col-span-2">
+                  <summary className="cursor-pointer text-sm font-semibold">Card and button look</summary>
+                  <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                    <ColorOrNone id={id(`t${at}-cbg`)} label="Card colour" value={tier.cardBg} onChange={(cardBg) => put({ cardBg })} noneLabel="Default" />
+                    <ColorOrNone id={id(`t${at}-ctx`)} label="Card text" value={tier.cardText} onChange={(cardText) => put({ cardText })} noneLabel="Default" />
+                    <TextInput id={id(`t${at}-off`)} label="Push down (px)" type="number" hint="Wide screens: a shorter card beside a taller one." value={String(tier.offsetTop)} onChange={(value) => put({ offsetTop: Math.max(0, Math.min(200, Number(value) || 0)) })} />
+                    <ColorOrNone id={id(`t${at}-bbg`)} label="Button colour" value={tier.buttonColor} onChange={(buttonColor) => put({ buttonColor })} noneLabel="From the colour above" />
+                    <ColorOrNone id={id(`t${at}-btx`)} label="Button text" value={tier.buttonTextColor} onChange={(buttonTextColor) => put({ buttonTextColor })} noneLabel="Automatic" />
+                    <TextInput id={id(`t${at}-br`)} label="Button corner radius (px)" type="number" hint="-1 = the design's." value={String(tier.buttonRadius)} onChange={(value) => put({ buttonRadius: Math.max(-1, Math.min(40, Number(value))) })} />
+                    <div className="sm:col-span-3">
+                      <Toggle label="Button in CAPITAL LETTERS" checked={tier.uppercase} onChange={(uppercase) => put({ uppercase })} />
+                    </div>
+                    <div className="sm:col-span-3">
+                      <UploadField id={id(`t${at}-badge-img`)} label="Badge image" assetId={tier.badgeImageAssetId} src={tier.badgeImageSrc} onChange={(value) => put({ badgeImageAssetId: value.assetId, badgeImageSrc: value.src })} funnelId={props.funnelId} publicPath={props.publicPath} hint="Optional: e.g. a “Best value” ribbon above the card." />
+                    </div>
+                  </div>
+                </details>
               </div>
             )}
           />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <TextInput id={id("cardWidth")} label="Card width (px)" type="number" hint="0 = cards share the row. e.g. 448 for two 28rem cards, centred." value={String(block.cardWidth)} onChange={(value) => set({ cardWidth: Math.max(0, Math.min(640, Number(value) || 0)) })} />
+            <Toggle label="On phones, fold the packages (only the highlighted one starts open)" checked={block.phoneAccordion} onChange={(phoneAccordion) => set({ phoneAccordion })} />
+          </div>
           <Labelled label="Line under the packages" htmlFor={id("footnote")} hint="Optional, e.g. the guarantee.">
             <textarea id={id("footnote")} rows={2} className="block w-full rounded-md border border-line px-3 py-2 text-sm" value={block.footnote} onChange={(event) => set({ footnote: event.target.value })} />
           </Labelled>
@@ -425,7 +475,11 @@ function BlockFields({ block, set, props }: { block: Block; set: (patch: Record<
     case "testimonials":
       return (
         <div className="space-y-3">
-          <TextInput id={id("heading")} label="Heading" value={block.heading} onChange={(heading) => set({ heading })} />
+          <div className="grid gap-3 sm:grid-cols-3">
+            <TextInput id={id("heading")} label="Heading" value={block.heading} onChange={(heading) => set({ heading })} />
+            <SelectInput id={id("cols")} label="Columns (wide screens)" value={String(block.columns)} options={[1, 2, 3].map((n) => ({ value: String(n), label: String(n) }))} onChange={(value) => set({ columns: Number(value) })} />
+            <Toggle label="Long quotes: first lines + Read more" checked={block.expandable} onChange={(expandable) => set({ expandable })} />
+          </div>
           <ItemList
             label="Testimonials"
             max={MAX_ITEMS}
@@ -496,10 +550,44 @@ function BlockFields({ block, set, props }: { block: Block; set: (patch: Record<
           <div className="sm:col-span-2">
             <TargetField id={id("target")} label="Buttons go to" value={block.target} onChange={(target) => set({ target })} props={props} />
           </div>
+          <TextInput id={id("lockedButton")} label="Button on modules not open yet" hint="Empty = the same button text." value={block.lockedButtonText} onChange={(lockedButtonText) => set({ lockedButtonText })} />
+          <SelectInput id={id("cols")} label="Columns (wide screens)" value={String(block.columns)} options={[2, 3, 4].map((n) => ({ value: String(n), label: String(n) }))} onChange={(value) => set({ columns: Number(value) })} />
+          <ColorOrNone id={id("cardBg")} label="Card colour" value={block.cardBg} onChange={(cardBg) => set({ cardBg })} noneLabel="Content box" />
+          <ColorOrNone id={id("play")} label="Play circle on open modules" value={block.playColor} onChange={(playColor) => set({ playColor })} noneLabel="None" />
           <div className="sm:col-span-2">
-            <Toggle label="Show each module's short description" checked={block.showSummary} onChange={(showSummary) => set({ showSummary })} hint="Write it in Modules → the module → Short description." />
+            <Toggle label="Show each module's short description" checked={block.showSummary} onChange={(showSummary) => set({ showSummary })} hint={<>Write it on the <TabLink funnelId={props.funnelId} tab="days">Modules tab</TabLink> → the module → Short description.</>} />
           </div>
           <p className="text-xs text-muted sm:col-span-2">Shows every module as a card (thumbnail, label, title, description).</p>
+        </div>
+      );
+    case "bonuses":
+      return (
+        <div className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <TextInput id={id("heading")} label="Heading" value={block.heading} onChange={(heading) => set({ heading })} />
+            <TextInput id={id("valueLabel")} label="Value label" hint="Shown before each value, e.g. Value:" value={block.valueLabel} onChange={(valueLabel) => set({ valueLabel })} />
+            <ColorOrNone id={id("cardBg")} label="Card colour" value={block.cardBg} onChange={(cardBg) => set({ cardBg })} noneLabel="Light tint" />
+          </div>
+          <Toggle label="Covers switch sides card by card (wide screens)" checked={block.alternate} onChange={(alternate) => set({ alternate })} />
+          <ItemList
+            label="Bonuses"
+            max={MAX_ITEMS}
+            items={block.items}
+            blank={{ imageAssetId: "", imageSrc: "", value: "", title: "", bullets: "" }}
+            onChange={(items) => set({ items })}
+            render={(item, put, at) => (
+              <div className="space-y-3">
+                <UploadField id={id(`bn${at}`)} label="Cover" assetId={item.imageAssetId} src={item.imageSrc} onChange={(value) => put({ imageAssetId: value.assetId, imageSrc: value.src })} funnelId={props.funnelId} publicPath={props.publicPath} />
+                <div className="grid gap-3 sm:grid-cols-[1fr_10rem]">
+                  <TextInput id={id(`bt${at}`)} label="Title" value={item.title} onChange={(title) => put({ title })} />
+                  <TextInput id={id(`bv${at}`)} label="Value" placeholder="$36" value={item.value} onChange={(value) => put({ value })} />
+                </div>
+                <Labelled label="Bullets" htmlFor={id(`bb${at}`)} hint="One per line, shown with check marks.">
+                  <textarea id={id(`bb${at}`)} rows={4} className="block w-full rounded-md border border-line px-3 py-2 text-sm" value={item.bullets} onChange={(event) => put({ bullets: event.target.value })} />
+                </Labelled>
+              </div>
+            )}
+          />
         </div>
       );
     case "rating":
@@ -712,7 +800,7 @@ export function HomeBuilder(props: HomeBuilderProps) {
           <section className="rounded-xl border border-line bg-white p-4">
             <h2 className="text-base font-semibold">Offer section</h2>
             <p className="mt-1 text-sm text-muted">
-              Shown under every module's video (turn it off per module on the Modules tab). Buttons, the top bar and locked downloads can jump here with <code>#offer</code>. Pricing, testimonials, logos, FAQ and the episode grid live here.
+              Shown under every module's video (turn it off per module on the <TabLink funnelId={props.funnelId} tab="days">Modules tab</TabLink>). Buttons, the top bar and locked downloads can jump here with <code>#offer</code>. Pricing, testimonials, logos, FAQ and the episode grid live here.
             </p>
           </section>
         ) : (

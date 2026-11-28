@@ -42,6 +42,9 @@ export const THUMB_STYLES = ["rounded", "square", "pill"] as const;
 export const ACTIVE_STYLES = ["ring", "underline", "bold"] as const;
 export const LOCKED_STYLES = ["lock_dim", "lock", "dim"] as const;
 export const NAV_FADES = ["others", "locked", "none"] as const;
+export const BUTTON_SIZES = ["md", "lg", "xl"] as const;
+export const COUNTDOWN_SIZES = ["sm", "md", "lg"] as const;
+export const LABEL_FONTS = ["body", "heading"] as const;
 
 type OneOf<T extends readonly string[]> = T[number];
 
@@ -67,6 +70,13 @@ export type Design = {
     logoAlign: OneOf<typeof ALIGNS>;
     logoLink: OneOf<typeof LOGO_LINKS>;
     logoLinkUrl: string | null;
+    /** Header colour strength, 0–100 % (below 100 the page shows through). */
+    bgOpacity: number;
+    /** Keep the header at the top while scrolling. */
+    sticky: boolean;
+    /** A separate logo for phones (under 768 px); none = the main logo. */
+    logoMobileAssetId: string | null;
+    logoMobileUrl: string | null;
   };
   page: {
     bg: string;
@@ -95,6 +105,10 @@ export type Design = {
     videoRadius: number;
     /** Padding around the video inside its frame, px (0 = edge to edge, no frame). */
     videoPadding: number;
+    /** Button colour on hover; null = slightly faded. */
+    buttonHover: string | null;
+    buttonSize: OneOf<typeof BUTTON_SIZES>;
+    buttonUppercase: boolean;
   };
   content: {
     bg: string;
@@ -115,6 +129,25 @@ export type Design = {
     activeStyle: OneOf<typeof ACTIVE_STYLES>;
     lockedStyle: OneOf<typeof LOCKED_STYLES>;
     fade: OneOf<typeof NAV_FADES>;
+    /** Episode list beside the video: row colour, row hover colour, line between rows, status text and play circle colours. null = automatic. */
+    rowBg: string | null;
+    rowHoverBg: string | null;
+    rowBorder: string | null;
+    statusColor: string | null;
+    playColor: string | null;
+  };
+  /** Countdowns (flip clock and boxes): the message font, tile size, captions and colons. */
+  countdown: {
+    labelFont: OneOf<typeof LABEL_FONTS>;
+    size: OneOf<typeof COUNTDOWN_SIZES>;
+    captions: boolean;
+    colons: boolean;
+  };
+  /** Sharing: the image and text shown when a funnel link is shared (Facebook, X, iMessage…). */
+  share: {
+    imageAssetId: string | null;
+    imageUrl: string | null;
+    description: string;
   };
   footer: {
     bg: string;
@@ -148,10 +181,16 @@ export const DEFAULT_DESIGN: Design = {
     logoAlign: "center",
     logoLink: "home",
     logoLinkUrl: null,
+    bgOpacity: 100,
+    sticky: false,
+    logoMobileAssetId: null,
+    logoMobileUrl: null,
   },
-  page: { bg: "#f5f6f8", imageAssetId: null, imageUrl: null, text: "#1f2937", accent: "#1d4ed8", accent2: null, highlight: null, buttonText: null, buttonRadius: 8, buttonStyle: "fill", font: "system", headingFont: null, contentWidth: 960, splitWidth: 1440, listWidth: 440, videoRadius: 0, videoPadding: 20 },
+  page: { bg: "#f5f6f8", imageAssetId: null, imageUrl: null, text: "#1f2937", accent: "#1d4ed8", accent2: null, highlight: null, buttonText: null, buttonRadius: 8, buttonStyle: "fill", font: "system", headingFont: null, contentWidth: 960, splitWidth: 1440, listWidth: 440, videoRadius: 0, videoPadding: 20, buttonHover: null, buttonSize: "md", buttonUppercase: false },
   content: { bg: "#ffffff", text: null, link: null, border: "#e5e7eb", borderWidth: 1, radius: 12, padding: 20 },
-  nav: { bg: null, text: null, thumbWidth: 160, thumbStyle: "rounded", activeStyle: "ring", lockedStyle: "lock_dim", fade: "locked" },
+  nav: { bg: null, text: null, thumbWidth: 160, thumbStyle: "rounded", activeStyle: "ring", lockedStyle: "lock_dim", fade: "locked", rowBg: null, rowHoverBg: null, rowBorder: null, statusColor: null, playColor: null },
+  countdown: { labelFont: "body", size: "md", captions: true, colons: true },
+  share: { imageAssetId: null, imageUrl: null, description: "" },
   footer: { bg: "#ffffff", text: "#4b5563", showLogo: false, logoAssetId: null, logoUrl: null, logoHeight: null, links: [] },
 };
 
@@ -169,6 +208,8 @@ export const NEW_FUNNEL_DESIGN: Design = {
   content: { ...DEFAULT_DESIGN.content, bg: "#ffffff", border: "#e3e3e3", borderWidth: 1, radius: 6 },
   nav: { ...DEFAULT_DESIGN.nav, bg: "#f2f2f2", thumbWidth: 160, thumbStyle: "square", activeStyle: "ring", lockedStyle: "lock_dim", fade: "others" },
   footer: { ...DEFAULT_DESIGN.footer, bg: "#ffffff", text: "#777777", showLogo: false },
+  countdown: { ...DEFAULT_DESIGN.countdown },
+  share: { ...DEFAULT_DESIGN.share },
 };
 
 /** The other new-funnel settings that follow the old app (colour columns outside the design JSON). */
@@ -259,6 +300,8 @@ export function normalizeDesign(raw: unknown, legacy: LegacyDesign = {}): Design
   const content = obj(input.content);
   const nav = obj(input.nav);
   const footer = obj(input.footer);
+  const countdown = obj(input.countdown);
+  const share = obj(input.share);
   const legacyHeader = hex(legacy.headerBg, d.header.bg);
   const legacyLogo = num(legacy.logoHeight, d.header.logoHeight, 16, 240);
   return {
@@ -278,6 +321,10 @@ export function normalizeDesign(raw: unknown, legacy: LegacyDesign = {}): Design
       logoAlign: pick(header.logoAlign, ALIGNS, d.header.logoAlign),
       logoLink: pick(header.logoLink, LOGO_LINKS, d.header.logoLink),
       logoLinkUrl: httpOrNull(header.logoLinkUrl),
+      bgOpacity: num(header.bgOpacity, 100, 0, 100),
+      sticky: typeof header.sticky === "boolean" ? header.sticky : false,
+      logoMobileAssetId: uuidOrNull(header.logoMobileAssetId),
+      logoMobileUrl: httpsOrNull(header.logoMobileUrl),
     },
     page: {
       bg: hex(page.bg, hex(legacy.pageBg, d.page.bg)),
@@ -297,6 +344,9 @@ export function normalizeDesign(raw: unknown, legacy: LegacyDesign = {}): Design
       listWidth: num(page.listWidth, d.page.listWidth, 240, 640),
       videoRadius: num(page.videoRadius, d.page.videoRadius, 0, 40),
       videoPadding: num(page.videoPadding, d.page.videoPadding, 0, 48),
+      buttonHover: hexOrNull(page.buttonHover, null),
+      buttonSize: pick(page.buttonSize, BUTTON_SIZES, "md"),
+      buttonUppercase: typeof page.buttonUppercase === "boolean" ? page.buttonUppercase : false,
     },
     content: {
       bg: hex(content.bg, d.content.bg),
@@ -315,6 +365,22 @@ export function normalizeDesign(raw: unknown, legacy: LegacyDesign = {}): Design
       activeStyle: pick(nav.activeStyle, ACTIVE_STYLES, d.nav.activeStyle),
       lockedStyle: pick(nav.lockedStyle, LOCKED_STYLES, d.nav.lockedStyle),
       fade: pick(nav.fade, NAV_FADES, d.nav.fade),
+      rowBg: hexOrNull(nav.rowBg, null),
+      rowHoverBg: hexOrNull(nav.rowHoverBg, null),
+      rowBorder: hexOrNull(nav.rowBorder, null),
+      statusColor: hexOrNull(nav.statusColor, null),
+      playColor: hexOrNull(nav.playColor, null),
+    },
+    countdown: {
+      labelFont: pick(countdown.labelFont, LABEL_FONTS, "body"),
+      size: pick(countdown.size, COUNTDOWN_SIZES, "md"),
+      captions: typeof countdown.captions === "boolean" ? countdown.captions : true,
+      colons: typeof countdown.colons === "boolean" ? countdown.colons : true,
+    },
+    share: {
+      imageAssetId: uuidOrNull(share.imageAssetId),
+      imageUrl: httpsOrNull(share.imageUrl),
+      description: typeof share.description === "string" ? share.description.replace(/\s+/g, " ").trim().slice(0, 300) : "",
     },
     footer: {
       bg: hex(footer.bg, d.footer.bg),
@@ -394,7 +460,11 @@ export function designCss(input: Design | unknown, images: DesignImages = {}): s
     `.pcf-logo{display:block;height:auto;width:auto;max-width:100%;max-height:${h.logoHeight}px}`,
     `@media (max-width:640px){.pcf-header-inner{padding:${Math.min(h.paddingY, 24)}px 16px}.pcf-logo{max-height:${mobileLogo}}}`,
     `.pcf-btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;max-width:100%;padding:12px 24px;border-radius:var(--pcf-radius);font-weight:700;text-align:center;border:2px solid var(--pcf-accent);${d.page.buttonStyle === "outline" ? "background:transparent;color:var(--pcf-accent)" : "background:var(--pcf-accent);color:var(--pcf-accent-text)"}}`,
-    `.pcf-btn:hover{opacity:.9}`,
+    d.page.buttonHover ? `.pcf-btn:hover{opacity:1;background:${d.page.buttonHover};border-color:${d.page.buttonHover}}` : `.pcf-btn:hover{opacity:.9}`,
+    `.pcf-btn:focus-visible{outline:none;box-shadow:0 0 0 4px ${rgba(d.page.accent, 0.45)}}`,
+    d.page.buttonSize === "lg" ? `.pcf-btn{min-height:54px;padding:16px 40px;font-size:17px}` : d.page.buttonSize === "xl" ? `.pcf-btn{min-height:58px;padding:16px 64px;font-size:18px}` : "",
+    `.pcf-btn.is-md{min-height:48px;padding:12px 24px;font-size:16px}.pcf-btn.is-lg{min-height:54px;padding:16px 40px;font-size:17px}.pcf-btn.is-xl{min-height:58px;padding:16px 64px;font-size:18px}`,
+    d.page.buttonUppercase ? `.pcf-btn{text-transform:uppercase;letter-spacing:.02em}` : "",
     `.pcf-btn.is-accent2{border-color:var(--pcf-accent2);${d.page.buttonStyle === "outline" ? "background:transparent;color:var(--pcf-accent2)" : "background:var(--pcf-accent2);color:var(--pcf-accent2-text)"}}`,
     `.pcf-btn.is-highlight{border-color:var(--pcf-highlight);${d.page.buttonStyle === "outline" ? "background:transparent;color:var(--pcf-highlight)" : "background:var(--pcf-highlight);color:var(--pcf-highlight-text)"}}`,
     `.pcf-accent2{color:var(--pcf-accent2)}.pcf-highlight{color:var(--pcf-highlight)}`,
@@ -417,6 +487,17 @@ export function designCss(input: Design | unknown, images: DesignImages = {}): s
     d.nav.fade === "others" ? `.pcf-tile:not([aria-current="page"]){opacity:.7}.pcf-tile:not([aria-current="page"]):hover{opacity:1}` : "",
     d.nav.fade !== "none" ? `.pcf-tile[data-locked="1"]{opacity:${d.nav.lockedStyle === "lock" ? 1 : 0.5}}` : "",
     `.pcf-tile[data-locked="1"] .pcf-lock{display:${d.nav.lockedStyle === "dim" ? "none" : "flex"}}`,
+    h.bgOpacity < 100 ? `.pcf-header{background:${h.bg2 ? `linear-gradient(${h.gradientDir},${rgba(h.bg, h.bgOpacity / 100)},${rgba(h.bg2, h.bgOpacity / 100)})` : rgba(h.bg, h.bgOpacity / 100)};backdrop-filter:blur(6px)}` : "",
+    h.sticky ? `.pcf-header{position:sticky;top:0;z-index:40}` : "",
+    d.nav.rowBg ? `.pcf-eplist{background:${d.nav.rowBg};border-color:${d.nav.rowBorder ?? d.nav.rowBg};color:${contrastText(d.nav.rowBg)}}` : "",
+    d.nav.rowHoverBg ? `a.pcf-ep:hover{background:${d.nav.rowHoverBg}}.pcf-ep[aria-current="page"]{background:${d.nav.rowHoverBg}}` : "",
+    d.nav.rowBorder ? `.pcf-ep{border-bottom-color:${d.nav.rowBorder}}` : "",
+    d.nav.statusColor ? `.pcf-ep-status.is-now,.pcf-tile-status.is-now{color:${d.nav.statusColor}}` : "",
+    d.nav.playColor ? `.pcf-ep-play{background:${d.nav.playColor};color:${contrastText(d.nav.playColor)}}` : "",
+    d.countdown.labelFont === "heading" ? `.pcf-topbar-text,.pcf-ph-title,.pcf-cd-title,.pcf-countdown-h{font-family:var(--pcf-heading-font);font-weight:500}` : "",
+    d.countdown.size === "sm" ? `.pcf .pcf-flip{--t-w:24px;--t-h:34px;--t-f:21px}` : d.countdown.size === "lg" ? `.pcf .pcf-flip{--t-w:clamp(38px,6vw,60px);--t-h:clamp(52px,8.2vw,82px);--t-f:clamp(30px,5vw,52px)}` : "",
+    d.countdown.captions ? "" : `.pcf-flip-label,.pcf-cd-label{display:none}`,
+    d.countdown.colons ? "" : `.pcf-flip-colon{display:none}`,
     `.pcf-footer{background:${d.footer.bg};color:${d.footer.text}}`,
     `.pcf-footer a{color:inherit;text-decoration:underline}`,
   ];
@@ -428,13 +509,14 @@ export function remapDesignAssets(design: Design, remap: (id: string) => string 
   const map = (id: string | null) => (id ? remap(id) : null);
   return {
     ...design,
-    header: { ...design.header, imageAssetId: map(design.header.imageAssetId) },
     page: { ...design.page, imageAssetId: map(design.page.imageAssetId) },
     footer: { ...design.footer, logoAssetId: map(design.footer.logoAssetId) },
+    header: { ...design.header, imageAssetId: map(design.header.imageAssetId), logoMobileAssetId: map(design.header.logoMobileAssetId) },
+    share: { ...design.share, imageAssetId: map(design.share.imageAssetId) },
   };
 }
 
 /** Asset ids the design points at (for copying and serving). */
 export function designAssetIds(design: Design): string[] {
-  return [design.header.imageAssetId, design.page.imageAssetId, design.footer.logoAssetId].filter((id): id is string => Boolean(id));
+  return [design.header.imageAssetId, design.header.logoMobileAssetId, design.page.imageAssetId, design.footer.logoAssetId, design.share.imageAssetId].filter((id): id is string => Boolean(id));
 }

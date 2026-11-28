@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { dayLabel } from "@/features/funnels/data";
 import { loadPublicFunnel, publicSiteMatches, type PreviewOptions } from "@/features/funnels/public";
 import { pageContext } from "@/features/funnels/public-context";
-import { FunnelShell, NavStrip, funnelIcons } from "@/features/funnels/public-shell";
+import { FunnelShell, NavStrip, funnelIcons, funnelShare } from "@/features/funnels/public-shell";
 import { SmsSlot, smsFormFor, type SmsQuery } from "@/features/funnels/sms-slot";
 import { ClosedPage, DayView, PreviewBar, previewLabel } from "@/features/funnels/public-view";
 import { HomeBlocks } from "@/features/funnels/home-view";
@@ -22,7 +22,8 @@ export async function generateMetadata({ params, searchParams }: { params: Param
   const loaded = (await publicSiteMatches(slug)) ? await loadPublicFunnel(slug, funnelSlug, await searchParams) : null;
   const row = loaded?.days.find((item) => item.position === position(day));
   if (!loaded || !row) return { title: { absolute: "Not found" } };
-  return { title: { absolute: `${dayLabel(row)}${row.title ? `: ${row.title}` : ""} · ${loaded.funnel.name}` }, icons: funnelIcons(loaded.funnel), robots: loaded.preview ? { index: false, follow: false } : undefined };
+  const title = `${dayLabel(row)}${row.title ? `: ${row.title}` : ""} · ${loaded.funnel.name}`;
+  return { ...(await funnelShare(loaded.funnel, title)), title: { absolute: title }, icons: funnelIcons(loaded.funnel), robots: loaded.preview ? { index: false, follow: false } : undefined };
 }
 
 /** One day of the funnel: /l/<funnel>/day-<n>. The state engine decides what it shows. */

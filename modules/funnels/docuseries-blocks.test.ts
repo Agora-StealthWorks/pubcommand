@@ -137,3 +137,59 @@ describe("font choices", () => {
     expect(fontHref(d)).toBe("https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap");
   });
 });
+
+describe("MAHA parity round 2", () => {
+  it("partial design saves keep the rest of the design", async () => {
+    const { mergeDesignInput, normalizeDesign } = await import("./design");
+    const saved = { header: { bg: "#050a06", logoHeight: 80 }, page: { accent: "#ffb800", font: "inter" } };
+    const merged = normalizeDesign(mergeDesignInput(saved, { page: { font: "instrument_sans" } }));
+    expect(merged.header).toMatchObject({ bg: "#050a06", logoHeight: 80 });
+    expect(merged.page).toMatchObject({ accent: "#ffb800", font: "instrument_sans" });
+    expect(normalizeDesign(mergeDesignInput(saved, undefined)).page.accent).toBe("#ffb800");
+  });
+
+  it("block backgrounds: linear, radial glow and image with overlay", async () => {
+    const { blockBackground, normalizeStyle } = await import("./blocks");
+    const style = (patch: Record<string, unknown>) => normalizeStyle({ bg: "#284537", ...patch }, "text");
+    expect(blockBackground(style({ bg: "#4a705d", bg2: "#284537", angle: 135 }))).toBe("linear-gradient(135deg, #4a705d, #284537)");
+    expect(blockBackground(style({ bg2: "#2b614a", gradient: "radial", radialAt: "top" }))).toBe("radial-gradient(ellipse at center top, #2b614a 0%, #284537 70%)");
+    expect(blockBackground(style({ imageDim: 40 }), "/l/x/asset/abc")).toBe('linear-gradient(rgba(40,69,55,0.40),rgba(40,69,55,0.40)), url("/l/x/asset/abc") center / cover no-repeat #284537');
+    expect(blockBackground(style({}), 'javascript:alert(1)")')).toBe("#284537");
+  });
+
+  it("pricing cards, buttons, hosts, testimonials, episodes and bonus stack keep their new fields", async () => {
+    const { normalizeBlock } = await import("./blocks");
+    const pricing = normalizeBlock({ type: "pricing", cardWidth: 100, phoneAccordion: true, tiers: [{ name: "Gold", cardBg: "#2b614a", buttonColor: "#ffb800", buttonRadius: 12, offsetTop: 999, uppercase: true, passParams: true }] });
+    if (pricing?.type !== "pricing") throw new Error("pricing");
+    expect(pricing.cardWidth).toBe(240);
+    expect(pricing.phoneAccordion).toBe(true);
+    expect(pricing.tiers[0]).toMatchObject({ cardBg: "#2b614a", buttonColor: "#ffb800", buttonRadius: 12, offsetTop: 200, uppercase: true, passParams: true });
+    expect(normalizeBlock({ type: "button", size: "xl", radius: 12, uppercase: true })).toMatchObject({ size: "xl", radius: 12, uppercase: true });
+    expect(normalizeBlock({ type: "hosts", columns: 4, photoShape: "circle", cardBg: "#000000", initialCount: 8 })).toMatchObject({ columns: 4, photoShape: "circle", cardBg: "#000000", initialCount: 8 });
+    expect(normalizeBlock({ type: "testimonials", columns: 9, expandable: true })).toMatchObject({ columns: 3, expandable: true });
+    expect(normalizeBlock({ type: "episodes", playColor: "#03ad78", lockedButtonText: "Unlock Now" })).toMatchObject({ playColor: "#03ad78", lockedButtonText: "Unlock Now", columns: 3 });
+    expect(normalizeBlock({ type: "bonuses", items: [{ title: "Cookbook", value: "$36", bullets: "a\nb" }] })).toMatchObject({ type: "bonuses", alternate: true, valueLabel: "Value:", items: [{ title: "Cookbook", value: "$36" }] });
+  });
+
+  it("design: button hover/size, header opacity and phone logo, list rows, countdown, sharing", async () => {
+    const { designCss, normalizeDesign, designAssetIds } = await import("./design");
+    const id = "11111111-2222-3333-4444-555555555555";
+    const d = normalizeDesign({ header: { bg: "#050a06", bgOpacity: 30, sticky: true, logoMobileAssetId: id }, page: { buttonHover: "#cc9200", buttonSize: "xl", buttonUppercase: true }, nav: { rowBg: "#111d17", rowHoverBg: "#2b614a", rowBorder: "#44554d" }, countdown: { captions: false, labelFont: "heading" }, share: { imageAssetId: id, description: "  Watch   free " } });
+    const css = designCss(d);
+    expect(css).toContain("rgba(5,10,6,0.30)");
+    expect(css).toContain(".pcf-header{position:sticky");
+    expect(css).toContain("background:#cc9200");
+    expect(css).toContain("padding:16px 64px");
+    expect(css).toContain("text-transform:uppercase");
+    expect(css).toContain("a.pcf-ep:hover{background:#2b614a}");
+    expect(css).toContain(".pcf-flip-label,.pcf-cd-label{display:none}");
+    expect(d.share.description).toBe("Watch free");
+    expect(designAssetIds(d)).toEqual([id, id]);
+  });
+
+  it("text stays readable on its tile", async () => {
+    const { readableOn } = await import("./checks");
+    expect(readableOn("#ffffff", "#ffffff")).toBe("#0b1220");
+    expect(readableOn("#52525b", "#ffffff")).toBe("#ffffff");
+  });
+});

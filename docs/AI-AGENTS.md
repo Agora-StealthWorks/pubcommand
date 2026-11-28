@@ -104,7 +104,7 @@ person. A pass never works as a browser login, and agents still cannot sign in w
 Editors that save from the browser without a form have their own tools. For a funnel's Design,
 Home page and Offer section: `get_funnel_editor` returns the current JSON, the choices (forms,
 SMS forms, module and page targets, form themes, and `fonts`: the keys `design.page.font` and `design.page.headingFont` accept) and every block type with its fields;
-`save_funnel_editor` saves one part as its Save button does (blocks replace the whole list); and
+`save_funnel_editor` saves one part as its Save button does (blocks replace the whole list; a design merges into the saved one, so fields left out keep their values); `get_funnel_editor` also lists every allowed option value (`design_options`, `block_options`, `fonts`) and returns signed **preview links** (view only, about a week, no sign-in) so the agent can open or screenshot the draft; and
 `add_funnel_image` stores an image from a public https address or from the file itself (`image_base64` plus `filename`; PNG, JPG, GIF or WebP up to 3 MB) and returns the id to use as a logo, image block, logo strip item, package image or testimonial photo. They call
 `/agent-api/funnels/<id>`, which accepts only a valid agent pass and runs the editors' own save
 actions.
@@ -119,7 +119,7 @@ Rules:
   public site pages.
 
 Each tool call is logged in `ai_agent_calls` (the agent's Activity list, plus a limit of
-120 calls a minute). Writes also go to the organization's audit log as the agent user.
+120 calls a minute). One agent's `submit_form` calls run one after another, so several saves sent at once no longer race; a field name that is not on the form comes back as a `warning` (nothing was saved for it). Writes also go to the organization's audit log as the agent user.
 
 ## Publishing and approvals
 

@@ -177,9 +177,39 @@ export function HtmlFrame({ html, title, height = 0, textColor = "#1f2937", link
  * Shows the first six items of the wrapped grid, then a "Load more" button that reveals
  * the rest (`.pcf-more` CSS hides items 7+ until it is pressed). `first` must stay 6 to match.
  */
-export function LoadMore({ first, count, label = "Load more", children }: { first: number; count: number; label?: string; children: ReactNode }) {
+/** On phones, closes the accordion cards marked data-phone-closed in the block just before it. */
+export function PhoneCollapse() {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const scope = ref.current?.parentElement;
+    if (!scope || !window.matchMedia("(max-width: 640px)").matches) return;
+    scope.querySelectorAll<HTMLDetailsElement>("details[data-phone-closed]").forEach((item) => {
+      item.open = false;
+    });
+  }, []);
+  return <span ref={ref} hidden />;
+}
+
+export function LoadMore({ first, count, label = "Load more", children, more }: { first: number; count: number; label?: string; children: ReactNode; more?: ReactNode }) {
   const [open, setOpen] = useState(false);
   if (count <= first) return <>{children}</>;
+  // With `more`: children are the first items, `more` the rest (shown on click).
+  if (more !== undefined) {
+    return (
+      <div>
+        {children}
+        {open ? (
+          more
+        ) : (
+          <div className="mt-5 text-center">
+            <button type="button" className="pcf-btn" onClick={() => setOpen(true)}>
+              {label}
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
   return (
     <div className={open ? undefined : "pcf-more"}>
       {children}

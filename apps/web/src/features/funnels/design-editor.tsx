@@ -5,7 +5,9 @@ import { useState, type ReactNode } from "react";
 import {
   ACTIVE_STYLES,
   ALIGNS,
+  BUTTON_SIZES,
   BUTTON_STYLES,
+  COUNTDOWN_SIZES,
   FONTS,
   FONT_KEYS,
   GRADIENT_DIRS,
@@ -64,6 +66,10 @@ const LABELS: Record<string, string> = {
   dim: "Faded only",
   others: "Fade every tile but the current one",
   locked: "Fade locked tiles only",
+  md: "Medium",
+  lg: "Large",
+  xl: "Extra large",
+  sm: "Small",
 };
 const label = (value: string) => LABELS[value] ?? value.charAt(0).toUpperCase() + value.slice(1);
 const options = (values: readonly string[]): Option[] => values.map((value) => ({ value, label: label(value) }));
@@ -319,7 +325,10 @@ export function DesignEditor({
               <Select id="h-align" title="Logo position" value={d.header.logoAlign} values={options(ALIGNS)} onChange={(value) => set("header", { logoAlign: value as Design["header"]["logoAlign"] })} />
               <Select id="h-link" title="Logo click goes to" value={d.header.logoLink} values={options(LOGO_LINKS)} onChange={(value) => set("header", { logoLink: value as Design["header"]["logoLink"] })} />
               {d.header.logoLink === "url" ? <Text id="h-link-url" title="Logo link" type="url" placeholder="https://" value={d.header.logoLinkUrl ?? ""} onChange={(value) => set("header", { logoLinkUrl: value || null })} /> : null}
+              <Num id="h-op" title="Colour strength (%)" value={d.header.bgOpacity} min={0} max={100} onChange={(bgOpacity) => set("header", { bgOpacity })} hint="Below 100 the page shows through (e.g. 30 over the video)." />
             </div>
+            <Check title="Stay at the top while scrolling" checked={d.header.sticky} onChange={(sticky) => set("header", { sticky })} />
+            <ImagePick id="h-logo-phone" title="Phone logo (optional)" funnelId={funnelId} publicPath={publicPath} kind="logo" assetId={d.header.logoMobileAssetId} url={d.header.logoMobileUrl} onAsset={(logoMobileAssetId) => set("header", { logoMobileAssetId })} onUrl={(logoMobileUrl) => set("header", { logoMobileUrl, logoMobileAssetId: null })} hint="A version made for small screens (e.g. a wider, shorter logo). Used under 768px; empty = the main logo." />
           </Card>
 
           <Card title="Page">
@@ -349,6 +358,35 @@ export function DesignEditor({
               <Num id="l-vr" title="Video corner radius (px)" value={d.page.videoRadius} min={0} max={40} onChange={(videoRadius) => set("page", { videoRadius })} />
               <Num id="l-vp" title="Frame around the video (px)" value={d.page.videoPadding} min={0} max={48} onChange={(videoPadding) => set("page", { videoPadding })} hint="0 = no frame, video edge to edge." />
             </div>
+          </Card>
+
+          <Card title="Buttons" description="Every button on the funnel's pages. Blocks can still pick their own colour, size and corners.">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <Color id="b-hover" title="Hover colour" value={d.page.buttonHover} optional unsetLabel="Slightly faded" onChange={(buttonHover) => set("page", { buttonHover })} />
+              <Select id="b-size" title="Size" value={d.page.buttonSize} values={options(BUTTON_SIZES)} onChange={(value) => set("page", { buttonSize: value as Design["page"]["buttonSize"] })} hint="Extra large ≈ 16px × 64px padding." />
+            </div>
+            <Check title="CAPITAL LETTERS" checked={d.page.buttonUppercase} onChange={(buttonUppercase) => set("page", { buttonUppercase })} />
+          </Card>
+
+          <Card title="Episode list and countdowns" description="The list beside the video, and every countdown clock.">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+              <Color id="n-row" title="Row colour" value={d.nav.rowBg} optional onChange={(rowBg) => set("nav", { rowBg })} />
+              <Color id="n-hover" title="Row hover / current" value={d.nav.rowHoverBg} optional onChange={(rowHoverBg) => set("nav", { rowHoverBg })} />
+              <Color id="n-border" title="Line between rows" value={d.nav.rowBorder} optional onChange={(rowBorder) => set("nav", { rowBorder })} />
+              <Color id="n-status" title="“Expires in…” text" value={d.nav.statusColor} optional unsetLabel="Accent" onChange={(statusColor) => set("nav", { statusColor })} />
+              <Color id="n-play" title="Play circle" value={d.nav.playColor} optional unsetLabel="Accent" onChange={(playColor) => set("nav", { playColor })} />
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <Select id="c-size" title="Countdown size" value={d.countdown.size} values={options(COUNTDOWN_SIZES)} onChange={(value) => set("countdown", { size: value as Design["countdown"]["size"] })} />
+              <Select id="c-font" title="Countdown message font" value={d.countdown.labelFont} values={[{ value: "body", label: "Body font" }, { value: "heading", label: "Heading font" }]} onChange={(value) => set("countdown", { labelFont: value as Design["countdown"]["labelFont"] })} />
+            </div>
+            <Check title="Show HOURS / MINUTES / SECONDS under the digits" checked={d.countdown.captions} onChange={(captions) => set("countdown", { captions })} />
+            <Check title="Show the colons between units" checked={d.countdown.colons} onChange={(colons) => set("countdown", { colons })} />
+          </Card>
+
+          <Card title="Sharing" description="What shows when someone shares a funnel link (Facebook, X, iMessage, Slack).">
+            <ImagePick id="s-img" title="Share image" funnelId={funnelId} publicPath={publicPath} kind="block" assetId={d.share.imageAssetId} url={d.share.imageUrl} onAsset={(imageAssetId) => set("share", { imageAssetId })} onUrl={(imageUrl) => set("share", { imageUrl, imageAssetId: null })} hint="1200 × 630 works everywhere." />
+            <Text id="s-desc" title="Share text" value={d.share.description} onChange={(description) => set("share", { description })} hint="One or two sentences. Empty = none." />
           </Card>
 
           <Card title="Content box" description="Text modules, notes under videos, custom pages, agenda cards and host cards.">

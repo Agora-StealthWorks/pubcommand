@@ -51,16 +51,40 @@ async function copy(plain: string, html?: string): Promise<boolean> {
   }
 }
 
+function CopyRow({ id, title, url, text, button, color, flash, label }: { id: string; title: string; url: string; text: string; button: string; color: string; flash: (id: string, plain: string, html?: string) => void; label: (id: string, text: string) => string }) {
+  return (
+    <div className="mt-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs font-semibold uppercase tracking-wider text-muted">{title}</p>
+        <div className="flex flex-wrap gap-1.5">
+          <button type="button" className={small} onClick={() => flash(`${id}:url`, url)}>
+            {label(`${id}:url`, "Copy link")}
+          </button>
+          <button type="button" className={small} onClick={() => flash(`${id}:text`, url, linkHtml("text", url, text, color))}>
+            {label(`${id}:text`, "Copy text link")}
+          </button>
+          <button type="button" className={small} onClick={() => flash(`${id}:button`, url, linkHtml("button", url, button, color))}>
+            {label(`${id}:button`, "Copy button")}
+          </button>
+          <button type="button" className={small} onClick={() => flash(`${id}:html`, linkHtml("button", url, button, color))}>
+            {label(`${id}:html`, "Copy button HTML")}
+          </button>
+        </div>
+      </div>
+      <input readOnly value={url} onFocus={(event) => event.target.select()} className="pc-control mt-1.5 w-full font-mono text-xs" aria-label={`${text}: ${title}`} />
+    </div>
+  );
+}
+
 const small = "inline-flex min-h-9 items-center whitespace-nowrap rounded-md border border-line bg-white px-2.5 text-xs font-semibold hover:bg-canvas";
 
 export function LinksTab({ links, trackedParams, defaults, accent, keyLinks }: { links: FunnelLink[]; trackedParams: string[]; defaults: Record<string, string>; accent: string; keyLinks: boolean }) {
   const [params, setParams] = useState<Record<string, string>>(() => Object.fromEntries(trackedParams.map((key) => [key, defaults[key] ?? ""])));
-  const [useKeys, setUseKeys] = useState(keyLinks);
   const [color, setColor] = useState(/^#[0-9a-f]{6}$/i.test(accent) ? accent : "#1d4ed8");
   const [buttonText, setButtonText] = useState("Watch now");
   const [copied, setCopied] = useState<string | null>(null);
 
-  const rows = useMemo(() => links.map((link) => ({ ...link, final: withParams(useKeys && link.keyUrl ? link.keyUrl : link.url, params) })), [links, params, useKeys]);
+  const rows = useMemo(() => links.map((link) => ({ ...link, final: withParams(link.url, params), keyFinal: link.keyUrl ? withParams(link.keyUrl, params) : null })), [links, params]);
 
   const flash = async (id: string, plain: string, html?: string) => {
     const ok = await copy(plain, html);
@@ -86,7 +110,7 @@ export function LinksTab({ links, trackedParams, defaults, accent, keyLinks }: {
             ))}
           </div>
         ) : (
-          <p className="mt-3 text-sm text-muted">Your organization tracks no URL parameters (Funnels → Settings), so links are copied as they are.</p>
+          <p className="mt-3 text-sm text-muted">Your organization tracks no URL parameters (<a href="/funnels/settings" target="_blank" rel="noopener" className="font-semibold text-accent underline">Funnels → Settings ↗</a>), so links are copied as they are.</p>
         )}
         <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
           <label className="block text-sm">
@@ -98,38 +122,22 @@ export function LinksTab({ links, trackedParams, defaults, accent, keyLinks }: {
             <input type="color" value={color} onChange={(event) => setColor(event.target.value)} className="h-9 w-12 cursor-pointer rounded border border-line" aria-label="Button colour" />
           </label>
         </div>
-        {keyLinks ? (
-          <label className="mt-3 flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={useKeys} onChange={(event) => setUseKeys(event.target.checked)} />
-            Module links unlock their module (they carry the module&apos;s link key)
-          </label>
-        ) : null}
+        <p className="mt-3 text-xs text-muted">
+          {keyLinks
+            ? "Each module also has a force-unlock link: it opens that module early for whoever clicks it (put it in that module's email)."
+            : "Each module also has a force-unlock link. They only open modules early once force-unlock links are on (Schedule & access → Progression & messages)."}
+        </p>
       </section>
 
       <ul className="space-y-2">
         {rows.map((row) => (
           <li key={row.id} className="rounded-xl border border-line bg-white p-4">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <div className="min-w-0">
-                <p className="font-semibold">{row.label}</p>
-                {row.detail ? <p className="text-xs text-muted">{row.detail}</p> : null}
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                <button type="button" className={small} onClick={() => flash(`${row.id}:url`, row.final)}>
-                  {label(`${row.id}:url`, "Copy link")}
-                </button>
-                <button type="button" className={small} onClick={() => flash(`${row.id}:text`, row.final, linkHtml("text", row.final, row.label, color))}>
-                  {label(`${row.id}:text`, "Copy text link")}
-                </button>
-                <button type="button" className={small} onClick={() => flash(`${row.id}:button`, row.final, linkHtml("button", row.final, buttonText || row.label, color))}>
-                  {label(`${row.id}:button`, "Copy button")}
-                </button>
-                <button type="button" className={small} onClick={() => flash(`${row.id}:html`, linkHtml("button", row.final, buttonText || row.label, color))}>
-                  {label(`${row.id}:html`, "Copy button HTML")}
-                </button>
-              </div>
+            <div className="min-w-0">
+              <p className="font-semibold">{row.label}</p>
+              {row.detail ? <p className="text-xs text-muted">{row.detail}</p> : null}
             </div>
-            <input readOnly value={row.final} onFocus={(event) => event.target.select()} className="pc-control mt-2 w-full font-mono text-xs" aria-label={`${row.label} link`} />
+            <CopyRow id={row.id} title="Link" url={row.final} text={row.label} button={buttonText || row.label} color={color} flash={flash} label={label} />
+            {row.keyFinal ? <CopyRow id={`${row.id}-key`} title={`Force-unlock link (opens it early; put it in this module's email)${keyLinks ? "" : " · not on yet"}`} url={row.keyFinal} text={row.label} button={buttonText || row.label} color={color} flash={flash} label={label} /> : null}
           </li>
         ))}
       </ul>

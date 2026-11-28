@@ -4,7 +4,7 @@ import { orgPublicUrl } from "@/features/funnels/guard";
 import { HomeBlocks, HostsSection } from "@/features/funnels/home-view";
 import { dayRulesOf, loadPublicFunnel, publicSiteMatches, rulesOf, viewerFacts, type PreviewOptions } from "@/features/funnels/public";
 import { pageContext } from "@/features/funnels/public-context";
-import { FunnelShell, NavStrip, funnelIcons } from "@/features/funnels/public-shell";
+import { FunnelShell, NavStrip, funnelIcons, funnelShare } from "@/features/funnels/public-shell";
 import { SmsSlot, smsFormFor, type SmsQuery } from "@/features/funnels/sms-slot";
 import { ClosedPage, EmailOptin, FormOptin, PreviewBar, WaitlistView, previewLabel } from "@/features/funnels/public-view";
 import { ClickTracker, ViewerSync } from "@/features/funnels/public-client";
@@ -21,7 +21,7 @@ export async function generateMetadata({ params, searchParams }: { params: Param
   const loaded = (await publicSiteMatches(slug)) ? await loadPublicFunnel(slug, funnelSlug, await searchParams) : null;
   if (!loaded) return { title: { absolute: "Not found" } };
   const title = loaded.funnel.siteType === "microsite" && loaded.funnel.homeTitle.trim() ? loaded.funnel.homeTitle.trim() : loaded.funnel.name;
-  return { title: { absolute: title }, icons: funnelIcons(loaded.funnel), robots: loaded.preview || loaded.funnel.status !== "published" ? { index: false, follow: false } : undefined };
+  return { ...(await funnelShare(loaded.funnel, title)), title: { absolute: title }, icons: funnelIcons(loaded.funnel), robots: loaded.preview || loaded.funnel.status !== "published" ? { index: false, follow: false } : undefined };
 }
 
 /** The funnel's front door: a microsite's home page, the waitlist countdown, the right day, or the close page. */

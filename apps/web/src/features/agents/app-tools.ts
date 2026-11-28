@@ -132,7 +132,7 @@ export const APP_TOOLS: Tool[] = [
     name: "get_funnel_editor",
     title: "Read a funnel's Design, Home page and Offer section",
     description:
-      "The funnel builder's Design tab (header, page, content box, tiles, footer, fonts, logo, legal links, Forms theme), Home page blocks and Offer section blocks as JSON, plus the choices they can use (forms, SMS forms, module and page targets, themes, and fonts: the keys design.page.font and design.page.headingFont accept, with their names; headingFont null = same as body) and every block type with its fields. Change what you need and send it back with save_funnel_editor.",
+      "The funnel builder's Design tab (header, page, content box, tiles, footer, fonts, logo, legal links, Forms theme), Home page blocks and Offer section blocks as JSON, plus the choices they can use (forms, SMS forms, module and page targets, themes, fonts: the keys design.page.font and design.page.headingFont accept, with their names, headingFont null = same as body; design_options and block_options: the allowed values of every option field) and every block type with its fields. Also returns preview_links: signed links that show the draft without signing in (open them in a browser to check or screenshot your work). Change what you need and send it back with save_funnel_editor.",
     inputSchema: { type: "object", properties: { funnel: { type: "string", description: "The funnel id." }, organization: where.organization }, required: ["funnel"], additionalProperties: false },
     readOnly: true,
     available: () => true,
@@ -145,7 +145,7 @@ export const APP_TOOLS: Tool[] = [
     name: "save_funnel_editor",
     title: "Save a funnel's Design, Home page or Offer section",
     description:
-      'Save one part of the funnel builder, exactly as its Save button does. part "design": data is the design object from get_funnel_editor (design, logoAssetId, logoUrl, companyName, privacyUrl, termsUrl, footerHtml, formThemeId; fields left out keep their values). part "offer": data is { blocks }. part "home": data is { blocks, shell, title }. Blocks replace the whole list: send every block, in order, each with a type and its fields (new blocks need no id). Images: add them with add_funnel_image and use the id and src it returns. It goes live on the funnel\'s pages at once.',
+      'Save one part of the funnel builder, exactly as its Save button does. part "design": data is the design object from get_funnel_editor (design, logoAssetId, logoUrl, companyName, privacyUrl, termsUrl, footerHtml, formThemeId). Fields left out keep their values, inside design too: { design: { page: { font: "inter" } } } changes only the font. part "offer": data is { blocks }. part "home": data is { blocks, shell, title }. Blocks replace the whole list: send every block, in order, each with a type and its fields (new blocks need no id). Images: add them with add_funnel_image and use the id and src it returns. It goes live on the funnel\'s pages at once.',
     inputSchema: {
       type: "object",
       properties: { funnel: { type: "string", description: "The funnel id." }, part: { type: "string", enum: [...PARTS] }, data: { type: "object" }, organization: where.organization },
