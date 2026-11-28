@@ -22,3 +22,15 @@ describe("images agents point to", () => {
     await expect(fetchRemoteImage("not a url", 3)).rejects.toThrow(ToolError);
   });
 });
+
+describe("inline images from agents", () => {
+  const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  it("accepts raw base64 or a data URL and checks the bytes", async () => {
+    const { decodeInlineImage, imageFromInput, isInlineImage } = await import("./remote-image");
+    expect(decodeInlineImage(PNG, "logo.png", 3)).toMatchObject({ mime: "image/png", filename: "logo.png" });
+    expect(isInlineImage(`data:image/png;base64,${PNG}`)).toBe(true);
+    await expect(imageFromInput(`data:image/png;base64,${PNG}`, 3)).resolves.toMatchObject({ mime: "image/png" });
+    expect(() => decodeInlineImage(Buffer.from("hello").toString("base64"), "x.png", 3)).toThrow(/not a PNG/);
+    await expect(imageFromInput("/Users/me/logo.png", 3)).rejects.toThrow(/https:\/\/ address, or the file itself/);
+  });
+});

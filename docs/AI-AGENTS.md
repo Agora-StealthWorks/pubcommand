@@ -80,7 +80,7 @@ apps that have no dedicated tools. `open_page` shows a page's text, its links an
 (fields with labels, current values and choices, plus its buttons). `submit_form` fills in the
 fields it is given, keeps the others as they are, presses a button and runs the app's own server
 action. It returns the app's message (for example "Saved.") and the page it lands on. File fields
-take public https image addresses.
+take a public https image address or the file itself as `data:image/png;base64,…` (PNG, JPG, GIF or WebP; a local file path cannot be read).
 
 How it works (`features/agents/page-bridge.ts`): the MCP server requests the app's own pages
 internally and adds a signed agent pass (`x-pc-agent`, HMAC with `AUTH_SECRET`, two-minute life,
@@ -91,7 +91,7 @@ person. A pass never works as a browser login, and agents still cannot sign in w
 
 Editors that save from the browser without a form have their own tools. For a funnel's Design,
 Home page and Offer section: `get_funnel_editor` returns the current JSON, the choices (forms,
-SMS forms, module and page targets, form themes) and every block type with its fields;
+SMS forms, module and page targets, form themes, and `fonts`: the keys `design.page.font` and `design.page.headingFont` accept) and every block type with its fields;
 `save_funnel_editor` saves one part as its Save button does (blocks replace the whole list); and
 `add_funnel_image` stores an image from a public https address or from the file itself (`image_base64` plus `filename`; PNG, JPG, GIF or WebP up to 3 MB) and returns the id to use as a logo, image block, logo strip item, package image or testimonial photo. They call
 `/agent-api/funnels/<id>`, which accepts only a valid agent pass and runs the editors' own save

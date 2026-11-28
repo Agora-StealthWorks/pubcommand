@@ -4,7 +4,7 @@ import { EDITOR_FIELDS, EDITOR_ROLES, PUBLICATION_FIELDS, type FieldDef } from "
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
 import { formFrom, linkEditorRecord, linkedEditorIds, roleOrLead, saveEditorRecord, savePublicationRecord, scheduleRefresh, unlinkEditorRecord, type PubsetupScope } from "../pubsetup/records";
 import { pickBrand, scopeFor, type AgentContext } from "./context";
-import { fetchRemoteImage } from "./remote-image";
+import { imageFromInput } from "./remote-image";
 import { ToolError, UUID, str, type Tool } from "./tool-kit";
 
 /**
@@ -95,7 +95,7 @@ async function photoColumns(args: Record<string, unknown>): Promise<Record<strin
   if (args.photo_url === undefined) return {};
   const address = str(args, "photo_url", 2000)?.trim() ?? "";
   if (!address) return { photoFilename: null, photoMime: null, photoData: null };
-  const image = await fetchRemoteImage(address, 3);
+  const image = await imageFromInput(address, 3);
   return { photoFilename: image.filename, photoMime: image.mime, photoData: image.data };
 }
 

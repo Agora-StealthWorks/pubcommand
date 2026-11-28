@@ -102,7 +102,7 @@ export const APP_TOOLS: Tool[] = [
     name: "submit_form",
     title: "Submit a form on a page",
     description:
-      'Fill in and send a form on a page, as a person would (it runs the app\'s own action, with your permissions). Name the form by its index or title/button from open_page; give only the fields to change (others keep their current values; fields a page fills in with JavaScript, such as an editor\'s hidden bodyHtml or an intent like publish, can be sent too); checkboxes take true/false; choose a button by label when a form has several (e.g. "Publish"). files sets file fields from public https image addresses. Returns the app\'s message (e.g. "Saved.") and the page you land on.',
+      'Fill in and send a form on a page, as a person would (it runs the app\'s own action, with your permissions). Name the form by its index or title/button from open_page; give only the fields to change (others keep their current values; fields a page fills in with JavaScript, such as an editor\'s hidden bodyHtml or an intent like publish, can be sent too); checkboxes take true/false; choose a button by label when a form has several (e.g. "Publish"). files sets file fields from public https image addresses or the file itself as data:image/png;base64,… Returns the app\'s message (e.g. "Saved.") and the page you land on.',
     inputSchema: {
       type: "object",
       properties: {
@@ -110,7 +110,7 @@ export const APP_TOOLS: Tool[] = [
         form: { description: "Form index (number) or its title / button label (text).", anyOf: [{ type: "integer" }, { type: "string" }] },
         fields: { type: "object", description: "Field name → value." },
         button: { type: "string", description: "Which button to press, by label." },
-        files: { type: "object", description: "File field name → public https image address." },
+        files: { type: "object", description: "File field name → a public https image address, or the file itself as data:image/png;base64,… (PNG, JPG, GIF or WebP)." },
         ...where,
       },
       required: ["path", "form"],
@@ -132,7 +132,7 @@ export const APP_TOOLS: Tool[] = [
     name: "get_funnel_editor",
     title: "Read a funnel's Design, Home page and Offer section",
     description:
-      "The funnel builder's Design tab (header, page, content box, tiles, footer, fonts, logo, legal links, Forms theme), Home page blocks and Offer section blocks as JSON, plus the choices they can use (forms, SMS forms, module and page targets, themes) and every block type with its fields. Change what you need and send it back with save_funnel_editor.",
+      "The funnel builder's Design tab (header, page, content box, tiles, footer, fonts, logo, legal links, Forms theme), Home page blocks and Offer section blocks as JSON, plus the choices they can use (forms, SMS forms, module and page targets, themes, and fonts: the keys design.page.font and design.page.headingFont accept, with their names; headingFont null = same as body) and every block type with its fields. Change what you need and send it back with save_funnel_editor.",
     inputSchema: { type: "object", properties: { funnel: { type: "string", description: "The funnel id." }, organization: where.organization }, required: ["funnel"], additionalProperties: false },
     readOnly: true,
     available: () => true,
@@ -187,10 +187,14 @@ export const APP_TOOLS: Tool[] = [
     available: () => true,
     run: async (ctx, args) => {
       const { agent, funnelId } = await funnelAgent(ctx, args, true);
-      const base64 = typeof args.image_base64 === "string" ? args.image_base64.replace(/^data:[^,]*,/, "").replace(/\s+/g, "") : "";
-      if (!base64 && !str(args, "image_url", 2000)) throw new ToolError("Give image_url (a public https address) or image_base64 (the file).");
+      const imageUrl = (str(args, "image_url", 8_000_000) ?? "").trim();
+      // A data: URL in image_url is the file itself, not an address.
+      const inline = /^data:image\/[a-z0-9.+-]+;base64,/i.test(imageUrl) ? imageUrl : typeof args.image_base64 === "string" ? args.image_base64 : "";
+      const base64 = inline.replace(/^data:[^,]*,/, "").replace(/\s+/g, "");
+      if (!base64 && !imageUrl) throw new ToolError("Give image_url (a public https address) or image_base64 (the file's bytes, base64-encoded).");
+      if (!base64 && !/^https:\/\//i.test(imageUrl)) throw new ToolError("image_url must be a public https:// address. To send a file from your computer, put its bytes base64-encoded in image_base64 (with a filename) instead.");
       if (base64.length > 4_200_000) throw new ToolError("Images must be under 3 MB.");
-      const result = await callAgentApi(agent, `/agent-api/funnels/${funnelId}`, "POST", base64 ? { image_base64: base64, filename: str(args, "filename", 200) ?? "image", kind: str(args, "kind", 20) ?? "block" } : { image_url: str(args, "image_url", 2000), kind: str(args, "kind", 20) ?? "block" });
+      const result = await callAgentApi(agent, `/agent-api/funnels/${funnelId}`, "POST", base64 ? { image_base64: base64, filename: str(args, "filename", 200) ?? "image", kind: str(args, "kind", 20) ?? "block" } : { image_url: imageUrl.slice(0, 2000), kind: str(args, "kind", 20) ?? "block" });
       return { data: { id: result.id, src: result.src }, targetType: "funnel_asset", targetId: String(result.id ?? "") };
     },
   },
