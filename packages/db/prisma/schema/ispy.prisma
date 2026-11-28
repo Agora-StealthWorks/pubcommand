@@ -321,6 +321,8 @@ model IspyCopy {
   title           String
   emailType       String       @default("OTHER") @map("email_type")
   typeOverridden  Boolean      @default(false) @map("type_overridden")
+  /// The type came from a habit learned from staff fixes (see IspyTypeCorrection).
+  typeLearned     Boolean      @default(false) @map("type_learned")
   extraction      Json?
   extractionStatus String      @default("NONE") @map("extraction_status")
   extractionError String?      @map("extraction_error")
@@ -501,6 +503,31 @@ model IspyReport {
 
   @@index([status, createdAt])
   @@map("ispy_reports")
+}
+
+/// A staff fix of an email type. iSpy learns from these: the AI call for a new copy is shown
+/// recent fixes, and two agreeing fixes for a sender or list become a habit.
+model IspyTypeCorrection {
+  id            String   @id @default(uuid()) @db.Uuid
+  feed          String
+  copyId        String   @map("copy_id") @db.Uuid
+  emailId       String?  @map("email_id") @db.Uuid
+  publisherId   String?  @map("publisher_id") @db.Uuid
+  listId        String?  @map("list_id") @db.Uuid
+  fromAddress   String   @map("from_address")
+  subject       String
+  excerpt       String
+  wasType       String   @map("was_type")
+  correctType   String   @map("correct_type")
+  note          String?
+  correctedById String?  @map("corrected_by_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([feed, createdAt])
+  @@index([fromAddress])
+  @@index([listId])
+  @@index([copyId])
+  @@map("ispy_type_corrections")
 }
 
 model IspyTopic {

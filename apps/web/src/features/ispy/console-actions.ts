@@ -15,6 +15,7 @@ import { applyReport, approveCandidate, createInbox, mergeCandidate, mergeCopies
 import { decideCopyType, syncCopyNote } from "./brain";
 import { requireIspyStaff } from "./console-auth";
 import { backPath, checked, list, optional, readConditionRows, text, uuidOrNull } from "./console-form";
+import { recordTypeFix, senderCopyIds, syncCorrectionsNote } from "./corrections";
 import { ispyDb } from "./db";
 import { afterIngest } from "./pipeline";
 import { blockPromo, mergePromos } from "./promos";
@@ -501,18 +502,45 @@ export async function setCopyType(formData: FormData) {
   const staff = await requireIspyStaff();
   const back = backPath(formData, "/ispy/copies");
   const id = uuidOrNull(formData.get("id"));
+  const emailId = uuidOrNull(formData.get("emailId"));
   const type = text(formData, "emailType");
+  const note = optional(formData, "why");
   if (!id) go(back, { error: "Unknown copy." });
+  const before = await ispyDb((tx) => tx.ispyCopy.findUnique({ where: { id }, select: { emailType: true } }));
+  if (!before) go(back, { error: "Unknown copy." });
+  let learned = 0;
   if (type === "AUTO") {
     await ispyDb((tx) => tx.ispyCopy.update({ where: { id }, data: { typeOverridden: false } }));
+    await decideCopyType(id);
   } else {
     if (!isOneOf(EMAIL_TYPES, type)) go(back, { error: "Pick a type." });
-    await ispyDb((tx) => tx.ispyCopy.update({ where: { id }, data: { emailType: type, typeOverridden: true } }));
+    await ispyDb((tx) => tx.ispyCopy.update({ where: { id }, data: { emailType: type, typeOverridden: true, typeLearned: false } }));
+    await decideCopyType(id);
+    // A real fix teaches iSpy: keep it, then let the sender's other emails pick up a habit.
+    if (before.emailType !== type) {
+      const fixed = await recordTypeFix({ copyId: id, emailId, wasType: before.emailType, correctType: type, note, staffId: staff.userId });
+      if (fixed) {
+        for (const other of await senderCopyIds(fixed.fromAddress, id)) {
+          const was = await ispyDb((tx) => tx.ispyCopy.findUnique({ where: { id: other }, select: { emailType: true } }));
+          await decideCopyType(other).catch(() => undefined);
+          const now = await ispyDb((tx) => tx.ispyCopy.findUnique({ where: { id: other }, select: { emailType: true } }));
+          if (was && now && was.emailType !== now.emailType) {
+            learned += 1;
+            await syncCopyNote(other).catch(() => undefined);
+          }
+        }
+        await syncCorrectionsNote(fixed.feed).catch((error: unknown) => console.error("[ispy] corrections note failed", error));
+      }
+    }
   }
-  await decideCopyType(id);
   await syncCopyNote(id).catch(() => undefined);
-  await audit(staff.userId, "ispy.copy.type_set", "ispy_copy", id, { type });
-  go(back, { notice: type === "AUTO" ? "Type is automatic again." : "Type saved for every send of this copy." });
+  await audit(staff.userId, "ispy.copy.type_set", "ispy_copy", id, { type, from: before.emailType, learned, ...(emailId ? { emailId } : {}) });
+  go(back, {
+    notice:
+      type === "AUTO"
+        ? "Type is automatic again."
+        : `Type saved for every send of this copy. iSpy will learn from it${learned ? `, and ${learned} other email${learned === 1 ? "" : "s"} from this sender changed to match` : ""}.`,
+  });
 }
 
 export async function mergeCopyAction(formData: FormData) {

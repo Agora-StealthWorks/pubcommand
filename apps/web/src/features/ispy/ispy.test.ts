@@ -178,4 +178,32 @@ describe("iSpy shared data", () => {
     expect(email?.listId).toBe(approved.listId);
     expect(email?.routeStatus).toBe("ROUTED");
   });
+
+  it("learns a sender's habit from two staff type fixes and applies it to that sender's next email", async () => {
+    const { recordTypeFix } = await import("./corrections");
+    const { decideCopyType } = await import("./brain");
+    const from = `news@habit-${suffix}.com`;
+    const body = (topic: string) => Array.from({ length: 40 }, (_, i) => `Note ${i}: today's ${topic} column looks at ${topic} markets and what readers ask about ${topic} ${suffix}`).join("\n");
+    const copyOf = async (subject: string) => (await ispyDb((tx) => tx.ispyEmail.findFirst({ where: { fromAddress: from, subject }, select: { copyId: true } })))!.copyId!;
+    for (const [i, topic] of ["gold", "oil", "rates"].entries()) await ingestAndProcess([{ raw: eml({ from, to: `legacy-${suffix}@gmail.com`, subject: `Daily ${topic}`, body: body(topic), id: `h${i}` }), inboxId: ids.legacy }]);
+    const third = await copyOf("Daily rates");
+    const was = (await ispyDb((tx) => tx.ispyCopy.findUnique({ where: { id: third }, select: { emailType: true } })))!.emailType;
+    const target = was === "EDITORIAL" ? "WELCOME" : "EDITORIAL";
+    // One fix: no habit yet.
+    const gold = await copyOf("Daily gold");
+    await ispyDb((tx) => tx.ispyCopy.update({ where: { id: gold }, data: { emailType: target, typeOverridden: true } }));
+    await recordTypeFix({ copyId: gold, wasType: was, correctType: target, note: "free daily column", staffId: ids.org });
+    await decideCopyType(third);
+    expect((await ispyDb((tx) => tx.ispyCopy.findUnique({ where: { id: third }, select: { emailType: true } })))!.emailType).toBe(was);
+    // Two agreeing fixes: the sender's other email follows, marked as learned.
+    const oil = await copyOf("Daily oil");
+    await ispyDb((tx) => tx.ispyCopy.update({ where: { id: oil }, data: { emailType: target, typeOverridden: true } }));
+    await recordTypeFix({ copyId: oil, wasType: was, correctType: target, note: null, staffId: ids.org });
+    await decideCopyType(third);
+    expect(await ispyDb((tx) => tx.ispyCopy.findUnique({ where: { id: third }, select: { emailType: true, typeLearned: true } }))).toEqual({ emailType: target, typeLearned: true });
+    expect((await ispyDb((tx) => tx.ispyEmail.findFirst({ where: { copyId: third }, select: { emailType: true } })))!.emailType).toBe(target);
+    // A brand-new email from the sender comes in with the learned type.
+    await ingestAndProcess([{ raw: eml({ from, to: `legacy-${suffix}@gmail.com`, subject: "Daily wheat", body: body("wheat"), id: "h9" }), inboxId: ids.legacy }]);
+    expect((await ispyDb((tx) => tx.ispyEmail.findFirst({ where: { fromAddress: from, subject: "Daily wheat" }, select: { emailType: true } })))!.emailType).toBe(target);
+  });
 });

@@ -233,7 +233,7 @@ export async function getEmail(viewer: Viewer, id: string) {
         list: { select: { id: true, name: true, category: true } },
         inbox: { select: { address: true, level: true } },
         receivedInbox: { select: { address: true, level: true } },
-        copy: { select: { id: true, title: true, sendCount: true, subjectCount: true, emailType: true } },
+        copy: { select: { id: true, title: true, sendCount: true, subjectCount: true, emailType: true, typeOverridden: true, typeLearned: true } },
         promo: { select: { id: true, headline: true, landingUrl: true } },
       },
     });

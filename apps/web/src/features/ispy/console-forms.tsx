@@ -1,5 +1,5 @@
-import { FEED_LABELS, FEEDS, LIST_CATEGORIES, LIST_CATEGORY_LABELS, PUBLISHER_TYPE_LABELS, PUBLISHER_TYPES } from "../../../../../modules/ispy/index";
-import { createInboxAction, deleteList, deletePublication, deletePublisher, saveList, savePublication, savePublisher } from "./console-actions";
+import { EMAIL_TYPE_LABELS, EMAIL_TYPES, type IspyEmailType, FEED_LABELS, FEEDS, LIST_CATEGORIES, LIST_CATEGORY_LABELS, PUBLISHER_TYPE_LABELS, PUBLISHER_TYPES } from "../../../../../modules/ispy/index";
+import { setCopyType, createInboxAction, deleteList, deletePublication, deletePublisher, saveList, savePublication, savePublisher } from "./console-actions";
 import { Back, btnDanger, btnPrimary, btnSm, input, label } from "./console-ui";
 
 /** The iSpy console's registry forms (server components posting to server actions). */
@@ -296,6 +296,42 @@ export function CreateInboxButton({ level, publisherId, publicationId, listId, n
       <button type="submit" className={btnSm}>
         {labelText}
       </button>
+    </form>
+  );
+}
+
+/**
+ * Fix an email's type (staff). The fix applies to every send of the copy, and iSpy learns
+ * from it: the AI sees it on new emails, and two agreeing fixes for a sender become a habit.
+ */
+export function FixTypeForm({ copyId, emailId, type, overridden, learned, back }: { copyId: string; emailId?: string; type: string; overridden: boolean; learned: boolean; back: string }) {
+  return (
+    <form action={setCopyType} className="flex flex-col gap-2">
+      <Back to={back} />
+      <input type="hidden" name="id" value={copyId} />
+      {emailId ? <input type="hidden" name="emailId" value={emailId} /> : null}
+      <label className={label} htmlFor={`fix-type-${copyId}`}>
+        Type
+      </label>
+      <select id={`fix-type-${copyId}`} name="emailType" defaultValue={overridden ? type : "AUTO"} className={input}>
+        <option value="AUTO">Automatic ({EMAIL_TYPE_LABELS[type as IspyEmailType] ?? type})</option>
+        {EMAIL_TYPES.map((t) => (
+          <option key={t} value={t}>
+            {EMAIL_TYPE_LABELS[t]}
+          </option>
+        ))}
+      </select>
+      <label className={label} htmlFor={`fix-why-${copyId}`}>
+        Why? (optional, teaches iSpy)
+      </label>
+      <input id={`fix-why-${copyId}`} name="why" maxLength={500} placeholder="e.g. free daily column; the ad is only a sidebar" className={input} />
+      <button className={btnSm} type="submit">
+        Save type
+      </button>
+      <p className="text-xs text-muted">
+        {overridden ? "Set by staff. " : learned ? "Set by a habit learned from staff fixes. " : "Set automatically. "}
+        Saving changes every send of this copy, and iSpy learns from the fix.
+      </p>
     </form>
   );
 }
