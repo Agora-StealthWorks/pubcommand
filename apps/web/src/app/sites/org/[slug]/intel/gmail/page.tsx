@@ -34,7 +34,7 @@ export default async function IntelGmailPage({
           <div className="min-w-0">
             <h2 className="text-base font-semibold">Gmail inboxes for {scope.brand.name}</h2>
             <p className="mt-1 text-sm text-muted">
-              Connect a Gmail account that is subscribed to competitors&apos; lists. Intel reads it (read-only), files new mail into this brand&apos;s inbox and matches the senders.
+              Connect a Gmail account that is subscribed to publications&apos; lists. Intel reads it (read-only), files new mail into this brand&apos;s inbox and matches the senders.
               Nothing is sent, labelled or deleted in Gmail.
             </p>
           </div>

@@ -9,6 +9,7 @@ import {
   parseProbeJson,
   revAiTranscribe,
   sttConfig,
+  sttFirst,
   whisperTranscribe,
   type AudioChunk,
   type CaptureDeps,
@@ -30,7 +31,8 @@ const FFMPEG = process.env.INTEL_FFMPEG_PATH?.trim() || "ffmpeg";
 
 /** Audio is cut into 20-minute parts: at 32 kbit/s mono that is under 5 MB, well inside Whisper's 25 MB cap. */
 const AUDIO_SEGMENT_SEC = 20 * 60;
-const MAX_FRAME_BYTES = 250 * 1024;
+/** Screenshots are full-frame JPEGs (up to 1280 px wide; the download itself is at most 480p). */
+const MAX_FRAME_BYTES = 600 * 1024;
 
 export class ToolMissingError extends Error {}
 
@@ -184,12 +186,13 @@ export async function createWorkspace(input: { limits: VideoLimits; onStep: (ste
           return { text, source: stt.provider };
         }
       : null,
+    speechFirst: sttFirst(stt),
     async frames(videoPath, times) {
       const out: { atSec: number; data: Uint8Array }[] = [];
       for (const [index, atSec] of times.entries()) {
         const file = path.join(dir, `frame-${index}.jpg`);
         try {
-          await run(FFMPEG, ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-ss", String(atSec), "-i", videoPath, "-frames:v", "1", "-vf", "scale='min(640,iw)':-2", "-q:v", "6", file], { timeoutMs: 60_000, signal });
+          await run(FFMPEG, ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-ss", String(atSec), "-i", videoPath, "-frames:v", "1", "-vf", "scale='min(1280,iw)':-2", "-q:v", "3", file], { timeoutMs: 60_000, signal });
           const data = await readFile(file);
           if (data.byteLength > 0 && data.byteLength <= MAX_FRAME_BYTES) out.push({ atSec, data: new Uint8Array(data) });
         } catch {

@@ -1,6 +1,6 @@
 import { aiConfigured, runStructured } from "@pubcommand/ai";
 import { brandProfile, brandPromptContext } from "@pubcommand/core";
-import { appendOrgAudit, rawPrisma, tenantDb, type Prisma } from "@pubcommand/db";
+import { appendOrgAudit, organizationHasModule, rawPrisma, tenantDb, type Prisma } from "@pubcommand/db";
 import { logAiUsage } from "../ai/usage";
 import { teachBrain } from "../brain/teach";
 import { runPromoAnalysis } from "../promos/server";
@@ -189,6 +189,7 @@ async function captureVideo(input: { organizationId: string; brand: IntelBrand; 
     });
     await appendOrgAudit(input.organizationId, { actorId: video.createdById, action: "intel.video.captured", targetType: "intel_video", targetId: video.id });
     if (extract) await runVideoExtraction({ organizationId: input.organizationId, brand: input.brand, videoId: video.id, actorId: video.createdById });
+    await autoAnalyzePromo({ organizationId: input.organizationId, brand: input.brand, videoId: video.id, actorId: video.createdById, transcript: result.transcript });
   } catch (error) {
     const reason =
       error instanceof CaptureError || error instanceof ToolMissingError
@@ -274,8 +275,25 @@ export async function runVideoExtraction(input: { organizationId: string; brand:
   }
 }
 
+/**
+ * The transcript is the promo: when the organization has Promo Analyzer, every
+ * capture with a usable transcript becomes a promo there and is analyzed at
+ * once (no button needed). Never throws: a failure leaves the video as it is.
+ */
+async function autoAnalyzePromo(input: { organizationId: string; brand: IntelBrand; videoId: string; actorId: string | null; transcript: string }): Promise<void> {
+  if (input.transcript.trim().length < 200) return;
+  try {
+    if (!(await organizationHasModule(input.organizationId, "promo-studio"))) return;
+    const sent = await sendVideoToPromoAnalyzer({ organizationId: input.organizationId, brand: input.brand, videoId: input.videoId, actorId: input.actorId });
+    if ("error" in sent) return;
+    await sent.start();
+  } catch (error) {
+    console.error("[intel] automatic Promo Analyzer send failed", error);
+  }
+}
+
 /** Create a Promo Analyzer promo from a video transcript and start its analysis. */
-export async function sendVideoToPromoAnalyzer(input: { organizationId: string; brand: IntelBrand; videoId: string; actorId: string }): Promise<{ promoId: string; start: () => Promise<void> } | { error: string }> {
+export async function sendVideoToPromoAnalyzer(input: { organizationId: string; brand: IntelBrand; videoId: string; actorId: string | null }): Promise<{ promoId: string; start: () => Promise<void> } | { error: string }> {
   const db = tenantDb(input.organizationId);
   const video = await db.intelVideo.findFirst({ where: { id: input.videoId, brandId: input.brand.id, deletedAt: null }, include: { competitor: { select: { name: true } } } });
   if (!video) return { error: "That video no longer exists." };
@@ -287,7 +305,7 @@ export async function sendVideoToPromoAnalyzer(input: { organizationId: string; 
   const extraction = video.extraction as EmailExtraction | null;
   const landing = await loadLanding(input.organizationId, video.landingPageId);
   const header = [
-    `Competitor video${video.competitor ? ` from ${video.competitor.name}` : ""}, captured ${isoDay(video.createdAt)}.`,
+    `Video promo${video.competitor ? ` from ${video.competitor.name}` : ""}, captured ${isoDay(video.createdAt)}.`,
     `Page: ${video.url}`,
     video.title ? `Title: ${video.title}` : null,
     landing?.status === "OK" && landing.headings.length ? `Headline on the page: ${landing.headings.slice(0, 3).join(" / ")}` : null,

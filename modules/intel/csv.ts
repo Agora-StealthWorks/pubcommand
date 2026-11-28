@@ -80,7 +80,7 @@ export type EmailExportRow = {
   link: string;
 };
 
-export const EMAIL_EXPORT_HEADER = ["received_at", "competitor", "list", "from_name", "from_address", "subject", "source", "placement", ...EXTRACTION_COLUMNS, "landing_title", "intel_link"];
+export const EMAIL_EXPORT_HEADER = ["received_at", "publication", "list", "from_name", "from_address", "subject", "source", "placement", ...EXTRACTION_COLUMNS, "landing_title", "intel_link"];
 
 export function emailExportCsv(rows: readonly EmailExportRow[]): string {
   return toCsv(
@@ -116,7 +116,7 @@ export type VideoExportRow = {
   link: string;
 };
 
-export const VIDEO_EXPORT_HEADER = ["captured_at", "competitor", "title", "url", "platform", "duration_sec", "status", "transcript_source", "transcript_chars", ...EXTRACTION_COLUMNS, "intel_link"];
+export const VIDEO_EXPORT_HEADER = ["captured_at", "publication", "title", "url", "platform", "duration_sec", "status", "transcript_source", "transcript_chars", ...EXTRACTION_COLUMNS, "intel_link"];
 
 export function videoExportCsv(rows: readonly VideoExportRow[]): string {
   return toCsv(

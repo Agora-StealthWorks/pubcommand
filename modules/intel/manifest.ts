@@ -13,10 +13,10 @@ export const manifest = defineModule({
   ],
   events: [{ name: "intel.radar.ready", description: "A weekly Promo Radar was built" }],
   jobs: [
-    { name: "intel.gmail-sync", description: "Pull new competitor email from connected Gmail inboxes, then extract it" },
+    { name: "intel.gmail-sync", description: "Pull new publication email from connected Gmail inboxes, then extract it" },
     { name: "intel.radar", description: "Build the weekly Promo Radar for each brand" },
     { name: "intel.digest", description: "Send the weekly Promo Radar digest to Slack and/or email" },
-    { name: "intel.video-capture", description: "Capture queued competitor videos, one at a time" },
+    { name: "intel.video-capture", description: "Capture queued publication videos (Rev AI transcript, screenshots), one at a time" },
     { name: "ispy.inbox-poll", description: "Pull iSpy's MachineMail inboxes and refresh copy notes" },
     { name: "ispy.gmail-sync", description: "Pull iSpy's legacy Gmail inboxes and affiliate seeds" },
     { name: "ispy.promo-scan", description: "Resolve landing pages and match promos" },

@@ -40,7 +40,7 @@ export default async function IntelCompetitorPage({
   return (
     <div className="min-w-0">
       <Link href="/ispy/competitors" className="text-sm text-accent underline">
-        ← Competitors
+        ← Publications
       </Link>
       <div className="mt-3">
         <Flash error={search.error} notice={search.notice} />
@@ -85,7 +85,7 @@ export default async function IntelCompetitorPage({
             <form action={deleteCompetitor} className="mt-4">
               <input type="hidden" name="competitorId" value={competitor.id} />
               <Button type="submit" variant="danger" size="sm">
-                Remove competitor
+                Remove publication
               </Button>
             </form>
           ) : null}

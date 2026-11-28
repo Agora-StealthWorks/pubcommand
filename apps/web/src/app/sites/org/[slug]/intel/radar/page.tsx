@@ -39,7 +39,7 @@ export default async function IntelRadarPage({
         <div className="min-w-0">
           <h2 className="text-lg font-semibold">Promo Radar · {weekLabel(week)}</h2>
           <p className="text-sm text-muted">
-            {summary.totals.emails} competitor email{summary.totals.emails === 1 ? "" : "s"} · {summary.totals.promos} promo{summary.totals.promos === 1 ? "" : "s"} ({summary.totals.newPromos} new) ·{" "}
+            {summary.totals.emails} publication email{summary.totals.emails === 1 ? "" : "s"} · {summary.totals.promos} promo{summary.totals.promos === 1 ? "" : "s"} ({summary.totals.newPromos} new) ·{" "}
             {summary.totals.competitors} sender{summary.totals.competitors === 1 ? "" : "s"}
             {summary.totals.emails > summary.totals.classified ? ` · ${summary.totals.emails - summary.totals.classified} not extracted yet` : ""}
           </p>
@@ -113,7 +113,7 @@ export default async function IntelRadarPage({
       <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <section className="min-w-0 space-y-3">
           {summary.competitors.length === 0 ? (
-            <p className="rounded-xl border border-line bg-white p-5 text-sm text-muted">No competitor emails this week.</p>
+            <p className="rounded-xl border border-line bg-white p-5 text-sm text-muted">No publication emails this week.</p>
           ) : null}
           {summary.competitors.map((group) => (
             <div key={group.key} className="rounded-xl border border-line bg-white p-4">
@@ -175,7 +175,7 @@ export default async function IntelRadarPage({
           <div className="rounded-xl border border-line bg-white p-4">
             <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">Recurring angles</h3>
             {summary.angles.length === 0 ? (
-              <p className="text-sm text-muted">None yet: an angle shows here once it is used twice or by two competitors.</p>
+              <p className="text-sm text-muted">None yet: an angle shows here once it is used twice or by two publications.</p>
             ) : (
               <ul className="space-y-2">
                 {summary.angles.map((angle) => (

@@ -31,6 +31,7 @@ import {
   revAiTranscribe,
   runCapturePipeline,
   sttConfig,
+  sttFirst,
   toCsv,
   videoExtractionPrompt,
   videoLimits,
@@ -343,8 +344,10 @@ show &amp; tell
   });
 
   it("reads limits from the environment with safe caps", () => {
-    expect(videoLimits({})).toEqual({ maxDurationSec: 7200, maxDownloadBytes: 600 * 1024 * 1024, frames: 6 });
+    expect(videoLimits({})).toEqual({ maxDurationSec: 7200, maxDownloadBytes: 600 * 1024 * 1024, frames: 12 });
     expect(videoLimits({ INTEL_VIDEO_MAX_MINUTES: "999", INTEL_VIDEO_MAX_MB: "-1" }).maxDurationSec).toBe(240 * 60);
+    expect(videoLimits({ INTEL_VIDEO_SCREENSHOTS: "500" }).frames).toBe(30);
+    expect(videoLimits({ INTEL_VIDEO_SCREENSHOTS: "4" }).frames).toBe(4);
   });
 
   it("picks a speech-to-text service from the environment", () => {
@@ -354,6 +357,11 @@ show &amp; tell
     expect(sttConfig({ REVAI_ACCESS_TOKEN: "rev" })).toEqual({ provider: "revai", token: "rev" });
     expect(sttConfig({ OPENAI_API_KEY: "sk", REVAI_ACCESS_TOKEN: "rev", INTEL_STT_PROVIDER: "revai" })).toEqual({ provider: "revai", token: "rev" });
     expect(sttConfig({ OPENAI_API_KEY: "sk", INTEL_STT_PROVIDER: "captions" })).toBeNull();
+    // Rev AI wins when both are set, and transcribes even captioned videos.
+    expect(sttConfig({ OPENAI_API_KEY: "sk", REVAI_ACCESS_TOKEN: "rev" })).toEqual({ provider: "revai", token: "rev" });
+    expect(sttConfig({ OPENAI_API_KEY: "sk", REVAI_ACCESS_TOKEN: "rev", INTEL_STT_PROVIDER: "whisper" })).toMatchObject({ provider: "whisper" });
+    expect(sttFirst(sttConfig({ REVAI_ACCESS_TOKEN: "rev" }))).toBe(true);
+    expect(sttFirst(sttConfig({ OPENAI_API_KEY: "sk" }))).toBe(false);
   });
 });
 
@@ -461,6 +469,36 @@ describe("runCapturePipeline", () => {
     expect(result.transcript).toContain("caption transcript");
   });
 
+  it("sends captioned videos to Rev AI first, and falls back to the captions when it fails", async () => {
+    const probe = async () => ({ title: "Talk", uploader: "Rival", durationSec: 300, thumbnailUrl: null, description: null, hasCaptions: true });
+    const rev = fakeDeps({ probe, speechFirst: true, transcribe: async () => ({ text: "Rev AI words.", source: "revai" }) });
+    const result = await runCapturePipeline(rev.deps, { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", limits });
+    expect(rev.steps).toEqual(["probe", "download", "audio", "transcribe", "frames"]);
+    expect(rev.calls).not.toContain("captions");
+    expect(result).toMatchObject({ transcript: "Rev AI words.", transcriptSource: "revai" });
+
+    const failing = fakeDeps({
+      probe,
+      speechFirst: true,
+      transcribe: async () => {
+        throw new Error("Rev AI returned 401");
+      },
+    });
+    const fallback = await runCapturePipeline(failing.deps, { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", limits });
+    expect(failing.steps).toEqual(["probe", "download", "audio", "transcribe", "captions", "frames"]);
+    expect(fallback.transcriptSource).toBe("captions");
+    expect(fallback.warnings[0]).toContain("Rev AI returned 401");
+
+    const noDownload = fakeDeps({
+      probe,
+      speechFirst: true,
+      download: async () => {
+        throw new Error("HTTP 403");
+      },
+    });
+    expect((await runCapturePipeline(noDownload.deps, { url: "https://youtu.be/dQw4w9WgXcQ", limits })).transcriptSource).toBe("captions");
+  });
+
   it("refuses a video over the length limit before downloading", async () => {
     const { deps, calls } = fakeDeps({ probe: async () => ({ title: null, uploader: null, durationSec: 4000, thumbnailUrl: null, description: null, hasCaptions: false }) });
     await expect(runCapturePipeline(deps, { url: "https://vimeo.com/123456789", limits })).rejects.toBeInstanceOf(CaptureError);
@@ -483,7 +521,7 @@ describe("runCapturePipeline", () => {
     const result = await runCapturePipeline(withCaptions.deps, { url: "https://youtu.be/dQw4w9WgXcQ", limits });
     expect(result.transcriptSource).toBe("captions");
     expect(result.frames).toEqual([]);
-    expect(result.warnings[0]).toContain("no keyframes");
+    expect(result.warnings[0]).toContain("no screenshots");
     const without = fakeDeps({ download });
     await expect(runCapturePipeline(without.deps, { url: "https://youtu.be/dQw4w9WgXcQ", limits })).rejects.toThrow("could not be downloaded: HTTP 403");
   });
@@ -639,7 +677,7 @@ describe("csv", () => {
       },
     ]);
     const [header, row] = csv.replace("﻿", "").trim().split("\r\n");
-    expect(header!.split(",").slice(0, 9)).toEqual(["received_at", "competitor", "list", "from_name", "from_address", "subject", "source", "placement", "type"]);
+    expect(header!.split(",").slice(0, 9)).toEqual(["received_at", "publication", "list", "from_name", "from_address", "subject", "source", "placement", "type"]);
     expect(row).toContain("Jane; Sam");
     expect(row).toContain("https://offer.rival.com");
     expect(row).toContain("high,deadline,Friday");

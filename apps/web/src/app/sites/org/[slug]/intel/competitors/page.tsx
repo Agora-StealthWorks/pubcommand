@@ -26,10 +26,10 @@ export default async function IntelCompetitorsPage({
       <Flash error={search.error} notice={search.notice} />
       <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
         <section className="min-w-0">
-          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">Competitors · {competitors.length}</h2>
+          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">Publications · {competitors.length}</h2>
           {competitors.length === 0 ? (
             <p className="rounded-xl border border-line bg-white p-5 text-sm text-muted">
-              No competitors yet. Add the publishers you watch with their sender addresses or domains, and their emails are matched automatically.
+              No publications yet. Add the publishers you watch with their sender addresses or domains, and their emails are matched automatically.
             </p>
           ) : (
             <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-white">
@@ -74,7 +74,7 @@ export default async function IntelCompetitorsPage({
                         <input type="hidden" name="domain" value={sender.domain} />
                         <input type="hidden" name="name" value={sender.names[0] ?? ""} />
                         <Button type="submit" variant="secondary" size="sm">
-                          Add as competitor
+                          Add as publication
                         </Button>
                       </form>
                     ) : null}
@@ -87,11 +87,11 @@ export default async function IntelCompetitorsPage({
 
         {scope.canWrite ? (
           <section className="min-w-0">
-            <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">Add a competitor</h2>
+            <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">Add a publication</h2>
             <form action={createCompetitor} className="space-y-4 rounded-xl border border-line bg-white p-4">
               <CompetitorFields idPrefix="new-competitor" />
               <Button type="submit" className="w-full sm:w-auto">
-                Add competitor
+                Add publication
               </Button>
             </form>
           </section>

@@ -78,7 +78,7 @@ export default async function IntelEmailPage({
             <dd>{formatDate(email.receivedAt)}</dd>
           </div>
           <div className="flex min-w-0 flex-wrap items-center gap-x-2">
-            <dt className="text-muted">Competitor</dt>
+            <dt className="text-muted">Publication</dt>
             <dd className="min-w-0">
               {email.competitor ? (
                 <Link href={`/ispy/competitors/${email.competitor.id}`} className="text-accent underline">
@@ -96,10 +96,10 @@ export default async function IntelEmailPage({
           <form action={assignCompetitor} className="mt-3 flex flex-wrap items-center gap-2">
             <input type="hidden" name="emailId" value={email.id} />
             <label htmlFor="assign-competitor" className="sr-only">
-              Set competitor
+              Set publication
             </label>
             <select id="assign-competitor" name="competitorId" defaultValue={email.competitorId ?? ""} className="pc-control min-w-0 max-w-full flex-1 sm:max-w-xs">
-              <option value="">No competitor</option>
+              <option value="">No publication</option>
               {competitors.map((competitor) => (
                 <option key={competitor.id} value={competitor.id}>
                   {competitor.name}
@@ -107,11 +107,11 @@ export default async function IntelEmailPage({
               ))}
             </select>
             <Button type="submit" variant="secondary" size="sm">
-              Set competitor
+              Set publication
             </Button>
             {competitors.length === 0 ? (
               <Link href="/ispy/competitors" className="text-sm text-accent underline">
-                Add a competitor
+                Add a publication
               </Link>
             ) : null}
           </form>

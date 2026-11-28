@@ -88,11 +88,11 @@ export async function assignVideoCompetitor(formData: FormData) {
   const competitorId = text(formData, "competitorId", 40);
   const db = tenantDb(scope.organizationId);
   if (competitorId && !(await db.intelCompetitor.findFirst({ where: { id: competitorId, brandId: scope.brand.id, deletedAt: null }, select: { id: true } }))) {
-    go(`/ispy/videos/${video.id}`, { error: "Pick a competitor from the list." });
+    go(`/ispy/videos/${video.id}`, { error: "Pick a publication from the list." });
   }
   await db.intelVideo.updateMany({ where: { id: video.id }, data: competitorId ? { competitorId, matchedBy: "manual" } : { competitorId: null, matchedBy: null } });
   await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "intel.video.assigned", targetType: "intel_video", targetId: video.id });
-  go(`/ispy/videos/${video.id}`, { notice: competitorId ? "Competitor set." : "Competitor cleared." });
+  go(`/ispy/videos/${video.id}`, { notice: competitorId ? "Publication set." : "Publication cleared." });
 }
 
 export async function deleteVideo(formData: FormData) {
@@ -176,7 +176,7 @@ export async function updateEntity(formData: FormData) {
   const db = tenantDb(scope.organizationId);
   const competitorId = kind === "topic" ? "" : text(formData, "competitorId", 40);
   if (competitorId && !(await db.intelCompetitor.findFirst({ where: { id: competitorId, brandId: scope.brand.id, deletedAt: null }, select: { id: true } }))) {
-    go(back, { error: "Pick a competitor from the list." });
+    go(back, { error: "Pick a publication from the list." });
   }
   await db.intelEntity.updateMany({ where: { id: entity.id }, data: { ...fields, competitorId: competitorId || null, autoCreated: false } });
   await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "intel.registry.updated", targetType: "intel_entity", targetId: entity.id });

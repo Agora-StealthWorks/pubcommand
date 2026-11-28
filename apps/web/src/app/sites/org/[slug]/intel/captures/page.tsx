@@ -53,7 +53,7 @@ export default async function IntelInboxPage({
   return (
     <div className="min-w-0">
       <Flash error={search.error} notice={search.notice} />
-      {!ai && counts.emails > 0 ? <AiMissingNotice what="emails are stored and matched to competitors but not extracted" /> : null}
+      {!ai && counts.emails > 0 ? <AiMissingNotice what="emails are stored and matched to publications but not extracted" /> : null}
       {counts.queued + counts.running > 0 ? (
         <p className="mb-4 rounded-md border border-[#fedf89] bg-[#fffaeb] px-3 py-2 text-sm text-[#93370d]">
           Extracting {counts.queued + counts.running} email{counts.queued + counts.running === 1 ? "" : "s"} · <AutoRefresh everyMs={6000} />
@@ -66,7 +66,7 @@ export default async function IntelInboxPage({
           <Input id="intel-q" name="q" defaultValue={filters.q} placeholder="Subject, sender or text" className="mt-1" />
         </div>
         <div className="min-w-0">
-          <Label htmlFor="intel-competitor">Competitor</Label>
+          <Label htmlFor="intel-competitor">Publication</Label>
           <select id="intel-competitor" name="competitor" defaultValue={filters.competitor} className="pc-control mt-1 w-full">
             <option value="">All</option>
             {competitors.map((competitor) => (
@@ -135,7 +135,7 @@ export default async function IntelInboxPage({
             <>
               {" · "}
               <Link href="/ispy/captures?competitor=none" className="underline">
-                {counts.unmatched} not matched to a competitor
+                {counts.unmatched} not matched to a publication
               </Link>
             </>
           ) : null}
@@ -160,9 +160,9 @@ export default async function IntelInboxPage({
             "No emails match these filters."
           ) : (
             <>
-              <p className="font-semibold text-ink">No competitor emails yet.</p>
+              <p className="font-semibold text-ink">No publication emails yet.</p>
               <p className="mt-1">
-                Add competitors, then <Link href="/ispy/add" className="text-accent underline">upload .eml or .mbox files</Link>, paste an email, or{" "}
+                Add publications, then <Link href="/ispy/add" className="text-accent underline">upload .eml or .mbox files</Link>, paste an email, or{" "}
                 <Link href="/ispy/gmail" className="text-accent underline">connect a Gmail inbox</Link> that is subscribed to their lists.
               </p>
             </>

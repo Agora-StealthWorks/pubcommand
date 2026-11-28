@@ -8,7 +8,7 @@ import { TypeBadge, VideoStatusBadge, formatDay } from "@/features/intel/ui";
 import { listVideos, readVideoFilters, videoQueueCounts } from "@/features/intel/video-data";
 import { toolStatus } from "@/features/intel/video-tools";
 import { AutoRefresh } from "@/features/promos/auto-refresh";
-import { EMAIL_TYPES, EMAIL_TYPE_LABELS, formatDuration, hostOf, sttConfig, sttLabel } from "../../../../../../../../../modules/intel/index";
+import { EMAIL_TYPES, EMAIL_TYPE_LABELS, formatDuration, hostOf, sttConfig, sttFirst, sttLabel, videoLimits } from "../../../../../../../../../modules/intel/index";
 
 export default async function IntelVideosPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { slug } = await params;
@@ -24,6 +24,8 @@ export default async function IntelVideosPage({ params, searchParams }: { params
     toolStatus(),
   ]);
   const stt = sttConfig(process.env);
+  const speechFirst = sttFirst(stt);
+  const screenshots = videoLimits(process.env).frames;
   const filtered = Boolean(filters.competitor || filters.type || filters.status || filters.q || filters.from || filters.to);
   const exportQuery = new URLSearchParams({ kind: "videos" });
   for (const [key, value] of Object.entries(filters)) if (value) exportQuery.set(key, value);
@@ -44,8 +46,8 @@ export default async function IntelVideosPage({ params, searchParams }: { params
           <form action={captureVideoAction} className="min-w-0 rounded-xl border border-line bg-white p-4">
             <h2 className="text-base font-semibold">Capture a video</h2>
             <p className="mt-1 text-sm text-muted">
-              Paste a sales page, webinar replay, YouTube, Vimeo or Wistia link. In the background we find the video, download it, transcribe it, keep a transcript and a few keyframes, and run the
-              same AI extraction as emails. The video file itself is not kept.
+              Paste a sales page, webinar replay, YouTube, Vimeo or Wistia link. In the background we find the video, download it, transcribe it{speechFirst ? " with Rev AI" : ""}, take {screenshots}{" "}
+              screenshots and run the same AI extraction as emails. The transcript is the promo: with Promo Analyzer turned on it is analyzed automatically. The video file itself is not kept.
             </p>
             <Label htmlFor="video-url" className="mt-3 block">
               Page or video URL
@@ -63,13 +65,22 @@ export default async function IntelVideosPage({ params, searchParams }: { params
         )}
         <aside className="min-w-0 rounded-xl border border-line bg-white p-4 text-sm">
           <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">How transcripts are made</h3>
-          <ul className="mt-2 space-y-1">
-            <li>1. The platform's captions, when it has them (YouTube, many Vimeo and Wistia videos). Free.</li>
-            <li>
-              2. Otherwise speech-to-text: <strong>{sttLabel(stt)}</strong>
-              {stt ? "." : <span className="text-muted">. Set INTEL_WHISPER_URL (a self-hosted Whisper server), OPENAI_API_KEY or REVAI_ACCESS_TOKEN to transcribe videos without captions.</span>}
-            </li>
-          </ul>
+          {speechFirst ? (
+            <ul className="mt-2 space-y-1">
+              <li>
+                1. <strong>Rev AI</strong> transcribes every video.
+              </li>
+              <li>2. If Rev AI fails, the platform's captions are used when it has them.</li>
+            </ul>
+          ) : (
+            <ul className="mt-2 space-y-1">
+              <li>1. The platform's captions, when it has them (YouTube, many Vimeo and Wistia videos). Free.</li>
+              <li>
+                2. Otherwise speech-to-text: <strong>{sttLabel(stt)}</strong>
+                {stt ? "." : <span className="text-muted">. Set REVAI_ACCESS_TOKEN to transcribe every video with Rev AI.</span>}
+              </li>
+            </ul>
+          )}
           <p className="mt-3 text-xs text-muted">
             Downloader: {tools.ytDlp ? `yt-dlp ${tools.ytDlp}` : <span className="text-[#912018]">yt-dlp is not installed</span>} · {tools.ffmpeg ? "ffmpeg ready" : <span className="text-[#912018]">ffmpeg is not installed</span>}
           </p>
@@ -82,7 +93,7 @@ export default async function IntelVideosPage({ params, searchParams }: { params
           <Input id="video-q" name="q" defaultValue={filters.q} placeholder="Title, URL or transcript" className="mt-1" />
         </div>
         <div className="min-w-0">
-          <Label htmlFor="video-competitor">Competitor</Label>
+          <Label htmlFor="video-competitor">Publication</Label>
           <select id="video-competitor" name="competitor" defaultValue={filters.competitor} className="pc-control mt-1 w-full">
             <option value="">All</option>
             {competitors.map((competitor) => (
@@ -146,7 +157,7 @@ export default async function IntelVideosPage({ params, searchParams }: { params
       </div>
 
       {videos.length === 0 ? (
-        <div className="rounded-xl border border-line bg-white p-6 text-sm text-muted">{filtered ? "No videos match these filters." : "No videos captured yet. Paste a competitor's sales page or video link above."}</div>
+        <div className="rounded-xl border border-line bg-white p-6 text-sm text-muted">{filtered ? "No videos match these filters." : "No videos captured yet. Paste a publication's sales page or video link above."}</div>
       ) : (
         <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-white">
           {videos.map((video) => (

@@ -76,7 +76,7 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
             <dd>{formatDate(video.createdAt)}</dd>
           </div>
           <div className="flex min-w-0 flex-wrap items-center gap-x-2">
-            <dt className="text-muted">Competitor</dt>
+            <dt className="text-muted">Publication</dt>
             <dd className="min-w-0">
               {video.competitor ? (
                 <Link href={`/ispy/competitors/${video.competitor.id}`} className="text-accent underline">
@@ -94,10 +94,10 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
           <form action={assignVideoCompetitor} className="mt-3 flex flex-wrap items-center gap-2">
             <input type="hidden" name="videoId" value={video.id} />
             <label htmlFor="assign-video-competitor" className="sr-only">
-              Set competitor
+              Set publication
             </label>
             <select id="assign-video-competitor" name="competitorId" defaultValue={video.competitorId ?? ""} className="pc-control min-w-0 max-w-full flex-1 sm:max-w-xs">
-              <option value="">No competitor</option>
+              <option value="">No publication</option>
               {competitors.map((competitor) => (
                 <option key={competitor.id} value={competitor.id}>
                   {competitor.name}
@@ -105,7 +105,7 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
               ))}
             </select>
             <Button type="submit" variant="secondary" size="sm">
-              Set competitor
+              Set publication
             </Button>
           </form>
         ) : null}
@@ -144,11 +144,18 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
         <section className="min-w-0 space-y-4">
           {video.frames.length ? (
             <div className="rounded-xl border border-line bg-white p-4">
-              <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">Keyframes</h3>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">Screenshots ({video.frames.length})</h3>
+                <a href={`${base}/screenshots`} className="text-sm text-accent underline">
+                  Download all (.zip)
+                </a>
+              </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {video.frames.map((frame) => (
                   <figure key={frame.position} className="min-w-0">
-                    <img src={`${base}/frames/${frame.position}`} alt={`Frame at ${formatDuration(frame.atSec)}`} className="w-full rounded-md border border-line" loading="lazy" />
+                    <a href={`${base}/frames/${frame.position}`} target="_blank" rel="noopener noreferrer" title="Open full size">
+                      <img src={`${base}/frames/${frame.position}`} alt={`Screenshot at ${formatDuration(frame.atSec) || "0:00"}`} className="w-full rounded-md border border-line" loading="lazy" />
+                    </a>
                     <figcaption className="mt-0.5 text-xs text-muted">{formatDuration(frame.atSec) || "0:00"}</figcaption>
                   </figure>
                 ))}
@@ -157,7 +164,7 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
           ) : null}
           <div className="rounded-xl border border-line bg-white p-4">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">Transcript</h3>
+              <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">Transcript (the promo)</h3>
               {video.transcript ? (
                 <a href={`${base}/transcript`} className="text-sm text-accent underline">
                   Download .txt
@@ -218,7 +225,9 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
               video.transcript.length >= 200 ? (
                 <form action={sendVideoToAnalyzer} className="space-y-2">
                   <input type="hidden" name="videoId" value={video.id} />
-                  <p className="text-sm text-muted">Run the full copy analysis on the transcript. It is saved as a promo in {scope.brand.name}.</p>
+                  <p className="text-sm text-muted">
+                    Run the full copy analysis on the transcript. It is saved as a promo in {scope.brand.name}. New captures are sent automatically; use this for older ones.
+                  </p>
                   <Button type="submit" className="w-full sm:w-auto">
                     Send transcript to Promo Analyzer
                   </Button>
