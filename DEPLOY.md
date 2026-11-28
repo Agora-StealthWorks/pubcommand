@@ -62,7 +62,7 @@ iSpy's background work (MachineMail polling, legacy Gmail sync, following email 
 | `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION` | the same references as the web service |
 | `ANTHROPIC_API_KEY` | `${{pubcommand.ANTHROPIC_API_KEY}}` (one small call per new email copy; one paragraph per feed per week) |
 | `MACHINEMAIL_API_KEY` | the MachineMail API key (`mm_live_…`) |
-| `MACHINEMAIL_DOMAIN` | optional: the custom inbox domain added in MachineMail (catch-all on). Unset = `machinemail.dev` addresses |
+| `MACHINEMAIL_DOMAIN` | `me.pubcommand.com`: new iSpy inboxes are created there (existing ones keep their address). Unset = `machinemail.dev` addresses |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | copied from the old iSpy service, so the imported Gmail tokens keep working |
 | `ISPY_LEGACY_DATABASE_URL` | the old iSpy service's `DATABASE_URL` (read only; only needed for the import) |
 | `JOBS_INCLUDE` | `ispy.` (start-ispy.sh sets it by default) |
@@ -70,6 +70,8 @@ iSpy's background work (MachineMail polling, legacy Gmail sync, following email 
 3. On the **pubcommand** web service add `MACHINEMAIL_API_KEY` (and `MACHINEMAIL_DOMAIN` if used), `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`, and `JOBS_EXCLUDE=ispy.` once the `ispy` service is running. Until then the web service runs the iSpy jobs itself. The web service serves the MachineMail webhook (`https://app.<ROOT_DOMAIN>/api/ispy/inbound/machinemail`) and the image proxy; it only stores mail, and the `ispy` service does the rest.
 4. In Admin → iSpy → Settings press **Register MachineMail webhook** (it stores the signing secret), or set `MACHINEMAIL_WEBHOOK_SECRET` to a webhook you created yourself.
 5. Optional: `ISPY_INBOUND_SECRET` (16+ characters) enables `POST /api/ispy/inbound` for another inbound-mail service; `ISPY_INBOX_DOMAIN` names the domain of inboxes created without MachineMail.
+
+**`me.pubcommand.com`** is a verified MachineMail domain with catch-all on (no expiry). Its records (MX and `_dmarc.me`, three DKIM CNAMEs under `_domainkey.me`, MX and SPF TXT on `mf.me`) live in Railway's DNS for `pubcommand.com`, next to the app's records. Because `me` has its own records, the `*.pubcommand.com` wildcard no longer answers for `me.pubcommand.com`: do not give an organization the slug `me`.
 
 MachineMail's free plan allows 100 messages a day (3,000 a month) and one custom domain; iSpy's volume needs a paid plan.
 
