@@ -77,7 +77,7 @@ describe("home page blocks", () => {
       assetId: "../../etc",
     }) as Extract<Block, { type: "image" }>;
     expect(block.id).toMatch(/^b[a-z0-9]{8}$/);
-    expect(block.style).toEqual({ bg: null, text: "#abcdef", padding: "medium", width: "full", align: "right" });
+    expect(block.style).toMatchObject({ bg: null, text: "#abcdef", padding: "medium", width: "full", align: "right", bg2: null, gradient: "linear", imageAssetId: "" });
     expect(block.src).toBe("");
     expect(block.href).toBe("");
     expect(block.widthPercent).toBe(100);

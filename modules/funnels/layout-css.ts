@@ -154,6 +154,9 @@ a.pcf-ep:hover{background:rgba(127,127,127,.1)}
 .pcf-dl{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-radius:8px;border:1px solid rgba(127,127,127,.35);color:inherit;text-decoration:none;font-size:14px;font-weight:600}
 .pcf-dl.is-locked{opacity:.8}
 .pcf-res-list:has(.pcf-dl){flex-direction:row;flex-wrap:wrap;justify-content:center;gap:8px}
+.pcf-teasers{margin-top:14px}
+.pcf-teasers .pcf-res-list{margin:0}
+.pcf-day-rest{max-width:var(--pcf-content-w,960px);margin:0 auto}
 .pcf-dl:hover{border-color:currentColor;opacity:1}
 
 .pcf-ph-box.is-minimal{justify-content:center}

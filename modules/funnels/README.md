@@ -29,9 +29,18 @@ A docuseries (the preset sets all of this up) is an evergreen, per-viewer funnel
 
 On the Design tab (`design.ts`, stored in `Funnel.design`; agents set the same fields with `save_funnel_editor`):
 
+- **Partial saves**: `save_funnel_editor` part `design` merges what it is sent into the saved design section by section, so sending only `{ page: { font } }` or only the logo leaves everything else as it was.
 - **Fonts**: a body font and a separate **heading font** (titles, block headings, prices; “Same as body” by default). Both Google Fonts load in one stylesheet. Choices: System, Classic serif, Inter, Montserrat, Lato, Merriweather, Playfair Display, Instrument Serif, Instrument Sans, DM Serif Display, Source Serif 4, Oswald, Roboto, Open Sans (`FONTS` in `design.ts`; agents get the keys in `get_funnel_editor` → `choices.fonts`). Instrument Serif and DM Serif Display come in one weight, so bold headings in them are drawn by the browser.
 - **Colours**: accent, plus a **second accent** (e.g. gold for a premium package) and a **highlight** (e.g. red: “was” prices, crossed-off lines, urgency). Unset, both follow the accent. Blocks pick one through their colour setting.
 - **Layout**: page column width (600–1600 px, default 960), video + episode list width (default 1440), episode list width (default 440), video corner radius (0–40 px) and the frame around the video (0 = no frame, edge to edge).
+
+## Block backgrounds
+
+Every block's Style has a background colour and, under **Gradient and background image**, a second colour for a **linear gradient** (Background → Gradient to, at an angle) or a **radial glow** (the glow colour in the middle, top or bottom, fading to the background), plus an optional **background image** (upload or https) with the colour laid over it at a set strength (`BlockStyle.bg2`, `gradient`, `angle`, `radialAt`, `imageAssetId`, `imageSrc`, `imageDim`; CSS from `blockBackground` in `blocks.ts`).
+
+## Episode page order
+
+Title, video, then the module's **locked teasers** (Download transcript / audio / video) right under it. With the episode list beside the video, only the video and the teasers sit next to the list (on phones the list follows straight after them); the notes, calendar, SMS form, previous / next, agenda, call to action and other resources come below. In the header bar, the clock tiles use the countdown tile colour and the digits the bar's digit colour, switched to black or white if they would be unreadable on the tile.
 
 ## Images
 

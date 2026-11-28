@@ -52,7 +52,7 @@ export function presetColumns(preset: FunnelPreset): Record<string, unknown> {
     deadlineBarText: "Episode access expiring in:",
     deadlineBarBg: "#0a0f0d",
     deadlineBarColor: "#ffffff",
-    deadlineBarDigitColor: "#3a423e",
+    deadlineBarDigitColor: "#ffffff",
     deadlineBarButtonText: "» Get full access",
     deadlineBarButtonUrl: "#offer",
     deadlineBarButtonBg: "#f2b43a",

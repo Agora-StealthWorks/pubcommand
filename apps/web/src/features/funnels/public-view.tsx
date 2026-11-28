@@ -686,7 +686,10 @@ export function DayView({
     }
   }
 
-  const resources = linkItems(day.resources);
+  const allResources = linkItems(day.resources);
+  // Locked teasers (Download transcript / audio / video) sit right under the video; other resources stay below.
+  const teasers = allResources.filter((item) => item.style === "locked");
+  const resources = allResources.filter((item) => item.style !== "locked");
   const showCta = state.kind === "video" && day.ctaReveal !== "none" && day.ctaText.trim() && day.ctaUrl.trim();
   const livendar = state.kind === "closed" ? "" : day.livendarMode === "off" ? "" : day.livendarMode === "custom" ? day.livendarHtml : funnel.livendarHtml;
   const sameDay = loaded.days.find((item) => item.id === day.id);
@@ -708,6 +711,15 @@ export function DayView({
         )}
         {/* Refresh the moment this module unlocks or goes live, countdown or not. */}
         {state.kind === "locked" && state.unlockAt && state.unlockAt > now && !asOf ? <UnlockRefresh at={state.unlockAt.getTime()} serverNow={now.getTime()} reloadTo={reloadTo} /> : null}
+        {teasers.length && state.kind !== "closed" ? (
+          <div className="pcf-teasers">
+            <LinkList items={teasers} branding={branding} dayId={day.id} />
+          </div>
+        ) : null}
+        </div>
+        {sidebar ? <EpisodeList funnel={funnel} days={days} states={states} base={base} carry={carry} currentDayId={day.id} now={now} /> : null}
+        </div>
+        <div className={sidebar ? "pcf-day-rest" : undefined}>
         {/* Live session modules keep the video box; their text sits underneath in every state. */}
         {liveDay && sameDay && hasBody(sameDay.bodyHtml) ? <Rich html={sameDay.bodyHtml} className="pcf-content pcf-text pcf-below" /> : null}
         {/* Video modules: notes under the video once it is open (PubCommand addition). */}
@@ -770,8 +782,6 @@ export function DayView({
             <LinkList items={resources} branding={branding} dayId={day.id} />
           </section>
         ) : null}
-        </div>
-        {sidebar ? <EpisodeList funnel={funnel} days={days} states={states} base={base} carry={carry} currentDayId={day.id} now={now} /> : null}
         </div>
       </section>
       {offer && day.showOffer && state.kind !== "closed" ? (

@@ -1,6 +1,6 @@
 import { isHttpUrl, type FunnelCheckInput } from "../../../../../modules/funnels/checks";
 import { normalizeBlocks, type Block } from "../../../../../modules/funnels/blocks";
-import { designCss, fontHref, normalizeDesign, type Design, type FooterLink } from "../../../../../modules/funnels/design";
+import { designCss, fontHref, mergeDesignInput, normalizeDesign, type Design, type FooterLink } from "../../../../../modules/funnels/design";
 import { assetSrc, funnelBranding, funnelDesign, funnelRules, type Branding, type DayRow, type FunnelRow, type NavItemRow, hasBody } from "./data";
 import { richFromInput } from "./sanitize";
 
@@ -30,7 +30,8 @@ export function parseDesignDraft(raw: unknown, funnel: FunnelRow): DesignDraft {
   const uuid = (value: unknown) => (typeof value === "string" && UUID_RE.test(value) ? value.toLowerCase() : null);
   const http = (value: unknown) => (typeof value === "string" && isHttpUrl(value) ? value.trim().slice(0, 1000) : null);
   return {
-    design: normalizeDesign(input.design, funnel),
+    // Fields left out keep their saved values (an agent may send only what it changes).
+    design: normalizeDesign(mergeDesignInput(funnel.design, input.design), funnel),
     logoAssetId: "logoAssetId" in input ? uuid(input.logoAssetId) : funnel.logoAssetId,
     logoUrl: "logoUrl" in input ? http(input.logoUrl) : funnel.logoUrl,
     companyName: "companyName" in input ? str(input.companyName, 120) : funnel.companyName,

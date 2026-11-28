@@ -236,6 +236,20 @@ function links(value: unknown): FooterLink[] {
     .slice(0, 8);
 }
 
+/**
+ * A partial design (e.g. from an agent sending only page.font) laid over the saved one,
+ * section by section: fields left out keep their saved values. No patch = the saved design.
+ */
+export function mergeDesignInput(saved: unknown, patch: unknown): Record<string, unknown> {
+  const base = obj(saved);
+  const next = obj(patch);
+  const out: Record<string, unknown> = { ...base };
+  for (const [key, value] of Object.entries(next)) {
+    out[key] = value && typeof value === "object" && !Array.isArray(value) ? { ...obj(base[key]), ...(value as Record<string, unknown>) } : value;
+  }
+  return out;
+}
+
 /** The complete, validated design. Missing values fall back to the legacy columns, then defaults. */
 export function normalizeDesign(raw: unknown, legacy: LegacyDesign = {}): Design {
   const d = DEFAULT_DESIGN;

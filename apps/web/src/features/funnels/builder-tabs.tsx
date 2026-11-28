@@ -508,7 +508,7 @@ export function DeadlineTab({ funnel, days, timeZone, zone, canWrite }: { funnel
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
             <ColorField name="deadlineBarBg" label="Background" value={safeColor(funnel.deadlineBarBg, "#b42318")} />
             <ColorField name="deadlineBarColor" label="Text" value={safeColor(funnel.deadlineBarColor, "#ffffff")} />
-            <Field label="Countdown digits" htmlFor="deadlineBarDigitColor" hint="#rrggbb, or blank = text colour.">
+            <Field label="Countdown digits" htmlFor="deadlineBarDigitColor" hint="#rrggbb, or blank = text colour. In the header, the clock tiles take the Box / tile colour above, and digits that would be unreadable on it switch to black or white.">
               <Input id="deadlineBarDigitColor" name="deadlineBarDigitColor" defaultValue={funnel.deadlineBarDigitColor ?? ""} maxLength={7} className="font-mono" />
             </Field>
             <Field label="Button colour" htmlFor="deadlineBarButtonBg" hint="#rrggbb, or blank = accent.">

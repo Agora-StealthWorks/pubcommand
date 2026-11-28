@@ -3,7 +3,7 @@ import { googleCalendarUrl, type CalendarEvent } from "../../../../../modules/fu
 import { reactAttrs, splitHeadCode } from "../../../../../modules/funnels/code";
 import { DEADLINE_TARGETS, deadlineBar, deadlineButtonHref, deadlineShowsOn, deadlineText, type DeadlinePage, type DeadlineTarget } from "../../../../../modules/funnels/deadline";
 import { RichContentStyles } from "@/components/rich-text-editor/content-css";
-import { safeColor } from "../../../../../modules/funnels/checks";
+import { readableOn, safeColor } from "../../../../../modules/funnels/checks";
 import { navStrip } from "../../../../../modules/funnels/nav";
 import type { DayState } from "../../../../../modules/funnels/state";
 import { dayLabel, dayThumb, funnelRules, isTextModule, type DayRow, type FunnelRow, type NavItemRow } from "./data";
@@ -115,6 +115,8 @@ export function FunnelShell({
   ) : (
     <span className="block truncate text-lg font-bold tracking-tight">{branding.brandName}</span>
   );
+  // Header clock tiles use the countdown tile colour; digits the bar's digit colour, kept readable on the tile.
+  const headerTile = safeColor(loaded.funnel.countdownBoxBg ?? "", "#3a423e");
   return (
     <div className="pcf flex min-h-screen flex-col">
       <style dangerouslySetInnerHTML={{ __html: `${LAYOUT_CSS}\n${theme.css}` }} />
@@ -136,8 +138,8 @@ export function FunnelShell({
                 serverNow={loaded.now.getTime()}
                 reloadTo={loaded.funnel.countdownZero === "stay" ? null : reloadTo}
                 labelColor="currentColor"
-                boxColor={safeColor(loaded.funnel.deadlineBarDigitColor ?? "", "#3a423e")}
-                digitColor="#ffffff"
+                boxColor={headerTile}
+                digitColor={readableOn(headerTile, safeColor(loaded.funnel.deadlineBarDigitColor ?? "", "#ffffff"))}
               />
             </div>
             {headerBar.button ? (

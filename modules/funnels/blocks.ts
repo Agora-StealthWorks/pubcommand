@@ -44,6 +44,10 @@ export const BLOCK_ALIGNS = ["left", "center", "right"] as const;
 export type BlockWidth = (typeof BLOCK_WIDTHS)[number];
 export type BlockPadding = (typeof BLOCK_PADDINGS)[number];
 export type BlockAlign = (typeof BLOCK_ALIGNS)[number];
+export const BLOCK_GRADIENTS = ["linear", "radial"] as const;
+export const RADIAL_POSITIONS = ["center", "top", "bottom"] as const;
+export type BlockGradient = (typeof BLOCK_GRADIENTS)[number];
+export type RadialAt = (typeof RADIAL_POSITIONS)[number];
 
 export type BlockStyle = {
   /** Band colour behind the block; null = the page background. */
@@ -53,6 +57,18 @@ export type BlockStyle = {
   padding: BlockPadding;
   width: BlockWidth;
   align: BlockAlign;
+  /** Second background colour: set = a gradient from bg to bg2 (linear), or a bg2 glow fading to bg (radial). */
+  bg2: string | null;
+  gradient: BlockGradient;
+  /** Linear gradient angle, degrees. */
+  angle: number;
+  /** Where a radial glow sits. */
+  radialAt: RadialAt;
+  /** Background image (uploaded asset id, or an https link), laid under the colour. */
+  imageAssetId: string;
+  imageSrc: string;
+  /** Colour laid over the image, 0–100 %. */
+  imageDim: number;
 };
 
 type Base<T extends BlockType> = { id: string; type: T; style: BlockStyle };
@@ -115,7 +131,7 @@ export const MAX_BLOCKS = 60;
 export const MAX_RICH = 50_000;
 export const MAX_RAW_HTML = 100_000;
 
-export const DEFAULT_STYLE: BlockStyle = { bg: null, text: null, padding: "medium", width: "standard", align: "left" };
+export const DEFAULT_STYLE: BlockStyle = { bg: null, text: null, padding: "medium", width: "standard", align: "left", bg2: null, gradient: "linear", angle: 135, radialAt: "center", imageAssetId: "", imageSrc: "", imageDim: 50 };
 
 const STYLE_BY_TYPE: Partial<Record<BlockType, Partial<BlockStyle>>> = {
   headline: { align: "center", width: "narrow" },
@@ -232,6 +248,16 @@ export function normalizeStyle(raw: unknown, type: BlockType): BlockStyle {
     padding: oneOf(input.padding, BLOCK_PADDINGS, base.padding),
     width: oneOf(input.width, BLOCK_WIDTHS, base.width),
     align: oneOf(input.align, BLOCK_ALIGNS, base.align),
+    bg2: "bg2" in input ? colorOrNull(input.bg2, null) : null,
+    gradient: oneOf(input.gradient, BLOCK_GRADIENTS, "linear"),
+    angle: num(input.angle, 135, 0, 360),
+    radialAt: oneOf(input.radialAt, RADIAL_POSITIONS, "center"),
+    imageAssetId: typeof input.imageAssetId === "string" && UUID_RE.test(input.imageAssetId) ? input.imageAssetId.toLowerCase() : "",
+    imageSrc: (() => {
+      const src = typeof input.imageSrc === "string" ? input.imageSrc.trim().slice(0, 1000) : "";
+      return /^https:\/\//i.test(src) && isHttpUrl(src) ? src : "";
+    })(),
+    imageDim: num(input.imageDim, 50, 0, 100),
   };
 }
 
@@ -472,10 +498,36 @@ export const PADDING_PX: Record<BlockPadding, number> = { none: 0, small: 16, me
 export const WIDTH_PX: Record<BlockWidth, number | null> = { narrow: 680, standard: 960, wide: 1200, full: null };
 
 /** The inline style for a block band. Every value is validated, so it is safe to hand to React. */
-export function blockBandStyle(style: BlockStyle): { background?: string; color?: string; paddingTop: number; paddingBottom: number; textAlign: BlockAlign } {
+/** #rrggbb + alpha 0–1 → rgba(). */
+function rgbaOf(hex: string, alpha: number): string {
+  const v = hex.slice(1);
+  const [r, g, b] = [0, 2, 4].map((at) => parseInt(v.slice(at, at + 2), 16));
+  return `rgba(${r},${g},${b},${Math.max(0, Math.min(1, alpha)).toFixed(2)})`;
+}
+
+const SAFE_URL = /^[A-Za-z0-9\-._~:/?#[\]@!$&*+,;=%]+$/;
+
+/**
+ * The band's CSS background: a flat colour, a linear gradient (bg → bg2 at the angle),
+ * a radial glow (bg2 at the centre fading to bg), optionally over an image.
+ * `imageUrl` is the resolved image address (same-site path or https), checked again here.
+ */
+export function blockBackground(style: BlockStyle, imageUrl?: string | null): string | null {
   const clean = normalizeStyle(style, "text");
+  const radialAt = { center: "center", top: "center top", bottom: "center bottom" }[clean.radialAt];
+  const fill = clean.bg && clean.bg2 ? (clean.gradient === "radial" ? `radial-gradient(ellipse at ${radialAt}, ${clean.bg2} 0%, ${clean.bg} 70%)` : `linear-gradient(${clean.angle}deg, ${clean.bg}, ${clean.bg2})`) : clean.bg;
+  const url = imageUrl && SAFE_URL.test(imageUrl) && (imageUrl.startsWith("/") ? !imageUrl.startsWith("//") : /^https:\/\//i.test(imageUrl)) ? imageUrl : null;
+  if (!url) return fill;
+  const dim = clean.imageDim / 100;
+  const over = clean.bg && clean.bg2 ? fill!.replace(clean.bg, rgbaOf(clean.bg, dim)).replace(clean.bg2, rgbaOf(clean.bg2, dim)) : clean.bg ? `linear-gradient(${rgbaOf(clean.bg, dim)},${rgbaOf(clean.bg, dim)})` : null;
+  return `${over ? `${over}, ` : ""}url("${url}") center / cover no-repeat${clean.bg ? ` ${clean.bg}` : ""}`;
+}
+
+export function blockBandStyle(style: BlockStyle, imageUrl?: string | null): { background?: string; color?: string; paddingTop: number; paddingBottom: number; textAlign: BlockAlign } {
+  const clean = normalizeStyle(style, "text");
+  const background = blockBackground(clean, imageUrl);
   return {
-    ...(clean.bg ? { background: clean.bg } : {}),
+    ...(background ? { background } : {}),
     ...(clean.text ? { color: clean.text } : {}),
     paddingTop: PADDING_PX[clean.padding],
     paddingBottom: PADDING_PX[clean.padding],

@@ -46,6 +46,24 @@ export function contrastText(hex: string): string {
   return 0.2126 * lin(r!) + 0.7152 * lin(g!) + 0.0722 * lin(b!) > 0.45 ? "#0b1220" : "#ffffff";
 }
 
+function luminance(hex: string): number {
+  const value = safeColor(hex, "#111827").slice(1);
+  const [r, g, b] = [0, 2, 4].map((start) => parseInt(value.slice(start, start + 2), 16) / 255);
+  const lin = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * lin(r!) + 0.7152 * lin(g!) + 0.0722 * lin(b!);
+}
+
+/** WCAG contrast ratio of two #rrggbb colours (1–21). */
+export function contrastRatio(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** The wanted text colour, unless it would be unreadable on `bg` (ratio under 3): then black or white. */
+export function readableOn(bg: string, wanted: string): string {
+  return contrastRatio(bg, wanted) >= 3 ? wanted : contrastText(bg);
+}
+
 export type FunnelCheckInput = {
   name: string;
   slug: string;

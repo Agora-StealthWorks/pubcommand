@@ -506,7 +506,7 @@ export function HomeBlocks({ ctx, blocks }: { ctx: HomeContext; blocks: Block[] 
         if (!inner) return null;
         const max = WIDTH_PX[block.style.width];
         return (
-          <section key={block.id} id={`b-${block.id}`} style={blockBandStyle(block.style)} data-block={block.type}>
+          <section key={block.id} id={`b-${block.id}`} style={blockBandStyle(block.style, block.style.imageAssetId ? assetSrc(ctx.loaded.funnel, block.style.imageAssetId) : block.style.imageSrc)} data-block={block.type}>
             <div className={`mx-auto min-w-0 ${max ? "px-4" : ""}`} style={max ? { maxWidth: max } : undefined}>
               {inner}
             </div>

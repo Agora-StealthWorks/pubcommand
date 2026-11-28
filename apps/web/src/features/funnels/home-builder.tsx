@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import {
   BLOCK_ALIGNS,
+  RADIAL_POSITIONS,
   BLOCK_INFO,
   BLOCK_PADDINGS,
   BLOCK_TYPES,
@@ -121,7 +122,7 @@ function ColorOrNone({ id, label, value, onChange, noneLabel }: { id: string; la
 
 const cap = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
 
-function StyleFields({ block, set }: { block: Block; set: (style: Partial<BlockStyle>) => void }) {
+function StyleFields({ block, set, props }: { block: Block; set: (style: Partial<BlockStyle>) => void; props: HomeBuilderProps }) {
   const id = (name: string) => `${block.id}-style-${name}`;
   return (
     <fieldset className="rounded-lg border border-line p-3">
@@ -133,6 +134,23 @@ function StyleFields({ block, set }: { block: Block; set: (style: Partial<BlockS
         <SelectInput id={id("width")} label="Width" value={block.style.width} options={BLOCK_WIDTHS.map((value) => ({ value, label: cap(value) }))} onChange={(width) => set({ width: width as BlockStyle["width"] })} />
         <SelectInput id={id("align")} label="Align" value={block.style.align} options={BLOCK_ALIGNS.map((value) => ({ value, label: cap(value) }))} onChange={(align) => set({ align: align as BlockStyle["align"] })} />
       </div>
+      <details className="mt-3" open={Boolean(block.style.bg2 || block.style.imageAssetId || block.style.imageSrc)}>
+        <summary className="cursor-pointer text-sm font-semibold">Gradient and background image</summary>
+        <div className="mt-3 space-y-3">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <ColorOrNone id={id("bg2")} label={block.style.gradient === "radial" ? "Glow colour" : "Gradient to"} value={block.style.bg2} onChange={(bg2) => set({ bg2 })} noneLabel="No gradient" />
+            <SelectInput id={id("gradient")} label="Gradient" value={block.style.gradient} options={[{ value: "linear", label: "Linear (Background → Gradient to)" }, { value: "radial", label: "Radial glow (glow in the middle, Background around it)" }]} onChange={(gradient) => set({ gradient: gradient as BlockStyle["gradient"] })} />
+            {block.style.gradient === "radial" ? (
+              <SelectInput id={id("radialAt")} label="Glow position" value={block.style.radialAt} options={RADIAL_POSITIONS.map((value) => ({ value, label: cap(value) }))} onChange={(radialAt) => set({ radialAt: radialAt as BlockStyle["radialAt"] })} />
+            ) : (
+              <TextInput id={id("angle")} label="Angle (°)" type="number" hint="135 = top-left to bottom-right." value={String(block.style.angle)} onChange={(value) => set({ angle: Math.max(0, Math.min(360, Number(value) || 0)) })} />
+            )}
+            <TextInput id={id("dim")} label="Colour over image (%)" type="number" hint="Only with an image." value={String(block.style.imageDim)} onChange={(value) => set({ imageDim: Math.max(0, Math.min(100, Number(value) || 0)) })} />
+          </div>
+          <p className="text-xs text-muted">Gradients need a Background colour too.</p>
+          <UploadField id={id("img")} label="Background image" assetId={block.style.imageAssetId} src={block.style.imageSrc} onChange={(value) => set({ imageAssetId: value.assetId, imageSrc: value.src })} funnelId={props.funnelId} publicPath={props.publicPath} />
+        </div>
+      </details>
     </fieldset>
   );
 }
@@ -626,7 +644,7 @@ function BlockCard({
       {open ? (
         <fieldset disabled={!props.canWrite} className="space-y-3 border-t border-line p-3">
           <BlockFields block={block} set={onChange} props={props} />
-          <StyleFields block={block} set={onStyle} />
+          <StyleFields block={block} set={onStyle} props={props} />
         </fieldset>
       ) : null}
     </li>
