@@ -192,6 +192,10 @@ a.pcf-ep:hover{background:rgba(127,127,127,.1)}
 .pcf-tiers.is-sized{display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:20px}
 .pcf-tiers.has-shadow .pcf-tier{box-shadow:0 18px 40px rgba(0,0,0,.35)}
 .pcf-tiers .pcf-tier-amount{font-size:var(--pcf-price,clamp(36px,4vw,48px));line-height:1.05}
+.pcf-tiers .pcf-tier-name{font-size:var(--pcf-name,24px);line-height:1.15}
+.pcf-tier-wasline{margin:0}
+.pcf-tier-price+.pcf-tier-fh{margin-top:10px}
+.pcf-tiers.is-centered .pcf-tier-wasline{text-align:center}
 .pcf-tiers.is-centered .pcf-tier-head{flex-direction:column;justify-content:center;text-align:center}
 .pcf-tiers.is-centered .pcf-tier-price{justify-content:center}
 .pcf-tiers.is-centered .pcf-tier-fh{text-align:center}
@@ -201,7 +205,7 @@ a.pcf-ep:hover{background:rgba(127,127,127,.1)}
 .pcf-tier-badge-img{display:block;height:72px;width:auto;max-width:90%;margin:0 auto -14px;position:relative;z-index:1;object-fit:contain}
 .pcf-tier-sum{display:none;list-style:none;cursor:pointer;justify-content:space-between;gap:12px;align-items:center}
 .pcf-tier-sum::-webkit-details-marker{display:none}
-@media (max-width:640px){.pcf-tiers.is-acc .pcf-tier-name,.pcf-tiers.is-acc .pcf-tier-amount{display:none}.pcf-tiers.is-acc .pcf-tier-sum{display:flex}.pcf-tiers.is-acc details.pcf-tier[open]>.pcf-tier-sum{padding-bottom:10px;border-bottom:1px solid rgba(127,127,127,.3)}}
+@media (max-width:640px){.pcf-tiers.is-acc .pcf-tier-name,.pcf-tiers.is-acc .pcf-tier-amount{display:none}.pcf-tiers.is-acc .pcf-tier-sum{display:flex}.pcf-tiers.is-acc details.pcf-tier[open]>.pcf-tier-sum{padding-bottom:10px;border-bottom:1px solid rgba(127,127,127,.3)}.pcf-tiers.is-fullhead details.pcf-tier[open]>.pcf-tier-sum{display:none}.pcf-tiers.is-fullhead details.pcf-tier[open] .pcf-tier-name,.pcf-tiers.is-fullhead details.pcf-tier[open] .pcf-tier-amount{display:revert}.pcf-tiers.is-fullhead .pcf-sum-big{font-size:clamp(24px,8vw,36px);font-weight:400}}
 .pcf-hostgrid{grid-template-columns:1fr}
 @media (min-width:768px){.pcf-hostgrid[style*="--pcf-cols"]{grid-template-columns:repeat(var(--pcf-cols),minmax(0,1fr))}}
 .pcf-quote summary{list-style:none;cursor:pointer}

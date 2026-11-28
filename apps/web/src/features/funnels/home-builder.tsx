@@ -420,7 +420,7 @@ function BlockFields({ block, set, props }: { block: Block; set: (patch: Record<
             label="Packages"
             max={MAX_TIERS}
             items={block.tiers}
-            blank={{ name: "", price: "", was: "", badge: "", features: "", bonuses: "", buttonText: "Buy now", url: "", highlight: false, newTab: false, tone: "accent" as const, imageAssetId: "", imageSrc: "", cardBg: null, cardText: null, buttonColor: null, buttonTextColor: null, buttonRadius: -1, uppercase: false, badgeImageAssetId: "", badgeImageSrc: "", offsetTop: 0, passParams: false, cardWidth: 0, featuresHeading: "" }}
+            blank={{ name: "", price: "", was: "", badge: "", features: "", bonuses: "", buttonText: "Buy now", url: "", highlight: false, newTab: false, tone: "accent" as const, imageAssetId: "", imageSrc: "", cardBg: null, cardText: null, buttonColor: null, buttonTextColor: null, buttonRadius: -1, uppercase: false, badgeImageAssetId: "", badgeImageSrc: "", offsetTop: 0, passParams: false, cardWidth: 0, featuresHeading: "", priceSize: 0, nameSize: 0 }}
             onChange={(tiers) => set({ tiers })}
             render={(tier, put, at) => (
               <div className="grid gap-3 sm:grid-cols-2">
@@ -451,6 +451,8 @@ function BlockFields({ block, set, props }: { block: Block; set: (patch: Record<
                     <ColorOrNone id={id(`t${at}-cbg`)} label="Card colour" value={tier.cardBg} onChange={(cardBg) => put({ cardBg })} noneLabel="Default" />
                     <ColorOrNone id={id(`t${at}-ctx`)} label="Card text" value={tier.cardText} onChange={(cardText) => put({ cardText })} noneLabel="Default" />
                     <TextInput id={id(`t${at}-w`)} label="This card's width (px)" type="number" hint="0 = the block's card width." value={String(tier.cardWidth)} onChange={(value) => put({ cardWidth: Math.max(0, Math.min(640, Number(value) || 0)) })} />
+                    <TextInput id={id(`t${at}-ps`)} label="This price's size (px)" type="number" hint="0 = the block's price size." value={String(tier.priceSize)} onChange={(value) => put({ priceSize: Math.max(0, Math.min(120, Number(value) || 0)) })} />
+                    <TextInput id={id(`t${at}-ns`)} label="This name's size (px)" type="number" hint="0 = the block's name size." value={String(tier.nameSize)} onChange={(value) => put({ nameSize: Math.max(0, Math.min(120, Number(value) || 0)) })} />
                     <TextInput id={id(`t${at}-off`)} label="Push down (px)" type="number" hint="Wide screens: a shorter card beside a taller one." value={String(tier.offsetTop)} onChange={(value) => put({ offsetTop: Math.max(0, Math.min(200, Number(value) || 0)) })} />
                     <ColorOrNone id={id(`t${at}-bbg`)} label="Button colour" value={tier.buttonColor} onChange={(buttonColor) => put({ buttonColor })} noneLabel="From the colour above" />
                     <ColorOrNone id={id(`t${at}-btx`)} label="Button text" value={tier.buttonTextColor} onChange={(buttonTextColor) => put({ buttonTextColor })} noneLabel="Automatic" />
@@ -474,6 +476,12 @@ function BlockFields({ block, set, props }: { block: Block; set: (patch: Record<
             <TextInput id={id("priceSize")} label="Price size (px)" type="number" hint="0 = automatic (36–48)." value={String(block.priceSize)} onChange={(value) => set({ priceSize: Math.max(0, Math.min(120, Number(value) || 0)) })} />
             <SelectInput id={id("headAlign")} label="Package name and price" value={block.headAlign} options={[{ value: "left", label: "Left" }, { value: "center", label: "Centred" }]} onChange={(headAlign) => set({ headAlign: headAlign as typeof block.headAlign })} />
             <ColorOrNone id={id("check")} label="Check mark colour" value={block.checkColor} onChange={(checkColor) => set({ checkColor })} noneLabel="Accent" />
+            <TextInput id={id("nameSize")} label="Package name size (px)" type="number" hint="0 = automatic (24)." value={String(block.nameSize)} onChange={(value) => set({ nameSize: Math.max(0, Math.min(120, Number(value) || 0)) })} />
+            <SelectInput id={id("wasStyle")} label="“Was” / “Normally” price colour" value={block.wasStyle} options={[{ value: "muted", label: "Card text, faded" }, { value: "highlight", label: "Highlight colour (e.g. red)" }]} onChange={(wasStyle) => set({ wasStyle: wasStyle as typeof block.wasStyle })} />
+            <Toggle label="Cross out the “was” price" checked={block.wasStrike} onChange={(wasStrike) => set({ wasStrike })} />
+            <Toggle label="Put the “was” price above the price" checked={block.wasAbove} onChange={(wasAbove) => set({ wasAbove })} />
+            <SelectInput id={id("imagePlace")} label="Package image" value={block.imagePlace} options={[{ value: "top", label: "Top of the card" }, { value: "below-price", label: "Under the price" }]} onChange={(imagePlace) => set({ imagePlace: imagePlace as typeof block.imagePlace })} />
+            <SelectInput id={id("phoneHead")} label="On phones, the open package shows" value={block.phoneHead} options={[{ value: "row", label: "A “name | price” row" }, { value: "full", label: "Its full name and price, as on wide screens" }]} onChange={(phoneHead) => set({ phoneHead: phoneHead as typeof block.phoneHead })} />
           </div>
           <Labelled label="Line under the packages" htmlFor={id("footnote")} hint="Optional, e.g. the guarantee.">
             <textarea id={id("footnote")} rows={2} className="block w-full rounded-md border border-line px-3 py-2 text-sm" value={block.footnote} onChange={(event) => set({ footnote: event.target.value })} />
