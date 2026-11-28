@@ -128,3 +128,12 @@ describe("design gaps closed (fonts, colours, layout, pricing, rating, uploads)"
     expect(normalizeBlock({ type: "headline", accentTone: "accent2" })).toMatchObject({ accentTone: "accent2" });
   });
 });
+
+describe("font choices", () => {
+  it("offers Instrument Serif and Instrument Sans and loads both", async () => {
+    const { FONT_KEYS, fontHref, normalizeDesign } = await import("./design");
+    expect(FONT_KEYS).toEqual(expect.arrayContaining(["instrument_serif", "instrument_sans"]));
+    const d = normalizeDesign({ page: { font: "instrument_sans", headingFont: "instrument_serif" } });
+    expect(fontHref(d)).toBe("https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap");
+  });
+});

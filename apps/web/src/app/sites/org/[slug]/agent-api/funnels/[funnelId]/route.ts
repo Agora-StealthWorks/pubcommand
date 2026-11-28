@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { tenantDb } from "@pubcommand/db";
 import { readAgentPassFromRequest } from "@/lib/auth";
-import { fetchRemoteImage, imageTypeOf, type RemoteImage } from "@/features/agents/remote-image";
-import { MAX_IMAGE_BYTES } from "@/features/funnels/form-input";
+import { decodeInlineImage, fetchRemoteImage } from "@/features/agents/remote-image";
 import { funnelDesign, loadFunnelForBrand } from "@/features/funnels/data";
 import { funnelsAccess } from "@/features/funnels/guard";
 import { saveDesign, saveHomePage, saveOfferSection, uploadFunnelImage } from "@/features/funnels/site-actions";
 import { listSmsForms } from "@/features/funnels/sms-data";
 import { BLOCK_DEFAULTS, BLOCK_INFO, BLOCK_TYPES, normalizeBlocks } from "../../../../../../../../../../modules/funnels/blocks";
+import { FONTS, FONT_KEYS } from "../../../../../../../../../../modules/funnels/design";
 
 /**
  * The funnel builder's Design, Home page and Offer section editors for AI agents. Those editors
@@ -55,6 +55,8 @@ export async function GET(_request: Request, { params }: Params) {
       forms: forms.map((form) => ({ formSlug: form.slug, title: form.title })),
       sms_forms: smsForms.map((form) => ({ smsFormId: form.id, name: form.name })),
       module_targets: days.map((day) => ({ target: `module:${day.position}`, title: day.title })),
+      // design.page.font (body) and design.page.headingFont (null = same as body) take one of these keys.
+      fonts: FONT_KEYS.map((key) => ({ key, label: FONTS[key].label })),
       page_targets: navItems.filter((item) => item.kind === "page").map((item) => ({ target: `page:${item.slug}`, title: item.title || item.label || item.slug })),
     },
     blocks: BLOCK_TYPES.map((type) => ({ type, ...BLOCK_INFO[type], fields: BLOCK_DEFAULTS[type] })),
@@ -76,9 +78,11 @@ export async function POST(request: Request, { params }: Params) {
   if (!(await readAgentPassFromRequest())) return notFound();
   const { funnelId } = await params;
   const body = (await request.json().catch(() => null)) as { image_url?: unknown; image_base64?: unknown; filename?: unknown; kind?: unknown } | null;
+  if (!body) return NextResponse.json({ ok: false, error: "The upload could not be read (it must be JSON, and under 60 MB)." }, { status: 400 });
+  const inline = typeof body.image_base64 === "string" && body.image_base64.trim() ? body.image_base64 : typeof body.image_url === "string" && /^data:image\//i.test(body.image_url) ? body.image_url : "";
   let image;
   try {
-    image = typeof body?.image_base64 === "string" && body.image_base64 ? uploadedImage(body.image_base64, typeof body.filename === "string" ? body.filename : "image") : await fetchRemoteImage(String(body?.image_url ?? ""), 10);
+    image = inline ? decodeInlineImage(inline, typeof body.filename === "string" ? body.filename : "image", 3) : await fetchRemoteImage(String(body.image_url ?? ""), 10);
   } catch (error) {
     return NextResponse.json({ ok: false, error: error instanceof Error ? error.message : "Could not fetch that image." }, { status: 400 });
   }
@@ -90,13 +94,3 @@ export async function POST(request: Request, { params }: Params) {
   return NextResponse.json(result, { status: result.ok ? 200 : 400 });
 }
 
-/** An image the agent sent as base64: up to 3 MB, recognized by its bytes. */
-function uploadedImage(base64: string, filename: string): RemoteImage {
-  const data = new Uint8Array(Buffer.from(base64, "base64"));
-  if (!data.length) throw new Error("The image data is empty or not base64.");
-  if (data.length > MAX_IMAGE_BYTES) throw new Error("Images must be under 3 MB.");
-  const name = filename.replace(/[^\w.\- ]+/g, "").trim().slice(0, 200) || "image";
-  const mime = imageTypeOf(data, name);
-  if (!mime) throw new Error("That file is not a PNG, JPG, GIF or WebP image.");
-  return { filename: name, mime, data };
-}

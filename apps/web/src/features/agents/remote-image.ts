@@ -41,12 +41,36 @@ export function imageTypeOf(bytes: Uint8Array, name: string): string | null {
   return uploadedImageType({ name: name.endsWith(".svg") ? name : `${name}.svg`, type: "" }, b) === "image/svg+xml" ? "image/svg+xml" : null;
 }
 
+/** True for an image sent inline: "data:image/png;base64,…". */
+export function isInlineImage(value: string): boolean {
+  return /^data:image\/[a-z0-9.+-]+;base64,/i.test(value.trim());
+}
+
+/**
+ * An image an agent sent itself (base64 bytes, with or without a "data:image/…;base64," prefix),
+ * checked by its bytes: PNG, JPG, GIF, WebP (or SVG, which the storing app may still refuse).
+ */
+export function decodeInlineImage(value: string, filename: string, maxMb: number): RemoteImage {
+  const data = new Uint8Array(Buffer.from(value.trim().replace(/^data:[^,]*,/, "").replace(/\s+/g, ""), "base64"));
+  if (!data.length) throw new ToolError("The image data is empty or not base64.");
+  if (data.length > maxMb * 1024 * 1024) throw new ToolError(`Images must be under ${maxMb} MB.`);
+  const name = filename.replace(/[^\w.\- ]+/g, "").trim().slice(0, 200) || "image";
+  const mime = imageTypeOf(data, name);
+  if (!mime) throw new ToolError("That file is not a PNG, JPG, GIF or WebP image.");
+  return { filename: name, mime, data };
+}
+
+/** An image given as a public https address or inline (data:image/…;base64,…). */
+export async function imageFromInput(value: string, maxMb: number, filename = "image"): Promise<RemoteImage> {
+  return isInlineImage(value) ? decodeInlineImage(value, filename, maxMb) : fetchRemoteImage(value, maxMb);
+}
+
 export async function fetchRemoteImage(address: string, maxMb: number): Promise<RemoteImage> {
   let url: URL;
   try {
     url = new URL(address.trim());
   } catch {
-    throw new ToolError("photo_url must be a full https:// address of an image.");
+    throw new ToolError("Give the image as a public https:// address, or the file itself as data:image/png;base64,… (a local file path cannot be read).");
   }
   for (let hop = 0; hop < 4; hop += 1) {
     await checkHost(url);

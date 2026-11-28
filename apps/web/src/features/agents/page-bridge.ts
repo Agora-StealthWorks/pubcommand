@@ -4,7 +4,7 @@ type AnyNode = ReturnType<typeof parseDocument>["children"][number];
 type Element = Extract<AnyNode, { name: string; attribs: Record<string, string> }>;
 import { rootDomain } from "@/lib/auth";
 import { AGENT_HEADER, makeAgentPass } from "./assertion";
-import { fetchRemoteImage } from "./remote-image";
+import { imageFromInput } from "./remote-image";
 import { ToolError } from "./tool-kit";
 
 /**
@@ -279,7 +279,7 @@ export async function submitForm(agent: BridgeAgent, rawPath: string, input: Sub
   }
   for (const [name, url] of Object.entries(input.files ?? {})) {
     if (!form.fields.some((f) => f.name === name && f.type === "file")) throw new ToolError(`The form has no file field "${name}".`);
-    const image = await fetchRemoteImage(url, 10);
+    const image = await imageFromInput(url, 10);
     body.append(name, new File([image.data], image.filename, { type: image.mime }));
   }
 

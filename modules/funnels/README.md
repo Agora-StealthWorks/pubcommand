@@ -29,7 +29,7 @@ A docuseries (the preset sets all of this up) is an evergreen, per-viewer funnel
 
 On the Design tab (`design.ts`, stored in `Funnel.design`; agents set the same fields with `save_funnel_editor`):
 
-- **Fonts**: a body font and a separate **heading font** (titles, block headings, prices; “Same as body” by default). Both Google Fonts load in one stylesheet.
+- **Fonts**: a body font and a separate **heading font** (titles, block headings, prices; “Same as body” by default). Both Google Fonts load in one stylesheet. Choices: System, Classic serif, Inter, Montserrat, Lato, Merriweather, Playfair Display, Instrument Serif, Instrument Sans, DM Serif Display, Source Serif 4, Oswald, Roboto, Open Sans (`FONTS` in `design.ts`; agents get the keys in `get_funnel_editor` → `choices.fonts`). Instrument Serif and DM Serif Display come in one weight, so bold headings in them are drawn by the browser.
 - **Colours**: accent, plus a **second accent** (e.g. gold for a premium package) and a **highlight** (e.g. red: “was” prices, crossed-off lines, urgency). Unset, both follow the accent. Blocks pick one through their colour setting.
 - **Layout**: page column width (600–1600 px, default 960), video + episode list width (default 1440), episode list width (default 440), video corner radius (0–40 px) and the frame around the video (0 = no frame, edge to edge).
 

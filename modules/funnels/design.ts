@@ -20,6 +20,13 @@ export const FONTS = {
   lato: { label: "Lato", stack: '"Lato", system-ui, sans-serif', google: "Lato:wght@400;700;900" },
   merriweather: { label: "Merriweather (serif)", stack: '"Merriweather", Georgia, serif', google: "Merriweather:wght@400;700;900" },
   playfair: { label: "Playfair Display (serif)", stack: '"Playfair Display", Georgia, serif', google: "Playfair+Display:wght@400;600;700;800" },
+  instrument_serif: { label: "Instrument Serif (serif)", stack: '"Instrument Serif", Georgia, serif', google: "Instrument+Serif:ital@0;1" },
+  instrument_sans: { label: "Instrument Sans", stack: '"Instrument Sans", system-ui, sans-serif', google: "Instrument+Sans:wght@400;500;600;700" },
+  dm_serif: { label: "DM Serif Display (serif)", stack: '"DM Serif Display", Georgia, serif', google: "DM+Serif+Display:ital@0;1" },
+  source_serif: { label: "Source Serif 4 (serif)", stack: '"Source Serif 4", Georgia, serif', google: "Source+Serif+4:wght@400;600;700;800" },
+  oswald: { label: "Oswald (condensed)", stack: '"Oswald", "Arial Narrow", sans-serif', google: "Oswald:wght@400;500;600;700" },
+  roboto: { label: "Roboto", stack: '"Roboto", system-ui, sans-serif', google: "Roboto:wght@400;500;700;900" },
+  open_sans: { label: "Open Sans", stack: '"Open Sans", system-ui, sans-serif', google: "Open+Sans:wght@400;600;700;800" },
 } as const;
 export type FontKey = keyof typeof FONTS;
 export const FONT_KEYS = Object.keys(FONTS) as FontKey[];
