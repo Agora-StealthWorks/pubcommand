@@ -137,7 +137,7 @@ export function FunnelShell({
       {preview}
       {showDeadline ? <DeadlineBar loaded={loaded} viewer={viewer} position="top" page={page} base={base} episodeExpiresAt={episodeExpiresAt} /> : null}
       {hideHeader ? null : headerBar ? (
-        <header className="pcf-header sticky top-0 z-40" style={{ background: safeColor(loaded.funnel.deadlineBarBg, "#0a0f0d"), color: safeColor(loaded.funnel.deadlineBarColor, "#ffffff") }} data-deadline-bar="header">
+        <header className="pcf-header sticky top-0 z-40" style={{ background: barFill(safeColor(loaded.funnel.deadlineBarBg, "#0a0f0d"), theme.design.header.bgOpacity), ...(theme.design.header.bgOpacity < 100 ? { backdropFilter: "blur(6px)" } : {}), color: safeColor(loaded.funnel.deadlineBarColor, "#ffffff") }} data-deadline-bar="header">
           <div className="pcf-wrap pcf-topbar py-3" style={{ maxWidth: 1440 }}>
             <span className={`pcf-topbar-logo inline-flex max-w-[40%] items-center${theme.logoPhoneSrc ? " has-phone-logo" : ""}`}>{theme.logoHref ? <a href={theme.logoHref} aria-label={branding.brandName}>{logo}</a> : logo}</span>
             <div className="pcf-topbar-clock">
@@ -228,6 +228,14 @@ export function FunnelCode({ loaded, where }: { loaded: LoadedFunnel; where: "he
 }
 
 /** Browser-tab icon for every public funnel page (Next metadata). */
+/** The header bar's colour at the design's header strength (Design → Header → Colour strength). */
+function barFill(hex: string, opacity: number): string {
+  if (opacity >= 100) return hex;
+  const value = hex.slice(1);
+  const [r, g, b] = [0, 2, 4].map((at) => parseInt(value.slice(at, at + 2), 16));
+  return `rgba(${r},${g},${b},${(Math.max(0, opacity) / 100).toFixed(2)})`;
+}
+
 export function funnelIcons(funnel: Pick<FunnelRow, "slug" | "faviconAssetId" | "faviconUrl" | "updatedAt">): { icon: string } | undefined {
   if (funnel.faviconAssetId) return { icon: `/l/${funnel.slug}/asset/${funnel.faviconAssetId}?v=${funnel.updatedAt.getTime()}` };
   if (funnel.faviconUrl && /^https:\/\//i.test(funnel.faviconUrl)) return { icon: funnel.faviconUrl };

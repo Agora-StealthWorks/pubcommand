@@ -157,7 +157,8 @@ function StyleFields({ block, set, props }: { block: Block; set: (style: Partial
             )}
             <TextInput id={id("dim")} label="Colour over image (%)" type="number" hint="Only with an image." value={String(block.style.imageDim)} onChange={(value) => set({ imageDim: Math.max(0, Math.min(100, Number(value) || 0)) })} />
           </div>
-          <p className="text-xs text-muted">Gradients need a Background colour too.</p>
+          <p className="text-xs text-muted">Linear: Background → Gradient to. Radial glow: the glow colour sits in the middle (or top / bottom) and fades out to the Background colour. Gradients need a Background colour too.</p>
+          <Toggle label="Share this background with the next block" checked={block.style.groupWithNext} onChange={(groupWithNext) => set({ groupWithNext })} hint="Joined blocks are painted as one band with the first block's background, so a glow or gradient runs across them without seams. Turn it on for every block of the group except the last." />
           <UploadField id={id("img")} label="Background image" assetId={block.style.imageAssetId} src={block.style.imageSrc} onChange={(value) => set({ imageAssetId: value.assetId, imageSrc: value.src })} funnelId={props.funnelId} publicPath={props.publicPath} />
         </div>
       </details>
@@ -419,7 +420,7 @@ function BlockFields({ block, set, props }: { block: Block; set: (patch: Record<
             label="Packages"
             max={MAX_TIERS}
             items={block.tiers}
-            blank={{ name: "", price: "", was: "", badge: "", features: "", bonuses: "", buttonText: "Buy now", url: "", highlight: false, newTab: false, tone: "accent" as const, imageAssetId: "", imageSrc: "", cardBg: null, cardText: null, buttonColor: null, buttonTextColor: null, buttonRadius: -1, uppercase: false, badgeImageAssetId: "", badgeImageSrc: "", offsetTop: 0, passParams: false }}
+            blank={{ name: "", price: "", was: "", badge: "", features: "", bonuses: "", buttonText: "Buy now", url: "", highlight: false, newTab: false, tone: "accent" as const, imageAssetId: "", imageSrc: "", cardBg: null, cardText: null, buttonColor: null, buttonTextColor: null, buttonRadius: -1, uppercase: false, badgeImageAssetId: "", badgeImageSrc: "", offsetTop: 0, passParams: false, cardWidth: 0, featuresHeading: "" }}
             onChange={(tiers) => set({ tiers })}
             render={(tier, put, at) => (
               <div className="grid gap-3 sm:grid-cols-2">
@@ -430,6 +431,7 @@ function BlockFields({ block, set, props }: { block: Block; set: (patch: Record<
                 <div className="sm:col-span-2">
                   <UploadField id={id(`t${at}-img`)} label="Package image" assetId={tier.imageAssetId} src={tier.imageSrc} onChange={(value) => put({ imageAssetId: value.assetId, imageSrc: value.src })} funnelId={props.funnelId} publicPath={props.publicPath} hint="Optional: a product shot above the package name." />
                 </div>
+                <TextInput id={id(`t${at}-fh`)} label="Line above the features" placeholder="HERE'S WHAT YOU'LL GET:" hint="Optional; shown small and letter-spaced." className="sm:col-span-2" value={tier.featuresHeading} onChange={(featuresHeading) => put({ featuresHeading })} />
                 <Labelled label="What's included" htmlFor={id(`t${at}-features`)} hint="One per line. Start a line with ~ to show it crossed off (not in this package)." className="sm:col-span-2">
                   <textarea id={id(`t${at}-features`)} rows={4} className="block w-full rounded-md border border-line px-3 py-2 text-sm" value={tier.features} onChange={(event) => put({ features: event.target.value })} />
                 </Labelled>
@@ -448,6 +450,7 @@ function BlockFields({ block, set, props }: { block: Block; set: (patch: Record<
                   <div className="mt-3 grid gap-3 sm:grid-cols-3">
                     <ColorOrNone id={id(`t${at}-cbg`)} label="Card colour" value={tier.cardBg} onChange={(cardBg) => put({ cardBg })} noneLabel="Default" />
                     <ColorOrNone id={id(`t${at}-ctx`)} label="Card text" value={tier.cardText} onChange={(cardText) => put({ cardText })} noneLabel="Default" />
+                    <TextInput id={id(`t${at}-w`)} label="This card's width (px)" type="number" hint="0 = the block's card width." value={String(tier.cardWidth)} onChange={(value) => put({ cardWidth: Math.max(0, Math.min(640, Number(value) || 0)) })} />
                     <TextInput id={id(`t${at}-off`)} label="Push down (px)" type="number" hint="Wide screens: a shorter card beside a taller one." value={String(tier.offsetTop)} onChange={(value) => put({ offsetTop: Math.max(0, Math.min(200, Number(value) || 0)) })} />
                     <ColorOrNone id={id(`t${at}-bbg`)} label="Button colour" value={tier.buttonColor} onChange={(buttonColor) => put({ buttonColor })} noneLabel="From the colour above" />
                     <ColorOrNone id={id(`t${at}-btx`)} label="Button text" value={tier.buttonTextColor} onChange={(buttonTextColor) => put({ buttonTextColor })} noneLabel="Automatic" />
@@ -466,6 +469,8 @@ function BlockFields({ block, set, props }: { block: Block; set: (patch: Record<
           <div className="grid gap-3 sm:grid-cols-2">
             <TextInput id={id("cardWidth")} label="Card width (px)" type="number" hint="0 = cards share the row. e.g. 448 for two 28rem cards, centred." value={String(block.cardWidth)} onChange={(value) => set({ cardWidth: Math.max(0, Math.min(640, Number(value) || 0)) })} />
             <Toggle label="On phones, fold the packages (only the highlighted one starts open)" checked={block.phoneAccordion} onChange={(phoneAccordion) => set({ phoneAccordion })} />
+            <SelectInput id={id("fstyle")} label="Features list" value={block.featureStyle} options={[{ value: "bullets", label: "Bullets" }, { value: "checks", label: "Check marks ✓" }]} onChange={(featureStyle) => set({ featureStyle })} />
+            <Toggle label="Shadow under the cards" checked={block.cardShadow} onChange={(cardShadow) => set({ cardShadow })} />
           </div>
           <Labelled label="Line under the packages" htmlFor={id("footnote")} hint="Optional, e.g. the guarantee.">
             <textarea id={id("footnote")} rows={2} className="block w-full rounded-md border border-line px-3 py-2 text-sm" value={block.footnote} onChange={(event) => set({ footnote: event.target.value })} />
@@ -553,6 +558,7 @@ function BlockFields({ block, set, props }: { block: Block; set: (patch: Record<
           <TextInput id={id("lockedButton")} label="Button on modules not open yet" hint="Empty = the same button text." value={block.lockedButtonText} onChange={(lockedButtonText) => set({ lockedButtonText })} />
           <SelectInput id={id("cols")} label="Columns (wide screens)" value={String(block.columns)} options={[2, 3, 4].map((n) => ({ value: String(n), label: String(n) }))} onChange={(value) => set({ columns: Number(value) })} />
           <ColorOrNone id={id("cardBg")} label="Card colour" value={block.cardBg} onChange={(cardBg) => set({ cardBg })} noneLabel="Content box" />
+          <SelectInput id={id("lockedStyle")} label="Button look on modules not open yet" value={block.lockedButtonStyle} options={[{ value: "same", label: "Same as the others" }, { value: "outline", label: "Dark outline with a padlock" }]} onChange={(lockedButtonStyle) => set({ lockedButtonStyle: lockedButtonStyle as typeof block.lockedButtonStyle })} />
           <ColorOrNone id={id("play")} label="Play circle on open modules" value={block.playColor} onChange={(playColor) => set({ playColor })} noneLabel="None" />
           <div className="sm:col-span-2">
             <Toggle label="Show each module's short description" checked={block.showSummary} onChange={(showSummary) => set({ showSummary })} hint={<>Write it on the <TabLink funnelId={props.funnelId} tab="days">Modules tab</TabLink> → the module → Short description.</>} />
@@ -568,12 +574,13 @@ function BlockFields({ block, set, props }: { block: Block; set: (patch: Record<
             <TextInput id={id("valueLabel")} label="Value label" hint="Shown before each value, e.g. Value:" value={block.valueLabel} onChange={(valueLabel) => set({ valueLabel })} />
             <ColorOrNone id={id("cardBg")} label="Card colour" value={block.cardBg} onChange={(cardBg) => set({ cardBg })} noneLabel="Light tint" />
           </div>
-          <Toggle label="Covers switch sides card by card (wide screens)" checked={block.alternate} onChange={(alternate) => set({ alternate })} />
+          <Toggle label="Covers switch sides card by card (wide screens)" checked={block.alternate} onChange={(alternate) => set({ alternate })} hint="Each bonus can also pick its own side." />
+          <TextInput id={id("coverWidth")} label="Cover width (px)" type="number" hint="120–480; default 320." value={String(block.coverWidth)} onChange={(value) => set({ coverWidth: Math.max(120, Math.min(480, Number(value) || 320)) })} />
           <ItemList
             label="Bonuses"
             max={MAX_ITEMS}
             items={block.items}
-            blank={{ imageAssetId: "", imageSrc: "", value: "", title: "", bullets: "" }}
+            blank={{ imageAssetId: "", imageSrc: "", value: "", title: "", bullets: "", side: "auto" as const }}
             onChange={(items) => set({ items })}
             render={(item, put, at) => (
               <div className="space-y-3">
@@ -582,6 +589,7 @@ function BlockFields({ block, set, props }: { block: Block; set: (patch: Record<
                   <TextInput id={id(`bt${at}`)} label="Title" value={item.title} onChange={(title) => put({ title })} />
                   <TextInput id={id(`bv${at}`)} label="Value" placeholder="$36" value={item.value} onChange={(value) => put({ value })} />
                 </div>
+                <SelectInput id={id(`bs${at}`)} label="Cover on (wide screens)" value={item.side} options={[{ value: "auto", label: "Automatic (alternate setting)" }, { value: "left", label: "Left" }, { value: "right", label: "Right" }]} onChange={(side) => put({ side: side as typeof item.side })} />
                 <Labelled label="Bullets" htmlFor={id(`bb${at}`)} hint="One per line, shown with check marks.">
                   <textarea id={id(`bb${at}`)} rows={4} className="block w-full rounded-md border border-line px-3 py-2 text-sm" value={item.bullets} onChange={(event) => put({ bullets: event.target.value })} />
                 </Labelled>

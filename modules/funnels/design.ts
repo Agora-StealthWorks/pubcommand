@@ -45,6 +45,7 @@ export const NAV_FADES = ["others", "locked", "none"] as const;
 export const BUTTON_SIZES = ["md", "lg", "xl"] as const;
 export const COUNTDOWN_SIZES = ["sm", "md", "lg"] as const;
 export const LABEL_FONTS = ["body", "heading"] as const;
+export const TITLE_PLACEMENTS = ["above", "below"] as const;
 
 type OneOf<T extends readonly string[]> = T[number];
 
@@ -109,6 +110,8 @@ export type Design = {
     buttonHover: string | null;
     buttonSize: OneOf<typeof BUTTON_SIZES>;
     buttonUppercase: boolean;
+    /** Module pages: the title above the video, or below it with the locked download buttons on its right. */
+    titlePlacement: OneOf<typeof TITLE_PLACEMENTS>;
   };
   content: {
     bg: string;
@@ -135,6 +138,11 @@ export type Design = {
     rowBorder: string | null;
     statusColor: string | null;
     playColor: string | null;
+    /** Status line ("Expires in…") size in px and weight. */
+    statusSize: number;
+    statusBold: boolean;
+    /** Blur on locked / expired thumbnails, px. */
+    blur: number;
   };
   /** Countdowns (flip clock and boxes): the message font, tile size, captions and colons. */
   countdown: {
@@ -186,9 +194,9 @@ export const DEFAULT_DESIGN: Design = {
     logoMobileAssetId: null,
     logoMobileUrl: null,
   },
-  page: { bg: "#f5f6f8", imageAssetId: null, imageUrl: null, text: "#1f2937", accent: "#1d4ed8", accent2: null, highlight: null, buttonText: null, buttonRadius: 8, buttonStyle: "fill", font: "system", headingFont: null, contentWidth: 960, splitWidth: 1440, listWidth: 440, videoRadius: 0, videoPadding: 20, buttonHover: null, buttonSize: "md", buttonUppercase: false },
+  page: { bg: "#f5f6f8", imageAssetId: null, imageUrl: null, text: "#1f2937", accent: "#1d4ed8", accent2: null, highlight: null, buttonText: null, buttonRadius: 8, buttonStyle: "fill", font: "system", headingFont: null, contentWidth: 960, splitWidth: 1440, listWidth: 440, videoRadius: 0, videoPadding: 20, buttonHover: null, buttonSize: "md", buttonUppercase: false, titlePlacement: "above" },
   content: { bg: "#ffffff", text: null, link: null, border: "#e5e7eb", borderWidth: 1, radius: 12, padding: 20 },
-  nav: { bg: null, text: null, thumbWidth: 160, thumbStyle: "rounded", activeStyle: "ring", lockedStyle: "lock_dim", fade: "locked", rowBg: null, rowHoverBg: null, rowBorder: null, statusColor: null, playColor: null },
+  nav: { bg: null, text: null, thumbWidth: 160, thumbStyle: "rounded", activeStyle: "ring", lockedStyle: "lock_dim", fade: "locked", rowBg: null, rowHoverBg: null, rowBorder: null, statusColor: null, playColor: null, statusSize: 13, statusBold: false, blur: 7 },
   countdown: { labelFont: "body", size: "md", captions: true, colons: true },
   share: { imageAssetId: null, imageUrl: null, description: "" },
   footer: { bg: "#ffffff", text: "#4b5563", showLogo: false, logoAssetId: null, logoUrl: null, logoHeight: null, links: [] },
@@ -347,6 +355,7 @@ export function normalizeDesign(raw: unknown, legacy: LegacyDesign = {}): Design
       buttonHover: hexOrNull(page.buttonHover, null),
       buttonSize: pick(page.buttonSize, BUTTON_SIZES, "md"),
       buttonUppercase: typeof page.buttonUppercase === "boolean" ? page.buttonUppercase : false,
+      titlePlacement: pick(page.titlePlacement, TITLE_PLACEMENTS, "above"),
     },
     content: {
       bg: hex(content.bg, d.content.bg),
@@ -370,6 +379,9 @@ export function normalizeDesign(raw: unknown, legacy: LegacyDesign = {}): Design
       rowBorder: hexOrNull(nav.rowBorder, null),
       statusColor: hexOrNull(nav.statusColor, null),
       playColor: hexOrNull(nav.playColor, null),
+      statusSize: num(nav.statusSize, 13, 10, 20),
+      statusBold: typeof nav.statusBold === "boolean" ? nav.statusBold : false,
+      blur: num(nav.blur, 7, 0, 24),
     },
     countdown: {
       labelFont: pick(countdown.labelFont, LABEL_FONTS, "body"),
@@ -493,6 +505,8 @@ export function designCss(input: Design | unknown, images: DesignImages = {}): s
     d.nav.rowHoverBg ? `a.pcf-ep:hover{background:${d.nav.rowHoverBg}}.pcf-ep[aria-current="page"]{background:${d.nav.rowHoverBg}}` : "",
     d.nav.rowBorder ? `.pcf-ep{border-bottom-color:${d.nav.rowBorder}}` : "",
     d.nav.statusColor ? `.pcf-ep-status.is-now,.pcf-tile-status.is-now{color:${d.nav.statusColor}}` : "",
+    d.nav.statusSize !== 13 || d.nav.statusBold ? `.pcf-ep-status,.pcf-tile-status{font-size:${d.nav.statusSize}px;${d.nav.statusBold ? "font-weight:700" : ""}}` : "",
+    d.nav.blur !== 7 ? `.pcf-ep-thumb.is-blur img,.pcf-thumb.is-blur img{filter:${d.nav.blur ? `blur(${d.nav.blur}px)` : "none"}}` : "",
     d.nav.playColor ? `.pcf-ep-play{background:${d.nav.playColor};color:${contrastText(d.nav.playColor)}}` : "",
     d.countdown.labelFont === "heading" ? `.pcf-topbar-text,.pcf-ph-title,.pcf-cd-title,.pcf-countdown-h{font-family:var(--pcf-heading-font);font-weight:500}` : "",
     d.countdown.size === "sm" ? `.pcf .pcf-flip{--t-w:24px;--t-h:34px;--t-f:21px}` : d.countdown.size === "lg" ? `.pcf .pcf-flip{--t-w:clamp(38px,6vw,60px);--t-h:clamp(52px,8.2vw,82px);--t-f:clamp(30px,5vw,52px)}` : "",

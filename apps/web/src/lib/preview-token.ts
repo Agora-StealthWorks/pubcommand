@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { headers } from "next/headers";
 import { currentRequest } from "./request";
 
 /**
@@ -41,10 +42,24 @@ export function previewTokenValid(token: string | null | undefined, organization
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
-/** The preview token the current request came with, if any (unchecked). */
+/**
+ * The preview token the current request came with, if any (unchecked). Images, thumbnails and
+ * logos on a preview page are fetched without the page's query, so for those the token is read
+ * from the page that asked for them (the Referer, same host only). A forged Referer gains
+ * nothing: the token must still be valid for the same organization and scope.
+ */
 export async function currentPreviewToken(): Promise<string | null> {
-  const { search } = await currentRequest();
-  return new URLSearchParams(search.startsWith("?") ? search.slice(1) : search).get(PREVIEW_PARAM);
+  const { search, host } = await currentRequest();
+  const own = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search).get(PREVIEW_PARAM);
+  if (own) return own;
+  const referer = (await headers()).get("referer");
+  if (!referer) return null;
+  try {
+    const from = new URL(referer);
+    return from.host === host ? from.searchParams.get(PREVIEW_PARAM) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Does the current request carry a valid preview token for `scope`? */

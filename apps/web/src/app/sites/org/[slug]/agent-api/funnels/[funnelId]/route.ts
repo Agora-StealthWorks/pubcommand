@@ -24,6 +24,7 @@ import {
   LOGO_LINKS,
   NAV_FADES,
   THUMB_STYLES,
+  TITLE_PLACEMENTS,
 } from "../../../../../../../../../../modules/funnels/design";
 
 /**
@@ -91,6 +92,7 @@ export async function GET(_request: Request, { params }: Params) {
         "header.logoLink": LOGO_LINKS,
         "page.buttonStyle": BUTTON_STYLES,
         "page.buttonSize": DESIGN_BUTTON_SIZES,
+        "page.titlePlacement": TITLE_PLACEMENTS,
         "nav.thumbStyle": THUMB_STYLES,
         "nav.activeStyle": ACTIVE_STYLES,
         "nav.lockedStyle": LOCKED_STYLES,
@@ -107,6 +109,9 @@ export async function GET(_request: Request, { params }: Params) {
         tone: TONES,
         "button.size": BUTTON_SIZES,
         "hosts.photoShape": PHOTO_SHAPES,
+        "pricing.featureStyle": ["bullets", "checks"],
+        "bonuses.items.side": ["auto", "left", "right"],
+        "episodes.lockedButtonStyle": ["same", "outline"],
       },
       page_targets: navItems.filter((item) => item.kind === "page").map((item) => ({ target: `page:${item.slug}`, title: item.title || item.label || item.slug })),
     },

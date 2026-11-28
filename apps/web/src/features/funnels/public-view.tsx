@@ -545,6 +545,8 @@ export function DayView({
   const look = funnel.countdownStyle === "flip" ? ("flip" as const) : ("boxes" as const);
   const boxLook = { bg: isHexColor(funnel.lockedBoxBg ?? "") ? funnel.lockedBoxBg : null, text: isHexColor(funnel.lockedBoxText ?? "") ? funnel.lockedBoxText : null, minimal: funnel.lockedBoxMinimal };
   const sidebar = funnel.navLayout === "sidebar";
+  // Design → Layout: the title can sit under the video, with the locked download buttons beside it.
+  const below = ctx.theme.design.page.titlePlacement === "below";
   // A locked module offers the closest earlier module that has its video.
   let previous: DayRow | undefined;
   if (state.kind === "locked") for (let at = index - 1; at >= 0; at -= 1) if (states[at]!.kind === "video") { previous = days[at]; break; }
@@ -701,7 +703,7 @@ export function DayView({
       <section className={`pcf-wrap pcf-day${sidebar ? " is-split" : ""}`}>
         <div className={sidebar ? "pcf-split" : undefined}>
         <div className={sidebar ? "pcf-split-main" : undefined}>
-        <h1 className="pcf-title">{title}</h1>
+        {below ? null : <h1 className="pcf-title">{title}</h1>}
         {text && state.kind === "video" ? (
           box
         ) : (
@@ -711,7 +713,19 @@ export function DayView({
         )}
         {/* Refresh the moment this module unlocks or goes live, countdown or not. */}
         {state.kind === "locked" && state.unlockAt && state.unlockAt > now && !asOf ? <UnlockRefresh at={state.unlockAt.getTime()} serverNow={now.getTime()} reloadTo={reloadTo} /> : null}
-        {teasers.length && state.kind !== "closed" ? (
+        {below ? (
+          <div className="pcf-under">
+            <div className="pcf-under-title">
+              <p className="pcf-under-kicker">{label}</p>
+              <h1 className="pcf-title">{title}</h1>
+            </div>
+            {teasers.length && state.kind !== "closed" ? (
+              <div className="pcf-teasers">
+                <LinkList items={teasers} branding={branding} dayId={day.id} />
+              </div>
+            ) : null}
+          </div>
+        ) : teasers.length && state.kind !== "closed" ? (
           <div className="pcf-teasers">
             <LinkList items={teasers} branding={branding} dayId={day.id} />
           </div>

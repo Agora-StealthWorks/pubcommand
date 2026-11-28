@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import { blockBandStyle, lines, offerLine, parseBonus, WIDTH_PX, type Block, type Tone } from "../../../../../modules/funnels/blocks";
+import { blockBandStyle, blockGroups, lines, offerLine, parseBonus, WIDTH_PX, type Block, type Tone } from "../../../../../modules/funnels/blocks";
 import { eventBoxEvent } from "../../../../../modules/funnels/calendar";
 import { agendaSequence } from "../../../../../modules/funnels/nav";
 import { effectiveEnd, effectiveStart, isOpen, type DayState } from "../../../../../modules/funnels/state";
@@ -342,11 +342,13 @@ function renderBlock(ctx: HomeContext, block: Block): ReactNode {
     case "pricing": {
       const tiers = block.tiers.filter((tier) => tier.name || tier.price);
       if (!tiers.length) return null;
-      const columns = block.cardWidth ? `repeat(auto-fit, minmax(min(100%, 240px), ${block.cardWidth}px))` : `repeat(auto-fit, minmax(min(100%, 280px), 1fr))`;
+      // Card widths (block or per card): cards keep their own width, centred and wrapping; otherwise they share the row.
+      const sized = Boolean(block.cardWidth) || tiers.some((tier) => tier.cardWidth);
+      const columns = `repeat(auto-fit, minmax(min(100%, 280px), 1fr))`;
       return (
         <>
           <Heading text={block.heading} />
-          <div className={`pcf-tiers${block.phoneAccordion ? " is-acc" : ""}`} style={{ gridTemplateColumns: columns, ...(block.cardWidth ? { justifyContent: "center" } : {}) }}>
+          <div className={`pcf-tiers${block.phoneAccordion ? " is-acc" : ""}${sized ? " is-sized" : ""}${block.cardShadow ? " has-shadow" : ""}`} style={sized ? undefined : { gridTemplateColumns: columns }}>
             {tiers.map((tier, index) => {
               const link = tier.url ? resolveHref(ctx, tier.url) : null;
               const href = link ? (tier.passParams && link.external ? withVisitorParams(link.href, ctx) : link.href) : null;
@@ -372,16 +374,17 @@ function renderBlock(ctx: HomeContext, block: Block): ReactNode {
                   </div>
                   {tier.price ? (
                     <p className="flex flex-wrap items-baseline gap-2">
-                      <span className="pcf-tier-amount text-4xl font-extrabold">{tier.price}</span>
+                      <span className="pcf-tier-amount pcf-heading text-4xl font-extrabold sm:text-5xl">{tier.price}</span>
                       {tier.was ? <s className="pcf-highlight opacity-80">{tier.was}</s> : null}
                     </p>
                   ) : null}
+                  {tier.featuresHeading ? <p className="pcf-tier-fh">{tier.featuresHeading}</p> : null}
                   {lines(tier.features).length ? (
-                    <ul className="list-disc space-y-1 pl-5 text-left">
+                    <ul className={`space-y-1 text-left ${block.featureStyle === "checks" ? "pcf-checks" : "list-disc pl-5"}`}>
                       {lines(tier.features).map((raw, at) => {
                         const item = offerLine(raw);
                         return item.off ? (
-                          <li key={at} className="list-none [overflow-wrap:anywhere]" style={{ marginLeft: "-1.25rem" }}>
+                          <li key={at} className="list-none [overflow-wrap:anywhere]" style={block.featureStyle === "checks" ? { paddingLeft: 0 } : { marginLeft: "-1.25rem" }}>
                             <span className="pcf-off-mark" aria-hidden="true">✕</span>
                             <span className="pcf-off">{item.text}</span>
                             <span className="sr-only"> (not included)</span>
@@ -415,7 +418,7 @@ function renderBlock(ctx: HomeContext, block: Block): ReactNode {
                 </>
               );
               return (
-                <div key={index} className="pcf-tier-slot" style={tier.offsetTop ? ({ "--pcf-offset": `${tier.offsetTop}px` } as CSSProperties) : undefined}>
+                <div key={index} className="pcf-tier-slot" style={{ ...(tier.offsetTop ? ({ "--pcf-offset": `${tier.offsetTop}px` } as CSSProperties) : {}), ...(sized ? { width: `min(100%, ${tier.cardWidth || block.cardWidth || 384}px)` } : {}) }}>
                   {badgeImage ? <img src={badgeImage} alt={tier.badge || ""} className="pcf-tier-badge-img" loading="lazy" /> : null}
                   {block.phoneAccordion ? (
                     <details className={`pcf-tier${tier.highlight ? " is-on" : ""}${tier.tone !== "accent" ? ` is-${tier.tone}` : ""}`} style={cardStyle} open data-phone-closed={tier.highlight ? undefined : "1"}>
@@ -559,7 +562,12 @@ function renderBlock(ctx: HomeContext, block: Block): ReactNode {
                   <span className={`font-semibold [overflow-wrap:anywhere]${block.showSummary && day.summary ? "" : " flex-1"}`}>{day.title || dayLabel(day)}</span>
                   {block.showSummary && day.summary ? <span className="flex-1 text-sm opacity-80 [overflow-wrap:anywhere]">{day.summary}</span> : null}
                   {link && label ? (
-                    <a href={link.href} className="pcf-btn w-full" data-track="offer" data-track-target={dayLabel(day)}>
+                    <a href={link.href} className={`pcf-btn w-full${!open && block.lockedButtonStyle === "outline" ? " pcf-btn-locked" : ""}`} data-track="offer" data-track-target={dayLabel(day)}>
+                      {!open && block.lockedButtonStyle === "outline" ? (
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true" className="mr-2 shrink-0">
+                          <path d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5Zm-3 8V7a3 3 0 1 1 6 0v3H9Z" />
+                        </svg>
+                      ) : null}
                       {label}
                     </a>
                   ) : null}
@@ -580,8 +588,8 @@ function renderBlock(ctx: HomeContext, block: Block): ReactNode {
             {items.map((item, index) => {
               const cover = item.imageAssetId ? assetSrc(funnel, item.imageAssetId) : item.imageSrc;
               return (
-                <article key={index} className={`pcf-bonus-card${block.alternate && index % 2 === 1 ? " is-flip" : ""}`} style={block.cardBg ? { background: block.cardBg, color: contrastText(block.cardBg) } : undefined}>
-                  {cover ? <img src={cover} alt="" className="pcf-bonus-cover" loading="lazy" /> : null}
+                <article key={index} className={`pcf-bonus-card${item.side === "right" || (item.side === "auto" && block.alternate && index % 2 === 1) ? " is-flip" : ""}`} style={block.cardBg ? { background: block.cardBg, color: contrastText(block.cardBg) } : undefined}>
+                  {cover ? <img src={cover} alt="" className="pcf-bonus-cover" style={{ "--pcf-cover-w": `${block.coverWidth}px` } as CSSProperties} loading="lazy" /> : null}
                   <div className="min-w-0 flex-1">
                     {item.value ? (
                       <p className="pcf-bonus-value">
@@ -611,18 +619,33 @@ function renderBlock(ctx: HomeContext, block: Block): ReactNode {
 
 /** The microsite home page: its blocks, in order, each in its own styled band. */
 export function HomeBlocks({ ctx, blocks }: { ctx: HomeContext; blocks: Block[] }) {
+  const image = (block: Block) => (block.style.imageAssetId ? assetSrc(ctx.loaded.funnel, block.style.imageAssetId) : block.style.imageSrc);
+  const band = (block: Block, inner: ReactNode, style: CSSProperties) => {
+    const max = WIDTH_PX[block.style.width];
+    return (
+      <section key={block.id} id={`b-${block.id}`} style={style} data-block={block.type}>
+        <div className={`mx-auto min-w-0 ${max ? "px-4" : ""}`} style={max ? { maxWidth: max } : undefined}>
+          {inner}
+        </div>
+      </section>
+    );
+  };
   return (
     <div>
-      {blocks.map((block) => {
-        const inner = renderBlock(ctx, block);
-        if (!inner) return null;
-        const max = WIDTH_PX[block.style.width];
+      {blockGroups(blocks).map((group) => {
+        const shown = group.map((block) => ({ block, inner: renderBlock(ctx, block) })).filter((item) => item.inner);
+        if (!shown.length) return null;
+        if (group.length === 1) return band(shown[0]!.block, shown[0]!.inner, blockBandStyle(shown[0]!.block.style, image(shown[0]!.block)));
+        // Joined blocks: one band painted with the first block's background; each block keeps its own padding and alignment.
+        const lead = group[0]!;
+        const { background, color } = blockBandStyle(lead.style, image(lead));
         return (
-          <section key={block.id} id={`b-${block.id}`} style={blockBandStyle(block.style, block.style.imageAssetId ? assetSrc(ctx.loaded.funnel, block.style.imageAssetId) : block.style.imageSrc)} data-block={block.type}>
-            <div className={`mx-auto min-w-0 ${max ? "px-4" : ""}`} style={max ? { maxWidth: max } : undefined}>
-              {inner}
-            </div>
-          </section>
+          <div key={`g-${lead.id}`} className="pcf-block-group" style={{ ...(background ? { background } : {}), ...(color ? { color } : {}) }}>
+            {shown.map(({ block, inner }) => {
+              const { paddingTop, paddingBottom, textAlign, color: own } = blockBandStyle(block.style);
+              return band(block, inner, { paddingTop, paddingBottom, textAlign, ...(own && block !== lead ? { color: own } : {}) });
+            })}
+          </div>
         );
       })}
       {blocks.length === 0 ? <p className="px-4 py-16 text-center text-sm opacity-70">This page has no content yet.</p> : null}

@@ -193,3 +193,34 @@ describe("MAHA parity round 2", () => {
     expect(readableOn("#52525b", "#ffffff")).toBe("#ffffff");
   });
 });
+
+describe("MAHA parity round 3", () => {
+  it("joins blocks that share one background", async () => {
+    const { blockGroups, normalizeBlock } = await import("./blocks");
+    const make = (groupWithNext: boolean) => normalizeBlock({ type: "headline", heading: "x", style: { groupWithNext } })!;
+    const [a, b, c, d] = [make(true), make(true), make(false), make(false)];
+    expect(blockGroups([a, b, c, d]).map((group) => group.length)).toEqual([3, 1]);
+    expect(blockGroups([make(true)]).map((group) => group.length)).toEqual([1]);
+  });
+
+  it("pricing per-card width, features heading, check marks and shadow; bonus side and cover width; long titles", async () => {
+    const { normalizeBlock, MAX_TITLE } = await import("./blocks");
+    const pricing = normalizeBlock({ type: "pricing", featureStyle: "checks", cardShadow: true, tiers: [{ name: "Basic", cardWidth: 384, featuresHeading: "HERE'S WHAT YOU'LL GET:" }] });
+    expect(pricing).toMatchObject({ featureStyle: "checks", cardShadow: true, tiers: [{ cardWidth: 384, featuresHeading: "HERE'S WHAT YOU'LL GET:" }] });
+    const long = "A".repeat(350);
+    const bonuses = normalizeBlock({ type: "bonuses", heading: long, coverWidth: 999, items: [{ title: long, side: "right" }] });
+    expect(bonuses).toMatchObject({ heading: long, coverWidth: 480, items: [{ title: long, side: "right" }] });
+    expect(MAX_TITLE).toBeGreaterThanOrEqual(350);
+    expect(normalizeBlock({ type: "episodes", lockedButtonStyle: "outline" })).toMatchObject({ lockedButtonStyle: "outline" });
+  });
+
+  it("title below the video and list status / blur options", async () => {
+    const { normalizeDesign, designCss } = await import("./design");
+    const d = normalizeDesign({ page: { titlePlacement: "below" }, nav: { statusSize: 15, statusBold: true, blur: 12 } });
+    expect(d.page.titlePlacement).toBe("below");
+    const css = designCss(d);
+    expect(css).toContain(".pcf-ep-status,.pcf-tile-status{font-size:15px;font-weight:700}");
+    expect(css).toContain("blur(12px)");
+    expect(normalizeDesign({ page: { titlePlacement: "sideways" } }).page.titlePlacement).toBe("above");
+  });
+});

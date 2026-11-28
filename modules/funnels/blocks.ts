@@ -75,6 +75,11 @@ export type BlockStyle = {
   imageSrc: string;
   /** Colour laid over the image, 0–100 %. */
   imageDim: number;
+  /**
+   * Share one background with the next block: consecutive blocks joined this way are painted as
+   * ONE band using the first block's background (no seams in a gradient or glow).
+   */
+  groupWithNext: boolean;
 };
 
 type Base<T extends BlockType> = { id: string; type: T; style: BlockStyle };
@@ -132,9 +137,13 @@ export type PricingTier = {
   /** Push the card down (px) so cards overlap in height, e.g. a shorter Basic beside a taller Gold. */
   offsetTop: number;
   passParams: boolean;
+  /** This card's width (px); 0 = the block's card width. */
+  cardWidth: number;
+  /** A small letter-spaced line above the features, e.g. HERE'S WHAT YOU'LL GET: */
+  featuresHeading: string;
 };
 /** cardWidth 0 = cards share the row; otherwise each card is at most that wide (px), centred. phoneAccordion: on phones only the highlighted card starts open. */
-export type PricingBlock = Base<"pricing"> & { heading: string; tiers: PricingTier[]; footnote: string; cardWidth: number; phoneAccordion: boolean };
+export type PricingBlock = Base<"pricing"> & { heading: string; tiers: PricingTier[]; footnote: string; cardWidth: number; phoneAccordion: boolean; featureStyle: "bullets" | "checks"; cardShadow: boolean };
 export type Testimonial = { quote: string; name: string; role: string; rating: number; photoAssetId: string; photoSrc: string };
 /** columns 1–3; expandable: long quotes show the first lines with “Read more”. */
 export type TestimonialsBlock = Base<"testimonials"> & { heading: string; items: Testimonial[]; columns: number; expandable: boolean };
@@ -144,10 +153,12 @@ export type FaqItem = { q: string; a: string };
 export type FaqBlock = Base<"faq"> & { heading: string; items: FaqItem[] };
 /** `target`: where each card's button goes (normalizeTarget; "#offer" = this page's offer section). */
 /** lockedButtonText: the button on modules not open yet ("" = buttonText). playColor: a play circle on open modules (null = none). */
-export type EpisodesBlock = Base<"episodes"> & { heading: string; buttonText: string; target: string; showSummary: boolean; columns: number; cardBg: string | null; playColor: string | null; lockedButtonText: string };
-export type BonusItem = { imageAssetId: string; imageSrc: string; value: string; title: string; bullets: string };
+/** lockedButtonStyle "outline": modules not open yet get a dark outlined button with a padlock. */
+export type EpisodesBlock = Base<"episodes"> & { heading: string; buttonText: string; target: string; showSummary: boolean; columns: number; cardBg: string | null; playColor: string | null; lockedButtonText: string; lockedButtonStyle: "same" | "outline" };
+/** side: where the cover sits on wide screens ("auto" = follow the block's alternate setting). */
+export type BonusItem = { imageAssetId: string; imageSrc: string; value: string; title: string; bullets: string; side: "auto" | "left" | "right" };
 /** bullets: one per line. alternate: covers switch sides card by card (desktop). */
-export type BonusesBlock = Base<"bonuses"> & { heading: string; items: BonusItem[]; alternate: boolean; cardBg: string | null; valueLabel: string };
+export type BonusesBlock = Base<"bonuses"> & { heading: string; items: BonusItem[]; alternate: boolean; cardBg: string | null; valueLabel: string; coverWidth: number };
 /** score e.g. "4.9" (0–outOf); count e.g. "2,341 reviews"; note e.g. "on Trustpilot". */
 export type RatingBlock = Base<"rating"> & { heading: string; score: string; outOf: number; count: string; note: string };
 
@@ -175,10 +186,12 @@ export const MAX_TIERS = 3;
 export const MAX_ITEMS = 30;
 
 export const MAX_BLOCKS = 60;
+/** Headings and titles (block headings, bonus titles): long enough for sales-page headlines. */
+export const MAX_TITLE = 400;
 export const MAX_RICH = 50_000;
 export const MAX_RAW_HTML = 100_000;
 
-export const DEFAULT_STYLE: BlockStyle = { bg: null, text: null, padding: "medium", width: "standard", align: "left", bg2: null, gradient: "linear", angle: 135, radialAt: "center", imageAssetId: "", imageSrc: "", imageDim: 50 };
+export const DEFAULT_STYLE: BlockStyle = { bg: null, text: null, padding: "medium", width: "standard", align: "left", bg2: null, gradient: "linear", angle: 135, radialAt: "center", imageAssetId: "", imageSrc: "", imageDim: 50, groupWithNext: false };
 
 const STYLE_BY_TYPE: Partial<Record<BlockType, Partial<BlockStyle>>> = {
   headline: { align: "center", width: "narrow" },
@@ -213,19 +226,21 @@ export const BLOCK_DEFAULTS = {
   pricing: {
     heading: "Choose your package",
     tiers: [
-      { name: "Basic", price: "", was: "", badge: "", features: "", bonuses: "", buttonText: "Buy now", url: "", highlight: false, newTab: false, tone: "accent", imageAssetId: "", imageSrc: "", cardBg: null, cardText: null, buttonColor: null, buttonTextColor: null, buttonRadius: -1, uppercase: false, badgeImageAssetId: "", badgeImageSrc: "", offsetTop: 0, passParams: false },
-      { name: "Gold", price: "", was: "", badge: "Most popular", features: "", bonuses: "", buttonText: "Yes, I want this now", url: "", highlight: true, newTab: false, tone: "accent", imageAssetId: "", imageSrc: "", cardBg: null, cardText: null, buttonColor: null, buttonTextColor: null, buttonRadius: -1, uppercase: false, badgeImageAssetId: "", badgeImageSrc: "", offsetTop: 0, passParams: false },
+      { name: "Basic", price: "", was: "", badge: "", features: "", bonuses: "", buttonText: "Buy now", url: "", highlight: false, newTab: false, tone: "accent", imageAssetId: "", imageSrc: "", cardBg: null, cardText: null, buttonColor: null, buttonTextColor: null, buttonRadius: -1, uppercase: false, badgeImageAssetId: "", badgeImageSrc: "", offsetTop: 0, passParams: false, cardWidth: 0, featuresHeading: "" },
+      { name: "Gold", price: "", was: "", badge: "Most popular", features: "", bonuses: "", buttonText: "Yes, I want this now", url: "", highlight: true, newTab: false, tone: "accent", imageAssetId: "", imageSrc: "", cardBg: null, cardText: null, buttonColor: null, buttonTextColor: null, buttonRadius: -1, uppercase: false, badgeImageAssetId: "", badgeImageSrc: "", offsetTop: 0, passParams: false, cardWidth: 0, featuresHeading: "" },
     ],
     footnote: "",
     cardWidth: 0,
     phoneAccordion: false,
+    featureStyle: "bullets",
+    cardShadow: false,
   },
   testimonials: { heading: "What viewers are saying", items: [{ quote: "", name: "", role: "", rating: 5, photoAssetId: "", photoSrc: "" }], columns: 3, expandable: false },
   logos: { heading: "As featured in", items: [] },
   faq: { heading: "Frequently asked questions", items: [{ q: "", a: "" }] },
-  episodes: { heading: "The complete series", buttonText: "Unlock now", target: "#offer", showSummary: true, columns: 3, cardBg: null, playColor: null, lockedButtonText: "" },
+  episodes: { heading: "The complete series", buttonText: "Unlock now", target: "#offer", showSummary: true, columns: 3, cardBg: null, playColor: null, lockedButtonText: "", lockedButtonStyle: "same" },
   rating: { heading: "", score: "4.9", outOf: 5, count: "", note: "" },
-  bonuses: { heading: "Your bonuses", items: [{ imageAssetId: "", imageSrc: "", value: "", title: "", bullets: "" }], alternate: true, cardBg: null, valueLabel: "Value:" },
+  bonuses: { heading: "Your bonuses", items: [{ imageAssetId: "", imageSrc: "", value: "", title: "", bullets: "", side: "auto" }], alternate: true, cardBg: null, valueLabel: "Value:", coverWidth: 320 },
 } satisfies { [K in BlockType]: Omit<Extract<Block, { type: K }>, "id" | "type" | "style"> };
 
 export function isBlockType(value: unknown): value is BlockType {
@@ -309,7 +324,23 @@ export function normalizeStyle(raw: unknown, type: BlockType): BlockStyle {
       return /^https:\/\//i.test(src) && isHttpUrl(src) ? src : "";
     })(),
     imageDim: num(input.imageDim, 50, 0, 100),
+    groupWithNext: flag(input.groupWithNext, false),
   };
+}
+
+/** Consecutive blocks joined with groupWithNext, as runs: [[a], [b, c, d], [e]]. */
+export function blockGroups<T extends { style: BlockStyle }>(blocks: readonly T[]): T[][] {
+  const groups: T[][] = [];
+  let current: T[] = [];
+  for (const block of blocks) {
+    current.push(block);
+    if (!block.style.groupWithNext) {
+      groups.push(current);
+      current = [];
+    }
+  }
+  if (current.length) groups.push(current);
+  return groups;
 }
 
 export type NormalizeOptions = {
@@ -328,7 +359,7 @@ export function normalizeBlock(raw: unknown, options: NormalizeOptions = {}): Bl
   const d = BLOCK_DEFAULTS;
   switch (type) {
     case "headline":
-      return { id, type, style, eyebrow: line(input.eyebrow, 120), heading: line(input.heading, 200, d.headline.heading), accent: line(input.accent, 200), sub: str(input.sub, 600).trim(), accentTone: tone(input.accentTone) };
+      return { id, type, style, eyebrow: line(input.eyebrow, 120), heading: line(input.heading, MAX_TITLE, d.headline.heading), accent: line(input.accent, 200), sub: str(input.sub, 600).trim(), accentTone: tone(input.accentTone) };
     case "text": {
       const html = str(input.html, MAX_RICH);
       return { id, type, style, html: options.sanitizeRich ? options.sanitizeRich(html) : html };
@@ -347,15 +378,15 @@ export function normalizeBlock(raw: unknown, options: NormalizeOptions = {}): Bl
         calendar: flag(input.calendar, d.event.calendar),
       };
     case "countdown":
-      return { id, type, style, heading: line(input.heading, 200), target: oneOf(input.target, ["start", "end", "custom", "episode"] as const, "start"), at: isoOrEmpty(input.at) };
+      return { id, type, style, heading: line(input.heading, MAX_TITLE), target: oneOf(input.target, ["start", "end", "custom", "episode"] as const, "start"), at: isoOrEmpty(input.at) };
     case "agenda":
-      return { id, type, style, heading: line(input.heading, 200, d.agenda.heading), layout: oneOf(input.layout, ["list", "cards"] as const, "cards"), linkModules: flag(input.linkModules, true) };
+      return { id, type, style, heading: line(input.heading, MAX_TITLE, d.agenda.heading), layout: oneOf(input.layout, ["list", "cards"] as const, "cards"), linkModules: flag(input.linkModules, true) };
     case "optin":
       return {
         id,
         type,
         style,
-        heading: line(input.heading, 200, d.optin.heading),
+        heading: line(input.heading, MAX_TITLE, d.optin.heading),
         intro: str(input.intro, 1000).trim(),
         mode: oneOf(input.mode, ["email", "form", "sms"] as const, "email"),
         formSlug: /^[a-z0-9-]{1,60}$/.test(String(input.formSlug ?? "")) ? String(input.formSlug) : "",
@@ -367,7 +398,7 @@ export function normalizeBlock(raw: unknown, options: NormalizeOptions = {}): Bl
         id,
         type,
         style,
-        heading: line(input.heading, 200, d.hosts.heading),
+        heading: line(input.heading, MAX_TITLE, d.hosts.heading),
         layout: oneOf(input.layout, ["grid", "stacked"] as const, "grid"),
         columns: num(input.columns, 0, 0, 4),
         photoShape: oneOf(input.photoShape, PHOTO_SHAPES, "circle"),
@@ -413,7 +444,7 @@ export function normalizeBlock(raw: unknown, options: NormalizeOptions = {}): Bl
         id,
         type,
         style,
-        heading: line(input.heading, 200),
+        heading: line(input.heading, MAX_TITLE),
         tiers: list(input.tiers, MAX_TIERS).map((tier) => ({
           name: line(tier.name, 80),
           price: line(tier.price, 40),
@@ -438,6 +469,11 @@ export function normalizeBlock(raw: unknown, options: NormalizeOptions = {}): Bl
           badgeImageSrc: httpsSrc(tier.badgeImageSrc),
           offsetTop: num(tier.offsetTop, 0, 0, 200),
           passParams: flag(tier.passParams, false),
+          cardWidth: (() => {
+            const width = num(tier.cardWidth, 0, 0, 640);
+            return width && width < 240 ? 240 : width;
+          })(),
+          featuresHeading: line(tier.featuresHeading, 120),
         })),
         footnote: str(input.footnote, 600).trim(),
         cardWidth: (() => {
@@ -445,13 +481,15 @@ export function normalizeBlock(raw: unknown, options: NormalizeOptions = {}): Bl
           return width && width < 240 ? 240 : width;
         })(),
         phoneAccordion: flag(input.phoneAccordion, false),
+        featureStyle: oneOf(input.featureStyle, ["bullets", "checks"] as const, "bullets"),
+        cardShadow: flag(input.cardShadow, false),
       };
     case "testimonials":
       return {
         id,
         type,
         style,
-        heading: line(input.heading, 200),
+        heading: line(input.heading, MAX_TITLE),
         items: list(input.items, MAX_ITEMS).map((item) => ({ quote: str(item.quote, 2000).trim(), name: line(item.name, 120), role: line(item.role, 120), rating: num(item.rating, 0, 0, 5), photoAssetId: assetIdOf(item.photoAssetId), photoSrc: httpsSrc(item.photoSrc) })),
         columns: num(input.columns, 3, 1, 3),
         expandable: flag(input.expandable, false),
@@ -461,20 +499,20 @@ export function normalizeBlock(raw: unknown, options: NormalizeOptions = {}): Bl
         id,
         type,
         style,
-        heading: line(input.heading, 200),
+        heading: line(input.heading, MAX_TITLE),
         items: list(input.items, MAX_ITEMS).map((item) => {
           const src = line(item.src, 1000);
           return { assetId: typeof item.assetId === "string" && UUID_RE.test(item.assetId) ? item.assetId.toLowerCase() : "", src: /^https:\/\//i.test(src) && isHttpUrl(src) ? src : "", alt: line(item.alt, 200) };
         }),
       };
     case "faq":
-      return { id, type, style, heading: line(input.heading, 200), items: list(input.items, MAX_ITEMS).map((item) => ({ q: line(item.q, 300), a: str(item.a, 4000).trim() })) };
+      return { id, type, style, heading: line(input.heading, MAX_TITLE), items: list(input.items, MAX_ITEMS).map((item) => ({ q: line(item.q, 300), a: str(item.a, 4000).trim() })) };
     case "episodes":
       return {
         id,
         type,
         style,
-        heading: line(input.heading, 200),
+        heading: line(input.heading, MAX_TITLE),
         buttonText: line(input.buttonText, 60),
         target: normalizeTarget(input.target),
         showSummary: flag(input.showSummary, true),
@@ -482,21 +520,23 @@ export function normalizeBlock(raw: unknown, options: NormalizeOptions = {}): Bl
         cardBg: colorOrNull(input.cardBg, null),
         playColor: colorOrNull(input.playColor, null),
         lockedButtonText: line(input.lockedButtonText, 60),
+        lockedButtonStyle: oneOf(input.lockedButtonStyle, ["same", "outline"] as const, "same"),
       };
     case "bonuses":
       return {
         id,
         type,
         style,
-        heading: line(input.heading, 200),
-        items: list(input.items, MAX_ITEMS).map((item) => ({ imageAssetId: assetIdOf(item.imageAssetId), imageSrc: httpsSrc(item.imageSrc), value: line(item.value, 40), title: line(item.title, 200), bullets: str(item.bullets, 3000).trim() })),
+        heading: line(input.heading, MAX_TITLE),
+        items: list(input.items, MAX_ITEMS).map((item) => ({ imageAssetId: assetIdOf(item.imageAssetId), imageSrc: httpsSrc(item.imageSrc), value: line(item.value, 40), title: line(item.title, MAX_TITLE), bullets: str(item.bullets, 3000).trim(), side: oneOf(item.side, ["auto", "left", "right"] as const, "auto") })),
         alternate: flag(input.alternate, true),
         cardBg: colorOrNull(input.cardBg, null),
         valueLabel: line(input.valueLabel, 30, d.bonuses.valueLabel),
+        coverWidth: num(input.coverWidth, 320, 120, 480),
       };
     case "rating": {
       const outOf = num(input.outOf, 5, 1, 10);
-      return { id, type, style, heading: line(input.heading, 200), score: ratingScore(input.score, outOf), outOf, count: line(input.count, 80), note: line(input.note, 120) };
+      return { id, type, style, heading: line(input.heading, MAX_TITLE), score: ratingScore(input.score, outOf), outOf, count: line(input.count, 80), note: line(input.note, 120) };
     }
   }
 }

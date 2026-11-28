@@ -325,7 +325,7 @@ export function DesignEditor({
               <Select id="h-align" title="Logo position" value={d.header.logoAlign} values={options(ALIGNS)} onChange={(value) => set("header", { logoAlign: value as Design["header"]["logoAlign"] })} />
               <Select id="h-link" title="Logo click goes to" value={d.header.logoLink} values={options(LOGO_LINKS)} onChange={(value) => set("header", { logoLink: value as Design["header"]["logoLink"] })} />
               {d.header.logoLink === "url" ? <Text id="h-link-url" title="Logo link" type="url" placeholder="https://" value={d.header.logoLinkUrl ?? ""} onChange={(value) => set("header", { logoLinkUrl: value || null })} /> : null}
-              <Num id="h-op" title="Colour strength (%)" value={d.header.bgOpacity} min={0} max={100} onChange={(bgOpacity) => set("header", { bgOpacity })} hint="Below 100 the page shows through (e.g. 30 over the video)." />
+              <Num id="h-op" title="Colour strength (%)" value={d.header.bgOpacity} min={0} max={100} onChange={(bgOpacity) => set("header", { bgOpacity })} hint="Below 100 the page shows through (e.g. 30 over the video). Also used by the deadline bar when it is placed in the header." />
             </div>
             <Check title="Stay at the top while scrolling" checked={d.header.sticky} onChange={(sticky) => set("header", { sticky })} />
             <ImagePick id="h-logo-phone" title="Phone logo (optional)" funnelId={funnelId} publicPath={publicPath} kind="logo" assetId={d.header.logoMobileAssetId} url={d.header.logoMobileUrl} onAsset={(logoMobileAssetId) => set("header", { logoMobileAssetId })} onUrl={(logoMobileUrl) => set("header", { logoMobileUrl, logoMobileAssetId: null })} hint="A version made for small screens (e.g. a wider, shorter logo). Used under 768px; empty = the main logo." />
@@ -356,6 +356,7 @@ export function DesignEditor({
               <Num id="l-split" title="Video + episode list width (px)" value={d.page.splitWidth} min={900} max={1920} onChange={(splitWidth) => set("page", { splitWidth })} hint="Episode list beside the video. Default 1440." />
               <Num id="l-list" title="Episode list width (px)" value={d.page.listWidth} min={240} max={640} onChange={(listWidth) => set("page", { listWidth })} hint="Default 440." />
               <Num id="l-vr" title="Video corner radius (px)" value={d.page.videoRadius} min={0} max={40} onChange={(videoRadius) => set("page", { videoRadius })} />
+              <Select id="l-title" title="Module title" value={d.page.titlePlacement} values={[{ value: "above", label: "Above the video" }, { value: "below", label: "Below the video, downloads on its right" }]} onChange={(value) => set("page", { titlePlacement: value as Design["page"]["titlePlacement"] })} />
               <Num id="l-vp" title="Frame around the video (px)" value={d.page.videoPadding} min={0} max={48} onChange={(videoPadding) => set("page", { videoPadding })} hint="0 = no frame, video edge to edge." />
             </div>
           </Card>
@@ -375,7 +376,10 @@ export function DesignEditor({
               <Color id="n-border" title="Line between rows" value={d.nav.rowBorder} optional onChange={(rowBorder) => set("nav", { rowBorder })} />
               <Color id="n-status" title="“Expires in…” text" value={d.nav.statusColor} optional unsetLabel="Accent" onChange={(statusColor) => set("nav", { statusColor })} />
               <Color id="n-play" title="Play circle" value={d.nav.playColor} optional unsetLabel="Accent" onChange={(playColor) => set("nav", { playColor })} />
+              <Num id="n-ssize" title="Status text size (px)" value={d.nav.statusSize} min={10} max={20} onChange={(statusSize) => set("nav", { statusSize })} />
+              <Num id="n-blur" title="Locked thumbnail blur (px)" value={d.nav.blur} min={0} max={24} onChange={(blur) => set("nav", { blur })} hint="When blurring is on (Countdowns & bars)." />
             </div>
+            <Check title="Status text in bold" checked={d.nav.statusBold} onChange={(statusBold) => set("nav", { statusBold })} />
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <Select id="c-size" title="Countdown size" value={d.countdown.size} values={options(COUNTDOWN_SIZES)} onChange={(value) => set("countdown", { size: value as Design["countdown"]["size"] })} />
               <Select id="c-font" title="Countdown message font" value={d.countdown.labelFont} values={[{ value: "body", label: "Body font" }, { value: "heading", label: "Heading font" }]} onChange={(value) => set("countdown", { labelFont: value as Design["countdown"]["labelFont"] })} />
