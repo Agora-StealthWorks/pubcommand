@@ -20,7 +20,9 @@ export default async function WikiPublicationPage({ params }: { params: Promise<
   if (!data) notFound();
   const { pub, branding, team, testimonials, issues, promos } = data;
   // iSpy: this publication's editorial emails, and what reaches its own inbox (members with iSpy).
-  const ispy = can.ispy ? await wikiIspy(pub.id).catch(() => null) : null;
+  // Shown to members with iSpy and to those who manage Publication Setup (they sign the lists up);
+  // the email links open iSpy, so they are links only for members with iSpy.
+  const ispy = can.ispy || can.editSetup ? await wikiIspy(pub.id).catch(() => null) : null;
   const primary = branding?.values.primaryColor ?? pub.color;
   const onPrimary = contrastText(primary);
   const heading = branding ? fontStack(branding.values.headingFont) : undefined;
@@ -115,28 +117,35 @@ export default async function WikiPublicationPage({ params }: { params: Promise<
             <Section
               title={`Editorial emails${ispy.editorial.length ? ` · latest ${ispy.editorial.length}` : ""}`}
               action={
-                ispy.publicationId ? (
+                ispy.publicationId && can.ispy ? (
                   <Link href={`/ispy?tab=int&publication=${ispy.publicationId}&type=EDITORIAL`} className="text-sm text-accent hover:underline">
                     See all in iSpy
                   </Link>
                 ) : null
               }
             >
-              <IspyEmailList emails={ispy.editorial} empty="No editorial emails from this publication in iSpy yet." />
+              <IspyEmailList emails={ispy.editorial} links={can.ispy} empty="No editorial emails from this publication in iSpy yet." />
             </Section>
           ) : null}
 
           {ispy?.inbox ? (
             <Section title="Its iSpy inbox">
-              <ul className="mb-3 flex flex-wrap gap-2 text-xs">
-                {ispy.inbox.inboxes.map((i, n) => (
-                  <li key={n} className="rounded-full bg-canvas px-2.5 py-1 font-semibold text-muted">
-                    {i.label} · {i.status === "PENDING_SIGNUP" ? "waiting for its first email" : i.status.toLowerCase()}
-                    {i.lastMessageAt ? ` · last email ${i.lastMessageAt.toISOString().slice(0, 10)}` : ""}
+              <p className="mb-2 text-sm text-muted">Sign this publication&apos;s lists up with these addresses so iSpy receives every send.</p>
+              <ul className="mb-3 divide-y divide-line rounded-lg border border-line">
+                {ispy.inbox.inboxes.map((i) => (
+                  <li key={i.address} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-3 py-2 text-sm">
+                    <span className="min-w-0">
+                      <span className="font-semibold">{i.label}</span>{" "}
+                      <code className="select-all text-xs [overflow-wrap:anywhere]">{i.address}</code>
+                    </span>
+                    <span className="text-xs text-muted">
+                      {i.status === "PENDING_SIGNUP" ? "waiting for its first email" : i.status.toLowerCase()}
+                      {i.lastMessageAt ? ` · last email ${i.lastMessageAt.toISOString().slice(0, 10)}` : ""}
+                    </span>
                   </li>
                 ))}
               </ul>
-              <IspyEmailList emails={ispy.inbox.emails} showType empty="Nothing has arrived at its inbox yet." />
+              <IspyEmailList emails={ispy.inbox.emails} links={can.ispy} showType empty="Nothing has arrived at its inbox yet." />
             </Section>
           ) : null}
 
@@ -290,15 +299,19 @@ export default async function WikiPublicationPage({ params }: { params: Promise<
   );
 }
 
-function IspyEmailList({ emails, empty, showType }: { emails: WikiIspyEmail[]; empty: string; showType?: boolean }) {
+function IspyEmailList({ emails, empty, showType, links }: { emails: WikiIspyEmail[]; empty: string; showType?: boolean; links: boolean }) {
   if (!emails.length) return <p className="text-sm text-muted">{empty}</p>;
   return (
     <ul className="divide-y divide-line">
       {emails.map((e) => (
         <li key={e.id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-2 text-sm">
-          <Link href={`/ispy/mail/${e.id}`} className="min-w-0 flex-1 font-medium text-accent hover:underline [overflow-wrap:anywhere]">
-            {e.subject}
-          </Link>
+          {links ? (
+            <Link href={`/ispy/mail/${e.id}`} className="min-w-0 flex-1 font-medium text-accent hover:underline [overflow-wrap:anywhere]">
+              {e.subject}
+            </Link>
+          ) : (
+            <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{e.subject}</span>
+          )}
           <span className="text-xs text-muted">
             {[showType ? (EMAIL_TYPE_LABELS[e.emailType as IspyEmailType] ?? e.emailType) : null, e.listName, e.receivedAt.toISOString().slice(0, 10)].filter(Boolean).join(" · ")}
           </span>
