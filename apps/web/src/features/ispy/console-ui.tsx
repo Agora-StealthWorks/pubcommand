@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { CONDITION_FIELD_LABELS, CONDITION_FIELDS, CONDITION_OP_LABELS, CONDITION_OPS, type RuleCondition } from "../../../../../modules/ispy/index";
 
-/** Shared bits for the ISpy console pages (server components only). */
+/** Shared bits for the iSpy console pages (server components only). */
 
 export const btn = "inline-flex min-h-11 items-center justify-center rounded-md border border-line bg-white px-3.5 text-sm font-semibold hover:bg-canvas";
 export const btnSm = "inline-flex min-h-9 items-center justify-center rounded-md border border-line bg-white px-3 text-sm font-semibold hover:bg-canvas";
@@ -31,7 +31,7 @@ const NAV: { href: string; label: string }[] = [
 
 export function IspyNav({ pathname, counts }: { pathname: string; counts: { candidates: number; reports: number } }) {
   return (
-    <nav aria-label="ISpy" className="mb-5 flex gap-1 overflow-x-auto rounded-lg border border-line bg-white p-1">
+    <nav aria-label="iSpy" className="mb-5 flex gap-1 overflow-x-auto rounded-lg border border-line bg-white p-1">
       {NAV.map((item) => {
         const active = item.href === "/ispy" ? pathname === "/ispy" : pathname.startsWith(item.href);
         const count = item.href === "/ispy/approvals" ? counts.candidates : item.href === "/ispy/reports" ? counts.reports : 0;

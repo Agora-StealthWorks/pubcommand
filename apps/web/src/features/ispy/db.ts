@@ -1,7 +1,7 @@
 import { rawPrisma, type Prisma } from "@pubcommand/db";
 
 /**
- * ISpy's shared data lives in platform tables (ispy_*) with no organization. Row-level
+ * iSpy's shared data lives in platform tables (ispy_*) with no organization. Row-level
  * security only allows a transaction that turns on app.bypass_rls, so every read and
  * write goes through here. Org pages never call the tenant client for these tables;
  * they read through features/ispy/read.ts, which filters by the org's feeds.

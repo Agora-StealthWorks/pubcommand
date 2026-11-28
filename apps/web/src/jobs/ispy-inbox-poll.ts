@@ -6,7 +6,7 @@ import { readIspySettings } from "@/features/ispy/settings";
 /** Every 15 minutes: pull MachineMail inboxes (the webhook is the fast path), then refresh copy notes. */
 export const ispyInboxPoll = defineJob({
   name: "ispy.inbox-poll",
-  description: "Pull new mail from ISpy's MachineMail inboxes, resolve pending promos, extract new copies, refresh notes and mark silent inboxes.",
+  description: "Pull new mail from iSpy's MachineMail inboxes, resolve pending promos, extract new copies, refresh notes and mark silent inboxes.",
   schedule: "*/15 * * * *",
   timeoutMs: 14 * 60_000,
   async run() {

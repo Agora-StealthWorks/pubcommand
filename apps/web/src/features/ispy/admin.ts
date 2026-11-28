@@ -258,7 +258,7 @@ export async function mergeCopies(fromId: string, intoId: string): Promise<void>
   await processCopies([intoId], { extract: false });
 }
 
-/** Provision ISpy for a publication an org created in Publication Setup (orgs with ISpy only). */
+/** Provision iSpy for a publication an org created in Publication Setup (orgs with iSpy only). */
 export async function provisionFromPublicationSetup(input: { organizationId: string; brandId: string; calendarPublicationId: string; name: string; niche: string | null }): Promise<{ publicationId: string; inbox: string | null } | null> {
   const feed = (input.niche ?? "").toLowerCase() === "health" ? "HEALTH" : "FINPUB";
   const made = await ispyDb(async (tx) => {

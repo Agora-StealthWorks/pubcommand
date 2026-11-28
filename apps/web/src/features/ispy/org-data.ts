@@ -14,7 +14,7 @@ export type IspyOrgScope = {
   locked: boolean;
 };
 
-/** Every ISpy org page starts here: Intel access + the org's feeds. */
+/** Every iSpy org page starts here: Intel access + the org's feeds. */
 export async function ispyOrgScope(slug: string | undefined, requested: string | undefined, need: "read" | "write" = "read"): Promise<{ ok: true; value: IspyOrgScope } | { ok: false; error: string }> {
   const access = await intelAccess(need, slug);
   if (!access.ok) return access;

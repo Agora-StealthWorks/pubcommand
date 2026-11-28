@@ -5,7 +5,7 @@ import { fetchOnce, resolveHost } from "@/features/intel/net";
 const IMAGE_TYPES = /^image\/(png|jpe?g|gif|webp|bmp|avif|svg\+xml)$/i;
 
 /**
- * ISpy's image proxy for the email reader: signed URLs only, every hop SSRF-checked,
+ * iSpy's image proxy for the email reader: signed URLs only, every hop SSRF-checked,
  * images only, 5 MB at most. Publishers see PubCommand, never the reader.
  */
 export async function GET(request: Request) {

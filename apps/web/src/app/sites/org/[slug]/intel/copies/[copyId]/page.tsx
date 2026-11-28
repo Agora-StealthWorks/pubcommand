@@ -230,7 +230,7 @@ export default async function IspyCopyPage({ params, searchParams }: { params: P
           {tab === "note" ? (
             <div className="p-4">
               <p className="text-sm text-muted">
-                Each copy is one note: in your Brain when it&apos;s from your own publications, otherwise in PubCommand&apos;s Master Brain under ISpy/. It updates itself as new sends arrive.
+                Each copy is one note: in your Brain when it&apos;s from your own publications, otherwise in PubCommand&apos;s Master Brain under iSpy/. It updates itself as new sends arrive.
               </p>
             </div>
           ) : null}

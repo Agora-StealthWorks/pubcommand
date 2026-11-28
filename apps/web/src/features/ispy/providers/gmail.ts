@@ -14,7 +14,7 @@ import { ingestMessage } from "../ingest";
 /** The legacy iSpy Gmail inboxes (and the MarketBeat seed) until every list has its own inbox. */
 export const MAX_GMAIL_PER_RUN = 200;
 
-/** Marks an OAuth state that belongs to the ISpy console, not an org's Intel. */
+/** Marks an OAuth state that belongs to the iSpy console, not an org's Intel. */
 export const ISPY_GMAIL_STATE_SLUG = "__ispy_console__";
 
 const defaultFetch: FetchLike = (url, init) => fetch(url, { ...init, cache: "no-store", signal: AbortSignal.timeout(30_000) });

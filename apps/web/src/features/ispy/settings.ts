@@ -9,7 +9,7 @@ export type IspySettings = {
   dailyDigest: boolean;
   weeklyTrends: boolean;
   silenceDays: number;
-  /** Signing secret of the MachineMail webhook ISpy registered (encrypted). */
+  /** Signing secret of the MachineMail webhook iSpy registered (encrypted). */
   machineMailWebhookSecretEnc: string | null;
 };
 

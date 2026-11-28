@@ -5,7 +5,7 @@ import { mergeCopyAction, setCopyType } from "@/features/ispy/console-actions";
 import { Back, btnSm, card, day, Pager, Pill, queryString, SortTh, td, th, typeTone } from "@/features/ispy/console-ui";
 import { ispyDb } from "@/features/ispy/db";
 
-export const metadata = { title: "ISpy · Copies" };
+export const metadata = { title: "iSpy · Copies" };
 
 const SORTS: Record<string, (dir: "asc" | "desc") => Prisma.IspyCopyOrderByWithRelationInput> = {
   last: (dir) => ({ lastSeenAt: dir }),

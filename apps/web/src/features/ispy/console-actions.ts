@@ -21,7 +21,7 @@ import { ISPY_GMAIL_STATE_SLUG, syncIspyGmail } from "./providers/gmail";
 import { ensureMachineMailWebhook, machineMailConfig } from "./providers/machinemail";
 import { readIspySettings, sealSecret, writeIspySettings, isSlackWebhookUrl } from "./settings";
 
-/** Admin → ISpy console actions. Every one re-checks platform.ispy.manage and is audited. */
+/** Admin → iSpy console actions. Every one re-checks platform.ispy.manage and is audited. */
 
 function go(path: string, flash: { error?: string; notice?: string }): never {
   const [base, query = ""] = path.split("?");

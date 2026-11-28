@@ -56,8 +56,8 @@ async function execute(job: JobDefinition, runId: string, scheduledFor: Date, tr
 
 /**
  * Which jobs this server runs: JOBS_INCLUDE / JOBS_EXCLUDE are comma-separated name
- * prefixes ("ispy."). The ISpy Railway service sets JOBS_INCLUDE=ispy. and the web
- * service JOBS_EXCLUDE=ispy., so ISpy's slow work never runs on the web server.
+ * prefixes ("ispy."). The iSpy Railway service sets JOBS_INCLUDE=ispy. and the web
+ * service JOBS_EXCLUDE=ispy., so iSpy's slow work never runs on the web server.
  * JobRun slot claims keep two servers from running the same slot either way.
  */
 export function jobsForThisServer(jobs: JobDefinition[], env: Record<string, string | undefined> = process.env): JobDefinition[] {

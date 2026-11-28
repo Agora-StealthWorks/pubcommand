@@ -2,7 +2,7 @@ import { FEED_LABELS, FEEDS, LIST_CATEGORIES, LIST_CATEGORY_LABELS, PUBLISHER_TY
 import { createInboxAction, deleteList, deletePublication, deletePublisher, saveList, savePublication, savePublisher } from "./console-actions";
 import { Back, btnDanger, btnPrimary, btnSm, input, label } from "./console-ui";
 
-/** The ISpy console's registry forms (server components posting to server actions). */
+/** The iSpy console's registry forms (server components posting to server actions). */
 
 export type OrgOption = { id: string; name: string; brands: { id: string; name: string; niche: string }[] };
 export type CalOption = { id: string; name: string; code: string; brandId: string };

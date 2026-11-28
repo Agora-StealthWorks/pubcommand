@@ -46,8 +46,8 @@ function eml(input: { from: string; to: string; subject: string; body: string; i
 
 beforeAll(async () => {
   execSync("pnpm exec prisma migrate deploy --schema prisma/schema", { cwd: new URL("../../../../../packages/db", import.meta.url).pathname, env: process.env, stdio: "ignore" });
-  const plan = await db.plan.create({ data: { key: `ispy-${suffix}`, name: "ISpy test", seatLimit: 5, monthlyPriceCents: 0 } });
-  const org = await db.organization.create({ data: { name: `ISpy ${suffix}`, slug: `ispy-${suffix}`, planId: plan.id, seatLimit: 5 } });
+  const plan = await db.plan.create({ data: { key: `ispy-${suffix}`, name: "iSpy test", seatLimit: 5, monthlyPriceCents: 0 } });
+  const org = await db.organization.create({ data: { name: `iSpy ${suffix}`, slug: `ispy-${suffix}`, planId: plan.id, seatLimit: 5 } });
   const brand = await tenantDb(org.id).brand.create({ data: { organizationId: org.id, name: "MTA", slug: `mta-${suffix}`, niche: "finance" } });
   await ispyDb(async (tx) => {
     const mta = await tx.ispyPublisher.create({ data: { name: `MTA ${suffix}`, type: "INTERNAL", domains: [`tradeoftheday-${suffix}.com`], linkedOrganizationId: org.id, linkedBrandId: brand.id } });
@@ -78,8 +78,8 @@ afterAll(async () => {
   await db.plan.deleteMany({ where: { id: ids.plan } });
 });
 
-describe("ISpy shared data", () => {
-  it("tenant clients cannot reach ISpy tables", async () => {
+describe("iSpy shared data", () => {
+  it("tenant clients cannot reach iSpy tables", async () => {
     await expect((tenantDb(ids.org) as unknown as { ispyEmail: { findMany: () => Promise<unknown> } }).ispyEmail.findMany()).rejects.toThrow(TenantIsolationError);
   });
 

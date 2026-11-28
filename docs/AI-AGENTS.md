@@ -65,7 +65,7 @@ The MCP server is `POST /api/mcp`: Streamable HTTP, stateless, JSON responses. C
 `modules/pubsetup/README.md`) and the Brain (`search_brain`, `read_brain_note`, `list_brain_notes`,
 `save_brain_note`).
 
-ISpy (`features/agents/ispy-tools.ts`; listed when the organization has ISpy and the agent can
+iSpy (`features/agents/ispy-tools.ts`; listed when the organization has iSpy and the agent can
 read it): `ispy_feed` (emails, filtered by feed, kind INTERNAL/EXTERNAL/AFFILIATE, type, publisher,
 publication, list, guru, topic, search, dates and re-sent only; sorted by date, type, sender,
 subject or times seen; paged), `ispy_email` (one email: text, links, why it was routed there,
@@ -84,6 +84,40 @@ also needs `knowledge.write`. Saved notes are private to the brand, carry source
 learn up into the Master Brain like any taught note. An agent can update only notes it saved
 itself. No tool calls PubCommand's LLM: the agent's own AI reads the search results. An app's tools are listed only when the app is on and the agent can
 read it. Each call checks the agent's permission in the post's brand.
+
+### Using the apps (every app, through its own pages)
+
+`list_app_pages`, `open_page` and `submit_form` let an agent use any app the way a person does:
+Funnels, Forms, Calendar, Testimonials, Research, Websites, Mini-Blog and the rest, including
+apps that have no dedicated tools. `open_page` shows a page's text, its links and every form on it
+(fields with labels, current values and choices, plus its buttons). `submit_form` fills in the
+fields it is given, keeps the others as they are, presses a button and runs the app's own server
+action. It returns the app's message (for example "Saved.") and the page it lands on. File fields
+take public https image addresses.
+
+How it works (`features/agents/page-bridge.ts`): the MCP server requests the app's own pages
+internally and adds a signed agent pass (`x-pc-agent`, HMAC with `AUTH_SECRET`, two-minute life,
+`features/agents/assertion.ts`). `readSession()` turns a valid pass into the agent's user, after
+re-checking that the agent is not paused or removed and its token is live. So every page and
+action runs with the agent's own permissions, brand access and audit logging, exactly as for a
+person. A pass never works as a browser login, and agents still cannot sign in with cookies.
+
+Editors that save from the browser without a form have their own tools. For a funnel's Design,
+Home page and Offer section: `get_funnel_editor` returns the current JSON, the choices (forms,
+SMS forms, module and page targets, form themes) and every block type with its fields;
+`save_funnel_editor` saves one part as its Save button does (blocks replace the whole list); and
+`add_funnel_image` stores an image from a public https address or from the file itself (`image_base64` plus `filename`; PNG, JPG, GIF or WebP up to 3 MB) and returns the id to use as a logo, image block, logo strip item, package image or testimonial photo. They call
+`/agent-api/funnels/<id>`, which accepts only a valid agent pass and runs the editors' own save
+actions.
+
+Rules:
+
+- Organization agents work only in their own organization. Platform agents must name an
+  `organization` and work there with full access; submitting needs "Can make admin changes".
+- With **Allow publishing by AI agents** off, the agent loses every `*.publish` permission on
+  these pages too, so a publish becomes "Submitted for review" and waits in Approvals.
+- Off limits: AI Agents, the account, billing, domains, sign-in and password pages, `/api` and
+  public site pages.
 
 Each tool call is logged in `ai_agent_calls` (the agent's Activity list, plus a limit of
 120 calls a minute). Writes also go to the organization's audit log as the agent user.
@@ -139,11 +173,11 @@ with a `pca_` key.
     `usage_activity` (what people made, with copy snapshots) and `server_health`.
   - Operations Brain: `search_operations_brain`, `list_operations_brain`,
     `read_operations_note`, `save_operations_note`.
-  - ISpy: the same `ispy_*` read tools over both feeds, plus `ispy_unsorted` (emails no rule
+  - iSpy: the same `ispy_*` read tools over both feeds, plus `ispy_unsorted` (emails no rule
     placed, and candidate lists' mail) and `ispy_list_candidates` (new lists waiting for
     approval). Behind **Can make admin changes**: `ispy_send_to_analyzer` (a promo or copy into
     the console workspace's Promo Analyzer, audited). Approving lists, merges and rule edits stay
-    with people in Admin → ISpy.
+    with people in Admin → iSpy.
   - Admin changes, only when the agent's **Can make admin changes** is on (default on, can be
     switched off per agent): `suspend_organization` (and resume), `change_organization_plan`,
     `set_organization_app_access`, `add_organization_member` and `run_job`. Each one needs a

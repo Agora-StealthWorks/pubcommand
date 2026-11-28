@@ -100,7 +100,7 @@ export function liftType(sender: Owner, advertiser: Owner | null): IspyEmailType
   return "EXTERNAL_LIFT";
 }
 
-/** Map the AI's single-call type hint onto ISpy's types when the lift rule can't decide. */
+/** Map the AI's single-call type hint onto iSpy's types when the lift rule can't decide. */
 export function typeFromHint(hint: string | null | undefined, opts: { promotedBrandIsSender: boolean | null; promotedBrandIsSameGroup: boolean | null }): IspyEmailType {
   switch ((hint ?? "").toLowerCase()) {
     case "editorial":

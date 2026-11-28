@@ -7,17 +7,17 @@ import { deleteFunnel, duplicateFunnel, publishFunnel } from "@/features/funnels
 import { DeadlineTab, DesignTab, HomeTab, HostsTab, OfferTab, PagesTab } from "@/features/funnels/builder-tabs";
 import { AdvancedToggle } from "@/features/funnels/advanced-toggle";
 import { AgendaSettings, ChecksList, CloseTab, LandingTab, ModulesTab, ProgressionTab, ScheduleTab, SetupTab } from "@/features/funnels/builder-main-tabs";
-import { loadFunnelForBrand, orgTimezone, statusBadge, type FunnelRow, type NavItemRow } from "@/features/funnels/data";
+import { dayLabel, funnelDesign, loadFunnelForBrand, orgTimezone, statusBadge, type DayRow, type FunnelRow } from "@/features/funnels/data";
 import { Field, LinkBox, Section } from "@/features/funnels/fields";
 import { funnelCheckInput } from "@/features/funnels/site-data";
-import { actionQuery, funnelsAccess, orgPublicUrl, publicLink } from "@/features/funnels/guard";
+import { funnelLinks, funnelsAccess, type FunnelLinks } from "@/features/funnels/guard";
 import { SectionTabs } from "@/features/funnels/tabs";
-import { AdvancedTab, DelegatesTab, EmailsTab, SmsFormsTab } from "@/features/funnels/more-tabs";
+import { AdvancedTab, DelegatesTab, SmsFormsTab } from "@/features/funnels/more-tabs";
+import { LinksTab, type FunnelLink } from "@/features/funnels/links-tab";
+import { loadFunnelsSettings } from "@/features/funnels/tracking-data";
 import { listSmsForms, type SmsFormRow } from "@/features/funnels/sms-data";
-import { emailConfigured, emailSendCounts, funnelSessions } from "@/features/funnels/emails";
-import { acceptsEmailOptin } from "@/features/funnels/site-data";
 import { checkFunnel } from "../../../../../../../../../modules/funnels/checks";
-import { PROGRESSIONS, PROGRESSION_LABELS, SITE_TYPE_LABELS, type Progression } from "../../../../../../../../../modules/funnels/state";
+import { PROGRESSIONS, PROGRESSION_LABELS, SITE_TYPE_LABELS, keyUnlocks, type Progression } from "../../../../../../../../../modules/funnels/state";
 import { utcToZonedLocal, zoneLabel } from "../../../../../../../../../modules/funnels/time";
 
 /** The builder tabs, grouped the way the old Launch Funnels editor grouped them, plus PubCommand's own. */
@@ -33,7 +33,7 @@ const TABS = [
   { key: "deadline", label: "Deadline bar" },
   { key: "design", label: "Design" },
   { key: "close", label: "Close page" },
-  { key: "emails", label: "Invites & reminders" },
+  { key: "links", label: "Links" },
   { key: "sms", label: "SMS forms" },
   { key: "advanced", label: "Advanced" },
   { key: "delegates", label: "Delegates" },
@@ -55,12 +55,13 @@ const GROUPS: { key: string; label: string; tabs: Tab[] }[] = [
   { key: "pages", label: "Pages", tabs: ["home", "waitlist", "pages", "hosts", "close"] },
   { key: "deadline", label: "Countdowns & bars", tabs: ["deadline"] },
   { key: "offer", label: "Offer section", tabs: ["offer"] },
-  { key: "forms", label: "Forms, SMS & email", tabs: ["sms", "emails"] },
+  { key: "links", label: "Links", tabs: ["links"] },
+  { key: "forms", label: "SMS forms", tabs: ["sms"] },
   { key: "advanced", label: "Advanced", tabs: ["advanced", "delegates"] },
 ];
 
 /** Old tab names still open the right tab. */
-const ALIASES: Record<string, string> = { branding: "design", landing: "waitlist", messages: "progression" };
+const ALIASES: Record<string, string> = { branding: "design", landing: "waitlist", messages: "progression", emails: "links" };
 
 export default async function FunnelBuilderPage({
   params,
@@ -96,7 +97,9 @@ export default async function FunnelBuilderPage({
   const available = new Set<string>(tabs.map((item) => item.key));
   const groups = GROUPS.map((group) => ({ ...group, tabs: group.tabs.filter((key) => available.has(key)) })).filter((group) => group.tabs.length > 0);
   const activeGroup = groups.find((group) => group.tabs.includes(tab)) ?? groups[0]!;
-  const publicUrl = orgPublicUrl(ctx.request.host, ctx.resolved.slug, `/l/${funnel.slug}`);
+  // The funnel's custom domain when one is Active; the PubCommand address only without one.
+  const links = await funnelLinks({ organizationId: ctx.resolved.id, orgSlug: ctx.resolved.slug, requestHost: ctx.request.host, funnel });
+  const publicUrl = links.root;
   const zone = zoneLabel(new Date(), timeZone);
   const local = (date: Date | null) => utcToZonedLocal(date, timeZone);
   const badge = statusBadge(funnel.status);
@@ -126,7 +129,7 @@ export default async function FunnelBuilderPage({
             <a href={publicUrl} target="_blank" rel="noopener" className="text-accent">
               {publicUrl}
             </a>
-            {domains.map((domain) => (
+            {domains.filter((domain) => !publicUrl.startsWith(`https://${domain.hostname}/`)).map((domain) => (
               <span key={domain.hostname}>
                 {" · "}
                 <a href={`https://${domain.hostname}`} target="_blank" rel="noopener" className="text-accent">
@@ -140,14 +143,13 @@ export default async function FunnelBuilderPage({
           <Link href={`/funnels/${funnel.id}/stats`} className={button}>
             Stats
           </Link>
-          <a href={publicLink(publicUrl, "", { preview: "1" })} target="_blank" rel="noopener" className={button}>
+          <a href={links.preview()} target="_blank" rel="noopener" className={button}>
             Preview
           </a>
-          <form action={publicLink(publicUrl).split("?")[0]} method="get" target="_blank" className="flex flex-wrap items-end gap-2" title="Preview as a first-time visitor at the chosen time">
-            {actionQuery(publicUrl).map(([key, value]) => (
+          <form action={links.formAction} method="get" target="_blank" className="flex flex-wrap items-end gap-2" title="Preview as a first-time visitor at the chosen time">
+            {links.previewFields.map(([key, value]) => (
               <input key={key} type="hidden" name={key} value={value} />
             ))}
-            <input type="hidden" name="preview" value="1" />
             <input type="hidden" name="fresh" value="1" />
             <label className="sr-only" htmlFor="as_of_head">
               Preview as of ({zone})
@@ -190,7 +192,7 @@ export default async function FunnelBuilderPage({
       {tab === "setup" ? <SetupTab funnel={funnel} canWrite={canWrite} checks={checks} publicUrl={publicUrl} domains={domains} /> : null}
       {tab === "schedule" ? <ScheduleTab funnel={funnel} canWrite={canWrite} local={local} zone={zone} timeZone={timeZone} /> : null}
       {tab === "progression" ? <ProgressionTab funnel={funnel} canWrite={canWrite} /> : null}
-      {tab === "days" ? <ModulesTab funnel={funnel} days={days} selectedId={query.day} smsForms={smsOptions} canWrite={canWrite} local={local} zone={zone} publicUrl={publicUrl} timeZone={timeZone} /> : null}
+      {tab === "days" ? <ModulesTab funnel={funnel} days={days} selectedId={query.day} smsForms={smsOptions} canWrite={canWrite} local={local} zone={zone} links={links} timeZone={timeZone} /> : null}
       {tab === "waitlist" ? <LandingTab funnel={funnel} canWrite={canWrite} local={local} timeZone={timeZone} forms={forms} smsForms={smsOptions} /> : null}
       {tab === "home" ? (
         <div className="space-y-4">
@@ -199,10 +201,10 @@ export default async function FunnelBuilderPage({
         </div>
       ) : null}
       {tab === "hosts" ? <HostsTab funnel={funnel} hosts={hosts} openId={query.host} canWrite={canWrite} /> : null}
-      {tab === "pages" ? <PagesTab funnel={funnel} days={days} navItems={navItems} forms={forms} smsForms={smsOptions} openId={query.item} canWrite={canWrite} publicUrl={publicUrl} /> : null}
+      {tab === "pages" ? <PagesTab funnel={funnel} days={days} navItems={navItems} forms={forms} smsForms={smsOptions} openId={query.item} canWrite={canWrite} links={links} /> : null}
       {tab === "offer" ? <OfferTab funnel={funnel} days={days} navItems={navItems} hosts={hosts} forms={forms} smsForms={smsOptions} timeZone={timeZone} zone={zone} canWrite={canWrite} /> : null}
       {tab === "deadline" ? <DeadlineTab funnel={funnel} days={days} timeZone={timeZone} zone={zone} canWrite={canWrite} /> : null}
-      {tab === "emails" ? await emailsTab(ctx.resolved.id, funnel, navItems, timeZone, canWrite, query.email) : null}
+      {tab === "links" ? await linksTab(ctx.resolved.id, funnel, days, links) : null}
       {tab === "sms" ? await smsTab(ctx.resolved.id, funnel, smsForms, canWrite, canPublish, query.form) : null}
       {tab === "advanced" && canPublish ? (
         <div className="space-y-4">
@@ -219,13 +221,12 @@ export default async function FunnelBuilderPage({
           <Section title="Links">
             <div className="grid gap-4 sm:grid-cols-2">
               <LinkBox label="Public link" value={publicUrl} />
-              <LinkBox label="Day 1" value={publicLink(publicUrl, "/day-1")} />
+              <LinkBox label="Day 1" value={links.at("/day-1")} />
             </div>
-            <form action={publicLink(publicUrl).split("?")[0]} method="get" target="_blank" className="flex flex-wrap items-end gap-2">
-              {actionQuery(publicUrl).map(([key, value]) => (
+            <form action={links.formAction} method="get" target="_blank" className="flex flex-wrap items-end gap-2">
+              {links.previewFields.map(([key, value]) => (
                 <input key={key} type="hidden" name={key} value={value} />
               ))}
-              <input type="hidden" name="preview" value="1" />
               <Field label={`Preview as of (${zone})`} htmlFor="as_of" hint="Time travel: see exactly what a visitor would see at that moment. Drafts work too.">
                 <Input id="as_of" name="as_of" type="datetime-local" defaultValue={local(funnel.startAt ?? new Date())} />
               </Field>
@@ -303,15 +304,24 @@ function StatusSection({ funnel }: { funnel: FunnelRow }) {
   );
 }
 
-async function emailsTab(organizationId: string, funnel: FunnelRow, navItems: NavItemRow[], timeZone: string, canWrite: boolean, openId?: string) {
-  const db = tenantDb(organizationId);
-  const [emails, counts, sessions, optinCount] = await Promise.all([
-    db.funnelEmail.findMany({ where: { funnelId: funnel.id }, orderBy: { createdAt: "asc" } }),
-    emailSendCounts(organizationId, funnel.id),
-    funnelSessions(organizationId, funnel),
-    db.funnelOptin.count({ where: { funnelId: funnel.id, unsubscribedAt: null } }),
-  ]);
-  return <EmailsTab funnel={funnel} emails={emails} counts={counts} sessions={sessions} timeZone={timeZone} openId={openId} canWrite={canWrite} emailReady={emailConfigured()} optinCount={optinCount} usesEmailOptin={acceptsEmailOptin(funnel, navItems)} />;
+async function linksTab(organizationId: string, funnel: FunnelRow, days: DayRow[], urls: FunnelLinks) {
+  // On the funnel's custom domain when one is Active; the PubCommand address only without one.
+  const publicUrl = urls.root;
+  const settings = await loadFunnelsSettings(organizationId);
+  const keyLinks = keyUnlocks(funnel);
+  const links: FunnelLink[] = [
+    { id: "main", label: funnel.name, detail: "The funnel's main link: it opens whatever each visitor should see now.", url: publicUrl },
+    ...days.map((day) => ({
+      id: day.id,
+      label: day.title ? `${dayLabel(day)}: ${day.title}` : dayLabel(day),
+      detail: `Module ${day.position}`,
+      url: urls.at(`/day-${day.position}`),
+      keyUrl: keyLinks ? urls.at(`/day-${day.position}`, { k: day.unlockKey }) : null,
+    })),
+    ...(funnel.mode === "live" ? [{ id: "calendar", label: "Add every session to your calendar", detail: "Downloads a calendar file with all live sessions.", url: urls.at("/ics", { series: "1" }) }] : []),
+  ];
+  const defaults: Record<string, string> = { utm_source: "email", utm_medium: "email", utm_campaign: funnel.slug };
+  return <LinksTab links={links} trackedParams={settings.trackedParams} defaults={defaults} accent={funnelDesign(funnel).page.accent} keyLinks={keyLinks} />;
 }
 
 async function smsTab(organizationId: string, funnel: FunnelRow, forms: SmsFormRow[], canWrite: boolean, canPublish: boolean, openId?: string) {

@@ -1,7 +1,7 @@
 import type { CalOption, OrgOption } from "./console-forms";
 import { ispyDb } from "./db";
 
-/** Reads used by several ISpy console pages. */
+/** Reads used by several iSpy console pages. */
 
 export async function loadOrgOptions(): Promise<OrgOption[]> {
   return ispyDb(async (tx) => {

@@ -1,6 +1,6 @@
 import type { RuleCondition } from "../../../../../modules/ispy/index";
 
-/** Form helpers shared by the ISpy console actions and pages. */
+/** Form helpers shared by the iSpy console actions and pages. */
 
 export function text(formData: FormData, name: string, max = 500): string {
   return String(formData.get(name) ?? "").trim().slice(0, max);

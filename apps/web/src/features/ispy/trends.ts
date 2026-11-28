@@ -96,14 +96,14 @@ export async function buildTrendWeek(feed: Feed, weekStart: Date, options: { nar
 async function teachTrends(feed: Feed, weekStart: Date, stats: TrendStats, narrative: string | null) {
   const note = trendsNote(FEED_LABELS[feed], isoDay(weekStart), stats, narrative);
   const niche = feed === "HEALTH" ? "health" : "finance";
-  // Every brand of every org with ISpy whose niche matches the feed gets one short note.
+  // Every brand of every org with iSpy whose niche matches the feed gets one short note.
   const allOrgs = await ispyDb((tx) => tx.organization.findMany({ where: { deletedAt: null }, select: { id: true } })).catch(() => [] as { id: string }[]);
   const orgIds = [...(await organizationsWithModule(allOrgs.map((o) => o.id), "intel").catch(() => new Set<string>()))];
   const brands = await ispyDb((tx) => tx.brand.findMany({ where: { organizationId: { in: orgIds } }, select: { id: true, organizationId: true, niche: true } })).catch(() => [] as { id: string; organizationId: string; niche: string }[]);
   for (const brand of brands) {
     const brandFeed: Feed = brand.niche === "health" ? "HEALTH" : "FINPUB";
     if (brandFeed !== feed) continue;
-    await teachBrain({ organizationId: brand.organizationId, brandId: brand.id, sourceRef: `ispy-trends:${feed}:${isoDay(weekStart)}`, title: note.title, body: note.body, folder: "ISpy/Trends", source: "ispy", actorId: null, niche });
+    await teachBrain({ organizationId: brand.organizationId, brandId: brand.id, sourceRef: `ispy-trends:${feed}:${isoDay(weekStart)}`, title: note.title, body: note.body, folder: "iSpy/Trends", source: "ispy", actorId: null, niche });
   }
 }
 
@@ -129,7 +129,7 @@ export async function sendDailyDigest(): Promise<{ sent: boolean; skipped?: stri
   }));
   if (!data.promos.length && !data.reuse.length) return { sent: false, skipped: "nothing new" };
   const lines = [
-    `*ISpy · ${isoDay(since)}*`,
+    `*iSpy · ${isoDay(since)}*`,
     `New promos: ${data.promos.length}`,
     ...data.promos.map((p) => `• [${FEED_LABELS[p.feed as Feed] ?? p.feed}] ${p.advertiserLabel ?? p.advertiser.label}: ${p.headline ?? p.landingUrl} (${p.kind})`),
     data.reuse.length ? "\nReused copy:" : "",
@@ -137,6 +137,6 @@ export async function sendDailyDigest(): Promise<{ sent: boolean; skipped?: stri
   ].filter(Boolean);
   const text = lines.join("\n");
   if (webhook) await fetch(webhook, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }), signal: AbortSignal.timeout(15_000) }).catch(() => undefined);
-  if (settings.digestEmails.length) await sendEmail({ to: settings.digestEmails, subject: `ISpy digest · ${isoDay(since)}`, html: `<pre style="font-family:system-ui,sans-serif;white-space:pre-wrap">${escapeHtml(text)}</pre>`, text });
+  if (settings.digestEmails.length) await sendEmail({ to: settings.digestEmails, subject: `iSpy digest · ${isoDay(since)}`, html: `<pre style="font-family:system-ui,sans-serif;white-space:pre-wrap">${escapeHtml(text)}</pre>`, text });
   return { sent: true };
 }

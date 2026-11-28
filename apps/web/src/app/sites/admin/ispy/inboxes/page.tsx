@@ -9,7 +9,7 @@ import { ispyDb } from "@/features/ispy/db";
 import { gmailEnv } from "@/features/intel/gmail";
 import { machineMailConfig } from "@/features/ispy/providers/machinemail";
 
-export const metadata = { title: "ISpy · Inboxes & routing" };
+export const metadata = { title: "iSpy · Inboxes & routing" };
 
 type Query = Record<string, string | undefined>;
 

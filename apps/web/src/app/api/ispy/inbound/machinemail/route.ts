@@ -5,10 +5,10 @@ import { getMachineMailMessage, machineMailConfig, messageMeta, providerExtras, 
 import { openSecret, readIspySettings } from "@/features/ispy/settings";
 
 /**
- * MachineMail webhook: `message.received*` events for every ISpy inbox. The signature is
+ * MachineMail webhook: `message.received*` events for every iSpy inbox. The signature is
  * checked against the webhook's secret; the message is then fetched (raw MIME + full
  * object) and stored after the response, so MachineMail gets its 200 quickly. Promo
- * resolution and the AI extraction run in the ISpy service's jobs (ispy.inbox-poll).
+ * resolution and the AI extraction run in the iSpy service's jobs (ispy.inbox-poll).
  */
 export async function POST(request: Request) {
   const config = machineMailConfig();
@@ -30,13 +30,13 @@ export async function POST(request: Request) {
   after(async () => {
     const inboxId = await resolveInboxForAddress(inboxAddress);
     if (!inboxId) {
-      console.warn("[ispy] mail for an inbox ISpy does not know", inboxAddress);
+      console.warn("[ispy] mail for an inbox iSpy does not know", inboxAddress);
       return;
     }
     const [raw, full] = await Promise.all([rawMachineMailMessage(config, inboxAddress, messageId), getMachineMailMessage(config, inboxAddress, messageId).catch(() => message as Record<string, unknown>)]);
     const meta = messageMeta(full);
     const extras = providerExtras(meta);
-    // Store only: the ISpy service's jobs follow the links and run the AI (heavy work stays off the web server).
+    // Store only: the iSpy service's jobs follow the links and run the AI (heavy work stays off the web server).
     await ingestMessage({ raw, inboxId, providerMessageId: messageId, receivedAt: full.timestamp ? new Date(String(full.timestamp)) : null, providerMeta: meta, spamScore: extras.spamScore, authResults: extras.auth });
   });
   return Response.json({ accepted: true });

@@ -4,9 +4,9 @@ import { approveCandidateAction, assignCandidatePublisher, mergeCandidateAction,
 import { Back, btn, btnDanger, btnPrimary, btnSm, card, ConditionRows, day, input, label, Pill, statusTone } from "@/features/ispy/console-ui";
 import { ispyDb } from "@/features/ispy/db";
 
-export const metadata = { title: "ISpy · New lists" };
+export const metadata = { title: "iSpy · New lists" };
 
-/** Lists ISpy found but never creates on its own: staff approve, merge or reject. */
+/** Lists iSpy found but never creates on its own: staff approve, merge or reject. */
 export default async function ApprovalsPage({ searchParams }: { searchParams: Promise<{ show?: string; error?: string; notice?: string }> }) {
   const query = await searchParams;
   const showDecided = query.show === "decided";
@@ -32,7 +32,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">New lists to approve</h2>
-          <p className="max-w-3xl text-sm text-muted">ISpy never creates a list on its own. Approving creates the list (with the type you pick), its routing rule and its own inbox, then moves the waiting mail.</p>
+          <p className="max-w-3xl text-sm text-muted">iSpy never creates a list on its own. Approving creates the list (with the type you pick), its routing rule and its own inbox, then moves the waiting mail.</p>
         </div>
         <a className={btnSm} href={showDecided ? "/ispy/approvals" : "/ispy/approvals?show=decided"}>
           {showDecided ? "Show pending" : "Show decided"}

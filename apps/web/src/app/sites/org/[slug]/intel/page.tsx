@@ -26,7 +26,7 @@ export default async function IspyFeedPage({ params, searchParams }: { params: P
   const header = (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
       <p className="text-sm text-muted">
-        The {FEED_LABELS[feed]} feed: every email publishers sent to ISpy&apos;s inboxes, grouped by who sent it.
+        The {FEED_LABELS[feed]} feed: every email publishers sent to iSpy&apos;s inboxes, grouped by who sent it.
       </p>
       <FeedSwitcher base="/intel" feed={feed} />
     </div>

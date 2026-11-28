@@ -1,6 +1,8 @@
-# Intel (My captures)
+# iSpy: My captures (Intel)
 
-The `intel` module is shown as **ISpy**: its main screens are the shared ISpy feed (see `modules/ispy/README.md`). This file covers **My captures**, the part that stays private to one brand: competitor mail and videos an organization uploads or syncs itself. Permissions `intel.read` (view) and `intel.write` (change). Plan entitlement `intel`. Data belongs to the current brand and never reaches other organizations.
+The app is called **iSpy** in the product. Its code, URLs (`/intel`) and permissions (`intel.*`) keep the name Intel.
+
+The `intel` module is shown as **iSpy**: its main screens are the shared iSpy feed (see `modules/ispy/README.md`). This file covers **My captures**, the part that stays private to one brand: competitor mail and videos an organization uploads or syncs itself. Permissions `intel.read` (view) and `intel.write` (change). Plan entitlement `intel`. Data belongs to the current brand and never reaches other organizations.
 
 ## Screens
 - **Inbox** (`/intel/captures`): competitor emails with filters (competitor, type, date range, search, and list / expert / topic), plus **Export CSV** of exactly what is filtered.

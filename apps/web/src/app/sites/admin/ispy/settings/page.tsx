@@ -7,7 +7,7 @@ import { machineMailConfig } from "@/features/ispy/providers/machinemail";
 import { readIspySettings } from "@/features/ispy/settings";
 import { aiConfigured } from "@pubcommand/ai";
 
-export const metadata = { title: "ISpy · Settings" };
+export const metadata = { title: "iSpy · Settings" };
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ error?: string; notice?: string }> }) {
   const query = await searchParams;
@@ -33,7 +33,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <div className="flex flex-wrap items-center gap-2">Legacy Gmail {gmailEnv() ? <Pill tone="ok">Google client set</Pill> : <Pill tone="warn">GOOGLE_CLIENT_ID / SECRET not set</Pill>}</div>
         <div className="flex flex-wrap items-center gap-2">Generic inbound route {process.env.ISPY_INBOUND_SECRET ? <Pill tone="ok">ISPY_INBOUND_SECRET set</Pill> : <Pill>off</Pill>}</div>
         <div className="flex flex-wrap items-center gap-2">AI (one small call per new copy) {aiConfigured() ? <Pill tone="ok">on</Pill> : <Pill tone="warn">ANTHROPIC_API_KEY not set: copies are stored without takeaways</Pill>}</div>
-        <p className="text-xs text-muted">ISpy&apos;s jobs run on the server that sets JOBS_INCLUDE=ispy. (the ISpy Railway service). See Usage → Jobs for their runs.</p>
+        <p className="text-xs text-muted">iSpy&apos;s jobs run on the server that sets JOBS_INCLUDE=ispy. (the iSpy Railway service). See Usage → Jobs for their runs.</p>
       </section>
       <section className={`${card} p-4`}>
         <h2 className="mb-3 text-base font-semibold">Digest and alerts</h2>

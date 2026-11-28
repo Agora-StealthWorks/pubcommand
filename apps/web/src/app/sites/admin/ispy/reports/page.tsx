@@ -3,7 +3,7 @@ import { applyReportAction, dismissReport } from "@/features/ispy/console-action
 import { Back, btnDanger, btnPrimary, card, day, Pill, SortTh, sortRows, statusTone, td, th } from "@/features/ispy/console-ui";
 import { ispyDb } from "@/features/ispy/db";
 
-export const metadata = { title: "ISpy · Reports" };
+export const metadata = { title: "iSpy · Reports" };
 
 /** "Not a promo" and "duplicate" feedback from org admins and staff. Applying makes it stick. */
 export default async function ReportsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {

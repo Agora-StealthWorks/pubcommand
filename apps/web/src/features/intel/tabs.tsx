@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-/** ISpy tabs. "My captures" is the org's own private Intel (uploads, Gmail, competitors, registry). */
+/** iSpy tabs. "My captures" is the org's own private Intel (uploads, Gmail, competitors, registry). */
 const TABS: { href: string; label: string; match: (tail: string) => boolean }[] = [
   { href: "/intel", label: "Feed", match: (t) => t === "/intel" || t.startsWith("/intel/mail") || t.startsWith("/intel/copies") },
   { href: "/intel/promos", label: "Promo Radar", match: (t) => t.startsWith("/intel/promos") },
@@ -37,7 +37,7 @@ function useTail(): string {
 export function IntelTabs() {
   const tail = useTail();
   return (
-    <nav className="flex max-w-full flex-wrap gap-1 rounded-lg border border-line bg-white p-1" aria-label="ISpy">
+    <nav className="flex max-w-full flex-wrap gap-1 rounded-lg border border-line bg-white p-1" aria-label="iSpy">
       {TABS.map((tab) => (
         <Link
           key={tab.href}

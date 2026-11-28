@@ -5,7 +5,7 @@ import { blockPromoAction, mergePromoAction } from "@/features/ispy/console-acti
 import { Back, btnDanger, btnSm, card, day, Pager, Pill, queryString, SortTh, td, th } from "@/features/ispy/console-ui";
 import { ispyDb } from "@/features/ispy/db";
 
-export const metadata = { title: "ISpy · Promos" };
+export const metadata = { title: "iSpy · Promos" };
 
 const SORTS: Record<string, (dir: "asc" | "desc") => Prisma.IspyPromoOrderByWithRelationInput> = {
   first: (dir) => ({ firstSeenOn: dir }),

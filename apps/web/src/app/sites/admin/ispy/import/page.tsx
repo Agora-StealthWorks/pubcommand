@@ -4,7 +4,7 @@ import { Back, btn, btnPrimary, card, Pill, td, th } from "@/features/ispy/conso
 import { ispyDb } from "@/features/ispy/db";
 import type { ImportReport } from "@/features/ispy/import-legacy";
 
-export const metadata = { title: "ISpy · Import" };
+export const metadata = { title: "iSpy · Import" };
 
 /** One-time import of the old iSpy Finpub database into the FinPub feed. */
 export default async function ImportPage({ searchParams }: { searchParams: Promise<{ error?: string; notice?: string }> }) {

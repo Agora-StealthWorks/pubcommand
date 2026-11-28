@@ -18,7 +18,7 @@ export async function POST(request: Request) {
   if (!raw.byteLength || raw.byteLength > 15 * 1024 * 1024) return new Response("Empty or too large", { status: 413 });
   const inboxId = await resolveInboxForAddress(to);
   if (!inboxId) return new Response("Unknown inbox", { status: 404 });
-  // Store only: the ISpy service's jobs follow the links and run the AI.
+  // Store only: the iSpy service's jobs follow the links and run the AI.
   after(() => ingestMessage({ raw, inboxId, providerMeta: { provider: "inbound", to } }).then(() => undefined));
   return Response.json({ accepted: true });
 }

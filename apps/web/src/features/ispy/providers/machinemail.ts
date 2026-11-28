@@ -4,11 +4,11 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  * MachineMail (https://machinemail.dev/docs/reference), the AgentMail-compatible /v0 API.
  *
  * - An inbox is one permanent address (no ttl = never expires); `inbox_id` IS the address.
- * - A verified custom domain with catch_all=true creates inboxes on first mail: ISpy uses
+ * - A verified custom domain with catch_all=true creates inboxes on first mail: iSpy uses
  *   that for publisher catch-alls (`<publisher>+anything@<domain>`).
  * - GET /v0/inboxes/{inbox_id}/messages lists messages (newest first; `after`, `ascending`,
  *   `page_token`), hidden ones (spam, quarantine, unauthenticated) only with include_* flags,
- *   which ISpy always sets: competitor mail often lands there.
+ *   which iSpy always sets: competitor mail often lands there.
  * - GET /v0/inboxes/{inbox_id}/messages/{message_id}/raw returns message/rfc822.
  * - Webhooks POST an event envelope signed `X-MachineMail-Signature: t=<unix>,v1=<hex>`,
  *   v1 = HMAC-SHA256(secret, t + "." + raw_body).
@@ -134,7 +134,7 @@ export async function getMachineMailMessage(config: MachineMailConfig, inboxId: 
   return (await (await call(config, `/inboxes/${encodeURIComponent(inboxId)}/messages/${encodeURIComponent(messageId)}`, {}, fetchImpl)).json()) as Record<string, unknown>;
 }
 
-/** Create the one organization-wide webhook ISpy listens to. Returns its signing secret. */
+/** Create the one organization-wide webhook iSpy listens to. Returns its signing secret. */
 export async function ensureMachineMailWebhook(config: MachineMailConfig, url: string, fetchImpl?: Fetch): Promise<{ id: string; secret: string | null }> {
   const body = JSON.stringify({ url, event_types: ["message.received", "message.received.spam", "message.received.unauthenticated", "message.received.quarantined"], client_id: "ispy-inbound" });
   const res = (await (await call(config, "/webhooks", { method: "POST", body }, fetchImpl)).json()) as { webhook_id?: string; id?: string; secret?: string };
@@ -142,7 +142,7 @@ export async function ensureMachineMailWebhook(config: MachineMailConfig, url: s
 }
 
 /**
- * What ISpy keeps from MachineMail for each email: everything except the bodies (we have
+ * What iSpy keeps from MachineMail for each email: everything except the bodies (we have
  * those from the raw MIME). Trust report, labels, authentication results, headers, size…
  */
 export function messageMeta(message: Record<string, unknown>): Record<string, unknown> {

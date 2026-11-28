@@ -174,7 +174,7 @@ async function noteContext(copyId: string): Promise<NoteContext | null> {
 /**
  * Write (or refresh) the copy's markdown note. A copy from a publication linked to an
  * organization teaches that brand's Brain (which learns up into the Master Brain with
- * provenance); every other copy goes straight into the Master Brain under ISpy/.
+ * provenance); every other copy goes straight into the Master Brain under iSpy/.
  * No AI here: it reuses the copy's one extraction.
  */
 export async function syncCopyNote(copyId: string): Promise<void> {
@@ -198,7 +198,7 @@ export async function syncCopyNote(copyId: string): Promise<void> {
     }
   } else {
     const key = `ispy:copy:${copyId}`;
-    const folder = `ISpy/${ctx.feed === "HEALTH" ? "Health" : "FinPub"}/${ctx.folderKind}/${ctx.publisherName}`;
+    const folder = `iSpy/${ctx.feed === "HEALTH" ? "Health" : "FinPub"}/${ctx.folderKind}/${ctx.publisherName}`;
     const body = withNicheFrontmatter(ctx.note.body, niche);
     await mainBrain(async (tx) => {
       const existing = await tx.mainBrainNote.findUnique({ where: { key }, select: { id: true, editedAt: true, deletedAt: true, body: true } });

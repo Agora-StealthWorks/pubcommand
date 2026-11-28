@@ -6,7 +6,7 @@ import { CreateInboxButton, ListForm, PublisherForm } from "@/features/ispy/cons
 import { ago, Back, btnSm, card, Pill, SortTh, sortRows, statusTone, td, th } from "@/features/ispy/console-ui";
 import { ispyDb } from "@/features/ispy/db";
 
-export const metadata = { title: "ISpy · Affiliate Lists" };
+export const metadata = { title: "iSpy · Affiliate Lists" };
 
 /** Marketing files paid to mail other publishers' offers (MarketBeat and the others). */
 export default async function AffiliatesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {

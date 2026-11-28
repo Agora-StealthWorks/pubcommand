@@ -4,7 +4,7 @@ import { setFeedAccess } from "@/features/ispy/console-actions";
 import { Back, btnSm, card, Pill, SortTh, sortRows, td, th } from "@/features/ispy/console-ui";
 import { ispyDb } from "@/features/ispy/db";
 
-export const metadata = { title: "ISpy · Access" };
+export const metadata = { title: "iSpy · Access" };
 
 const STATE_LABEL = { niche: "✓ by niche", granted: "✓ granted", blocked: "blocked", off: "off" } as const;
 const STATE_TONE = { niche: "ok", granted: "ok", blocked: "red", off: "muted" } as const;
@@ -37,7 +37,7 @@ export default async function AccessPage({ searchParams }: { searchParams: Promi
       <Flash error={query.error} notice={query.notice} />
       <div>
         <h2 className="text-lg font-semibold">Who sees which feed</h2>
-        <p className="max-w-3xl text-sm text-muted">Organizations with ISpy get the feed that matches their brands&apos; niche (finance and general → FinPub, health → Health). Grant or block a feed here. Agents follow the same access. ISpy itself is turned on per org under Plans and Organizations.</p>
+        <p className="max-w-3xl text-sm text-muted">Organizations with iSpy get the feed that matches their brands&apos; niche (finance and general → FinPub, health → Health). Grant or block a feed here. Agents follow the same access. iSpy itself is turned on per org under Plans and Organizations.</p>
       </div>
       <section className={`${card} overflow-hidden`}>
         <div className="overflow-x-auto">

@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { sanitizeEmailHtml } from "../intel/sanitize";
 
 /**
- * ISpy's email reader always shows images, but never lets a publisher see who is
+ * iSpy's email reader always shows images, but never lets a publisher see who is
  * reading: every remote image goes through PubCommand's image proxy (/api/ispy/img,
  * a signed URL so it is not an open proxy), and tracking pixels are dropped.
  */

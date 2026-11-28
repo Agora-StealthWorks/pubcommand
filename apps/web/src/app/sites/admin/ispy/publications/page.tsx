@@ -5,7 +5,7 @@ import { loadCalendarPublications, loadOrgOptions, loadRegistry, type Registry }
 import { CreateInboxButton, DeleteListButton, DeletePublicationButton, DeletePublisherButton, ListForm, PublicationForm, PublisherForm, type OrgOption, type CalOption } from "@/features/ispy/console-forms";
 import { ago, card, Pill, statusTone } from "@/features/ispy/console-ui";
 
-export const metadata = { title: "ISpy · Publications" };
+export const metadata = { title: "iSpy · Publications" };
 
 type Query = { feed?: string; q?: string; error?: string; notice?: string };
 

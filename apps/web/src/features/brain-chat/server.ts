@@ -211,7 +211,7 @@ function brainTools(staff: Staff, savedNoteIds: string[]): ChatTool[] {
 }
 
 /**
- * ISpy's read tools (the live shared feed: emails, copies, promos, radar, trends, alerts),
+ * iSpy's read tools (the live shared feed: emails, copies, promos, radar, trends, alerts),
  * adapted to BrainChat's strict schemas: every property becomes required-but-nullable and
  * nulls are dropped before the call. Platform view (both feeds); nothing here writes.
  */
@@ -230,7 +230,7 @@ function ispyChatTools(): ChatTool[] {
           const result = await tool.run(ctx, args);
           return JSON.stringify(result.data).slice(0, 40_000);
         } catch (error) {
-          return { error: error instanceof Error ? error.message : "The ISpy tool failed." };
+          return { error: error instanceof Error ? error.message : "The iSpy tool failed." };
         }
       },
     };

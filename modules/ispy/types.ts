@@ -1,4 +1,4 @@
-/** The small enums ISpy stores as strings (see packages/db/prisma/schema/ispy.prisma). */
+/** The small enums iSpy stores as strings (see packages/db/prisma/schema/ispy.prisma). */
 
 export const FEEDS = ["FINPUB", "HEALTH"] as const;
 export type Feed = (typeof FEEDS)[number];

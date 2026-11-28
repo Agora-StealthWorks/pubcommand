@@ -4,7 +4,7 @@ import { linkGuruList, linkGuruPublication, saveGuru, unlinkGuruList, unlinkGuru
 import { Back, btnPrimary, btnSm, card, input, label, Pill, SortTh, sortRows, td, th } from "@/features/ispy/console-ui";
 import { ispyDb } from "@/features/ispy/db";
 
-export const metadata = { title: "ISpy · Gurus" };
+export const metadata = { title: "iSpy · Gurus" };
 
 const ROLES = ["lead", "co-editor", "contributor", "analyst", "guest"];
 

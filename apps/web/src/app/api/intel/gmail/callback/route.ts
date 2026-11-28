@@ -27,7 +27,7 @@ export async function GET(request: Request) {
   const host = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? url.host).split(",")[0]!.trim();
   const state = verifyState(url.searchParams.get("state") ?? "", authSecret());
   if (!state) return plain("This Gmail connection link has expired or is not valid. Go back to Intel → Gmail and press Connect Gmail again.");
-  // The ISpy console connects its legacy inboxes through this same registered redirect URL.
+  // The iSpy console connects its legacy inboxes through this same registered redirect URL.
   if (state.orgSlug === ISPY_GMAIL_STATE_SLUG) return ispyGmailCallback(url, host, state);
 
   const back = (flash: { error?: string; notice?: string }) => {
@@ -92,7 +92,7 @@ async function ispyGmailCallback(url: URL, host: string, state: OAuthState) {
   const { user, session } = await readSession();
   if (cookieDomain(rootDomain()) && (!user || user.id !== state.userId)) return back({ error: "Sign in as the person who started the connection, then try again." });
   const staff = await readStaff(state.userId);
-  if (!staff || !staffReady(staff, session) || !platformCan(staff.role, PLATFORM_PERMISSIONS.manageIspy)) return back({ error: "You need the platform.ispy.manage permission to connect ISpy inboxes." });
+  if (!staff || !staffReady(staff, session) || !platformCan(staff.role, PLATFORM_PERMISSIONS.manageIspy)) return back({ error: "You need the platform.ispy.manage permission to connect iSpy inboxes." });
   const env = gmailEnv();
   if (!env) return back({ error: "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are not set." });
   try {

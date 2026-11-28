@@ -5,7 +5,7 @@ import { ispyDb } from "./db";
 import { getCopy, getPromo, type Viewer } from "./read";
 
 /**
- * Copy an ISpy promo (or copy) into this organization's Promo Analyzer and start the
+ * Copy an iSpy promo (or copy) into this organization's Promo Analyzer and start the
  * analysis. Idempotent per organization: a second send opens the first promo.
  * The copy used is, in order: a transcript linked from the landing page, the landing
  * page text, else the email text.
@@ -33,7 +33,7 @@ export async function sendIspyToAnalyzer(input: { viewer: Viewer & { orgId: stri
     publisher = found.promo.advertiserLabel ?? found.promo.advertiser.label;
     title = `${publisher}: ${found.promo.headline ?? found.promo.landingUrl}`.slice(0, 200);
     const source = landing?.transcriptText ? `transcript (${landing.transcriptUrl})` : landing?.text ? "landing page text" : "email text";
-    sourceText = [`ISpy promo from ${publisher}. Landing page: ${found.promo.landingUrl}. First seen ${found.promo.firstSeenOn.toISOString().slice(0, 10)}, ${found.promo.daysDetected} days, ${found.promo.sendCount} sends. Copy below is the ${source}.`, "", body].join("\n");
+    sourceText = [`iSpy promo from ${publisher}. Landing page: ${found.promo.landingUrl}. First seen ${found.promo.firstSeenOn.toISOString().slice(0, 10)}, ${found.promo.daysDetected} days, ${found.promo.sendCount} sends. Copy below is the ${source}.`, "", body].join("\n");
     gurus = firstCopy?.copy.extraction?.gurus ?? [];
     product = firstCopy?.copy.extraction?.offer.product ?? null;
   } else {
@@ -41,8 +41,8 @@ export async function sendIspyToAnalyzer(input: { viewer: Viewer & { orgId: stri
     if (!found) return { error: "That email is not in your feed." };
     if (found.text.trim().length < 80) return { error: "This email has too little text to analyze." };
     publisher = found.sends[0]?.publisher ?? null;
-    title = `${publisher ?? "ISpy"}: ${found.copy.title}`.slice(0, 200);
-    sourceText = [`ISpy email copy${publisher ? ` from ${publisher}` : ""}, sent ${found.sends.length} time(s), first ${found.sends[0]!.receivedAt.toISOString().slice(0, 10)}.`, `Subject: ${found.sends[0]!.subject}`, "", found.text].join("\n");
+    title = `${publisher ?? "iSpy"}: ${found.copy.title}`.slice(0, 200);
+    sourceText = [`iSpy email copy${publisher ? ` from ${publisher}` : ""}, sent ${found.sends.length} time(s), first ${found.sends[0]!.receivedAt.toISOString().slice(0, 10)}.`, `Subject: ${found.sends[0]!.subject}`, "", found.text].join("\n");
     gurus = found.copy.extraction?.gurus ?? [];
     product = found.copy.extraction?.offer.product ?? null;
   }
@@ -67,7 +67,7 @@ export async function sendIspyToAnalyzer(input: { viewer: Viewer & { orgId: stri
   return { promoId: promo.id, start: () => runPromoAnalysis({ organizationId: input.viewer.orgId, promoId: promo.id, brand: input.brand, actorId: input.actorId }) };
 }
 
-/** The org's existing Analyzer promo for an ISpy item, if it was sent before. */
+/** The org's existing Analyzer promo for an iSpy item, if it was sent before. */
 export async function analyzerPromoFor(orgId: string, targetType: "PROMO" | "COPY", targetId: string): Promise<string | null> {
   const row = await tenantDb(orgId).ispyAnalyzerSend.findFirst({ where: { targetType, targetId }, select: { promoId: true } });
   return row?.promoId ?? null;

@@ -106,14 +106,14 @@ export default async function IspyPromoPage({ params, searchParams }: { params: 
                 ) : (
                   <div className="space-y-2 bg-white p-4">
                     {landing?.headline ? <p className="text-lg font-bold text-ink">{landing.headline}</p> : null}
-                    <p className="pc-break whitespace-pre-wrap text-sm text-ink">{excerpt || "The page could not be read (it may be gated or expired); ISpy kept its address."}</p>
+                    <p className="pc-break whitespace-pre-wrap text-sm text-ink">{excerpt || "The page could not be read (it may be gated or expired); iSpy kept its address."}</p>
                     {(landing?.text?.length ?? 0) > 1200 ? <p className="text-xs text-muted">Showing the first part of the page text.</p> : null}
                   </div>
                 )}
               </div>
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="text-sm">
-                  <h3 className="font-semibold text-ink">Why ISpy calls this one promo</h3>
+                  <h3 className="font-semibold text-ink">Why iSpy calls this one promo</h3>
                   <ul className="mt-1 space-y-1 text-ink">
                     {reasons.length ? reasons.map((r) => <li key={r}>✓ {ALIAS_REASON[r] ?? r}</li>) : <li className="text-muted">Seen at one address so far.</li>}
                   </ul>

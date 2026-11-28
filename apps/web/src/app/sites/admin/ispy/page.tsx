@@ -4,7 +4,7 @@ import { ago, card, Pill, statusTone } from "@/features/ispy/console-ui";
 import { ispyDb } from "@/features/ispy/db";
 import { machineMailConfig } from "@/features/ispy/providers/machinemail";
 
-export const metadata = { title: "ISpy" };
+export const metadata = { title: "iSpy" };
 
 export default async function IspyOverview({ searchParams }: { searchParams: Promise<{ error?: string; notice?: string }> }) {
   const query = await searchParams;

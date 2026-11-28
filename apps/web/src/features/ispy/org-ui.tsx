@@ -58,7 +58,7 @@ export function FeedLocked({ feed, base }: { feed: Feed; base: string }) {
       <Badge tone="warn">Not enabled for this organization</Badge>
       <h2 className="mt-2 text-lg font-semibold text-ink">The {FEED_LABELS[feed]} feed isn&apos;t on for your organization</h2>
       <p className="mt-1 max-w-2xl text-sm text-muted">
-        ISpy shows the feed that matches your brand&apos;s niche. PubCommand staff can grant the {FEED_LABELS[feed]} feed in the admin console under ISpy › Access.
+        iSpy shows the feed that matches your brand&apos;s niche. PubCommand staff can grant the {FEED_LABELS[feed]} feed in the admin console under iSpy › Access.
       </p>
       <Link href={base} className="mt-3 inline-flex min-h-10 items-center rounded-md border border-line px-3 text-sm font-semibold text-ink hover:bg-canvas">
         Back to your feed

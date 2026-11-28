@@ -3,7 +3,7 @@ import { defineJob } from "@/lib/jobs/types";
 import { ispyDb } from "@/features/ispy/db";
 import { importLegacyIspy } from "@/features/ispy/import-legacy";
 
-/** Idle unless staff pressed Import (or Dry run) in Admin → ISpy → Import. */
+/** Idle unless staff pressed Import (or Dry run) in Admin → iSpy → Import. */
 export const ispyImportLegacy = defineJob({
   name: "ispy.import-legacy",
   description: "Import the old iSpy database when staff ask for it in the console (idle otherwise).",

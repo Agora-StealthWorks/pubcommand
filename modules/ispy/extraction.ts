@@ -1,5 +1,5 @@
 /**
- * The one small AI call ISpy makes per NEW copy (re-sends reuse it): key takeaways,
+ * The one small AI call iSpy makes per NEW copy (re-sends reuse it): key takeaways,
  * the offer, topics, gurus, and who the email promotes. The AI never supplies facts;
  * it only records what the email says.
  */

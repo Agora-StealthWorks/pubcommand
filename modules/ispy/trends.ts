@@ -87,7 +87,7 @@ export function trendsPrompt(feed: string, stats: TrendStats): string {
 }
 
 export function trendsNote(feed: string, weekLabel: string, stats: TrendStats, narrative: string | null): { title: string; body: string } {
-  const lines = [`# ISpy trends · ${feed} · week of ${weekLabel}`, ""];
+  const lines = [`# iSpy trends · ${feed} · week of ${weekLabel}`, ""];
   if (narrative) lines.push(narrative, "");
   lines.push(`Emails: ${stats.emails} · New promos: ${stats.newPromos}`, "");
   if (stats.topics.length) lines.push("## Hot topics", ...stats.topics.map((t) => `- ${t.name}: ${Math.round(t.share * 100)}% (was ${Math.round(t.prevShare * 100)}%)`), "");
@@ -95,5 +95,5 @@ export function trendsNote(feed: string, weekLabel: string, stats: TrendStats, n
   if (stats.affiliateDrops.length) lines.push("## Affiliate drops", ...stats.affiliateDrops.map((a) => `- ${a.name}: ${a.count}`), "");
   if (stats.offers.length) lines.push("## Offer mix", ...stats.offers.map((o) => `- ${o.bucket}: ${o.count}`), "");
   if (stats.topRunning.length) lines.push("## Longest-running promos", ...stats.topRunning.map((p) => `- ${p.headline ?? "(untitled)"} (${p.advertiser}): ${p.days} days`));
-  return { title: `ISpy trends · ${feed} · ${weekLabel}`, body: lines.join("\n") };
+  return { title: `iSpy trends · ${feed} · ${weekLabel}`, body: lines.join("\n") };
 }

@@ -4,7 +4,7 @@ import { readSession, readStaff, staffReady } from "@/lib/auth";
 
 export type IspyStaff = { userId: string; email: string; role: string };
 
-/** For console pages: the signed-in staff member, if they may manage ISpy. */
+/** For console pages: the signed-in staff member, if they may manage iSpy. */
 export async function ispyStaff(): Promise<IspyStaff | null> {
   const auth = await readSession();
   if (!auth.user || !auth.session) return null;
@@ -17,6 +17,6 @@ export async function ispyStaff(): Promise<IspyStaff | null> {
 /** For console server actions: same check, redirect when it fails. */
 export async function requireIspyStaff(): Promise<IspyStaff> {
   const staff = await ispyStaff();
-  if (!staff) redirect("/?error=You do not have permission to manage ISpy.");
+  if (!staff) redirect("/?error=You do not have permission to manage iSpy.");
   return staff;
 }

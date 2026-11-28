@@ -1,7 +1,7 @@
 import { ispyDb } from "./db";
 
 /**
- * The ISpy inbox for an address. Exact match first; else a publisher catch-all on the
+ * The iSpy inbox for an address. Exact match first; else a publisher catch-all on the
  * same domain whose address is the base of this one (`oxford+club@` → `oxford@`), in
  * which case the sub-address is adopted as its own inbox under that publisher.
  */

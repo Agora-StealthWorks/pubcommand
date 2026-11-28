@@ -388,7 +388,7 @@ export async function importLegacyIspy(options: { dryRun: boolean; databaseUrl?:
       await decideCopyType(id).catch(() => undefined);
       await syncCopyNote(id).catch(() => undefined);
     }
-    report.notes.push(`Copies built from fingerprints: ${touchedCopies.size}.`, "iSpy learnings were not imported: ISpy now writes one note per copy automatically.");
+    report.notes.push(`Copies built from fingerprints: ${touchedCopies.size}.`, "iSpy learnings were not imported: iSpy now writes one note per copy automatically.");
     return { ...report, finishedAt: new Date().toISOString() };
   } catch (error) {
     return { ...report, finishedAt: new Date().toISOString(), error: error instanceof Error ? error.message : "Import failed." };

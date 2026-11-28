@@ -9,8 +9,8 @@ import { agentCan, type AgentContext } from "./context";
 import { ToolError, date, limit, oneOf, str, uuid, type Tool } from "./tool-kit";
 
 /**
- * ISpy for AI agents: the shared feed of what every publisher mails. Read-only.
- * - Organization agents: only when ISpy (module "intel") is on and the agent may read it
+ * iSpy for AI agents: the shared feed of what every publisher mails. Read-only.
+ * - Organization agents: only when iSpy (module "intel") is on and the agent may read it
  *   (intel.read on one of its brands); they see only the feeds their organization sees, and
  *   "Internal" means that organization's own linked publications.
  * - Platform agents: both feeds, plus the Unsorted queue and new-list candidates, and
@@ -29,9 +29,9 @@ const platform = (ctx: AgentContext) => ctx.scope === "platform";
 
 async function viewerFor(ctx: AgentContext): Promise<Viewer> {
   if (ctx.scope === "platform") return { orgId: null, feeds: [...FEEDS] };
-  if (!orgReadable(ctx)) throw new ToolError("ISpy is not turned on for this organization, or you do not have intel.read. Ask an admin.");
+  if (!orgReadable(ctx)) throw new ToolError("iSpy is not turned on for this organization, or you do not have intel.read. Ask an admin.");
   const feeds = await orgFeeds(ctx.organization.id);
-  if (!feeds.length) throw new ToolError("This organization has no ISpy feed. PubCommand staff can grant one.");
+  if (!feeds.length) throw new ToolError("This organization has no iSpy feed. PubCommand staff can grant one.");
   return { orgId: ctx.organization.id, feeds };
 }
 
@@ -63,9 +63,9 @@ function ruleText(conditions: unknown): string {
 const shared: Tool[] = [
   {
     name: "ispy_feed",
-    title: "ISpy feed",
+    title: "iSpy feed",
     description:
-      "Emails every publisher sent, from ISpy's shared inboxes. Filter by feed, kind (INTERNAL = your organization's own publications, EXTERNAL = other publishers, AFFILIATE = affiliate lists like MarketBeat), type (EDITORIAL, PROMO, INTERNAL_LIFT, EXTERNAL_LIFT, WELCOME, OTHER), publisher, publication, list, guru, topic, text and dates. Sort by date, type, sender, subject or seen (how many times the same copy was detected). Each row has copy_id (for ispy_copy) and promo_id (for ispy_promo).",
+      "Emails every publisher sent, from iSpy's shared inboxes. Filter by feed, kind (INTERNAL = your organization's own publications, EXTERNAL = other publishers, AFFILIATE = affiliate lists like MarketBeat), type (EDITORIAL, PROMO, INTERNAL_LIFT, EXTERNAL_LIFT, WELCOME, OTHER), publisher, publication, list, guru, topic, text and dates. Sort by date, type, sender, subject or seen (how many times the same copy was detected). Each row has copy_id (for ispy_copy) and promo_id (for ispy_promo).",
     inputSchema: {
       type: "object",
       properties: {
@@ -140,8 +140,8 @@ const shared: Tool[] = [
   },
   {
     name: "ispy_email",
-    title: "ISpy email",
-    description: "One email from the ISpy feed: text, links, type, why it was routed to its list (the routing rule), sender and deliverability facts (email platform, campaign id, List-Id, SPF/DKIM/DMARC, spam score), its copy and its promo.",
+    title: "iSpy email",
+    description: "One email from the iSpy feed: text, links, type, why it was routed to its list (the routing rule), sender and deliverability facts (email platform, campaign id, List-Id, SPF/DKIM/DMARC, spam score), its copy and its promo.",
     inputSchema: { type: "object", properties: { ...idProp("email") }, required: ["id"], additionalProperties: false },
     readOnly: true,
     available,
@@ -181,7 +181,7 @@ const shared: Tool[] = [
   },
   {
     name: "ispy_copy",
-    title: "ISpy copy (sent before?)",
+    title: "iSpy copy (sent before?)",
     description: "One copy: the same email body however many times it was sent and under whatever subjects. Returns every send (date, list, publisher, kind, subject, whether the subject was new, how it matched), key takeaways, the offer, topics and gurus, and the copy text.",
     inputSchema: { type: "object", properties: { ...idProp("copy") }, required: ["id"], additionalProperties: false },
     readOnly: true,
@@ -220,7 +220,7 @@ const shared: Tool[] = [
   },
   {
     name: "ispy_promo",
-    title: "ISpy promo",
+    title: "iSpy promo",
     description: "One promo (one landing page, however many tracking links reached it): advertiser, headline, kind (VSL, lead-gen, equity raise, event), first and last seen, days detected, sends, the other URLs merged into it, whether a transcript or text version is linked from the page, every sighting (date, publisher, list, kind, subject) and the copies that pushed it.",
     inputSchema: { type: "object", properties: { ...idProp("promo") }, required: ["id"], additionalProperties: false },
     readOnly: true,
@@ -257,7 +257,7 @@ const shared: Tool[] = [
   },
   {
     name: "ispy_promos",
-    title: "ISpy Promo Radar",
+    title: "iSpy Promo Radar",
     description: "Promo Radar for one week: every promo seen that week (one row per landing page), new ones flagged. Sort by first (first seen), headline, advertiser, kind, days (days detected), sends, affiliates or last (last seen).",
     inputSchema: {
       type: "object",
@@ -284,7 +284,7 @@ const shared: Tool[] = [
   },
   {
     name: "ispy_trends",
-    title: "ISpy niche trends",
+    title: "iSpy niche trends",
     description: "Niche-wide trends for one feed and week: hot topics (share of emails, vs the week before), new promos, most-lifted advertisers, affiliate drops, offer and price mix, share of voice by publisher and guru, longest-running promos and most re-sent copy, plus a short written read.",
     inputSchema: { type: "object", properties: { ...feedProp, ...weekProp }, additionalProperties: false },
     readOnly: true,
@@ -300,9 +300,9 @@ const shared: Tool[] = [
   },
   {
     name: "ispy_registry",
-    title: "ISpy publishers, lists and gurus",
+    title: "iSpy publishers, lists and gurus",
     description:
-      "ISpy's registry. With q: search publishers, publications, lists (with their type: free editorial, paid editorial, hotlist, marketing file) and gurus by name. Without q: the linked dropdowns, narrowed by any of publisher_id, publication_id, list_id, guru_id (picking a guru shows only its lists and publications, and so on). Ids feed ispy_feed's filters.",
+      "iSpy's registry. With q: search publishers, publications, lists (with their type: free editorial, paid editorial, hotlist, marketing file) and gurus by name. Without q: the linked dropdowns, narrowed by any of publisher_id, publication_id, list_id, guru_id (picking a guru shows only its lists and publications, and so on). Ids feed ispy_feed's filters.",
     inputSchema: {
       type: "object",
       properties: { q: { type: "string" }, publisher_id: { type: "string" }, publication_id: { type: "string" }, list_id: { type: "string" }, guru_id: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 100 } },
@@ -344,7 +344,7 @@ const shared: Tool[] = [
   },
   {
     name: "ispy_routing",
-    title: "ISpy routing rules",
+    title: "iSpy routing rules",
     description: "The routing rules that decide which list an email belongs to, for one publisher or publication (first match by priority wins): what each rule checks, what it does, which list it routes to, and how many emails it matched. Read-only; staff edit rules in the console.",
     inputSchema: { type: "object", properties: { publisher_id: { type: "string" }, publication_id: { type: "string" } }, additionalProperties: false },
     readOnly: true,
@@ -378,7 +378,7 @@ const shared: Tool[] = [
   },
   {
     name: "ispy_alerts",
-    title: "ISpy alerts",
+    title: "iSpy alerts",
     description: "Recent alerts: copy first sent on a publisher's own list and now mailed through an affiliate, copy re-sent with a new subject, promos with a frequency spike (5+ sends in two days), and inboxes that went silent.",
     inputSchema: { type: "object", properties: { ...feedProp }, additionalProperties: false },
     readOnly: true,
@@ -401,8 +401,8 @@ const shared: Tool[] = [
 const platformOnly: Tool[] = [
   {
     name: "ispy_unsorted",
-    title: "ISpy Unsorted queue",
-    description: "Platform agents: emails ISpy could not place on a list (UNSORTED) or that wait on a new-list candidate (CANDIDATE), newest first, with the reason.",
+    title: "iSpy Unsorted queue",
+    description: "Platform agents: emails iSpy could not place on a list (UNSORTED) or that wait on a new-list candidate (CANDIDATE), newest first, with the reason.",
     inputSchema: { type: "object", properties: { ...feedProp, status: { type: "string", enum: ["UNSORTED", "CANDIDATE"] }, limit: { type: "integer", minimum: 1, maximum: 100 } }, additionalProperties: false },
     readOnly: true,
     available: platform,
@@ -422,8 +422,8 @@ const platformOnly: Tool[] = [
   },
   {
     name: "ispy_list_candidates",
-    title: "ISpy lists waiting for approval",
-    description: "Platform agents: lists ISpy detected but that wait for staff approval (ISpy never creates a list on its own): proposed name and type, publisher, signals, proposed rule and how many emails wait. Staff approve, merge or reject them in the console.",
+    title: "iSpy lists waiting for approval",
+    description: "Platform agents: lists iSpy detected but that wait for staff approval (iSpy never creates a list on its own): proposed name and type, publisher, signals, proposed rule and how many emails wait. Staff approve, merge or reject them in the console.",
     inputSchema: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 100 } }, additionalProperties: false },
     readOnly: true,
     available: platform,
@@ -439,8 +439,8 @@ const platformOnly: Tool[] = [
   },
   {
     name: "ispy_send_to_analyzer",
-    title: "Send an ISpy promo or copy to Promo Analyzer",
-    description: "Platform agents with \"Can make admin changes\": copy an ISpy promo (landing page text, or the linked transcript) or copy (email text) into the console workspace's Promo Analyzer and start the analysis. Sending the same item again returns the first promo. Audited.",
+    title: "Send an iSpy promo or copy to Promo Analyzer",
+    description: "Platform agents with \"Can make admin changes\": copy an iSpy promo (landing page text, or the linked transcript) or copy (email text) into the console workspace's Promo Analyzer and start the analysis. Sending the same item again returns the first promo. Audited.",
     inputSchema: { type: "object", properties: { target: { type: "string", enum: ["promo", "copy"] }, id: { type: "string" } }, required: ["target", "id"], additionalProperties: false },
     readOnly: false,
     available: (ctx) => ctx.scope === "platform" && ctx.allowAdminActions,

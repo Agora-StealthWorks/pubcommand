@@ -18,14 +18,14 @@ function ctx(input: { scope: "organization" | "platform"; modules?: string[]; gr
 
 const names = (c: AgentContext) => ISPY_TOOLS.filter((t) => t.available(c)).map((t) => t.name);
 
-describe("ISpy agent tools", () => {
+describe("iSpy agent tools", () => {
   it("have unique names and are read-only except the console send", () => {
     const all = ISPY_TOOLS.map((t) => t.name);
     expect(new Set(all).size).toBe(all.length);
     expect(ISPY_TOOLS.filter((t) => !t.readOnly).map((t) => t.name)).toEqual(["ispy_send_to_analyzer"]);
   });
 
-  it("are hidden from organizations without ISpy", () => {
+  it("are hidden from organizations without iSpy", () => {
     expect(names(ctx({ scope: "organization", modules: ["knowledge"] }))).toEqual([]);
   });
 

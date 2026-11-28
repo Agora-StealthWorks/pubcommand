@@ -13,7 +13,7 @@ export default async function IspyPublishersPage({ params, searchParams }: { par
   const feedParam = feeds.length > 1 || feed !== feeds[0] ? feed : undefined;
   const header = (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-      <p className="text-sm text-muted">Who ISpy follows in {FEED_LABELS[feed]}: publishers, their publications, lists and gurus. PubCommand staff keep this registry.</p>
+      <p className="text-sm text-muted">Who iSpy follows in {FEED_LABELS[feed]}: publishers, their publications, lists and gurus. PubCommand staff keep this registry.</p>
       <FeedSwitcher base="/intel/publishers" feed={feed} />
     </div>
   );

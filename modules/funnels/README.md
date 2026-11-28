@@ -11,23 +11,54 @@ Permissions: `funnels.read` (see everything, stats, previews), `funnels.write` (
 
 **New funnel presets**: Live challenge · Evergreen launch · Docuseries (expiring episodes) · Microsite (`presets.ts`). A preset only fills starting values for existing settings; everything stays editable.
 
-The builder's tabs are gathered into nine groups (each tab keeps its `?tab=` key, so links and saves land where they did; a group with several tabs shows them as a second row): **Setup & publish** (Setup, Publish) · **Design** · **Schedule & access** (Mode & schedule, Progression & messages) · **Modules** · **Pages** (Home page or Waitlist page, Pages & links, Hosts, Close page) · **Countdowns & bars** (episode page settings + deadline bar) · **Offer section** · **Forms, SMS & email** (SMS forms, Invites & reminders) · **Advanced** (Advanced, Delegates). A **Show advanced options** switch (remembered per browser) hides rarely used settings (calendar invite details, join early / today's session, lock-first-module, force-unlock, hide passed, build mode, page messages, bar spacing and dismiss, locked-box colours, what happens at zero). Hidden fields still submit, so saving never loses a value.
+The builder's tabs are gathered into nine groups (each tab keeps its `?tab=` key, so links and saves land where they did; a group with several tabs shows them as a second row): **Setup & publish** (Setup, Publish) · **Design** · **Schedule & access** (Mode & schedule, Progression & messages) · **Modules** · **Pages** (Home page or Waitlist page, Pages & links, Hosts, Close page) · **Countdowns & bars** (episode page settings + deadline bar) · **Offer section** · **Links** · **SMS forms** · **Advanced** (Advanced, Delegates). A **Show advanced options** switch (remembered per browser) hides rarely used settings (calendar invite details, join early / today's session, lock-first-module, force-unlock, hide passed, build mode, page messages, bar spacing and dismiss, locked-box colours, what happens at zero). Hidden fields still submit, so saving never loses a value.
 
-The tabs themselves: Setup (publish checklist, name, link, custom domain) · Mode & schedule (type, evergreen/live, add-to-calendar, between sessions, session-day countdown, "join today's session", join early, timing, close behaviour) · Progression & messages (A–D, lock the first module, email force-unlock, lock passed modules / hide them from the nav, release countdown, build mode, every page message) · Modules (list + editor: type, live session, video, unlocking, agenda box, CTA, SMS form, calendar buttons, resources) · Pages & links · Waitlist page / Home page (+ agenda settings) · Hosts · Deadline bar · Design · Close page · Invites & reminders · SMS forms · Advanced (code, favicon, unpublish/delete) · Delegates · Publish. The header has Stats, Preview, **Preview as of** (time travel as a first-time visitor), Duplicate and Publish. Old tab links (`?tab=branding`) still work. The funnel type is shown as “Launch funnel” or “Microsite”, never “waitlist”.
+The tabs themselves: Setup (publish checklist, name, link, custom domain) · Mode & schedule (type, evergreen/live, add-to-calendar, between sessions, session-day countdown, "join today's session", join early, timing, close behaviour) · Progression & messages (A–D, lock the first module, email force-unlock, lock passed modules / hide them from the nav, release countdown, build mode, every page message) · Modules (list + editor: type, live session, video, unlocking, agenda box, CTA, SMS form, calendar buttons, resources) · Pages & links · Waitlist page / Home page (+ agenda settings) · Hosts · Deadline bar · Design · Close page · Links · SMS forms · Advanced (code, favicon, unpublish/delete) · Delegates · Publish. The header has Stats, Preview, **Preview as of** (time travel as a first-time visitor), Duplicate and Publish. Old tab links (`?tab=branding`, `?tab=emails` → Links) still work. The funnel type is shown as “Launch funnel” or “Microsite”, never “waitlist”.
 
 ## Docuseries episode pages
 
 A docuseries (the preset sets all of this up) is an evergreen, per-viewer funnel where each episode opens on its day and **expires** after its access window:
 
 - **Access window**: Progression & messages → “Each module stays open for (hours)” (`Funnel.accessHours`, per-module override `FunnelDay.accessHours`). A module that has opened locks again as `expired` that many hours later (“Access expired” + the `lockedExpiredMsg`, with a Get full access button to `#offer`). Open time = the start (first module, or all-open funnels) or the module's scheduled unlock; watch % and link-key modules have no fixed open time and never expire; live modules never expire. The front door goes to the open episode, between episodes to the next one's countdown, and once every episode has expired the funnel is closed for that viewer. Tests: `docuseries.test.ts`.
-- **Countdowns & bars tab**: countdown style **boxes or flip clock** (every countdown), what happens at zero (reload into the page / stay), countdown tile colours; the **locked video box** (minimal = headline + countdown, box/text colours; e.g. black with “Episode 2 starts in…”, title token `{day}`); **episode navigation**: thumbnail strip, or an **episode list beside the video** (stacks under it on phones) with a status line per episode (Access expired / Expires in 22 hrs 51 mins / Available in 2 days) and optional blurred locked thumbnails.
+- **Countdowns & bars tab**: countdown style **boxes or flip clock** (every countdown), what happens at zero (reload into the page / stay), countdown tile colours; the **locked video box** (minimal = headline + countdown, box/text colours; e.g. black with “Episode 2 starts in…”, title token `{day}`); **episode navigation** (`Funnel.navLayout`): thumbnail strip (`strip`), the **strip with titles and status** (`strip_status`: each tile shows the episode title and its status line, scrolls sideways on phones), or an **episode list beside the video** (`sidebar`, stacks under it on phones). Status lines: Access expired / Expires in 22 hrs 51 mins / Available in 2 days. Locked thumbnails can be blurred (strip with status and list).
 - **Deadline bar** additions: position **In the header** (logo · message + flip clock · button in one sticky bar; phones show the message, clock and button, without the logo) and target **When the episode on screen expires**. Buttons may point to `#offer`.
-- **Offer section tab**: the home page block builder, saved as `Funnel.offerBlocks` and shown under every module (anchor `#offer`; turn it off per module with “Show the offer section under this module”). New block types (also on home pages): **Pricing** (1–3 packages: price, crossed-out price, badge, features, bonus value stack `Name | $value`, order link, highlight), **Testimonials** (quote, name, stars), **Logo strip**, **FAQ** (opens on click), **Episode grid** (every module as a card with an Unlock button). The Countdown block can count to the episode's expiry; Meet your hosts shows six, then **Load more**.
+- **Offer section tab**: the home page block builder, saved as `Funnel.offerBlocks` and shown under every module (anchor `#offer`; turn it off per module with “Show the offer section under this module”). New block types (also on home pages): **Pricing** (1–3 packages: optional package image, price, crossed-out price, badge, features, bonus value stack `Name | $value`, order link that can open in a new tab, highlight, and a colour: accent, second accent or highlight; a features or bonus line starting with `~` shows crossed off with a ✕, for what a package leaves out), **Testimonials** (quote, name, stars, optional photo), **Logo strip** (upload each logo or give an https link), **FAQ** (opens on click), **Episode grid** (every module as a card with its **short description**, `FunnelDay.summary`, set in Modules → Short description, and an Unlock button), **Star rating** (an overall score such as “4.9 out of 5” with partly filled stars, review count and source; only for real ratings). Headline accent parts and Button blocks can use any of the three design colours; buttons can open in a new tab. The Countdown block can count to the episode's expiry; Meet your hosts shows six, then **Load more**.
 - **Locked teasers**: a module resource with the style “Locked teaser” shows a lock (e.g. Download transcript / audio / video) and links to `#offer` or a URL. Clicks on offer buttons, teasers and the episode grid count as the click kind `offer` (and as offer clicks in the parameter breakdown).
+
+## Design: fonts, colours, layout
+
+On the Design tab (`design.ts`, stored in `Funnel.design`; agents set the same fields with `save_funnel_editor`):
+
+- **Fonts**: a body font and a separate **heading font** (titles, block headings, prices; “Same as body” by default). Both Google Fonts load in one stylesheet.
+- **Colours**: accent, plus a **second accent** (e.g. gold for a premium package) and a **highlight** (e.g. red: “was” prices, crossed-off lines, urgency). Unset, both follow the accent. Blocks pick one through their colour setting.
+- **Layout**: page column width (600–1600 px, default 960), video + episode list width (default 1440), episode list width (default 440), video corner radius (0–40 px) and the frame around the video (0 = no frame, edge to edge).
+
+## Images
+
+Every image slot in the block builders has **Upload** (PNG, JPG, WebP or GIF up to 3 MB; SVG is refused because it can carry script) or an https link: image blocks, logo strip logos, package images and testimonial photos (plus the Design tab's logo and backgrounds). Uploads are stored as funnel assets (`funnel_assets`, audited `funnels.asset.uploaded`) and served from `/l/<funnel>/asset/<id>`. Agents upload with `add_funnel_image`, from an https address or the file itself (base64).
+
+## Links (no funnel emails)
+
+PubCommand does **not** send funnel invites, confirmations or reminders. There is no reminder job and
+an email opt-in triggers no email. Instead the builder's **Links** tab (`?tab=links`,
+`features/funnels/links-tab.tsx`) lists the links a team pastes into its own email tool (Gmail,
+Iterable, Mailchimp…): the funnel's main link, every module (`/day-<n>`), and for live funnels
+"add every session to your calendar" (`/ics?series=1`). The org's tracked URL parameters appear
+as fields, pre-filled with `utm_source=email`, `utm_medium=email`, `utm_campaign=<funnel link>`, and
+are added to every link, so Stats can break visitors down by email. When link keys unlock modules
+(progression D, or force-unlock), module links can carry the module's key. Each link copies as a
+plain URL, a formatted text link, a formatted button (button text and colour, default the funnel's
+accent) or the button's HTML. Nothing is saved, so nothing is audited.
+
+Email opt-ins are still collected (waitlist / opt-in blocks) and exported as CSV for the team's
+own email tool. The old email templates and send log stay in the database (`funnel_emails`,
+`funnel_email_sends`) but nothing reads or sends them, and a duplicated funnel no longer copies
+them. Unsubscribe links in emails sent earlier still work (`/l/<funnel>/unsubscribe`).
 
 ## Public URLs (org host, no sign-in)
 
 `/l/<funnel>`, `/l/<funnel>/day-<n>`, `/l/<funnel>/p/<page>`. `middleware.ts` rewrites `/l/*` to `apps/web/src/app/sites/public/[slug]/l/…`. **Custom domains** come from Settings → Domains: a domain whose target is `/l/<funnel>` serves the front door at `/` and modules at `/day-<n>`; `publicBase` returns `""` for that host so every link stays on the domain.
+Links the builder shows (header link, Preview, Preview as of, Day 1 and unlock-key links, the Links tab's email links, module and page previews) use that domain when it is Active, the PubCommand address only without one (`funnelLinks` in `features/funnels/guard.ts`); previews carry a signed token so they open on the domain (`docs/DOMAINS.md`).
 
 Preview: `?preview=1` shows drafts; `&as_of=YYYY-MM-DDTHH:mm` (org time zone) time-travels; `&fresh=1` ignores the viewer cookie (as_of or fresh alone also start a preview for signed-in members). Previews never write cookies or stats, but they DO follow the close redirect and the live redirect, so "preview as of" shows the real behaviour.
 
@@ -51,7 +82,7 @@ Preview: `?preview=1` shows drafts; `&as_of=YYYY-MM-DDTHH:mm` (org time zone) ti
 - **How it is captured**: the page's `/sync` call reads the tracked parameters from the address of the page it came from (its Referer), keeps them in the visitor's signed cookie (`p` in `pcf_<id>`, size-capped; older cookies without it still work) and stores them on every page view and click (`funnel_events.params`). The front door keeps them when it redirects to a module. Email opt-ins and SMS sign-ups store the visitor's values too (`params` on `funnel_optins` / `funnel_sms_optins`), merged with the form page's address. Values are trimmed and cut to 200 characters. Previews record nothing. Bot flagging is unchanged.
 - **Stats**: the funnel's Stats page has **By URL parameter → Break down by** over the org's tracked parameters: per value, visitors, opt-ins, views, offer clicks (CTA, deadline bar, close page and home page buttons) and click rate (visitors who made an offer click ÷ visitors). Each visitor counts once, under their first or latest value (the org's attribution); visitors without it are "(none)". It follows the page's date range and bot filter.
 - **Exports**: the email and SMS opt-in CSVs have one column per tracked parameter (plus any older key a row carries).
-- Tracking parameters never go to the Brain (same rule as all funnel traffic). Pure code: `tracking.ts` (key list, picking, first/last touch, cookie budget, CSV columns) and `paramBreakdown` in `stats.ts`. Tests: `tracking.test.ts`.
+- Totals per tracked parameter value (visitors and opt-ins, never the visitors themselves) go to the Operations Brain with the rest of the funnel traffic (see Rules). Pure code: `tracking.ts` (key list, picking, first/last touch, cookie budget, CSV columns) and `paramBreakdown` in `stats.ts`. Tests: `tracking.test.ts`.
 
 ## Videos
 
@@ -60,14 +91,24 @@ Preview: `?preview=1` shows drafts; `&as_of=YYYY-MM-DDTHH:mm` (org time zone) ti
 - Vidalytics: no public metadata, so title, length and thumbnail are set by hand. The player loads from `fast.vidalytics.com/embeds/<account>/<embed>/`; progress is read from the `<video>` it renders, else time on the page (the builder says so).
 - Watch % from every provider goes through the same `/sync` route, which accepts it only for a module the state engine says is open. Locked modules never render any provider's id; a Wistia poster (no id in it) may still show on the nav tile, as in the old app.
 
+## AI agents
+
+Agents use the builder's ordinary tabs through the page tools (`open_page`, `submit_form`). The
+Design, Home page and Offer section editors save structured data from the browser, so agents
+edit those with `get_funnel_editor` (the current JSON, the choices and every block type),
+`save_funnel_editor` (part `design`, `home` or `offer`) and `add_funnel_image` (an image from a
+public https address, or the file itself as base64 with a filename). These go through `/agent-api/funnels/<id>`, which only accepts a valid
+agent pass and calls the editors' own save actions, so permissions, validation, sanitizing and the
+audit log are the same as for a person. See `docs/AI-AGENTS.md`.
+
 ## Rules worth keeping
 
 - Rich text is sanitized on save and on render (`features/funnels/sanitize.ts`); calendar-button embeds (`sanitizeEmbed`) lose scripts, handlers and iframes. Images are Postgres `bytea` (`FunnelAsset`).
 - Publishing is blocked by check errors; a published funnel stays live while you edit.
 - Countdowns use the server clock (skew-corrected) and only reload when they run out on an open page, never twice in 15 s (`guardedReload`). Locked pages reload themselves when they unlock (`UnlockRefresh`).
-- **No Brain learning from funnel traffic.** The brand Brain only gets the funnel's structure and agenda (`funnel:<id>`), never views, watch %, clicks or opt-ins.
+- **Funnel traffic teaches the Operations Brain, in aggregate only.** Every night the Master Brain's Operations Brain gets per-funnel totals across all organizations: visitors, views, opt-ins and opt-in rate, offer clickers, device mix, reach per module / episode, and visitors and opt-ins per tracked parameter value (`brain-traffic.ts`, `docs/USAGE.md`). Bots are left out. No visitor ids, emails, IPs, page URLs or person-like parameter values are passed on. The brand Brain still only gets the funnel's structure and agenda (`funnel:<id>`), never traffic.
 - Opt-in emails/phones are PII: only `funnels.publish` CSV exports carry them, each export audited.
 
 ## Beyond the old app
 
-Microsites and the block home page, the Design tab, email opt-ins with invites and reminders (job `funnels.reminders`), SMS forms, Forms embeds, YouTube and Vidalytics videos, notes under a video, bot filtering, delegates per funnel.
+Microsites and the block home page, the Design tab, email opt-ins (collected for your own email tool; PubCommand sends no funnel emails), SMS forms, Forms embeds, YouTube and Vidalytics videos, notes under a video, bot filtering, delegates per funnel.

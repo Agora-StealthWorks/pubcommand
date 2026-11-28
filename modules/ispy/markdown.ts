@@ -1,4 +1,4 @@
-/** The Brain note ISpy writes for one copy: email text + takeaways + offer + topics + sends. */
+/** The Brain note iSpy writes for one copy: email text + takeaways + offer + topics + sends. */
 import { offerLine, type CopyExtraction } from "./extraction";
 import { EMAIL_TYPE_LABELS, FEED_LABELS, isOneOf, EMAIL_TYPES, FEEDS } from "./types";
 

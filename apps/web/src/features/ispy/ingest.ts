@@ -142,7 +142,7 @@ export function decideRoute(input: { facts: RoutingFacts; subject: string; inbox
 
   const candidate = [...masthead, fromSender].find((n): n is string => !!n && isPlausibleNewListName(n, input.subject)) ?? null;
   if (candidate && scopePublisherId) {
-    return { listId: null, publicationId: inbox.publicationId, publisherId: scopePublisherId, ruleId: null, action: null, status: "CANDIDATE", reason: `Looks like a list ISpy doesn't know yet (“${candidate}”). Waiting for staff to approve it.`, candidateName: candidate };
+    return { listId: null, publicationId: inbox.publicationId, publisherId: scopePublisherId, ruleId: null, action: null, status: "CANDIDATE", reason: `Looks like a list iSpy doesn't know yet (“${candidate}”). Waiting for staff to approve it.`, candidateName: candidate };
   }
   return {
     listId: null,

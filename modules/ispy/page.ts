@@ -1,5 +1,5 @@
 /**
- * Extra facts ISpy reads off a landing page: its declared canonical URL, the video
+ * Extra facts iSpy reads off a landing page: its declared canonical URL, the video
  * player ids on it, a text fingerprint, and a link to a transcript / "full page" /
  * text version when the page offers one (in the body or the footer). Pure.
  */

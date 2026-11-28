@@ -1,4 +1,4 @@
-/** Which ISpy feeds an organization sees: by brand niche, with a staff override. */
+/** Which iSpy feeds an organization sees: by brand niche, with a staff override. */
 import { FEEDS, type Feed } from "./types";
 
 /** finance → FinPub, health → Health, general → FinPub. */
