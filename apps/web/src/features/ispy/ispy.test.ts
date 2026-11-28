@@ -5,7 +5,7 @@ import { rawPrisma, tenantDb, TenantIsolationError } from "@pubcommand/db";
 import { approveCandidate, previewRuleOnRecent } from "./admin";
 import { ispyDb } from "./db";
 import { ingestAndProcess } from "./pipeline";
-import { feedCounts, feedFacets, getCopy, listFeed } from "./read";
+import { feedCounts, feedFacets, getCopy, getEmail, listFeed } from "./read";
 
 process.env.DATABASE_URL ??= "postgresql://postgres:postgres@127.0.0.1:5432/pubcommand";
 delete process.env.ANTHROPIC_API_KEY;
@@ -132,6 +132,11 @@ describe("iSpy shared data", () => {
     expect(other.total).toBe(1);
     const facets = await feedFacets(viewer, { publicationId: ids.totd });
     expect(facets.lists.map((l) => l.id)).toEqual([ids.free]);
+    // Organizations never see where mail comes from; staff (platform view) do.
+    const asOrg = await getEmail(viewer, internal.rows[0]!.id);
+    expect(asOrg).toMatchObject({ receivedInbox: null, inbox: null, providerMeta: null, routeReason: null, rule: null });
+    const asStaff = await getEmail({ orgId: null, feeds: ["FINPUB"] }, internal.rows[0]!.id);
+    expect(asStaff?.receivedInbox?.address).toBe(`legacy-${suffix}@gmail.com`);
     const copy = await getCopy(viewer, internal.rows[0]!.copyId!);
     expect(copy?.sends.map((s) => s.newSubject)).toEqual([false, true]);
   });

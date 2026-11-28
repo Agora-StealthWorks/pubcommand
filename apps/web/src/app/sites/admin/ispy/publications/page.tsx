@@ -126,6 +126,7 @@ function PublisherNode({
     <details open={open} className={depth ? "border-t border-line" : ""}>
       <summary className="flex min-h-12 cursor-pointer flex-wrap items-center gap-2 px-4 py-2" style={{ paddingLeft: `${16 + depth * 28}px` }}>
         <strong className={depth ? "" : "text-base"}>{p.name}</strong>
+        {!isGroup ? <Link href={`/ispy/mail?publisher=${p.id}`} className="text-xs underline">View mail</Link> : null}
         <span className="text-sm text-muted">{isGroup ? `group · ${children.length} publisher(s)` : `${publications.length} publication(s) · ${registry.lists.filter((l) => l.publisherId === p.id).length} list(s)`}</span>
         {p.domains.length ? <span className="text-xs text-muted">{p.domains.slice(0, 3).join(", ")}</span> : null}
         <span className="ml-auto flex flex-wrap items-center gap-2">
@@ -155,6 +156,7 @@ function PublisherNode({
             <div key={pub.id} className="rounded-md border border-line bg-[#fcfcfd] p-3">
               <div className="flex flex-wrap items-center gap-2">
                 <strong>{pub.name}</strong>
+                <Link href={`/ispy/mail?publication=${pub.id}`} className="text-xs underline">View mail</Link>
                 {pub.linkedBrandId ? <Pill tone="ok">↔ {brandName.get(pub.linkedBrandId) ?? "brand"}</Pill> : null}
                 {pub.linkedCalendarPublicationId ? <Pill tone="ok">Publication Setup: {cals.find((c) => c.id === pub.linkedCalendarPublicationId)?.code ?? "linked"}</Pill> : null}
                 <span className="text-sm text-muted">inbox:</span>
@@ -235,7 +237,8 @@ function ListTable({ lists, registry, publisherId, back, publications }: { lists
             return (
               <tr key={l.id} className="border-t border-line align-top">
                 <td className="px-3 py-2 font-semibold">
-                  {l.name}
+                  {l.name}{" "}
+                  <Link href={`/ispy/mail?list=${l.id}`} className="text-xs font-normal underline">View mail</Link>
                   {l.isIgnored ? <span className="ml-1"><Pill>ignored</Pill></span> : null}
                   {l.synonyms.length ? <div className="text-xs font-normal text-muted">also: {l.synonyms.join(", ")}</div> : null}
                 </td>

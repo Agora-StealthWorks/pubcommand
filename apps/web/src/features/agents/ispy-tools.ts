@@ -141,7 +141,7 @@ const shared: Tool[] = [
   {
     name: "ispy_email",
     title: "iSpy email",
-    description: "One email from the iSpy feed: text, links, type, why it was routed to its list (the routing rule), sender and deliverability facts (email platform, campaign id, List-Id, SPF/DKIM/DMARC, spam score), its copy and its promo.",
+    description: "One email from the iSpy feed: text, links, type, sender and deliverability facts (email platform, campaign id, List-Id, SPF/DKIM/DMARC, spam score), its copy and its promo. Platform agents also get where it came from (inbox, provider) and how it was routed.",
     inputSchema: { type: "object", properties: { ...idProp("email") }, required: ["id"], additionalProperties: false },
     readOnly: true,
     available,
@@ -345,10 +345,10 @@ const shared: Tool[] = [
   {
     name: "ispy_routing",
     title: "iSpy routing rules",
-    description: "The routing rules that decide which list an email belongs to, for one publisher or publication (first match by priority wins): what each rule checks, what it does, which list it routes to, and how many emails it matched. Read-only; staff edit rules in the console.",
+    description: "Platform agents: the routing rules that decide which list an email belongs to, for one publisher or publication (first match by priority wins): what each rule checks, what it does, which list it routes to, and how many emails it matched. Read-only; staff edit rules in the console.",
     inputSchema: { type: "object", properties: { publisher_id: { type: "string" }, publication_id: { type: "string" } }, additionalProperties: false },
     readOnly: true,
-    available,
+    available: platform,
     run: async (ctx, args) => {
       const viewer = await viewerFor(ctx);
       const publisherId = uuid(args, "publisher_id", false);

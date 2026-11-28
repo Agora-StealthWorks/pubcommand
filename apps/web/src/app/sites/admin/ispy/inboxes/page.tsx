@@ -131,7 +131,8 @@ export default async function InboxesPage({ searchParams }: { searchParams: Prom
               {inboxes.map((i) => (
                 <tr key={i.id} className="border-t border-line">
                   <td className={td}>
-                    <code className="pc-break">{i.address}</code>
+                    <code className="pc-break">{i.address}</code>{" "}
+                    <Link href={`/ispy/mail?inbox=${i.id}`} className="text-xs underline">View mail</Link>
                     {i.affiliateSeed ? <div><Pill tone="purple">affiliate seed</Pill></div> : null}
                     {i.lastSyncError ? <div className="text-xs text-[#912018]">{i.lastSyncError}</div> : null}
                   </td>
