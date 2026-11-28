@@ -143,7 +143,8 @@ export type PricingTier = {
   featuresHeading: string;
 };
 /** cardWidth 0 = cards share the row; otherwise each card is at most that wide (px), centred. phoneAccordion: on phones only the highlighted card starts open. */
-export type PricingBlock = Base<"pricing"> & { heading: string; tiers: PricingTier[]; footnote: string; cardWidth: number; phoneAccordion: boolean; featureStyle: "bullets" | "checks"; cardShadow: boolean };
+/** priceSize: price text in px (0 = automatic, 36 / 48). headAlign: package name and price left or centred. checkColor: check marks (null = accent). */
+export type PricingBlock = Base<"pricing"> & { heading: string; tiers: PricingTier[]; footnote: string; cardWidth: number; phoneAccordion: boolean; featureStyle: "bullets" | "checks"; cardShadow: boolean; priceSize: number; headAlign: "left" | "center"; checkColor: string | null };
 export type Testimonial = { quote: string; name: string; role: string; rating: number; photoAssetId: string; photoSrc: string };
 /** columns 1–3; expandable: long quotes show the first lines with “Read more”. */
 export type TestimonialsBlock = Base<"testimonials"> & { heading: string; items: Testimonial[]; columns: number; expandable: boolean };
@@ -158,7 +159,7 @@ export type EpisodesBlock = Base<"episodes"> & { heading: string; buttonText: st
 /** side: where the cover sits on wide screens ("auto" = follow the block's alternate setting). */
 export type BonusItem = { imageAssetId: string; imageSrc: string; value: string; title: string; bullets: string; side: "auto" | "left" | "right" };
 /** bullets: one per line. alternate: covers switch sides card by card (desktop). */
-export type BonusesBlock = Base<"bonuses"> & { heading: string; items: BonusItem[]; alternate: boolean; cardBg: string | null; valueLabel: string; coverWidth: number };
+export type BonusesBlock = Base<"bonuses"> & { heading: string; items: BonusItem[]; alternate: boolean; cardBg: string | null; valueLabel: string; coverWidth: number; checkColor: string | null };
 /** score e.g. "4.9" (0–outOf); count e.g. "2,341 reviews"; note e.g. "on Trustpilot". */
 export type RatingBlock = Base<"rating"> & { heading: string; score: string; outOf: number; count: string; note: string };
 
@@ -234,13 +235,16 @@ export const BLOCK_DEFAULTS = {
     phoneAccordion: false,
     featureStyle: "bullets",
     cardShadow: false,
+    priceSize: 0,
+    headAlign: "left",
+    checkColor: null,
   },
   testimonials: { heading: "What viewers are saying", items: [{ quote: "", name: "", role: "", rating: 5, photoAssetId: "", photoSrc: "" }], columns: 3, expandable: false },
   logos: { heading: "As featured in", items: [] },
   faq: { heading: "Frequently asked questions", items: [{ q: "", a: "" }] },
   episodes: { heading: "The complete series", buttonText: "Unlock now", target: "#offer", showSummary: true, columns: 3, cardBg: null, playColor: null, lockedButtonText: "", lockedButtonStyle: "same" },
   rating: { heading: "", score: "4.9", outOf: 5, count: "", note: "" },
-  bonuses: { heading: "Your bonuses", items: [{ imageAssetId: "", imageSrc: "", value: "", title: "", bullets: "", side: "auto" }], alternate: true, cardBg: null, valueLabel: "Value:", coverWidth: 320 },
+  bonuses: { heading: "Your bonuses", items: [{ imageAssetId: "", imageSrc: "", value: "", title: "", bullets: "", side: "auto" }], alternate: true, cardBg: null, valueLabel: "Value:", coverWidth: 320, checkColor: null },
 } satisfies { [K in BlockType]: Omit<Extract<Block, { type: K }>, "id" | "type" | "style"> };
 
 export function isBlockType(value: unknown): value is BlockType {
@@ -483,6 +487,12 @@ export function normalizeBlock(raw: unknown, options: NormalizeOptions = {}): Bl
         phoneAccordion: flag(input.phoneAccordion, false),
         featureStyle: oneOf(input.featureStyle, ["bullets", "checks"] as const, "bullets"),
         cardShadow: flag(input.cardShadow, false),
+        priceSize: (() => {
+          const size = num(input.priceSize, 0, 0, 120);
+          return size && size < 20 ? 20 : size;
+        })(),
+        headAlign: oneOf(input.headAlign, ["left", "center"] as const, "left"),
+        checkColor: colorOrNull(input.checkColor, null),
       };
     case "testimonials":
       return {
@@ -533,6 +543,7 @@ export function normalizeBlock(raw: unknown, options: NormalizeOptions = {}): Bl
         cardBg: colorOrNull(input.cardBg, null),
         valueLabel: line(input.valueLabel, 30, d.bonuses.valueLabel),
         coverWidth: num(input.coverWidth, 320, 120, 480),
+        checkColor: colorOrNull(input.checkColor, null),
       };
     case "rating": {
       const outOf = num(input.outOf, 5, 1, 10);

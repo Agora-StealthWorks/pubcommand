@@ -140,7 +140,8 @@ export type Design = {
     playColor: string | null;
     /** Status line ("Expires in…") size in px and weight. */
     statusSize: number;
-    statusBold: boolean;
+    /** null = automatic (the open episode's status in bold), false = never bold, true = always bold. */
+    statusBold: boolean | null;
     /** Blur on locked / expired thumbnails, px. */
     blur: number;
   };
@@ -196,7 +197,7 @@ export const DEFAULT_DESIGN: Design = {
   },
   page: { bg: "#f5f6f8", imageAssetId: null, imageUrl: null, text: "#1f2937", accent: "#1d4ed8", accent2: null, highlight: null, buttonText: null, buttonRadius: 8, buttonStyle: "fill", font: "system", headingFont: null, contentWidth: 960, splitWidth: 1440, listWidth: 440, videoRadius: 0, videoPadding: 20, buttonHover: null, buttonSize: "md", buttonUppercase: false, titlePlacement: "above" },
   content: { bg: "#ffffff", text: null, link: null, border: "#e5e7eb", borderWidth: 1, radius: 12, padding: 20 },
-  nav: { bg: null, text: null, thumbWidth: 160, thumbStyle: "rounded", activeStyle: "ring", lockedStyle: "lock_dim", fade: "locked", rowBg: null, rowHoverBg: null, rowBorder: null, statusColor: null, playColor: null, statusSize: 13, statusBold: false, blur: 7 },
+  nav: { bg: null, text: null, thumbWidth: 160, thumbStyle: "rounded", activeStyle: "ring", lockedStyle: "lock_dim", fade: "locked", rowBg: null, rowHoverBg: null, rowBorder: null, statusColor: null, playColor: null, statusSize: 13, statusBold: null, blur: 7 },
   countdown: { labelFont: "body", size: "md", captions: true, colons: true },
   share: { imageAssetId: null, imageUrl: null, description: "" },
   footer: { bg: "#ffffff", text: "#4b5563", showLogo: false, logoAssetId: null, logoUrl: null, logoHeight: null, links: [] },
@@ -380,7 +381,7 @@ export function normalizeDesign(raw: unknown, legacy: LegacyDesign = {}): Design
       statusColor: hexOrNull(nav.statusColor, null),
       playColor: hexOrNull(nav.playColor, null),
       statusSize: num(nav.statusSize, 13, 10, 20),
-      statusBold: typeof nav.statusBold === "boolean" ? nav.statusBold : false,
+      statusBold: typeof nav.statusBold === "boolean" ? nav.statusBold : null,
       blur: num(nav.blur, 7, 0, 24),
     },
     countdown: {
@@ -505,7 +506,7 @@ export function designCss(input: Design | unknown, images: DesignImages = {}): s
     d.nav.rowHoverBg ? `a.pcf-ep:hover{background:${d.nav.rowHoverBg}}.pcf-ep[aria-current="page"]{background:${d.nav.rowHoverBg}}` : "",
     d.nav.rowBorder ? `.pcf-ep{border-bottom-color:${d.nav.rowBorder}}` : "",
     d.nav.statusColor ? `.pcf-ep-status.is-now,.pcf-tile-status.is-now{color:${d.nav.statusColor}}` : "",
-    d.nav.statusSize !== 13 || d.nav.statusBold ? `.pcf-ep-status,.pcf-tile-status{font-size:${d.nav.statusSize}px;${d.nav.statusBold ? "font-weight:700" : ""}}` : "",
+    d.nav.statusSize !== 13 || d.nav.statusBold !== null ? `.pcf-ep-status,.pcf-ep-status.is-now,.pcf-tile-status,.pcf-tile-status.is-now{font-size:${d.nav.statusSize}px;${d.nav.statusBold === true ? "font-weight:700" : d.nav.statusBold === false ? "font-weight:400" : ""}}` : "",
     d.nav.blur !== 7 ? `.pcf-ep-thumb.is-blur img,.pcf-thumb.is-blur img{filter:${d.nav.blur ? `blur(${d.nav.blur}px)` : "none"}}` : "",
     d.nav.playColor ? `.pcf-ep-play{background:${d.nav.playColor};color:${contrastText(d.nav.playColor)}}` : "",
     d.countdown.labelFont === "heading" ? `.pcf-topbar-text,.pcf-ph-title,.pcf-cd-title,.pcf-countdown-h{font-family:var(--pcf-heading-font);font-weight:500}` : "",

@@ -471,6 +471,9 @@ function BlockFields({ block, set, props }: { block: Block; set: (patch: Record<
             <Toggle label="On phones, fold the packages (only the highlighted one starts open)" checked={block.phoneAccordion} onChange={(phoneAccordion) => set({ phoneAccordion })} />
             <SelectInput id={id("fstyle")} label="Features list" value={block.featureStyle} options={[{ value: "bullets", label: "Bullets" }, { value: "checks", label: "Check marks ✓" }]} onChange={(featureStyle) => set({ featureStyle })} />
             <Toggle label="Shadow under the cards" checked={block.cardShadow} onChange={(cardShadow) => set({ cardShadow })} />
+            <TextInput id={id("priceSize")} label="Price size (px)" type="number" hint="0 = automatic (36–48)." value={String(block.priceSize)} onChange={(value) => set({ priceSize: Math.max(0, Math.min(120, Number(value) || 0)) })} />
+            <SelectInput id={id("headAlign")} label="Package name and price" value={block.headAlign} options={[{ value: "left", label: "Left" }, { value: "center", label: "Centred" }]} onChange={(headAlign) => set({ headAlign: headAlign as typeof block.headAlign })} />
+            <ColorOrNone id={id("check")} label="Check mark colour" value={block.checkColor} onChange={(checkColor) => set({ checkColor })} noneLabel="Accent" />
           </div>
           <Labelled label="Line under the packages" htmlFor={id("footnote")} hint="Optional, e.g. the guarantee.">
             <textarea id={id("footnote")} rows={2} className="block w-full rounded-md border border-line px-3 py-2 text-sm" value={block.footnote} onChange={(event) => set({ footnote: event.target.value })} />
@@ -573,6 +576,7 @@ function BlockFields({ block, set, props }: { block: Block; set: (patch: Record<
             <TextInput id={id("heading")} label="Heading" value={block.heading} onChange={(heading) => set({ heading })} />
             <TextInput id={id("valueLabel")} label="Value label" hint="Shown before each value, e.g. Value:" value={block.valueLabel} onChange={(valueLabel) => set({ valueLabel })} />
             <ColorOrNone id={id("cardBg")} label="Card colour" value={block.cardBg} onChange={(cardBg) => set({ cardBg })} noneLabel="Light tint" />
+            <ColorOrNone id={id("check")} label="Check mark colour" value={block.checkColor} onChange={(checkColor) => set({ checkColor })} noneLabel="Accent" />
           </div>
           <Toggle label="Covers switch sides card by card (wide screens)" checked={block.alternate} onChange={(alternate) => set({ alternate })} hint="Each bonus can also pick its own side." />
           <TextInput id={id("coverWidth")} label="Cover width (px)" type="number" hint="120–480; default 320." value={String(block.coverWidth)} onChange={(value) => set({ coverWidth: Math.max(120, Math.min(480, Number(value) || 320)) })} />

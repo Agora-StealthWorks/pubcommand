@@ -348,7 +348,7 @@ function renderBlock(ctx: HomeContext, block: Block): ReactNode {
       return (
         <>
           <Heading text={block.heading} />
-          <div className={`pcf-tiers${block.phoneAccordion ? " is-acc" : ""}${sized ? " is-sized" : ""}${block.cardShadow ? " has-shadow" : ""}`} style={sized ? undefined : { gridTemplateColumns: columns }}>
+          <div className={`pcf-tiers${block.phoneAccordion ? " is-acc" : ""}${sized ? " is-sized" : ""}${block.cardShadow ? " has-shadow" : ""}${block.headAlign === "center" ? " is-centered" : ""}`} style={{ ...(sized ? {} : { gridTemplateColumns: columns }), ...(block.priceSize ? { "--pcf-price": `${block.priceSize}px` } : {}), ...(block.checkColor ? { "--pcf-check": block.checkColor } : {}) } as CSSProperties}>
             {tiers.map((tier, index) => {
               const link = tier.url ? resolveHref(ctx, tier.url) : null;
               const href = link ? (tier.passParams && link.external ? withVisitorParams(link.href, ctx) : link.href) : null;
@@ -368,13 +368,13 @@ function renderBlock(ctx: HomeContext, block: Block): ReactNode {
               const content = (
                 <>
                   {image ? <img src={image} alt="" className="pcf-tier-img" loading="lazy" /> : null}
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="pcf-tier-head flex flex-wrap items-center justify-between gap-2">
                     <h3 className="pcf-tier-name text-2xl font-extrabold [overflow-wrap:anywhere]">{tier.name}</h3>
                     {tier.badge ? <span className="pcf-tier-badge">{tier.badge}</span> : null}
                   </div>
                   {tier.price ? (
-                    <p className="flex flex-wrap items-baseline gap-2">
-                      <span className="pcf-tier-amount pcf-heading text-4xl font-extrabold sm:text-5xl">{tier.price}</span>
+                    <p className="pcf-tier-price flex flex-wrap items-baseline gap-2">
+                      <span className="pcf-tier-amount pcf-heading font-extrabold">{tier.price}</span>
                       {tier.was ? <s className="pcf-highlight opacity-80">{tier.was}</s> : null}
                     </p>
                   ) : null}
@@ -584,7 +584,7 @@ function renderBlock(ctx: HomeContext, block: Block): ReactNode {
       return (
         <>
           <Heading text={block.heading} />
-          <div className="flex flex-col gap-5 text-left">
+          <div className="flex flex-col gap-5 text-left" style={block.checkColor ? ({ "--pcf-check": block.checkColor } as CSSProperties) : undefined}>
             {items.map((item, index) => {
               const cover = item.imageAssetId ? assetSrc(funnel, item.imageAssetId) : item.imageSrc;
               return (

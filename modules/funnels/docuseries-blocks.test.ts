@@ -219,8 +219,33 @@ describe("MAHA parity round 3", () => {
     const d = normalizeDesign({ page: { titlePlacement: "below" }, nav: { statusSize: 15, statusBold: true, blur: 12 } });
     expect(d.page.titlePlacement).toBe("below");
     const css = designCss(d);
-    expect(css).toContain(".pcf-ep-status,.pcf-tile-status{font-size:15px;font-weight:700}");
+    expect(css).toContain(".pcf-ep-status,.pcf-ep-status.is-now,.pcf-tile-status,.pcf-tile-status.is-now{font-size:15px;font-weight:700}");
     expect(css).toContain("blur(12px)");
     expect(normalizeDesign({ page: { titlePlacement: "sideways" } }).page.titlePlacement).toBe("above");
+  });
+});
+
+describe("MAHA parity round 4", () => {
+  it("pricing price size, centred heads and check colour; bonus check colour", async () => {
+    const { normalizeBlock } = await import("./blocks");
+    expect(normalizeBlock({ type: "pricing", priceSize: 72, headAlign: "center", checkColor: "#8fd3a8" })).toMatchObject({ priceSize: 72, headAlign: "center", checkColor: "#8fd3a8" });
+    expect(normalizeBlock({ type: "pricing", priceSize: 5, headAlign: "middle" })).toMatchObject({ priceSize: 20, headAlign: "left", checkColor: null });
+    expect(normalizeBlock({ type: "bonuses", checkColor: "#8fd3a8" })).toMatchObject({ checkColor: "#8fd3a8" });
+  });
+
+  it("status text: automatic, never bold, always bold", async () => {
+    const { normalizeDesign, designCss } = await import("./design");
+    expect(normalizeDesign({}).nav.statusBold).toBeNull();
+    expect(designCss(normalizeDesign({ nav: { statusBold: false } }))).toContain("font-weight:400");
+    expect(designCss(normalizeDesign({}))).not.toContain(".pcf-ep-status,.pcf-ep-status.is-now");
+  });
+
+  it("lists misspelt editor fields", async () => {
+    const { unknownEditorFields } = await import("./editor-fields");
+    expect(unknownEditorFields("design", { design: { page: { font: "inter", fnot: "x" }, hedaer: {} }, logoUrl: null, logoAsset: "x" })).toEqual(['"logoAsset"', 'design.page."fnot"', 'design."hedaer"']);
+    expect(
+      unknownEditorFields("offer", { blocks: [{ type: "pricing", priceSzie: 72, style: { bgg: "#000000" }, tiers: [{ name: "Gold", cardBG: "#111111" }] }, { type: "logos", items: [{ src: "https://x.test/a.png", width: 10 }] }, { type: "nope" }] }),
+    ).toEqual(['blocks[0] (pricing)."priceSzie"', 'blocks[0] (pricing).style."bgg"', 'blocks[0] (pricing).tiers[0]."cardBG"', 'blocks[1] (logos).items[0]."width"', 'blocks[2] has an unknown type "nope"']);
+    expect(unknownEditorFields("home", { blocks: [{ id: "b123456", type: "headline", heading: "Hi", style: { bg: null } }], shell: true, title: "x" })).toEqual([]);
   });
 });
