@@ -33,7 +33,7 @@ export default async function IspyCopyPage({ params, searchParams }: { params: P
   if (!data) notFound();
   const { copy, sends, promo, text } = data;
   const feedParam = search.feed;
-  const back = `/intel/copies/${copy.id}${qs({ feed: feedParam, tab: search.tab })}`;
+  const back = `/ispy/copies/${copy.id}${qs({ feed: feedParam, tab: search.tab })}`;
   const [allowed, existing, dupResults] = await Promise.all([
     canUsePromoAnalyzer(slug),
     analyzerPromoFor(scope.organizationId, "COPY", copy.id),
@@ -49,11 +49,11 @@ export default async function IspyCopyPage({ params, searchParams }: { params: P
   const tab = search.tab === "copy" || search.tab === "note" ? search.tab : "sum";
   const x = copy.extraction;
   const offer = x ? offerLine(x.offer) : null;
-  const tabHref = (t: string) => `/intel/copies/${copy.id}${qs({ feed: feedParam, tab: t === "sum" ? undefined : t })}`;
+  const tabHref = (t: string) => `/ispy/copies/${copy.id}${qs({ feed: feedParam, tab: t === "sum" ? undefined : t })}`;
 
   return (
     <div className="min-w-0">
-      <Link href={`/intel${qs({ feed: feedParam })}`} className="text-sm text-accent underline">
+      <Link href={`/ispy${qs({ feed: feedParam })}`} className="text-sm text-accent underline">
         ← Feed
       </Link>
       <div className="mt-3">
@@ -73,7 +73,7 @@ export default async function IspyCopyPage({ params, searchParams }: { params: P
               <>
                 {" "}
                 Advertiser <strong className="text-ink">{promo.advertiserLabel ?? promo.advertiser.label}</strong> ·{" "}
-                <Link href={`/intel/promos/${promo.id}${qs({ feed: feedParam })}`} className="text-accent underline">
+                <Link href={`/ispy/promos/${promo.id}${qs({ feed: feedParam })}`} className="text-accent underline">
                   Promo: {promo.headline ?? "open"}
                 </Link>
               </>
@@ -82,7 +82,7 @@ export default async function IspyCopyPage({ params, searchParams }: { params: P
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {promo ? (
-            <Link href={`/intel/promos/${promo.id}${qs({ feed: feedParam })}`} className="inline-flex min-h-10 items-center rounded-md border border-line bg-white px-3 text-sm font-semibold text-ink hover:bg-canvas">
+            <Link href={`/ispy/promos/${promo.id}${qs({ feed: feedParam })}`} className="inline-flex min-h-10 items-center rounded-md border border-line bg-white px-3 text-sm font-semibold text-ink hover:bg-canvas">
               Open promo
             </Link>
           ) : null}
@@ -156,7 +156,7 @@ export default async function IspyCopyPage({ params, searchParams }: { params: P
                       <KindBadge kind={s.kind} />
                     </td>
                     <td className="pc-break px-3 py-2">
-                      <Link href={`/intel/mail/${s.id}${qs({ feed: feedParam })}`} className="text-ink hover:underline">
+                      <Link href={`/ispy/mail/${s.id}${qs({ feed: feedParam })}`} className="text-ink hover:underline">
                         “{s.subject}”
                       </Link>
                       {s.newSubject ? <span className="ml-1 rounded-full bg-[#fff1c2] px-2 py-0.5 text-xs font-semibold text-[#6b4700]">new subject</span> : null}

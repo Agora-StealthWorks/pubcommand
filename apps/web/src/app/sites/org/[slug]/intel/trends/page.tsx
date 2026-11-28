@@ -46,14 +46,14 @@ export default async function IspyTrendsPage({ params, searchParams }: { params:
   const header = (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
       <p className="text-sm text-muted">Niche-wide: what the whole {FEED_LABELS[feed]} feed mailed, week by week.</p>
-      <FeedSwitcher base="/intel/trends" feed={feed} />
+      <FeedSwitcher base="/ispy/trends" feed={feed} />
     </div>
   );
   if (locked) {
     return (
       <div className="min-w-0">
         {header}
-        <FeedLocked feed={feed} base="/intel/trends" />
+        <FeedLocked feed={feed} base="/ispy/trends" />
       </div>
     );
   }
@@ -61,7 +61,7 @@ export default async function IspyTrendsPage({ params, searchParams }: { params:
   const weekStart = parseWeek(search.week) ?? weeks[0]?.weekStart ?? new Date(weekStartOf(new Date()).getTime() - WEEK);
   const row = await trendWeek(viewer, feed, weekStart);
   const stats = (row?.stats ?? null) as TrendStats | null;
-  const weekHref = (d: Date) => `/intel/trends${qs({ feed: feedParam, week: isoDay(d) })}`;
+  const weekHref = (d: Date) => `/ispy/trends${qs({ feed: feedParam, week: isoDay(d) })}`;
 
   return (
     <div className="min-w-0">
@@ -130,7 +130,7 @@ export default async function IspyTrendsPage({ params, searchParams }: { params:
                 <ul className="space-y-0.5 text-xs">
                   {stats.mostResent.map((c) => (
                     <li key={c.copyId}>
-                      <Link href={`/intel/copies/${c.copyId}${qs({ feed: feedParam })}`} className="text-accent underline">
+                      <Link href={`/ispy/copies/${c.copyId}${qs({ feed: feedParam })}`} className="text-accent underline">
                         {c.count}× sent
                       </Link>
                     </li>
@@ -166,7 +166,7 @@ export default async function IspyTrendsPage({ params, searchParams }: { params:
               <ul className="space-y-1 text-sm">
                 {stats.topRunning.map((p) => (
                   <li key={p.id}>
-                    <Link href={`/intel/promos/${p.id}${qs({ feed: feedParam })}`} className="text-accent underline">
+                    <Link href={`/ispy/promos/${p.id}${qs({ feed: feedParam })}`} className="text-accent underline">
                       {p.headline ?? "Promo"}
                     </Link>{" "}
                     <span className="text-muted">

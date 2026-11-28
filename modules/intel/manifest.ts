@@ -5,8 +5,8 @@ export const manifest = defineModule({
   slug: "intel",
   name: "iSpy",
   description: "iSpy: one shared feed of what every publisher mails (FinPub and Health), split into Internal, External and Affiliate Lists, with copy-reuse tracking, new-promo detection by landing page, niche-wide trends and Send to Promo Analyzer. My captures keeps an org's own private uploads, Gmail and videos.",
-  nav: [{ label: "iSpy", href: "/intel", permission: "intel.read" }],
-  routes: [{ path: "/intel", title: "iSpy" }],
+  nav: [{ label: "iSpy", href: "/ispy", permission: "intel.read" }],
+  routes: [{ path: "/ispy", title: "iSpy" }],
   permissions: [
     { key: "intel.read", description: "Read the iSpy feed, copies, promos, trends and My captures" },
     { key: "intel.write", description: "Send iSpy items to Promo Analyzer, report not-a-promo or duplicates, and manage My captures (uploads, Gmail, videos, settings)" },

@@ -14,23 +14,23 @@ export default async function IspyPublishersPage({ params, searchParams }: { par
   const header = (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
       <p className="text-sm text-muted">Who iSpy follows in {FEED_LABELS[feed]}: publishers, their publications, lists and gurus. PubCommand staff keep this registry.</p>
-      <FeedSwitcher base="/intel/publishers" feed={feed} />
+      <FeedSwitcher base="/ispy/publishers" feed={feed} />
     </div>
   );
   if (locked) {
     return (
       <div className="min-w-0">
         {header}
-        <FeedLocked feed={feed} base="/intel/publishers" />
+        <FeedLocked feed={feed} base="/ispy/publishers" />
       </div>
     );
   }
   const publishers = await publisherDirectory(viewer, search.q);
-  const feedHref = (params: Record<string, string>) => `/intel${qs({ feed: feedParam, ...params })}`;
+  const feedHref = (params: Record<string, string>) => `/ispy${qs({ feed: feedParam, ...params })}`;
   return (
     <div className="min-w-0">
       {header}
-      <form action="/intel/publishers" className="mb-4 flex flex-wrap gap-2">
+      <form action="/ispy/publishers" className="mb-4 flex flex-wrap gap-2">
         {feedParam ? <input type="hidden" name="feed" value={feedParam} /> : null}
         <label htmlFor="pub-q" className="sr-only">
           Search publishers

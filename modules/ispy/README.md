@@ -1,6 +1,6 @@
 # iSpy
 
-What every publisher mails, in one shared feed for every organization that has the app. Two feeds: **FinPub** and **Health**. The app is the `intel` module (route `/intel`, permissions `intel.read` / `intel.write`, plan entitlement `intel`), shown as **iSpy**. An organization's own private uploads, Gmail and videos from the old Competitors app live on under **My captures** (see `modules/intel/README.md`).
+What every publisher mails, in one shared feed for every organization that has the app. Two feeds: **FinPub** and **Health**. The app is the `intel` module (route `/ispy`, permissions `intel.read` / `intel.write`, plan entitlement `intel`), shown as **iSpy**. An organization's own private uploads, Gmail and videos from the old Competitors app live on under **My captures** (see `modules/intel/README.md`).
 
 ## Who sees what
 - An organization sees the feed that matches its brands' niche (finance or general → FinPub, health → Health). Staff can grant or block a feed per organization in Admin → iSpy → Access.
@@ -9,12 +9,12 @@ What every publisher mails, in one shared feed for every organization that has t
 - Org members read; `intel.write` can also send to Promo Analyzer and report "not a promo" / "duplicate". Everything else (registry, inboxes, rules, approvals) is staff-only in the console (`platform.ispy.manage`, given to OPS and super admins).
 - Agents read the same data through the `ispy_*` tools (`docs/AI-AGENTS.md`), limited to the organization's feeds.
 
-## Org app screens (`/intel`)
+## Org app screens (`/ispy`; old `/intel` links redirect)
 - **Feed**: tabs Internal / External / Affiliate Lists. Filters: type, publisher, publication, list, guru, topic, dates, "re-sent only", search. Publisher, publication, list and guru narrow each other (picking a guru shows only that guru's lists and publications). Every column sorts: date, type, sender, subject, times seen. Sidebar: this week's numbers and alerts (reused copy, internal → affiliate, frequency spikes, silent lists).
-- **Email** (`/intel/mail/<id>`): the email with images always shown through PubCommand's image proxy (tracking pixels removed, publishers never see the reader), "Why is this email here?" (inbox it arrived at, the routing rule, the list), sender and deliverability (email platform, campaign ID, List-Id, SPF/DKIM/DMARC, sending IP, spam score), links, raw provider data.
-- **Copy** (`/intel/copies/<id>`): one email body however many times it was sent: send timeline (date, list, kind, subject, new-subject flag, how it matched), key takeaways, offer, topics, the Brain note. Deep analyze (compliance risk, hook, proof; one AI call, on request only), Send to Promo Analyzer, Report.
-- **Promo** (`/intel/promos/<id>`): the landing page (headline, text, snapshot), why iSpy treats several links as one promo (aliases), transcript link or "not detected", sightings timeline, copies that pushed it, Send to Promo Analyzer, Report.
-- **Promo Radar** (`/intel/promos`) and **Trends** (`/intel/trends`): a week's promos (sortable: first seen, days, sends, affiliates…) and niche-wide trends with one short AI paragraph.
+- **Email** (`/ispy/mail/<id>`): the email with images always shown through PubCommand's image proxy (tracking pixels removed, publishers never see the reader), "Why is this email here?" (inbox it arrived at, the routing rule, the list), sender and deliverability (email platform, campaign ID, List-Id, SPF/DKIM/DMARC, sending IP, spam score), links, raw provider data.
+- **Copy** (`/ispy/copies/<id>`): one email body however many times it was sent: send timeline (date, list, kind, subject, new-subject flag, how it matched), key takeaways, offer, topics, the Brain note. Deep analyze (compliance risk, hook, proof; one AI call, on request only), Send to Promo Analyzer, Report.
+- **Promo** (`/ispy/promos/<id>`): the landing page (headline, text, snapshot), why iSpy treats several links as one promo (aliases), transcript link or "not detected", sightings timeline, copies that pushed it, Send to Promo Analyzer, Report.
+- **Promo Radar** (`/ispy/promos`) and **Trends** (`/ispy/trends`): a week's promos (sortable: first seen, days, sends, affiliates…) and niche-wide trends with one short AI paragraph.
 
 ## Console screens (`admin.<root>/ispy`)
 Overview, Publications (group → publisher → publication → lists → inboxes; link to an organization, brand and Publication Setup record; list type), Affiliate Lists, Gurus, Inboxes & routing (rules, test on the last 200 emails, re-route history, Unsorted), New lists to approve, Reports, Promos (merge, not a promo), Copies (type override, merge), Access, Import, Settings (digest, silence threshold, MachineMail webhook).

@@ -5,27 +5,27 @@ import { usePathname } from "next/navigation";
 
 /** iSpy tabs. "My captures" is the org's own private Intel (uploads, Gmail, competitors, registry). */
 const TABS: { href: string; label: string; match: (tail: string) => boolean }[] = [
-  { href: "/intel", label: "Feed", match: (t) => t === "/intel" || t.startsWith("/intel/mail") || t.startsWith("/intel/copies") },
-  { href: "/intel/promos", label: "Promo Radar", match: (t) => t.startsWith("/intel/promos") },
-  { href: "/intel/trends", label: "Trends", match: (t) => t.startsWith("/intel/trends") },
-  { href: "/intel/publishers", label: "Publishers", match: (t) => t.startsWith("/intel/publishers") },
-  { href: "/intel/videos", label: "Videos", match: (t) => t.startsWith("/intel/videos") },
+  { href: "/ispy", label: "Feed", match: (t) => t === "/ispy" || t.startsWith("/ispy/mail") || t.startsWith("/ispy/copies") },
+  { href: "/ispy/promos", label: "Promo Radar", match: (t) => t.startsWith("/ispy/promos") },
+  { href: "/ispy/trends", label: "Trends", match: (t) => t.startsWith("/ispy/trends") },
+  { href: "/ispy/publishers", label: "Publishers", match: (t) => t.startsWith("/ispy/publishers") },
+  { href: "/ispy/videos", label: "Videos", match: (t) => t.startsWith("/ispy/videos") },
   {
-    href: "/intel/captures",
+    href: "/ispy/captures",
     label: "My captures",
-    match: (t) => ["/intel/captures", "/intel/emails", "/intel/radar", "/intel/competitors", "/intel/experts", "/intel/lists", "/intel/topics", "/intel/registry", "/intel/add", "/intel/gmail"].some((p) => t.startsWith(p)),
+    match: (t) => ["/ispy/captures", "/ispy/emails", "/ispy/radar", "/ispy/competitors", "/ispy/experts", "/ispy/lists", "/ispy/topics", "/ispy/registry", "/ispy/add", "/ispy/gmail"].some((p) => t.startsWith(p)),
   },
-  { href: "/intel/settings", label: "Settings", match: (t) => t.startsWith("/intel/settings") },
+  { href: "/ispy/settings", label: "Settings", match: (t) => t.startsWith("/ispy/settings") },
 ];
 
 /** Sub-tabs inside My captures (the old Intel). */
 const CAPTURE_TABS: { href: string; label: string; also?: string[] }[] = [
-  { href: "/intel/captures", label: "Inbox", also: ["/intel/emails"] },
-  { href: "/intel/radar", label: "Radar" },
-  { href: "/intel/competitors", label: "Competitors" },
-  { href: "/intel/experts", label: "Registry", also: ["/intel/lists", "/intel/topics", "/intel/registry"] },
-  { href: "/intel/add", label: "Add emails" },
-  { href: "/intel/gmail", label: "Gmail" },
+  { href: "/ispy/captures", label: "Inbox", also: ["/ispy/emails"] },
+  { href: "/ispy/radar", label: "Radar" },
+  { href: "/ispy/competitors", label: "Competitors" },
+  { href: "/ispy/experts", label: "Registry", also: ["/ispy/lists", "/ispy/topics", "/ispy/registry"] },
+  { href: "/ispy/add", label: "Add emails" },
+  { href: "/ispy/gmail", label: "Gmail" },
 ];
 
 function useTail(): string {
@@ -57,7 +57,7 @@ export function CaptureTabs() {
   return (
     <nav className="mb-4 flex max-w-full flex-wrap gap-1 border-b border-line" aria-label="My captures">
       {CAPTURE_TABS.map((tab) => {
-        const active = tab.href === "/intel/captures" ? tail.startsWith("/intel/captures") || tail.startsWith("/intel/emails") : tail.startsWith(tab.href) || Boolean(tab.also?.some((p) => tail.startsWith(p)));
+        const active = tab.href === "/ispy/captures" ? tail.startsWith("/ispy/captures") || tail.startsWith("/ispy/emails") : tail.startsWith(tab.href) || Boolean(tab.also?.some((p) => tail.startsWith(p)));
         return (
           <Link key={tab.href} href={tab.href} className={`-mb-px inline-flex min-h-10 items-center border-b-2 px-3 text-sm font-semibold ${active ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink"}`}>
             {tab.label}

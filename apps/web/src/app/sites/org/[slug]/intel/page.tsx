@@ -28,14 +28,14 @@ export default async function IspyFeedPage({ params, searchParams }: { params: P
       <p className="text-sm text-muted">
         The {FEED_LABELS[feed]} feed: every email publishers sent to iSpy&apos;s inboxes, grouped by who sent it.
       </p>
-      <FeedSwitcher base="/intel" feed={feed} />
+      <FeedSwitcher base="/ispy" feed={feed} />
     </div>
   );
   if (locked) {
     return (
       <div className="min-w-0">
         {header}
-        <FeedLocked feed={feed} base="/intel" />
+        <FeedLocked feed={feed} base="/ispy" />
       </div>
     );
   }
@@ -79,10 +79,10 @@ export default async function IspyFeedPage({ params, searchParams }: { params: P
     q: search.q,
     resent: search.resent,
   };
-  const sortHref = (column: string, nextDir: "asc" | "desc") => `/intel${qs({ ...base, sort: column === "date" ? undefined : column, dir: nextDir === "desc" ? undefined : nextDir })}`;
-  const pageHref = (n: number) => `/intel${qs({ ...base, sort: sort === "date" ? undefined : sort, dir: dir === "desc" ? undefined : dir, page: n > 1 ? n : undefined })}`;
+  const sortHref = (column: string, nextDir: "asc" | "desc") => `/ispy${qs({ ...base, sort: column === "date" ? undefined : column, dir: nextDir === "desc" ? undefined : nextDir })}`;
+  const pageHref = (n: number) => `/ispy${qs({ ...base, sort: sort === "date" ? undefined : sort, dir: dir === "desc" ? undefined : dir, page: n > 1 ? n : undefined })}`;
   const pages = Math.max(1, Math.ceil(result.total / result.pageSize));
-  const rowHref = (row: (typeof result.rows)[number]) => `/intel/mail/${row.id}${qs({ feed: feedParam })}`;
+  const rowHref = (row: (typeof result.rows)[number]) => `/ispy/mail/${row.id}${qs({ feed: feedParam })}`;
 
   return (
     <div className="min-w-0">
@@ -96,7 +96,7 @@ export default async function IspyFeedPage({ params, searchParams }: { params: P
                 key={t.key}
                 role="tab"
                 aria-selected={t.key === tab.key}
-                href={`/intel${qs({ ...base, tab: t.key === "ext" ? undefined : t.key, page: undefined })}`}
+                href={`/ispy${qs({ ...base, tab: t.key === "ext" ? undefined : t.key, page: undefined })}`}
                 className={`-mb-px inline-flex min-h-11 items-center gap-2 border-b-[3px] px-3 text-sm font-bold ${t.key === tab.key ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink"}`}
               >
                 {t.label} <span className="rounded-full bg-canvas px-2 py-0.5 text-xs font-semibold text-muted">{counts[t.kind].toLocaleString("en-US")}</span>
@@ -105,7 +105,7 @@ export default async function IspyFeedPage({ params, searchParams }: { params: P
           </div>
 
           <LinkedFilters
-            action="/intel"
+            action="/ispy"
             hidden={{ feed: feedParam, tab: base.tab, sort: sort === "date" ? undefined : sort, dir: dir === "desc" ? undefined : dir }}
             publishers={facets.publishers}
             publications={facets.publications}
@@ -189,23 +189,23 @@ export default async function IspyFeedPage({ params, searchParams }: { params: P
                         </Link>
                         <span className="mt-1 flex flex-wrap gap-1">
                           {row.isNewPromo && row.promoId ? (
-                            <Link href={`/intel/promos/${row.promoId}${qs({ feed: feedParam })}`} className="rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-white">
+                            <Link href={`/ispy/promos/${row.promoId}${qs({ feed: feedParam })}`} className="rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-white">
                               New promo
                             </Link>
                           ) : row.promoId ? (
-                            <Link href={`/intel/promos/${row.promoId}${qs({ feed: feedParam })}`} className="rounded-full bg-[#dbe7ff] px-2 py-0.5 text-xs font-semibold text-[#1e3a8a]">
+                            <Link href={`/ispy/promos/${row.promoId}${qs({ feed: feedParam })}`} className="rounded-full bg-[#dbe7ff] px-2 py-0.5 text-xs font-semibold text-[#1e3a8a]">
                               Promo ↗
                             </Link>
                           ) : null}
                           {row.reuse && row.copyId ? (
-                            <Link href={`/intel/copies/${row.copyId}${qs({ feed: feedParam })}`} className="rounded-full bg-[#fff1c2] px-2 py-0.5 text-xs font-semibold text-[#6b4700]">
+                            <Link href={`/ispy/copies/${row.copyId}${qs({ feed: feedParam })}`} className="rounded-full bg-[#fff1c2] px-2 py-0.5 text-xs font-semibold text-[#6b4700]">
                               ↻ {row.reuse}
                             </Link>
                           ) : null}
                         </span>
                       </td>
                       <td className="px-3 py-3 text-right font-extrabold tabular-nums text-ink" title="Times this copy has been detected">
-                        {row.copyId ? <Link href={`/intel/copies/${row.copyId}${qs({ feed: feedParam })}`}>{row.seen}×</Link> : `${row.seen}×`}
+                        {row.copyId ? <Link href={`/ispy/copies/${row.copyId}${qs({ feed: feedParam })}`}>{row.seen}×</Link> : `${row.seen}×`}
                       </td>
                     </tr>
                   ))
@@ -242,7 +242,7 @@ export default async function IspyFeedPage({ params, searchParams }: { params: P
                 <Stat value={numbers.resent.toLocaleString("en-US")} label="re-sent copies" />
                 <Stat value={numbers.affiliateReuse} label="affiliate reuses" />
               </div>
-              <Link href={`/intel/trends${qs({ feed: feedParam })}`} className="mt-3 inline-block text-sm text-accent underline">
+              <Link href={`/ispy/trends${qs({ feed: feedParam })}`} className="mt-3 inline-block text-sm text-accent underline">
                 See trends →
               </Link>
             </div>
@@ -253,7 +253,7 @@ export default async function IspyFeedPage({ params, searchParams }: { params: P
               {alertList.reusedToAffiliate.map((c) => (
                 <li key={`a-${c.id}`}>
                   <span className="rounded-full bg-[#fff1c2] px-2 py-0.5 text-xs font-semibold text-[#6b4700]">{c.firstSeenKind.toLowerCase()} → affiliate</span>
-                  <Link href={`/intel/copies/${c.id}${qs({ feed: feedParam })}`} className="pc-break mt-1 block text-ink hover:underline">
+                  <Link href={`/ispy/copies/${c.id}${qs({ feed: feedParam })}`} className="pc-break mt-1 block text-ink hover:underline">
                     “{c.title}” first sent {c.firstSeenAt.toISOString().slice(0, 10)}, now on an affiliate file
                   </Link>
                 </li>
@@ -261,7 +261,7 @@ export default async function IspyFeedPage({ params, searchParams }: { params: P
               {alertList.newSubjects.slice(0, 5).map((c) => (
                 <li key={`s-${c.id}`}>
                   <span className="rounded-full bg-[#fff1c2] px-2 py-0.5 text-xs font-semibold text-[#6b4700]">same copy, new subject</span>
-                  <Link href={`/intel/copies/${c.id}${qs({ feed: feedParam })}`} className="pc-break mt-1 block text-ink hover:underline">
+                  <Link href={`/ispy/copies/${c.id}${qs({ feed: feedParam })}`} className="pc-break mt-1 block text-ink hover:underline">
                     “{c.title}”: {c.sendCount} sends, {c.subjectCount} subjects
                   </Link>
                 </li>
@@ -269,7 +269,7 @@ export default async function IspyFeedPage({ params, searchParams }: { params: P
               {alertList.spikes.map((p) => (
                 <li key={`p-${p.id}`}>
                   <span className="rounded-full bg-[#dbe7ff] px-2 py-0.5 text-xs font-semibold text-[#1e3a8a]">frequency spike</span>
-                  <Link href={`/intel/promos/${p.id}${qs({ feed: feedParam })}`} className="pc-break mt-1 block text-ink hover:underline">
+                  <Link href={`/ispy/promos/${p.id}${qs({ feed: feedParam })}`} className="pc-break mt-1 block text-ink hover:underline">
                     {p.headline ?? "Promo"}: {p.sends} sends in 2 days
                   </Link>
                 </li>

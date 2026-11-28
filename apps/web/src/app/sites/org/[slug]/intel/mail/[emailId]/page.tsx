@@ -44,7 +44,7 @@ export default async function IspyEmailPage({ params, searchParams }: { params: 
   const { origin } = await currentRequest();
   const feedParam = search.feed;
   const view = (VIEWS as readonly string[]).includes(search.view ?? "") ? (search.view as (typeof VIEWS)[number]) : email.htmlBody ? "email" : "text";
-  const base = `/intel/mail/${email.id}`;
+  const base = `/ispy/mail/${email.id}`;
   const back = `${base}${qs({ feed: feedParam, view: search.view })}`;
   const kind = kindForViewer({ sendKind: email.sendKind, publisherLinkedOrgId: email.publisher?.linkedOrganizationId ?? null, publicationLinkedOrgId: email.publication?.linkedOrganizationId ?? null }, scope.organizationId);
   const rendered = view === "email" && email.htmlBody ? ispyEmailHtml(email.htmlBody, origin) : null;
@@ -55,7 +55,7 @@ export default async function IspyEmailPage({ params, searchParams }: { params: 
 
   return (
     <div className="min-w-0">
-      <Link href={`/intel${qs({ feed: feedParam })}`} className="text-sm text-accent underline">
+      <Link href={`/ispy${qs({ feed: feedParam })}`} className="text-sm text-accent underline">
         ← Feed
       </Link>
       <div className="mt-3">
@@ -76,12 +76,12 @@ export default async function IspyEmailPage({ params, searchParams }: { params: 
         </p>
         <div className="mt-2 flex flex-wrap gap-3 text-sm">
           {email.copy ? (
-            <Link href={`/intel/copies/${email.copy.id}${qs({ feed: feedParam })}`} className="text-accent underline">
+            <Link href={`/ispy/copies/${email.copy.id}${qs({ feed: feedParam })}`} className="text-accent underline">
               {email.copy.sendCount > 1 ? `This copy was sent ${email.copy.sendCount}× (${email.copy.subjectCount} subject${email.copy.subjectCount === 1 ? "" : "s"}) →` : "This copy: first send →"}
             </Link>
           ) : null}
           {email.promo ? (
-            <Link href={`/intel/promos/${email.promo.id}${qs({ feed: feedParam })}`} className="text-accent underline">
+            <Link href={`/ispy/promos/${email.promo.id}${qs({ feed: feedParam })}`} className="text-accent underline">
               Promo: {email.promo.headline ?? hostOf(email.promo.landingUrl)} →
             </Link>
           ) : null}

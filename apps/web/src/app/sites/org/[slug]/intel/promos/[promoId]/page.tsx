@@ -30,7 +30,7 @@ export default async function IspyPromoPage({ params, searchParams }: { params: 
   const { promo, aliases, landing, sightings, copies } = data;
   const feedParam = search.feed;
   const tab = search.tab === "emails" || search.tab === "timeline" ? search.tab : "landing";
-  const back = `/intel/promos/${promo.id}${qs({ feed: feedParam, tab: search.tab })}`;
+  const back = `/ispy/promos/${promo.id}${qs({ feed: feedParam, tab: search.tab })}`;
   const [allowed, existing, dupResults] = await Promise.all([
     canUsePromoAnalyzer(slug),
     analyzerPromoFor(scope.organizationId, "PROMO", promo.id),
@@ -40,12 +40,12 @@ export default async function IspyPromoPage({ params, searchParams }: { params: 
   const lists = new Set(sightings.map((s) => s.list ?? s.publisher).filter(Boolean));
   const affiliates = new Set(sightings.filter((s) => s.sendKind === "AFFILIATE").map((s) => s.publisher ?? s.list));
   const reasons = [...new Set(aliases.map((a) => a.source))];
-  const tabHref = (t: string) => `/intel/promos/${promo.id}${qs({ feed: feedParam, tab: t === "landing" ? undefined : t })}`;
+  const tabHref = (t: string) => `/ispy/promos/${promo.id}${qs({ feed: feedParam, tab: t === "landing" ? undefined : t })}`;
   const excerpt = (landing?.text ?? "").replace(/\s+/g, " ").trim().slice(0, 1200);
 
   return (
     <div className="min-w-0">
-      <Link href={`/intel/promos${qs({ feed: feedParam })}`} className="text-sm text-accent underline">
+      <Link href={`/ispy/promos${qs({ feed: feedParam })}`} className="text-sm text-accent underline">
         ← Promo Radar
       </Link>
       <div className="mt-3">
@@ -102,7 +102,7 @@ export default async function IspyPromoPage({ params, searchParams }: { params: 
                   {landing ? <span className="text-xs text-muted">Snapshot {formatDay(landing.fetchedAt)} · scripts off</span> : null}
                 </div>
                 {landing?.snapshotKey ? (
-                  <iframe title="Landing page snapshot" src={`/intel/promos/${promo.id}/snapshot${qs({ feed: feedParam })}`} sandbox="allow-popups allow-popups-to-escape-sandbox" referrerPolicy="no-referrer" className="h-[60vh] w-full bg-white" />
+                  <iframe title="Landing page snapshot" src={`/ispy/promos/${promo.id}/snapshot${qs({ feed: feedParam })}`} sandbox="allow-popups allow-popups-to-escape-sandbox" referrerPolicy="no-referrer" className="h-[60vh] w-full bg-white" />
                 ) : (
                   <div className="space-y-2 bg-white p-4">
                     {landing?.headline ? <p className="text-lg font-bold text-ink">{landing.headline}</p> : null}
@@ -166,7 +166,7 @@ export default async function IspyPromoPage({ params, searchParams }: { params: 
                           {s.list ? <span className="block text-xs text-muted">{s.list}</span> : null}
                         </td>
                         <td className="pc-break px-3 py-2">
-                          <Link href={`/intel/mail/${s.emailId}${qs({ feed: feedParam })}`} className="text-ink hover:underline">
+                          <Link href={`/ispy/mail/${s.emailId}${qs({ feed: feedParam })}`} className="text-ink hover:underline">
                             “{s.subject}”
                           </Link>
                         </td>
@@ -195,7 +195,7 @@ export default async function IspyPromoPage({ params, searchParams }: { params: 
               <ul className="mt-2 space-y-1">
                 {copies.map((c) => (
                   <li key={c.id}>
-                    <Link href={`/intel/copies/${c.id}${qs({ feed: feedParam })}`} className="pc-break text-accent underline">
+                    <Link href={`/ispy/copies/${c.id}${qs({ feed: feedParam })}`} className="pc-break text-accent underline">
                       “{c.title}” · {c.sendCount} send{c.sendCount === 1 ? "" : "s"}
                     </Link>
                   </li>

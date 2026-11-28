@@ -18,14 +18,14 @@ export default async function IspyPromoRadarPage({ params, searchParams }: { par
   const header = (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
       <p className="text-sm text-muted">One row per promo, by the page it lands on. Re-sends, other lists and affiliate drops add sends, not rows.</p>
-      <FeedSwitcher base="/intel/promos" feed={feed} params={{ week: search.week }} />
+      <FeedSwitcher base="/ispy/promos" feed={feed} params={{ week: search.week }} />
     </div>
   );
   if (locked) {
     return (
       <div className="min-w-0">
         {header}
-        <FeedLocked feed={feed} base="/intel/promos" />
+        <FeedLocked feed={feed} base="/ispy/promos" />
       </div>
     );
   }
@@ -35,8 +35,8 @@ export default async function IspyPromoRadarPage({ params, searchParams }: { par
   const onlyNew = search.new === "1";
   const radar = await promoRadar(viewer, { feed, weekStart, sort, dir, onlyNew });
   const base = { feed: feedParam, week: search.week, new: onlyNew ? "1" : undefined };
-  const sortHref = (column: string, nextDir: "asc" | "desc") => `/intel/promos${qs({ ...base, sort: column === "first" ? undefined : column, dir: nextDir === "desc" ? undefined : nextDir })}`;
-  const weekHref = (d: Date) => `/intel/promos${qs({ feed: feedParam, week: isoDay(d), sort: search.sort, dir: search.dir, new: base.new })}`;
+  const sortHref = (column: string, nextDir: "asc" | "desc") => `/ispy/promos${qs({ ...base, sort: column === "first" ? undefined : column, dir: nextDir === "desc" ? undefined : nextDir })}`;
+  const weekHref = (d: Date) => `/ispy/promos${qs({ feed: feedParam, week: isoDay(d), sort: search.sort, dir: search.dir, new: base.new })}`;
   const columns: { key: RadarSort; label: string; right?: boolean; width: string }[] = [
     { key: "headline", label: "Promo", width: "" },
     { key: "advertiser", label: "Advertiser", width: "w-[180px]" },
@@ -67,7 +67,7 @@ export default async function IspyPromoRadarPage({ params, searchParams }: { par
               Next week →
             </Link>
           ) : null}
-          <Link href={`/intel/promos${qs({ ...base, new: onlyNew ? undefined : "1", sort: search.sort, dir: search.dir })}`} className="text-accent underline">
+          <Link href={`/ispy/promos${qs({ ...base, new: onlyNew ? undefined : "1", sort: search.sort, dir: search.dir })}`} className="text-accent underline">
             {onlyNew ? "Show all running" : "Only new promos"}
           </Link>
         </span>
@@ -99,7 +99,7 @@ export default async function IspyPromoRadarPage({ params, searchParams }: { par
               radar.promos.map((p) => (
                 <tr key={p.id} className="align-top hover:bg-[#f8f9fb]">
                   <td className="pc-break px-3 py-2">
-                    <Link href={`/intel/promos/${p.id}${qs({ feed: feedParam })}`} className="font-semibold text-ink hover:underline">
+                    <Link href={`/ispy/promos/${p.id}${qs({ feed: feedParam })}`} className="font-semibold text-ink hover:underline">
                       {p.headline ?? p.landingUrl}
                     </Link>
                     {p.isNew ? <span className="ml-2 rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-white">New</span> : null}
