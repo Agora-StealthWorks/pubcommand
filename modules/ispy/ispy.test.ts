@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  nameSimilarity,
+  suggestMatches,
   findExistingPublication,
   pickSurvivor,
   type ExistingPublication,
@@ -302,6 +304,20 @@ describe("set-up never duplicates a known publication", () => {
     expect(findExistingPublication(rec, brand, [cand({ id: "a", emails: 3 }), cand({ id: "b", emails: 30 })])).toBe("b");
     // The dedicated list code identifies its lists too.
     expect(findExistingPublication({ ...rec, name: "Something else", dedicatedCode: "BHDD" }, brand, [cand({ id: "ded", name: "BH Partners", codes: ["BHDD"] })])).toBe("ded");
+  });
+
+  it("matches a set-up name inside a longer imported name, and suggests matches for review", () => {
+    expect(nameSimilarity("Strategic Fortunes", "Ian King's Strategic Fortunes")).toBe(0.75);
+    expect(nameSimilarity("Strategic Fortunes", "Extreme Fortunes")).toBeLessThan(0.5);
+    // Automatic matching needs every word: these two are different publications.
+    expect(findExistingPublication({ code: "OIP", name: "Oxford Income Pro", brandId: "b-bh" }, brand, [cand({ id: "oil", name: "Oxford Income Letter" })])).toBeNull();
+    expect(findExistingPublication({ code: "SF", name: "Strategic Fortunes", brandId: "b-bh" }, brand, [cand({ id: "ik", name: "Ian King's Strategic Fortunes" }), cand({ id: "ef", name: "Extreme Fortunes" })])).toBe("ik");
+    const s = suggestMatches({ code: "SF", name: "Strategic Fortunes" }, [
+      { id: "ik", name: "Ian King's Strategic Fortunes", aliases: [], codes: [], emails: 40, sameFamily: false },
+      { id: "sfp", name: "Strategic Fortunes Pro", aliases: [], codes: [], emails: 3, sameFamily: true },
+      { id: "x", name: "Profits Unlimited", aliases: [], codes: [], emails: 99, sameFamily: true },
+    ]);
+    expect(s.map((m) => m.id)).toEqual(["sfp", "ik"]);
   });
 
   it("keeps the record with the mail history", () => {

@@ -2,6 +2,7 @@ import { appendOrgAudit, organizationHasModule } from "@pubcommand/db";
 import { ispyDb } from "./db";
 import { provisionFromPublicationSetup } from "./admin";
 import { resolveSetupDuplicates } from "./merge";
+import { syncAssignedLists } from "./assigned-lists";
 
 /** Publishing brands iSpy tracks even when their organization does not use the iSpy app. */
 const PUBLISHING_NICHES = new Set(["finance", "health"]);
@@ -19,6 +20,8 @@ export async function provisionIspyPublication(input: { organizationId: string; 
     const made = await provisionFromPublicationSetup({ ...input, niche: brand?.niche ?? null });
     // Fold any duplicates an earlier set-up made into the records that have mail.
     await resolveSetupDuplicates({ brandId: input.brandId }).catch((error: unknown) => console.error("[ispy] duplicate merge failed", error));
+    // Its list assignments (Editorial → Stats) become its iSpy lists.
+    await syncAssignedLists({ brandId: input.brandId }).catch((error: unknown) => console.error("[ispy] assigned lists failed", error));
     if (made) {
       await appendOrgAudit(input.organizationId, { actorId: input.actorId, action: "ispy.publication.provisioned", targetType: "ispy_publication", targetId: made.publicationId, metadata: { inboxCreated: Boolean(made.inbox), reusedExisting: made.reused } });
     }
@@ -37,7 +40,10 @@ export async function provisionMissedPublications(days = 14): Promise<number> {
   const missed = await ispyDb(async (tx) => {
     const linked = new Set((await tx.ispyPublication.findMany({ where: { linkedCalendarPublicationId: { not: null } }, select: { linkedCalendarPublicationId: true } })).map((r) => r.linkedCalendarPublicationId!));
     const recent = await tx.calendarPublication.findMany({ where: { createdAt: { gte: since }, deletedAt: null, status: { not: "retired" } }, select: { id: true, name: true, organizationId: true, brandId: true }, take: 500 });
-    return recent.filter((r) => !linked.has(r.id));
+    // Deleted organizations and brands are left alone.
+    const liveOrgs = new Set((await tx.organization.findMany({ where: { id: { in: [...new Set(recent.map((r) => r.organizationId))] }, deletedAt: null }, select: { id: true } })).map((o) => o.id));
+    const liveBrands = new Set((await tx.brand.findMany({ where: { id: { in: [...new Set(recent.map((r) => r.brandId))] } }, select: { id: true } })).map((b) => b.id));
+    return recent.filter((r) => !linked.has(r.id) && liveOrgs.has(r.organizationId) && liveBrands.has(r.brandId));
   });
   for (const r of missed) await provisionIspyPublication({ organizationId: r.organizationId, brandId: r.brandId, calendarPublicationId: r.id, name: r.name, actorId: null });
   return missed.length;

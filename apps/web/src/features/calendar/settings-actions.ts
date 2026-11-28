@@ -10,6 +10,7 @@ import { isTrashKind } from "../../../../../modules/editorial/trash";
 import { AIRTABLE_SYNC_ENABLED, CUB_COLLECTOR_ENABLED, SEND_STATS_ENABLED } from "../../../../../modules/editorial/features";
 import { AirtableError, authSecret, getConnection, loadSchema, syncConnection } from "./airtable-sync";
 import { calendarAction, field, UUID, withMessage } from "./context";
+import { syncAssignedLists } from "../ispy/assigned-lists";
 import { loadOptions } from "./options";
 import { saveListMapping } from "./stats";
 import { teachEvent, teachIssue } from "./teach";
@@ -114,6 +115,8 @@ export async function saveListMappingAction(formData: FormData) {
   }
   const id = await saveListMapping({ organizationId: ctx.resolved.id, brandId: ctx.brand.id, label, pubCode, actorId: ctx.actorId });
   await appendOrgAudit(ctx.resolved.id, { actorId: ctx.actorId, action: "calendar.list_mapping.saved", targetType: "calendar_list_mapping", targetId: id, metadata: { pubCode: pubCode || "ignore" } });
+  // iSpy: a list assigned to a publication becomes a list of its linked iSpy publication.
+  if (pubCode) after(() => syncAssignedLists({ brandId: ctx.brand.id }).then(() => undefined, (error: unknown) => console.error("[ispy] assigned lists failed", error)));
   redirect(withMessage(back, "notice", `Saved: “${label}” ${pubCode ? `→ ${pubCode}` : "is ignored"}. Import the file again to use it.`));
 }
 

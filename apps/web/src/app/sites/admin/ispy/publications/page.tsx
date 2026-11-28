@@ -2,9 +2,10 @@ import Link from "next/link";
 import { Flash } from "@/components/ui";
 import { FEED_LABELS, FEEDS, LIST_CATEGORY_LABELS, PUBLISHER_TYPE_LABELS, isOneOf, type Feed, type ListCategory, type PublisherType } from "../../../../../../../../modules/ispy/index";
 import { loadCalendarPublications, loadOrgOptions, loadRegistry, type Registry } from "@/features/ispy/console-data";
-import { CreateInboxButton, DeleteListButton, DeletePublicationButton, DeletePublisherButton, ListForm, PublicationForm, PublisherForm, type OrgOption, type CalOption } from "@/features/ispy/console-forms";
+import { CreateInboxButton, MergeIntoForm, DeleteListButton, DeletePublicationButton, DeletePublisherButton, ListForm, PublicationForm, PublisherForm, type OrgOption, type CalOption } from "@/features/ispy/console-forms";
 import { ago, card, Pill, statusTone } from "@/features/ispy/console-ui";
-import { autoLinkAction } from "@/features/ispy/console-actions";
+import { autoLinkAction, mergePublicationAction } from "@/features/ispy/console-actions";
+import { reviewDuplicates } from "@/features/ispy/merge";
 
 export const metadata = { title: "iSpy · Publications" };
 
@@ -13,7 +14,8 @@ type Query = { feed?: string; q?: string; error?: string; notice?: string };
 export default async function PublicationsPage({ searchParams }: { searchParams: Promise<Query> }) {
   const query = await searchParams;
   const feed: Feed = isOneOf(FEEDS, query.feed) ? query.feed : "FINPUB";
-  const [registry, orgs] = await Promise.all([loadRegistry(feed), loadOrgOptions()]);
+  const [registry, orgs, duplicates] = await Promise.all([loadRegistry(feed), loadOrgOptions(), reviewDuplicates()]);
+  const feedDuplicates = duplicates.filter((d) => d.feed === feed);
   const cals = await loadCalendarPublications(registry.publications.map((p) => p.linkedBrandId).filter((x): x is string => !!x).concat(registry.publishers.map((p) => p.linkedBrandId).filter((x): x is string => !!x)));
   const back = `/ispy/publications?feed=${feed}${query.q ? `&q=${encodeURIComponent(query.q)}` : ""}`;
   const q = (query.q ?? "").trim().toLowerCase();
@@ -57,6 +59,61 @@ export default async function PublicationsPage({ searchParams }: { searchParams:
         <input id="pub-q" name="q" defaultValue={query.q} placeholder="Publisher, publication, list, domain or address…" className="pc-control flex-1" />
         <button className="inline-flex min-h-11 items-center rounded-md border border-line bg-white px-3.5 text-sm font-semibold hover:bg-canvas" type="submit">Search</button>
       </form>
+
+      {feedDuplicates.length ? (
+        <section className={`${card} p-4`}>
+          <h3 className="font-semibold">Duplicates to review ({feedDuplicates.length})</h3>
+          <p className="mt-1 text-sm text-muted">
+            Publications made by Publication Setup that have no mail yet, next to the existing publications they most likely are. Merging keeps the one with mail: it takes the Publication Setup link and moves under that brand, its lists and inboxes keep working, and the unused new inbox is deleted. Leave one alone if it really is new.
+          </p>
+          <ul className="mt-3 divide-y divide-line">
+            {feedDuplicates.map((d) => (
+              <li key={d.id} className="py-3 text-sm">
+                <div className="flex flex-wrap items-baseline gap-2">
+                  <strong>{d.name}</strong>
+                  <span className="text-muted">
+                    {d.orgName} · {d.brandName} · Publication Setup {d.record.code}
+                  </span>
+                  {d.inboxes.map((a) => (
+                    <code key={a} className="text-xs">
+                      {a}
+                    </code>
+                  ))}
+                </div>
+                {d.suggestions.length ? (
+                  <ul className="mt-2 flex flex-col gap-1">
+                    {d.suggestions.map((m) => (
+                      <li key={m.id} className="flex flex-wrap items-center gap-2">
+                        {m.otherOrg ? (
+                          <span className="inline-flex min-h-9 items-center rounded-md border border-dashed border-line px-3 text-xs text-muted">Another organization&apos;s</span>
+                        ) : (
+                        <form action={mergePublicationAction}>
+                          <input type="hidden" name="back" value={back} />
+                          <input type="hidden" name="fromId" value={d.id} />
+                          <input type="hidden" name="intoId" value={m.id} />
+                          <button type="submit" className="inline-flex min-h-9 items-center rounded-md border border-line bg-white px-3 text-sm font-semibold hover:bg-canvas">
+                            Merge into this
+                          </button>
+                        </form>
+                        )}
+                        <span>
+                          <strong>{m.name}</strong> <span className="text-muted">({m.publisherName}) · {m.emails} emails · {m.why}</span>
+                          {m.linkedElsewhere ? <span className="text-[#b54708]"> · now linked to {m.linkedElsewhere}</span> : null}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-1 text-muted">No likely match: probably a new publication. Use “Merge into…” on it below if you know better.</p>
+                )}
+                <div className="mt-2">
+                  <DeletePublicationButton id={d.id} back={back} labelText="Remove from iSpy (a copy we don't track)" />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <details className={`${card} p-4`}>
         <summary className="cursor-pointer text-sm font-semibold">+ Add a publisher or group</summary>
@@ -141,6 +198,7 @@ function PublisherNode({
           <div className="mt-3 flex flex-col gap-3">
             <PublisherForm publisher={p} groups={groups} orgs={orgs} back={back} defaultFeed={p.feed} />
             <DeletePublisherButton id={p.id} back={back} />
+            <MergeIntoForm kind="publisher" fromId={p.id} options={registry.publishers.filter((x) => x.type !== "AFFILIATE").map((x) => ({ id: x.id, label: x.name })).sort((a, b) => a.label.localeCompare(b.label))} back={back} />
           </div>
         </details>
         <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -183,6 +241,7 @@ function PublisherNode({
                 <div className="mt-2 flex flex-col gap-2">
                   <PublicationForm publisherId={p.id} publication={pub} orgs={orgs} cals={pubCals} back={back} />
                   <DeletePublicationButton id={pub.id} back={back} />
+                  <MergeIntoForm kind="publication" fromId={pub.id} options={registry.publications.map((x) => ({ id: x.id, label: `${x.name} — ${registry.publishers.find((y) => y.id === x.publisherId)?.name ?? ""}` })).sort((a, b) => a.label.localeCompare(b.label))} back={back} />
                 </div>
               </details>
             </div>

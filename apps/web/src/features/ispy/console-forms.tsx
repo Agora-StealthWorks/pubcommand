@@ -1,5 +1,5 @@
 import { EMAIL_TYPE_LABELS, EMAIL_TYPES, type IspyEmailType, FEED_LABELS, FEEDS, LIST_CATEGORIES, LIST_CATEGORY_LABELS, PUBLISHER_TYPE_LABELS, PUBLISHER_TYPES } from "../../../../../modules/ispy/index";
-import { setCopyType, createInboxAction, deleteList, deletePublication, deletePublisher, saveList, savePublication, savePublisher } from "./console-actions";
+import { mergePublicationAction, mergePublisherAction, setCopyType, createInboxAction, deleteList, deletePublication, deletePublisher, saveList, savePublication, savePublisher } from "./console-actions";
 import { Back, btnDanger, btnPrimary, btnSm, input, label } from "./console-ui";
 
 /** The iSpy console's registry forms (server components posting to server actions). */
@@ -182,13 +182,13 @@ export function PublicationForm({ publisherId, publication, orgs, cals, back }: 
   );
 }
 
-export function DeletePublicationButton({ id, back }: { id: string; back: string }) {
+export function DeletePublicationButton({ id, back, labelText = "Remove publication" }: { id: string; back: string; labelText?: string }) {
   return (
     <form action={deletePublication}>
       <Back to={back} />
       <input type="hidden" name="id" value={id} />
       <button type="submit" className={btnDanger}>
-        Remove publication
+        {labelText}
       </button>
     </form>
   );
@@ -344,5 +344,36 @@ export function SetupRecordSelect({ cals, value }: { cals: CalOption[]; value: s
         ))}
       </select>
     </label>
+  );
+}
+
+/** "Merge into…": fold this publication or publisher into another one (the survivor keeps its mail). */
+export function MergeIntoForm({ kind, fromId, options, back }: { kind: "publication" | "publisher"; fromId: string; options: { id: string; label: string }[]; back: string }) {
+  const choices = options.filter((o) => o.id !== fromId);
+  if (!choices.length) return null;
+  return (
+    <form action={kind === "publication" ? mergePublicationAction : mergePublisherAction} className="flex flex-wrap items-end gap-2">
+      <Back to={back} />
+      <input type="hidden" name="fromId" value={fromId} />
+      <label className={label}>
+        Merge into…
+        <select name="intoId" required defaultValue="" className={input}>
+          <option value="" disabled>
+            Pick the {kind} to keep
+          </option>
+          {choices.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button type="submit" className={btnSm}>
+        Merge
+      </button>
+      <p className="w-full text-xs text-muted">
+        This {kind} is folded into the one you pick: its lists, rules, gurus, mail and links move there. Inboxes with mail keep working; inboxes that never received mail are deleted.
+      </p>
+    </form>
   );
 }

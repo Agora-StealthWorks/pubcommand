@@ -293,4 +293,57 @@ describe("iSpy shared data", () => {
     });
     await db.organization.deleteMany({ where: { id: org.id } });
   });
+
+  it("turns list assignments into lists, merges by hand, and a removed publication stays removed", async () => {
+    const { syncAssignedLists } = await import("./assigned-lists");
+    const { mergePublications, removePublication } = await import("./merge");
+    const { provisionMissedPublications } = await import("./provision");
+    const org = await db.organization.create({ data: { name: `${suffix} Health Co`, slug: `hco-${suffix}`, planId: ids.plan, seatLimit: 5 } });
+    const t = tenantDb(org.id);
+    const brand = await t.brand.create({ data: { organizationId: org.id, name: `${suffix} Health Co`, slug: `hco-b-${suffix}`, niche: "health" } });
+    const cal = await t.calendarPublication.create({ data: { organizationId: org.id, brandId: brand.id, code: "HCD", dedicatedCode: "HCDD", name: `${suffix} Health Daily` } });
+    await t.calendarListMapping.create({ data: { organizationId: org.id, brandId: brand.id, labelKey: `hcd free ${suffix}`, label: `HCD Free ${suffix}`, pubCode: "HCD" } });
+    await t.calendarListMapping.create({ data: { organizationId: org.id, brandId: brand.id, labelKey: `hcd partners ${suffix}`, label: `HCD Partners ${suffix}`, pubCode: "HCDD" } });
+    await provisionMissedPublications();
+    const pub = (await ispyDb((tx) => tx.ispyPublication.findUnique({ where: { linkedCalendarPublicationId: cal.id }, select: { id: true, publisherId: true } })))!;
+    // Provisioning already synced the assignments; a second sync adds nothing.
+    expect(await syncAssignedLists({ brandId: brand.id })).toEqual({ added: 0, linked: 0 });
+    const lists = await ispyDb((tx) => tx.ispyList.findMany({ where: { publicationId: pub.id, deletedAt: null }, orderBy: { name: "asc" }, select: { name: true, editorialPubCode: true, dedicatedPubCode: true, linkedCalendarPublicationId: true } }));
+    expect(lists).toEqual([
+      { name: `HCD Free ${suffix}`, editorialPubCode: "HCD", dedicatedPubCode: null, linkedCalendarPublicationId: cal.id },
+      { name: `HCD Partners ${suffix}`, editorialPubCode: null, dedicatedPubCode: "HCDD", linkedCalendarPublicationId: cal.id },
+    ]);
+
+    // An older publication with mail (named differently) exists: staff merge the new one into it.
+    const older = await ispyDb(async (tx) => {
+      const p = await tx.ispyPublication.create({ data: { publisherId: pub.publisherId, name: `${suffix} The Health Daily Letter` } });
+      const l = await tx.ispyList.create({ data: { publisherId: pub.publisherId, publicationId: p.id, name: `HCD Free ${suffix}` } });
+      const i = await tx.ispyInbox.create({ data: { provider: "MANUAL", level: "LIST", address: `hcd-old-${suffix}@spy.test`, listId: l.id, publisherId: pub.publisherId, publicationId: p.id } });
+      return { p, l, i };
+    });
+    await ingestAndProcess([{ raw: eml({ from: `news@hco-${suffix}.com`, to: `hcd-old-${suffix}@spy.test`, subject: "Health today", body: Array.from({ length: 30 }, (_, i) => `Tip ${i} on health ${suffix}`).join("\n"), id: "hc1" }), inboxId: older.i.id }]);
+    expect(await mergePublications(pub.id, older.p.id, null)).toMatchObject({ ok: true });
+    const merged = await ispyDb(async (tx) => ({
+      older: await tx.ispyPublication.findUnique({ where: { id: older.p.id } }),
+      lists: await tx.ispyList.findMany({ where: { publicationId: older.p.id, deletedAt: null }, select: { id: true, name: true, linkedCalendarPublicationId: true } }),
+    }));
+    expect(merged.older).toMatchObject({ linkedCalendarPublicationId: cal.id, deletedAt: null });
+    // The same-named list is one list (the one with mail), now linked to the record.
+    expect(merged.lists.map((l) => l.name).sort()).toEqual([`HCD Free ${suffix}`, `HCD Partners ${suffix}`]);
+    expect(merged.lists.find((l) => l.name === `HCD Free ${suffix}`)).toMatchObject({ id: older.l.id, linkedCalendarPublicationId: cal.id });
+
+    // Removing it from iSpy keeps it removed: the sweep does not add it back.
+    await removePublication(older.p.id);
+    await provisionMissedPublications();
+    expect(await ispyDb((tx) => tx.ispyPublication.count({ where: { linkedCalendarPublicationId: cal.id, deletedAt: null } }))).toBe(0);
+
+    await ispyDb(async (tx) => {
+      const emails = await tx.ispyEmail.findMany({ where: { receivedInboxId: older.i.id }, select: { id: true, copyId: true } });
+      await tx.ispyEmail.deleteMany({ where: { id: { in: emails.map((e) => e.id) } } });
+      await tx.ispyCopy.deleteMany({ where: { id: { in: emails.map((e) => e.copyId).filter((x): x is string => !!x) } } });
+      await tx.ispyInbox.deleteMany({ where: { publisherId: pub.publisherId } });
+      await tx.ispyPublisher.deleteMany({ where: { id: pub.publisherId } });
+    });
+    await db.organization.deleteMany({ where: { id: org.id } });
+  });
 });
