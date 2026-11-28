@@ -230,6 +230,16 @@ describe("MAHA parity round 4", () => {
     const { normalizeBlock } = await import("./blocks");
     expect(normalizeBlock({ type: "pricing", priceSize: 72, headAlign: "center", checkColor: "#8fd3a8" })).toMatchObject({ priceSize: 72, headAlign: "center", checkColor: "#8fd3a8" });
     expect(normalizeBlock({ type: "pricing", priceSize: 5, headAlign: "middle" })).toMatchObject({ priceSize: 20, headAlign: "left", checkColor: null });
+  });
+
+  it("pricing: per-package sizes, the was line and the phone head", () => {
+    const block = normalizeBlock({ type: "pricing", nameSize: 48, wasStyle: "muted", wasStrike: false, wasAbove: true, imagePlace: "below-price", phoneHead: "full", tiers: [{ name: "Basic", price: "$97", priceSize: 60, nameSize: 36 }, { name: "Gold", price: "$197", priceSize: 3 }] });
+    expect(block).toMatchObject({ nameSize: 48, wasStyle: "muted", wasStrike: false, wasAbove: true, imagePlace: "below-price", phoneHead: "full" });
+    if (block?.type !== "pricing") throw new Error("pricing");
+    expect(block.tiers[0]).toMatchObject({ priceSize: 60, nameSize: 36 });
+    expect(block.tiers[1]).toMatchObject({ priceSize: 12, nameSize: 0 });
+    // Saved blocks from before keep the red crossed-out price beside the amount.
+    expect(normalizeBlock({ type: "pricing" })).toMatchObject({ wasStyle: "highlight", wasStrike: true, wasAbove: false, imagePlace: "top", phoneHead: "row", nameSize: 0 });
     expect(normalizeBlock({ type: "bonuses", checkColor: "#8fd3a8" })).toMatchObject({ checkColor: "#8fd3a8" });
   });
 
