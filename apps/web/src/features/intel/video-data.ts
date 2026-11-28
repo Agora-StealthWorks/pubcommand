@@ -5,12 +5,12 @@ import { isVideoStale } from "./video";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
-export type VideoFilters = { competitor: string; type: string; status: string; q: string; from: string; to: string };
+export type VideoFilters = { publisher: string; type: string; status: string; q: string; from: string; to: string };
 
 export function readVideoFilters(search: Record<string, string | undefined>): VideoFilters {
   const day = (value: string | undefined) => (value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "");
   return {
-    competitor: (search.competitor ?? "").slice(0, 40),
+    publisher: (search.publisher ?? "").slice(0, 40),
     type: (search.type ?? "").slice(0, 30),
     status: ["QUEUED", "RUNNING", "DONE", "FAILED"].includes(search.status ?? "") ? search.status! : "",
     q: (search.q ?? "").trim().slice(0, 120),
@@ -21,8 +21,8 @@ export function readVideoFilters(search: Record<string, string | undefined>): Vi
 
 export function videoWhere(brandId: string, filters: VideoFilters & { expert?: string; topic?: string }): Prisma.IntelVideoWhereInput {
   const where: Prisma.IntelVideoWhereInput = { brandId, deletedAt: null };
-  if (filters.competitor === "none") where.competitorId = null;
-  else if (UUID.test(filters.competitor)) where.competitorId = filters.competitor;
+  if (filters.publisher === "none") where.ispyPublisherId = null;
+  else if (UUID.test(filters.publisher)) where.ispyPublisherId = filters.publisher;
   if (filters.type) where.videoType = filters.type;
   if (filters.status) where.status = filters.status;
   if (filters.from || filters.to) {
@@ -36,6 +36,8 @@ export function videoWhere(brandId: string, filters: VideoFilters & { expert?: s
       { title: { contains: filters.q, mode: "insensitive" } },
       { url: { contains: filters.q, mode: "insensitive" } },
       { transcript: { contains: filters.q, mode: "insensitive" } },
+      { headline: { contains: filters.q, mode: "insensitive" } },
+      { publisherName: { contains: filters.q, mode: "insensitive" } },
     ];
   }
   const entityIds = [filters.expert, filters.topic].filter((value): value is string => Boolean(value && UUID.test(value)));
@@ -62,11 +64,23 @@ export async function listVideos(organizationId: string, brandId: string, filter
       extractionStatus: true,
       createdAt: true,
       updatedAt: true,
-      competitor: { select: { id: true, name: true } },
+      headline: true,
+      publisherName: true,
+      assignedPublicationName: true,
       frames: { where: { position: 0 }, select: { position: true } },
     },
   });
   return rows.map((row) => ({ ...row, status: isVideoStale(row.status, row.updatedAt) ? "QUEUED" : row.status, hasThumb: row.frames.length > 0 }));
+}
+
+/** The publishers this brand's videos are set to, for the list filter. */
+export async function videoPublisherOptions(organizationId: string, brandId: string): Promise<{ id: string; name: string }[]> {
+  const rows = await tenantDb(organizationId).intelVideo.findMany({
+    where: { brandId, deletedAt: null, ispyPublisherId: { not: null } },
+    distinct: ["ispyPublisherId"],
+    select: { ispyPublisherId: true, publisherName: true },
+  });
+  return rows.map((row) => ({ id: row.ispyPublisherId!, name: row.publisherName ?? "Unnamed publisher" })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export async function videoQueueCounts(organizationId: string, brandId: string) {

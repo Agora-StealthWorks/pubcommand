@@ -172,6 +172,21 @@ model IntelVideo {
   extractionModel  String?           @map("extraction_model")
   extractedAt      DateTime?         @map("extracted_at")
   analyzerPromoId  String?           @map("analyzer_promo_id") @db.Uuid
+  /// The iSpy publisher who put the video out (platform table ispy_publishers; name copied for lists and exports).
+  ispyPublisherId  String?           @map("ispy_publisher_id") @db.Uuid
+  publisherName    String?           @map("publisher_name")
+  /// How the publisher was set: website (page host matched an iSpy publisher's domains) or manual.
+  publisherMatchedBy String?         @map("publisher_matched_by")
+  /// Internal publishers only: the organization, brand and Publication Setup record (calendar_publications) the promo belongs to.
+  assignedOrganizationId String?     @map("assigned_organization_id") @db.Uuid
+  assignedBrandId  String?           @map("assigned_brand_id") @db.Uuid
+  assignedBrandName String?          @map("assigned_brand_name")
+  assignedPublicationId String?      @map("assigned_publication_id") @db.Uuid
+  assignedPublicationName String?    @map("assigned_publication_name")
+  /// The promo's headline: read from the opening screenshots or the page.
+  headline         String?
+  /// screenshot, page
+  headlineSource   String?           @map("headline_source")
   /// Set on the admin console's copy (VidRipper) of a video captured in another organization: the original video's id.
   copiedFromId     String?           @map("copied_from_id") @db.Uuid
   startedAt        DateTime?         @map("started_at")
@@ -188,6 +203,7 @@ model IntelVideo {
   @@index([organizationId, brandId, createdAt])
   @@index([status, createdAt])
   @@index([copiedFromId])
+  @@index([assignedPublicationId])
   @@map("intel_videos")
 }
 

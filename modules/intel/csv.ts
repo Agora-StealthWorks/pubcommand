@@ -104,7 +104,10 @@ export function emailExportCsv(rows: readonly EmailExportRow[]): string {
 export type VideoExportRow = {
   id: string;
   createdAt: Date;
-  competitor: string | null;
+  publisher: string | null;
+  brand: string | null;
+  publication: string | null;
+  headline: string | null;
   title: string | null;
   url: string;
   platform: string | null;
@@ -116,14 +119,17 @@ export type VideoExportRow = {
   link: string;
 };
 
-export const VIDEO_EXPORT_HEADER = ["captured_at", "publication", "title", "url", "platform", "duration_sec", "status", "transcript_source", "transcript_chars", ...EXTRACTION_COLUMNS, "intel_link"];
+export const VIDEO_EXPORT_HEADER = ["captured_at", "publisher", "brand", "publication", "headline", "title", "url", "platform", "duration_sec", "status", "transcript_source", "transcript_chars", ...EXTRACTION_COLUMNS, "intel_link"];
 
 export function videoExportCsv(rows: readonly VideoExportRow[]): string {
   return toCsv(
     VIDEO_EXPORT_HEADER,
     rows.map((row) => [
       row.createdAt,
-      row.competitor,
+      row.publisher,
+      row.brand,
+      row.publication,
+      row.headline,
       row.title,
       row.url,
       row.platform,

@@ -4,11 +4,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
 import { canUsePromoAnalyzer, intelAccess } from "@/features/intel/context";
-import { competitorOptions } from "@/features/intel/data";
-import { assignVideoCompetitor, deleteVideo, extractVideoAction, retryVideo, sendVideoToAnalyzer } from "@/features/intel/more-actions";
+import { assignVideoPublisher, deleteVideo, extractVideoAction, retryVideo, sendVideoToAnalyzer } from "@/features/intel/more-actions";
+import { PublisherPickerForm } from "@/features/intel/publisher-picker";
 import { entitiesFor } from "@/features/intel/registry";
 import { AiMissingNotice, EntityChips, ExtractionState, ExtractionView, LandingCard, TypeBadge, VideoStatusBadge, formatDate } from "@/features/intel/ui";
 import { loadVideo } from "@/features/intel/video-data";
+import { publisherPicker } from "@/features/intel/video-publisher";
 import { AutoRefresh } from "@/features/promos/auto-refresh";
 import { VIDEO_STEPS, VIDEO_STEP_LABELS, formatDuration, isCommercial, type VideoStep } from "../../../../../../../../../../modules/intel/index";
 
@@ -22,8 +23,8 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
   const { scope } = access;
   const video = await loadVideo(scope.organizationId, scope.brand.id, videoId);
   if (!video) notFound();
-  const [competitors, promoAllowed, entities] = await Promise.all([
-    competitorOptions(scope.organizationId, scope.brand.id),
+  const [picker, promoAllowed, entities] = await Promise.all([
+    scope.canWrite ? publisherPicker(scope) : Promise.resolve(null),
     canUsePromoAnalyzer(slug),
     entitiesFor(scope.organizationId, { videoId: video.id }),
   ]);
@@ -76,38 +77,33 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
             <dd>{formatDate(video.createdAt)}</dd>
           </div>
           <div className="flex min-w-0 flex-wrap items-center gap-x-2">
-            <dt className="text-muted">Publication</dt>
+            <dt className="text-muted">Publisher</dt>
             <dd className="min-w-0">
-              {video.competitor ? (
-                <Link href={`/ispy/competitors/${video.competitor.id}`} className="text-accent underline">
-                  {video.competitor.name}
-                </Link>
-              ) : (
-                <span className="text-muted">Not matched</span>
-              )}
-              {video.matchedBy ? <span className="ml-1 text-xs text-muted">(by {video.matchedBy})</span> : null}
+              {video.publisherName ?? <span className="text-muted">Not set</span>}
+              {video.publisherName && video.publisherMatchedBy === "website" ? <span className="ml-1 text-xs text-muted">(matched by website)</span> : null}
             </dd>
           </div>
+          {video.assignedBrandName ? (
+            <div className="flex min-w-0 flex-wrap gap-x-2">
+              <dt className="text-muted">Brand</dt>
+              <dd className="min-w-0">{video.assignedBrandName}</dd>
+            </div>
+          ) : null}
+          {video.assignedPublicationName ? (
+            <div className="flex min-w-0 flex-wrap gap-x-2">
+              <dt className="text-muted">Publication</dt>
+              <dd className="min-w-0">{video.assignedPublicationName}</dd>
+            </div>
+          ) : null}
         </dl>
         <EntityChips entities={entities} base="/ispy/captures" />
-        {scope.canWrite ? (
-          <form action={assignVideoCompetitor} className="mt-3 flex flex-wrap items-center gap-2">
-            <input type="hidden" name="videoId" value={video.id} />
-            <label htmlFor="assign-video-competitor" className="sr-only">
-              Set publication
-            </label>
-            <select id="assign-video-competitor" name="competitorId" defaultValue={video.competitorId ?? ""} className="pc-control min-w-0 max-w-full flex-1 sm:max-w-xs">
-              <option value="">No publication</option>
-              {competitors.map((competitor) => (
-                <option key={competitor.id} value={competitor.id}>
-                  {competitor.name}
-                </option>
-              ))}
-            </select>
-            <Button type="submit" variant="secondary" size="sm">
-              Set publication
-            </Button>
-          </form>
+        {scope.canWrite && picker ? (
+          <PublisherPickerForm
+            action={assignVideoPublisher}
+            videoId={video.id}
+            picker={picker}
+            value={{ publisherId: video.ispyPublisherId, brandId: video.assignedBrandId, publicationId: video.assignedPublicationId }}
+          />
         ) : null}
       </header>
 
@@ -171,6 +167,12 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
                 </a>
               ) : null}
             </div>
+            {video.headline ? (
+              <div className="mb-3 rounded-md border border-line bg-canvas p-3">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted">Headline · {video.headlineSource === "screenshot" ? "read from the opening screenshots" : "from the page"}</p>
+                <p className="pc-break mt-1 text-base font-semibold text-ink">{video.headline}</p>
+              </div>
+            ) : null}
             {video.transcript ? (
               <>
                 <p className="mb-2 text-xs text-muted">

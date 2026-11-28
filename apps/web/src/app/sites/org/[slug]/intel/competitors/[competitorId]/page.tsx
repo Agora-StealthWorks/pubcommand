@@ -57,10 +57,6 @@ export default async function IntelCompetitorPage({
         <a href={`/ispy/export?competitor=${competitor.id}`} className="text-accent underline">
           Export emails (CSV)
         </a>
-        {" · "}
-        <a href={`/ispy/export?kind=videos&competitor=${competitor.id}`} className="text-accent underline">
-          Export videos (CSV)
-        </a>
       </p>
 
       <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,360px)]">

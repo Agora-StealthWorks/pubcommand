@@ -123,6 +123,11 @@ export async function createWorkspace(input: { limits: VideoLimits; onStep: (ste
       if (!result.ok || result.status >= 400 || !isHtmlContentType(result.contentType)) return null;
       return { finalUrl: result.finalUrl, html: decodeHtmlBytes(result.body, result.contentType) };
     },
+    async fetchScript(url) {
+      const result = await fetchPublic(url, { maxBytes: 3 * 1024 * 1024, timeoutMs: 15_000 });
+      if (!result.ok || result.status >= 400) return null;
+      return new TextDecoder("utf-8", { fatal: false }).decode(result.body);
+    },
     async probe(mediaUrl) {
       const url = await guard(mediaUrl);
       const result = await run(YT_DLP, [...ytBase(), "-J", "--skip-download", "--", url], { timeoutMs: 90_000, maxOutput: 30 * 1024 * 1024, signal });

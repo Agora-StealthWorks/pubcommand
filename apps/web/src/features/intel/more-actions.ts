@@ -22,6 +22,7 @@ import { lastCompleteWeek, sendBrandDigest } from "./scheduled";
 import { drainExtractions } from "./server";
 import { readSettings, writeSettings } from "./settings";
 import { drainVideoQueue, queueVideo, runVideoExtraction, sendVideoToPromoAnalyzer } from "./video";
+import { resolvePublisherAssignment } from "./video-publisher";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
@@ -82,17 +83,34 @@ export async function extractVideoAction(formData: FormData) {
   go(`/ispy/videos/${video.id}`);
 }
 
-export async function assignVideoCompetitor(formData: FormData) {
+/** Set the video's publisher (from iSpy's list) and, for an internal publisher, its brand and publication. */
+export async function assignVideoPublisher(formData: FormData) {
   const scope = await writeScope("/ispy/videos");
   const video = await ownVideo(scope, text(formData, "videoId", 40));
-  const competitorId = text(formData, "competitorId", 40);
+  const ids = { publisherId: text(formData, "publisherId", 40), brandId: text(formData, "brandId", 40), publicationId: text(formData, "publicationId", 40) };
+  if (Object.values(ids).some((id) => id && !UUID.test(id))) go(`/ispy/videos/${video.id}`, { error: "Pick a publisher from the iSpy list." });
+  const resolved = await resolvePublisherAssignment(scope, ids);
+  if (!resolved.ok) go(`/ispy/videos/${video.id}`, { error: resolved.error });
+  const value = resolved.value;
   const db = tenantDb(scope.organizationId);
-  if (competitorId && !(await db.intelCompetitor.findFirst({ where: { id: competitorId, brandId: scope.brand.id, deletedAt: null }, select: { id: true } }))) {
-    go(`/ispy/videos/${video.id}`, { error: "Pick a publication from the list." });
+  await db.intelVideo.updateMany({ where: { id: video.id }, data: { ...value, competitorId: null, matchedBy: null } });
+  // Its Promo Analyzer promo follows, so the publication's wiki lists it.
+  const row = await db.intelVideo.findFirst({ where: { id: video.id }, select: { analyzerPromoId: true } });
+  if (row?.analyzerPromoId) {
+    await db.promo.updateMany({
+      where: { id: row.analyzerPromoId, deletedAt: null },
+      data: { publisher: value.publisherName, ...(value.assignedPublicationName ? { product: value.assignedPublicationName } : {}) },
+    });
+    await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "promo.updated", targetType: "promo", targetId: row.analyzerPromoId });
   }
-  await db.intelVideo.updateMany({ where: { id: video.id }, data: competitorId ? { competitorId, matchedBy: "manual" } : { competitorId: null, matchedBy: null } });
-  await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "intel.video.assigned", targetType: "intel_video", targetId: video.id });
-  go(`/ispy/videos/${video.id}`, { notice: competitorId ? "Publication set." : "Publication cleared." });
+  await appendOrgAudit(scope.organizationId, {
+    actorId: scope.actorId,
+    action: "intel.video.publisher_set",
+    targetType: "intel_video",
+    targetId: video.id,
+    metadata: { publisher: value.publisherName, brand: value.assignedBrandName, publication: value.assignedPublicationName },
+  });
+  go(`/ispy/videos/${video.id}`, { notice: value.publisherName ? `Publisher set to ${value.publisherName}${value.assignedPublicationName ? ` · ${value.assignedPublicationName}` : value.assignedBrandName ? ` · ${value.assignedBrandName}` : ""}.` : "Publisher cleared." });
 }
 
 export async function deleteVideo(formData: FormData) {

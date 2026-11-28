@@ -68,14 +68,17 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
       where: videoWhere(scope.brand.id, filters),
       orderBy: { createdAt: "desc" },
       take: MAX_ROWS,
-      select: { id: true, createdAt: true, title: true, url: true, platform: true, durationSec: true, status: true, transcriptSource: true, transcript: true, extraction: true, competitor: { select: { name: true } } },
+      select: { id: true, createdAt: true, title: true, url: true, platform: true, durationSec: true, status: true, transcriptSource: true, transcript: true, extraction: true, headline: true, publisherName: true, assignedBrandName: true, assignedPublicationName: true },
     });
     rowsOut = rows.length;
     csv = videoExportCsv(
       rows.map((row) => ({
         id: row.id,
         createdAt: row.createdAt,
-        competitor: row.competitor?.name ?? null,
+        publisher: row.publisherName,
+        brand: row.assignedBrandName,
+        publication: row.assignedPublicationName,
+        headline: row.headline,
         title: row.title,
         url: row.url,
         platform: row.platform,

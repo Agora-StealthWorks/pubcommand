@@ -4,6 +4,8 @@ Route `/settings/publication-setup` (module id and slug `pubsetup`; `/pubsetup` 
 
 The one place a publisher records each publication, its editors and its branding. Every other app reads it; the Brain learns from it; the wiki only displays it.
 
+A publication's wiki page shows its **Promos**: Promo Analyzer promos whose product is the publication, plus the video promos (VidRipper, iSpy Videos) whose publisher was set to an internal publisher with this brand and publication (see `modules/intel/README.md`).
+
 ## Access
 
 - One permission, `pubsetup.manage`, given to the `owner` and `admin` roles (migration `20261117070000_pubsetup_publications_editors`, and new orgs through the registry). There is deliberately no read tier.

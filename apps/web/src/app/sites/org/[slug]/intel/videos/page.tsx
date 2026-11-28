@@ -2,10 +2,9 @@ import { Badge, Button, Input, Label } from "@pubcommand/ui";
 import Link from "next/link";
 import { Denied, Flash } from "@/components/ui";
 import { intelAccess } from "@/features/intel/context";
-import { competitorOptions } from "@/features/intel/data";
 import { captureVideoAction } from "@/features/intel/more-actions";
 import { TypeBadge, VideoStatusBadge, formatDay } from "@/features/intel/ui";
-import { listVideos, readVideoFilters, videoQueueCounts } from "@/features/intel/video-data";
+import { listVideos, readVideoFilters, videoPublisherOptions, videoQueueCounts } from "@/features/intel/video-data";
 import { toolStatus } from "@/features/intel/video-tools";
 import { AutoRefresh } from "@/features/promos/auto-refresh";
 import { EMAIL_TYPES, EMAIL_TYPE_LABELS, formatDuration, hostOf, sttConfig, sttFirst, sttLabel, videoLimits } from "../../../../../../../../../modules/intel/index";
@@ -17,16 +16,16 @@ export default async function IntelVideosPage({ params, searchParams }: { params
   if (!access.ok) return <Denied title={access.error} />;
   const { scope } = access;
   const filters = readVideoFilters(search);
-  const [videos, counts, competitors, tools] = await Promise.all([
+  const [videos, counts, publishers, tools] = await Promise.all([
     listVideos(scope.organizationId, scope.brand.id, filters),
     videoQueueCounts(scope.organizationId, scope.brand.id),
-    competitorOptions(scope.organizationId, scope.brand.id),
+    videoPublisherOptions(scope.organizationId, scope.brand.id),
     toolStatus(),
   ]);
   const stt = sttConfig(process.env);
   const speechFirst = sttFirst(stt);
   const screenshots = videoLimits(process.env).frames;
-  const filtered = Boolean(filters.competitor || filters.type || filters.status || filters.q || filters.from || filters.to);
+  const filtered = Boolean(filters.publisher || filters.type || filters.status || filters.q || filters.from || filters.to);
   const exportQuery = new URLSearchParams({ kind: "videos" });
   for (const [key, value] of Object.entries(filters)) if (value) exportQuery.set(key, value);
   const toolsMissing = !tools.ytDlp || !tools.ffmpeg;
@@ -93,15 +92,15 @@ export default async function IntelVideosPage({ params, searchParams }: { params
           <Input id="video-q" name="q" defaultValue={filters.q} placeholder="Title, URL or transcript" className="mt-1" />
         </div>
         <div className="min-w-0">
-          <Label htmlFor="video-competitor">Publication</Label>
-          <select id="video-competitor" name="competitor" defaultValue={filters.competitor} className="pc-control mt-1 w-full">
+          <Label htmlFor="video-publisher-filter">Publisher</Label>
+          <select id="video-publisher-filter" name="publisher" defaultValue={filters.publisher} className="pc-control mt-1 w-full">
             <option value="">All</option>
-            {competitors.map((competitor) => (
-              <option key={competitor.id} value={competitor.id}>
-                {competitor.name}
+            {publishers.map((publisher) => (
+              <option key={publisher.id} value={publisher.id}>
+                {publisher.name}
               </option>
             ))}
-            <option value="none">Not matched</option>
+            <option value="none">Not set</option>
           </select>
         </div>
         <div className="min-w-0">
@@ -170,14 +169,15 @@ export default async function IntelVideosPage({ params, searchParams }: { params
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="min-w-0 max-w-full truncate text-sm font-semibold text-ink">{video.competitor?.name ?? hostOf(video.url) ?? video.url}</span>
+                    <span className="min-w-0 max-w-full truncate text-sm font-semibold text-ink">{video.publisherName ?? hostOf(video.url) ?? video.url}</span>
+                    {video.assignedPublicationName ? <Badge>{video.assignedPublicationName}</Badge> : null}
                     <VideoStatusBadge status={video.status} step={video.step} />
                     <TypeBadge type={video.videoType} />
                     {video.platform && video.platform !== "other" ? <Badge>{video.platform}</Badge> : null}
                     {video.durationSec ? <span className="text-xs text-muted">{formatDuration(video.durationSec)}</span> : null}
                     <span className="ml-auto shrink-0 text-xs text-muted">{formatDay(video.createdAt)}</span>
                   </div>
-                  <p className="pc-break mt-0.5 text-sm text-ink">{video.title ?? video.url}</p>
+                  <p className="pc-break mt-0.5 text-sm text-ink">{video.headline ?? video.title ?? video.url}</p>
                   {video.status === "FAILED" && video.error ? <p className="mt-0.5 line-clamp-2 break-words text-xs text-[#912018]">{video.error}</p> : null}
                 </div>
               </Link>
