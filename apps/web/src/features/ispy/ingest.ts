@@ -86,10 +86,17 @@ export async function loadRoutingRegistry(tx: IspyTx) {
     tx.ispyPublisher.findMany({ where: { deletedAt: null }, select: { id: true, name: true, type: true, feed: true, parentId: true, domains: true, fromAddresses: true, excludeBrands: true, linkedOrganizationId: true, linkedBrandId: true } }),
     tx.ispyList.findMany({ where: { deletedAt: null }, select: { id: true, name: true, synonyms: true, publisherId: true, publicationId: true, isIgnored: true, category: true } }),
     tx.ispyRoutingRule.findMany({ where: { enabled: true }, select: { id: true, priority: true, enabled: true, conditions: true, action: true, listId: true, publisherId: true, publicationId: true } }),
-    tx.ispyInbox.findMany({ where: { level: "LIST", listId: { not: null }, status: { not: "RETIRED" } }, select: { id: true, listId: true } }),
+    tx.ispyInbox.findMany({ where: { level: "LIST", listId: { not: null }, status: { not: "RETIRED" } }, select: { id: true, listId: true, status: true, lastMessageAt: true } }),
   ]);
   const parsedRules: RoutingRule[] = rules.map((r) => ({ ...r, action: (r.action as RuleAction) ?? "ROUTE", conditions: parseConditions(r.conditions) }));
-  return { publishers, lists, rules: parsedRules, listInboxByListId: new Map(inboxes.map((i) => [i.listId!, i.id])) };
+  return {
+    publishers,
+    lists,
+    rules: parsedRules,
+    listInboxByListId: new Map(inboxes.map((i) => [i.listId!, i.id])),
+    // Lists whose own inbox is live (active and already receiving): their mail comes from there only.
+    liveListInboxByListId: new Map(inboxes.filter((i) => i.status === "ACTIVE" && i.lastMessageAt).map((i) => [i.listId!, i.id])),
+  };
 }
 
 export type RoutingRegistry = Awaited<ReturnType<typeof loadRoutingRegistry>>;
@@ -113,12 +120,20 @@ export function decideRoute(input: { facts: RoutingFacts; subject: string; inbox
     candidateName: null,
   });
 
-  if (inbox.level === "LIST" && inbox.listId && listById.has(inbox.listId)) return pick(listById.get(inbox.listId)!, `Arrived at the list's own inbox ${inbox.address}.`, null, null);
-
+  // Affiliates (MarketBeat and the others) are sorted by the affiliate alone: no lists, no list
+  // detection, no candidates. A seed inbox, an affiliate sender or an affiliate rule all mean that.
+  const affiliate = (id: string | null | undefined, reason: string, ruleId: string | null = null): RouteDecision | null => {
+    const p = id ? registry.publishers.find((x) => x.id === id && x.type === "AFFILIATE") : undefined;
+    return p ? { listId: null, publicationId: null, publisherId: p.id, ruleId, action: "AFFILIATE", status: "ROUTED", reason: `Affiliate: ${p.name}. ${reason}`, candidateName: null } : null;
+  };
   if (inbox.affiliateSeed) {
-    const list = (inbox.listId && listById.get(inbox.listId)) || registry.lists.find((l) => l.publisherId === inbox.publisherId && l.category === "MARKETING_FILE" && !l.isIgnored);
-    if (list) return pick(list, `Affiliate seed inbox ${inbox.address}: every email is credited to this affiliate's file.`, null, "AFFILIATE");
+    const seed = affiliate(inbox.publisherId, `Arrived at its seed inbox ${inbox.address}.`);
+    if (seed) return seed;
   }
+  const affiliateSender = matchPublisher(facts.fromAddress, registry.publishers.filter((p) => p.type === "AFFILIATE"));
+  if (affiliateSender) return affiliate(affiliateSender.publisher.id, `Sender matches the affiliate's ${affiliateSender.by}.`)!;
+
+  if (inbox.level === "LIST" && inbox.listId && listById.has(inbox.listId)) return pick(listById.get(inbox.listId)!, `Arrived at the list's own inbox ${inbox.address}.`, null, null);
 
   const sender = matchPublisher(facts.fromAddress, registry.publishers);
   const scopePublisherId = sender?.publisher.id ?? inbox.publisherId;
@@ -128,6 +143,10 @@ export function decideRoute(input: { facts: RoutingFacts; subject: string; inbox
       (!r.publicationId || r.publicationId === inbox.publicationId || (r.listId !== null && listById.get(r.listId)?.publicationId === r.publicationId)),
   );
   const rule = firstMatchingRule(facts, applicable);
+  if (rule?.action === "AFFILIATE") {
+    const viaRule = affiliate(rule.publisherId, `Matched routing rule #${rule.priority}.`, rule.id);
+    if (viaRule) return viaRule;
+  }
   if (rule) {
     if (rule.action === "IGNORE") return { listId: null, publicationId: null, publisherId: scopePublisherId, ruleId: rule.id, action: "IGNORE", status: "IGNORED", reason: `Rule #${rule.priority} says ignore.`, candidateName: null };
     const list = rule.listId ? listById.get(rule.listId) : undefined;
@@ -278,11 +297,21 @@ export async function ingestMessage(message: IncomingMessage): Promise<IngestRes
       const registry = await loadRoutingRegistry(tx);
       const facts = routingFacts(prepared, inbox.address);
       const decision = decideRoute({ facts, subject: prepared.subject, inbox, registry });
+      // Either or: once a list's own inbox is live, its mail is taken from there only. The same
+      // list arriving at a Gmail seed, catch-all or publication inbox is no longer stored.
+      const liveInbox = decision.listId ? registry.liveListInboxByListId.get(decision.listId) : undefined;
+      if (liveInbox && liveInbox !== inbox.id) return { status: "skipped" as const, reason: "this list now comes from its own inbox" };
       const publisher = registry.publishers.find((p) => p.id === decision.publisherId) ?? null;
       const sendKind = sendKindFor({ affiliateSeed: inbox.affiliateSeed, publisherType: publisher?.type ?? null, ruleAction: decision.action });
       const sender = senderFacts(prepared.headers);
       const feed = publisher?.feed ?? inbox.feed;
       const copy = await attachCopy(tx, { feed, text: prepared.textBody, subject: prepared.subject, receivedAt: prepared.receivedAt, listId: decision.listId, sendKind, campaignId: sender.campaignId, publisherId: decision.publisherId });
+      // The same send delivered to two of our inboxes (an old Gmail seed and a new list inbox
+      // both subscribed): keep one email, so sends and frequency are not double-counted.
+      if (!copy.newCopy) {
+        const twin = await findTwinDelivery(tx, { copyId: copy.copyId, listId: decision.listId, publisherId: decision.publisherId, subject: prepared.subject, receivedAt: prepared.receivedAt, inboxId: inbox.id, campaignId: sender.campaignId });
+        if (twin) return { status: "duplicate" as const, emailId: twin };
+      }
       const movedTo = decision.listId ? registry.listInboxByListId.get(decision.listId) ?? null : null;
       const email = await tx.ispyEmail.create({
         data: {
@@ -353,4 +382,32 @@ export function trimHeaders(headers: Record<string, string>): Record<string, str
     count += 1;
   }
   return out;
+}
+
+/** Two deliveries count as one send when they sit within this window. */
+export const TWIN_WINDOW_MS = 12 * 3600_000;
+
+/**
+ * An email already stored that is the same send as this one, arriving at another inbox:
+ * the same copy, the same list (or publisher when there is no list) and the same subject
+ * within 12 hours, or the same ESP campaign ID. Returns its id.
+ */
+export async function findTwinDelivery(
+  tx: IspyTx,
+  input: { copyId: string; listId: string | null; publisherId: string | null; subject: string; receivedAt: Date; inboxId: string; campaignId: string | null },
+): Promise<string | null> {
+  const window = { gte: new Date(input.receivedAt.getTime() - TWIN_WINDOW_MS), lte: new Date(input.receivedAt.getTime() + TWIN_WINDOW_MS) };
+  const scope = input.listId ? { listId: input.listId } : input.publisherId ? { publisherId: input.publisherId } : null;
+  if (!scope) return null;
+  const twin = await tx.ispyEmail.findFirst({
+    where: {
+      copyId: input.copyId,
+      ...scope,
+      receivedInboxId: { not: input.inboxId },
+      receivedAt: window,
+      OR: [{ subject: input.subject }, ...(input.campaignId ? [{ campaignId: input.campaignId }] : [])],
+    },
+    select: { id: true },
+  });
+  return twin?.id ?? null;
 }

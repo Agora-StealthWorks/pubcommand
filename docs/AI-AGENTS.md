@@ -73,8 +73,7 @@ sender and deliverability facts), `ispy_copy` (one copy: every send with date, l
 subject, takeaways, offer, topics), `ispy_promo` (landing page, aliases, transcript link or not
 detected, sightings, copies), `ispy_promos` (a week's Promo Radar, sortable), `ispy_trends` (a
 week's niche-wide trends), `ispy_registry` (publishers, publications, lists with their type and
-gurus; search, or the linked dropdown options), `ispy_routing` (a publisher's or publication's
-routing rules in plain words, with hits) and `ispy_alerts` (reuse, new-subject and frequency
+gurus; search, or the linked dropdown options), and `ispy_alerts` (reuse, new-subject and frequency
 alerts). BrainChat in the console has the same read tools over both feeds. All read-only, limited to the feeds the organization sees; "internal" means the
 organization's own linked publications. See `modules/ispy/README.md`.
 
@@ -173,7 +172,7 @@ with a `pca_` key.
     `usage_activity` (what people made, with copy snapshots) and `server_health`.
   - Operations Brain: `search_operations_brain`, `list_operations_brain`,
     `read_operations_note`, `save_operations_note`.
-  - iSpy: the same `ispy_*` read tools over both feeds, plus `ispy_unsorted` (emails no rule
+  - iSpy: the same `ispy_*` read tools over both feeds, plus `ispy_routing` (routing rules, with hits), the source of each email in `ispy_email` (inbox, provider), `ispy_unsorted` (emails no rule
     placed, and candidate lists' mail) and `ispy_list_candidates` (new lists waiting for
     approval). Behind **Can make admin changes**: `ispy_send_to_analyzer` (a promo or copy into
     the console workspace's Promo Analyzer, audited). Approving lists, merges and rule edits stay

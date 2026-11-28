@@ -243,6 +243,11 @@ export async function getEmail(viewer: Viewer, id: string) {
       e.publicationId ? tx.ispyPublication.findUnique({ where: { id: e.publicationId }, select: { id: true, name: true, linkedOrganizationId: true } }) : null,
       e.routedByRuleId ? tx.ispyRoutingRule.findUnique({ where: { id: e.routedByRuleId }, select: { id: true, priority: true, conditions: true, action: true } }) : null,
     ]);
+    if (viewer.orgId) {
+      // Organizations never see where iSpy's mail comes from: no inboxes, providers, raw
+      // provider data, headers or routing. Only staff (the console) see the source.
+      return { ...e, inboxId: null, receivedInboxId: null, inbox: null, receivedInbox: null, providerMessageId: null, providerMeta: null, headers: {}, rawKey: null, routedByRuleId: null, routeReason: null, routeStatus: e.routeStatus === "ROUTED" ? "ROUTED" : "UNSORTED", publisher, publication, rule: null };
+    }
     return { ...e, publisher, publication, rule };
   });
 }
@@ -368,7 +373,9 @@ export async function alerts(viewer: Viewer, feed?: Feed | null) {
         WHERE s.day >= ${new Date(Date.now() - 2 * 86_400_000)} AND p.feed = ANY(${feeds}::text[]) AND p.merged_into_id IS NULL
         GROUP BY p.id, p.headline HAVING COUNT(*) >= 5 ORDER BY sends DESC LIMIT 10`,
     ]);
-    return { reusedToAffiliate, newSubjects, silent, spikes: spikes.map((s) => ({ ...s, sends: Number(s.sends) })) };
+    // Organizations see which list went quiet, never the inbox address behind it.
+    const silentShown = viewer.orgId ? silent.filter((i) => i.list || i.publication).map((i) => ({ ...i, address: "" })) : silent;
+    return { reusedToAffiliate, newSubjects, silent: silentShown, spikes: spikes.map((s) => ({ ...s, sends: Number(s.sends) })) };
   });
 }
 

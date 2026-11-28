@@ -183,6 +183,8 @@ export async function syncCopyNote(copyId: string): Promise<void> {
   const niche = ctx.feed === "HEALTH" ? "health" : "finance";
   const brandTargets = ctx.linked.filter((l) => l.brandId);
   if (brandTargets.length) {
+    // Taught to the brand now (and learned up from there): retire an earlier direct Master Brain copy.
+    await mainBrain((tx) => tx.mainBrainNote.updateMany({ where: { key: `ispy:copy:${copyId}`, editedAt: null, deletedAt: null }, data: { deletedAt: new Date() } })).catch(() => undefined);
     for (const target of brandTargets) {
       await teachBrain({
         organizationId: target.organizationId,

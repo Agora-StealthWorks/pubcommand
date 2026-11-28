@@ -131,7 +131,8 @@ export default async function InboxesPage({ searchParams }: { searchParams: Prom
               {inboxes.map((i) => (
                 <tr key={i.id} className="border-t border-line">
                   <td className={td}>
-                    <code className="pc-break">{i.address}</code>
+                    <code className="pc-break">{i.address}</code>{" "}
+                    <Link href={`/ispy/mail?inbox=${i.id}`} className="text-xs underline">View mail</Link>
                     {i.affiliateSeed ? <div><Pill tone="purple">affiliate seed</Pill></div> : null}
                     {i.lastSyncError ? <div className="text-xs text-[#912018]">{i.lastSyncError}</div> : null}
                   </td>
@@ -139,7 +140,10 @@ export default async function InboxesPage({ searchParams }: { searchParams: Prom
                   <td className={td}>{i.provider === "GMAIL_LEGACY" ? "Gmail" : i.provider === "MACHINEMAIL" ? "MachineMail" : "Inbound"}</td>
                   <td className={td}>{i.list?.name ?? (i.level === "LIST" ? "—" : "rules ↓")}{i.publication && i.level !== "LIST" ? <div className="text-xs text-muted">{i.publication.name}</div> : null}</td>
                   <td className={td}>{ago(i.lastMessageAt)}</td>
-                  <td className={td}><Pill tone={statusTone(i.status)}>{i.status === "PENDING_SIGNUP" ? "subscribe this address" : i.status.toLowerCase()}</Pill></td>
+                  <td className={td}>
+                    <Pill tone={statusTone(i.status)}>{i.status === "PENDING_SIGNUP" ? "subscribe this address" : i.status.toLowerCase()}</Pill>
+                    {i.level === "LIST" && i.status === "ACTIVE" && i.lastMessageAt ? <div className="mt-1 text-xs text-muted">Live: this list now comes only from here; copies reaching Gmail or other inboxes are ignored.</div> : null}
+                  </td>
                   <td className={td}>
                     <div className="flex flex-wrap gap-2">
                       {i.provider === "GMAIL_LEGACY" && i.refreshTokenEnc ? (
@@ -162,7 +166,7 @@ export default async function InboxesPage({ searchParams }: { searchParams: Prom
                           <Back to={back} />
                           <input type="hidden" name="id" value={i.id} />
                           <input type="hidden" name="status" value="RETIRED" />
-                          <button className={btnDanger} type="submit">Retire</button>
+                          <button className={btnDanger} type="submit" title="Stop polling and syncing this inbox. Its mail stays in the feed; the address is not deleted at MachineMail or Google, and you can set it back to active.">Retire</button>
                         </form>
                       ) : null}
                     </div>

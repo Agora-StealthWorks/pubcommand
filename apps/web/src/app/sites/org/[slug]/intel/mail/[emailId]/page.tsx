@@ -8,9 +8,9 @@ import { IspyTypeBadge, KindBadge, formatDay } from "@/features/ispy/org-ui";
 import { getEmail } from "@/features/ispy/read";
 import { currentRequest } from "@/lib/request";
 import { hostOf, isUtilityLink, type EmailLink } from "../../../../../../../../../../modules/intel/index";
-import { INBOX_LEVEL_LABELS, LIST_CATEGORY_LABELS, describeConditions, kindForViewer, parseConditions, type InboxLevel, type ListCategory } from "../../../../../../../../../../modules/ispy/index";
+import { LIST_CATEGORY_LABELS, kindForViewer, type ListCategory } from "../../../../../../../../../../modules/ispy/index";
 
-const VIEWS = ["email", "text", "links", "raw"] as const;
+const VIEWS = ["email", "text", "links"] as const;
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   if (children === null || children === undefined || children === "") return null;
@@ -51,7 +51,6 @@ export default async function IspyEmailPage({ params, searchParams }: { params: 
   const links = (Array.isArray(email.links) ? (email.links as unknown as EmailLink[]) : []).filter((l) => !isUtilityLink(l));
   const auth = (email.authResults ?? null) as { spf?: string | null; dkim?: string | null; dmarc?: string | null } | null;
   const dupResults = search.dupq ? await searchDuplicateTargets(viewer, "PROMO", search.dupq, email.promoId ?? "") : [];
-  const rule = email.rule ? describeConditions(parseConditions(email.rule.conditions)) : null;
 
   return (
     <div className="min-w-0">
@@ -93,7 +92,7 @@ export default async function IspyEmailPage({ params, searchParams }: { params: 
           <nav aria-label="Email view" className="flex flex-wrap gap-1 border-b border-line px-2">
             {VIEWS.filter((v) => v !== "email" || email.htmlBody).map((v) => (
               <Link key={v} href={`${base}${qs({ feed: feedParam, view: v })}`} className={`-mb-px inline-flex min-h-11 items-center border-b-[3px] px-3 text-sm font-bold ${view === v ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink"}`}>
-                {v === "email" ? "Email" : v === "text" ? "Text" : v === "links" ? `Links (${links.length})` : "Raw provider data"}
+                {v === "email" ? "Email" : v === "text" ? "Text" : `Links (${links.length})`}
               </Link>
             ))}
           </nav>
@@ -131,33 +130,15 @@ export default async function IspyEmailPage({ params, searchParams }: { params: 
               )}
             </ul>
           ) : null}
-          {view === "raw" ? (
-            <div className="p-4">
-              <pre className="max-h-[70vh] overflow-auto rounded-md bg-ink p-4 text-xs leading-relaxed text-[#e8ecf3]">{JSON.stringify(email.providerMeta ?? { provider: "none recorded" }, null, 2)}</pre>
-              <p className="mt-2 text-xs text-muted">Everything the mail provider sent with this message, kept as-is.</p>
-            </div>
-          ) : null}
         </section>
 
         <aside className="flex min-w-0 flex-[1_1_300px] flex-col gap-4">
           <div className="rounded-xl border border-line bg-white p-4">
-            <h3 className="text-sm font-semibold text-ink">Why is this email here?</h3>
+            <h3 className="text-sm font-semibold text-ink">About this email</h3>
             <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-ink">
-              {email.receivedInbox ? (
-                <li className="pc-break">
-                  Arrived at <code className="rounded bg-canvas px-1 text-xs">{email.receivedInbox.address}</code> ({INBOX_LEVEL_LABELS[email.receivedInbox.level as InboxLevel] ?? email.receivedInbox.level}).
-                </li>
-              ) : null}
-              {rule && email.rule ? (
-                <li className="pc-break">
-                  Matched rule #{email.rule.priority}: {rule}.
-                </li>
-              ) : null}
-              <li className="pc-break">{email.routeReason ?? "No routing reason recorded."}</li>
               {email.list ? (
                 <li>
                   List: <strong>{email.list.name}</strong> ({LIST_CATEGORY_LABELS[email.list.category as ListCategory] ?? email.list.category})
-                  {email.inbox && email.receivedInbox && email.inbox.address !== email.receivedInbox.address ? <> · moved to <code className="rounded bg-canvas px-1 text-xs">{email.inbox.address}</code></> : null}
                 </li>
               ) : null}
               <li>

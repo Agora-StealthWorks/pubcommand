@@ -5,7 +5,7 @@ import { rawPrisma, tenantDb, TenantIsolationError } from "@pubcommand/db";
 import { approveCandidate, previewRuleOnRecent } from "./admin";
 import { ispyDb } from "./db";
 import { ingestAndProcess } from "./pipeline";
-import { feedCounts, feedFacets, getCopy, listFeed } from "./read";
+import { feedCounts, feedFacets, getCopy, getEmail, listFeed } from "./read";
 
 process.env.DATABASE_URL ??= "postgresql://postgres:postgres@127.0.0.1:5432/pubcommand";
 delete process.env.ANTHROPIC_API_KEY;
@@ -97,10 +97,19 @@ describe("iSpy shared data", () => {
     expect(emails[0]!.inboxId).toBe(ids.listInbox);
     expect(emails[0]!.sendKind).toBe("INTERNAL");
     expect(emails[1]!.sendKind).toBe("AFFILIATE");
-    expect(emails[1]!.listId).toBe(ids.mbList);
+    expect(emails[1]!.listId).toBeNull();
+    expect(emails[1]!.publisherId).toBe(ids.mb);
     expect(emails[0]!.copyId).toBe(emails[1]!.copyId);
     const copy = await ispyDb((tx) => tx.ispyCopy.findUnique({ where: { id: emails[0]!.copyId! } }));
     expect(copy).toMatchObject({ sendCount: 2, subjectCount: 2, firstSeenKind: "INTERNAL", affiliateCount: 1 });
+  });
+
+  it("the same send reaching a second inbox (old Gmail seed + new list inbox) is stored once", async () => {
+    const before = await ispyDb((tx) => tx.ispyEmail.count({ where: { listId: ids.free } }));
+    const twin = await ingestAndProcess([{ raw: eml({ from: `editor@tradeoftheday-${suffix}.com`, to: `totd-free-${suffix}@spy.test`, subject: "Last chance: Bull Run Bonanza", body: `Dear Ann,\n${BODY}`, id: "a-twin", date: "Mon, 23 Nov 2026 10:03:00 +0000" }), inboxId: ids.listInbox }]);
+    expect(twin.added).toBe(0);
+    expect(twin.duplicates).toBe(1);
+    expect(await ispyDb((tx) => tx.ispyEmail.count({ where: { listId: ids.free } }))).toBe(before);
   });
 
   it("an internal copy teaches the linked brand's Brain", async () => {
@@ -117,14 +126,40 @@ describe("iSpy shared data", () => {
     const internal = await listFeed(viewer, { kind: "INTERNAL", publisherId: ids.mta });
     expect(internal.rows.map((r) => r.subject)).toEqual(["Last chance: Bull Run Bonanza"]);
     expect(internal.rows[0]!.seen).toBe(2);
-    const affiliate = await listFeed(viewer, { kind: "AFFILIATE", listId: ids.mbList, sort: "seen" });
+    const affiliate = await listFeed(viewer, { kind: "AFFILIATE", publisherId: ids.mb, sort: "seen" });
     expect(affiliate.rows[0]!.reuse).toContain("first sent internal");
     const other = await listFeed({ orgId: null, feeds: ["FINPUB"] }, { kind: "INTERNAL", publisherId: ids.mta });
     expect(other.total).toBe(1);
     const facets = await feedFacets(viewer, { publicationId: ids.totd });
     expect(facets.lists.map((l) => l.id)).toEqual([ids.free]);
+    // Organizations never see where mail comes from; staff (platform view) do.
+    const asOrg = await getEmail(viewer, internal.rows[0]!.id);
+    expect(asOrg).toMatchObject({ receivedInbox: null, inbox: null, providerMeta: null, routeReason: null, rule: null });
+    const asStaff = await getEmail({ orgId: null, feeds: ["FINPUB"] }, internal.rows[0]!.id);
+    expect(asStaff?.receivedInbox?.address).toBe(`legacy-${suffix}@gmail.com`);
     const copy = await getCopy(viewer, internal.rows[0]!.copyId!);
     expect(copy?.sends.map((s) => s.newSubject)).toEqual([false, true]);
+  });
+
+  it("once a list's own inbox is live, the Gmail seed's copies of that list are not stored", async () => {
+    await ispyDb((tx) => tx.ispyInbox.update({ where: { id: ids.listInbox }, data: { status: "ACTIVE", lastMessageAt: new Date() } }));
+    const fromGmail = await ingestAndProcess([{ raw: eml({ from: `editor@tradeoftheday-${suffix}.com`, to: `legacy-${suffix}@gmail.com`, subject: "Fresh: a brand new editorial", body: `${BODY} fresh ${suffix}`, id: "gmail-after" }), inboxId: ids.legacy }]);
+    expect(fromGmail.added).toBe(0);
+    const fromOwn = await ingestAndProcess([{ raw: eml({ from: `editor@tradeoftheday-${suffix}.com`, to: `totd-free-${suffix}@spy.test`, subject: "Fresh: a brand new editorial", body: `${BODY} fresh ${suffix}`, id: "own-after" }), inboxId: ids.listInbox }]);
+    expect(fromOwn.added).toBe(1);
+    await ispyDb((tx) => tx.ispyInbox.update({ where: { id: ids.listInbox }, data: { lastMessageAt: null } }));
+  });
+
+  it("retires lists created under an affiliate and keeps their mail on the affiliate", async () => {
+    const { detachAffiliateLists } = await import("./pipeline");
+    const legacyList = await ispyDb((tx) => tx.ispyList.create({ data: { publisherId: ids.mb, name: `Old MB list ${suffix}`, category: "MARKETING_FILE" } }));
+    const email = await ispyDb((tx) => tx.ispyEmail.findFirst({ where: { receivedInboxId: ids.seed } }));
+    await ispyDb((tx) => tx.ispyEmail.update({ where: { id: email!.id }, data: { listId: legacyList.id } }));
+    const done = await detachAffiliateLists();
+    expect(done.lists).toBeGreaterThanOrEqual(1);
+    const after = await ispyDb((tx) => tx.ispyEmail.findUnique({ where: { id: email!.id } }));
+    expect(after).toMatchObject({ listId: null, publisherId: ids.mb, sendKind: "AFFILIATE" });
+    expect((await detachAffiliateLists()).lists).toBe(0);
   });
 
   it("an unknown list waits for approval; approving creates the list, its rule and inbox, and moves the mail", async () => {

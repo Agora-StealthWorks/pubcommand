@@ -10,6 +10,7 @@ import { ensureConsoleOrganization } from "@/lib/console-workspace";
 import { rootDomain } from "@/lib/auth";
 import { currentRequest } from "@/lib/request";
 import { authSecret, gmailEnv, gmailRedirectUri } from "../intel/gmail";
+import { autoLinkRegistry } from "./autolink";
 import { applyReport, approveCandidate, createInbox, mergeCandidate, mergeCopies, rejectCandidate, rerouteEmails } from "./admin";
 import { decideCopyType, syncCopyNote } from "./brain";
 import { requireIspyStaff } from "./console-auth";
@@ -222,10 +223,9 @@ export async function setInboxAffiliate(formData: FormData) {
   const back = backPath(formData, "/ispy/affiliates");
   const id = uuidOrNull(formData.get("id"));
   const publisherId = uuidOrNull(formData.get("publisherId"));
-  const listId = uuidOrNull(formData.get("listId"));
   if (!id) go(back, { error: "Unknown inbox." });
   const seed = checked(formData, "affiliateSeed");
-  await ispyDb((tx) => tx.ispyInbox.update({ where: { id }, data: { affiliateSeed: seed, ...(seed ? { publisherId, listId } : {}) } }));
+  await ispyDb((tx) => tx.ispyInbox.update({ where: { id }, data: { affiliateSeed: seed, ...(seed ? { publisherId, listId: null, publicationId: null } : {}) } }));
   await audit(staff.userId, seed ? "ispy.inbox.seed_set" : "ispy.inbox.seed_cleared", "ispy_inbox", id);
   go(back, { notice: seed ? "Inbox is now an affiliate seed." : "Inbox is no longer an affiliate seed." });
 }
@@ -588,4 +588,13 @@ export async function registerMachineMailWebhook(formData: FormData) {
   if (result.secret) await writeIspySettings({ machineMailWebhookSecretEnc: sealSecret(result.secret) });
   await audit(staff.userId, "ispy.setting.webhook_registered", "ispy_setting", null, { secretStored: Boolean(result.secret) });
   go(back, { notice: result.secret ? `Webhook registered for ${url}.` : `MachineMail already had this webhook (${url}). If mail does not arrive, set MACHINEMAIL_WEBHOOK_SECRET from the MachineMail dashboard.` });
+}
+
+// ── Auto-link to PubCommand organizations ──────────────────────────────────
+
+export async function autoLinkAction(formData: FormData) {
+  const staff = await requireIspyStaff();
+  const back = backPath(formData, "/ispy/publications");
+  const plan = await autoLinkRegistry({ actorId: staff.userId });
+  go(back, { notice: plan.publishers.length || plan.publications.length ? `Linked ${plan.publishers.length} publisher(s) and ${plan.publications.length} publication(s) to PubCommand organizations.` : "Nothing new to link: every publisher that matches a PubCommand brand is already linked." });
 }
