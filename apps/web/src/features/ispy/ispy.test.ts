@@ -104,6 +104,14 @@ describe("iSpy shared data", () => {
     expect(copy).toMatchObject({ sendCount: 2, subjectCount: 2, firstSeenKind: "INTERNAL", affiliateCount: 1 });
   });
 
+  it("the same send reaching a second inbox (old Gmail seed + new list inbox) is stored once", async () => {
+    const before = await ispyDb((tx) => tx.ispyEmail.count({ where: { listId: ids.free } }));
+    const twin = await ingestAndProcess([{ raw: eml({ from: `editor@tradeoftheday-${suffix}.com`, to: `totd-free-${suffix}@spy.test`, subject: "Last chance: Bull Run Bonanza", body: `Dear Ann,\n${BODY}`, id: "a-twin", date: "Mon, 23 Nov 2026 10:03:00 +0000" }), inboxId: ids.listInbox }]);
+    expect(twin.added).toBe(0);
+    expect(twin.duplicates).toBe(1);
+    expect(await ispyDb((tx) => tx.ispyEmail.count({ where: { listId: ids.free } }))).toBe(before);
+  });
+
   it("an internal copy teaches the linked brand's Brain", async () => {
     const email = await ispyDb((tx) => tx.ispyEmail.findFirst({ where: { receivedInboxId: ids.legacy } }));
     const note = await tenantDb(ids.org).knowledgePage.findFirst({ where: { sourceRef: `ispy-copy:${email!.copyId}` } });

@@ -295,6 +295,12 @@ export async function ingestMessage(message: IncomingMessage): Promise<IngestRes
       const sender = senderFacts(prepared.headers);
       const feed = publisher?.feed ?? inbox.feed;
       const copy = await attachCopy(tx, { feed, text: prepared.textBody, subject: prepared.subject, receivedAt: prepared.receivedAt, listId: decision.listId, sendKind, campaignId: sender.campaignId, publisherId: decision.publisherId });
+      // The same send delivered to two of our inboxes (an old Gmail seed and a new list inbox
+      // both subscribed): keep one email, so sends and frequency are not double-counted.
+      if (!copy.newCopy) {
+        const twin = await findTwinDelivery(tx, { copyId: copy.copyId, listId: decision.listId, publisherId: decision.publisherId, subject: prepared.subject, receivedAt: prepared.receivedAt, inboxId: inbox.id, campaignId: sender.campaignId });
+        if (twin) return { status: "duplicate" as const, emailId: twin };
+      }
       const movedTo = decision.listId ? registry.listInboxByListId.get(decision.listId) ?? null : null;
       const email = await tx.ispyEmail.create({
         data: {
@@ -365,4 +371,32 @@ export function trimHeaders(headers: Record<string, string>): Record<string, str
     count += 1;
   }
   return out;
+}
+
+/** Two deliveries count as one send when they sit within this window. */
+export const TWIN_WINDOW_MS = 12 * 3600_000;
+
+/**
+ * An email already stored that is the same send as this one, arriving at another inbox:
+ * the same copy, the same list (or publisher when there is no list) and the same subject
+ * within 12 hours, or the same ESP campaign ID. Returns its id.
+ */
+export async function findTwinDelivery(
+  tx: IspyTx,
+  input: { copyId: string; listId: string | null; publisherId: string | null; subject: string; receivedAt: Date; inboxId: string; campaignId: string | null },
+): Promise<string | null> {
+  const window = { gte: new Date(input.receivedAt.getTime() - TWIN_WINDOW_MS), lte: new Date(input.receivedAt.getTime() + TWIN_WINDOW_MS) };
+  const scope = input.listId ? { listId: input.listId } : input.publisherId ? { publisherId: input.publisherId } : null;
+  if (!scope) return null;
+  const twin = await tx.ispyEmail.findFirst({
+    where: {
+      copyId: input.copyId,
+      ...scope,
+      receivedInboxId: { not: input.inboxId },
+      receivedAt: window,
+      OR: [{ subject: input.subject }, ...(input.campaignId ? [{ campaignId: input.campaignId }] : [])],
+    },
+    select: { id: true },
+  });
+  return twin?.id ?? null;
 }
