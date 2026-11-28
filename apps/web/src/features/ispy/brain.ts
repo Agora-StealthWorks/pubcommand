@@ -8,6 +8,9 @@ import {
   liftType,
   normalizeCopyExtraction,
   typeFromHint,
+  correctionsPromptBlock,
+  habitType,
+  pickPromptCorrections,
   canonListName,
   type CopyExtraction,
   type Owner,
@@ -19,6 +22,7 @@ import { teachBrain } from "../brain/teach";
 import { mainBrain } from "../main-brain/db";
 import { uniqueMainSlug } from "../main-brain/learn";
 import { ispyDb, type IspyTx } from "./db";
+import { loadCorrections } from "./corrections";
 
 export function asCopyExtraction(value: unknown): CopyExtraction | null {
   return value && typeof value === "object" ? normalizeCopyExtraction(value) : null;
@@ -39,8 +43,10 @@ export async function extractCopy(copyId: string): Promise<"DONE" | "NONE" | "FA
     return "NONE";
   }
   await ispyDb((tx) => tx.ispyCopy.update({ where: { id: copyId }, data: { extractionStatus: "RUNNING" } }));
+  // Staff type fixes teach the call: the sender's own first, then the feed's newest.
+  const fixes = pickPromptCorrections(await loadCorrections(copy.feed).catch(() => []), first.fromAddress);
   const answer = await runStructured<unknown>({
-    system: COPY_EXTRACTION_SYSTEM,
+    system: COPY_EXTRACTION_SYSTEM + correctionsPromptBlock(fixes),
     input: [{ type: "text", text: copyExtractionPrompt({ feed: copy.feed, fromName: first.fromName, fromAddress: first.fromAddress, subject: first.subject, text: first.textBody, landingHeadline: first.promo?.headline ?? null }) }],
     schema: COPY_EXTRACTION_SCHEMA as unknown as Record<string, unknown>,
     effort: "low",
@@ -79,7 +85,7 @@ export async function decideCopyType(copyId: string): Promise<void> {
   await ispyDb(async (tx) => {
     const copy = await tx.ispyCopy.findUnique({
       where: { id: copyId },
-      select: { typeOverridden: true, emailType: true, extraction: true, promoId: true, emails: { take: 1, orderBy: { receivedAt: "asc" }, select: { publisherId: true, publicationId: true } } },
+      select: { feed: true, typeOverridden: true, emailType: true, extraction: true, promoId: true, emails: { take: 1, orderBy: { receivedAt: "asc" }, select: { publisherId: true, publicationId: true, fromAddress: true, listId: true } } },
     });
     if (!copy) return;
     let type = copy.emailType;
@@ -107,7 +113,10 @@ export async function decideCopyType(copyId: string): Promise<void> {
         decided = typeFromHint(extraction.typeHint, { promotedBrandIsSender: isSender, promotedBrandIsSameGroup: sameGroup });
       }
       type = decided ?? (copy.promoId ? "PROMO" : "OTHER");
-      await tx.ispyCopy.update({ where: { id: copyId }, data: { emailType: type } });
+      // A habit learned from staff fixes for this sender or list wins over the automatic answer.
+      const habit = first ? habitType(await loadCorrections(copy.feed, tx), { fromAddress: first.fromAddress, listId: first.listId }, type) : null;
+      if (habit) type = habit;
+      await tx.ispyCopy.update({ where: { id: copyId }, data: { emailType: type, typeLearned: !!habit } });
     }
     const extraction = asCopyExtraction(copy.extraction);
     await tx.ispyEmail.updateMany({ where: { copyId }, data: { emailType: type, ...(extraction ? { topics: extraction.topics, gurus: extraction.gurus } : {}) } });

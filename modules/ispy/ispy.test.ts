@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  allHabits,
+  correctionsPromptBlock,
+  habitType,
+  pickPromptCorrections,
   canonicalKey,
   contentKey,
   copyNote,
@@ -238,5 +242,40 @@ describe("auto-link to PubCommand", () => {
     const plan = planAutoLinks(brands, publishers);
     expect(plan.publishers).toEqual([{ publisherId: "p-mta", brandId: "b-mta", organizationId: "o-mta", why: "name" }]);
     expect(plan.publications.map((p) => [p.publicationId, p.calendarPublicationId, p.why])).toEqual([["ip-totd", "cp-totd", "name"], ["ip-vip", "cp-vip", "pub code"]]);
+  });
+});
+
+describe("type corrections", () => {
+  const fix = (fromAddress: string, wasType: string, correctType: string, listId: string | null = null, note: string | null = null) => ({ fromAddress, listId, subject: "s", excerpt: "e", wasType, correctType, note, createdAt: new Date("2026-11-20") });
+
+  it("learns a habit after two agreeing fixes for the same sender, and not after one", () => {
+    const one = [fix("alerts@totd.com", "PROMO", "EDITORIAL")];
+    expect(habitType(one, { fromAddress: "alerts@totd.com", listId: null }, "PROMO")).toBeNull();
+    const two = [...one, fix("Alerts@TOTD.com", "PROMO", "EDITORIAL")];
+    expect(habitType(two, { fromAddress: "alerts@totd.com", listId: null }, "PROMO")).toBe("EDITORIAL");
+    // Only for the type staff were fixing.
+    expect(habitType(two, { fromAddress: "alerts@totd.com", listId: null }, "WELCOME")).toBeNull();
+    // Not for another sender.
+    expect(habitType(two, { fromAddress: "news@other.com", listId: null }, "PROMO")).toBeNull();
+  });
+
+  it("drops a habit when the record is mixed, and learns by list too", () => {
+    const mixed = [fix("a@x.com", "PROMO", "EDITORIAL"), fix("a@x.com", "PROMO", "EDITORIAL"), fix("a@x.com", "EDITORIAL", "PROMO")];
+    expect(habitType(mixed, { fromAddress: "a@x.com", listId: null }, "PROMO")).toBeNull();
+    const split = [fix("a@x.com", "PROMO", "EDITORIAL"), fix("a@x.com", "PROMO", "EXTERNAL_LIFT")];
+    expect(habitType(split, { fromAddress: "a@x.com", listId: null }, "PROMO")).toBeNull();
+    const byList = [fix("a@x.com", "OTHER", "WELCOME", "L1"), fix("b@x.com", "OTHER", "WELCOME", "L1")];
+    expect(habitType(byList, { fromAddress: "c@x.com", listId: "L1" }, "OTHER")).toBe("WELCOME");
+    expect(allHabits(byList, new Map([["L1", "TOTD Free"]]))).toEqual([{ scope: "list TOTD Free", from: "OTHER", to: "WELCOME", fixes: 2 }]);
+  });
+
+  it("shows the AI the sender's own fixes first, with the reason", () => {
+    const list = [fix("x@far.com", "PROMO", "EDITORIAL"), fix("b@totd.com", "PROMO", "EXTERNAL_LIFT"), fix("a@totd.com", "PROMO", "EDITORIAL", null, "free daily column, the ad is a sidebar")];
+    const picked = pickPromptCorrections(list, "a@totd.com", 2);
+    expect(picked.map((c) => c.fromAddress)).toEqual(["a@totd.com", "b@totd.com"]);
+    const block = correctionsPromptBlock(picked);
+    expect(block).toContain("looked like promo, staff say editorial. Why: free daily column");
+    expect(block).toContain("looked like promo, staff say lift.");
+    expect(correctionsPromptBlock([])).toBe("");
   });
 });

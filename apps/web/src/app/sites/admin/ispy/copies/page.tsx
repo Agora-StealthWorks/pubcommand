@@ -37,7 +37,7 @@ export default async function CopiesPage({ searchParams }: { searchParams: Promi
   const [total, copies] = await ispyDb((tx) =>
     Promise.all([
       tx.ispyCopy.count({ where }),
-      tx.ispyCopy.findMany({ where, orderBy: [SORTS[sort]!(dir), { id: "asc" }], skip: (page - 1) * 50, take: 50, select: { id: true, title: true, emailType: true, typeOverridden: true, firstSeenAt: true, lastSeenAt: true, firstSeenKind: true, sendCount: true, subjectCount: true, listCount: true, affiliateCount: true, extractionStatus: true } }),
+      tx.ispyCopy.findMany({ where, orderBy: [SORTS[sort]!(dir), { id: "asc" }], skip: (page - 1) * 50, take: 50, select: { id: true, title: true, emailType: true, typeOverridden: true, typeLearned: true, firstSeenAt: true, lastSeenAt: true, firstSeenKind: true, sendCount: true, subjectCount: true, listCount: true, affiliateCount: true, extractionStatus: true } }),
     ]),
   );
   const params: Record<string, string | undefined> = { ...query, feed };
@@ -107,7 +107,7 @@ export default async function CopiesPage({ searchParams }: { searchParams: Promi
                   </td>
                   <td className={td}>
                     <Pill tone={typeTone(c.emailType)}>{EMAIL_TYPE_LABELS[c.emailType as IspyEmailType] ?? c.emailType}</Pill>
-                    {c.typeOverridden ? <div className="text-xs text-muted">set by staff</div> : null}
+                    {c.typeOverridden ? <div className="text-xs text-muted">set by staff</div> : c.typeLearned ? <div className="text-xs text-muted">learned from staff fixes</div> : null}
                   </td>
                   <td className={`${td} whitespace-nowrap`}>{day(c.firstSeenAt)}</td>
                   <td className={`${td} whitespace-nowrap`}>{day(c.lastSeenAt)}</td>
@@ -128,6 +128,7 @@ export default async function CopiesPage({ searchParams }: { searchParams: Promi
                             </option>
                           ))}
                         </select>
+                        <input name="why" aria-label="Why (optional, teaches iSpy)" placeholder="Why? (optional)" maxLength={500} className="pc-control w-40" />
                         <button className={btnSm} type="submit">Set type</button>
                       </form>
                       <form action={mergeCopyAction} className="flex flex-wrap gap-1">

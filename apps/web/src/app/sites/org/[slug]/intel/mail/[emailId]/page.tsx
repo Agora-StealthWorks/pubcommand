@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
 import { ispyEmailDocument, ispyEmailHtml } from "@/features/ispy/email-view";
 import { ReportPanel } from "@/features/ispy/org-blocks";
+import { ispyStaff } from "@/features/ispy/console-auth";
+import { FixTypeForm } from "@/features/ispy/console-forms";
 import { UUID, ispyOrgScope, qs, searchDuplicateTargets } from "@/features/ispy/org-data";
 import { IspyTypeBadge, KindBadge, formatDay } from "@/features/ispy/org-ui";
 import { getEmail } from "@/features/ispy/read";
@@ -42,6 +44,8 @@ export default async function IspyEmailPage({ params, searchParams }: { params: 
   const email = await getEmail(viewer, emailId);
   if (!email) notFound();
   const { origin } = await currentRequest();
+  // iSpy staff can fix the type right here; organization members never see this.
+  const staff = await ispyStaff();
   const feedParam = search.feed;
   const view = (VIEWS as readonly string[]).includes(search.view ?? "") ? (search.view as (typeof VIEWS)[number]) : email.htmlBody ? "email" : "text";
   const base = `/ispy/mail/${email.id}`;
@@ -133,6 +137,12 @@ export default async function IspyEmailPage({ params, searchParams }: { params: 
         </section>
 
         <aside className="flex min-w-0 flex-[1_1_300px] flex-col gap-4">
+          {staff && email.copy ? (
+            <div className="rounded-xl border border-line bg-white p-4 text-sm">
+              <h3 className="text-sm font-semibold text-ink">Fix type (iSpy staff)</h3>
+              <FixTypeForm copyId={email.copy.id} emailId={email.id} type={email.copy.emailType} overridden={email.copy.typeOverridden} learned={email.copy.typeLearned} back={back} />
+            </div>
+          ) : null}
           <div className="rounded-xl border border-line bg-white p-4">
             <h3 className="text-sm font-semibold text-ink">About this email</h3>
             <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-ink">
