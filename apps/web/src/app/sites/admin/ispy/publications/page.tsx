@@ -4,6 +4,7 @@ import { FEED_LABELS, FEEDS, LIST_CATEGORY_LABELS, PUBLISHER_TYPE_LABELS, isOneO
 import { loadCalendarPublications, loadOrgOptions, loadRegistry, type Registry } from "@/features/ispy/console-data";
 import { CreateInboxButton, DeleteListButton, DeletePublicationButton, DeletePublisherButton, ListForm, PublicationForm, PublisherForm, type OrgOption, type CalOption } from "@/features/ispy/console-forms";
 import { ago, card, Pill, statusTone } from "@/features/ispy/console-ui";
+import { autoLinkAction } from "@/features/ispy/console-actions";
 
 export const metadata = { title: "iSpy · Publications" };
 
@@ -38,6 +39,10 @@ export default async function PublicationsPage({ searchParams }: { searchParams:
           <h2 className="text-lg font-semibold">Publications</h2>
           <p className="text-sm text-muted">Group → publisher → publication → lists → inboxes. Link a publisher or publication to an organization to teach its Brain. Affiliates live under <Link className="underline" href="/ispy/affiliates">Affiliate Lists</Link>.</p>
         </div>
+        <form action={autoLinkAction} title="Match iSpy publishers and publications to PubCommand organizations, brands and Publication Setup records (by internal pub codes and names). Only fills empty links.">
+          <input type="hidden" name="back" value={`/ispy/publications?feed=${feed}`} />
+          <button type="submit" className="inline-flex min-h-9 items-center rounded-md border border-line bg-white px-3 text-sm font-semibold hover:bg-canvas">Auto-link to PubCommand orgs</button>
+        </form>
         <nav aria-label="Feed" className="inline-flex gap-1 rounded-lg border border-line bg-white p-1">
           {FEEDS.map((f) => (
             <Link key={f} href={`/ispy/publications?feed=${f}`} aria-current={f === feed ? "page" : undefined} className={`inline-flex min-h-9 items-center rounded-md px-3 text-sm font-semibold ${f === feed ? "bg-accent text-white" : "hover:bg-canvas"}`}>

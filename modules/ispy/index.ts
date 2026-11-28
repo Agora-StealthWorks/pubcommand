@@ -11,3 +11,4 @@ export * from "./headers";
 export * from "./trends";
 export * from "./facets";
 export { canonListName, cleanListName, isHotlistSignal, isPlausibleNewListName, looksLikeHeadline, looksLikeSubjectLine } from "./list-name";
+export * from "./autolink";

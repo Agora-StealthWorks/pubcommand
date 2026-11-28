@@ -220,3 +220,23 @@ describe("notes and headers", () => {
     expect(priceBucket("FREE report")).toBe("Free report / lead-gen");
   });
 });
+
+describe("auto-link to PubCommand", () => {
+  it("links MTA by name and its publications by pub code or name; skips affiliates", async () => {
+    const { planAutoLinks } = await import("./autolink");
+    const brands = [
+      { id: "b-mta", organizationId: "o-mta", name: "Monument Traders Alliance", orgName: "MTA", publications: [{ id: "cp-totd", code: "TOD", name: "Trade of the Day" }, { id: "cp-vip", code: "VIP", name: "Bryan Bottarelli VIP" }], listLabels: [] },
+      { id: "b-x", organizationId: "o-x", name: "Other Co", orgName: "Other", publications: [], listLabels: [] },
+    ];
+    const publishers = [
+      { id: "p-mta", name: "Monument Traders Alliance", type: "INTERNAL", linkedBrandId: null, publications: [
+        { id: "ip-totd", name: "Trade of the Day", linkedCalendarPublicationId: null, lists: [{ name: "Trade of the Day Wakeup Watchlist", codes: [] }] },
+        { id: "ip-vip", name: "War Room", linkedCalendarPublicationId: null, lists: [{ name: "War Room", codes: ["VIP"] }] },
+      ] },
+      { id: "p-mb", name: "MarketBeat", type: "AFFILIATE", linkedBrandId: null, publications: [] },
+    ];
+    const plan = planAutoLinks(brands, publishers);
+    expect(plan.publishers).toEqual([{ publisherId: "p-mta", brandId: "b-mta", organizationId: "o-mta", why: "name" }]);
+    expect(plan.publications.map((p) => [p.publicationId, p.calendarPublicationId, p.why])).toEqual([["ip-totd", "cp-totd", "name"], ["ip-vip", "cp-vip", "pub code"]]);
+  });
+});
