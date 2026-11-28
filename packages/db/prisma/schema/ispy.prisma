@@ -81,6 +81,8 @@ model IspyList {
   isIgnored        Boolean           @default(false) @map("is_ignored")
   editorialPubCode String?           @map("editorial_pub_code")
   dedicatedPubCode String?           @map("dedicated_pub_code")
+  /// The Publication Setup record this list belongs to (a brand linked to the publication or publisher).
+  linkedCalendarPublicationId String? @map("linked_calendar_publication_id") @db.Uuid
   notes            String?
   legacyId         String?           @unique @map("legacy_id")
   createdAt        DateTime          @default(now()) @map("created_at")
@@ -94,6 +96,7 @@ model IspyList {
 
   @@index([publisherId])
   @@index([publicationId])
+  @@index([linkedCalendarPublicationId])
   @@map("ispy_lists")
 }
 

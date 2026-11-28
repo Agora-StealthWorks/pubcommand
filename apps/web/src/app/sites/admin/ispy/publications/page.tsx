@@ -167,7 +167,7 @@ function PublisherNode({
                   Routing rules →
                 </Link>
               </div>
-              <ListTable lists={lists} registry={registry} publisherId={p.id} back={back} />
+              <ListTable lists={lists} registry={registry} publisherId={p.id} back={back} cals={cals} />
               <p className="mt-2 text-sm">
                 <span className="text-muted">Gurus: </span>
                 {gurus.length ? gurus.map((g) => `${g.guru.name} (${g.role})`).join(", ") : "none yet"} · <Link href={`/ispy/gurus?publication=${pub.id}`} className="underline">manage</Link>
@@ -181,7 +181,7 @@ function PublisherNode({
               <details className="mt-2">
                 <summary className="cursor-pointer text-sm font-semibold">Edit publication</summary>
                 <div className="mt-2 flex flex-col gap-2">
-                  <PublicationForm publisherId={p.id} publication={pub} orgs={orgs} cals={pubCals.length ? pubCals : cals} back={back} />
+                  <PublicationForm publisherId={p.id} publication={pub} orgs={orgs} cals={pubCals} back={back} />
                   <DeletePublicationButton id={pub.id} back={back} />
                 </div>
               </details>
@@ -191,14 +191,14 @@ function PublisherNode({
         {looseLists.length ? (
           <div className="rounded-md border border-dashed border-line p-3">
             <strong className="text-sm">Lists without a publication</strong>
-            <ListTable lists={looseLists} registry={registry} publisherId={p.id} back={back} publications={publications.map((x) => ({ id: x.id, name: x.name }))} />
+            <ListTable lists={looseLists} registry={registry} publisherId={p.id} back={back} cals={cals} publications={publications.map((x) => ({ id: x.id, name: x.name }))} />
           </div>
         ) : null}
         {!isGroup ? (
           <details className="rounded-md border border-line p-3">
             <summary className="cursor-pointer text-sm font-semibold">+ Add a publication to {p.name}</summary>
             <div className="mt-2">
-              <PublicationForm publisherId={p.id} orgs={orgs} cals={cals.filter((c) => !p.linkedBrandId || c.brandId === p.linkedBrandId)} back={back} />
+              <PublicationForm publisherId={p.id} orgs={orgs} cals={cals.filter((c) => !!p.linkedBrandId && c.brandId === p.linkedBrandId)} back={back} />
             </div>
           </details>
         ) : null}
@@ -219,7 +219,13 @@ function InboxChip({ inbox }: { inbox: Registry["inboxes"][number] }) {
   );
 }
 
-function ListTable({ lists, registry, publisherId, back, publications }: { lists: Registry["lists"]; registry: Registry; publisherId: string; back: string; publications?: { id: string; name: string }[] }) {
+function ListTable({ lists, registry, publisherId, back, publications, cals }: { lists: Registry["lists"]; registry: Registry; publisherId: string; back: string; publications?: { id: string; name: string }[]; cals: CalOption[] }) {
+  // Only the Publication Setup records of the brand linked to the list's publication (or publisher).
+  const publisherBrand = registry.publishers.find((x) => x.id === publisherId)?.linkedBrandId ?? null;
+  const calsFor = (publicationId: string | null) => {
+    const brandId = (publicationId ? registry.publications.find((x) => x.id === publicationId)?.linkedBrandId : null) ?? publisherBrand;
+    return brandId ? cals.filter((c) => c.brandId === brandId) : [];
+  };
   if (!lists.length) return <p className="mt-2 text-sm text-muted">No lists yet.</p>;
   return (
     <div className="pc-scroll mt-2">
@@ -242,6 +248,7 @@ function ListTable({ lists, registry, publisherId, back, publications }: { lists
                   {l.name}{" "}
                   <Link href={`/ispy/mail?list=${l.id}`} className="text-xs font-normal underline">View mail</Link>
                   {l.isIgnored ? <span className="ml-1"><Pill>ignored</Pill></span> : null}
+                  {l.linkedCalendarPublicationId ? <span className="ml-1"><Pill tone="ok">Publication Setup: {cals.find((c) => c.id === l.linkedCalendarPublicationId)?.code ?? "linked"}</Pill></span> : null}
                   {l.synonyms.length ? <div className="text-xs font-normal text-muted">also: {l.synonyms.join(", ")}</div> : null}
                 </td>
                 <td className="px-3 py-2">{LIST_CATEGORY_LABELS[l.category as ListCategory] ?? l.category}</td>
@@ -262,7 +269,7 @@ function ListTable({ lists, registry, publisherId, back, publications }: { lists
                   <details>
                     <summary className="cursor-pointer text-sm underline">Edit</summary>
                     <div className="mt-2 flex min-w-[520px] flex-col gap-2">
-                      <ListForm publisherId={publisherId} publicationId={l.publicationId} list={l} publications={publications} back={back} />
+                      <ListForm publisherId={publisherId} publicationId={l.publicationId} list={l} publications={publications} back={back} cals={calsFor(l.publicationId)} />
                       <DeleteListButton id={l.id} back={back} />
                     </div>
                   </details>

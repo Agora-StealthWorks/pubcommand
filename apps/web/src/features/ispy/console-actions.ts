@@ -155,11 +155,24 @@ export async function saveList(formData: FormData) {
   const category = text(formData, "category");
   if (!publisherId || !name) go(back, { error: "A list needs a publisher and a name." });
   if (!isOneOf(LIST_CATEGORIES, category)) go(back, { error: "Pick a list type." });
+  // Publication Setup record: only one of the brand linked to the list's publication (or
+  // publisher). Forms without the field (new lists) leave the link as it is.
+  const linkedCalendarPublicationId = formData.has("linkedCalendarPublicationId") ? uuidOrNull(formData.get("linkedCalendarPublicationId")) : undefined;
+  if (linkedCalendarPublicationId) {
+    const owner = await ispyDb(async (tx) => {
+      const pub = publicationId ? await tx.ispyPublication.findUnique({ where: { id: publicationId }, select: { linkedBrandId: true } }) : null;
+      const publisher = await tx.ispyPublisher.findUnique({ where: { id: publisherId }, select: { linkedBrandId: true } });
+      const cal = await tx.calendarPublication.findUnique({ where: { id: linkedCalendarPublicationId }, select: { brandId: true } });
+      return { brandId: pub?.linkedBrandId ?? publisher?.linkedBrandId ?? null, calBrandId: cal?.brandId ?? null };
+    });
+    if (!owner.brandId || owner.calBrandId !== owner.brandId) go(back, { error: "That Publication Setup record is not one of this publication's brand." });
+  }
   const data = {
     publisherId,
     publicationId,
     name,
     category,
+    ...(linkedCalendarPublicationId !== undefined ? { linkedCalendarPublicationId } : {}),
     synonyms: list(formData, "synonyms"),
     isIgnored: checked(formData, "isIgnored"),
     editorialPubCode: optional(formData, "editorialPubCode", 60),

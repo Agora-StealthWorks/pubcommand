@@ -21,10 +21,13 @@ export async function autoLinkRegistry(input: { actorId: string | null; dryRun?:
         select: { id: true, name: true, type: true, linkedBrandId: true, publications: { where: { deletedAt: null }, select: { id: true, name: true, linkedCalendarPublicationId: true, lists: { where: { deletedAt: null }, select: { name: true, editorialPubCode: true, dedicatedPubCode: true } } } } },
       }),
     ]);
-    const [pubs, labels] = await Promise.all([
+    // A Publication Setup record already linked to an iSpy publication is not offered again.
+    const taken = new Set((await tx.ispyPublication.findMany({ where: { linkedCalendarPublicationId: { not: null } }, select: { linkedCalendarPublicationId: true } })).map((r) => r.linkedCalendarPublicationId!));
+    const [allPubs, labels] = await Promise.all([
       tx.calendarPublication.findMany({ where: { brandId: { in: brands.map((b) => b.id) }, deletedAt: null }, select: { id: true, brandId: true, code: true, name: true } }),
       tx.calendarListMapping.findMany({ where: { brandId: { in: brands.map((b) => b.id) }, pubCode: { not: "" } }, select: { brandId: true, label: true, pubCode: true } }),
     ]);
+    const pubs = allPubs.filter((p) => !taken.has(p.id));
     return planAutoLinks(
       brands.map((b) => ({ id: b.id, organizationId: b.organizationId, name: b.name, orgName: b.organization.name, publications: pubs.filter((p) => p.brandId === b.id), listLabels: labels.filter((l) => l.brandId === b.id) })),
       publishers.map((p) => ({ ...p, publications: p.publications.map((pub) => ({ ...pub, lists: pub.lists.map((l) => ({ name: l.name, codes: [l.editorialPubCode, l.dedicatedPubCode].filter((c): c is string => !!c) })) })) })),

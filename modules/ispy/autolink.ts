@@ -57,3 +57,39 @@ export function planAutoLinks(brands: readonly LinkBrand[], publishers: readonly
   }
   return plan;
 }
+
+/**
+ * Publication Setup → an existing iSpy publication, so setting up an organization never
+ * creates a second copy of a publication iSpy already knows (with its mail and inboxes).
+ * A candidate must match the record by pub code or name (exact name beats "starts with"),
+ * and belong to that brand: its publisher is linked to the brand, or (unlinked) has the
+ * brand's or organization's name, or a list carries the record's pub code. Among matches,
+ * the strongest signal wins, then the one with the most mail.
+ */
+export type ExistingPublication = { id: string; name: string; aliases: string[]; codes: string[]; publisherName: string; publisherBrandId: string | null; emails: number };
+
+export function findExistingPublication(record: { code: string; name: string; brandId: string }, brand: { name: string; orgName: string }, candidates: readonly ExistingPublication[]): string | null {
+  const code = record.code.trim().toUpperCase();
+  const want = canonListName(record.name);
+  const scored = candidates
+    .map((p) => {
+      const codeHit = !!code && p.codes.some((c) => c.trim().toUpperCase() === code);
+      const names = [p.name, ...p.aliases];
+      const exact = !!want && names.some((n) => canonListName(n) === want);
+      const prefix = !exact && names.some((n) => same(n, record.name));
+      if (!codeHit && !exact && !prefix) return null;
+      const ownsBrand = p.publisherBrandId ? p.publisherBrandId === record.brandId : codeHit || same(p.publisherName, brand.name) || same(p.publisherName, brand.orgName);
+      if (!ownsBrand) return null;
+      return { id: p.id, score: (codeHit ? 4 : 0) + (exact ? 2 : 0) + (prefix ? 1 : 0), emails: p.emails };
+    })
+    .filter((x): x is { id: string; score: number; emails: number } => !!x)
+    .sort((a, b) => b.score - a.score || b.emails - a.emails);
+  return scored[0]?.id ?? null;
+}
+
+/** Which of several duplicate records keeps living: the one with the mail history, then an imported one, then the oldest. */
+export function pickSurvivor<T extends { id: string; emails: number; imported: boolean; createdAt: Date }>(rows: readonly T[]): T | null {
+  return [...rows].sort((a, b) => b.emails - a.emails || Number(b.imported) - Number(a.imported) || a.createdAt.getTime() - b.createdAt.getTime())[0] ?? null;
+}
+
+export { same as sameRegistryName };
