@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  findExistingPublication,
+  pickSurvivor,
+  type ExistingPublication,
   allHabits,
   correctionsPromptBlock,
   habitType,
@@ -277,5 +280,34 @@ describe("type corrections", () => {
     expect(block).toContain("looked like promo, staff say editorial. Why: free daily column");
     expect(block).toContain("looked like promo, staff say lift.");
     expect(correctionsPromptBlock([])).toBe("");
+  });
+});
+
+describe("set-up never duplicates a known publication", () => {
+  const brand = { name: "Banyan Hill", orgName: "Banyan Hill Publishing" };
+  const rec = { code: "BHD", name: "Banyan Hill Daily", brandId: "b-bh" };
+  const cand = (over: Partial<ExistingPublication>): ExistingPublication => ({ id: "x", name: "Banyan Hill Daily", aliases: [], codes: [], publisherName: "Banyan Hill Publishing", publisherBrandId: null, emails: 10, ...over });
+
+  it("finds the imported publication by name under the brand's publisher", () => {
+    expect(findExistingPublication(rec, brand, [cand({ id: "old" })])).toBe("old");
+    // Another company's publication with the same name is not ours.
+    expect(findExistingPublication(rec, brand, [cand({ id: "other", publisherName: "Stansberry Research" })])).toBeNull();
+    expect(findExistingPublication(rec, brand, [cand({ id: "linked-elsewhere", publisherBrandId: "b-other" })])).toBeNull();
+  });
+
+  it("prefers pub code, then exact name, then the one with more mail", () => {
+    const list = [cand({ id: "prefix", name: "Banyan Hill Daily Alerts", emails: 900 }), cand({ id: "exact", emails: 5 }), cand({ id: "code", name: "BH Daily", codes: ["bhd"], publisherName: "Weiss", emails: 1 })];
+    expect(findExistingPublication(rec, brand, list)).toBe("code");
+    expect(findExistingPublication(rec, brand, list.slice(0, 2))).toBe("exact");
+    expect(findExistingPublication(rec, brand, [cand({ id: "a", emails: 3 }), cand({ id: "b", emails: 30 })])).toBe("b");
+    // The dedicated list code identifies its lists too.
+    expect(findExistingPublication({ ...rec, name: "Something else", dedicatedCode: "BHDD" }, brand, [cand({ id: "ded", name: "BH Partners", codes: ["BHDD"] })])).toBe("ded");
+  });
+
+  it("keeps the record with the mail history", () => {
+    const d = new Date("2026-11-28");
+    const old = new Date("2025-01-01");
+    expect(pickSurvivor([{ id: "new", emails: 0, imported: false, createdAt: d }, { id: "imported", emails: 412, imported: true, createdAt: old }])!.id).toBe("imported");
+    expect(pickSurvivor([{ id: "a", emails: 0, imported: false, createdAt: d }, { id: "b", emails: 0, imported: true, createdAt: d }])!.id).toBe("b");
   });
 });

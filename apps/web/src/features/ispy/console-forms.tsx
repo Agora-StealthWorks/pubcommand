@@ -167,17 +167,7 @@ export function PublicationForm({ publisherId, publication, orgs, cals, back }: 
           )}
         </select>
       </label>
-      <label className={label}>
-        Publication Setup record
-        <select name="linkedCalendarPublicationId" defaultValue={p?.linkedCalendarPublicationId ?? ""} className={input}>
-          <option value="">(none)</option>
-          {cals.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name} ({c.code})
-            </option>
-          ))}
-        </select>
-      </label>
+      <SetupRecordSelect cals={cals} value={p?.linkedCalendarPublicationId ?? null} />
       <div className="flex flex-wrap items-center gap-4 md:col-span-2">
         {!p ? (
           <label className="inline-flex min-h-11 items-center gap-2 text-sm">
@@ -204,9 +194,9 @@ export function DeletePublicationButton({ id, back }: { id: string; back: string
   );
 }
 
-export type ListRow = { id: string; name: string; category: string; synonyms: string[]; isIgnored: boolean; editorialPubCode: string | null; dedicatedPubCode: string | null; publicationId: string | null };
+export type ListRow = { id: string; name: string; category: string; synonyms: string[]; isIgnored: boolean; editorialPubCode: string | null; dedicatedPubCode: string | null; publicationId: string | null; linkedCalendarPublicationId?: string | null };
 
-export function ListForm({ publisherId, publicationId, list, publications, back, defaultCategory }: { publisherId: string; publicationId: string | null; list?: ListRow; publications?: { id: string; name: string }[]; back: string; defaultCategory?: string }) {
+export function ListForm({ publisherId, publicationId, list, publications, back, defaultCategory, cals }: { publisherId: string; publicationId: string | null; list?: ListRow; publications?: { id: string; name: string }[]; back: string; defaultCategory?: string; cals?: CalOption[] }) {
   const l = list;
   return (
     <form action={saveList} className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-3">
@@ -246,6 +236,7 @@ export function ListForm({ publisherId, publicationId, list, publications, back,
         Synonyms
         <input name="synonyms" defaultValue={l?.synonyms.join(", ")} className={input} />
       </label>
+      {cals ? <SetupRecordSelect cals={cals} value={l?.linkedCalendarPublicationId ?? null} /> : null}
       <label className={label}>
         Editorial pub code
         <input name="editorialPubCode" defaultValue={l?.editorialPubCode ?? ""} className={input} />
@@ -333,5 +324,25 @@ export function FixTypeForm({ copyId, emailId, type, overridden, learned, back }
         Saving changes every send of this copy, and iSpy learns from the fix.
       </p>
     </form>
+  );
+}
+
+/**
+ * The Publication Setup record picker: only records of the brand linked to the publication
+ * (or its publisher). With no linked brand there is nothing to pick from yet.
+ */
+export function SetupRecordSelect({ cals, value }: { cals: CalOption[]; value: string | null }) {
+  return (
+    <label className={label}>
+      Publication Setup record
+      <select name="linkedCalendarPublicationId" defaultValue={value ?? ""} className={input}>
+        <option value="">{cals.length ? "(none)" : "(link a brand first)"}</option>
+        {cals.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.name} ({c.code})
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

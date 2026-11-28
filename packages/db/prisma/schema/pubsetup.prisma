@@ -29,6 +29,8 @@ model CalendarPublication {
   // ── Publication Setup ──────────────────────────────────────────────
   /// URL name, unique per brand. Null only on rows created before Publication Setup.
   slug                String?
+  /// The code its dedicated (sponsored) sends use, e.g. WARD. iSpy matches lists on it.
+  dedicatedCode       String?            @map("dedicated_code")
   tagline             String?
   pubType             String?                @map("pub_type")
   tier                String?

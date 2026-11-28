@@ -206,4 +206,91 @@ describe("iSpy shared data", () => {
     await ingestAndProcess([{ raw: eml({ from, to: `legacy-${suffix}@gmail.com`, subject: "Daily wheat", body: body("wheat"), id: "h9" }), inboxId: ids.legacy }]);
     expect((await ispyDb((tx) => tx.ispyEmail.findFirst({ where: { fromAddress: from, subject: "Daily wheat" }, select: { emailType: true } })))!.emailType).toBe(target);
   });
+
+  it("merges a set-up duplicate into the publication that has mail, moving its lists and inboxes under the record's brand", async () => {
+    const { resolveSetupDuplicates } = await import("./merge");
+    const { provisionFromPublicationSetup } = await import("./admin");
+    const org = await db.organization.create({ data: { name: `${suffix} Banyan Hill`, slug: `banyan-${suffix}`, planId: ids.plan, seatLimit: 5 } });
+    const t = tenantDb(org.id);
+    const banyan = await t.brand.create({ data: { organizationId: org.id, name: `${suffix} Banyan Hill`, slug: `bh-${suffix}`, niche: "finance" } });
+    const grey = await t.brand.create({ data: { organizationId: org.id, name: `Grey Swan ${suffix}`, slug: `gs-${suffix}`, niche: "finance" } });
+    const live = await t.calendarPublication.create({ data: { organizationId: org.id, brandId: grey.id, code: "GSL", name: `Grey Swan Live ${suffix}` } });
+    const daily = await t.calendarPublication.create({ data: { organizationId: org.id, brandId: banyan.id, code: "BHD", name: `Banyan Daily ${suffix}` } });
+    // What the iSpy import made: one unlinked publisher holding both publications, with a list inbox that has mail.
+    const old = await ispyDb(async (tx) => {
+      const publisher = await tx.ispyPublisher.create({ data: { name: `${suffix} Banyan Hill Publishing`, type: "COMPETITOR", legacyId: `bh-${suffix}`, domains: [`banyan-${suffix}.com`] } });
+      const gsl = await tx.ispyPublication.create({ data: { publisherId: publisher.id, name: `Grey Swan Live ${suffix}` } });
+      const bhd = await tx.ispyPublication.create({ data: { publisherId: publisher.id, name: `Banyan Daily ${suffix}` } });
+      const list = await tx.ispyList.create({ data: { publisherId: publisher.id, publicationId: gsl.id, name: `Grey Swan Live Free ${suffix}` } });
+      const inbox = await tx.ispyInbox.create({ data: { provider: "MANUAL", level: "LIST", address: `gsl-${suffix}@spy.test`, listId: list.id, publisherId: publisher.id, publicationId: gsl.id } });
+      const bhList = await tx.ispyList.create({ data: { publisherId: publisher.id, publicationId: bhd.id, name: `Banyan Daily Free ${suffix}` } });
+      const bhInbox = await tx.ispyInbox.create({ data: { provider: "MANUAL", level: "LIST", address: `bhd-${suffix}@spy.test`, listId: bhList.id, publisherId: publisher.id, publicationId: bhd.id } });
+      return { publisher, gsl, bhd, list, inbox, bhInbox };
+    });
+    const body = (w: string) => Array.from({ length: 30 }, (_, i) => `Item ${i}: ${w} column on the markets ${suffix}`).join("\n");
+    await ingestAndProcess([{ raw: eml({ from: `edit@banyan-${suffix}.com`, to: `gsl-${suffix}@spy.test`, subject: "Grey Swan today", body: body("swan"), id: "gs1" }), inboxId: old.inbox.id }]);
+    await ingestAndProcess([{ raw: eml({ from: `edit@banyan-${suffix}.com`, to: `bhd-${suffix}@spy.test`, subject: "Banyan today", body: body("banyan"), id: "bh1" }), inboxId: old.bhInbox.id }]);
+    // What an earlier set-up made for Grey Swan: its own publisher and an empty publication with a new inbox.
+    const dup = await ispyDb(async (tx) => {
+      const publisher = await tx.ispyPublisher.create({ data: { name: `Grey Swan ${suffix}`, type: "INTERNAL", isConfirmed: true, linkedOrganizationId: org.id, linkedBrandId: grey.id } });
+      const pub = await tx.ispyPublication.create({ data: { publisherId: publisher.id, name: `Grey Swan Live ${suffix}`, linkedBrandId: grey.id, linkedOrganizationId: org.id, linkedCalendarPublicationId: live.id } });
+      const inbox = await tx.ispyInbox.create({ data: { provider: "MANUAL", level: "PUBLICATION", address: `gsl-new-${suffix}@spy.test`, publisherId: publisher.id, publicationId: pub.id } });
+      return { publisher, pub, inbox };
+    });
+
+    expect(await resolveSetupDuplicates({ brandId: grey.id })).toMatchObject({ publications: 1, inboxesDeleted: 1 });
+    const after = await ispyDb(async (tx) => ({
+      dup: await tx.ispyPublication.findUnique({ where: { id: dup.pub.id } }),
+      gsl: await tx.ispyPublication.findUnique({ where: { id: old.gsl.id } }),
+      list: await tx.ispyList.findUnique({ where: { id: old.list.id } }),
+      inbox: await tx.ispyInbox.findUnique({ where: { id: old.inbox.id } }),
+      newInbox: await tx.ispyInbox.findUnique({ where: { id: dup.inbox.id } }),
+      email: await tx.ispyEmail.findFirst({ where: { receivedInboxId: old.inbox.id } }),
+      oldPublisher: await tx.ispyPublisher.findUnique({ where: { id: old.publisher.id } }),
+    }));
+    expect(after.dup?.deletedAt).not.toBeNull();
+    // The publication with mail survives, takes the record, and moves to Grey Swan's publisher with its list, inbox and mail.
+    expect(after.gsl).toMatchObject({ deletedAt: null, linkedCalendarPublicationId: live.id, linkedBrandId: grey.id, publisherId: dup.publisher.id });
+    expect(after.list?.publisherId).toBe(dup.publisher.id);
+    expect(after.inbox).toMatchObject({ publisherId: dup.publisher.id, status: "ACTIVE" });
+    // The duplicate's inbox never received mail: deleted. The inbox with mail keeps working.
+    expect(after.newInbox).toBeNull();
+    expect(after.email).toMatchObject({ publisherId: dup.publisher.id, publicationId: old.gsl.id, sendKind: "INTERNAL" });
+    expect(after.oldPublisher?.deletedAt).toBeNull();
+
+    // Setting up Banyan Daily now reuses the imported publication: no copy, no new inbox.
+    const made = await provisionFromPublicationSetup({ organizationId: org.id, brandId: banyan.id, calendarPublicationId: daily.id, name: `Banyan Daily ${suffix}`, niche: "finance" });
+    expect(made).toMatchObject({ publicationId: old.bhd.id, reused: true, inbox: null });
+    expect(await ispyDb((tx) => tx.ispyPublication.count({ where: { name: `Banyan Daily ${suffix}`, deletedAt: null } }))).toBe(1);
+    // The imported publisher is now linked to the brand with its name, not Grey Swan.
+    expect(await ispyDb((tx) => tx.ispyPublisher.findUnique({ where: { id: old.publisher.id } }))).toMatchObject({ linkedBrandId: banyan.id, type: "INTERNAL" });
+
+    await ispyDb(async (tx) => {
+      const emails = await tx.ispyEmail.findMany({ where: { receivedInboxId: { in: [old.inbox.id, old.bhInbox.id] } }, select: { id: true, copyId: true } });
+      await tx.ispyEmail.deleteMany({ where: { id: { in: emails.map((e) => e.id) } } });
+      await tx.ispyCopy.deleteMany({ where: { id: { in: emails.map((e) => e.copyId).filter((x): x is string => !!x) } } });
+      await tx.ispyInbox.deleteMany({ where: { id: { in: [old.inbox.id, old.bhInbox.id, dup.inbox.id] } } });
+      await tx.ispyPublisher.deleteMany({ where: { id: { in: [old.publisher.id, dup.publisher.id] } } });
+    });
+    await db.organization.deleteMany({ where: { id: org.id } });
+  });
+
+  it("takes in a health brand's new publications under Health, even without the iSpy app and when the save hook was missed", async () => {
+    const { provisionMissedPublications } = await import("./provision");
+    const org = await db.organization.create({ data: { name: `${suffix} MAHA`, slug: `maha-${suffix}`, planId: ids.plan, seatLimit: 5 } });
+    const t = tenantDb(org.id);
+    const brand = await t.brand.create({ data: { organizationId: org.id, name: `${suffix} MAHA Movie`, slug: `maha-movie-${suffix}`, niche: "health" } });
+    const cal = await t.calendarPublication.create({ data: { organizationId: org.id, brandId: brand.id, code: "MHD", dedicatedCode: "MHDD", name: `${suffix} MAHA Daily` } });
+    expect(await provisionMissedPublications()).toBeGreaterThanOrEqual(1);
+    const pub = await ispyDb((tx) => tx.ispyPublication.findUnique({ where: { linkedCalendarPublicationId: cal.id }, select: { id: true, publisher: { select: { id: true, feed: true, type: true, linkedBrandId: true } } } }));
+    expect(pub?.publisher).toMatchObject({ feed: "HEALTH", type: "INTERNAL", linkedBrandId: brand.id });
+    // Already taken in: a second sweep does nothing for it.
+    await provisionMissedPublications();
+    expect(await ispyDb((tx) => tx.ispyPublication.count({ where: { linkedCalendarPublicationId: cal.id } }))).toBe(1);
+    await ispyDb(async (tx) => {
+      await tx.ispyInbox.deleteMany({ where: { publisherId: pub!.publisher.id } });
+      await tx.ispyPublisher.deleteMany({ where: { id: pub!.publisher.id } });
+    });
+    await db.organization.deleteMany({ where: { id: org.id } });
+  });
 });

@@ -112,6 +112,7 @@ export async function savePublicationRecord(scope: PubsetupScope, formData: Reco
     code,
     name: str(v, "name")!,
     slug,
+    dedicatedCode: str(v, "dedicatedCode"),
     tagline: str(v, "tagline"),
     categoryId,
     tier: str(v, "tier"),

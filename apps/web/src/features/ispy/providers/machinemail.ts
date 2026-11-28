@@ -83,6 +83,16 @@ export async function createMachineMailInbox(config: MachineMailConfig, username
   return { id: address, address };
 }
 
+/** Delete an inbox for good. One that is already gone counts as deleted. */
+export async function deleteMachineMailInbox(config: MachineMailConfig, inboxId: string, fetchImpl?: Fetch): Promise<void> {
+  try {
+    await call(config, `/inboxes/${encodeURIComponent(inboxId)}`, { method: "DELETE" }, fetchImpl);
+  } catch (error) {
+    if (error instanceof MachineMailError && error.status === 404) return;
+    throw error;
+  }
+}
+
 export async function inboxAvailable(config: MachineMailConfig, username: string, fetchImpl?: Fetch): Promise<boolean> {
   const params = new URLSearchParams({ username, ...(config.domain ? { domain: config.domain } : {}) });
   const res = (await (await call(config, `/inboxes/availability?${params.toString()}`, {}, fetchImpl)).json()) as { available?: boolean };
