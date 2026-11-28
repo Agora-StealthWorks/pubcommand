@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   BLOCK_TYPES,
+  DEFAULT_STYLE,
   blockBandStyle,
   duplicateBlock,
   MAX_BLOCKS,
@@ -147,8 +148,8 @@ describe("home page blocks", () => {
   });
 
   it("turns a style into a safe inline style", () => {
-    expect(blockBandStyle({ bg: "#112233", text: null, padding: "large", width: "wide", align: "center" })).toEqual({ background: "#112233", paddingTop: 56, paddingBottom: 56, textAlign: "center" });
-    expect(blockBandStyle({ bg: "red; x" as string, text: "#fff" as string, padding: "none", width: "full", align: "left" })).toEqual({ paddingTop: 0, paddingBottom: 0, textAlign: "left" });
+    expect(blockBandStyle({ ...DEFAULT_STYLE, bg: "#112233", text: null, padding: "large", width: "wide", align: "center" })).toEqual({ background: "#112233", paddingTop: 56, paddingBottom: 56, textAlign: "center" });
+    expect(blockBandStyle({ ...DEFAULT_STYLE, bg: "red; x" as string, text: "#fff" as string, padding: "none", width: "full", align: "left" })).toEqual({ paddingTop: 0, paddingBottom: 0, textAlign: "left" });
   });
 });
 
