@@ -265,6 +265,8 @@ export async function provisionFromPublicationSetup(input: { organizationId: str
   const made = await ispyDb(async (tx) => {
     const existing = await tx.ispyPublication.findUnique({ where: { linkedCalendarPublicationId: input.calendarPublicationId }, select: { id: true } });
     if (existing) return null;
+    // A list already stands for this record (a publication made into a list): nothing to add.
+    if (await tx.ispyList.findFirst({ where: { linkedCalendarPublicationId: input.calendarPublicationId, deletedAt: null }, select: { id: true } })) return null;
     const record = await tx.calendarPublication.findUnique({ where: { id: input.calendarPublicationId }, select: { id: true, code: true, dedicatedCode: true, name: true, brandId: true } });
     // iSpy may already know this publication (imported, with mail and inboxes): use it, never a copy.
     const known = record ? await existingPublicationFor(tx, record) : null;

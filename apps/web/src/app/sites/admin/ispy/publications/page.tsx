@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Flash } from "@/components/ui";
 import { FEED_LABELS, FEEDS, LIST_CATEGORY_LABELS, PUBLISHER_TYPE_LABELS, isOneOf, type Feed, type ListCategory, type PublisherType } from "../../../../../../../../modules/ispy/index";
 import { loadCalendarPublications, loadOrgOptions, loadRegistry, type Registry } from "@/features/ispy/console-data";
-import { CreateInboxButton, MergeIntoForm, DeleteListButton, DeletePublicationButton, DeletePublisherButton, ListForm, PublicationForm, PublisherForm, type OrgOption, type CalOption } from "@/features/ispy/console-forms";
+import { CreateInboxButton, MergeIntoForm, MoveForm, DeleteListButton, DeletePublicationButton, DeletePublisherButton, ListForm, PublicationForm, PublisherForm, type OrgOption, type CalOption } from "@/features/ispy/console-forms";
 import { ago, card, Pill, statusTone } from "@/features/ispy/console-ui";
 import { autoLinkAction, mergePublicationAction } from "@/features/ispy/console-actions";
 import { reviewDuplicates } from "@/features/ispy/merge";
@@ -241,6 +241,7 @@ function PublisherNode({
                 <div className="mt-2 flex flex-col gap-2">
                   <PublicationForm publisherId={p.id} publication={pub} orgs={orgs} cals={pubCals} back={back} />
                   <DeletePublicationButton id={pub.id} back={back} />
+                  <MoveForm kind="publication" id={pub.id} options={registry.publications.filter((x) => x.id !== pub.id).map((x) => ({ id: x.id, label: `${x.name} — ${registry.publishers.find((y) => y.id === x.publisherId)?.name ?? ""}` })).sort((a, b) => a.label.localeCompare(b.label))} back={back} />
                   <MergeIntoForm kind="publication" fromId={pub.id} options={registry.publications.map((x) => ({ id: x.id, label: `${x.name} — ${registry.publishers.find((y) => y.id === x.publisherId)?.name ?? ""}` })).sort((a, b) => a.label.localeCompare(b.label))} back={back} />
                 </div>
               </details>
@@ -329,6 +330,7 @@ function ListTable({ lists, registry, publisherId, back, publications, cals }: {
                     <summary className="cursor-pointer text-sm underline">Edit</summary>
                     <div className="mt-2 flex min-w-[520px] flex-col gap-2">
                       <ListForm publisherId={publisherId} publicationId={l.publicationId} list={l} publications={publications} back={back} cals={calsFor(l.publicationId)} />
+                      <MoveForm kind="list" id={l.id} options={registry.publications.filter((x) => x.id !== l.publicationId).map((x) => ({ id: x.id, label: `${x.name} — ${registry.publishers.find((y) => y.id === x.publisherId)?.name ?? ""}` })).sort((a, b) => a.label.localeCompare(b.label))} back={back} />
                       <DeleteListButton id={l.id} back={back} />
                     </div>
                   </details>

@@ -38,7 +38,11 @@ export async function provisionIspyPublication(input: { organizationId: string; 
 export async function provisionMissedPublications(days = 14): Promise<number> {
   const since = new Date(Date.now() - days * 86_400_000);
   const missed = await ispyDb(async (tx) => {
-    const linked = new Set((await tx.ispyPublication.findMany({ where: { linkedCalendarPublicationId: { not: null } }, select: { linkedCalendarPublicationId: true } })).map((r) => r.linkedCalendarPublicationId!));
+    // Held by a publication (even a removed one) or by a list (a publication made a list): taken.
+    const linked = new Set([
+      ...(await tx.ispyPublication.findMany({ where: { linkedCalendarPublicationId: { not: null } }, select: { linkedCalendarPublicationId: true } })).map((r) => r.linkedCalendarPublicationId!),
+      ...(await tx.ispyList.findMany({ where: { linkedCalendarPublicationId: { not: null } }, select: { linkedCalendarPublicationId: true } })).map((r) => r.linkedCalendarPublicationId!),
+    ]);
     const recent = await tx.calendarPublication.findMany({ where: { createdAt: { gte: since }, deletedAt: null, status: { not: "retired" } }, select: { id: true, name: true, organizationId: true, brandId: true }, take: 500 });
     // Deleted organizations and brands are left alone.
     const liveOrgs = new Set((await tx.organization.findMany({ where: { id: { in: [...new Set(recent.map((r) => r.organizationId))] }, deletedAt: null }, select: { id: true } })).map((o) => o.id));

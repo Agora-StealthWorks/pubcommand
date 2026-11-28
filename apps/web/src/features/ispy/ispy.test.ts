@@ -346,4 +346,53 @@ describe("iSpy shared data", () => {
     });
     await db.organization.deleteMany({ where: { id: org.id } });
   });
+
+  it("makes a publication a list of another, sets the list up in the organization, and shows its inbox on the Wiki", async () => {
+    const { makeListOf } = await import("./merge");
+    const { wikiIspy } = await import("./wiki");
+    const { provisionMissedPublications } = await import("./provision");
+    const org = await db.organization.create({ data: { name: `${suffix} Swan Org`, slug: `swan-${suffix}`, planId: ids.plan, seatLimit: 5 } });
+    const t = tenantDb(org.id);
+    const brand = await t.brand.create({ data: { organizationId: org.id, name: `${suffix} Grey Swan`, slug: `gsw-${suffix}`, niche: "finance" } });
+    const gsf = await t.calendarPublication.create({ data: { organizationId: org.id, brandId: brand.id, code: "GSF", name: `${suffix} Grey Swan Fraternity` } });
+    const gsd = await t.calendarPublication.create({ data: { organizationId: org.id, brandId: brand.id, code: "GSD", name: `${suffix} Grey Swan Daily` } });
+    const made = await ispyDb(async (tx) => {
+      const publisher = await tx.ispyPublisher.create({ data: { name: `${suffix} Grey Swan`, type: "INTERNAL", linkedOrganizationId: org.id, linkedBrandId: brand.id } });
+      const fraternity = await tx.ispyPublication.create({ data: { publisherId: publisher.id, name: `${suffix} Grey Swan Fraternity`, linkedBrandId: brand.id, linkedOrganizationId: org.id, linkedCalendarPublicationId: gsf.id } });
+      const daily = await tx.ispyPublication.create({ data: { publisherId: publisher.id, name: `${suffix} Grey Swan Daily`, linkedBrandId: brand.id, linkedOrganizationId: org.id, linkedCalendarPublicationId: gsd.id } });
+      const inbox = await tx.ispyInbox.create({ data: { provider: "MACHINEMAIL", level: "PUBLICATION", address: `gsd-${suffix}@spy.test`, publisherId: publisher.id, publicationId: daily.id, status: "ACTIVE" } });
+      return { publisher, fraternity, daily, inbox };
+    });
+    await ingestAndProcess([{ raw: eml({ from: `daily@gs-${suffix}.com`, to: `gsd-${suffix}@spy.test`, subject: "Swan today", body: Array.from({ length: 30 }, (_, i) => `Swan ${i} market ${suffix}`).join("\n"), id: "gsd1" }), inboxId: made.inbox.id }]);
+
+    expect(await makeListOf(made.daily.id, made.fraternity.id, null)).toMatchObject({ ok: true });
+    const after = await ispyDb(async (tx) => ({
+      daily: await tx.ispyPublication.findUnique({ where: { id: made.daily.id } }),
+      list: await tx.ispyList.findFirst({ where: { publicationId: made.fraternity.id, deletedAt: null } }),
+      inbox: await tx.ispyInbox.findUnique({ where: { id: made.inbox.id } }),
+      email: await tx.ispyEmail.findFirst({ where: { receivedInboxId: made.inbox.id } }),
+    }));
+    expect(after.daily?.deletedAt).not.toBeNull();
+    expect(after.list).toMatchObject({ name: `${suffix} Grey Swan Daily`, linkedCalendarPublicationId: gsd.id, editorialPubCode: "GSD" });
+    expect(after.inbox).toMatchObject({ level: "LIST", listId: after.list!.id, publicationId: made.fraternity.id, status: "ACTIVE" });
+    expect(after.email).toMatchObject({ listId: after.list!.id, publicationId: made.fraternity.id });
+    // Set up in the organization too: a list assignment from the list's name to its record's code.
+    expect(await t.calendarListMapping.findFirst({ where: { brandId: brand.id, labelKey: `${suffix} grey swan daily` } })).toMatchObject({ pubCode: "GSD" });
+    // Grey Swan Daily's record is held by the list: the sweep does not add it back as a publication.
+    await provisionMissedPublications();
+    expect(await ispyDb((tx) => tx.ispyPublication.count({ where: { linkedCalendarPublicationId: gsd.id, deletedAt: null } }))).toBe(0);
+    // Its Wiki page shows the inbox address and what arrived there.
+    const wiki = await wikiIspy(gsd.id);
+    expect(wiki?.inbox?.inboxes[0]).toMatchObject({ address: `gsd-${suffix}@spy.test` });
+    expect(wiki?.inbox?.emails[0]?.subject).toBe("Swan today");
+
+    await ispyDb(async (tx) => {
+      const emails = await tx.ispyEmail.findMany({ where: { receivedInboxId: made.inbox.id }, select: { id: true, copyId: true } });
+      await tx.ispyEmail.deleteMany({ where: { id: { in: emails.map((e) => e.id) } } });
+      await tx.ispyCopy.deleteMany({ where: { id: { in: emails.map((e) => e.copyId).filter((x): x is string => !!x) } } });
+      await tx.ispyInbox.deleteMany({ where: { publisherId: made.publisher.id } });
+      await tx.ispyPublisher.deleteMany({ where: { id: made.publisher.id } });
+    });
+    await db.organization.deleteMany({ where: { id: org.id } });
+  });
 });

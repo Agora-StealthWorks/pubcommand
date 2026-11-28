@@ -1,4 +1,4 @@
-import { appendPlatformAudit } from "@pubcommand/db";
+import { appendOrgAudit, appendPlatformAudit } from "@pubcommand/db";
 import { canonListName, findExistingPublication, pickSurvivor, sameRegistryName, suggestMatches } from "../../../../../modules/ispy/index";
 import { ispyDb, type IspyTx } from "./db";
 import { deleteMachineMailInbox, listMachineMailMessages, machineMailConfig } from "./providers/machinemail";
@@ -481,4 +481,92 @@ export async function removePublication(id: string): Promise<{ inboxesDeleted: n
   });
   const inboxes = await deleteDuplicateInboxes().catch(() => ({ deleted: 0, kept: 0 }));
   return { inboxesDeleted: inboxes.deleted };
+}
+
+/** Move a list (with its mail, inboxes and rules) under another publication, of any publisher. */
+export async function moveListTo(listId: string, publicationId: string, actorId: string | null): Promise<{ ok: true } | { error: string }> {
+  const done = await ispyDb(async (tx) => {
+    const [list, pub] = await Promise.all([
+      tx.ispyList.findUnique({ where: { id: listId }, select: { deletedAt: true, publicationId: true } }),
+      tx.ispyPublication.findUnique({ where: { id: publicationId }, select: { deletedAt: true, publisherId: true, linkedCalendarPublicationId: true, name: true } }),
+    ]);
+    if (!list || list.deletedAt || !pub || pub.deletedAt) return { error: "That list or publication no longer exists." };
+    if (list.publicationId === publicationId) return { error: `It is already under ${pub.name}.` };
+    const target = { publicationId, publisherId: pub.publisherId };
+    await tx.ispyList.update({ where: { id: listId }, data: { ...target, linkedCalendarPublicationId: pub.linkedCalendarPublicationId } });
+    await tx.ispyEmail.updateMany({ where: { listId }, data: target });
+    await tx.ispyInbox.updateMany({ where: { listId }, data: target });
+    await tx.ispyRoutingRule.updateMany({ where: { listId }, data: target });
+    await refreshAfterMerge(tx, { publicationId }, !!pub.linkedCalendarPublicationId);
+    return { ok: true as const };
+  }, { timeout: 120_000 });
+  if ("error" in done && done.error) return { error: done.error };
+  await appendPlatformAudit({ actorId, action: "ispy.list.moved", targetType: "ispy_list", targetId: listId, metadata: { publicationId } });
+  await syncListsToAssignments().catch(() => undefined);
+  return { ok: true };
+}
+
+/**
+ * Turn a publication into a list of another one (Grey Swan Daily → a list of Grey Swan
+ * Fraternity). A list with its name is added there (or the same-named one is used), its own
+ * mail and its publication inbox become that list's, its other lists move across, and the
+ * new list keeps its Publication Setup record so set-up does not add the publication back.
+ */
+export async function makeListOf(fromId: string, intoId: string, actorId: string | null): Promise<{ ok: true; inboxesDeleted: number } | { error: string }> {
+  if (fromId === intoId) return { error: "Pick a different publication." };
+  const done = await ispyDb(async (tx) => {
+    const [from, into] = await Promise.all([
+      tx.ispyPublication.findUnique({ where: { id: fromId }, select: { deletedAt: true, name: true, linkedCalendarPublicationId: true } }),
+      tx.ispyPublication.findUnique({ where: { id: intoId }, select: { deletedAt: true, publisherId: true, linkedCalendarPublicationId: true } }),
+    ]);
+    if (!from || from.deletedAt || !into || into.deletedAt) return { error: "One of those publications no longer exists." };
+    const recordId = from.linkedCalendarPublicationId;
+    const record = recordId ? await tx.calendarPublication.findUnique({ where: { id: recordId }, select: { code: true, dedicatedCode: true } }) : null;
+    const target = { publicationId: intoId, publisherId: into.publisherId };
+    const twin = (await tx.ispyList.findMany({ where: { publicationId: intoId, deletedAt: null }, select: { id: true, name: true } })).find((l) => canonListName(l.name) === canonListName(from.name));
+    const list = twin
+      ? await tx.ispyList.update({ where: { id: twin.id }, data: { linkedCalendarPublicationId: recordId ?? undefined }, select: { id: true } })
+      : await tx.ispyList.create({ data: { ...target, name: from.name.slice(0, 200), category: "FREE_EDITORIAL", linkedCalendarPublicationId: recordId ?? into.linkedCalendarPublicationId, editorialPubCode: record?.code ?? null, dedicatedPubCode: record?.dedicatedCode ?? null }, select: { id: true } });
+    // Its own mail (not on one of its lists) and its publication inbox now belong to the list.
+    await tx.ispyEmail.updateMany({ where: { publicationId: fromId, listId: null }, data: { ...target, listId: list.id } });
+    await tx.ispyInbox.updateMany({ where: { publicationId: fromId, level: "PUBLICATION", status: { not: "RETIRED" } }, data: { ...target, level: "LIST", listId: list.id } });
+    // The record stays with the list, not the publication it joins.
+    await tx.ispyPublication.update({ where: { id: fromId }, data: { linkedCalendarPublicationId: null } });
+    await mergePublicationInto(tx, fromId, intoId);
+    return { ok: true as const };
+  }, { timeout: 120_000 });
+  if ("error" in done && done.error) return { error: done.error };
+  await appendPlatformAudit({ actorId, action: "ispy.publication.made_list", targetType: "ispy_publication", targetId: fromId, metadata: { intoId } });
+  await syncListsToAssignments().catch(() => undefined);
+  const inboxes = await deleteDuplicateInboxes().catch(() => ({ deleted: 0, kept: 0 }));
+  return { ok: true, inboxesDeleted: inboxes.deleted };
+}
+
+/**
+ * iSpy lists linked to a Publication Setup record are set up in that organization too: a list
+ * assignment (Editorial → Stats) from the list's name to the record's code, when the brand has
+ * none for that name. Existing assignments are never changed.
+ */
+export async function syncListsToAssignments(): Promise<number> {
+  const made = await ispyDb(async (tx) => {
+    const lists = await tx.ispyList.findMany({ where: { deletedAt: null, linkedCalendarPublicationId: { not: null }, isIgnored: false }, select: { name: true, linkedCalendarPublicationId: true } });
+    if (!lists.length) return [] as { organizationId: string; id: string }[];
+    const records = await tx.calendarPublication.findMany({ where: { id: { in: [...new Set(lists.map((l) => l.linkedCalendarPublicationId!))] }, deletedAt: null }, select: { id: true, code: true, brandId: true, organizationId: true } });
+    const recordById = new Map(records.map((r) => [r.id, r]));
+    const existing = await tx.calendarListMapping.findMany({ where: { brandId: { in: [...new Set(records.map((r) => r.brandId))] } }, select: { brandId: true, labelKey: true } });
+    const have = new Set(existing.map((m) => `${m.brandId}:${m.labelKey}`));
+    const out: { organizationId: string; id: string }[] = [];
+    for (const l of lists) {
+      const r = recordById.get(l.linkedCalendarPublicationId!);
+      const label = l.name.replace(/\s+/g, " ").trim().slice(0, 200);
+      const key = label.toLowerCase();
+      if (!r || !key || have.has(`${r.brandId}:${key}`)) continue;
+      have.add(`${r.brandId}:${key}`);
+      const row = await tx.calendarListMapping.create({ data: { organizationId: r.organizationId, brandId: r.brandId, labelKey: key, label, pubCode: r.code }, select: { id: true } });
+      out.push({ organizationId: r.organizationId, id: row.id });
+    }
+    return out;
+  }, { timeout: 120_000 });
+  for (const m of made) await appendOrgAudit(m.organizationId, { actorId: null, action: "calendar.list_mapping.saved", targetType: "calendar_list_mapping", targetId: m.id, metadata: { source: "ispy" } });
+  return made.length;
 }

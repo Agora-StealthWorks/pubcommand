@@ -3,15 +3,15 @@ import { ispyDb } from "./db";
 /**
  * iSpy on a publication's Wiki page: the publication's own editorial emails, and (when it
  * has one) what arrives at its assigned iSpy inbox. It reads the iSpy publications and
- * lists linked to this Publication Setup record. Inbox addresses and providers are never
- * shown to organizations; the inbox box only says which list it is for and when mail last came.
+ * lists linked to this Publication Setup record. The inbox box shows the publication's own
+ * signup addresses (this is the organization's own publication), never providers or headers.
  */
 export type WikiIspyEmail = { id: string; subject: string; receivedAt: Date; emailType: string; listName: string | null };
 export type WikiIspy = {
   /** The iSpy publication, for "See all in iSpy". */
   publicationId: string | null;
   editorial: WikiIspyEmail[];
-  inbox: { inboxes: { label: string; status: string; lastMessageAt: Date | null }[]; emails: WikiIspyEmail[] } | null;
+  inbox: { inboxes: { label: string; address: string; status: string; lastMessageAt: Date | null }[]; emails: WikiIspyEmail[] } | null;
 };
 
 const EMAIL_SELECT = { id: true, subject: true, receivedAt: true, emailType: true, list: { select: { name: true } } } as const;
@@ -33,7 +33,7 @@ export async function wikiIspy(calendarPublicationId: string, take = 8): Promise
     const inboxes = await tx.ispyInbox.findMany({
       where: { provider: "MACHINEMAIL", status: { not: "RETIRED" }, OR: [...(pubIds.length ? [{ publicationId: { in: pubIds }, level: "PUBLICATION" }] : []), ...(listIds.length ? [{ listId: { in: listIds } }] : [])] },
       orderBy: { createdAt: "asc" },
-      select: { id: true, level: true, status: true, lastMessageAt: true, listId: true },
+      select: { id: true, address: true, level: true, status: true, lastMessageAt: true, listId: true },
     });
     if (!inboxes.length) return { publicationId: pubIds[0] ?? null, editorial, inbox: null };
     const listName = new Map(lists.map((l) => [l.id, l.name]));
@@ -42,7 +42,7 @@ export async function wikiIspy(calendarPublicationId: string, take = 8): Promise
       publicationId: pubIds[0] ?? null,
       editorial,
       inbox: {
-        inboxes: inboxes.map((i) => ({ label: i.listId ? `${listName.get(i.listId) ?? "List"} inbox` : "Publication inbox", status: i.status, lastMessageAt: i.lastMessageAt })),
+        inboxes: inboxes.map((i) => ({ label: i.listId ? `${listName.get(i.listId) ?? "List"} inbox` : "Publication inbox", address: i.address, status: i.status, lastMessageAt: i.lastMessageAt })),
         emails,
       },
     };

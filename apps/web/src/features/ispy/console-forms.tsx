@@ -1,5 +1,5 @@
 import { EMAIL_TYPE_LABELS, EMAIL_TYPES, type IspyEmailType, FEED_LABELS, FEEDS, LIST_CATEGORIES, LIST_CATEGORY_LABELS, PUBLISHER_TYPE_LABELS, PUBLISHER_TYPES } from "../../../../../modules/ispy/index";
-import { mergePublicationAction, mergePublisherAction, setCopyType, createInboxAction, deleteList, deletePublication, deletePublisher, saveList, savePublication, savePublisher } from "./console-actions";
+import { makeListOfAction, moveListAction, mergePublicationAction, mergePublisherAction, setCopyType, createInboxAction, deleteList, deletePublication, deletePublisher, saveList, savePublication, savePublisher } from "./console-actions";
 import { Back, btnDanger, btnPrimary, btnSm, input, label } from "./console-ui";
 
 /** The iSpy console's registry forms (server components posting to server actions). */
@@ -374,6 +374,34 @@ export function MergeIntoForm({ kind, fromId, options, back }: { kind: "publicat
       <p className="w-full text-xs text-muted">
         This {kind} is folded into the one you pick: its lists, rules, gurus, mail and links move there. Inboxes with mail keep working; inboxes that never received mail are deleted.
       </p>
+    </form>
+  );
+}
+
+/** Move a list under another publication (any publisher), or turn a publication into a list of another. */
+export function MoveForm({ kind, id, options, back }: { kind: "list" | "publication"; id: string; options: { id: string; label: string }[]; back: string }) {
+  if (!options.length) return null;
+  return (
+    <form action={kind === "list" ? moveListAction : makeListOfAction} className="flex flex-wrap items-end gap-2">
+      <Back to={back} />
+      <input type="hidden" name={kind === "list" ? "listId" : "fromId"} value={id} />
+      <label className={label}>
+        {kind === "list" ? "Move to publication…" : "Make it a list of…"}
+        <select name={kind === "list" ? "publicationId" : "intoId"} required defaultValue="" className={input}>
+          <option value="" disabled>
+            Pick the publication
+          </option>
+          {options.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button type="submit" className={btnSm}>
+        {kind === "list" ? "Move" : "Make it a list"}
+      </button>
+      {kind === "publication" ? <p className="w-full text-xs text-muted">For a “publication” that is really one list of another (Grey Swan Daily → Grey Swan Fraternity): it becomes a list there, with its mail, inbox and Publication Setup record.</p> : null}
     </form>
   );
 }
