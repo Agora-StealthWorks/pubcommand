@@ -88,3 +88,22 @@ export async function markSilentInboxes(days: number): Promise<number> {
   const res = await ispyDb((tx) => tx.ispyInbox.updateMany({ where: { status: "ACTIVE", lastMessageAt: { lt: cutoff } }, data: { status: "SILENT" } }));
   return res.count;
 }
+
+/**
+ * Affiliates are sorted by the affiliate only. Lists that were created under an affiliate
+ * (the iSpy import used to bring MarketBeat's) are retired, and their mail and inboxes are
+ * kept on the affiliate. Idempotent and cheap: it finds nothing once done.
+ */
+export async function detachAffiliateLists(): Promise<{ lists: number; emails: number }> {
+  return ispyDb(async (tx) => {
+    const lists = await tx.ispyList.findMany({ where: { deletedAt: null, publisher: { type: "AFFILIATE" } }, select: { id: true } });
+    if (!lists.length) return { lists: 0, emails: 0 };
+    const ids = lists.map((l) => l.id);
+    const emails = await tx.ispyEmail.updateMany({ where: { listId: { in: ids } }, data: { listId: null, publicationId: null, sendKind: "AFFILIATE", routeStatus: "ROUTED" } });
+    await tx.ispyInbox.updateMany({ where: { listId: { in: ids } }, data: { listId: null, publicationId: null, affiliateSeed: true } });
+    await tx.ispyGuruList.deleteMany({ where: { listId: { in: ids } } });
+    await tx.ispyRoutingRule.updateMany({ where: { listId: { in: ids } }, data: { listId: null, action: "AFFILIATE" } });
+    await tx.ispyList.updateMany({ where: { id: { in: ids } }, data: { deletedAt: new Date() } });
+    return { lists: ids.length, emails: emails.count };
+  });
+}

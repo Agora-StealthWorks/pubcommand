@@ -39,6 +39,15 @@ export async function autoLinkRegistry(input: { actorId: string | null; dryRun?:
     for (const p of plan.publications) {
       await tx.ispyPublication.update({ where: { id: p.publicationId }, data: { linkedOrganizationId: p.organizationId, linkedBrandId: p.brandId, linkedCalendarPublicationId: p.calendarPublicationId } });
     }
+    // Their mail is now Internal: re-send those copies (and their old sends) to the linked
+    // brand's Brain on the next catch-up, and re-decide internal vs external lifts.
+    const publisherIds = plan.publishers.map((p) => p.publisherId);
+    const publicationIds = plan.publications.map((p) => p.publicationId);
+    if (publisherIds.length || publicationIds.length) {
+      const copies = await tx.ispyEmail.findMany({ where: { OR: [{ publisherId: { in: publisherIds } }, { publicationId: { in: publicationIds } }], copyId: { not: null } }, select: { copyId: true }, distinct: ["copyId"] });
+      await tx.ispyCopy.updateMany({ where: { id: { in: copies.map((c) => c.copyId!) } }, data: { brainSyncedAt: null } });
+      await tx.ispyEmail.updateMany({ where: { publisherId: { in: publisherIds }, sendKind: "EXTERNAL" }, data: { sendKind: "INTERNAL" } });
+    }
   });
   for (const p of plan.publishers) await appendPlatformAudit({ actorId: input.actorId, action: "ispy.publisher.auto_linked", targetType: "ispy_publisher", targetId: p.publisherId, metadata: { brandId: p.brandId, why: p.why } });
   for (const p of plan.publications) await appendPlatformAudit({ actorId: input.actorId, action: "ispy.publication.auto_linked", targetType: "ispy_publication", targetId: p.publicationId, metadata: { calendarPublicationId: p.calendarPublicationId, why: p.why } });

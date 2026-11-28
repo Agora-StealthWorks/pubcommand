@@ -128,6 +128,18 @@ describe("iSpy shared data", () => {
     expect(copy?.sends.map((s) => s.newSubject)).toEqual([false, true]);
   });
 
+  it("retires lists created under an affiliate and keeps their mail on the affiliate", async () => {
+    const { detachAffiliateLists } = await import("./pipeline");
+    const legacyList = await ispyDb((tx) => tx.ispyList.create({ data: { publisherId: ids.mb, name: `Old MB list ${suffix}`, category: "MARKETING_FILE" } }));
+    const email = await ispyDb((tx) => tx.ispyEmail.findFirst({ where: { receivedInboxId: ids.seed } }));
+    await ispyDb((tx) => tx.ispyEmail.update({ where: { id: email!.id }, data: { listId: legacyList.id } }));
+    const done = await detachAffiliateLists();
+    expect(done.lists).toBeGreaterThanOrEqual(1);
+    const after = await ispyDb((tx) => tx.ispyEmail.findUnique({ where: { id: email!.id } }));
+    expect(after).toMatchObject({ listId: null, publisherId: ids.mb, sendKind: "AFFILIATE" });
+    expect((await detachAffiliateLists()).lists).toBe(0);
+  });
+
   it("an unknown list waits for approval; approving creates the list, its rule and inbox, and moves the mail", async () => {
     const html = `<html><head><title>Inner Circle Alerts</title></head><body><p>${BODY.replace(/\n/g, "<br>")} vip</p></body></html>`;
     await ingestAndProcess([{ raw: eml({ from: `vip@tradeoftheday-${suffix}.com`, to: `legacy-${suffix}@gmail.com`, subject: "Monday trade", body: `${BODY} vip`, id: "c", html }), inboxId: ids.legacy }]);
