@@ -300,6 +300,8 @@ describe("set-up never duplicates a known publication", () => {
     expect(findExistingPublication(rec, brand, list)).toBe("code");
     expect(findExistingPublication(rec, brand, list.slice(0, 2))).toBe("exact");
     expect(findExistingPublication(rec, brand, [cand({ id: "a", emails: 3 }), cand({ id: "b", emails: 30 })])).toBe("b");
+    // The dedicated list code identifies its lists too.
+    expect(findExistingPublication({ ...rec, name: "Something else", dedicatedCode: "BHDD" }, brand, [cand({ id: "ded", name: "BH Partners", codes: ["BHDD"] })])).toBe("ded");
   });
 
   it("keeps the record with the mail history", () => {

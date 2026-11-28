@@ -7,7 +7,7 @@
  */
 import { canonListName } from "./list-name";
 
-export type LinkBrand = { id: string; organizationId: string; name: string; orgName: string; publications: { id: string; code: string; name: string }[]; listLabels: { label: string; pubCode: string }[] };
+export type LinkBrand = { id: string; organizationId: string; name: string; orgName: string; publications: { id: string; code: string; name: string; dedicatedCode?: string | null }[]; listLabels: { label: string; pubCode: string }[] };
 export type LinkPublisher = { id: string; name: string; type: string; linkedBrandId: string | null; publications: { id: string; name: string; linkedCalendarPublicationId: string | null; lists: { name: string; codes: string[] }[] }[] };
 
 export type LinkPlan = {
@@ -27,7 +27,7 @@ export function planAutoLinks(brands: readonly LinkBrand[], publishers: readonly
     if (publisher.type === "AFFILIATE") continue;
     // Which brand: by pub codes first, then by name (brand or organization).
     const scores = brands.map((brand) => {
-      const codes = new Set(brand.publications.map((p) => p.code.toUpperCase()));
+      const codes = new Set(brand.publications.flatMap((p) => [p.code, p.dedicatedCode ?? ""]).filter(Boolean).map((c) => c.toUpperCase()));
       const labelCodes = new Map(brand.listLabels.map((l) => [canonListName(l.label), l.pubCode.toUpperCase()]));
       let codeHits = 0;
       for (const pub of publisher.publications)
@@ -46,7 +46,8 @@ export function planAutoLinks(brands: readonly LinkBrand[], publishers: readonly
     if (!publisher.linkedBrandId) plan.publishers.push({ publisherId: publisher.id, brandId: brand.id, organizationId: brand.organizationId, why: best!.nameHit ? "name" : "pub codes" });
     for (const pub of publisher.publications) {
       if (pub.linkedCalendarPublicationId) continue;
-      const byCode = brand.publications.find((cp) => pub.lists.some((l) => l.codes.some((c) => c.toUpperCase() === cp.code.toUpperCase())));
+      const recordCodes = (cp: { code: string; dedicatedCode?: string | null }) => [cp.code, cp.dedicatedCode ?? ""].filter(Boolean).map((c) => c.toUpperCase());
+      const byCode = brand.publications.find((cp) => pub.lists.some((l) => l.codes.some((c) => recordCodes(cp).includes(c.toUpperCase()))));
       const byLabel = brand.publications.find((cp) => pub.lists.some((l) => brand.listLabels.some((m) => canonListName(m.label) === canonListName(l.name) && m.pubCode.toUpperCase() === cp.code.toUpperCase())));
       const byName = brand.publications.find((cp) => same(pub.name, cp.name));
       const hit = byCode ?? byLabel ?? byName;
@@ -68,12 +69,13 @@ export function planAutoLinks(brands: readonly LinkBrand[], publishers: readonly
  */
 export type ExistingPublication = { id: string; name: string; aliases: string[]; codes: string[]; publisherName: string; publisherBrandId: string | null; emails: number };
 
-export function findExistingPublication(record: { code: string; name: string; brandId: string }, brand: { name: string; orgName: string }, candidates: readonly ExistingPublication[]): string | null {
-  const code = record.code.trim().toUpperCase();
+export function findExistingPublication(record: { code: string; dedicatedCode?: string | null; name: string; brandId: string }, brand: { name: string; orgName: string }, candidates: readonly ExistingPublication[]): string | null {
+  // The record's pub code and its dedicated list code both identify its lists.
+  const codes = [record.code, record.dedicatedCode ?? ""].map((c) => c.trim().toUpperCase()).filter(Boolean);
   const want = canonListName(record.name);
   const scored = candidates
     .map((p) => {
-      const codeHit = !!code && p.codes.some((c) => c.trim().toUpperCase() === code);
+      const codeHit = p.codes.some((c) => codes.includes(c.trim().toUpperCase()));
       const names = [p.name, ...p.aliases];
       const exact = !!want && names.some((n) => canonListName(n) === want);
       const prefix = !exact && names.some((n) => same(n, record.name));

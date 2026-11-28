@@ -99,6 +99,7 @@ export function fontStack(font: string): string {
 export const PUBLICATION_FIELDS: readonly FieldDef[] = [
   { key: "name", label: "Name", kind: "text", group: "Basics", required: true, max: 120 },
   { key: "code", label: "Code", kind: "code", group: "Basics", required: true, max: 20, hint: "Short key, e.g. WAR. Send stats match issues on it." },
+  { key: "dedicatedCode", label: "Dedicated list code", kind: "code", group: "Basics", max: 20, hint: "The code its dedicated (sponsored) sends use, e.g. WARD. iSpy and send stats match on it." },
   { key: "slug", label: "URL name", kind: "slug", group: "Basics", max: 60, deriveFrom: "name", hint: "Used in links (the wiki, funnels). Leave blank to make one from the name." },
   { key: "tagline", label: "Tagline", kind: "text", group: "Basics", max: 200 },
   // Type was replaced by the brand's own categories (pub_type is kept for the internal funnel rule).

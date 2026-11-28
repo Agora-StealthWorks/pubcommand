@@ -24,7 +24,7 @@ export async function autoLinkRegistry(input: { actorId: string | null; dryRun?:
     // A Publication Setup record already linked to an iSpy publication is not offered again.
     const taken = new Set((await tx.ispyPublication.findMany({ where: { linkedCalendarPublicationId: { not: null } }, select: { linkedCalendarPublicationId: true } })).map((r) => r.linkedCalendarPublicationId!));
     const [allPubs, labels] = await Promise.all([
-      tx.calendarPublication.findMany({ where: { brandId: { in: brands.map((b) => b.id) }, deletedAt: null }, select: { id: true, brandId: true, code: true, name: true } }),
+      tx.calendarPublication.findMany({ where: { brandId: { in: brands.map((b) => b.id) }, deletedAt: null }, select: { id: true, brandId: true, code: true, name: true, dedicatedCode: true } }),
       tx.calendarListMapping.findMany({ where: { brandId: { in: brands.map((b) => b.id) }, pubCode: { not: "" } }, select: { brandId: true, label: true, pubCode: true } }),
     ]);
     const pubs = allPubs.filter((p) => !taken.has(p.id));

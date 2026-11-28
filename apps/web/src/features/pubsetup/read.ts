@@ -22,6 +22,7 @@ export type Publication = {
   code: string;
   slug: string;
   name: string;
+  dedicatedCode: string | null;
   tagline: string | null;
   pubType: string | null;
   tier: string | null;
@@ -104,6 +105,7 @@ const PUB_SELECT = {
   code: true,
   slug: true,
   name: true,
+  dedicatedCode: true,
   tagline: true,
   pubType: true,
   tier: true,
@@ -174,6 +176,7 @@ type PubRow = {
   code: string;
   slug: string | null;
   name: string;
+  dedicatedCode: string | null;
   tagline: string | null;
   pubType: string | null;
   tier: string | null;

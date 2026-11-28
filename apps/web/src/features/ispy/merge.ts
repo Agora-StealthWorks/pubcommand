@@ -152,7 +152,7 @@ async function mergeTwinPublications(tx: IspyTx, publisherId: string): Promise<n
   return merged;
 }
 
-type CalRecord = { id: string; code: string; name: string; brandId: string };
+type CalRecord = { id: string; code: string; dedicatedCode: string | null; name: string; brandId: string };
 
 async function brandInfo(tx: IspyTx, brandId: string) {
   return tx.brand.findUnique({ where: { id: brandId }, select: { id: true, name: true, organizationId: true, organization: { select: { name: true } } } });
@@ -248,7 +248,7 @@ export async function resolveSetupDuplicates(options: { brandId?: string; actorI
     const merges: { from: string; into: string; name: string }[] = [];
     for (const p of linked) {
       if (mail.get(p.id)) continue;
-      const record = await tx.calendarPublication.findUnique({ where: { id: p.linkedCalendarPublicationId! }, select: { id: true, code: true, name: true, brandId: true } });
+      const record = await tx.calendarPublication.findUnique({ where: { id: p.linkedCalendarPublicationId! }, select: { id: true, code: true, dedicatedCode: true, name: true, brandId: true } });
       if (!record) continue;
       const into = await existingPublicationFor(tx, record, p.id);
       if (!into || !(await publicationMail(tx, [into])).get(into)) continue;

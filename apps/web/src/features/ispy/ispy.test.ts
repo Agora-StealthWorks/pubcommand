@@ -274,4 +274,23 @@ describe("iSpy shared data", () => {
     });
     await db.organization.deleteMany({ where: { id: org.id } });
   });
+
+  it("takes in a health brand's new publications under Health, even without the iSpy app and when the save hook was missed", async () => {
+    const { provisionMissedPublications } = await import("./provision");
+    const org = await db.organization.create({ data: { name: `${suffix} MAHA`, slug: `maha-${suffix}`, planId: ids.plan, seatLimit: 5 } });
+    const t = tenantDb(org.id);
+    const brand = await t.brand.create({ data: { organizationId: org.id, name: `${suffix} MAHA Movie`, slug: `maha-movie-${suffix}`, niche: "health" } });
+    const cal = await t.calendarPublication.create({ data: { organizationId: org.id, brandId: brand.id, code: "MHD", dedicatedCode: "MHDD", name: `${suffix} MAHA Daily` } });
+    expect(await provisionMissedPublications()).toBeGreaterThanOrEqual(1);
+    const pub = await ispyDb((tx) => tx.ispyPublication.findUnique({ where: { linkedCalendarPublicationId: cal.id }, select: { id: true, publisher: { select: { id: true, feed: true, type: true, linkedBrandId: true } } } }));
+    expect(pub?.publisher).toMatchObject({ feed: "HEALTH", type: "INTERNAL", linkedBrandId: brand.id });
+    // Already taken in: a second sweep does nothing for it.
+    await provisionMissedPublications();
+    expect(await ispyDb((tx) => tx.ispyPublication.count({ where: { linkedCalendarPublicationId: cal.id } }))).toBe(1);
+    await ispyDb(async (tx) => {
+      await tx.ispyInbox.deleteMany({ where: { publisherId: pub!.publisher.id } });
+      await tx.ispyPublisher.deleteMany({ where: { id: pub!.publisher.id } });
+    });
+    await db.organization.deleteMany({ where: { id: org.id } });
+  });
 });

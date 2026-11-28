@@ -1,6 +1,7 @@
 import { defineJob } from "@/lib/jobs/types";
 import { catchUpCopies, detachAffiliateLists, markSilentInboxes, pollMachineMail } from "@/features/ispy/pipeline";
 import { resolveSetupDuplicates } from "@/features/ispy/merge";
+import { provisionMissedPublications } from "@/features/ispy/provision";
 import { scanPendingPromos } from "@/features/ispy/promos";
 import { readIspySettings } from "@/features/ispy/settings";
 
@@ -12,6 +13,8 @@ export const ispyInboxPoll = defineJob({
   timeoutMs: 14 * 60_000,
   async run() {
     const affiliates = await detachAffiliateLists();
+    // Recent Publication Setup records iSpy has not taken in yet.
+    const provisioned = await provisionMissedPublications().catch(() => 0);
     // Publications set up twice (Publication Setup made a copy of one iSpy already had): merge.
     const duplicates = await resolveSetupDuplicates().catch(() => ({ publications: 0, publishers: 0, inboxesDeleted: 0 }));
     const polled = await pollMachineMail();
@@ -19,6 +22,6 @@ export const ispyInboxPoll = defineJob({
     const promos = await scanPendingPromos(80);
     const notes = await catchUpCopies();
     const silent = await markSilentInboxes((await readIspySettings()).silenceDays);
-    return { affiliateListsRetired: affiliates.lists, duplicatePublicationsMerged: duplicates.publications, duplicatePublishersMerged: duplicates.publishers, duplicateInboxesDeleted: duplicates.inboxesDeleted, ...polled, promosScanned: promos.scanned, promosFound: promos.found, ...notes, silent };
+    return { affiliateListsRetired: affiliates.lists, publicationsProvisioned: provisioned, duplicatePublicationsMerged: duplicates.publications, duplicatePublishersMerged: duplicates.publishers, duplicateInboxesDeleted: duplicates.inboxesDeleted, ...polled, promosScanned: promos.scanned, promosFound: promos.found, ...notes, silent };
   },
 });
