@@ -139,7 +139,10 @@ export default async function InboxesPage({ searchParams }: { searchParams: Prom
                   <td className={td}>{i.provider === "GMAIL_LEGACY" ? "Gmail" : i.provider === "MACHINEMAIL" ? "MachineMail" : "Inbound"}</td>
                   <td className={td}>{i.list?.name ?? (i.level === "LIST" ? "—" : "rules ↓")}{i.publication && i.level !== "LIST" ? <div className="text-xs text-muted">{i.publication.name}</div> : null}</td>
                   <td className={td}>{ago(i.lastMessageAt)}</td>
-                  <td className={td}><Pill tone={statusTone(i.status)}>{i.status === "PENDING_SIGNUP" ? "subscribe this address" : i.status.toLowerCase()}</Pill></td>
+                  <td className={td}>
+                    <Pill tone={statusTone(i.status)}>{i.status === "PENDING_SIGNUP" ? "subscribe this address" : i.status.toLowerCase()}</Pill>
+                    {i.level === "LIST" && i.status === "ACTIVE" && i.lastMessageAt ? <div className="mt-1 text-xs text-muted">Live: this list now comes only from here; copies reaching Gmail or other inboxes are ignored.</div> : null}
+                  </td>
                   <td className={td}>
                     <div className="flex flex-wrap gap-2">
                       {i.provider === "GMAIL_LEGACY" && i.refreshTokenEnc ? (

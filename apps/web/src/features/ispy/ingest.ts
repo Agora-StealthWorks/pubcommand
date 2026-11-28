@@ -86,10 +86,17 @@ export async function loadRoutingRegistry(tx: IspyTx) {
     tx.ispyPublisher.findMany({ where: { deletedAt: null }, select: { id: true, name: true, type: true, feed: true, parentId: true, domains: true, fromAddresses: true, excludeBrands: true, linkedOrganizationId: true, linkedBrandId: true } }),
     tx.ispyList.findMany({ where: { deletedAt: null }, select: { id: true, name: true, synonyms: true, publisherId: true, publicationId: true, isIgnored: true, category: true } }),
     tx.ispyRoutingRule.findMany({ where: { enabled: true }, select: { id: true, priority: true, enabled: true, conditions: true, action: true, listId: true, publisherId: true, publicationId: true } }),
-    tx.ispyInbox.findMany({ where: { level: "LIST", listId: { not: null }, status: { not: "RETIRED" } }, select: { id: true, listId: true } }),
+    tx.ispyInbox.findMany({ where: { level: "LIST", listId: { not: null }, status: { not: "RETIRED" } }, select: { id: true, listId: true, status: true, lastMessageAt: true } }),
   ]);
   const parsedRules: RoutingRule[] = rules.map((r) => ({ ...r, action: (r.action as RuleAction) ?? "ROUTE", conditions: parseConditions(r.conditions) }));
-  return { publishers, lists, rules: parsedRules, listInboxByListId: new Map(inboxes.map((i) => [i.listId!, i.id])) };
+  return {
+    publishers,
+    lists,
+    rules: parsedRules,
+    listInboxByListId: new Map(inboxes.map((i) => [i.listId!, i.id])),
+    // Lists whose own inbox is live (active and already receiving): their mail comes from there only.
+    liveListInboxByListId: new Map(inboxes.filter((i) => i.status === "ACTIVE" && i.lastMessageAt).map((i) => [i.listId!, i.id])),
+  };
 }
 
 export type RoutingRegistry = Awaited<ReturnType<typeof loadRoutingRegistry>>;
@@ -290,6 +297,10 @@ export async function ingestMessage(message: IncomingMessage): Promise<IngestRes
       const registry = await loadRoutingRegistry(tx);
       const facts = routingFacts(prepared, inbox.address);
       const decision = decideRoute({ facts, subject: prepared.subject, inbox, registry });
+      // Either or: once a list's own inbox is live, its mail is taken from there only. The same
+      // list arriving at a Gmail seed, catch-all or publication inbox is no longer stored.
+      const liveInbox = decision.listId ? registry.liveListInboxByListId.get(decision.listId) : undefined;
+      if (liveInbox && liveInbox !== inbox.id) return { status: "skipped" as const, reason: "this list now comes from its own inbox" };
       const publisher = registry.publishers.find((p) => p.id === decision.publisherId) ?? null;
       const sendKind = sendKindFor({ affiliateSeed: inbox.affiliateSeed, publisherType: publisher?.type ?? null, ruleAction: decision.action });
       const sender = senderFacts(prepared.headers);

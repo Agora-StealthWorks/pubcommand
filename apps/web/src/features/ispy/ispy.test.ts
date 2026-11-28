@@ -136,6 +136,15 @@ describe("iSpy shared data", () => {
     expect(copy?.sends.map((s) => s.newSubject)).toEqual([false, true]);
   });
 
+  it("once a list's own inbox is live, the Gmail seed's copies of that list are not stored", async () => {
+    await ispyDb((tx) => tx.ispyInbox.update({ where: { id: ids.listInbox }, data: { status: "ACTIVE", lastMessageAt: new Date() } }));
+    const fromGmail = await ingestAndProcess([{ raw: eml({ from: `editor@tradeoftheday-${suffix}.com`, to: `legacy-${suffix}@gmail.com`, subject: "Fresh: a brand new editorial", body: `${BODY} fresh ${suffix}`, id: "gmail-after" }), inboxId: ids.legacy }]);
+    expect(fromGmail.added).toBe(0);
+    const fromOwn = await ingestAndProcess([{ raw: eml({ from: `editor@tradeoftheday-${suffix}.com`, to: `totd-free-${suffix}@spy.test`, subject: "Fresh: a brand new editorial", body: `${BODY} fresh ${suffix}`, id: "own-after" }), inboxId: ids.listInbox }]);
+    expect(fromOwn.added).toBe(1);
+    await ispyDb((tx) => tx.ispyInbox.update({ where: { id: ids.listInbox }, data: { lastMessageAt: null } }));
+  });
+
   it("retires lists created under an affiliate and keeps their mail on the affiliate", async () => {
     const { detachAffiliateLists } = await import("./pipeline");
     const legacyList = await ispyDb((tx) => tx.ispyList.create({ data: { publisherId: ids.mb, name: `Old MB list ${suffix}`, category: "MARKETING_FILE" } }));
