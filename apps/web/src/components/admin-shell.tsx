@@ -4,7 +4,9 @@ import Link from "next/link";
 import { AppFrame } from "./app-frame";
 import { CommandPalette } from "./command-palette";
 import { SiteSwitcher } from "./site-switcher";
+import { UserMenu } from "./user-menu";
 import { switcherPaletteItems, type SwitcherModel } from "@/features/navigation/switcher";
+import type { UserMenuModel } from "@/features/navigation/user-menu";
 
 const links: { href: string; label: string; permissions: string[]; superAdminOnly?: boolean }[] = [
   { href: "/", label: "Overview", permissions: [PLATFORM_PERMISSIONS.viewOrgs] },
@@ -31,12 +33,14 @@ export function AdminShell({
   email,
   pathname,
   switcher,
+  userMenu,
   children,
 }: {
   role: PlatformRole;
   email: string;
   pathname: string;
   switcher: SwitcherModel;
+  userMenu: UserMenuModel;
   children: React.ReactNode;
 }) {
   const visible = links.filter((link) => (!link.superAdminOnly || role === "SUPER_ADMIN") && link.permissions.some((permission) => platformCan(role, permission)));
@@ -45,11 +49,12 @@ export function AdminShell({
       <AppFrame
         sidebar={
           <div className="px-3 py-4">
-            <div className="px-1">
+            <a href={userMenu.homeHref} className="block px-1" aria-label="PubCommand home: choose an organization">
               <BrandLogo fill className="w-full" />
-            </div>
-            <div className="mt-3 px-1">
-              <SiteSwitcher model={switcher} />
+            </a>
+            {/* Phone menu only: on wider screens the switcher sits in the top bar. */}
+            <div className="mt-3 px-1 md:hidden">
+              <SiteSwitcher model={switcher} variant="inline" />
             </div>
             <nav className="mt-4" aria-label="Platform console">
               {visible.map((link) => (
@@ -61,12 +66,17 @@ export function AdminShell({
           </div>
         }
         header={
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
-            <span className="font-semibold">Platform console</span>
-            <span className="pc-break min-w-0 text-muted">
-              {email} · {role}
-              <span className="ml-3 hidden text-xs sm:inline">⌘K to jump</span>
+          <div className="flex min-w-0 items-center gap-2 text-sm">
+            <span className="min-w-0 truncate font-semibold">Platform console</span>
+            <span className="hidden truncate text-xs text-muted lg:inline" title={email}>
+              {role.replace(/_/g, " ").toLowerCase()}
             </span>
+            <div className="ml-auto flex min-w-0 items-center gap-2">
+              <UserMenu model={userMenu} />
+              <div className="hidden md:block">
+                <SiteSwitcher model={switcher} />
+              </div>
+            </div>
           </div>
         }
       >
@@ -76,6 +86,7 @@ export function AdminShell({
         items={[
           ...visible.map((link) => ({ label: link.label, href: link.href, group: "Platform console" })),
           ...switcherPaletteItems(switcher),
+          ...userMenu.links.map((link) => ({ label: link.label, href: link.href, group: "You" })),
         ]}
       />
     </>

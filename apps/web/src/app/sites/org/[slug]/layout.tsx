@@ -9,6 +9,7 @@ import { rootDomain } from "@/lib/auth";
 import { getOrgContext } from "@/lib/org";
 import { rawPrisma, tenantDb } from "@pubcommand/db";
 import { loadSwitcher } from "@/features/navigation/load";
+import { loadUserMenu } from "@/features/navigation/load-user-menu";
 
 export const dynamic = "force-dynamic";
 /** PubCommand's favicon and icons on its own pages (public customer sites set their own). */
@@ -65,7 +66,7 @@ export default async function OrgLayout({
   }
   if (ctx.kind === "forbidden") return <Denied title="You are not a member of this organization" />;
 
-  const [target, switcher, logos, cardSettings] = await Promise.all([
+  const [target, switcher, logos, cardSettings, userMenu] = await Promise.all([
     ctx.impersonatingHere ? rawPrisma().user.findUnique({ where: { id: ctx.impersonatingHere.targetUserId } }) : null,
     loadSwitcher({ userId: ctx.auth.user.id, session: ctx.auth.session, here: { kind: "org", slug: ctx.resolved.slug, name: ctx.resolved.name } }),
     // Brands with a logo (Settings → Brands → Brand defaults), shown in the sidebar.
@@ -75,6 +76,8 @@ export default async function OrgLayout({
     }),
     // App names and apps added by staff (Admin → App cards) also show in the sidebar.
     loadAppCardSettings(),
+    // Your picture, name and settings links: always the signed-in person, also while viewing as someone else.
+    loadUserMenu(ctx.auth.user),
   ]);
   // Only a logo for dark backgrounds (light artwork): the sidebar shows it on the brand's header color.
   const brandLogos = Object.fromEntries(
@@ -93,6 +96,7 @@ export default async function OrgLayout({
       email={target?.email ?? ctx.auth.user.email}
       impersonating={target ? { targetEmail: target.email } : null}
       switcher={switcher}
+      userMenu={userMenu}
       brandLogos={brandLogos}
       cardSettings={cardSettings}
     >

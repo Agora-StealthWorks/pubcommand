@@ -17,6 +17,7 @@ import { UserDetail, UsersList } from "@/components/users-console";
 import { TableScroll } from "@/components/table-scroll";
 import { PageHeader } from "@/components/ui";
 import { buildSwitcher } from "@/features/navigation/switcher";
+import { buildUserMenu } from "@/features/navigation/user-menu";
 import { VIEWPORT_ORG_ID, viewportSubject } from "./subject";
 
 const EMAIL = "stephen.operator.with.a.very.long.mailbox@onenationfinancial.example";
@@ -32,6 +33,11 @@ const switcherOrgs = [
   { slug: "harbor-research-and-a-very-long-organization-name", name: "Harbor Research and a Very Long Organization Name", member: false },
 ];
 const switcherBase = { organizations: switcherOrgs, staff: { ready: true }, rootDomain: "pubcommand.com", requestHost: `${SLUG}.pubcommand.com` };
+const userMenu = buildUserMenu({
+  user: { id: "00000000-0000-4000-8000-000000000001", name: "Viewport Checker With A Long Name", email: EMAIL, avatarVersion: null },
+  rootDomain: "pubcommand.com",
+  requestHost: `${SLUG}.pubcommand.com`,
+});
 
 function orgFrame(pathname: string, children: React.ReactNode, impersonating = false) {
   return (
@@ -44,6 +50,7 @@ function orgFrame(pathname: string, children: React.ReactNode, impersonating = f
       email={EMAIL}
       impersonating={impersonating ? { targetEmail: EMAIL } : null}
       switcher={buildSwitcher({ ...switcherBase, here: { kind: "org", slug: SLUG, name: organization.name } })}
+      userMenu={userMenu}
     >
       {children}
     </OrgShell>
@@ -52,7 +59,7 @@ function orgFrame(pathname: string, children: React.ReactNode, impersonating = f
 
 function adminFrame(pathname: string, children: React.ReactNode) {
   return (
-    <AdminShell role="SUPER_ADMIN" email={EMAIL} pathname={pathname} switcher={buildSwitcher({ ...switcherBase, here: { kind: "admin" } })}>
+    <AdminShell role="SUPER_ADMIN" email={EMAIL} pathname={pathname} switcher={buildSwitcher({ ...switcherBase, here: { kind: "admin" } })} userMenu={userMenu}>
       {children}
     </AdminShell>
   );

@@ -51,7 +51,7 @@ export type MemberPasswordFacts = {
 export const MEMBER_PASSWORD_MESSAGES = {
   denied: "You do not have permission to change passwords here.",
   impersonating: "Stop viewing as someone else before changing a password.",
-  self: "To change your own password, use Your account.",
+  self: "To change your own password, use Your settings (your picture at the top right).",
   notMember: "That person is not a member of this organization.",
   staff: "This is a PubCommand staff account. Its password is managed in the PubCommand console, not here.",
   otherOrganization: "This person belongs to another organization too, so you cannot set their password here. Ask PubCommand support.",

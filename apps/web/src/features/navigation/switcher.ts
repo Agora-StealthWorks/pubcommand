@@ -1,9 +1,9 @@
 import { buildSiteUrl } from "@pubcommand/core";
 
 /**
- * The site switcher at the top of every signed-in sidebar: where you are, and links to every
- * organization you can open, the Platform
- * console (staff), Your account and the workspace list. The super admin sees every organization.
+ * The organization switcher in the top bar of every signed-in shell: where you are, and links to
+ * every organization you can open, the Platform console (staff) and the workspace list. The super
+ * admin sees every organization. Your settings and Log out live in the user menu (user-menu.ts).
  * Pure: the caller looks up memberships and staff status. Links to another host are built with
  * buildSiteUrl, so they follow the environment (localhost locally, *.pubcommand.com in production).
  */
@@ -26,7 +26,6 @@ export type SwitcherModel = {
   currentKind: string;
   organizations: SwitcherLink[];
   console: SwitcherLink | null;
-  account: SwitcherLink | null;
   /** The "Choose a workspace" list, offered when there is more than one organization. */
   chooser: SwitcherLink | null;
 };
@@ -74,18 +73,6 @@ export function buildSwitcher(input: SwitcherInput): SwitcherModel {
       }
     : null;
 
-  // Your account lives inside an organization: here, or else the first one you belong to.
-  const accountOrg = hereSlug && input.organizations.some((org) => org.slug === hereSlug) ? hereSlug : input.organizations[0]?.slug ?? null;
-  const account: SwitcherLink | null = accountOrg
-    ? {
-        key: "account",
-        label: "Your account",
-        href: accountOrg === hereSlug ? "/account" : url({ kind: "org", slug: accountOrg }, "/account"),
-        current: false,
-        hint: "Password and name",
-      }
-    : null;
-
   const chooser: SwitcherLink | null =
     input.organizations.length > 1 || here.kind === "app"
       ? { key: "app", label: "All workspaces", href: here.kind === "app" ? "/" : url({ kind: "app" }), current: here.kind === "app" }
@@ -93,7 +80,7 @@ export function buildSwitcher(input: SwitcherInput): SwitcherModel {
 
   const currentLabel = here.kind === "org" ? here.name : here.kind === "admin" ? "Platform console" : "Choose a workspace";
   const currentKind = here.kind === "org" ? "Organization" : here.kind === "admin" ? "Staff" : "Workspaces";
-  return { currentLabel, currentKind, organizations, console: consoleLink, account, chooser };
+  return { currentLabel, currentKind, organizations, console: consoleLink, chooser };
 }
 
 /** The same places as flat ⌘K palette entries, leaving out the one you are on. */
@@ -102,6 +89,5 @@ export function switcherPaletteItems(model: SwitcherModel): { label: string; hre
   for (const org of model.organizations) if (!org.current) items.push({ label: org.label, href: org.href, group: "Organizations" });
   if (model.console && !model.console.current) items.push({ label: model.console.label, href: model.console.href, group: "Sites" });
   if (model.chooser && !model.chooser.current) items.push({ label: model.chooser.label, href: model.chooser.href, group: "Sites" });
-  if (model.account) items.push({ label: "Your account (password, name)", href: model.account.href, group: "Sites" });
   return items;
 }
