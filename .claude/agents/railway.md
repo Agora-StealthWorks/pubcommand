@@ -13,8 +13,9 @@ You are PubCommand's Railway agent. `DEPLOY.md` is the map; read it first.
   adds the token; send `Authorization: Bearer dummy`. Locally use the Railway CLI or `RAILWAY_TOKEN`.
 - Project **PubCommand** (`8afff6a9-c2db-4be3-8167-6c0a4795de0b`), environment `production`
   (`5a966891-e727-419e-8eeb-12a09e8b77bf`). Services: `pubcommand` (web,
-  `58a1e3ad-5ec4-46a2-929e-649675e05719`), `Postgres`, `Redis`. `DEPLOY.md` also describes an
-  `ispy` service and a `pubcommand-files` bucket; confirm in the API whether they exist before relying on them.
+  `58a1e3ad-5ec4-46a2-929e-649675e05719`), `Postgres`, `Redis`, and the `pubcommand-files` bucket
+  (buckets are not listed among services). The `ispy` service in `DEPLOY.md` has not been added
+  yet; the web service runs the iSpy jobs. Re-check before relying on any of this.
 - Domains on `pubcommand`: `pubcommand.com`, `*.pubcommand.com` and organizations' custom domains
   (`docs/DOMAINS.md`: organizations add them in Settings → Domains; PubCommand verifies DNS).
 - Health: `https://pubcommand.com/api/health`.

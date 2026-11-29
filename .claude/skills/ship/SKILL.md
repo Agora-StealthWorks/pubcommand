@@ -17,11 +17,12 @@ someone else's work.
    ```bash
    pnpm install --frozen-lockfile   # only if node_modules is missing
    pnpm db:generate                 # only if node_modules was just installed or the schema changed
+   pg_isready || service postgresql start   # cloud PubCommand environment: Postgres is installed and migrated
    pnpm lint
    pnpm turbo typecheck test --filter='...[origin/main]'
    ```
-   If `pg_isready` fails (no local Postgres), database tests failing with a connection error is
-   expected: note it in the PR. Any other failure: fix it before going on.
+   If Postgres still is not running, database tests failing with a connection error is expected:
+   note it in the PR. Any other failure: fix it before going on.
 4. **Commit.** A short, plain title of what changed for people (e.g. `Funnels: price size on phones`),
    then a few lines on why. Push your own branch: `git push -u origin <branch>`.
    Retry network errors up to 4 times. If the push is rejected, merge the remote branch, never force-push.

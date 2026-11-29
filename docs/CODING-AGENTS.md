@@ -39,3 +39,20 @@ Agent definitions: `.claude/agents/<name>.md`.
 4. Merging to `main` deploys to Railway; migrations run on boot. The Railway agent checks the deploy.
 5. The session ends with a note in `docs/agent-log/`: what shipped, what is open, and lessons, which
    the next session reads first.
+
+## Every week
+
+Besides reviewing each change as it is made, the whole team runs once a week (Monday early
+morning, New York): a scheduled session where the Master Agent has every agent review the week's
+merged changes and its own area. Brain does a full health check, UI a whole-app pass, Database a
+security and performance review, QA a rules and test sweep of the week's merges, Railway a
+hosting, domain and backup check, and GitHub a cleanup of stale branches and stuck pull requests.
+Small, safe fixes ship as one pull request; bigger proposals and a scorecard go into that week's
+note in `docs/agent-log/`.
+
+## Where agents run
+
+Cloud sessions use the **PubCommand** environment. Its setup script installs the packages,
+builds the Prisma client and prepares a local Postgres database, so every test can run in the
+session. The platform MCP server (`.mcp.json`, `admin.pubcommand.com/api/mcp`) gives the Brain
+agent live access to the Master Brain once a platform agent key is saved on that environment.

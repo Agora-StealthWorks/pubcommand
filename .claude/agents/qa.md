@@ -29,8 +29,9 @@ exists elsewhere (name the existing function).
 
 - Run the quick checks for what changed: `pnpm lint` and
   `pnpm turbo typecheck test --filter='...[origin/main]'` (install with `pnpm install --frozen-lockfile`
-  and `pnpm db:generate` first if `node_modules` is missing). If Postgres is not running, report
-  which database tests could not run instead of trying to set one up.
+  and `pnpm db:generate` first if `node_modules` is missing). Start Postgres first with
+  `pg_isready || service postgresql start` (installed in the cloud PubCommand environment). If it
+  still is not running, report which database tests could not run instead of trying to set one up.
 - New behaviour without a test: say which test is missing.
 - For a page change, when it is cheap, start the app and load the page (the `run` skill), at desktop
   and phone width.

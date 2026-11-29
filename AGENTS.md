@@ -96,8 +96,11 @@ details in audit metadata.
 
 - Before committing, run the **quick checks** for what changed (the `/ship` skill,
   `.claude/skills/ship/SKILL.md`): `pnpm lint` and `pnpm turbo typecheck test --filter='...[origin/main]'`.
-  Database tests need the local Postgres from `README.md`. When none is running, they may fail
-  with a connection error: say so in the PR and let CI run them. Do not spend time setting one up.
+  Database tests need a local Postgres. Cloud sessions on the **PubCommand** environment have one
+  installed and migrated by its setup script: run `service postgresql start` once (the tests'
+  default `DATABASE_URL` matches it). Elsewhere use the one from `README.md`. If none can start,
+  database tests may fail with a connection error: say so in the PR and let CI run them. Do not
+  spend time setting one up.
 - CI (`.github/workflows/ci.yml`) runs the full suite on every push: lint, typecheck, every test
   against Postgres, and the web build. CI green is the gate for merging to `main`.
 - Merging to `main` deploys the `pubcommand` service on Railway. Migrations run on boot.

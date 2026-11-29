@@ -51,6 +51,8 @@ The worker does not need `DATABASE_URL`, `AUTH_SECRET`, or the `S3_*` variables 
 
 iSpy's background work (MachineMail polling, legacy Gmail sync, following email links to landing pages, trends, digest, the iSpy import) runs on its own Railway service so it never slows the web app. Same repository, same image, same Postgres and bucket.
 
+**Today the `ispy` service has not been added.** The web service has no `JOBS_EXCLUDE`, so it runs the iSpy jobs itself. Add the service with the steps below when iSpy's work starts slowing the web app. The `pubcommand-files` bucket exists (the web service's `S3_*` variables point at it); Railway's API lists buckets separately from services.
+
 1. In project **divine-nourishment**, add a service from this repository named `ispy` and set its config file to `railway.ispy.json`. It starts with `sh scripts/start-ispy.sh` (the web app with only `ispy.*` jobs; migrations stay on the web service). It needs no public domain.
 2. Variables on **ispy** (reference syntax where shown):
 
