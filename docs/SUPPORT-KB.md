@@ -41,7 +41,7 @@ is platform-level and kept apart from every organization's data. Alongside it ru
   the organization's own app switches (and right after staff or an organization change app access).
   Each organization is listed with its own address. Its content hash keeps an unchanged list from
   being rewritten or pushed again.
-- The generated article **How PubCommand links work** (`pubcommand-links`, audience Platform Wide,
+- The generated article **How PubCommand links work** (`pubcommand-links`, audience Agents only,
   generated and read-only) explains the link structure: the home page and personal pages on
   `app.<root>` (`/account`, `/downloads`, `/support`, `/whats-new`), each organization at
   `https://<organization>.<root>` (or its own domain), and the link to every app page, taken from
@@ -60,17 +60,27 @@ all platform tables (no organization id; RLS lets only `platformTx` code read or
 `platform_settings`: `support_elevenlabs` (the platform's ElevenLabs API key, AES-GCM encrypted with
 `AUTH_SECRET`) and `support_chat_widget` (`{ enabled, html }`).
 
+## Agent context
+
+Each access profile has an **Agent context** box (`platform_support_profiles.agent_context`, up to
+8,000 characters) where a super admin writes extra instructions and background for that agent:
+tone, who it serves, facts it should know, when to hand over to a person. It goes into the agent's
+system prompt under "Context from PubCommand" on every push (and into the bundle's `guide.md`),
+before the rules it never breaks, which always win.
+
 ## Audiences
 
 Each tutorial has exactly one audience. Audiences are rows that super admins add, rename, reorder
 and archive in the console (Support → Audiences); an audience that still has tutorials cannot be
 archived. Seeded: **Platform Wide** (`platform-wide`, all PubCommand users), **Org Admin**
-(`org-admin`, admins of an organization), **Platform Admin** (`platform-admin`, PubCommand staff).
+(`org-admin`, admins of an organization), **Platform Admin** (`platform-admin`, PubCommand staff), **Agents only** (`agents-only`: material for the support agents themselves, never shown to anyone on the Support pages, not even staff; the console editor still lists it).
 
 Who qualifies (`visibleAudiences()` in `modules/support/platform-kb.ts`, worked out on the server
 by `features/platform-support/user-context.ts`): everyone gets Platform Wide; a person with
-`settings.manage` in any organization also gets Org Admin; PubCommand staff get every audience,
-including ones added later. Organization Support Knowledge keeps its own fixed audiences (Public
+`settings.manage` in any organization also gets Org Admin; PubCommand staff get every audience
+except Agents only, including ones added later. An agent answering one person reads the profile's
+audiences that person qualifies for plus Agents only when the profile allows it
+(`agentReadAudiences()`); new profiles allow it by default and the migration added it to existing ones. Organization Support Knowledge keeps its own fixed audiences (Public
 and Members only, `modules/support/taxonomy.ts`).
 
 ## Reading it

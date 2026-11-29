@@ -362,6 +362,11 @@ async function ConnectTab({ canEdit, apiBase }: { canEdit: boolean; apiBase: str
                     <input id={`p-persona-${profile.id}`} name="personaName" defaultValue={profile.personaName} placeholder="Platform Support" className={input} />
                   </label>
                   <AudienceBoxes id={`p-aud-${profile.id}`} checked={profile.audiences} />
+                  <label className="block text-sm font-medium sm:col-span-3" htmlFor={`p-context-${profile.id}`}>
+                    Agent context (optional)
+                    <span className="block text-xs font-normal text-muted">Tone, who this agent serves, facts it should know, when to hand over to a person. Added to its instructions on every push. It never overrides the safety rules.</span>
+                    <textarea id={`p-context-${profile.id}`} name="agentContext" defaultValue={profile.agentContext} rows={5} maxLength={8000} className={`${input} min-h-28`} placeholder="e.g. Keep answers under five sentences. If someone needs help with their subscription, tell them to email their organization admin." />
+                  </label>
                   <div className="sm:col-span-3">
                     <Button type="submit" variant="secondary" size="sm">Save</Button>
                   </div>
@@ -404,7 +409,12 @@ async function ConnectTab({ canEdit, apiBase }: { canEdit: boolean; apiBase: str
               Assistant name (optional)
               <input id="p-new-persona" name="personaName" className={input} />
             </label>
-            <AudienceBoxes id="p-new-aud" checked={["platform-wide", "org-admin"]} />
+            <AudienceBoxes id="p-new-aud" checked={["platform-wide", "org-admin", "agents-only"]} />
+            <label className="block text-sm font-medium sm:col-span-3" htmlFor="p-new-context">
+              Agent context (optional)
+              <span className="block text-xs font-normal text-muted">Tone, who this agent serves, facts it should know, when to hand over to a person. Added to its instructions on every push. It never overrides the safety rules.</span>
+              <textarea id="p-new-context" name="agentContext" rows={4} maxLength={8000} className={`${input} min-h-24`} />
+            </label>
             <div className="sm:col-span-3">
               <Button type="submit" size="sm">Add profile</Button>
             </div>

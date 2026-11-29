@@ -3,6 +3,7 @@ import { apiJson, authenticatePlatformKey } from "./api-keys";
 import { getArticle, listArticles, searchArticles, type ReadFilter } from "./data";
 import { contextFromToken, organizationsText, type UserContext } from "./user-context";
 import { organizationAddress } from "./org-apps";
+import { agentReadAudiences } from "../../../../../modules/support/platform-kb";
 
 /**
  * The read API for AI chat tools and the pushed ElevenLabs tools (/api/v1/platform-support/...).
@@ -26,7 +27,7 @@ async function access(request: Request): Promise<Access | Response> {
   if (!token) return { filter: { audiences: auth.profile.audiences }, context: null };
   const user = await contextFromToken(token);
   if (!user.ok) return apiJson(401, { error: user.error });
-  const audiences = auth.profile.audiences.filter((slug) => user.context.audiences.includes(slug));
+  const audiences = agentReadAudiences(auth.profile.audiences, user.context.audiences);
   return { filter: { audiences, orgApps: user.context.orgApps }, context: user.context };
 }
 

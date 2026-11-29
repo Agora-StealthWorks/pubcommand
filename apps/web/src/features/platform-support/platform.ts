@@ -15,7 +15,7 @@ import {
   type Fetch,
 } from "../../../../../modules/support/elevenlabs";
 import { decryptSecret, encryptSecret, secretHint } from "../../../../../modules/support/keys";
-import { PLATFORM_WIDE, articleDocs, platformSupportGuide, platformSupportTools, platformWebhookToolConfig } from "../../../../../modules/support/platform-kb";
+import { AGENTS_ONLY, PLATFORM_WIDE, articleDocs, platformSupportGuide, platformSupportTools, platformWebhookToolConfig } from "../../../../../modules/support/platform-kb";
 import { contentHash, docFileName, type Doc } from "../../../../../modules/support/render";
 import { planPush, planSummary } from "../../../../../modules/support/sync";
 import { authSecret } from "../support/guard";
@@ -185,7 +185,7 @@ export async function pushProfileToElevenLabs(input: { profileId: string; force?
         platformTx((tx) => tx.platformSupportSyncDoc.findMany({ where: { profileId: profile.id, kind: "tool", remoteId: { not: null } } })),
       ]);
       await configureAgent(eleven, profile.remoteAgentId, {
-        prompt: platformSupportGuide({ personaName: profile.personaName, apiBase: input.origin, withTools: ownTools.length > 0 }),
+        prompt: platformSupportGuide({ personaName: profile.personaName, apiBase: input.origin, withTools: ownTools.length > 0, agentContext: profile.agentContext }),
         docs: attached.map((row) => ({ id: row.remoteId as string, name: row.name || row.docKey })),
         ownToolIds: ownTools.map((row) => row.remoteId as string),
         previousOwnToolIds: previousToolIds,
@@ -203,7 +203,7 @@ export async function pushProfileToElevenLabs(input: { profileId: string; force?
 }
 
 /** The hand-upload bundle for one profile's audiences (default: platform-wide): README, guide, tool definitions and one Markdown file per tutorial. */
-export async function supportBundle(origin: string, audiences: readonly string[] = [PLATFORM_WIDE], label = "pubcommand-support"): Promise<{ filename: string; bytes: Uint8Array; documents: number }> {
+export async function supportBundle(origin: string, audiences: readonly string[] = [PLATFORM_WIDE, AGENTS_ONLY], label = "pubcommand-support", agentContext = ""): Promise<{ filename: string; bytes: Uint8Array; documents: number }> {
   const docs = await supportDocs(audiences);
   const tools = platformSupportTools();
   const files: Record<string, Uint8Array> = {
@@ -220,7 +220,7 @@ export async function supportBundle(origin: string, audiences: readonly string[]
         `Generated ${new Date().toISOString()}. Download again after tutorials change.`,
       ].join("\n"),
     ),
-    "guide.md": strToU8(platformSupportGuide({ apiBase: origin })),
+    "guide.md": strToU8(platformSupportGuide({ apiBase: origin, agentContext })),
     "tools-elevenlabs.json": strToU8(JSON.stringify(tools.map((tool) => platformWebhookToolConfig(tool, { apiBase: origin, secretId: "<your secret id>" })), null, 2)),
   };
   docs.forEach((d, i) => {

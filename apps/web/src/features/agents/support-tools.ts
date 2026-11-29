@@ -3,6 +3,7 @@ import { getArticle, listArticles, listAudiences, searchArticles, type ReadFilte
 import { loadUserContext } from "../platform-support/user-context";
 import type { AgentContext } from "./context";
 import { ToolError, limit, str, type Tool } from "./tool-kit";
+import { AGENTS_ONLY } from "../../../../../modules/support/platform-kb";
 
 /**
  * Platform Support and the changelog for every agent (read-only): how to use PubCommand,
@@ -14,7 +15,7 @@ import { ToolError, limit, str, type Tool } from "./tool-kit";
 async function readFilter(ctx: AgentContext): Promise<ReadFilter> {
   if (ctx.scope === "platform") return { audiences: (await listAudiences()).map((a) => a.slug) };
   const context = await loadUserContext(ctx.agent.userId);
-  return { audiences: context?.audiences ?? ["platform-wide"], orgApps: context?.orgApps ?? new Set(ctx.subject.entitledModuleIds) };
+  return { audiences: [...(context?.audiences ?? ["platform-wide"]), AGENTS_ONLY], orgApps: context?.orgApps ?? new Set(ctx.subject.entitledModuleIds) };
 }
 
 export const SUPPORT_TOOLS: Tool[] = [

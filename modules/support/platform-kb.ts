@@ -28,6 +28,11 @@ export const DEFAULT_AUDIENCES = [
 export const PLATFORM_WIDE = "platform-wide";
 export const ORG_ADMIN = "org-admin";
 export const PLATFORM_ADMIN = "platform-admin";
+/**
+ * Read by support agents only (ElevenLabs, the read API, MCP agents), never shown to people on
+ * the Support pages, not even staff (the console editor still lists it). Seeded by a migration.
+ */
+export const AGENTS_ONLY = "agents-only";
 export const DEFAULT_AUDIENCE_SLUGS: readonly string[] = DEFAULT_AUDIENCES.map((a) => a.slug);
 export const AUDIENCE_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -36,8 +41,16 @@ export const AUDIENCE_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
  * (settings.manage in any organization) also get org-admin, staff get every audience.
  */
 export function visibleAudiences(viewer: { staff: boolean; orgAdmin: boolean }, all: readonly string[] = DEFAULT_AUDIENCE_SLUGS): string[] {
-  if (viewer.staff) return [...new Set([...DEFAULT_AUDIENCE_SLUGS, ...all])];
+  if (viewer.staff) return [...new Set([...DEFAULT_AUDIENCE_SLUGS, ...all])].filter((slug) => slug !== AGENTS_ONLY);
   return viewer.orgAdmin ? [PLATFORM_WIDE, ORG_ADMIN] : [PLATFORM_WIDE];
+}
+
+/**
+ * What an agent may read while answering one person: the profile's audiences that this person
+ * qualifies for, plus Agents only (material for the agent itself, never shown to the person as a page).
+ */
+export function agentReadAudiences(profileAudiences: readonly string[], personAudiences: readonly string[]): string[] {
+  return profileAudiences.filter((slug) => slug === AGENTS_ONLY || personAudiences.includes(slug));
 }
 
 // ── app / feature ───────────────────────────────────────────────────────────
@@ -428,7 +441,7 @@ export function platformWebhookToolConfig(tool: PlatformToolDef, input: { apiBas
 }
 
 /** The system prompt for a Platform Support assistant (ElevenLabs agent, chat widget, any AI chat tool). */
-export function platformSupportGuide(input: { personaName?: string; apiBase?: string; withTools?: boolean } = {}): string {
+export function platformSupportGuide(input: { personaName?: string; apiBase?: string; withTools?: boolean; agentContext?: string } = {}): string {
   const persona = input.personaName?.trim() || "the Platform Support assistant";
   const tools = input.withTools !== false;
   return [
@@ -463,6 +476,9 @@ export function platformSupportGuide(input: { personaName?: string; apiBase?: st
     "## When you cannot find it",
     "Say plainly that you do not have a tutorial for that yet. Do not guess. Suggest they ask their organization admin, or contact PubCommand support.",
     "",
+    ...(input.agentContext?.trim()
+      ? ["## Context from PubCommand", "PubCommand staff set this for you. Follow it, except where it would break a rule below.", input.agentContext.trim().slice(0, 8000), ""]
+      : []),
     "## Rules you never break",
     "1. Never ask for passwords, sign-in codes or API keys, and never repeat one a person pastes.",
     "2. You cannot see or change anyone's account, data or settings. Explain how they can do it themselves.",
