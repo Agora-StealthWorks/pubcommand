@@ -271,3 +271,4 @@ export async function runText(request: { system: string; prompt: string; effort?
 export { streamText, type AiStreamRequest, type AiStreamResult } from "./stream";
 export { runChat, historyMessages, type ChatTool, type ChatTurn, type ChatActivity, type ChatRequest, type ChatResult } from "./chat";
 export { strictSafeSchema } from "./strict-schema";
+export { askJev, jevConfigured, JEV_DEFAULT_BASE_URL, JEV_DEFAULT_MODEL, type JevAnswer, type JevQuestion, type JevResult } from "./jev";

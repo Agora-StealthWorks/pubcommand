@@ -64,7 +64,7 @@ export async function sendBrainChatMessage(formData: FormData) {
     await tx.mainBrainChat.update({ where: { id: chatId! }, data: { updatedAt: new Date() } });
     return [user, assistant];
   });
-  after(() => runBrainChatTurn({ chatId: chatId!, userMessageId: userMessage.id, assistantMessageId: assistantMessage.id, staff: { userId: staff.userId, email: staff.email }, uploads, pdfs }));
+  after(() => runBrainChatTurn({ chatId: chatId!, userMessageId: userMessage.id, assistantMessageId: assistantMessage.id, staff: { userId: staff.userId, email: staff.email, role: staff.role }, uploads, pdfs }));
   const notice = problems.length ? `?error=${encodeURIComponent(`Not uploaded: ${problems.join(" ")}`)}` : "";
   redirect(`/brain/chat/${chatId}${notice}#latest`);
 }

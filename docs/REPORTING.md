@@ -49,6 +49,6 @@ Amounts are saved in US dollars (cents). Rows with a currency other than USD are
 
 ## Rules
 
-- Sales data does not teach the Master Brain. Adding it as a Brain source needs Stephen's sign-off.
+- Sales data may teach the Master Brain (Stephen's sign-off, 2026-11-29). Console BrainChat reads it live with `sales_report` / `sales_breakdown` (staff with `platform.reporting.view` only), and what staff learn from it in chats can be saved to the Brain. Organization users and agents have no sales tools. A sales finding saved as a Master Brain note reaches organizations only if that note is pushed down to them, like any other note.
 - Deleting a source or a read is blocked while rows still point at it. Every change on Sources and every saved read is in the platform audit log (`report_source`, `sales_capture`), with counts only.
 - Code: `apps/web/src/features/reporting` (parsing, capture, history tabs, queries, the filter bar and table), `apps/web/src/server/reporting-actions.ts`, pages in `apps/web/src/app/sites/admin/reporting`, jobs `reporting.sales-capture` and `reporting.sales-history`.

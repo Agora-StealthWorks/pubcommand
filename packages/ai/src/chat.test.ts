@@ -87,6 +87,15 @@ describe("runChat", () => {
     expect(JSON.stringify(bodies[1]!.messages.at(-1)!.content)).toContain("INVALID_INPUT");
   });
 
+  it("sends tools strict by default, lets a tool opt out, and strips value limits", async () => {
+    const limited: ChatTool = { ...search, name: "limited", strict: false, inputSchema: { type: "object", additionalProperties: false, required: ["n"], properties: { n: { type: "integer", minimum: 1, maximum: 5 } } } };
+    script = [{ text: "ok" }];
+    await runChat({ system: "s", history: [], input: [{ type: "text", text: "go" }], tools: [search, limited] });
+    const sent = bodies[0]!.tools as { name: string; strict: boolean; input_schema: unknown }[];
+    expect(sent.map((t) => [t.name, t.strict])).toEqual([["search", true], ["limited", false]]);
+    expect(JSON.stringify(sent[1]!.input_schema)).not.toMatch(/minimum|maximum/);
+  });
+
   it("is unavailable without a key", async () => {
     const key = process.env.ANTHROPIC_API_KEY;
     delete process.env.ANTHROPIC_API_KEY;

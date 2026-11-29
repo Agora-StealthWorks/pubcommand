@@ -15,6 +15,12 @@ export type ChatTool = {
   inputSchema: Record<string, unknown>;
   /** Runs the tool. Return text for the model; throw (or return { error }) for a failure it should see. */
   run: (input: Record<string, unknown>) => Promise<string | { error: string }>;
+  /**
+   * Strict tool use (default true) guarantees inputs match the schema, but the API limits how many
+   * strict tools and nullable properties one request may carry. Large shared tool sets turn it off;
+   * their inputs are still checked against the schema here before they run.
+   */
+  strict?: boolean;
 };
 
 /** One earlier turn, as plain text (tool calls of earlier turns are not replayed). */
@@ -112,7 +118,7 @@ export async function runChat(request: ChatRequest): Promise<ChatResult> {
     description: tool.description,
     // Strict mode rejects value limits (minimum, maxLength…); they move into descriptions.
     input_schema: strictSafeSchema(tool.inputSchema) as Anthropic.Beta.BetaTool.InputSchema,
-    strict: true,
+    strict: tool.strict ?? true,
     // Large inputs (a whole note to save) stream as they are written; inputs are checked below.
     eager_input_streaming: true,
     // Cache the tool list with the system prompt.

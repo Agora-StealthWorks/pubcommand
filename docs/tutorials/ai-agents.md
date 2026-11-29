@@ -32,3 +32,4 @@ When you want an AI assistant to draft posts, look things up or update records f
 - The agent uses your own AI account; PubCommand does not charge for it.
 - If you leave the organization, your agents stop working.
 - Agents can also read these Support guides and the list of what changed.
+- Agents can look up your **Track Record** (each publication's record and trades) and your **Promo Analyzer** promos, reviews, results and copy lessons. Ask things like "How did XAI do this year?" or "What are our best promos and why?". They only see brands and apps their access allows.
