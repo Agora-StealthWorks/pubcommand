@@ -6,7 +6,7 @@ import { readSession, readStaff } from "@/lib/auth";
 import { connectionPubCodes, DEFAULT_TABLES, loadConnection } from "@/features/trackrecord/record/connection";
 import { KIND_LABELS, pct, signedPct, toneClass } from "@/features/trackrecord/record/data";
 import { minutesAgo, SourceBadge, SyncState } from "@/features/trackrecord/record/ui";
-import { refreshTrackRecordCodes, saveTrackRecordConnection, syncAllTrackRecords } from "@/server/track-record-actions";
+import { matchAllByPubCode, refreshTrackRecordCodes, saveTrackRecordConnection, syncAllTrackRecords } from "@/server/track-record-actions";
 
 export const metadata = { title: "Track Record" };
 export const dynamic = "force-dynamic";
@@ -19,16 +19,21 @@ export default async function MasterTrackRecord({ searchParams }: { searchParams
   if (!staff || !platformCan(staff.role, PLATFORM_PERMISSIONS.viewOrgs)) return <Denied title="Only platform staff can see the master Track Record" />;
   const canEdit = platformCan(staff.role, PLATFORM_PERMISSIONS.manageModules);
   const db = rawPrisma();
-  const [connection, services] = await Promise.all([loadConnection(), db.trackRecordService.findMany({ orderBy: [{ organizationId: "asc" }, { brandId: "asc" }] })]);
-  const [organizations, brands, publications, trades] = await Promise.all([
-    db.organization.findMany({ where: { id: { in: [...new Set(services.map((s) => s.organizationId))] } }, select: { id: true, name: true } }),
-    db.brand.findMany({ where: { id: { in: [...new Set(services.map((s) => s.brandId))] } }, select: { id: true, name: true } }),
-    db.calendarPublication.findMany({ where: { id: { in: services.map((s) => s.publicationId) } }, select: { id: true, code: true, name: true } }),
+  // Every active publication in every organization (from Publication Setup), with its Track Record settings when it has them.
+  const [connection, services, publications] = await Promise.all([
+    loadConnection(),
+    db.trackRecordService.findMany(),
+    db.calendarPublication.findMany({ where: { active: true }, select: { id: true, code: true, name: true, organizationId: true, brandId: true }, orderBy: [{ organizationId: "asc" }, { brandId: "asc" }, { sortOrder: "asc" }, { name: "asc" }] }),
+  ]);
+  const [organizations, brands, trades] = await Promise.all([
+    db.organization.findMany({ where: { id: { in: [...new Set(publications.map((p) => p.organizationId))] } }, select: { id: true, name: true } }),
+    db.brand.findMany({ where: { id: { in: [...new Set(publications.map((p) => p.brandId))] } }, select: { id: true, name: true } }),
     db.trackRecordTrade.findMany({ where: { serviceId: { in: services.map((s) => s.id) }, status: "CLOSED" }, select: { serviceId: true, returnPct: true, weight: true } }),
   ]);
   const orgName = new Map(organizations.map((o) => [o.id, o.name]));
   const brandName = new Map(brands.map((b) => [b.id, b.name]));
   const publication = new Map(publications.map((p) => [p.id, p]));
+  const serviceOf = new Map(services.map((s) => [s.publicationId, s]));
   const totals = new Map<string, { closed: number; winners: number; sum: number; wSum: number; w: number }>();
   for (const t of trades) {
     if (t.returnPct == null) continue;
@@ -47,18 +52,21 @@ export default async function MasterTrackRecord({ searchParams }: { searchParams
     const p = publication.get(s.publicationId);
     linksByCode.set(s.airtablePubCode, [...(linksByCode.get(s.airtablePubCode) ?? []), `${orgName.get(s.organizationId) ?? "?"} · ${p?.code ?? "?"}`]);
   }
-  const tracked = services.filter((s) => s.source !== "NONE");
+  const tracked = services.filter((s) => s.source !== "NONE" && publication.has(s.publicationId));
+  const codeSet = new Set(codes.map((c) => c.code));
+  const matchable = publications.filter((p) => !serviceOf.get(p.id) && codeSet.has(p.code.toUpperCase())).length;
   const failing = tracked.filter((s) => s.lastSyncOk === false).length;
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Track Record" description="Every organization's publication track records in one place, and the shared Portfolio Tracker Airtable they can be assigned to. Organizations choose each publication's source in Track Record → Settings." />
+      <PageHeader title="Track Record" description="Every publication in every organization (from Publication Setup) and its track record, and the shared Portfolio Tracker Airtable they can be assigned to. Organizations choose each publication's source in Track Record → Settings." />
       <Flash error={query.error} notice={query.notice} />
 
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         {(
           [
-            ["Publications tracked", tracked.length],
+            ["Publications", publications.length],
+            ["Tracked", tracked.length],
             ["On the shared Airtable", tracked.filter((s) => s.source === "AIRTABLE").length],
             ["On a Google Sheet", tracked.filter((s) => s.source === "GSHEET").length],
             ["Last sync failed", failing],
@@ -74,14 +82,21 @@ export default async function MasterTrackRecord({ searchParams }: { searchParams
       <section className="rounded-xl border border-line bg-white">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
           <h2 className="text-base font-semibold">All publications</h2>
-          {canEdit && tracked.length ? (
-            <form action={syncAllTrackRecords}>
-              <button className="inline-flex min-h-10 items-center rounded-lg border border-line px-3 text-sm font-semibold">Sync all now</button>
-            </form>
-          ) : null}
+          <div className="flex flex-wrap gap-2">
+            {canEdit && matchable ? (
+              <form action={matchAllByPubCode}>
+                <button className="inline-flex min-h-10 items-center rounded-lg bg-accent px-3 text-sm font-semibold text-white">Link {matchable} unassigned by pub code</button>
+              </form>
+            ) : null}
+            {canEdit && tracked.length ? (
+              <form action={syncAllTrackRecords}>
+                <button className="inline-flex min-h-10 items-center rounded-lg border border-line px-3 text-sm font-semibold">Sync all now</button>
+              </form>
+            ) : null}
+          </div>
         </div>
-        {services.length === 0 ? (
-          <p className="p-4 text-sm text-muted">No organization has set up a publication record yet.</p>
+        {publications.length === 0 ? (
+          <p className="p-4 text-sm text-muted">No organization has publications in Publication Setup yet.</p>
         ) : (
           <TableScroll>
             <table className="w-full min-w-[980px] text-sm">
@@ -98,28 +113,30 @@ export default async function MasterTrackRecord({ searchParams }: { searchParams
                 </tr>
               </thead>
               <tbody>
-                {services.map((s) => {
-                  const p = publication.get(s.publicationId);
-                  const t = totals.get(s.id);
-                  const avg = t ? (s.weighted && t.w > 0 ? t.wSum / t.w : t.sum / t.closed) : null;
+                {publications.map((p) => {
+                  const s = serviceOf.get(p.id) ?? null;
+                  const source = s?.source ?? "NONE";
+                  const t = s ? totals.get(s.id) : undefined;
+                  const avg = t && s ? (s.weighted && t.w > 0 ? t.wSum / t.w : t.sum / t.closed) : null;
+                  const suggestion = !s && codeSet.has(p.code.toUpperCase());
                   return (
-                    <tr key={s.id} className="border-t border-line align-top">
+                    <tr key={p.id} className={`border-t border-line align-top ${suggestion ? "bg-[#fffaeb]" : ""}`}>
                       <td className="px-4 py-3">
-                        {orgName.get(s.organizationId) ?? "—"}
-                        <span className="block text-xs text-muted">{brandName.get(s.brandId) ?? ""}</span>
+                        {orgName.get(p.organizationId) ?? "—"}
+                        <span className="block text-xs text-muted">{brandName.get(p.brandId) ?? ""}</span>
                       </td>
                       <td className="px-3 py-3">
-                        <strong>{p?.code}</strong> · {p?.name}
-                        <span className="block text-xs text-muted">{KIND_LABELS[s.kind]}</span>
+                        <strong>{p.code}</strong> · {p.name}
+                        {s && source !== "NONE" ? <span className="block text-xs text-muted">{KIND_LABELS[s.kind]}</span> : null}
                       </td>
-                      <td className="px-3 py-3">
-                        <SourceBadge source={s.source} />
+                      <td className="px-3 py-3">{s ? <SourceBadge source={source} /> : <span className="rounded-md bg-canvas px-2 py-0.5 text-xs font-semibold text-muted">Not set</span>}</td>
+                      <td className={`px-3 py-3 ${suggestion ? "text-[#93370d]" : ""}`}>
+                        {source === "AIRTABLE" ? `Pub Code ${s?.airtablePubCode ?? "?"}` : source === "GSHEET" ? "Its own sheet" : suggestion ? `Airtable has ${p.code.toUpperCase()}` : "—"}
                       </td>
-                      <td className="px-3 py-3">{s.source === "AIRTABLE" ? `Pub Code ${s.airtablePubCode ?? "?"}` : s.source === "GSHEET" ? "Its own sheet" : "—"}</td>
-                      <td className="px-3 py-3 text-right tabular-nums">{t?.closed ?? 0}</td>
+                      <td className="px-3 py-3 text-right tabular-nums">{t?.closed ?? (s ? 0 : "—")}</td>
                       <td className="px-3 py-3 text-right tabular-nums">{t ? pct(t.winners / t.closed) : "—"}</td>
                       <td className={`px-3 py-3 text-right font-semibold tabular-nums ${toneClass(avg)}`}>{signedPct(avg)}</td>
-                      <td className="px-3 py-3">{s.source === "NONE" ? <span className="text-muted">—</span> : <SyncState ok={s.lastSyncOk} at={s.lastSyncAt} message={s.lastSyncMessage} />}</td>
+                      <td className="px-3 py-3">{s && source !== "NONE" ? <SyncState ok={s.lastSyncOk} at={s.lastSyncAt} message={s.lastSyncMessage} /> : <span className="text-muted">—</span>}</td>
                     </tr>
                   );
                 })}

@@ -55,9 +55,11 @@ checks and Settings:
 - **Brain.** Each successful sync refreshes one note per publication in the brand's Brain (folder Track Record,
   `sourceRef trackrecord-publication:<publicationId>`): aggregates only.
 - **Admin console → Track Record** (`/track-record`, staff with `platform.orgs.view`; changes need
-  `platform.modules.manage`): the master view of every organization's publications (source, link, closed trades,
-  win rate, average return, last sync), the Pub Codes found in the shared Airtable and which publication each is
-  linked to, "Sync all now", and the connection itself: base, table names or ids (default Portfolios, Positions,
+  `platform.modules.manage`): the master view of every active publication in every organization, from Publication
+  Setup (source or "Not set", link, closed trades, win rate, average return, last sync; unassigned publications whose
+  code is in the Airtable are highlighted), "Link unassigned by pub code" (gives every publication without settings
+  the Airtable when its code is there; never changes one already set), the Pub Codes found in the shared Airtable and
+  which publication each is linked to, "Sync all now", and the connection itself: base, table names or ids (default Portfolios, Positions,
   Trades), Airtable token (read-only scope is enough) and an optional Google service account JSON key whose email
   people share private sheets with. Secrets are AES-256-GCM encrypted with `AUTH_SECRET` in
   `track_record_connection` (a platform table, no organization) and never shown again. Without the service account,
