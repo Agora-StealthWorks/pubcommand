@@ -51,6 +51,8 @@ summary: How to read Agora's daily sales in the console, and how the daily sheet
 
 **What if the sheet is changed during the day?** The next hourly read replaces that day with the new numbers. Nothing is counted twice.
 
+**How do I start the history over?** Under the history sheets, tick **Remove all history sales** and click **Clear history**. Days saved from the daily sheet stay.
+
 **What if I run the history import twice?** The second run removes the first one's rows before importing again.
 
 **Why several history sheets?** Agora's reporting tool exports at most 50,000 rows, about 3–4 months of sales. Export one sheet per quarter (or per month when it is busy) and paste every link.

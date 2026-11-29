@@ -9,7 +9,7 @@ import { formatUsd } from "@/features/reporting/format";
 import { EXPORT_ROW_LIMIT, overlaps, readProgress, type HistoryProgress } from "@/features/reporting/history-tabs";
 import { DAILY_SOURCE, HISTORY_SOURCE } from "@/features/reporting/sync";
 import { loadConnection } from "@/features/trackrecord/record/connection";
-import { captureDailyNow, checkReportHeaders, saveReportMapping, saveReportSource, startHistory, stopHistory } from "@/server/reporting-actions";
+import { captureDailyNow, checkReportHeaders, clearHistoryAction, saveReportMapping, saveReportSource, startHistory, stopHistory } from "@/server/reporting-actions";
 
 export const dynamic = "force-dynamic";
 
@@ -153,6 +153,14 @@ export default async function ReportingSourcesPage({ searchParams }: { searchPar
                   <button className={btnPrimary}>{source.progress || source.cursor > 2 ? "Import again from the top" : "Import history"}</button>
                 </form>
               )}
+              {!isDaily ? (
+                <form action={clearHistoryAction} className="flex flex-wrap items-center gap-2 sm:ml-auto">
+                  <label className="flex min-h-10 items-center gap-2 text-sm">
+                    <input type="checkbox" name="confirm" /> Remove all history sales
+                  </label>
+                  <button className="inline-flex min-h-10 items-center justify-center rounded-lg border border-[#fecdca] bg-white px-3 text-sm font-semibold text-[#912018] hover:bg-[#fef3f2]">Clear history</button>
+                </form>
+              ) : null}
             </div>
 
             <details className="mt-3" open={source.headers.length > 0 && !source.mapping}>

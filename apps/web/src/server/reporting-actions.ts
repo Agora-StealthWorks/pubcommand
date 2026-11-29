@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { readSession, readStaff, staffReady } from "@/lib/auth";
 import { SALES_FIELDS, type SalesMapping } from "@/features/reporting/fields";
 import { GROUPS, parseView, salesBreakdown, type BreakdownRow, type Group } from "@/features/reporting/queries";
-import { captureDaily, checkSourceHeaders, DAILY_SOURCE, HISTORY_SOURCE, startHistoryImport, stepHistoryImport } from "@/features/reporting/sync";
+import { captureDaily, checkSourceHeaders, clearHistory, DAILY_SOURCE, HISTORY_SOURCE, startHistoryImport, stepHistoryImport } from "@/features/reporting/sync";
 import { parseSpreadsheetId } from "../../../../modules/promo-studio/sheets";
 
 /** Admin console → Reporting. Reading needs viewReporting; changing sources needs manageReporting. */
@@ -117,6 +117,15 @@ export async function startHistory() {
   await appendPlatformAudit({ actorId, action: "reporting.history.started", targetType: "report_source", targetId: HISTORY_SOURCE });
   after(() => stepHistoryImport({ budgetMs: 4 * 60_000 }).then(() => undefined));
   back({ notice: `History import started: ${started.sheets} sheet${started.sheets === 1 ? "" : "s"}, ${started.tabs} tab${started.tabs === 1 ? "" : "s"}, read in blocks of 25,000 rows. This page shows each tab's progress.` });
+}
+
+/** Delete everything the history import saved (daily-sheet days stay). Needs the confirm box ticked. */
+export async function clearHistoryAction(formData: FormData) {
+  const actorId = await manager();
+  if (formData.get("confirm") !== "on") back({ error: "Tick the box to confirm, then click Clear history." });
+  const cleared = await clearHistory();
+  await appendPlatformAudit({ actorId, action: "reporting.history.cleared", targetType: "report_source", targetId: HISTORY_SOURCE, metadata: cleared });
+  back({ notice: `History cleared: ${cleared.rows.toLocaleString("en-US")} sales rows removed. Days saved from the daily sheet were kept.` });
 }
 
 export async function stopHistory() {
