@@ -2,6 +2,7 @@ import { currentRequest } from "@/lib/request";
 import { apiJson, authenticatePlatformKey } from "./api-keys";
 import { getArticle, listArticles, searchArticles, type ReadFilter } from "./data";
 import { contextFromToken, organizationsText, type UserContext } from "./user-context";
+import { organizationAddress } from "./org-apps";
 
 /**
  * The read API for AI chat tools and the pushed ElevenLabs tools (/api/v1/platform-support/...).
@@ -37,7 +38,7 @@ export async function userContextResponse(request: Request): Promise<Response> {
   return apiJson(200, {
     name: context.name,
     staff: context.staff,
-    organizations: context.organizations.map((org) => ({ name: org.name, role: org.role, organization_admin: org.admin, apps: org.apps.map((app) => app.name), apps_enabled_for_organization: org.enabledApps })),
+    organizations: context.organizations.map((org) => ({ name: org.name, address: organizationAddress(org.slug), role: org.role, organization_admin: org.admin, apps: org.apps.map((app) => app.name), apps_enabled_for_organization: org.enabledApps })),
     summary: organizationsText(context),
     audiences: result.filter.audiences,
   });

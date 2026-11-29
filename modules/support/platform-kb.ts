@@ -279,12 +279,12 @@ export function rankArticles<T extends SearchableArticle>(query: string, article
 export const ORG_APPS_SLUG = "organization-apps";
 
 /** "Which apps each organization has": one combined article, made from each organization's plan and app switches. */
-export function orgAppsArticle(orgs: readonly { name: string; slug: string; apps: readonly { id: string; name: string; description: string }[] }[]): { slug: string; title: string; summary: string; body: string } {
+export function orgAppsArticle(orgs: readonly { name: string; slug: string; address?: string; apps: readonly { id: string; name: string; description: string }[] }[]): { slug: string; title: string; summary: string; body: string } {
   const sections = [...orgs]
     .sort((a, b) => a.name.localeCompare(b.name))
     .map((org) => {
       const apps = [...org.apps].sort((a, b) => a.name.localeCompare(b.name));
-      return `## ${org.name}\n\nAddress name: ${org.slug}\n\n${apps.length ? apps.map((app) => `- **${app.name}**: ${app.description}`).join("\n") : "- No apps are turned on yet."}`;
+      return `## ${org.name}\n\nAddress name: ${org.slug}${org.address ? ` (${org.address})` : ""}\n\n${apps.length ? apps.map((app) => `- **${app.name}**: ${app.description}`).join("\n") : "- No apps are turned on yet."}`;
     });
   return {
     slug: ORG_APPS_SLUG,
@@ -293,6 +293,60 @@ export function orgAppsArticle(orgs: readonly { name: string; slug: string; apps
     body: [
       "PubCommand makes this list from each organization's plan and app switches and updates it on every sync. If someone asks about an app their organization does not have, tell them that app isn't enabled for their organization and that their organization admin can ask about it.",
       ...(sections.length ? sections : ["No organizations yet."]),
+    ].join("\n\n"),
+  };
+}
+
+export const LINKS_SLUG = "pubcommand-links";
+
+export type LinkApp = { id: string; name: string; description: string; pages: readonly { label: string; href: string }[] };
+
+/**
+ * The generated "How PubCommand links work" article (audience platform-wide): the address of each
+ * part of PubCommand and the exact link to every app page, built from the app manifests so it is
+ * never out of date. Support agents use it to send people straight to the page that does the job.
+ * `root` is the platform domain (e.g. pubcommand.com). Console pages are not listed (staff only).
+ */
+export function linksArticle(input: { root: string; apps: readonly LinkApp[] }): { slug: string; title: string; summary: string; body: string } {
+  const root = input.root.replace(/^https?:\/\//, "").replace(/\/$/, "");
+  const org = `https://<organization>.${root}`;
+  const app = `https://app.${root}`;
+  const apps = [...input.apps]
+    .filter((entry) => entry.pages.length > 0)
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((entry) => {
+      const [main, ...more] = entry.pages;
+      const lines = [`## ${entry.name}`, "", entry.description, "", `- Open ${entry.name}: ${org}${main!.href}`];
+      for (const page of more) lines.push(`- ${page.label}: ${org}${page.href}`);
+      return lines.join("\n");
+    });
+  return {
+    slug: LINKS_SLUG,
+    title: "How PubCommand links work",
+    summary: "The address of every part of PubCommand and the link to each app's pages, so you can go straight to the right page. Made by PubCommand automatically.",
+    body: [
+      "PubCommand makes this list from the apps themselves and updates it on every sync.",
+      "## The addresses",
+      [
+        `- **Home** (choose an organization, What's new, quick links): ${app}/?home=1`,
+        `- **Each organization has its own address**: ${org}, where <organization> is the organization's address name (for example, an organization with the address name "acme" is at https://acme.${root}). Every app page of that organization is under it. Some organizations also use their own web address; the same paths work there.`,
+        `- **Your settings** (picture, name, position, primary organization, social links, password): ${app}/account`,
+        `- **Downloads** (the PubCommand Extension for Chrome): ${app}/downloads`,
+        `- **Platform Support** (these guides): ${app}/support. One guide: ${app}/support/<guide>`,
+        `- **What's new**: ${app}/whats-new`,
+        `- **Sign in**: https://${root}/login`,
+      ].join("\n"),
+      "## How to give someone a link",
+      [
+        "1. Find the organization's address name (get_user_context gives each organization's address).",
+        "2. Put it in place of <organization> in the link below for the page they need.",
+        "3. If the person is in more than one organization, ask which one first.",
+        "4. The brand is picked in the top bar (the Brand menu), not in the link. Tell them to check it is the right brand.",
+        "5. If the page says they have no access, their organization admin can give it in Settings. If the app is missing, it isn't enabled for their organization.",
+      ].join("\n"),
+      "## Every organization",
+      [`- Dashboard (all your apps): ${org}/`, `- AI Agents (connect your own AI agents): ${org}/agents`].join("\n"),
+      ...(apps.length ? apps : ["No apps yet."]),
     ].join("\n\n"),
   };
 }
@@ -332,7 +386,7 @@ export function platformSupportTools(): PlatformToolDef[] {
   return [
     {
       name: "get_user_context",
-      description: "Who you are talking to: their name, organizations, role in each, the apps they can use and which tutorials they may read. Call it first, once per conversation.",
+      description: "Who you are talking to: their name, organizations (with each organization's address, for building links), role in each, the apps they can use and which tutorials they may read. Call it first, once per conversation.",
       path: "/user-context",
       params: [token],
     },
@@ -392,6 +446,13 @@ export function platformSupportGuide(input: { personaName?: string; apiBase?: st
     "If someone asks about an app their organization does not have, say: \"That app isn't enabled for your organization.\" Then suggest they ask their organization admin.",
     "Some tutorials are for organization admins: if a person cannot see a page, tell them their admin may need to give them access.",
     "Each knowledge document starts with a short header (section, app, audience, id). Never read the header aloud.",
+    "",
+    "## Links",
+    "When someone wants to do something, give them the direct link to the page that does it, as well as the steps. The tutorial \"How PubCommand links work\" (slug pubcommand-links) explains the addresses and lists the link to every app page.",
+    ...(tools
+      ? ["Build the link from that list and the person's organization address from `get_user_context` (replace <organization>). If they are in more than one organization, ask which one first."]
+      : ["Replace <organization> with the person's organization address name; ask them for it if you do not know it."]),
+    "Only give links that appear in that list or in a tutorial. Never make up a link.",
     ...(tools && input.apiBase
       ? ["", "## Tools", `The tools call ${input.apiBase.replace(/\/$/, "")}/api/v1/platform-support with this person's context token. If a tool says the token expired, ask them to reload the page and open the chat again.`]
       : []),

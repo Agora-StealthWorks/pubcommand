@@ -38,8 +38,17 @@ is platform-level and kept apart from every organization's data. Alongside it ru
 - The generated article **Which apps each organization has** (`organization-apps`, audience
   Platform Admin, marked generated and read-only in the editor) is rebuilt on every sync and before
   every ElevenLabs push from each organization's plan, the console's per-organization app access and
-  the organization's own app switches. Its content hash keeps an unchanged list from being rewritten
-  or pushed again.
+  the organization's own app switches (and right after staff or an organization change app access).
+  Each organization is listed with its own address. Its content hash keeps an unchanged list from
+  being rewritten or pushed again.
+- The generated article **How PubCommand links work** (`pubcommand-links`, audience Platform Wide,
+  generated and read-only) explains the link structure: the home page and personal pages on
+  `app.<root>` (`/account`, `/downloads`, `/support`, `/whats-new`), each organization at
+  `https://<organization>.<root>` (or its own domain), and the link to every app page, taken from
+  each app manifest's menu (`nav`). It is rebuilt with the organization apps article, so a new app
+  or page appears on the next sync. `get_user_context` returns each organization's `address`, and the
+  agent guide tells the agent to give the direct link for an action (built from that address and
+  this list, never invented) and to ask which organization when the person has more than one.
 - The Master Brain's "How PubCommand works" reference (`features/usage/reference.ts`) reads only
   top-level `docs/*.md`, so tutorials are not copied there; the changelog is, as one note,
   **What's new in PubCommand** in the folder "What's new".

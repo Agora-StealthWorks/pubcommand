@@ -3,6 +3,7 @@ import {
   appFeatureOptions,
   articleDocs,
   fitsApps,
+  linksArticle,
   orgAppsArticle,
   parseChangelog,
   parseTutorial,
@@ -219,5 +220,33 @@ describe("user context token", () => {
     expect(verifyUserToken(forged, secret, 1001)).toEqual({ ok: false, reason: "signature" });
     expect(verifyUserToken("", secret).ok).toBe(false);
     expect(verifyUserToken("pcu.x", secret).ok).toBe(false);
+  });
+});
+
+describe("linksArticle", () => {
+  const article = linksArticle({
+    root: "pubcommand.com",
+    apps: [
+      { id: "forms", name: "Forms", description: "Surveys.", pages: [{ label: "Forms", href: "/forms" }] },
+      { id: "settings", name: "Settings", description: "Admin.", pages: [{ label: "Settings", href: "/settings" }, { label: "Users", href: "/settings/users" }] },
+      { id: "empty", name: "Empty", description: "No pages.", pages: [] },
+    ],
+  });
+
+  it("explains the addresses and gives the link to every app page", () => {
+    expect(article.slug).toBe("pubcommand-links");
+    expect(article.body).toContain("https://app.pubcommand.com/account");
+    expect(article.body).toContain("https://app.pubcommand.com/support");
+    expect(article.body).toContain("https://<organization>.pubcommand.com/forms");
+    expect(article.body).toContain("- Users: https://<organization>.pubcommand.com/settings/users");
+    expect(article.body).toContain("How to give someone a link");
+    expect(article.body).not.toContain("## Empty");
+  });
+
+  it("is told to the agent: links only from the list, built with the person's organization address", () => {
+    const guide = platformSupportGuide({ apiBase: "https://pubcommand.com" });
+    expect(guide).toContain("## Links");
+    expect(guide).toContain("pubcommand-links");
+    expect(guide).toContain("Never make up a link.");
   });
 });
