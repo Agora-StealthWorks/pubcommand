@@ -34,6 +34,13 @@ is platform-level and kept apart from every organization's data. Alongside it ru
 - An article a super admin **edited in the console is kept**. If its repository file changes after
   that, the new version is held and the article shows **Repo updated, review**: the super admin takes
   the repository version or keeps theirs. "Drop my edit" follows the repository again.
+- **Take this guide down** (console, or a platform agent's `support_tutorial_retire`) hides a guide
+  everywhere (reader, agents, ElevenLabs) and sets `retired_at`, so the repository sync leaves it down
+  even though its file exists; **Restore this guide** brings it back.
+- Platform AI agents with "Can make admin changes" (for example GrokBot connected to the console)
+  edit guides with `support_tutorial_update`, the same as a console edit
+  (`features/platform-support/editing.ts`). Their edits live in the database: the repository file is
+  not changed, so a later repository change to that file is flagged for review as with any edit.
 - Changelog entries follow the files exactly.
 - The generated article **Which apps each organization has** (`organization-apps`, audience
   Platform Admin, marked generated and read-only in the editor) is rebuilt on every sync and before

@@ -107,6 +107,12 @@ describe("planArticleSync", () => {
     expect(Object.fromEntries(actions.map((a) => [a.kind === "create" ? a.tutorial.slug : a.row.slug, a.kind]))).toEqual({ a: "create", b: "update", c: "keep", gone: "archive" });
   });
 
+  it("leaves a guide staff took down down, even when its file changes", () => {
+    const retired = row("a", "h1", { archivedAt: new Date(), retiredAt: new Date() });
+    expect(planArticleSync([tutorial("a", "h2")], [retired])[0]!.kind).toBe("keep");
+    expect(planArticleSync([tutorial("a", "h1")], [{ ...retired, editedAt: new Date() }])[0]!.kind).toBe("keep");
+  });
+
   it("never overwrites a console edit: a changed file is flagged for review, once", () => {
     const edited = row("a", "h1", { editedAt: new Date() });
     expect(planArticleSync([tutorial("a", "h1")], [edited])[0]!.kind).toBe("keep");

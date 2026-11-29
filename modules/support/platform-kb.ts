@@ -200,7 +200,7 @@ export function parseChangelog(fileName: string, source: string): Parsed<Changel
 
 // ── sync plan: repository files → stored articles ───────────────────────────
 
-export type ArticleRow = { id: string; slug: string; sourceHash: string; editedAt: Date | null; pendingHash: string | null; archivedAt: Date | null; generated?: boolean };
+export type ArticleRow = { id: string; slug: string; sourceHash: string; editedAt: Date | null; pendingHash: string | null; archivedAt: Date | null; generated?: boolean; retiredAt?: Date | null };
 
 export type ArticleAction =
   | { kind: "create"; tutorial: Tutorial }
@@ -221,6 +221,8 @@ export function planArticleSync(tutorials: readonly Tutorial[], rows: readonly A
     const row = bySlug.get(tutorial.slug);
     bySlug.delete(tutorial.slug);
     if (!row) actions.push({ kind: "create", tutorial });
+    // Taken down by staff: stays down while its file exists (Restore brings it back).
+    else if (row.retiredAt) actions.push({ kind: "keep", row });
     else if (!row.editedAt) actions.push(row.sourceHash !== tutorial.hash || row.archivedAt ? { kind: "update", tutorial, row } : { kind: "keep", row });
     else if (row.sourceHash !== tutorial.hash && row.pendingHash !== tutorial.hash) actions.push({ kind: "flag", tutorial, row });
     else if (row.archivedAt) actions.push({ kind: "restore", row });

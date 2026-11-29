@@ -29,6 +29,10 @@ model PlatformSupportArticle {
   sourceHash     String    @map("source_hash")
   /// A super admin edited it in the console: syncs keep their version.
   editedById     String?   @map("edited_by_id") @db.Uuid
+  /// Taken down by staff or a platform agent: hidden like an archived guide, and the repository
+  /// sync never brings it back while this is set ("Restore" clears it).
+  retiredAt      DateTime? @map("retired_at")
+  retiredById    String?   @map("retired_by_id") @db.Uuid
   editedAt       DateTime? @map("edited_at")
   /// The repository file changed after a console edit: its new version waits for review.
   repoChangedAt  DateTime? @map("repo_changed_at")

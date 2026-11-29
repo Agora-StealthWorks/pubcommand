@@ -3,13 +3,20 @@ import { getArticle, listArticles, listAudiences, searchArticles, type ReadFilte
 import { loadUserContext } from "../platform-support/user-context";
 import type { AgentContext } from "./context";
 import { ToolError, limit, str, type Tool } from "./tool-kit";
-import { AGENTS_ONLY } from "../../../../../modules/support/platform-kb";
+import { AGENTS_ONLY, KB_CATEGORIES } from "../../../../../modules/support/platform-kb";
+import { editArticle, retireArticle, type ArticleEdit } from "../platform-support/editing";
 
 /**
  * Platform Support and the changelog for every agent (read-only): how to use PubCommand,
  * in plain language, and what changed lately. Platform agents read every audience; an organization's
  * agent reads the audiences its agent user qualifies for and only tutorials for apps its organization has.
+ * Platform agents with "Can make admin changes" can also edit guides and take them down (audited,
+ * like a super admin's edit in the console).
  */
+
+function editor(ctx: AgentContext): void {
+  if (ctx.scope !== "platform" || !ctx.allowAdminActions) throw new ToolError('Only a platform agent with "Can make admin changes" can edit Platform Support guides. A super admin turns it on in the console (AI Agents).');
+}
 
 /** Platform agents read every audience; an organization's agent reads what its own user qualifies for, limited to the apps of its organizations. */
 async function readFilter(ctx: AgentContext): Promise<ReadFilter> {
@@ -59,6 +66,70 @@ export const SUPPORT_TOOLS: Tool[] = [
         targetType: "platform_support_article",
         targetId: article.id,
       };
+    },
+  },
+  {
+    name: "support_tutorial_update",
+    title: "Edit a Platform Support tutorial",
+    description:
+      'Platform agents with "Can make admin changes": rewrite a Platform Support tutorial. Send the slug and only the fields to change (title, summary, text as Markdown, audience, app, section, order). The edit is live at once, is kept when the repository syncs, and is audited. Write for non-technical people: what it is, when to use it, numbered steps with the exact button names, tips. Generated articles cannot be edited.',
+    inputSchema: {
+      type: "object",
+      properties: {
+        slug: { type: "string", description: "The tutorial's slug (from support_tutorials_search)." },
+        title: { type: "string", maxLength: 200 },
+        summary: { type: "string", maxLength: 400, description: "One plain sentence." },
+        text: { type: "string", description: "The whole tutorial body in Markdown (replaces the current text)." },
+        audience: { type: "string", description: "platform-wide, org-admin, platform-admin or agents-only (or another existing audience)." },
+        app: { type: "string", description: "Module id or feature key (e.g. forms, account, dashboard). Empty string for none." },
+        section: { type: "string", enum: [...KB_CATEGORIES] },
+        order: { type: "integer" },
+      },
+      required: ["slug"],
+      additionalProperties: false,
+    },
+    readOnly: false,
+    available: (ctx) => ctx.scope === "platform" && ctx.allowAdminActions,
+    run: async (ctx, args) => {
+      editor(ctx);
+      const slug = str(args, "slug", 120)?.trim().toLowerCase();
+      if (!slug) throw new ToolError("slug is required.");
+      const changes: Partial<ArticleEdit> = {};
+      const title = str(args, "title", 200);
+      const summary = str(args, "summary", 400);
+      const text = str(args, "text", 100_000);
+      const audience = str(args, "audience", 60);
+      const app = str(args, "app", 60);
+      const section = str(args, "section", 40);
+      if (title !== undefined) changes.title = title;
+      if (summary !== undefined) changes.summary = summary;
+      if (text !== undefined) changes.body = text;
+      if (audience !== undefined) changes.audience = audience.trim();
+      if (app !== undefined) changes.app = app.trim() || null;
+      if (section !== undefined) changes.category = section;
+      if (typeof args.order === "number") changes.order = args.order;
+      if (!Object.keys(changes).length) throw new ToolError("Send at least one field to change.");
+      const saved = await editArticle({ slug, changes, actorId: ctx.agent.userId, via: { agentId: ctx.agent.id } });
+      if (!saved.ok) throw new ToolError(saved.error);
+      return { data: { slug: saved.slug, saved: true, message: "Saved and live. It is kept when the repository syncs." }, targetType: "platform_support_article", targetId: saved.id };
+    },
+  },
+  {
+    name: "support_tutorial_retire",
+    title: "Take a Platform Support tutorial down or restore it",
+    description:
+      'Platform agents with "Can make admin changes": take a tutorial down (hidden from people and support agents; the repository sync leaves it down) or, with restore=true, bring it back. Audited.',
+    inputSchema: { type: "object", properties: { slug: { type: "string" }, restore: { type: "boolean" } }, required: ["slug"], additionalProperties: false },
+    readOnly: false,
+    available: (ctx) => ctx.scope === "platform" && ctx.allowAdminActions,
+    run: async (ctx, args) => {
+      editor(ctx);
+      const slug = str(args, "slug", 120)?.trim().toLowerCase();
+      if (!slug) throw new ToolError("slug is required.");
+      const restore = args.restore === true;
+      const done = await retireArticle({ slug, retire: !restore, actorId: ctx.agent.userId, via: { agentId: ctx.agent.id } });
+      if (!done.ok) throw new ToolError(done.error);
+      return { data: { slug: done.slug, taken_down: !restore, message: restore ? "Restored." : "Taken down." }, targetType: "platform_support_article", targetId: done.id };
     },
   },
   {

@@ -21,6 +21,13 @@ In the console, **Platform Settings → Platform Support** manages these guides 
 1. Open **Platform Settings → Platform Support** in the console and click a guide.
 2. Edit and save (super admins). Your edit is kept when the repository syncs.
 3. If the file changes later, the guide shows **Repo updated, review**: take the repository version or keep yours.
+4. To hide a guide from everyone, click **Take this guide down**. It stays down until you click **Restore this guide**.
+
+### Let an AI agent edit guides
+A platform AI agent (for example GrokBot connected to the console) can rewrite guides and take them down for you.
+1. In the console, open **Platform Settings → AI Agents** and open the agent.
+2. Turn on **Can make admin changes** and save.
+3. Ask the agent to improve a guide. It reads the guide, then saves its rewrite. Every change is in the audit log, and the guide's **Last updated** date changes.
 
 ## Audiences
 Each guide has one audience. **Platform Wide** is for everyone, **Org Admin** for organization admins, **Platform Admin** for PubCommand staff. Super admins can add, rename and archive audiences under **Audiences**.
