@@ -105,7 +105,8 @@ export async function captureDaily(options: { trigger?: string; now?: Date; fetc
     await platformTx((tx) => tx.reportSource.update({ where: { id: source.id }, data: { headers, mapping } }));
     return failSource(source.id, `Map these columns on Reporting → Sources: ${missing.join(", ")}.`);
   }
-  const hash = contentHash(values);
+  // The mapping is part of the hash: after a mapping change the same sheet is read again (and replaces its day).
+  const hash = contentHash([values, mapping]);
   const normalized = normalizeSheet(values, mapping, nyDate(now, -1));
   // The daily sheet holds yesterday. A stray row for an older day must not replace that whole saved day.
   const cutoff = nyDate(now, -DAILY_MAX_AGE_DAYS);

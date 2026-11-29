@@ -12,7 +12,7 @@ import { captureDaily, DAILY_SOURCE, HISTORY_SOURCE, startHistoryImport, stepHis
 
 process.env.DATABASE_URL ??= "postgresql://postgres:postgres@127.0.0.1:5432/pubcommand";
 
-const HEAD = "Date,Affiliate,Item Code,Item,Creative Code,Channel Type,Channel,Vendor,IRIS Page 1,IRIS Link,Orders,#Sales";
+const HEAD = "Date,Affiliate,Item Code,Item,Creative Code,Channel Type,Channel,Vendor,IRIS Page 1,IRIS Link,Orders,#Sales,Pub Type";
 let daily = "";
 let history: string[] = [];
 const NOW = new Date("2026-11-29T15:00:00Z");
@@ -49,7 +49,7 @@ afterAll(async () => {
 });
 
 const line = (date: string, cc: string, page: string, vendor: string, orders: number, sales: string) =>
-  `${date},Oxford Group,XAI,McCall Innovation Report,${cc},Email,House file,${vendor},${page},https://iris.example/p/${page.length},${orders},"${sales}"`;
+  `${date},Oxford Group,XAI,McCall Innovation Report,${cc},Email,House file,${vendor},${page},https://iris.example/p/${page.length},${orders},"${sales}",${page === "Upsell" ? "Back-End" : "Front-End"}`;
 
 describe("captureDaily", () => {
   it("keeps a day after the sheet moves on, and replaces a day read again", async () => {
@@ -86,7 +86,18 @@ describe("captureDaily", () => {
     ]);
     const byPub = await salesReport({ ...view, group: "pub" });
     expect(byPub.rows).toHaveLength(1);
-    expect((await salesBreakdown(view.filters, "pub", "XAI")).map((b) => b.creativeCode)).toEqual(["XAI-2", "XAI-1"]);
+    expect((await salesBreakdown(view.filters, "pub", "XAI")).map((b) => b.label)).toEqual(["XAI-2", "XAI-1"]);
+
+    // Pub Type buttons: "Back-End" in the sheet matches the Back-End button.
+    const back = await salesReport(parseView({ from: "2026-11-01", to: "2026-11-30", ptype: "back" }));
+    expect(back.totals).toMatchObject({ orders: 1, revenueCents: 5000 });
+    const front = await salesReport(parseView({ from: "2026-11-01", to: "2026-11-30", ptype: "front" }));
+    expect(front.totals.orders).toBe(7);
+
+    // Group by Affiliate: one row per affiliate; it opens to its pubs.
+    const byAffiliate = await salesReport({ ...view, group: "affiliate" });
+    expect(byAffiliate.rows.map((r) => [r.key, r.orders])).toEqual([["Oxford Group", 8]]);
+    expect((await salesBreakdown(view.filters, "affiliate", "Oxford Group")).map((b) => [b.label, b.orders])).toEqual([["XAI · McCall Innovation Report", 8]]);
 
     const filtered = await salesReport(parseView({ from: "2026-11-01", to: "2026-11-30", cc: "XAI-1", sort: "aov", dir: "asc" }));
     expect(filtered.totals.orders).toBe(3);
@@ -97,6 +108,12 @@ describe("captureDaily", () => {
     expect((await captureDaily({ fetchImpl: fakeFetch, now: NOW })).status).toBe("SAVED");
     await platformTx((tx) => tx.reportSource.update({ where: { id: DAILY_SOURCE }, data: { lastHash: null } }));
     expect((await captureDaily({ fetchImpl: fakeFetch, now: NOW })).status).toBe("SKIPPED");
+
+    // A real mapping change reads the same sheet again and replaces its day.
+    await platformTx((tx) => tx.reportSource.update({ where: { id: DAILY_SOURCE }, data: { mapping: { vendor: "" } } }));
+    expect((await captureDaily({ fetchImpl: fakeFetch, now: NOW })).status).toBe("SAVED");
+    const report = await salesReport(parseView({ from: "2026-11-28", to: "2026-11-28", group: "affiliate" }));
+    expect(report.totals.orders).toBe(2);
   });
 
   it("ignores stray rows older than a week so they cannot replace a saved day", async () => {

@@ -5,7 +5,7 @@ import { readSession, readStaff } from "@/lib/auth";
 import { TableScroll } from "@/components/table-scroll";
 import { nyDate } from "@/features/reporting/fields";
 import { aovCents, formatUsd } from "@/features/reporting/format";
-import { captureStatus, FILTER_KEYS, filterOptions, PAGE_SIZE, parseView, salesReport, viewParams, type SalesView, type SortKey } from "@/features/reporting/queries";
+import { captureStatus, FILTER_KEYS, GROUPS, filterOptions, PAGE_SIZE, parseView, salesReport, viewParams, type SalesView, type SortKey } from "@/features/reporting/queries";
 import { SalesFilterBar } from "@/features/reporting/filter-bar";
 import { SalesRows } from "@/features/reporting/sales-rows";
 
@@ -46,12 +46,12 @@ export default async function ReportingSalesPage({ searchParams }: { searchParam
     ["Orders", totals.orders.toLocaleString("en-US")],
     ["Batch revenue", formatUsd(totals.revenueCents)],
     ["Average order value", aov == null ? "—" : formatUsd(aov)],
-    [creative ? "Creative codes" : "Pubs", totals.groups.toLocaleString("en-US")],
+    [GROUPS.find((g) => g.key === view.group)!.plural, totals.groups.toLocaleString("en-US")],
   ];
   return (
     <div className="min-w-0">
       <SalesFilterBar
-        view={{ from: view.filters.from, to: view.filters.to, group: view.group, sort: view.sort, dir: view.dir, selected: Object.fromEntries(FILTER_KEYS.map((f) => [f.key, view.filters[f.key]])) }}
+        view={{ from: view.filters.from, to: view.filters.to, ptype: view.filters.ptype, group: view.group, sort: view.sort, dir: view.dir, selected: Object.fromEntries(FILTER_KEYS.map((f) => [f.key, view.filters[f.key]])) }}
         options={options}
         status={{
           text: status.lastDate
@@ -74,7 +74,7 @@ export default async function ReportingSalesPage({ searchParams }: { searchParam
             <thead className="border-b border-line bg-canvas">
               <tr>
                 {creative ? <SortHead view={view} sortKey="key" label="Creative code" /> : null}
-                <SortHead view={view} sortKey="pub" label="Pub" />
+                {view.group === "affiliate" ? <SortHead view={view} sortKey="key" label="Affiliate" /> : <SortHead view={view} sortKey="pub" label="Pub" />}
                 <SortHead view={view} sortKey="orders" label="Orders" right />
                 <SortHead view={view} sortKey="revenue" label="Batch revenue" right />
                 <SortHead view={view} sortKey="aov" label="AOV" right />

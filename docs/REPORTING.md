@@ -15,7 +15,7 @@ Two Google Sheets, set on Reporting → Sources:
 - **Daily sales sheet.** Agora wipes it every morning; then it holds only yesterday's sales. PubCommand reads it every hour at :11 (Eastern time) and saves every day it sees, so the morning wipe cannot erase anything.
   - Reading the same day again (a correction during the day) **replaces** that day's saved rows. It never adds to them.
   - Days that drop off the sheet are never touched again.
-  - An empty sheet (mid-refresh) and an unchanged sheet change nothing. A sheet that was already saved once is never saved again under a new date (for example after a mapping change).
+  - An empty sheet (mid-refresh) and an unchanged sheet change nothing. Saving a new column mapping reads the sheet again and replaces its day with the new mapping. A sheet that was already saved once is never saved again under a new date (for example after a mapping change).
   - Rows more than 7 days old on the daily sheet are not saved (counted in the read's note), so a stray old row cannot replace a whole saved day.
   - Two reads at the same moment (the hourly job and **Read now**) cannot both save: the second one waits and then skips.
   - If the sheet has no date column, rows are saved as yesterday (Eastern time).
@@ -27,15 +27,17 @@ PubCommand reads the sheets with the Google service account saved in Admin → T
 
 ## Column mapping
 
-Columns are matched by header name, so they can move around in the sheet. **Read column headers** loads the header row and matches what it can (Date, Affiliate, Item Code, Item, Creative Code, Channel Type, Channel, Vendor, Channel Category, IRIS Page 1, IRIS Link, Orders, Sales…). Staff can change any match; "(not in sheet)" stays unmatched on purpose. Creative code, Orders and Batch revenue are required (and Sale date for the history sheet). Columns that are not mapped are still kept with each row.
+Columns are matched by header name, so they can move around in the sheet. **Read column headers** loads the header row and matches what it can (Date or Day(Transaction Date), Affiliate, Item Code, Item, Creative Code, Channel Type, Channel, Vendor, Channel Category, Pub Type, IRIS Page 1, IRIS Link or IRIS Promotion Link, Orders, Sales…). Staff can change any match; "(not in sheet)" stays unmatched on purpose. Creative code, Orders and Batch revenue are required (and Sale date for the history sheet). Columns that are not mapped are still kept with each row.
 
 Amounts are saved in US dollars (cents). Rows with a currency other than USD are counted in the capture's note. Blank rows and "Total" rows are skipped; rows whose numbers or date cannot be read are skipped and counted.
 
 ## The Sales report
 
-- **Filters** (dropdowns with a checkbox list and a search box): Date range (presets Yesterday, Last 7 days, Last 30 days, Month to date, Last month, Year to date, All time, or any dates), Affiliate, Item code, Creative code, Channel type, Channel, Vendor. The default is the last 30 days up to yesterday.
+- **Filters** (dropdowns with a checkbox list and a search box): Date range (presets Yesterday, Last 7 days, Last 30 days, Month to date, Last month, Year to date, All time, or any dates), Affiliate, Item code, Creative code, Channel type, Channel, Vendor. The default is **yesterday**.
+- **Pub type** buttons: **All** (default), **Front-End**, **Back-End**, **Product**, from the sheet's Pub Type column (matched ignoring case, spaces and dashes).
 - **Group by Creative code** (default): columns Creative code, Pub (pub code · publication name), Orders, Batch revenue, AOV. Opening a row shows a breakdown by IRIS Page 1, Vendor and IRIS link (clickable), with orders, revenue and AOV.
 - **Group by Pub**: no Creative code column. Opening a row shows that pub's creative codes.
+- **Group by Affiliate**: one row per affiliate (no Pub column). Opening a row shows that affiliate's sales by pub.
 - Totals above the table: Orders, Batch revenue, Average order value, and how many creative codes or pubs.
 - Every column sorts (on the server, across all rows); 100 rows per page.
 - **AOV** = Batch revenue ÷ Orders ("—" when there are no orders).
