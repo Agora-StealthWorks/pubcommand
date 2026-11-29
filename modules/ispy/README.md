@@ -14,7 +14,7 @@ What every publisher mails, in one shared feed for every organization that has t
 - **Email** (`/ispy/mail/<id>`): the email with images always shown through PubCommand's image proxy (tracking pixels removed, publishers never see the reader), its list and kind, sender and deliverability (email platform, campaign ID, List-Id, SPF/DKIM/DMARC, sending IP, spam score) and links. **Organizations never see where iSpy's mail comes from**: no inbox addresses (except their own publications' signup addresses on its Wiki page), providers, raw provider data, headers or routing rules, in the app or through agents.
 - **Copy** (`/ispy/copies/<id>`): one email body however many times it was sent: send timeline (date, list, kind, subject, new-subject flag, how it matched), key takeaways, offer, topics, the Brain note. Deep analyze (compliance risk, hook, proof; one AI call, on request only), Send to Promo Analyzer, Report.
 - **Promo** (`/ispy/promos/<id>`): the landing page (headline, text, snapshot), why iSpy treats several links as one promo (aliases), transcript link or "not detected", sightings timeline, copies that pushed it, Send to Promo Analyzer, Report.
-- **Wiki:** a publication's Wiki page shows its editorial emails and, when it has its own inbox, what arrives there (see `modules/pubsetup/README.md`).
+- **Wiki:** a publication's Wiki page shows one Inbox box: its signup addresses and its latest emails, each labelled with its type (see `modules/pubsetup/README.md`).
 - **Promo Radar** (`/ispy/promos`) and **Trends** (`/ispy/trends`): a week's promos (sortable: first seen, days, sends, affiliates…) and niche-wide trends with one short AI paragraph.
 
 ## Console screens (`admin.<root>/ispy`)
