@@ -1,31 +1,65 @@
 ---
-title: Promo Analyzer
+title: Get a copy review of a promo with Promo Analyzer
 app: promo-studio
+category: Apps
 audience: platform-wide
 order: 40
-summary: Upload a promo and get a full copy review with scores, then teach the Brain what works.
+summary: Upload a sales letter, video script or webinar script and get a full written review with scores, then teach it what really worked so future reviews get smarter.
 ---
 
-# Promo Analyzer
+# Get a copy review of a promo with Promo Analyzer
 
-## What it is
-The **Promo Analyzer** reads a promo (Word, PDF or pasted text) and writes a full review: what works, what to fix, and scores. It knows your brand, your publications and your editors.
+**Who it's for:** copywriters, editors, marketers · **Where:** left menu → **Promo Analyzer** (`/promo-studio`)
 
-## When to use it
-- Before a promo goes out, to get a second opinion.
-- After it runs, to record how it really did, so future reviews get smarter.
+> **Words to know**
+> - **Promo**: a sales piece: sales letter, VSL (video sales letter) or webinar script.
+> - **Promo / creative code**: your internal code for a promo. It links the review to imported send results.
+> - **Lessons**: rules you want every future review to follow.
 
-## How to analyze a promo
+## Analyze a promo
+
 1. Open **Promo Analyzer** in the left menu.
-2. Click to upload a promo, or paste the copy.
-3. Optional: add the run date and promo code.
-4. Wait a minute while the review is written. You can watch it appear.
+   *You'll see:* **Analyze a promo** on the right and **Past reviews** on the left.
 
-## Teach it
+2. Add the promo one of two ways:
+   - **Promo file**: a Word (.docx) or PDF file up to 50 MB. Scanned PDFs work too.
+   - **…or paste the copy** into the box.
+3. Optional but helpful:
+   - **Title**.
+   - **Approx. date it started running**, so the AI knows when it ran.
+   - **Promo / creative code**, to link it to results.
+   - **Details**: publisher, guru(s), product, price, promo type and status. Leave blanks and the AI fills them in.
+4. Click **Upload and analyze**.
+   *You'll see:* the review being written live: headline and the 4 U's, outline, the 16-Word Sales Letter, CUB review, offer, tease and a weighted score.
+
+You can close the tab. The review finishes anyway and appears under **Past reviews**.
+
+**Videos:** captures in VidRipper are sent here automatically when Promo Analyzer is on.
+
+## Teach it what worked
+
 1. Open a promo you analyzed.
 2. Add your own score, the real-world result and notes. Mark best performers.
-3. Add **Lessons** for rules you want every review to follow.
+3. Open **Lessons** to add rules every future review should follow.
 
-## Tips
-- PDFs are read with their design. Word and pasted copy are read as words only.
-- What you teach here also goes into your Brain.
+Everything you teach also goes into your brand's **Brain**.
+
+## Other tabs
+
+- **Performance**: how analyzed promos did.
+- **Lessons**: your rules for future reviews.
+- **Directory**: all promos in one list.
+- **Bulk re-analyze**: run reviews again on many promos.
+- **Training library**: examples the analyzer learns from.
+
+## Good to know
+
+- PDFs are read with their design. Word files and pasted copy are read as words only.
+- It knows your brand, publications and editors from Publication Setup.
+
+## Troubleshooting
+
+| What's happening | What to do |
+| --- | --- |
+| My file was refused | Use .docx or .pdf, up to 50 MB. Or paste the text. |
+| The review is still running | Long promos take a few minutes. You can leave and come back. |

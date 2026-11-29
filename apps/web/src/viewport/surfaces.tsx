@@ -2,13 +2,6 @@ import { Button, Card, Input, Label, Textarea } from "@pubcommand/ui";
 import { defaultSpec } from "@pubcommand/modules/charts";
 import { createProjectAction, fetchSeriesAction, saveChartAction, saveTemplateAction, uploadImageAction } from "@/features/charts/actions";
 import { ChartEditor } from "@/features/charts/editor";
-import {
-  buildPlansSettingsScreen,
-  createModuleAddOn,
-  createPlan,
-  createSeat,
-  stripeEnvStatus,
-} from "../../../../modules/billing/index";
 import { AdminShell } from "@/components/admin-shell";
 import { OrgShell } from "@/components/org-shell";
 import { NewOrganizationForm, OrganizationDetail, OrganizationsList } from "@/components/organizations-console";
@@ -92,43 +85,6 @@ function WideTable({ headers, rows }: { headers: string[]; rows: string[][] }) {
       </table>
     </TableScroll>
   );
-}
-
-function billingScreen() {
-  const plan = createPlan({
-    id: "plan-desk",
-    key: "desk",
-    name: "Desk",
-    seatLimit: 8,
-    monthlyPriceCents: 4900,
-    moduleIds: ["knowledge", "editorial", "charts"],
-  });
-  const seat = createSeat({
-    id: "seat-stephen",
-    organizationId: VIEWPORT_ORG_ID,
-    userId: "viewport-user",
-    status: "assigned",
-  });
-  const addOn = createModuleAddOn({
-    id: "addon-intel",
-    organizationId: VIEWPORT_ORG_ID,
-    moduleId: "intel",
-    monthlyPriceCents: 1500,
-    active: true,
-  });
-  return buildPlansSettingsScreen({
-    canRead: true,
-    canManage: true,
-    catalog: [plan],
-    assignment: {
-      organizationId: VIEWPORT_ORG_ID,
-      planId: plan.id,
-      seatLimit: plan.seatLimit,
-      seats: [seat],
-      addOns: [addOn],
-    },
-    stripe: stripeEnvStatus({}),
-  });
 }
 
 type ShareResult = { url: string } | { error: string };
@@ -486,49 +442,6 @@ export async function ViewportSurface({
     );
   }
 
-  if (route === "org/billing") {
-    const screen = billingScreen();
-    return (
-      <div data-surface="billing">
-        {orgFrame(
-          "/billing",
-          <div>
-            <PageHeader title={screen.title} description={screen.description} />
-            {screen.current ? (
-              <section className="rounded-lg border border-line bg-white p-5">
-                <h2 className="text-lg font-semibold text-ink">{screen.current.name}</h2>
-                <p className="mt-1 text-sm text-muted">
-                  {screen.current.price} · {screen.current.seatsUsed} of {screen.current.seatLimit} seats
-                </p>
-                <p className="pc-break mt-2 text-sm text-ink">{screen.current.modules.join(", ")}</p>
-              </section>
-            ) : null}
-            <ul className="mt-6 divide-y divide-line rounded-lg border border-line bg-white">
-              <li className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
-                <span className="pc-break min-w-0 font-medium">{EMAIL}</span>
-                <span className="text-muted">assigned</span>
-              </li>
-            </ul>
-            <form className="pc-form-row mt-6 rounded-lg border border-line bg-white p-4">
-              <label className="min-w-0 text-sm" htmlFor="billing-plan">
-                <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-muted">Plan</span>
-                <select id="billing-plan" className="pc-control w-full" defaultValue="desk">
-                  {screen.choices.map((choice) => (
-                    <option key={choice.planId} value={choice.planId}>
-                      {choice.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <Button type="button" className="w-full sm:w-auto">Assign plan</Button>
-            </form>
-            <p className="pc-break mt-6 text-sm text-muted">{screen.stripe.detail}</p>
-          </div>,
-        )}
-      </div>
-    );
-  }
-
   if (route === "org/knowledge") {
     // Static sample: the real Brain reads Postgres (features/brain).
     const sample = { id: "example-note", title: "EXAMPLE: Headline checklist", body: "Use one big idea. Name the reader's problem. Promise a specific result." };
@@ -728,7 +641,7 @@ export async function ViewportSurface({
               headers={["Permission", "Owner"]}
               rows={[
                 ["settings.users.manage", "Allow"],
-                ["billing.manage", "Allow"],
+                ["forms.write", "Allow"],
                 ["knowledge.write", "Off"],
               ]}
             />

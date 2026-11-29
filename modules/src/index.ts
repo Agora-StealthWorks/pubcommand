@@ -1,5 +1,4 @@
 import { createModuleRegistry } from "@pubcommand/core";
-import { manifest as billing } from "../billing/manifest";
 import { manifest as charts } from "../charts/manifest";
 import { manifest as editorial } from "../editorial/manifest";
 import { manifest as example } from "../example/manifest";
@@ -37,7 +36,6 @@ export const moduleManifests = [
   wiki,
   testimonials,
   support,
-  billing,
   settings,
 ] as const;
 
@@ -60,11 +58,9 @@ export const PRODUCT_MODULE_IDS = [
   "wiki",
   "testimonials",
   "support",
-  "billing",
 ] as const;
 
 export {
-  billing,
   charts,
   editorial,
   example,

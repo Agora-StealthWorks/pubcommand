@@ -1,56 +1,71 @@
 ---
-title: Your home page, dashboard, organizations and brands
+title: "Find your way around: home page, organizations and brands"
 app: dashboard
+category: Getting started
 audience: platform-wide
 order: 20
-summary: Start on your home page, open an organization, switch organization or brand from the top bar, and jump anywhere fast.
+summary: Get to the right workspace and the right brand, and jump to any page fast.
 ---
 
-# Your home page, dashboard, organizations and brands
+# Find your way around: home page, organizations and brands
 
-## What it is
-- Your **home page** is the first page after you sign in. It shows **Your organizations** as cards (with their brands), **What's new** in PubCommand, and **Quick links** to Your settings, Downloads and Support.
-- An organization's **dashboard** shows a card for every app you can use there. The left menu lists the same apps.
-- An **organization** is your company's workspace (for example a publisher).
-- A **brand** is one franchise inside it. Most apps show the work of the brand you picked.
+**Who it's for:** everyone
 
-## When to use it
-Every day: it is where you start.
+> **Words to know**
+> - **Home page**: the first page after you sign in. It lists all your organizations.
+> - **Organization**: your company's workspace (for example, a publisher).
+> - **Brand**: one franchise inside an organization. Most apps show the work of the brand you've picked.
+> - **Dashboard**: an organization's start page, with one card per app.
+
+## What's on your home page
+
+*You'll see:*
+- **Your organizations**: one card per organization, with its brands.
+- **What's new**: the latest changes to PubCommand.
+- **Quick links**: Your settings, Downloads and Support.
 
 ## Open an organization
-1. On your home page, find the organization's card under **Your organizations**.
-2. Click **Open**. You go to its dashboard.
 
-Your primary organization is listed first (you choose it in **Your settings**).
+1. On your home page, find the organization under **Your organizations**. Your primary organization is first.
+2. Click **Open**.
+   *You'll see:* the organization's dashboard, with a card for every app you can use. The left menu lists the same apps.
 
 ## Go back to your home page
+
 Click the **PubCommand logo** at the top of the left menu.
 
-## Switch organization
-1. Click the organization menu in the top bar, at the top right.
-2. Pick the organization you want. If you have many, type in **Find an organization**.
+## Switch to another organization
 
-## Switch brand
+1. Click the **organization menu** in the top bar.
+2. Pick the organization. If you have many, type in **Find an organization**.
+   *You'll see:* that organization's dashboard.
+
+## Switch to another brand
+
 1. Click the **Brand** menu in the top bar.
-2. Pick another brand. The apps now show that brand's work.
+2. Pick the brand.
+   *You'll see:* the brand's logo in the left menu, under the PubCommand logo. Apps now show that brand's work.
 
-The brand you are in shows its logo in the left menu, under the PubCommand logo.
+PubCommand remembers your choice next time.
 
-On a phone, open the menu: the organization and brand switchers are at the top of it.
+**On a phone:** open the menu. The organization and brand switchers are at the top.
 
-## Jump anywhere fast
+## Jump to any page
+
 1. Press **Ctrl + K** (on a Mac, **Cmd + K**).
-2. Type the name of an app or page.
+2. Type the name of an app or page, for example "Forms".
 3. Press **Enter**.
 
-## Tips
-- You only see the apps your organization has turned on and that your role lets you open.
-- **What's new** on the home page tells you what changed in PubCommand lately. **See everything new** opens the full list.
-- Your picture at the top right opens your menu: **Your settings**, **Downloads**, **Support** and **Log out**.
+## Troubleshooting
 
-## Common questions
-**An app is missing.** Your organization may not have it, or your role may not include it. Ask your organization admin.
+| What's happening | What to do |
+| --- | --- |
+| An app is missing | Your organization may not have it turned on, or your role may not include it. Ask your organization admin. |
+| I'm seeing the wrong brand's work | Use the **Brand** menu in the top bar. |
+| No brand logo in the left menu | The brand hasn't uploaded one. An admin can add it in **Settings → Brands**. |
 
-**I am in the wrong brand.** Use the **Brand** menu in the top bar. Your choice is remembered.
+## Good to know
 
-**I see no brand logo.** Your brand has not uploaded one yet. An organization admin can add it in **Settings**, then **Brands**, under the brand's defaults.
+- You only see apps your organization has turned on **and** your role lets you open.
+- **What's new** on your home page shows recent changes. **See everything new** opens the full list.
+- Your picture at the far right of the top bar opens **Your settings**, **Downloads**, **Support** and **Log out**.
