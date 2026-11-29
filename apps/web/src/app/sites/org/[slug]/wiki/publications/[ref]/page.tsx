@@ -20,9 +20,9 @@ export default async function WikiPublicationPage({ params }: { params: Promise<
   if (!data) notFound();
   const { pub, branding, team, testimonials, issues, promos } = data;
   // iSpy: this publication's editorial emails, and what reaches its own inbox (members with iSpy).
-  // Shown to members with iSpy and to those who manage Publication Setup (they sign the lists up);
-  // the email links open iSpy, so they are links only for members with iSpy.
-  const ispy = can.ispy || can.editSetup ? await wikiIspy(pub.id).catch(() => null) : null;
+  // Every publication page shows both iSpy boxes to every Wiki reader (empty until iSpy has its
+  // mail or inbox); the email links open iSpy, so they are links only for members with iSpy.
+  const ispy = (await wikiIspy(pub.id).catch(() => null)) ?? { publicationId: null, editorial: [], inbox: null };
   const primary = branding?.values.primaryColor ?? pub.color;
   const onPrimary = contrastText(primary);
   const heading = branding ? fontStack(branding.values.headingFont) : undefined;
@@ -113,8 +113,7 @@ export default async function WikiPublicationPage({ params }: { params: Promise<
             {!pub.description && !pub.longDescription && !pub.positioning && !pub.audience && !pub.deliverables.length ? <p className="text-sm text-muted">No description yet.</p> : null}
           </Section>
 
-          {ispy ? (
-            <Section
+          <Section
               title={`Editorial emails${ispy.editorial.length ? ` · latest ${ispy.editorial.length}` : ""}`}
               action={
                 ispy.publicationId && can.ispy ? (
@@ -126,10 +125,10 @@ export default async function WikiPublicationPage({ params }: { params: Promise<
             >
               <IspyEmailList emails={ispy.editorial} links={can.ispy} empty="No editorial emails from this publication in iSpy yet." />
             </Section>
-          ) : null}
 
-          {ispy?.inbox ? (
-            <Section title="Its iSpy inbox">
+          <Section title="Its iSpy inbox">
+            {ispy.inbox ? (
+              <>
               <p className="mb-2 text-sm text-muted">Sign this publication&apos;s lists up with these addresses so iSpy receives every send.</p>
               <ul className="mb-3 divide-y divide-line rounded-lg border border-line">
                 {ispy.inbox.inboxes.map((i) => (
@@ -146,8 +145,11 @@ export default async function WikiPublicationPage({ params }: { params: Promise<
                 ))}
               </ul>
               <IspyEmailList emails={ispy.inbox.emails} links={can.ispy} showType empty="Nothing has arrived at its inbox yet." />
-            </Section>
-          ) : null}
+              </>
+            ) : (
+              <p className="text-sm text-muted">This publication has no iSpy inbox yet. PubCommand staff add one in Admin → iSpy → Publications; its signup address then shows here.</p>
+            )}
+          </Section>
 
           {pricing.length || pub.pricingNotes || pub.offers.length ? (
             <Section title="Pricing">
