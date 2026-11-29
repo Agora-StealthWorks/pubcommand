@@ -182,3 +182,21 @@ export function groupAppChangeBlocked(input: {
   if (input.level !== "NONE" && !options.includes(input.level)) return "That level does not exist for this app.";
   return null;
 }
+
+/** What to write so a group holds `desired` in the listed apps. Apps not in `desired` are not touched. */
+export function groupAppChanges(input: {
+  current: Readonly<Record<string, GroupAppLevel>>;
+  desired: Readonly<Record<string, GroupAppLevel | "NONE">>;
+}): { set: { moduleId: string; level: GroupAppLevel }[]; remove: string[] } {
+  const set: { moduleId: string; level: GroupAppLevel }[] = [];
+  const remove: string[] = [];
+  for (const [moduleId, level] of Object.entries(input.desired).sort(([a], [b]) => a.localeCompare(b))) {
+    const have = input.current[moduleId];
+    if (level === "NONE") {
+      if (have) remove.push(moduleId);
+    } else if (have !== level) {
+      set.push({ moduleId, level });
+    }
+  }
+  return { set, remove };
+}

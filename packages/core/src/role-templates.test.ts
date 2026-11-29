@@ -6,6 +6,7 @@ import {
   GROUP_ACCESS_ROLE_ID,
   groupAccessGrants,
   groupAppChangeBlocked,
+  groupAppChanges,
   groupLevelOptions,
   mergeGroupLevels,
   modulesDifferingFromTemplate,
@@ -134,6 +135,13 @@ describe("groups", () => {
     expect(groupAppChangeBlocked({ moduleId: "forms", level: "MANAGE", moduleEntitled: true, classified })).toMatch(/level/);
     expect(groupAppChangeBlocked({ moduleId: "forms", level: "EDIT", moduleEntitled: false, classified })).toMatch(/does not have/);
     expect(groupAppChangeBlocked({ moduleId: "forms", level: "NONE", moduleEntitled: true, classified })).toBeNull();
+  });
+
+  it("writes only the apps whose level changed", () => {
+    expect(groupAppChanges({ current: { forms: "VIEW", websites: "EDIT" }, desired: { forms: "EDIT", websites: "NONE", miniblog: "NONE" } })).toEqual({
+      set: [{ moduleId: "forms", level: "EDIT" }],
+      remove: ["websites"],
+    });
   });
 
   it("merges several groups, highest level wins", () => {

@@ -209,6 +209,7 @@ export {
   SYSTEM_ROLE_TEMPLATES,
   groupAccessGrants,
   groupAppChangeBlocked,
+  groupAppChanges,
   groupLevelOptions,
   isSystemRoleTemplateSlug,
   mergeGroupLevels,
