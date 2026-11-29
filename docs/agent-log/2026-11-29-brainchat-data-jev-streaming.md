@@ -31,3 +31,4 @@
 - **Local tests.** The web tests need `DATABASE_URL=postgresql://postgres:postgres@localhost:5432/pubcommand` exported, which matches CI. Without it, turbo runs fail with "Environment variable not found: DATABASE_URL".
 - **Proxy.** Node's built-in `fetch` does not go through the cloud sandbox's HTTPS proxy, so live API checks from scripts fail there; use `curl`. Production has no proxy.
 - **apps/web test location.** Vitest only picks up `src/features/**/*.test.ts`, so route tests go under `src/features` and import the route by its `@/app/...` path.
+- **Flaky tamper test.** `modules/forms/forms-more.test.ts` ("refuses tampered ciphertext") failed about 1 run in 250. It rewrote the last two base64 characters to "AA", and the last character carries padding bits, so sometimes the bytes did not change. It now flips a bit in the decoded ciphertext. When you tamper with base64 in a test, change the bytes, not the text.
