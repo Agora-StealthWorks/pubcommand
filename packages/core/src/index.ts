@@ -65,6 +65,16 @@ export {
 } from "./modules";
 export { readS3Config, storagePrefix, type S3Config } from "./storage";
 export {
+  DEFAULT_APPS_SETTING_KEY,
+  DISABLED_APPS_SETTING_KEY,
+  isGloballyDisabled,
+  nichesWithOwnDefaults,
+  parseDefaultAppsByNiche,
+  parseDisabledApps,
+  startingApps,
+  withAppDisabled,
+} from "./app-availability";
+export {
   ALWAYS_ON_MODULE_IDS,
   allowedModuleIds,
   appAccessSummary,
@@ -150,7 +160,11 @@ export {
   bodyParagraphs,
   fillPlaceholders,
   isSystemEmailKey,
+  parseSystemEmailLogoWidth,
   parseSystemEmailOverrides,
+  SYSTEM_EMAIL_LOGO_WIDTH,
+  systemEmailLogoWidth,
+  type SystemEmailLayout,
   SYSTEM_EMAIL_FIELDS,
   SYSTEM_EMAIL_KEYS,
   SYSTEM_EMAIL_LIMITS,

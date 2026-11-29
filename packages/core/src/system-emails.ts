@@ -18,8 +18,35 @@ export type SystemEmailCopy = {
 
 export const SYSTEM_EMAIL_FIELDS = ["subject", "heading", "body", "buttonLabel", "footnote"] as const satisfies readonly (keyof SystemEmailCopy)[];
 
-/** Staff edits, per email. A missing email or field means the default is used. */
-export type SystemEmailOverrides = Partial<Record<SystemEmailKey, Partial<SystemEmailCopy>>>;
+/** Look shared by every system email (Admin → Emails → Layout). */
+export type SystemEmailLayout = {
+  /** Width of the PubCommand logo in the masthead, in pixels. */
+  logoWidth?: number;
+};
+
+/** The masthead logo width staff can pick, and the default (the logo is 512 × 127). */
+export const SYSTEM_EMAIL_LOGO_WIDTH = { min: 80, max: 400, default: 240 } as const;
+
+/**
+ * Staff edits, per email, plus the shared layout. A missing email or field means the default is used.
+ * Stored together in platform_settings "system_email_copy".
+ */
+export type SystemEmailOverrides = Partial<Record<SystemEmailKey, Partial<SystemEmailCopy>>> & { layout?: SystemEmailLayout };
+
+/** The masthead logo width to use: the saved one (rounded, kept in range) or the default. */
+export function systemEmailLogoWidth(overrides?: SystemEmailOverrides | null): number {
+  const value = overrides?.layout?.logoWidth;
+  if (typeof value !== "number" || !Number.isFinite(value)) return SYSTEM_EMAIL_LOGO_WIDTH.default;
+  return Math.min(SYSTEM_EMAIL_LOGO_WIDTH.max, Math.max(SYSTEM_EMAIL_LOGO_WIDTH.min, Math.round(value)));
+}
+
+/** Reads a submitted logo width; null when it is not a number in range. */
+export function parseSystemEmailLogoWidth(value: unknown): number | null {
+  const number = typeof value === "number" ? value : typeof value === "string" && value.trim() ? Number(value) : Number.NaN;
+  if (!Number.isFinite(number)) return null;
+  const rounded = Math.round(number);
+  return rounded >= SYSTEM_EMAIL_LOGO_WIDTH.min && rounded <= SYSTEM_EMAIL_LOGO_WIDTH.max ? rounded : null;
+}
 
 export type SystemEmailDefinition = {
   name: string;
@@ -154,7 +181,7 @@ export function systemEmailCopyProblem(key: SystemEmailKey, copy: SystemEmailCop
   return null;
 }
 
-/** Keeps only known emails and fields, as strings, cut to their limits. For reading stored edits. */
+/** Keeps only known emails and fields, as strings, cut to their limits, and a valid layout. For reading stored edits. */
 export function parseSystemEmailOverrides(value: unknown): SystemEmailOverrides {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   const result: SystemEmailOverrides = {};
@@ -167,6 +194,11 @@ export function parseSystemEmailOverrides(value: unknown): SystemEmailOverrides 
       if (typeof text === "string") clean[field] = text.slice(0, SYSTEM_EMAIL_LIMITS[field]);
     }
     if (Object.keys(clean).length) result[key] = clean;
+  }
+  const layout = (value as Record<string, unknown>).layout;
+  if (layout && typeof layout === "object" && !Array.isArray(layout)) {
+    const width = (layout as Record<string, unknown>).logoWidth;
+    if (typeof width === "number" && Number.isFinite(width)) result.layout = { logoWidth: systemEmailLogoWidth({ layout: { logoWidth: width } }) };
   }
   return result;
 }

@@ -3,6 +3,7 @@
 import {
   renderSystemEmail,
   SYSTEM_EMAIL_LIMITS,
+  SYSTEM_EMAIL_LOGO_WIDTH,
   systemEmailCopyProblem,
   type SystemEmailCopy,
   type SystemEmailDefinition,
@@ -25,6 +26,7 @@ export function SystemEmailEditor({
   edited,
   origin,
   canEdit,
+  savedLogoWidth = SYSTEM_EMAIL_LOGO_WIDTH.default,
   actions,
 }: {
   emailKey: SystemEmailKey;
@@ -35,15 +37,19 @@ export function SystemEmailEditor({
   edited: boolean;
   origin: string;
   canEdit: boolean;
-  actions: { save: FormAction; reset: FormAction; test: FormAction };
+  /** Masthead logo width shared by every system email (Layout). */
+  savedLogoWidth?: number;
+  actions: { save: FormAction; reset: FormAction; test: FormAction; saveLayout?: FormAction };
 }) {
   const [copy, setCopy] = useState<SystemEmailCopy>(saved);
+  const [logoWidth, setLogoWidth] = useState(savedLogoWidth);
+  const layoutDirty = logoWidth !== savedLogoWidth;
   const [width, setWidth] = useState<"desktop" | "phone">("desktop");
   const dirty = (Object.keys(copy) as (keyof SystemEmailCopy)[]).some((field) => copy[field] !== saved[field]);
   const problem = systemEmailCopyProblem(emailKey, copy);
   const preview = useMemo(
-    () => renderSystemEmail(emailKey, { link: `${origin}/login`, origin, values: definition.sample, overrides: { [emailKey]: copy } }),
-    [emailKey, origin, definition.sample, copy],
+    () => renderSystemEmail(emailKey, { link: `${origin}/login`, origin, values: definition.sample, overrides: { [emailKey]: copy, layout: { logoWidth } } }),
+    [emailKey, origin, definition.sample, copy, logoWidth],
   );
   const set = (field: keyof SystemEmailCopy) => (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setCopy((current) => ({ ...current, [field]: event.target.value }));
@@ -142,12 +148,65 @@ export function SystemEmailEditor({
             </button>
           </form>
         ) : null}
+
+        <form action={actions.saveLayout} className="mt-4 border-t border-line pt-4">
+          <input type="hidden" name="key" value={emailKey} />
+          <h3 className="text-sm font-semibold">Layout (every system email)</h3>
+          <fieldset disabled={!canEdit || !actions.saveLayout} className="mt-2">
+            <label htmlFor="logo-width" className="block text-sm font-medium">
+              Logo width in the masthead
+            </label>
+            <div className="mt-1 flex items-center gap-3">
+              <input
+                id="logo-width"
+                type="range"
+                min={SYSTEM_EMAIL_LOGO_WIDTH.min}
+                max={SYSTEM_EMAIL_LOGO_WIDTH.max}
+                step={10}
+                value={logoWidth}
+                onChange={(event) => setLogoWidth(Number(event.target.value))}
+                className="h-11 min-w-0 flex-1"
+              />
+              <input
+                type="number"
+                name="logoWidth"
+                aria-label="Logo width in pixels"
+                min={SYSTEM_EMAIL_LOGO_WIDTH.min}
+                max={SYSTEM_EMAIL_LOGO_WIDTH.max}
+                value={logoWidth}
+                onChange={(event) => setLogoWidth(Number(event.target.value))}
+                className="min-h-11 w-20 rounded-md border border-line bg-white px-2 text-base sm:text-sm"
+              />
+              <span className="text-sm text-muted">px</span>
+            </div>
+            <p className="mt-1 text-xs text-muted">
+              {SYSTEM_EMAIL_LOGO_WIDTH.min}–{SYSTEM_EMAIL_LOGO_WIDTH.max} px (default {SYSTEM_EMAIL_LOGO_WIDTH.default}). The preview shows it straight away; saving applies it to every system email.
+            </p>
+          </fieldset>
+          {canEdit && actions.saveLayout ? (
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button
+                type="submit"
+                variant="secondary"
+                disabled={!layoutDirty || logoWidth < SYSTEM_EMAIL_LOGO_WIDTH.min || logoWidth > SYSTEM_EMAIL_LOGO_WIDTH.max}
+                className="w-full sm:w-auto"
+              >
+                Save logo width
+              </Button>
+              {layoutDirty ? (
+                <button type="button" onClick={() => setLogoWidth(savedLogoWidth)} className="min-h-11 w-full rounded-md px-3 text-sm font-medium text-muted hover:text-ink sm:w-auto">
+                  Undo
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </form>
       </section>
 
       <section className="min-w-0 rounded-lg border border-line bg-white" aria-label="Preview">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
           <div className="min-w-0">
-            <p className="text-xs uppercase tracking-wide text-muted">Preview{dirty ? " (unsaved)" : ""}</p>
+            <p className="text-xs uppercase tracking-wide text-muted">Preview{dirty || layoutDirty ? " (unsaved)" : ""}</p>
             <p className="pc-break text-sm">
               <span className="text-muted">From </span>PubCommand <span className="text-muted">· Subject </span>
               <b>{preview.subject}</b>
