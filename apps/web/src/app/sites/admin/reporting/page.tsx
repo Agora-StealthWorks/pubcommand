@@ -1,5 +1,9 @@
+import { platformCan, PLATFORM_PERMISSIONS } from "@pubcommand/core";
 import Link from "next/link";
+import { Denied } from "@/components/ui";
+import { readSession, readStaff } from "@/lib/auth";
 import { TableScroll } from "@/components/table-scroll";
+import { nyDate } from "@/features/reporting/fields";
 import { aovCents, formatUsd } from "@/features/reporting/format";
 import { captureStatus, FILTER_KEYS, filterOptions, PAGE_SIZE, parseView, salesReport, viewParams, type SalesView, type SortKey } from "@/features/reporting/queries";
 import { SalesFilterBar } from "@/features/reporting/filter-bar";
@@ -26,9 +30,16 @@ function dayLabel(day: string | null): string {
 }
 
 export default async function ReportingSalesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  // Checked here too: a layout's check does not cover a page rendered on its own.
+  const auth = await readSession();
+  const staff = auth.user ? await readStaff(auth.user.id) : null;
+  if (!staff || !platformCan(staff.role, PLATFORM_PERMISSIONS.viewReporting)) return <Denied />;
   const view = parseView(await searchParams);
   const [{ rows, totals }, options, status] = await Promise.all([salesReport(view), filterOptions(view.filters), captureStatus()]);
   const creative = view.group === "creative";
+  const now = new Date();
+  const yesterday = nyDate(now, -1);
+  const hourET = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(now));
   const pages = Math.max(1, Math.ceil(totals.groups / PAGE_SIZE));
   const aov = aovCents(totals.revenueCents, totals.orders);
   const kpis = [
@@ -42,11 +53,12 @@ export default async function ReportingSalesPage({ searchParams }: { searchParam
       <SalesFilterBar
         view={{ from: view.filters.from, to: view.filters.to, group: view.group, sort: view.sort, dir: view.dir, selected: Object.fromEntries(FILTER_KEYS.map((f) => [f.key, view.filters[f.key]])) }}
         options={options}
-        status={
-          status.lastDate
-            ? `Saved through ${dayLabel(status.lastDate)}${status.lastCapturedAt ? ` · last capture ${status.lastCapturedAt.toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} ET` : ""}`
-            : "No sales saved yet"
-        }
+        status={{
+          text: status.lastDate
+            ? `Sales saved ${dayLabel(status.firstDate)} – ${dayLabel(status.lastDate)}${status.lastDate < yesterday ? " · yesterday is missing" : ""}`
+            : "No sales saved yet",
+          warn: Boolean(status.lastDate && status.lastDate < yesterday && hourET >= 11),
+        }}
       />
       <div className="my-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {kpis.map(([label, value]) => (
@@ -72,9 +84,7 @@ export default async function ReportingSalesPage({ searchParams }: { searchParam
           </table>
         </TableScroll>
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-3 py-2 text-xs text-muted">
-          <span>
-            {totals.groups.toLocaleString("en-US")} {creative ? "creative codes" : "pubs"} · {totals.rows.toLocaleString("en-US")} sheet rows · {dayLabel(view.filters.from)} – {dayLabel(view.filters.to)}
-          </span>
+          <span>Click a row to see its breakdown. AOV = Batch revenue ÷ Orders.</span>
           {pages > 1 ? (
             <span className="flex items-center gap-2">
               {view.page > 1 ? <Link className="font-semibold text-accent" href={`/reporting?${viewParams(view, { page: view.page - 1 })}`}>← Previous</Link> : null}
@@ -84,7 +94,6 @@ export default async function ReportingSalesPage({ searchParams }: { searchParam
           ) : null}
         </div>
       </div>
-      <p className="mt-3 text-xs text-muted">AOV = Batch revenue ÷ Orders. Click a row to see its breakdown. Saved since {dayLabel(status.firstDate)}.</p>
     </div>
   );
 }

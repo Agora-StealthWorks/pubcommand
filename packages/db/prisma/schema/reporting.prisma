@@ -47,7 +47,7 @@ model SalesCapture {
   raw         Bytes?
   trigger     String   @default("schedule")
 
-  source  ReportSource  @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  source  ReportSource  @relation(fields: [sourceId], references: [id], onDelete: Restrict)
   records SalesRecord[]
 
   @@index([sourceId, capturedAt])
@@ -76,11 +76,11 @@ model SalesRecord {
   captureId       String?  @map("capture_id") @db.Uuid
   createdAt       DateTime @default(now()) @map("created_at")
 
-  capture SalesCapture? @relation(fields: [captureId], references: [id], onDelete: SetNull)
+  capture SalesCapture? @relation(fields: [captureId], references: [id], onDelete: Restrict)
 
   @@index([saleDate])
-  @@index([saleDate, creativeCode])
-  @@index([saleDate, itemCode])
+  @@index([creativeCode, saleDate])
+  @@index([itemCode, saleDate])
   @@index([captureId])
   @@map("sales_records")
 }

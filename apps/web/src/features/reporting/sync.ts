@@ -15,6 +15,8 @@ import { contentHash, effectiveMapping, missingRequired, normalizeSheet, nyDate,
 export const DAILY_SOURCE = "sales_daily";
 export const HISTORY_SOURCE = "sales_history";
 export const HISTORY_BLOCK = 25_000;
+/** Daily-sheet rows older than this are not saved (they would replace a whole saved day). */
+export const DAILY_MAX_AGE_DAYS = 7;
 const LAST_COLUMN = "BZ";
 
 type Fetch = typeof fetch;
@@ -23,7 +25,7 @@ type Fetch = typeof fetch;
  * Rows `fromRow`..`toRow` (1-based, inclusive) of a tab. The service account (Admin → Track Record) when it is set
  * up, else the sheet's public CSV ("anyone with the link can view"). Empty tab = the first tab.
  */
-export async function readSheetRows(sheetId: string, tab: string, fromRow: number, toRow: number, fetchImpl: Fetch = fetch): Promise<unknown[][]> {
+export async function readSheetRows(sheetId: string, tab: string, fromRow: number, toRow: number, fetchImpl: Fetch = fetch, options: { keepBlank?: boolean } = {}): Promise<unknown[][]> {
   const token = await googleToken(await loadConnection(), fetchImpl).catch(() => null);
   const cells = `A${fromRow}:${LAST_COLUMN}${toRow}`;
   if (token) {
@@ -35,9 +37,14 @@ export async function readSheetRows(sheetId: string, tab: string, fromRow: numbe
     if (response.ok) return (((await response.json()) as { values?: unknown[][] }).values ?? []) as unknown[][];
     if (response.status !== 403 && response.status !== 404) throw new Error(`Google Sheets error ${response.status}.`);
   }
+  // Without the service account: the first tab's plain CSV export (exact cell text), or for a named tab the
+  // gviz CSV, which guesses one type per column and can blank cells of the other type. The service account avoids both.
   const params = new URLSearchParams({ tqx: "out:csv", range: cells, headers: "0" });
   if (tab) params.set("sheet", tab);
-  const response = await fetchImpl(`https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/gviz/tq?${params}`, {
+  const url = tab
+    ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/gviz/tq?${params}`
+    : `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/export?format=csv`;
+  const response = await fetchImpl(url, {
     signal: AbortSignal.timeout(60_000),
     cache: "no-store",
     redirect: "follow",
@@ -46,7 +53,8 @@ export async function readSheetRows(sheetId: string, tab: string, fromRow: numbe
   if (!response.ok || /^\s*<!DOCTYPE|<html/i.test(text)) {
     throw new Error("The sheet could not be read. Share it as Viewer with the service account email, or set it to \"anyone with the link can view\".");
   }
-  return parseCsv(text).filter((row) => row.some((cell) => cell !== ""));
+  const rows = tab ? parseCsv(text) : parseCsv(text).slice(fromRow - 1, toRow);
+  return options.keepBlank ? rows : rows.filter((row) => row.some((cell) => cell !== ""));
 }
 
 /** Sale dates (YYYY-MM-DD) → Date at UTC midnight for the DATE column. */
@@ -97,15 +105,23 @@ export async function captureDaily(options: { trigger?: string; now?: Date; fetc
     return failSource(source.id, `Map these columns on Reporting → Sources: ${missing.join(", ")}.`);
   }
   const hash = contentHash(values);
-  const result = normalizeSheet(values, mapping, nyDate(now, -1));
-  if (hash === source.lastHash || result.rows.length === 0) {
-    const message = result.rows.length === 0 ? "The sheet is empty right now (it is being refreshed). Nothing changed." : "No change since the last read.";
+  const normalized = normalizeSheet(values, mapping, nyDate(now, -1));
+  // The daily sheet holds yesterday. A stray row for an older day must not replace that whole saved day.
+  const cutoff = nyDate(now, -DAILY_MAX_AGE_DAYS);
+  const result = { ...normalized, rows: normalized.rows.filter((r) => r.saleDate >= cutoff), tooOld: normalized.rows.filter((r) => r.saleDate < cutoff).length };
+  // A sheet already saved once (even before a mapping change reset lastHash) is not saved again under a new date.
+  const seen = hash === source.lastHash || Boolean(await platformTx((tx) => tx.salesCapture.findFirst({ where: { sourceId: source.id, contentHash: hash }, select: { id: true } })));
+  if (seen || result.rows.length === 0) {
+    const message = seen ? "No change since the last read." : result.tooOld ? `Only rows older than ${DAILY_MAX_AGE_DAYS} days; nothing saved.` : "The sheet is empty right now (it is being refreshed). Nothing changed.";
     await platformTx((tx) => tx.reportSource.update({ where: { id: source.id }, data: { headers, mapping, status: "OK", lastError: null, lastSyncAt: now } }));
     return { status: "SKIPPED", message, rows: 0, dates: [] };
   }
   const dates = [...new Set(result.rows.map((r) => r.saleDate))].sort();
   const sum = totals(result.rows);
   const capture = await reportingTx(async (tx) => {
+    // Two reads at once (schedule + "Read now", or two servers) must not both save the day.
+    const [locked] = await tx.$queryRaw<{ last_hash: string | null }[]>`SELECT last_hash FROM report_sources WHERE id = ${source.id} FOR UPDATE`;
+    if (locked?.last_hash === hash || (await tx.salesCapture.findFirst({ where: { sourceId: source.id, contentHash: hash }, select: { id: true } }))) return null;
     const capture = await tx.salesCapture.create({
       data: {
         sourceId: source.id,
@@ -127,12 +143,14 @@ export async function captureDaily(options: { trigger?: string; now?: Date; fetc
     await tx.reportSource.update({ where: { id: source.id }, data: { headers, mapping, status: "OK", lastError: null, lastSyncAt: now, lastHash: hash } });
     return capture;
   });
+  if (!capture) return { status: "SKIPPED", message: "Another read saved this sheet a moment ago.", rows: 0, dates: [] };
   await appendPlatformAudit({ action: "reporting.sales.captured", targetType: "sales_capture", targetId: capture.id, metadata: { source: source.id, rows: result.rows.length, dates, rejected: result.rejected } });
   return { status: "SAVED", message: `Saved ${result.rows.length} rows for ${dates.join(", ")}.`, rows: result.rows.length, dates };
 }
 
-function noteFor(result: { rejected: number; nonUsd: number }): string | null {
+function noteFor(result: { rejected: number; nonUsd: number; tooOld?: number }): string | null {
   const parts = [];
+  if (result.tooOld) parts.push(`${result.tooOld} rows older than ${DAILY_MAX_AGE_DAYS} days not saved`);
   if (result.rejected) parts.push(`${result.rejected} rows skipped (number or date not readable)`);
   if (result.nonUsd) parts.push(`${result.nonUsd} rows not in USD`);
   return parts.length ? parts.join("; ") : null;
@@ -165,15 +183,24 @@ export async function stepHistoryImport(options: { budgetMs?: number; fetchImpl?
       if (!mapping.saleDate) missing.push("Sale date");
       if (missing.length) throw new Error(`Map these columns on Reporting → Sources: ${missing.join(", ")}.`);
       const from = Math.max(2, source.cursor);
-      const block = await readSheetRows(source.spreadsheetId, source.tab, from, from + HISTORY_BLOCK - 1, options.fetchImpl);
+      // Blank rows are kept so the cursor stays on real sheet rows; the sheet is done when a block has no data.
+      const block = await readSheetRows(source.spreadsheetId, source.tab, from, from + HISTORY_BLOCK - 1, options.fetchImpl, { keepBlank: true });
       const result = normalizeSheet(block, mapping, null, headers);
-      const done = block.length < HISTORY_BLOCK;
-      await reportingTx(async (tx) => {
+      const done = !block.some((row) => Array.isArray(row) && row.some((cell) => cellText(cell) !== ""));
+      const next = from + HISTORY_BLOCK;
+      const saved = await reportingTx(async (tx) => {
+        // Two job runs at once must not import the same block twice.
+        const [locked] = await tx.$queryRaw<{ cursor: number; status: string }[]>`SELECT cursor, status FROM report_sources WHERE id = ${HISTORY_SOURCE} FOR UPDATE`;
+        if (!locked || locked.status !== "RUNNING" || Math.max(2, locked.cursor) !== from) return false;
         // The daily sheet wins for the dates it saved.
         const dailyDates = new Set(
           (await tx.salesCapture.findMany({ where: { sourceId: DAILY_SOURCE }, select: { dates: true } })).flatMap((c) => c.dates),
         );
         const rows = result.rows.filter((r) => !dailyDates.has(r.saleDate));
+        if (done) {
+          await tx.reportSource.update({ where: { id: HISTORY_SOURCE }, data: { headers, mapping, cursor: from, status: "OK", lastSyncAt: new Date(), lastError: null } });
+          return true;
+        }
         const sum = totals(rows);
         const capture = await tx.salesCapture.create({
           data: {
@@ -184,7 +211,7 @@ export async function stepHistoryImport(options: { budgetMs?: number; fetchImpl?
             revenueCents: BigInt(sum.revenueCents),
             contentHash: contentHash(block),
             trigger: "import",
-            note: [`Sheet rows ${from}–${from + block.length - 1}`, noteFor(result)].filter(Boolean).join("; "),
+            note: [`Sheet rows ${from}–${next - 1}`, noteFor(result)].filter(Boolean).join("; "),
           },
         });
         for (let i = 0; i < rows.length; i += 1000) {
@@ -193,12 +220,13 @@ export async function stepHistoryImport(options: { budgetMs?: number; fetchImpl?
         imported += rows.length;
         await tx.reportSource.update({
           where: { id: HISTORY_SOURCE },
-          data: { headers, mapping, cursor: from + block.length, status: done ? "OK" : "RUNNING", lastSyncAt: new Date(), lastError: null },
+          data: { headers, mapping, cursor: next, status: "RUNNING", lastSyncAt: new Date(), lastError: null },
         });
+        return true;
       });
-      if (done) {
-        await appendPlatformAudit({ action: "reporting.sales.history_imported", targetType: "report_source", targetId: HISTORY_SOURCE, metadata: { lastRow: from + block.length - 1 } });
-        return { status: "OK", rows: imported, nextRow: from + block.length };
+      if (saved && done) {
+        await appendPlatformAudit({ action: "reporting.sales.history_imported", targetType: "report_source", targetId: HISTORY_SOURCE, metadata: { lastRow: from - 1 } });
+        return { status: "OK", rows: imported, nextRow: from };
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : "The history sheet could not be read.";

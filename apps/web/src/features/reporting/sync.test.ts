@@ -6,7 +6,8 @@ import { captureDaily, DAILY_SOURCE, HISTORY_SOURCE, startHistoryImport, stepHis
 
 /**
  * Reporting → Sales capture. The daily sheet is wiped each morning, so a day that drops off must stay saved; the
- * same day read again replaces itself. The sheets are faked (public CSV path, no service account, no network).
+ * same day read again replaces itself. These tests empty sales_records and sales_captures (CI uses a throwaway
+ * database; locally it clears any reporting data). The sheets are faked (public CSV path, no service account, no network).
  */
 
 process.env.DATABASE_URL ??= "postgresql://postgres:postgres@127.0.0.1:5432/pubcommand";
@@ -14,13 +15,13 @@ process.env.DATABASE_URL ??= "postgresql://postgres:postgres@127.0.0.1:5432/pubc
 const HEAD = "Date,Affiliate,Item Code,Item,Creative Code,Channel Type,Channel,Vendor,IRIS Page 1,IRIS Link,Orders,#Sales";
 let daily = "";
 let history: string[] = [];
+const NOW = new Date("2026-11-29T15:00:00Z");
 const fakeFetch = (async (input: RequestInfo | URL) => {
+  // The first tab's CSV export: the whole sheet (readSheetRows slices it).
   const url = new URL(String(input));
-  if (!url.pathname.includes("/gviz/tq")) return new Response("no", { status: 404 });
-  const range = url.searchParams.get("range") ?? "";
-  const [, from, to] = /A(\d+):[A-Z]+(\d+)/.exec(range) ?? [];
+  if (!url.pathname.endsWith("/export")) return new Response("no", { status: 404 });
   const lines = url.pathname.includes("daily-sheet") ? daily.split("\n") : [HEAD, ...history];
-  return new Response(lines.slice(Number(from) - 1, Number(to)).join("\n"), { status: 200 });
+  return new Response(lines.join("\n"), { status: 200 });
 }) as typeof fetch;
 
 let saved: { id: string; spreadsheetId: string }[] = [];
@@ -57,18 +58,18 @@ describe("captureDaily", () => {
     expect(first).toMatchObject({ status: "SAVED", rows: 2, dates: ["2026-11-28"] });
 
     // Same sheet again: nothing changes.
-    expect((await captureDaily({ fetchImpl: fakeFetch })).status).toBe("SKIPPED");
+    expect((await captureDaily({ fetchImpl: fakeFetch, now: NOW })).status).toBe("SKIPPED");
 
     // Mid-refresh the sheet is empty: nothing is deleted.
     daily = HEAD;
-    expect((await captureDaily({ fetchImpl: fakeFetch })).status).toBe("SKIPPED");
+    expect((await captureDaily({ fetchImpl: fakeFetch, now: NOW })).status).toBe("SKIPPED");
 
     // Next morning: only Nov 29. Nov 28 stays.
     daily = [HEAD, line("11/29/2026", "XAI-2", "Order form A", "In-house", 4, "$400.00")].join("\n");
-    await captureDaily({ fetchImpl: fakeFetch });
+    await captureDaily({ fetchImpl: fakeFetch, now: NOW });
     // A correction to Nov 29 replaces it rather than adding to it.
     daily = [HEAD, line("11/29/2026", "XAI-2", "Order form A", "In-house", 5, "$500.00")].join("\n");
-    await captureDaily({ fetchImpl: fakeFetch });
+    await captureDaily({ fetchImpl: fakeFetch, now: NOW });
 
     const view = parseView({ from: "2026-11-01", to: "2026-11-30" });
     const report = await salesReport(view);
@@ -91,9 +92,26 @@ describe("captureDaily", () => {
     expect(filtered.totals.orders).toBe(3);
   });
 
+  it("does not save a sheet it already saved, even after a mapping change resets the last read", async () => {
+    daily = [HEAD, line("11/28/2026", "XAI-1", "Order form A", "In-house", 2, "$200.00")].join("\n");
+    expect((await captureDaily({ fetchImpl: fakeFetch, now: NOW })).status).toBe("SAVED");
+    await platformTx((tx) => tx.reportSource.update({ where: { id: DAILY_SOURCE }, data: { lastHash: null } }));
+    expect((await captureDaily({ fetchImpl: fakeFetch, now: NOW })).status).toBe("SKIPPED");
+  });
+
+  it("ignores stray rows older than a week so they cannot replace a saved day", async () => {
+    daily = [HEAD, line("10/01/2026", "OLD-1", "Order form A", "In-house", 7, "$700.00")].join("\n");
+    await captureDaily({ fetchImpl: fakeFetch, now: NOW });
+    daily = [HEAD, line("11/28/2026", "NEW-1", "Order form A", "In-house", 1, "$10.00"), line("10/01/2026", "STRAY", "Order form A", "In-house", 1, "$1.00")].join("\n");
+    const result = await captureDaily({ fetchImpl: fakeFetch, now: NOW });
+    expect(result.dates).toEqual(["2026-11-28"]);
+    const report = await salesReport(parseView({ from: "2026-09-01", to: "2026-11-30" }));
+    expect(report.rows.map((r) => r.key).sort()).toEqual(["NEW-1"]);
+  });
+
   it("stops with a clear message when required columns are missing", async () => {
     daily = ["Date,Something", "11/28/2026,x"].join("\n");
-    const result = await captureDaily({ fetchImpl: fakeFetch });
+    const result = await captureDaily({ fetchImpl: fakeFetch, now: NOW });
     expect(result.status).toBe("FAILED");
     expect(result.message).toContain("Creative code");
   });
@@ -102,8 +120,9 @@ describe("captureDaily", () => {
 describe("history import", () => {
   it("imports in blocks, can run again without double counting, and lets the daily sheet win", async () => {
     daily = [HEAD, line("11/27/2026", "D-1", "Order form A", "In-house", 9, "$900")].join("\n");
-    await captureDaily({ fetchImpl: fakeFetch });
-    history = [line("11/26/2026", "H-1", "Order form A", "In-house", 1, "$10"), line("11/27/2026", "H-2", "Order form A", "In-house", 1, "$10")];
+    await captureDaily({ fetchImpl: fakeFetch, now: NOW });
+    // A blank row in the middle must not end the import.
+    history = [line("11/26/2026", "H-1", "Order form A", "In-house", 1, "$10"), ",,,,,,,,,,,", line("11/27/2026", "H-2", "Order form A", "In-house", 1, "$10"), line("11/25/2026", "H-3", "Order form A", "In-house", 2, "$20")];
     for (let run = 0; run < 2; run++) {
       await startHistoryImport();
       const step = await stepHistoryImport({ fetchImpl: fakeFetch });
@@ -112,6 +131,7 @@ describe("history import", () => {
     const report = await salesReport(parseView({ from: "2026-11-01", to: "2026-11-30" }));
     expect(report.rows.map((r) => [r.key, r.orders])).toEqual([
       ["D-1", 9],
+      ["H-3", 2],
       ["H-1", 1],
     ]);
   });

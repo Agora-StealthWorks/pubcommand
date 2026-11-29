@@ -95,7 +95,8 @@ export async function salesReport(view: SalesView): Promise<{ rows: SalesGroupRo
   const offset = (view.page - 1) * PAGE_SIZE;
   return platformTx(async (tx) => {
     const rows = await tx.$queryRawUnsafe<RawGroup[]>(
-      `SELECT ${keyColumn} AS "key", MIN(item_code) AS item_code, MIN(item_name) AS item_name,
+      `SELECT ${keyColumn} AS "key", (ARRAY_AGG(item_code ORDER BY item_code, item_name))[1] AS item_code,
+              (ARRAY_AGG(item_name ORDER BY item_code, item_name))[1] AS item_name,
               COUNT(DISTINCT item_code) AS pubs, SUM(orders)::bigint AS orders, SUM(revenue_cents)::bigint AS revenue
        FROM sales_records WHERE ${filter}
        GROUP BY ${keyColumn}
@@ -184,7 +185,7 @@ export async function filterOptions(filters: SalesFilters): Promise<Record<Filte
 export async function captureStatus(): Promise<{ lastDate: string | null; lastCapturedAt: Date | null; lastRows: number; firstDate: string | null }> {
   return platformTx(async (tx) => {
     const [range] = await tx.$queryRaw<{ first: Date | null; last: Date | null }[]>`SELECT MIN(sale_date) AS first, MAX(sale_date) AS last FROM sales_records`;
-    const capture = await tx.salesCapture.findFirst({ where: { sourceId: "sales_daily", status: "SAVED" }, orderBy: { capturedAt: "desc" } });
+    const capture = await tx.salesCapture.findFirst({ where: { sourceId: "sales_daily", status: "SAVED" }, orderBy: { capturedAt: "desc" }, select: { capturedAt: true, rowCount: true } });
     return {
       firstDate: range?.first ? range.first.toISOString().slice(0, 10) : null,
       lastDate: range?.last ? range.last.toISOString().slice(0, 10) : null,

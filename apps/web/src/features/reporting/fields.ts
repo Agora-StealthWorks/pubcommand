@@ -85,7 +85,7 @@ export function parseMoneyCents(value: unknown): number | null {
   if (typeof value === "number") return Number.isFinite(value) ? Math.round(value * 100) : null;
   let text = String(value).trim();
   if (!text || text === "-" || text === "—") return 0;
-  const negative = /^\(.*\)$/.test(text) || text.startsWith("-");
+  const negative = /^\(.*\)$/.test(text) || text.replace(/[$\s]|USD/gi, "").startsWith("-");
   text = text.replace(/[()$,\s]|USD|US/gi, "").replace(/^-/, "");
   if (!/^\d*\.?\d+$/.test(text)) return null;
   const cents = Math.round(Number(text) * 100);
@@ -117,6 +117,8 @@ export function parseSaleDate(value: unknown): string | null {
   m = /^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/.exec(text);
   if (m) return valid(m[3]!.length === 2 ? 2000 + +m[3]! : +m[3]!, +m[1]!, +m[2]!);
   if (/^\d{5}(\.\d+)?$/.test(text)) return parseSaleDate(Number(text));
+  // Written-out dates only ("Nov 28, 2026"): a month name and a 4-digit year, so junk like "1" is rejected.
+  if (!/[a-z]{3}/i.test(text) || !/\b\d{4}\b/.test(text)) return null;
   const parsed = new Date(`${text} 12:00 UTC`);
   return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString().slice(0, 10);
 }

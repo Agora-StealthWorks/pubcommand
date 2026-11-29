@@ -16,7 +16,7 @@ export default async function ReportingLayout({ children }: { children: React.Re
   ].filter((tab) => tab.show);
   return (
     <div className="min-w-0">
-      <PageHeader title="Reporting" description="Agora sales, saved from the daily sales sheet every morning. All amounts in USD; dates in Eastern time." />
+      <PageHeader title="Reporting" description="Agora sales from the daily sales sheet. Amounts in USD, dates in Eastern time." />
       {tabs.length > 1 ? (
         <nav className="mb-5 flex flex-wrap items-center gap-1 border-b border-line pb-2" aria-label="Reporting">
           {tabs.map((tab) => (

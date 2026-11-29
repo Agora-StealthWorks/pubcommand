@@ -67,7 +67,7 @@ export default async function ReportingSourcesPage({ searchParams }: { searchPar
             </>
           ) : (
             <>
-              No Google service account is saved yet, so PubCommand can only read sheets set to &quot;anyone with the link can view&quot;. To read private sheets, add a service account key in{" "}
+              No Google service account is saved yet, so PubCommand can only read sheets set to &quot;anyone with the link can view&quot;, and a named tab read that way can come back with blank cells in mixed columns. Add a service account key in{" "}
               <Link href="/track-record" className="font-semibold text-accent">
                 Track Record
               </Link>{" "}
@@ -119,11 +119,11 @@ export default async function ReportingSourcesPage({ searchParams }: { searchPar
                 <input name="sheet" className="pc-control" defaultValue={source.spreadsheetId ? `https://docs.google.com/spreadsheets/d/${source.spreadsheetId}/edit` : ""} placeholder="https://docs.google.com/spreadsheets/d/…" required />
               </label>
               <label className={label}>
-                Tab (blank = first tab)
-                <input name="tab" className="pc-control" defaultValue={source.tab} maxLength={100} />
+                Tab
+                <input name="tab" className="pc-control" defaultValue={source.tab} maxLength={100} placeholder="First tab" />
               </label>
               <label className="flex min-h-10 items-center gap-2 text-sm">
-                <input type="checkbox" name="enabled" defaultChecked={source.enabled} /> On
+                <input type="checkbox" name="enabled" defaultChecked={source.enabled} /> Read automatically
               </label>
               <div className="flex flex-wrap gap-2 sm:col-span-3">
                 <button className={btn}>Save sheet</button>
@@ -137,7 +137,7 @@ export default async function ReportingSourcesPage({ searchParams }: { searchPar
               </form>
               {isDaily ? (
                 <form action={captureDailyNow}>
-                  <button className={btnPrimary}>Capture now</button>
+                  <button className={btnPrimary}>Read now</button>
                 </form>
               ) : source.status === "RUNNING" ? (
                 <form action={stopHistory}>
@@ -145,7 +145,7 @@ export default async function ReportingSourcesPage({ searchParams }: { searchPar
                 </form>
               ) : (
                 <form action={startHistory}>
-                  <button className={btnPrimary}>{source.cursor > 2 ? "Import again from the top" : "Run import"}</button>
+                  <button className={btnPrimary}>{source.cursor > 2 ? "Import again from the top" : "Import history"}</button>
                 </form>
               )}
             </div>
@@ -184,7 +184,7 @@ export default async function ReportingSourcesPage({ searchParams }: { searchPar
       })}
 
       <section className={card}>
-        <h2 className="text-base font-semibold">Capture log</h2>
+        <h2 className="text-base font-semibold">Read log</h2>
         <p className="mt-1 text-sm text-muted">Each read that saved rows. Reads that found nothing new are not listed.</p>
         <div className="mt-3">
           <TableScroll>

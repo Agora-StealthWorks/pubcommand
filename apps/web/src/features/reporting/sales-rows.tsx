@@ -29,7 +29,6 @@ function Breakdown({ rows, group }: { rows: BreakdownRow[]; group: Group }) {
   if (!rows.length) return <p className="text-sm text-muted">No rows.</p>;
   return (
     <>
-      <p className="mb-1.5 text-xs text-muted">{creative ? "Breakdown by IRIS Page 1, Vendor and IRIS link" : "Creative codes in this pub"}</p>
       <div className="pc-scroll relative rounded-lg border border-line bg-white">
         <table className="w-full min-w-[32rem] border-collapse text-[13px]">
           <thead>
@@ -147,10 +146,12 @@ export function SalesRows({ rows, group, query }: { rows: SalesGroupRow[]; group
               ) : null}
               <td className={td}>
                 {creative ? (
-                  <>
-                    {row.pub}
-                    {row.pubs > 1 ? <span className="ml-1 text-xs text-muted">+{row.pubs - 1} more</span> : null}
-                  </>
+                  <span className="flex min-w-0 items-baseline gap-1">
+                    <span className="block max-w-[11rem] truncate sm:max-w-none sm:whitespace-normal" title={row.pub}>
+                      {row.pub}
+                    </span>
+                    {row.pubs > 1 ? <span className="shrink-0 text-xs text-muted">+{row.pubs - 1} more</span> : null}
+                  </span>
                 ) : (
                   <button type="button" aria-expanded={Boolean(state)} className="inline-flex items-center gap-1.5 text-left" onClick={(e) => (e.stopPropagation(), toggle(row.key))}>
                     <span aria-hidden className={`inline-block w-3 text-muted transition-transform ${state ? "rotate-90" : ""}`}>▸</span>

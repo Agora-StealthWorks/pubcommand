@@ -32,10 +32,11 @@ summary: How to read Agora's daily sales in the console, and how the daily sheet
 ## Set up the sheets (super admins)
 
 1. Open **Reporting → Sources**.
-2. Share both Google Sheets as **Viewer** with the email shown under **Google access**.
-3. On each sheet, click **Read column headers**, then check **Column mapping** and click **Save mapping**.
-4. On the daily sheet, click **Capture now** to save yesterday right away.
-5. On the history sheet, click **Run import**. It runs in the background; reload the page to see its progress.
+2. Paste each Google Sheet's link and click **Save sheet**.
+3. Share both Google Sheets as **Viewer** with the email shown under **Google access**.
+4. On each sheet, click **Read column headers**, then check **Column mapping** and click **Save mapping**.
+5. On the daily sheet, click **Read now** to save yesterday right away.
+6. On the history sheet, click **Import history**. It runs in the background; reload the page to see its progress.
 
 ## Tips
 

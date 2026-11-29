@@ -43,6 +43,7 @@ describe("parsing cells", () => {
     expect(parseMoneyCents(99.995)).toBe(10000);
     expect(parseMoneyCents("(12.00)")).toBe(-1200);
     expect(parseMoneyCents("-$5")).toBe(-500);
+    expect(parseMoneyCents("$-5.00")).toBe(-500);
     expect(parseMoneyCents("")).toBe(0);
     expect(parseMoneyCents("abc")).toBeNull();
   });
@@ -58,6 +59,7 @@ describe("parsing cells", () => {
     expect(parseSaleDate("11/28/26")).toBe("2026-11-28");
     expect(parseSaleDate("Nov 28, 2026")).toBe("2026-11-28");
     expect(parseSaleDate("2/30/2026")).toBeNull();
+    expect(parseSaleDate("1")).toBeNull();
     expect(parseSaleDate("")).toBeNull();
   });
   it("nyDate uses New York time", () => {

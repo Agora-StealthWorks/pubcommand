@@ -71,19 +71,19 @@ CREATE INDEX "sales_captures_source_id_captured_at_idx" ON "sales_captures"("sou
 CREATE INDEX "sales_records_sale_date_idx" ON "sales_records"("sale_date");
 
 -- CreateIndex
-CREATE INDEX "sales_records_sale_date_creative_code_idx" ON "sales_records"("sale_date", "creative_code");
+CREATE INDEX "sales_records_creative_code_sale_date_idx" ON "sales_records"("creative_code", "sale_date");
 
 -- CreateIndex
-CREATE INDEX "sales_records_sale_date_item_code_idx" ON "sales_records"("sale_date", "item_code");
+CREATE INDEX "sales_records_item_code_sale_date_idx" ON "sales_records"("item_code", "sale_date");
 
 -- CreateIndex
 CREATE INDEX "sales_records_capture_id_idx" ON "sales_records"("capture_id");
 
 -- AddForeignKey
-ALTER TABLE "sales_captures" ADD CONSTRAINT "sales_captures_source_id_fkey" FOREIGN KEY ("source_id") REFERENCES "report_sources"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "sales_captures" ADD CONSTRAINT "sales_captures_source_id_fkey" FOREIGN KEY ("source_id") REFERENCES "report_sources"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "sales_records" ADD CONSTRAINT "sales_records_capture_id_fkey" FOREIGN KEY ("capture_id") REFERENCES "sales_captures"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "sales_records" ADD CONSTRAINT "sales_records_capture_id_fkey" FOREIGN KEY ("capture_id") REFERENCES "sales_captures"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- The two sources, with no sheet yet: staff paste the Google Sheet links on Reporting → Sources
 -- (sheet ids are not kept in the repository).

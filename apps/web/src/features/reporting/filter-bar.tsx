@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { FilterKey, FilterOption, Group } from "./queries";
 
 const FILTERS: { key: FilterKey; label: string }[] = [
@@ -87,8 +87,35 @@ function dayLabel(day: string): string {
 }
 
 /** Filters, date range and the Creative code / Pub toggle. Every change updates the URL, and the page re-queries. */
-export function SalesFilterBar({ view, options, status }: { view: ViewState; options: Record<FilterKey, FilterOption[]>; status: string }) {
+export function SalesFilterBar({ view, options, status }: { view: ViewState; options: Record<FilterKey, FilterOption[]>; status: { text: string; warn: boolean } }) {
   const router = useRouter();
+  const bar = useRef<HTMLDivElement>(null);
+
+  // One dropdown open at a time; Esc or a click outside closes it.
+  useEffect(() => {
+    const root = bar.current;
+    if (!root) return;
+    const all = () => Array.from(root.querySelectorAll("details"));
+    const onToggle = (event: Event) => {
+      const opened = event.target as HTMLDetailsElement;
+      if (opened.open) for (const d of all()) if (d !== opened) d.open = false;
+    };
+    const closeAll = () => all().forEach((d) => (d.open = false));
+    const onClick = (event: MouseEvent) => {
+      if (!root.contains(event.target as Node)) closeAll();
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeAll();
+    };
+    root.addEventListener("toggle", onToggle, true);
+    document.addEventListener("click", onClick);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      root.removeEventListener("toggle", onToggle, true);
+      document.removeEventListener("click", onClick);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, []);
   const [pending, startTransition] = useTransition();
   const [state, setState] = useState(view);
 
@@ -104,10 +131,10 @@ export function SalesFilterBar({ view, options, status }: { view: ViewState; opt
 
   const anyFilter = FILTERS.some((f) => (state.selected[f.key] ?? []).length > 0);
   return (
-    <div className={`rounded-xl border border-line bg-white ${pending ? "opacity-70" : ""}`} aria-busy={pending}>
+    <div ref={bar} className={`rounded-xl border border-line bg-white ${pending ? "opacity-70" : ""}`} aria-busy={pending}>
       <div className="flex flex-wrap gap-2 p-3">
         <details className="relative min-w-0">
-          <summary className={`${pill} cursor-pointer list-none border-[#9db4ff] bg-[#eef2ff] text-[#1e3a8a] [&::-webkit-details-marker]:hidden`}>
+          <summary className={`${pill} cursor-pointer list-none border-line bg-white [&::-webkit-details-marker]:hidden`}>
             Date <span className="font-semibold">{state.from === state.to ? dayLabel(state.from) : `${dayLabel(state.from)} – ${dayLabel(state.to)}`}</span>
             <span aria-hidden>▾</span>
           </summary>
@@ -134,6 +161,11 @@ export function SalesFilterBar({ view, options, status }: { view: ViewState; opt
         {FILTERS.map((f) => (
           <MultiSelect key={f.key} label={f.label} options={options[f.key] ?? []} selected={state.selected[f.key] ?? []} onChange={(values) => go({ ...state, selected: { ...state.selected, [f.key]: values } })} />
         ))}
+        {anyFilter ? (
+          <button type="button" className="min-h-10 px-2 text-sm font-semibold text-accent" onClick={() => go({ ...state, selected: {} })}>
+            Clear filters
+          </button>
+        ) : null}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-line px-3 py-2">
         <div className="flex flex-wrap items-center gap-3">
@@ -145,13 +177,8 @@ export function SalesFilterBar({ view, options, status }: { view: ViewState; opt
               </button>
             ))}
           </div>
-          {anyFilter ? (
-            <button type="button" className="text-sm font-semibold text-accent" onClick={() => go({ ...state, selected: {} })}>
-              Clear filters
-            </button>
-          ) : null}
         </div>
-        <span className="text-xs text-muted">{status}</span>
+        <span className={`text-xs ${status.warn ? "font-semibold text-[#93370d]" : "text-muted"}`}>{status.text}</span>
       </div>
     </div>
   );

@@ -15,13 +15,15 @@ Two Google Sheets, set on Reporting → Sources:
 - **Daily sales sheet.** Agora wipes it every morning; then it holds only yesterday's sales. PubCommand reads it every hour at :11 (Eastern time) and saves every day it sees, so the morning wipe cannot erase anything.
   - Reading the same day again (a correction during the day) **replaces** that day's saved rows. It never adds to them.
   - Days that drop off the sheet are never touched again.
-  - An empty sheet (mid-refresh) and an unchanged sheet change nothing.
+  - An empty sheet (mid-refresh) and an unchanged sheet change nothing. A sheet that was already saved once is never saved again under a new date (for example after a mapping change).
+  - Rows more than 7 days old on the daily sheet are not saved (counted in the read's note), so a stray old row cannot replace a whole saved day.
+  - Two reads at the same moment (the hourly job and **Read now**) cannot both save: the second one waits and then skips.
   - If the sheet has no date column, rows are saved as yesterday (Eastern time).
   - Each read that saved rows keeps a compressed copy of the sheet's cells, so a day can be checked or replayed later.
   - If yesterday has still not been saved by 11 AM Eastern time, the Sources page shows a warning.
-- **Sales history sheet** (Jan 1 2022 – Nov 27 2026). Imported once with **Run import**, in blocks of 25,000 rows. A job carries it on every 5 minutes until the sheet is done, so it survives restarts. Running it again removes the earlier history import first, so nothing is counted twice. Days the daily sheet saved are skipped (the daily sheet wins).
+- **Sales history sheet** (Jan 1 2022 – Nov 27 2026). Imported once with **Import history**, in blocks of 25,000 sheet rows; blank rows are skipped and the import ends at the first block with no data. A job carries it on every 5 minutes until the sheet is done, so it survives restarts. Running it again removes the earlier history import first, so nothing is counted twice. Days the daily sheet saved are skipped (the daily sheet wins).
 
-PubCommand reads the sheets with the Google service account saved in Admin → Track Record (share both sheets with its email as Viewer). Without one, a sheet must be shared "anyone with the link can view".
+PubCommand reads the sheets with the Google service account saved in Admin → Track Record (share both sheets with its email as Viewer). Without one, a sheet must be shared "anyone with the link can view"; the first tab is then read as its plain CSV export, and a named tab through Google's query CSV, which can blank cells in columns that mix numbers and text. The sheet links are pasted on Sources (they are not kept in the code).
 
 ## Column mapping
 
@@ -41,5 +43,5 @@ Amounts are saved in US dollars (cents). Rows with a currency other than USD are
 ## Rules
 
 - Sales data does not teach the Master Brain. Adding it as a Brain source needs Stephen's sign-off.
-- Every change on Sources and every saved capture is in the platform audit log (`report_source`, `sales_capture`), with counts only.
+- Deleting a source or a read is blocked while rows still point at it. Every change on Sources and every saved read is in the platform audit log (`report_source`, `sales_capture`), with counts only.
 - Code: `apps/web/src/features/reporting` (parsing, capture, queries, the filter bar and table), `apps/web/src/server/reporting-actions.ts`, pages in `apps/web/src/app/sites/admin/reporting`, jobs `reporting.sales-capture` and `reporting.sales-history`.
