@@ -2,7 +2,7 @@ import { execSync } from "node:child_process";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Prisma, platformTx } from "@pubcommand/db";
 import { parseView, salesBreakdown, salesReport } from "./queries";
-import { captureDaily, DAILY_SOURCE, HISTORY_SOURCE, startHistoryImport, stepHistoryImport } from "./sync";
+import { captureDaily, clearHistory, DAILY_SOURCE, HISTORY_SOURCE, startHistoryImport, stepHistoryImport } from "./sync";
 
 /**
  * Reporting → Sales capture. The daily sheet is wiped each morning, so a day that drops off must stay saved; the
@@ -174,6 +174,13 @@ describe("history import", () => {
       ["H-3", 2],
       ["H-1", 1],
     ]);
+
+    // Clear history: the history rows go, the day saved from the daily sheet stays.
+    expect(await clearHistory()).toMatchObject({ rows: 2 });
+    const after = await salesReport(parseView({ from: "2026-11-01", to: "2026-11-30" }));
+    expect(after.rows.map((r) => [r.key, r.orders])).toEqual([["D-1", 9]]);
+    const source = await platformTx((tx) => tx.reportSource.findUniqueOrThrow({ where: { id: HISTORY_SOURCE } }));
+    expect(source).toMatchObject({ status: "IDLE", cursor: 0, progress: null });
   });
 
   it("reads every tab of every sheet listed, and flags tabs whose dates overlap", async () => {

@@ -8,7 +8,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { gzipSync } from "node:zlib";
-import { appendPlatformAudit, platformTx } from "@pubcommand/db";
+import { appendPlatformAudit, platformTx, Prisma } from "@pubcommand/db";
 import { reportingTx } from "./db";
 import { googleToken, loadConnection } from "@/features/trackrecord/record/connection";
 import { parseCsvRows } from "./csv";
@@ -194,6 +194,22 @@ export async function listTabs(sheetId: string, fetchImpl: Fetch = fetch): Promi
     );
   }
   return tabs;
+}
+
+/**
+ * Remove everything the history import saved (its rows and reads) and reset its progress. Days saved from the daily
+ * sheet stay. Stops a running import: a step still in flight sees the new run state and saves nothing.
+ */
+export async function clearHistory(): Promise<{ rows: number; reads: number }> {
+  return reportingTx(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM report_sources WHERE id = ${HISTORY_SOURCE} FOR UPDATE`;
+    const old = await tx.salesCapture.findMany({ where: { sourceId: HISTORY_SOURCE }, select: { id: true } });
+    let rows = 0;
+    for (const capture of old) rows += (await tx.salesRecord.deleteMany({ where: { captureId: capture.id } })).count;
+    await tx.salesCapture.deleteMany({ where: { sourceId: HISTORY_SOURCE } });
+    await tx.reportSource.update({ where: { id: HISTORY_SOURCE }, data: { status: "IDLE", cursor: 0, progress: Prisma.DbNull, lastError: null } });
+    return { rows, reads: old.length };
+  });
 }
 
 /**

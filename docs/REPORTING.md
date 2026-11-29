@@ -26,6 +26,7 @@ Two Google Sheets, set on Reporting → Sources:
   - Tabs are listed with the service account, or from the sheet's public page when it is shared "anyone with the link". If a sheet's tabs cannot be listed, its first tab is read and the table says so.
   - A job carries the import on every 5 minutes until every tab is done, so it survives restarts. Running it again removes the earlier history import first, so nothing is counted twice. Days the daily sheet saved are skipped (the daily sheet wins).
   - Sources shows each sheet and tab with its dates, rows and state. When the import ends it flags **overlaps** (two tabs with sales on the same days: if they are the same sales they are counted twice) and tabs with **exactly 50,000 rows** (probably cut off by the export limit). Fix the sheet and run the import again.
+  - **Clear history** (tick the box first) removes everything the history import saved and resets its progress; days saved from the daily sheet stay. It also stops an import that is running.
 
 PubCommand reads the sheets with the Google service account saved in Admin → Track Record (share both sheets with its email as Viewer). Without one, a sheet must be shared "anyone with the link can view"; the first tab is then read as its plain CSV export, and a named tab through Google's query CSV, which can blank cells in columns that mix numbers and text. The sheet links are pasted on Sources (they are not kept in the code).
 
