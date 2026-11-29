@@ -13,6 +13,7 @@ import {
   normalizeEntityInput,
   parseDigestEmails,
   type EntityKind,
+  cleanCreativeCode,
 } from "../../../../../modules/intel/index";
 import { canUsePromoAnalyzer, intelAccess, type IntelScope } from "./context";
 import { authSecret } from "./gmail";
@@ -22,6 +23,7 @@ import { lastCompleteWeek, sendBrandDigest } from "./scheduled";
 import { drainExtractions, rematchEmailPublishers } from "./server";
 import { readSettings, writeSettings } from "./settings";
 import { drainVideoQueue, queueVideo, runVideoExtraction, sendVideoToPromoAnalyzer } from "./video";
+import { retier } from "../promos/insights";
 import { resolvePublisherAssignment, type PublisherAssignment } from "./video-publisher";
 
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -50,10 +52,40 @@ export async function captureVideoAction(formData: FormData) {
   const scope = await writeScope("/ispy/videos");
   const url = text(formData, "url", 2000);
   if (!url) go("/ispy/videos", { error: "Paste the page or video URL." });
-  const queued = await queueVideo({ organizationId: scope.organizationId, brandId: scope.brand.id, actorId: scope.actorId, url });
+  const creativeCode = text(formData, "creativeCode", 120);
+  if (creativeCode && !cleanCreativeCode(creativeCode)) go("/ispy/videos", { error: "The creative code can only have letters, digits and - _ . / (several codes: separate them with commas)." });
+  const queued = await queueVideo({ organizationId: scope.organizationId, brandId: scope.brand.id, actorId: scope.actorId, url, creativeCode });
   if ("error" in queued) go("/ispy/videos", { error: queued.error });
   after(() => drainVideoQueue({ budgetMs: 45 * 60_000 }).then(() => undefined));
   go(`/ispy/videos/${queued.id}`, { notice: "Capture queued. It runs in the background; this page updates by itself." });
+}
+
+/** Rename the promo and set its creative code. Its Promo Analyzer promo follows, so its stats link on the code. */
+export async function updateVideoPromo(formData: FormData) {
+  const scope = await writeScope("/ispy/videos");
+  const video = await ownVideo(scope, text(formData, "videoId", 40));
+  const promoName = text(formData, "promoName", 200).replace(/\s+/g, " ").trim() || null;
+  const typed = text(formData, "creativeCode", 120);
+  const creativeCode = cleanCreativeCode(typed);
+  if (typed && !creativeCode) go(`/ispy/videos/${video.id}`, { error: "The creative code can only have letters, digits and - _ . / (several codes: separate them with commas)." });
+  const db = tenantDb(scope.organizationId);
+  await db.intelVideo.updateMany({ where: { id: video.id }, data: { promoName, creativeCode } });
+  if (video.analyzerPromoId) {
+    await db.promo.updateMany({
+      where: { id: video.analyzerPromoId, deletedAt: null },
+      data: { ...(promoName ? { title: promoName } : {}), promoCode: creativeCode },
+    });
+    await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "promo.updated", targetType: "promo", targetId: video.analyzerPromoId });
+    if (creativeCode !== video.creativeCode) await retier(scope.organizationId, scope.brand.id).catch(() => undefined);
+  }
+  await appendOrgAudit(scope.organizationId, {
+    actorId: scope.actorId,
+    action: "intel.video.updated",
+    targetType: "intel_video",
+    targetId: video.id,
+    metadata: { promoName, creativeCode },
+  });
+  go(`/ispy/videos/${video.id}`, { notice: creativeCode && creativeCode !== video.creativeCode ? `Saved. Creative code ${creativeCode} links this promo's stats.` : "Saved." });
 }
 
 async function ownVideo(scope: IntelScope, videoId: string) {

@@ -9,7 +9,7 @@ import { TypeBadge, VideoStatusBadge, formatDay } from "@/features/intel/ui";
 import { listVideos, readVideoFilters, videoPublicationOptions, videoPublisherOptions, videoQueueCounts } from "@/features/intel/video-data";
 import { toolStatus } from "@/features/intel/video-tools";
 import { AutoRefresh } from "@/features/promos/auto-refresh";
-import { formatDuration, hostOf, sttConfig, sttFirst, sttLabel, videoLimits } from "../../../../../../../../../modules/intel/index";
+import { formatDuration, hostOf, videoPromoName, sttConfig, sttFirst, sttLabel, videoLimits } from "../../../../../../../../../modules/intel/index";
 
 export default async function IntelVideosPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { slug } = await params;
@@ -57,6 +57,7 @@ export default async function IntelVideosPage({ params, searchParams }: { params
             </Label>
             <div className="mt-1 flex min-w-0 flex-col gap-2 sm:flex-row">
               <Input id="video-url" name="url" type="url" required placeholder="https://…" className="min-w-0 flex-1" />
+              <Input id="video-code" name="creativeCode" placeholder="Creative code (optional)" aria-label="Creative code" className="min-w-0 sm:max-w-44" />
               <Button type="submit" disabled={toolsMissing}>
                 Capture
               </Button>
@@ -189,8 +190,7 @@ export default async function IntelVideosPage({ params, searchParams }: { params
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="min-w-0 max-w-full truncate text-sm font-semibold text-ink">{video.publisherName ?? hostOf(video.url) ?? video.url}</span>
-                    {video.assignedPublicationCode || video.assignedPublicationName ? <Badge>{video.assignedPublicationCode ?? video.assignedPublicationName}</Badge> : null}
+                    <span className="min-w-0 max-w-full truncate text-sm font-semibold text-ink">{videoPromoName(video) ?? hostOf(video.url) ?? video.url}</span>
                     <VideoStatusBadge status={video.status} step={video.step} />
                     <TypeBadge type={video.videoType} />
                     {video.platform && video.platform !== "other" ? <Badge>{video.platform}</Badge> : null}
@@ -198,7 +198,11 @@ export default async function IntelVideosPage({ params, searchParams }: { params
                     {video.durationSec ? <span className="text-xs text-muted">{formatDuration(video.durationSec)}</span> : null}
                     <span className="ml-auto shrink-0 text-xs text-muted">{formatDay(video.createdAt)}</span>
                   </div>
-                  <p className="pc-break mt-0.5 text-sm text-ink">{video.headline ?? video.title ?? video.url}</p>
+                  <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
+                    <span className="pc-break min-w-0">{video.publisherName ?? <span className="italic">No publisher set</span>}</span>
+                    {video.assignedPublicationCode || video.assignedPublicationName ? <Badge>{video.assignedPublicationCode ?? video.assignedPublicationName}</Badge> : null}
+                    {video.creativeCode ? <span className="rounded bg-canvas px-1.5 font-mono text-xs text-ink">Code {video.creativeCode}</span> : null}
+                  </p>
                   {video.status === "FAILED" && video.error ? <p className="mt-0.5 line-clamp-2 break-words text-xs text-[#912018]">{video.error}</p> : null}
                 </div>
               </Link>

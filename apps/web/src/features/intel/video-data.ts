@@ -1,5 +1,6 @@
 import { tenantDb, type Prisma } from "@pubcommand/db";
 import type { EmailExtraction } from "../../../../../modules/intel/index";
+import { promoCodeKeys } from "../../../../../modules/promo-studio/performance";
 import { loadLanding } from "./landing";
 import { isVideoStale } from "./video";
 
@@ -39,6 +40,8 @@ export function videoWhere(brandId: string, filters: VideoFilters & { expert?: s
       { url: { contains: filters.q, mode: "insensitive" } },
       { transcript: { contains: filters.q, mode: "insensitive" } },
       { headline: { contains: filters.q, mode: "insensitive" } },
+      { promoName: { contains: filters.q, mode: "insensitive" } },
+      { creativeCode: { contains: filters.q, mode: "insensitive" } },
       { publisherName: { contains: filters.q, mode: "insensitive" } },
     ];
   }
@@ -67,6 +70,8 @@ export async function listVideos(organizationId: string, brandId: string, filter
       createdAt: true,
       updatedAt: true,
       headline: true,
+      promoName: true,
+      creativeCode: true,
       captureSource: true,
       publisherName: true,
       assignedPublicationName: true,
@@ -117,9 +122,18 @@ export async function loadVideo(organizationId: string, brandId: string, videoId
     include: { competitor: { select: { id: true, name: true } }, frames: { orderBy: { position: "asc" }, select: { position: true, atSec: true, size: true } } },
   });
   if (!video) return null;
-  const [landing, promo] = await Promise.all([
+  const codeKeys = promoCodeKeys(video.creativeCode);
+  const [landing, promo, stats] = await Promise.all([
     loadLanding(organizationId, video.landingPageId),
     video.analyzerPromoId ? db.promo.findFirst({ where: { id: video.analyzerPromoId, deletedAt: null }, select: { id: true, analysisStatus: true, effectivenessScore: true } }) : null,
+    // The promo's stats (Promo Analyzer → Insights imports), matched on the creative code.
+    codeKeys.length
+      ? db.promoPerformance.findMany({
+          where: { brandId, codeKey: { in: codeKeys } },
+          orderBy: { startDate: "desc" },
+          select: { id: true, promoCode: true, label: true, startDate: true, sent: true, clicks: true, orders: true, revenue: true, tier: true, percentile: true },
+        })
+      : [],
   ]);
   return {
     ...video,
@@ -127,6 +141,7 @@ export async function loadVideo(organizationId: string, brandId: string, videoId
     extraction: (video.extraction as unknown as EmailExtraction | null) ?? null,
     landing,
     promo,
+    stats,
   };
 }
 
