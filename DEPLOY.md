@@ -11,6 +11,14 @@ Project **divine-nourishment** (shown as **PubCommand** in the Railway dashboard
 | `Redis` | Redis plugin. Present for a later queue. Phase 1 does not attach one. | `REDIS_URL=${{Redis.REDIS_URL}}` |
 | `pubcommand-files` | S3-compatible bucket. | `S3_*` below |
 
+### How `pubcommand` is built
+
+Every deploy of `pubcommand` builds from the root `Dockerfile`. `railway.json` pins it (`"builder": "DOCKERFILE"`, `"dockerfilePath": "Dockerfile"`). Railway reads `railway.json` from the repository root on every deploy and its values override the service's own settings.
+
+The service's own settings in the dashboard still say **Railpack**, with no Dockerfile path and no config file path. That is the stored default that `railway.json` overrides, not the builder that ran. Do not read the builder from the service settings (`serviceInstance.builder` in the API). To see what a deploy used, read the deployment: `meta.serviceManifest.build.builder` (should be `DOCKERFILE`, `dockerfilePath` `/Dockerfile`), `meta.propertyFileMapping` (lists the fields taken from `railway.json`), or the build logs (`load build definition from Dockerfile` and the `[build n/17]` / `[runner n/6]` stages).
+
+Keep `railway.json` at the repository root under that name. If it is renamed, moved or deleted, the service falls back to Railpack. To make the dashboard match, Stephen can set the service's builder to **Dockerfile** and its config file path to `/railway.json` (Settings → Build and Settings → Config-as-code). That changes nothing about how deploys build today.
+
 The web start command is `sh scripts/start-web.sh`. It applies migrations, ensures the super admin exists, then starts Next.js. The super admin has no password unless `SUPERADMIN_PASSWORD_HASH` is set. When that bcrypt hash is set, every boot writes it onto the super admin user and leaves staff TOTP enrollment unchanged.
 
 The worker is not a second service yet. Add one in the same project from this repository and set its config file to `railway.worker.json` (root of the repo). It uses the same image and `sh scripts/start-worker.sh`. Do not point the existing `pubcommand` service at the worker file.
