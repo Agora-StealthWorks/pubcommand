@@ -75,6 +75,17 @@ iSpy's background work (MachineMail polling, legacy Gmail sync, following email 
 
 MachineMail's free plan allows 100 messages a day (3,000 a month) and one custom domain; iSpy's volume needs a paid plan.
 
+## VidRipper (video capture)
+
+Video capture (iSpy → Videos, and VidRipper in the admin console) runs on the **pubcommand** web service: the `intel.video-capture` job plus an immediate start when someone pastes a link. yt-dlp and ffmpeg are in the Docker image.
+
+| Variable | Value |
+| --- | --- |
+| `REVAI_ACCESS_TOKEN` | a Rev AI access token (rev.ai → Access Token). With it set, Rev AI transcribes every captured video; platform captions are used only if Rev AI fails. Without it, only videos with platform captions get a transcript (or Whisper, if `INTEL_WHISPER_URL` / `OPENAI_API_KEY` is set). To replace the token, generate a new one at rev.ai and paste it over the old value; the next capture uses it. |
+| `INTEL_STT_PROVIDER` | optional: `revai`, `whisper` or `captions` to force one when several are configured. Default: Rev AI when its token is set. |
+| `INTEL_VIDEO_SCREENSHOTS` | optional: screenshots per video, default 12, at most 30. |
+| `INTEL_VIDEO_MAX_MINUTES`, `INTEL_VIDEO_MAX_MB` | optional: longest video (default 120 min, max 240) and largest download (default 600 MB). |
+
 ## DNS
 
 One wildcard and the apex, both on the **pubcommand** service. A new organization slug does not need a Railway change and this app does not call the Railway API per organization.

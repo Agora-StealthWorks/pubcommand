@@ -22,7 +22,6 @@ const TABS: { href: string; label: string; match: (tail: string) => boolean }[] 
 const CAPTURE_TABS: { href: string; label: string; also?: string[] }[] = [
   { href: "/ispy/captures", label: "Inbox", also: ["/ispy/emails"] },
   { href: "/ispy/radar", label: "Radar" },
-  { href: "/ispy/competitors", label: "Competitors" },
   { href: "/ispy/experts", label: "Registry", also: ["/ispy/lists", "/ispy/topics", "/ispy/registry"] },
   { href: "/ispy/add", label: "Add emails" },
   { href: "/ispy/gmail", label: "Gmail" },

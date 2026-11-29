@@ -3,11 +3,13 @@ import { Badge, Button } from "@pubcommand/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
-import { assignCompetitor, deleteEmail, extractEmail, sendEmailToPromoAnalyzer } from "@/features/intel/actions";
+import { deleteEmail, extractEmail, sendEmailToPromoAnalyzer } from "@/features/intel/actions";
 import { canUsePromoAnalyzer, intelAccess } from "@/features/intel/context";
-import { competitorOptions, loadEmail } from "@/features/intel/data";
+import { loadEmail } from "@/features/intel/data";
 import { loadLanding } from "@/features/intel/landing";
-import { fetchEmailLanding } from "@/features/intel/more-actions";
+import { assignEmailPublisher, fetchEmailLanding } from "@/features/intel/more-actions";
+import { PublisherPickerForm } from "@/features/intel/publisher-picker";
+import { publisherPicker } from "@/features/intel/video-publisher";
 import { entitiesFor } from "@/features/intel/registry";
 import { emailDocument, sanitizeEmailHtml } from "@/features/intel/sanitize";
 import { AiMissingNotice, EntityChips, ExtractionState, ExtractionView, LandingCard, TypeBadge, formatDate } from "@/features/intel/ui";
@@ -29,8 +31,8 @@ export default async function IntelEmailPage({
   const { scope } = access;
   const email = await loadEmail(scope.organizationId, scope.brand.id, emailId);
   if (!email) notFound();
-  const [competitors, promoAllowed, landing, entities] = await Promise.all([
-    competitorOptions(scope.organizationId, scope.brand.id),
+  const [picker, promoAllowed, landing, entities] = await Promise.all([
+    scope.canWrite ? publisherPicker(scope) : Promise.resolve(null),
     canUsePromoAnalyzer(slug),
     loadLanding(scope.organizationId, email.landingPageId),
     entitiesFor(scope.organizationId, { emailId: email.id }),
@@ -78,43 +80,36 @@ export default async function IntelEmailPage({
             <dd>{formatDate(email.receivedAt)}</dd>
           </div>
           <div className="flex min-w-0 flex-wrap items-center gap-x-2">
-            <dt className="text-muted">Competitor</dt>
+            <dt className="text-muted">Publisher</dt>
             <dd className="min-w-0">
-              {email.competitor ? (
-                <Link href={`/ispy/competitors/${email.competitor.id}`} className="text-accent underline">
-                  {email.competitor.name}
-                </Link>
-              ) : (
-                <span className="text-muted">Not matched</span>
-              )}
-              {email.matchedBy ? <span className="ml-1 text-xs text-muted">(by {email.matchedBy})</span> : null}
+              {email.publisherName ?? <span className="text-muted">Not set</span>}
+              {email.publisherName && email.publisherMatchedBy && email.publisherMatchedBy !== "manual" ? <span className="ml-1 text-xs text-muted">(matched by sender {email.publisherMatchedBy})</span> : null}
             </dd>
           </div>
+          {email.assignedBrandName ? (
+            <div className="flex min-w-0 flex-wrap gap-x-2">
+              <dt className="text-muted">Brand</dt>
+              <dd className="min-w-0">{email.assignedBrandName}</dd>
+            </div>
+          ) : null}
+          {email.assignedPublicationName ? (
+            <div className="flex min-w-0 flex-wrap gap-x-2">
+              <dt className="text-muted">Publication</dt>
+              <dd className="min-w-0">
+                {email.assignedPublicationCode ? <strong>{email.assignedPublicationCode}</strong> : null}
+                {email.assignedPublicationCode ? ` · ${email.assignedPublicationName}` : email.assignedPublicationName}
+              </dd>
+            </div>
+          ) : null}
         </dl>
         <EntityChips entities={entities} />
-        {scope.canWrite ? (
-          <form action={assignCompetitor} className="mt-3 flex flex-wrap items-center gap-2">
-            <input type="hidden" name="emailId" value={email.id} />
-            <label htmlFor="assign-competitor" className="sr-only">
-              Set competitor
-            </label>
-            <select id="assign-competitor" name="competitorId" defaultValue={email.competitorId ?? ""} className="pc-control min-w-0 max-w-full flex-1 sm:max-w-xs">
-              <option value="">No competitor</option>
-              {competitors.map((competitor) => (
-                <option key={competitor.id} value={competitor.id}>
-                  {competitor.name}
-                </option>
-              ))}
-            </select>
-            <Button type="submit" variant="secondary" size="sm">
-              Set competitor
-            </Button>
-            {competitors.length === 0 ? (
-              <Link href="/ispy/competitors" className="text-sm text-accent underline">
-                Add a competitor
-              </Link>
-            ) : null}
-          </form>
+        {scope.canWrite && picker ? (
+          <PublisherPickerForm
+            action={assignEmailPublisher}
+            target={{ name: "emailId", value: email.id }}
+            picker={picker}
+            value={{ publisherId: email.ispyPublisherId, brandId: email.assignedBrandId, publicationId: email.assignedPublicationId }}
+          />
         ) : null}
       </header>
 

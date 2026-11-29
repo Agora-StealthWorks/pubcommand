@@ -18,7 +18,7 @@ export default async function WikiPublicationPage({ params }: { params: Promise<
   const { ctx, can } = access;
   const data = await wikiPublication(ctx.resolved.id, ctx.brand.id, decodeURIComponent(ref), { calendar: can.calendar, promos: can.promos });
   if (!data) notFound();
-  const { pub, branding, team, testimonials, issues, promos } = data;
+  const { pub, branding, team, testimonials, issues, promos, videos } = data;
   // iSpy: this publication's editorial emails, and what reaches its own inbox (members with iSpy).
   // Every publication page shows both iSpy boxes to every Wiki reader (empty until iSpy has its
   // mail or inbox); the email links open iSpy, so they are links only for members with iSpy.
@@ -228,7 +228,7 @@ export default async function WikiPublicationPage({ params }: { params: Promise<
             </Section>
           ) : null}
 
-          {can.promos && promos.length ? (
+          {can.promos && (promos.length || videos.length) ? (
             <Section title="Promos" action={<Link href="/promo-studio" className="text-sm text-accent hover:underline">Promo Analyzer</Link>}>
               <ul className="divide-y divide-line">
                 {promos.map((p) => (
@@ -237,6 +237,18 @@ export default async function WikiPublicationPage({ params }: { params: Promise<
                       <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{p.title}</span>
                       <span className="text-xs text-muted">{[p.promoType, p.promoStatus].filter(Boolean).join(" · ")}</span>
                     </Link>
+                  </li>
+                ))}
+                {videos.map((v) => (
+                  <li key={v.id}>
+                    <a
+                      href={v.href}
+                      {...(v.external ? { target: "_blank", rel: "noopener noreferrer nofollow" } : {})}
+                      className="flex min-h-11 flex-wrap items-center justify-between gap-2 py-2 text-sm hover:text-accent"
+                    >
+                      <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{v.title}</span>
+                      <span className="text-xs text-muted">Video promo{v.publisherName ? ` · ${v.publisherName}` : ""}</span>
+                    </a>
                   </li>
                 ))}
               </ul>
