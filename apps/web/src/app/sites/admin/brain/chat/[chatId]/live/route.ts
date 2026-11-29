@@ -49,82 +49,104 @@ export async function GET(request: Request, { params }: { params: Promise<{ chat
   }
 
   const encoder = new TextEncoder();
+  let closed = false;
+  let pending: LiveState | null = null;
+  let lastSent = "";
+  let pushTimer: ReturnType<typeof setTimeout> | null = null;
+  let dbTimer: ReturnType<typeof setTimeout> | null = null;
+  const timers: ReturnType<typeof setTimeout>[] = [];
+  let follow: ReturnType<typeof followLive> = null;
+  let controller: ReadableStreamDefaultController<Uint8Array> | null = null;
+
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    follow?.stop();
+    if (pushTimer) clearTimeout(pushTimer);
+    if (dbTimer) clearTimeout(dbTimer);
+    for (const timer of timers) clearTimeout(timer);
+    try {
+      controller?.close();
+    } catch {
+      // Already closed by the client.
+    }
+  };
+  const send = (event: string, data: unknown) => {
+    if (closed || !controller) return;
+    try {
+      controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+    } catch {
+      close();
+    }
+  };
+  const emit = (data: ReturnType<typeof payload>) => {
+    const key = `${data.status}|${data.activity.length}|${data.error ?? ""}|${data.html}`;
+    if (key !== lastSent) {
+      lastSent = key;
+      send("answer", data);
+    }
+    if (data.status !== "RUNNING") {
+      send("done", { status: data.status });
+      close();
+    }
+  };
+  const flush = () => {
+    pushTimer = null;
+    if (pending) emit(payload(message.id, pending));
+    pending = null;
+  };
+  /** Fast path: the turn runs in this process, so forward each update (throttled) as it is written. */
+  const tryFollow = () => {
+    if (follow || closed) return;
+    follow = followLive(message.id, (state) => {
+      pending = state;
+      if (state.status !== "RUNNING") flush();
+      else if (!pushTimer) pushTimer = setTimeout(flush, PUSH_MS);
+    });
+    if (follow) {
+      pending = follow.state;
+      flush();
+    }
+  };
+  /** The database: the only source without an in-process turn, and how Stop is noticed. One read at a time. */
+  const readDb = async () => {
+    dbTimer = null;
+    if (closed) return;
+    try {
+      const row = await latest();
+      if (closed) return;
+      // A newer answer in this chat (or the chat was deleted): this one is over; the page refreshes.
+      if (!row || row.id !== message.id) {
+        send("done", { status: "REPLACED" });
+        return close();
+      }
+      // The database wins when it says the answer ended (Stop sets FAILED while the turn may still run).
+      if (!follow || row.status !== "RUNNING") emit(fromRow(row));
+      tryFollow();
+    } catch {
+      // Try again on the next read.
+    }
+    if (!closed) dbTimer = setTimeout(() => void readDb(), DB_MS);
+  };
+
   const stream = new ReadableStream<Uint8Array>({
-    start(controller) {
-      let closed = false;
-      let pending: LiveState | null = null;
-      let lastSent = "";
-      let pushTimer: ReturnType<typeof setTimeout> | null = null;
-      const timers: ReturnType<typeof setInterval>[] = [];
-      let follow: ReturnType<typeof followLive> = null;
-
-      const send = (event: string, data: unknown) => {
-        if (closed) return;
-        try {
-          controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
-        } catch {
-          close();
-        }
-      };
-      const close = () => {
-        if (closed) return;
-        closed = true;
-        follow?.stop();
-        if (pushTimer) clearTimeout(pushTimer);
-        for (const timer of timers) clearInterval(timer);
-        try {
-          controller.close();
-        } catch {
-          // Already closed by the client.
-        }
-      };
-      const emit = (data: ReturnType<typeof payload>) => {
-        const key = `${data.status}|${data.activity.length}|${data.error ?? ""}|${data.html}`;
-        if (key !== lastSent) {
-          lastSent = key;
-          send("answer", data);
-        }
-        if (data.status !== "RUNNING") {
-          send("done", { status: data.status });
-          close();
-        }
-      };
-      const flush = () => {
-        pushTimer = null;
-        if (pending) emit(payload(message.id, pending));
-        pending = null;
-      };
-
+    start(c) {
+      controller = c;
       emit(fromRow(message));
       if (closed) return;
-
-      // Fast path: the turn runs in this process, so forward each update (throttled) as it is written.
-      follow = followLive(message.id, (state) => {
-        pending = state;
-        if (state.status !== "RUNNING") flush();
-        else if (!pushTimer) pushTimer = setTimeout(flush, PUSH_MS);
-      });
-      if (follow) {
-        pending = follow.state;
-        flush();
-      }
-
-      // The database: the only source without an in-process turn, and how Stop is noticed.
-      timers.push(
-        setInterval(async () => {
-          if (closed) return;
-          try {
-            const row = await latest();
-            if (!row || row.id !== message.id) return close();
-            if (!follow || row.status !== "RUNNING") emit(fromRow(row));
-          } catch {
-            // Try again on the next tick.
-          }
-        }, DB_MS),
-      );
-      timers.push(setInterval(() => send("ping", {}), 15_000));
-      timers.push(setInterval(close, MAX_STREAM_MS));
+      tryFollow();
+      dbTimer = setTimeout(() => void readDb(), DB_MS);
+      const ping = () => {
+        send("ping", {});
+        if (!closed) timers.push(setTimeout(ping, 15_000));
+      };
+      timers.push(setTimeout(ping, 15_000));
+      timers.push(setTimeout(close, MAX_STREAM_MS));
       request.signal.addEventListener("abort", close);
+      if (request.signal.aborted) close();
+    },
+    cancel() {
+      close();
     },
   });
   return new Response(stream, {

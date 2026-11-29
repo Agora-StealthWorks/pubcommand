@@ -27,4 +27,11 @@ describe("BrainChat live bus", () => {
     });
     expect(() => publishLive("m2", { text: "x" })).not.toThrow();
   });
+
+  it("ignores updates after an answer ended (Stop wins over a turn still running)", () => {
+    publishLive("m3", { status: "RUNNING", text: "a" });
+    publishLive("m3", { status: "FAILED", error: "Stopped." });
+    publishLive("m3", { status: "DONE", text: "late" });
+    expect(followLive("m3", () => undefined)?.state).toMatchObject({ status: "FAILED", error: "Stopped.", text: "a" });
+  });
 });

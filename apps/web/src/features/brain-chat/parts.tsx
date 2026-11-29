@@ -36,7 +36,6 @@ export function ChatList({ chats, activeId }: { chats: { id: string; title: stri
   );
 }
 
-
 function activityLabel(entry: Activity): React.ReactNode {
   const noteLink = /\(\/brain\/([0-9a-f-]{36})\)/i.exec(entry.result)?.[1];
   if (entry.tool === "read_note") {

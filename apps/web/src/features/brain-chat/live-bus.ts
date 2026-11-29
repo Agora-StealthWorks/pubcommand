@@ -10,14 +10,25 @@ import type { ChatActivity } from "@pubcommand/ai";
 export type LiveState = { status: "RUNNING" | "DONE" | "FAILED"; text: string; activity: ChatActivity[]; error: string | null };
 type Listener = (state: LiveState) => void;
 
-const entries = new Map<string, { state: LiveState; listeners: Set<Listener>; cleanup?: ReturnType<typeof setTimeout> }>();
+const entries = new Map<string, { state: LiveState; listeners: Set<Listener>; updatedAt: number; cleanup?: ReturnType<typeof setTimeout> }>();
 
 /** How long a finished answer stays here for a late listener. */
 const KEEP_FINISHED_MS = 30_000;
+/** An answer not updated for this long is dropped (a turn that hung); the database still has it. */
+const MAX_IDLE_MS = 15 * 60_000;
+
+function sweep(now = Date.now()) {
+  for (const [id, entry] of entries) if (now - entry.updatedAt > MAX_IDLE_MS) entries.delete(id);
+}
 
 export function publishLive(messageId: string, patch: Partial<LiveState>): void {
-  const entry = entries.get(messageId) ?? { state: { status: "RUNNING", text: "", activity: [], error: null }, listeners: new Set<Listener>() };
+  const existing = entries.get(messageId);
+  if (!existing) sweep();
+  // Once an answer has ended (done, failed or stopped), later updates from the turn are ignored.
+  if (existing && existing.state.status !== "RUNNING") return;
+  const entry = existing ?? { state: { status: "RUNNING", text: "", activity: [], error: null }, listeners: new Set<Listener>(), updatedAt: Date.now() };
   entry.state = { ...entry.state, ...patch };
+  entry.updatedAt = Date.now();
   entries.set(messageId, entry);
   for (const listener of entry.listeners) {
     try {

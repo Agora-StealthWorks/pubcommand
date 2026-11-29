@@ -49,4 +49,30 @@ describe("BrainChat live route", () => {
     expect(events.map((e) => e.event)).toEqual(["answer", "done"]);
     expect(events[0]!.data.error).toBe("Stopped.");
   });
+
+  it("ends with done when Stop marks the answer failed while the turn still runs", async () => {
+    row = { id: "m3", status: "RUNNING", content: "", error: null, activity: [] };
+    publishLive("m3", { status: "RUNNING", text: "Wor" });
+    const response = await GET(new Request("http://x/live", { headers: { accept: "text/event-stream" } }), { params: Promise.resolve({ chatId: CHAT }) });
+    row = { ...row, status: "FAILED", error: "Stopped." };
+    const events = await readEvents(response);
+    expect(events.at(-1)).toEqual({ event: "done", data: { status: "FAILED" } });
+  });
+
+  it("tells the page to refresh when a newer answer replaces this one", async () => {
+    row = { id: "m4", status: "RUNNING", content: "", error: null, activity: [] };
+    const response = await GET(new Request("http://x/live", { headers: { accept: "text/event-stream" } }), { params: Promise.resolve({ chatId: CHAT }) });
+    row = { id: "m5", status: "RUNNING", content: "", error: null, activity: [] };
+    const events = await readEvents(response);
+    expect(events.at(-1)).toEqual({ event: "done", data: { status: "REPLACED" } });
+  });
+
+  it("stops reading when the browser goes away", async () => {
+    row = { id: "m6", status: "RUNNING", content: "", error: null, activity: [] };
+    const abort = new AbortController();
+    const response = await GET(new Request("http://x/live", { headers: { accept: "text/event-stream" }, signal: abort.signal }), { params: Promise.resolve({ chatId: CHAT }) });
+    abort.abort();
+    const events = await readEvents(response);
+    expect(events.map((e) => e.event)).toEqual(["answer"]);
+  });
 });

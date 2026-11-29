@@ -9,6 +9,8 @@ type Live = { status: string; html: string; error: string | null; activity: Acti
 const POLL_MS = 600;
 /** Reconnect attempts before falling back to polling. */
 const STREAM_RETRIES = 3;
+/** The stream's first event arrives at once; nothing by then means something holds it back, so poll. */
+const FIRST_EVENT_MS = 3000;
 
 /**
  * The answer being written, updated in place as it streams. It follows the live route's event
@@ -38,6 +40,8 @@ export function LiveAnswer({ chatId, initial }: { chatId: string; initial: Live 
         await new Promise((resolve) => setTimeout(resolve, POLL_MS));
         try {
           const response = await fetch(url, { cache: "no-store" });
+          // The chat is gone or no longer ours: stop and let the page show what it can.
+          if (response.status === 403 || response.status === 404) return finish();
           if (!response.ok) continue;
           const next = (await response.json()) as Live;
           apply(next);
@@ -52,14 +56,24 @@ export function LiveAnswer({ chatId, initial }: { chatId: string; initial: Live 
     const connect = () => {
       if (stopped) return;
       if (typeof EventSource === "undefined" || failures >= STREAM_RETRIES) return void poll();
-      source = new EventSource(url);
+      const opened = new EventSource(url);
+      source = opened;
+      let heard = false;
+      const silent = setTimeout(() => {
+        if (heard || stopped) return;
+        opened.close();
+        void poll();
+      }, FIRST_EVENT_MS);
       source.addEventListener("answer", (event) => {
+        heard = true;
+        clearTimeout(silent);
         failures = 0;
         apply(JSON.parse((event as MessageEvent<string>).data) as Live);
       });
       source.addEventListener("done", () => finish());
       source.onerror = () => {
-        source?.close();
+        clearTimeout(silent);
+        opened.close();
         failures += 1;
         // The stream also ends on its own after a while; reconnect (or poll) while the answer runs.
         if (!stopped) setTimeout(connect, 500 * failures);
