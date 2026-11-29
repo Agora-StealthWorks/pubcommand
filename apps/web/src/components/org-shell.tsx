@@ -156,11 +156,12 @@ export function OrgShell({
           <div className="flex min-w-0 items-center gap-2">
             <p className="min-w-0 truncate text-sm font-semibold">{current ? current.name : inSettings ? "Settings" : inAgents ? "AI Agents" : "Dashboard"}</p>
             <div className="ml-auto flex min-w-0 items-center gap-2">
-              <UserMenu model={userMenu} />
               <div className="hidden min-w-0 items-center gap-2 md:flex">
                 <SiteSwitcher model={switcher} />
                 <BrandSwitcher brands={brands} current={brand?.id ?? null} />
               </div>
+              {/* The person's menu is always the last item on the right. */}
+              <UserMenu model={userMenu} />
             </div>
           </div>
         }

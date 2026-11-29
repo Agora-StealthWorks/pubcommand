@@ -68,7 +68,7 @@ and Members only, `modules/support/taxonomy.ts`).
 
 - **Reader:** `app.<root>/support` for any signed-in person (signed-out visitors go to the login
   page and come back): a search box, a filter by App / feature, sections, and one page per tutorial
-  (`/support/<slug>`) with related guides. It shows only the audiences the person qualifies for,
+  (`/support/<slug>`) with related guides. Every guide shows its **Last updated** date (under each guide in the lists and under the title; the console list shows it too): when its content last changed, by a repository sync or a staff edit. It shows only the audiences the person qualifies for,
   but every app's guide (so people can read about apps their organization could turn on); the chat
   agent, the API and the MCP tools also leave out apps the person's organizations do not have.
   The chat widget never loads on pages that hand out keys or codes (`/extension`, `/agents/connect`,

@@ -30,5 +30,5 @@ summary: Where to find these guides, what changed lately, and who to ask.
 If you see a chat bubble in the bottom-right corner, click it to ask a question in your own words.
 
 ## Tips
-- Guides are kept up to date with every change to PubCommand.
+- Guides are kept up to date with every change to PubCommand. Each guide shows its **Last updated** date under the title.
 - You only see the guides that are meant for you: admins also see guides about Settings.

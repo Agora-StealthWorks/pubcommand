@@ -77,10 +77,11 @@ export function AdminShell({
               {role.replace(/_/g, " ").toLowerCase()}
             </span>
             <div className="ml-auto flex min-w-0 items-center gap-2">
-              <UserMenu model={userMenu} />
               <div className="hidden md:block">
                 <SiteSwitcher model={switcher} />
               </div>
+              {/* The person's menu is always the last item on the right. */}
+              <UserMenu model={userMenu} />
             </div>
           </div>
         }

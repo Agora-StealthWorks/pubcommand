@@ -4,7 +4,7 @@ import Link from "next/link";
 import { AppHostBar } from "@/components/app-host-frame";
 import { loadUserMenu } from "@/features/navigation/load-user-menu";
 import { listArticles, searchArticles, type ArticleSummary } from "@/features/platform-support/data";
-import { appName } from "@/features/platform-support/view";
+import { appName, lastUpdatedLabel } from "@/features/platform-support/view";
 import { KB_CATEGORIES } from "../../../../../../../modules/support/platform-kb";
 import { supportReader } from "./guard";
 
@@ -104,6 +104,7 @@ function ArticleGrid({ items }: { items: ArticleSummary[] }) {
           <Link href={`/support/${article.slug}`} className="block h-full rounded-lg border border-line bg-white p-4 hover:border-accent">
             <span className="font-semibold">{article.title}</span>
             <span className="mt-1 block text-sm text-muted">{article.summary}</span>
+            <span className="mt-2 block text-xs text-muted">{lastUpdatedLabel(article.updatedAt)}</span>
           </Link>
         </li>
       ))}

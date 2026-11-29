@@ -6,7 +6,7 @@ apps: [account, dashboard, getting-help, vidripper, intel, extension]
 ---
 
 - **Your settings** (`app.<root>/account`; an organization's `/account` redirects there): picture (`user_avatars`, cropped to 256 px in the browser, served by `GET /api/avatar/<userId>`), name, position, primary organization, social links (X, LinkedIn, Facebook, Instagram, YouTube, website) and password. Email is read-only. Data `packages/db/src/profile.ts`, rules `packages/core/src/profile.ts`, actions `server/account-actions.ts`; audited `account.profile.updated` (field names only), `account.avatar.*`, `account.password.*`.
-- **Top bar**: the user menu (`components/user-menu.tsx`: Your settings, Downloads, Support, Log out), then the organization switcher and the **Brand** picker (in the phone menu on small screens). The switcher no longer holds brands or account links.
+- **Top bar**: the organization switcher and the **Brand** picker, then the user menu at the far right (`components/user-menu.tsx`: Your settings, Downloads, Support, Log out) (in the phone menu on small screens). The switcher no longer holds brands or account links.
 - **Sidebar**: PubCommand's logo links to the app home (`/?home=1`); the current brand's logo (Settings → Brands → Brand defaults) sits under it.
 - **App home** (`app.<root>/`): organization cards with brand logos and Open (primary organization first), What's new (latest changelog entries; full list at `/whats-new`), quick links. One-organization non-staff people still go straight in after login.
 - **Downloads** (`/downloads`, `features/downloads/items.ts`): the PubCommand Extension today.
