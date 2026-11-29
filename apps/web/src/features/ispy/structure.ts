@@ -4,7 +4,7 @@ import { ispyDb, type IspyTx } from "./db";
 import { movePublicationTo, syncListsToAssignments } from "./merge";
 
 /**
- * How iSpy lines up with PubCommand (CLAUDE.md, "Hierarchy and Alternative Terms"):
+ * How iSpy lines up with PubCommand (AGENTS.md, "Hierarchy and Alternative Terms"):
  *   Publishing group (Agora)
  *   → Publisher = a PubCommand organization (The Oxford Group, Banyan Hill)
  *     → Brand / franchise = one of its brands (Monument Traders Alliance, Grey Swan Fraternity)
