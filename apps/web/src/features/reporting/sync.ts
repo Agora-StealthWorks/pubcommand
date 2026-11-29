@@ -9,7 +9,8 @@
 import { gzipSync } from "node:zlib";
 import { appendPlatformAudit, platformTx } from "@pubcommand/db";
 import { reportingTx } from "./db";
-import { googleToken, loadConnection, parseCsv } from "@/features/trackrecord/record/connection";
+import { googleToken, loadConnection } from "@/features/trackrecord/record/connection";
+import { parseCsvRows } from "./csv";
 import { contentHash, effectiveMapping, missingRequired, normalizeSheet, nyDate, cellText, type SalesMapping, type SalesRow } from "./fields";
 
 export const DAILY_SOURCE = "sales_daily";
@@ -53,7 +54,7 @@ export async function readSheetRows(sheetId: string, tab: string, fromRow: numbe
   if (!response.ok || /^\s*<!DOCTYPE|<html/i.test(text)) {
     throw new Error("The sheet could not be read. Share it as Viewer with the service account email, or set it to \"anyone with the link can view\".");
   }
-  const rows = tab ? parseCsv(text) : parseCsv(text).slice(fromRow - 1, toRow);
+  const rows = tab ? parseCsvRows(text) : parseCsvRows(text).slice(fromRow - 1, toRow);
   return options.keepBlank ? rows : rows.filter((row) => row.some((cell) => cell !== ""));
 }
 
