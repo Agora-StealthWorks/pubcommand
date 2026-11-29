@@ -1,0 +1,86 @@
+// Reporting (admin console): Agora sales captured from Google Sheets.
+// Platform tables: no organization_id, platform_only RLS, read and written through platformTx().
+
+/// A Google Sheet that feeds Reporting. id is the kind: "sales_daily" (wiped each morning, holds yesterday)
+/// or "sales_history" (the one-time backfill).
+model ReportSource {
+  id            String    @id
+  label         String
+  spreadsheetId String    @map("spreadsheet_id")
+  /// Tab name. Empty means the first tab.
+  tab           String    @default("")
+  /// The header row as last read.
+  headers       String[]  @default([])
+  /// { field: header name }: columns can move around in the sheet.
+  mapping       Json?
+  enabled       Boolean   @default(true)
+  /// IDLE | RUNNING | OK | FAILED
+  status        String    @default("IDLE")
+  lastError     String?   @map("last_error")
+  lastSyncAt    DateTime? @map("last_sync_at")
+  lastHash      String?   @map("last_hash")
+  /// History import progress: the next sheet row to read (1 = header).
+  cursor        Int       @default(0)
+  updatedById   String?   @map("updated_by_id") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  captures SalesCapture[]
+
+  @@map("report_sources")
+}
+
+/// One read of a sheet that saved rows. raw keeps the daily sheet's cells (gzipped JSON) so a day can be replayed.
+model SalesCapture {
+  id          String   @id @default(uuid()) @db.Uuid
+  sourceId    String   @map("source_id")
+  capturedAt  DateTime @default(now()) @map("captured_at")
+  /// Sale dates this read replaced, as YYYY-MM-DD.
+  dates       String[] @default([])
+  rowCount    Int      @default(0) @map("row_count")
+  orders      Int      @default(0)
+  revenueCents BigInt  @default(0) @map("revenue_cents")
+  contentHash String   @map("content_hash")
+  /// SAVED | SKIPPED | FAILED
+  status      String   @default("SAVED")
+  note        String?
+  raw         Bytes?
+  trigger     String   @default("schedule")
+
+  source  ReportSource  @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  records SalesRecord[]
+
+  @@index([sourceId, capturedAt])
+  @@map("sales_captures")
+}
+
+/// One row of the sales sheet. Amounts are USD cents.
+model SalesRecord {
+  id              String   @id @default(uuid()) @db.Uuid
+  saleDate        DateTime @map("sale_date") @db.Date
+  affiliate       String   @default("")
+  itemCode        String   @default("") @map("item_code")
+  itemName        String   @default("") @map("item_name")
+  creativeCode    String   @default("") @map("creative_code")
+  channelType     String   @default("") @map("channel_type")
+  channel         String   @default("")
+  vendor          String   @default("")
+  channelCategory String   @default("") @map("channel_category")
+  irisPage1       String   @default("") @map("iris_page_1")
+  irisLink        String   @default("") @map("iris_link")
+  orders          Int      @default(0)
+  revenueCents    BigInt   @default(0) @map("revenue_cents")
+  currency        String   @default("USD")
+  /// Columns that are not mapped, by header.
+  extra           Json?
+  captureId       String?  @map("capture_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  capture SalesCapture? @relation(fields: [captureId], references: [id], onDelete: Restrict)
+
+  @@index([saleDate])
+  @@index([creativeCode, saleDate])
+  @@index([itemCode, saleDate])
+  @@index([captureId])
+  @@map("sales_records")
+}
