@@ -7,6 +7,8 @@ import { redirect } from "next/navigation";
 import { readSession, readStaff, staffReady } from "@/lib/auth";
 import { teachRecord } from "@/features/trackrecord/record/brain";
 import { authSecret, connectionPubCodes, loadConnection, parseServiceAccount, parseAirtableBase, refreshPubCodes } from "@/features/trackrecord/record/connection";
+import { trackRecordBrandIds } from "@/features/trackrecord/record/scope";
+import { parseServiceForm } from "@/features/trackrecord/record/settings-parse";
 import { syncService, type ServiceRow } from "@/features/trackrecord/record/sync";
 import { encryptSecret } from "../../../../modules/performance/sources";
 
@@ -71,7 +73,8 @@ export async function refreshTrackRecordCodes() {
 /** Re-read every tracked publication in every organization now (the hourly job does the same). */
 export async function syncAllTrackRecords() {
   const actorId = await trackStaff();
-  const services = await rawPrisma().trackRecordService.findMany({ where: { source: { in: ["AIRTABLE", "GSHEET"] } } });
+  const financeBrands = [...(await trackRecordBrandIds())];
+  const services = await rawPrisma().trackRecordService.findMany({ where: { source: { in: ["AIRTABLE", "GSHEET"] }, brandId: { in: financeBrands } } });
   const publications = await rawPrisma().calendarPublication.findMany({ where: { id: { in: services.map((s) => s.publicationId) } }, select: { id: true, code: true, name: true } });
   const byId = new Map(publications.map((p) => [p.id, p]));
   let ok = 0;
@@ -98,8 +101,9 @@ export async function matchAllByPubCode() {
   const actorId = await trackStaff();
   const codes = new Set(connectionPubCodes(await loadConnection()).map((c) => c.code));
   if (!codes.size) back({ error: "Connect the Airtable and read it first." });
+  const financeBrands = [...(await trackRecordBrandIds())];
   const [publications, services] = await Promise.all([
-    rawPrisma().calendarPublication.findMany({ where: { active: true }, select: { id: true, code: true, name: true, organizationId: true, brandId: true } }),
+    rawPrisma().calendarPublication.findMany({ where: { active: true, brandId: { in: financeBrands } }, select: { id: true, code: true, name: true, organizationId: true, brandId: true } }),
     rawPrisma().trackRecordService.findMany({ select: { publicationId: true } }),
   ]);
   const taken = new Set(services.map((s) => s.publicationId));
@@ -123,4 +127,64 @@ export async function matchAllByPubCode() {
     }
   });
   back({ notice: created.length ? `${created.length} publications linked to the Airtable by pub code. Reading them now; refresh in a few minutes.` : "No unassigned publication has a matching pub code in the Airtable." });
+}
+
+/** A finance-brand publication for the console's edit page, with its settings row when it has one. */
+async function consolePublication(publicationId: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(publicationId)) return null;
+  const publication = await rawPrisma().calendarPublication.findUnique({ where: { id: publicationId }, select: { id: true, code: true, name: true, organizationId: true, brandId: true } });
+  if (!publication || !(await trackRecordBrandIds()).has(publication.brandId)) return null;
+  const service = await tenantDb(publication.organizationId).trackRecordService.findFirst({ where: { publicationId } });
+  return { publication, service };
+}
+
+function backTo(publicationId: string, flash: { error?: string; notice?: string }): never {
+  const params = new URLSearchParams();
+  if (flash.error) params.set("error", flash.error);
+  if (flash.notice) params.set("notice", flash.notice);
+  redirect(`/track-record/p/${publicationId}?${params.toString()}`);
+}
+
+/** Admin console: save one publication's Track Record settings (same form as Track Record → Settings), then read it. */
+export async function saveServiceFromConsole(formData: FormData) {
+  const actorId = await trackStaff();
+  const publicationId = String(formData.get("publicationId") ?? "");
+  const found = await consolePublication(publicationId);
+  if (!found) back({ error: "That publication is not in a finance brand." });
+  const parsed = parseServiceForm(formData);
+  if (!parsed.ok) backTo(publicationId, { error: parsed.error });
+  const { publication } = found;
+  const db = tenantDb(publication.organizationId);
+  let service: ServiceRow;
+  if (found.service) {
+    await db.trackRecordService.updateMany({ where: { id: found.service.id }, data: parsed.data });
+    service = (await db.trackRecordService.findFirst({ where: { id: found.service.id } }))!;
+  } else {
+    service = await db.trackRecordService.create({ data: { ...parsed.data, organizationId: publication.organizationId, brandId: publication.brandId, publicationId, createdById: actorId } });
+  }
+  await appendPlatformAudit({ actorId, action: found.service ? "track_record.service_update" : "track_record.service_create", targetType: "track_record_service", targetId: service.id, metadata: { organizationId: publication.organizationId, publication: publication.code, source: parsed.data.source } });
+  if (parsed.data.source !== "NONE") {
+    after(async () => {
+      try {
+        const result = await syncService(publication.organizationId, service);
+        if (result.ok) await teachRecord(publication.organizationId, service, publication, actorId);
+      } catch (error) {
+        console.error("track record sync failed", error);
+      }
+    });
+    backTo(publicationId, { notice: "Saved. Reading the source now; refresh in a minute to see the result." });
+  }
+  backTo(publicationId, { notice: "Saved. This publication is not tracked." });
+}
+
+/** Admin console: re-read one publication now. */
+export async function syncOneFromConsole(formData: FormData) {
+  const actorId = await trackStaff();
+  const publicationId = String(formData.get("publicationId") ?? "");
+  const found = await consolePublication(publicationId);
+  if (!found?.service || found.service.source === "NONE") back({ error: "That publication has no source to sync." });
+  const result = await syncService(found.publication.organizationId, found.service);
+  if (result.ok) await teachRecord(found.publication.organizationId, found.service, found.publication, actorId);
+  await appendPlatformAudit({ actorId, action: "track_record.sync", targetType: "track_record_service", targetId: found.service.id, metadata: { ok: result.ok, trades: result.trades } });
+  backTo(publicationId, result.ok ? { notice: result.message } : { error: result.message });
 }

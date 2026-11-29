@@ -1,13 +1,12 @@
 "use server";
 
-import { tenantDb, type Prisma } from "@pubcommand/db";
+import { tenantDb } from "@pubcommand/db";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
-import { parseSheetUrl } from "../../../../../../modules/performance/sources";
-import { SHEET_FIELDS } from "../../../../../../modules/performance/record-sheet";
 import { trackAccess, type TrackScope } from "../context";
 import { auditTrack } from "../server";
 import { teachRecord } from "./brain";
+import { parseServiceForm } from "./settings-parse";
 import { connectionPubCodes, loadConnection, sheetTabNames } from "./connection";
 import { brandServices } from "./data";
 import { serviceTabs, syncService, type ServiceRow } from "./sync";
@@ -44,9 +43,6 @@ function runSyncLater(scope: TrackScope, service: ServiceRow) {
   });
 }
 
-const SOURCES = new Set(["AIRTABLE", "GSHEET", "NONE"]);
-const KINDS = new Set(["TRADING", "HYBRID", "INVESTING"]);
-const BENCHMARKS = new Set(["SPY", "QQQ", "IWM", "DIA", "MDY"]);
 
 /** Save one publication's Track Record settings, then re-read its source in the background. */
 export async function saveServiceSettings(formData: FormData) {
@@ -56,57 +52,10 @@ export async function saveServiceSettings(formData: FormData) {
   const entry = await publicationOf(scope, publicationId);
   if (!entry) go("/performance/settings", { error: "That publication is not in this brand." });
 
-  const source = String(formData.get("source") ?? "NONE");
-  if (!SOURCES.has(source)) go(back, { error: "Pick where the trades come from." });
-  const airtablePubCode = String(formData.get("airtablePubCode") ?? "").trim().toUpperCase() || null;
-  if (source === "AIRTABLE" && !airtablePubCode) go(back, { error: "Pick the publication's Pub Code in the Airtable." });
-
-  const sheetText = String(formData.get("sheet") ?? "").trim();
-  const parsed = sheetText ? parseSheetUrl(sheetText) : null;
-  if (source === "GSHEET" && !parsed) go(back, { error: "Paste the Google Sheet's link (or its id)." });
-
-  const tabs: { tab: string; portfolio: string; inHeadline: boolean }[] = [];
-  for (let i = 0; i < 40; i++) {
-    const tab = String(formData.get(`tab_${i}`) ?? "").trim();
-    if (!tab) continue;
-    if (tabs.some((t) => t.tab === tab)) continue;
-    tabs.push({ tab: tab.slice(0, 120), portfolio: String(formData.get(`tabPortfolio_${i}`) ?? "").trim().slice(0, 120) || tab.slice(0, 120), inHeadline: formData.get(`tabHeadline_${i}`) === "on" });
-  }
-  if (source === "GSHEET" && !tabs.length) go(back, { error: "Add at least one tab to read." });
-
-  const columnMap: Record<string, string> = {};
-  for (const field of SHEET_FIELDS) {
-    const header = String(formData.get(`col_${field}`) ?? "").trim();
-    if (header) columnMap[field] = header.slice(0, 120);
-  }
-  const editorAliases: Record<string, string> = {};
-  for (const line of String(formData.get("editorAliases") ?? "").split(/\r?\n/)) {
-    const m = /^\s*([^=]+?)\s*=\s*(.+?)\s*$/.exec(line);
-    if (m) editorAliases[m[1]!.slice(0, 40)] = m[2]!.slice(0, 120);
-  }
-  const airtablePortfolios: Record<string, { include: boolean; label: string }> = {};
-  for (let i = 0; i < 60; i++) {
-    const name = String(formData.get(`pf_name_${i}`) ?? "");
-    if (!name) continue;
-    airtablePortfolios[name] = { include: formData.get(`pf_include_${i}`) === "on", label: String(formData.get(`pf_label_${i}`) ?? "").trim().slice(0, 120) };
-  }
-  const kind = String(formData.get("kind") ?? "TRADING");
-  const benchmark = String(formData.get("benchmark") ?? "SPY");
-
-  const data = {
-    source,
-    airtablePubCode,
-    airtablePortfolios: airtablePortfolios as Prisma.InputJsonValue,
-    sheetId: parsed?.sheetId ?? null,
-    sheetTabs: tabs as Prisma.InputJsonValue,
-    columnMap: columnMap as Prisma.InputJsonValue,
-    editorAliases: editorAliases as Prisma.InputJsonValue,
-    kind: KINDS.has(kind) ? kind : "TRADING",
-    weighted: formData.get("weighted") === "on",
-    byEditor: formData.get("byEditor") === "on",
-    premiumCapture: formData.get("premiumCapture") === "on",
-    benchmark: BENCHMARKS.has(benchmark) ? benchmark : "SPY",
-  };
+  const parsed = parseServiceForm(formData);
+  if (!parsed.ok) go(back, { error: parsed.error });
+  const { data } = parsed;
+  const source = data.source;
   const db = tenantDb(scope.organizationId);
   let service: ServiceRow;
   if (entry.service) {
