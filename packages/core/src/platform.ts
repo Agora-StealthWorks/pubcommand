@@ -30,6 +30,10 @@ export const PLATFORM_PERMISSIONS = {
   manageSystemEmails: "platform.emails.manage",
   /** ISpy: the shared publisher registry, inboxes, routing rules, list approvals, reports, access and import. */
   manageIspy: "platform.ispy.manage",
+  /** Reporting: Agora sales captured from Google Sheets (read the reports). */
+  viewReporting: "platform.reporting.view",
+  /** Reporting → Sources: which sheets feed Reporting, column mapping, the history import. Super admin only. */
+  manageReporting: "platform.reporting.manage",
   /** Delete, restore and purge organizations, delete accounts, remove domains. Super admin only. */
   deleteData: "platform.data.delete",
 } as const;
@@ -59,6 +63,7 @@ const PLATFORM_ROLE_PERMISSIONS: Record<PlatformRole, readonly PlatformPermissio
     PLATFORM_PERMISSIONS.manageJobs,
     PLATFORM_PERMISSIONS.manageBrain,
     PLATFORM_PERMISSIONS.manageIspy,
+    PLATFORM_PERMISSIONS.viewReporting,
   ],
 };
 

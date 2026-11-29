@@ -56,6 +56,7 @@ export const ADMIN_NAV: AdminNavEntry[] = [
   },
   { href: "/ispy", label: "iSpy", permissions: [PLATFORM_PERMISSIONS.manageIspy] },
   { href: "/track-record", label: "Track Record", permissions: [PLATFORM_PERMISSIONS.viewOrgs] },
+  { href: "/reporting", label: "Reporting", permissions: [PLATFORM_PERMISSIONS.viewReporting] },
   {
     id: "platform",
     label: "Platform Settings",
