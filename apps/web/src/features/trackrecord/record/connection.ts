@@ -143,74 +143,75 @@ export async function googleToken(row: ConnectionRow | null, fetchImpl: typeof f
   return body.access_token;
 }
 
-/** Tab names of a spreadsheet (needs the service account). */
-export async function sheetTabNames(sheetId: string, fetchImpl: typeof fetch = fetch): Promise<string[]> {
-  const token = await googleToken(await loadConnection(), fetchImpl);
-  if (!token) throw new Error("Listing tabs needs the Google service account (set up in the admin console). Type the tab names instead.");
-  const response = await fetchImpl(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(sheetId)}?fields=sheets.properties.title`, {
-    headers: { Authorization: `Bearer ${token}` },
-    signal: AbortSignal.timeout(20_000),
-  });
-  if (!response.ok) throw new Error(response.status === 403 || response.status === 404 ? "The service account cannot open this sheet. Share it with the account's email as Viewer." : `Google Sheets error ${response.status}`);
-  const body = (await response.json()) as { sheets?: { properties?: { title?: string } }[] };
-  return (body.sheets ?? []).map((s) => s.properties?.title ?? "").filter(Boolean);
+// ----------------------------------------------------------------------------- whole spreadsheets
+
+export type SheetTabRows = { name: string; rows: unknown[][] };
+
+const MAX_XLSX_BYTES = 40 * 1024 * 1024;
+
+/** An ExcelJS cell value as a plain value: formulas give their result, rich text and links their text. */
+export function excelCellValue(value: unknown): unknown {
+  if (value == null) return null;
+  if (value instanceof Date || typeof value !== "object") return value;
+  const v = value as { result?: unknown; richText?: { text?: string }[]; text?: unknown; error?: unknown };
+  if ("result" in v) return excelCellValue(v.result);
+  if (Array.isArray(v.richText)) return v.richText.map((part) => part.text ?? "").join("");
+  if ("text" in v) return excelCellValue(v.text);
+  return null;
 }
 
 /**
- * One tab's cells. With the service account: the Sheets API, unformatted (numbers as numbers, dates as serial
- * numbers). Without: the public CSV of a sheet shared "anyone with the link" (formatted text, read the same way).
+ * Every tab of a spreadsheet with its cells. With the shared service account: the Sheets API (tab names, then all
+ * tabs in one call, unformatted). Without it, or when the account cannot open the sheet: the .xlsx download of a
+ * sheet shared "anyone with the link can view", which carries real numbers and dates.
  */
-export async function sheetTabRows(sheetId: string, tab: string, token: string | null, fetchImpl: typeof fetch = fetch): Promise<unknown[][]> {
+export async function sheetWorkbook(sheetId: string, token: string | null, fetchImpl: typeof fetch = fetch): Promise<SheetTabRows[]> {
   if (token) {
-    const range = encodeURIComponent(`'${tab.replace(/'/g, "''")}'`);
-    const response = await fetchImpl(
-      `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(sheetId)}/values/${range}?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER`,
-      { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30_000), cache: "no-store" },
-    );
-    if (response.ok) return (((await response.json()) as { values?: unknown[][] }).values ?? []) as unknown[][];
-    if (response.status !== 403 && response.status !== 404) throw new Error(`Google Sheets error ${response.status} on tab "${tab}"`);
+    const meta = await fetchImpl(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(sheetId)}?fields=sheets.properties.title`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(30_000),
+      cache: "no-store",
+    });
+    if (meta.ok) {
+      const names = (((await meta.json()) as { sheets?: { properties?: { title?: string } }[] }).sheets ?? []).map((s) => s.properties?.title ?? "").filter(Boolean);
+      if (!names.length) return [];
+      const params = new URLSearchParams({ valueRenderOption: "UNFORMATTED_VALUE", dateTimeRenderOption: "SERIAL_NUMBER" });
+      for (const name of names) params.append("ranges", `'${name.replace(/'/g, "''")}'`);
+      const values = await fetchImpl(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(sheetId)}/values:batchGet?${params}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(60_000),
+        cache: "no-store",
+      });
+      if (!values.ok) throw new Error(`Google Sheets error ${values.status} reading the tabs`);
+      const ranges = ((await values.json()) as { valueRanges?: { values?: unknown[][] }[] }).valueRanges ?? [];
+      return names.map((name, i) => ({ name, rows: (ranges[i]?.values ?? []) as unknown[][] }));
+    }
+    if (meta.status !== 403 && meta.status !== 404) throw new Error(`Google Sheets error ${meta.status}`);
   }
-  const response = await fetchImpl(`https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(tab)}`, {
-    signal: AbortSignal.timeout(30_000),
+  const response = await fetchImpl(`https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/export?format=xlsx`, {
+    signal: AbortSignal.timeout(60_000),
     cache: "no-store",
     redirect: "follow",
   });
-  const text = await response.text();
-  if (!response.ok || /^\s*<!DOCTYPE|<html/i.test(text)) {
-    throw new Error(`Tab "${tab}" could not be read. Share the sheet "anyone with the link can view", or with the service account's email.`);
+  const type = response.headers.get("content-type") ?? "";
+  if (!response.ok || type.includes("text/html")) {
+    throw new Error(
+      token
+        ? "The sheet could not be opened. Share it as Viewer with the service account's email, or set it to \"anyone with the link can view\"."
+        : "The sheet could not be opened. Set it to \"anyone with the link can view\" (or PubCommand staff can add a service account to read private sheets).",
+    );
   }
-  return parseCsv(text);
-}
-
-/** Minimal CSV reader (quoted fields, doubled quotes, CRLF). */
-export function parseCsv(text: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let field = "";
-  let quoted = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i]!;
-    if (quoted) {
-      if (c === '"' && text[i + 1] === '"') {
-        field += '"';
-        i++;
-      } else if (c === '"') quoted = false;
-      else field += c;
-    } else if (c === '"') quoted = true;
-    else if (c === ",") {
-      row.push(field);
-      field = "";
-    } else if (c === "\n" || c === "\r") {
-      if (c === "\r" && text[i + 1] === "\n") i++;
-      row.push(field);
-      rows.push(row);
-      row = [];
-      field = "";
-    } else field += c;
-  }
-  if (field || row.length) {
-    row.push(field);
-    rows.push(row);
-  }
-  return rows;
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (bytes.length > MAX_XLSX_BYTES) throw new Error("The sheet is too large to read (over 40 MB).");
+  const ExcelJS = (await import("exceljs")).default;
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(bytes as unknown as ArrayBuffer);
+  return workbook.worksheets.map((sheet) => {
+    const rows: unknown[][] = [];
+    sheet.eachRow({ includeEmpty: true }, (row, rowNumber) => {
+      const values = Array.isArray(row.values) ? row.values.slice(1) : [];
+      rows[rowNumber - 1] = values.map(excelCellValue);
+    });
+    return { name: sheet.name, rows: Array.from(rows, (r) => r ?? []) };
+  });
 }

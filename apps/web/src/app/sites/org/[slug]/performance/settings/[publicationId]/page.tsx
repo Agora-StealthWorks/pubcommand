@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
 import { TableScroll } from "@/components/table-scroll";
 import { trackAccess } from "@/features/trackrecord/context";
-import { loadSheetTabs, saveServiceSettings, syncServiceNow } from "@/features/trackrecord/record/actions";
+import { saveServiceSettings, syncServiceNow } from "@/features/trackrecord/record/actions";
 import { connectionPubCodes, loadConnection } from "@/features/trackrecord/record/connection";
 import { brandServices } from "@/features/trackrecord/record/data";
 import { ServiceSettingsForm } from "@/features/trackrecord/record/settings-form";
@@ -49,12 +49,6 @@ export default async function PublicationSettings({ params, searchParams }: { pa
 
       {service ? (
         <div className="flex flex-wrap gap-2">
-          {service.sheetId ? (
-            <form action={loadSheetTabs}>
-              <input type="hidden" name="publicationId" value={publication.id} />
-              <button className="inline-flex min-h-10 items-center rounded-lg border border-line bg-white px-3 text-sm font-semibold">Load tab names from the sheet</button>
-            </form>
-          ) : null}
           {service.source !== "NONE" ? (
             <form action={syncServiceNow}>
               <input type="hidden" name="publicationId" value={publication.id} />

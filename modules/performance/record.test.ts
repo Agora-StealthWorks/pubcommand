@@ -173,3 +173,51 @@ describe("Brain note", () => {
     expect(note.body).not.toMatch(/loser|worst/i);
   });
 });
+
+describe("whole Google Sheets", () => {
+  it("reads every tab with trades, skips the rest quietly and counts a trade once", async () => {
+    const { readSheetWorkbook, tabPortfolio } = await import("./record-sheet");
+    const header = ["Symbol", "Open Date", "Close Date", "Return %"];
+    const tabs = [
+      { name: "Summary Stats", rows: [["Win rate", "60%"], ["Trades", 3]] },
+      { name: "MTD", rows: [header, ["AAPL", "11/2/2026", "11/20/2026", "10%"]] },
+      { name: "Since Inception", rows: [["Track record"], header, ["AAPL", "11/2/2026", "11/20/2026", "10%"], ["TSLA", "1/5/2026", "2/5/2026", "-5%"]] },
+      { name: "Put Sells", rows: [header, ["CLF", "3/1/2026", "4/1/2026", "8%"]] },
+      { name: "Old Book", rows: [header, ["XYZ", "3/1/2020", "4/1/2020", "8%"]] },
+    ];
+    const result = readSheetWorkbook(tabs, [{ tab: "Old Book", include: false }, { tab: "Put Sells", inHeadline: false }]);
+    expect(result.trades.map((t) => [t.symbol, t.tab, t.portfolio])).toEqual([
+      ["AAPL", "Since Inception", "Main"],
+      ["TSLA", "Since Inception", "Main"],
+      ["CLF", "Put Sells", "Put Sells"],
+    ]);
+    expect(result.issues).toEqual([]);
+    expect(result.tabs.map((t) => [t.tab, t.read, t.trades])).toEqual([
+      ["Summary Stats", false, 0],
+      ["MTD", true, 0],
+      ["Since Inception", true, 2],
+      ["Put Sells", true, 1],
+      ["Old Book", false, 0],
+    ]);
+    expect(result.tabs.find((t) => t.tab === "MTD")?.note).toMatch(/counted once/);
+    expect(result.tabs.find((t) => t.tab === "Put Sells")?.inHeadline).toBe(false);
+    expect(tabPortfolio("2025")).toBe("Main");
+    expect(tabPortfolio("Strangles")).toBe("Strangles");
+  });
+
+  it("follows a second header row further down a tab", async () => {
+    const { readSheetTab } = await import("./record-sheet");
+    const rows = [
+      ["Symbol", "Open Date", "Close Date", "Return %"],
+      ["AAPL", "1/2/2026", "1/9/2026", "5%"],
+      [],
+      ["Direction", "OCC Symbol", "Entry Date", "Exit Date", "Net Return %"],
+      ["Long", "NVDA260116C00150000", "1/5/2026", "1/12/2026", "20%"],
+    ];
+    const result = readSheetTab({ tab: "Since Inception", portfolio: "Main" }, rows);
+    expect(result.trades.map((t) => [t.symbol, t.returnPct])).toEqual([
+      ["AAPL", 0.05],
+      ["NVDA260116C00150000", 0.2],
+    ]);
+  });
+});
