@@ -13,7 +13,6 @@ export const viewportRoutes = [
   { path: "/viewport/admin/audit", surface: "admin-audit" },
   { path: "/viewport/app", surface: "app" },
   { path: "/viewport/org", surface: "org" },
-  { path: "/viewport/org/billing", surface: "billing" },
   { path: "/viewport/org/knowledge", surface: "knowledge" },
   { path: "/viewport/org/editorial", surface: "editorial" },
   { path: "/viewport/org/performance", surface: "performance" },

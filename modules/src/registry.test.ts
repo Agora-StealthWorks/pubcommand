@@ -22,7 +22,6 @@ describe("module registry", () => {
       "wiki",
       "testimonials",
       "support",
-      "billing",
       "settings",
     ]);
     for (const id of PRODUCT_MODULE_IDS) {

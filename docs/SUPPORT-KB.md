@@ -14,7 +14,7 @@ is platform-level and kept apart from every organization's data. Alongside it ru
   - `app`: the **App / feature** it is about, a module id (`forms`, `promo-studio`…) or a feature key
     (`account`, `dashboard`, `getting-help`, `ai-agents`, `extension`, `console`),
   - `audience`: `platform-wide` (everyday users), `org-admin` (organization Settings: users, roles and
-    groups, apps, billing, domains, Publication Setup), `platform-admin` (console-only topics),
+    groups, apps, domains, Publication Setup), `platform-admin` (console-only topics),
   - optional `category`: Getting started, Apps, AI & tools, Settings, Platform staff (default: Apps
     for an app, Getting started otherwise).
 - **Changelog:** `docs/changelog/YYYY-MM-DD-<topic>.md`. Front matter `title`, `date`, `summary`

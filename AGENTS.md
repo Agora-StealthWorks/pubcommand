@@ -57,7 +57,7 @@ and resolves any conflicts.
 
 - `apps/web`: the Next.js app for every host (marketing, `app.`, `admin.` console, organization sites, custom domains). Features in `apps/web/src/features/<feature>`, jobs in `apps/web/src/jobs`.
 - `apps/worker`: background worker (port 3001, `GET /health`).
-- `modules/<app>`: one folder per app (billing, charts, editorial, forms, funnels, intel, ispy, knowledge, miniblog, performance, promo-studio, pubsetup, research, settings, support, testimonials, websites, wiki), each with a `README.md`.
+- `modules/<app>`: one folder per app (charts, editorial, forms, funnels, intel, ispy, knowledge, miniblog, performance, promo-studio, pubsetup, research, settings, support, testimonials, websites, wiki), each with a `README.md`.
 - `packages/db`: Prisma schema and migrations (`prisma/schema/migrations/`), tenancy (`tenant.ts`), RLS. Most database tests are here.
 - `packages/auth`, `packages/core` (`can()`, host routing), `packages/ui` (shared components), `packages/ai`, `packages/market`.
 - Brain code: `apps/web/src/features/brain`, `main-brain`, `brain-conflicts`, `brain-chat`, `usage` (Operations Brain, `reference.ts`).

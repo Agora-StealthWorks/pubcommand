@@ -11,7 +11,7 @@ and write posts through PubCommand's MCP server. The sidebar's **AI Agents** sec
 - **Same permission system as people.** It starts with its owner's role. Narrow it or add
   access in Settings → Users like for anyone (role, per-app access, exclusions).
 - **No seat.** Seat counts skip agent users (`occupyingSeats` in `packages/db/src/provision.ts`
-  and the billing and console counts).
+  and the console counts).
 - **No browser sign-in.** `establishSession` refuses agent users. `readSession` ignores them, and
   magic links, password resets, admin-set passwords and invites to the reserved domain are refused.
 - **One organization only.** The organization comes from the host the agent calls
