@@ -6,6 +6,7 @@ import { Denied, Flash } from "@/components/ui";
 import { readSession, readStaff } from "@/lib/auth";
 import { effectiveMapping, nyDate, SALES_FIELDS } from "@/features/reporting/fields";
 import { formatUsd } from "@/features/reporting/format";
+import { EXPORT_ROW_LIMIT, overlaps, readProgress, type HistoryProgress } from "@/features/reporting/history-tabs";
 import { DAILY_SOURCE, HISTORY_SOURCE } from "@/features/reporting/sync";
 import { loadConnection } from "@/features/trackrecord/record/connection";
 import { captureDailyNow, checkReportHeaders, saveReportMapping, saveReportSource, startHistory, stopHistory } from "@/server/reporting-actions";
@@ -28,6 +29,8 @@ const TONE: Record<string, string> = {
 function Status({ value, text }: { value: string; text?: string }) {
   return <span className={`inline-flex min-h-6 items-center whitespace-nowrap rounded-full px-2 text-xs font-bold ${TONE[value] ?? TONE.IDLE}`}>{text ?? value.toLowerCase()}</span>;
 }
+
+const sheetLink = (id: string) => `https://docs.google.com/spreadsheets/d/${id}/edit`;
 
 const et = (d: Date | null | undefined) => (d ? d.toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) + " ET" : "—");
 
@@ -91,36 +94,38 @@ export default async function ReportingSourcesPage({ searchParams }: { searchPar
             <p className="mt-1 text-sm text-muted">
               {isDaily
                 ? "Wiped each morning, then holds yesterday's sales. PubCommand reads it every hour (at :11) and saves each day it sees. A day that drops off the sheet stays saved; reading the same day again replaces it."
-                : "Imported once, in blocks of 25,000 rows. Starting again removes the earlier history import first, so nothing is counted twice. Days the daily sheet saved are skipped."}
+                : "Every sheet listed, and every tab in each, is imported one after another, 25,000 rows at a time (type a tab name to read only that tab of each sheet). Starting again removes the earlier history import first, so nothing is counted twice. Days the daily sheet saved are skipped. Tabs whose dates overlap, or that stop at exactly 50,000 rows, are flagged."}
             </p>
             <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
               <div className="min-w-0">
                 <dt className="text-xs text-muted">Last read</dt>
                 <dd>{et(source.lastSyncAt)}</dd>
               </div>
-              {!isDaily ? (
-                <div className="min-w-0">
-                  <dt className="text-xs text-muted">Progress</dt>
-                  <dd>{source.cursor > 2 ? `${(source.cursor - 2).toLocaleString("en-US")} sheet rows read` : "Not started"}</dd>
-                </div>
-              ) : null}
               {source.lastError ? (
                 <div className="min-w-0 sm:col-span-2">
-                  <dt className="text-xs text-muted">Problem</dt>
-                  <dd className="text-[#912018] [overflow-wrap:anywhere]">{source.lastError}</dd>
+                  <dt className="text-xs text-muted">{source.status === "FAILED" ? "Problem" : "Check"}</dt>
+                  <dd className={`${source.status === "FAILED" ? "text-[#912018]" : "text-[#93370d]"} [overflow-wrap:anywhere]`}>{source.lastError}</dd>
                 </div>
               ) : null}
             </dl>
+            {!isDaily ? <HistoryTabs progress={readProgress(source.progress)} running={source.status === "RUNNING"} cursor={source.cursor} /> : null}
 
             <form action={saveReportSource} className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] sm:items-end">
               <input type="hidden" name="id" value={source.id} />
-              <label className={label}>
-                Google Sheet link or id
-                <input name="sheet" className="pc-control" defaultValue={source.spreadsheetId ? `https://docs.google.com/spreadsheets/d/${source.spreadsheetId}/edit` : ""} placeholder="https://docs.google.com/spreadsheets/d/…" required />
-              </label>
+              {isDaily ? (
+                <label className={label}>
+                  Google Sheet link or id
+                  <input name="sheet" className="pc-control" defaultValue={source.spreadsheetId ? sheetLink(source.spreadsheetId) : ""} placeholder="https://docs.google.com/spreadsheets/d/…" required />
+                </label>
+              ) : (
+                <label className={label}>
+                  Google Sheet links, one per line (e.g. one per year or quarter)
+                  <textarea name="sheet" className="pc-control min-h-28 font-mono text-xs" defaultValue={(source.sheets.length ? source.sheets : source.spreadsheetId ? [source.spreadsheetId] : []).map(sheetLink).join("\n")} placeholder="https://docs.google.com/spreadsheets/d/…" required />
+                </label>
+              )}
               <label className={label}>
                 Tab
-                <input name="tab" className="pc-control" defaultValue={source.tab} maxLength={100} placeholder="First tab" />
+                <input name="tab" className="pc-control" defaultValue={source.tab} maxLength={100} placeholder={isDaily ? "First tab" : "Every tab"} />
               </label>
               <label className="flex min-h-10 items-center gap-2 text-sm">
                 <input type="checkbox" name="enabled" defaultChecked={source.enabled} /> Read automatically
@@ -145,7 +150,7 @@ export default async function ReportingSourcesPage({ searchParams }: { searchPar
                 </form>
               ) : (
                 <form action={startHistory}>
-                  <button className={btnPrimary}>{source.cursor > 2 ? "Import again from the top" : "Import history"}</button>
+                  <button className={btnPrimary}>{source.progress || source.cursor > 2 ? "Import again from the top" : "Import history"}</button>
                 </form>
               )}
             </div>
@@ -224,6 +229,48 @@ export default async function ReportingSourcesPage({ searchParams }: { searchPar
           </TableScroll>
         </div>
       </section>
+    </div>
+  );
+}
+
+/** The history spreadsheet's tabs: what each one held, which is being read, and what looks wrong. */
+function HistoryTabs({ progress, running, cursor }: { progress: HistoryProgress | null; running: boolean; cursor: number }) {
+  if (!progress?.tabs.length) return <p className="mt-3 text-sm text-muted">Not imported yet. Every sheet listed, and every tab in each, is read one after another.</p>;
+  const shared = overlaps(progress.tabs);
+  const day = (d: string | null) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : "—");
+  return (
+    <div className="mt-3">
+      <TableScroll>
+        <table className="w-full min-w-[34rem] border-collapse text-sm">
+          <thead className="border-b border-line text-left text-xs text-muted">
+            <tr>
+              <th className="px-3 py-2 font-semibold">Sheet / tab</th>
+              <th className="px-3 py-2 font-semibold">Dates</th>
+              <th className="px-3 py-2 text-right font-semibold">Rows</th>
+              <th className="px-3 py-2 font-semibold">State</th>
+            </tr>
+          </thead>
+          <tbody>
+            {progress.tabs.map((t, i) => {
+              const now = running && i === progress.index;
+              const cut = t.done && t.sheetRows === EXPORT_ROW_LIMIT;
+              const shares = shared.filter((o) => o.a === t.label || o.b === t.label);
+              return (
+                <tr key={`${t.sheetId}-${t.gid ?? ""}-${t.name}`} className="border-b border-line last:border-0">
+                  <td className="px-3 py-2 font-medium [overflow-wrap:anywhere]">{t.label || t.name || "First tab"}</td>
+                  <td className="whitespace-nowrap px-3 py-2">{t.first ? `${day(t.first)} – ${day(t.last)}` : "—"}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{t.saved.toLocaleString("en-US")}</td>
+                  <td className="px-3 py-2">
+                    {now ? <Status value="RUNNING" text={`reading row ${cursor.toLocaleString("en-US")}`} /> : t.done ? <Status value="OK" text="done" /> : <Status value="IDLE" text={running ? "waiting" : "not read"} />}
+                    {cut ? <span className="ml-1"><Status value="WARN" text="cut off at 50,000?" /></span> : null}
+                    {shares.length ? <span className="ml-1"><Status value="WARN" text={`dates overlap ${shares.map((o) => `"${o.a === t.label ? o.b : o.a}"`).join(", ")}`} /></span> : null}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </TableScroll>
     </div>
   );
 }

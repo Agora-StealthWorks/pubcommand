@@ -3,14 +3,15 @@
  * hourly job saves every day it sees. A day that drops off the sheet is never touched again.
  *
  * - Daily sheet: rows replace the stored rows for the dates they cover (daily wins over history for a date).
- * - History sheet: imported in blocks; a re-run first removes its own earlier rows; dates the daily sheet already
- *   saved are skipped.
+ * - History sheet: every tab (one per year or quarter), each in blocks; a re-run first removes its own earlier rows;
+ *   dates the daily sheet already saved are skipped.
  */
 import { gzipSync } from "node:zlib";
 import { appendPlatformAudit, platformTx } from "@pubcommand/db";
 import { reportingTx } from "./db";
 import { googleToken, loadConnection } from "@/features/trackrecord/record/connection";
 import { parseCsvRows } from "./csv";
+import { cutOff, newProgress, overlaps, readProgress, tabLabel, tabsFromHtmlview, type HistoryProgress, type ImportTab, type TabRef } from "./history-tabs";
 import { contentHash, effectiveMapping, missingRequired, normalizeSheet, nyDate, cellText, type SalesMapping, type SalesRow } from "./fields";
 
 export const DAILY_SOURCE = "sales_daily";
@@ -26,7 +27,7 @@ type Fetch = typeof fetch;
  * Rows `fromRow`..`toRow` (1-based, inclusive) of a tab. The service account (Admin → Track Record) when it is set
  * up, else the sheet's public CSV ("anyone with the link can view"). Empty tab = the first tab.
  */
-export async function readSheetRows(sheetId: string, tab: string, fromRow: number, toRow: number, fetchImpl: Fetch = fetch, options: { keepBlank?: boolean } = {}): Promise<unknown[][]> {
+export async function readSheetRows(sheetId: string, tab: string, fromRow: number, toRow: number, fetchImpl: Fetch = fetch, options: { keepBlank?: boolean; gid?: string | null } = {}): Promise<unknown[][]> {
   const token = await googleToken(await loadConnection(), fetchImpl).catch(() => null);
   const cells = `A${fromRow}:${LAST_COLUMN}${toRow}`;
   if (token) {
@@ -42,9 +43,11 @@ export async function readSheetRows(sheetId: string, tab: string, fromRow: numbe
   // gviz CSV, which guesses one type per column and can blank cells of the other type. The service account avoids both.
   const params = new URLSearchParams({ tqx: "out:csv", range: cells, headers: "0" });
   if (tab) params.set("sheet", tab);
-  const url = tab
-    ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/gviz/tq?${params}`
-    : `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/export?format=csv`;
+  // A tab whose id (gid) is known is exported as plain CSV too.
+  const exported = !tab || Boolean(options.gid);
+  const url = exported
+    ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/export?format=csv${options.gid ? `&gid=${encodeURIComponent(options.gid)}` : ""}`
+    : `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/gviz/tq?${params}`;
   const response = await fetchImpl(url, {
     signal: AbortSignal.timeout(60_000),
     cache: "no-store",
@@ -54,7 +57,7 @@ export async function readSheetRows(sheetId: string, tab: string, fromRow: numbe
   if (!response.ok || /^\s*<!DOCTYPE|<html/i.test(text)) {
     throw new Error("The sheet could not be read. Share it as Viewer with the service account email, or set it to \"anyone with the link can view\".");
   }
-  const rows = tab ? parseCsvRows(text) : parseCsvRows(text).slice(fromRow - 1, toRow);
+  const rows = exported ? parseCsvRows(text).slice(fromRow - 1, toRow) : parseCsvRows(text);
   return options.keepBlank ? rows : rows.filter((row) => row.some((cell) => cell !== ""));
 }
 
@@ -158,81 +161,168 @@ function noteFor(result: { rejected: number; nonUsd: number; tooOld?: number }):
   return parts.length ? parts.join("; ") : null;
 }
 
-/** Start (or restart) the history import: removes the rows an earlier history import saved. */
-export async function startHistoryImport(): Promise<void> {
+/**
+ * The spreadsheet's tabs, in order. With the service account: the Sheets API. Without: the public "htmlview" page
+ * of a sheet shared "anyone with the link can view".
+ */
+export async function listTabs(sheetId: string, fetchImpl: Fetch = fetch): Promise<TabRef[]> {
+  const token = await googleToken(await loadConnection(), fetchImpl).catch(() => null);
+  if (token) {
+    const response = await fetchImpl(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(sheetId)}?fields=sheets.properties(title,sheetId)`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(30_000),
+      cache: "no-store",
+    });
+    if (response.ok) {
+      const body = (await response.json()) as { sheets?: { properties?: { title?: string; sheetId?: number } }[] };
+      return (body.sheets ?? []).map((s) => ({ name: s.properties?.title ?? "", gid: s.properties?.sheetId == null ? null : String(s.properties.sheetId) })).filter((t) => t.name);
+    }
+    if (response.status !== 403 && response.status !== 404) throw new Error(`Google Sheets error ${response.status} listing the tabs.`);
+  }
+  const response = await fetchImpl(`https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/htmlview`, {
+    signal: AbortSignal.timeout(30_000),
+    cache: "no-store",
+    redirect: "follow",
+  });
+  const tabs = response.ok ? tabsFromHtmlview(await response.text()) : [];
+  if (!tabs.length) {
+    throw new Error(
+      "The history sheet's tabs could not be listed. Set it to \"anyone with the link can view\", or add the Google service account (Track Record) and share the sheet with it. You can also type one tab name.",
+    );
+  }
+  return tabs;
+}
+
+/**
+ * Start (or restart) the history import: lists every tab of every history sheet (or only the tab typed), and removes
+ * the rows an earlier history import saved.
+ */
+export async function startHistoryImport(fetchImpl: Fetch = fetch): Promise<{ sheets: number; tabs: number }> {
+  const source = await platformTx((tx) => tx.reportSource.findUniqueOrThrow({ where: { id: HISTORY_SOURCE } }));
+  const sheetIds = source.sheets.length ? source.sheets : source.spreadsheetId ? [source.spreadsheetId] : [];
+  if (!sheetIds.length) throw new Error("Paste the history sheet links and click Save sheet first.");
+  const tabs: ImportTab[] = [];
+  for (const [i, sheetId] of sheetIds.entries()) {
+    let found: TabRef[];
+    let listed = true;
+    try {
+      found = source.tab ? [{ name: source.tab, gid: null }] : await listTabs(sheetId, fetchImpl);
+    } catch {
+      // Tabs can only be listed with the service account or from the public page; else read the first tab.
+      found = [{ name: "", gid: null }];
+      listed = false;
+    }
+    for (const t of found) {
+      const label = tabLabel(i + 1, sheetIds.length, t.name, found.length);
+      tabs.push({ ...t, sheetId, label: listed ? label : `${label} (first tab only: tabs could not be listed)` });
+    }
+  }
+  const progress = newProgress(tabs);
   await reportingTx(async (tx) => {
     const old = await tx.salesCapture.findMany({ where: { sourceId: HISTORY_SOURCE }, select: { id: true } });
     for (const capture of old) await tx.salesRecord.deleteMany({ where: { captureId: capture.id } });
     await tx.salesCapture.deleteMany({ where: { sourceId: HISTORY_SOURCE } });
-    await tx.reportSource.update({ where: { id: HISTORY_SOURCE }, data: { status: "RUNNING", cursor: 2, lastError: null } });
+    await tx.reportSource.update({ where: { id: HISTORY_SOURCE }, data: { status: "RUNNING", cursor: 2, lastError: null, progress } });
   });
+  return { sheets: sheetIds.length, tabs: tabs.length };
 }
 
+/** A tab's header row and rows `from`..`to`. Without the service account the tab's CSV is downloaded once for both. */
+async function readTabBlock(sheetId: string, tab: TabRef, from: number, to: number, fetchImpl: Fetch): Promise<{ headers: string[]; block: unknown[][] }> {
+  const token = await googleToken(await loadConnection(), fetchImpl).catch(() => null);
+  if (token) {
+    const headers = ((await readSheetRows(sheetId, tab.name, 1, 1, fetchImpl, { gid: tab.gid }))[0] ?? []).map(cellText);
+    const block = await readSheetRows(sheetId, tab.name, from, to, fetchImpl, { keepBlank: true, gid: tab.gid });
+    return { headers, block };
+  }
+  const rows = await readSheetRows(sheetId, tab.name, 1, to, fetchImpl, { keepBlank: true, gid: tab.gid });
+  return { headers: (rows[0] ?? []).map(cellText), block: rows.slice(from - 1) };
+}
+
+const nonBlank = (row: unknown) => Array.isArray(row) && row.some((cell) => cellText(cell) !== "");
+
 /**
- * Import history blocks until done or `budgetMs` runs out. Runs from the job every few minutes while the import is
- * RUNNING, so a long sheet survives restarts.
+ * Import history blocks until done or `budgetMs` runs out: each tab in turn, 25,000 rows at a time. Runs from the job
+ * every few minutes while the import is RUNNING, so a long spreadsheet survives restarts.
  */
 export async function stepHistoryImport(options: { budgetMs?: number; fetchImpl?: Fetch } = {}): Promise<{ status: string; rows: number; nextRow: number }> {
   const started = Date.now();
+  const fetchImpl = options.fetchImpl ?? fetch;
   let imported = 0;
   for (;;) {
     const source = await platformTx((tx) => tx.reportSource.findUnique({ where: { id: HISTORY_SOURCE } }));
     if (!source || source.status !== "RUNNING") return { status: source?.status ?? "MISSING", rows: imported, nextRow: source?.cursor ?? 0 };
+    // An import started before tabs were read (one sheet only) carries on as a single tab.
+    const progress: HistoryProgress = readProgress(source.progress) ?? newProgress([{ name: source.tab, gid: null, sheetId: source.spreadsheetId, label: source.tab || "First tab" }]);
+    const tab = progress.tabs[progress.index];
     try {
-      const headers = ((await readSheetRows(source.spreadsheetId, source.tab, 1, 1, options.fetchImpl))[0] ?? []).map(cellText);
+      if (!tab) {
+        await finishHistory(progress);
+        return { status: "OK", rows: imported, nextRow: source.cursor };
+      }
+      const from = Math.max(2, source.cursor);
+      const next = from + HISTORY_BLOCK;
+      // Blank rows are kept so the cursor stays on real sheet rows; a tab is done when a block has no data.
+      const { headers, block } = await readTabBlock(tab.sheetId || source.spreadsheetId, tab, from, next - 1, fetchImpl);
+      const label = tab.label || tab.name || "first tab";
       const mapping = effectiveMapping(source.mapping, headers);
       const missing = missingRequired(mapping);
       if (!mapping.saleDate) missing.push("Sale date");
-      if (missing.length) throw new Error(`Map these columns on Reporting → Sources: ${missing.join(", ")}.`);
-      const from = Math.max(2, source.cursor);
-      // Blank rows are kept so the cursor stays on real sheet rows; the sheet is done when a block has no data.
-      const block = await readSheetRows(source.spreadsheetId, source.tab, from, from + HISTORY_BLOCK - 1, options.fetchImpl, { keepBlank: true });
+      if (missing.length && block.some(nonBlank)) throw new Error(`"${label}": map these columns on Reporting → Sources: ${missing.join(", ")}.`);
       const result = normalizeSheet(block, mapping, null, headers);
-      const done = !block.some((row) => Array.isArray(row) && row.some((cell) => cellText(cell) !== ""));
-      const next = from + HISTORY_BLOCK;
+      const done = !block.some(nonBlank);
       const saved = await reportingTx(async (tx) => {
         // Two job runs at once must not import the same block twice.
-        const [locked] = await tx.$queryRaw<{ cursor: number; status: string }[]>`SELECT cursor, status FROM report_sources WHERE id = ${HISTORY_SOURCE} FOR UPDATE`;
-        if (!locked || locked.status !== "RUNNING" || Math.max(2, locked.cursor) !== from) return false;
-        // The daily sheet wins for the dates it saved.
-        const dailyDates = new Set(
-          (await tx.salesCapture.findMany({ where: { sourceId: DAILY_SOURCE }, select: { dates: true } })).flatMap((c) => c.dates),
-        );
-        const rows = result.rows.filter((r) => !dailyDates.has(r.saleDate));
+        const [locked] = await tx.$queryRaw<{ cursor: number; status: string; progress: unknown }[]>`SELECT cursor, status, progress FROM report_sources WHERE id = ${HISTORY_SOURCE} FOR UPDATE`;
+        const lockedIndex = readProgress(locked?.progress)?.index ?? 0;
+        if (!locked || locked.status !== "RUNNING" || Math.max(2, locked.cursor) !== from || lockedIndex !== progress.index) return false;
         if (done) {
-          await tx.reportSource.update({ where: { id: HISTORY_SOURCE }, data: { headers, mapping, cursor: from, status: "OK", lastSyncAt: new Date(), lastError: null } });
+          tab.done = true;
+          progress.index += 1;
+          await tx.reportSource.update({ where: { id: HISTORY_SOURCE }, data: { cursor: 2, progress, lastSyncAt: new Date(), lastError: null } });
           return true;
         }
+        // The daily sheet wins for the dates it saved.
+        const dailyDates = new Set((await tx.salesCapture.findMany({ where: { sourceId: DAILY_SOURCE }, select: { dates: true } })).flatMap((c) => c.dates));
+        const rows = result.rows.filter((r) => !dailyDates.has(r.saleDate));
         const sum = totals(rows);
+        const days = result.rows.map((r) => r.saleDate).sort();
+        const first = days[0] ?? null;
+        const last = days[days.length - 1] ?? null;
         const capture = await tx.salesCapture.create({
           data: {
             sourceId: HISTORY_SOURCE,
-            dates: rows.length ? [rows.reduce((a, r) => (r.saleDate < a ? r.saleDate : a), rows[0]!.saleDate), rows.reduce((a, r) => (r.saleDate > a ? r.saleDate : a), rows[0]!.saleDate)] : [],
+            dates: first && last ? [first, last] : [],
             rowCount: rows.length,
             orders: sum.orders,
             revenueCents: BigInt(sum.revenueCents),
             contentHash: contentHash(block),
             trigger: "import",
-            note: [`Sheet rows ${from}–${next - 1}`, noteFor(result)].filter(Boolean).join("; "),
+            note: [`"${label}" rows ${from}–${next - 1}`, noteFor(result)].filter(Boolean).join("; "),
           },
         });
         for (let i = 0; i < rows.length; i += 1000) {
           await tx.salesRecord.createMany({ data: rows.slice(i, i + 1000).map((row) => toRecord(row, capture.id)) });
         }
         imported += rows.length;
+        tab.sheetRows += block.filter(nonBlank).length;
+        tab.saved += rows.length;
+        if (first && (!tab.first || first < tab.first)) tab.first = first;
+        if (last && (!tab.last || last > tab.last)) tab.last = last;
         await tx.reportSource.update({
           where: { id: HISTORY_SOURCE },
-          data: { headers, mapping, cursor: next, status: "RUNNING", lastSyncAt: new Date(), lastError: null },
+          data: { headers, mapping, cursor: next, progress, status: "RUNNING", lastSyncAt: new Date(), lastError: null },
         });
         return true;
       });
-      if (saved && done) {
-        await appendPlatformAudit({ action: "reporting.sales.history_imported", targetType: "report_source", targetId: HISTORY_SOURCE, metadata: { lastRow: from - 1 } });
-        return { status: "OK", rows: imported, nextRow: from };
+      if (saved && done && progress.index >= progress.tabs.length) {
+        await finishHistory(progress);
+        return { status: "OK", rows: imported, nextRow: 2 };
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : "The history sheet could not be read.";
       await failSource(HISTORY_SOURCE, message);
+      await appendPlatformAudit({ action: "reporting.history.failed", targetType: "report_source", targetId: HISTORY_SOURCE, metadata: { tab: progress.index, row: source.cursor } });
       return { status: "FAILED", rows: imported, nextRow: source.cursor };
     }
     if (Date.now() - started > (options.budgetMs ?? 4 * 60_000)) {
@@ -240,4 +330,23 @@ export async function stepHistoryImport(options: { budgetMs?: number; fetchImpl?
       return { status: source?.status ?? "RUNNING", rows: imported, nextRow: source?.cursor ?? 0 };
     }
   }
+}
+
+/** All tabs read: done, with a warning when tabs share dates or look cut off by the export limit. */
+async function finishHistory(progress: HistoryProgress): Promise<void> {
+  const shared = overlaps(progress.tabs);
+  const cut = cutOff(progress.tabs);
+  const warnings = [
+    ...shared.map((o) => `"${o.a}" and "${o.b}" both have sales from ${o.from} to ${o.to}: if they are the same sales they are counted twice.`),
+    ...cut.map((name) => `"${name}" has exactly 50,000 rows: it was probably cut off by the export limit.`),
+  ];
+  await platformTx((tx) =>
+    tx.reportSource.update({ where: { id: HISTORY_SOURCE }, data: { status: "OK", cursor: 2, progress, lastSyncAt: new Date(), lastError: warnings.length ? warnings.join(" ") : null } }),
+  );
+  await appendPlatformAudit({
+    action: "reporting.sales.history_imported",
+    targetType: "report_source",
+    targetId: HISTORY_SOURCE,
+    metadata: { tabs: progress.tabs.length, rows: progress.tabs.reduce((n, t) => n + t.saved, 0), overlaps: shared.length, cutOff: cut.length },
+  });
 }

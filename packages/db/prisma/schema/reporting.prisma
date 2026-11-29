@@ -7,7 +7,9 @@ model ReportSource {
   id            String    @id
   label         String
   spreadsheetId String    @map("spreadsheet_id")
-  /// Tab name. Empty means the first tab.
+  /// History: every sheet to import, in order (one link per line on Sources). spreadsheetId is the first.
+  sheets        String[]  @default([]) @map("sheet_ids")
+  /// Tab name. Empty means the first tab (daily) or every tab (history).
   tab           String    @default("")
   /// The header row as last read.
   headers       String[]  @default([])
@@ -21,6 +23,8 @@ model ReportSource {
   lastHash      String?   @map("last_hash")
   /// History import progress: the next sheet row to read (1 = header).
   cursor        Int       @default(0)
+  /// History import: every tab with its progress, rows and dates ({ tabs, index }).
+  progress      Json?
   updatedById   String?   @map("updated_by_id") @db.Uuid
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")

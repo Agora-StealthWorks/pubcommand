@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cleanMapping, effectiveMapping, guessMapping, missingRequired, normalizeSheet, nyDate, parseCount, parseMoneyCents, parseSaleDate } from "./fields";
 import { aovCents, formatUsd, pubLabel } from "./format";
+import { cutOff, overlaps, tabLabel, tabsFromHtmlview } from "./history-tabs";
 import { parseView, viewParams } from "./queries";
 
 const HEADERS = ["Date", "Affiliate", "Item Code", "Item", "Creative Code", "Channel Type", "Channel", "Vendor", "Channel Category", "IRIS Page 1", "IRIS Link", "Orders", "#Sales", "Notes"];
@@ -110,5 +111,31 @@ describe("parseView", () => {
     expect(view.filters).toMatchObject({ from: "2026-11-01", to: "2026-11-30", cc: ["A", "B"] });
     expect(viewParams(view).getAll("cc")).toEqual(["A", "B"]);
     expect(viewParams(view).get("group")).toBe("pub");
+  });
+});
+
+describe("history tabs", () => {
+  it("reads tab names and ids from the public page", () => {
+    const html = `<script>items.push({name: "2022 Q1", pageUrl: "u", gid: "0"});items.push({name: "Q2 \\u0026 Q3", pageUrl: "u", gid: "1234"});</script>
+      <li id="sheet-button-55"><a href="#">Old &amp; New</a></li>`;
+    expect(tabsFromHtmlview(html)).toEqual([
+      { name: "2022 Q1", gid: "0" },
+      { name: "Q2 & Q3", gid: "1234" },
+      { name: "Old & New", gid: "55" },
+    ]);
+    expect(tabsFromHtmlview("<html></html>")).toEqual([]);
+  });
+
+  it("labels tabs by sheet, and flags overlapping dates and cut-off tabs", () => {
+    expect(tabLabel(1, 1, "2023", 3)).toBe("2023");
+    expect(tabLabel(2, 4, "Sheet1", 1)).toBe("Sheet 2");
+    expect(tabLabel(2, 4, "Q1", 2)).toBe("Sheet 2 · Q1");
+    const tabs = [
+      { label: "A", first: "2022-01-01", last: "2022-03-31", sheetRows: 50_000, done: true },
+      { label: "B", first: "2022-03-31", last: "2022-06-30", sheetRows: 41_000, done: true },
+      { label: "C", first: "2022-07-01", last: "2022-09-30", sheetRows: 39_000, done: true },
+    ];
+    expect(overlaps(tabs)).toEqual([{ a: "A", b: "B", from: "2022-03-31", to: "2022-03-31" }]);
+    expect(cutOff(tabs)).toEqual(["A"]);
   });
 });

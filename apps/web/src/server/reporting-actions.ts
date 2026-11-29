@@ -53,14 +53,19 @@ export async function reportingBreakdown(query: string, group: Group, key: strin
 export async function saveReportSource(formData: FormData) {
   const actorId = await manager();
   const id = sourceId(formData);
-  const spreadsheetId = parseSpreadsheetId(String(formData.get("sheet") ?? ""));
-  if (!spreadsheetId) back({ error: "Paste the Google Sheets link (docs.google.com/spreadsheets/d/…) or its id." });
+  // The history takes several sheets, one link per line; the daily sheet takes one.
+  const lines = String(formData.get("sheet") ?? "").split(/[\n,\s]+/).map((l) => l.trim()).filter(Boolean).slice(0, 100);
+  const sheets = lines.map((l) => parseSpreadsheetId(l));
+  if (!sheets.length || sheets.some((s) => !s)) back({ error: "Paste Google Sheets links (docs.google.com/spreadsheets/d/…) or their ids, one per line." });
+  if (id === DAILY_SOURCE && sheets.length > 1) back({ error: "The daily sheet takes one link." });
+  const sheetIds = [...new Set(sheets as string[])];
+  const spreadsheetId = sheetIds[0]!;
   const tab = String(formData.get("tab") ?? "").trim().slice(0, 100);
   if (/[\u0000-\u001f]/.test(tab)) back({ error: "That tab name has characters Google does not allow." });
   const enabled = formData.get("enabled") === "on";
-  await platformTx((tx) => tx.reportSource.update({ where: { id }, data: { spreadsheetId, tab, enabled, updatedById: actorId, lastHash: null } }));
-  await appendPlatformAudit({ actorId, action: "reporting.source.updated", targetType: "report_source", targetId: id, metadata: { tab: tab || null, enabled } });
-  back({ notice: "Saved." });
+  await platformTx((tx) => tx.reportSource.update({ where: { id }, data: { spreadsheetId, sheets: id === HISTORY_SOURCE ? sheetIds : [], tab, enabled, updatedById: actorId, lastHash: null } }));
+  await appendPlatformAudit({ actorId, action: "reporting.source.updated", targetType: "report_source", targetId: id, metadata: { tab: tab || null, enabled, sheets: sheetIds.length } });
+  back({ notice: sheetIds.length > 1 ? `Saved ${sheetIds.length} sheets.` : "Saved." });
 }
 
 export async function saveReportMapping(formData: FormData) {
@@ -102,10 +107,15 @@ export async function startHistory() {
   const actorId = await manager();
   const source = await platformTx((tx) => tx.reportSource.findUnique({ where: { id: HISTORY_SOURCE } }));
   if (!source?.spreadsheetId) back({ error: "Paste the history sheet's link and click Save sheet first." });
-  await startHistoryImport();
+  let started: { sheets: number; tabs: number };
+  try {
+    started = await startHistoryImport();
+  } catch (error) {
+    back({ error: error instanceof Error ? error.message : "The history sheet's tabs could not be listed." });
+  }
   await appendPlatformAudit({ actorId, action: "reporting.history.started", targetType: "report_source", targetId: HISTORY_SOURCE });
   after(() => stepHistoryImport({ budgetMs: 4 * 60_000 }).then(() => undefined));
-  back({ notice: "History import started. It runs in blocks of 25,000 rows; this page shows its progress." });
+  back({ notice: `History import started: ${started.sheets} sheet${started.sheets === 1 ? "" : "s"}, ${started.tabs} tab${started.tabs === 1 ? "" : "s"}, read in blocks of 25,000 rows. This page shows each tab's progress.` });
 }
 
 export async function stopHistory() {
