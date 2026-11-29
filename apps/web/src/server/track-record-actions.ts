@@ -2,11 +2,12 @@
 
 import { PLATFORM_PERMISSIONS, platformCan } from "@pubcommand/core";
 import { appendPlatformAudit, rawPrisma, tenantDb } from "@pubcommand/db";
+import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { readSession, readStaff, staffReady } from "@/lib/auth";
 import { teachRecord } from "@/features/trackrecord/record/brain";
-import { authSecret, parseServiceAccount, parseAirtableBase, refreshPubCodes } from "@/features/trackrecord/record/connection";
-import { syncService } from "@/features/trackrecord/record/sync";
+import { authSecret, connectionPubCodes, loadConnection, parseServiceAccount, parseAirtableBase, refreshPubCodes } from "@/features/trackrecord/record/connection";
+import { syncService, type ServiceRow } from "@/features/trackrecord/record/sync";
 import { encryptSecret } from "../../../../modules/performance/sources";
 
 /** Admin console → Track Record: the shared Airtable and Google service account, and syncing every publication. */
@@ -86,4 +87,40 @@ export async function syncAllTrackRecords() {
   }
   await appendPlatformAudit({ actorId, action: "track_record.sync_all", targetType: "track_record_connection", targetId: "default", metadata: { publications: services.length, ok } });
   back({ notice: `Synced ${ok} of ${services.length} publications.` });
+}
+
+/**
+ * Give every active publication that has no Track Record settings yet the shared Airtable, when the Airtable has
+ * its pub code. Publications already set (Airtable, sheet or not tracked) are never changed. Reads them in the
+ * background after the response.
+ */
+export async function matchAllByPubCode() {
+  const actorId = await trackStaff();
+  const codes = new Set(connectionPubCodes(await loadConnection()).map((c) => c.code));
+  if (!codes.size) back({ error: "Connect the Airtable and read it first." });
+  const [publications, services] = await Promise.all([
+    rawPrisma().calendarPublication.findMany({ where: { active: true }, select: { id: true, code: true, name: true, organizationId: true, brandId: true } }),
+    rawPrisma().trackRecordService.findMany({ select: { publicationId: true } }),
+  ]);
+  const taken = new Set(services.map((s) => s.publicationId));
+  const matches = publications.filter((p) => !taken.has(p.id) && codes.has(p.code.toUpperCase()));
+  const created: { organizationId: string; service: ServiceRow; publication: (typeof matches)[number] }[] = [];
+  for (const p of matches) {
+    const service = await tenantDb(p.organizationId).trackRecordService.create({
+      data: { organizationId: p.organizationId, brandId: p.brandId, publicationId: p.id, source: "AIRTABLE", airtablePubCode: p.code.toUpperCase(), createdById: actorId },
+    });
+    created.push({ organizationId: p.organizationId, service, publication: p });
+  }
+  await appendPlatformAudit({ actorId, action: "track_record.match_all", targetType: "track_record_connection", targetId: "default", metadata: { linked: created.length } });
+  after(async () => {
+    for (const item of created) {
+      try {
+        const result = await syncService(item.organizationId, item.service);
+        if (result.ok) await teachRecord(item.organizationId, item.service, item.publication, actorId);
+      } catch (error) {
+        console.error("track record sync failed", error);
+      }
+    }
+  });
+  back({ notice: created.length ? `${created.length} publications linked to the Airtable by pub code. Reading them now; refresh in a few minutes.` : "No unassigned publication has a matching pub code in the Airtable." });
 }
