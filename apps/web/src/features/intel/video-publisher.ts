@@ -1,7 +1,7 @@
 import { tenantDb } from "@pubcommand/db";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
 import { rawPrisma } from "@pubcommand/db";
-import { matchSenderPublisher, matchVideoPublisher } from "../../../../../modules/intel/index";
+import { cleanPubCode, matchSenderPublisher, matchVideoPublisher } from "../../../../../modules/intel/index";
 import { ispyDb } from "../ispy/db";
 
 /**
@@ -26,6 +26,8 @@ export type PickerPublisher = {
   organizationId: string | null;
   /** Its linked brand, preselected when there is one. */
   brandId: string | null;
+  /** External publishers: the names of its publications in iSpy, suggested when typing the publication. */
+  publicationNames: string[];
 };
 export type PickerBrand = { id: string; name: string; organizationId: string };
 export type PickerPublication = { id: string; name: string; code: string; brandId: string };
@@ -48,7 +50,7 @@ type PublisherRow = {
   linkedBrandId: string | null;
   parent: { name: string; linkedOrganizationId: string | null } | null;
   children: { linkedOrganizationId: string | null }[];
-  publications: { linkedOrganizationId: string | null; linkedBrandId: string | null }[];
+  publications: { name: string; linkedOrganizationId: string | null; linkedBrandId: string | null }[];
 };
 
 async function publisherRows(scope: ViewerScope): Promise<PublisherRow[]> {
@@ -80,7 +82,7 @@ async function publisherRows(scope: ViewerScope): Promise<PublisherRow[]> {
         linkedBrandId: true,
         parent: { select: { name: true, linkedOrganizationId: true } },
         children: { where: { deletedAt: null, linkedOrganizationId: { not: null } }, select: { linkedOrganizationId: true }, take: 1 },
-        publications: { where: { deletedAt: null, linkedOrganizationId: { not: null } }, select: { linkedOrganizationId: true, linkedBrandId: true } },
+        publications: { where: { deletedAt: null }, orderBy: { name: "asc" }, select: { name: true, linkedOrganizationId: true, linkedBrandId: true } },
       },
     }),
   );
@@ -94,7 +96,13 @@ async function publisherRows(scope: ViewerScope): Promise<PublisherRow[]> {
  * admin console).
  */
 function linkedOrganization(row: PublisherRow): string | null {
-  return row.linkedOrganizationId ?? row.publications[0]?.linkedOrganizationId ?? row.parent?.linkedOrganizationId ?? row.children[0]?.linkedOrganizationId ?? null;
+  return (
+    row.linkedOrganizationId ??
+    row.publications.find((publication) => publication.linkedOrganizationId)?.linkedOrganizationId ??
+    row.parent?.linkedOrganizationId ??
+    row.children[0]?.linkedOrganizationId ??
+    null
+  );
 }
 
 function visibleOrganization(row: PublisherRow, scope: ViewerScope): string | null {
@@ -115,7 +123,15 @@ export async function publisherPicker(scope: ViewerScope): Promise<PublisherPick
   const rows = await publisherRows(scope);
   const publishers = rows.map((row) => {
     const organizationId = visibleOrganization(row, scope);
-    return { id: row.id, name: row.name, type: row.type, groupName: row.parent?.name ?? null, organizationId, brandId: organizationId ? linkedBrand(row) : null };
+    return {
+      id: row.id,
+      name: row.name,
+      type: row.type,
+      groupName: row.parent?.name ?? null,
+      organizationId,
+      brandId: organizationId ? linkedBrand(row) : null,
+      publicationNames: organizationId ? [] : row.publications.map((publication) => publication.name).slice(0, 100),
+    };
   });
   const orgIds = [...new Set(publishers.map((publisher) => publisher.organizationId).filter((id): id is string => Boolean(id)))];
   const brands: PickerBrand[] = [];
@@ -159,18 +175,26 @@ export const NO_PUBLISHER: PublisherAssignment = {
 /** Check a picked publisher / brand / publication and turn it into the video's columns. */
 export async function resolvePublisherAssignment(
   scope: ViewerScope,
-  input: { publisherId: string; brandId: string; publicationId: string },
+  input: { publisherId: string; brandId: string; publicationId: string; publicationName?: string; publicationCode?: string },
 ): Promise<{ ok: true; value: PublisherAssignment } | { ok: false; error: string }> {
   if (!input.publisherId) return { ok: true, value: NO_PUBLISHER };
   const row = (await publisherRows(scope)).find((publisher) => publisher.id === input.publisherId);
   if (!row) return { ok: false, error: "Pick a publisher from the iSpy list." };
   const value: PublisherAssignment = { ...NO_PUBLISHER, ispyPublisherId: row.id, publisherName: row.name, publisherMatchedBy: "manual" };
   const orgId = visibleOrganization(row, scope);
-  if (!orgId || !input.brandId) {
-    if (input.brandId || input.publicationId) {
-      if (!orgId) return { ok: false, error: `${row.name} is an external publisher: it has no brands or publications here.` };
-      return { ok: false, error: "Pick the brand before the publication." };
-    }
+  if (!orgId) {
+    // Not one of our organizations: the publication and its pub code are typed (no Publication Setup to pick from).
+    if (input.brandId || input.publicationId) return { ok: false, error: `${row.name} is not linked to a PubCommand organization: type the publication and pub code instead.` };
+    const name = (input.publicationName ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
+    const typedCode = (input.publicationCode ?? "").trim();
+    const code = cleanPubCode(typedCode);
+    if (typedCode && !code) return { ok: false, error: "A pub code is letters and digits (and - _), up to 20, e.g. WAR." };
+    value.assignedPublicationName = name || null;
+    value.assignedPublicationCode = code;
+    return { ok: true, value };
+  }
+  if (!input.brandId) {
+    if (input.publicationId) return { ok: false, error: "Pick the brand before the publication." };
     return { ok: true, value };
   }
   const db = tenantDb(orgId);

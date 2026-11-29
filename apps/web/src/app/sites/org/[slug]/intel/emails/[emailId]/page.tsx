@@ -108,7 +108,7 @@ export default async function IntelEmailPage({
             action={assignEmailPublisher}
             target={{ name: "emailId", value: email.id }}
             picker={picker}
-            value={{ publisherId: email.ispyPublisherId, brandId: email.assignedBrandId, publicationId: email.assignedPublicationId }}
+            value={{ publisherId: email.ispyPublisherId, brandId: email.assignedBrandId, publicationId: email.assignedPublicationId, publicationName: email.assignedPublicationName, publicationCode: email.assignedPublicationCode }}
           />
         ) : null}
       </header>

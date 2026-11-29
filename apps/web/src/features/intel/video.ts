@@ -3,6 +3,7 @@ import { brandProfile, brandPromptContext } from "@pubcommand/core";
 import { appendOrgAudit, organizationHasModule, rawPrisma, tenantDb, type Prisma } from "@pubcommand/db";
 import { logAiUsage } from "../ai/usage";
 import { teachBrain } from "../brain/teach";
+import { retier } from "../promos/insights";
 import { runPromoAnalysis } from "../promos/server";
 import {
   CaptureError,
@@ -19,6 +20,8 @@ import {
   videoPromoText,
   VIDEO_EXTRACTION_SYSTEM,
   checkUrlShape,
+  cleanCreativeCode,
+  videoPromoName,
   contentLinks,
   emailBrainNote,
   extractLinks,
@@ -74,6 +77,8 @@ export async function queueVideo(input: {
   brandId: string;
   actorId: string;
   url: string;
+  /** The creative (promo) code, which links the promo's stats. */
+  creativeCode?: string | null;
   /** From the Chrome extension: the video it found, the page screenshot and hero text, captured in the person's browser. */
   extension?: { mediaUrl: string | null; title: string | null; heroText: string | null; screenshot: Uint8Array | null };
 }): Promise<{ id: string } | { error: string }> {
@@ -101,6 +106,7 @@ export async function queueVideo(input: {
       platform: null,
       status: "QUEUED",
       createdById: input.actorId,
+      creativeCode: cleanCreativeCode(input.creativeCode),
       ...(input.extension
         ? {
             captureSource: "extension",
@@ -237,6 +243,8 @@ async function captureVideo(input: { organizationId: string; brand: IntelBrand; 
         mediaUrl: result.mediaUrl.slice(0, 2000),
         platform: result.platform,
         title: result.title ?? video.title,
+        // The promo's name defaults to its headline, else the video's title; a name someone typed stays.
+        ...(video.promoName ? {} : { promoName: headline.block.headline ?? result.title ?? video.title }),
         uploader: result.uploader,
         durationSec: result.durationSec,
         thumbnailUrl: result.thumbnailUrl,
@@ -389,7 +397,9 @@ export async function sendVideoToPromoAnalyzer(input: { organizationId: string; 
     data: {
       organizationId: input.organizationId,
       brandId: input.brand.id,
-      title: `${publisherName ?? hostOf(video.url) ?? "Video"}: ${video.headline ?? video.title ?? "video transcript"}`.slice(0, 200),
+      title: (videoPromoName(video) ?? `${publisherName ?? hostOf(video.url) ?? "Video"}: video transcript`).slice(0, 200),
+      // The creative code links the promo's stats (Promo Analyzer matches performance rows on it).
+      promoCode: video.creativeCode,
       inputType: "text",
       sourceText: `${header}\n${videoPromoText(video)}`.slice(0, 400_000),
       publisher: publisherName,
@@ -403,6 +413,7 @@ export async function sendVideoToPromoAnalyzer(input: { organizationId: string; 
     select: { id: true },
   });
   await db.intelVideo.updateMany({ where: { id: video.id }, data: { analyzerPromoId: promo.id } });
+  if (video.creativeCode) await retier(input.organizationId, input.brand.id).catch((error: unknown) => console.error("[intel] retier after video promo failed", error));
   await appendOrgAudit(input.organizationId, { actorId: input.actorId, action: "promo.created", targetType: "promo", targetId: promo.id });
   return { promoId: promo.id, start: () => runPromoAnalysis({ organizationId: input.organizationId, promoId: promo.id, brand: input.brand, actorId: input.actorId }) };
 }

@@ -198,6 +198,10 @@ model IntelVideo {
   assignedPublicationName String?    @map("assigned_publication_name")
   /// The publication's pub code (WAR for The War Room): what lists show and what Promo Analyzer stores as the product.
   assignedPublicationCode String?    @map("assigned_publication_code")
+  /// The promo's name as people call it (editable; defaults to the headline, else the video title).
+  promoName        String?           @map("promo_name")
+  /// The creative (promo) code, e.g. "WBIL6B01". Copied onto its Promo Analyzer promo, which links the promo's stats.
+  creativeCode     String?           @map("creative_code")
   /// The promo's headline block, as on the page (VidRipper's rule: the text above the video, else the video thumbnail).
   eyebrow          String?
   headline         String?
@@ -229,6 +233,7 @@ model IntelVideo {
   @@index([status, createdAt])
   @@index([copiedFromId])
   @@index([assignedPublicationId])
+  @@index([organizationId, brandId, creativeCode])
   @@map("intel_videos")
 }
 

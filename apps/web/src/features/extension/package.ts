@@ -23,7 +23,7 @@ import { EXTENSION_ICON_PNG_BASE64 } from "./icon";
  */
 
 export const EXTENSION_NAME = "PubCommand Extension";
-export const EXTENSION_VERSION = "3.0.0";
+export const EXTENSION_VERSION = "3.1.0";
 
 /** VidRipper's page-context function: finds the video and the hero text, then scrolls to the top for the screenshot. */
 export const VIDRIPPER_DETECT = String.raw`function detectVideo() {
@@ -150,19 +150,19 @@ ${VIDRIPPER_DETECT}
 
 self.PCFeatures.vidripper = {
   async capturePage(ctx, payload) {
-    const { tabId, windowId, organizationId, brandId } = payload;
+    const { tabId, windowId, organizationId, brandId, creativeCode } = payload;
     const results = await chrome.scripting.executeScript({ target: { tabId }, world: 'MAIN', func: detectVideo });
     const found = (results && results[0] && results[0].result) || {};
     await new Promise((resolve) => setTimeout(resolve, 450));
     let screenshot = null;
     try { screenshot = await chrome.tabs.captureVisibleTab(windowId, { format: 'jpeg', quality: 85 }); } catch (e) {}
-    const result = await ctx.api('/api/extension/vidripper/capture', { method: 'POST', body: JSON.stringify({ organizationId, brandId, ...found, screenshot }) });
+    const result = await ctx.api('/api/extension/vidripper/capture', { method: 'POST', body: JSON.stringify({ organizationId, brandId, creativeCode, ...found, screenshot }) });
     ctx.open(result.url);
     return { ...result, foundVideo: Boolean(found.mediaUrl) };
   },
   async captureUrl(ctx, payload) {
-    const { url, organizationId, brandId } = payload;
-    const result = await ctx.api('/api/extension/vidripper/capture', { method: 'POST', body: JSON.stringify({ organizationId, brandId, pageUrl: url }) });
+    const { url, organizationId, brandId, creativeCode } = payload;
+    const result = await ctx.api('/api/extension/vidripper/capture', { method: 'POST', body: JSON.stringify({ organizationId, brandId, creativeCode, pageUrl: url }) });
     ctx.open(result.url);
     return result;
   },
@@ -242,13 +242,14 @@ async function activeTab() {
 // Each feature draws its own panel. Add a feature: register it here and in features/<id>.js.
 const FEATURE_PANELS = {
   vidripper(workspace) {
+    const code = el('input', { type: 'text', placeholder: 'e.g. WBIL6B01', id: 'vr-code', maxlength: '120', autocomplete: 'off' });
     const pageButton = el('button', { class: 'full' }, 'Capture this page\\'s video');
     const input = el('input', { type: 'url', placeholder: 'Or paste a page or video link' });
     const sendButton = el('button', { class: 'secondary' }, 'Send');
     async function run(action, payload, button) {
       button.disabled = true;
       status('');
-      const reply = await ask({ type: 'feature', feature: 'vidripper', action, payload: { ...payload, organizationId: workspace.organizationId, brandId: workspace.brandId } });
+      const reply = await ask({ type: 'feature', feature: 'vidripper', action, payload: { ...payload, creativeCode: code.value.trim(), organizationId: workspace.organizationId, brandId: workspace.brandId } });
       button.disabled = false;
       if (reply.error) return reply.signedOut ? render() : status(reply.error, false);
       status(action === 'capturePage' && !reply.foundVideo ? 'Sent. No player was found on the page, so PubCommand will look for it; the page and its headline were captured.' : 'Sent to VidRipper. It opened in a new tab.', true);
@@ -266,6 +267,8 @@ const FEATURE_PANELS = {
     return el('section', { class: 'panel' },
       el('h2', {}, 'VidRipper'),
       el('p', { class: 'muted small' }, 'Captures the promo video on this page, its headline and the top of the page, then transcribes it with Rev AI.'),
+      el('label', { for: 'vr-code', class: 'small', style: 'margin-top:8px' }, 'Creative code (links the promo\\'s stats)'),
+      code,
       pageButton,
       el('div', { class: 'row' }, input, sendButton));
   },

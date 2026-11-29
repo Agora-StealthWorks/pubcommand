@@ -762,6 +762,8 @@ export type ExtensionCapture = {
   heroText: string | null;
   /** JPEG bytes of the visible top of the page. */
   screenshot: Uint8Array | null;
+  /** The creative (promo) code the person typed, which links the promo's stats. */
+  creativeCode: string | null;
 };
 
 export const MAX_EXTENSION_SCREENSHOT = 8 * 1024 * 1024;
@@ -794,6 +796,32 @@ export function parseExtensionCapture(body: unknown): { ok: true; value: Extensi
   const text = (value: unknown, max: number) => (typeof value === "string" && value.trim() ? value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim().slice(0, max) : null);
   return {
     ok: true,
-    value: { pageUrl, mediaUrl: mediaUrl && mediaUrl !== pageUrl ? mediaUrl : null, title: text(raw.title, 300), heroText: text(raw.heroText ?? raw.hero_text, 4000), screenshot },
+    value: {
+      pageUrl,
+      mediaUrl: mediaUrl && mediaUrl !== pageUrl ? mediaUrl : null,
+      title: text(raw.title, 300),
+      heroText: text(raw.heroText ?? raw.hero_text, 4000),
+      screenshot,
+      creativeCode: cleanCreativeCode(raw.creativeCode),
+    },
   };
+}
+
+/** A creative (promo) code as typed: trimmed, inner spaces removed, at most 80 characters. Several codes may be comma-separated. Null when empty or not a code. */
+export function cleanCreativeCode(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const code = value.trim().replace(/\s*([,;])\s*/g, "$1").replace(/\s+/g, "").slice(0, 80);
+  return code && /^[A-Za-z0-9][A-Za-z0-9_.,;:/-]*$/.test(code) ? code : null;
+}
+
+/** The name a captured promo is listed under: the one people gave it, else its headline, else the video's title. */
+export function videoPromoName(video: { promoName?: string | null; headline?: string | null; title?: string | null }): string | null {
+  return video.promoName?.trim() || video.headline?.trim() || video.title?.trim() || null;
+}
+
+/** A publication's pub code (WAR, XAI…): upper case letters and digits (and - _), at most 20. Null when empty or not a code. */
+export function cleanPubCode(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const code = value.trim().toUpperCase();
+  return /^[A-Z0-9][A-Z0-9_-]{0,19}$/.test(code) ? code : null;
 }

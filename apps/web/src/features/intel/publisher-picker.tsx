@@ -16,7 +16,7 @@ export function PublisherPickerForm(props: {
   /** The hidden id field, e.g. { name: "videoId", value } or { name: "emailId", value }. */
   target: { name: "videoId" | "emailId"; value: string };
   picker: PublisherPicker;
-  value: { publisherId: string | null; brandId: string | null; publicationId: string | null };
+  value: { publisherId: string | null; brandId: string | null; publicationId: string | null; publicationName?: string | null; publicationCode?: string | null };
 }) {
   const { picker } = props;
   const [publisherId, setPublisherId] = useState(props.value.publisherId ?? "");
@@ -104,8 +104,39 @@ export function PublisherPickerForm(props: {
             </select>
           </div>
         </>
+      ) : publisher ? (
+        <>
+          <div className="min-w-0">
+            <Label htmlFor={`${props.target.name}-publication-name`}>Publication</Label>
+            <input
+              id={`${props.target.name}-publication-name`}
+              name="publicationName"
+              defaultValue={props.value.publisherId === publisherId ? (props.value.publicationName ?? "") : ""}
+              list={`${props.target.name}-publication-names`}
+              placeholder="e.g. Strategic Intelligence"
+              maxLength={200}
+              className="pc-control mt-1 w-full"
+            />
+            <datalist id={`${props.target.name}-publication-names`}>
+              {publisher.publicationNames.map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
+          </div>
+          <div className="min-w-0">
+            <Label htmlFor={`${props.target.name}-publication-code`}>Pub code</Label>
+            <input
+              id={`${props.target.name}-publication-code`}
+              name="publicationCode"
+              defaultValue={props.value.publisherId === publisherId ? (props.value.publicationCode ?? "") : ""}
+              placeholder="e.g. WAR"
+              maxLength={20}
+              className="pc-control mt-1 w-full font-mono uppercase"
+            />
+          </div>
+        </>
       ) : (
-        <p className="min-w-0 text-xs text-muted sm:col-span-2">{publisher ? "External publisher: only its name is kept." : "Publishers come from the iSpy list."}</p>
+        <p className="min-w-0 text-xs text-muted sm:col-span-2">Publishers come from the iSpy list.</p>
       )}
       <Button type="submit" variant="secondary" size="sm" className="min-h-10">
         Set publisher

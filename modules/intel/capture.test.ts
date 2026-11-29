@@ -55,6 +55,9 @@ import {
   parseExtensionCapture,
   vidalyticsEmbed,
   vidalyticsStreamFromLoader,
+  cleanCreativeCode,
+  cleanPubCode,
+  videoPromoName,
 } from "./index";
 
 // ── URL guard ───────────────────────────────────────────────────────────────
@@ -847,5 +850,36 @@ describe("VidRipper headline block, Vidalytics and the Chrome extension", () => 
     expect(same.ok && same.value.mediaUrl).toBeNull();
     expect(parseExtensionCapture({ pageUrl: "javascript:alert(1)" }).ok).toBe(false);
     expect(parseExtensionCapture(null).ok).toBe(false);
+  });
+});
+
+describe("promo name and creative code", () => {
+  it("keeps a creative code as typed, tidied, and refuses anything that is not a code", () => {
+    expect(cleanCreativeCode(" WBIL6B01 ")).toBe("WBIL6B01");
+    expect(cleanCreativeCode("EBIL6BAB , WBIL6B01")).toBe("EBIL6BAB,WBIL6B01");
+    expect(cleanCreativeCode("")).toBeNull();
+    expect(cleanCreativeCode("<script>")).toBeNull();
+    expect(cleanCreativeCode(42)).toBeNull();
+  });
+
+  it("names a promo by what people called it, else its headline, else the video title", () => {
+    expect(videoPromoName({ promoName: "Project AI Clone", headline: "THE AI BLACK PAPER", title: "VSL" })).toBe("Project AI Clone");
+    expect(videoPromoName({ promoName: " ", headline: "THE AI BLACK PAPER", title: "VSL" })).toBe("THE AI BLACK PAPER");
+    expect(videoPromoName({ title: "VSL" })).toBe("VSL");
+    expect(videoPromoName({})).toBeNull();
+  });
+
+  it("takes the creative code the extension sends", () => {
+    const parsed = parseExtensionCapture({ pageUrl: "https://pro.paradigm-press.info/p/x/", creativeCode: " WBIL6B01 " });
+    expect(parsed.ok && parsed.value.creativeCode).toBe("WBIL6B01");
+  });
+});
+
+describe("typed pub codes", () => {
+  it("upper-cases a pub code and refuses anything else", () => {
+    expect(cleanPubCode(" war ")).toBe("WAR");
+    expect(cleanPubCode("XAI-2")).toBe("XAI-2");
+    expect(cleanPubCode("The War Room")).toBeNull();
+    expect(cleanPubCode("")).toBeNull();
   });
 });

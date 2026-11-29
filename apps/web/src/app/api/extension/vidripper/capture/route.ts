@@ -40,6 +40,7 @@ export async function POST(request: Request) {
     brandId,
     actorId: who.userId,
     url: capture.pageUrl,
+    creativeCode: capture.creativeCode,
     ...(fromPage ? { extension: { mediaUrl: capture.mediaUrl, title: capture.title, heroText: capture.heroText, screenshot: capture.screenshot } } : {}),
   });
   if ("error" in queued) return extensionReply(400, { error: queued.error });

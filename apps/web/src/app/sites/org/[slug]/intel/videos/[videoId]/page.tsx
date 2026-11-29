@@ -1,17 +1,17 @@
 import { aiConfigured } from "@pubcommand/ai";
-import { Badge, Button } from "@pubcommand/ui";
+import { Badge, Button, Input, Label } from "@pubcommand/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
 import { canUsePromoAnalyzer, intelAccess } from "@/features/intel/context";
-import { assignVideoPublisher, deleteVideo, extractVideoAction, retryVideo, sendVideoToAnalyzer } from "@/features/intel/more-actions";
+import { assignVideoPublisher, updateVideoPromo, deleteVideo, extractVideoAction, retryVideo, sendVideoToAnalyzer } from "@/features/intel/more-actions";
 import { PublisherPickerForm } from "@/features/intel/publisher-picker";
 import { entitiesFor } from "@/features/intel/registry";
 import { AiMissingNotice, EntityChips, ExtractionState, ExtractionView, LandingCard, TypeBadge, VideoStatusBadge, formatDate } from "@/features/intel/ui";
 import { loadVideo } from "@/features/intel/video-data";
 import { publisherPicker } from "@/features/intel/video-publisher";
 import { AutoRefresh } from "@/features/promos/auto-refresh";
-import { VIDEO_STEPS, VIDEO_STEP_LABELS, formatDuration, isCommercial, type VideoStep } from "../../../../../../../../../../modules/intel/index";
+import { VIDEO_STEPS, VIDEO_STEP_LABELS, formatDuration, isCommercial, videoPromoName, type VideoStep } from "../../../../../../../../../../modules/intel/index";
 
 const SOURCE_LABELS: Record<string, string> = { captions: "the platform's captions", whisper: "Whisper speech-to-text", revai: "Rev AI speech-to-text" };
 
@@ -50,7 +50,24 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
           {video.platform ? <Badge>{video.platform}</Badge> : null}
           {video.durationSec ? <Badge>{formatDuration(video.durationSec)}</Badge> : null}
         </div>
-        <h2 className="pc-break mt-2 text-xl font-semibold tracking-tight text-ink">{video.title ?? "Untitled video"}</h2>
+        <h2 className="pc-break mt-2 text-xl font-semibold tracking-tight text-ink">{videoPromoName(video) ?? "Untitled promo"}</h2>
+        {video.creativeCode ? <p className="mt-1 font-mono text-sm text-ink">Creative code {video.creativeCode}</p> : null}
+        {scope.canWrite ? (
+          <form action={updateVideoPromo} className="mt-3 grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,220px)_auto] sm:items-end">
+            <input type="hidden" name="videoId" value={video.id} />
+            <div className="min-w-0">
+              <Label htmlFor="promo-name">Promo name</Label>
+              <Input id="promo-name" name="promoName" defaultValue={videoPromoName(video) ?? ""} maxLength={200} className="mt-1" />
+            </div>
+            <div className="min-w-0">
+              <Label htmlFor="creative-code">Creative code</Label>
+              <Input id="creative-code" name="creativeCode" defaultValue={video.creativeCode ?? ""} placeholder="e.g. WBIL6B01" maxLength={120} className="mt-1 font-mono" />
+            </div>
+            <Button type="submit" variant="secondary" size="sm" className="min-h-10">
+              Save
+            </Button>
+          </form>
+        ) : null}
         <dl className="mt-2 grid gap-1 text-sm">
           <div className="flex min-w-0 flex-wrap gap-x-2">
             <dt className="text-muted">Page</dt>
@@ -70,6 +87,12 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
             <div className="flex min-w-0 flex-wrap gap-x-2">
               <dt className="text-muted">Channel</dt>
               <dd className="pc-break min-w-0">{video.uploader}</dd>
+            </div>
+          ) : null}
+          {video.title && video.title !== videoPromoName(video) ? (
+            <div className="flex min-w-0 flex-wrap gap-x-2">
+              <dt className="text-muted">Video title</dt>
+              <dd className="pc-break min-w-0">{video.title}</dd>
             </div>
           ) : null}
           <div className="flex flex-wrap gap-x-2">
@@ -105,7 +128,7 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
             action={assignVideoPublisher}
             target={{ name: "videoId", value: video.id }}
             picker={picker}
-            value={{ publisherId: video.ispyPublisherId, brandId: video.assignedBrandId, publicationId: video.assignedPublicationId }}
+            value={{ publisherId: video.ispyPublisherId, brandId: video.assignedBrandId, publicationId: video.assignedPublicationId, publicationName: video.assignedPublicationName, publicationCode: video.assignedPublicationCode }}
           />
         ) : null}
       </header>
@@ -236,6 +259,33 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
           </div>
 
           <LandingCard landing={video.landing} />
+
+          <div className="rounded-xl border border-line bg-white p-4">
+            <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">Promo stats</h3>
+            {!video.creativeCode ? (
+              <p className="text-sm text-muted">Add the creative code above and this promo&apos;s stats link automatically (from Promo Analyzer → Insights imports).</p>
+            ) : video.stats.length ? (
+              <ul className="space-y-2 text-sm">
+                {video.stats.map((row) => (
+                  <li key={row.id} className="rounded-md bg-canvas p-2">
+                    <p className="font-mono text-xs text-muted">
+                      {row.promoCode}
+                      {row.startDate ? ` · ${formatDate(row.startDate)}` : ""}
+                      {row.tier ? ` · ${row.tier}` : ""}
+                    </p>
+                    <p className="mt-0.5 flex flex-wrap gap-x-3">
+                      {row.sent != null ? <span>Sent {Math.round(row.sent).toLocaleString("en-US")}</span> : null}
+                      {row.clicks != null ? <span>Clicks {Math.round(row.clicks).toLocaleString("en-US")}</span> : null}
+                      {row.orders != null ? <span>Orders {Math.round(row.orders).toLocaleString("en-US")}</span> : null}
+                      {row.revenue != null ? <span>Revenue ${Math.round(row.revenue).toLocaleString("en-US")}</span> : null}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted">No stats for {video.creativeCode} yet. They link as soon as Promo Analyzer → Insights imports this code.</p>
+            )}
+          </div>
 
           <div className="rounded-xl border border-line bg-white p-4">
             <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">Promo Analyzer</h3>
