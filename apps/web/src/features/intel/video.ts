@@ -34,7 +34,7 @@ import type { IntelBrand } from "./context";
 import { loadBrand } from "./gmail";
 import { captureLanding, loadLanding, storeLandingHtml } from "./landing";
 import { linkVideo } from "./registry";
-import { matchPublisherForPage, organizationScope } from "./video-publisher";
+import { matchPublisherForPage, organizationScope, senderPublisherMatcher } from "./video-publisher";
 import { createWorkspace, ToolMissingError } from "./video-tools";
 
 /** A RUNNING capture whose heartbeat stopped this long ago was interrupted (server restart). */
@@ -397,4 +397,48 @@ async function readVideoHeadline(input: {
     console.error("[intel] video headline failed", error);
   }
   return fallback ? { text: fallback, source: "page" } : null;
+}
+
+/**
+ * Give videos and emails that were never matched (captured before publishers
+ * came from iSpy, or while iSpy lacked the publisher) their iSpy publisher: a
+ * video by its page's host, an email by its sender. Rows with no match are
+ * marked "none" so they are not retried every run; Match publishers on the
+ * inbox re-tries them. Hand-set publishers are never touched.
+ */
+export async function backfillPublishers(options: { limit?: number } = {}): Promise<{ videos: number; emails: number }> {
+  const limit = options.limit ?? 2000;
+  const [videos, emails] = await bypass(async (tx) => {
+    const off = await offOrganizationIds(tx);
+    return Promise.all([
+      tx.intelVideo.findMany({ where: { deletedAt: null, publisherMatchedBy: null, status: "DONE", organizationId: { notIn: off } }, select: { id: true, organizationId: true, url: true }, take: limit }),
+      tx.intelEmail.findMany({ where: { deletedAt: null, publisherMatchedBy: null, organizationId: { notIn: off } }, select: { id: true, organizationId: true, fromAddress: true }, take: limit }),
+    ]);
+  });
+  const counts = { videos: 0, emails: 0 };
+  for (const organizationId of new Set(videos.map((row) => row.organizationId))) {
+    const scope = await organizationScope(organizationId);
+    const db = tenantDb(organizationId);
+    for (const row of videos.filter((video) => video.organizationId === organizationId)) {
+      const match = await matchPublisherForPage(scope, row.url).catch(() => null);
+      await db.intelVideo.updateMany({
+        where: { id: row.id, publisherMatchedBy: null },
+        data: match ? { ispyPublisherId: match.ispyPublisherId, publisherName: match.publisherName, publisherMatchedBy: match.publisherMatchedBy } : { publisherMatchedBy: "none" },
+      });
+      if (match) counts.videos += 1;
+    }
+  }
+  for (const organizationId of new Set(emails.map((row) => row.organizationId))) {
+    const publisherOf = await senderPublisherMatcher(organizationId);
+    const db = tenantDb(organizationId);
+    for (const row of emails.filter((email) => email.organizationId === organizationId)) {
+      const match = publisherOf(row.fromAddress);
+      await db.intelEmail.updateMany({
+        where: { id: row.id, publisherMatchedBy: null },
+        data: match ? { ispyPublisherId: match.ispyPublisherId, publisherName: match.publisherName, publisherMatchedBy: match.publisherMatchedBy } : { publisherMatchedBy: "none" },
+      });
+      if (match) counts.emails += 1;
+    }
+  }
+  return counts;
 }
