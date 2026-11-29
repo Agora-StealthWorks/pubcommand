@@ -349,21 +349,3 @@ model IntelSettings {
   @@index([organizationId])
   @@map("intel_settings")
 }
-
-/// A key for the VidRipper Chrome extension: it sends captures from a person's browser into one brand's Videos.
-/// Only the SHA-256 of the key is stored; the key itself is inside the extension the person downloaded.
-model IntelCaptureToken {
-  id             String    @id @default(uuid()) @db.Uuid
-  organizationId String    @map("organization_id") @db.Uuid
-  brandId        String    @map("brand_id") @db.Uuid
-  userId         String    @map("user_id") @db.Uuid
-  /// First characters of the key, for recognising it.
-  prefix         String
-  tokenHash      String    @unique @map("token_hash")
-  createdAt      DateTime  @default(now()) @map("created_at")
-  lastUsedAt     DateTime? @map("last_used_at")
-  revokedAt      DateTime? @map("revoked_at")
-
-  @@index([organizationId, brandId, userId])
-  @@map("intel_capture_tokens")
-}
