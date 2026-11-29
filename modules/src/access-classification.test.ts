@@ -40,7 +40,7 @@ describe("permission classification of the real manifests", () => {
     const list = sql.match(/read_perms text\[\] := ARRAY\[([\s\S]*?)\];/)?.[1] ?? "";
     // charts.read was added to existing User/Editor roles by the later migration below, and
     // vidripper.read by 20261129210000_user_profiles (to every role that had intel.read);
-    // billing.read was removed with the Billing app (20261129250000_remove_billing_app).
+    // billing.read was removed with the Billing app (20261130120000_remove_billing_app).
     expect([...list.matchAll(/'([^']+)'/g)].map((m) => m[1]).filter((key) => key !== "billing.read").concat("charts.read", "vidripper.read").sort()).toEqual(READ);
   });
 
