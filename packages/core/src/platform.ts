@@ -115,8 +115,8 @@ export function decideAdminAccess(input: {
   // iSpy's email image proxy checks its own signed URLs. The email reader's sandboxed frame
   // sends no cookies, so the images would otherwise be sent to the login page.
   if (input.pathname === "/api/ispy/img") return { type: "allow" };
-  // The VidRipper Chrome extension posts captures with its own key (no session cookie).
-  if (input.pathname === "/api/intel/extension/capture") return { type: "allow" };
+  // The PubCommand Extension calls its API with its own key (no session cookie).
+  if (pathIs(input.pathname, "/api/extension")) return { type: "allow" };
   // Platform AI agents: the MCP server and its OAuth endpoints check their own tokens (no session).
   if (
     pathIs(input.pathname, "/api/mcp") ||

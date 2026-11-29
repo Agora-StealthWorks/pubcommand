@@ -313,3 +313,20 @@ model PlatformAuditLog {
   @@map("platform_audit_logs")
 }
 
+
+/// A sign-in of the PubCommand browser extension (Chrome). Belongs to a person, not an organization:
+/// the extension lists every organization and brand the person can work in and checks access on each call.
+/// Only the SHA-256 of the key is stored. Platform table: row-level security allows app.bypass_rls only.
+model ExtensionToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  /// First characters of the key, for recognising it.
+  prefix     String
+  tokenHash  String    @unique @map("token_hash")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  lastUsedAt DateTime? @map("last_used_at")
+  revokedAt  DateTime? @map("revoked_at")
+
+  @@index([userId])
+  @@map("extension_tokens")
+}
