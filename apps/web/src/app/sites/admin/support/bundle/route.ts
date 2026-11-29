@@ -18,12 +18,12 @@ export async function GET(request: Request) {
   const staff = auth.user ? await readStaff(auth.user.id) : null;
   if (!auth.user || !staff || !staffReady(staff, auth.session)) return new Response("Not found", { status: 404 });
   const profileId = new URL(request.url).searchParams.get("profile");
-  const profile = profileId && UUID.test(profileId) ? await platformTx((tx) => tx.platformSupportProfile.findFirst({ where: { id: profileId, archivedAt: null }, select: { id: true, name: true, audiences: true } })) : null;
+  const profile = profileId && UUID.test(profileId) ? await platformTx((tx) => tx.platformSupportProfile.findFirst({ where: { id: profileId, archivedAt: null }, select: { id: true, name: true, audiences: true, agentContext: true } })) : null;
   if (profileId && !profile) return new Response("Not found", { status: 404 });
   const where = await currentRequest();
   const appOrigin = buildSiteUrl({ rootDomain: rootDomain(), requestHost: where.host, site: { kind: "app" }, pathname: "/" }).replace(/\/$/, "");
   const label = profile ? `pubcommand-support-${profile.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "profile"}` : "pubcommand-support";
-  const bundle = await supportBundle(appOrigin, profile?.audiences, label);
+  const bundle = await supportBundle(appOrigin, profile?.audiences, label, profile?.agentContext ?? "");
   await appendPlatformAudit({
     actorId: auth.user.id,
     action: "platform_support.bundle_exported",

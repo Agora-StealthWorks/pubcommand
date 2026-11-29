@@ -2,7 +2,7 @@ import { buildSiteUrl } from "@pubcommand/core";
 import { entitledFromState, loadEntitlementStates, platformTx, rawPrisma } from "@pubcommand/db";
 import { moduleRegistry } from "@pubcommand/modules";
 import { contentHash } from "../../../../../modules/support/render";
-import { PLATFORM_ADMIN, PLATFORM_WIDE, linksArticle, orgAppsArticle } from "../../../../../modules/support/platform-kb";
+import { AGENTS_ONLY, PLATFORM_ADMIN, linksArticle, orgAppsArticle } from "../../../../../modules/support/platform-kb";
 import { rootDomain } from "@/lib/auth";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
 
@@ -17,7 +17,8 @@ export function organizationAddress(slug: string): string {
 
 /** Writes a generated, read-only article; the content hash keeps an unchanged one from being written or pushed again. */
 async function writeGenerated(article: Generated, place: Placement): Promise<"created" | "updated" | "unchanged"> {
-  const hash = contentHash(`${article.title}\n${article.summary}\n${article.body}`);
+  // The placement is part of the hash, so moving an article (e.g. to Agents only) is written too.
+  const hash = contentHash(`${article.title}\n${article.summary}\n${article.body}\n${place.audience}|${place.category}|${place.moduleId}|${place.order}`);
   return platformTx(async (tx) => {
     const row = await tx.platformSupportArticle.findUnique({ where: { slug: article.slug }, select: { id: true, sourceHash: true, archivedAt: true } });
     const data = { title: article.title, summary: article.summary, body: article.body, ...place, sourcePath: "(generated)", sourceHash: hash, generated: true, archivedAt: null };
@@ -55,7 +56,7 @@ export async function regenerateOrgAppsArticle(): Promise<"created" | "updated" 
 }
 
 /**
- * The generated "How PubCommand links work" article (audience platform-wide): the addresses and
+ * The generated "How PubCommand links work" article (audience Agents only: support agents read it, people never see it as a page): the addresses and
  * the link to every app page, from the app manifests' menus. Support agents use it to send people
  * straight to the page that does what they asked.
  */
@@ -64,5 +65,5 @@ export async function regenerateLinksArticle(): Promise<"created" | "updated" | 
     .all()
     .filter((manifest) => manifest.id !== "example")
     .map((manifest) => ({ id: manifest.id, name: manifest.name, description: manifest.description, pages: manifest.nav.map((item) => ({ label: item.label, href: item.href })) }));
-  return writeGenerated(linksArticle({ root: rootDomain(), apps }), { moduleId: "getting-help", category: "Getting started", audience: PLATFORM_WIDE, order: 2 });
+  return writeGenerated(linksArticle({ root: rootDomain(), apps }), { moduleId: "getting-help", category: "Getting started", audience: AGENTS_ONLY, order: 2 });
 }

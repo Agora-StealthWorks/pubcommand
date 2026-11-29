@@ -30,8 +30,9 @@ Searches that found nothing are listed. Write a guide, then mark the question an
 
 ## Chat and AI tools
 1. Under **Agents, ElevenLabs & API**, connect the platform's ElevenLabs key.
-2. Add an access profile, tick the audiences it may read, and paste the ElevenLabs agent id.
-3. Click **Push to ElevenLabs**. The agent gets the guides, the tools and its instructions.
-4. Under **Chat widget**, paste the agent's embed code and turn it on. Each person's chat only answers from guides they may read, for apps their organization has.
+2. Add an access profile, tick the audiences it may read, and paste the ElevenLabs agent id. Keep **Agents only** ticked: it holds guides only the agent reads, like the links guide.
+3. Optional: write in **Agent context** anything extra the agent should know or do (tone, who it helps, when to send someone to a person). Click **Save**.
+4. Click **Push to ElevenLabs**. The agent gets the guides, the tools and its instructions.
+5. Under **Chat widget**, paste the agent's embed code and turn it on. Each person's chat only answers from guides they may read, for apps their organization has.
 
 Other AI chat tools: make a key on a profile and use the read API. **Which apps each organization has** is a guide PubCommand writes by itself; it cannot be edited.

@@ -97,6 +97,9 @@ model PlatformSupportProfile {
   keyCreatedAt   DateTime?                @map("key_created_at")
   lastUsedAt     DateTime?                @map("last_used_at")
   personaName    String                   @default("") @map("persona_name")
+  /// Extra instructions and background for this agent, set by a super admin (tone, who it serves,
+  /// when to hand over to a person). Added to its system prompt on every push and in the bundle.
+  agentContext   String                   @default("") @map("agent_context")
   /// ElevenLabs agent id (optional).
   remoteAgentId  String?                  @map("remote_agent_id")
   /// ElevenLabs workspace secret holding "Bearer <key>", used by the pushed tools.
