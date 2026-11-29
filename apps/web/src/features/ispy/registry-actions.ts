@@ -59,7 +59,8 @@ export async function savePublisherAction(formData: FormData) {
   const linkedOrganizationId = uuidOrNull(formData.get("organizationId"));
   if (linkedOrganizationId) {
     const taken = await ispyDb((tx) => tx.ispyPublisher.findFirst({ where: { linkedOrganizationId, deletedAt: null, type: { notIn: ["AFFILIATE", "GROUP"] }, ...(id ? { NOT: { id } } : {}) }, select: { name: true } }));
-    if (taken) go(back, { error: `That organization is already the publisher ${taken.name}. Merge the two instead.` });
+    // Usually the publisher here is the parent of that one (The Oxford Group ← Oxford Club): point to the right tool.
+    if (taken) go(back, { error: `That organization is already linked to the publisher ${taken.name}. If ${taken.name} belongs under ${name}, open ${taken.name}'s Settings and use "Make it a brand of…" ${name}: it becomes a brand here and brings the organization link with it. If they are the same publisher, use Merge.` });
   }
   const data = {
     name,
