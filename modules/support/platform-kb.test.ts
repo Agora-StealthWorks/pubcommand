@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   appFeatureOptions,
   articleDocs,
+  agentReadAudiences,
   fitsApps,
   linksArticle,
   orgAppsArticle,
@@ -250,5 +251,22 @@ describe("linksArticle", () => {
     expect(guide).toContain("## Links");
     expect(guide).toContain("pubcommand-links");
     expect(guide).toContain("Never make up a link.");
+  });
+});
+
+describe("agents only and agent context", () => {
+  it("never shows Agents only to people, not even staff, but lets an agent read it for anyone", () => {
+    expect(visibleAudiences({ staff: true, orgAdmin: false }, ["platform-wide", "org-admin", "platform-admin", "agents-only"])).not.toContain("agents-only");
+    expect(agentReadAudiences(["platform-wide", "org-admin", "agents-only"], ["platform-wide"])).toEqual(["platform-wide", "agents-only"]);
+    // A profile without it does not get it.
+    expect(agentReadAudiences(["platform-wide"], ["platform-wide", "org-admin"])).toEqual(["platform-wide"]);
+  });
+
+  it("puts the staff's agent context in the guide, before the rules that always win", () => {
+    const guide = platformSupportGuide({ agentContext: "Keep answers short." });
+    expect(guide).toContain("## Context from PubCommand");
+    expect(guide).toContain("Keep answers short.");
+    expect(guide.indexOf("Keep answers short.")).toBeLessThan(guide.indexOf("## Rules you never break"));
+    expect(platformSupportGuide({})).not.toContain("## Context from PubCommand");
   });
 });

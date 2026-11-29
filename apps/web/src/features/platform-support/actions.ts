@@ -233,16 +233,17 @@ export async function saveProfileAction(formData: FormData) {
   const audiences = [...new Set(formData.getAll("audiences").map(String))].filter((slug) => live.has(slug));
   const remoteAgentId = field(formData, "remoteAgentId", 120) || null;
   const personaName = field(formData, "personaName", 60);
+  const agentContext = String(formData.get("agentContext") ?? "").replace(/\r\n/g, "\n").trim().slice(0, 8000);
   if (!name) go(back, { error: "A profile needs a name." });
   if (!audiences.length) go(back, { error: "Tick at least one audience this profile may read." });
   const id = field(formData, "id", 60);
   if (id) {
     if (!UUID.test(id)) go(back, { error: "Unknown profile." });
-    await platformTx((tx) => tx.platformSupportProfile.update({ where: { id }, data: { name, audiences, remoteAgentId, personaName } }));
-    await audit(actorId, "platform_support.profile.updated", "platform_support_profile", id, { audiences: audiences.join(","), agent: Boolean(remoteAgentId) });
-    go(back, { notice: `${name} saved.` });
+    await platformTx((tx) => tx.platformSupportProfile.update({ where: { id }, data: { name, audiences, remoteAgentId, personaName, agentContext } }));
+    await audit(actorId, "platform_support.profile.updated", "platform_support_profile", id, { audiences: audiences.join(","), agent: Boolean(remoteAgentId), context: agentContext.length > 0 });
+    go(back, { notice: `${name} saved. Push to ElevenLabs to send the change.` });
   }
-  const row = await platformTx((tx) => tx.platformSupportProfile.create({ data: { name, audiences, remoteAgentId, personaName, createdById: actorId } }));
+  const row = await platformTx((tx) => tx.platformSupportProfile.create({ data: { name, audiences, remoteAgentId, personaName, agentContext, createdById: actorId } }));
   await audit(actorId, "platform_support.profile.created", "platform_support_profile", row.id, { audiences: audiences.join(","), agent: Boolean(remoteAgentId) });
   go(back, { notice: `${name} added. Make a key for an AI chat tool, or push it to ElevenLabs.` });
 }
