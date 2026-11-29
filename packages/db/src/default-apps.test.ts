@@ -2,7 +2,8 @@ import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { provisionOrganization } from "./provision";
-import { readDefaultAppIds, saveDefaultAppIds } from "./platform-settings";
+import { readDefaultAppIds, readDisabledApps, saveDefaultAppIds, setAppDisabledGlobally } from "./platform-settings";
+import { loadEntitlementState, entitledFromState, organizationHasModule } from "./entitlements";
 
 const databaseUrl = process.env.DATABASE_URL ?? "postgresql://postgres:postgres@127.0.0.1:5432/pubcommand";
 process.env.DATABASE_URL = databaseUrl;
@@ -22,7 +23,7 @@ describe("default apps for new organizations", () => {
   });
 
   afterAll(async () => {
-    await db.platformSetting.deleteMany({ where: { key: "default_apps" } });
+    await db.platformSetting.deleteMany({ where: { key: { in: ["default_apps", "disabled_apps"] } } });
     if (orgIds.length) await db.organization.deleteMany({ where: { id: { in: orgIds } } });
     await db.user.deleteMany({ where: { email: { in: emails } } });
     await db.plan.deleteMany({ where: { id: planId } });
@@ -60,5 +61,27 @@ describe("default apps for new organizations", () => {
     // Finance has no saved default yet: every plan app starts on.
     expect(await create(`defc-${suffix}`, "finance")).toEqual({ knowledge: true, editorial: true, settings: true });
     expect(await readDefaultAppIds(undefined, "finance")).toBeNull();
+  });
+
+  it("uses the General list for a niche with no list of its own, and keeps other niches' lists", async () => {
+    await saveDefaultAppIds({ actorId, niche: "general", moduleIds: ["editorial"], allowedModuleIds: ["knowledge", "editorial", "funnels"] });
+    expect(await readDefaultAppIds(undefined, "finance")).toEqual(["editorial"]);
+    expect(await readDefaultAppIds(undefined, "health")).toEqual(["knowledge"]);
+    await saveDefaultAppIds({ actorId, niche: "health", moduleIds: null, allowedModuleIds: ["knowledge"] });
+    expect(await readDefaultAppIds(undefined, "health")).toEqual(["editorial"]);
+  });
+
+  it("switches an app off for every organization in the entitlement path, and back on", async () => {
+    await db.platformSetting.deleteMany({ where: { key: "default_apps" } });
+    await create(`defd-${suffix}`);
+    const orgId = orgIds.at(-1)!;
+    expect(await organizationHasModule(orgId, "knowledge")).toBe(true);
+    await setAppDisabledGlobally({ actorId, moduleId: "knowledge", disabled: true, allowedModuleIds: ["knowledge", "editorial"] });
+    expect(await readDisabledApps()).toEqual(["knowledge"]);
+    expect(await organizationHasModule(orgId, "knowledge")).toBe(false);
+    expect(entitledFromState((await loadEntitlementState(orgId))!)).toEqual(["editorial", "settings"]);
+    await setAppDisabledGlobally({ actorId, moduleId: "knowledge", disabled: false, allowedModuleIds: ["knowledge", "editorial"] });
+    expect(await organizationHasModule(orgId, "knowledge")).toBe(true);
+    await expect(setAppDisabledGlobally({ actorId, moduleId: "made-up", disabled: true, allowedModuleIds: ["knowledge"] })).rejects.toThrow(/Unknown app/);
   });
 });
