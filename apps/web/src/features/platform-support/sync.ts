@@ -54,13 +54,13 @@ export async function syncPlatformSupport(root: string | null = repoRoot()): Pro
   return platformTx(async (tx) => {
     const result: SupportSyncResult = { ...empty, orgApps, errors };
     if (tutorials.found) {
-      const rows = await tx.platformSupportArticle.findMany({ select: { id: true, slug: true, sourceHash: true, editedAt: true, pendingHash: true, archivedAt: true, generated: true, retiredAt: true } });
+      const rows = await tx.platformSupportArticle.findMany({ select: { id: true, slug: true, sourceHash: true, editedAt: true, pendingHash: true, archivedAt: true, generated: true, retiredAt: true, title: true, summary: true, body: true, audience: true, moduleId: true, category: true, order: true } });
       const actions = planArticleSync(tutorials.items, rows);
       result.tutorials = planCounts(actions);
       for (const action of actions) {
         if (action.kind === "create") await tx.platformSupportArticle.create({ data: { slug: action.tutorial.slug, ...articleData(action.tutorial) } });
         else if (action.kind === "update")
-          await tx.platformSupportArticle.update({ where: { id: action.row.id }, data: { ...articleData(action.tutorial), archivedAt: null, repoChangedAt: null, pendingTitle: null, pendingSummary: null, pendingBody: null, pendingHash: null } });
+          await tx.platformSupportArticle.update({ where: { id: action.row.id }, data: { ...articleData(action.tutorial), archivedAt: null, editedAt: null, editedById: null, repoChangedAt: null, pendingTitle: null, pendingSummary: null, pendingBody: null, pendingHash: null } });
         else if (action.kind === "flag")
           await tx.platformSupportArticle.update({
             where: { id: action.row.id },

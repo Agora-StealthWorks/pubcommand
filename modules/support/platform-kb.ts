@@ -200,11 +200,41 @@ export function parseChangelog(fileName: string, source: string): Parsed<Changel
 
 // ── sync plan: repository files → stored articles ───────────────────────────
 
-export type ArticleRow = { id: string; slug: string; sourceHash: string; editedAt: Date | null; pendingHash: string | null; archivedAt: Date | null; generated?: boolean; retiredAt?: Date | null };
+export type ArticleRow = {
+  id: string;
+  slug: string;
+  sourceHash: string;
+  editedAt: Date | null;
+  pendingHash: string | null;
+  archivedAt: Date | null;
+  generated?: boolean;
+  retiredAt?: Date | null;
+  /** What the guide says now; lets the sync see that the repository caught up with an edit. */
+  title?: string;
+  summary?: string;
+  body?: string;
+  audience?: string;
+  moduleId?: string | null;
+  category?: string;
+  order?: number;
+};
+
+/** The repository file now says exactly what the edited guide says (an edit committed back to the repository). */
+export function fileMatchesRow(tutorial: Tutorial, row: ArticleRow): boolean {
+  return (
+    row.title === tutorial.title &&
+    row.summary === tutorial.summary &&
+    row.body === tutorial.body &&
+    row.audience === tutorial.audience &&
+    (row.moduleId ?? null) === tutorial.moduleId &&
+    row.category === tutorial.category &&
+    row.order === tutorial.order
+  );
+}
 
 export type ArticleAction =
   | { kind: "create"; tutorial: Tutorial }
-  /** Not edited here: take the repository version (also brings back an archived article). */
+  /** Not edited here, or the edit is now in the repository: take the repository version (also brings back an archived article) and follow it again. */
   | { kind: "update"; tutorial: Tutorial; row: ArticleRow }
   /** Edited here and the repository file changed since: keep the edit, hold the new version for review. */
   | { kind: "flag"; tutorial: Tutorial; row: ArticleRow }
@@ -223,6 +253,8 @@ export function planArticleSync(tutorials: readonly Tutorial[], rows: readonly A
     if (!row) actions.push({ kind: "create", tutorial });
     // Taken down by staff: stays down while its file exists (Restore brings it back).
     else if (row.retiredAt) actions.push({ kind: "keep", row });
+    // The edit was committed back to the repository: follow the file again, nothing to review.
+    else if (row.editedAt && !row.archivedAt && fileMatchesRow(tutorial, row)) actions.push(row.sourceHash === tutorial.hash && !row.pendingHash ? { kind: "keep", row } : { kind: "update", tutorial, row });
     else if (!row.editedAt) actions.push(row.sourceHash !== tutorial.hash || row.archivedAt ? { kind: "update", tutorial, row } : { kind: "keep", row });
     else if (row.sourceHash !== tutorial.hash && row.pendingHash !== tutorial.hash) actions.push({ kind: "flag", tutorial, row });
     else if (row.archivedAt) actions.push({ kind: "restore", row });

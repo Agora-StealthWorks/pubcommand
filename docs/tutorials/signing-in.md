@@ -1,66 +1,89 @@
 ---
-title: Signing in and your settings
+title: Sign in, reset your password, and set up your profile
 app: account
+category: Getting started
 audience: platform-wide
 order: 10
-summary: How to sign in and out, reset your password, and set your picture, name, position and social links.
+summary: Get into PubCommand, get back in if you forget your password, and make your profile look right to your team.
 ---
 
-# Signing in and your settings
+# Sign in, reset your password, and set up your profile
 
-## What it is
-Your PubCommand account is your email address. One account works in every organization you belong to, and **Your settings** (your picture, profile and password) are the same everywhere.
+**Who it's for:** everyone
 
-## When to use it
-- The first time you get an invite email.
-- When you forget your password.
-- When you want to add a picture or change your name, position, social links or password.
+> **Words to know**
+> - **Account**: your email address. One account works in every organization you belong to.
+> - **Organization**: your company's workspace in PubCommand (for example, a publisher).
+> - **Sign-in link**: a one-time link PubCommand emails you instead of typing a password.
 
-## How to sign in
-1. Go to the PubCommand sign-in page.
-2. Type your email address.
-3. Type your password, or ask for a sign-in link by email and click it.
-4. You land on your home page. Click **Open** on the organization you want.
+## Sign in
+
+1. Go to **pubcommand.com/login**.
+   *You'll see:* the PubCommand logo, a **Log in** heading, and boxes for **Email** and **Password**.
+
+2. Type your **Email** and **Password**.
+3. Click **Log in**.
+   *You'll see:* your home page, with **Your organizations** shown as cards.
+4. Click **Open** on the organization you want to work in.
+   *You'll see:* that organization's dashboard, with one card per app you can use.
+
+**First time here?** Your invite email has a sign-in link. Click it, and the first time you use it you choose your own password.
 
 ## Forgot your password?
+
 1. On the sign-in page, click **Forgot your password?**
-2. Type your email address.
+   *You'll see:* **Reset your password**, with one **Email** box.
+
+2. Type the email you sign in with and click **Email me a reset link**.
 3. Open the email from PubCommand and click the link.
 4. Choose a new password.
+   *You'll see:* your home page.
+
+Changed your mind? Click **Back to log in**.
 
 ## Open Your settings
-1. Click your picture (or your initials) at the top right of any page.
+
+1. Click your picture (or your initials) at the **far right of the top bar**.
 2. Click **Your settings**.
+   *You'll see:* sections for **Picture**, **Profile**, **Social links** and **Change password**.
 
 ## Add or change your picture
+
 1. In **Your settings**, under **Picture**, choose a file (PNG, JPEG or WebP).
-2. Click **Upload picture**. It is cropped to a square.
+2. Click **Upload picture**.
+   *You'll see:* your picture, cropped to a square. It now shows next to your name.
 3. To take it off, click **Remove picture**.
 
-## Change your profile
-1. In **Your settings**, under **Profile**, fill in your **Name** and **Position** (for example "Senior Copywriter").
-2. Pick your **Primary organization**: the one you work in most. It is listed first on your home page.
-3. Under **Social links**, type a handle (like @name) or a full link. Leave a box blank to hide it.
+## Update your name, job title and main organization
+
+1. In **Your settings**, under **Profile**, fill in **Name** and **Position** (your job title, such as "Senior Copywriter").
+2. Pick your **Primary organization**: the one you use most. It's listed first on your home page.
+3. Under **Social links**, type a handle (like `@name`) or a full link. Leave a box empty to hide it.
 4. Click **Save profile**.
 
 ## Change your password
-1. In **Your settings**, under **Change password** (or **Set a password** if you only used email links), type the new password twice.
-2. Click **Change password** (or **Set password**).
+
+1. In **Your settings**, find **Change password**. (If you've only used sign-in links, it says **Set a password**.)
+2. Type the new password twice.
+3. Click **Change password** (or **Set password**).
 
 ## Log out
-1. Click your picture at the top right.
+
+1. Click your picture at the far right of the top bar.
 2. Click **Log out**.
 
-## Tips
-- Use a password you do not use anywhere else.
-- PubCommand staff never ask for your password.
-- The same menu has **Downloads** (the PubCommand Extension and more) and **Support** (these guides).
+## Troubleshooting
 
-## Common questions
-**I did not get the email.** Check your spam folder. Links expire, so ask for a new one if it is old.
+| What's happening | What to do |
+| --- | --- |
+| The email never arrived | Check your spam or junk folder. Links expire, so if it's old, ask for a new one. |
+| "You do not have access to any organization yet" | Your account exists but nobody has added you to an organization. Ask your organization admin to invite you. |
+| I was signed out on my own | For safety, PubCommand signs you out after **12 hours** without activity. Sign in again. |
+| I want to change my email address | You can't do this yourself yet. Ask PubCommand support. |
 
-**I see "You do not have access to any organization yet".** Ask your organization admin to invite you.
+## Good to know
 
-**Who sees my picture and position?** The people you work with, next to your name.
-
-**Can I change my email?** Not yourself yet. Ask PubCommand support to change it.
+- Use a password you don't use anywhere else.
+- PubCommand staff will never ask for your password.
+- The same picture menu also has **Downloads** (the PubCommand Extension for Chrome) and **Support** (these guides).
+- Your picture and position are shown to the people you work with, next to your name.

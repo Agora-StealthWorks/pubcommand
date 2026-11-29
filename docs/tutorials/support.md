@@ -1,30 +1,38 @@
 ---
-title: Support Knowledge
+title: Set up Support Knowledge for your customer support assistant
 app: support
+category: Apps
 audience: platform-wide
 order: 150
-summary: Decide what your customer support agents may say, and send it to chat or phone assistants.
+summary: "Decide what your customer support assistant (for example an ElevenLabs chat or voice agent) may tell your readers, and see what it couldn't answer."
 ---
 
-# Support Knowledge
+# Set up Support Knowledge for your customer support assistant
 
-## What it is
-**Support Knowledge** holds customer-safe facts about your brand (products, prices, policies, how-tos) for your customer support assistants, for example an ElevenLabs voice or chat agent.
+**Who it's for:** support leads, organization admins · **Where:** left menu → **Support Knowledge** (`/support` in your organization)
 
-## When to use it
-- To set up an AI support assistant for your readers.
-- To see questions the assistant could not answer.
+This is for **your readers'** support. For help using PubCommand itself, see "Get help in PubCommand".
 
-## How to set it up
-1. Open **Support Knowledge** in the left menu.
-2. Add records, or import them from **Sources** (Publication Setup, your website, the Brain).
-3. Publish the records you are happy with.
-4. Open **Agents** and add an agent. Pick what it may talk about and for whom (public or members).
+> **Words to know**
+> - **Record**: one customer-safe answer (a product, price, policy or how-to).
+> - **Agent**: one support assistant and what it's allowed to talk about.
+> - **Gap**: a question the assistant couldn't answer.
+
+## Set it up
+
+1. Open **Support Knowledge**.
+   *You'll see:* tabs for **Records**, **Sources**, **Agents** and **Gaps**.
+2. Add answers: click **+ New record**, or pull them in from **Sources** (for example, publications and editors from Publication Setup).
+3. **Publish** the records you're happy with. Only published records reach an assistant.
+4. Open **Agents** and add an agent. Choose what it may talk about and for whom (public or members).
 5. Connect ElevenLabs with your API key and push, or download the bundle and upload it by hand.
 
-## Gaps
-Open **Gaps** to see questions the assistant could not answer. Turn each into a record.
+## Fill the gaps
 
-## Tips
-- Only published records reach an assistant.
-- Prices need a person with publish rights to confirm them.
+Open **Gaps** to see questions the assistant couldn't answer. Turn each into a record.
+
+## Good to know
+
+- Internal material is blocked from reaching an assistant.
+- Prices need someone with publish rights to confirm them.
+- Keep API keys private. They're shown only once.

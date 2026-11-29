@@ -18,7 +18,6 @@ Register the manifest in `modules/src/index.ts`. The registry rejects duplicate 
 | `vidripper` | `/vidripper` (iSpy's video pages; `/ispy/videos` redirects) | `vidripper.read`, `vidripper.write` | `vidripper` |
 | `forms` | `/forms` | `forms.read`, `forms.write`, `forms.export` | `forms` |
 | `charts` | `/charts` | `charts.read` | `charts` |
-| `billing` | `/billing` | `billing.read`, `billing.manage` | `billing` |
 | `websites` | `/websites` (+ sub-menu) | `websites.read`, `websites.write`, `websites.publish`, `websites.members` | `websites` |
 
 Each manifest also declares `routes`, `events`, `jobs`, and `settingsSchema`. Those arrays are placeholders.
@@ -27,7 +26,7 @@ Each manifest also declares `routes`, `events`, `jobs`, and `settingsSchema`. Th
 
 ## TODO
 
-Do not implement knowledge, editorial, performance, promo-studio, intel, forms, charts, or billing in the foundation. Later PRs own the pages, jobs, and events. Billing checkout and invoices are out of scope here.
+Do not implement knowledge, editorial, performance, promo-studio, intel, forms, or charts in the foundation. Later PRs own the pages, jobs, and events. PubCommand has no Billing app: there are no plans to charge in the product, so there is no billing page, checkout or invoices.
 
 ## Entitlement, roles and app access
 

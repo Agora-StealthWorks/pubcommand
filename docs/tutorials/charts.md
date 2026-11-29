@@ -1,31 +1,34 @@
 ---
-title: ChartBuilder
+title: Make a stock chart with ChartBuilder
 app: charts
+category: Apps
 audience: platform-wide
 order: 80
-summary: Make clean stock charts for promos and publications, and download them.
+summary: Make a clean, accurate stock, crypto or index chart for a promo, social post or publication, and download it.
 ---
 
-# ChartBuilder
+# Make a stock chart with ChartBuilder
 
-## What it is
-**ChartBuilder** makes good-looking stock charts from real market data, for promos, social posts and publications. It is not a trading tool.
+**Who it's for:** copywriters, designers (finance brands) · **Where:** left menu → **ChartBuilder** (`/charts`)
 
-## When to use it
-When you need a chart of a stock, crypto or index for copy.
+It's for making charts, not for trading.
 
-## How to make a chart
-1. Open **ChartBuilder** in the left menu.
-2. Type a ticker (for example AAPL or BTC-USD).
-3. Pick the period, the chart type and a Promo or Publication template.
-4. Pick a size (for example a social post).
-5. Add a headline, text, arrows or images and drag them into place.
-6. Click **Download**: PNG, JPG, SVG, PDF or AI.
+## Make a chart
 
-## Tips
-- Headline numbers like the gain come from the data, so they are always right.
-- Compare up to four other lines on one chart.
-- Save charts into projects to find them later.
+1. Open **ChartBuilder**.
+   *You'll see:* the chart on the right and **Data**, **Design**, **Headline** and **Annotations** settings.
+2. Under **Data**, type a **Ticker**. It can be a stock (AAPL), crypto (BTC-USD), a ratio (CPER/GLD), an economic series (FRED:DGS10), or **CSV** to paste your own data.
+3. Pick the **Period**, **Timeframe** and **Prices**.
+4. Optional: under **Compare**, add up to 4 tickers to draw against it.
+5. Under **Design**, pick a **Template** (Promo or Publication), a **Size** (for example a social post), and colours and titles.
+6. Check the **Headline** numbers. *You'll see:* "Data says:" with the total gain, a rounded-down version and the yearly rate.
+7. Add text, boxes, arrows, dots or images under **Annotations** and drag them into place.
+8. Click **Download**: PNG, JPG, SVG, PDF or AI.
 
-## Common questions
-**The gain looks rounded.** The short form rounds down on purpose, so a claim is never overstated.
+## Good to know
+
+- Headline numbers come from the data, so they're always right.
+- The short form rounds **down** on purpose, so a claim is never overstated.
+- PDF and AI files are vector (Illustrator opens the AI file).
+- Save charts into **Projects**. Use **Bulk** to make many at once and **Templates** for your house styles.
+- ChartBuilder shows only for finance brands.

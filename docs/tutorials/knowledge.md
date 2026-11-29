@@ -1,35 +1,51 @@
 ---
-title: Brain
+title: "Keep and search your team's knowledge in the Brain"
 app: knowledge
+category: Apps
 audience: platform-wide
 order: 10
-summary: Your brand's notebook: write notes, search them, attach files and ask questions in plain words.
+summary: Keep what your team knows (style guides, offers, what worked) in one place, find it fast, and ask questions in plain words.
 ---
 
-# Brain
+# Keep and search your team's knowledge in the Brain
 
-## What it is
-The **Brain** is your brand's shared notebook. Notes can link to each other, have attachments, and be searched. **Ask the Brain** answers questions from your notes.
+**Who it's for:** everyone · **Where:** left menu → **Brain** (`/knowledge`)
 
-## When to use it
-- To keep what your team knows in one place: style guides, offers, what worked.
-- To find something quickly, or ask "what do we know about…".
+> **Words to know**
+> - **Note**: one page in the Brain.
+> - **Folder**: a group of notes.
+> - **Shared note**: a note other brands in your organization can see.
 
-## How to add a note
-1. Open **Brain** in the left menu.
-2. Click **New note**.
-3. Type a title and the note. Use `[[Another note]]` to link to another note.
+## Find your way around
+
+*You'll see:* your brand's folders on the left with note counts, **Ask the Brain** at the top, and **Recently updated** notes. Tabs: **Home**, **Ask the Brain**, **Graph**, **+ New note**, **Import**.
+
+## Add a note
+
+1. Open **Brain** and click **+ New note**.
+2. Type a title and the note. To link to another note, type its title in double square brackets, like `[[Our style guide]]`.
+3. Choose whether it's private to your brand or shared with your organization's other brands.
 4. Save.
 
-## How to ask the Brain
-1. Open **Brain**, then **Ask**.
-2. Type your question in plain words.
-3. Read the answer. The numbers in brackets link to the notes it used.
+## Ask the Brain a question
 
-## Tips
-- Other apps also add notes here (for example Promo Analyzer and the Calendar), so the Brain learns as you work.
-- You can import a whole folder of Markdown notes (an Obsidian vault) as a zip.
-- A note can be private to your brand or shared with the other brands in your organization.
+1. Type your question in **Ask the Brain**, in plain words, for example "What's our refund policy?".
+2. Click **Ask**.
+   *You'll see:* an answer built only from your notes. The numbers in brackets link to the notes it used.
 
-## Common questions
-**Can other organizations see my notes?** No. Your Brain belongs to your organization.
+## Bring in existing notes
+
+Use **Import** to upload a whole folder of Markdown notes (for example an Obsidian vault) as a zip file.
+
+## Good to know
+
+- Other apps add notes for you as you work, for example Promo Analyzer reviews, Track Record results and Calendar issues.
+- **Graph** shows how notes link to each other.
+- **Shared across brands** shows notes other brands shared.
+
+## Troubleshooting
+
+| What's happening | What to do |
+| --- | --- |
+| Can other organizations see my notes? | No. Your Brain belongs to your organization. |
+| Ask gave a weak answer | The Brain only knows what's in your notes. Add a note on the topic. |
