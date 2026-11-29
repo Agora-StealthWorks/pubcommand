@@ -18,6 +18,7 @@ import { backPath, checked, list, optional, readConditionRows, text, uuidOrNull 
 import { recordTypeFix, senderCopyIds, syncCorrectionsNote } from "./corrections";
 import { mergePublications, mergePublishers, removePublication } from "./merge";
 import { ispyDb } from "./db";
+import { syncRegistryNotes } from "./registry-note";
 import { afterIngest } from "./pipeline";
 import { blockPromo, mergePromos } from "./promos";
 import { ISPY_GMAIL_STATE_SLUG, syncIspyGmail } from "./providers/gmail";
@@ -27,6 +28,8 @@ import { readIspySettings, sealSecret, writeIspySettings, isSlackWebhookUrl } fr
 /** Admin → iSpy console actions. Every one re-checks platform.ispy.manage and is audited. */
 
 function go(path: string, flash: { error?: string; notice?: string }): never {
+  // A saved change on the registry pages refreshes the Master Brain's map of it right after.
+  if (flash.notice) after(() => syncRegistryNotes().then(() => undefined, (error: unknown) => console.error("[ispy] registry note failed", error)));
   const [base, query = ""] = path.split("?");
   const params = new URLSearchParams(query);
   params.delete("error");

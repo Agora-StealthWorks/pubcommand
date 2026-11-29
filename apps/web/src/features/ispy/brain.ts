@@ -155,14 +155,20 @@ async function noteContext(copyId: string): Promise<NoteContext | null> {
     const publicationIds = [...new Set(copy.emails.map((e) => e.publicationId).filter((x): x is string => !!x))];
     const [publishers, publications, promo] = await Promise.all([
       tx.ispyPublisher.findMany({ where: { id: { in: publisherIds } }, select: { id: true, name: true, type: true, linkedOrganizationId: true, linkedBrandId: true } }),
-      tx.ispyPublication.findMany({ where: { id: { in: publicationIds } }, select: { id: true, name: true, linkedOrganizationId: true, linkedBrandId: true, publisherId: true } }),
+      tx.ispyPublication.findMany({ where: { id: { in: publicationIds } }, select: { id: true, name: true, linkedOrganizationId: true, linkedBrandId: true, publisherId: true, brand: { select: { name: true, linkedBrandId: true } } } }),
       copy.promoId ? tx.ispyPromo.findUnique({ where: { id: copy.promoId }, select: { advertiserLabel: true, advertiser: { select: { label: true } } } }) : null,
     ]);
     const firstPublisher = publishers.find((p) => p.id === first.publisherId);
     const linked: NoteContext["linked"] = [];
+    // Group → Publisher (organization) → Brand → Publication: the copy teaches the PubCommand brand
+    // of its publication's brand (or the publication's own link), in that brand's organization.
+    const brandIds = [...new Set(publications.map((p) => p.brand?.linkedBrandId ?? p.linkedBrandId).filter((x): x is string => !!x))];
+    const brandOrg = new Map((brandIds.length ? await tx.brand.findMany({ where: { id: { in: brandIds } }, select: { id: true, organizationId: true } }) : []).map((b) => [b.id, b.organizationId]));
     for (const pub of publications) {
-      const orgId = pub.linkedOrganizationId ?? publishers.find((p) => p.id === pub.publisherId)?.linkedOrganizationId ?? null;
-      if (orgId) linked.push({ organizationId: orgId, brandId: pub.linkedBrandId ?? publishers.find((p) => p.id === pub.publisherId)?.linkedBrandId ?? null, publication: pub.name });
+      const publisher = publishers.find((p) => p.id === pub.publisherId);
+      const brandId = pub.brand?.linkedBrandId ?? pub.linkedBrandId ?? publisher?.linkedBrandId ?? null;
+      const orgId = (brandId ? brandOrg.get(brandId) : null) ?? pub.linkedOrganizationId ?? publisher?.linkedOrganizationId ?? null;
+      if (orgId && !linked.some((l) => l.organizationId === orgId && l.brandId === brandId)) linked.push({ organizationId: orgId, brandId, publication: pub.name });
     }
     for (const p of publishers) if (p.linkedOrganizationId && !linked.some((l) => l.organizationId === p.linkedOrganizationId)) linked.push({ organizationId: p.linkedOrganizationId, brandId: p.linkedBrandId, publication: p.name });
     const note = copyNote({
@@ -176,7 +182,10 @@ async function noteContext(copyId: string): Promise<NoteContext | null> {
       text: first.textBody,
     });
     const kind = first.sendKind === "AFFILIATE" ? "Affiliate" : firstPublisher?.type === "INTERNAL" || linked.length ? "Internal" : "External";
-    return { note, feed: copy.feed, folderKind: kind, publisherName: (firstPublisher?.name ?? "Unknown").replace(/[/\\]/g, "-"), linked };
+    const firstPublication = publications.find((p) => p.id === first.publicationId);
+    const clean = (v: string) => v.replace(/[/\\]/g, "-");
+    const path = [firstPublisher?.name ?? "Unknown", firstPublication?.brand?.name, firstPublication?.name].filter((x): x is string => !!x).map(clean).join("/");
+    return { note, feed: copy.feed, folderKind: kind, publisherName: path, linked };
   });
 }
 
@@ -191,6 +200,13 @@ export async function syncCopyNote(copyId: string): Promise<void> {
   if (!ctx) return;
   const niche = ctx.feed === "HEALTH" ? "health" : "finance";
   const brandTargets = ctx.linked.filter((l) => l.brandId);
+  // After a move or merge, a brand the copy no longer belongs to loses its note, and a note
+  // already in the right organization moves to the right brand (teachBrain matches by sourceRef).
+  await ispyDb(async (tx) => {
+    const ref = `ispy-copy:${copyId}`;
+    for (const t of brandTargets) await tx.knowledgePage.updateMany({ where: { organizationId: t.organizationId, sourceRef: ref, NOT: { brandId: t.brandId } }, data: { brandId: t.brandId } });
+    await tx.knowledgePage.updateMany({ where: { sourceRef: ref, deletedAt: null, organizationId: { notIn: brandTargets.map((t) => t.organizationId) } }, data: { deletedAt: new Date() } });
+  }).catch((error: unknown) => console.error("[ispy] brand note cleanup failed", copyId, error));
   if (brandTargets.length) {
     // Taught to the brand now (and learned up from there): retire an earlier direct Master Brain copy.
     await mainBrain((tx) => tx.mainBrainNote.updateMany({ where: { key: `ispy:copy:${copyId}`, editedAt: null, deletedAt: null }, data: { deletedAt: new Date() } })).catch(() => undefined);
@@ -290,4 +306,19 @@ export async function deepAnalyzeCopy(copyId: string): Promise<{ ok: true } | { 
   if (answer.status !== "ok") return { error: answer.reason };
   await ispyDb((tx) => tx.ispyCopy.update({ where: { id: copyId }, data: { deepAnalysis: { ...answer.data, analyzedAt: new Date().toISOString() } as Prisma.InputJsonValue } }));
   return { ok: true };
+}
+
+/**
+ * Once after the 2026-11-29 reorganisation (organization → publisher → brand → publication →
+ * list): every copy note is marked stale, so the inbox poll's catch-up re-files each one under
+ * its publisher and brand and teaches the right brand's Brain (and no longer the old one).
+ */
+export async function refileAllCopyNotesOnce(): Promise<number> {
+  const KEY = "brainRefile2026_11_29";
+  return ispyDb(async (tx) => {
+    if (await tx.ispySetting.findUnique({ where: { key: KEY } })) return 0;
+    const res = await tx.ispyCopy.updateMany({ where: { mergedIntoId: null }, data: { brainSyncedAt: null } });
+    await tx.ispySetting.create({ data: { key: KEY, value: { at: new Date().toISOString(), copies: res.count } } });
+    return res.count;
+  });
 }

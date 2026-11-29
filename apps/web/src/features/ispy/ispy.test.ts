@@ -393,4 +393,29 @@ describe("iSpy shared data", () => {
     });
     await db.organization.deleteMany({ where: { id: org.id } });
   });
+
+  it("writes the Master Brain's map of groups, publishers, brands, publications and lists", async () => {
+    const { buildRegistryMarkdown, syncRegistryNotes } = await import("./registry-note");
+    const org = await db.organization.create({ data: { name: `${suffix} Map Org`, slug: `map-${suffix}`, planId: ids.plan, seatLimit: 5 } });
+    const brand = await tenantDb(org.id).brand.create({ data: { organizationId: org.id, name: `${suffix} Map Brand`, slug: `mapb-${suffix}`, niche: "finance" } });
+    const cal = await tenantDb(org.id).calendarPublication.create({ data: { organizationId: org.id, brandId: brand.id, code: "MAPX", name: `${suffix} Map Daily` } });
+    const made = await ispyDb(async (tx) => {
+      const group = await tx.ispyPublisher.create({ data: { name: `${suffix} Agora`, type: "GROUP" } });
+      const publisher = await tx.ispyPublisher.create({ data: { name: `${suffix} Map Publisher`, type: "INTERNAL", parentId: group.id, linkedOrganizationId: org.id } });
+      const b = await tx.ispyBrand.create({ data: { publisherId: publisher.id, name: `${suffix} Map Brand`, linkedBrandId: brand.id } });
+      const pub = await tx.ispyPublication.create({ data: { publisherId: publisher.id, brandId: b.id, name: `${suffix} Map Daily`, linkedCalendarPublicationId: cal.id } });
+      await tx.ispyList.create({ data: { publisherId: publisher.id, publicationId: pub.id, name: `${suffix} Map Daily Partners`, kind: "DEDICATED", category: "MARKETING_FILE" } });
+      return { group, publisher };
+    });
+    const { body } = await buildRegistryMarkdown("FINPUB");
+    expect(body).toContain(`## ${suffix} Agora (publishing group)`);
+    expect(body).toContain(`- Publisher **${suffix} Map Publisher** (Internal · PubCommand organization: ${suffix} Map Org)`);
+    expect(body).toContain(`  - Brand **${suffix} Map Brand** (PubCommand brand)`);
+    expect(body).toContain(`    - **${suffix} Map Daily** [MAPX]`);
+    expect(body).toContain(`      - ${suffix} Map Daily Partners (dedicated,`);
+    await syncRegistryNotes();
+    expect(await rawPrisma().mainBrainNote.findUnique({ where: { key: "ispy:registry:FINPUB" }, select: { title: true } })).toMatchObject({ title: "iSpy: publishers, brands, publications and lists (FinPub)" });
+    await ispyDb((tx) => tx.ispyPublisher.deleteMany({ where: { id: { in: [made.publisher.id, made.group.id] } } }));
+    await db.organization.deleteMany({ where: { id: org.id } });
+  });
 });

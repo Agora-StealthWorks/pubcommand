@@ -1,7 +1,7 @@
 import { appendOrgAudit, appendPlatformAudit } from "@pubcommand/db";
 import { canonListName, pickSurvivor } from "../../../../../modules/ispy/index";
 import { ispyDb, type IspyTx } from "./db";
-import { placeListUnder } from "./structure";
+import { markCopiesStale, placeListUnder } from "./structure";
 import { deleteMachineMailInbox, listMachineMailMessages, machineMailConfig } from "./providers/machinemail";
 
 /**
@@ -196,6 +196,7 @@ export async function movePublicationTo(tx: IspyTx, publicationId: string, publi
   await tx.ispyInbox.updateMany({ where: { publicationId }, data: target });
   await tx.ispyRoutingRule.updateMany({ where: { publicationId }, data: target });
   await tx.ispyListCandidate.updateMany({ where: { publicationId }, data: target });
+  await markCopiesStale(tx, { publicationId });
   await tx.ispyEmail.updateMany({ where: { publicationId }, data: target });
 }
 
