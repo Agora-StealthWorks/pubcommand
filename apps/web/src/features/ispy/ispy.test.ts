@@ -340,4 +340,30 @@ describe("iSpy shared data", () => {
     expect(after.mta?.deletedAt).not.toBeNull();
     await ispyDb((tx) => tx.ispyPublisher.deleteMany({ where: { id: { in: [made.agora.id, made.oxford.id, made.mta.id, made.club.id] } } }));
   });
+
+  it("re-checks copies that grouped different emails and moves each send to its own copy", async () => {
+    const { resplitCopies } = await import("./copy-repair");
+    const a = Array.from({ length: 40 }, (_, i) => `Fact ${i}: lithium supply is tight and prices could double soon ${suffix}`).join("\n");
+    const b = Array.from({ length: 40 }, (_, i) => `Point ${i}: the fed meeting next week matters for bond holders ${suffix}`).join("\n");
+    await ingestAndProcess([{ raw: eml({ from: `x@split-${suffix}.com`, to: `legacy-${suffix}@gmail.com`, subject: "Lithium", body: a, id: "sp1" }), inboxId: ids.legacy }]);
+    await ingestAndProcess([{ raw: eml({ from: `x@split-${suffix}.com`, to: `legacy-${suffix}@gmail.com`, subject: "Fed", body: b, id: "sp2" }), inboxId: ids.legacy }]);
+    const [first, second] = await ispyDb((tx) => tx.ispyEmail.findMany({ where: { fromAddress: `x@split-${suffix}.com` }, orderBy: { receivedAt: "asc" }, select: { id: true, copyId: true, subject: true } }));
+    expect(first!.copyId).not.toBe(second!.copyId);
+    // What the old matching did: the second email filed under the first email's copy.
+    await ispyDb(async (tx) => {
+      await tx.ispyEmail.update({ where: { id: second!.id }, data: { copyId: first!.copyId } });
+      await tx.ispyCopy.update({ where: { id: first!.copyId! }, data: { sendCount: 2 } });
+      await tx.ispySetting.deleteMany({ where: { key: "copyResplit2026_11_29" } });
+    });
+    let total = 0;
+    for (let i = 0; i < 20; i += 1) {
+      const r = await resplitCopies(500);
+      total += r.moved;
+      if (r.done) break;
+    }
+    expect(total).toBeGreaterThanOrEqual(1);
+    const after = await ispyDb((tx) => tx.ispyEmail.findUnique({ where: { id: second!.id }, select: { copyId: true } }));
+    expect(after!.copyId).not.toBe(first!.copyId);
+    expect(await ispyDb((tx) => tx.ispyCopy.findUnique({ where: { id: first!.copyId! }, select: { sendCount: true } }))).toEqual({ sendCount: 1 });
+  });
 });

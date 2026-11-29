@@ -236,6 +236,11 @@ export async function attachCopy(tx: IspyTx, input: { feed: string; text: string
   let campaignCopyId: string | null = null;
   if (input.campaignId) {
     campaignCopyId = (await tx.ispyEmail.findFirst({ where: { campaignId: input.campaignId, copyId: { not: null }, feed: input.feed }, select: { copyId: true } }))?.copyId ?? null;
+    // The campaign's copy is compared on content too (matchCopy), so it must be a candidate.
+    if (campaignCopyId && !candidates.some((c) => c.id === campaignCopyId)) {
+      const campaignCopy = await tx.ispyCopy.findFirst({ where: { id: campaignCopyId, mergedIntoId: null }, select: { id: true, copyHash: true, simhash: true, normalized: true } });
+      if (campaignCopy) candidates.push(campaignCopy);
+    }
   }
   const match = matchCopy(fp, candidates, campaignCopyId);
   if (match) return { copyId: match.id, newCopy: false, how: match.how, similarity: match.similarity };
