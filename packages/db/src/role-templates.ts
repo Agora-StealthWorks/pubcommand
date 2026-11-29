@@ -153,18 +153,29 @@ export async function syncOrganizationRoleTemplates(
   return result;
 }
 
-/** Boot step and console sync: every live organization follows the templates (one transaction per organization). */
-export async function syncRoleTemplatesForAll(options: { templateIds?: readonly string[] } = {}): Promise<RoleSyncResult & { organizations: number }> {
+/**
+ * Boot step and console sync: every live organization follows the templates, one transaction per
+ * organization. One organization failing (e.g. deleted while this runs) rolls back only its own
+ * changes and is counted in `failed`; the next boot or console change retries it.
+ */
+export async function syncRoleTemplatesForAll(
+  options: { templateIds?: readonly string[] } = {},
+): Promise<RoleSyncResult & { organizations: number; failed: number }> {
   await rawPrisma().$transaction((tx) => ensurePlatformRoleTemplates(tx));
   const templates = await loadRoleTemplates();
   const orgs = await rawPrisma().organization.findMany({ where: { deletedAt: null }, select: { id: true } });
-  const total = { rolesCreated: 0, rolesLinked: 0, grantsAdded: 0, grantsRemoved: 0, organizations: orgs.length };
+  const total = { rolesCreated: 0, rolesLinked: 0, grantsAdded: 0, grantsRemoved: 0, organizations: orgs.length, failed: 0 };
   for (const org of orgs) {
-    const one = await rawPrisma().$transaction((tx) => syncOrganizationRoleTemplates(tx, org.id, { templates, templateIds: options.templateIds }));
-    total.rolesCreated += one.rolesCreated;
-    total.rolesLinked += one.rolesLinked;
-    total.grantsAdded += one.grantsAdded;
-    total.grantsRemoved += one.grantsRemoved;
+    try {
+      const one = await rawPrisma().$transaction((tx) => syncOrganizationRoleTemplates(tx, org.id, { templates, templateIds: options.templateIds }));
+      total.rolesCreated += one.rolesCreated;
+      total.rolesLinked += one.rolesLinked;
+      total.grantsAdded += one.grantsAdded;
+      total.grantsRemoved += one.grantsRemoved;
+    } catch (error) {
+      total.failed += 1;
+      console.error(`[roles] could not sync platform roles into organization ${org.id}:`, error instanceof Error ? error.message : error);
+    }
   }
   return total;
 }
@@ -188,7 +199,7 @@ export async function deletePlatformRoleTemplate(templateId: string): Promise<{ 
         rolesKept += 1;
       } else {
         await tx.exclusion.deleteMany({ where: { organizationId: role.organizationId, roleId: role.id } });
-        await tx.role.delete({ where: { id: role.id } });
+        await tx.role.deleteMany({ where: { id: role.id } });
         rolesDeleted += 1;
       }
     }
@@ -241,13 +252,17 @@ export async function loadMemberGroups(organizationId: string, userId: string): 
   const db = tenantDb(organizationId);
   const [memberships, platform] = await Promise.all([
     db.userGroupMember.findMany({ where: { userId }, select: { groupId: true } }),
-    platformTx((tx) =>
-      tx.platformUserGroup.findMany({
-        where: { members: { some: { userId } } },
-        select: { id: true, name: true, apps: { select: { moduleId: true, level: true } } },
-        orderBy: { name: "asc" },
-      }),
-    ),
+    // Every request builds a subject, so this is a batch transaction (one round trip), not an interactive one.
+    rawPrisma()
+      .$transaction([
+        rawPrisma().$executeRaw`SELECT set_config('app.bypass_rls', 'on', true)`,
+        rawPrisma().platformUserGroup.findMany({
+          where: { members: { some: { userId } } },
+          select: { id: true, name: true, apps: { select: { moduleId: true, level: true } } },
+          orderBy: { name: "asc" },
+        }),
+      ])
+      .then(([, rows]) => rows),
   ]);
   const groupIds = memberships.map((row) => row.groupId);
   const [groups, apps] =

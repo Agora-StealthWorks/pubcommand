@@ -57,7 +57,7 @@ export async function ensureBuiltInMemberRolesForAll(): Promise<number> {
  * Boot step: built-in roles and Owner grants (above), then every organization's roles follow the
  * platform role templates (role-templates.ts). Returns what changed.
  */
-export async function ensureBuiltInRolesForAll(): Promise<{ rolesCreated: number; ownerGrantsAdded: number; templates: RoleSyncResult }> {
+export async function ensureBuiltInRolesForAll(): Promise<{ rolesCreated: number; ownerGrantsAdded: number; templates: RoleSyncResult & { failed: number } }> {
   const orgs = await rawPrisma().organization.findMany({ where: { deletedAt: null }, select: { id: true } });
   let rolesCreated = 0;
   let ownerGrantsAdded = 0;

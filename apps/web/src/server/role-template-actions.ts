@@ -44,8 +44,9 @@ const GROUPS = "/roles?tab=groups";
 const groupHref = (groupId: string, kind: "error" | "notice", message: string) =>
   UUID.test(groupId) ? `/roles/groups/${groupId}?${kind}=${encodeURIComponent(message)}` : `${GROUPS}&${kind}=${encodeURIComponent(message)}`;
 
-function syncSummary(result: { organizations: number; rolesCreated: number; grantsAdded: number; grantsRemoved: number }): string {
-  return `Updated ${result.organizations} organization${result.organizations === 1 ? "" : "s"} (${result.rolesCreated} roles added, ${result.grantsAdded} permissions added, ${result.grantsRemoved} removed).`;
+function syncSummary(result: { organizations: number; failed: number; rolesCreated: number; grantsAdded: number; grantsRemoved: number }): string {
+  const failed = result.failed > 0 ? ` ${result.failed} could not be updated now and will be retried on the next deploy.` : "";
+  return `Updated ${result.organizations - result.failed} organization${result.organizations - result.failed === 1 ? "" : "s"} (${result.rolesCreated} roles added, ${result.grantsAdded} permissions added, ${result.grantsRemoved} removed).${failed}`;
 }
 
 // Roles ----------------------------------------------------------------------

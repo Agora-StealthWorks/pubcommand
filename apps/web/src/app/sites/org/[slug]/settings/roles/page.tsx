@@ -33,7 +33,9 @@ export default async function RolesPage({
     db.roleAppOverride.findMany({ select: { roleId: true, moduleId: true } }),
   ]);
   const moduleOf = permissionModuleMap(classifyPermissions(moduleRegistry.all()));
-  const customizedApps = (roleId: string) => overrides.filter((row) => row.roleId === roleId).map((row) => row.moduleId);
+  // Apps the organization does not have may be marked customized too (from linking); they are not shown.
+  const customizedApps = (roleId: string) =>
+    overrides.filter((row) => row.roleId === roleId && ctx.subject.entitledModuleIds.includes(row.moduleId)).map((row) => row.moduleId);
   const rank = (roleSlug: string) => {
     const index = BUILT_IN_ORDER.indexOf(roleSlug);
     return index === -1 ? BUILT_IN_ORDER.length : index;
@@ -58,7 +60,8 @@ export default async function RolesPage({
             .join(" · ") || undefined,
     }));
   const { included, notIncluded } = roleAccessSections(ctx.subject.entitledModuleIds);
-  const appName = (moduleId: string) => included.find((section) => section.id === moduleId)?.name ?? (moduleId === "settings" ? "Settings" : moduleId);
+  const appName = (moduleId: string) =>
+    included.find((section) => section.id === moduleId)?.name ?? moduleRegistry.all().find((manifest) => manifest.planEntitlement === moduleId)?.name ?? moduleId;
   const people = (roleId: string) => memberCounts.filter((row) => row.roleId === roleId).length;
   const custom = roles.filter((role) => !role.isSystem && !role.templateId);
   const platform = roles.filter((role) => role.templateId && !LOCKED_ROLE_SLUGS.includes(role.slug));
