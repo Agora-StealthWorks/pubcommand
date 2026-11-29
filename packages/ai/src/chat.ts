@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { aiInputBlock, schemaProblem, type AiEffort, type AiInput, type AiUsage } from "./index";
+import { strictSafeSchema } from "./strict-schema";
 
 /**
  * A chat turn where Claude may call the caller's tools (search a knowledge base,
@@ -109,7 +110,8 @@ export async function runChat(request: ChatRequest): Promise<ChatResult> {
   const tools: Anthropic.Beta.BetaToolUnion[] = request.tools.map((tool, index) => ({
     name: tool.name,
     description: tool.description,
-    input_schema: tool.inputSchema as Anthropic.Beta.BetaTool.InputSchema,
+    // Strict mode rejects value limits (minimum, maxLength…); they move into descriptions.
+    input_schema: strictSafeSchema(tool.inputSchema) as Anthropic.Beta.BetaTool.InputSchema,
     strict: true,
     // Large inputs (a whole note to save) stream as they are written; inputs are checked below.
     eager_input_streaming: true,
