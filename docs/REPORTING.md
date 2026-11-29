@@ -47,6 +47,10 @@ Amounts are saved in US dollars (cents). Rows with a currency other than USD are
 - Every column sorts (on the server, across all rows); 100 rows per page.
 - **AOV** = Batch revenue ÷ Orders ("—" when there are no orders).
 
+## AI agents
+
+A super admin's platform AI agent can do the same through PubCommand's MCP tools (`docs/AI-AGENTS.md`): read the setup and the sales (`reporting_status`, `reporting_sales`), and, when the agent may make admin changes, set the sheet links and mapping, read the daily sheet now, and start, stop or clear the history import. Each change needs a reason and is in the platform audit log.
+
 ## Rules
 
 - Sales data may teach the Master Brain (Stephen's sign-off, 2026-11-29). Console BrainChat reads it live with `sales_report` / `sales_breakdown` (staff with `platform.reporting.view` only), and what staff learn from it in chats can be saved to the Brain. Organization users and agents have no sales tools. A sales finding saved as a Master Brain note reaches organizations only if that note is pushed down to them, like any other note.

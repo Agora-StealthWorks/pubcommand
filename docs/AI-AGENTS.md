@@ -237,6 +237,9 @@ with a `pca_` key.
     - `delete_notes` (brand Brain or Master Brain, soft delete; pushed Master notes are withdrawn
       from brands), `list_deleted_notes`, `restore_notes`. Staff can restore any agent's delete
       batch from admin console → AI Agents → "Notes deleted by AI agents".
+  - Reporting, Agora sales (`features/agents/reporting-tools.ts`, see `docs/REPORTING.md`):
+    - Read (every platform agent): `reporting_status` (sheets, mapping, history progress per tab, recent reads, range saved) and `reporting_sales` (the Sales report: group by creative code, pub or affiliate, Pub type, the same filters, sort, and `breakdown` to open one row).
+    - Behind **Can make admin changes**, each with a reason in the platform audit log (`agents.admin.reporting.*`): `reporting_set_sheets` (daily: one link; history: every sheet, in order), `reporting_read_headers`, `reporting_set_mapping`, `reporting_read_daily_now`, and `reporting_history` (`start`, `stop`, or `clear` with `confirm: true`; clearing keeps the days from the daily sheet).
   - Deliberately left out: deleting or purging organizations and users, deleting a brand that
     has content, passwords, 2FA, impersonation, staff changes and domains.
   - Read anything (`features/agents/platform-audit-tools.ts`): `describe_data` lists every model and
