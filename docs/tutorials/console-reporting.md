@@ -34,11 +34,12 @@ summary: How to read Agora's daily sales in the console, and how the daily sheet
 ## Set up the sheets (super admins)
 
 1. Open **Reporting → Sources**.
-2. Paste each Google Sheet's link and click **Save sheet**.
+2. Paste the daily sheet's link and click **Save sheet**. For the history, paste every history sheet's link, **one per line** (for example one per quarter: each export stops at 50,000 rows), and click **Save sheet**.
 3. Share both Google Sheets as **Viewer** with the email shown under **Google access**.
 4. On each sheet, click **Read column headers**, then check **Column mapping** and click **Save mapping**.
 5. On the daily sheet, click **Read now** to save yesterday right away.
-6. On the history sheet, click **Import history**. It runs in the background; reload the page to see its progress.
+6. Under the history sheets, click **Import history**. It reads every sheet and every tab in it, in the background; reload the page to see each tab's progress.
+7. When it is done, check the table: a tab marked **dates overlap** or **cut off at 50,000?** needs fixing in Google Sheets, then click **Import again from the top**.
 
 ## Tips
 
@@ -51,5 +52,7 @@ summary: How to read Agora's daily sales in the console, and how the daily sheet
 **What if the sheet is changed during the day?** The next hourly read replaces that day with the new numbers. Nothing is counted twice.
 
 **What if I run the history import twice?** The second run removes the first one's rows before importing again.
+
+**Why several history sheets?** Agora's reporting tool exports at most 50,000 rows, about 3–4 months of sales. Export one sheet per quarter (or per month when it is busy) and paste every link.
 
 **Can Support staff see Reporting?** No. Only super admins and Ops staff.

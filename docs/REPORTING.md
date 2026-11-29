@@ -21,7 +21,11 @@ Two Google Sheets, set on Reporting → Sources:
   - If the sheet has no date column, rows are saved as yesterday (Eastern time).
   - Each read that saved rows keeps a compressed copy of the sheet's cells, so a day can be checked or replayed later.
   - If yesterday has still not been saved by 11 AM Eastern time, the Sources page shows a warning.
-- **Sales history sheet** (Jan 1 2022 – Nov 27 2026). Imported once with **Import history**, in blocks of 25,000 sheet rows; blank rows are skipped and the import ends at the first block with no data. A job carries it on every 5 minutes until the sheet is done, so it survives restarts. Running it again removes the earlier history import first, so nothing is counted twice. Days the daily sheet saved are skipped (the daily sheet wins).
+- **Sales history sheets** (Jan 1 2022 – Nov 27 2026). Agora's reporting tool exports at most 50,000 rows (about 3–4 months of sales), so the history comes as several Google Sheets: paste their links on Sources, **one per line**.
+  - **Import history** reads every sheet listed, and every tab in each, one after another, 25,000 rows at a time. Type a tab name to read only that tab of each sheet. Blank rows are skipped; a tab ends at the first block with no data.
+  - Tabs are listed with the service account, or from the sheet's public page when it is shared "anyone with the link". If a sheet's tabs cannot be listed, its first tab is read and the table says so.
+  - A job carries the import on every 5 minutes until every tab is done, so it survives restarts. Running it again removes the earlier history import first, so nothing is counted twice. Days the daily sheet saved are skipped (the daily sheet wins).
+  - Sources shows each sheet and tab with its dates, rows and state. When the import ends it flags **overlaps** (two tabs with sales on the same days: if they are the same sales they are counted twice) and tabs with **exactly 50,000 rows** (probably cut off by the export limit). Fix the sheet and run the import again.
 
 PubCommand reads the sheets with the Google service account saved in Admin → Track Record (share both sheets with its email as Viewer). Without one, a sheet must be shared "anyone with the link can view"; the first tab is then read as its plain CSV export, and a named tab through Google's query CSV, which can blank cells in columns that mix numbers and text. The sheet links are pasted on Sources (they are not kept in the code).
 
@@ -46,4 +50,4 @@ Amounts are saved in US dollars (cents). Rows with a currency other than USD are
 
 - Sales data does not teach the Master Brain. Adding it as a Brain source needs Stephen's sign-off.
 - Deleting a source or a read is blocked while rows still point at it. Every change on Sources and every saved read is in the platform audit log (`report_source`, `sales_capture`), with counts only.
-- Code: `apps/web/src/features/reporting` (parsing, capture, queries, the filter bar and table), `apps/web/src/server/reporting-actions.ts`, pages in `apps/web/src/app/sites/admin/reporting`, jobs `reporting.sales-capture` and `reporting.sales-history`.
+- Code: `apps/web/src/features/reporting` (parsing, capture, history tabs, queries, the filter bar and table), `apps/web/src/server/reporting-actions.ts`, pages in `apps/web/src/app/sites/admin/reporting`, jobs `reporting.sales-capture` and `reporting.sales-history`.
