@@ -50,6 +50,11 @@ hosting, domain and backup check, and GitHub a cleanup of stale branches and stu
 Small, safe fixes ship as one pull request; bigger proposals and a scorecard go into that week's
 note in `docs/agent-log/`.
 
+The report is delivered to Stephen's admin agent **PC Principal** (a platform agent) as an
+Operations Brain note titled **Agent team weekly review YYYY-MM-DD (for PC Principal)**, saved with
+`save_operations_note`. PC Principal finds the latest with `search_operations_brain` for
+"Agent team weekly review" and follows up with Stephen.
+
 ## Where agents run
 
 Cloud sessions use the **PubCommand** environment. Its setup script installs the packages,
