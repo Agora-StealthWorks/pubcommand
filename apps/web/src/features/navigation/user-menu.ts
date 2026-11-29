@@ -19,7 +19,9 @@ export type UserMenuModel = {
 
 /** A full app-host link (buildSiteUrl follows the environment, including ?site=app on plain localhost). */
 export function appHostLink(input: { rootDomain: string; requestHost: string }, pathname: string, search?: string): string {
-  return buildSiteUrl({ rootDomain: input.rootDomain, requestHost: input.requestHost, site: { kind: "app" }, pathname, ...(search ? { search } : {}) });
+  const url = buildSiteUrl({ rootDomain: input.rootDomain, requestHost: input.requestHost, site: { kind: "app" }, pathname, ...(search ? { search } : {}) });
+  // buildSiteUrl leaves out the "/" before a query on the home page (https://app.x.com?home=1).
+  return url.replace(/^(https?:\/\/[^/?#]+)\?/, "$1/?");
 }
 
 /** ?home=1 keeps the home page from sending a one-organization person straight into it. */

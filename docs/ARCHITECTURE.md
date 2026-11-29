@@ -40,7 +40,7 @@ Platform permissions are separate. `platformCan(role, permission)` reads the sta
 | Host | Site |
 | --- | --- |
 | `pubcommand.com`, `www.pubcommand.com` | Marketing and login |
-| `app.pubcommand.com` | Organization picker |
+| `app.pubcommand.com` | Home (your organizations), Your settings, Downloads, Support, the extension pages |
 | `admin.pubcommand.com` | Platform console, staff only |
 | `{slug}.pubcommand.com` | That organization |
 
@@ -52,9 +52,21 @@ Auth cookies use `Domain=.pubcommand.com` when `ROOT_DOMAIN` is a real domain, s
 
 Reserved organization slugs: `www`, `app`, `admin`, `api`, `platform`, `mail`, `status`, `docs`, `help`, `billing`, `auth`, `static`, `cdn`. Slugs are lowercase, 3–40 characters, `[a-z0-9-]`, and cannot start or end with a hyphen.
 
-### Site switcher
+### The signed-in shell: sidebar and top bar
 
-The dropdown under the logo on every signed-in sidebar (organization, console and picker) is how people move between places. It lists every organization you can open; the one you are in is ticked. The super admin, once two-factor is done, sees every organization, not just their memberships; ones they are not a member of say "Super admin access". Below the list: the Platform console (staff), All workspaces, Your account and Sign out. With more than seven organizations, a search box filters them by name. The same places are in the ⌘K palette. Brands are not in this dropdown: you pick the brand with the separate Brand picker below it. Code: `features/navigation/switcher.ts` (pure model), `features/navigation/load.ts` (memberships, staff), `components/site-switcher.tsx`.
+Organization pages and the platform console share one frame (`components/app-frame.tsx`).
+
+- **Sidebar.** PubCommand's logo at the top links to the app host's home (`app.<root>/?home=1`, where you choose an organization). In an organization, the current brand's logo (Settings → Brands → Brand defaults) sits directly under it. Then the apps (organizations) or the console's sections.
+- **Top bar, right side.** Your **user menu** first: your picture (or initials) and name. It opens **Your settings**, **Downloads** and **Support** (all on the app host) and **Log out** (`POST /api/auth/logout`). Escape or a click outside closes it. To its right, the **organization switcher** and, in organizations, the **Brand** picker. On small screens the two pickers move into the phone menu (the sidebar drawer); the user menu stays in the bar. ⌘K (Ctrl+K) still jumps anywhere, by keyboard only; it also lists Your settings, Downloads and Support. Code: `components/user-menu.tsx`, `features/navigation/user-menu.ts` (links, built with `buildSiteUrl`), `features/navigation/load-user-menu.ts`.
+- **Organization switcher.** Every organization you can open; the one you are in is ticked. The super admin, once two-factor is done, sees every organization, not just their memberships; ones they are not a member of say "Super admin access". Below the list: the Platform console (staff) and All workspaces. With more than seven organizations, a search box filters them by name. Your settings and Log out are not in it (they are in the user menu), and neither are brands (the Brand picker). Code: `features/navigation/switcher.ts` (pure model), `features/navigation/load.ts` (memberships, staff), `components/site-switcher.tsx`.
+
+### The app host (app.<root>)
+
+- **Home (`/`).** A greeting with your picture, your organizations as cards (your role, the brands' logos or names, Open; your primary organization first), **Open platform console** for staff, **What's new** (the latest changelog entries, `features/changelog/load.ts`) and quick links to Support, Downloads and Your settings. Right after login (no `?home=1`), someone with exactly one organization who is not staff goes straight into it; the sidebar logo links here with `?home=1`, so the home always shows from there.
+- **Your settings (`/account`).** Every signed-in person's own account, organization members and platform staff alike (it is the console users' "edit my account" page too): picture (upload or remove), name, position, primary organization (one of your active memberships; a membership that ends stops counting), social links (X, LinkedIn, Facebook, Instagram, YouTube, website: a handle becomes a link, links must be https on the right site) and password (set or change; changing it signs you out elsewhere). Email is shown read-only: there is no confirm-the-new-address flow, so support changes it. An organization's `/account` redirects here (keeping `?welcome=1` for invited people setting their first password). It always edits the real signed-in person, also while staff are viewing an organization as someone else. Actions: `server/account-actions.ts`; data: `packages/db/src/profile.ts`, rules: `packages/core/src/profile.ts`. Each change writes `account.profile.updated` (field names only, never values), `account.avatar.uploaded` / `account.avatar.removed`, or `account.password.*` to the platform audit and to the primary organization's audit.
+- **Profile pictures** live in `user_avatars` (one row per person, PNG/JPEG/WebP, 512 KB at most), not on `users`, so loading a user never loads image bytes. The browser crops the picture to a centered 256 px square before upload; the server checks the type from the bytes and the size again. `GET /api/avatar/<userId>?v=<updated time>` serves it on every host to signed-in people (private cache, a year); without a picture, `components/avatar.tsx` shows initials on a color picked from the name. Deleting a user removes the picture and clears the profile.
+- **Downloads (`/downloads`).** Everything people can download, from the list in `features/downloads/items.ts` (today the PubCommand Extension; add an item there for a new download).
+- **Support (`/support`).** The support knowledge base.
 
 ## Staff and 2FA
 

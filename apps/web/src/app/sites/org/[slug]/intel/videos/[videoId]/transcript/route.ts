@@ -5,7 +5,7 @@ import { videoPromoText } from "../../../../../../../../../../../modules/intel/i
 /** The transcript as a plain-text download. */
 export async function GET(_request: Request, { params }: { params: Promise<{ slug: string; videoId: string }> }) {
   const { slug, videoId } = await params;
-  const access = await intelAccess("read", slug);
+  const access = await intelAccess("read", slug, "vidripper");
   if (!access.ok || !/^[0-9a-f-]{36}$/i.test(videoId)) return new Response("Not found", { status: 404 });
   const video = await tenantDb(access.scope.organizationId).intelVideo.findFirst({
     where: { id: videoId, brandId: access.scope.brand.id, deletedAt: null },

@@ -15,7 +15,7 @@ import {
   type EntityKind,
   cleanCreativeCode,
 } from "../../../../../modules/intel/index";
-import { canUsePromoAnalyzer, intelAccess, type IntelScope } from "./context";
+import { canUsePromoAnalyzer, intelAccess, VIDRIPPER_PATH, type IntelScope } from "./context";
 import { authSecret } from "./gmail";
 import { captureEmailLanding } from "./landing";
 import { loadRegistry, mergeEntities, relinkAll } from "./registry";
@@ -36,8 +36,9 @@ function go(path: string, flash?: { error?: string; notice?: string }): never {
   redirect(query ? `${path}${path.includes("?") ? "&" : "?"}${query}` : path);
 }
 
+/** Video actions come back to VidRipper and open with either VidRipper or iSpy turned on. */
 async function writeScope(back: string): Promise<IntelScope> {
-  const access = await intelAccess("write");
+  const access = await intelAccess("write", undefined, back.startsWith(VIDRIPPER_PATH) ? "vidripper" : "intel");
   if (!access.ok) go(back, { error: access.error });
   return access.scope;
 }
@@ -49,25 +50,25 @@ function text(formData: FormData, key: string, max = 300): string {
 // ── Videos ──────────────────────────────────────────────────────────────────
 
 export async function captureVideoAction(formData: FormData) {
-  const scope = await writeScope("/ispy/videos");
+  const scope = await writeScope("/vidripper");
   const url = text(formData, "url", 2000);
-  if (!url) go("/ispy/videos", { error: "Paste the page or video URL." });
+  if (!url) go("/vidripper", { error: "Paste the page or video URL." });
   const creativeCode = text(formData, "creativeCode", 120);
-  if (creativeCode && !cleanCreativeCode(creativeCode)) go("/ispy/videos", { error: "The creative code can only have letters, digits and - _ . / (several codes: separate them with commas)." });
+  if (creativeCode && !cleanCreativeCode(creativeCode)) go("/vidripper", { error: "The creative code can only have letters, digits and - _ . / (several codes: separate them with commas)." });
   const queued = await queueVideo({ organizationId: scope.organizationId, brandId: scope.brand.id, actorId: scope.actorId, url, creativeCode });
-  if ("error" in queued) go("/ispy/videos", { error: queued.error });
+  if ("error" in queued) go("/vidripper", { error: queued.error });
   after(() => drainVideoQueue({ budgetMs: 45 * 60_000 }).then(() => undefined));
-  go(`/ispy/videos/${queued.id}`, { notice: "Capture queued. It runs in the background; this page updates by itself." });
+  go(`/vidripper/${queued.id}`, { notice: "Capture queued. It runs in the background; this page updates by itself." });
 }
 
 /** Rename the promo and set its creative code. Its Promo Analyzer promo follows, so its stats link on the code. */
 export async function updateVideoPromo(formData: FormData) {
-  const scope = await writeScope("/ispy/videos");
+  const scope = await writeScope("/vidripper");
   const video = await ownVideo(scope, text(formData, "videoId", 40));
   const promoName = text(formData, "promoName", 200).replace(/\s+/g, " ").trim() || null;
   const typed = text(formData, "creativeCode", 120);
   const creativeCode = cleanCreativeCode(typed);
-  if (typed && !creativeCode) go(`/ispy/videos/${video.id}`, { error: "The creative code can only have letters, digits and - _ . / (several codes: separate them with commas)." });
+  if (typed && !creativeCode) go(`/vidripper/${video.id}`, { error: "The creative code can only have letters, digits and - _ . / (several codes: separate them with commas)." });
   const db = tenantDb(scope.organizationId);
   await db.intelVideo.updateMany({ where: { id: video.id }, data: { promoName, creativeCode } });
   if (video.analyzerPromoId) {
@@ -85,45 +86,45 @@ export async function updateVideoPromo(formData: FormData) {
     targetId: video.id,
     metadata: { promoName, creativeCode },
   });
-  go(`/ispy/videos/${video.id}`, { notice: creativeCode && creativeCode !== video.creativeCode ? `Saved. Creative code ${creativeCode} links this promo's stats.` : "Saved." });
+  go(`/vidripper/${video.id}`, { notice: creativeCode && creativeCode !== video.creativeCode ? `Saved. Creative code ${creativeCode} links this promo's stats.` : "Saved." });
 }
 
 async function ownVideo(scope: IntelScope, videoId: string) {
-  if (!UUID.test(videoId)) go("/ispy/videos", { error: "That video no longer exists." });
+  if (!UUID.test(videoId)) go("/vidripper", { error: "That video no longer exists." });
   const video = await tenantDb(scope.organizationId).intelVideo.findFirst({ where: { id: videoId, brandId: scope.brand.id, deletedAt: null } });
-  if (!video) go("/ispy/videos", { error: "That video no longer exists." });
+  if (!video) go("/vidripper", { error: "That video no longer exists." });
   return video;
 }
 
 export async function retryVideo(formData: FormData) {
-  const scope = await writeScope("/ispy/videos");
+  const scope = await writeScope("/vidripper");
   const video = await ownVideo(scope, text(formData, "videoId", 40));
-  if (video.status === "RUNNING" || video.status === "QUEUED") go(`/ispy/videos/${video.id}`);
+  if (video.status === "RUNNING" || video.status === "QUEUED") go(`/vidripper/${video.id}`);
   await tenantDb(scope.organizationId).intelVideo.updateMany({ where: { id: video.id }, data: { status: "QUEUED", step: null, error: null, attempts: 0 } });
   await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "intel.video.queued", targetType: "intel_video", targetId: video.id });
   after(() => drainVideoQueue({ budgetMs: 45 * 60_000 }).then(() => undefined));
-  go(`/ispy/videos/${video.id}`, { notice: "Capture queued again." });
+  go(`/vidripper/${video.id}`, { notice: "Capture queued again." });
 }
 
 export async function extractVideoAction(formData: FormData) {
-  const scope = await writeScope("/ispy/videos");
+  const scope = await writeScope("/vidripper");
   const video = await ownVideo(scope, text(formData, "videoId", 40));
-  if (!aiConfigured()) go(`/ispy/videos/${video.id}`, { error: "The AI key is not set. Add ANTHROPIC_API_KEY in Railway, then run extraction." });
-  if (video.status !== "DONE") go(`/ispy/videos/${video.id}`, { error: "Wait for the capture to finish." });
+  if (!aiConfigured()) go(`/vidripper/${video.id}`, { error: "The AI key is not set. Add ANTHROPIC_API_KEY in Railway, then run extraction." });
+  if (video.status !== "DONE") go(`/vidripper/${video.id}`, { error: "Wait for the capture to finish." });
   await tenantDb(scope.organizationId).intelVideo.updateMany({ where: { id: video.id }, data: { extractionStatus: "QUEUED", extractionError: null } });
   after(() => runVideoExtraction({ organizationId: scope.organizationId, brand: scope.brand, videoId: video.id, actorId: scope.actorId }));
-  go(`/ispy/videos/${video.id}`);
+  go(`/vidripper/${video.id}`);
 }
 
 /** Set the video's publisher (from iSpy's list) and, for an internal publisher, its brand and publication. */
 export async function assignVideoPublisher(formData: FormData) {
-  const scope = await writeScope("/ispy/videos");
+  const scope = await writeScope("/vidripper");
   const video = await ownVideo(scope, text(formData, "videoId", 40));
   const ids = { publisherId: text(formData, "publisherId", 40), brandId: text(formData, "brandId", 40), publicationId: text(formData, "publicationId", 40) };
   const typed = { publicationName: text(formData, "publicationName", 200), publicationCode: text(formData, "publicationCode", 40) };
-  if (Object.values(ids).some((id) => id && !UUID.test(id))) go(`/ispy/videos/${video.id}`, { error: "Pick a publisher from the iSpy list." });
+  if (Object.values(ids).some((id) => id && !UUID.test(id))) go(`/vidripper/${video.id}`, { error: "Pick a publisher from the iSpy list." });
   const resolved = await resolvePublisherAssignment(scope, { ...ids, ...typed });
-  if (!resolved.ok) go(`/ispy/videos/${video.id}`, { error: resolved.error });
+  if (!resolved.ok) go(`/vidripper/${video.id}`, { error: resolved.error });
   const value = resolved.value;
   const db = tenantDb(scope.organizationId);
   await db.intelVideo.updateMany({ where: { id: video.id }, data: { ...value, competitorId: null, matchedBy: null } });
@@ -143,7 +144,7 @@ export async function assignVideoPublisher(formData: FormData) {
     targetId: video.id,
     metadata: { publisher: value.publisherName, brand: value.assignedBrandName, publication: value.assignedPublicationName },
   });
-  go(`/ispy/videos/${video.id}`, { notice: assignedNotice(value) });
+  go(`/vidripper/${video.id}`, { notice: assignedNotice(value) });
 }
 
 function assignedNotice(value: PublisherAssignment): string {
@@ -193,21 +194,21 @@ export async function matchEmailPublishersAction() {
 }
 
 export async function deleteVideo(formData: FormData) {
-  const scope = await writeScope("/ispy/videos");
+  const scope = await writeScope("/vidripper");
   const video = await ownVideo(scope, text(formData, "videoId", 40));
   const db = tenantDb(scope.organizationId);
   await db.intelVideo.updateMany({ where: { id: video.id }, data: { deletedAt: new Date() } });
   await db.intelVideoFrame.deleteMany({ where: { videoId: video.id } });
   await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "intel.video.deleted", targetType: "intel_video", targetId: video.id });
-  go("/ispy/videos", { notice: "Video deleted." });
+  go("/vidripper", { notice: "Video deleted." });
 }
 
 export async function sendVideoToAnalyzer(formData: FormData) {
-  const scope = await writeScope("/ispy/videos");
+  const scope = await writeScope("/vidripper");
   const video = await ownVideo(scope, text(formData, "videoId", 40));
-  if (!(await canUsePromoAnalyzer())) go(`/ispy/videos/${video.id}`, { error: "Sending to Promo Analyzer needs Promo Analyzer turned on and promo.write." });
+  if (!(await canUsePromoAnalyzer())) go(`/vidripper/${video.id}`, { error: "Sending to Promo Analyzer needs Promo Analyzer turned on and promo.write." });
   const result = await sendVideoToPromoAnalyzer({ organizationId: scope.organizationId, brand: scope.brand, videoId: video.id, actorId: scope.actorId });
-  if ("error" in result) go(`/ispy/videos/${video.id}`, { error: result.error });
+  if ("error" in result) go(`/vidripper/${video.id}`, { error: result.error });
   after(result.start);
   redirect(`/promo-studio/${result.promoId}`);
 }
