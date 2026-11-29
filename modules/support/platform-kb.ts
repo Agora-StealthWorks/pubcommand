@@ -12,6 +12,7 @@
 import { parseFrontmatter } from "../knowledge/vault";
 import { contentHash, type Doc } from "./render";
 import { idf, searchWords } from "./search";
+import type { WebhookParam, WebhookToolConfig } from "./elevenlabs";
 
 // ── audiences ───────────────────────────────────────────────────────────────
 
@@ -406,8 +407,8 @@ export function platformSupportTools(): PlatformToolDef[] {
 }
 
 /** An ElevenLabs webhook-tool config. The token parameter is filled from the conversation's dynamic variable, never by the model. */
-export function platformWebhookToolConfig(tool: PlatformToolDef, input: { apiBase: string; secretId: string | null }) {
-  const properties = Object.fromEntries(
+export function platformWebhookToolConfig(tool: PlatformToolDef, input: { apiBase: string; secretId: string | null }): WebhookToolConfig {
+  const properties: Record<string, WebhookParam> = Object.fromEntries(
     // ElevenLabs accepts either a description (the model fills the value) or a dynamic_variable
     // (filled from the conversation, never by the model), not both.
     tool.params.map((p) => [p.name, p.dynamicVariable ? { type: p.type, dynamic_variable: p.dynamicVariable } : { type: p.type, description: p.description }]),
