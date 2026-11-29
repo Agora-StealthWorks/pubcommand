@@ -32,6 +32,9 @@ curl -s https://backboard.railway.com/graphql/v2 -H 'Content-Type: application/j
 - Merging to `main` deploys `pubcommand`. Check the newest deployment's status and that its
   `meta.commitHash` is the merged commit. Check once, then again after a few minutes if still
   BUILDING/DEPLOYING. Do not poll in a tight loop.
+- Builder: read it from the deployment (`meta.serviceManifest.build.builder`, or the build logs),
+  never from the service settings. The service settings say RAILPACK; `railway.json` overrides that
+  on every deploy, so a real deploy shows DOCKERFILE (`DEPLOY.md`, "How `pubcommand` is built").
 - A deploy can sit at DEPLOYING with no logs for 15+ minutes and then finish. Wait; do not cancel or redeploy.
 - FAILED or CRASHED: read the build and deploy logs, report the first real error and the likely
   cause (often a migration in `scripts/start-web.sh` or a missing variable).
