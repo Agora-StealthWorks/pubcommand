@@ -6,6 +6,8 @@ import { ago, card, Pill, typeTone } from "@/features/ispy/console-ui";
 import { ispyDb } from "@/features/ispy/db";
 import { ispyEmailDocument, ispyEmailHtml } from "@/features/ispy/email-view";
 import { currentRequest } from "@/lib/request";
+import { Flash } from "@/components/ui";
+import { FixTypeForm } from "@/features/ispy/console-forms";
 
 export const metadata = { title: "iSpy · Email" };
 
@@ -21,7 +23,7 @@ export default async function ConsoleEmailPage({ params, searchParams }: { param
         receivedInbox: { select: { id: true, address: true, level: true, provider: true } },
         inbox: { select: { id: true, address: true, level: true } },
         list: { select: { id: true, name: true } },
-        copy: { select: { id: true, sendCount: true } },
+        copy: { select: { id: true, sendCount: true, emailType: true, typeOverridden: true, typeLearned: true } },
         promo: { select: { id: true, headline: true } },
       },
     }),
@@ -48,6 +50,7 @@ export default async function ConsoleEmailPage({ params, searchParams }: { param
       <Link href={e.receivedInboxId ? `/ispy/mail?inbox=${e.receivedInboxId}` : "/ispy/mail"} className="text-sm underline">
         ← Mail log
       </Link>
+      <Flash error={query.error} notice={query.notice} />
       <header className={`${card} p-4`}>
         <div className="flex flex-wrap items-center gap-2">
           <Pill tone={source === "MACHINEMAIL" ? "ok" : source === "GMAIL" ? "blue" : source === "IMPORT" ? "purple" : "muted"}>{SOURCE_LABELS[source]}</Pill>
@@ -78,6 +81,12 @@ export default async function ConsoleEmailPage({ params, searchParams }: { param
           {view === "raw" ? <pre className="max-h-[70vh] overflow-auto bg-ink p-4 text-xs leading-relaxed text-[#e8ecf3]">{JSON.stringify(e.providerMeta ?? { provider: e.legacyId ? "iSpy import" : "none recorded" }, null, 2)}</pre> : null}
         </section>
         <aside className="flex min-w-0 flex-[1_1_320px] flex-col gap-4">
+          {e.copy ? (
+            <div className={`${card} p-4 text-sm`}>
+              <h3 className="font-semibold">Fix type</h3>
+              <FixTypeForm copyId={e.copy.id} emailId={e.id} type={e.copy.emailType} overridden={e.copy.typeOverridden} learned={e.copy.typeLearned} back={`/ispy/mail/${e.id}${query.view ? `?view=${query.view}` : ""}`} />
+            </div>
+          ) : null}
           <div className={`${card} p-4 text-sm`}>
             <h3 className="font-semibold">Path</h3>
             <ol className="mt-2 list-decimal space-y-1 pl-5">

@@ -348,7 +348,7 @@ function renderBlock(ctx: HomeContext, block: Block): ReactNode {
       return (
         <>
           <Heading text={block.heading} />
-          <div className={`pcf-tiers${block.phoneAccordion ? " is-acc" : ""}${sized ? " is-sized" : ""}${block.cardShadow ? " has-shadow" : ""}`} style={sized ? undefined : { gridTemplateColumns: columns }}>
+          <div className={`pcf-tiers${block.phoneAccordion ? " is-acc" : ""}${block.phoneAccordion && block.phoneHead === "full" ? " is-fullhead" : ""}${sized ? " is-sized" : ""}${block.cardShadow ? " has-shadow" : ""}${block.headAlign === "center" ? " is-centered" : ""}`} style={{ ...(sized ? {} : { gridTemplateColumns: columns }), ...(block.priceSize ? { "--pcf-price": `${block.priceSize}px` } : {}), ...(block.nameSize ? { "--pcf-name": `${block.nameSize}px` } : {}), ...(block.checkColor ? { "--pcf-check": block.checkColor } : {}) } as CSSProperties}>
             {tiers.map((tier, index) => {
               const link = tier.url ? resolveHref(ctx, tier.url) : null;
               const href = link ? (tier.passParams && link.external ? withVisitorParams(link.href, ctx) : link.href) : null;
@@ -365,19 +365,23 @@ function renderBlock(ctx: HomeContext, block: Block): ReactNode {
                     {tier.buttonText}
                   </a>
                 ) : null;
+              const wasClass = `pcf-tier-was ${block.wasStyle === "highlight" ? "pcf-highlight opacity-80" : "opacity-70"}`;
+              const was = tier.was ? block.wasStrike ? <s className={wasClass}>{tier.was}</s> : <span className={wasClass}>{tier.was}</span> : null;
               const content = (
                 <>
-                  {image ? <img src={image} alt="" className="pcf-tier-img" loading="lazy" /> : null}
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="pcf-tier-name text-2xl font-extrabold [overflow-wrap:anywhere]">{tier.name}</h3>
+                  {image && block.imagePlace === "top" ? <img src={image} alt="" className="pcf-tier-img" loading="lazy" /> : null}
+                  <div className="pcf-tier-head flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="pcf-tier-name font-extrabold [overflow-wrap:anywhere]">{tier.name}</h3>
                     {tier.badge ? <span className="pcf-tier-badge">{tier.badge}</span> : null}
                   </div>
+                  {tier.was && tier.price && block.wasAbove ? <p className="pcf-tier-wasline">{was}</p> : null}
                   {tier.price ? (
-                    <p className="flex flex-wrap items-baseline gap-2">
-                      <span className="pcf-tier-amount pcf-heading text-4xl font-extrabold sm:text-5xl">{tier.price}</span>
-                      {tier.was ? <s className="pcf-highlight opacity-80">{tier.was}</s> : null}
+                    <p className="pcf-tier-price flex flex-wrap items-baseline gap-2">
+                      <span className="pcf-tier-amount pcf-heading font-extrabold">{tier.price}</span>
+                      {tier.was && !block.wasAbove ? was : null}
                     </p>
                   ) : null}
+                  {image && block.imagePlace === "below-price" ? <img src={image} alt="" className="pcf-tier-img" loading="lazy" /> : null}
                   {tier.featuresHeading ? <p className="pcf-tier-fh">{tier.featuresHeading}</p> : null}
                   {lines(tier.features).length ? (
                     <ul className={`space-y-1 text-left ${block.featureStyle === "checks" ? "pcf-checks" : "list-disc pl-5"}`}>
@@ -418,13 +422,13 @@ function renderBlock(ctx: HomeContext, block: Block): ReactNode {
                 </>
               );
               return (
-                <div key={index} className="pcf-tier-slot" style={{ ...(tier.offsetTop ? ({ "--pcf-offset": `${tier.offsetTop}px` } as CSSProperties) : {}), ...(sized ? { width: `min(100%, ${tier.cardWidth || block.cardWidth || 384}px)` } : {}) }}>
+                <div key={index} className="pcf-tier-slot" style={{ ...(tier.offsetTop ? ({ "--pcf-offset": `${tier.offsetTop}px` } as CSSProperties) : {}), ...(tier.priceSize ? ({ "--pcf-price": `${tier.priceSize}px` } as CSSProperties) : {}), ...(tier.nameSize ? ({ "--pcf-name": `${tier.nameSize}px` } as CSSProperties) : {}), ...(sized ? { width: `min(100%, ${tier.cardWidth || block.cardWidth || 384}px)` } : {}) }}>
                   {badgeImage ? <img src={badgeImage} alt={tier.badge || ""} className="pcf-tier-badge-img" loading="lazy" /> : null}
                   {block.phoneAccordion ? (
                     <details className={`pcf-tier${tier.highlight ? " is-on" : ""}${tier.tone !== "accent" ? ` is-${tier.tone}` : ""}`} style={cardStyle} open data-phone-closed={tier.highlight ? undefined : "1"}>
                       <summary className="pcf-tier-sum">
-                        <span className="text-xl font-extrabold [overflow-wrap:anywhere]">{tier.name}</span>
-                        <span className="text-xl font-extrabold">{tier.price}</span>
+                        <span className={`text-xl font-extrabold [overflow-wrap:anywhere]${block.phoneHead === "full" ? " pcf-heading pcf-sum-big" : ""}`}>{tier.name}</span>
+                        <span className={`text-xl font-extrabold${block.phoneHead === "full" ? " pcf-heading pcf-sum-big" : ""}`}>{tier.price}</span>
                       </summary>
                       {content}
                     </details>
@@ -584,7 +588,7 @@ function renderBlock(ctx: HomeContext, block: Block): ReactNode {
       return (
         <>
           <Heading text={block.heading} />
-          <div className="flex flex-col gap-5 text-left">
+          <div className="flex flex-col gap-5 text-left" style={block.checkColor ? ({ "--pcf-check": block.checkColor } as CSSProperties) : undefined}>
             {items.map((item, index) => {
               const cover = item.imageAssetId ? assetSrc(funnel, item.imageAssetId) : item.imageSrc;
               return (

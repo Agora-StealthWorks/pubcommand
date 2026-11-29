@@ -2,11 +2,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Denied } from "@/components/ui";
 import { StatusBadge } from "@/features/pubsetup/ui";
+import { wikiIspy, type WikiIspyEmail } from "@/features/ispy/wiki";
 import { wikiPublication } from "@/features/wiki/data";
 import { wikiPage } from "@/features/wiki/guard";
 import { Avatar, ExternalLink, Fact, Section, TestimonialCard, wikiImage, wikiLogo } from "@/features/wiki/ui";
 import { contrastText } from "../../../../../../../../../../modules/pubsetup/branding";
 import { EDITOR_ROLE_LABELS, fontStack } from "../../../../../../../../../../modules/pubsetup/fields";
+import { EMAIL_TYPE_LABELS, type IspyEmailType } from "../../../../../../../../../../modules/ispy/index";
 
 export default async function WikiPublicationPage({ params }: { params: Promise<{ slug: string; ref: string }> }) {
   const { slug, ref } = await params;
@@ -17,6 +19,10 @@ export default async function WikiPublicationPage({ params }: { params: Promise<
   const data = await wikiPublication(ctx.resolved.id, ctx.brand.id, decodeURIComponent(ref), { calendar: can.calendar, promos: can.promos });
   if (!data) notFound();
   const { pub, branding, team, testimonials, issues, promos, videos } = data;
+  // iSpy: this publication's editorial emails, and what reaches its own inbox (members with iSpy).
+  // Every publication page shows both iSpy boxes to every Wiki reader (empty until iSpy has its
+  // mail or inbox); the email links open iSpy, so they are links only for members with iSpy.
+  const ispy = (await wikiIspy(pub.id).catch(() => null)) ?? { publicationId: null, editorial: [], inbox: null };
   const primary = branding?.values.primaryColor ?? pub.color;
   const onPrimary = contrastText(primary);
   const heading = branding ? fontStack(branding.values.headingFont) : undefined;
@@ -105,6 +111,44 @@ export default async function WikiPublicationPage({ params }: { params: Promise<
               ) : null}
             </dl>
             {!pub.description && !pub.longDescription && !pub.positioning && !pub.audience && !pub.deliverables.length ? <p className="text-sm text-muted">No description yet.</p> : null}
+          </Section>
+
+          <Section
+              title={`Editorial emails${ispy.editorial.length ? ` · latest ${ispy.editorial.length}` : ""}`}
+              action={
+                ispy.publicationId && can.ispy ? (
+                  <Link href={`/ispy?tab=int&publication=${ispy.publicationId}&type=EDITORIAL`} className="text-sm text-accent hover:underline">
+                    See all in iSpy
+                  </Link>
+                ) : null
+              }
+            >
+              <IspyEmailList emails={ispy.editorial} links={can.ispy} empty="No editorial emails from this publication in iSpy yet." />
+            </Section>
+
+          <Section title="Its iSpy inbox">
+            {ispy.inbox ? (
+              <>
+              <p className="mb-2 text-sm text-muted">Sign this publication&apos;s lists up with these addresses so iSpy receives every send.</p>
+              <ul className="mb-3 divide-y divide-line rounded-lg border border-line">
+                {ispy.inbox.inboxes.map((i) => (
+                  <li key={i.address} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-3 py-2 text-sm">
+                    <span className="min-w-0">
+                      <span className="font-semibold">{i.label}</span>{" "}
+                      <code className="select-all text-xs [overflow-wrap:anywhere]">{i.address}</code>
+                    </span>
+                    <span className="text-xs text-muted">
+                      {i.status === "PENDING_SIGNUP" ? "waiting for its first email" : i.status.toLowerCase()}
+                      {i.lastMessageAt ? ` · last email ${i.lastMessageAt.toISOString().slice(0, 10)}` : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <IspyEmailList emails={ispy.inbox.emails} links={can.ispy} showType empty="Nothing has arrived at its inbox yet." />
+              </>
+            ) : (
+              <p className="text-sm text-muted">This publication has no iSpy inbox yet. PubCommand staff add one in Admin → iSpy → Publications; its signup address then shows here.</p>
+            )}
           </Section>
 
           {pricing.length || pub.pricingNotes || pub.offers.length ? (
@@ -266,5 +310,27 @@ export default async function WikiPublicationPage({ params }: { params: Promise<
         </div>
       </div>
     </div>
+  );
+}
+
+function IspyEmailList({ emails, empty, showType, links }: { emails: WikiIspyEmail[]; empty: string; showType?: boolean; links: boolean }) {
+  if (!emails.length) return <p className="text-sm text-muted">{empty}</p>;
+  return (
+    <ul className="divide-y divide-line">
+      {emails.map((e) => (
+        <li key={e.id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-2 text-sm">
+          {links ? (
+            <Link href={`/ispy/mail/${e.id}`} className="min-w-0 flex-1 font-medium text-accent hover:underline [overflow-wrap:anywhere]">
+              {e.subject}
+            </Link>
+          ) : (
+            <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{e.subject}</span>
+          )}
+          <span className="text-xs text-muted">
+            {[showType ? (EMAIL_TYPE_LABELS[e.emailType as IspyEmailType] ?? e.emailType) : null, e.listName, e.receivedAt.toISOString().slice(0, 10)].filter(Boolean).join(" · ")}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }

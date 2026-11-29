@@ -4,6 +4,12 @@ Route `/settings/publication-setup` (module id and slug `pubsetup`; `/pubsetup` 
 
 The one place a publisher records each publication, its editors and its branding. Every other app reads it; the Brain learns from it; the wiki only displays it.
 
+**Dedicated list code.** Each publication has an optional Dedicated list code (Basics, next to Code): the code its dedicated (sponsored) sends use, e.g. WARD. iSpy matches its lists on it as well as on the pub code.
+
+**iSpy on the Wiki page.** A publication's Wiki page (`/wiki/publications/<code>`) always shows two iSpy boxes to everyone who can read the Wiki. They fill from the iSpy publications and lists linked to the record (Admin → iSpy → Publications) and say so when there is nothing yet:
+- **Editorial emails:** the latest 8 editorial emails of the linked publication and lists, with list and date (links to the email and "See all in iSpy" for members with iSpy).
+- **Its iSpy inbox:** when the publication or its lists have their own (MachineMail) inbox, it lists each inbox by what it is for ("TOTD Free inbox", "Publication inbox") with its **signup address**, status and last email date, and the latest 8 emails that arrived there, of every type; otherwise it says the publication has no iSpy inbox yet. Providers and headers are never shown.
+
 A publication's wiki page shows its **Promos**: Promo Analyzer promos whose product is the publication, plus the video promos (VidRipper, iSpy Videos) whose publisher was set to an internal publisher with this brand and publication (see `modules/intel/README.md`).
 
 ## Access

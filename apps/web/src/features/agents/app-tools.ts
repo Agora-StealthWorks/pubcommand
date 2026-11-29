@@ -6,6 +6,7 @@ import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
 import { pickBrand, scopeFor, type AgentContext } from "./context";
 import { callAgentApi, describeForm, openPage, submitForm, type BridgeAgent } from "./page-bridge";
 import { ToolError, UUID, str, type Tool } from "./tool-kit";
+import { unknownEditorFields } from "../../../../../modules/funnels/editor-fields";
 import { newBlockId } from "../../../../../modules/funnels/blocks";
 
 /**
@@ -160,9 +161,18 @@ export const APP_TOOLS: Tool[] = [
       if (!(PARTS as readonly string[]).includes(part)) throw new ToolError('part must be "design", "home" or "offer".');
       const data = args.data && typeof args.data === "object" && !Array.isArray(args.data) ? (args.data as Record<string, unknown>) : {};
       if (part !== "design" && Array.isArray(data.blocks)) data.blocks = data.blocks.map((block: unknown) => (block && typeof block === "object" && !(block as { id?: unknown }).id ? { ...block, id: newBlockId() } : block));
+      const unknown = unknownEditorFields(part, data);
       await callAgentApi(agent, `/agent-api/funnels/${funnelId}`, "PUT", { part, data });
       const now = await callAgentApi(agent, `/agent-api/funnels/${funnelId}`);
-      return { data: { saved: part, now: now[part] }, targetType: "funnel", targetId: funnelId };
+      return {
+        data: {
+          saved: part,
+          ...(unknown.length ? { warning: `Not saved (not fields of the ${part} editor, so ignored): ${unknown.slice(0, 40).join(", ")}${unknown.length > 40 ? ` and ${unknown.length - 40} more` : ""}. Check the names against get_funnel_editor (blocks[].fields, design_options).` } : {}),
+          now: now[part],
+        },
+        targetType: "funnel",
+        targetId: funnelId,
+      };
     },
   },
   {

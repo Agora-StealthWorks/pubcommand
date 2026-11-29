@@ -141,9 +141,15 @@ export type PricingTier = {
   cardWidth: number;
   /** A small letter-spaced line above the features, e.g. HERE'S WHAT YOU'LL GET: */
   featuresHeading: string;
+  /** This package's price and name size (px); 0 = the block's. */
+  priceSize: number;
+  nameSize: number;
 };
 /** cardWidth 0 = cards share the row; otherwise each card is at most that wide (px), centred. phoneAccordion: on phones only the highlighted card starts open. */
-export type PricingBlock = Base<"pricing"> & { heading: string; tiers: PricingTier[]; footnote: string; cardWidth: number; phoneAccordion: boolean; featureStyle: "bullets" | "checks"; cardShadow: boolean };
+/** priceSize: price text in px (0 = automatic, 36 / 48). headAlign: package name and price left or centred. checkColor: check marks (null = accent). */
+/** nameSize: package name in px (0 = 24). wasStyle: the "was" / "Normally" price in the highlight colour or muted card text; wasStrike: crossed out; wasAbove: above the price instead of beside it. */
+/** imagePlace: the package image at the top of the card or under the price. phoneHead: on phones the open package shows a "name | price" row, or its full head as on wide screens. */
+export type PricingBlock = Base<"pricing"> & { heading: string; tiers: PricingTier[]; footnote: string; cardWidth: number; phoneAccordion: boolean; featureStyle: "bullets" | "checks"; cardShadow: boolean; priceSize: number; headAlign: "left" | "center"; checkColor: string | null; nameSize: number; wasStyle: "highlight" | "muted"; wasStrike: boolean; wasAbove: boolean; imagePlace: "top" | "below-price"; phoneHead: "row" | "full" };
 export type Testimonial = { quote: string; name: string; role: string; rating: number; photoAssetId: string; photoSrc: string };
 /** columns 1–3; expandable: long quotes show the first lines with “Read more”. */
 export type TestimonialsBlock = Base<"testimonials"> & { heading: string; items: Testimonial[]; columns: number; expandable: boolean };
@@ -158,7 +164,7 @@ export type EpisodesBlock = Base<"episodes"> & { heading: string; buttonText: st
 /** side: where the cover sits on wide screens ("auto" = follow the block's alternate setting). */
 export type BonusItem = { imageAssetId: string; imageSrc: string; value: string; title: string; bullets: string; side: "auto" | "left" | "right" };
 /** bullets: one per line. alternate: covers switch sides card by card (desktop). */
-export type BonusesBlock = Base<"bonuses"> & { heading: string; items: BonusItem[]; alternate: boolean; cardBg: string | null; valueLabel: string; coverWidth: number };
+export type BonusesBlock = Base<"bonuses"> & { heading: string; items: BonusItem[]; alternate: boolean; cardBg: string | null; valueLabel: string; coverWidth: number; checkColor: string | null };
 /** score e.g. "4.9" (0–outOf); count e.g. "2,341 reviews"; note e.g. "on Trustpilot". */
 export type RatingBlock = Base<"rating"> & { heading: string; score: string; outOf: number; count: string; note: string };
 
@@ -226,21 +232,30 @@ export const BLOCK_DEFAULTS = {
   pricing: {
     heading: "Choose your package",
     tiers: [
-      { name: "Basic", price: "", was: "", badge: "", features: "", bonuses: "", buttonText: "Buy now", url: "", highlight: false, newTab: false, tone: "accent", imageAssetId: "", imageSrc: "", cardBg: null, cardText: null, buttonColor: null, buttonTextColor: null, buttonRadius: -1, uppercase: false, badgeImageAssetId: "", badgeImageSrc: "", offsetTop: 0, passParams: false, cardWidth: 0, featuresHeading: "" },
-      { name: "Gold", price: "", was: "", badge: "Most popular", features: "", bonuses: "", buttonText: "Yes, I want this now", url: "", highlight: true, newTab: false, tone: "accent", imageAssetId: "", imageSrc: "", cardBg: null, cardText: null, buttonColor: null, buttonTextColor: null, buttonRadius: -1, uppercase: false, badgeImageAssetId: "", badgeImageSrc: "", offsetTop: 0, passParams: false, cardWidth: 0, featuresHeading: "" },
+      { name: "Basic", price: "", was: "", badge: "", features: "", bonuses: "", buttonText: "Buy now", url: "", highlight: false, newTab: false, tone: "accent", imageAssetId: "", imageSrc: "", cardBg: null, cardText: null, buttonColor: null, buttonTextColor: null, buttonRadius: -1, uppercase: false, badgeImageAssetId: "", badgeImageSrc: "", offsetTop: 0, passParams: false, cardWidth: 0, featuresHeading: "", priceSize: 0, nameSize: 0 },
+      { name: "Gold", price: "", was: "", badge: "Most popular", features: "", bonuses: "", buttonText: "Yes, I want this now", url: "", highlight: true, newTab: false, tone: "accent", imageAssetId: "", imageSrc: "", cardBg: null, cardText: null, buttonColor: null, buttonTextColor: null, buttonRadius: -1, uppercase: false, badgeImageAssetId: "", badgeImageSrc: "", offsetTop: 0, passParams: false, cardWidth: 0, featuresHeading: "", priceSize: 0, nameSize: 0 },
     ],
     footnote: "",
     cardWidth: 0,
     phoneAccordion: false,
     featureStyle: "bullets",
     cardShadow: false,
+    priceSize: 0,
+    headAlign: "left",
+    checkColor: null,
+    nameSize: 0,
+    wasStyle: "muted",
+    wasStrike: true,
+    wasAbove: false,
+    imagePlace: "top",
+    phoneHead: "row",
   },
   testimonials: { heading: "What viewers are saying", items: [{ quote: "", name: "", role: "", rating: 5, photoAssetId: "", photoSrc: "" }], columns: 3, expandable: false },
   logos: { heading: "As featured in", items: [] },
   faq: { heading: "Frequently asked questions", items: [{ q: "", a: "" }] },
   episodes: { heading: "The complete series", buttonText: "Unlock now", target: "#offer", showSummary: true, columns: 3, cardBg: null, playColor: null, lockedButtonText: "", lockedButtonStyle: "same" },
   rating: { heading: "", score: "4.9", outOf: 5, count: "", note: "" },
-  bonuses: { heading: "Your bonuses", items: [{ imageAssetId: "", imageSrc: "", value: "", title: "", bullets: "", side: "auto" }], alternate: true, cardBg: null, valueLabel: "Value:", coverWidth: 320 },
+  bonuses: { heading: "Your bonuses", items: [{ imageAssetId: "", imageSrc: "", value: "", title: "", bullets: "", side: "auto" }], alternate: true, cardBg: null, valueLabel: "Value:", coverWidth: 320, checkColor: null },
 } satisfies { [K in BlockType]: Omit<Extract<Block, { type: K }>, "id" | "type" | "style"> };
 
 export function isBlockType(value: unknown): value is BlockType {
@@ -277,6 +292,12 @@ function oneOf<T extends string>(value: unknown, allowed: readonly T[], fallback
 function num(value: unknown, fallback: number, min: number, max: number): number {
   const n = typeof value === "number" ? value : typeof value === "string" && value.trim() ? Number(value) : NaN;
   return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.round(n))) : fallback;
+}
+
+/** A text size in px: 0 = automatic, otherwise 12–120. */
+function textSize(value: unknown): number {
+  const size = num(value, 0, 0, 120);
+  return size && size < 12 ? 12 : size;
 }
 
 function flag(value: unknown, fallback: boolean): boolean {
@@ -474,6 +495,8 @@ export function normalizeBlock(raw: unknown, options: NormalizeOptions = {}): Bl
             return width && width < 240 ? 240 : width;
           })(),
           featuresHeading: line(tier.featuresHeading, 120),
+          priceSize: textSize(tier.priceSize),
+          nameSize: textSize(tier.nameSize),
         })),
         footnote: str(input.footnote, 600).trim(),
         cardWidth: (() => {
@@ -483,6 +506,19 @@ export function normalizeBlock(raw: unknown, options: NormalizeOptions = {}): Bl
         phoneAccordion: flag(input.phoneAccordion, false),
         featureStyle: oneOf(input.featureStyle, ["bullets", "checks"] as const, "bullets"),
         cardShadow: flag(input.cardShadow, false),
+        priceSize: (() => {
+          const size = num(input.priceSize, 0, 0, 120);
+          return size && size < 20 ? 20 : size;
+        })(),
+        headAlign: oneOf(input.headAlign, ["left", "center"] as const, "left"),
+        checkColor: colorOrNull(input.checkColor, null),
+        nameSize: textSize(input.nameSize),
+        // Saved blocks without the setting keep the old red "was" price; new blocks start muted.
+        wasStyle: oneOf(input.wasStyle, ["highlight", "muted"] as const, "highlight"),
+        wasStrike: flag(input.wasStrike, true),
+        wasAbove: flag(input.wasAbove, false),
+        imagePlace: oneOf(input.imagePlace, ["top", "below-price"] as const, "top"),
+        phoneHead: oneOf(input.phoneHead, ["row", "full"] as const, "row"),
       };
     case "testimonials":
       return {
@@ -533,6 +569,7 @@ export function normalizeBlock(raw: unknown, options: NormalizeOptions = {}): Bl
         cardBg: colorOrNull(input.cardBg, null),
         valueLabel: line(input.valueLabel, 30, d.bonuses.valueLabel),
         coverWidth: num(input.coverWidth, 320, 120, 480),
+        checkColor: colorOrNull(input.checkColor, null),
       };
     case "rating": {
       const outOf = num(input.outOf, 5, 1, 10);

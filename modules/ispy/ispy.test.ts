@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  nameSimilarity,
+  suggestMatches,
+  findExistingPublication,
+  pickSurvivor,
+  type ExistingPublication,
+  allHabits,
+  correctionsPromptBlock,
+  habitType,
+  pickPromptCorrections,
   canonicalKey,
   contentKey,
   copyNote,
@@ -238,5 +247,83 @@ describe("auto-link to PubCommand", () => {
     const plan = planAutoLinks(brands, publishers);
     expect(plan.publishers).toEqual([{ publisherId: "p-mta", brandId: "b-mta", organizationId: "o-mta", why: "name" }]);
     expect(plan.publications.map((p) => [p.publicationId, p.calendarPublicationId, p.why])).toEqual([["ip-totd", "cp-totd", "name"], ["ip-vip", "cp-vip", "pub code"]]);
+  });
+});
+
+describe("type corrections", () => {
+  const fix = (fromAddress: string, wasType: string, correctType: string, listId: string | null = null, note: string | null = null) => ({ fromAddress, listId, subject: "s", excerpt: "e", wasType, correctType, note, createdAt: new Date("2026-11-20") });
+
+  it("learns a habit after two agreeing fixes for the same sender, and not after one", () => {
+    const one = [fix("alerts@totd.com", "PROMO", "EDITORIAL")];
+    expect(habitType(one, { fromAddress: "alerts@totd.com", listId: null }, "PROMO")).toBeNull();
+    const two = [...one, fix("Alerts@TOTD.com", "PROMO", "EDITORIAL")];
+    expect(habitType(two, { fromAddress: "alerts@totd.com", listId: null }, "PROMO")).toBe("EDITORIAL");
+    // Only for the type staff were fixing.
+    expect(habitType(two, { fromAddress: "alerts@totd.com", listId: null }, "WELCOME")).toBeNull();
+    // Not for another sender.
+    expect(habitType(two, { fromAddress: "news@other.com", listId: null }, "PROMO")).toBeNull();
+  });
+
+  it("drops a habit when the record is mixed, and learns by list too", () => {
+    const mixed = [fix("a@x.com", "PROMO", "EDITORIAL"), fix("a@x.com", "PROMO", "EDITORIAL"), fix("a@x.com", "EDITORIAL", "PROMO")];
+    expect(habitType(mixed, { fromAddress: "a@x.com", listId: null }, "PROMO")).toBeNull();
+    const split = [fix("a@x.com", "PROMO", "EDITORIAL"), fix("a@x.com", "PROMO", "EXTERNAL_LIFT")];
+    expect(habitType(split, { fromAddress: "a@x.com", listId: null }, "PROMO")).toBeNull();
+    const byList = [fix("a@x.com", "OTHER", "WELCOME", "L1"), fix("b@x.com", "OTHER", "WELCOME", "L1")];
+    expect(habitType(byList, { fromAddress: "c@x.com", listId: "L1" }, "OTHER")).toBe("WELCOME");
+    expect(allHabits(byList, new Map([["L1", "TOTD Free"]]))).toEqual([{ scope: "list TOTD Free", from: "OTHER", to: "WELCOME", fixes: 2 }]);
+  });
+
+  it("shows the AI the sender's own fixes first, with the reason", () => {
+    const list = [fix("x@far.com", "PROMO", "EDITORIAL"), fix("b@totd.com", "PROMO", "EXTERNAL_LIFT"), fix("a@totd.com", "PROMO", "EDITORIAL", null, "free daily column, the ad is a sidebar")];
+    const picked = pickPromptCorrections(list, "a@totd.com", 2);
+    expect(picked.map((c) => c.fromAddress)).toEqual(["a@totd.com", "b@totd.com"]);
+    const block = correctionsPromptBlock(picked);
+    expect(block).toContain("looked like promo, staff say editorial. Why: free daily column");
+    expect(block).toContain("looked like promo, staff say lift.");
+    expect(correctionsPromptBlock([])).toBe("");
+  });
+});
+
+describe("set-up never duplicates a known publication", () => {
+  const brand = { name: "Banyan Hill", orgName: "Banyan Hill Publishing" };
+  const rec = { code: "BHD", name: "Banyan Hill Daily", brandId: "b-bh" };
+  const cand = (over: Partial<ExistingPublication>): ExistingPublication => ({ id: "x", name: "Banyan Hill Daily", aliases: [], codes: [], publisherName: "Banyan Hill Publishing", publisherBrandId: null, emails: 10, ...over });
+
+  it("finds the imported publication by name under the brand's publisher", () => {
+    expect(findExistingPublication(rec, brand, [cand({ id: "old" })])).toBe("old");
+    // Another company's publication with the same name is not ours.
+    expect(findExistingPublication(rec, brand, [cand({ id: "other", publisherName: "Stansberry Research" })])).toBeNull();
+    expect(findExistingPublication(rec, brand, [cand({ id: "linked-elsewhere", publisherBrandId: "b-other" })])).toBeNull();
+  });
+
+  it("prefers pub code, then exact name, then the one with more mail", () => {
+    const list = [cand({ id: "prefix", name: "Banyan Hill Daily Alerts", emails: 900 }), cand({ id: "exact", emails: 5 }), cand({ id: "code", name: "BH Daily", codes: ["bhd"], publisherName: "Weiss", emails: 1 })];
+    expect(findExistingPublication(rec, brand, list)).toBe("code");
+    expect(findExistingPublication(rec, brand, list.slice(0, 2))).toBe("exact");
+    expect(findExistingPublication(rec, brand, [cand({ id: "a", emails: 3 }), cand({ id: "b", emails: 30 })])).toBe("b");
+    // The dedicated list code identifies its lists too.
+    expect(findExistingPublication({ ...rec, name: "Something else", dedicatedCode: "BHDD" }, brand, [cand({ id: "ded", name: "BH Partners", codes: ["BHDD"] })])).toBe("ded");
+  });
+
+  it("matches a set-up name inside a longer imported name, and suggests matches for review", () => {
+    expect(nameSimilarity("Strategic Fortunes", "Ian King's Strategic Fortunes")).toBe(0.75);
+    expect(nameSimilarity("Strategic Fortunes", "Extreme Fortunes")).toBeLessThan(0.5);
+    // Automatic matching needs every word: these two are different publications.
+    expect(findExistingPublication({ code: "OIP", name: "Oxford Income Pro", brandId: "b-bh" }, brand, [cand({ id: "oil", name: "Oxford Income Letter" })])).toBeNull();
+    expect(findExistingPublication({ code: "SF", name: "Strategic Fortunes", brandId: "b-bh" }, brand, [cand({ id: "ik", name: "Ian King's Strategic Fortunes" }), cand({ id: "ef", name: "Extreme Fortunes" })])).toBe("ik");
+    const s = suggestMatches({ code: "SF", name: "Strategic Fortunes" }, [
+      { id: "ik", name: "Ian King's Strategic Fortunes", aliases: [], codes: [], emails: 40, sameFamily: false },
+      { id: "sfp", name: "Strategic Fortunes Pro", aliases: [], codes: [], emails: 3, sameFamily: true },
+      { id: "x", name: "Profits Unlimited", aliases: [], codes: [], emails: 99, sameFamily: true },
+    ]);
+    expect(s.map((m) => m.id)).toEqual(["sfp", "ik"]);
+  });
+
+  it("keeps the record with the mail history", () => {
+    const d = new Date("2026-11-28");
+    const old = new Date("2025-01-01");
+    expect(pickSurvivor([{ id: "new", emails: 0, imported: false, createdAt: d }, { id: "imported", emails: 412, imported: true, createdAt: old }])!.id).toBe("imported");
+    expect(pickSurvivor([{ id: "a", emails: 0, imported: false, createdAt: d }, { id: "b", emails: 0, imported: true, createdAt: d }])!.id).toBe("b");
   });
 });

@@ -379,7 +379,9 @@ export function DesignEditor({
               <Num id="n-ssize" title="Status text size (px)" value={d.nav.statusSize} min={10} max={20} onChange={(statusSize) => set("nav", { statusSize })} />
               <Num id="n-blur" title="Locked thumbnail blur (px)" value={d.nav.blur} min={0} max={24} onChange={(blur) => set("nav", { blur })} hint="When blurring is on (Countdowns & bars)." />
             </div>
-            <Check title="Status text in bold" checked={d.nav.statusBold} onChange={(statusBold) => set("nav", { statusBold })} />
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <Select id="n-sweight" title="Status text weight" value={d.nav.statusBold === null ? "auto" : d.nav.statusBold ? "bold" : "normal"} values={[{ value: "auto", label: "Automatic (open episode in bold)" }, { value: "normal", label: "Normal" }, { value: "bold", label: "Bold" }]} onChange={(value) => set("nav", { statusBold: value === "auto" ? null : value === "bold" })} />
+            </div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <Select id="c-size" title="Countdown size" value={d.countdown.size} values={options(COUNTDOWN_SIZES)} onChange={(value) => set("countdown", { size: value as Design["countdown"]["size"] })} />
               <Select id="c-font" title="Countdown message font" value={d.countdown.labelFont} values={[{ value: "body", label: "Body font" }, { value: "heading", label: "Heading font" }]} onChange={(value) => set("countdown", { labelFont: value as Design["countdown"]["labelFont"] })} />

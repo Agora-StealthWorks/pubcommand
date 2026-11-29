@@ -112,6 +112,9 @@ export function decideAdminAccess(input: {
   if (pathIs(input.pathname, "/api/auth") || input.pathname === "/api/health") {
     return { type: "allow" };
   }
+  // iSpy's email image proxy checks its own signed URLs. The email reader's sandboxed frame
+  // sends no cookies, so the images would otherwise be sent to the login page.
+  if (input.pathname === "/api/ispy/img") return { type: "allow" };
   // Platform AI agents: the MCP server and its OAuth endpoints check their own tokens (no session).
   if (
     pathIs(input.pathname, "/api/mcp") ||

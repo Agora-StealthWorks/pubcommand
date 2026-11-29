@@ -1,5 +1,5 @@
-import { FEED_LABELS, FEEDS, LIST_CATEGORIES, LIST_CATEGORY_LABELS, PUBLISHER_TYPE_LABELS, PUBLISHER_TYPES } from "../../../../../modules/ispy/index";
-import { createInboxAction, deleteList, deletePublication, deletePublisher, saveList, savePublication, savePublisher } from "./console-actions";
+import { EMAIL_TYPE_LABELS, EMAIL_TYPES, type IspyEmailType, FEED_LABELS, FEEDS, LIST_CATEGORIES, LIST_CATEGORY_LABELS, PUBLISHER_TYPE_LABELS, PUBLISHER_TYPES } from "../../../../../modules/ispy/index";
+import { addListToSetupAction, makeListOfAction, moveListAction, mergePublicationAction, mergePublisherAction, setCopyType, createInboxAction, deleteList, deletePublication, deletePublisher, saveList, savePublication, savePublisher } from "./console-actions";
 import { Back, btnDanger, btnPrimary, btnSm, input, label } from "./console-ui";
 
 /** The iSpy console's registry forms (server components posting to server actions). */
@@ -167,17 +167,7 @@ export function PublicationForm({ publisherId, publication, orgs, cals, back }: 
           )}
         </select>
       </label>
-      <label className={label}>
-        Publication Setup record
-        <select name="linkedCalendarPublicationId" defaultValue={p?.linkedCalendarPublicationId ?? ""} className={input}>
-          <option value="">(none)</option>
-          {cals.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name} ({c.code})
-            </option>
-          ))}
-        </select>
-      </label>
+      <SetupRecordSelect cals={cals} value={p?.linkedCalendarPublicationId ?? null} />
       <div className="flex flex-wrap items-center gap-4 md:col-span-2">
         {!p ? (
           <label className="inline-flex min-h-11 items-center gap-2 text-sm">
@@ -192,21 +182,21 @@ export function PublicationForm({ publisherId, publication, orgs, cals, back }: 
   );
 }
 
-export function DeletePublicationButton({ id, back }: { id: string; back: string }) {
+export function DeletePublicationButton({ id, back, labelText = "Remove publication" }: { id: string; back: string; labelText?: string }) {
   return (
     <form action={deletePublication}>
       <Back to={back} />
       <input type="hidden" name="id" value={id} />
       <button type="submit" className={btnDanger}>
-        Remove publication
+        {labelText}
       </button>
     </form>
   );
 }
 
-export type ListRow = { id: string; name: string; category: string; synonyms: string[]; isIgnored: boolean; editorialPubCode: string | null; dedicatedPubCode: string | null; publicationId: string | null };
+export type ListRow = { id: string; name: string; category: string; synonyms: string[]; isIgnored: boolean; editorialPubCode: string | null; dedicatedPubCode: string | null; publicationId: string | null; linkedCalendarPublicationId?: string | null };
 
-export function ListForm({ publisherId, publicationId, list, publications, back, defaultCategory }: { publisherId: string; publicationId: string | null; list?: ListRow; publications?: { id: string; name: string }[]; back: string; defaultCategory?: string }) {
+export function ListForm({ publisherId, publicationId, list, publications, back, defaultCategory, cals }: { publisherId: string; publicationId: string | null; list?: ListRow; publications?: { id: string; name: string }[]; back: string; defaultCategory?: string; cals?: CalOption[] }) {
   const l = list;
   return (
     <form action={saveList} className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-3">
@@ -246,6 +236,7 @@ export function ListForm({ publisherId, publicationId, list, publications, back,
         Synonyms
         <input name="synonyms" defaultValue={l?.synonyms.join(", ")} className={input} />
       </label>
+      {cals ? <SetupRecordSelect cals={cals} value={l?.linkedCalendarPublicationId ?? null} /> : null}
       <label className={label}>
         Editorial pub code
         <input name="editorialPubCode" defaultValue={l?.editorialPubCode ?? ""} className={input} />
@@ -295,6 +286,134 @@ export function CreateInboxButton({ level, publisherId, publicationId, listId, n
       {affiliateSeed ? <input type="hidden" name="affiliateSeed" value="on" /> : null}
       <button type="submit" className={btnSm}>
         {labelText}
+      </button>
+    </form>
+  );
+}
+
+/**
+ * Fix an email's type (staff). The fix applies to every send of the copy, and iSpy learns
+ * from it: the AI sees it on new emails, and two agreeing fixes for a sender become a habit.
+ */
+export function FixTypeForm({ copyId, emailId, type, overridden, learned, back }: { copyId: string; emailId?: string; type: string; overridden: boolean; learned: boolean; back: string }) {
+  return (
+    <form action={setCopyType} className="flex flex-col gap-2">
+      <Back to={back} />
+      <input type="hidden" name="id" value={copyId} />
+      {emailId ? <input type="hidden" name="emailId" value={emailId} /> : null}
+      <label className={label} htmlFor={`fix-type-${copyId}`}>
+        Type
+      </label>
+      <select id={`fix-type-${copyId}`} name="emailType" defaultValue={overridden ? type : "AUTO"} className={input}>
+        <option value="AUTO">Automatic ({EMAIL_TYPE_LABELS[type as IspyEmailType] ?? type})</option>
+        {EMAIL_TYPES.map((t) => (
+          <option key={t} value={t}>
+            {EMAIL_TYPE_LABELS[t]}
+          </option>
+        ))}
+      </select>
+      <label className={label} htmlFor={`fix-why-${copyId}`}>
+        Why? (optional, teaches iSpy)
+      </label>
+      <input id={`fix-why-${copyId}`} name="why" maxLength={500} placeholder="e.g. free daily column; the ad is only a sidebar" className={input} />
+      <button className={btnSm} type="submit">
+        Save type
+      </button>
+      <p className="text-xs text-muted">
+        {overridden ? "Set by staff. " : learned ? "Set by a habit learned from staff fixes. " : "Set automatically. "}
+        Saving changes every send of this copy, and iSpy learns from the fix.
+      </p>
+    </form>
+  );
+}
+
+/**
+ * The Publication Setup record picker: only records of the brand linked to the publication
+ * (or its publisher). With no linked brand there is nothing to pick from yet.
+ */
+export function SetupRecordSelect({ cals, value }: { cals: CalOption[]; value: string | null }) {
+  return (
+    <label className={label}>
+      Publication Setup record
+      <select name="linkedCalendarPublicationId" defaultValue={value ?? ""} className={input}>
+        <option value="">{cals.length ? "(none)" : "(link a brand first)"}</option>
+        {cals.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.name} ({c.code})
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** "Merge into…": fold this publication or publisher into another one (the survivor keeps its mail). */
+export function MergeIntoForm({ kind, fromId, options, back }: { kind: "publication" | "publisher"; fromId: string; options: { id: string; label: string }[]; back: string }) {
+  const choices = options.filter((o) => o.id !== fromId);
+  if (!choices.length) return null;
+  return (
+    <form action={kind === "publication" ? mergePublicationAction : mergePublisherAction} className="flex flex-wrap items-end gap-2">
+      <Back to={back} />
+      <input type="hidden" name="fromId" value={fromId} />
+      <label className={label}>
+        Merge into…
+        <select name="intoId" required defaultValue="" className={input}>
+          <option value="" disabled>
+            Pick the {kind} to keep
+          </option>
+          {choices.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button type="submit" className={btnSm}>
+        Merge
+      </button>
+      <p className="w-full text-xs text-muted">
+        This {kind} is folded into the one you pick: its lists, rules, gurus, mail and links move there. Inboxes with mail keep working; inboxes that never received mail are deleted.
+      </p>
+    </form>
+  );
+}
+
+/** Move a list under another publication (any publisher), or turn a publication into a list of another. */
+export function MoveForm({ kind, id, options, back }: { kind: "list" | "publication"; id: string; options: { id: string; label: string }[]; back: string }) {
+  if (!options.length) return null;
+  return (
+    <form action={kind === "list" ? moveListAction : makeListOfAction} className="flex flex-wrap items-end gap-2">
+      <Back to={back} />
+      <input type="hidden" name={kind === "list" ? "listId" : "fromId"} value={id} />
+      <label className={label}>
+        {kind === "list" ? "Move to publication…" : "Make it a list of…"}
+        <select name={kind === "list" ? "publicationId" : "intoId"} required defaultValue="" className={input}>
+          <option value="" disabled>
+            Pick the publication
+          </option>
+          {options.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button type="submit" className={btnSm}>
+        {kind === "list" ? "Move" : "Make it a list"}
+      </button>
+      {kind === "publication" ? <p className="w-full text-xs text-muted">For a “publication” that is really one list of another (Grey Swan Daily → Grey Swan Fraternity): it becomes a list there, with its mail, inbox and Publication Setup record.</p> : null}
+    </form>
+  );
+}
+
+/** Add a list to Publication Setup as a free publication of its linked brand. */
+export function AddListToSetupButton({ listId, back }: { listId: string; back: string }) {
+  return (
+    <form action={addListToSetupAction}>
+      <Back to={back} />
+      <input type="hidden" name="listId" value={listId} />
+      <button type="submit" className={btnSm} title="Creates a free publication with this list's name in the brand linked to its publication, and links the list to it.">
+        + Add to Publication Setup as a free list
       </button>
     </form>
   );

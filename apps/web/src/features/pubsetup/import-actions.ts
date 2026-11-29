@@ -10,6 +10,7 @@ import { classifyLogo } from "./logo-tone";
 import { pubsetupAction, withMessage, type PubsetupCtx } from "./guard";
 import { refreshEditor, refreshPublication } from "./teach";
 import { notifyBrandSites } from "../websites/api";
+import { provisionIspyPublication } from "../ispy/provision";
 
 const BACK = "/settings/publication-setup/import";
 const MAX_FILE_BYTES = 40 * 1024 * 1024;
@@ -130,6 +131,7 @@ export async function commitImport(formData: FormData) {
   const base = { organizationId: ctx.resolved.id, brandId: ctx.brand.id };
   const touchedEditors = new Set<string>();
   const touchedPubs = new Set<string>();
+  const createdPubs: { id: string; name: string }[] = [];
 
   // Editors first, so links can point at them.
   const editorIdBySlug = new Map<string, string>();
@@ -201,6 +203,7 @@ export async function commitImport(formData: FormData) {
       });
       pubIdByCode.set(code, created.id);
       touchedPubs.add(created.id);
+      createdPubs.push({ id: created.id, name: String(values.name) });
     } else {
       pubIdByCode.set(code, step.existingId!);
       if (step.action === "fill") {
@@ -246,6 +249,8 @@ export async function commitImport(formData: FormData) {
     for (const publicationId of touchedPubs) await refreshPublication({ ...refresh, publicationId });
     for (const editorId of touchedEditors) await refreshEditor({ ...refresh, editorId });
     await notifyBrandSites(base.organizationId, base.brandId);
+    // New publications join iSpy too (reusing the one iSpy already knows), as a form save does.
+    for (const pub of createdPubs) await provisionIspyPublication({ organizationId: base.organizationId, brandId: base.brandId, calendarPublicationId: pub.id, name: pub.name, actorId: ctx.actorId });
   });
 
   const parts = [`${plan.counts.create} added`, `${plan.counts.fill} filled in`, `${linked} editor link${linked === 1 ? "" : "s"}`];
