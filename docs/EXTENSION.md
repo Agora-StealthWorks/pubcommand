@@ -3,7 +3,7 @@
 PubCommand in the browser: one Chrome extension, **PubCommand Extension**, with features inside it. Today it has one feature, **VidRipper**; more are added to the same extension.
 
 ## Getting it
-- `app.<root>/extension` (the one address for every organization): **Download the extension (.zip)** (`GET /api/extension/download`), then chrome://extensions → Developer mode → **Load unpacked** → the `pubcommand-extension` folder, and pin it. The Videos page in iSpy (and the console's VidRipper) links there ("Get the extension").
+- `app.<root>/extension` (the one address for every organization): **Download the extension (.zip)** (`GET /api/extension/download`), then chrome://extensions → Developer mode → **Load unpacked** → the `pubcommand-extension` folder, and pin it. VidRipper (and the console's VidRipper) links there ("Get the extension"), and so does Downloads (user menu → Downloads, `app.<root>/downloads`).
 - The download carries no key and no organization: it is the same for everyone and only knows PubCommand's app address (`config.js`). To update, download again, replace the folder's files and reload it in chrome://extensions.
 
 ## Signing in
@@ -16,7 +16,7 @@ PubCommand in the browser: one Chrome extension, **PubCommand Extension**, with 
 
 ## Features
 - Each feature is a module: `features/<id>.js` registers on `self.PCFeatures[id]` in the service worker, the popup draws its panel from `FEATURE_PANELS[id]`, and the server lists the feature per brand (`apps/web/src/features/extension/workspaces.ts`, `EXTENSION_FEATURES`). The code lives in `apps/web/src/features/extension/package.ts`.
-- **VidRipper** (`vidripper`; needs iSpy turned on and `intel.write` in that brand): **Capture this page's video** finds the video on the open page (Wistia, Brightcove, Vidalytics, player iframes, media the player loaded, `<video>`), takes the visible top of the page (the headline) and its hero text in the person's own browser, and sends them to `POST /api/extension/vidripper/capture`. Works on Cloudflare-protected pages because the page is read in the browser. The panel has a **Creative code** field (it links the promo's stats; see `modules/intel/README.md`) and a field to **paste a page or video link**, which is captured like a paste on the Videos page. The new video opens in a tab on the organization's own address. See `modules/intel/README.md`.
+- **VidRipper** (`vidripper`; needs the VidRipper app with `vidripper.write`, or iSpy with `intel.write`, in that brand): **Capture this page's video** finds the video on the open page (Wistia, Brightcove, Vidalytics, player iframes, media the player loaded, `<video>`), takes the visible top of the page (the headline) and its hero text in the person's own browser, and sends them to `POST /api/extension/vidripper/capture`. Works on Cloudflare-protected pages because the page is read in the browser. The panel has a **Creative code** field (it links the promo's stats; see `modules/intel/README.md`) and a field to **paste a page or video link**, which is captured like a paste on the Videos page. The new video opens in a tab on the organization's own address. See `modules/intel/README.md`.
 
 ## Rules
 - The extension's API (`/api/extension/*`) takes only the Bearer key, never cookies, and answers CORS for the extension. It is allowed through the admin console's staff gate (it checks its own key).

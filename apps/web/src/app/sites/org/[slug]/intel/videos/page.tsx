@@ -14,7 +14,7 @@ import { formatDuration, hostOf, videoPromoName, sttConfig, sttFirst, sttLabel, 
 export default async function IntelVideosPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { slug } = await params;
   const search = await searchParams;
-  const access = await intelAccess("read", slug);
+  const access = await intelAccess("read", slug, "vidripper");
   if (!access.ok) return <Denied title={access.error} />;
   const { scope } = access;
   const filters = readVideoFilters(search);
@@ -107,7 +107,7 @@ export default async function IntelVideosPage({ params, searchParams }: { params
         </section>
       ) : null}
 
-      <form action="/ispy/videos" className="mb-4 grid gap-3 rounded-xl border border-line bg-white p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_repeat(5,minmax(0,1fr))_auto]">
+      <form action="/vidripper" className="mb-4 grid gap-3 rounded-xl border border-line bg-white p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_repeat(5,minmax(0,1fr))_auto]">
         <div className="min-w-0">
           <Label htmlFor="video-q">Search</Label>
           <Input id="video-q" name="q" defaultValue={filters.q} placeholder="Title, URL or transcript" className="mt-1" />
@@ -158,7 +158,7 @@ export default async function IntelVideosPage({ params, searchParams }: { params
             Filter
           </Button>
           {filtered ? (
-            <Link href="/ispy/videos" className="inline-flex min-h-10 items-center px-2 text-sm text-muted underline">
+            <Link href="/vidripper" className="inline-flex min-h-10 items-center px-2 text-sm text-muted underline">
               Clear
             </Link>
           ) : null}
@@ -182,10 +182,10 @@ export default async function IntelVideosPage({ params, searchParams }: { params
         <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-white">
           {videos.map((video) => (
             <li key={video.id}>
-              <Link href={`/ispy/videos/${video.id}`} className="flex min-w-0 gap-3 px-4 py-3 hover:bg-canvas">
+              <Link href={`/vidripper/${video.id}`} className="flex min-w-0 gap-3 px-4 py-3 hover:bg-canvas">
                 <div className="hidden h-14 w-24 shrink-0 overflow-hidden rounded-md bg-canvas sm:block">
                   {video.hasThumb ? (
-                    <img src={`/ispy/videos/${video.id}/frames/0`} alt="" className="h-full w-full object-cover" loading="lazy" />
+                    <img src={`/vidripper/${video.id}/frames/0`} alt="" className="h-full w-full object-cover" loading="lazy" />
                   ) : null}
                 </div>
                 <div className="min-w-0 flex-1">

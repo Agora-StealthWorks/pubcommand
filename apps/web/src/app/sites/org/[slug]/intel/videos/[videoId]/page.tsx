@@ -18,7 +18,7 @@ const SOURCE_LABELS: Record<string, string> = { captions: "the platform's captio
 export default async function IntelVideoPage({ params, searchParams }: { params: Promise<{ slug: string; videoId: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { slug, videoId } = await params;
   const search = await searchParams;
-  const access = await intelAccess("read", slug);
+  const access = await intelAccess("read", slug, "vidripper");
   if (!access.ok) return <Denied title={access.error} />;
   const { scope } = access;
   const video = await loadVideo(scope.organizationId, scope.brand.id, videoId);
@@ -32,11 +32,11 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
   const capturing = video.status === "QUEUED" || video.status === "RUNNING";
   const extracting = video.extractionStatus === "QUEUED" || video.extractionStatus === "RUNNING";
   const stepIndex = video.step ? VIDEO_STEPS.indexOf(video.step as VideoStep) : -1;
-  const base = `/ispy/videos/${video.id}`;
+  const base = `/vidripper/${video.id}`;
 
   return (
     <div className="min-w-0">
-      <Link href="/ispy/videos" className="text-sm text-accent underline">
+      <Link href="/vidripper" className="text-sm text-accent underline">
         ← Videos
       </Link>
       <div className="mt-3">

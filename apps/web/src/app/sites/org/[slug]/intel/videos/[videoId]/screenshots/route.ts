@@ -5,7 +5,7 @@ import { intelAccess } from "@/features/intel/context";
 /** Every screenshot of a captured video as one .zip (JPEGs named by their time in the video). */
 export async function GET(_request: Request, { params }: { params: Promise<{ slug: string; videoId: string }> }) {
   const { slug, videoId } = await params;
-  const access = await intelAccess("read", slug);
+  const access = await intelAccess("read", slug, "vidripper");
   if (!access.ok || !/^[0-9a-f-]{36}$/i.test(videoId)) return new Response("Not found", { status: 404 });
   const db = tenantDb(access.scope.organizationId);
   const video = await db.intelVideo.findFirst({ where: { id: videoId, brandId: access.scope.brand.id, deletedAt: null }, select: { id: true, title: true } });

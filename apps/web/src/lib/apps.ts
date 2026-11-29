@@ -65,6 +65,13 @@ const CARDS: AppCard[] = [
     category: "Research & Knowledge",
   },
   {
+    moduleId: "vidripper",
+    name: "VidRipper",
+    description: "Capture promo videos and sales pages: a transcript (the promo), screenshots and the AI read, private to your brand.",
+    icon: "🎬",
+    category: "Research & Knowledge",
+  },
+  {
     moduleId: "performance",
     name: "Track Record",
     description: "Recommendations, portfolios and gains from real prices.",

@@ -118,7 +118,7 @@ export default async function MemberPage({
               <>
                 {" "}
                 <Link href="/account" className="font-semibold text-accent">
-                  Open Your account
+                  Open Your settings
                 </Link>
               </>
             ) : null}
@@ -138,7 +138,7 @@ export default async function MemberPage({
               </div>
             </div>
             <p className="rounded-md border border-[#fedf89] bg-[#fffaeb] px-3 py-2 text-sm text-[#93370d]">
-              Setting a password signs {member.user.name || "them"} out everywhere. Tell them the new password privately, and ask them to change it in Your account.
+              Setting a password signs {member.user.name || "them"} out everywhere. Tell them the new password privately, and ask them to change it in Your settings.
             </p>
             <Button type="submit" variant="secondary" className="w-full sm:w-auto">
               Set password

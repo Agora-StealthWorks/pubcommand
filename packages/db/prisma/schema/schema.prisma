@@ -154,14 +154,33 @@ model User {
   deletedById  String?        @map("deleted_by_id") @db.Uuid
   /// Sign out after this many minutes without activity. Null = the default (12 hours). Set by console admins.
   idleTimeoutMinutes Int?     @map("idle_timeout_minutes")
+  /// Profile (Your settings, app.<root>/account): company position or job title.
+  position     String?
+  /// The organization this person works in most. Must be one of their active memberships (checked on save and on read).
+  primaryOrganizationId String? @map("primary_organization_id") @db.Uuid
+  /// Social links as full URLs: { x, linkedin, facebook, instagram, youtube, website }. Cleaned by cleanProfileSocials().
+  socials      Json?
   createdAt    DateTime       @default(now()) @map("created_at")
   updatedAt    DateTime       @updatedAt @map("updated_at")
   memberships  Membership[]
   sessions     Session[]
   magicLinks   MagicLink[]
   staff        PlatformStaff?
+  avatar       UserAvatar?
 
   @@map("users")
+}
+
+/// A person's profile picture: a square PNG, JPEG or WebP (cropped in the browser, 512 KB at most), served by /api/avatar/<userId>.
+/// Kept out of users so loading a user never loads image bytes. Platform table like users (no organizationId, no RLS).
+model UserAvatar {
+  userId    String   @id @map("user_id") @db.Uuid
+  mime      String
+  data      Bytes
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_avatars")
 }
 
 model Session {

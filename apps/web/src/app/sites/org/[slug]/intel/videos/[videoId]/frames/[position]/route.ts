@@ -4,7 +4,7 @@ import { intelAccess } from "@/features/intel/context";
 /** One stored keyframe (JPEG we made with ffmpeg). */
 export async function GET(_request: Request, { params }: { params: Promise<{ slug: string; videoId: string; position: string }> }) {
   const { slug, videoId, position } = await params;
-  const access = await intelAccess("read", slug);
+  const access = await intelAccess("read", slug, "vidripper");
   if (!access.ok || !/^[0-9a-f-]{36}$/i.test(videoId) || !/^\d{1,2}$/.test(position)) return new Response("Not found", { status: 404 });
   const db = tenantDb(access.scope.organizationId);
   const video = await db.intelVideo.findFirst({ where: { id: videoId, brandId: access.scope.brand.id, deletedAt: null }, select: { id: true } });

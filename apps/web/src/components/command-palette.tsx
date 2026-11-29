@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 export type PaletteItem = { label: string; href: string; group?: string };
 
 /**
- * ⌘K / Ctrl+K: jump to any app, and to other organizations, the Platform console and Your account.
+ * ⌘K / Ctrl+K: jump to any app, and to other organizations, the Platform console, and Your settings, Downloads and Support.
  * Links to another host (absolute URLs) load as a full page.
  */
 export function CommandPalette({ items }: { items: PaletteItem[] }) {

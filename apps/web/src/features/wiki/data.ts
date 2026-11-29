@@ -70,7 +70,7 @@ export async function wikiPublication(organizationId: string, brandId: string, r
         title: video.headline ?? video.title ?? video.url,
         publisherName: video.publisherName,
         capturedAt: video.createdAt,
-        href: local ? (video.analyzerPromoId ? `/promo-studio/${video.analyzerPromoId}` : `/ispy/videos/${video.id}`) : video.url,
+        href: local ? (video.analyzerPromoId ? `/promo-studio/${video.analyzerPromoId}` : `/vidripper/${video.id}`) : video.url,
         external: !local,
       };
     });

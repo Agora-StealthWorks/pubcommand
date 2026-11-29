@@ -218,3 +218,21 @@ export {
   targetLabel,
   usageArea,
 } from "./usage";
+export {
+  AVATAR_MAX_BYTES,
+  AVATAR_SIZE,
+  AVATAR_TYPES,
+  POSITION_MAX_LENGTH,
+  SOCIAL_FIELDS,
+  avatarProblem,
+  cleanPosition,
+  cleanProfileSocials,
+  cleanSocialValue,
+  primaryOrganizationFor,
+  profileInitials,
+  readProfileSocials,
+  sniffAvatar,
+  type AvatarMime,
+  type ProfileSocials,
+  type SocialKey,
+} from "./profile";
