@@ -6,9 +6,9 @@ The one place a publisher records each publication, its editors and its branding
 
 **Dedicated list code.** Each publication has an optional Dedicated list code (Basics, next to Code): the code its dedicated (sponsored) sends use, e.g. WARD. iSpy matches its lists on it as well as on the pub code.
 
-**iSpy on the Wiki page.** A publication's Wiki page (`/wiki/publications/<code>`) shows two iSpy boxes when iSpy publications or lists are linked to the record (Admin → iSpy → Publications), to members who can read iSpy (`intel.read`) or manage Publication Setup:
+**iSpy on the Wiki page.** A publication's Wiki page (`/wiki/publications/<code>`) always shows two iSpy boxes to everyone who can read the Wiki. They fill from the iSpy publications and lists linked to the record (Admin → iSpy → Publications) and say so when there is nothing yet:
 - **Editorial emails:** the latest 8 editorial emails of the linked publication and lists, with list and date (links to the email and "See all in iSpy" for members with iSpy).
-- **Its iSpy inbox:** shown only when the publication or its lists have their own (MachineMail) inbox. It lists each inbox by what it is for ("TOTD Free inbox", "Publication inbox") with its **signup address**, status and last email date, and the latest 8 emails that arrived there, of every type. Providers and headers are never shown.
+- **Its iSpy inbox:** when the publication or its lists have their own (MachineMail) inbox, it lists each inbox by what it is for ("TOTD Free inbox", "Publication inbox") with its **signup address**, status and last email date, and the latest 8 emails that arrived there, of every type; otherwise it says the publication has no iSpy inbox yet. Providers and headers are never shown.
 
 ## Access
 
