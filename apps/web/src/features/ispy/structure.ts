@@ -87,7 +87,9 @@ export async function ensurePublicationForRecord(tx: IspyTx, record: RecordRow, 
   const linked = await tx.ispyPublication.findFirst({ where: { linkedCalendarPublicationId: record.id, deletedAt: null }, select: { id: true, publisherId: true } });
   if (linked) {
     if (linked.publisherId !== publisherId) await movePublicationTo(tx, linked.id, publisherId);
+    const before = await tx.ispyPublication.findUnique({ where: { id: linked.id }, select: { brandId: true, linkedBrandId: true } });
     await tx.ispyPublication.update({ where: { id: linked.id }, data: link });
+    if (before?.brandId !== link.brandId || before?.linkedBrandId !== link.linkedBrandId) await markCopiesStale(tx, { publicationId: linked.id });
     return { publicationId: linked.id, created: false };
   }
   const codes = [record.code, record.dedicatedCode ?? ""].map((c) => c.toUpperCase()).filter(Boolean);
@@ -100,6 +102,7 @@ export async function ensurePublicationForRecord(tx: IspyTx, record: RecordRow, 
     candidates.find((p) => [p.name, ...p.aliases].some((n) => canonListName(n) === canonListName(record.name)));
   if (hit) {
     await tx.ispyPublication.update({ where: { id: hit.id }, data: { ...link, linkedCalendarPublicationId: record.id } });
+    await markCopiesStale(tx, { publicationId: hit.id });
     return { publicationId: hit.id, created: false };
   }
   if (options.create === false) return null;
@@ -121,6 +124,13 @@ export async function placeListUnder(tx: IspyTx, listId: string, publicationId: 
   await tx.ispyEmail.updateMany({ where: { listId }, data: target });
   await tx.ispyInbox.updateMany({ where: { listId }, data: target });
   await tx.ispyRoutingRule.updateMany({ where: { listId }, data: target });
+  await markCopiesStale(tx, { listId });
+}
+
+/** Copies whose mail matches this are re-filed in the Brain on the next catch-up (their brand or folder may have changed). */
+export async function markCopiesStale(tx: IspyTx, where: { listId?: string; publicationId?: string; publisherId?: string }): Promise<void> {
+  const copies = await tx.ispyEmail.findMany({ where: { ...where, copyId: { not: null } }, select: { copyId: true }, distinct: ["copyId"] });
+  if (copies.length) await tx.ispyCopy.updateMany({ where: { id: { in: copies.map((c) => c.copyId!) } }, data: { brainSyncedAt: null } });
 }
 
 /**

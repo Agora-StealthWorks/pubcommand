@@ -3,6 +3,8 @@ import { catchUpCopies, detachAffiliateLists, markSilentInboxes, pollMachineMail
 import { deleteDuplicateInboxes, syncListsToAssignments } from "@/features/ispy/merge";
 import { restoreRecordPublications } from "@/features/ispy/structure";
 import { resplitCopies } from "@/features/ispy/copy-repair";
+import { refileAllCopyNotesOnce } from "@/features/ispy/brain";
+import { syncRegistryNotes } from "@/features/ispy/registry-note";
 import { provisionMissedPublications } from "@/features/ispy/provision";
 import { syncAssignedLists } from "@/features/ispy/assigned-lists";
 import { scanPendingPromos } from "@/features/ispy/promos";
@@ -30,8 +32,12 @@ export const ispyInboxPoll = defineJob({
     const polled = await pollMachineMail();
     // Mail stored by the webhook: find its promos, then extract new copies and write notes.
     const promos = await scanPendingPromos(80);
+    // Brain: the map of publishers → brands → publications → lists (as on the Publications page),
+    // and, once after the 2026-11-29 reorganisation, every copy note re-filed under it.
+    const registryNotes = await syncRegistryNotes().catch((error: unknown) => (console.error("[ispy] registry note failed", error), 0));
+    await refileAllCopyNotesOnce().catch(() => undefined);
     const notes = await catchUpCopies();
     const silent = await markSilentInboxes((await readIspySettings()).silenceDays);
-    return { affiliateListsRetired: affiliates.lists, publicationsProvisioned: provisioned, assignedListsAdded: assigned.added, listAssignmentsAdded: setUpInOrgs, publicationsRestored: restored.restored, duplicateInboxesDeleted: duplicates.inboxesDeleted, copiesRechecked: resplit.checked, sendsMovedToTheirOwnCopy: resplit.moved, ...polled, promosScanned: promos.scanned, promosFound: promos.found, ...notes, silent };
+    return { affiliateListsRetired: affiliates.lists, publicationsProvisioned: provisioned, assignedListsAdded: assigned.added, listAssignmentsAdded: setUpInOrgs, publicationsRestored: restored.restored, duplicateInboxesDeleted: duplicates.inboxesDeleted, copiesRechecked: resplit.checked, registryNotesWritten: registryNotes, sendsMovedToTheirOwnCopy: resplit.moved, ...polled, promosScanned: promos.scanned, promosFound: promos.found, ...notes, silent };
   },
 });

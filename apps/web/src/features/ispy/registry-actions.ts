@@ -2,13 +2,15 @@
 
 import { appendPlatformAudit } from "@pubcommand/db";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { FEEDS, LIST_CATEGORIES, PUBLISHER_TYPES, isOneOf } from "../../../../../modules/ispy/index";
 import { requireIspyStaff } from "./console-auth";
 import { backPath, list, optional, text, uuidOrNull } from "./console-form";
 import { ispyDb } from "./db";
+import { syncRegistryNotes } from "./registry-note";
 import { foldPublisherIntoBrand, makeListOf, syncListsToAssignments } from "./merge";
 import { addPublicationToSetup } from "./setup-record";
-import { ensureIspyBrand, ensurePublisherForOrg, placeListUnder } from "./structure";
+import { ensureIspyBrand, ensurePublisherForOrg, markCopiesStale, placeListUnder } from "./structure";
 
 /**
  * Admin → iSpy → Publications, the simple way: Group → Publisher (a PubCommand organization) →
@@ -17,6 +19,8 @@ import { ensureIspyBrand, ensurePublisherForOrg, placeListUnder } from "./struct
  */
 
 function go(path: string, flash: { error?: string; notice?: string }): never {
+  // A saved change on the registry pages refreshes the Master Brain's map of it right after.
+  if (flash.notice) after(() => syncRegistryNotes().then(() => undefined, (error: unknown) => console.error("[ispy] registry note failed", error)));
   const [base, query = ""] = path.split("?");
   const params = new URLSearchParams(query);
   params.delete("error");
@@ -114,6 +118,7 @@ export async function savePublicationAction(formData: FormData) {
     const saved = id ? await tx.ispyPublication.update({ where: { id }, data, select: { id: true } }) : await tx.ispyPublication.create({ data, select: { id: true } });
     // Its lists take its record; lists, mail, inboxes and rules follow it to its publisher.
     for (const l of await tx.ispyList.findMany({ where: { publicationId: saved.id, deletedAt: null }, select: { id: true } })) await placeListUnder(tx, l.id, saved.id);
+    await markCopiesStale(tx, { publicationId: saved.id });
     const move = { publisherId: publisherId! };
     await tx.ispyInbox.updateMany({ where: { publicationId: saved.id }, data: move });
     await tx.ispyRoutingRule.updateMany({ where: { publicationId: saved.id }, data: move });
@@ -213,6 +218,7 @@ export async function saveBrandAction(formData: FormData) {
       const brand = await tx.brand.findUnique({ where: { id: linkedBrandId }, select: { organizationId: true } });
       await tx.ispyPublication.updateMany({ where: { brandId: saved.id }, data: { linkedBrandId, linkedOrganizationId: brand?.organizationId ?? null } });
     }
+    for (const p of await tx.ispyPublication.findMany({ where: { brandId: saved.id }, select: { id: true } })) await markCopiesStale(tx, { publicationId: p.id });
     return saved;
   });
   await audit(staff.userId, id ? "ispy.brand.updated" : "ispy.brand.created", "ispy_brand", row.id, { linked: Boolean(linkedBrandId) });
