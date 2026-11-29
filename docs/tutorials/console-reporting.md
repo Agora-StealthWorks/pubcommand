@@ -1,10 +1,10 @@
 ---
-title: Reporting: Agora sales (staff)
+title: "Reporting: Agora sales (staff)"
 app: console
 category: Platform staff
 audience: platform-admin
 order: 20
-summary: How to read Agora's daily sales in the console, and how the daily sheet is saved before it refreshes.
+summary: "How to read Agora's daily sales in the console, and how the daily sheet is saved before it refreshes."
 ---
 
 # Reporting: Agora sales (staff)

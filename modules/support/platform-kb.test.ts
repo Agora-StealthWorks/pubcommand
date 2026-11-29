@@ -107,6 +107,14 @@ describe("planArticleSync", () => {
     expect(Object.fromEntries(actions.map((a) => [a.kind === "create" ? a.tutorial.slug : a.row.slug, a.kind]))).toEqual({ a: "create", b: "update", c: "keep", gone: "archive" });
   });
 
+  it("follows the file again once an edit is committed back to the repository (no review)", () => {
+    const t = tutorial("a", "h2");
+    const edited = row("a", "h1", { editedAt: new Date(), pendingHash: "h-old", title: t.title, summary: t.summary, body: t.body, audience: t.audience, moduleId: t.moduleId, category: t.category, order: t.order });
+    expect(planArticleSync([t], [edited])[0]!.kind).toBe("update");
+    // A different file still waits for review.
+    expect(planArticleSync([t], [{ ...edited, body: "something else entirely, long enough" }])[0]!.kind).toBe("flag");
+  });
+
   it("leaves a guide staff took down down, even when its file changes", () => {
     const retired = row("a", "h1", { archivedAt: new Date(), retiredAt: new Date() });
     expect(planArticleSync([tutorial("a", "h2")], [retired])[0]!.kind).toBe("keep");
