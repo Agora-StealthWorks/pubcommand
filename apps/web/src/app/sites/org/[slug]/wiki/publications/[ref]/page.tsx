@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Denied } from "@/components/ui";
 import { StatusBadge } from "@/features/pubsetup/ui";
 import { wikiIspy, type WikiIspyEmail } from "@/features/ispy/wiki";
+import { WikiTrackRecord } from "@/features/trackrecord/record/wiki";
 import { wikiPublication } from "@/features/wiki/data";
 import { wikiPage } from "@/features/wiki/guard";
 import { Avatar, ExternalLink, Fact, Section, TestimonialCard, wikiImage, wikiLogo } from "@/features/wiki/ui";
@@ -166,6 +167,8 @@ export default async function WikiPublicationPage({ params }: { params: Promise<
               </ul>
             </Section>
           ) : null}
+
+          <WikiTrackRecord organizationId={ctx.resolved.id} publicationId={pub.id} canOpen={can.trackRecord} />
 
           <Section
             title={`Testimonials${testimonials.total ? ` · ${testimonials.total}` : ""}`}

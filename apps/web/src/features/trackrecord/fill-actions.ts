@@ -24,9 +24,9 @@ function go(path: string, message?: { error?: string; notice?: string }): never 
 /** The writer's scope and the position named in the form, or a redirect with the reason. */
 async function positionFrom(formData: FormData): Promise<{ scope: TrackScope; position: PositionRow; back: string }> {
   const access = await trackAccess("performance.write");
-  if (!access.ok) go("/performance", { error: access.error });
+  if (!access.ok) go("/performance/portfolios", { error: access.error });
   const portfolio = await getPortfolio(access.scope, text(formData, "portfolioId", 40));
-  if (!portfolio) go("/performance", { error: "That portfolio no longer exists." });
+  if (!portfolio) go("/performance/portfolios", { error: "That portfolio no longer exists." });
   const positionId = text(formData, "positionId", 40);
   const position = UUID.test(positionId)
     ? await tenantDb(access.scope.organizationId).trackPosition.findFirst({ where: { id: positionId, portfolioId: portfolio.id, deletedAt: null } })

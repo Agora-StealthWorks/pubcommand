@@ -18,6 +18,7 @@ export async function wikiPage(slug: string) {
       addTestimonial: canTestimonials(ctx.subject, ctx.scope, "testimonials.write"),
       calendar: canUse(ctx.subject, ctx.scope, "editorial", "editorial.read"),
       promos: canUse(ctx.subject, ctx.scope, "promo-studio", "promo.read"),
+      trackRecord: canUse(ctx.subject, ctx.scope, "performance", "performance.read"),
       ispy: canUse(ctx.subject, ctx.scope, "intel", "intel.read"),
     },
   };

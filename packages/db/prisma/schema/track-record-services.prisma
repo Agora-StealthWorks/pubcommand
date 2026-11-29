@@ -1,0 +1,114 @@
+// Track Record publication records (module `performance`): where each publication's trades come from (the
+// shared Airtable or its own Google Sheet), the trades read from there, and the one shared Airtable connection
+// the admin console sets up. Plain organization/brand/publication columns; FKs are added in the migration.
+
+/// One publication's Track Record settings: its source and how its record is shown.
+model TrackRecordService {
+  id               String    @id @default(uuid()) @db.Uuid
+  organizationId   String    @map("organization_id") @db.Uuid
+  brandId          String    @map("brand_id") @db.Uuid
+  /// Publication Setup publication (calendar_publications.id). One settings row per publication.
+  publicationId    String    @unique @map("publication_id") @db.Uuid
+  /// AIRTABLE | GSHEET | NONE
+  source           String    @default("NONE")
+  /// The Pub Code this publication has in the shared Airtable (it can differ from ours: Airtable "MTA" = WAR).
+  airtablePubCode  String?   @map("airtable_pub_code")
+  /// Airtable portfolios (trade groups) left out, and renames/merges: { "<Airtable portfolio>": { include, label } }.
+  airtablePortfolios Json?   @map("airtable_portfolios")
+  /// Google spreadsheet id.
+  sheetId          String?   @map("sheet_id")
+  /// Tabs to read: [{ tab, portfolio, inHeadline }].
+  sheetTabs        Json?     @map("sheet_tabs")
+  /// Header overrides: { field: "Header in the sheet" }.
+  columnMap        Json?     @map("column_map")
+  /// Editor shorthand in the source → editor name: { "B": "Bryan Bottarelli" }.
+  editorAliases    Json?     @map("editor_aliases")
+  /// TRADING | HYBRID | INVESTING
+  kind             String    @default("TRADING")
+  /// Weighted average return (each trade by its weight) instead of a plain average.
+  weighted         Boolean   @default(false)
+  /// Show each editor's numbers separately.
+  byEditor         Boolean   @default(false) @map("by_editor")
+  /// Show premium captured on put sells beside the return.
+  premiumCapture   Boolean   @default(false) @map("premium_capture")
+  /// Benchmark ticker for the "same days" comparison.
+  benchmark        String    @default("SPY")
+  lastSyncAt       DateTime? @map("last_sync_at")
+  lastSyncOk       Boolean?  @map("last_sync_ok")
+  lastSyncMessage  String?   @map("last_sync_message")
+  /// Rows that need a person's attention: [{ tab, row, symbol, reason }].
+  lastSyncIssues   Json?     @map("last_sync_issues")
+  createdById      String?   @map("created_by_id") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+  trades           TrackRecordTrade[]
+
+  @@index([organizationId, brandId])
+  @@map("track_record_services")
+}
+
+/// One trade as the publication's source records it. Replaced on every sync: the source is the record.
+model TrackRecordTrade {
+  id             String             @id @default(uuid()) @db.Uuid
+  organizationId String             @map("organization_id") @db.Uuid
+  brandId        String             @map("brand_id") @db.Uuid
+  serviceId      String             @map("service_id") @db.Uuid
+  service        TrackRecordService @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  /// Stable while the source row is unchanged.
+  sourceKey      String             @map("source_key")
+  tab            String             @default("")
+  row            Int                @default(0)
+  portfolio      String             @default("")
+  editor         String?
+  name           String
+  symbol         String
+  underlying     String
+  /// STOCK | OPTION | OTHER
+  assetType      String             @default("STOCK") @map("asset_type")
+  /// LONG | SHORT
+  side           String             @default("LONG")
+  /// OPEN | CLOSED
+  status         String
+  openDate       DateTime           @map("open_date") @db.Date
+  closeDate      DateTime?          @map("close_date") @db.Date
+  entryPrice     Float?             @map("entry_price")
+  exitPrice      Float?             @map("exit_price")
+  /// Fraction (0.25 = +25%).
+  returnPct      Float?             @map("return_pct")
+  weight         Float              @default(1)
+  premiumCapture Float?             @map("premium_capture")
+  holdDays       Int?               @map("hold_days")
+  /// Benchmark close-to-close over the same open → close days (fraction).
+  benchReturnPct Float?             @map("bench_return_pct")
+  /// Airtable position record, for Airtable-fed publications.
+  airtableId     String?            @map("airtable_id")
+  createdAt      DateTime           @default(now()) @map("created_at")
+
+  @@unique([serviceId, sourceKey])
+  @@index([organizationId, serviceId, closeDate])
+  @@map("track_record_trades")
+}
+
+/// The one shared Airtable (Portfolio Tracker) every publication can be assigned to, plus the Google service
+/// account used to read private sheets. Platform-level: set up in the admin console, never shown to organizations.
+model TrackRecordConnection {
+  id                 String    @id @default("default")
+  airtableBase       String?   @map("airtable_base")
+  portfoliosTable    String?   @map("portfolios_table")
+  positionsTable     String?   @map("positions_table")
+  tradesTable        String?   @map("trades_table")
+  /// Airtable personal access token, AES-256-GCM with a key from AUTH_SECRET.
+  airtableTokenEnc   String?   @map("airtable_token_enc")
+  /// Google service account JSON key (encrypted); its client email is shown so people can share sheets with it.
+  googleKeyEnc       String?   @map("google_key_enc")
+  googleClientEmail  String?   @map("google_client_email")
+  /// Last read of the Airtable: [{ code, portfolios: [name], positions }].
+  pubCodes           Json?     @map("pub_codes")
+  checkedAt          DateTime? @map("checked_at")
+  checkOk            Boolean?  @map("check_ok")
+  checkMessage       String?   @map("check_message")
+  updatedById        String?   @map("updated_by_id") @db.Uuid
+  updatedAt          DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  @@map("track_record_connection")
+}
