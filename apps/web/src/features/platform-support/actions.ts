@@ -2,15 +2,15 @@
 
 import { buildSiteUrl } from "@pubcommand/core";
 import { appendPlatformAudit, platformTx, type Prisma } from "@pubcommand/db";
-import { moduleRegistry } from "@pubcommand/modules";
 import { redirect } from "next/navigation";
 import { parsePasted } from "../../../../../modules/support/gaps";
-import { AUDIENCE_SLUG, KB_CATEGORIES, appFeatureOptions } from "../../../../../modules/support/platform-kb";
+import { AUDIENCE_SLUG } from "../../../../../modules/support/platform-kb";
 import { readSession, readStaff, rootDomain, staffReady } from "@/lib/auth";
 import { currentRequest } from "@/lib/request";
 import type { SecretState } from "../support/actions";
 import { mintPlatformSupportKey } from "./api-keys";
 import { recordGap } from "./data";
+import { BODY_MAX, editArticle, retireArticle } from "./editing";
 import { connectElevenLabs, disconnectElevenLabs, pushProfileToElevenLabs } from "./platform";
 import { syncPlatformSupport } from "./sync";
 import { WIDGET_MAX_CHARS, saveWidgetSetting, widgetProblems } from "./widget";
@@ -79,24 +79,33 @@ export async function saveArticleAction(formData: FormData) {
   const id = idOf(formData);
   const back = `/support/articles/${id}`;
   const { actorId } = await superAdmin(back);
-  const current = await platformTx((tx) => tx.platformSupportArticle.findUnique({ where: { id }, select: { generated: true } }));
-  if (!current) go("/support", { error: "That tutorial no longer exists." });
-  if (current.generated) go(back, { error: "This article is made by PubCommand and cannot be edited." });
-  const title = field(formData, "title", 200);
-  const summary = field(formData, "summary", 400);
-  const body = String(formData.get("body") ?? "").replace(/\r\n/g, "\n").trim().slice(0, 100_000);
-  const audience = field(formData, "audience", 60);
-  const app = field(formData, "app", 60);
-  const category = field(formData, "category", 40);
   const order = Number(field(formData, "order", 10) || "100");
-  if (!title || !summary || body.length < 20) go(back, { error: "A tutorial needs a title, a one-line summary and some steps." });
-  if (!(await liveAudiences()).has(audience)) go(back, { error: "Choose who can read it." });
-  if (app && !appFeatureOptions(moduleRegistry.all()).some((option) => option.key === app)) go(back, { error: "Choose an app or feature from the list." });
-  if (!(KB_CATEGORIES as readonly string[]).includes(category)) go(back, { error: "Choose a section." });
-  if (!Number.isInteger(order)) go(back, { error: "Order must be a whole number." });
-  await platformTx((tx) => tx.platformSupportArticle.update({ where: { id }, data: { title, summary, body, audience, moduleId: app || null, category, order, editedById: actorId, editedAt: new Date() } }));
-  await audit(actorId, "platform_support.article.updated", "platform_support_article", id, { audience, app: app || null });
+  const saved = await editArticle({
+    id,
+    actorId,
+    changes: {
+      title: field(formData, "title", 200),
+      summary: field(formData, "summary", 400),
+      body: String(formData.get("body") ?? "").slice(0, BODY_MAX + 1000),
+      audience: field(formData, "audience", 60),
+      app: field(formData, "app", 60) || null,
+      category: field(formData, "category", 40),
+      order,
+    },
+  });
+  if (!saved.ok) go(back, { error: saved.error });
   go(back, { notice: "Saved. Your version is kept when the repository syncs; if the repository file changes, you will be asked to review it." });
+}
+
+/** Take a guide down (hidden everywhere; the repository sync leaves it down) or restore it. */
+export async function retireArticleAction(formData: FormData) {
+  const id = idOf(formData);
+  const back = `/support/articles/${id}`;
+  const { actorId } = await superAdmin(back);
+  const retire = field(formData, "restore", 2) !== "1";
+  const done = await retireArticle({ id, retire, actorId });
+  if (!done.ok) go(back, { error: done.error });
+  go(back, { notice: retire ? "Taken down. Nobody sees it, the support agent no longer gets it, and the repository sync leaves it down." : "Restored." });
 }
 
 /** "Repo updated, review": take the repository's newer version (your edit is replaced). */

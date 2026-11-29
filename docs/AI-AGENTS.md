@@ -84,7 +84,7 @@ learn up into the Master Brain like any taught note. An agent can update only no
 itself. No tool calls PubCommand's LLM: the agent's own AI reads the search results. An app's tools are listed only when the app is on and the agent can
 read it. Each call checks the agent's permission in the post's brand.
 
-### Platform Support and the changelog (every agent, read-only)
+### Platform Support and the changelog (every agent reads; platform agents with admin changes edit)
 
 `support_tutorials_search` (search PubCommand's own how-to tutorials; with no query it lists them),
 `support_tutorial_get` (one tutorial in full, by slug) and `changelog_list` (what changed in
@@ -93,7 +93,12 @@ PubCommand, newest first: date, title, plain summary, apps, and with `details=tr
 audience; an organization's agent reads the audiences its own agent user qualifies for
 (Platform Wide, plus Org Admin when its role has `settings.manage`) and only tutorials for apps its
 organizations have. A search that finds nothing is kept as an unanswered question in the console's
-Support page. See `docs/SUPPORT-KB.md`.
+Support page. Platform agents with **Can make admin changes** also get `support_tutorial_update`
+(rewrite a tutorial: slug plus only the fields to change: title, summary, `text` in Markdown,
+audience, app, section, order) and `support_tutorial_retire` (take a tutorial down, or `restore=true`).
+They work exactly like a super admin's console edit (`features/platform-support/editing.ts`): live at
+once, kept when the repository syncs, audited as `platform_support.article.*` with the agent's id;
+generated articles cannot be changed. See `docs/SUPPORT-KB.md`.
 
 ### Using the apps (every app, through its own pages)
 

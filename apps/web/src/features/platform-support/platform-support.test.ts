@@ -5,6 +5,7 @@ import { platformTx, rawPrisma } from "@pubcommand/db";
 import { repoRoot } from "../usage/reference";
 import { latestChangelog } from "../changelog/load";
 import { getArticle, listArticles, searchArticles } from "./data";
+import { editArticle, retireArticle } from "./editing";
 import { syncPlatformSupport } from "./sync";
 import { contextFromToken, loadUserContext, userContextToken } from "./user-context";
 
@@ -56,6 +57,34 @@ describe("Platform Support sync", () => {
     const links = await platformTx((tx) => tx.platformSupportArticle.findUniqueOrThrow({ where: { slug: "pubcommand-links" } }));
     expect(links).toMatchObject({ generated: true, audience: "agents-only", archivedAt: null });
     expect(links.body).toContain("/forms");
+  });
+});
+
+describe("editing guides (console and platform agents)", () => {
+  it("keeps an edit and a take-down across syncs, refuses bad edits and generated articles, and restores", async () => {
+    const slug = "forms";
+    const before = await platformTx((tx) => tx.platformSupportArticle.findUniqueOrThrow({ where: { slug } }));
+    try {
+      const bad = await editArticle({ slug, actorId: userId, changes: { audience: "nobody" } });
+      expect(bad.ok).toBe(false);
+      expect((await editArticle({ slug: "organization-apps", actorId: userId, changes: { title: "x" } })).ok).toBe(false);
+      const saved = await editArticle({ slug, actorId: userId, changes: { summary: `Rewritten ${suffix}` }, via: { agentId: "test" } });
+      expect(saved.ok).toBe(true);
+      await syncPlatformSupport(root);
+      const edited = await platformTx((tx) => tx.platformSupportArticle.findUniqueOrThrow({ where: { slug } }));
+      expect(edited.summary).toBe(`Rewritten ${suffix}`);
+      expect(edited.title).toBe(before.title);
+
+      expect((await retireArticle({ slug, retire: true, actorId: userId })).ok).toBe(true);
+      await syncPlatformSupport(root);
+      expect(await getArticle(slug, { audiences: ["platform-wide"] })).toBeNull();
+      expect((await retireArticle({ slug, retire: false, actorId: userId })).ok).toBe(true);
+      expect(await getArticle(slug, { audiences: ["platform-wide"] })).not.toBeNull();
+    } finally {
+      await platformTx((tx) =>
+        tx.platformSupportArticle.update({ where: { id: before.id }, data: { summary: before.summary, editedAt: before.editedAt, editedById: before.editedById, retiredAt: null, retiredById: null, archivedAt: before.archivedAt } }),
+      );
+    }
   });
 });
 
