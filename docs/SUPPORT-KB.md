@@ -14,7 +14,7 @@ is platform-level and kept apart from every organization's data. Alongside it ru
   - `app`: the **App / feature** it is about, a module id (`forms`, `promo-studio`…) or a feature key
     (`account`, `dashboard`, `getting-help`, `ai-agents`, `extension`, `console`),
   - `audience`: `platform-wide` (everyday users), `org-admin` (organization Settings: users, roles and
-    groups, apps, billing, domains, Publication Setup), `platform-admin` (console-only topics),
+    groups, apps, domains, Publication Setup), `platform-admin` (console-only topics),
   - optional `category`: Getting started, Apps, AI & tools, Settings, Platform staff (default: Apps
     for an app, Getting started otherwise).
 - **Changelog:** `docs/changelog/YYYY-MM-DD-<topic>.md`. Front matter `title`, `date`, `summary`
@@ -41,6 +41,11 @@ is platform-level and kept apart from every organization's data. Alongside it ru
   edit guides with `support_tutorial_update`, the same as a console edit
   (`features/platform-support/editing.ts`). Their edits live in the database: the repository file is
   not changed, so a later repository change to that file is flagged for review as with any edit.
+- **Committing an edit back.** When a guide's repository file is updated to say exactly what the edited
+  guide says (title, summary, text, audience, app, section, order: `fileMatchesRow()`), the sync
+  follows the file again: the edit mark and any waiting "Repo updated, review" are cleared, with no
+  review needed. A coding agent copies the live guides into `docs/tutorials/` with
+  `support_tutorial_get` (it returns every field, `order` included).
 - Changelog entries follow the files exactly.
 - The generated article **Which apps each organization has** (`organization-apps`, audience
   Platform Admin, marked generated and read-only in the editor) is rebuilt on every sync and before

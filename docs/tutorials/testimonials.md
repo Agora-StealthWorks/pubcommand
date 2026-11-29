@@ -1,29 +1,42 @@
 ---
-title: Testimonials
+title: Collect and approve reader testimonials
 app: testimonials
+category: Apps
 audience: platform-wide
 order: 140
-summary: Collect reader testimonials, check them against your rules, and show approved ones.
+summary: Collect what readers say about each publication, check each one against your compliance rules, and show the approved ones.
 ---
 
-# Testimonials
+# Collect and approve reader testimonials
 
-## What it is
-**Testimonials** collects what readers say about each publication. Each one is checked against your brand's compliance rules before it is approved.
+**Who it's for:** marketers, compliance reviewers · **Where:** left menu → **Testimonials** (`/testimonials`)
 
-## When to use it
-When you get a reader quote you may want to use in copy.
+## Find your way around
 
-## How to add one
-1. Open **Testimonials** in the left menu.
-2. Click **Add testimonial**.
-3. Pick the publication, paste the quote and add the reader's details and any files.
-4. Save. Review it and approve it when it passes the checks.
+*You'll see:* tabs for **All**, **Pending**, **Approved** and **Rejected** with counts, plus **Export CSV**, **+ Add testimonial**, saved views and date filters.
 
-## Collect them for you
-1. Open **Capture links**.
-2. Make a link and send it to readers. What they send comes in for review.
+## Add one yourself
 
-## Tips
-- Approved testimonials show on the publication's Wiki page.
-- Save views and export a list when you need one.
+1. Click **+ Add testimonial**.
+2. Pick the publication, paste the quote, and add the reader's details and any files.
+3. Save.
+   *You'll see:* it under **Pending**.
+
+## Review and approve
+
+1. Open **Pending** and click a testimonial.
+2. Check it against your rules (it's checked against your brand's compliance rules too).
+3. Approve or reject it.
+   *You'll see:* approved ones on the publication's Wiki page.
+
+## Let readers send them in
+
+1. Open **Public capture links**.
+2. Make a link and send it to readers.
+   *You'll see:* what they send arrive under **Pending**.
+
+## Good to know
+
+- Only approved testimonials appear in the Wiki.
+- Filter the table, then save it as a **view** for the team.
+- Tick **Flagged only** to see the ones that need a closer look.

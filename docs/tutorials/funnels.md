@@ -1,28 +1,63 @@
 ---
-title: Funnels
+title: Build a launch funnel or microsite
 app: funnels
+category: Apps
 audience: platform-wide
 order: 90
-summary: Build launch funnels: a waitlist page, day-by-day videos and a close page.
+summary: Build a launch (a waitlist page, day-by-day videos, then a close or order page) or a small microsite built from blocks.
 ---
 
-# Funnels
+# Build a launch funnel or microsite
 
-## What it is
-**Funnels** builds launch funnels. A waitlist page with a countdown, then day-by-day modules (videos or text), then a close page. They can be pre-recorded (evergreen) or live.
+**Who it's for:** marketers, launch managers · **Where:** left menu → **Funnels** (`/funnels`)
 
-## When to use it
-For a launch, a video series, a challenge or a small microsite.
+> **Words to know**
+> - **Funnel**: the set of pages a visitor goes through during a launch.
+> - **Module**: one day's video or lesson.
+> - **Evergreen**: pre-recorded videos that unlock on a schedule from each visitor's first visit.
+> - **Draft**: not live yet. Only you and your team can see it.
 
-## How to make a funnel
-1. Open **Funnels** in the left menu.
-2. Click **New funnel** and pick a preset (Live challenge, Evergreen launch, Docuseries or Microsite).
-3. Fill in the **Setup** tab: name and link.
-4. Add your **Modules** (each day's video or text).
-5. Set the **Design** and the **Schedule**.
-6. Open **Publish** and follow the checklist.
+## Start a funnel
 
-## Tips
-- Switch on **Show advanced options** only when you need the rare settings.
+1. Open **Funnels** and click **+ New launch funnel or microsite**.
+2. Type a **Name** and pick a preset (you can change anything later):
+   - **Live challenge**: live sessions at set times, then replays, with a waitlist countdown.
+   - **Evergreen launch**: pre-recorded videos unlocking from each visitor's first visit.
+   - **Docuseries: expiring episodes**: one episode a day, each open for 24 hours, with a countdown header and the offer underneath.
+   - **Microsite**: a home page built from blocks.
+3. Set **Days / videos** and click **Create and open the builder**.
+   *You'll see:* the builder, with the funnel marked **Draft** and its public link.
+
+## Build it, tab by tab
+
+- **Setup & publish**: title, link name and the publish checklist.
+- **Design**: header, fonts, colours, logo, footer.
+- **Schedule & access**: when each day opens.
+- **Modules**: each day's video or text.
+- **Pages**: the waitlist and other pages.
+- **Countdowns & bars**: timers and banners.
+- **Offer section**: the order block under the video.
+- **Links**, **SMS forms**, **Advanced**: less common settings.
+
+Tip: switch on **Show advanced options** only when you need rare settings.
+
+## Check it and publish
+
+1. Click **Preview** to see the draft as a visitor would. Treat preview links as private; don't share them outside your team.
+2. Open **Publish** and work through the **Publish checklist**. Errors block publishing; checks refresh when you save.
+   *You'll see:* "Ready to publish." when nothing is blocking.
+3. Click **Publish**.
+
+## Good to know
+
+- To use your own domain, add it in **Settings → Domains** and point it at the funnel.
 - A delegate can edit one funnel without edit rights to all funnels.
-- Preview links let you check a draft before it goes live.
+- **Duplicate** copies a funnel as a starting point.
+- **Stats** shows visits and opt-ins after launch.
+
+## Troubleshooting
+
+| What's happening | What to do |
+| --- | --- |
+| Publish is greyed out | Fix the errors in the Publish checklist, then save. |
+| My domain doesn't work yet | DNS can take time. Until it works, use the PubCommand link shown on the funnel. |

@@ -1,36 +1,59 @@
 ---
-title: Forms
+title: Make a survey or sign-up form and see the answers
 app: forms
+category: Apps
 audience: platform-wide
 order: 70
-summary: Make surveys and sign-up forms, share a link or embed them, and see the answers.
+summary: Build a survey or form, share it by link or on a web page, and read the results with charts and an AI summary.
 ---
 
-# Forms
+# Make a survey or sign-up form and see the answers
 
-## What it is
-**Forms** builds surveys and forms with questions that can show or hide based on earlier answers. Share a link, embed it on a page, and see results and an AI summary.
+**Who it's for:** marketers, editors · **Where:** left menu → **Forms** (`/forms`)
 
-## When to use it
-- Reader surveys.
-- Sign-up or feedback forms.
+> **Words to know**
+> - **Theme**: your logo, colours and privacy-policy link. Every public form shows one.
+> - **Logic (branching)**: show a question only after a certain answer.
+> - **Embed code**: a snippet that puts the form on another web page.
 
-## How to make a form
-1. Open **Forms** in the left menu.
-2. Click **New form**. Start blank or from a starter.
-3. Add questions from the list on the left. Click a question to change it.
-4. Optional: add logic so a question only shows after a certain answer.
-5. Click **Publish**.
-6. Copy the share link or the embed code.
+## Before you start: make a theme
+
+Every public form needs a theme with your logo and privacy-policy link.
+
+1. Open **Forms**, then click **create a theme** (or **Themes**).
+2. Add your logo, colours and privacy-policy link, and save.
+
+## Make a form
+
+1. Open **Forms** and click **+ New form**.
+2. Type a **Title** and pick how to start:
+   - **Blank form**
+   - **Contact request**: name, email, topic and message.
+   - **Reader feedback**: NPS score, rating, and a follow-up only for low scores.
+   - **Event registration**: sign-up with a yes/no that skips straight to submit.
+3. Click **Create and open the builder**.
+   *You'll see:* the builder, with question types on the left.
+
+4. Add questions from the list on the left. Click a question to change it.
+5. Optional: add **logic** so a question only shows after a certain answer.
+6. Click **Publish**.
+7. Copy the **share link** or the **embed code**.
 
 ## See the answers
+
 1. Open the form, then **Results**.
-2. See charts for each question, or download CSV or Excel (needs export rights).
+   *You'll see:* a chart for each question.
+2. Download **CSV** or **Excel** (needs export rights).
 3. Click **AI summary** for a short read of the answers.
 
-## Tips
-- Themes set the logo and colours of your forms.
-- If your organization has its own web address, share links use it.
+## Stay organized
 
-## Common questions
-**I cannot see individual answers.** They contain personal details, so they need export rights. Ask your admin.
+Put forms into folders. Type a **New folder name** and click **Add**.
+
+## Troubleshooting
+
+| What's happening | What to do |
+| --- | --- |
+| I can't see individual answers | They contain personal details, so they need export rights. Ask your admin. |
+| I can't publish | Make a theme first, and check every required setting. |
+| The share link uses a different address | If your organization has its own web address, share links use it. That's expected. |

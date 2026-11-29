@@ -62,7 +62,7 @@ export const SUPPORT_TOOLS: Tool[] = [
       const article = await getArticle(slug, await readFilter(ctx));
       if (!article) throw new ToolError("No tutorial with that slug. Call support_tutorials_search.");
       return {
-        data: { slug: article.slug, title: article.title, summary: article.summary, app: article.moduleId, section: article.category, audience: article.audience, text: article.body, updated: article.updatedAt.toISOString().slice(0, 10) },
+        data: { slug: article.slug, title: article.title, summary: article.summary, app: article.moduleId, section: article.category, audience: article.audience, order: article.order, text: article.body, updated: article.updatedAt.toISOString().slice(0, 10) },
         targetType: "platform_support_article",
         targetId: article.id,
       };

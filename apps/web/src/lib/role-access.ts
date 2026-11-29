@@ -15,8 +15,8 @@ export type RoleAccessSection = {
 };
 
 /** Admin-only modules shown together at the end, in this order (anything else not in the app catalog follows). */
-const ADMIN_ORDER = ["settings", "pubsetup", "billing"];
-const ADMIN_NAMES: Record<string, string> = { settings: "Settings", pubsetup: "Publication Setup", billing: "Plan" };
+const ADMIN_ORDER = ["settings", "pubsetup"];
+const ADMIN_NAMES: Record<string, string> = { settings: "Settings", pubsetup: "Publication Setup" };
 
 /**
  * Roles & access sections in sidebar order: one per app the organization has,
