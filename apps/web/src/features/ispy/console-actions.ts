@@ -5,19 +5,19 @@ import { appendPlatformAudit, type Prisma } from "@pubcommand/db";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { buildAuthUrl, signState } from "../../../../../modules/intel/index";
-import { EMAIL_TYPES, FEEDS, INBOX_LEVELS, isOneOf, LIST_CATEGORIES, PUBLISHER_TYPES, regexError } from "../../../../../modules/ispy/index";
+import { EMAIL_TYPES, FEEDS, INBOX_LEVELS, isOneOf, PUBLISHER_TYPES, regexError } from "../../../../../modules/ispy/index";
 import { ensureConsoleOrganization } from "@/lib/console-workspace";
 import { rootDomain } from "@/lib/auth";
 import { currentRequest } from "@/lib/request";
 import { authSecret, gmailEnv, gmailRedirectUri } from "../intel/gmail";
-import { autoLinkRegistry } from "./autolink";
+import { syncWithPubCommand } from "./structure";
 import { applyReport, approveCandidate, createInbox, mergeCandidate, mergeCopies, rejectCandidate, rerouteEmails } from "./admin";
 import { decideCopyType, syncCopyNote } from "./brain";
 import { requireIspyStaff } from "./console-auth";
 import { backPath, checked, list, optional, readConditionRows, text, uuidOrNull } from "./console-form";
 import { recordTypeFix, senderCopyIds, syncCorrectionsNote } from "./corrections";
 import { addListToPublicationSetup } from "./setup-record";
-import { makeListOf, mergePublications, mergePublishers, moveListTo, removePublication, syncListsToAssignments } from "./merge";
+import { mergePublications, mergePublishers, removePublication } from "./merge";
 import { ispyDb } from "./db";
 import { afterIngest } from "./pipeline";
 import { blockPromo, mergePromos } from "./promos";
@@ -99,45 +99,7 @@ export async function deletePublisher(formData: FormData) {
   go(back, { notice: "Publisher removed. Its emails stay in the feed." });
 }
 
-export async function savePublication(formData: FormData) {
-  const staff = await requireIspyStaff();
-  const back = backPath(formData, "/ispy/publications");
-  const id = uuidOrNull(formData.get("id"));
-  const publisherId = uuidOrNull(formData.get("publisherId"));
-  const name = text(formData, "name", 200);
-  if (!publisherId || !name) go(back, { error: "A publication needs a publisher and a name." });
-  const linkedBrandId = uuidOrNull(formData.get("linkedBrandId"));
-  const linkedCalendarPublicationId = uuidOrNull(formData.get("linkedCalendarPublicationId"));
-  const brand = linkedBrandId ? await ispyDb((tx) => tx.brand.findUnique({ where: { id: linkedBrandId }, select: { organizationId: true } })) : null;
-  if (linkedCalendarPublicationId) {
-    const cal = await ispyDb((tx) => tx.calendarPublication.findUnique({ where: { id: linkedCalendarPublicationId }, select: { brandId: true } }));
-    if (!cal || cal.brandId !== linkedBrandId) go(back, { error: "That Publication Setup record belongs to another brand." });
-    const taken = await ispyDb((tx) => tx.ispyPublication.findFirst({ where: { linkedCalendarPublicationId, deletedAt: null, ...(id ? { NOT: { id } } : {}) }, select: { name: true } }));
-    if (taken) go(back, { error: `That Publication Setup record is already linked to ${taken.name}.` });
-    // A removed publication may still hold the record (so set-up does not bring it back): release it.
-    await ispyDb((tx) => tx.ispyPublication.updateMany({ where: { linkedCalendarPublicationId, deletedAt: { not: null } }, data: { linkedCalendarPublicationId: null } }));
-  }
-  const data = {
-    publisherId,
-    name,
-    aliases: list(formData, "aliases"),
-    notes: optional(formData, "notes", 4000),
-    linkedBrandId: brand ? linkedBrandId : null,
-    linkedOrganizationId: brand?.organizationId ?? null,
-    linkedCalendarPublicationId: brand ? linkedCalendarPublicationId : null,
-  };
-  const row = id
-    ? await ispyDb((tx) => tx.ispyPublication.update({ where: { id }, data, select: { id: true } }))
-    : await ispyDb((tx) => tx.ispyPublication.create({ data, select: { id: true } }));
-  await audit(staff.userId, id ? "ispy.publication.updated" : "ispy.publication.created", "ispy_publication", row.id, { linked: Boolean(brand) });
-  if (!id && checked(formData, "createInbox")) {
-    const publisher = await ispyDb((tx) => tx.ispyPublisher.findUnique({ where: { id: publisherId }, select: { feed: true } }));
-    const made = await createInbox({ level: "PUBLICATION", publisherId, publicationId: row.id, name, feed: publisher?.feed ?? "FINPUB" });
-    if ("error" in made) go(back, { notice: `${name} saved.`, error: made.error });
-    await audit(staff.userId, "ispy.inbox.created", "ispy_inbox", made.id, { level: "PUBLICATION" });
-  }
-  go(back, { notice: `${name} saved.` });
-}
+
 
 export async function deletePublication(formData: FormData) {
   const staff = await requireIspyStaff();
@@ -151,54 +113,7 @@ export async function deletePublication(formData: FormData) {
   go(back, { notice: `Publication removed${removed.inboxesDeleted ? `; ${removed.inboxesDeleted} unused inbox${removed.inboxesDeleted === 1 ? "" : "es"} deleted` : ""}.` });
 }
 
-export async function saveList(formData: FormData) {
-  const staff = await requireIspyStaff();
-  const back = backPath(formData, "/ispy/publications");
-  const id = uuidOrNull(formData.get("id"));
-  const publisherId = uuidOrNull(formData.get("publisherId"));
-  const publicationId = uuidOrNull(formData.get("publicationId"));
-  const name = text(formData, "name", 200);
-  const category = text(formData, "category");
-  if (!publisherId || !name) go(back, { error: "A list needs a publisher and a name." });
-  if (!isOneOf(LIST_CATEGORIES, category)) go(back, { error: "Pick a list type." });
-  // Publication Setup record: only one of the brand linked to the list's publication (or
-  // publisher). Forms without the field (new lists) leave the link as it is.
-  const linkedCalendarPublicationId = formData.has("linkedCalendarPublicationId") ? uuidOrNull(formData.get("linkedCalendarPublicationId")) : undefined;
-  if (linkedCalendarPublicationId) {
-    const owner = await ispyDb(async (tx) => {
-      const pub = publicationId ? await tx.ispyPublication.findUnique({ where: { id: publicationId }, select: { linkedBrandId: true } }) : null;
-      const publisher = await tx.ispyPublisher.findUnique({ where: { id: publisherId }, select: { linkedBrandId: true } });
-      const cal = await tx.calendarPublication.findUnique({ where: { id: linkedCalendarPublicationId }, select: { brandId: true } });
-      return { brandId: pub?.linkedBrandId ?? publisher?.linkedBrandId ?? null, calBrandId: cal?.brandId ?? null };
-    });
-    if (!owner.brandId || owner.calBrandId !== owner.brandId) go(back, { error: "That Publication Setup record is not one of this publication's brand." });
-  }
-  const data = {
-    publisherId,
-    publicationId,
-    name,
-    category,
-    ...(linkedCalendarPublicationId !== undefined ? { linkedCalendarPublicationId } : {}),
-    synonyms: list(formData, "synonyms"),
-    isIgnored: checked(formData, "isIgnored"),
-    editorialPubCode: optional(formData, "editorialPubCode", 60),
-    dedicatedPubCode: optional(formData, "dedicatedPubCode", 60),
-    notes: optional(formData, "notes", 4000),
-  };
-  const row = id
-    ? await ispyDb((tx) => tx.ispyList.update({ where: { id }, data, select: { id: true } }))
-    : await ispyDb((tx) => tx.ispyList.create({ data, select: { id: true } }));
-  await audit(staff.userId, id ? "ispy.list.updated" : "ispy.list.created", "ispy_list", row.id, { category });
-  // A list linked to a Publication Setup record is set up in that organization's list assignments too.
-  await syncListsToAssignments().catch(() => undefined);
-  if (!id && checked(formData, "createInbox")) {
-    const publisher = await ispyDb((tx) => tx.ispyPublisher.findUnique({ where: { id: publisherId }, select: { feed: true, type: true } }));
-    const made = await createInbox({ level: "LIST", publisherId, publicationId, listId: row.id, name, feed: publisher?.feed ?? "FINPUB", affiliateSeed: publisher?.type === "AFFILIATE" });
-    if ("error" in made) go(back, { notice: `${name} saved.`, error: made.error });
-    await audit(staff.userId, "ispy.inbox.created", "ispy_inbox", made.id, { level: "LIST" });
-  }
-  go(back, { notice: `${name} saved.` });
-}
+
 
 export async function deleteList(formData: FormData) {
   const staff = await requireIspyStaff();
@@ -641,11 +556,11 @@ export async function registerMachineMailWebhook(formData: FormData) {
 
 // ── Auto-link to PubCommand organizations ──────────────────────────────────
 
-export async function autoLinkAction(formData: FormData) {
+export async function syncWithPubCommandAction(formData: FormData) {
   const staff = await requireIspyStaff();
   const back = backPath(formData, "/ispy/publications");
-  const plan = await autoLinkRegistry({ actorId: staff.userId });
-  go(back, { notice: plan.publishers.length || plan.publications.length ? `Linked ${plan.publishers.length} publisher(s) and ${plan.publications.length} publication(s) to PubCommand organizations.` : "Nothing new to link: every publisher that matches a PubCommand brand is already linked." });
+  const done = await syncWithPubCommand(staff.userId);
+  go(back, { notice: `Synced with PubCommand: ${done.lists} list${done.lists === 1 ? "" : "s"} added for Publication Setup records${done.converted ? `, ${done.converted} older publication${done.converted === 1 ? "" : "s"} made lists of their brand` : ""}${done.assignments ? `, ${done.assignments} list assignment${done.assignments === 1 ? "" : "s"} set up` : ""}.` });
 }
 
 // ── Merging duplicates ─────────────────────────────────────────────────────
@@ -673,27 +588,9 @@ export async function mergePublisherAction(formData: FormData) {
   go(back, { notice: `Publishers merged${result.inboxesDeleted ? `; ${result.inboxesDeleted} unused duplicate inbox${result.inboxesDeleted === 1 ? "" : "es"} deleted` : ""}.` });
 }
 
-export async function moveListAction(formData: FormData) {
-  const staff = await requireIspyStaff();
-  const back = backPath(formData, "/ispy/publications");
-  const listId = uuidOrNull(formData.get("listId"));
-  const publicationId = uuidOrNull(formData.get("publicationId"));
-  if (!listId || !publicationId) go(back, { error: "Pick the publication to move it to." });
-  const result = await moveListTo(listId, publicationId, staff.userId);
-  if ("error" in result) go(back, { error: result.error });
-  go(back, { notice: "List moved, with its mail and inboxes." });
-}
 
-export async function makeListOfAction(formData: FormData) {
-  const staff = await requireIspyStaff();
-  const back = backPath(formData, "/ispy/publications");
-  const fromId = uuidOrNull(formData.get("fromId"));
-  const intoId = uuidOrNull(formData.get("intoId"));
-  if (!fromId || !intoId) go(back, { error: "Pick the publication it is a list of." });
-  const result = await makeListOf(fromId, intoId, staff.userId);
-  if ("error" in result) go(back, { error: result.error });
-  go(back, { notice: `It is now a list there, with its mail and inbox${result.inboxesDeleted ? `; ${result.inboxesDeleted} unused inbox${result.inboxesDeleted === 1 ? "" : "es"} deleted` : ""}.` });
-}
+
+
 
 export async function addListToSetupAction(formData: FormData) {
   const staff = await requireIspyStaff();
