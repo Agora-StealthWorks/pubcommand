@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import type { FilterKey, FilterOption, Group } from "./queries";
+import type { FilterKey, FilterOption } from "./queries";
+import { GROUPS, PUB_TYPES, type Group, type PubTypeKey } from "./view-options";
 
 const FILTERS: { key: FilterKey; label: string }[] = [
   { key: "aff", label: "Affiliate" },
@@ -13,7 +14,7 @@ const FILTERS: { key: FilterKey; label: string }[] = [
   { key: "ven", label: "Vendor" },
 ];
 
-type ViewState = { from: string; to: string; group: Group; sort: string; dir: string; selected: Record<string, string[]> };
+type ViewState = { from: string; to: string; ptype: PubTypeKey; group: Group; sort: string; dir: string; selected: Record<string, string[]> };
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 function shift(day: string, days: number): string {
@@ -122,9 +123,10 @@ export function SalesFilterBar({ view, options, status }: { view: ViewState; opt
   function go(next: ViewState) {
     setState(next);
     const params = new URLSearchParams({ from: next.from, to: next.to });
+    if (next.ptype !== "all") params.set("ptype", next.ptype);
     for (const f of FILTERS) for (const value of next.selected[f.key] ?? []) params.append(f.key, value);
-    if (next.group === "pub") params.set("group", "pub");
-    params.set("sort", next.group === "pub" && next.sort === "key" ? "pub" : next.sort);
+    if (next.group !== "creative") params.set("group", next.group);
+    params.set("sort", next.group === "pub" && next.sort === "key" ? "pub" : next.group === "affiliate" && next.sort === "pub" ? "key" : next.sort);
     params.set("dir", next.dir);
     startTransition(() => router.replace(`/reporting?${params}`, { scroll: false }));
   }
@@ -171,9 +173,17 @@ export function SalesFilterBar({ view, options, status }: { view: ViewState; opt
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-sm text-muted" id="group-by">Group by</span>
           <div role="group" aria-labelledby="group-by" className="inline-flex overflow-hidden rounded-lg border border-line">
-            {(["creative", "pub"] as const).map((g) => (
-              <button key={g} type="button" aria-pressed={state.group === g} onClick={() => go({ ...state, group: g })} className={`min-h-9 px-3 text-sm font-semibold ${state.group === g ? "bg-ink text-white" : "bg-white text-muted hover:bg-canvas"}`}>
-                {g === "creative" ? "Creative code" : "Pub"}
+            {GROUPS.map((g) => (
+              <button key={g.key} type="button" aria-pressed={state.group === g.key} onClick={() => go({ ...state, group: g.key })} className={`min-h-9 px-3 text-sm font-semibold ${state.group === g.key ? "bg-ink text-white" : "bg-white text-muted hover:bg-canvas"}`}>
+                {g.label}
+              </button>
+            ))}
+          </div>
+          <span className="text-sm text-muted" id="pub-type">Pub type</span>
+          <div role="group" aria-labelledby="pub-type" className="inline-flex overflow-hidden rounded-lg border border-line">
+            {PUB_TYPES.map((t) => (
+              <button key={t.key} type="button" aria-pressed={state.ptype === t.key} onClick={() => go({ ...state, ptype: t.key })} className={`min-h-9 px-3 text-sm font-semibold ${state.ptype === t.key ? "bg-ink text-white" : "bg-white text-muted hover:bg-canvas"}`}>
+                {t.label}
               </button>
             ))}
           </div>

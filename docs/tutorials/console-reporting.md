@@ -19,15 +19,17 @@ summary: How to read Agora's daily sales in the console, and how the daily sheet
 
 ## See sales
 
-1. In the console sidebar, click **Reporting**. The **Sales** tab opens with the last 30 days.
+1. In the console sidebar, click **Reporting**. The **Sales** tab opens on yesterday's sales.
 2. Click **Date** to pick a range: **Yesterday**, **Last 7 days**, **Month to date**, and so on, or type your own dates.
 3. Use the other dropdowns to narrow it down: **Affiliate**, **Item code**, **Creative code**, **Channel type**, **Channel**, **Vendor**. Each has a search box. Tick as many as you like.
-4. Under **Group by**, choose **Creative code** (the default) or **Pub**.
-5. Click a column name to sort by it. Click it again to flip the order.
-6. Click a row to open its breakdown:
+4. Under **Group by**, choose **Creative code** (the default), **Pub** or **Affiliate**.
+5. Under **Pub type**, choose **All** (the default), **Front-End**, **Back-End** or **Product**.
+6. Click a column name to sort by it. Click it again to flip the order.
+7. Click a row to open its breakdown:
    - for a creative code: by **IRIS Page 1**, **Vendor** and **IRIS link** (click the link to open the page);
-   - for a pub: by creative code.
-7. **Clear filters** takes every dropdown back to "All".
+   - for a pub: by creative code;
+   - for an affiliate: by pub.
+8. **Clear filters** takes every dropdown back to "All".
 
 ## Set up the sheets (super admins)
 

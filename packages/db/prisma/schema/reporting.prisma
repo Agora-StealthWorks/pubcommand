@@ -66,6 +66,8 @@ model SalesRecord {
   channel         String   @default("")
   vendor          String   @default("")
   channelCategory String   @default("") @map("channel_category")
+  /// Front-End, Back-End, Product… as the sheet writes it (the Sales page matches it ignoring case and dashes).
+  pubType         String   @default("") @map("pub_type")
   irisPage1       String   @default("") @map("iris_page_1")
   irisLink        String   @default("") @map("iris_link")
   orders          Int      @default(0)

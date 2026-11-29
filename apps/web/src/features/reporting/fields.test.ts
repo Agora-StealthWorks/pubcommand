@@ -98,9 +98,11 @@ describe("display", () => {
 });
 
 describe("parseView", () => {
-  it("defaults to the last 30 days by creative code, revenue high to low", () => {
+  it("defaults to yesterday, all pub types, by creative code, revenue high to low", () => {
     const view = parseView({}, new Date("2026-11-29T15:00:00Z"));
-    expect(view).toMatchObject({ group: "creative", sort: "revenue", dir: "desc", page: 1, filters: { from: "2026-10-30", to: "2026-11-28", aff: [] } });
+    expect(view).toMatchObject({ group: "creative", sort: "revenue", dir: "desc", page: 1, filters: { from: "2026-11-28", to: "2026-11-28", ptype: "all", aff: [] } });
+    expect(parseView({ ptype: "nope", group: "nope" })).toMatchObject({ group: "creative", filters: { ptype: "all" } });
+    expect(parseView({ group: "affiliate", sort: "pub" })).toMatchObject({ group: "affiliate", sort: "key" });
   });
   it("ignores unknown sorts and keeps repeated filter values through the URL", () => {
     const view = parseView({ sort: "drop table", cc: ["A", "B"], group: "pub", from: "2026-11-30", to: "2026-11-01" });

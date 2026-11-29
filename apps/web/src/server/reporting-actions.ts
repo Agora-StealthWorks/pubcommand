@@ -6,7 +6,7 @@ import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { readSession, readStaff, staffReady } from "@/lib/auth";
 import { SALES_FIELDS, type SalesMapping } from "@/features/reporting/fields";
-import { parseView, salesBreakdown, type BreakdownRow } from "@/features/reporting/queries";
+import { GROUPS, parseView, salesBreakdown, type BreakdownRow, type Group } from "@/features/reporting/queries";
 import { captureDaily, checkSourceHeaders, DAILY_SOURCE, HISTORY_SOURCE, startHistoryImport, stepHistoryImport } from "@/features/reporting/sync";
 import { parseSpreadsheetId } from "../../../../modules/promo-studio/sheets";
 
@@ -42,12 +42,12 @@ function sourceId(formData: FormData): string {
 }
 
 /** An expanded row of the Sales report. `query` is the page's own URL query (filters and dates). */
-export async function reportingBreakdown(query: string, group: "creative" | "pub", key: string): Promise<BreakdownRow[]> {
+export async function reportingBreakdown(query: string, group: Group, key: string): Promise<BreakdownRow[]> {
   if (!(await reportingStaff(PLATFORM_PERMISSIONS.viewReporting))) throw new Error("You do not have access to Reporting.");
   const params: Record<string, string[]> = {};
   for (const [name, value] of new URLSearchParams(query.slice(0, 20_000))) (params[name] ??= []).push(value);
   const view = parseView(params);
-  return salesBreakdown(view.filters, group === "pub" ? "pub" : "creative", String(key).slice(0, 300));
+  return salesBreakdown(view.filters, GROUPS.some((g) => g.key === group) ? group : "creative", String(key).slice(0, 300));
 }
 
 export async function saveReportSource(formData: FormData) {

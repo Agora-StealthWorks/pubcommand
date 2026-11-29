@@ -40,7 +40,7 @@ function Breakdown({ rows, group }: { rows: BreakdownRow[]; group: Group }) {
                   <th className="px-3 py-2 font-semibold">IRIS link</th>
                 </>
               ) : (
-                <th className="px-3 py-2 font-semibold">Creative code</th>
+                <th className="px-3 py-2 font-semibold">{group === "affiliate" ? "Pub" : "Creative code"}</th>
               )}
               <th className="px-3 py-2 text-right font-semibold">Orders</th>
               <th className="px-3 py-2 text-right font-semibold">Batch revenue</th>
@@ -67,7 +67,7 @@ function Breakdown({ rows, group }: { rows: BreakdownRow[]; group: Group }) {
                       </td>
                     </>
                   ) : (
-                    <td className="px-3 py-2 font-semibold">{r.creativeCode || "(blank)"}</td>
+                    <td className="px-3 py-2 font-semibold">{r.label || "(blank)"}</td>
                   )}
                   <td className="px-3 py-2 text-right tabular-nums">{r.orders.toLocaleString("en-US")}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{formatUsd(r.revenueCents)}</td>
@@ -155,7 +155,7 @@ export function SalesRows({ rows, group, query }: { rows: SalesGroupRow[]; group
                 ) : (
                   <button type="button" aria-expanded={Boolean(state)} className="inline-flex items-center gap-1.5 text-left" onClick={(e) => (e.stopPropagation(), toggle(row.key))}>
                     <span aria-hidden className={`inline-block w-3 text-muted transition-transform ${state ? "rotate-90" : ""}`}>▸</span>
-                    {row.pub}
+                    {group === "affiliate" ? row.key || "(blank)" : row.pub}
                   </button>
                 )}
               </td>

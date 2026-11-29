@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 
 export const SALES_FIELDS = [
-  { key: "saleDate", label: "Sale date", synonyms: ["date", "saledate", "orderdate", "day", "transactiondate", "batchdate"] },
+  { key: "saleDate", label: "Sale date", synonyms: ["date", "saledate", "orderdate", "day", "transactiondate", "daytransactiondate", "batchdate"] },
   { key: "affiliate", label: "Affiliate", synonyms: ["affiliate", "affiliatename", "publisher"] },
   { key: "itemCode", label: "Item code", synonyms: ["itemcode", "pubcode", "productcode", "itemid"] },
   { key: "itemName", label: "Item (pub name)", synonyms: ["item", "itemname", "itemdescription", "product", "productname", "publication"] },
@@ -14,8 +14,9 @@ export const SALES_FIELDS = [
   { key: "channel", label: "Channel", synonyms: ["channel", "channelname"] },
   { key: "vendor", label: "Vendor", synonyms: ["vendor", "vendorname"] },
   { key: "channelCategory", label: "Channel category", synonyms: ["channelcategory"] },
+  { key: "pubType", label: "Pub type", synonyms: ["pubtype", "publicationtype"] },
   { key: "irisPage1", label: "IRIS Page 1", synonyms: ["irispage1", "irispage", "page1"] },
-  { key: "irisLink", label: "IRIS link", synonyms: ["irislink", "irisurl"] },
+  { key: "irisLink", label: "IRIS link", synonyms: ["irislink", "irispromotionlink", "irisurl"] },
   { key: "orders", label: "Orders", synonyms: ["orders", "order", "ordercount", "numberoforders", "noorders", "units"] },
   { key: "revenue", label: "Batch revenue (USD)", synonyms: ["sales", "batchrevenue", "revenue", "grosssales", "netsales", "amount", "salesusd"] },
   { key: "currency", label: "Currency", synonyms: ["currency", "currencycode"] },
@@ -24,7 +25,7 @@ export const SALES_FIELDS = [
 export type SalesField = (typeof SALES_FIELDS)[number]["key"];
 export type SalesMapping = Partial<Record<SalesField, string>>;
 
-const TEXT_FIELDS = ["affiliate", "itemCode", "itemName", "creativeCode", "channelType", "channel", "vendor", "channelCategory", "irisPage1", "irisLink"] as const;
+const TEXT_FIELDS = ["affiliate", "itemCode", "itemName", "creativeCode", "channelType", "channel", "vendor", "channelCategory", "pubType", "irisPage1", "irisLink"] as const;
 type TextField = (typeof TEXT_FIELDS)[number];
 
 export type SalesRow = Record<TextField, string> & { saleDate: string; orders: number; revenueCents: number; currency: string; extra: Record<string, string> | null };
@@ -189,7 +190,7 @@ export function normalizeSheet(values: unknown[][], mapping: SalesMapping, fallb
   return out;
 }
 
-export function contentHash(values: unknown[][]): string {
+export function contentHash(values: unknown): string {
   return createHash("sha256").update(JSON.stringify(values)).digest("hex");
 }
 
