@@ -23,12 +23,19 @@ checks and Settings:
     War Room). Its Airtable portfolios can be left out, renamed or merged. One position = one trade: entry and exit
     are the weight-averaged opening and closing trade prices, side from the first opening trade, weight = opening
     weight (blank = 1); closed when it has a close date and closing trades; cash and dividend lines are ignored.
-  - **Google Sheet**: the publication's own sheet (MTA's services use these). Settings take the sheet link and the
-    tabs to read, each tab mapped to a portfolio name and marked in or out of the headline numbers (a tab out of the
-    headline gets its own table). Columns are found by header name (first row in the top 20 with Symbol and Open
-    date; usual names such as Ticker, Entry Date, Gain %, B/K are understood) and can be overridden per field.
-    Editor shorthand (`B = Bryan Bottarelli`) maps editor cells. The sheet's own return is used; without one it is
-    worked out from entry/exit. Rows that look like trades but cannot be read are listed, never guessed at.
+  - **Google Sheet**: the publication's own sheet (MTA's services use these). Settings take only the sheet link:
+    the whole spreadsheet is read (with the shared service account through the Sheets API, otherwise the `.xlsx`
+    download of a sheet shared "anyone with the link can view"). Every tab with a trade list (a header row in the
+    top 20 with Symbol and Open date; usual names such as Ticker, Entry Date, Gain %, B/K are understood) is read;
+    other tabs (summaries, notes) are skipped quietly. Whole-record tabs ("Since Inception", "All trades") are read
+    first and a trade already read from another tab (same symbol, dates and return) is counted once, so month and
+    year tabs never double-count. Period and whole-record tabs go to portfolio "Main", other tabs use their name. A
+    second header row lower in a tab switches the columns below it. "Tabs found on the last sync" (stored in
+    `detected_tabs`) lists every tab, read or skipped and why, with optional per-tab choices (leave out, portfolio
+    name, in or out of the headline numbers; a tab out of the headline gets its own table). Column names can be
+    overridden per field, and editor shorthand (`B = Bryan Bottarelli`) maps editor cells. The sheet's own return is
+    used; without one it is worked out from entry/exit. Rows that look like trades but cannot be read are listed,
+    never guessed at.
   - **Not tracked**: hidden from Track Record.
   "Match unassigned to Airtable by pub code" links every unassigned publication whose code is in the Airtable.
 - **Sync.** Saving settings, "Sync now" and the hourly job `performance.record-sync` re-read the source and

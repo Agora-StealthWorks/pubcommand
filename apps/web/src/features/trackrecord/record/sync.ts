@@ -8,19 +8,25 @@ import { isoDate } from "@pubcommand/market";
 import { market } from "@/features/charts/market";
 import { marketConnected } from "../prices";
 import { readAirtablePositions, tradesByPosition, type PortfolioChoice } from "../../../../../../modules/performance/record-airtable";
-import { readSheetTab, type SheetField } from "../../../../../../modules/performance/record-sheet";
+import { readSheetWorkbook, type DetectedTab, type SheetField } from "../../../../../../modules/performance/record-sheet";
 import { benchmarkReturn, type Bar } from "../../../../../../modules/performance/record-stats";
 import type { RecordIssue, RecordTrade } from "../../../../../../modules/performance/record-trade";
-import { airtableAccess, airtableRecords, formulaText, googleToken, loadConnection, sheetTabRows } from "./connection";
+import { airtableAccess, airtableRecords, formulaText, googleToken, loadConnection, sheetWorkbook } from "./connection";
 
 export type ServiceRow = Awaited<ReturnType<ReturnType<typeof tenantDb>["trackRecordService"]["findMany"]>>[number];
-export type SheetTab = { tab: string; portfolio: string; inHeadline: boolean };
+export type SheetTab = { tab: string; portfolio: string; inHeadline: boolean; include: boolean };
 
+/** The per-tab choices someone made in Settings (tabs not listed are read with the defaults). */
 export function serviceTabs(service: Pick<ServiceRow, "sheetTabs">): SheetTab[] {
   if (!Array.isArray(service.sheetTabs)) return [];
   return (service.sheetTabs as Partial<SheetTab>[])
     .filter((t) => typeof t?.tab === "string" && t.tab.trim())
-    .map((t) => ({ tab: t.tab!.trim(), portfolio: (t.portfolio ?? "").trim() || t.tab!.trim(), inHeadline: t.inHeadline !== false }));
+    .map((t) => ({ tab: t.tab!.trim(), portfolio: (t.portfolio ?? "").trim(), inHeadline: t.inHeadline !== false, include: t.include !== false }));
+}
+
+/** Tabs found on the last sheet sync. */
+export function detectedTabs(service: Pick<ServiceRow, "detectedTabs">): DetectedTab[] {
+  return Array.isArray(service.detectedTabs) ? (service.detectedTabs as DetectedTab[]) : [];
 }
 
 export function stringMap(value: unknown): Record<string, string> {
@@ -45,7 +51,7 @@ function failure(error: unknown, service: string, fallback: string): string {
   return error.message;
 }
 
-export type ReadOutcome = { ok: true; trades: RecordTrade[]; issues: RecordIssue[] } | { ok: false; message: string };
+export type ReadOutcome = { ok: true; trades: RecordTrade[]; issues: RecordIssue[]; tabs?: DetectedTab[] } | { ok: false; message: string };
 
 /** Read a publication's source into trades (no database writes). */
 export async function readService(service: ServiceRow, fetchImpl: typeof fetch = fetch): Promise<ReadOutcome> {
@@ -72,24 +78,18 @@ export async function readService(service: ServiceRow, fetchImpl: typeof fetch =
   }
   if (service.source === "GSHEET") {
     if (!service.sheetId) return { ok: false, message: "Add the sheet link in Settings." };
-    const tabs = serviceTabs(service);
-    if (!tabs.length) return { ok: false, message: "Add at least one tab to read in Settings." };
     const token = await googleToken(connection, fetchImpl).catch(() => null);
-    const overrides = stringMap(service.columnMap) as Partial<Record<SheetField, string>>;
-    const editorAliases = stringMap(service.editorAliases);
-    const all: RecordTrade[] = [];
-    const issues: RecordIssue[] = [];
     try {
-      for (const tab of tabs) {
-        const rows = await sheetTabRows(service.sheetId, tab.tab, token, fetchImpl);
-        const result = readSheetTab({ tab: tab.tab, portfolio: tab.portfolio }, rows, { overrides, editorAliases });
-        all.push(...result.trades);
-        issues.push(...result.issues);
-      }
+      const workbook = await sheetWorkbook(service.sheetId, token, fetchImpl);
+      const result = readSheetWorkbook(workbook, serviceTabs(service), {
+        overrides: stringMap(service.columnMap) as Partial<Record<SheetField, string>>,
+        editorAliases: stringMap(service.editorAliases),
+      });
+      if (!result.tabs.some((t) => t.read)) return { ok: false, message: "No tab in this sheet has a trade list (a header row with Symbol and Open date)." };
+      return { ok: true, trades: result.trades, issues: result.issues, tabs: result.tabs };
     } catch (error) {
       return { ok: false, message: failure(error, "Google Sheets", "The sheet could not be read.") };
     }
-    return { ok: true, trades: all, issues };
   }
   return { ok: false, message: "This publication is not tracked." };
 }
@@ -148,10 +148,11 @@ export async function syncService(organizationId: string, service: ServiceRow, f
     for (let i = 0; i < rows.length; i += 1000) await tx.trackRecordTrade.createMany({ data: rows.slice(i, i + 1000), skipDuplicates: true });
   });
   const closed = rows.filter((r) => r.status === "CLOSED").length;
-  const message = `${rows.length} trades read (${closed} closed)${read.issues.length ? `, ${read.issues.length} rows need a look` : ""}.`;
+  const tabsRead = read.tabs?.filter((t) => t.read).length;
+  const message = `${rows.length} trades read (${closed} closed)${tabsRead !== undefined ? ` from ${tabsRead} tab${tabsRead === 1 ? "" : "s"}` : ""}${read.issues.length ? `, ${read.issues.length} rows need a look` : ""}.`;
   await db.trackRecordService.updateMany({
     where: { id: service.id },
-    data: { lastSyncAt: new Date(), lastSyncOk: true, lastSyncMessage: message, lastSyncIssues: read.issues.slice(0, 300) },
+    data: { lastSyncAt: new Date(), lastSyncOk: true, lastSyncMessage: message, lastSyncIssues: read.issues.slice(0, 300), ...(read.tabs ? { detectedTabs: read.tabs } : {}) },
   });
   return { ok: true, trades: rows.length, issues: read.issues.length, message };
 }

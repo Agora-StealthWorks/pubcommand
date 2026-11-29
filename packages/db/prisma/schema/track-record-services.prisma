@@ -17,8 +17,11 @@ model TrackRecordService {
   airtablePortfolios Json?   @map("airtable_portfolios")
   /// Google spreadsheet id.
   sheetId          String?   @map("sheet_id")
-  /// Tabs to read: [{ tab, portfolio, inHeadline }].
+  /// Per-tab choices, only for tabs someone changed: [{ tab, portfolio, inHeadline, include }]. Every other tab
+  /// with a trade list is read with the defaults.
   sheetTabs        Json?     @map("sheet_tabs")
+  /// Tabs found on the last sheet sync: [{ tab, read, trades, portfolio, inHeadline, note }].
+  detectedTabs     Json?     @map("detected_tabs")
   /// Header overrides: { field: "Header in the sheet" }.
   columnMap        Json?     @map("column_map")
   /// Editor shorthand in the source → editor name: { "B": "Bryan Bottarelli" }.

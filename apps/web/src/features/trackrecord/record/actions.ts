@@ -7,9 +7,9 @@ import { trackAccess, type TrackScope } from "../context";
 import { auditTrack } from "../server";
 import { teachRecord } from "./brain";
 import { parseServiceForm } from "./settings-parse";
-import { connectionPubCodes, loadConnection, sheetTabNames } from "./connection";
+import { connectionPubCodes, loadConnection } from "./connection";
 import { brandServices } from "./data";
-import { serviceTabs, syncService, type ServiceRow } from "./sync";
+import { syncService, type ServiceRow } from "./sync";
 
 function go(path: string, message?: { error?: string; notice?: string }): never {
   const query = message?.error ? `?error=${encodeURIComponent(message.error)}` : message?.notice ? `?notice=${encodeURIComponent(message.notice)}` : "";
@@ -97,26 +97,6 @@ export async function syncAllNow() {
   }
   await auditTrack(scope, "track_record.sync_all", "brand", scope.brandId, { publications: entries.length, ok });
   go("/performance/sync", { notice: `Synced ${ok} of ${entries.length} publications.` });
-}
-
-/** Fill the tab list from the sheet (needs the shared Google service account). Keeps tabs already set. */
-export async function loadSheetTabs(formData: FormData) {
-  const publicationId = String(formData.get("publicationId") ?? "");
-  const back = `/performance/settings/${publicationId}`;
-  const scope = await writer(back);
-  const entry = await publicationOf(scope, publicationId);
-  if (!entry?.service?.sheetId) go(back, { error: "Save the sheet link first." });
-  let names: string[];
-  try {
-    names = await sheetTabNames(entry.service.sheetId);
-  } catch (error) {
-    go(back, { error: error instanceof Error ? error.message : "The tabs could not be listed." });
-  }
-  const existing = serviceTabs(entry.service);
-  const merged = [...existing, ...names.filter((n) => !existing.some((t) => t.tab === n)).map((tab) => ({ tab, portfolio: tab, inHeadline: true }))];
-  await tenantDb(scope.organizationId).trackRecordService.updateMany({ where: { id: entry.service.id }, data: { sheetTabs: merged } });
-  await auditTrack(scope, "track_record.tabs_loaded", "track_record_service", entry.service.id, { tabs: names.length });
-  go(back, { notice: `${names.length} tabs found. Untick the ones that are not trade lists, or delete their names, then save.` });
 }
 
 /** Give every publication without a source the shared Airtable when Airtable has its pub code. */

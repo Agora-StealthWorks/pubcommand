@@ -15,11 +15,19 @@ const db = rawPrisma();
 const suffix = randomBytes(4).toString("hex");
 const ids = { plan: "", org: "", brand: "", publication: "", service: "" };
 
-let csv = "";
+/** The fake sheet: tab name → rows. Served as the .xlsx download of a link-shared sheet. */
+let sheet: Record<string, unknown[][]> = {};
+let shared = true;
 const fakeFetch = (async (input: RequestInfo | URL) => {
   const url = String(input);
-  if (url.includes("/gviz/tq") && url.includes("sheet=Since%20Inception")) return new Response(csv, { status: 200 });
-  return new Response("<html>nope</html>", { status: 404 });
+  if (shared && url.includes("/export?format=xlsx")) {
+    const ExcelJS = (await import("exceljs")).default;
+    const workbook = new ExcelJS.Workbook();
+    for (const [name, rows] of Object.entries(sheet)) workbook.addWorksheet(name).addRows(rows);
+    const bytes = await workbook.xlsx.writeBuffer();
+    return new Response(bytes as ArrayBuffer, { status: 200, headers: { "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" } });
+  }
+  return new Response("<html>sign in</html>", { status: 200, headers: { "content-type": "text/html" } });
 }) as typeof fetch;
 
 beforeAll(async () => {
@@ -36,7 +44,6 @@ beforeAll(async () => {
       publicationId: publication.id,
       source: "GSHEET",
       sheetId: "sheet-id-for-test-0000000000",
-      sheetTabs: [{ tab: "Since Inception", portfolio: "Main", inHeadline: true }],
       editorAliases: { B: "Bryan Bottarelli" },
       kind: "HYBRID",
       weighted: true,
@@ -56,7 +63,16 @@ async function service() {
 
 describe("publication record sync", () => {
   it("reads the sheet, stores the trades and reports rows it could not read", async () => {
-    csv = ['"Symbol","B/K","Open Date","Close Date","Gain %","Weight"', '"AAPL","B","10/1/2026","10/20/2026","50.00%","1"', '"NVDA","B","11/1/2026","","",""', '"MSFT","B","","10/20/2026","5%",""'].join("\n");
+    sheet = {
+      "Summary Stats": [["Win rate", 0.6]],
+      "Since Inception": [
+        ["Symbol", "B/K", "Open Date", "Close Date", "Gain %", "Weight"],
+        ["AAPL", "B", new Date(Date.UTC(2026, 9, 1)), new Date(Date.UTC(2026, 9, 20)), 0.5, 1],
+        ["NVDA", "B", new Date(Date.UTC(2026, 10, 1)), null, null, null],
+        ["MSFT", "B", null, new Date(Date.UTC(2026, 9, 20)), 0.05, null],
+      ],
+      MTD: [["Symbol", "Open Date", "Close Date", "Gain %"], ["AAPL", new Date(Date.UTC(2026, 9, 1)), new Date(Date.UTC(2026, 9, 20)), 0.5]],
+    };
     const result = await syncService(ids.org, await service(), fakeFetch);
     expect(result).toMatchObject({ ok: true, trades: 2, issues: 1 });
     const trades = await tenantDb(ids.org).trackRecordTrade.findMany({ where: { serviceId: ids.service }, orderBy: { symbol: "asc" } });
@@ -67,10 +83,16 @@ describe("publication record sync", () => {
     const after = await service();
     expect(after.lastSyncOk).toBe(true);
     expect(after.lastSyncIssues).toEqual([{ tab: "Since Inception", row: 4, symbol: "MSFT", reason: "No open date" }]);
+    // Every tab is reported: the summary skipped, the month tab read but its trade counted once.
+    expect((after.detectedTabs as { tab: string; read: boolean; trades: number }[]).map((t) => [t.tab, t.read, t.trades])).toEqual([
+      ["Summary Stats", false, 0],
+      ["Since Inception", true, 2],
+      ["MTD", true, 0],
+    ]);
   });
 
   it("replaces trades on the next sync: a row fixed or removed in the sheet is fixed or removed here", async () => {
-    csv = ['"Symbol","B/K","Open Date","Close Date","Gain %"', '"AAPL","B","10/1/2026","10/20/2026","40%"'].join("\n");
+    sheet = { "Since Inception": [["Symbol", "B/K", "Open Date", "Close Date", "Gain %"], ["AAPL", "B", "10/1/2026", "10/20/2026", "40%"]] };
     const result = await syncService(ids.org, await service(), fakeFetch);
     expect(result).toMatchObject({ ok: true, trades: 1 });
     const trades = await tenantDb(ids.org).trackRecordTrade.findMany({ where: { serviceId: ids.service } });
@@ -79,10 +101,10 @@ describe("publication record sync", () => {
   });
 
   it("keeps the stored trades and says why when the sheet cannot be read", async () => {
-    await tenantDb(ids.org).trackRecordService.updateMany({ where: { id: ids.service }, data: { sheetTabs: [{ tab: "Missing tab", portfolio: "Main", inHeadline: true }] } });
+    shared = false;
     const result = await syncService(ids.org, await service(), fakeFetch);
     expect(result.ok).toBe(false);
-    expect(result.message).toMatch(/could not be read/);
+    expect(result.message).toMatch(/could not be opened/);
     expect(await tenantDb(ids.org).trackRecordTrade.count({ where: { serviceId: ids.service } })).toBe(1);
     expect((await service()).lastSyncOk).toBe(false);
   });
