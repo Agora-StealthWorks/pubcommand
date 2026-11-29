@@ -33,6 +33,26 @@ The settings module is always entitled so an organization cannot lock itself out
 
 Platform permissions are separate. `platformCan(role, permission)` reads the staff role. An organization role never grants them, even when the email matches the super admin.
 
+### Roles and groups
+
+The grants in an access subject (`loadAccessSubject` in `packages/db/src/access.ts`) come from three places, and `can()` still makes the only decision:
+
+1. **The member's role** (`role_permissions`).
+2. **Their groups**: allow grants for each app a group gives (View, Edit or Manage; the highest wins when several groups give the same app). Groups only add access.
+3. **Their own app access** (Settings → Users, `member_app_access`): Edit adds grants; View and No access become exclusions, which beat any role or group grant.
+
+The organization's entitlement caps all three, because `can()` checks it first: no role, group or override can reach an app the organization does not have.
+
+**Platform roles.** Super admins (`platform.staff.manage`) manage roles for every organization in the console at **Roles** (`admin.<root>/roles`). A platform role (`platform_role_templates`, with its permission keys in `platform_role_template_grants`) is a template: every organization has a role with the same slug linked to it (`roles.template_id`). The built-in Owner, Admin, Editor and User are platform roles (created on boot with the permissions organizations always had); staff can add others, such as Copywriter, set their apps with the same per-app table organizations use, rename them and delete them. The Owner cannot be edited (it always has everything), and the Admin role always keeps `settings.users.manage` and `settings.roles.manage`.
+
+Organizations follow the platform role app by app. In an organization, an app on a platform role is either **Platform default** (it follows every change staff make) or **Customized for this organization** (`role_app_overrides`: the organization's own grants for that app are kept). An org admin who changes an app in Settings → Roles & access customizes it; changing it back to exactly the platform setting, or pressing **Reset to platform default**, makes it follow again. Org admins only see and set apps their organization has, cannot change the Owner, and cannot take user or role management away from their own role. Platform roles keep their names and cannot be deleted inside an organization. Roles an organization adds itself stay that organization's own.
+
+Syncing (`packages/db/src/role-templates.ts`) is idempotent and runs on every boot (`ensure-roles`), when an organization is created, and right after staff change a platform role. It creates the role in organizations that lack it, links an existing role with the same slug (marking every app where it differs as customized, so linking never changes anyone's access), and copies the platform role into every app that is not customized. It copies all apps, not only the organization's current ones, so turning an app on later needs no sync. Deleting a platform role deletes the organization roles nobody has and keeps the others as those organizations' own roles.
+
+**Groups.** A platform group (`platform_user_groups`, `_members`, `_apps`; console → Roles → Groups) applies in every organization its members belong to. An organization group (`user_groups`, `user_group_members`, `user_group_apps`; Settings → Roles & access → Groups, `settings.roles.manage`) applies only there. Groups can give only apps with read or write permissions (never the Settings or admin-only apps), and an organization group only apps that organization has. Organizations see platform groups read-only, for their own members.
+
+Platform role and group tables have no `organization_id`; row-level security lets only `app.bypass_rls` transactions read or write them, and tenant code reads them through `platformTx`. `role_app_overrides` and the `user_group*` tables are ordinary tenant tables. Changes are audited as `role`, `user_group` (organizations) and `platform_role_template`, `platform_user_group` (console).
+
 ## Hosts
 
 `ROOT_DOMAIN` is `pubcommand.com` in production.
@@ -72,7 +92,7 @@ Organization pages and the platform console share one frame (`components/app-fra
 
 `PlatformStaff` is the staff flag. Roles:
 
-- `SUPER_ADMIN` — everything, including inviting and removing staff and editing PubCommand's own system emails (Admin → Emails, `platform.emails.manage`; see `docs/EMAILS.md`). Seeded for Stephen. Only this role can change staff, and only on `admin.pubcommand.com`.
+- `SUPER_ADMIN` — everything, including platform roles and groups (Admin → Roles, `platform.staff.manage`; see "Roles and groups" above), inviting and removing staff and editing PubCommand's own system emails (Admin → Emails, `platform.emails.manage`; see `docs/EMAILS.md`). Seeded for Stephen. Only this role can change staff, and only on `admin.pubcommand.com`.
 - `SUPPORT` — view organizations and users, create organizations, manage organization members, impersonate, read the platform audit.
 - `BILLING` — view organizations, manage plans, read the platform audit. Billing cannot create organizations or change members.
 - `OPS` — view and create organizations, manage members, suspend organizations, manage platform subdomains and apps (Admin → Apps), read the platform audit.

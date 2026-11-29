@@ -12,6 +12,7 @@ import {
 import { rawPrisma } from "./client";
 import { slugAvailability } from "./platform";
 import { readDefaultAppIds } from "./platform-settings";
+import { syncOrganizationRoleTemplates } from "./role-templates";
 import { ensureBuiltInMemberRoles, ensureOwnerPermissions } from "./roles";
 
 type AuditInput = {
@@ -168,6 +169,8 @@ export async function provisionOrganization(input: {
       }
       await ensureBuiltInMemberRoles(tx, organization.id);
       await ensureOwnerPermissions(tx, organization.id);
+      // Platform roles (Admin console → Roles): link the built-in roles and add every other one.
+      await syncOrganizationRoleTemplates(tx, organization.id);
       const ownerRoleId = roles.get("owner");
       if (!ownerRoleId) throw new Error("Could not save the organization.");
       const existingUser = await tx.user.findFirst({

@@ -1,0 +1,132 @@
+/// Platform roles and user groups (Admin console → Roles). See docs/ARCHITECTURE.md "Roles and groups".
+
+/// A platform-wide role. Every organization has a role with this slug (roles.template_id) that follows
+/// these permissions in every app it has not customized (role_app_overrides).
+/// Platform table (no organizationId): RLS lets only bypass_rls transactions read or write it.
+model PlatformRoleTemplate {
+  id          String                      @id @default(uuid()) @db.Uuid
+  slug        String                      @unique
+  name        String
+  description String                      @default("")
+  /// Owner, Admin, Editor, User: cannot be deleted or renamed.
+  isSystem    Boolean                     @default(false) @map("is_system")
+  createdById String?                     @map("created_by_id") @db.Uuid
+  createdAt   DateTime                    @default(now()) @map("created_at")
+  updatedAt   DateTime                    @updatedAt @map("updated_at")
+  grants      PlatformRoleTemplateGrant[]
+  roles       Role[]
+
+  @@map("platform_role_templates")
+}
+
+/// One permission key a template allows.
+model PlatformRoleTemplateGrant {
+  templateId String               @map("template_id") @db.Uuid
+  permission String
+  template   PlatformRoleTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@id([templateId, permission])
+  @@map("platform_role_template_grants")
+}
+
+/// An app an organization customized on a role that follows a platform template. The role's own
+/// role_permissions rows for that app are kept; the template no longer changes them. Deleting the
+/// row ("Reset to platform default") lets the template set the app again.
+model RoleAppOverride {
+  organizationId String   @map("organization_id") @db.Uuid
+  roleId         String   @map("role_id") @db.Uuid
+  moduleId       String   @map("module_id")
+  updatedById    String?  @map("updated_by_id") @db.Uuid
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at")
+  role           Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, moduleId])
+  @@index([organizationId])
+  @@map("role_app_overrides")
+}
+
+enum GroupAppLevel {
+  VIEW
+  EDIT
+  MANAGE
+}
+
+/// A platform group: applies in every organization its members belong to. Platform table (bypass_rls only).
+model PlatformUserGroup {
+  id          String                    @id @default(uuid()) @db.Uuid
+  slug        String                    @unique
+  name        String
+  description String                    @default("")
+  createdById String?                   @map("created_by_id") @db.Uuid
+  createdAt   DateTime                  @default(now()) @map("created_at")
+  updatedAt   DateTime                  @updatedAt @map("updated_at")
+  members     PlatformUserGroupMember[]
+  apps        PlatformUserGroupApp[]
+
+  @@map("platform_user_groups")
+}
+
+model PlatformUserGroupMember {
+  groupId   String            @map("group_id") @db.Uuid
+  userId    String            @map("user_id") @db.Uuid
+  addedById String?           @map("added_by_id") @db.Uuid
+  createdAt DateTime          @default(now()) @map("created_at")
+  group     PlatformUserGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, userId])
+  @@index([userId])
+  @@map("platform_user_group_members")
+}
+
+model PlatformUserGroupApp {
+  groupId  String            @map("group_id") @db.Uuid
+  moduleId String            @map("module_id")
+  level    GroupAppLevel
+  group    PlatformUserGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, moduleId])
+  @@map("platform_user_group_apps")
+}
+
+/// An organization's own group (Settings → Roles & access → Groups). Tenant table.
+model UserGroup {
+  id             String            @id @default(uuid()) @db.Uuid
+  organizationId String            @map("organization_id") @db.Uuid
+  slug           String
+  name           String
+  description    String            @default("")
+  createdById    String?           @map("created_by_id") @db.Uuid
+  createdAt      DateTime          @default(now()) @map("created_at")
+  updatedAt      DateTime          @updatedAt @map("updated_at")
+  members        UserGroupMember[]
+  apps           UserGroupApp[]
+
+  @@unique([organizationId, slug])
+  @@index([organizationId])
+  @@map("user_groups")
+}
+
+model UserGroupMember {
+  organizationId String    @map("organization_id") @db.Uuid
+  groupId        String    @map("group_id") @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  addedById      String?   @map("added_by_id") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at")
+  group          UserGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, userId])
+  @@index([organizationId, userId])
+  @@map("user_group_members")
+}
+
+model UserGroupApp {
+  organizationId String        @map("organization_id") @db.Uuid
+  groupId        String        @map("group_id") @db.Uuid
+  moduleId       String        @map("module_id")
+  level          GroupAppLevel
+  group          UserGroup     @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, moduleId])
+  @@index([organizationId])
+  @@map("user_group_apps")
+}

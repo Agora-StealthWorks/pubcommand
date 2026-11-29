@@ -9,7 +9,7 @@ import {
   type MemberAppChoice,
   type MemberAppLevel,
 } from "@pubcommand/core";
-import { loadAccessSubject, memberPasswordFacts, tenantDb } from "@pubcommand/db";
+import { loadAccessSubject, loadMemberGroups, memberPasswordFacts, tenantDb } from "@pubcommand/db";
 import { moduleRegistry } from "@pubcommand/modules";
 import { Button, Input, Label } from "@pubcommand/ui";
 import Link from "next/link";
@@ -43,10 +43,12 @@ export default async function MemberPage({
   const db = tenantDb(ctx.resolved.id);
   const member = await db.membership.findFirst({ where: { userId }, include: { user: true, role: { include: { grants: true } } } });
   if (!member) notFound();
-  const [roles, overrides] = await Promise.all([
+  const [roles, overrides, groups] = await Promise.all([
     db.role.findMany({ orderBy: { name: "asc" } }),
     db.memberAppAccess.findMany({ where: { userId } }),
+    loadMemberGroups(ctx.resolved.id, userId),
   ]);
+  const groupNames = [...groups.organizationGroups.map((group) => group.name), ...groups.platformGroups.map((group) => `${group.name} (platform)`)];
   const classified = classifyPermissions(moduleRegistry.all());
   const target = member.status === "ACTIVE" ? await loadAccessSubject(ctx.resolved.id, userId, moduleRegistry.permissionModules()) : null;
   const scope = { organizationId: ctx.resolved.id, brandId: member.brandId ?? ctx.scope.brandId ?? null };
@@ -153,6 +155,14 @@ export default async function MemberPage({
           Each app follows the role unless you set it here. View lets them look; Edit also lets them add and change things.
           {member.status !== "ACTIVE" ? " Effective access shows once they accept the invite." : ""}
         </p>
+        {groupNames.length > 0 ? (
+          <p className="mt-2 text-sm">
+            Groups (add access on top of the role): {groupNames.join(", ")}.{" "}
+            <Link href="/settings/roles/groups" className="font-semibold text-accent">
+              Manage groups
+            </Link>
+          </p>
+        ) : null}
         <ul className="mt-3 divide-y divide-line">
           {apps.map((app) => {
             const roleLevel = effectiveAppLevel(app.moduleId, (permission) => roleAllows.has(permission) && !roleDenies.has(permission), classified);

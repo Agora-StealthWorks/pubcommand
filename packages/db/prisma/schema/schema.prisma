@@ -239,11 +239,15 @@ model Role {
   brandId        String?          @map("brand_id") @db.Uuid
   workspaceId    String?          @map("workspace_id") @db.Uuid
   isSystem       Boolean          @default(false) @map("is_system")
+  /// The platform role this role follows (roles-groups.prisma). Null = an organization-only role.
+  templateId     String?          @map("template_id") @db.Uuid
   createdAt      DateTime         @default(now()) @map("created_at")
   updatedAt      DateTime         @updatedAt @map("updated_at")
   organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  template       PlatformRoleTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
   grants         RolePermission[]
   memberships    Membership[]
+  appOverrides   RoleAppOverride[]
 
   @@unique([organizationId, slug])
   @@index([organizationId])
