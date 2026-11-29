@@ -1,6 +1,6 @@
 # Deploy
 
-Project **divine-nourishment**, environment **production**. Do not create services, variables, or domains from this repository. Stephen already provisioned the project. Jeff adds the custom domains on the existing **pubcommand** service. This file is the map.
+Project **divine-nourishment** (shown as **PubCommand** in the Railway dashboard and API, id `8afff6a9-c2db-4be3-8167-6c0a4795de0b`), environment **production**. Merging to `main` deploys the `pubcommand` service. The `railway` coding agent (`.claude/agents/railway.md`) watches deploys and handles hosting and DNS tasks when asked. Do not create services, variables, or domains from this repository. Stephen already provisioned the project. Jeff adds the custom domains on the existing **pubcommand** service. This file is the map.
 
 ## Services
 

@@ -18,7 +18,7 @@ type Inbox = Registry["inboxes"][number];
 type Brand = Registry["brands"][number];
 
 /**
- * Admin → iSpy → Publications (CLAUDE.md hierarchy): Group → Publisher (a PubCommand
+ * Admin → iSpy → Publications (AGENTS.md hierarchy): Group → Publisher (a PubCommand
  * organization) → Brand → Publication (a Publication Setup record, its pub code) → Lists
  * (editorial or dedicated). Everything is edited in a Settings popup; merging is a button in it.
  */
