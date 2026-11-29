@@ -1,51 +1,44 @@
-import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
-import { repoRoot } from "@/features/usage/reference";
+import { platformTx } from "@pubcommand/db";
 
 /**
- * Minimal reader for docs/changelog/*.md (frontmatter: title, date, summary, apps), newest first.
- * Placeholder with the agreed signature so the app home's "What's new" works; the changelog
- * builder's full version replaces this file.
+ * The running changelog (docs/changelog/*.md, synced into platform_changelog_entries on boot
+ * and nightly by features/platform-support/sync.ts). Newest first.
  */
-export type ChangelogEntry = { slug: string; title: string; date: string; summary: string; apps: string[] };
 
-function frontmatter(markdown: string): Record<string, string> {
-  const match = /^---\r?\n([\s\S]*?)\r?\n---/.exec(markdown);
-  if (!match) return {};
-  const out: Record<string, string> = {};
-  for (const line of match[1]!.split(/\r?\n/)) {
-    const pair = /^([A-Za-z_][\w-]*):\s*(.*)$/.exec(line);
-    if (pair) out[pair[1]!] = pair[2]!.trim().replace(/^["']|["']$/g, "");
-  }
-  return out;
+export type ChangelogSummary = { slug: string; title: string; date: string; summary: string; apps: string[] };
+export type ChangelogItem = ChangelogSummary & { body: string };
+
+function day(date: Date): string {
+  return date.toISOString().slice(0, 10);
 }
 
-function listValue(value: string | undefined): string[] {
-  if (!value) return [];
-  return value
-    .replace(/^\[|\]$/g, "")
-    .split(",")
-    .map((item) => item.trim().replace(/^["']|["']$/g, ""))
-    .filter(Boolean);
+/** The newest entries, for "What's new" on the app home. Never throws: an empty list on any error. */
+export async function latestChangelog(limit = 5): Promise<ChangelogSummary[]> {
+  try {
+    const rows = await platformTx((tx) =>
+      tx.platformChangelogEntry.findMany({
+        where: { archivedAt: null },
+        orderBy: [{ date: "desc" }, { slug: "desc" }],
+        take: Math.max(1, Math.min(50, Math.round(limit))),
+        select: { slug: true, title: true, date: true, summary: true, apps: true },
+      }),
+    );
+    return rows.map((row) => ({ ...row, date: day(row.date) }));
+  } catch (error) {
+    console.warn("[changelog] could not load", error);
+    return [];
+  }
 }
 
-export async function latestChangelog(limit: number): Promise<ChangelogEntry[]> {
-  const root = repoRoot();
-  const dir = root ? join(root, "docs", "changelog") : null;
-  if (!dir || !existsSync(dir)) return [];
-  const entries: ChangelogEntry[] = [];
-  for (const file of readdirSync(dir)) {
-    if (!file.endsWith(".md") || file.toLowerCase() === "readme.md") continue;
-    const markdown = readFileSync(join(dir, file), "utf8");
-    const meta = frontmatter(markdown);
-    const heading = /^#\s+(.+)$/m.exec(markdown)?.[1]?.trim();
-    entries.push({
-      slug: file.replace(/\.md$/, ""),
-      title: meta.title || heading || file.replace(/\.md$/, ""),
-      date: meta.date || file.slice(0, 10),
-      summary: meta.summary || "",
-      apps: listValue(meta.apps),
-    });
-  }
-  return entries.sort((a, b) => b.date.localeCompare(a.date)).slice(0, Math.max(0, limit));
+/** Every entry with its "Read more" body, optionally only those touching one app. */
+export async function listChangelog(options: { limit?: number; app?: string } = {}): Promise<ChangelogItem[]> {
+  const rows = await platformTx((tx) =>
+    tx.platformChangelogEntry.findMany({
+      where: { archivedAt: null, ...(options.app ? { apps: { has: options.app } } : {}) },
+      orderBy: [{ date: "desc" }, { slug: "desc" }],
+      take: Math.max(1, Math.min(500, options.limit ?? 200)),
+      select: { slug: true, title: true, date: true, summary: true, apps: true, body: true },
+    }),
+  );
+  return rows.map((row) => ({ ...row, date: day(row.date) }));
 }

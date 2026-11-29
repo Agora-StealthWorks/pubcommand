@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { platformTx } from "@pubcommand/db";
+import { parseChangelog } from "../../../../../modules/support/platform-kb";
 
 /**
  * "How PubCommand works" in the Operations Brain: every doc in the repository (README, docs/*.md,
@@ -13,7 +14,7 @@ import { platformTx } from "@pubcommand/db";
  * update the matching doc in the same change, so the Brain always knows how the app works today.
  */
 
-export const REFERENCE_FOLDERS = ["Start here", "Platform", "Apps", "AI agents", "Usage & insights"] as const;
+export const REFERENCE_FOLDERS = ["Start here", "Platform", "Apps", "AI agents", "Usage & insights", "What's new"] as const;
 export type ReferenceFolder = (typeof REFERENCE_FOLDERS)[number];
 
 type Doc = { file: string; folder: ReferenceFolder; title?: string };
@@ -64,6 +65,29 @@ export function docNote(markdown: string, doc: Doc): { title: string; body: stri
   return { title, body };
 }
 
+const CHANGELOG_KEY = "doc:docs/changelog";
+const CHANGELOG_TITLE = "What's new in PubCommand";
+
+/** One note from the running changelog (docs/changelog/*.md), newest first: what changed and when. Null when there are none. */
+export function changelogNote(root: string): { title: string; body: string } | null {
+  const dir = path.join(root, "docs", "changelog");
+  if (!existsSync(dir)) return null;
+  const entries = readdirSync(dir)
+    .filter((name) => name.endsWith(".md") && name.toLowerCase() !== "readme.md")
+    .flatMap((name) => {
+      const parsed = parseChangelog(name, readFileSync(path.join(dir, name), "utf8"));
+      return parsed.ok ? [parsed.value] : [];
+    })
+    .sort((a, b) => b.date.localeCompare(a.date) || b.slug.localeCompare(a.slug))
+    .slice(0, 60);
+  if (!entries.length) return null;
+  const body = [
+    "The running changelog: what changed in PubCommand, newest first. Each entry is the plain summary people see in the console (Changelog), then the technical detail.",
+    ...entries.map((entry) => `## ${entry.date}: ${entry.title}\n\n${entry.summary}${entry.apps.length ? `\n\nApps: ${entry.apps.join(", ")}` : ""}${entry.body ? `\n\n${entry.body}` : ""}`),
+  ].join("\n\n");
+  return { title: CHANGELOG_TITLE, body: `${body}\n\n---\n_Source: \`docs/changelog/\` in the PubCommand repository, kept in sync automatically. Folder: What's new._` };
+}
+
 function indexBody(notes: { folder: ReferenceFolder; title: string }[]): string {
   const sections = REFERENCE_FOLDERS.flatMap((folder) => {
     const inFolder = notes.filter((note) => note.folder === folder);
@@ -71,7 +95,7 @@ function indexBody(notes: { folder: ReferenceFolder; title: string }[]): string 
   });
   return [
     "Everything PubCommand does today, from its own documentation. These notes update themselves whenever the app changes, so this is the current state of the product.",
-    "Read **What PubCommand is** first, then **Platform** for how it is built (organizations, brands, permissions, hosts), **Apps** for each app people use, **AI agents** for how agents connect, and **Usage & insights** for how usage is tracked and how the daily and weekly reads are written.",
+    "Read **What PubCommand is** first, then **Platform** for how it is built (organizations, brands, permissions, hosts), **Apps** for each app people use, **AI agents** for how agents connect, **Usage & insights** for how usage is tracked and how the daily and weekly reads are written, and **What's new** for the running changelog.",
     ...sections,
   ].join("\n\n");
 }
@@ -80,6 +104,8 @@ export async function syncReference(root: string | null = repoRoot()): Promise<{
   if (!root) return { synced: 0, updated: 0, kept: 0, retired: 0 };
   const docs = referenceDocs(root);
   const notes = docs.map((doc) => ({ key: `doc:${doc.file}`, folder: doc.folder, ...docNote(readFileSync(path.join(root, doc.file), "utf8"), doc) }));
+  const changelog = changelogNote(root);
+  if (changelog) notes.push({ key: CHANGELOG_KEY, folder: "What's new", ...changelog });
   notes.push({ key: INDEX_KEY, folder: "Start here", title: INDEX_TITLE, body: indexBody(notes) });
   return platformTx(
     async (tx) => {

@@ -7,6 +7,7 @@ import { readSession, readStaff, staffTwoFactorRequired } from "@/lib/auth";
 import { currentRequest } from "@/lib/request";
 import { loadSwitcher } from "@/features/navigation/load";
 import { loadUserMenu } from "@/features/navigation/load-user-menu";
+import { SupportChatWidget } from "@/components/support-chat-widget";
 
 export const dynamic = "force-dynamic";
 /** PubCommand's favicon and icons on its own pages (public customer sites set their own). */
@@ -50,6 +51,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   return (
     <AdminShell role={staff.role} email={auth.user.email} pathname={request.pathname} switcher={switcher} userMenu={userMenu}>
       {children}
+      <SupportChatWidget />
     </AdminShell>
   );
 }

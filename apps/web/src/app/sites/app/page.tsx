@@ -177,6 +177,7 @@ export default async function AppHomePage({ searchParams }: { searchParams: Prom
             <h2 id="news-heading" className="text-sm font-semibold uppercase tracking-wide text-muted">
               What&apos;s new
             </h2>
+            <a href="/whats-new" className="mt-1 inline-block text-sm font-semibold text-accent">See everything new</a>
             {news.length === 0 ? (
               <p className="mt-3 rounded-xl border border-line bg-white px-4 py-4 text-sm text-muted">No updates yet.</p>
             ) : (
@@ -187,7 +188,9 @@ export default async function AppHomePage({ searchParams }: { searchParams: Prom
                       <time dateTime={entry.date}>{formatDay(entry.date)}</time>
                       {entry.apps.length > 0 ? ` · ${entry.apps.join(", ")}` : ""}
                     </p>
-                    <p className="break-words font-semibold">{entry.title}</p>
+                    <a href={`/whats-new#${entry.slug}`} className="break-words font-semibold hover:text-accent">
+                      {entry.title}
+                    </a>
                     {entry.summary ? <p className="mt-0.5 text-sm text-muted">{entry.summary}</p> : null}
                   </li>
                 ))}

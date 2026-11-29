@@ -37,6 +37,7 @@ parallel and gives each one a short, complete brief (what changed, which files, 
 | `database` | Every schema change or migration, data safety, tenant isolation (RLS), production data questions | Run writes or destructive SQL on production |
 | `brain` | Master Brain health: duplicates, organization, access, learning from usage and uploads, the brain-learning goals | Hard-delete notes, rewrite notes staff edited |
 | `ui` | Keep the interface simple as features are added | Remove a feature without Stephen's OK |
+| `support-docs` | Changelog entries and Support tutorials in plain language, from the diff; every app has a tutorial | Write code-speak in summaries or tutorials; edit the generated organization-apps article |
 
 How the Master Agent runs a change:
 
@@ -44,6 +45,7 @@ How the Master Agent runs a change:
 2. **Build.** Make the change, with its doc update and audit logging (rules below).
 3. **Check, in parallel.** `qa` always. `database` when anything under `packages/db/prisma/` changed.
    `ui` when pages or components changed. `brain` when Brain, knowledge, usage or iSpy learning changed.
+   `support-docs` when user-facing functionality was added or changed (changelog entry + tutorial).
 4. **Fix** what they report.
 5. **Ship.** Hand to `github` (or run `/ship` directly). After the merge, `railway` checks the deploy once.
 6. **Log.** Write the session note (below).
@@ -79,10 +81,30 @@ functionality must update the matching doc in the same commit**:
 | Deploy, environment variables | `DEPLOY.md` |
 | The coding-agent team in this file | `docs/CODING-AGENTS.md` |
 | A new doc topic | a new `docs/<TOPIC>.md` (it is picked up automatically under Platform) |
+| Any user-facing functionality (added, changed, removed) | a `docs/changelog/YYYY-MM-DD-<topic>.md` entry **and** the matching `docs/tutorials/<app-or-feature>.md` |
+| PubCommand Support, the changelog, the chat widget | `docs/SUPPORT-KB.md` |
 
 Write docs as the current state of the product, in plain language: what it does, where it is,
 who can use it, and the rules it follows. Not a changelog. The first `# heading` becomes the
 note's title. A new `modules/<app>/README.md` appears under **Apps** without any other change.
+
+## Support tutorials and the changelog (required)
+
+Every change that adds or changes user-facing functionality must, **in the same commit**:
+
+1. **Add a changelog entry** `docs/changelog/YYYY-MM-DD-<topic>.md` with front matter `title`, `date`,
+   `summary` (one to three very simple sentences anyone can understand: what people can now do) and
+   `apps` (module ids or features), and a body that is the technical "Read more".
+2. **Create or update the matching tutorial** `docs/tutorials/<app-or-feature>.md`, written super simply
+   for non-technical people: what it is, when to use it, numbered steps with the exact button names,
+   tips, common questions. Front matter: `title`, `app` (module id or feature key), `audience`
+   (`platform-wide` for everyday users, `org-admin` for anything in organization Settings,
+   `platform-admin` for console-only topics), `order`, `summary`.
+
+Both sync on boot and nightly into PubCommand Support (`app.<root>/support`, the support chat) and the
+console's Changelog (`docs/SUPPORT-KB.md`). A new app needs a tutorial: `modules/src/support-docs.test.ts`
+fails without one, and fails if any tutorial or changelog front matter does not parse.
+The `support-docs` agent (`.claude/agents/support-docs.md`) writes both from a diff.
 
 ## Log what people do
 

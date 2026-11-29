@@ -97,7 +97,7 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         href: "/support",
         label: "Support knowledge",
         description: "The PubCommand Support knowledge base: the answers support gives staff and customers.",
-        permissions: [PLATFORM_PERMISSIONS.manageBrain],
+        permissions: [PLATFORM_PERMISSIONS.viewOrgs],
       },
     ],
   },

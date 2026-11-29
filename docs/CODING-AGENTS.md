@@ -26,13 +26,19 @@ Stephen. Their rules live in `AGENTS.md` at the root of the repository; `CLAUDE.
   fewer steps, the same words and components everywhere, layouts that work on phones. It makes
   small fixes and proposes bigger ones to Stephen.
 
+- **Support Docs agent.** Writes the plain-language side of every change: a changelog entry
+  (`docs/changelog/`, a simple summary plus the technical "Read more") and the matching Support
+  tutorial (`docs/tutorials/`), and checks that every app has a tutorial. Everyone who uses
+  PubCommand reads these in the Support page and the support chat.
+
 Agent definitions: `.claude/agents/<name>.md`.
 
 ## How a change ships
 
 1. The Master Agent makes the change with its doc update and audit logging.
 2. QA always reviews it; Database reviews schema changes; UI reviews page changes; Brain reviews
-   Brain and learning changes.
+   Brain and learning changes; Support Docs writes the changelog entry and tutorial for any
+   user-facing change.
 3. The GitHub agent runs quick checks only for what changed, opens a pull request and merges it
    once CI (`.github/workflows/ci.yml`: lint, typecheck, every test against Postgres, the build)
    is green.

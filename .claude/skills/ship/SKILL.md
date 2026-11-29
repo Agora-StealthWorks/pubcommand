@@ -12,7 +12,9 @@ someone else's work.
    conflicts, keep both sides' intent, never drop the other side's work, and re-run step 3.
 2. **Rules.** Each change that alters what the app does has its doc updated in the same commit,
    each new create/change/publish/delete calls `appendOrgAudit()` / `appendPlatformAudit()`, and each
-   schema change has a migration. (The `qa` agent checks this. If it was not run, check the diff.)
+   schema change has a migration. A user-facing change also has a `docs/changelog/` entry and its
+   `docs/tutorials/` tutorial updated (the `support-docs` agent writes them). (The `qa` agent checks
+   this. If it was not run, check the diff.)
 3. **Quick checks, only for what changed.** Skip for changes to markdown and agent files only.
    ```bash
    pnpm install --frozen-lockfile   # only if node_modules is missing

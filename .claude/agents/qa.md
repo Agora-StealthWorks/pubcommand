@@ -11,6 +11,8 @@ Master Agent can fix them. Start from `git diff origin/main...HEAD` (and uncommi
 
 - **Docs.** Each change to what the app does updates the matching doc in the same change
   (`modules/<app>/README.md`, `docs/*.md`, `DEPLOY.md`), written as the current state, not a changelog.
+- **Changelog and tutorials.** A user-facing change adds a `docs/changelog/YYYY-MM-DD-<topic>.md`
+  entry (plain summary + technical read-more) and updates the matching `docs/tutorials/*.md`.
 - **Audit.** Every new create, change, publish or delete calls `appendOrgAudit()` or
   `appendPlatformAudit()` with a real singular `targetType` and a `targetId`. No secrets or contact
   details (emails, phones, names of readers) in audit metadata.
