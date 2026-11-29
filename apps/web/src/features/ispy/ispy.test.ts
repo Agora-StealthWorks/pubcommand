@@ -366,4 +366,31 @@ describe("iSpy shared data", () => {
     expect(after!.copyId).not.toBe(first!.copyId);
     expect(await ispyDb((tx) => tx.ispyCopy.findUnique({ where: { id: first!.copyId! }, select: { sendCount: true } }))).toEqual({ sendCount: 1 });
   });
+
+  it("shows one Inbox on the Wiki: signup addresses and the latest emails of every type", async () => {
+    const { wikiIspy } = await import("./wiki");
+    const org = await db.organization.create({ data: { name: `${suffix} Wiki Org`, slug: `wk-${suffix}`, planId: ids.plan, seatLimit: 5 } });
+    const t = tenantDb(org.id);
+    const brand = await t.brand.create({ data: { organizationId: org.id, name: `${suffix} Wiki Brand`, slug: `wkb-${suffix}`, niche: "finance" } });
+    const cal = await t.calendarPublication.create({ data: { organizationId: org.id, brandId: brand.id, code: "WKD", name: `${suffix} Wiki Daily` } });
+    const made = await ispyDb(async (tx) => {
+      const publisher = await tx.ispyPublisher.create({ data: { name: `${suffix} Wiki Org`, type: "INTERNAL", linkedOrganizationId: org.id } });
+      const pub = await tx.ispyPublication.create({ data: { publisherId: publisher.id, name: cal.name, linkedCalendarPublicationId: cal.id, linkedBrandId: brand.id } });
+      const inbox = await tx.ispyInbox.create({ data: { provider: "MACHINEMAIL", level: "PUBLICATION", address: `wkd-${suffix}@spy.test`, publisherId: publisher.id, publicationId: pub.id, status: "ACTIVE" } });
+      return { publisher, pub, inbox };
+    });
+    await ingestAndProcess([{ raw: eml({ from: `w@wk-${suffix}.com`, to: `wkd-${suffix}@spy.test`, subject: "Welcome aboard", body: Array.from({ length: 30 }, (_, i) => `Welcome line ${i} for readers ${suffix}`).join("\n"), id: "wk1" }), inboxId: made.inbox.id }]);
+    const wiki = await wikiIspy(cal.id);
+    expect(wiki?.inboxes).toEqual([expect.objectContaining({ label: "Publication inbox", address: `wkd-${suffix}@spy.test` })]);
+    expect(wiki?.emails[0]).toMatchObject({ subject: "Welcome aboard" });
+    expect(typeof wiki?.emails[0]?.emailType).toBe("string");
+    await ispyDb(async (tx) => {
+      const emails = await tx.ispyEmail.findMany({ where: { receivedInboxId: made.inbox.id }, select: { id: true, copyId: true } });
+      await tx.ispyEmail.deleteMany({ where: { id: { in: emails.map((e) => e.id) } } });
+      await tx.ispyCopy.deleteMany({ where: { id: { in: emails.map((e) => e.copyId).filter((x): x is string => !!x) } } });
+      await tx.ispyInbox.deleteMany({ where: { publisherId: made.publisher.id } });
+      await tx.ispyPublisher.deleteMany({ where: { id: made.publisher.id } });
+    });
+    await db.organization.deleteMany({ where: { id: org.id } });
+  });
 });
