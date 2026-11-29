@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import type { AiEffort, AiInput, AiUsage } from "./index";
+import { aiInputBlock, type AiEffort, type AiInput, type AiUsage } from "./index";
 
 export type AiStreamRequest = {
   /** Stable instructions. Cached, so keep anything per-request out of it. */
@@ -28,15 +28,7 @@ export type AiStreamResult =
 const DEFAULT_STREAM_MODEL = "claude-opus-5-5";
 
 function content(input: readonly AiInput[]): Anthropic.Beta.BetaContentBlockParam[] {
-  return input.map((part) =>
-    part.type === "text"
-      ? { type: "text" as const, text: part.text }
-      : {
-          type: "document" as const,
-          source: { type: "base64" as const, media_type: "application/pdf" as const, data: part.base64 },
-          ...(part.title ? { title: part.title } : {}),
-        },
-  );
+  return input.map(aiInputBlock);
 }
 
 function readable(error: unknown): string {

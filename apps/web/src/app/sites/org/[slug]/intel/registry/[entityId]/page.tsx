@@ -113,7 +113,7 @@ export default async function IntelEntityPage({ params, searchParams }: { params
               </div>
               {entity.kind !== "topic" ? (
                 <div>
-                  <Label htmlFor="entity-competitor">Competitor</Label>
+                  <Label htmlFor="entity-competitor">Publication</Label>
                   <select id="entity-competitor" name="competitorId" defaultValue={entity.competitorId ?? ""} className="pc-control mt-1 w-full">
                     <option value="">None</option>
                     {competitors.map((competitor) => (

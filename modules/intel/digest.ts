@@ -93,7 +93,7 @@ export function buildDigest(input: DigestInput): DigestContent {
   const { summary, narrative } = input;
   const week = weekLabel(new Date(`${summary.weekStart}T00:00:00Z`));
   const subject = `Promo Radar for ${input.brandName}: ${week}`;
-  const totals = `${summary.totals.emails} competitor email${summary.totals.emails === 1 ? "" : "s"} from ${summary.totals.competitors} sender${summary.totals.competitors === 1 ? "" : "s"}, ${summary.totals.promos} distinct promo${summary.totals.promos === 1 ? "" : "s"} (${summary.totals.newPromos} new).`;
+  const totals = `${summary.totals.emails} publication email${summary.totals.emails === 1 ? "" : "s"} from ${summary.totals.competitors} sender${summary.totals.competitors === 1 ? "" : "s"}, ${summary.totals.promos} distinct promo${summary.totals.promos === 1 ? "" : "s"} (${summary.totals.newPromos} new).`;
   const max = input.maxPromos ?? 10;
   const promos = promoLines(summary);
   const shown = promos.slice(0, max);
@@ -121,7 +121,7 @@ export function buildDigest(input: DigestInput): DigestContent {
     text.push("", "Videos captured this week:");
     for (const video of videos) text.push(`- ${video.competitorName ? `${video.competitorName}: ` : ""}${video.headline ?? video.title} ${video.url}`);
   }
-  text.push("", `Open the radar: ${input.radarUrl}`, "", "Competitors' claims and prices are as they stated them.");
+  text.push("", `Open the radar: ${input.radarUrl}`, "", "Publications' claims and prices are as they stated them.");
 
   // Slack
   const slackPromo = (line: PromoLine) => {
@@ -149,7 +149,7 @@ export function buildDigest(input: DigestInput): DigestContent {
       text: { type: "mrkdwn", text: `*Videos captured*\n${videos.map((video) => `• <${slackUrl(video.url)}|${slackEscape((video.headline ?? video.title).slice(0, 120))}>${video.competitorName ? ` (${slackEscape(video.competitorName)})` : ""}`).join("\n")}`.slice(0, 2900) },
     });
   }
-  blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: `<${slackUrl(input.radarUrl)}|Open the radar> · Competitors' claims and prices are as they stated them.` }] });
+  blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: `<${slackUrl(input.radarUrl)}|Open the radar> · Publications' claims and prices are as they stated them.` }] });
 
   // Email HTML
   const h = htmlEscape;
@@ -175,7 +175,7 @@ export function buildDigest(input: DigestInput): DigestContent {
           .join("")}</ul>`
       : "",
     `<p style="margin:20px 0 0"><a href="${h(input.radarUrl)}" style="color:#1d4ed8;font-weight:600">Open the radar</a></p>`,
-    `<p style="margin:12px 0 0;font-size:12px;color:#667085">Competitors' claims and prices are as they stated them. You get this because your team turned on the Promo Radar digest in Intel settings.</p>`,
+    `<p style="margin:12px 0 0;font-size:12px;color:#667085">Publications' claims and prices are as they stated them. You get this because your team turned on the Promo Radar digest in Intel settings.</p>`,
     `</div>`,
   ].join("");
 

@@ -359,6 +359,12 @@ export async function copyVideosIntoConsole(options: { limit?: number } = {}): P
           attempts: video.attempts,
           transcript: video.transcript,
           transcriptSource: video.transcriptSource,
+          headline: video.headline,
+          headlineSource: video.headlineSource,
+          // The iSpy publisher is platform-wide, so it carries over; brand and publication stay with their organization's own copy.
+          ispyPublisherId: video.ispyPublisherId,
+          publisherName: video.publisherName,
+          publisherMatchedBy: video.publisherMatchedBy,
           videoType: video.videoType,
           extractionStatus: video.extractionStatus === "RUNNING" || video.extractionStatus === "QUEUED" ? "NONE" : video.extractionStatus,
           extractionError: video.extractionError,

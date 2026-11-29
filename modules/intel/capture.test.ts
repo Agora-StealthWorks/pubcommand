@@ -31,6 +31,7 @@ import {
   revAiTranscribe,
   runCapturePipeline,
   sttConfig,
+  sttFirst,
   toCsv,
   videoExtractionPrompt,
   videoLimits,
@@ -41,6 +42,14 @@ import {
   type RadarSummary,
   type RegistryEntry,
   type VideoStep,
+  matchVideoPublisher,
+  matchSenderPublisher,
+  publicationLabel,
+  pageHeadline,
+  pageScriptUrls,
+  videoExportCsv,
+  videoPromoText,
+  cleanHeadline,
 } from "./index";
 
 // ── URL guard ───────────────────────────────────────────────────────────────
@@ -300,6 +309,25 @@ describe("video helpers", () => {
     expect(findEmbeddedVideos("<p>No video here</p>", "https://x.example.com")).toEqual([]);
   });
 
+  it("finds every current Wistia embed style", () => {
+    const page = "https://pro.paradigm-press.info/p/bil_launch_1126/WBIL6B01/";
+    const ids = (html: string) => findEmbeddedVideos(html, page).map((video) => video.url);
+    const want = ["https://fast.wistia.net/embed/iframe/a1b2c3d4e5"];
+    expect(ids('<script src="https://fast.wistia.com/player.js" async></script><script src="https://fast.wistia.com/embed/a1b2c3d4e5.js" async type="module"></script><wistia-player media-id="a1b2c3d4e5" aspect="1.7777"></wistia-player>')).toEqual(want);
+    expect(ids("<wistia-player media-id=a1b2c3d4e5></wistia-player>")).toEqual(want);
+    expect(ids('<script src="//fast.wistia.com/embed/medias/a1b2c3d4e5.jsonp" async></script>')).toEqual(want);
+    expect(ids('<span class="wistia_embed wistia_async_a1b2c3d4e5 popover=true">&nbsp;</span>')).toEqual(want);
+    expect(ids('window._wq = window._wq || []; _wq.push({ id: "a1b2c3d4e5", onReady: function (video) {} });')).toEqual(want);
+    expect(ids('Wistia.embed("a1b2c3d4e5", { videoFoam: true });')).toEqual(want);
+    expect(ids('<div data-wistia-media-id="a1b2c3d4e5"></div>')).toEqual(want);
+  });
+
+  it("lists the page's own scripts to search for a player configured in JS", () => {
+    const html = `<script src="/assets/app.4f2.js"></script><script src="https://cdn.paradigm-press.info/vsl/config.js"></script>
+      <script src="https://www.googletagmanager.com/gtm.js?id=GTM-1"></script><script src="/js/jquery.min.js"></script>`;
+    expect(pageScriptUrls(html, "https://pro.paradigm-press.info/p/x/")).toEqual(["https://pro.paradigm-press.info/assets/app.4f2.js", "https://cdn.paradigm-press.info/vsl/config.js"]);
+  });
+
   it("turns auto-captions into readable text without the rolling repeats", () => {
     const vtt = `WEBVTT
 Kind: captions
@@ -320,7 +348,7 @@ show &amp; tell
   });
 
   it("spaces keyframes through the video", () => {
-    expect(keyframeTimes(600, 6)).toEqual([5, 123, 241, 359, 477, 595]);
+    expect(keyframeTimes(600, 6)).toEqual([2, 120, 239, 357, 476, 595]);
     expect(keyframeTimes(6, 6)).toEqual([3]);
     expect(keyframeTimes(null, 6)).toEqual([0]);
   });
@@ -343,8 +371,10 @@ show &amp; tell
   });
 
   it("reads limits from the environment with safe caps", () => {
-    expect(videoLimits({})).toEqual({ maxDurationSec: 7200, maxDownloadBytes: 600 * 1024 * 1024, frames: 6 });
+    expect(videoLimits({})).toEqual({ maxDurationSec: 7200, maxDownloadBytes: 600 * 1024 * 1024, frames: 12 });
     expect(videoLimits({ INTEL_VIDEO_MAX_MINUTES: "999", INTEL_VIDEO_MAX_MB: "-1" }).maxDurationSec).toBe(240 * 60);
+    expect(videoLimits({ INTEL_VIDEO_SCREENSHOTS: "500" }).frames).toBe(30);
+    expect(videoLimits({ INTEL_VIDEO_SCREENSHOTS: "4" }).frames).toBe(4);
   });
 
   it("picks a speech-to-text service from the environment", () => {
@@ -354,6 +384,11 @@ show &amp; tell
     expect(sttConfig({ REVAI_ACCESS_TOKEN: "rev" })).toEqual({ provider: "revai", token: "rev" });
     expect(sttConfig({ OPENAI_API_KEY: "sk", REVAI_ACCESS_TOKEN: "rev", INTEL_STT_PROVIDER: "revai" })).toEqual({ provider: "revai", token: "rev" });
     expect(sttConfig({ OPENAI_API_KEY: "sk", INTEL_STT_PROVIDER: "captions" })).toBeNull();
+    // Rev AI wins when both are set, and transcribes even captioned videos.
+    expect(sttConfig({ OPENAI_API_KEY: "sk", REVAI_ACCESS_TOKEN: "rev" })).toEqual({ provider: "revai", token: "rev" });
+    expect(sttConfig({ OPENAI_API_KEY: "sk", REVAI_ACCESS_TOKEN: "rev", INTEL_STT_PROVIDER: "whisper" })).toMatchObject({ provider: "whisper" });
+    expect(sttFirst(sttConfig({ REVAI_ACCESS_TOKEN: "rev" }))).toBe(true);
+    expect(sttFirst(sttConfig({ OPENAI_API_KEY: "sk" }))).toBe(false);
   });
 });
 
@@ -448,7 +483,7 @@ describe("runCapturePipeline", () => {
     expect(steps).toEqual(["page", "probe", "download", "audio", "transcribe", "frames"]);
     expect(calls).toEqual(["page https://offer.example.com/vsl", "probe https://fast.wistia.net/embed/iframe/abc123def", "download", "audio", "transcribe", "frames 3"]);
     expect(result).toMatchObject({ mediaUrl: "https://fast.wistia.net/embed/iframe/abc123def", platform: "wistia", transcript: "Spoken words from the speech service.", transcriptSource: "whisper", warnings: [] });
-    expect(result.frames.map((frame) => frame.atSec)).toEqual([5, 600, 1195]);
+    expect(result.frames.map((frame) => frame.atSec)).toEqual([2, 598, 1195]);
     expect(result.page?.html).toContain("<h1>Watch</h1>");
   });
 
@@ -459,6 +494,56 @@ describe("runCapturePipeline", () => {
     expect(calls).not.toContain("transcribe");
     expect(result.transcriptSource).toBe("captions");
     expect(result.transcript).toContain("caption transcript");
+  });
+
+  it("sends captioned videos to Rev AI first, and falls back to the captions when it fails", async () => {
+    const probe = async () => ({ title: "Talk", uploader: "Rival", durationSec: 300, thumbnailUrl: null, description: null, hasCaptions: true });
+    const rev = fakeDeps({ probe, speechFirst: true, transcribe: async () => ({ text: "Rev AI words.", source: "revai" }) });
+    const result = await runCapturePipeline(rev.deps, { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", limits });
+    expect(rev.steps).toEqual(["probe", "download", "audio", "transcribe", "frames"]);
+    expect(rev.calls).not.toContain("captions");
+    expect(result).toMatchObject({ transcript: "Rev AI words.", transcriptSource: "revai" });
+
+    const failing = fakeDeps({
+      probe,
+      speechFirst: true,
+      transcribe: async () => {
+        throw new Error("Rev AI returned 401");
+      },
+    });
+    const fallback = await runCapturePipeline(failing.deps, { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", limits });
+    expect(failing.steps).toEqual(["probe", "download", "audio", "transcribe", "captions", "frames"]);
+    expect(fallback.transcriptSource).toBe("captions");
+    expect(fallback.warnings[0]).toContain("Rev AI returned 401");
+
+    const noDownload = fakeDeps({
+      probe,
+      speechFirst: true,
+      download: async () => {
+        throw new Error("HTTP 403");
+      },
+    });
+    expect((await runCapturePipeline(noDownload.deps, { url: "https://youtu.be/dQw4w9WgXcQ", limits })).transcriptSource).toBe("captions");
+  });
+
+  it("finds a player in the page's own scripts when the HTML has none", async () => {
+    const { deps, calls } = fakeDeps({
+      fetchPage: async (url) => ({ finalUrl: url, html: '<h1>Watch</h1><script src="/static/vsl.js"></script>' }),
+      fetchScript: async (url) => (url.endsWith("/static/vsl.js") ? 'player.init({ provider: "wistia" }); _wq.push({ id: "q9w8e7r6t5" });' : null),
+    });
+    const result = await runCapturePipeline(deps, { url: "https://pro.example.com/p/launch/", limits });
+    expect(calls[0]).toBe("probe https://fast.wistia.net/embed/iframe/q9w8e7r6t5");
+    expect(result.platform).toBe("wistia");
+  });
+
+  it("explains a page with no player when the downloader refuses it", async () => {
+    const { deps } = fakeDeps({
+      fetchPage: async (url) => ({ finalUrl: url, html: "<p>Loading…</p>" }),
+      probe: async () => {
+        throw new Error("Unsupported URL: https://pro.example.com/p/launch/");
+      },
+    });
+    await expect(runCapturePipeline(deps, { url: "https://pro.example.com/p/launch/", limits })).rejects.toThrow(/No video player was found in the page or its scripts.*fast\.wistia\.net\/embed\/iframe/);
   });
 
   it("refuses a video over the length limit before downloading", async () => {
@@ -483,7 +568,7 @@ describe("runCapturePipeline", () => {
     const result = await runCapturePipeline(withCaptions.deps, { url: "https://youtu.be/dQw4w9WgXcQ", limits });
     expect(result.transcriptSource).toBe("captions");
     expect(result.frames).toEqual([]);
-    expect(result.warnings[0]).toContain("no keyframes");
+    expect(result.warnings[0]).toContain("no screenshots");
     const without = fakeDeps({ download });
     await expect(runCapturePipeline(without.deps, { url: "https://youtu.be/dQw4w9WgXcQ", limits })).rejects.toThrow("could not be downloaded: HTTP 403");
   });
@@ -639,9 +724,80 @@ describe("csv", () => {
       },
     ]);
     const [header, row] = csv.replace("﻿", "").trim().split("\r\n");
-    expect(header!.split(",").slice(0, 9)).toEqual(["received_at", "competitor", "list", "from_name", "from_address", "subject", "source", "placement", "type"]);
+    expect(header!.split(",").slice(0, 9)).toEqual(["received_at", "publisher", "list", "from_name", "from_address", "subject", "source", "placement", "type"]);
     expect(row).toContain("Jane; Sam");
     expect(row).toContain("https://offer.rival.com");
     expect(row).toContain("high,deadline,Friday");
+  });
+});
+
+describe("video publisher, headline and promo text", () => {
+  const publishers = [
+    { id: "p1", name: "Paradigm Press", domains: ["paradigm-press.info", "paradigmpressgroup.com"], website: null },
+    { id: "p2", name: "Paradigm Pro", domains: ["pro.paradigm-press.info"], website: null },
+    { id: "p3", name: "Monument Traders Alliance", domains: [], website: "https://www.monumenttradersalliance.com" },
+  ];
+
+  it("matches the page host to an iSpy publisher, most specific first", () => {
+    expect(matchVideoPublisher("https://pro.paradigm-press.info/p/bil_launch_1126/WBIL6B01/", publishers)).toBe("p2");
+    expect(matchVideoPublisher("https://go.paradigm-press.info/x", publishers)).toBe("p1");
+    expect(matchVideoPublisher("https://monumenttradersalliance.com/vsl", publishers)).toBe("p3");
+    expect(matchVideoPublisher("https://www.youtube.com/watch?v=dQw4w9WgXcQ", publishers)).toBeNull();
+    expect(matchVideoPublisher("https://elsewhere.com/", publishers)).toBeNull();
+  });
+
+  it("matches an email sender to an iSpy publisher by address, then the most specific domain", () => {
+    const list = [
+      { id: "oxford", domains: ["oxfordclub.com"], fromAddresses: [] },
+      { id: "mta", domains: ["monumenttradersalliance.com", "mail.oxfordclub.com"], fromAddresses: ["bryan@tradeoftheday.com"] },
+    ];
+    expect(matchSenderPublisher("Bryan@TradeOfTheDay.com", list)).toEqual({ id: "mta", matchedBy: "address" });
+    expect(matchSenderPublisher("news@mail.oxfordclub.com", list)).toEqual({ id: "mta", matchedBy: "domain" });
+    expect(matchSenderPublisher("news@e.oxfordclub.com", list)).toEqual({ id: "oxford", matchedBy: "domain" });
+    expect(matchSenderPublisher("x@unknown.example", list)).toBeNull();
+  });
+
+  it("labels a publication by its pub code", () => {
+    expect(publicationLabel({ assignedPublicationCode: "WAR", assignedPublicationName: "The War Room" })).toBe("WAR");
+    expect(publicationLabel({ assignedPublicationCode: null, assignedPublicationName: "The War Room" })).toBe("The War Room");
+    expect(publicationLabel({})).toBeNull();
+  });
+
+  it("takes the page's text headline as the fallback", () => {
+    expect(pageHeadline({ title: "Paradigm Press", headings: ["Video", "The $1 Trillion Shift Starts Monday"] })).toBe("The $1 Trillion Shift Starts Monday");
+    expect(pageHeadline({ title: "Biden's Final Gamble", headings: [] })).toBe("Biden's Final Gamble");
+    expect(pageHeadline(null)).toBeNull();
+    expect(cleanHeadline('  "Why Gold\n  Hits $5,000"  ')).toBe("Why Gold Hits $5,000");
+    expect(cleanHeadline("ok")).toBeNull();
+  });
+
+  it("puts the headline on top of the transcript", () => {
+    expect(videoPromoText({ headline: "The Big Reset", transcript: " Hello there. " })).toBe("HEADLINE: The Big Reset\n\nHello there.");
+    expect(videoPromoText({ headline: null, transcript: "Hello there." })).toBe("Hello there.");
+  });
+
+  it("exports videos with publisher, brand, publication and headline", () => {
+    const csv = videoExportCsv([
+      {
+        id: "v1",
+        createdAt: new Date("2026-11-02T10:00:00Z"),
+        publisher: "Monument Traders Alliance",
+        brand: "MTA",
+        publication: "War Room",
+        headline: "The Big Reset",
+        title: "VSL",
+        url: "https://monumenttradersalliance.com/vsl",
+        platform: "wistia",
+        durationSec: 600,
+        status: "DONE",
+        transcriptSource: "revai",
+        transcriptChars: 5000,
+        extraction: null,
+        link: "https://app.example.com/ispy/videos/v1",
+      },
+    ]);
+    const [header, row] = csv.replace(/^\uFEFF/, "").split("\r\n");
+    expect(header!.split(",").slice(0, 6)).toEqual(["captured_at", "publisher", "brand", "publication", "headline", "title"]);
+    expect(row).toContain("Monument Traders Alliance,MTA,War Room,The Big Reset,VSL");
   });
 });

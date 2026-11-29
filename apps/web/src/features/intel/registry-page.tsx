@@ -9,7 +9,7 @@ import { createEntity, rebuildLinks, toggleEntityIgnored } from "./more-actions"
 import { listEntities, readRegistryFilters, registryCounts } from "./registry";
 
 const HELP: Record<EntityKind, string> = {
-  expert: "The named people competitors lean on: editors, analysts, doctors, coaches, spokespeople. Filled from the AI extraction.",
+  expert: "The named people publications lean on: editors, analysts, doctors, coaches, spokespeople. Filled from the AI extraction.",
   list: "Each sender list or newsletter, matched by sender address first, then by the sender's name. Add addresses as aliases to fold re-branded senders together.",
   topic: "What the sends are about, from the AI extraction. Merge near-duplicates so counts add up.",
 };
@@ -60,7 +60,7 @@ export async function RegistryPage({ slug, kind, search }: { slug: string; kind:
         </div>
         {kind !== "topic" ? (
           <div className="min-w-0">
-            <Label htmlFor="registry-competitor">Competitor</Label>
+            <Label htmlFor="registry-competitor">Publication</Label>
             <select id="registry-competitor" name="competitor" defaultValue={filters.competitor} className="pc-control mt-1 w-full">
               <option value="">All</option>
               {competitors.map((competitor) => (
@@ -129,7 +129,7 @@ export async function RegistryPage({ slug, kind, search }: { slug: string; kind:
                 <thead>
                   <tr className="text-left text-xs uppercase tracking-wide text-muted">
                     <th className="border-b border-line px-3 py-2 font-semibold">{label.one}</th>
-                    {kind !== "topic" ? <th className="border-b border-line px-3 py-2 font-semibold">Competitor</th> : null}
+                    {kind !== "topic" ? <th className="border-b border-line px-3 py-2 font-semibold">Publication</th> : null}
                     {kind === "list" ? <th className="border-b border-line px-3 py-2 font-semibold">Category</th> : null}
                     <th className="border-b border-line px-3 py-2 text-right font-semibold">Emails &amp; videos</th>
                     {scope.canWrite ? <th className="border-b border-line px-3 py-2" /> : null}

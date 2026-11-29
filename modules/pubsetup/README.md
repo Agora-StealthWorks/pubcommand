@@ -10,6 +10,8 @@ The one place a publisher records each publication, its editors and its branding
 - **Editorial emails:** the latest 8 editorial emails of the linked publication and lists, with list and date (links to the email and "See all in iSpy" for members with iSpy).
 - **Its iSpy inbox:** when the publication or its lists have their own (MachineMail) inbox, it lists each inbox by what it is for ("TOTD Free inbox", "Publication inbox") with its **signup address**, status and last email date, and the latest 8 emails that arrived there, of every type; otherwise it says the publication has no iSpy inbox yet. Providers and headers are never shown.
 
+A publication's wiki page shows its **Promos**: Promo Analyzer promos whose product is the publication, plus the video promos (VidRipper, iSpy Videos) whose publisher was set to an internal publisher with this brand and publication (see `modules/intel/README.md`).
+
 ## Access
 
 - One permission, `pubsetup.manage`, given to the `owner` and `admin` roles (migration `20261117070000_pubsetup_publications_editors`, and new orgs through the registry). There is deliberately no read tier.

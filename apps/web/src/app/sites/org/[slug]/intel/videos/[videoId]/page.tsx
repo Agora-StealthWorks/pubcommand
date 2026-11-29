@@ -4,11 +4,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
 import { canUsePromoAnalyzer, intelAccess } from "@/features/intel/context";
-import { competitorOptions } from "@/features/intel/data";
-import { assignVideoCompetitor, deleteVideo, extractVideoAction, retryVideo, sendVideoToAnalyzer } from "@/features/intel/more-actions";
+import { assignVideoPublisher, deleteVideo, extractVideoAction, retryVideo, sendVideoToAnalyzer } from "@/features/intel/more-actions";
+import { PublisherPickerForm } from "@/features/intel/publisher-picker";
 import { entitiesFor } from "@/features/intel/registry";
 import { AiMissingNotice, EntityChips, ExtractionState, ExtractionView, LandingCard, TypeBadge, VideoStatusBadge, formatDate } from "@/features/intel/ui";
 import { loadVideo } from "@/features/intel/video-data";
+import { publisherPicker } from "@/features/intel/video-publisher";
 import { AutoRefresh } from "@/features/promos/auto-refresh";
 import { VIDEO_STEPS, VIDEO_STEP_LABELS, formatDuration, isCommercial, type VideoStep } from "../../../../../../../../../../modules/intel/index";
 
@@ -22,8 +23,8 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
   const { scope } = access;
   const video = await loadVideo(scope.organizationId, scope.brand.id, videoId);
   if (!video) notFound();
-  const [competitors, promoAllowed, entities] = await Promise.all([
-    competitorOptions(scope.organizationId, scope.brand.id),
+  const [picker, promoAllowed, entities] = await Promise.all([
+    scope.canWrite ? publisherPicker(scope) : Promise.resolve(null),
     canUsePromoAnalyzer(slug),
     entitiesFor(scope.organizationId, { videoId: video.id }),
   ]);
@@ -76,38 +77,36 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
             <dd>{formatDate(video.createdAt)}</dd>
           </div>
           <div className="flex min-w-0 flex-wrap items-center gap-x-2">
-            <dt className="text-muted">Competitor</dt>
+            <dt className="text-muted">Publisher</dt>
             <dd className="min-w-0">
-              {video.competitor ? (
-                <Link href={`/ispy/competitors/${video.competitor.id}`} className="text-accent underline">
-                  {video.competitor.name}
-                </Link>
-              ) : (
-                <span className="text-muted">Not matched</span>
-              )}
-              {video.matchedBy ? <span className="ml-1 text-xs text-muted">(by {video.matchedBy})</span> : null}
+              {video.publisherName ?? <span className="text-muted">Not set</span>}
+              {video.publisherName && video.publisherMatchedBy === "website" ? <span className="ml-1 text-xs text-muted">(matched by website)</span> : null}
             </dd>
           </div>
+          {video.assignedBrandName ? (
+            <div className="flex min-w-0 flex-wrap gap-x-2">
+              <dt className="text-muted">Brand</dt>
+              <dd className="min-w-0">{video.assignedBrandName}</dd>
+            </div>
+          ) : null}
+          {video.assignedPublicationName ? (
+            <div className="flex min-w-0 flex-wrap gap-x-2">
+              <dt className="text-muted">Publication</dt>
+              <dd className="min-w-0">
+                {video.assignedPublicationCode ? <strong>{video.assignedPublicationCode}</strong> : null}
+                {video.assignedPublicationCode ? ` · ${video.assignedPublicationName}` : video.assignedPublicationName}
+              </dd>
+            </div>
+          ) : null}
         </dl>
         <EntityChips entities={entities} base="/ispy/captures" />
-        {scope.canWrite ? (
-          <form action={assignVideoCompetitor} className="mt-3 flex flex-wrap items-center gap-2">
-            <input type="hidden" name="videoId" value={video.id} />
-            <label htmlFor="assign-video-competitor" className="sr-only">
-              Set competitor
-            </label>
-            <select id="assign-video-competitor" name="competitorId" defaultValue={video.competitorId ?? ""} className="pc-control min-w-0 max-w-full flex-1 sm:max-w-xs">
-              <option value="">No competitor</option>
-              {competitors.map((competitor) => (
-                <option key={competitor.id} value={competitor.id}>
-                  {competitor.name}
-                </option>
-              ))}
-            </select>
-            <Button type="submit" variant="secondary" size="sm">
-              Set competitor
-            </Button>
-          </form>
+        {scope.canWrite && picker ? (
+          <PublisherPickerForm
+            action={assignVideoPublisher}
+            target={{ name: "videoId", value: video.id }}
+            picker={picker}
+            value={{ publisherId: video.ispyPublisherId, brandId: video.assignedBrandId, publicationId: video.assignedPublicationId }}
+          />
         ) : null}
       </header>
 
@@ -144,11 +143,18 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
         <section className="min-w-0 space-y-4">
           {video.frames.length ? (
             <div className="rounded-xl border border-line bg-white p-4">
-              <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">Keyframes</h3>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">Screenshots ({video.frames.length})</h3>
+                <a href={`${base}/screenshots`} className="text-sm text-accent underline">
+                  Download all (.zip)
+                </a>
+              </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {video.frames.map((frame) => (
                   <figure key={frame.position} className="min-w-0">
-                    <img src={`${base}/frames/${frame.position}`} alt={`Frame at ${formatDuration(frame.atSec)}`} className="w-full rounded-md border border-line" loading="lazy" />
+                    <a href={`${base}/frames/${frame.position}`} target="_blank" rel="noopener noreferrer" title="Open full size">
+                      <img src={`${base}/frames/${frame.position}`} alt={`Screenshot at ${formatDuration(frame.atSec) || "0:00"}`} className="w-full rounded-md border border-line" loading="lazy" />
+                    </a>
                     <figcaption className="mt-0.5 text-xs text-muted">{formatDuration(frame.atSec) || "0:00"}</figcaption>
                   </figure>
                 ))}
@@ -157,13 +163,19 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
           ) : null}
           <div className="rounded-xl border border-line bg-white p-4">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">Transcript</h3>
+              <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">Transcript (the promo)</h3>
               {video.transcript ? (
                 <a href={`${base}/transcript`} className="text-sm text-accent underline">
                   Download .txt
                 </a>
               ) : null}
             </div>
+            {video.headline ? (
+              <div className="mb-3 rounded-md border border-line bg-canvas p-3">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted">Headline · {video.headlineSource === "screenshot" ? "read from the opening screenshots" : "from the page"}</p>
+                <p className="pc-break mt-1 text-base font-semibold text-ink">{video.headline}</p>
+              </div>
+            ) : null}
             {video.transcript ? (
               <>
                 <p className="mb-2 text-xs text-muted">
@@ -218,7 +230,9 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
               video.transcript.length >= 200 ? (
                 <form action={sendVideoToAnalyzer} className="space-y-2">
                   <input type="hidden" name="videoId" value={video.id} />
-                  <p className="text-sm text-muted">Run the full copy analysis on the transcript. It is saved as a promo in {scope.brand.name}.</p>
+                  <p className="text-sm text-muted">
+                    Run the full copy analysis on the transcript. It is saved as a promo in {scope.brand.name}. New captures are sent automatically; use this for older ones.
+                  </p>
                   <Button type="submit" className="w-full sm:w-auto">
                     Send transcript to Promo Analyzer
                   </Button>

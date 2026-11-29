@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { schemaProblem, type AiEffort, type AiInput, type AiUsage } from "./index";
+import { aiInputBlock, schemaProblem, type AiEffort, type AiInput, type AiUsage } from "./index";
 
 /**
  * A chat turn where Claude may call the caller's tools (search a knowledge base,
@@ -58,11 +58,7 @@ function readable(error: unknown): string {
 
 function userContent(input: readonly AiInput[]): Anthropic.Beta.BetaContentBlockParam[] {
   // Documents go before the text that talks about them.
-  const docs = input.flatMap((part) =>
-    part.type === "pdf"
-      ? [{ type: "document" as const, source: { type: "base64" as const, media_type: "application/pdf" as const, data: part.base64 }, ...(part.title ? { title: part.title } : {}) }]
-      : [],
-  );
+  const docs = input.flatMap((part) => (part.type === "pdf" || part.type === "image" ? [aiInputBlock(part)] : []));
   const texts = input.flatMap((part) => (part.type === "text" && part.text.trim() ? [{ type: "text" as const, text: part.text }] : []));
   return [...docs, ...(texts.length ? texts : [{ type: "text" as const, text: "(no message)" }])];
 }

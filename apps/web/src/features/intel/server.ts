@@ -35,6 +35,7 @@ import type { IntelBrand } from "./context";
 import { captureEmailLanding, loadLanding } from "./landing";
 import { linkEmail, linkEntities, loadRegistry } from "./registry";
 import { readSettings } from "./settings";
+import { NO_PUBLISHER, senderPublisherMatcher } from "./video-publisher";
 
 /** A run stuck this long (server restarted mid-run) is shown as interrupted. */
 export const STALE_RUN_MS = 10 * 60 * 1000;
@@ -67,11 +68,13 @@ export async function storeEmails(input: {
 }): Promise<StoreResult> {
   const db = tenantDb(input.organizationId);
   const matchers = await competitorMatchers(input.organizationId, input.brandId);
+  const publisherOf = await senderPublisherMatcher(input.organizationId);
   const queued = aiConfigured() ? "QUEUED" : "NONE";
   const result: StoreResult = { added: 0, duplicates: 0, ids: [] };
   const registry = await loadRegistry(input.organizationId, input.brandId);
   for (const email of input.emails) {
     const match = matchCompetitor(email.fromAddress, matchers);
+    const publisher = publisherOf(email.fromAddress);
     try {
       const row = await db.intelEmail.create({
         data: {
@@ -79,6 +82,7 @@ export async function storeEmails(input: {
           brandId: input.brandId,
           competitorId: match?.competitorId ?? null,
           matchedBy: match?.matchedBy ?? null,
+          ...(publisher ? { ispyPublisherId: publisher.ispyPublisherId, publisherName: publisher.publisherName, publisherMatchedBy: publisher.publisherMatchedBy } : {}),
           source: input.source,
           gmailAccountId: input.gmailAccountId ?? null,
           gmailMessageId: email.gmailMessageId ?? null,
@@ -130,6 +134,31 @@ export async function storeEmails(input: {
     });
   }
   return result;
+}
+
+/**
+ * Match senders to iSpy's publisher list for emails whose publisher nobody set
+ * by hand (new captures are matched as they arrive; this catches older ones and
+ * publishers added to iSpy later). Returns how many changed.
+ */
+export async function rematchEmailPublishers(organizationId: string, brandId: string): Promise<number> {
+  const db = tenantDb(organizationId);
+  const publisherOf = await senderPublisherMatcher(organizationId);
+  const rows = await db.intelEmail.findMany({
+    where: { brandId, deletedAt: null, OR: [{ publisherMatchedBy: null }, { publisherMatchedBy: { not: "manual" } }] },
+    select: { id: true, fromAddress: true, ispyPublisherId: true, publisherName: true },
+  });
+  let changed = 0;
+  for (const row of rows) {
+    const publisher = publisherOf(row.fromAddress);
+    if ((publisher?.ispyPublisherId ?? null) === row.ispyPublisherId && (publisher?.publisherName ?? null) === row.publisherName) continue;
+    await db.intelEmail.updateMany({
+      where: { id: row.id },
+      data: publisher ? { ispyPublisherId: publisher.ispyPublisherId, publisherName: publisher.publisherName, publisherMatchedBy: publisher.publisherMatchedBy } : { ...NO_PUBLISHER },
+    });
+    changed += 1;
+  }
+  return changed;
 }
 
 /** Re-run sender matching for emails nobody assigned by hand (after a competitor changes). */
@@ -200,7 +229,7 @@ export async function runEmailExtraction(input: { organizationId: string; brand:
           type: "text",
           text: extractionPrompt({
             brandContext: brandPromptContext(brandProfile(input.brand)),
-            competitorName: email.competitor?.name ?? null,
+            competitorName: email.publisherName ?? email.competitor?.name ?? null,
             fromName: email.fromName,
             fromAddress: email.fromAddress,
             subject: email.subject,
@@ -243,7 +272,7 @@ export async function runEmailExtraction(input: { organizationId: string; brand:
     await linkEmail(input.organizationId, input.brand.id, email.id).catch((error: unknown) => console.error("[intel] registry link failed", error));
     if (isCommercial(extraction.type)) {
       const note = emailBrainNote({
-        competitorName: email.competitor?.name ?? null,
+        competitorName: email.publisherName ?? email.competitor?.name ?? null,
         fromAddress: email.fromAddress,
         subject: email.subject,
         receivedAt: email.receivedAt,
@@ -278,24 +307,25 @@ export async function computeRadar(organizationId: string, brandId: string, week
   const end = weekEndOf(weekStart);
   const rows = await db.intelEmail.findMany({
     where: { brandId, deletedAt: null, receivedAt: { gte: weekStart, lt: end } },
-    select: { id: true, competitorId: true, fromAddress: true, subject: true, receivedAt: true, extraction: true, competitor: { select: { name: true } } },
+    select: { id: true, competitorId: true, ispyPublisherId: true, publisherName: true, fromAddress: true, subject: true, receivedAt: true, extraction: true, competitor: { select: { name: true } } },
     orderBy: { receivedAt: "asc" },
     take: 5000,
   });
   const earlier = await db.intelEmail.findMany({
     where: { brandId, deletedAt: null, receivedAt: { lt: weekStart, gte: new Date(weekStart.getTime() - 180 * 86_400_000) }, extractionStatus: "DONE" },
-    select: { competitorId: true, fromAddress: true, subject: true, extraction: true },
+    select: { competitorId: true, ispyPublisherId: true, fromAddress: true, subject: true, extraction: true },
     take: 20000,
   });
   const earlierKeys = new Set<string>();
   for (const row of earlier) {
     const extraction = asExtraction(row.extraction);
-    if (extraction && isCommercial(extraction.type)) earlierKeys.add(promoKey({ extraction, subject: row.subject, competitorKey: competitorKeyOf(row) }));
+    if (extraction && isCommercial(extraction.type)) earlierKeys.add(promoKey({ extraction, subject: row.subject, competitorKey: competitorKeyOf({ ...row, competitorId: row.ispyPublisherId ?? row.competitorId }) }));
   }
   const emails: RadarEmail[] = rows.map((row) => ({
     id: row.id,
-    competitorId: row.competitorId,
-    competitorName: row.competitor?.name ?? null,
+    // Grouped by the iSpy publisher (the one publisher list); the legacy competitor only when none is set.
+    competitorId: row.ispyPublisherId ?? row.competitorId,
+    competitorName: row.publisherName ?? row.competitor?.name ?? null,
     fromAddress: row.fromAddress,
     subject: row.subject,
     receivedAt: row.receivedAt,
@@ -399,8 +429,10 @@ export async function sendToPromoAnalyzer(input: { organizationId: string; brand
   }
   if (email.textBody.trim().length < 80) return { error: "This email has too little text to analyze." };
   const extraction = asExtraction(email.extraction);
+  const publisherName = email.publisherName ?? email.competitor?.name ?? null;
   const header = [
-    `Competitor email${email.competitor ? ` from ${email.competitor.name}` : ""} (${email.fromAddress}), sent ${isoDay(email.receivedAt)}.`,
+    `Email${publisherName ? ` from ${publisherName}` : ""} (${email.fromAddress}), sent ${isoDay(email.receivedAt)}.`,
+    email.assignedPublicationName ? `Publication: ${email.assignedPublicationCode ? `${email.assignedPublicationCode} (${email.assignedPublicationName})` : email.assignedPublicationName}` : null,
     `Subject: ${email.subject}`,
     email.landingUrl ? `Landing page: ${email.landingUrl}` : null,
     "",
@@ -411,12 +443,13 @@ export async function sendToPromoAnalyzer(input: { organizationId: string; brand
     data: {
       organizationId: input.organizationId,
       brandId: input.brand.id,
-      title: `${email.competitor?.name ?? email.fromAddress}: ${email.subject}`.slice(0, 200),
+      title: `${publisherName ?? email.fromAddress}: ${email.subject}`.slice(0, 200),
       inputType: "text",
       sourceText: `${header}\n${email.textBody}`.slice(0, 400_000),
-      publisher: email.competitor?.name ?? null,
+      publisher: publisherName,
       gurus: extraction?.experts ?? [],
-      product: extraction?.product ?? null,
+      // The pub code (WAR): the publication's wiki lists promos by product.
+      product: email.assignedPublicationCode ?? email.assignedPublicationName ?? extraction?.product ?? null,
       source: `intel-email:${email.id}`,
       analysisStatus: "QUEUED",
       uploadedById: input.actorId,

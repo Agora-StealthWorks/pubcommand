@@ -1,5 +1,26 @@
 # PubCommand: rules for Claude Code and every coding agent
 
+
+## The Goal of PubCommand 
+
+The goal of PubCommand is two-fold.  
+
+1. Provide publication staff tools and shared knowledge base to improve their work efficiency 
+2. To teach a master brain about the industry, what's working and how operations work so that smart tools can be developed. 
+
+
+## Hierarchy and Alternative Terms
+
+| --- | Publishing Group (Example: Agora)
+
+| --- | --- | Publisher / Affiliate / "Organization"  (Example: The Oxford Group) 
+
+| --- | --- | --- | --- | Brand / Franchise  (Example: The Monument Traders Alliance)
+
+| --- | --- | --- | --- | --- | Publications / Newsletters / Products / Services (Example: The McCall Innovation Report) (Signified by a pub code... ie: XAI) 
+
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | Lists (Example: The McCall Innovation Report Editorial or Dedicated lists)
+
 ## Keep the Brain's knowledge of the app current (required)
 
 The admin console's **Master Brain → Operations → How PubCommand works** is built from this
@@ -32,5 +53,7 @@ details in audit metadata.
 ## Basics
 
 - Layout, commands and local setup: `README.md`. Architecture: `docs/ARCHITECTURE.md`. Adding an app: `docs/BUILDING-APPS.md`.
+- The Brain should always be learning and evaluating 
 - Before committing: `pnpm lint`, `pnpm typecheck`, `pnpm test` (DB tests need the local Postgres from `README.md`).
 - Database changes need a migration in `packages/db/prisma/schema/migrations/`.
+- Do not ask permission to deploy or commit. Do it in a way that will not overwrite previous work and resolves any conflicts. 
