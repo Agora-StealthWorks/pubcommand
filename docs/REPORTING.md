@@ -47,6 +47,10 @@ Amounts are saved in US dollars (cents). Rows with a currency other than USD are
 - Every column sorts (on the server, across all rows); 100 rows per page.
 - **AOV** = Batch revenue ÷ Orders ("—" when there are no orders).
 
+## AI agents
+
+A super admin's platform AI agent can do the same through PubCommand's MCP tools (`docs/AI-AGENTS.md`): read the setup and the sales (`reporting_status`, `reporting_sales`), and, when the agent may make admin changes, set the sheet links and mapping, read the daily sheet now, and start, stop or clear the history import. Each change needs a reason and is in the platform audit log.
+
 ## Rules
 
 - Sales data does not teach the Master Brain. Adding it as a Brain source needs Stephen's sign-off.
