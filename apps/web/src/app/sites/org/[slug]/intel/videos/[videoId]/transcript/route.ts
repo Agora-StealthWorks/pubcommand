@@ -9,7 +9,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
   if (!access.ok || !/^[0-9a-f-]{36}$/i.test(videoId)) return new Response("Not found", { status: 404 });
   const video = await tenantDb(access.scope.organizationId).intelVideo.findFirst({
     where: { id: videoId, brandId: access.scope.brand.id, deletedAt: null },
-    select: { title: true, url: true, transcript: true, transcriptSource: true, headline: true, publisherName: true, assignedPublicationName: true },
+    select: { title: true, url: true, transcript: true, transcriptSource: true, eyebrow: true, headline: true, subhead: true, subhead2: true, publisherName: true, assignedPublicationName: true },
   });
   if (!video?.transcript) return new Response("Not found", { status: 404 });
   const meta = [video.title ?? "Video", video.url, video.publisherName ? `Publisher: ${video.publisherName}` : null, video.assignedPublicationName ? `Publication: ${video.assignedPublicationName}` : null, `Transcript source: ${video.transcriptSource ?? "unknown"}`];

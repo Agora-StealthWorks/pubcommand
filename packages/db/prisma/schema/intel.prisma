@@ -198,10 +198,20 @@ model IntelVideo {
   assignedPublicationName String?    @map("assigned_publication_name")
   /// The publication's pub code (WAR for The War Room): what lists show and what Promo Analyzer stores as the product.
   assignedPublicationCode String?    @map("assigned_publication_code")
-  /// The promo's headline: read from the opening screenshots or the page.
+  /// The promo's headline block, as on the page (VidRipper's rule: the text above the video, else the video thumbnail).
+  eyebrow          String?
   headline         String?
-  /// screenshot, page
+  subhead          String?
+  subhead2         String?
+  /// page (the page screenshot from the Chrome extension), screenshot (a video frame), text (the page's hero text)
   headlineSource   String?           @map("headline_source")
+  /// paste or extension (sent from the VidRipper Chrome extension, captured in the person's own browser).
+  captureSource    String            @default("paste") @map("capture_source")
+  /// The top of the sales page as the person saw it (JPEG from the Chrome extension). Works on Cloudflare-gated pages.
+  pageScreenshot   Bytes?            @map("page_screenshot")
+  pageScreenshotSize Int?            @map("page_screenshot_size")
+  /// The page's hero text (headings and lines above the video) from the Chrome extension.
+  heroText         String?           @map("hero_text")
   /// Set on the admin console's copy (VidRipper) of a video captured in another organization: the original video's id.
   copiedFromId     String?           @map("copied_from_id") @db.Uuid
   startedAt        DateTime?         @map("started_at")
@@ -338,4 +348,22 @@ model IntelSettings {
   @@unique([brandId])
   @@index([organizationId])
   @@map("intel_settings")
+}
+
+/// A key for the VidRipper Chrome extension: it sends captures from a person's browser into one brand's Videos.
+/// Only the SHA-256 of the key is stored; the key itself is inside the extension the person downloaded.
+model IntelCaptureToken {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  brandId        String    @map("brand_id") @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  /// First characters of the key, for recognising it.
+  prefix         String
+  tokenHash      String    @unique @map("token_hash")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  lastUsedAt     DateTime? @map("last_used_at")
+  revokedAt      DateTime? @map("revoked_at")
+
+  @@index([organizationId, brandId, userId])
+  @@map("intel_capture_tokens")
 }

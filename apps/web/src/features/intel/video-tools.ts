@@ -10,6 +10,8 @@ import {
   revAiTranscribe,
   sttConfig,
   sttFirst,
+  vidalyticsEmbed,
+  vidalyticsStreamFromLoader,
   whisperTranscribe,
   type AudioChunk,
   type CaptureDeps,
@@ -122,6 +124,14 @@ export async function createWorkspace(input: { limits: VideoLimits; onStep: (ste
       const result = await fetchPublic(url, { maxBytes: 4 * 1024 * 1024, timeoutMs: 20_000 });
       if (!result.ok || result.status >= 400 || !isHtmlContentType(result.contentType)) return null;
       return { finalUrl: result.finalUrl, html: decodeHtmlBytes(result.body, result.contentType) };
+    },
+    async resolveMedia(mediaUrl) {
+      // Vidalytics: the embed page refuses downloaders; its public loader.min.js names the HLS stream.
+      const embed = vidalyticsEmbed(mediaUrl);
+      if (!embed) return null;
+      const result = await fetchPublic(`https://fast.vidalytics.com/embeds/${embed.account}/${embed.embed}/loader.min.js`, { maxBytes: 3 * 1024 * 1024, timeoutMs: 20_000 });
+      if (!result.ok || result.status >= 400) return null;
+      return vidalyticsStreamFromLoader(new TextDecoder("utf-8", { fatal: false }).decode(result.body), embed.account);
     },
     async fetchScript(url) {
       const result = await fetchPublic(url, { maxBytes: 3 * 1024 * 1024, timeoutMs: 15_000 });

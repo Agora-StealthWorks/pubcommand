@@ -22,6 +22,7 @@ import { lastCompleteWeek, sendBrandDigest } from "./scheduled";
 import { drainExtractions, rematchEmailPublishers } from "./server";
 import { readSettings, writeSettings } from "./settings";
 import { drainVideoQueue, queueVideo, runVideoExtraction, sendVideoToPromoAnalyzer } from "./video";
+import { revokeCaptureTokens } from "./extension";
 import { resolvePublisherAssignment, type PublisherAssignment } from "./video-publisher";
 
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -148,6 +149,13 @@ export async function assignEmailPublisher(formData: FormData) {
     metadata: { publisher: value.publisherName, brand: value.assignedBrandName, publication: value.assignedPublicationCode ?? value.assignedPublicationName },
   });
   go(`/ispy/emails/${email.id}`, { notice: assignedNotice(value) });
+}
+
+/** Turn off every VidRipper extension key this person has for this brand (each download makes a new one). */
+export async function revokeExtensionKeysAction() {
+  const scope = await writeScope("/ispy/videos");
+  const count = await revokeCaptureTokens({ organizationId: scope.organizationId, brandId: scope.brand.id, userId: scope.actorId });
+  go("/ispy/videos", { notice: count ? `Turned off ${count} extension key${count === 1 ? "" : "s"}. Download the extension again to use it.` : "You had no extension keys." });
 }
 
 /** Match every email whose publisher was not set by hand against iSpy's publisher list again. */
