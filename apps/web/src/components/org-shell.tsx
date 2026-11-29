@@ -40,7 +40,7 @@ export function OrgShell({
   switcher: SwitcherModel;
   /** Brand id → logo URL (and a tile color when the logo is made for dark backgrounds), for brands that uploaded one. */
   brandLogos?: Record<string, { src: string; background: string | null }>;
-  /** Staff app-card settings (Admin → App cards): app names and apps added under "More apps". */
+  /** Staff app-card settings (Admin → Apps (Configure)): app names and apps added under "More apps". */
   cardSettings?: AppCardSettings;
   children: React.ReactNode;
 }) {

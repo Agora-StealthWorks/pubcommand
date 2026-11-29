@@ -14,12 +14,15 @@ export type OrgAppRow = {
   onPlan: boolean;
   choice: AppAccessChoice;
   allowed: boolean;
+  /** Switched off for every organization in Admin → Apps. */
+  globallyDisabled?: boolean;
   /** The org admin switched it off in Settings → Apps. */
   orgSwitchedOff: boolean;
 };
 
 function stateLabel(app: OrgAppRow): { text: string; tone: string } {
   if (app.alwaysOn) return { text: "Always on", tone: "bg-canvas text-muted" };
+  if (app.globallyDisabled) return { text: "Off for everyone (Admin → Apps)", tone: "bg-[#fef3f2] text-[#b42318]" };
   if (!app.allowed) return { text: app.choice === "BLOCKED" ? "Blocked" : "Not included", tone: "bg-[#fef3f2] text-[#b42318]" };
   if (app.orgSwitchedOff) return { text: "Allowed · off in the org", tone: "bg-canvas text-muted" };
   return { text: "Allowed", tone: "bg-[#ecfdf3] text-[#067647]" };

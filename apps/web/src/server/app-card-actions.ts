@@ -7,7 +7,7 @@ import { APP_CARD_IMAGE_MAX_BYTES, loadAppCardSettings, saveAppCard, saveAppCard
 import { cardableApps, sortByCardPosition } from "@/lib/apps";
 import { readSession, readStaff, staffReady } from "@/lib/auth";
 
-/** Admin → App cards: which apps have a dashboard card, their names, artwork and order. */
+/** Admin → Apps → Configure: which apps have a dashboard card, their names, artwork and order. */
 
 async function cardStaff() {
   const auth = await readSession();
@@ -23,7 +23,8 @@ function back(flash: { error?: string; notice?: string }, moduleId?: string): ne
   const params = new URLSearchParams();
   if (flash.error) params.set("error", flash.error);
   if (flash.notice) params.set("notice", flash.notice);
-  redirect(`/app-cards?${params.toString()}${moduleId ? `#card-${moduleId}` : ""}`);
+  if (moduleId) params.set("configure", moduleId);
+  redirect(`/apps?${params.toString()}${moduleId ? `#card-${moduleId}` : ""}`);
 }
 
 function readApp(formData: FormData) {

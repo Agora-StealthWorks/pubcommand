@@ -2,6 +2,10 @@ import { defaultPlanChoice, NICHE_LABELS, NICHES, organizationPublicUrl } from "
 import { Button, Input, Label } from "@pubcommand/ui";
 import Link from "next/link";
 import { OrgSlugField } from "./org-slug-field";
+import { TableScroll } from "./table-scroll";
+
+const secondaryLink =
+  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-line bg-white px-3 text-sm font-semibold text-ink";
 
 type FormAction = (formData: FormData) => void | Promise<void>;
 
@@ -17,23 +21,49 @@ export type OrganizationListItem = {
   workspaces: number;
   suspended: boolean;
   deleted?: boolean;
+  /** Active and invited people (agents not counted). Defaults to seatsUsed. */
+  members?: number;
+  /** Apps the organization can use right now (Settings not counted). */
+  appsEnabled?: number;
+  createdAt?: string | null;
+  /** The organization's own site (buildSiteUrl), opened in a new tab. */
+  openUrl?: string;
 };
 
 const primaryLink =
   "inline-flex min-h-11 w-full items-center justify-center rounded-md border border-accent bg-accent px-4 text-sm font-semibold text-white sm:w-auto";
-const secondaryLink =
-  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-line bg-white px-3 text-sm font-semibold text-ink";
+const rowButton = "inline-flex min-h-9 items-center justify-center rounded-md border border-line bg-white px-3 text-xs font-semibold text-ink hover:bg-canvas";
 
+function statusOf(organization: OrganizationListItem): { text: string; tone: string } {
+  if (organization.deleted) return { text: "Deleted", tone: "bg-[#fef3f2] text-[#b42318]" };
+  if (organization.suspended) return { text: "Suspended", tone: "bg-[#fffaeb] text-[#b54708]" };
+  return { text: "Active", tone: "bg-[#ecfdf3] text-[#067647]" };
+}
+
+function shortDate(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+}
+
+/** Admin → Organizations: one row per organization, with Edit (the console page) and Open org (its own site). */
 export function OrganizationsList({
   organizations,
   rootDomain,
   canCreate,
+  query = "",
+  listPath = "/orgs",
+  hiddenParams = {},
   newHref = "/orgs/new",
   detailHref = (id: string) => `/orgs/${id}`,
 }: {
   organizations: OrganizationListItem[];
   rootDomain: string;
   canCreate: boolean;
+  query?: string;
+  listPath?: string;
+  /** Kept on search (e.g. show=deleted). */
+  hiddenParams?: Record<string, string>;
   newHref?: string;
   detailHref?: (id: string) => string;
 }) {
@@ -42,9 +72,7 @@ export function OrganizationsList({
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           <h1 className="break-words text-2xl font-semibold tracking-tight text-ink">Organizations</h1>
-          <p className="mt-1 max-w-2xl text-sm text-muted">
-            Create an organization, then open it on its subdomain. Seats count active and invited members against the plan limit.
-          </p>
+          <p className="mt-1 max-w-2xl text-sm text-muted">Every organization on PubCommand. Edit opens its console page; Open org opens its own site in a new tab.</p>
         </div>
         {canCreate ? (
           <Link href={newHref} className={primaryLink}>
@@ -52,62 +80,82 @@ export function OrganizationsList({
           </Link>
         ) : null}
       </div>
-      <div className="min-w-0 max-w-full rounded-lg border border-line bg-white">
-        <table className="w-full table-fixed border-collapse text-sm" aria-label="Organizations">
-          <thead className="text-left text-xs uppercase tracking-wide text-muted">
-            <tr>
-              <th scope="col" className="w-[46%] px-3 py-2 font-semibold md:w-[34%]">Name</th>
-              <th scope="col" className="w-[27%] px-2 py-2 font-semibold md:w-[18%]">Plan</th>
-              <th scope="col" className="w-[27%] px-2 py-2 font-semibold md:w-[14%]">Seats</th>
-              <th scope="col" className="hidden px-2 py-2 font-semibold md:table-cell md:w-[34%]">Usage</th>
-            </tr>
-          </thead>
-          <tbody>
-            {organizations.length === 0 ? (
-              <tr>
-                <td colSpan={4} className="px-3 py-8 text-center">
-                  <p className="font-semibold text-ink">No organizations yet</p>
-                  <p className="mx-auto mt-1 max-w-sm text-sm text-muted">Create one to give it a subdomain, a plan, and a first admin.</p>
-                  {canCreate ? (
-                    <Link href={newHref} className={`${primaryLink} mt-4`}>
-                      Create
-                    </Link>
-                  ) : null}
-                </td>
-              </tr>
-            ) : (
-              organizations.map((organization) => {
-                const publicUrl = organizationPublicUrl(organization.slug, rootDomain);
-                const usage = `${organization.brands} brands · ${organization.workspaces} workspaces`;
-                return (
-                  <tr key={organization.id} className="border-t border-line align-top">
-                    <td className="min-w-0 px-3 py-3">
-                      <Link href={detailHref(organization.id)} className="flex min-h-11 min-w-0 items-center break-words font-semibold text-ink">
-                        {organization.name}
-                      </Link>
-                      {organization.deleted ? (
-                        <p className="text-xs font-semibold text-[#b42318]">Deleted</p>
-                      ) : organization.suspended ? (
-                        <p className="text-xs font-semibold text-[#b42318]">Suspended</p>
-                      ) : null}
-                      <a href={publicUrl} className="pc-break block text-xs text-accent">
-                        {publicUrl}
-                      </a>
-                      <p className="mt-1 text-xs text-muted md:hidden">{usage}</p>
-                      <a href={publicUrl} className={`${secondaryLink} mt-2 w-full sm:w-auto`}>
-                        Open org
-                      </a>
-                    </td>
-                    <td className="break-words px-2 py-3">{organization.planName}</td>
-                    <td className="px-2 py-3">{organization.seatsUsed}/{organization.seatLimit}</td>
-                    <td className="hidden break-words px-2 py-3 md:table-cell">{usage}</td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
+      <form action={listPath} method="get" className="pc-form-row mb-4">
+        {Object.entries(hiddenParams).map(([name, value]) => (
+          <input key={name} type="hidden" name={name} value={value} />
+        ))}
+        <Input name="q" defaultValue={query} aria-label="Search organizations" placeholder="Search name or slug" autoComplete="off" className="sm:max-w-sm" />
+        <Button type="submit" className="w-full sm:w-auto">
+          Search
+        </Button>
+      </form>
+      {organizations.length === 0 ? (
+        <div className="rounded-lg border border-line bg-white px-3 py-8 text-center">
+          <p className="font-semibold text-ink">{query ? "No organizations match" : "No organizations yet"}</p>
+          {query ? null : <p className="mx-auto mt-1 max-w-sm text-sm text-muted">Create one to give it a subdomain, a plan, and a first admin.</p>}
+          {canCreate && !query ? (
+            <Link href={newHref} className={`${primaryLink} mt-4`}>
+              Create
+            </Link>
+          ) : null}
+        </div>
+      ) : (
+        <div className="rounded-lg border border-line bg-white">
+          <TableScroll>
+            <table className="w-full min-w-[56rem] border-collapse text-sm" aria-label="Organizations">
+              <thead className="text-left text-xs uppercase tracking-wide text-muted">
+                <tr>
+                  <th scope="col" className="px-3 py-2 font-semibold">Name</th>
+                  <th scope="col" className="px-2 py-2 font-semibold">Slug</th>
+                  <th scope="col" className="px-2 py-2 font-semibold">Brands</th>
+                  <th scope="col" className="px-2 py-2 font-semibold">Members</th>
+                  <th scope="col" className="px-2 py-2 font-semibold">Apps on</th>
+                  <th scope="col" className="px-2 py-2 font-semibold">Status</th>
+                  <th scope="col" className="px-2 py-2 font-semibold">Created</th>
+                  <th scope="col" className="px-2 py-2 font-semibold">
+                    <span className="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {organizations.map((organization) => {
+                  const status = statusOf(organization);
+                  const openUrl = organization.openUrl ?? organizationPublicUrl(organization.slug, rootDomain);
+                  return (
+                    <tr key={organization.id} className="border-t border-line align-middle">
+                      <td className="px-3 py-2">
+                        <Link href={detailHref(organization.id)} className="inline-flex min-h-11 items-center break-words font-semibold text-ink">
+                          {organization.name}
+                        </Link>
+                      </td>
+                      <td className="pc-break px-2 py-2 font-mono text-xs text-muted">{organization.slug}</td>
+                      <td className="px-2 py-2">{organization.brands}</td>
+                      <td className="px-2 py-2">{organization.members ?? organization.seatsUsed}</td>
+                      <td className="px-2 py-2">{organization.appsEnabled ?? ""}</td>
+                      <td className="px-2 py-2">
+                        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${status.tone}`}>{status.text}</span>
+                      </td>
+                      <td className="whitespace-nowrap px-2 py-2 text-xs text-muted">{shortDate(organization.createdAt)}</td>
+                      <td className="px-2 py-2">
+                        <div className="flex justify-end gap-2">
+                          <Link href={detailHref(organization.id)} className={rowButton}>
+                            Edit
+                          </Link>
+                          {organization.deleted ? null : (
+                            <a href={openUrl} target="_blank" rel="noopener noreferrer" className={rowButton}>
+                              Open org
+                            </a>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </TableScroll>
+        </div>
+      )}
     </div>
   );
 }
@@ -117,13 +165,11 @@ export function NewOrganizationForm({
   plans,
   rootDomain,
   listHref = "/orgs",
-  plansHref = "/plans",
 }: {
   action?: FormAction;
   plans: { id: string; name: string; key?: string }[];
   rootDomain: string;
   listHref?: string;
-  plansHref?: string;
 }) {
   const keyed = plans.flatMap((plan) => (plan.key ? [{ id: plan.id, key: plan.key }] : []));
   const selectedId = defaultPlanChoice(keyed)?.id ?? plans[0]?.id ?? "";
@@ -138,10 +184,7 @@ export function NewOrganizationForm({
       </p>
       {plans.length === 0 ? (
         <div className="mt-6 rounded-lg border border-line bg-white p-4">
-          <p className="text-sm">No plans exist yet. Create one, then come back to this form.</p>
-          <Link href={plansHref} className="inline-flex min-h-11 items-center text-sm font-semibold text-accent">
-            Create a plan
-          </Link>
+          <p className="text-sm">No plans exist yet. PubCommand creates its default plans when it starts; restart the service, then come back to this form.</p>
         </div>
       ) : (
         <form action={action} className="mt-6 space-y-4 rounded-lg border border-line bg-white p-4">

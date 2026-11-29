@@ -3,7 +3,7 @@ import { AppThumbnail } from "./app-thumbnail";
 /**
  * One app card as it appears on an organization's dashboard: the card artwork (2:1) and the app's
  * name under it. Without artwork it falls back to the built-in drawing. Used by the dashboard and
- * by the preview in Admin → App cards, so both look the same.
+ * by the preview in Admin → Apps (Configure), so both look the same.
  */
 export function AppCardTile({ moduleId, name, image }: { moduleId: string; name: string; image: string | null }) {
   return (

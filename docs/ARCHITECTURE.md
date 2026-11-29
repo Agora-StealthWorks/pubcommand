@@ -26,7 +26,7 @@ Some data belongs to no organization: the Master Brain (`main_brain_*`) and iSpy
 
 1. The membership covers the scope.
 2. An allow grant covers the permission and the scope.
-3. The organization plan entitles the module, and the org has not disabled it.
+3. The module is not switched off for everyone (Admin → Apps), the organization plan (or a staff override) entitles it, and the org has not disabled it.
 4. No exclusion and no deny grant covers that scope.
 
 The settings module is always entitled so an organization cannot lock itself out of `/settings`. Product modules are not.
@@ -63,7 +63,15 @@ The dropdown under the logo on every signed-in sidebar (organization, console an
 - `SUPER_ADMIN` — everything, including inviting and removing staff and editing PubCommand's own system emails (Admin → Emails, `platform.emails.manage`; see `docs/EMAILS.md`). Seeded for Stephen. Only this role can change staff, and only on `admin.pubcommand.com`.
 - `SUPPORT` — view organizations and users, create organizations, manage organization members, impersonate, read the platform audit.
 - `BILLING` — view organizations, manage plans, read the platform audit. Billing cannot create organizations or change members.
-- `OPS` — view and create organizations, manage members, suspend organizations, manage platform subdomains and plan modules, read the platform audit.
+- `OPS` — view and create organizations, manage members, suspend organizations, manage platform subdomains and apps (Admin → Apps), read the platform audit.
+
+Staff are managed on the **Users** page (`admin.pubcommand.com/users`; the old `/staff` redirects to `/users?staff=1`). It is one table of every account: name and email with initials, organizations (count and the first names), organization roles, platform staff role, 2FA status for staff, last active (latest `sessions.last_active_at`), status (active, disabled, deleted) and created date. Filters: search (name, email or organization), **Staff only**, **Disabled**. Whoever may manage staff (the staff manager) adds staff there and changes a staff role from the row; removing staff, resetting 2FA and disabling an account are on the person's page (`/users/[userId]`). Each change writes a platform audit row.
+
+### Console navigation
+
+The console sidebar (`features/navigation/admin-nav.ts`, rendered by `components/admin-shell.tsx`) has top-level links and groups with sub-items; a group opens while one of its pages is current. Overview, Organizations, Users, Domains, **Apps**, **Roles & groups** (super admins), **Master Brain** (Brain, BrainChat), Promo Analyzer, VidRipper, iSpy, Track Record, and **Platform Settings** (Emails, Usage, AI Agents, Changelog, Support knowledge; its landing page is `/platform`). Each link keeps its platform permission and is hidden from roles without it. The ⌘K palette lists the same pages ("Master Brain › BrainChat"). Plans are not in the console any more: every organization keeps a plan (new ones get the default plan), and which apps exist is set in Admin → Apps.
+
+The **Organizations** page (`/orgs`) is a table: name, slug, brands, members, apps on, status (active, suspended, deleted), created, with **Edit** (the console page) and **Open org** (the organization's own site, `buildSiteUrl`, in a new tab). A search box filters by name or slug; the Deleted tab lists deleted organizations.
 
 Creating an organization, adding or removing a member, and adding yourself require `platform.orgs.manage` plus an active staff row, confirmed TOTP, and a verified session. Each of those actions writes a platform audit row and an organization audit row. The create form asks for a name, a subdomain, a plan, and the first admin's email. It creates the default brand and workspace, owner and admin roles, and that admin's membership, then emails a sign-in link. When `RESEND_API_KEY` is unset the link is logged as `[magic-link]` and is never shown on the page in production.
 

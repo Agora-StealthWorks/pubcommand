@@ -1,30 +1,11 @@
-import { platformCan, PLATFORM_PERMISSIONS, type PlatformRole } from "@pubcommand/core";
+import type { PlatformRole } from "@pubcommand/core";
 import { BrandLogo } from "./brand";
 import Link from "next/link";
 import { AppFrame } from "./app-frame";
 import { CommandPalette } from "./command-palette";
 import { SiteSwitcher } from "./site-switcher";
 import { switcherPaletteItems, type SwitcherModel } from "@/features/navigation/switcher";
-
-const links: { href: string; label: string; permissions: string[]; superAdminOnly?: boolean }[] = [
-  { href: "/", label: "Overview", permissions: [PLATFORM_PERMISSIONS.viewOrgs] },
-  { href: "/orgs", label: "Organizations", permissions: [PLATFORM_PERMISSIONS.viewOrgs] },
-  { href: "/users", label: "Users", permissions: [PLATFORM_PERMISSIONS.viewUsers] },
-  { href: "/plans", label: "Plans", permissions: [PLATFORM_PERMISSIONS.managePlans, PLATFORM_PERMISSIONS.manageModules] },
-  { href: "/domains", label: "Domains", permissions: [PLATFORM_PERMISSIONS.manageDomains] },
-  { href: "/app-cards", label: "App cards", permissions: [PLATFORM_PERMISSIONS.manageModules] },
-  { href: "/emails", label: "Emails", permissions: [PLATFORM_PERMISSIONS.manageSystemEmails] },
-  { href: "/staff", label: "Staff", permissions: [PLATFORM_PERMISSIONS.manageStaff] },
-  { href: "/brain", label: "Master Brain", permissions: [PLATFORM_PERMISSIONS.manageBrain] },
-  { href: "/brain/chat", label: "BrainChat", permissions: [PLATFORM_PERMISSIONS.manageBrain] },
-  { href: "/promo-studio", label: "Promo Analyzer", permissions: [PLATFORM_PERMISSIONS.manageBrain] },
-  { href: "/intel/videos", label: "VidRipper", permissions: [PLATFORM_PERMISSIONS.manageBrain] },
-  { href: "/ispy", label: "iSpy", permissions: [PLATFORM_PERMISSIONS.manageIspy] },
-  { href: "/track-record", label: "Track Record", permissions: [PLATFORM_PERMISSIONS.viewOrgs] },
-  // Usage holds the dashboard plus Activity, Audit and Jobs (tabs on the Usage page).
-  { href: "/usage", label: "Usage", permissions: [PLATFORM_PERMISSIONS.viewAudit, PLATFORM_PERMISSIONS.manageJobs] },
-  { href: "/agents", label: "AI Agents", permissions: [PLATFORM_PERMISSIONS.manageStaff], superAdminOnly: true },
-];
+import { adminGroupActive, adminLinkActive, adminPaletteItems, isAdminNavGroup, visibleAdminNav } from "@/features/navigation/admin-nav";
 
 export function AdminShell({
   role,
@@ -39,7 +20,7 @@ export function AdminShell({
   switcher: SwitcherModel;
   children: React.ReactNode;
 }) {
-  const visible = links.filter((link) => (!link.superAdminOnly || role === "SUPER_ADMIN") && link.permissions.some((permission) => platformCan(role, permission)));
+  const visible = visibleAdminNav(role);
   return (
     <>
       <AppFrame
@@ -52,11 +33,35 @@ export function AdminShell({
               <SiteSwitcher model={switcher} />
             </div>
             <nav className="mt-4" aria-label="Platform console">
-              {visible.map((link) => (
-                <Link key={link.href} href={link.href} className={navClass(isCurrent(pathname, link.href))}>
-                  {link.label}
-                </Link>
-              ))}
+              {visible.map((entry) =>
+                isAdminNavGroup(entry) ? (
+                  <details key={entry.id} open={adminGroupActive(pathname, entry)} className="group">
+                    <summary className={`${navClass(false)} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>
+                      <span className="truncate">{entry.label}</span>
+                      <span aria-hidden className="ml-auto text-xs text-muted group-open:rotate-90">▸</span>
+                    </summary>
+                    <div className="mb-1 ml-3 mt-1 border-l-2 border-[#e0e7ff] pl-2" aria-label={`${entry.label} pages`}>
+                      {entry.children.map((child) => {
+                        const active = adminLinkActive(pathname, child, entry.children);
+                        return (
+                          <Link
+                            key={child.href}
+                            href={child.href}
+                            aria-current={active ? "page" : undefined}
+                            className={`flex min-h-9 items-center rounded-md px-2.5 text-[13px] ${active ? "bg-[#dbe7ff] font-semibold text-[#1e3a8a]" : "text-muted hover:bg-canvas hover:text-ink"}`}
+                          >
+                            {child.label}
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  </details>
+                ) : (
+                  <Link key={entry.href} href={entry.href} aria-current={adminLinkActive(pathname, entry) ? "page" : undefined} className={navClass(adminLinkActive(pathname, entry))}>
+                    {entry.label}
+                  </Link>
+                ),
+              )}
             </nav>
           </div>
         }
@@ -74,21 +79,12 @@ export function AdminShell({
       </AppFrame>
       <CommandPalette
         items={[
-          ...visible.map((link) => ({ label: link.label, href: link.href, group: "Platform console" })),
+          ...adminPaletteItems(visible),
           ...switcherPaletteItems(switcher),
         ]}
       />
     </>
   );
-}
-
-function isCurrent(pathname: string, href: string) {
-  if (href === "/") return pathname === "/";
-  // BrainChat has its own entry; the Master Brain entry covers the rest of /brain.
-  if (href === "/brain" && pathname.startsWith("/brain/chat")) return false;
-  if (href === "/intel/videos") return pathname.startsWith("/intel");
-  if (href === "/usage") return pathname.startsWith("/usage") || pathname === "/audit" || pathname === "/jobs";
-  return pathname === href || pathname.startsWith(`${href}/`);
 }
 
 function navClass(active: boolean) {

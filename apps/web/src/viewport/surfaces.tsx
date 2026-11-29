@@ -251,7 +251,7 @@ export async function ViewportSurface({
       <div data-surface="admin-orgs-new-empty">
         {adminFrame(
           "/orgs/new",
-          <NewOrganizationForm plans={[]} rootDomain="pubcommand.com" listHref="/viewport/admin/orgs" plansHref="/viewport/admin/plans" />,
+          <NewOrganizationForm plans={[]} rootDomain="pubcommand.com" listHref="/viewport/admin/orgs" />,
         )}
       </div>
     );
@@ -305,7 +305,8 @@ export async function ViewportSurface({
           <div>
             <PageHeader title="Users" description="Search accounts, then open one to edit it." />
             <UsersList
-              query=""
+              filter={{ query: "", staffOnly: false, disabledOnly: false }}
+              canManageStaff
               listPath="/viewport/admin/users"
               detailHref={() => "/viewport/admin/users/detail"}
               users={[
@@ -315,7 +316,11 @@ export async function ViewportSurface({
                   name: "Stephen Operator",
                   disabled: false,
                   staffRole: "SUPER_ADMIN",
-                  organizations: SLUG,
+                  staffTotp: "enrolled",
+                  organizations: [organization.name],
+                  orgRoles: ["Owner"],
+                  lastActiveAt: "2026-11-28T12:00:00.000Z",
+                  createdAt: "2026-01-05T12:00:00.000Z",
                 },
               ]}
             />
