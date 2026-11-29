@@ -56,6 +56,7 @@ import {
   vidalyticsEmbed,
   vidalyticsStreamFromLoader,
   cleanCreativeCode,
+  cleanPubCode,
   videoPromoName,
 } from "./index";
 
@@ -871,5 +872,14 @@ describe("promo name and creative code", () => {
   it("takes the creative code the extension sends", () => {
     const parsed = parseExtensionCapture({ pageUrl: "https://pro.paradigm-press.info/p/x/", creativeCode: " WBIL6B01 " });
     expect(parsed.ok && parsed.value.creativeCode).toBe("WBIL6B01");
+  });
+});
+
+describe("typed pub codes", () => {
+  it("upper-cases a pub code and refuses anything else", () => {
+    expect(cleanPubCode(" war ")).toBe("WAR");
+    expect(cleanPubCode("XAI-2")).toBe("XAI-2");
+    expect(cleanPubCode("The War Room")).toBeNull();
+    expect(cleanPubCode("")).toBeNull();
   });
 });

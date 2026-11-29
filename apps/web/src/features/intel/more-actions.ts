@@ -120,8 +120,9 @@ export async function assignVideoPublisher(formData: FormData) {
   const scope = await writeScope("/ispy/videos");
   const video = await ownVideo(scope, text(formData, "videoId", 40));
   const ids = { publisherId: text(formData, "publisherId", 40), brandId: text(formData, "brandId", 40), publicationId: text(formData, "publicationId", 40) };
+  const typed = { publicationName: text(formData, "publicationName", 200), publicationCode: text(formData, "publicationCode", 40) };
   if (Object.values(ids).some((id) => id && !UUID.test(id))) go(`/ispy/videos/${video.id}`, { error: "Pick a publisher from the iSpy list." });
-  const resolved = await resolvePublisherAssignment(scope, ids);
+  const resolved = await resolvePublisherAssignment(scope, { ...ids, ...typed });
   if (!resolved.ok) go(`/ispy/videos/${video.id}`, { error: resolved.error });
   const value = resolved.value;
   const db = tenantDb(scope.organizationId);
@@ -160,8 +161,9 @@ export async function assignEmailPublisher(formData: FormData) {
   const email = await db.intelEmail.findFirst({ where: { id: emailId, brandId: scope.brand.id, deletedAt: null }, select: { id: true, analyzerPromoId: true } });
   if (!email) go("/ispy/captures", { error: "That email no longer exists." });
   const ids = { publisherId: text(formData, "publisherId", 40), brandId: text(formData, "brandId", 40), publicationId: text(formData, "publicationId", 40) };
+  const typed = { publicationName: text(formData, "publicationName", 200), publicationCode: text(formData, "publicationCode", 40) };
   if (Object.values(ids).some((id) => id && !UUID.test(id))) go(`/ispy/emails/${email.id}`, { error: "Pick a publisher from the iSpy list." });
-  const resolved = await resolvePublisherAssignment(scope, ids);
+  const resolved = await resolvePublisherAssignment(scope, { ...ids, ...typed });
   if (!resolved.ok) go(`/ispy/emails/${email.id}`, { error: resolved.error });
   const value = resolved.value;
   await db.intelEmail.updateMany({ where: { id: email.id }, data: value });

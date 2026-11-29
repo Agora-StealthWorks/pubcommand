@@ -818,3 +818,10 @@ export function cleanCreativeCode(value: unknown): string | null {
 export function videoPromoName(video: { promoName?: string | null; headline?: string | null; title?: string | null }): string | null {
   return video.promoName?.trim() || video.headline?.trim() || video.title?.trim() || null;
 }
+
+/** A publication's pub code (WAR, XAI…): upper case letters and digits (and - _), at most 20. Null when empty or not a code. */
+export function cleanPubCode(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const code = value.trim().toUpperCase();
+  return /^[A-Z0-9][A-Z0-9_-]{0,19}$/.test(code) ? code : null;
+}

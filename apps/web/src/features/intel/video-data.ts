@@ -12,7 +12,7 @@ export function readVideoFilters(search: Record<string, string | undefined>): Vi
   const day = (value: string | undefined) => (value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "");
   return {
     publisher: (search.publisher ?? "").slice(0, 40),
-    publication: UUID.test(search.publication ?? "") ? search.publication! : "",
+    publication: (search.publication ?? "").trim().slice(0, 200),
     type: (search.type ?? "").slice(0, 30),
     status: ["QUEUED", "RUNNING", "DONE", "FAILED"].includes(search.status ?? "") ? search.status! : "",
     q: (search.q ?? "").trim().slice(0, 120),
@@ -25,7 +25,9 @@ export function videoWhere(brandId: string, filters: VideoFilters & { expert?: s
   const where: Prisma.IntelVideoWhereInput = { brandId, deletedAt: null };
   if (filters.publisher === "none") where.ispyPublisherId = null;
   else if (UUID.test(filters.publisher)) where.ispyPublisherId = filters.publisher;
-  if (filters.publication) where.assignedPublicationId = filters.publication;
+  // A Publication Setup record by id, or a typed pub code / name (publishers that are not PubCommand organizations).
+  if (UUID.test(filters.publication)) where.assignedPublicationId = filters.publication;
+  else if (filters.publication) where.AND = [...((where.AND as Prisma.IntelVideoWhereInput[] | undefined) ?? []), { OR: [{ assignedPublicationCode: filters.publication }, { assignedPublicationId: null, assignedPublicationName: filters.publication }] }];
   if (filters.type) where.videoType = filters.type;
   if (filters.status) where.status = filters.status;
   if (filters.from || filters.to) {
@@ -46,7 +48,7 @@ export function videoWhere(brandId: string, filters: VideoFilters & { expert?: s
     ];
   }
   const entityIds = [filters.expert, filters.topic].filter((value): value is string => Boolean(value && UUID.test(value)));
-  if (entityIds.length) where.AND = entityIds.map((entityId) => ({ entityRefs: { some: { entityId } } }));
+  if (entityIds.length) where.AND = [...((where.AND as Prisma.IntelVideoWhereInput[] | undefined) ?? []), ...entityIds.map((entityId) => ({ entityRefs: { some: { entityId } } }))];
   return where;
 }
 
@@ -85,13 +87,17 @@ export async function listVideos(organizationId: string, brandId: string, filter
 /** The publications (by pub code) this brand's videos are set to, for the list filter. */
 export async function videoPublicationOptions(organizationId: string, brandId: string): Promise<{ id: string; label: string }[]> {
   const rows = await tenantDb(organizationId).intelVideo.findMany({
-    where: { brandId, deletedAt: null, assignedPublicationId: { not: null } },
-    distinct: ["assignedPublicationId"],
+    where: { brandId, deletedAt: null, OR: [{ assignedPublicationId: { not: null } }, { assignedPublicationCode: { not: null } }, { assignedPublicationName: { not: null } }] },
+    distinct: ["assignedPublicationId", "assignedPublicationCode", "assignedPublicationName"],
     select: { assignedPublicationId: true, assignedPublicationCode: true, assignedPublicationName: true },
   });
-  return rows
-    .map((row) => ({ id: row.assignedPublicationId!, label: row.assignedPublicationCode ? `${row.assignedPublicationCode} · ${row.assignedPublicationName ?? ""}`.trim() : (row.assignedPublicationName ?? "Publication") }))
-    .sort((a, b) => a.label.localeCompare(b.label));
+  const options = new Map<string, string>();
+  for (const row of rows) {
+    const id = row.assignedPublicationId ?? row.assignedPublicationCode ?? row.assignedPublicationName;
+    if (!id || options.has(id)) continue;
+    options.set(id, row.assignedPublicationCode ? `${row.assignedPublicationCode} · ${row.assignedPublicationName ?? ""}`.replace(/ · $/, "") : (row.assignedPublicationName ?? "Publication"));
+  }
+  return [...options].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label));
 }
 
 /** The publishers this brand's videos are set to, for the list filter. */

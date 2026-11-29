@@ -128,7 +128,7 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
             action={assignVideoPublisher}
             target={{ name: "videoId", value: video.id }}
             picker={picker}
-            value={{ publisherId: video.ispyPublisherId, brandId: video.assignedBrandId, publicationId: video.assignedPublicationId }}
+            value={{ publisherId: video.ispyPublisherId, brandId: video.assignedBrandId, publicationId: video.assignedPublicationId, publicationName: video.assignedPublicationName, publicationCode: video.assignedPublicationCode }}
           />
         ) : null}
       </header>
