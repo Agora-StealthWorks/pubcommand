@@ -17,14 +17,14 @@ export function parseServiceForm(formData: FormData) {
   const parsed = sheetText ? parseSheetUrl(sheetText) : null;
   if (source === "GSHEET" && !parsed) return { ok: false as const, error: "Paste the Google Sheet's link (or its id)." };
 
-  const tabs: { tab: string; portfolio: string; inHeadline: boolean }[] = [];
+  // Per-tab choices from the "Tabs found" table (only tabs a sync has found are listed there).
+  const tabs: { tab: string; portfolio: string; inHeadline: boolean; include: boolean }[] = [];
   for (let i = 0; i < 40; i++) {
     const tab = String(formData.get(`tab_${i}`) ?? "").trim();
     if (!tab) continue;
     if (tabs.some((t) => t.tab === tab)) continue;
-    tabs.push({ tab: tab.slice(0, 120), portfolio: String(formData.get(`tabPortfolio_${i}`) ?? "").trim().slice(0, 120) || tab.slice(0, 120), inHeadline: formData.get(`tabHeadline_${i}`) === "on" });
+    tabs.push({ tab: tab.slice(0, 120), portfolio: String(formData.get(`tabPortfolio_${i}`) ?? "").trim().slice(0, 120), inHeadline: formData.get(`tabHeadline_${i}`) === "on", include: formData.get(`tabInclude_${i}`) === "on" });
   }
-  if (source === "GSHEET" && !tabs.length) return { ok: false as const, error: "Add at least one tab to read." };
 
   const columnMap: Record<string, string> = {};
   for (const field of SHEET_FIELDS) {

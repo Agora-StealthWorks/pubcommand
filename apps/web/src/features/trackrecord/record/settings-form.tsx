@@ -2,7 +2,7 @@ import Link from "next/link";
 import { TableScroll } from "@/components/table-scroll";
 import { FIELD_LABELS, SHEET_FIELDS } from "../../../../../../modules/performance/record-sheet";
 import type { PubCode } from "./connection";
-import { portfolioChoices, serviceTabs, stringMap, type ServiceRow } from "./sync";
+import { detectedTabs, portfolioChoices, serviceTabs, stringMap, type ServiceRow } from "./sync";
 
 const card = "space-y-3 rounded-xl border border-line bg-white p-4 sm:p-5";
 
@@ -33,7 +33,7 @@ export function ServiceSettingsForm({
   const portfolios = codes.find((c) => c.code === selectedCode)?.portfolios ?? [];
   const choices = portfolioChoices(service?.airtablePortfolios);
   const tabs = service ? serviceTabs(service) : [];
-  const tabRows = [...tabs, { tab: "", portfolio: "", inHeadline: true }, { tab: "", portfolio: "", inHeadline: true }];
+  const found = service ? detectedTabs(service) : [];
   const columns = stringMap(service?.columnMap);
   const aliases = Object.entries(stringMap(service?.editorAliases))
     .map(([k, v]) => `${k} = ${v}`)
@@ -122,38 +122,57 @@ export function ServiceSettingsForm({
               <>Set the sheet to &quot;anyone with the link can view&quot;.</>
             )}
           </p>
-          <div className="space-y-2">
-            <p className="text-sm font-medium">Tabs → portfolios</p>
-            <TableScroll>
-              <table className="w-full min-w-[560px] text-sm">
-                <thead>
-                  <tr className="bg-canvas text-left text-xs text-muted">
-                    <th className="px-3 py-2 font-medium">Tab in the sheet</th>
-                    <th className="px-3 py-2 font-medium">Portfolio name</th>
-                    <th className="px-3 py-2 font-medium">In headline numbers</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {tabRows.map((t, i) => (
-                    <tr key={i} className="border-t border-line">
-                      <td className="px-3 py-2">
-                        <input name={`tab_${i}`} defaultValue={t.tab} placeholder={i === tabs.length ? "Add a tab, e.g. Since Inception" : ""} aria-label="Tab name" className="pc-control w-full" />
-                      </td>
-                      <td className="px-3 py-2">
-                        <input name={`tabPortfolio_${i}`} defaultValue={t.tab ? t.portfolio : ""} aria-label="Portfolio name" className="pc-control w-full" />
-                      </td>
-                      <td className="px-3 py-2">
-                        <input type="checkbox" name={`tabHeadline_${i}`} defaultChecked={t.inHeadline} aria-label="In headline numbers" className="h-4 w-4 accent-[#1d4ed8]" />
-                      </td>
+          <p className="rounded-lg bg-canvas px-3 py-2 text-sm">
+            Just paste the link. Every tab with a trade list (a header row with Symbol and Open date) is read automatically; summary and note tabs are
+            skipped, and a trade that appears on more than one tab (the whole record and a month or year tab) is counted once.
+          </p>
+          {found.length ? (
+            <details className="rounded-lg border border-line p-3" open={found.some((t) => !t.read)}>
+              <summary className="cursor-pointer text-sm font-medium">
+                Tabs found on the last sync · {found.filter((t) => t.read).length} read, {found.filter((t) => !t.read).length} skipped
+              </summary>
+              <TableScroll>
+                <table className="mt-2 w-full min-w-[640px] text-sm">
+                  <thead>
+                    <tr className="bg-canvas text-left text-xs text-muted">
+                      <th className="px-3 py-2 font-medium">Read</th>
+                      <th className="px-3 py-2 font-medium">Tab</th>
+                      <th className="px-3 py-2 text-right font-medium">Trades</th>
+                      <th className="px-3 py-2 font-medium">Portfolio name</th>
+                      <th className="px-3 py-2 font-medium">In headline</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </TableScroll>
-            <p className="text-xs text-muted">Each tab needs a header row with at least Symbol and Open date. A Portfolio column in the sheet wins over the tab&apos;s portfolio name. A tab out of the headline gets its own table on the publication page.</p>
-          </div>
+                  </thead>
+                  <tbody>
+                    {found.map((t, i) => {
+                      const choice = tabs.find((x) => x.tab === t.tab);
+                      return (
+                        <tr key={t.tab} className="border-t border-line align-top">
+                          <td className="px-3 py-2">
+                            <input type="hidden" name={`tab_${i}`} value={t.tab} />
+                            <input type="checkbox" name={`tabInclude_${i}`} defaultChecked={choice ? choice.include : true} aria-label={`Read ${t.tab}`} className="h-4 w-4 accent-[#1d4ed8]" />
+                          </td>
+                          <td className="px-3 py-2">
+                            <span className="font-medium [overflow-wrap:anywhere]">{t.tab}</span>
+                            {t.note ? <span className="block text-xs text-muted">{t.note}</span> : null}
+                          </td>
+                          <td className="px-3 py-2 text-right tabular-nums">{t.read ? t.trades : "—"}</td>
+                          <td className="px-3 py-2">
+                            <input name={`tabPortfolio_${i}`} defaultValue={choice?.portfolio ?? ""} placeholder={t.portfolio} aria-label={`Portfolio name for ${t.tab}`} className="pc-control w-full" />
+                          </td>
+                          <td className="px-3 py-2">
+                            <input type="checkbox" name={`tabHeadline_${i}`} defaultChecked={choice ? choice.inHeadline : t.inHeadline} aria-label={`${t.tab} in headline numbers`} className="h-4 w-4 accent-[#1d4ed8]" />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </TableScroll>
+              <p className="mt-2 text-xs text-muted">Nothing here needs changing. Untick a tab to leave it out, rename its portfolio, or keep it out of the headline numbers (it then gets its own table). New tabs added to the sheet later are read automatically.</p>
+            </details>
+          ) : null}
           <details className="rounded-lg border border-line p-3">
-            <summary className="cursor-pointer text-sm font-medium">Column names (only if the sheet uses unusual headers)</summary>
+            <summary className="cursor-pointer text-sm font-medium">Column names (only if a tab is skipped because its headers are unusual)</summary>
             <p className="mt-2 text-xs text-muted">Columns are found by their usual names (Symbol/Ticker, Open Date/Entry Date, Return %/Gain %…). Type a header here to use it instead.</p>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
               {SHEET_FIELDS.map((field) => (

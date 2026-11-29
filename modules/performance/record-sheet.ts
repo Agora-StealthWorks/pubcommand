@@ -77,32 +77,36 @@ export function normalizeHeader(text: string): string {
 
 export type ColumnMap = Partial<Record<SheetField, number>>;
 
-/** The header row and which column holds each field. Overrides are header names chosen in Settings. */
+/** Which column holds each field when this row is a header row (Symbol, Open date and one more), else null. */
+export function headerColumns(row: readonly unknown[], overrides: Partial<Record<SheetField, string>> = {}): ColumnMap | null {
+  const normalized = row.map((cell) => normalizeHeader(cellText(cell)));
+  const columns: ColumnMap = {};
+  for (const field of SHEET_FIELDS) {
+    const override = overrides[field];
+    if (override) {
+      const i = normalized.indexOf(normalizeHeader(override));
+      if (i >= 0) {
+        columns[field] = i;
+        continue;
+      }
+    }
+    for (const name of SYNONYMS[field].map(normalizeHeader)) {
+      const i = normalized.findIndex((h, index) => h === name && !Object.values(columns).includes(index));
+      if (i >= 0) {
+        columns[field] = i;
+        break;
+      }
+    }
+  }
+  return Object.keys(columns).length >= 3 && columns.symbol !== undefined && columns.openDate !== undefined ? columns : null;
+}
+
+/** The first header row (in the top 20) and which column holds each field. Overrides are header names chosen in Settings. */
 export function findColumns(rows: readonly (readonly unknown[])[], overrides: Partial<Record<SheetField, string>> = {}): { headerRow: number; columns: ColumnMap; headers: string[] } | null {
   const limit = Math.min(rows.length, 20);
   for (let r = 0; r < limit; r++) {
-    const headers = (rows[r] ?? []).map((cell) => cellText(cell));
-    const normalized = headers.map(normalizeHeader);
-    const columns: ColumnMap = {};
-    for (const field of SHEET_FIELDS) {
-      const override = overrides[field];
-      if (override) {
-        const i = normalized.indexOf(normalizeHeader(override));
-        if (i >= 0) {
-          columns[field] = i;
-          continue;
-        }
-      }
-      for (const name of SYNONYMS[field].map(normalizeHeader)) {
-        const i = normalized.findIndex((h, index) => h === name && !Object.values(columns).includes(index));
-        if (i >= 0) {
-          columns[field] = i;
-          break;
-        }
-      }
-    }
-    const found = Object.keys(columns).length;
-    if (found >= 3 && columns.symbol !== undefined && columns.openDate !== undefined) return { headerRow: r, columns, headers };
+    const columns = headerColumns(rows[r] ?? [], overrides);
+    if (columns) return { headerRow: r, columns, headers: (rows[r] ?? []).map((cell) => cellText(cell)) };
   }
   return null;
 }
@@ -125,7 +129,10 @@ export function readSheetTab(config: SheetTabConfig, rows: readonly (readonly un
   if (!found) {
     return { trades: [], issues: [{ tab: config.tab, row: 0, symbol: "", reason: "No header row with Symbol and Open date columns in the first 20 rows" }] };
   }
-  const { headerRow, columns } = found;
+  const { headerRow } = found;
+  // A tab can hold more than one block (e.g. trades, then fills below with their own header row): a later header
+  // row switches the columns for the rows under it.
+  let columns = found.columns;
   const aliases = new Map(Object.entries(options.editorAliases ?? {}).map(([k, v]) => [k.trim().toLowerCase(), v.trim()]));
   const get = (row: readonly unknown[], field: SheetField) => (columns[field] === undefined ? undefined : row[columns[field]!]);
   const trades: RecordTrade[] = [];
@@ -135,8 +142,13 @@ export function readSheetTab(config: SheetTabConfig, rows: readonly (readonly un
   for (let r = headerRow + 1; r < rows.length; r++) {
     const row = rows[r] ?? [];
     const sheetRow = r + 1;
+    const nextHeader = headerColumns(row, options.overrides);
+    if (nextHeader) {
+      columns = nextHeader;
+      continue;
+    }
     const symbolRaw = cellText(get(row, "symbol")).toUpperCase();
-    if (!symbolRaw || normalizeHeader(symbolRaw) === normalizeHeader(found.headers[columns.symbol!] ?? "")) continue;
+    if (!symbolRaw) continue;
     if (/^(total|average|summary|count)\b/i.test(symbolRaw)) continue;
     const openDate = cellDate(get(row, "openDate"));
     if (!openDate) {
@@ -189,4 +201,63 @@ export function readSheetTab(config: SheetTabConfig, rows: readonly (readonly un
     });
   }
   return { trades, issues };
+}
+
+// ----------------------------------------------------------------------------- whole spreadsheets
+
+/** A tab that holds every trade (read first, so its copy of a trade is the one kept). */
+const WHOLE_RECORD_TAB = /^(since\s*inception|inception|all(\s*trades)?|closed(\s*trades)?|trades|track\s*record|history|archive)$/i;
+/** A tab named for a period: its trades are the same trades as the whole record, under the main portfolio. */
+const PERIOD_TAB = /^(mtd|ytd|qtd|wtd|month\s*to\s*date|year\s*to\s*date|this\s*(week|month|year)|last\s*(week|month|year)|(19|20)\d{2}|q[1-4](\s*(19|20)\d{2})?|(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s*((19|20)?\d{2})?|open(\s*positions)?|current)$/i;
+
+/** The portfolio a tab's trades belong to when Settings say nothing: "Main" for whole-record and period tabs, else the tab's name. */
+export function tabPortfolio(tab: string): string {
+  const name = tab.trim();
+  return WHOLE_RECORD_TAB.test(name) || PERIOD_TAB.test(name) ? "Main" : name;
+}
+
+export type TabSetting = { tab: string; portfolio?: string; inHeadline?: boolean; include?: boolean };
+export type DetectedTab = { tab: string; read: boolean; trades: number; portfolio: string; inHeadline: boolean; note: string | null };
+
+/**
+ * Every tab of a spreadsheet → trades. Each tab with a trade list (a header row with Symbol and Open date) is read;
+ * tabs without one (summaries, notes, charts) are skipped quietly. A trade that appears on more than one tab (the
+ * whole record and a period tab) is counted once, from the whole-record tab. Settings can leave a tab out, rename
+ * its portfolio or keep it out of the headline numbers; tabs they do not mention are read with the defaults.
+ */
+export function readSheetWorkbook(
+  tabs: readonly { name: string; rows: readonly (readonly unknown[])[] }[],
+  settings: readonly TabSetting[] = [],
+  options: SheetReadOptions = {},
+): ReadResult & { tabs: DetectedTab[] } {
+  const byName = new Map(settings.map((s) => [s.tab.trim(), s]));
+  const order = [...tabs].sort((a, b) => Number(!WHOLE_RECORD_TAB.test(a.name.trim())) - Number(!WHOLE_RECORD_TAB.test(b.name.trim())));
+  const seen = new Set<string>();
+  const trades: RecordTrade[] = [];
+  const issues: ReadResult["issues"] = [];
+  const detected = new Map<string, DetectedTab>();
+  for (const tab of order) {
+    const name = tab.name.trim();
+    const setting = byName.get(name);
+    const portfolio = setting?.portfolio?.trim() || tabPortfolio(name);
+    const inHeadline = setting?.inHeadline !== false;
+    if (setting?.include === false) {
+      detected.set(name, { tab: name, read: false, trades: 0, portfolio, inHeadline, note: "Left out in Settings" });
+      continue;
+    }
+    if (!findColumns(tab.rows, options.overrides)) {
+      detected.set(name, { tab: name, read: false, trades: 0, portfolio, inHeadline, note: "No trade list (no Symbol and Open date columns)" });
+      continue;
+    }
+    const result = readSheetTab({ tab: name, portfolio }, tab.rows, options);
+    const keyOf = (t: RecordTrade) => [t.symbol, t.openDate, t.closeDate ?? "", t.returnPct === null ? "" : t.returnPct.toFixed(4)].join("|");
+    const fresh = result.trades.filter((t) => !seen.has(keyOf(t)));
+    const duplicates = result.trades.length - fresh.length;
+    for (const t of result.trades) seen.add(keyOf(t));
+    trades.push(...fresh);
+    issues.push(...result.issues);
+    detected.set(name, { tab: name, read: true, trades: fresh.length, portfolio, inHeadline, note: duplicates ? `${duplicates} trades already on another tab, counted once` : null });
+  }
+  // Report tabs in the spreadsheet's own order.
+  return { trades, issues, tabs: tabs.map((t) => detected.get(t.name.trim())!).filter(Boolean) };
 }
