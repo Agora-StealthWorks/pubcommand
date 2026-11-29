@@ -50,6 +50,11 @@ import {
   videoExportCsv,
   videoPromoText,
   cleanHeadline,
+  cleanHeadlineBlock,
+  hasHeadline,
+  parseExtensionCapture,
+  vidalyticsEmbed,
+  vidalyticsStreamFromLoader,
 } from "./index";
 
 // ── URL guard ───────────────────────────────────────────────────────────────
@@ -543,7 +548,22 @@ describe("runCapturePipeline", () => {
         throw new Error("Unsupported URL: https://pro.example.com/p/launch/");
       },
     });
-    await expect(runCapturePipeline(deps, { url: "https://pro.example.com/p/launch/", limits })).rejects.toThrow(/No video player was found in the page or its scripts.*fast\.wistia\.net\/embed\/iframe/);
+    await expect(runCapturePipeline(deps, { url: "https://pro.example.com/p/launch/", limits })).rejects.toThrow(/No video player was found in the page or its scripts.*VidRipper extension/);
+  });
+
+  it("takes the video the Chrome extension found without reading the page", async () => {
+    const { deps, steps, calls } = fakeDeps();
+    const result = await runCapturePipeline(deps, { url: "https://pro.example.com/p/launch/", mediaUrl: "https://fast.wistia.com/medias/a1b2c3d4e5", limits });
+    expect(steps[0]).toBe("probe");
+    expect(calls[0]).toBe("probe https://fast.wistia.com/medias/a1b2c3d4e5");
+    expect(result.page).toBeNull();
+    expect(result.platform).toBe("wistia");
+  });
+
+  it("turns an embed the downloader cannot read into its stream before probing", async () => {
+    const { deps, calls } = fakeDeps({ resolveMedia: async (url) => (url.includes("vidalytics") ? "https://fast.vidalytics.com/video/ACC/VID/1/2__FFMPEG/stream.m3u8" : null) });
+    await runCapturePipeline(deps, { url: "https://pro.example.com/p/", mediaUrl: "https://fast.vidalytics.com/embeds/ACC/EMB/", limits });
+    expect(calls[0]).toBe("probe https://fast.vidalytics.com/video/ACC/VID/1/2__FFMPEG/stream.m3u8");
   });
 
   it("refuses a video over the length limit before downloading", async () => {
@@ -799,5 +819,33 @@ describe("video publisher, headline and promo text", () => {
     const [header, row] = csv.replace(/^\uFEFF/, "").split("\r\n");
     expect(header!.split(",").slice(0, 6)).toEqual(["captured_at", "publisher", "brand", "publication", "headline", "title"]);
     expect(row).toContain("Monument Traders Alliance,MTA,War Room,The Big Reset,VSL");
+  });
+});
+
+describe("VidRipper headline block, Vidalytics and the Chrome extension", () => {
+  it("cleans the headline block and puts it on top of the transcript in VidRipper's order", () => {
+    const block = cleanHeadlineBlock({ eyebrow: " FORMER CIA ADVISOR RELEASES: ", headline: '"THE AI BLACK PAPER"', subhead: "WARNS THE AI BUBBLE IS SET TO POP", subhead2: null, extra: "x" });
+    expect(block).toEqual({ eyebrow: "FORMER CIA ADVISOR RELEASES:", headline: "THE AI BLACK PAPER", subhead: "WARNS THE AI BUBBLE IS SET TO POP", subhead2: null });
+    expect(hasHeadline(block)).toBe(true);
+    expect(hasHeadline(cleanHeadlineBlock({ eyebrow: "", headline: null }))).toBe(false);
+    expect(videoPromoText({ ...block, transcript: "Hello." })).toBe("EYEBROW: FORMER CIA ADVISOR RELEASES:\nHEADLINE: THE AI BLACK PAPER\nSUBHEAD: WARNS THE AI BUBBLE IS SET TO POP\n\nHello.");
+  });
+
+  it("finds the main Vidalytics stream (the longest video) in its loader", () => {
+    expect(vidalyticsEmbed("https://fast.vidalytics.com/embeds/AbC123/XyZ789/")).toEqual({ account: "AbC123", embed: "XyZ789" });
+    const loader = String.raw`var a={"videos":[{"src":"https:\/\/fast.vidalytics.com\/video\/AbC123\/intro01\/1\/2__FFMPEG\/stream.m3u8","duration":12.5},{"src":"https:\/\/fast.vidalytics.com\/video\/AbC123\/vsl0042\/3\/4__FFMPEG\/stream.m3u8","duration":2710.2}]}`;
+    expect(vidalyticsStreamFromLoader(loader, "AbC123")).toBe("https://fast.vidalytics.com/video/AbC123/vsl0042/3/4__FFMPEG/stream.m3u8");
+    expect(vidalyticsStreamFromLoader("nothing here", "AbC123")).toBeNull();
+  });
+
+  it("checks what the extension posts", () => {
+    const shot = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0x00]).toString("base64")}`;
+    const parsed = parseExtensionCapture({ pageUrl: "https://pro.paradigm-press.info/p/bil_launch_1126/EBIL6BAB/", mediaUrl: "https://fast.wistia.com/medias/a1b2c3d4e5", title: " Launch ", heroText: "THE BIG ONE\nWatch now", screenshot: shot });
+    expect(parsed.ok && parsed.value).toMatchObject({ mediaUrl: "https://fast.wistia.com/medias/a1b2c3d4e5", title: "Launch", heroText: "THE BIG ONE\nWatch now" });
+    expect(parsed.ok && parsed.value.screenshot?.byteLength).toBe(4);
+    const same = parseExtensionCapture({ pageUrl: "https://a.example.com/x", mediaUrl: "https://a.example.com/x" });
+    expect(same.ok && same.value.mediaUrl).toBeNull();
+    expect(parseExtensionCapture({ pageUrl: "javascript:alert(1)" }).ok).toBe(false);
+    expect(parseExtensionCapture(null).ok).toBe(false);
   });
 });
