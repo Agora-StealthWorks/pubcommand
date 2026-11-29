@@ -47,8 +47,11 @@ export function PublisherPickerForm(props: {
           name="publisherId"
           value={publisherId}
           onChange={(event) => {
+            const next = picker.publishers.find((row) => row.id === event.target.value) ?? null;
+            const nextBrands = next?.organizationId ? picker.brands.filter((brand) => brand.organizationId === next.organizationId) : [];
             setPublisherId(event.target.value);
-            setBrandId("");
+            // Preselect the publisher's linked brand, or its organization's only brand.
+            setBrandId(next?.brandId && nextBrands.some((brand) => brand.id === next.brandId) ? next.brandId : nextBrands.length === 1 ? nextBrands[0]!.id : "");
             setPublicationId("");
           }}
           className="pc-control mt-1 w-full"

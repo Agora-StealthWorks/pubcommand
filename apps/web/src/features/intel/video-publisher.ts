@@ -24,6 +24,8 @@ export type PickerPublisher = {
   groupName: string | null;
   /** The organization whose brands and publications this viewer may pick from. Null for external publishers. */
   organizationId: string | null;
+  /** Its linked brand, preselected when there is one. */
+  brandId: string | null;
 };
 export type PickerBrand = { id: string; name: string; organizationId: string };
 export type PickerPublication = { id: string; name: string; code: string; brandId: string };
@@ -43,33 +45,78 @@ type PublisherRow = {
   fromAddresses: string[];
   website: string | null;
   linkedOrganizationId: string | null;
+  linkedBrandId: string | null;
   parent: { name: string; linkedOrganizationId: string | null } | null;
+  children: { linkedOrganizationId: string | null }[];
+  publications: { linkedOrganizationId: string | null; linkedBrandId: string | null }[];
 };
 
 async function publisherRows(scope: ViewerScope): Promise<PublisherRow[]> {
   const console = isConsoleViewer(scope);
   return ispyDb((tx) =>
     tx.ispyPublisher.findMany({
-      where: { deletedAt: null, ...(console ? {} : { OR: [{ hideFromOtherOrgs: false }, { linkedOrganizationId: scope.organizationId }] }) },
+      where: {
+        deletedAt: null,
+        ...(console
+          ? {}
+          : {
+              OR: [
+                { hideFromOtherOrgs: false },
+                { linkedOrganizationId: scope.organizationId },
+                { publications: { some: { deletedAt: null, linkedOrganizationId: scope.organizationId } } },
+              ],
+            }),
+      },
       orderBy: { name: "asc" },
       take: 1000,
-      select: { id: true, name: true, type: true, domains: true, fromAddresses: true, website: true, linkedOrganizationId: true, parent: { select: { name: true, linkedOrganizationId: true } } },
+      select: {
+        id: true,
+        name: true,
+        type: true,
+        domains: true,
+        fromAddresses: true,
+        website: true,
+        linkedOrganizationId: true,
+        linkedBrandId: true,
+        parent: { select: { name: true, linkedOrganizationId: true } },
+        children: { where: { deletedAt: null, linkedOrganizationId: { not: null } }, select: { linkedOrganizationId: true }, take: 1 },
+        publications: { where: { deletedAt: null, linkedOrganizationId: { not: null } }, select: { linkedOrganizationId: true, linkedBrandId: true } },
+      },
     }),
   );
 }
 
-/** The organization behind an internal publisher (its own link, else its group's), if this viewer may see its brands. */
+/**
+ * The PubCommand organization behind an internal publisher: its own link,
+ * else one of its publications' (iSpy → Publications links a publication to
+ * an organization and brand), else its group's or a member's. Only when this
+ * viewer may see that organization's brands (the organization itself, or the
+ * admin console).
+ */
+function linkedOrganization(row: PublisherRow): string | null {
+  return row.linkedOrganizationId ?? row.publications[0]?.linkedOrganizationId ?? row.parent?.linkedOrganizationId ?? row.children[0]?.linkedOrganizationId ?? null;
+}
+
 function visibleOrganization(row: PublisherRow, scope: ViewerScope): string | null {
-  const orgId = row.linkedOrganizationId ?? row.parent?.linkedOrganizationId ?? null;
+  const orgId = linkedOrganization(row);
   if (!orgId) return null;
-  if (row.type !== "INTERNAL" && row.type !== "GROUP" && !row.linkedOrganizationId) return null;
   return isConsoleViewer(scope) || orgId === scope.organizationId ? orgId : null;
+}
+
+/** The brand an internal publisher is linked to, when there is exactly one (preselected in the picker). */
+function linkedBrand(row: PublisherRow): string | null {
+  if (row.linkedBrandId) return row.linkedBrandId;
+  const brands = [...new Set(row.publications.map((publication) => publication.linkedBrandId).filter((id): id is string => Boolean(id)))];
+  return brands.length === 1 ? brands[0]! : null;
 }
 
 /** Everything the publisher / brand / publication dropdowns need. */
 export async function publisherPicker(scope: ViewerScope): Promise<PublisherPicker> {
   const rows = await publisherRows(scope);
-  const publishers = rows.map((row) => ({ id: row.id, name: row.name, type: row.type, groupName: row.parent?.name ?? null, organizationId: visibleOrganization(row, scope) }));
+  const publishers = rows.map((row) => {
+    const organizationId = visibleOrganization(row, scope);
+    return { id: row.id, name: row.name, type: row.type, groupName: row.parent?.name ?? null, organizationId, brandId: organizationId ? linkedBrand(row) : null };
+  });
   const orgIds = [...new Set(publishers.map((publisher) => publisher.organizationId).filter((id): id is string => Boolean(id)))];
   const brands: PickerBrand[] = [];
   const publications: PickerPublication[] = [];

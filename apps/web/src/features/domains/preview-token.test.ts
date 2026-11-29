@@ -34,7 +34,10 @@ describe("preview tokens", () => {
     const token = previewToken(ORG, "website:w")!;
     const [exp, sig] = token.split(".");
     expect(previewTokenValid(`${(parseInt(exp!, 36) + 3600).toString(36)}.${sig}`, ORG, "website:w")).toBe(false);
-    expect(previewTokenValid(`${exp}.${sig!.slice(0, -1)}x`, ORG, "website:w")).toBe(false);
+    // Change the signature's last character to a different one (the token is the same within an hour, so a fixed
+    // replacement fails whenever the real signature already ends in it).
+    const last = sig!.slice(-1) === "x" ? "y" : "x";
+    expect(previewTokenValid(`${exp}.${sig!.slice(0, -1)}${last}`, ORG, "website:w")).toBe(false);
     expect(previewTokenValid("", ORG, "website:w")).toBe(false);
     expect(previewTokenValid("a".repeat(200), ORG, "website:w")).toBe(false);
   });
