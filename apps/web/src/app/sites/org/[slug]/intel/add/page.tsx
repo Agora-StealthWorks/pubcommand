@@ -29,7 +29,7 @@ export default async function IntelAddPage({
             <h2 className="text-base font-semibold">Upload files</h2>
             <p className="mt-1 text-sm text-muted">
               Single emails as <strong>.eml</strong>, or a whole folder as <strong>.mbox</strong> (Gmail Takeout, Thunderbird, Apple Mail). Up to 50 MB per upload.
-              Duplicates are skipped and senders are matched to your <Link href="/ispy/competitors" className="text-accent underline">publications</Link>.
+              Duplicates are skipped and senders are matched to <Link href="/ispy/publishers" className="text-accent underline">iSpy&apos;s publishers</Link>.
             </p>
           </div>
           <div>

@@ -80,7 +80,7 @@ export type EmailExportRow = {
   link: string;
 };
 
-export const EMAIL_EXPORT_HEADER = ["received_at", "publication", "list", "from_name", "from_address", "subject", "source", "placement", ...EXTRACTION_COLUMNS, "landing_title", "intel_link"];
+export const EMAIL_EXPORT_HEADER = ["received_at", "publisher", "list", "from_name", "from_address", "subject", "source", "placement", ...EXTRACTION_COLUMNS, "landing_title", "intel_link"];
 
 export function emailExportCsv(rows: readonly EmailExportRow[]): string {
   return toCsv(

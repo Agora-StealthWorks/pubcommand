@@ -596,6 +596,37 @@ export function matchVideoPublisher(pageUrl: string, publishers: readonly Publis
   return best?.id ?? null;
 }
 
+/**
+ * Which iSpy publisher sent an email: an exact from address first, then the
+ * sender's domain against each publisher's domains (a subdomain matches; most
+ * specific wins). Null when unknown.
+ */
+export function matchSenderPublisher(
+  fromAddress: string,
+  publishers: readonly { id: string; domains: readonly string[]; fromAddresses: readonly string[] }[],
+): { id: string; matchedBy: "address" | "domain" } | null {
+  const address = fromAddress.trim().toLowerCase();
+  const domain = address.split("@")[1]?.replace(/^www\./, "") ?? "";
+  if (!address) return null;
+  for (const publisher of publishers) {
+    if (publisher.fromAddresses.some((entry) => entry.trim().toLowerCase() === address)) return { id: publisher.id, matchedBy: "address" };
+  }
+  if (!domain) return null;
+  let best: { id: string; length: number } | null = null;
+  for (const publisher of publishers) {
+    for (const entry of publisher.domains) {
+      const value = entry.trim().toLowerCase().replace(/^.*@/, "").replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^www\./, "");
+      if (value && hostIs(domain, value) && (!best || value.length > best.length)) best = { id: publisher.id, length: value.length };
+    }
+  }
+  return best ? { id: best.id, matchedBy: "domain" } : null;
+}
+
+/** How lists show an assigned publication: its pub code (WAR), else its name. */
+export function publicationLabel(input: { assignedPublicationCode?: string | null; assignedPublicationName?: string | null }): string | null {
+  return input.assignedPublicationCode?.trim() || input.assignedPublicationName?.trim() || null;
+}
+
 export function cleanHeadline(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const text = value.replace(/\s+/g, " ").trim().replace(/^["'“”]+|["'“”]+$/g, "").trim();

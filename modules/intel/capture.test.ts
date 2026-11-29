@@ -43,6 +43,8 @@ import {
   type RegistryEntry,
   type VideoStep,
   matchVideoPublisher,
+  matchSenderPublisher,
+  publicationLabel,
   pageHeadline,
   pageScriptUrls,
   videoExportCsv,
@@ -722,7 +724,7 @@ describe("csv", () => {
       },
     ]);
     const [header, row] = csv.replace("﻿", "").trim().split("\r\n");
-    expect(header!.split(",").slice(0, 9)).toEqual(["received_at", "publication", "list", "from_name", "from_address", "subject", "source", "placement", "type"]);
+    expect(header!.split(",").slice(0, 9)).toEqual(["received_at", "publisher", "list", "from_name", "from_address", "subject", "source", "placement", "type"]);
     expect(row).toContain("Jane; Sam");
     expect(row).toContain("https://offer.rival.com");
     expect(row).toContain("high,deadline,Friday");
@@ -742,6 +744,23 @@ describe("video publisher, headline and promo text", () => {
     expect(matchVideoPublisher("https://monumenttradersalliance.com/vsl", publishers)).toBe("p3");
     expect(matchVideoPublisher("https://www.youtube.com/watch?v=dQw4w9WgXcQ", publishers)).toBeNull();
     expect(matchVideoPublisher("https://elsewhere.com/", publishers)).toBeNull();
+  });
+
+  it("matches an email sender to an iSpy publisher by address, then the most specific domain", () => {
+    const list = [
+      { id: "oxford", domains: ["oxfordclub.com"], fromAddresses: [] },
+      { id: "mta", domains: ["monumenttradersalliance.com", "mail.oxfordclub.com"], fromAddresses: ["bryan@tradeoftheday.com"] },
+    ];
+    expect(matchSenderPublisher("Bryan@TradeOfTheDay.com", list)).toEqual({ id: "mta", matchedBy: "address" });
+    expect(matchSenderPublisher("news@mail.oxfordclub.com", list)).toEqual({ id: "mta", matchedBy: "domain" });
+    expect(matchSenderPublisher("news@e.oxfordclub.com", list)).toEqual({ id: "oxford", matchedBy: "domain" });
+    expect(matchSenderPublisher("x@unknown.example", list)).toBeNull();
+  });
+
+  it("labels a publication by its pub code", () => {
+    expect(publicationLabel({ assignedPublicationCode: "WAR", assignedPublicationName: "The War Room" })).toBe("WAR");
+    expect(publicationLabel({ assignedPublicationCode: null, assignedPublicationName: "The War Room" })).toBe("The War Room");
+    expect(publicationLabel({})).toBeNull();
   });
 
   it("takes the page's text headline as the fallback", () => {

@@ -40,6 +40,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
         landingUrl: true,
         extraction: true,
         competitor: { select: { name: true } },
+        publisherName: true,
         landingPage: { select: { title: true, status: true } },
         entityRefs: { where: { entity: { kind: "list", deletedAt: null } }, take: 1, select: { entity: { select: { name: true } } } },
       },
@@ -49,7 +50,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
       rows.map((row) => ({
         id: row.id,
         receivedAt: row.receivedAt,
-        competitor: row.competitor?.name ?? null,
+        competitor: row.publisherName ?? row.competitor?.name ?? null,
         list: row.entityRefs[0]?.entity.name ?? null,
         fromName: row.fromName,
         fromAddress: row.fromAddress,

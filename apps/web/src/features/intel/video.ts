@@ -34,7 +34,7 @@ import type { IntelBrand } from "./context";
 import { loadBrand } from "./gmail";
 import { captureLanding, loadLanding, storeLandingHtml } from "./landing";
 import { linkVideo } from "./registry";
-import { matchPublisherForPage } from "./video-publisher";
+import { matchPublisherForPage, organizationScope } from "./video-publisher";
 import { createWorkspace, ToolMissingError } from "./video-tools";
 
 /** A RUNNING capture whose heartbeat stopped this long ago was interrupted (server restart). */
@@ -173,9 +173,8 @@ async function captureVideo(input: { organizationId: string; brand: IntelBrand; 
       await db.intelVideoFrame.create({ data: { organizationId: input.organizationId, videoId: video.id, position, atSec: frame.atSec, data: new Uint8Array(frame.data), size: frame.data.byteLength } });
     }
     // The publisher: the iSpy publisher whose domains the page is on, unless someone set it by hand.
-    const orgSlug = (await bypass((tx) => tx.organization.findUnique({ where: { id: input.organizationId }, select: { slug: true } })))?.slug ?? "";
     const publisher =
-      video.publisherMatchedBy === "manual" ? null : await matchPublisherForPage({ organizationId: input.organizationId, orgSlug }, result.page?.finalUrl ?? video.url).catch(() => null);
+      video.publisherMatchedBy === "manual" ? null : await matchPublisherForPage(await organizationScope(input.organizationId), result.page?.finalUrl ?? video.url).catch(() => null);
     const headline = await readVideoHeadline({
       organizationId: input.organizationId,
       actorId: video.createdById,
@@ -329,7 +328,7 @@ export async function sendVideoToPromoAnalyzer(input: { organizationId: string; 
   const publisherName = video.publisherName ?? video.competitor?.name ?? null;
   const header = [
     `Video promo${publisherName ? ` from ${publisherName}` : ""}, captured ${isoDay(video.createdAt)}.`,
-    video.assignedPublicationName ? `Publication: ${video.assignedPublicationName}${video.assignedBrandName ? ` (${video.assignedBrandName})` : ""}` : null,
+    video.assignedPublicationName ? `Publication: ${video.assignedPublicationCode ? `${video.assignedPublicationCode} (${video.assignedPublicationName})` : video.assignedPublicationName}${video.assignedBrandName ? `, ${video.assignedBrandName}` : ""}` : null,
     `Page: ${video.url}`,
     video.title ? `Title: ${video.title}` : null,
     landing?.status === "OK" && landing.headings.length ? `Headings on the page: ${landing.headings.slice(0, 3).join(" / ")}` : null,
@@ -348,7 +347,7 @@ export async function sendVideoToPromoAnalyzer(input: { organizationId: string; 
       publisher: publisherName,
       gurus: extraction?.experts ?? [],
       // The assigned publication's name: the publication's wiki lists promos by product.
-      product: video.assignedPublicationName ?? extraction?.product ?? null,
+      product: video.assignedPublicationCode ?? video.assignedPublicationName ?? extraction?.product ?? null,
       source: `intel-video:${video.id}`,
       analysisStatus: "QUEUED",
       uploadedById: input.actorId,

@@ -69,6 +69,18 @@ model IntelEmail {
   analyzerPromoId  String?            @map("analyzer_promo_id") @db.Uuid
   /// The fetched landing page (text only), when one was captured.
   landingPageId    String?            @map("landing_page_id") @db.Uuid
+  /// The iSpy publisher who sent it (ispy_publishers; name copied). Matched by sender address or domain, or set by hand.
+  ispyPublisherId  String?            @map("ispy_publisher_id") @db.Uuid
+  publisherName    String?            @map("publisher_name")
+  /// address, domain or manual
+  publisherMatchedBy String?          @map("publisher_matched_by")
+  /// Internal publishers only: the organization, brand and Publication Setup record the email is for.
+  assignedOrganizationId String?      @map("assigned_organization_id") @db.Uuid
+  assignedBrandId  String?            @map("assigned_brand_id") @db.Uuid
+  assignedBrandName String?           @map("assigned_brand_name")
+  assignedPublicationId String?       @map("assigned_publication_id") @db.Uuid
+  assignedPublicationName String?     @map("assigned_publication_name")
+  assignedPublicationCode String?     @map("assigned_publication_code")
   createdById      String?            @map("created_by_id") @db.Uuid
   createdAt        DateTime           @default(now()) @map("created_at")
   updatedAt        DateTime           @updatedAt @map("updated_at")
@@ -82,6 +94,7 @@ model IntelEmail {
   @@index([organizationId, brandId, receivedAt])
   @@index([organizationId, brandId, competitorId])
   @@index([organizationId, extractionStatus])
+  @@index([organizationId, brandId, ispyPublisherId])
   @@map("intel_emails")
 }
 
@@ -183,6 +196,8 @@ model IntelVideo {
   assignedBrandName String?          @map("assigned_brand_name")
   assignedPublicationId String?      @map("assigned_publication_id") @db.Uuid
   assignedPublicationName String?    @map("assigned_publication_name")
+  /// The publication's pub code (WAR for The War Room): what lists show and what Promo Analyzer stores as the product.
+  assignedPublicationCode String?    @map("assigned_publication_code")
   /// The promo's headline: read from the opening screenshots or the page.
   headline         String?
   /// screenshot, page

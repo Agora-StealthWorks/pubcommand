@@ -1,10 +1,12 @@
 import { tenantDb } from "@pubcommand/db";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
-import { matchVideoPublisher } from "../../../../../modules/intel/index";
+import { rawPrisma } from "@pubcommand/db";
+import { matchSenderPublisher, matchVideoPublisher } from "../../../../../modules/intel/index";
 import { ispyDb } from "../ispy/db";
 
 /**
- * Who a captured video belongs to. Every video is set to an iSpy publisher
+ * Who a captured video or email belongs to. Videos and emails share one
+ * publisher list: iSpy's. Each is set to an iSpy publisher
  * (the same list iSpy keeps in the console). An internal publisher (one of
  * our own organizations: Oxford Group, Monument Traders Alliance…) can also
  * take the brand and the Publication Setup publication the promo is for; an
@@ -38,6 +40,7 @@ type PublisherRow = {
   name: string;
   type: string;
   domains: string[];
+  fromAddresses: string[];
   website: string | null;
   linkedOrganizationId: string | null;
   parent: { name: string; linkedOrganizationId: string | null } | null;
@@ -50,7 +53,7 @@ async function publisherRows(scope: ViewerScope): Promise<PublisherRow[]> {
       where: { deletedAt: null, ...(console ? {} : { OR: [{ hideFromOtherOrgs: false }, { linkedOrganizationId: scope.organizationId }] }) },
       orderBy: { name: "asc" },
       take: 1000,
-      select: { id: true, name: true, type: true, domains: true, website: true, linkedOrganizationId: true, parent: { select: { name: true, linkedOrganizationId: true } } },
+      select: { id: true, name: true, type: true, domains: true, fromAddresses: true, website: true, linkedOrganizationId: true, parent: { select: { name: true, linkedOrganizationId: true } } },
     }),
   );
 }
@@ -91,6 +94,7 @@ export type PublisherAssignment = {
   assignedBrandName: string | null;
   assignedPublicationId: string | null;
   assignedPublicationName: string | null;
+  assignedPublicationCode: string | null;
 };
 
 export const NO_PUBLISHER: PublisherAssignment = {
@@ -102,6 +106,7 @@ export const NO_PUBLISHER: PublisherAssignment = {
   assignedBrandName: null,
   assignedPublicationId: null,
   assignedPublicationName: null,
+  assignedPublicationCode: null,
 };
 
 /** Check a picked publisher / brand / publication and turn it into the video's columns. */
@@ -128,10 +133,11 @@ export async function resolvePublisherAssignment(
   value.assignedBrandId = brand.id;
   value.assignedBrandName = brand.name;
   if (input.publicationId) {
-    const publication = await db.calendarPublication.findFirst({ where: { id: input.publicationId, brandId: brand.id, deletedAt: null }, select: { id: true, name: true } });
+    const publication = await db.calendarPublication.findFirst({ where: { id: input.publicationId, brandId: brand.id, deletedAt: null }, select: { id: true, name: true, code: true } });
     if (!publication) return { ok: false, error: `That publication is not one of ${brand.name}'s.` };
     value.assignedPublicationId = publication.id;
     value.assignedPublicationName = publication.name;
+    value.assignedPublicationCode = publication.code?.trim() || null;
   }
   return { ok: true, value };
 }
@@ -142,4 +148,24 @@ export async function matchPublisherForPage(scope: ViewerScope, pageUrl: string)
   const id = matchVideoPublisher(pageUrl, rows);
   const row = id ? rows.find((publisher) => publisher.id === id) : null;
   return row ? { ...NO_PUBLISHER, ispyPublisherId: row.id, publisherName: row.name, publisherMatchedBy: "website" } : null;
+}
+
+/** The viewer scope for background work, which knows only the organization id. */
+export async function organizationScope(organizationId: string): Promise<ViewerScope> {
+  const row = await rawPrisma().$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT set_config('app.bypass_rls', 'on', true)`;
+    return tx.organization.findUnique({ where: { id: organizationId }, select: { slug: true } });
+  });
+  return { organizationId, orgSlug: row?.slug ?? "" };
+}
+
+/** A matcher for a batch of emails: sender address or domain to the iSpy publisher's columns. */
+export async function senderPublisherMatcher(organizationId: string): Promise<(fromAddress: string) => PublisherAssignment | null> {
+  const rows = await publisherRows(await organizationScope(organizationId)).catch(() => [] as PublisherRow[]);
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  return (fromAddress) => {
+    const match = matchSenderPublisher(fromAddress, rows);
+    const row = match ? byId.get(match.id) : null;
+    return row && match ? { ...NO_PUBLISHER, ispyPublisherId: row.id, publisherName: row.name, publisherMatchedBy: match.matchedBy } : null;
+  };
 }

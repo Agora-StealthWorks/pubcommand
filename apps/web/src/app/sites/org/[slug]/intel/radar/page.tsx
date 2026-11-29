@@ -119,7 +119,7 @@ export default async function IntelRadarPage({
             <div key={group.key} className="rounded-xl border border-line bg-white p-4">
               <div className="flex flex-wrap items-center gap-2">
                 {group.competitorId ? (
-                  <Link href={`/ispy/competitors/${group.competitorId}`} className="pc-break font-semibold text-ink underline-offset-2 hover:underline">
+                  <Link href={`/ispy/captures?publisher=${group.competitorId}`} className="pc-break font-semibold text-ink underline-offset-2 hover:underline">
                     {group.name}
                   </Link>
                 ) : (

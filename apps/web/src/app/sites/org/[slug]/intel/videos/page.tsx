@@ -4,10 +4,10 @@ import { Denied, Flash } from "@/components/ui";
 import { intelAccess } from "@/features/intel/context";
 import { captureVideoAction } from "@/features/intel/more-actions";
 import { TypeBadge, VideoStatusBadge, formatDay } from "@/features/intel/ui";
-import { listVideos, readVideoFilters, videoPublisherOptions, videoQueueCounts } from "@/features/intel/video-data";
+import { listVideos, readVideoFilters, videoPublicationOptions, videoPublisherOptions, videoQueueCounts } from "@/features/intel/video-data";
 import { toolStatus } from "@/features/intel/video-tools";
 import { AutoRefresh } from "@/features/promos/auto-refresh";
-import { EMAIL_TYPES, EMAIL_TYPE_LABELS, formatDuration, hostOf, sttConfig, sttFirst, sttLabel, videoLimits } from "../../../../../../../../../modules/intel/index";
+import { formatDuration, hostOf, sttConfig, sttFirst, sttLabel, videoLimits } from "../../../../../../../../../modules/intel/index";
 
 export default async function IntelVideosPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { slug } = await params;
@@ -16,16 +16,17 @@ export default async function IntelVideosPage({ params, searchParams }: { params
   if (!access.ok) return <Denied title={access.error} />;
   const { scope } = access;
   const filters = readVideoFilters(search);
-  const [videos, counts, publishers, tools] = await Promise.all([
+  const [videos, counts, publishers, publications, tools] = await Promise.all([
     listVideos(scope.organizationId, scope.brand.id, filters),
     videoQueueCounts(scope.organizationId, scope.brand.id),
     videoPublisherOptions(scope.organizationId, scope.brand.id),
+    videoPublicationOptions(scope.organizationId, scope.brand.id),
     toolStatus(),
   ]);
   const stt = sttConfig(process.env);
   const speechFirst = sttFirst(stt);
   const screenshots = videoLimits(process.env).frames;
-  const filtered = Boolean(filters.publisher || filters.type || filters.status || filters.q || filters.from || filters.to);
+  const filtered = Boolean(filters.publisher || filters.publication || filters.type || filters.status || filters.q || filters.from || filters.to);
   const exportQuery = new URLSearchParams({ kind: "videos" });
   for (const [key, value] of Object.entries(filters)) if (value) exportQuery.set(key, value);
   const toolsMissing = !tools.ytDlp || !tools.ffmpeg;
@@ -104,12 +105,12 @@ export default async function IntelVideosPage({ params, searchParams }: { params
           </select>
         </div>
         <div className="min-w-0">
-          <Label htmlFor="video-type">Type</Label>
-          <select id="video-type" name="type" defaultValue={filters.type} className="pc-control mt-1 w-full">
+          <Label htmlFor="video-publication-filter">Publication</Label>
+          <select id="video-publication-filter" name="publication" defaultValue={filters.publication} className="pc-control mt-1 w-full">
             <option value="">All</option>
-            {EMAIL_TYPES.map((type) => (
-              <option key={type} value={type}>
-                {EMAIL_TYPE_LABELS[type]}
+            {publications.map((publication) => (
+              <option key={publication.id} value={publication.id}>
+                {publication.label}
               </option>
             ))}
           </select>
@@ -170,7 +171,7 @@ export default async function IntelVideosPage({ params, searchParams }: { params
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="min-w-0 max-w-full truncate text-sm font-semibold text-ink">{video.publisherName ?? hostOf(video.url) ?? video.url}</span>
-                    {video.assignedPublicationName ? <Badge>{video.assignedPublicationName}</Badge> : null}
+                    {video.assignedPublicationCode || video.assignedPublicationName ? <Badge>{video.assignedPublicationCode ?? video.assignedPublicationName}</Badge> : null}
                     <VideoStatusBadge status={video.status} step={video.step} />
                     <TypeBadge type={video.videoType} />
                     {video.platform && video.platform !== "other" ? <Badge>{video.platform}</Badge> : null}

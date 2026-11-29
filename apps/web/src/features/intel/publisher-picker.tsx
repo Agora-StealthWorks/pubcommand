@@ -13,7 +13,8 @@ const TYPE_LABELS: Record<string, string> = { INTERNAL: "Internal", COMPETITOR: 
  */
 export function PublisherPickerForm(props: {
   action: (formData: FormData) => Promise<void>;
-  videoId: string;
+  /** The hidden id field, e.g. { name: "videoId", value } or { name: "emailId", value }. */
+  target: { name: "videoId" | "emailId"; value: string };
   picker: PublisherPicker;
   value: { publisherId: string | null; brandId: string | null; publicationId: string | null };
 }) {
@@ -38,11 +39,11 @@ export function PublisherPickerForm(props: {
 
   return (
     <form action={props.action} className="mt-3 grid min-w-0 gap-2 sm:grid-cols-[repeat(3,minmax(0,1fr))_auto] sm:items-end">
-      <input type="hidden" name="videoId" value={props.videoId} />
+      <input type="hidden" name={props.target.name} value={props.target.value} />
       <div className="min-w-0">
-        <Label htmlFor="video-publisher">Publisher</Label>
+        <Label htmlFor={`${props.target.name}-publisher`}>Publisher</Label>
         <select
-          id="video-publisher"
+          id={`${props.target.name}-publisher`}
           name="publisherId"
           value={publisherId}
           onChange={(event) => {
@@ -69,9 +70,9 @@ export function PublisherPickerForm(props: {
       {internal ? (
         <>
           <div className="min-w-0">
-            <Label htmlFor="video-brand">Brand</Label>
+            <Label htmlFor={`${props.target.name}-brand`}>Brand</Label>
             <select
-              id="video-brand"
+              id={`${props.target.name}-brand`}
               name="brandId"
               value={brandId}
               onChange={(event) => {
@@ -89,13 +90,12 @@ export function PublisherPickerForm(props: {
             </select>
           </div>
           <div className="min-w-0">
-            <Label htmlFor="video-publication">Publication</Label>
-            <select id="video-publication" name="publicationId" value={publicationId} onChange={(event) => setPublicationId(event.target.value)} disabled={!brandId} className="pc-control mt-1 w-full">
+            <Label htmlFor={`${props.target.name}-publication`}>Publication</Label>
+            <select id={`${props.target.name}-publication`} name="publicationId" value={publicationId} onChange={(event) => setPublicationId(event.target.value)} disabled={!brandId} className="pc-control mt-1 w-full">
               <option value="">{brandId ? (publications.length ? "Pick a publication / newsletter" : "This brand has no publications") : "Pick a brand first"}</option>
               {publications.map((publication) => (
                 <option key={publication.id} value={publication.id}>
-                  {publication.name}
-                  {publication.code ? ` (${publication.code})` : ""}
+                  {publication.code ? `${publication.code} · ${publication.name}` : publication.name}
                 </option>
               ))}
             </select>

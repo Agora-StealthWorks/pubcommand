@@ -92,7 +92,10 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
           {video.assignedPublicationName ? (
             <div className="flex min-w-0 flex-wrap gap-x-2">
               <dt className="text-muted">Publication</dt>
-              <dd className="min-w-0">{video.assignedPublicationName}</dd>
+              <dd className="min-w-0">
+                {video.assignedPublicationCode ? <strong>{video.assignedPublicationCode}</strong> : null}
+                {video.assignedPublicationCode ? ` · ${video.assignedPublicationName}` : video.assignedPublicationName}
+              </dd>
             </div>
           ) : null}
         </dl>
@@ -100,7 +103,7 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
         {scope.canWrite && picker ? (
           <PublisherPickerForm
             action={assignVideoPublisher}
-            videoId={video.id}
+            target={{ name: "videoId", value: video.id }}
             picker={picker}
             value={{ publisherId: video.ispyPublisherId, brandId: video.assignedBrandId, publicationId: video.assignedPublicationId }}
           />

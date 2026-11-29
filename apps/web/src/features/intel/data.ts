@@ -4,14 +4,14 @@ import { isStale } from "./server";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
-export type InboxFilters = { competitor: string; type: string; from: string; to: string; q: string; expert: string; list: string; topic: string; page: number };
+export type InboxFilters = { publisher: string; type: string; from: string; to: string; q: string; expert: string; list: string; topic: string; page: number };
 
 export const PAGE_SIZE = 50;
 
 export function readFilters(search: Record<string, string | undefined>): InboxFilters {
   const day = (value: string | undefined) => (value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "");
   return {
-    competitor: (search.competitor ?? "").slice(0, 40),
+    publisher: (search.publisher ?? "").slice(0, 40),
     type: (search.type ?? "").slice(0, 30),
     from: day(search.from),
     to: day(search.to),
@@ -26,8 +26,8 @@ export function readFilters(search: Record<string, string | undefined>): InboxFi
 /** The Prisma filter for the inbox (also used by the CSV export). */
 export function inboxWhere(brandId: string, filters: Omit<InboxFilters, "page">): Prisma.IntelEmailWhereInput {
   const where: Prisma.IntelEmailWhereInput = { brandId, deletedAt: null };
-  if (filters.competitor === "none") where.competitorId = null;
-  else if (UUID.test(filters.competitor)) where.competitorId = filters.competitor;
+  if (filters.publisher === "none") where.ispyPublisherId = null;
+  else if (UUID.test(filters.publisher)) where.ispyPublisherId = filters.publisher;
   if (filters.type === "unclassified") where.emailType = null;
   else if (filters.type) where.emailType = filters.type;
   if (filters.from || filters.to) {
@@ -71,6 +71,9 @@ export async function listInbox(organizationId: string, brandId: string, filters
         updatedAt: true,
         source: true,
         placement: true,
+        publisherName: true,
+        assignedPublicationCode: true,
+        assignedPublicationName: true,
         competitor: { select: { id: true, name: true } },
       },
     }),
@@ -87,9 +90,19 @@ export async function inboxCounts(organizationId: string, brandId: string) {
     db.intelEmail.count({ where: { brandId, deletedAt: null } }),
     db.intelEmail.count({ where: { brandId, deletedAt: null, extractionStatus: "QUEUED" } }),
     db.intelEmail.count({ where: { brandId, deletedAt: null, extractionStatus: "RUNNING", updatedAt: { gt: new Date(Date.now() - 10 * 60 * 1000) } } }),
-    db.intelEmail.count({ where: { brandId, deletedAt: null, competitorId: null } }),
+    db.intelEmail.count({ where: { brandId, deletedAt: null, ispyPublisherId: null } }),
   ]);
   return { emails, queued, running, unmatched };
+}
+
+/** The iSpy publishers this brand's emails are set to, for the inbox filter. */
+export async function emailPublisherOptions(organizationId: string, brandId: string): Promise<{ id: string; name: string }[]> {
+  const rows = await tenantDb(organizationId).intelEmail.findMany({
+    where: { brandId, deletedAt: null, ispyPublisherId: { not: null } },
+    distinct: ["ispyPublisherId"],
+    select: { ispyPublisherId: true, publisherName: true },
+  });
+  return rows.map((row) => ({ id: row.ispyPublisherId!, name: row.publisherName ?? "Unnamed publisher" })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export async function listCompetitors(organizationId: string, brandId: string) {
@@ -167,6 +180,14 @@ export async function loadEmail(organizationId: string, brandId: string, emailId
       landingPageId: true,
       matchedBy: true,
       updatedAt: true,
+      ispyPublisherId: true,
+      publisherName: true,
+      publisherMatchedBy: true,
+      assignedBrandId: true,
+      assignedBrandName: true,
+      assignedPublicationId: true,
+      assignedPublicationName: true,
+      assignedPublicationCode: true,
       competitorId: true,
       competitor: { select: { id: true, name: true } },
       gmailAccount: { select: { email: true } },
