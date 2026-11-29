@@ -100,9 +100,28 @@ export async function createSecret(client: ElevenClient, name: string, value: st
   return id;
 }
 
+/**
+ * One query parameter of an ElevenLabs webhook tool: either the model fills it (description) or the
+ * conversation does (dynamic_variable). ElevenLabs refuses both on one parameter (422).
+ */
+export type WebhookParam = { type: string; description: string; dynamic_variable?: never } | { type: string; dynamic_variable: string; description?: never };
+
+export type WebhookToolConfig = {
+  type: string;
+  name: string;
+  description: string;
+  response_timeout_secs: number;
+  api_schema: {
+    url: string;
+    method: string;
+    query_params_schema?: { properties: Record<string, WebhookParam>; required: string[] };
+    request_headers?: { Authorization: { secret_id: string } };
+  };
+};
+
 /** A tool definition as an ElevenLabs webhook tool calling our API with the agent's key (a workspace secret). */
-export function webhookToolConfig(tool: ToolDef, input: { apiBase: string; secretId: string | null }) {
-  const properties = Object.fromEntries(tool.params.map((p) => [p.name, { type: p.type, description: p.description }]));
+export function webhookToolConfig(tool: ToolDef, input: { apiBase: string; secretId: string | null }): WebhookToolConfig {
+  const properties: Record<string, WebhookParam> = Object.fromEntries(tool.params.map((p) => [p.name, { type: p.type, description: p.description }]));
   return {
     type: "webhook",
     name: tool.name,
@@ -117,13 +136,13 @@ export function webhookToolConfig(tool: ToolDef, input: { apiBase: string; secre
   };
 }
 
-export async function createTool(client: ElevenClient, config: ReturnType<typeof webhookToolConfig>): Promise<string> {
+export async function createTool(client: ElevenClient, config: WebhookToolConfig): Promise<string> {
   const out = await call<{ id: string }>(client, "POST", "/v1/convai/tools", { tool_config: config });
   if (!out.id) throw new ElevenLabsError("ElevenLabs did not return a tool id.", 502);
   return out.id;
 }
 
-export async function updateTool(client: ElevenClient, id: string, config: ReturnType<typeof webhookToolConfig>): Promise<void> {
+export async function updateTool(client: ElevenClient, id: string, config: WebhookToolConfig): Promise<void> {
   await call(client, "PATCH", `/v1/convai/tools/${enc(id)}`, { tool_config: config });
 }
 

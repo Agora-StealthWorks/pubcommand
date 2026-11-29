@@ -18,7 +18,7 @@ import {
 } from "@/features/platform-support/actions";
 import { listAudiences, searchArticles, sortArticles } from "@/features/platform-support/data";
 import { readElevenSetting } from "@/features/platform-support/platform";
-import { appName } from "@/features/platform-support/view";
+import { appName, lastUpdatedLabel } from "@/features/platform-support/view";
 import { readWidgetSetting } from "@/features/platform-support/widget";
 import { SecretButton } from "@/features/support/client";
 import { when } from "@/features/usage/parts";
@@ -129,6 +129,7 @@ async function TutorialsTab({ q }: { q: string }) {
                 <td className="px-3 py-2">
                   <Link href={`/support/articles/${row.id}`} className="font-semibold text-accent">{row.title}</Link>
                   <span className="block text-xs text-muted">{row.summary}</span>
+                  <span className="block text-xs text-muted">{lastUpdatedLabel(row.updatedAt)}</span>
                 </td>
                 <td className="px-3 py-2">{appName(row.moduleId) ?? "—"}<span className="block text-xs text-muted">{row.category}</span></td>
                 <td className="px-3 py-2">{names[row.audience] ?? row.audience}</td>

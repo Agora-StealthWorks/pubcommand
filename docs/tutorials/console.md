@@ -23,7 +23,9 @@ Press **Ctrl + K** (**Cmd + K** on a Mac) and type a page name to jump there, fo
 Your picture at the top right opens **Your settings**, **Downloads**, **Support** and **Log out**. The PubCommand logo takes you to the app home page.
 
 ## Users
-Every account is in one table: customers and PubCommand staff. Each row shows the person's picture (or their initials), their organizations with their role in each (for example "Acme · Admin", and "+2 more" when there are more), their staff role, when they were last active and whether the account is active.
+There are two tabs. **People** has every person's account in one table: customers and PubCommand staff. **AI agents** lists every AI agent with its organization, owner, when it was last active and whether it is active, paused or removed; click one to open its account.
+
+In **People**, each row shows the person's picture (or their initials), their organizations with their role in each (for example "Acme · Admin", and "+2 more" when there are more), their staff role, when they were last active and whether the account is active.
 
 1. Open **Users**.
 2. Type in **Search name, email or organization**. Tick **Staff only** or **Disabled** to narrow the list. Click **Search**. **Clear** resets it.

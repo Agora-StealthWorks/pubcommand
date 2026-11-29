@@ -52,6 +52,10 @@ describe("Platform Support sync", () => {
   it("keeps the generated organization apps article out of the file sync", async () => {
     const generated = await platformTx((tx) => tx.platformSupportArticle.findUniqueOrThrow({ where: { slug: "organization-apps" } }));
     expect(generated).toMatchObject({ generated: true, audience: "platform-admin", archivedAt: null });
+    // The links article is made with it, for everyone, with a link for every app page.
+    const links = await platformTx((tx) => tx.platformSupportArticle.findUniqueOrThrow({ where: { slug: "pubcommand-links" } }));
+    expect(links).toMatchObject({ generated: true, audience: "platform-wide", archivedAt: null });
+    expect(links.body).toContain("/forms");
   });
 });
 

@@ -1,5 +1,8 @@
-import { PLATFORM_PERMISSIONS, PLATFORM_STAFF_MANAGER_EMAIL, canManagePlatformStaff, platformCan } from "@pubcommand/core";
-import { rawPrisma, type Prisma } from "@pubcommand/db";
+import { PLATFORM_PERMISSIONS, PLATFORM_STAFF_MANAGER_EMAIL, agentPlatformLabel, canManagePlatformStaff, platformCan } from "@pubcommand/core";
+import { platformTx, rawPrisma, type Prisma } from "@pubcommand/db";
+import Link from "next/link";
+import { SubTabs } from "@/components/sub-tabs";
+import { TableScroll } from "@/components/table-scroll";
 import { UsersList, type UserListRow } from "@/components/users-console";
 import { Denied, Flash, PageHeader } from "@/components/ui";
 import { readSession, readStaff } from "@/lib/auth";
@@ -11,7 +14,7 @@ export const metadata = { title: "Users" };
 export default async function PlatformUsersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; staff?: string; disabled?: string; error?: string; notice?: string }>;
+  searchParams: Promise<{ q?: string; staff?: string; disabled?: string; tab?: string; error?: string; notice?: string }>;
 }) {
   const params = await searchParams;
   const query = params.q?.trim().slice(0, 80) ?? "";
@@ -25,8 +28,18 @@ export default async function PlatformUsersPage({
   // People who may only manage staff (not view users) still see the staff list, as on the old Staff page.
   if (!canView && !platformCan(staff.role, PLATFORM_PERMISSIONS.manageStaff)) return <Denied title="Platform staff only" />;
   const onlyStaff = staffOnly || !canView;
+  // AI agents have their own user rows; they get their own tab instead of mixing in with people.
+  const agents = canView ? await loadAgents(query) : [];
+  const agentUserIds = canView ? await platformTx((tx) => tx.aiAgent.findMany({ select: { userId: true } })).then((rows) => rows.map((row) => row.userId)) : [];
+  const tab = canView && params.tab === "agents" ? "agents" : "people";
+  const tabs = canView
+    ? [
+        { id: "people", label: "People", href: "/users" },
+        { id: "agents", label: `AI agents (${agentUserIds.length})`, href: "/users?tab=agents" },
+      ]
+    : [];
 
-  const and: Prisma.UserWhereInput[] = [];
+  const and: Prisma.UserWhereInput[] = agentUserIds.length ? [{ id: { notIn: agentUserIds } }] : [];
   if (query) {
     and.push({
       OR: [
@@ -73,9 +86,12 @@ export default async function PlatformUsersPage({
     <div>
       <PageHeader
         title="Users"
-        description={`Every account, including PubCommand staff. Open one to edit it. Only ${PLATFORM_STAFF_MANAGER_EMAIL} can add staff or change staff roles.`}
+        description={`Every account, including PubCommand staff. AI agents are on their own tab. Open one to edit it. Only ${PLATFORM_STAFF_MANAGER_EMAIL} can add staff or change staff roles.`}
       />
       <Flash error={params.error} notice={params.notice} />
+      {tabs.length ? <SubTabs tabs={tabs} active={tab} /> : null}
+      {tab === "agents" ? <AgentsTable agents={agents} query={query} /> : null}
+      {tab === "agents" ? null : (
       <UsersList
         users={rows}
         filter={{ query, staffOnly: onlyStaff, disabledOnly }}
@@ -83,7 +99,82 @@ export default async function PlatformUsersPage({
         canManageStaff={canManageStaff}
         actions={canManageStaff ? { saveStaff: saveUserStaff, inviteStaff } : undefined}
       />
-      {users.length === 500 ? <p className="mt-2 text-xs text-muted">Showing the first 500. Search to narrow the list.</p> : null}
+      )}
+      {tab === "people" && users.length === 500 ? <p className="mt-2 text-xs text-muted">Showing the first 500. Search to narrow the list.</p> : null}
+    </div>
+  );
+}
+
+type AgentRow = { id: string; userId: string; name: string; platform: string; scope: string; organization: string; owner: string; status: string; lastActiveAt: Date | null };
+
+/** Every AI agent (organization agents and super admins' platform agents), newest first. Read with bypass_rls: agents are per organization. */
+async function loadAgents(query: string): Promise<AgentRow[]> {
+  const rows = await platformTx((tx) =>
+    tx.aiAgent.findMany({
+      where: query ? { name: { contains: query, mode: "insensitive" } } : undefined,
+      select: { id: true, userId: true, name: true, platform: true, scope: true, organizationId: true, ownerUserId: true, pausedAt: true, removedAt: true, lastActiveAt: true },
+      orderBy: { createdAt: "desc" },
+      take: 500,
+    }),
+  );
+  const [orgs, owners] = await Promise.all([
+    rawPrisma().organization.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.organizationId))] } }, select: { id: true, name: true } }),
+    rawPrisma().user.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.ownerUserId))] } }, select: { id: true, name: true, email: true } }),
+  ]);
+  const orgName = new Map(orgs.map((org) => [org.id, org.name]));
+  const ownerName = new Map(owners.map((owner) => [owner.id, owner.name?.trim() || owner.email]));
+  return rows.map((row) => ({
+    id: row.id,
+    userId: row.userId,
+    name: row.name,
+    platform: agentPlatformLabel(row.platform),
+    scope: row.scope,
+    organization: row.scope === "platform" ? "Platform console" : orgName.get(row.organizationId) ?? "—",
+    owner: ownerName.get(row.ownerUserId) ?? "—",
+    status: row.removedAt ? "Removed" : row.pausedAt ? "Paused" : "Active",
+    lastActiveAt: row.lastActiveAt,
+  }));
+}
+
+function AgentsTable({ agents, query }: { agents: AgentRow[]; query: string }) {
+  return (
+    <div>
+      <form method="get" action="/users" className="mb-3 flex flex-wrap gap-2">
+        <input type="hidden" name="tab" value="agents" />
+        <input name="q" defaultValue={query} placeholder="Search agents by name" aria-label="Search agents" className="pc-control w-full sm:max-w-xs" />
+        <button type="submit" className="inline-flex min-h-11 items-center rounded-md border border-line bg-white px-3 text-sm font-semibold">Search</button>
+      </form>
+      {agents.length === 0 ? (
+        <p className="rounded-lg border border-line bg-white p-4 text-sm">{query ? "No agents match." : "No AI agents yet."}</p>
+      ) : (
+        <TableScroll>
+          <table className="w-full min-w-[40rem] text-sm">
+            <thead className="text-left text-xs uppercase tracking-wide text-muted">
+              <tr>
+                <th scope="col" className="px-3 py-2 font-semibold">Agent</th>
+                <th scope="col" className="px-2 py-2 font-semibold">Organization</th>
+                <th scope="col" className="px-2 py-2 font-semibold">Owner</th>
+                <th scope="col" className="px-2 py-2 font-semibold">Last active</th>
+                <th scope="col" className="px-2 py-2 font-semibold">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line bg-white">
+              {agents.map((agent) => (
+                <tr key={agent.id}>
+                  <td className="px-3 py-2">
+                    <Link href={`/users/${agent.userId}`} className="font-semibold text-accent">{agent.name}</Link>
+                    <span className="block text-xs text-muted">{agent.platform}</span>
+                  </td>
+                  <td className="px-2 py-2">{agent.organization}</td>
+                  <td className="px-2 py-2">{agent.owner}</td>
+                  <td className="whitespace-nowrap px-2 py-2 text-muted">{agent.lastActiveAt ? agent.lastActiveAt.toISOString().slice(0, 10) : "Never"}</td>
+                  <td className="px-2 py-2">{agent.status}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
+      )}
     </div>
   );
 }

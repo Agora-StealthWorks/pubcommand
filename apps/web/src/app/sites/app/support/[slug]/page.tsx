@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { AppHostBar } from "@/components/app-host-frame";
 import { loadUserMenu } from "@/features/navigation/load-user-menu";
 import { getArticle, listArticles } from "@/features/platform-support/data";
-import { ArticleBody, appName } from "@/features/platform-support/view";
+import { ArticleBody, appName, lastUpdatedLabel } from "@/features/platform-support/view";
 import { supportReader } from "../guard";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +29,9 @@ export default async function SupportArticlePage({ params }: { params: Promise<{
       </nav>
       <h1 className="mt-2 break-words text-3xl font-semibold">{article.title}</h1>
       <p className="mt-2 text-base text-muted">{article.summary}</p>
+      <p className="mt-1 text-xs text-muted">
+        <time dateTime={new Date(article.updatedAt).toISOString()}>{lastUpdatedLabel(article.updatedAt)}</time>
+      </p>
       <article className="mt-6 rounded-xl border border-line bg-white p-5 sm:p-6">
         <ArticleBody body={article.body} />
       </article>
@@ -41,6 +44,7 @@ export default async function SupportArticlePage({ params }: { params: Promise<{
                 <Link href={`/support/${item.slug}`} className="block px-4 py-3 hover:bg-canvas">
                   <span className="font-medium">{item.title}</span>
                   <span className="block text-sm text-muted">{item.summary}</span>
+                  <span className="mt-0.5 block text-xs text-muted">{lastUpdatedLabel(item.updatedAt)}</span>
                 </Link>
               </li>
             ))}

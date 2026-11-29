@@ -1,11 +1,10 @@
 import type { AccessSubject } from "@pubcommand/core";
 import { brandProfile, can } from "@pubcommand/core";
-import Link from "next/link";
-import { appForPath, CATEGORY_ORDER, visibleApps, type AppCardSettings } from "@/lib/apps";
+import { CATEGORY_ORDER, visibleApps, type AppCardSettings } from "@/lib/apps";
 import { canManagePublications } from "@/features/pubsetup/module";
 import { stopImpersonation } from "@/server/platform-actions";
 import { AppFrame } from "./app-frame";
-import { SidebarApp } from "./sidebar-app";
+import { OrgNav, OrgPageTitle, type OrgNavGroup } from "./org-nav";
 import { BrandLogo } from "./brand";
 import { BrandSwitcher } from "./brand-switcher";
 import { CommandPalette } from "./command-palette";
@@ -27,7 +26,6 @@ export function OrgShell({
   brands,
   brand,
   subject,
-  pathname,
   impersonating,
   switcher,
   userMenu,
@@ -39,7 +37,8 @@ export function OrgShell({
   brands: Brand[];
   brand: Brand | null;
   subject: AccessSubject;
-  pathname: string;
+  /** Not used for the current page any more (the nav reads it in the browser); kept for callers. */
+  pathname?: string;
   email: string;
   impersonating: { targetEmail: string } | null;
   switcher: SwitcherModel;
@@ -52,9 +51,6 @@ export function OrgShell({
 }) {
   const scope = { organizationId: organization.id, brandId: subject.membershipBrandId ?? brand?.id ?? null };
   const apps = visibleApps(subject, scope, brandProfile({ name: brand?.name ?? "", niche: brand?.niche }).niche, cardSettings);
-  const current = appForPath(apps, pathname);
-  const inSettings = pathname === "/settings" || pathname.startsWith("/settings/");
-  const inAgents = pathname === "/agents" || pathname.startsWith("/agents/");
   const canSettings = can(subject, "settings.manage", scope);
   // Publication Setup lives under Settings; publication admins without settings.manage land straight on it.
   const canPublications = subject.entitledModuleIds.includes("pubsetup") && canManagePublications(subject, scope);
@@ -64,6 +60,11 @@ export function OrgShell({
   const groups = CATEGORY_ORDER.map((category) => ({ category, apps: apps.filter((app) => app.category === category) })).filter(
     (group) => group.apps.length > 0,
   );
+  // Plain data for the client nav (it reads the current page in the browser).
+  const navGroups: OrgNavGroup[] = groups.map((group) => ({
+    category: group.category,
+    apps: group.apps.map((app) => ({ moduleId: app.moduleId, name: app.name, icon: app.icon, href: app.href, subnav: app.subnav })),
+  }));
 
   const sidebar = (
     <div className="flex min-h-full flex-col">
@@ -86,55 +87,7 @@ export function OrgShell({
           <BrandSwitcher brands={brands} current={brand?.id ?? null} />
         </div>
       </div>
-      <nav className="flex-1 px-2 pb-4" aria-label="Apps">
-        <Link className={navClass(pathname === "/")} href="/">
-          <span aria-hidden className="w-5 text-center">
-            🏠
-          </span>
-          Dashboard
-        </Link>
-        {groups.map((group) => (
-          <div key={group.category} className={group.category === "Pinned" ? "" : "mt-4"}>
-            {group.category === "Pinned" ? null : (
-              <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted">{group.category}</p>
-            )}
-            {group.apps.map((app) => {
-              const open = current?.moduleId === app.moduleId;
-              const activeSub = open ? activeSubHref(app.subnav, pathname) : null;
-              return (
-                <SidebarApp
-                  key={app.moduleId}
-                  id={app.moduleId}
-                  name={app.name}
-                  icon={app.icon}
-                  href={app.href}
-                  open={open}
-                  subnav={app.subnav}
-                  activeSub={activeSub}
-                  linkClass={navClass(open)}
-                />
-              );
-            })}
-          </div>
-        ))}
-      </nav>
-      <div className="border-t border-line px-2 py-3">
-        {/* Every member can connect their own AI agents; admins (agents.manage) see all of them. */}
-        <Link className={navClass(inAgents)} href="/agents">
-          <span aria-hidden className="w-5 text-center">
-            🤖
-          </span>
-          AI Agents
-        </Link>
-        {showSettings ? (
-          <Link className={navClass(inSettings)} href={settingsHref}>
-            <span aria-hidden className="w-5 text-center">
-              ⚙️
-            </span>
-            Settings
-          </Link>
-        ) : null}
-      </div>
+      <OrgNav groups={navGroups} settingsHref={settingsHref} showSettings={showSettings} />
     </div>
   );
 
@@ -154,13 +107,14 @@ export function OrgShell({
         sidebar={sidebar}
         header={
           <div className="flex min-w-0 items-center gap-2">
-            <p className="min-w-0 truncate text-sm font-semibold">{current ? current.name : inSettings ? "Settings" : inAgents ? "AI Agents" : "Dashboard"}</p>
+            <OrgPageTitle groups={navGroups} />
             <div className="ml-auto flex min-w-0 items-center gap-2">
-              <UserMenu model={userMenu} />
               <div className="hidden min-w-0 items-center gap-2 md:flex">
                 <SiteSwitcher model={switcher} />
                 <BrandSwitcher brands={brands} current={brand?.id ?? null} />
               </div>
+              {/* The person's menu is always the last item on the right. */}
+              <UserMenu model={userMenu} />
             </div>
           </div>
         }
@@ -182,17 +136,4 @@ export function OrgShell({
   );
 }
 
-/** The sub-menu item for this path: the longest href that matches (so /websites/posts/new beats /websites/posts). */
-function activeSubHref(items: { href: string }[], pathname: string): string | null {
-  let best: string | null = null;
-  for (const item of items) {
-    if ((pathname === item.href || pathname.startsWith(`${item.href}/`)) && (!best || item.href.length > best.length)) best = item.href;
-  }
-  return best;
-}
 
-function navClass(active: boolean) {
-  return `flex min-h-10 items-center gap-2 rounded-md px-3 text-sm font-medium ${
-    active ? "bg-[#e0e7ff] text-[#1e3a8a]" : "text-ink hover:bg-canvas"
-  }`;
-}

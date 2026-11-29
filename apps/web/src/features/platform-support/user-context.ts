@@ -7,6 +7,7 @@ import { signUserToken, verifyUserToken } from "../../../../../modules/support/u
 import { readStaff } from "@/lib/auth";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
 import { authSecret } from "../support/guard";
+import { organizationAddress } from "./org-apps";
 
 /**
  * Who a person is, for Platform Support: their organizations, their role in each, the apps they
@@ -81,7 +82,7 @@ export async function contextFromToken(token: string | null | undefined): Promis
 /** Plain-text summary for the ElevenLabs dynamic variable and get_user_context. */
 export function organizationsText(context: UserContext): string {
   if (!context.organizations.length) return context.staff ? "PubCommand staff (no organization membership)." : "No organization yet.";
-  return context.organizations.map((org) => `${org.name} (role: ${org.role}${org.admin ? ", organization admin" : ""}; apps: ${org.apps.map((app) => app.name).join(", ") || "none"})`).join("; ");
+  return context.organizations.map((org) => `${org.name} (address: ${organizationAddress(org.slug)}; role: ${org.role}${org.admin ? ", organization admin" : ""}; apps: ${org.apps.map((app) => app.name).join(", ") || "none"})`).join("; ");
 }
 
 /** Once per request: the layout widget and the /support pages share one load. */

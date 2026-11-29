@@ -10,11 +10,11 @@ import { loadUserContext } from "./user-context";
  * Platform tables, so every read goes through platformTx.
  */
 
-export type ArticleSummary = { slug: string; title: string; summary: string; moduleId: string | null; category: string; audience: string; order: number };
+export type ArticleSummary = { slug: string; title: string; summary: string; moduleId: string | null; category: string; audience: string; order: number; updatedAt: Date };
 export type Article = ArticleSummary & { id: string; body: string; generated: boolean; editedAt: Date | null; repoChangedAt: Date | null; updatedAt: Date };
 export type ReadFilter = { audiences: readonly string[]; orgApps?: ReadonlySet<string> | null };
 
-const SUMMARY_SELECT = { slug: true, title: true, summary: true, moduleId: true, category: true, audience: true, order: true } as const;
+const SUMMARY_SELECT = { slug: true, title: true, summary: true, moduleId: true, category: true, audience: true, order: true, updatedAt: true } as const;
 
 /** The audiences this person qualifies for (platform-wide; org-admin for organization admins; all for staff). */
 export async function viewerAudiences(userId: string): Promise<string[]> {
@@ -44,7 +44,7 @@ export async function getArticle(slug: string, filter: ReadFilter): Promise<Arti
   const row = await platformTx((tx) =>
     tx.platformSupportArticle.findFirst({
       where: { slug, archivedAt: null, audience: { in: [...filter.audiences] } },
-      select: { ...SUMMARY_SELECT, id: true, body: true, generated: true, editedAt: true, repoChangedAt: true, updatedAt: true },
+      select: { ...SUMMARY_SELECT, id: true, body: true, generated: true, editedAt: true, repoChangedAt: true },
     }),
   );
   return row && fits(filter)(row) ? row : null;

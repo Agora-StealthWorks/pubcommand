@@ -1,17 +1,45 @@
+import { buildSiteUrl } from "@pubcommand/core";
 import { entitledFromState, loadEntitlementStates, platformTx, rawPrisma } from "@pubcommand/db";
 import { moduleRegistry } from "@pubcommand/modules";
 import { contentHash } from "../../../../../modules/support/render";
-import { ORG_APPS_SLUG, PLATFORM_ADMIN, orgAppsArticle } from "../../../../../modules/support/platform-kb";
+import { PLATFORM_ADMIN, PLATFORM_WIDE, linksArticle, orgAppsArticle } from "../../../../../modules/support/platform-kb";
+import { rootDomain } from "@/lib/auth";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
+
+type Generated = { slug: string; title: string; summary: string; body: string };
+type Placement = { moduleId: string; category: string; audience: string; order: number };
+
+/** An organization's own address, e.g. https://acme.pubcommand.com. */
+export function organizationAddress(slug: string): string {
+  const root = rootDomain();
+  return buildSiteUrl({ rootDomain: root, requestHost: root, site: { kind: "org", slug }, pathname: "/" }).replace(/\/$/, "");
+}
+
+/** Writes a generated, read-only article; the content hash keeps an unchanged one from being written or pushed again. */
+async function writeGenerated(article: Generated, place: Placement): Promise<"created" | "updated" | "unchanged"> {
+  const hash = contentHash(`${article.title}\n${article.summary}\n${article.body}`);
+  return platformTx(async (tx) => {
+    const row = await tx.platformSupportArticle.findUnique({ where: { slug: article.slug }, select: { id: true, sourceHash: true, archivedAt: true } });
+    const data = { title: article.title, summary: article.summary, body: article.body, ...place, sourcePath: "(generated)", sourceHash: hash, generated: true, archivedAt: null };
+    if (!row) {
+      await tx.platformSupportArticle.create({ data: { slug: article.slug, ...data } });
+      return "created";
+    }
+    if (row.sourceHash === hash && !row.archivedAt) return "unchanged";
+    await tx.platformSupportArticle.update({ where: { id: row.id }, data });
+    return "updated";
+  });
+}
 
 /**
  * The generated "Which apps each organization has" article: one combined article, audience
  * platform-admin, marked generated (read-only in the editor). Recomputed on every sync (boot,
- * nightly, Re-sync) and before every ElevenLabs push, so it follows plan changes, the console's
- * per-organization app access and each organization's own app switches. The content hash keeps
- * an unchanged list from being written or pushed again.
+ * nightly, Re-sync), before every ElevenLabs push and after app access changes, so it follows plan
+ * changes, the console's per-organization app access and each organization's own app switches.
+ * Each organization is listed with its own address. The links article is refreshed with it.
  */
 export async function regenerateOrgAppsArticle(): Promise<"created" | "updated" | "unchanged"> {
+  await regenerateLinksArticle().catch((error: unknown) => console.warn("[support] links article failed", error));
   const orgs = await rawPrisma().organization.findMany({ where: { deletedAt: null, NOT: { slug: CONSOLE_ORG_SLUG } }, select: { id: true, name: true, slug: true }, orderBy: { name: "asc" }, take: 2000 });
   const states = await loadEntitlementStates(orgs.map((org) => org.id));
   const manifests = moduleRegistry.all().filter((manifest) => manifest.id !== "example");
@@ -20,19 +48,21 @@ export async function regenerateOrgAppsArticle(): Promise<"created" | "updated" 
       const state = states.get(org.id);
       if (!state || state.deleted) return [];
       const entitled = new Set(entitledFromState(state));
-      return [{ name: org.name, slug: org.slug, apps: manifests.filter((manifest) => entitled.has(manifest.planEntitlement)).map((manifest) => ({ id: manifest.id, name: manifest.name, description: manifest.description })) }];
+      return [{ name: org.name, slug: org.slug, address: organizationAddress(org.slug), apps: manifests.filter((manifest) => entitled.has(manifest.planEntitlement)).map((manifest) => ({ id: manifest.id, name: manifest.name, description: manifest.description })) }];
     }),
   );
-  const hash = contentHash(`${article.title}\n${article.summary}\n${article.body}`);
-  return platformTx(async (tx) => {
-    const row = await tx.platformSupportArticle.findUnique({ where: { slug: ORG_APPS_SLUG }, select: { id: true, sourceHash: true, archivedAt: true } });
-    const data = { title: article.title, summary: article.summary, body: article.body, moduleId: "console", category: "Platform staff", audience: PLATFORM_ADMIN, order: 5, sourcePath: "(generated)", sourceHash: hash, generated: true, archivedAt: null };
-    if (!row) {
-      await tx.platformSupportArticle.create({ data: { slug: ORG_APPS_SLUG, ...data } });
-      return "created";
-    }
-    if (row.sourceHash === hash && !row.archivedAt) return "unchanged";
-    await tx.platformSupportArticle.update({ where: { id: row.id }, data });
-    return "updated";
-  });
+  return writeGenerated(article, { moduleId: "console", category: "Platform staff", audience: PLATFORM_ADMIN, order: 5 });
+}
+
+/**
+ * The generated "How PubCommand links work" article (audience platform-wide): the addresses and
+ * the link to every app page, from the app manifests' menus. Support agents use it to send people
+ * straight to the page that does what they asked.
+ */
+export async function regenerateLinksArticle(): Promise<"created" | "updated" | "unchanged"> {
+  const apps = moduleRegistry
+    .all()
+    .filter((manifest) => manifest.id !== "example")
+    .map((manifest) => ({ id: manifest.id, name: manifest.name, description: manifest.description, pages: manifest.nav.map((item) => ({ label: item.label, href: item.href })) }));
+  return writeGenerated(linksArticle({ root: rootDomain(), apps }), { moduleId: "getting-help", category: "Getting started", audience: PLATFORM_WIDE, order: 2 });
 }
