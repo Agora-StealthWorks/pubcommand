@@ -1,6 +1,8 @@
 import { ASSIGNABLE_PLATFORM_ROLES, PLATFORM_STAFF_MANAGER_EMAIL } from "@pubcommand/core";
 import { Button, Input, Label } from "@pubcommand/ui";
 import Link from "next/link";
+import { Avatar, avatarSrc } from "./avatar";
+import { MemberRow } from "./member-row";
 import { TableScroll } from "./table-scroll";
 
 type FormAction = (formData: FormData) => void | Promise<void>;
@@ -13,26 +15,17 @@ export type UserListRow = {
   deleted?: boolean;
   /** Active platform staff role, or null. */
   staffRole: string | null;
-  /** Staff only: has the person enrolled their authenticator? */
-  staffTotp?: "enrolled" | "pending" | null;
-  /** Organization names (active and invited memberships), primary (first joined) first. */
-  organizations: string[];
-  /** Their roles across those organizations (unique names). */
-  orgRoles?: string[];
+  /** Organizations (active and invited memberships) with their role there, primary (first joined) first. */
+  organizations: { name: string; role: string }[];
+  /** Profile picture version (UserAvatar.updatedAt in ms), or null for initials. */
+  avatarVersion?: number | null;
   /** Latest session activity (ISO), or null when never signed in / signed out everywhere. */
   lastActiveAt?: string | null;
-  createdAt?: string | null;
 };
 
 export type UsersFilter = { query: string; staffOnly: boolean; disabledOnly: boolean };
 
 const linkClass = "inline-flex min-h-11 items-center break-words font-semibold text-ink";
-
-function initials(name: string | null, email: string): string {
-  const words = (name ?? "").trim().split(/\s+/).filter(Boolean);
-  const letters = words.length >= 2 ? `${words[0]![0]}${words.at(-1)![0]}` : (words[0] ?? email).slice(0, 2);
-  return letters.toUpperCase();
-}
 
 function shortDate(iso: string | null | undefined): string {
   if (!iso) return "Never";
@@ -130,17 +123,14 @@ export function UsersList({
       ) : (
         <div className="rounded-lg border border-line bg-white">
           <TableScroll>
-            <table className="w-full min-w-[64rem] border-collapse text-sm" aria-label="Users">
+            <table className="w-full min-w-[46rem] border-collapse text-sm" aria-label="Users">
               <thead className="whitespace-nowrap text-left text-xs uppercase tracking-wide text-muted">
                 <tr>
                   <th scope="col" className="px-3 py-2 font-semibold">Person</th>
                   <th scope="col" className="px-2 py-2 font-semibold">Organizations</th>
-                  <th scope="col" className="px-2 py-2 font-semibold">Org roles</th>
                   <th scope="col" className="px-2 py-2 font-semibold">Staff role</th>
-                  <th scope="col" className="px-2 py-2 font-semibold">2FA</th>
                   <th scope="col" className="px-2 py-2 font-semibold">Last active</th>
                   <th scope="col" className="px-2 py-2 font-semibold">Status</th>
-                  <th scope="col" className="px-2 py-2 font-semibold">Created</th>
                 </tr>
               </thead>
               <tbody>
@@ -152,9 +142,7 @@ export function UsersList({
                     <tr key={user.id} className="border-t border-line align-top">
                       <td className="px-3 py-2">
                         <div className="flex min-w-0 items-center gap-3">
-                          <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#e0e7ff] text-xs font-semibold text-[#1e3a8a]">
-                            {initials(user.name, user.email)}
-                          </span>
+                          <Avatar src={avatarSrc(user.id, user.avatarVersion)} name={user.name} email={user.email} size="md" />
                           <div className="min-w-0">
                             <Link href={detailHref(user.id)} className={linkClass}>
                               {user.name || user.email}
@@ -163,20 +151,21 @@ export function UsersList({
                           </div>
                         </div>
                       </td>
-                      <td className="px-2 py-2">
+                      <td className="px-2 py-2 text-xs">
                         {orgs.length ? (
-                          <>
-                            <span className="font-medium">{orgs.length}</span>
-                            <span className="pc-break block text-xs text-muted">
-                              {orgs.slice(0, 2).join(", ")}
-                              {orgs.length > 2 ? ` +${orgs.length - 2}` : ""}
-                            </span>
-                          </>
+                          <ul className="space-y-0.5">
+                            {orgs.slice(0, 2).map((org, index) => (
+                              <li key={`${org.name}-${index}`} className="pc-break">
+                                <span className="font-medium text-ink">{org.name}</span>
+                                <span className="text-muted"> · {org.role}</span>
+                              </li>
+                            ))}
+                            {orgs.length > 2 ? <li className="text-muted">+{orgs.length - 2} more</li> : null}
+                          </ul>
                         ) : (
                           <span className="text-muted">None</span>
                         )}
                       </td>
-                      <td className="pc-break px-2 py-2 text-xs">{user.orgRoles?.length ? user.orgRoles.join(", ") : <span className="text-muted">None</span>}</td>
                       <td className="px-2 py-2">
                         {editableStaff ? (
                           <form action={actions?.saveStaff} className="flex items-center gap-1">
@@ -210,18 +199,10 @@ export function UsersList({
                           <span className="text-xs text-muted">Not staff</span>
                         )}
                       </td>
-                      <td className="whitespace-nowrap px-2 py-2 text-xs">
-                        {user.staffRole ? (
-                          <span className={user.staffTotp === "enrolled" ? "text-[#067647]" : "text-[#b54708]"}>{user.staffTotp === "enrolled" ? "Enrolled" : "Pending"}</span>
-                        ) : (
-                          <span className="text-muted">n/a</span>
-                        )}
-                      </td>
                       <td className="whitespace-nowrap px-2 py-2 text-xs">{shortDate(user.lastActiveAt)}</td>
                       <td className="px-2 py-2 text-xs">
                         <span className={status === "Active" ? "text-[#067647]" : "font-semibold text-[#b42318]"}>{status}</span>
                       </td>
-                      <td className="whitespace-nowrap px-2 py-2 text-xs text-muted">{shortDate(user.createdAt)}</td>
                     </tr>
                   );
                 })}
@@ -368,31 +349,19 @@ export function UserDetail({
         {memberships.length === 0 ? <p className="mt-2 text-sm text-muted">No organization memberships.</p> : null}
         <ul className="mt-2">
           {memberships.map((membership) => (
-            <li key={membership.id} className="min-w-0 border-t border-line py-3">
-              <p className="break-words font-semibold">{membership.organizationName}</p>
-              <p className="text-sm text-muted">{membership.roleName} · {membership.status === "ACTIVE" ? "Active" : membership.status === "INVITED" ? "Invited" : "Removed"}</p>
-              {canEdit && membership.status !== "DISABLED" ? (
-                <div className="mt-2 space-y-2">
-                  <form action={actions?.changeRole} className="pc-form-row">
-                    <input type="hidden" name="organizationId" value={membership.organizationId} />
-                    <input type="hidden" name="membershipId" value={membership.id} />
-                    <input type="hidden" name="next" value={`/users/${user.id}`} />
-                    <select name="roleId" aria-label={`Role at ${membership.organizationName}`} className="pc-control w-full" defaultValue={membership.roleId}>
-                      {membership.roles.map((role) => (
-                        <option key={role.id} value={role.id}>{role.name}</option>
-                      ))}
-                    </select>
-                    <Button type={submit(actions?.changeRole)} variant="secondary" className="w-full sm:w-auto">Save role</Button>
-                  </form>
-                  <form action={actions?.removeMember}>
-                    <input type="hidden" name="organizationId" value={membership.organizationId} />
-                    <input type="hidden" name="membershipId" value={membership.id} />
-                    <input type="hidden" name="next" value={`/users/${user.id}`} />
-                    <Button type={submit(actions?.removeMember)} variant="danger" className="w-full sm:w-auto">Remove</Button>
-                  </form>
-                </div>
-              ) : null}
-            </li>
+            <MemberRow
+              key={membership.id}
+              title={membership.organizationName}
+              detail={`${membership.roleName} · ${membership.status === "ACTIVE" ? "Active" : membership.status === "INVITED" ? "Invited" : "Removed"}`}
+              organizationId={membership.organizationId}
+              membershipId={membership.id}
+              roleId={membership.roleId}
+              roles={membership.roles}
+              roleLabel={`Role at ${membership.organizationName}`}
+              next={`/users/${user.id}`}
+              editable={canEdit && membership.status !== "DISABLED"}
+              actions={{ changeRole: actions?.changeRole, removeMember: actions?.removeMember }}
+            />
           ))}
         </ul>
         {canEdit && placements.length > 0 ? (

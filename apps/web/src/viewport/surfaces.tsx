@@ -13,6 +13,7 @@ import { AdminShell } from "@/components/admin-shell";
 import { OrgShell } from "@/components/org-shell";
 import { NewOrganizationForm, OrganizationDetail, OrganizationsList } from "@/components/organizations-console";
 import { UserDetail, UsersList } from "@/components/users-console";
+import { SubTabs } from "@/components/sub-tabs";
 import { TableScroll } from "@/components/table-scroll";
 import { PageHeader } from "@/components/ui";
 import { buildSwitcher } from "@/features/navigation/switcher";
@@ -198,6 +199,15 @@ export async function ViewportSurface({
             canCreate
             newHref="/viewport/admin/orgs/new"
             detailHref={() => "/viewport/admin/orgs/detail"}
+            tabs={
+              <SubTabs
+                tabs={[
+                  { id: "active", href: "/viewport/admin/orgs", label: "Active" },
+                  { id: "deleted", href: "/viewport/admin/orgs", label: "Deleted (0)" },
+                ]}
+                active="active"
+              />
+            }
             organizations={[
               {
                 id: "org-northstar",
@@ -322,11 +332,13 @@ export async function ViewportSurface({
                   name: "Stephen Operator",
                   disabled: false,
                   staffRole: "SUPER_ADMIN",
-                  staffTotp: "enrolled",
-                  organizations: [organization.name],
-                  orgRoles: ["Owner"],
+                  organizations: [
+                    { name: organization.name, role: "Owner" },
+                    { name: "Harbor Weekly", role: "Editor" },
+                    { name: "Summit Daily", role: "User" },
+                  ],
+                  avatarVersion: null,
                   lastActiveAt: "2026-11-28T12:00:00.000Z",
-                  createdAt: "2026-01-05T12:00:00.000Z",
                 },
               ]}
             />

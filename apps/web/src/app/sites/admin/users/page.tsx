@@ -43,6 +43,8 @@ export default async function PlatformUsersPage({
     where: and.length ? { AND: and } : undefined,
     include: {
       staff: true,
+      // Only the version stamp for the picture URL; the image bytes stay in the database.
+      avatar: { select: { updatedAt: true } },
       sessions: { select: { lastActiveAt: true }, orderBy: { lastActiveAt: "desc" }, take: 1 },
       memberships: {
         where: { status: { not: "DISABLED" } },
@@ -62,11 +64,9 @@ export default async function PlatformUsersPage({
       disabled: Boolean(user.disabledAt),
       deleted: Boolean(user.deletedAt),
       staffRole: activeStaff?.role ?? null,
-      staffTotp: activeStaff ? (activeStaff.totpConfirmedAt ? "enrolled" : "pending") : null,
-      organizations: user.memberships.map((membership) => membership.organization.name),
-      orgRoles: [...new Set(user.memberships.map((membership) => membership.role.name))],
+      organizations: user.memberships.map((membership) => ({ name: membership.organization.name, role: membership.role.name })),
+      avatarVersion: user.avatar ? user.avatar.updatedAt.getTime() : null,
       lastActiveAt: user.sessions[0]?.lastActiveAt.toISOString() ?? null,
-      createdAt: user.createdAt.toISOString(),
     };
   });
   return (

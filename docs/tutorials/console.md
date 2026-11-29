@@ -23,12 +23,12 @@ Press **Ctrl + K** (**Cmd + K** on a Mac) and type a page name to jump there, fo
 Your picture at the top right opens **Your settings**, **Downloads**, **Support** and **Log out**. The PubCommand logo takes you to the app home page.
 
 ## Users
-Every account is in one table: customers and PubCommand staff.
+Every account is in one table: customers and PubCommand staff. Each row shows the person's picture (or their initials), their organizations with their role in each (for example "Acme · Admin", and "+2 more" when there are more), their staff role, when they were last active and whether the account is active.
 
 1. Open **Users**.
 2. Type in **Search name, email or organization**. Tick **Staff only** or **Disabled** to narrow the list. Click **Search**. **Clear** resets it.
 3. A staff member's **Staff role** can be changed in the row: pick it and click **Save**.
-4. Click a person to see their **Profile**, password, 2FA, sessions and organizations. From there you can **Reset 2FA**, **Sign out of all sessions**, **Disable account**, and add them to an organization or change their role there.
+4. Click a person to see their **Profile**, password, 2FA, sessions and organizations. From there you can **Reset 2FA**, **Sign out of all sessions**, **Disable account**, and add them to an organization. Each organization has its own role list with **Save role** and **Remove**, the same as on the organization's page.
 
 ### Add a staff member
 1. Open **Add a staff member** above the table.
@@ -36,10 +36,11 @@ Every account is in one table: customers and PubCommand staff.
 3. They get a sign-in link by email and must set up 2FA before the console opens.
 
 ## Organizations
-1. Open **Organizations**. Search by name or slug. The **Active** and **Deleted** tabs split the list.
-2. **Edit** opens the organization's console page: plan (**Change plan**), members (**Add member**, **Save role**, **Remove**), **Add me as admin**, **Suspend** / **Reactivate** and **Impersonate**.
-3. **Open org** opens the organization's own site in a new tab.
-4. **New organization** creates one: name, plan, niche and first admin email, then **Create organization**.
+1. Open **Organizations**. Search by name or slug. The **Active** and **Deleted (n)** tabs under the heading split the list.
+2. **Edit** opens the organization's console page. Up front: its plan (**Change plan**) and members (**Save role**, **Remove**, **Add member**).
+3. Click **More actions** to open the less common tools: **Add me as admin**, **Impersonate** (type a member's email) and **Suspend** / **Reactivate**. It opens by itself when you are not a member yet. **Delete organization** stays in its own red section at the bottom.
+4. **Open org** opens the organization's own site in a new tab.
+5. **New organization** creates one: name, plan, niche and first admin email, then **Create organization**.
 
 ## Apps
 **Apps** decides which apps exist for everyone, how their dashboard cards look, and which apps a new organization starts with. Plans are no longer edited here or anywhere else in the console.

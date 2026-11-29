@@ -1,7 +1,7 @@
 import { AGENT_EMAIL_DOMAIN, buildSiteUrl, isAlwaysOnModule, PLATFORM_PERMISSIONS, platformCan } from "@pubcommand/core";
 import { entitledFromState, loadEntitlementStates, rawPrisma } from "@pubcommand/db";
 import { OrganizationsList, type OrganizationListItem } from "@/components/organizations-console";
-import Link from "next/link";
+import { SubTabs } from "@/components/sub-tabs";
 import { Flash } from "@/components/ui";
 import { readSession, readStaff, rootDomain } from "@/lib/auth";
 import { currentRequest } from "@/lib/request";
@@ -52,21 +52,24 @@ export default async function OrgsPage({ searchParams }: { searchParams: Promise
       openUrl: buildSiteUrl({ rootDomain: root, requestHost: request.host, site: { kind: "org", slug: organization.slug }, pathname: "/" }),
     };
   });
-  const tab = (active: boolean) =>
-    `inline-flex min-h-11 items-center border-b-2 px-3 text-sm font-medium ${active ? "border-accent text-accent" : "border-transparent text-muted hover:text-ink"}`;
   return (
     <div>
       <Flash error={query.error} notice={query.notice} />
-      <nav className="mb-4 flex gap-1 border-b border-line" aria-label="Filter organizations">
-        <Link href="/orgs" className={tab(!showDeleted)}>Active</Link>
-        <Link href="/orgs?show=deleted" className={tab(showDeleted)}>Deleted ({deletedCount})</Link>
-      </nav>
       <OrganizationsList
         organizations={organizations}
         rootDomain={root}
         query={search}
         hiddenParams={showDeleted ? { show: "deleted" } : {}}
         canCreate={Boolean(staff && platformCan(staff.role, PLATFORM_PERMISSIONS.manageOrgs))}
+        tabs={
+          <SubTabs
+            tabs={[
+              { id: "active", href: "/orgs", label: "Active" },
+              { id: "deleted", href: "/orgs?show=deleted", label: `Deleted (${deletedCount})` },
+            ]}
+            active={showDeleted ? "deleted" : "active"}
+          />
+        }
       />
     </div>
   );

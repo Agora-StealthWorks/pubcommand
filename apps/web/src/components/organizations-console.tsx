@@ -1,6 +1,7 @@
 import { defaultPlanChoice, NICHE_LABELS, NICHES, organizationPublicUrl } from "@pubcommand/core";
 import { Button, Input, Label } from "@pubcommand/ui";
 import Link from "next/link";
+import { MemberRow } from "./member-row";
 import { OrgSlugField } from "./org-slug-field";
 import { TableScroll } from "./table-scroll";
 
@@ -32,7 +33,7 @@ export type OrganizationListItem = {
 
 const primaryLink =
   "inline-flex min-h-11 w-full items-center justify-center rounded-md border border-accent bg-accent px-4 text-sm font-semibold text-white sm:w-auto";
-const rowButton = "inline-flex min-h-9 items-center justify-center rounded-md border border-line bg-white px-3 text-xs font-semibold text-ink hover:bg-canvas";
+const rowButton = "inline-flex min-h-11 items-center justify-center rounded-md border border-line bg-white px-3 text-xs font-semibold text-ink hover:bg-canvas";
 
 function statusOf(organization: OrganizationListItem): { text: string; tone: string } {
   if (organization.deleted) return { text: "Deleted", tone: "bg-[#fef3f2] text-[#b42318]" };
@@ -56,6 +57,7 @@ export function OrganizationsList({
   hiddenParams = {},
   newHref = "/orgs/new",
   detailHref = (id: string) => `/orgs/${id}`,
+  tabs,
 }: {
   organizations: OrganizationListItem[];
   rootDomain: string;
@@ -66,10 +68,12 @@ export function OrganizationsList({
   hiddenParams?: Record<string, string>;
   newHref?: string;
   detailHref?: (id: string) => string;
+  /** Active / Deleted tabs (SubTabs), shown under the heading. */
+  tabs?: React.ReactNode;
 }) {
   return (
     <div>
-      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div className={`${tabs ? "mb-4" : "mb-6"} flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between`}>
         <div className="min-w-0">
           <h1 className="break-words text-2xl font-semibold tracking-tight text-ink">Organizations</h1>
           <p className="mt-1 max-w-2xl text-sm text-muted">Every organization on PubCommand. Edit opens its console page; Open org opens its own site in a new tab.</p>
@@ -80,6 +84,7 @@ export function OrganizationsList({
           </Link>
         ) : null}
       </div>
+      {tabs}
       <form action={listPath} method="get" className="pc-form-row mb-4">
         {Object.entries(hiddenParams).map(([name, value]) => (
           <input key={name} type="hidden" name={name} value={value} />
@@ -287,6 +292,8 @@ export function OrganizationDetail({
 }) {
   const publicUrl = organizationPublicUrl(organization.slug, rootDomain);
   const detailPath = `/orgs/${organization.id}`;
+  // Impersonate, Suspend and "Add me as admin" sit in a collapsed "More actions" section.
+  const showMore = canManage || ((canImpersonate || canSuspend) && !organization.deleted);
   return (
     <div className="space-y-4">
       <Link href={listHref} className="inline-flex min-h-11 items-center text-sm font-semibold text-accent">
@@ -318,7 +325,7 @@ export function OrganizationDetail({
             You are not a member, so you cannot open it yet.{" "}
             {canManage ? (
               <>
-                <a href="#members" className="font-semibold text-accent">Add yourself as admin</a>
+                <a href="#add-self" className="font-semibold text-accent">Add yourself as admin</a>
                 {canImpersonate ? " or " : "."}
               </>
             ) : null}
@@ -359,97 +366,88 @@ export function OrganizationDetail({
         {members.length === 0 ? <p className="mt-2 text-sm text-muted">No members yet.</p> : null}
         <ul className="mt-2">
           {members.map((member) => (
-            <li key={member.id} className="flex flex-col gap-2 border-t border-line py-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="min-w-0">
-                <p className="pc-break font-semibold">{member.email}</p>
-                <p className="text-sm text-muted">{member.roleName} · {statusLabel(member.status)}</p>
-              </div>
-              {canManage && member.status !== "DISABLED" ? (
-                <div className="flex w-full min-w-0 flex-col gap-2">
-                  <form action={actions?.changeRole} className="pc-form-row">
-                    <input type="hidden" name="organizationId" value={organization.id} />
-                    <input type="hidden" name="membershipId" value={member.id} />
-                    <select name="roleId" aria-label={`Role for ${member.email}`} className="pc-control w-full" defaultValue={member.roleId}>
-                      {roles.map((role) => (
-                        <option key={role.id} value={role.id}>{role.name}</option>
-                      ))}
-                    </select>
-                    <Button type={actions?.changeRole ? "submit" : "button"} variant="secondary" className="w-full sm:w-auto">
-                      Save role
-                    </Button>
-                  </form>
-                  <form action={actions?.removeMember}>
-                    <input type="hidden" name="organizationId" value={organization.id} />
-                    <input type="hidden" name="membershipId" value={member.id} />
-                    <Button type={actions?.removeMember ? "submit" : "button"} variant="danger" className="w-full sm:w-auto">
-                      Remove
-                    </Button>
-                  </form>
-                </div>
-              ) : null}
-            </li>
+            <MemberRow
+              key={member.id}
+              title={member.email}
+              detail={`${member.roleName} · ${statusLabel(member.status)}`}
+              organizationId={organization.id}
+              membershipId={member.id}
+              roleId={member.roleId}
+              roles={roles}
+              roleLabel={`Role for ${member.email}`}
+              editable={canManage && member.status !== "DISABLED"}
+              actions={{ changeRole: actions?.changeRole, removeMember: actions?.removeMember }}
+            />
           ))}
         </ul>
-        {canManage ? (
-          <div className="mt-4 space-y-4 border-t border-line pt-4">
-            {roles.length > 0 ? (
-              <form action={actions?.addMember} className="pc-form-row">
-                <input type="hidden" name="organizationId" value={organization.id} />
-                <Input name="email" type="email" required placeholder="person@example.com" aria-label="Member email" />
-                <select name="roleId" aria-label="Role" className="pc-control w-full" defaultValue={roles[0]?.id}>
-                  {roles.map((role) => (
-                    <option key={role.id} value={role.id}>
-                      {role.name}
-                    </option>
-                  ))}
-                </select>
-                <Button type={actions?.addMember ? "submit" : "button"} className="w-full sm:w-auto">
-                  Add member
-                </Button>
-              </form>
-            ) : null}
-            {selfIsAdmin ? (
-              <p className="text-sm text-muted">You already administer this organization.</p>
-            ) : (
-              <form action={actions?.addSelf}>
-                <input type="hidden" name="organizationId" value={organization.id} />
-                <Button type={actions?.addSelf ? "submit" : "button"} variant="secondary" className="w-full sm:w-auto">
-                  Add me as admin
-                </Button>
-              </form>
-            )}
-          </div>
+        {canManage && roles.length > 0 ? (
+          <form action={actions?.addMember} className="pc-form-row mt-4 border-t border-line pt-4">
+            <input type="hidden" name="organizationId" value={organization.id} />
+            <Input name="email" type="email" required placeholder="person@example.com" aria-label="Member email" />
+            <select name="roleId" aria-label="Role" className="pc-control w-full" defaultValue={roles[0]?.id}>
+              {roles.map((role) => (
+                <option key={role.id} value={role.id}>
+                  {role.name}
+                </option>
+              ))}
+            </select>
+            <Button type={actions?.addMember ? "submit" : "button"} className="w-full sm:w-auto">
+              Add member
+            </Button>
+          </form>
         ) : null}
       </section>
-      {canSuspend && !organization.deleted ? (
-        <section className="rounded-lg border border-line bg-white p-4">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Access</h2>
-          <p className="mt-2 text-sm text-muted">
-            {organization.suspended ? "Members cannot open this organization while it is suspended." : "Suspending blocks every member until you reactivate it."}
-          </p>
-          <form action={actions?.suspend} className="mt-3">
-            <input type="hidden" name="organizationId" value={organization.id} />
-            <input type="hidden" name="suspend" value={organization.suspended ? "0" : "1"} />
-            <input type="hidden" name="next" value={detailPath} />
-            <Button type={actions?.suspend ? "submit" : "button"} variant="danger" className="w-full sm:w-auto">
-              {organization.suspended ? "Reactivate" : "Suspend"}
-            </Button>
-          </form>
-        </section>
+      {showMore ? (
+        <details id="more-actions" className="scroll-mt-4 rounded-lg border border-line bg-white" open={workspace?.access === "none" && !organization.deleted}>
+          <summary className="flex min-h-11 cursor-pointer items-center px-4 text-sm font-semibold">More actions</summary>
+          <div className="divide-y divide-line border-t border-line">
+            {canManage ? (
+              <div id="add-self" className="scroll-mt-4 p-4">
+                <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Add me as admin</h2>
+                {selfIsAdmin ? (
+                  <p className="mt-2 text-sm text-muted">You already administer this organization.</p>
+                ) : (
+                  <form action={actions?.addSelf} className="mt-3">
+                    <input type="hidden" name="organizationId" value={organization.id} />
+                    <Button type={actions?.addSelf ? "submit" : "button"} variant="secondary" className="w-full sm:w-auto">
+                      Add me as admin
+                    </Button>
+                  </form>
+                )}
+              </div>
+            ) : null}
+            {canImpersonate && !organization.deleted ? (
+              <div id="impersonate" className="scroll-mt-4 p-4">
+                <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Impersonate</h2>
+                <form action={actions?.impersonate} className="pc-form-row mt-3">
+                  <input type="hidden" name="organizationId" value={organization.id} />
+                  <Input name="email" type="email" required placeholder="member@example.com" aria-label="Member email to impersonate" />
+                  <Button type={actions?.impersonate ? "submit" : "button"} className="w-full sm:w-auto">
+                    Impersonate
+                  </Button>
+                </form>
+              </div>
+            ) : null}
+            {canSuspend && !organization.deleted ? (
+              <div className="p-4">
+                <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Access</h2>
+                <p className="mt-2 text-sm text-muted">
+                  {organization.suspended ? "Members cannot open this organization while it is suspended." : "Suspending blocks every member until you reactivate it."}
+                </p>
+                <form action={actions?.suspend} className="mt-3">
+                  <input type="hidden" name="organizationId" value={organization.id} />
+                  <input type="hidden" name="suspend" value={organization.suspended ? "0" : "1"} />
+                  <input type="hidden" name="next" value={detailPath} />
+                  <Button type={actions?.suspend ? "submit" : "button"} variant="danger" className="w-full sm:w-auto">
+                    {organization.suspended ? "Reactivate" : "Suspend"}
+                  </Button>
+                </form>
+              </div>
+            ) : null}
+          </div>
+        </details>
       ) : null}
       {children}
-      {canImpersonate && !organization.deleted ? (
-        <section id="impersonate" className="scroll-mt-4 rounded-lg border border-line bg-white p-4">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Impersonate</h2>
-          <form action={actions?.impersonate} className="pc-form-row mt-3">
-            <input type="hidden" name="organizationId" value={organization.id} />
-            <Input name="email" type="email" required placeholder="member@example.com" aria-label="Member email to impersonate" />
-            <Button type={actions?.impersonate ? "submit" : "button"} className="w-full sm:w-auto">
-              Impersonate
-            </Button>
-          </form>
-        </section>
-      ) : null}
     </div>
   );
 }
