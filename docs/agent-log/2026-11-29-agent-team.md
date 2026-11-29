@@ -13,13 +13,12 @@
   local Postgres created and migrated (stopped at the end; start it with `service postgresql start`).
   Tested here: 12 s, then all 17 `packages/db` test files passed. The Railway token is saved on it.
 - `.mcp.json` adds the platform MCP server (`admin.pubcommand.com/api/mcp`) as `pubcommand-admin`
-  for the Brain agent.
+  for the Brain agent. A platform agent key is saved on the PubCommand environment (proxy-injected);
+  tested: `whoami` answers as a platform agent with admin changes allowed, 79 tools.
 - `DEPLOY.md`: there is no `ispy` service yet (the web service runs iSpy jobs); the files bucket exists.
 - Weekly scheduled run of the agent team (see the scheduled task "PubCommand weekly agent review").
 
 ## Open
-- The platform MCP server needs a platform agent key (`pca_`) saved on the PubCommand environment
-  for `admin.pubcommand.com`; until then the Brain agent works from the code.
 - The setup script is proven only when a fresh session starts on the PubCommand environment.
 
 ## Lesson
