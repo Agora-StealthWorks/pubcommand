@@ -35,7 +35,11 @@ const ESP_SIGNATURES: [RegExp, string][] = [
   [/emarsys/i, "Emarsys"],
 ];
 
-const CAMPAIGN_HEADERS = ["x-campaign", "x-campaign-id", "x-campaignid", "x-mc-campaign", "x-mailgun-campaign-id", "x-sfmc-stack", "x-job", "x-jobid", "x-mailer-campaign", "x-sg-eid", "x-ses-configuration-set", "x-emarsys-campaign", "x-iterable-campaign-id"];
+/**
+ * Headers that name one campaign / send job. Not used: Feedback-ID, X-SFMC-Stack and
+ * X-SES-Configuration-Set (shared by every send of a sender) and X-SG-EID (one per recipient).
+ */
+const CAMPAIGN_HEADERS = ["x-campaign", "x-campaign-id", "x-campaignid", "x-mc-campaign", "x-mailgun-campaign-id", "x-job", "x-jobid", "x-mailer-campaign", "x-emarsys-campaign", "x-iterable-campaign-id"];
 
 function authValue(results: string, method: string): string | null {
   const m = results.match(new RegExp(`\\b${method}\\s*=\\s*([a-z]+)`, "i"));
@@ -46,7 +50,7 @@ export function senderFacts(headers: Record<string, string>): SenderFacts {
   const h = (name: string) => headers[name.toLowerCase()] ?? null;
   const haystack = [h("x-mailer"), h("x-sender"), h("return-path"), h("received"), h("dkim-signature"), h("feedback-id"), h("x-feedback-id"), h("list-unsubscribe"), h("message-id")].filter(Boolean).join(" ");
   const esp = ESP_SIGNATURES.find(([re]) => re.test(haystack))?.[1] ?? null;
-  const campaign = CAMPAIGN_HEADERS.map((name) => h(name)).find((v) => v && v.trim()) ?? h("feedback-id")?.split(":")[0] ?? null;
+  const campaign = CAMPAIGN_HEADERS.map((name) => h(name)).find((v) => v && v.trim()) ?? null;
   const listId = h("list-id")?.match(/<([^>]+)>/)?.[1] ?? h("list-id") ?? null;
   const results = h("authentication-results") ?? h("arc-authentication-results");
   const auth = results ? { spf: authValue(results, "spf"), dkim: authValue(results, "dkim"), dmarc: authValue(results, "dmarc") } : null;
