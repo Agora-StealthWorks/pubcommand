@@ -2,6 +2,7 @@ import { classifyPermissions, memberAppAccessRules, type AccessSubject } from "@
 import { moduleRegistry } from "@pubcommand/modules";
 import type { Prisma } from "@prisma/client";
 import { entitledFromState, loadEntitlementState, superAdminEntitledFromState } from "./entitlements";
+import { loadMemberGroups, memberGroupGrants } from "./role-templates";
 import { tenantDb } from "./tenant";
 
 export async function loadAccessSubject(
@@ -17,9 +18,10 @@ export async function loadAccessSubject(
   if (!membership) return null;
   const state = await loadEntitlementState(organizationId);
   if (!state || state.deleted) return null;
-  const [exclusions, appLevels] = await Promise.all([
+  const [exclusions, appLevels, groups] = await Promise.all([
     db.exclusion.findMany(),
     db.memberAppAccess.findMany({ where: { userId } }),
+    loadMemberGroups(organizationId, userId),
   ]);
   const member = memberAppAccessRules({
     userId,
@@ -42,6 +44,9 @@ export async function loadAccessSubject(
       })),
       // Per-member app access (Settings → Users). Scoped like the member's role.
       ...member.grants.map((grant) => ({ ...grant, brandId: membership.role.brandId, workspaceId: membership.role.workspaceId })),
+      // Groups (the organization's own and platform-wide) add app access on top of the role.
+      // Member exclusions below still beat them, and can() checks entitlement first.
+      ...memberGroupGrants(groups),
     ],
     exclusions: [
       ...exclusions.map((exclusion) => ({

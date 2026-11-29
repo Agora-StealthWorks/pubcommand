@@ -55,6 +55,19 @@ export {
   type PurgeDomain,
 } from "./lifecycle";
 export { ensureBuiltInMemberRoles, ensureBuiltInMemberRolesForAll, ensureBuiltInRolesForAll, ensureOwnerPermissions } from "./roles";
+export {
+  deletePlatformRoleTemplate,
+  ensurePlatformRoleTemplates,
+  loadMemberGroups,
+  loadRoleTemplates,
+  memberGroupGrants,
+  resetRoleToTemplate,
+  syncOrganizationRoleTemplates,
+  syncRoleTemplatesForAll,
+  type MemberGroupAccess,
+  type RoleSyncResult,
+  type RoleTemplateRecord,
+} from "./role-templates";
 export { changeOwnPassword, memberPasswordFacts, resetForgottenPassword, setMemberPassword, updateOwnName } from "./passwords";
 export { createAgentMember, createPlatformAgent, removeAgentMember, type CreatedAgent } from "./agents";
 export { loadBrandLook, syncAllBrandLooks, syncBrandLook, type BrandLookValues } from "./brand-look";

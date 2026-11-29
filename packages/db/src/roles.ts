@@ -2,6 +2,7 @@ import { BUILT_IN_MEMBER_ROLES, builtInRolePermissions } from "@pubcommand/core"
 import { moduleRegistry } from "@pubcommand/modules";
 import type { Prisma } from "@prisma/client";
 import { rawPrisma } from "./client";
+import { syncRoleTemplatesForAll, type RoleSyncResult } from "./role-templates";
 
 /**
  * Create-only: gives an organization the built-in User and Editor roles when a
@@ -52,7 +53,11 @@ export async function ensureBuiltInMemberRolesForAll(): Promise<number> {
   return (await ensureBuiltInRolesForAll()).rolesCreated;
 }
 
-export async function ensureBuiltInRolesForAll(): Promise<{ rolesCreated: number; ownerGrantsAdded: number }> {
+/**
+ * Boot step: built-in roles and Owner grants (above), then every organization's roles follow the
+ * platform role templates (role-templates.ts). Returns what changed.
+ */
+export async function ensureBuiltInRolesForAll(): Promise<{ rolesCreated: number; ownerGrantsAdded: number; templates: RoleSyncResult }> {
   const orgs = await rawPrisma().organization.findMany({ where: { deletedAt: null }, select: { id: true } });
   let rolesCreated = 0;
   let ownerGrantsAdded = 0;
@@ -62,5 +67,6 @@ export async function ensureBuiltInRolesForAll(): Promise<{ rolesCreated: number
       ownerGrantsAdded += await ensureOwnerPermissions(tx, org.id);
     });
   }
-  return { rolesCreated, ownerGrantsAdded };
+  const { organizations: _organizations, ...templates } = await syncRoleTemplatesForAll();
+  return { rolesCreated, ownerGrantsAdded, templates };
 }
