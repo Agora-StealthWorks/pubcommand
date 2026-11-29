@@ -359,11 +359,23 @@ function PublicationBlock({ ctx, publication: pub }: { ctx: Ctx; publication: Pu
               <form action={makeListOfBrandAction} className="flex flex-wrap items-end gap-2">
                 <Back to={ctx.back} />
                 <input type="hidden" name="publicationId" value={pub.id} />
-                <label className={`${label} min-w-0 flex-1`}>
-                  Really one list of a brand? Make it a list of…
-                  <BrandSelect ctx={ctx} required none="Pick the brand" />
-                </label>
-                <button type="submit" className={btnSm}>Make it a list</button>
+                {pub.linkedBrandId ? (
+                  <>
+                    <input type="hidden" name="brandId" value={pub.linkedBrandId} />
+                    <p className="w-full text-xs text-muted">Is {pub.name} really one list of {ctx.brandName.get(pub.linkedBrandId)?.split(" › ").pop() ?? "its brand"} (not the brand itself)?</p>
+                    <button type="submit" className={btnSm}>
+                      Make it a list of {ctx.brandName.get(pub.linkedBrandId)?.split(" › ").pop() ?? "its brand"}
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <label className={`${label} min-w-0 flex-1`}>
+                      Really one list of a brand? Make it a list of…
+                      <BrandSelect ctx={ctx} required none="Pick the brand" />
+                    </label>
+                    <button type="submit" className={btnSm}>Make it a list</button>
+                  </>
+                )}
               </form>
               <div className="flex flex-wrap gap-2">
                 <Popup label="Merge…" title={`Merge ${pub.name} into another publication`}>

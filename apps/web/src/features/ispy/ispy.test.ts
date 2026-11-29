@@ -369,4 +369,31 @@ describe("iSpy shared data", () => {
     });
     await db.organization.deleteMany({ where: { id: org.id } });
   });
+
+  it("makes a publication that was wrongly its brand's own a list of that brand's real publication", async () => {
+    const { ensurePublicationForBrand } = await import("./structure");
+    const { makeListOf } = await import("./merge");
+    const org = await db.organization.create({ data: { name: `${suffix} Swan Two`, slug: `sw2-${suffix}`, planId: ids.plan, seatLimit: 5 } });
+    const brand = await tenantDb(org.id).brand.create({ data: { organizationId: org.id, name: `${suffix} GS Fraternity`, slug: `gsf2-${suffix}`, niche: "finance" } });
+    const wrong = await ispyDb(async (tx) => {
+      const publisher = await tx.ispyPublisher.create({ data: { name: `${suffix} Swan Two`, type: "INTERNAL", linkedOrganizationId: org.id } });
+      const pub = await tx.ispyPublication.create({ data: { publisherId: publisher.id, name: `${suffix} GS Daily`, linkedBrandId: brand.id, linkedOrganizationId: org.id } });
+      return { publisher, pub };
+    });
+    // What Make it a list of <brand> does: release the brand, then find or make the brand's real publication.
+    const into = await ispyDb(async (tx) => {
+      await tx.ispyPublication.updateMany({ where: { id: wrong.pub.id, linkedBrandId: brand.id }, data: { linkedBrandId: null } });
+      return ensurePublicationForBrand(tx, brand.id);
+    });
+    expect(into).not.toBe(wrong.pub.id);
+    expect(await makeListOf(wrong.pub.id, into!, null)).toMatchObject({ ok: true });
+    const after = await ispyDb(async (tx) => ({
+      brandPub: await tx.ispyPublication.findUnique({ where: { id: into! } }),
+      list: await tx.ispyList.findFirst({ where: { publicationId: into!, deletedAt: null } }),
+    }));
+    expect(after.brandPub).toMatchObject({ name: brand.name, linkedBrandId: brand.id, publisherId: wrong.publisher.id });
+    expect(after.list?.name).toBe(`${suffix} GS Daily`);
+    await ispyDb((tx) => tx.ispyPublisher.deleteMany({ where: { id: wrong.publisher.id } }));
+    await db.organization.deleteMany({ where: { id: org.id } });
+  });
 });

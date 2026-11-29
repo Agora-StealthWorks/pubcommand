@@ -172,8 +172,13 @@ export async function makeListOfBrandAction(formData: FormData) {
   const fromId = uuidOrNull(formData.get("publicationId"));
   const brandId = uuidOrNull(formData.get("brandId"));
   if (!fromId || !brandId) go(back, { error: "Pick the brand it is a list of." });
-  const intoId = await ispyDb((tx) => ensurePublicationForBrand(tx, brandId), { timeout: 60_000 });
-  if (!intoId) go(back, { error: "That brand no longer exists." });
+  // If this publication is (wrongly) the brand's own, release it first so the brand's real
+  // publication is found or made, rather than making it a list of itself.
+  const intoId = await ispyDb(async (tx) => {
+    await tx.ispyPublication.updateMany({ where: { id: fromId, linkedBrandId: brandId }, data: { linkedBrandId: null } });
+    return ensurePublicationForBrand(tx, brandId);
+  }, { timeout: 60_000 });
+  if (!intoId || intoId === fromId) go(back, { error: "That brand no longer exists." });
   const result = await makeListOf(fromId, intoId, staff.userId);
   if ("error" in result) go(back, { error: result.error });
   go(back, { notice: `It is now a list of that brand, with its mail and inbox${result.inboxesDeleted ? `; ${result.inboxesDeleted} unused inbox${result.inboxesDeleted === 1 ? "" : "es"} deleted` : ""}.` });
