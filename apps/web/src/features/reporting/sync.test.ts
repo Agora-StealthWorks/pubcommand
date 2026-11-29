@@ -29,6 +29,15 @@ const fakeFetch = (async (input: RequestInfo | URL) => {
     const items = Object.entries(sheet.tabs).map(([gid, t]) => `items.push({name: "${t.name}", pageUrl: "x", gid: "${gid}", initialSheet: false});`);
     return new Response(`<html><script>${items.join("")}</script></html>`, { status: 200 });
   }
+  if (url.pathname.endsWith("/gviz/tq") && sheet) {
+    // Google's query CSV of a named tab. It guesses one type per column: read together with number rows, the text
+    // header comes back blank (which is why the header must be read on its own).
+    const tab = Object.values(sheet.tabs).find((t) => t.name === url.searchParams.get("sheet"));
+    const [, a, b] = /A(\d+):[A-Z]+(\d+)/.exec(url.searchParams.get("range") ?? "") ?? [];
+    const lines = [HEAD, ...(tab?.rows ?? [])].slice(Number(a) - 1, Number(b));
+    if (Number(a) === 1 && lines.length > 1) lines[0] = HEAD.replace(/[^,]/g, "");
+    return new Response(lines.join("\n"), { status: 200 });
+  }
   if (!url.pathname.endsWith("/export")) return new Response("no", { status: 404 });
   if (sheet) {
     const tab = sheet.tabs[url.searchParams.get("gid") ?? Object.keys(sheet.tabs)[0]!];
@@ -195,6 +204,39 @@ describe("history import", () => {
     ]);
     expect(source.status).toBe("OK");
     expect(source.lastError).toContain('"Sheet 1 · 2023" and "Sheet 2 (first tab only: tabs could not be listed)" both have sales from 2023-06-15 to 2023-06-15');
+    sheets = {};
+  });
+
+  it("reads only the tab typed, with its header read on its own (no service account)", async () => {
+    sheets = {
+      "hist-g": {
+        htmlview: false,
+        tabs: {
+          "0": { name: "Notes", rows: [] },
+          "9": { name: "2024", rows: [line("02/01/2024", "T24", "Order form A", "In-house", 3, "$30")] },
+        },
+      },
+    };
+    await platformTx((tx) => tx.reportSource.update({ where: { id: HISTORY_SOURCE }, data: { spreadsheetId: "hist-g", sheets: ["hist-g"], tab: "2024" } }));
+    expect(await startHistoryImport(fakeFetch)).toEqual({ sheets: 1, tabs: 1 });
+    expect((await stepHistoryImport({ fetchImpl: fakeFetch })).status).toBe("OK");
+    const report = await salesReport(parseView({ from: "2024-01-01", to: "2024-12-31" }));
+    expect(report.rows.map((r) => [r.key, r.orders])).toEqual([["T24", 3]]);
+    sheets = {};
+  });
+
+  it("a step left over from an earlier run changes nothing after a restart", async () => {
+    sheets = { "hist-r": { htmlview: false, tabs: { "0": { name: "Sheet1", rows: [line("03/01/2024", "R1", "Order form A", "In-house", 1, "$10")] } } } };
+    await platformTx((tx) => tx.reportSource.update({ where: { id: HISTORY_SOURCE }, data: { spreadsheetId: "hist-r", sheets: ["hist-r"], tab: "" } }));
+    await startHistoryImport(fakeFetch);
+    const first = await platformTx((tx) => tx.reportSource.findUniqueOrThrow({ where: { id: HISTORY_SOURCE } }));
+    await startHistoryImport(fakeFetch);
+    const second = await platformTx((tx) => tx.reportSource.findUniqueOrThrow({ where: { id: HISTORY_SOURCE } }));
+    expect((first.progress as { runId: string }).runId).not.toBe((second.progress as { runId: string }).runId);
+    // The new run imports the sheet once.
+    expect((await stepHistoryImport({ fetchImpl: fakeFetch })).status).toBe("OK");
+    const report = await salesReport(parseView({ from: "2024-03-01", to: "2024-03-01" }));
+    expect(report.totals.orders).toBe(1);
     sheets = {};
   });
 });

@@ -6,6 +6,7 @@
  * - History sheet: every tab (one per year or quarter), each in blocks; a re-run first removes its own earlier rows;
  *   dates the daily sheet already saved are skipped.
  */
+import { randomUUID } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { appendPlatformAudit, platformTx } from "@pubcommand/db";
 import { reportingTx } from "./db";
@@ -175,7 +176,9 @@ export async function listTabs(sheetId: string, fetchImpl: Fetch = fetch): Promi
     });
     if (response.ok) {
       const body = (await response.json()) as { sheets?: { properties?: { title?: string; sheetId?: number } }[] };
-      return (body.sheets ?? []).map((s) => ({ name: s.properties?.title ?? "", gid: s.properties?.sheetId == null ? null : String(s.properties.sheetId) })).filter((t) => t.name);
+      const tabs = (body.sheets ?? []).map((s) => ({ name: s.properties?.title ?? "", gid: s.properties?.sheetId == null ? null : String(s.properties.sheetId) })).filter((t) => t.name);
+      if (!tabs.length) throw new Error("Google listed no tabs in this sheet.");
+      return tabs;
     }
     if (response.status !== 403 && response.status !== 404) throw new Error(`Google Sheets error ${response.status} listing the tabs.`);
   }
@@ -217,7 +220,7 @@ export async function startHistoryImport(fetchImpl: Fetch = fetch): Promise<{ sh
       tabs.push({ ...t, sheetId, label: listed ? label : `${label} (first tab only: tabs could not be listed)` });
     }
   }
-  const progress = newProgress(tabs);
+  const progress = newProgress(tabs, randomUUID());
   await reportingTx(async (tx) => {
     const old = await tx.salesCapture.findMany({ where: { sourceId: HISTORY_SOURCE }, select: { id: true } });
     for (const capture of old) await tx.salesRecord.deleteMany({ where: { captureId: capture.id } });
@@ -227,10 +230,15 @@ export async function startHistoryImport(fetchImpl: Fetch = fetch): Promise<{ sh
   return { sheets: sheetIds.length, tabs: tabs.length };
 }
 
-/** A tab's header row and rows `from`..`to`. Without the service account the tab's CSV is downloaded once for both. */
+/**
+ * A tab's header row and rows `from`..`to`. Without the service account a tab exported as plain CSV is downloaded once
+ * for both. A tab named but not exported (gviz) has its header read on its own: gviz guesses one type per column and
+ * would blank a text header above numbers.
+ */
 async function readTabBlock(sheetId: string, tab: TabRef, from: number, to: number, fetchImpl: Fetch): Promise<{ headers: string[]; block: unknown[][] }> {
   const token = await googleToken(await loadConnection(), fetchImpl).catch(() => null);
-  if (token) {
+  const exported = !token && (!tab.name || Boolean(tab.gid));
+  if (!exported) {
     const headers = ((await readSheetRows(sheetId, tab.name, 1, 1, fetchImpl, { gid: tab.gid }))[0] ?? []).map(cellText);
     const block = await readSheetRows(sheetId, tab.name, from, to, fetchImpl, { keepBlank: true, gid: tab.gid });
     return { headers, block };
@@ -241,9 +249,33 @@ async function readTabBlock(sheetId: string, tab: TabRef, from: number, to: numb
 
 const nonBlank = (row: unknown) => Array.isArray(row) && row.some((cell) => cellText(cell) !== "");
 
+/** Warnings when every tab is read: tabs that share dates, tabs that look cut off by the export limit. */
+function historyWarnings(progress: HistoryProgress): { text: string | null; overlaps: number; cutOff: number } {
+  const shared = overlaps(progress.tabs);
+  const cut = cutOff(progress.tabs);
+  const warnings = [
+    ...shared.map((o) => `"${o.a}" and "${o.b}" both have sales from ${o.from} to ${o.to}: if they are the same sales they are counted twice.`),
+    ...cut.map((name) => `"${name}" has exactly 50,000 rows: it was probably cut off by the export limit.`),
+  ];
+  return { text: warnings.length ? warnings.join(" ") : null, overlaps: shared.length, cutOff: cut.length };
+}
+
+async function auditFinished(progress: HistoryProgress, warnings: { overlaps: number; cutOff: number }) {
+  await appendPlatformAudit({
+    action: "reporting.sales.history_imported",
+    targetType: "report_source",
+    targetId: HISTORY_SOURCE,
+    metadata: { tabs: progress.tabs.length, rows: progress.tabs.reduce((n, t) => n + t.saved, 0), overlaps: warnings.overlaps, cutOff: warnings.cutOff },
+  });
+}
+
 /**
  * Import history blocks until done or `budgetMs` runs out: each tab in turn, 25,000 rows at a time. Runs from the job
  * every few minutes while the import is RUNNING, so a long spreadsheet survives restarts.
+ *
+ * Each block is saved under a lock on the source row, and only if the run, tab and row are still the ones this step
+ * read: a second job run, or a step left over from before a restart, changes nothing. The mapping is worked out per
+ * tab and never saved here, so one tab's headers cannot overwrite the mapping staff chose.
  */
 export async function stepHistoryImport(options: { budgetMs?: number; fetchImpl?: Fetch } = {}): Promise<{ status: string; rows: number; nextRow: number }> {
   const started = Date.now();
@@ -255,68 +287,73 @@ export async function stepHistoryImport(options: { budgetMs?: number; fetchImpl?
     // An import started before tabs were read (one sheet only) carries on as a single tab.
     const progress: HistoryProgress = readProgress(source.progress) ?? newProgress([{ name: source.tab, gid: null, sheetId: source.spreadsheetId, label: source.tab || "First tab" }]);
     const tab = progress.tabs[progress.index];
+    const from = Math.max(2, source.cursor);
+    const next = from + HISTORY_BLOCK;
     try {
-      if (!tab) {
-        await finishHistory(progress);
-        return { status: "OK", rows: imported, nextRow: source.cursor };
-      }
-      const from = Math.max(2, source.cursor);
-      const next = from + HISTORY_BLOCK;
-      // Blank rows are kept so the cursor stays on real sheet rows; a tab is done when a block has no data.
-      const { headers, block } = await readTabBlock(tab.sheetId || source.spreadsheetId, tab, from, next - 1, fetchImpl);
-      const label = tab.label || tab.name || "first tab";
+      const fetched = tab ? await readTabBlock(tab.sheetId || source.spreadsheetId, tab, from, next - 1, fetchImpl) : null;
+      const label = tab ? tab.label || tab.name || "first tab" : "";
+      const headers = fetched?.headers ?? [];
+      const block = fetched?.block ?? [];
       const mapping = effectiveMapping(source.mapping, headers);
       const missing = missingRequired(mapping);
       if (!mapping.saleDate) missing.push("Sale date");
-      if (missing.length && block.some(nonBlank)) throw new Error(`"${label}": map these columns on Reporting → Sources: ${missing.join(", ")}.`);
+      if (tab && missing.length && block.some(nonBlank)) throw new Error(`"${label}": map these columns on Reporting → Sources: ${missing.join(", ")}.`);
       const result = normalizeSheet(block, mapping, null, headers);
-      const done = !block.some(nonBlank);
-      const saved = await reportingTx(async (tx) => {
-        // Two job runs at once must not import the same block twice.
+      const tabDone = !block.some(nonBlank);
+      const outcome = await reportingTx(async (tx) => {
         const [locked] = await tx.$queryRaw<{ cursor: number; status: string; progress: unknown }[]>`SELECT cursor, status, progress FROM report_sources WHERE id = ${HISTORY_SOURCE} FOR UPDATE`;
-        const lockedIndex = readProgress(locked?.progress)?.index ?? 0;
-        if (!locked || locked.status !== "RUNNING" || Math.max(2, locked.cursor) !== from || lockedIndex !== progress.index) return false;
-        if (done) {
+        const current = readProgress(locked?.progress);
+        if (!locked || locked.status !== "RUNNING" || Math.max(2, locked.cursor) !== from || (current?.index ?? 0) !== progress.index || current?.runId !== progress.runId) return "stale" as const;
+        if (tab && !tabDone) {
+          // The daily sheet wins for the dates it saved.
+          const dailyDates = new Set((await tx.salesCapture.findMany({ where: { sourceId: DAILY_SOURCE }, select: { dates: true } })).flatMap((c) => c.dates));
+          const rows = result.rows.filter((r) => !dailyDates.has(r.saleDate));
+          const sum = totals(rows);
+          const savedDays = rows.map((r) => r.saleDate).sort();
+          const capture = await tx.salesCapture.create({
+            data: {
+              sourceId: HISTORY_SOURCE,
+              dates: savedDays.length ? [savedDays[0]!, savedDays[savedDays.length - 1]!] : [],
+              rowCount: rows.length,
+              orders: sum.orders,
+              revenueCents: BigInt(sum.revenueCents),
+              contentHash: contentHash(block),
+              trigger: "import",
+              note: [`"${label}" rows ${from}–${next - 1}`, noteFor(result)].filter(Boolean).join("; "),
+            },
+          });
+          for (let i = 0; i < rows.length; i += 1000) {
+            await tx.salesRecord.createMany({ data: rows.slice(i, i + 1000).map((row) => toRecord(row, capture.id)) });
+          }
+          imported += rows.length;
+          // The tab's own dates (daily-owned days included) are what the overlap check compares.
+          const days = result.rows.map((r) => r.saleDate).sort();
+          tab.sheetRows += block.filter(nonBlank).length;
+          tab.saved += rows.length;
+          if (days.length && (!tab.first || days[0]! < tab.first)) tab.first = days[0]!;
+          if (days.length && (!tab.last || days[days.length - 1]! > tab.last)) tab.last = days[days.length - 1]!;
+          await tx.reportSource.update({
+            where: { id: HISTORY_SOURCE },
+            // The first tab's header row is kept for the mapping screen when none was read yet.
+            data: { ...(source.headers.length ? {} : { headers }), cursor: next, progress, lastSyncAt: new Date(), lastError: null },
+          });
+          return "saved" as const;
+        }
+        if (tab) {
           tab.done = true;
           progress.index += 1;
+        }
+        if (progress.index < progress.tabs.length) {
           await tx.reportSource.update({ where: { id: HISTORY_SOURCE }, data: { cursor: 2, progress, lastSyncAt: new Date(), lastError: null } });
-          return true;
+          return "next" as const;
         }
-        // The daily sheet wins for the dates it saved.
-        const dailyDates = new Set((await tx.salesCapture.findMany({ where: { sourceId: DAILY_SOURCE }, select: { dates: true } })).flatMap((c) => c.dates));
-        const rows = result.rows.filter((r) => !dailyDates.has(r.saleDate));
-        const sum = totals(rows);
-        const days = result.rows.map((r) => r.saleDate).sort();
-        const first = days[0] ?? null;
-        const last = days[days.length - 1] ?? null;
-        const capture = await tx.salesCapture.create({
-          data: {
-            sourceId: HISTORY_SOURCE,
-            dates: first && last ? [first, last] : [],
-            rowCount: rows.length,
-            orders: sum.orders,
-            revenueCents: BigInt(sum.revenueCents),
-            contentHash: contentHash(block),
-            trigger: "import",
-            note: [`"${label}" rows ${from}–${next - 1}`, noteFor(result)].filter(Boolean).join("; "),
-          },
-        });
-        for (let i = 0; i < rows.length; i += 1000) {
-          await tx.salesRecord.createMany({ data: rows.slice(i, i + 1000).map((row) => toRecord(row, capture.id)) });
-        }
-        imported += rows.length;
-        tab.sheetRows += block.filter(nonBlank).length;
-        tab.saved += rows.length;
-        if (first && (!tab.first || first < tab.first)) tab.first = first;
-        if (last && (!tab.last || last > tab.last)) tab.last = last;
-        await tx.reportSource.update({
-          where: { id: HISTORY_SOURCE },
-          data: { headers, mapping, cursor: next, progress, status: "RUNNING", lastSyncAt: new Date(), lastError: null },
-        });
-        return true;
+        // Every tab read: finish here, under the same lock, so it happens once.
+        const warnings = historyWarnings(progress);
+        await tx.reportSource.update({ where: { id: HISTORY_SOURCE }, data: { status: "OK", cursor: 2, progress, lastSyncAt: new Date(), lastError: warnings.text } });
+        return warnings;
       });
-      if (saved && done && progress.index >= progress.tabs.length) {
-        await finishHistory(progress);
+      if (typeof outcome === "object") {
+        await auditFinished(progress, outcome);
         return { status: "OK", rows: imported, nextRow: 2 };
       }
     } catch (error) {
@@ -330,23 +367,4 @@ export async function stepHistoryImport(options: { budgetMs?: number; fetchImpl?
       return { status: source?.status ?? "RUNNING", rows: imported, nextRow: source?.cursor ?? 0 };
     }
   }
-}
-
-/** All tabs read: done, with a warning when tabs share dates or look cut off by the export limit. */
-async function finishHistory(progress: HistoryProgress): Promise<void> {
-  const shared = overlaps(progress.tabs);
-  const cut = cutOff(progress.tabs);
-  const warnings = [
-    ...shared.map((o) => `"${o.a}" and "${o.b}" both have sales from ${o.from} to ${o.to}: if they are the same sales they are counted twice.`),
-    ...cut.map((name) => `"${name}" has exactly 50,000 rows: it was probably cut off by the export limit.`),
-  ];
-  await platformTx((tx) =>
-    tx.reportSource.update({ where: { id: HISTORY_SOURCE }, data: { status: "OK", cursor: 2, progress, lastSyncAt: new Date(), lastError: warnings.length ? warnings.join(" ") : null } }),
-  );
-  await appendPlatformAudit({
-    action: "reporting.sales.history_imported",
-    targetType: "report_source",
-    targetId: HISTORY_SOURCE,
-    metadata: { tabs: progress.tabs.length, rows: progress.tabs.reduce((n, t) => n + t.saved, 0), overlaps: shared.length, cutOff: cut.length },
-  });
 }

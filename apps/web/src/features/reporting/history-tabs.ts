@@ -19,20 +19,21 @@ export type TabProgress = ImportTab & {
   done: boolean;
 };
 
-export type HistoryProgress = { tabs: TabProgress[]; index: number };
+/** `runId` changes on every start, so a step left over from an earlier run cannot write into a new one. */
+export type HistoryProgress = { tabs: TabProgress[]; index: number; runId?: string };
 
 /** Exports from Agora's reporting tool stop at this many rows: a tab with exactly this many was probably cut off. */
 export const EXPORT_ROW_LIMIT = 50_000;
 
-export function newProgress(tabs: ImportTab[]): HistoryProgress {
-  return { tabs: tabs.map((t) => ({ ...t, sheetRows: 0, saved: 0, first: null, last: null, done: false })), index: 0 };
+export function newProgress(tabs: ImportTab[], runId?: string): HistoryProgress {
+  return { tabs: tabs.map((t) => ({ ...t, sheetRows: 0, saved: 0, first: null, last: null, done: false })), index: 0, runId };
 }
 
 export function readProgress(value: unknown): HistoryProgress | null {
   if (!value || typeof value !== "object") return null;
   const v = value as Partial<HistoryProgress>;
   if (!Array.isArray(v.tabs) || typeof v.index !== "number") return null;
-  return { tabs: v.tabs as TabProgress[], index: v.index };
+  return { tabs: v.tabs as TabProgress[], index: v.index, runId: typeof v.runId === "string" ? v.runId : undefined };
 }
 
 export type Overlap = { a: string; b: string; from: string; to: string };

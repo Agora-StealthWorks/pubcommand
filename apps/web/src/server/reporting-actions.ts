@@ -54,7 +54,8 @@ export async function saveReportSource(formData: FormData) {
   const actorId = await manager();
   const id = sourceId(formData);
   // The history takes several sheets, one link per line; the daily sheet takes one.
-  const lines = String(formData.get("sheet") ?? "").split(/[\n,\s]+/).map((l) => l.trim()).filter(Boolean).slice(0, 100);
+  const lines = String(formData.get("sheet") ?? "").split(/[\n,\s]+/).map((l) => l.trim()).filter(Boolean);
+  if (lines.length > 100) back({ error: "Up to 100 sheet links." });
   const sheets = lines.map((l) => parseSpreadsheetId(l));
   if (!sheets.length || sheets.some((s) => !s)) back({ error: "Paste Google Sheets links (docs.google.com/spreadsheets/d/…) or their ids, one per line." });
   if (id === DAILY_SOURCE && sheets.length > 1) back({ error: "The daily sheet takes one link." });
