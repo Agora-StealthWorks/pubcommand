@@ -3,6 +3,7 @@ import { tenantDb } from "@pubcommand/db";
 import { PERIOD_LABELS, statsByGroup, statsByPeriod, todayNY, type PeriodKey } from "../../../../../../modules/performance/record-stats";
 import { headlineTrades, KIND_LABELS, pct, signedPct, statInput, toneClass, tradesFor } from "./data";
 import { Section } from "@/features/wiki/ui";
+import { isTrackRecordBrand } from "./scope";
 import { SourceBadge } from "./ui";
 
 const SHOWN: PeriodKey[] = ["month", "year", "inception"];
@@ -15,6 +16,9 @@ const SHOWN: PeriodKey[] = ["month", "year", "inception"];
 export async function WikiTrackRecord({ organizationId, publicationId, canOpen }: { organizationId: string; publicationId: string; canOpen: boolean }) {
   const service = await tenantDb(organizationId).trackRecordService.findFirst({ where: { publicationId } });
   if (!service || service.source === "NONE") return null;
+  // Finance brands only: a health or general brand never shows a track record.
+  const brand = await tenantDb(organizationId).brand.findFirst({ where: { id: service.brandId }, select: { name: true, niche: true } });
+  if (!brand || !isTrackRecordBrand(brand)) return null;
   const trades = headlineTrades(service, (await tradesFor(organizationId, [service.id])).get(service.id) ?? []).map(statInput);
   if (!trades.length) return null;
   const today = todayNY();

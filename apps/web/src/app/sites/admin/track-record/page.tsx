@@ -1,18 +1,33 @@
-import { PLATFORM_PERMISSIONS, platformCan } from "@pubcommand/core";
+import { buildSiteUrl, PLATFORM_PERMISSIONS, platformCan } from "@pubcommand/core";
+import Link from "next/link";
 import { rawPrisma } from "@pubcommand/db";
 import { Denied, Flash, PageHeader } from "@/components/ui";
 import { TableScroll } from "@/components/table-scroll";
-import { readSession, readStaff } from "@/lib/auth";
+import { readSession, readStaff, rootDomain } from "@/lib/auth";
+import { currentRequest } from "@/lib/request";
 import { connectionPubCodes, DEFAULT_TABLES, loadConnection } from "@/features/trackrecord/record/connection";
+import { trackRecordBrandIds } from "@/features/trackrecord/record/scope";
 import { KIND_LABELS, pct, signedPct, toneClass } from "@/features/trackrecord/record/data";
 import { minutesAgo, SourceBadge, SyncState } from "@/features/trackrecord/record/ui";
 import { matchAllByPubCode, refreshTrackRecordCodes, saveTrackRecordConnection, syncAllTrackRecords } from "@/server/track-record-actions";
 
 export const metadata = { title: "Track Record" };
+
+const COLUMNS = [
+  { key: "org", label: "Organization · brand" },
+  { key: "publication", label: "Publication" },
+  { key: "source", label: "Source" },
+  { key: "linked", label: "Linked to" },
+  { key: "closed", label: "Closed", right: true },
+  { key: "winRate", label: "Win rate", right: true },
+  { key: "avg", label: "Avg. return", right: true },
+  { key: "sync", label: "Last sync" },
+] as const;
+type SortKey = (typeof COLUMNS)[number]["key"];
 export const dynamic = "force-dynamic";
 
 /** Admin → Track Record: the master view of every organization's publication records, and the shared Airtable. */
-export default async function MasterTrackRecord({ searchParams }: { searchParams: Promise<{ error?: string; notice?: string }> }) {
+export default async function MasterTrackRecord({ searchParams }: { searchParams: Promise<{ error?: string; notice?: string; sort?: string; dir?: string }> }) {
   const query = await searchParams;
   const auth = await readSession();
   const staff = auth.user ? await readStaff(auth.user.id) : null;
@@ -20,17 +35,21 @@ export default async function MasterTrackRecord({ searchParams }: { searchParams
   const canEdit = platformCan(staff.role, PLATFORM_PERMISSIONS.manageModules);
   const db = rawPrisma();
   // Every active publication in every organization (from Publication Setup), with its Track Record settings when it has them.
+  // Finance brands only: health and general brands never appear in Track Record.
+  const financeBrands = [...(await trackRecordBrandIds())];
   const [connection, services, publications] = await Promise.all([
     loadConnection(),
-    db.trackRecordService.findMany(),
-    db.calendarPublication.findMany({ where: { active: true }, select: { id: true, code: true, name: true, organizationId: true, brandId: true }, orderBy: [{ organizationId: "asc" }, { brandId: "asc" }, { sortOrder: "asc" }, { name: "asc" }] }),
+    db.trackRecordService.findMany({ where: { brandId: { in: financeBrands } } }),
+    db.calendarPublication.findMany({ where: { active: true, brandId: { in: financeBrands } }, select: { id: true, code: true, name: true, organizationId: true, brandId: true }, orderBy: [{ organizationId: "asc" }, { brandId: "asc" }, { sortOrder: "asc" }, { name: "asc" }] }),
   ]);
   const [organizations, brands, trades] = await Promise.all([
-    db.organization.findMany({ where: { id: { in: [...new Set(publications.map((p) => p.organizationId))] } }, select: { id: true, name: true } }),
+    db.organization.findMany({ where: { id: { in: [...new Set(publications.map((p) => p.organizationId))] } }, select: { id: true, name: true, slug: true } }),
     db.brand.findMany({ where: { id: { in: [...new Set(publications.map((p) => p.brandId))] } }, select: { id: true, name: true } }),
     db.trackRecordTrade.findMany({ where: { serviceId: { in: services.map((s) => s.id) }, status: "CLOSED" }, select: { serviceId: true, returnPct: true, weight: true } }),
   ]);
   const orgName = new Map(organizations.map((o) => [o.id, o.name]));
+  const orgSlug = new Map(organizations.map((o) => [o.id, o.slug]));
+  const request = await currentRequest();
   const brandName = new Map(brands.map((b) => [b.id, b.name]));
   const publication = new Map(publications.map((p) => [p.id, p]));
   const serviceOf = new Map(services.map((s) => [s.publicationId, s]));
@@ -57,9 +76,51 @@ export default async function MasterTrackRecord({ searchParams }: { searchParams
   const matchable = publications.filter((p) => !serviceOf.get(p.id) && codeSet.has(p.code.toUpperCase())).length;
   const failing = tracked.filter((s) => s.lastSyncOk === false).length;
 
+  // Sortable columns (?sort=&dir=), default organization then publication code.
+  const sort = COLUMNS.some((c) => c.key === query.sort) ? (query.sort as SortKey) : "org";
+  const dir = query.dir === "desc" ? "desc" : "asc";
+  const sortHref = (key: SortKey) => `/track-record?sort=${key}&dir=${sort === key && dir === "asc" ? "desc" : "asc"}`;
+  const rows = publications.map((p) => {
+    const s = serviceOf.get(p.id) ?? null;
+    const source = s?.source ?? "NONE";
+    const t = s ? totals.get(s.id) : undefined;
+    const avg = t && s ? (s.weighted && t.w > 0 ? t.wSum / t.w : t.sum / t.closed) : null;
+    const suggestion = !s && codeSet.has(p.code.toUpperCase());
+    return { p, s, source, t, avg, suggestion };
+  });
+  const value = (r: (typeof rows)[number]): string | number | null => {
+    switch (sort) {
+      case "org":
+        return `${orgName.get(r.p.organizationId) ?? ""} ${brandName.get(r.p.brandId) ?? ""} ${r.p.code}`.toLowerCase();
+      case "publication":
+        return `${r.p.code} ${r.p.name}`.toLowerCase();
+      case "source":
+        return r.s ? r.source : "ZZ";
+      case "linked":
+        return r.s?.airtablePubCode ?? (r.source === "GSHEET" ? "~sheet" : null);
+      case "closed":
+        return r.t?.closed ?? null;
+      case "winRate":
+        return r.t ? r.t.winners / r.t.closed : null;
+      case "avg":
+        return r.avg;
+      case "sync":
+        return r.s?.lastSyncAt?.getTime() ?? null;
+    }
+  };
+  rows.sort((a, b) => {
+    const va = value(a);
+    const vb = value(b);
+    if (va === vb) return 0;
+    if (va === null) return 1; // blanks last either way
+    if (vb === null) return -1;
+    const cmp = typeof va === "number" && typeof vb === "number" ? va - vb : String(va).localeCompare(String(vb));
+    return dir === "asc" ? cmp : -cmp;
+  });
+
   return (
     <div className="space-y-5">
-      <PageHeader title="Track Record" description="Every publication in every organization (from Publication Setup) and its track record, and the shared Portfolio Tracker Airtable they can be assigned to. Organizations choose each publication's source in Track Record → Settings." />
+      <PageHeader title="Track Record" description="Every publication of every finance brand (from Publication Setup) and its track record, and the shared Portfolio Tracker Airtable they can be assigned to. Organizations choose each publication's source in Track Record → Settings." />
       <Flash error={query.error} notice={query.notice} />
 
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
@@ -102,23 +163,24 @@ export default async function MasterTrackRecord({ searchParams }: { searchParams
             <table className="w-full min-w-[980px] text-sm">
               <thead>
                 <tr className="bg-canvas text-left text-xs uppercase tracking-wide text-muted">
-                  <th className="px-4 py-2 font-semibold">Organization · brand</th>
-                  <th className="px-3 py-2 font-semibold">Publication</th>
-                  <th className="px-3 py-2 font-semibold">Source</th>
-                  <th className="px-3 py-2 font-semibold">Linked to</th>
-                  <th className="px-3 py-2 text-right font-semibold">Closed</th>
-                  <th className="px-3 py-2 text-right font-semibold">Win rate</th>
-                  <th className="px-3 py-2 text-right font-semibold">Avg. return</th>
-                  <th className="px-3 py-2 font-semibold">Last sync</th>
+                  {COLUMNS.map((c) => (
+                    <th key={c.key} className={`px-3 py-2 font-semibold first:pl-4 ${"right" in c ? "text-right" : ""}`} aria-sort={sort === c.key ? (dir === "asc" ? "ascending" : "descending") : "none"}>
+                      <Link href={sortHref(c.key)} className="inline-flex items-center gap-1 hover:text-ink">
+                        {c.label}
+                        <span aria-hidden className={sort === c.key ? "text-ink" : "opacity-30"}>
+                          {sort === c.key && dir === "desc" ? "▼" : "▲"}
+                        </span>
+                      </Link>
+                    </th>
+                  ))}
+                  <th className="px-4 py-2">
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
-                {publications.map((p) => {
-                  const s = serviceOf.get(p.id) ?? null;
-                  const source = s?.source ?? "NONE";
-                  const t = s ? totals.get(s.id) : undefined;
-                  const avg = t && s ? (s.weighted && t.w > 0 ? t.wSum / t.w : t.sum / t.closed) : null;
-                  const suggestion = !s && codeSet.has(p.code.toUpperCase());
+                {rows.map(({ p, s, source, t, avg, suggestion }) => {
+                  const slug = orgSlug.get(p.organizationId);
                   return (
                     <tr key={p.id} className={`border-t border-line align-top ${suggestion ? "bg-[#fffaeb]" : ""}`}>
                       <td className="px-4 py-3">
@@ -137,6 +199,21 @@ export default async function MasterTrackRecord({ searchParams }: { searchParams
                       <td className="px-3 py-3 text-right tabular-nums">{t ? pct(t.winners / t.closed) : "—"}</td>
                       <td className={`px-3 py-3 text-right font-semibold tabular-nums ${toneClass(avg)}`}>{signedPct(avg)}</td>
                       <td className="px-3 py-3">{s && source !== "NONE" ? <SyncState ok={s.lastSyncOk} at={s.lastSyncAt} message={s.lastSyncMessage} /> : <span className="text-muted">—</span>}</td>
+                      <td className="relative whitespace-nowrap px-4 py-3 text-right">
+                        <Link href={`/track-record/p/${p.id}`} className="font-semibold text-accent">
+                          {canEdit ? (s ? "Edit" : "Set up") : "View"}
+                        </Link>
+                        {slug && s && source !== "NONE" ? (
+                          <a
+                            href={buildSiteUrl({ rootDomain: rootDomain(), requestHost: request.host, site: { kind: "org", slug }, pathname: `/performance/open/${p.id}` })}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="ml-3 font-semibold text-accent"
+                          >
+                            Open ↗
+                          </a>
+                        ) : null}
+                      </td>
                     </tr>
                   );
                 })}
