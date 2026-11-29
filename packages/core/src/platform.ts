@@ -1,6 +1,16 @@
 export const PLATFORM_ROLES = ["SUPER_ADMIN", "SUPPORT", "BILLING", "OPS"] as const;
 export type PlatformRole = (typeof PLATFORM_ROLES)[number];
 
+/**
+ * The staff roles that can be given today. BILLING is retired (there are no billing staff): it
+ * stays in the database type so an old row still reads, but it cannot be chosen and only views.
+ */
+export const ASSIGNABLE_PLATFORM_ROLES = ["SUPER_ADMIN", "SUPPORT", "OPS"] as const satisfies readonly PlatformRole[];
+
+export function isAssignablePlatformRole(value: string): value is (typeof ASSIGNABLE_PLATFORM_ROLES)[number] {
+  return (ASSIGNABLE_PLATFORM_ROLES as readonly string[]).includes(value);
+}
+
 export const PLATFORM_PERMISSIONS = {
   viewOrgs: "platform.orgs.view",
   viewUsers: "platform.users.view",
@@ -37,11 +47,8 @@ const PLATFORM_ROLE_PERMISSIONS: Record<PlatformRole, readonly PlatformPermissio
     PLATFORM_PERMISSIONS.manageOrgs,
     PLATFORM_PERMISSIONS.viewAudit,
   ],
-  BILLING: [
-    PLATFORM_PERMISSIONS.viewOrgs,
-    PLATFORM_PERMISSIONS.managePlans,
-    PLATFORM_PERMISSIONS.viewAudit,
-  ],
+  // Retired: view only. Plans are changed by super admins on an organization's console page.
+  BILLING: [PLATFORM_PERMISSIONS.viewOrgs],
   OPS: [
     PLATFORM_PERMISSIONS.viewOrgs,
     PLATFORM_PERMISSIONS.manageOrgs,

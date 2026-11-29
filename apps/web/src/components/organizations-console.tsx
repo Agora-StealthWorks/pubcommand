@@ -1,7 +1,12 @@
 import { defaultPlanChoice, NICHE_LABELS, NICHES, organizationPublicUrl } from "@pubcommand/core";
 import { Button, Input, Label } from "@pubcommand/ui";
 import Link from "next/link";
+import { MemberRow } from "./member-row";
 import { OrgSlugField } from "./org-slug-field";
+import { TableScroll } from "./table-scroll";
+
+const secondaryLink =
+  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-line bg-white px-3 text-sm font-semibold text-ink";
 
 type FormAction = (formData: FormData) => void | Promise<void>;
 
@@ -17,34 +22,61 @@ export type OrganizationListItem = {
   workspaces: number;
   suspended: boolean;
   deleted?: boolean;
+  /** Active and invited people (agents not counted). Defaults to seatsUsed. */
+  members?: number;
+  /** Apps the organization can use right now (Settings not counted). */
+  appsEnabled?: number;
+  createdAt?: string | null;
+  /** The organization's own site (buildSiteUrl), opened in a new tab. */
+  openUrl?: string;
 };
 
 const primaryLink =
   "inline-flex min-h-11 w-full items-center justify-center rounded-md border border-accent bg-accent px-4 text-sm font-semibold text-white sm:w-auto";
-const secondaryLink =
-  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-line bg-white px-3 text-sm font-semibold text-ink";
+const rowButton = "inline-flex min-h-11 items-center justify-center rounded-md border border-line bg-white px-3 text-xs font-semibold text-ink hover:bg-canvas";
 
+function statusOf(organization: OrganizationListItem): { text: string; tone: string } {
+  if (organization.deleted) return { text: "Deleted", tone: "bg-[#fef3f2] text-[#b42318]" };
+  if (organization.suspended) return { text: "Suspended", tone: "bg-[#fffaeb] text-[#b54708]" };
+  return { text: "Active", tone: "bg-[#ecfdf3] text-[#067647]" };
+}
+
+function shortDate(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+}
+
+/** Admin → Organizations: one row per organization, with Edit (the console page) and Open org (its own site). */
 export function OrganizationsList({
   organizations,
   rootDomain,
   canCreate,
+  query = "",
+  listPath = "/orgs",
+  hiddenParams = {},
   newHref = "/orgs/new",
   detailHref = (id: string) => `/orgs/${id}`,
+  tabs,
 }: {
   organizations: OrganizationListItem[];
   rootDomain: string;
   canCreate: boolean;
+  query?: string;
+  listPath?: string;
+  /** Kept on search (e.g. show=deleted). */
+  hiddenParams?: Record<string, string>;
   newHref?: string;
   detailHref?: (id: string) => string;
+  /** Active / Deleted tabs (SubTabs), shown under the heading. */
+  tabs?: React.ReactNode;
 }) {
   return (
     <div>
-      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div className={`${tabs ? "mb-4" : "mb-6"} flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between`}>
         <div className="min-w-0">
           <h1 className="break-words text-2xl font-semibold tracking-tight text-ink">Organizations</h1>
-          <p className="mt-1 max-w-2xl text-sm text-muted">
-            Create an organization, then open it on its subdomain. Seats count active and invited members against the plan limit.
-          </p>
+          <p className="mt-1 max-w-2xl text-sm text-muted">Every organization on PubCommand. Edit opens its console page; Open org opens its own site in a new tab.</p>
         </div>
         {canCreate ? (
           <Link href={newHref} className={primaryLink}>
@@ -52,62 +84,83 @@ export function OrganizationsList({
           </Link>
         ) : null}
       </div>
-      <div className="min-w-0 max-w-full rounded-lg border border-line bg-white">
-        <table className="w-full table-fixed border-collapse text-sm" aria-label="Organizations">
-          <thead className="text-left text-xs uppercase tracking-wide text-muted">
-            <tr>
-              <th scope="col" className="w-[46%] px-3 py-2 font-semibold md:w-[34%]">Name</th>
-              <th scope="col" className="w-[27%] px-2 py-2 font-semibold md:w-[18%]">Plan</th>
-              <th scope="col" className="w-[27%] px-2 py-2 font-semibold md:w-[14%]">Seats</th>
-              <th scope="col" className="hidden px-2 py-2 font-semibold md:table-cell md:w-[34%]">Usage</th>
-            </tr>
-          </thead>
-          <tbody>
-            {organizations.length === 0 ? (
-              <tr>
-                <td colSpan={4} className="px-3 py-8 text-center">
-                  <p className="font-semibold text-ink">No organizations yet</p>
-                  <p className="mx-auto mt-1 max-w-sm text-sm text-muted">Create one to give it a subdomain, a plan, and a first admin.</p>
-                  {canCreate ? (
-                    <Link href={newHref} className={`${primaryLink} mt-4`}>
-                      Create
-                    </Link>
-                  ) : null}
-                </td>
-              </tr>
-            ) : (
-              organizations.map((organization) => {
-                const publicUrl = organizationPublicUrl(organization.slug, rootDomain);
-                const usage = `${organization.brands} brands · ${organization.workspaces} workspaces`;
-                return (
-                  <tr key={organization.id} className="border-t border-line align-top">
-                    <td className="min-w-0 px-3 py-3">
-                      <Link href={detailHref(organization.id)} className="flex min-h-11 min-w-0 items-center break-words font-semibold text-ink">
-                        {organization.name}
-                      </Link>
-                      {organization.deleted ? (
-                        <p className="text-xs font-semibold text-[#b42318]">Deleted</p>
-                      ) : organization.suspended ? (
-                        <p className="text-xs font-semibold text-[#b42318]">Suspended</p>
-                      ) : null}
-                      <a href={publicUrl} className="pc-break block text-xs text-accent">
-                        {publicUrl}
-                      </a>
-                      <p className="mt-1 text-xs text-muted md:hidden">{usage}</p>
-                      <a href={publicUrl} className={`${secondaryLink} mt-2 w-full sm:w-auto`}>
-                        Open org
-                      </a>
-                    </td>
-                    <td className="break-words px-2 py-3">{organization.planName}</td>
-                    <td className="px-2 py-3">{organization.seatsUsed}/{organization.seatLimit}</td>
-                    <td className="hidden break-words px-2 py-3 md:table-cell">{usage}</td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
+      {tabs}
+      <form action={listPath} method="get" className="pc-form-row mb-4">
+        {Object.entries(hiddenParams).map(([name, value]) => (
+          <input key={name} type="hidden" name={name} value={value} />
+        ))}
+        <Input name="q" defaultValue={query} aria-label="Search organizations" placeholder="Search name or slug" autoComplete="off" className="sm:max-w-sm" />
+        <Button type="submit" className="w-full sm:w-auto">
+          Search
+        </Button>
+      </form>
+      {organizations.length === 0 ? (
+        <div className="rounded-lg border border-line bg-white px-3 py-8 text-center">
+          <p className="font-semibold text-ink">{query ? "No organizations match" : "No organizations yet"}</p>
+          {query ? null : <p className="mx-auto mt-1 max-w-sm text-sm text-muted">Create one to give it a subdomain, a plan, and a first admin.</p>}
+          {canCreate && !query ? (
+            <Link href={newHref} className={`${primaryLink} mt-4`}>
+              Create
+            </Link>
+          ) : null}
+        </div>
+      ) : (
+        <div className="rounded-lg border border-line bg-white">
+          <TableScroll>
+            <table className="w-full min-w-[56rem] border-collapse text-sm" aria-label="Organizations">
+              <thead className="text-left text-xs uppercase tracking-wide text-muted">
+                <tr>
+                  <th scope="col" className="px-3 py-2 font-semibold">Name</th>
+                  <th scope="col" className="px-2 py-2 font-semibold">Slug</th>
+                  <th scope="col" className="px-2 py-2 font-semibold">Brands</th>
+                  <th scope="col" className="px-2 py-2 font-semibold">Members</th>
+                  <th scope="col" className="px-2 py-2 font-semibold">Apps on</th>
+                  <th scope="col" className="px-2 py-2 font-semibold">Status</th>
+                  <th scope="col" className="px-2 py-2 font-semibold">Created</th>
+                  <th scope="col" className="px-2 py-2 font-semibold">
+                    <span className="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {organizations.map((organization) => {
+                  const status = statusOf(organization);
+                  const openUrl = organization.openUrl ?? organizationPublicUrl(organization.slug, rootDomain);
+                  return (
+                    <tr key={organization.id} className="border-t border-line align-middle">
+                      <td className="px-3 py-2">
+                        <Link href={detailHref(organization.id)} className="inline-flex min-h-11 items-center break-words font-semibold text-ink">
+                          {organization.name}
+                        </Link>
+                      </td>
+                      <td className="pc-break px-2 py-2 font-mono text-xs text-muted">{organization.slug}</td>
+                      <td className="px-2 py-2">{organization.brands}</td>
+                      <td className="px-2 py-2">{organization.members ?? organization.seatsUsed}</td>
+                      <td className="px-2 py-2">{organization.appsEnabled ?? ""}</td>
+                      <td className="px-2 py-2">
+                        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${status.tone}`}>{status.text}</span>
+                      </td>
+                      <td className="whitespace-nowrap px-2 py-2 text-xs text-muted">{shortDate(organization.createdAt)}</td>
+                      <td className="px-2 py-2">
+                        <div className="flex justify-end gap-2">
+                          <Link href={detailHref(organization.id)} className={rowButton}>
+                            Edit
+                          </Link>
+                          {organization.deleted ? null : (
+                            <a href={openUrl} target="_blank" rel="noopener noreferrer" className={rowButton}>
+                              Open org
+                            </a>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </TableScroll>
+        </div>
+      )}
     </div>
   );
 }
@@ -117,13 +170,11 @@ export function NewOrganizationForm({
   plans,
   rootDomain,
   listHref = "/orgs",
-  plansHref = "/plans",
 }: {
   action?: FormAction;
   plans: { id: string; name: string; key?: string }[];
   rootDomain: string;
   listHref?: string;
-  plansHref?: string;
 }) {
   const keyed = plans.flatMap((plan) => (plan.key ? [{ id: plan.id, key: plan.key }] : []));
   const selectedId = defaultPlanChoice(keyed)?.id ?? plans[0]?.id ?? "";
@@ -138,10 +189,7 @@ export function NewOrganizationForm({
       </p>
       {plans.length === 0 ? (
         <div className="mt-6 rounded-lg border border-line bg-white p-4">
-          <p className="text-sm">No plans exist yet. Create one, then come back to this form.</p>
-          <Link href={plansHref} className="inline-flex min-h-11 items-center text-sm font-semibold text-accent">
-            Create a plan
-          </Link>
+          <p className="text-sm">No plans exist yet. PubCommand creates its default plans when it starts; restart the service, then come back to this form.</p>
         </div>
       ) : (
         <form action={action} className="mt-6 space-y-4 rounded-lg border border-line bg-white p-4">
@@ -244,6 +292,8 @@ export function OrganizationDetail({
 }) {
   const publicUrl = organizationPublicUrl(organization.slug, rootDomain);
   const detailPath = `/orgs/${organization.id}`;
+  // Impersonate, Suspend and "Add me as admin" sit in a collapsed "More actions" section.
+  const showMore = canManage || ((canImpersonate || canSuspend) && !organization.deleted);
   return (
     <div className="space-y-4">
       <Link href={listHref} className="inline-flex min-h-11 items-center text-sm font-semibold text-accent">
@@ -264,18 +314,18 @@ export function OrganizationDetail({
         {workspace && workspace.access !== "none" && !organization.deleted ? (
           <div className="mt-3">
             <a href={workspace.href} className={primaryLink} data-testid="open-workspace">
-              Open workspace
+              Open org
             </a>
             <p className="mt-2 text-xs text-muted">
-              {workspace.access === "member" ? "You are a member. Use the switcher at the top of the sidebar to come back here." : "You are not a member. As super admin you can still open any organization."}
+              {workspace.access === "member" ? "You are a member. Use the organization switcher at the top right to come back here." : "You are not a member. As super admin you can still open any organization."}
             </p>
           </div>
         ) : workspace && !organization.deleted ? (
           <p className="mt-3 text-sm text-muted" data-testid="open-workspace-none">
-            You are not a member, so you cannot open its workspace yet.{" "}
+            You are not a member, so you cannot open it yet.{" "}
             {canManage ? (
               <>
-                <a href="#members" className="font-semibold text-accent">Add yourself as admin</a>
+                <a href="#add-self" className="font-semibold text-accent">Add yourself as admin</a>
                 {canImpersonate ? " or " : "."}
               </>
             ) : null}
@@ -316,97 +366,88 @@ export function OrganizationDetail({
         {members.length === 0 ? <p className="mt-2 text-sm text-muted">No members yet.</p> : null}
         <ul className="mt-2">
           {members.map((member) => (
-            <li key={member.id} className="flex flex-col gap-2 border-t border-line py-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="min-w-0">
-                <p className="pc-break font-semibold">{member.email}</p>
-                <p className="text-sm text-muted">{member.roleName} · {statusLabel(member.status)}</p>
-              </div>
-              {canManage && member.status !== "DISABLED" ? (
-                <div className="flex w-full min-w-0 flex-col gap-2">
-                  <form action={actions?.changeRole} className="pc-form-row">
-                    <input type="hidden" name="organizationId" value={organization.id} />
-                    <input type="hidden" name="membershipId" value={member.id} />
-                    <select name="roleId" aria-label={`Role for ${member.email}`} className="pc-control w-full" defaultValue={member.roleId}>
-                      {roles.map((role) => (
-                        <option key={role.id} value={role.id}>{role.name}</option>
-                      ))}
-                    </select>
-                    <Button type={actions?.changeRole ? "submit" : "button"} variant="secondary" className="w-full sm:w-auto">
-                      Save role
-                    </Button>
-                  </form>
-                  <form action={actions?.removeMember}>
-                    <input type="hidden" name="organizationId" value={organization.id} />
-                    <input type="hidden" name="membershipId" value={member.id} />
-                    <Button type={actions?.removeMember ? "submit" : "button"} variant="danger" className="w-full sm:w-auto">
-                      Remove
-                    </Button>
-                  </form>
-                </div>
-              ) : null}
-            </li>
+            <MemberRow
+              key={member.id}
+              title={member.email}
+              detail={`${member.roleName} · ${statusLabel(member.status)}`}
+              organizationId={organization.id}
+              membershipId={member.id}
+              roleId={member.roleId}
+              roles={roles}
+              roleLabel={`Role for ${member.email}`}
+              editable={canManage && member.status !== "DISABLED"}
+              actions={{ changeRole: actions?.changeRole, removeMember: actions?.removeMember }}
+            />
           ))}
         </ul>
-        {canManage ? (
-          <div className="mt-4 space-y-4 border-t border-line pt-4">
-            {roles.length > 0 ? (
-              <form action={actions?.addMember} className="pc-form-row">
-                <input type="hidden" name="organizationId" value={organization.id} />
-                <Input name="email" type="email" required placeholder="person@example.com" aria-label="Member email" />
-                <select name="roleId" aria-label="Role" className="pc-control w-full" defaultValue={roles[0]?.id}>
-                  {roles.map((role) => (
-                    <option key={role.id} value={role.id}>
-                      {role.name}
-                    </option>
-                  ))}
-                </select>
-                <Button type={actions?.addMember ? "submit" : "button"} className="w-full sm:w-auto">
-                  Add member
-                </Button>
-              </form>
-            ) : null}
-            {selfIsAdmin ? (
-              <p className="text-sm text-muted">You already administer this organization.</p>
-            ) : (
-              <form action={actions?.addSelf}>
-                <input type="hidden" name="organizationId" value={organization.id} />
-                <Button type={actions?.addSelf ? "submit" : "button"} variant="secondary" className="w-full sm:w-auto">
-                  Add me as admin
-                </Button>
-              </form>
-            )}
-          </div>
+        {canManage && roles.length > 0 ? (
+          <form action={actions?.addMember} className="pc-form-row mt-4 border-t border-line pt-4">
+            <input type="hidden" name="organizationId" value={organization.id} />
+            <Input name="email" type="email" required placeholder="person@example.com" aria-label="Member email" />
+            <select name="roleId" aria-label="Role" className="pc-control w-full" defaultValue={roles[0]?.id}>
+              {roles.map((role) => (
+                <option key={role.id} value={role.id}>
+                  {role.name}
+                </option>
+              ))}
+            </select>
+            <Button type={actions?.addMember ? "submit" : "button"} className="w-full sm:w-auto">
+              Add member
+            </Button>
+          </form>
         ) : null}
       </section>
-      {canSuspend && !organization.deleted ? (
-        <section className="rounded-lg border border-line bg-white p-4">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Access</h2>
-          <p className="mt-2 text-sm text-muted">
-            {organization.suspended ? "Members cannot open this organization while it is suspended." : "Suspending blocks every member until you reactivate it."}
-          </p>
-          <form action={actions?.suspend} className="mt-3">
-            <input type="hidden" name="organizationId" value={organization.id} />
-            <input type="hidden" name="suspend" value={organization.suspended ? "0" : "1"} />
-            <input type="hidden" name="next" value={detailPath} />
-            <Button type={actions?.suspend ? "submit" : "button"} variant="danger" className="w-full sm:w-auto">
-              {organization.suspended ? "Reactivate" : "Suspend"}
-            </Button>
-          </form>
-        </section>
+      {showMore ? (
+        <details id="more-actions" className="scroll-mt-4 rounded-lg border border-line bg-white" open={workspace?.access === "none" && !organization.deleted}>
+          <summary className="flex min-h-11 cursor-pointer items-center px-4 text-sm font-semibold">More actions</summary>
+          <div className="divide-y divide-line border-t border-line">
+            {canManage ? (
+              <div id="add-self" className="scroll-mt-4 p-4">
+                <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Add me as admin</h2>
+                {selfIsAdmin ? (
+                  <p className="mt-2 text-sm text-muted">You already administer this organization.</p>
+                ) : (
+                  <form action={actions?.addSelf} className="mt-3">
+                    <input type="hidden" name="organizationId" value={organization.id} />
+                    <Button type={actions?.addSelf ? "submit" : "button"} variant="secondary" className="w-full sm:w-auto">
+                      Add me as admin
+                    </Button>
+                  </form>
+                )}
+              </div>
+            ) : null}
+            {canImpersonate && !organization.deleted ? (
+              <div id="impersonate" className="scroll-mt-4 p-4">
+                <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Impersonate</h2>
+                <form action={actions?.impersonate} className="pc-form-row mt-3">
+                  <input type="hidden" name="organizationId" value={organization.id} />
+                  <Input name="email" type="email" required placeholder="member@example.com" aria-label="Member email to impersonate" />
+                  <Button type={actions?.impersonate ? "submit" : "button"} className="w-full sm:w-auto">
+                    Impersonate
+                  </Button>
+                </form>
+              </div>
+            ) : null}
+            {canSuspend && !organization.deleted ? (
+              <div className="p-4">
+                <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Access</h2>
+                <p className="mt-2 text-sm text-muted">
+                  {organization.suspended ? "Members cannot open this organization while it is suspended." : "Suspending blocks every member until you reactivate it."}
+                </p>
+                <form action={actions?.suspend} className="mt-3">
+                  <input type="hidden" name="organizationId" value={organization.id} />
+                  <input type="hidden" name="suspend" value={organization.suspended ? "0" : "1"} />
+                  <input type="hidden" name="next" value={detailPath} />
+                  <Button type={actions?.suspend ? "submit" : "button"} variant="danger" className="w-full sm:w-auto">
+                    {organization.suspended ? "Reactivate" : "Suspend"}
+                  </Button>
+                </form>
+              </div>
+            ) : null}
+          </div>
+        </details>
       ) : null}
       {children}
-      {canImpersonate && !organization.deleted ? (
-        <section id="impersonate" className="scroll-mt-4 rounded-lg border border-line bg-white p-4">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Impersonate</h2>
-          <form action={actions?.impersonate} className="pc-form-row mt-3">
-            <input type="hidden" name="organizationId" value={organization.id} />
-            <Input name="email" type="email" required placeholder="member@example.com" aria-label="Member email to impersonate" />
-            <Button type={actions?.impersonate ? "submit" : "button"} className="w-full sm:w-auto">
-              Impersonate
-            </Button>
-          </form>
-        </section>
-      ) : null}
     </div>
   );
 }

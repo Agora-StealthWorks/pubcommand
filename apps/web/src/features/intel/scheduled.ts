@@ -92,7 +92,7 @@ async function weekVideos(organizationId: string, brandId: string, week: Date, s
     competitorName: row.competitor?.name ?? null,
     type: row.videoType,
     headline: (row.extraction as EmailExtraction | null)?.headline ?? null,
-    url: orgUrl(slug, `/ispy/videos/${row.id}`),
+    url: orgUrl(slug, `/vidripper/${row.id}`),
   }));
 }
 

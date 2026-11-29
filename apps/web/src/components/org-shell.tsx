@@ -10,13 +10,17 @@ import { BrandLogo } from "./brand";
 import { BrandSwitcher } from "./brand-switcher";
 import { CommandPalette } from "./command-palette";
 import { SiteSwitcher } from "./site-switcher";
+import { UserMenu } from "./user-menu";
 import { switcherPaletteItems, type SwitcherModel } from "@/features/navigation/switcher";
+import type { UserMenuModel } from "@/features/navigation/user-menu";
 
 type Brand = { id: string; name: string; niche?: string | null };
 
 /**
- * Sidebar with the apps grouped by area, and one Settings link at the bottom.
- * Everything administrative lives under Settings.
+ * Sidebar: PubCommand's logo (to the app home), the current brand's logo under it, the apps
+ * grouped by area, and one Settings link at the bottom (everything administrative lives there).
+ * Top bar: the page title, then your user menu, the organization switcher and the brand picker
+ * (on small screens the two pickers move into the phone menu).
  */
 export function OrgShell({
   organization,
@@ -26,6 +30,7 @@ export function OrgShell({
   pathname,
   impersonating,
   switcher,
+  userMenu,
   brandLogos = {},
   cardSettings = {},
   children,
@@ -38,9 +43,10 @@ export function OrgShell({
   email: string;
   impersonating: { targetEmail: string } | null;
   switcher: SwitcherModel;
+  userMenu: UserMenuModel;
   /** Brand id → logo URL (and a tile color when the logo is made for dark backgrounds), for brands that uploaded one. */
   brandLogos?: Record<string, { src: string; background: string | null }>;
-  /** Staff app-card settings (Admin → App cards): app names and apps added under "More apps". */
+  /** Staff app-card settings (Admin → Apps (Configure)): app names and apps added under "More apps". */
   cardSettings?: AppCardSettings;
   children: React.ReactNode;
 }) {
@@ -54,6 +60,7 @@ export function OrgShell({
   const canPublications = subject.entitledModuleIds.includes("pubsetup") && canManagePublications(subject, scope);
   const settingsHref = canSettings ? "/settings" : "/settings/publication-setup";
   const showSettings = canSettings || canPublications;
+  const brandLogo = brand ? brandLogos[brand.id] ?? null : null;
   const groups = CATEGORY_ORDER.map((category) => ({ category, apps: apps.filter((app) => app.category === category) })).filter(
     (group) => group.apps.length > 0,
   );
@@ -61,23 +68,22 @@ export function OrgShell({
   const sidebar = (
     <div className="flex min-h-full flex-col">
       <div className="space-y-3 px-4 py-4">
-        <Link href="/" className="block" aria-label="PubCommand dashboard">
+        <a href={userMenu.homeHref} className="block" aria-label="PubCommand home: choose an organization">
           <BrandLogo fill className="w-full" />
-        </Link>
-        <SiteSwitcher model={switcher} />
-        <div className="rounded-lg border border-line px-2 py-1.5">
-          <p className="px-1 text-[11px] font-medium text-muted">Brand</p>
-          {/* Second line: the brand's logo on the left (40% of the box), its name or picker beside it. */}
-          <div className="flex min-w-0 items-center gap-2">
-            {brand && brandLogos[brand.id] ? (
-              <span className="flex w-[40%] shrink-0 items-center rounded px-1 py-1" style={brandLogos[brand.id]!.background ? { background: brandLogos[brand.id]!.background! } : undefined}>
-                <img src={brandLogos[brand.id]!.src} alt={`${brand.name} logo`} className="h-auto max-h-10 w-full object-contain object-left" />
-              </span>
-            ) : null}
-            <div className="min-w-0 flex-1">
-              <BrandSwitcher brands={brands} current={brand?.id ?? null} />
-            </div>
+        </a>
+        {brand && brandLogo ? (
+          <div
+            className="flex items-center justify-center rounded-lg border border-line px-2 py-2"
+            style={brandLogo.background ? { background: brandLogo.background } : undefined}
+            data-testid="sidebar-brand-logo"
+          >
+            <img src={brandLogo.src} alt={`${brand.name} logo`} className="h-auto max-h-14 w-full object-contain" />
           </div>
+        ) : null}
+        {/* Phone menu only: on wider screens these sit in the top bar. */}
+        <div className="space-y-2 md:hidden">
+          <SiteSwitcher model={switcher} variant="inline" />
+          <BrandSwitcher brands={brands} current={brand?.id ?? null} />
         </div>
       </div>
       <nav className="flex-1 px-2 pb-4" aria-label="Apps">
@@ -148,10 +154,14 @@ export function OrgShell({
         sidebar={sidebar}
         header={
           <div className="flex min-w-0 items-center gap-2">
-            <p className="truncate text-sm font-semibold">
-              {current ? current.name : inSettings ? "Settings" : inAgents ? "AI Agents" : pathname === "/account" ? "Your account" : "Dashboard"}
-            </p>
-            <span className="ml-auto hidden text-xs text-muted sm:inline">⌘K to jump</span>
+            <p className="min-w-0 truncate text-sm font-semibold">{current ? current.name : inSettings ? "Settings" : inAgents ? "AI Agents" : "Dashboard"}</p>
+            <div className="ml-auto flex min-w-0 items-center gap-2">
+              <UserMenu model={userMenu} />
+              <div className="hidden min-w-0 items-center gap-2 md:flex">
+                <SiteSwitcher model={switcher} />
+                <BrandSwitcher brands={brands} current={brand?.id ?? null} />
+              </div>
+            </div>
           </div>
         }
       >
@@ -165,6 +175,7 @@ export function OrgShell({
           ...(showSettings ? [{ label: "Settings", href: settingsHref, group: "Apps" }] : []),
           ...(canPublications ? [{ label: "Publication Setup", href: "/settings/publication-setup", group: "Apps" }] : []),
           ...switcherPaletteItems(switcher),
+          ...userMenu.links.map((link) => ({ label: link.label, href: link.href, group: "You" })),
         ]}
       />
     </div>

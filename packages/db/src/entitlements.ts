@@ -6,11 +6,12 @@ import {
 } from "@pubcommand/core";
 import type { Prisma } from "@prisma/client";
 import { rawPrisma } from "./client";
+import { readDisabledApps } from "./platform-settings";
 
 /**
  * THE place an organization's entitled apps are worked out. Every guard
  * (loadAccessSubject), public page, API and job goes through here, so a staff
- * override or a plan change reaches all of them at once.
+ * override, a plan change or an app disabled for everyone reaches all of them at once.
  */
 
 export type OrganizationEntitlementState = EntitlementInput & {
@@ -31,6 +32,7 @@ export async function loadEntitlementStates(organizationIds: readonly string[]):
   const ids = [...new Set(organizationIds)];
   const out = new Map<string, OrganizationEntitlementState>();
   if (ids.length === 0) return out;
+  const disabledPromise = readDisabledApps();
   const [orgs, overrides] = await platformTx((tx) =>
     Promise.all([
       tx.organization.findMany({
@@ -46,6 +48,8 @@ export async function loadEntitlementStates(organizationIds: readonly string[]):
       tx.organizationAppAccess.findMany({ where: { orgId: { in: ids } }, select: { orgId: true, moduleId: true, access: true } }),
     ]),
   );
+  // Admin → Apps: apps switched off for everyone apply to every organization.
+  const disabledModuleIds = await disabledPromise;
   for (const org of orgs) {
     const own: Record<string, AppAccessOverride> = {};
     for (const row of overrides) if (row.orgId === org.id) own[row.moduleId] = row.access;
@@ -56,6 +60,7 @@ export async function loadEntitlementStates(organizationIds: readonly string[]):
       planModuleIds: org.plan.modules.map((row) => row.moduleId),
       overrides: own,
       toggles: Object.fromEntries(org.modules.map((row) => [row.moduleId, row.enabled])),
+      disabledModuleIds,
     });
   }
   return out;

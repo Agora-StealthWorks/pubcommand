@@ -1,36 +1,48 @@
 "use server";
 
 import { hashPassword } from "@pubcommand/auth";
-import { newPasswordProblem } from "@pubcommand/core";
-import { changeOwnPassword, rawPrisma, updateOwnName } from "@pubcommand/db";
+import { buildSiteUrl, newPasswordProblem, SOCIAL_FIELDS } from "@pubcommand/core";
+import { changeOwnPassword, loadOwnProfile, rawPrisma, removeOwnAvatar, setOwnAvatar, updateOwnProfile } from "@pubcommand/db";
 import { redirect } from "next/navigation";
-import { verifyPassword } from "@/lib/auth";
-import { getOrgContext } from "@/lib/org";
+import { readSession, rootDomain, verifyPassword } from "@/lib/auth";
 import { currentPasswordLimiter } from "@/lib/password-throttle";
 import { currentRequest } from "@/lib/request";
 
-const ACCOUNT_HREF = "/account";
+/**
+ * Your settings (app.<root>/account): the signed-in person's own profile, picture and password.
+ * Works for every signed-in person, organization members and platform staff alike. It always
+ * acts on the real signed-in person: viewing an organization as someone else does not reach
+ * the app host. Every change is audited (packages/db profile.ts, passwords.ts).
+ */
 
-function back(kind: "error" | "notice", message: string): never {
-  redirect(`${ACCOUNT_HREF}?${kind}=${encodeURIComponent(message)}`);
+async function back(kind: "error" | "notice", message: string, hash = ""): Promise<never> {
+  const request = await currentRequest();
+  redirect(
+    `${buildSiteUrl({ rootDomain: rootDomain(), requestHost: request.host, site: { kind: "app" }, pathname: "/account", search: `?${kind}=${encodeURIComponent(message)}` })}${hash}`,
+  );
 }
 
-/** The signed-in person in this organization, never someone staff is viewing as. */
-async function accountContext() {
-  const request = await currentRequest();
-  if (request.site.kind !== "org") redirect("/");
-  const ctx = await getOrgContext(request.site.slug);
-  if (ctx.kind === "anonymous") redirect(`/login?next=${encodeURIComponent(ACCOUNT_HREF)}`);
-  if (ctx.kind !== "ok") redirect("/?error=You do not have access to that organization.");
-  if (ctx.impersonatingHere) back("error", "Stop viewing as someone else before changing an account.");
-  return ctx;
+async function accountUser() {
+  const auth = await readSession();
+  if (!auth.user || !auth.session) {
+    const request = await currentRequest();
+    redirect(buildSiteUrl({ rootDomain: rootDomain(), requestHost: request.host, site: { kind: "marketing" }, pathname: "/login" }));
+  }
+  // AI agents act through MCP tokens and never change an account.
+  if (auth.session.id.startsWith("agent:")) return back("error", "AI agents cannot change an account.");
+  return auth;
+}
+
+/** The organization a change is also logged in: your primary one, when you are still a member. */
+async function primaryOrganization(userId: string): Promise<string | null> {
+  return (await loadOwnProfile(userId))?.primaryOrganizationId ?? null;
 }
 
 export async function changeMyPassword(formData: FormData) {
-  const ctx = await accountContext();
-  const userId = ctx.auth.user.id;
+  const auth = await accountUser();
+  const userId = auth.user.id;
   const user = await rawPrisma().user.findUnique({ where: { id: userId }, select: { passwordHash: true } });
-  if (!user) back("error", "Unknown account.");
+  if (!user) return back("error", "Unknown account.");
   const current = String(formData.get("currentPassword") ?? "");
   const next = String(formData.get("newPassword") ?? "");
   const confirm = String(formData.get("confirmPassword") ?? "");
@@ -38,33 +50,59 @@ export async function changeMyPassword(formData: FormData) {
   if (hadPassword) {
     const limiter = currentPasswordLimiter();
     const wait = limiter.blocked(userId);
-    if (wait) back("error", wait);
+    if (wait) return back("error", wait, "#password");
     if (!current || !(await verifyPassword(current, user.passwordHash ?? ""))) {
       limiter.fail(userId);
-      back("error", "Your current password is wrong.");
+      return back("error", "Your current password is wrong.", "#password");
     }
     limiter.reset(userId);
   }
   const problem = newPasswordProblem(next, confirm);
-  if (problem) back("error", problem);
-  if (hadPassword && next === current) back("error", "Pick a new password that is different from the current one.");
+  if (problem) return back("error", problem, "#password");
+  if (hadPassword && next === current) return back("error", "Pick a new password that is different from the current one.", "#password");
   const result = await changeOwnPassword({
     userId,
     passwordHash: await hashPassword(next),
-    keepSessionId: ctx.auth.session.id,
-    organizationId: ctx.resolved.id,
+    keepSessionId: auth.session.id,
+    organizationId: await primaryOrganization(userId),
     firstPassword: !hadPassword,
   });
   const others = result.sessionsSignedOut > 0 ? ` You were signed out on ${result.sessionsSignedOut} other device${result.sessionsSignedOut === 1 ? "" : "s"}.` : "";
-  back("notice", `${hadPassword ? "Password changed." : "Password set. Use it with your email to log in next time."}${others}`);
+  return back("notice", `${hadPassword ? "Password changed." : "Password set. Use it with your email to log in next time."}${others}`, "#password");
 }
 
-export async function updateMyName(formData: FormData) {
-  const ctx = await accountContext();
+export async function saveMyProfile(formData: FormData) {
+  const auth = await accountUser();
+  const socials = Object.fromEntries(SOCIAL_FIELDS.map((field) => [field.key, String(formData.get(`social_${field.key}`) ?? "")]));
+  let changed: string[] = [];
   try {
-    await updateOwnName({ userId: ctx.auth.user.id, name: String(formData.get("name") ?? ""), organizationId: ctx.resolved.id });
+    changed = await updateOwnProfile({
+      userId: auth.user.id,
+      name: String(formData.get("name") ?? ""),
+      position: String(formData.get("position") ?? ""),
+      primaryOrganizationId: String(formData.get("primaryOrganizationId") ?? ""),
+      socials,
+    });
   } catch (error) {
-    back("error", error instanceof Error ? error.message : "Could not save your name.");
+    return back("error", error instanceof Error ? error.message : "Could not save your profile.", "#profile");
   }
-  back("notice", "Name saved.");
+  return back("notice", changed.length > 0 ? "Profile saved." : "Nothing changed.", "#profile");
+}
+
+export async function uploadMyAvatar(formData: FormData) {
+  const auth = await accountUser();
+  const file = formData.get("avatar");
+  if (!(file instanceof File) || file.size === 0) return back("error", "Choose a picture to upload.", "#picture");
+  try {
+    await setOwnAvatar({ userId: auth.user.id, bytes: new Uint8Array(await file.arrayBuffer()) });
+  } catch (error) {
+    return back("error", error instanceof Error ? error.message : "Could not save that picture.", "#picture");
+  }
+  return back("notice", "Picture saved.", "#picture");
+}
+
+export async function removeMyAvatar() {
+  const auth = await accountUser();
+  const removed = await removeOwnAvatar(auth.user.id);
+  return back("notice", removed ? "Picture removed. Your initials show instead." : "You have no picture.", "#picture");
 }

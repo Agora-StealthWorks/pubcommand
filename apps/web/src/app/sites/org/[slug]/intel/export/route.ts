@@ -88,7 +88,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
         transcriptSource: row.transcriptSource,
         transcriptChars: row.transcript.length,
         extraction: (row.extraction as EmailExtraction | null) ?? null,
-        link: `${base}/ispy/videos/${row.id}`,
+        link: `${base}/vidripper/${row.id}`,
       })),
     );
   }

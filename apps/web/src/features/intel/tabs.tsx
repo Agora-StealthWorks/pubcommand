@@ -9,7 +9,7 @@ const TABS: { href: string; label: string; match: (tail: string) => boolean }[] 
   { href: "/ispy/promos", label: "Promo Radar", match: (t) => t.startsWith("/ispy/promos") },
   { href: "/ispy/trends", label: "Trends", match: (t) => t.startsWith("/ispy/trends") },
   { href: "/ispy/publishers", label: "Publishers", match: (t) => t.startsWith("/ispy/publishers") },
-  { href: "/ispy/videos", label: "Videos", match: (t) => t.startsWith("/ispy/videos") },
+  { href: "/vidripper", label: "Videos", match: (t) => t.startsWith("/vidripper") },
   {
     href: "/ispy/captures",
     label: "My captures",

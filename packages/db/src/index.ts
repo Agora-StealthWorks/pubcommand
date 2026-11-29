@@ -27,7 +27,7 @@ export {
   updateUserProfile,
 } from "./accounts";
 export { createCatalogPlan, ensureDefaultPlans, insertPlanIfAbsent, setPlanArchived, updateCatalogPlan } from "./plans";
-export { readDefaultAppIds, readDefaultAppsByNiche, saveDefaultAppIds } from "./platform-settings";
+export { readDefaultAppIds, readDefaultAppsByNiche, readDefaultAppsSetting, readDisabledApps, saveDefaultAppIds, setAppDisabledGlobally } from "./platform-settings";
 export { ensureSuperadmin } from "./superadmin";
 export { TenantIsolationError, createTenantClient, tenantDb, tenantModelNames, withOrgContext } from "./tenant";
 export {
@@ -55,6 +55,20 @@ export {
   type PurgeDomain,
 } from "./lifecycle";
 export { ensureBuiltInMemberRoles, ensureBuiltInMemberRolesForAll, ensureBuiltInRolesForAll, ensureOwnerPermissions } from "./roles";
+export {
+  deletePlatformRoleTemplate,
+  ensurePlatformRoleTemplates,
+  loadMemberGroups,
+  loadRoleTemplates,
+  memberGroupGrants,
+  resetRoleToTemplate,
+  syncOrganizationRoleTemplates,
+  syncRoleTemplatesForAll,
+  type MemberGroupAccess,
+  type RoleSyncResult,
+  type RoleTemplateRecord,
+} from "./role-templates";
 export { changeOwnPassword, memberPasswordFacts, resetForgottenPassword, setMemberPassword, updateOwnName } from "./passwords";
+export { loadOwnProfile, loadUserBadge, readAvatar, removeOwnAvatar, setOwnAvatar, updateOwnProfile, type OwnProfile } from "./profile";
 export { createAgentMember, createPlatformAgent, removeAgentMember, type CreatedAgent } from "./agents";
 export { loadBrandLook, syncAllBrandLooks, syncBrandLook, type BrandLookValues } from "./brand-look";

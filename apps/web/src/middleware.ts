@@ -101,10 +101,23 @@ export async function middleware(request: NextRequest) {
     moved.pathname = `/ispy${pathname.slice("/intel".length)}`;
     return NextResponse.redirect(moved, 308);
   }
-  // The console's own iSpy pages live at /ispy (sites/admin/ispy); only its reuse of iSpy's video
-  // pages (/ispy/videos…) maps onto the console's /intel/videos (VidRipper).
-  const ispyRoute = site.kind === "org" ? pathname === "/ispy" || pathname.startsWith("/ispy/") : site.kind === "admin" && (pathname === "/ispy/videos" || pathname.startsWith("/ispy/videos/"));
-  const routePath = ispyRoute ? `/intel${pathname.slice("/ispy".length)}` : pathname;
+  // VidRipper is its own app at /vidripper (sites/org/[slug]/vidripper reuses iSpy's video pages).
+  // Old iSpy video links on organization hosts move there permanently.
+  const ispyVideos = pathname === "/ispy/videos" || pathname.startsWith("/ispy/videos/");
+  if (site.kind === "org" && ispyVideos) {
+    const moved = request.nextUrl.clone();
+    moved.pathname = `/vidripper${pathname.slice("/ispy/videos".length)}`;
+    return NextResponse.redirect(moved, 308);
+  }
+  // The console's own iSpy pages live at /ispy (sites/admin/ispy); its reuse of the video pages
+  // (links say /vidripper, older ones /ispy/videos) maps onto the console's /intel/videos (VidRipper).
+  const consoleVideos = site.kind === "admin" && (pathname === "/vidripper" || pathname.startsWith("/vidripper/"));
+  const ispyRoute = site.kind === "org" ? pathname === "/ispy" || pathname.startsWith("/ispy/") : site.kind === "admin" && ispyVideos;
+  const routePath = consoleVideos
+    ? `/intel/videos${pathname.slice("/vidripper".length)}`
+    : ispyRoute
+      ? `/intel${pathname.slice("/ispy".length)}`
+      : pathname;
 
   const url = request.nextUrl.clone();
   const suffix = routePath === "/" ? "" : routePath;

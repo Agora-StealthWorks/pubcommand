@@ -15,7 +15,7 @@ export const CONSOLE_ORG_NAME = "PubCommand Console";
 export const CONSOLE_BRAND_NAME = "PubCommand";
 
 /** Apps the console workspace always has, whatever its plan says. */
-export const CONSOLE_MODULE_IDS = ["promo-studio", "intel", "knowledge", "pubsetup"] as const;
+export const CONSOLE_MODULE_IDS = ["promo-studio", "intel", "vidripper", "knowledge", "pubsetup"] as const;
 
 let ensured: Promise<string> | null = null;
 

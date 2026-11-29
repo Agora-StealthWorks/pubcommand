@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   canAccessPlatformConsole,
   decideAdminAccess,
+  isAssignablePlatformRole,
   platformCan,
   PLATFORM_PERMISSIONS,
 } from "./platform";
@@ -12,7 +13,11 @@ describe("platform staff", () => {
     expect(platformCan("SUPPORT", PLATFORM_PERMISSIONS.impersonate)).toBe(true);
     expect(platformCan("SUPPORT", PLATFORM_PERMISSIONS.manageOrgs)).toBe(true);
     expect(platformCan("SUPPORT", PLATFORM_PERMISSIONS.managePlans)).toBe(false);
-    expect(platformCan("BILLING", PLATFORM_PERMISSIONS.managePlans)).toBe(true);
+    // Billing is retired: view only, no plans.
+    expect(platformCan("BILLING", PLATFORM_PERMISSIONS.managePlans)).toBe(false);
+    expect(platformCan("BILLING", PLATFORM_PERMISSIONS.viewOrgs)).toBe(true);
+    expect(isAssignablePlatformRole("BILLING")).toBe(false);
+    expect(isAssignablePlatformRole("SUPPORT")).toBe(true);
     expect(platformCan("BILLING", PLATFORM_PERMISSIONS.manageOrgs)).toBe(false);
     expect(platformCan("BILLING", PLATFORM_PERMISSIONS.suspendOrgs)).toBe(false);
     expect(platformCan("OPS", PLATFORM_PERMISSIONS.manageOrgs)).toBe(true);

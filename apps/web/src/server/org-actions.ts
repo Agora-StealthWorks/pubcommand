@@ -12,7 +12,9 @@ import {
   moduleAllowed,
   LOCKED_ROLE_SLUGS,
   newPasswordProblem,
+  overridesAfterSave,
   parseMemberAppChoice,
+  permissionModuleMap,
   roleGrantChangeBlocked,
   roleGrantChanges,
   slugifyName,
@@ -20,10 +22,9 @@ import {
 import { hashPassword } from "@pubcommand/auth";
 import { moduleRegistry } from "@pubcommand/modules";
 import {
-  appendOrgAudit,
-  appendPlatformAudit,
   changeOrganizationSlug,
   loadEntitlementState,
+  loadRoleTemplates,
   rawPrisma,
   setMemberPassword,
   tenantDb,
@@ -36,38 +37,10 @@ import { loadSystemEmailOverrides } from "@/features/system-emails/store";
 import { getOrgContext } from "@/lib/org";
 import { currentRequest } from "@/lib/request";
 import { roleAccessSections } from "@/lib/role-access";
+import { orgAudit, orgMutation } from "./org-mutation";
+import { regenerateOrgAppsArticle } from "@/features/platform-support/org-apps";
 
-async function orgMutation(permission: string) {
-  const request = await currentRequest();
-  if (request.site.kind !== "org") redirect("/?error=Choose an organization.");
-  const ctx = await getOrgContext(request.site.slug);
-  if (ctx.kind === "anonymous") redirect(`/login?next=${encodeURIComponent(request.pathname)}`);
-  if (ctx.kind !== "ok") redirect("/?error=You do not have access to that organization.");
-  if (!can(ctx.subject, permission, { organizationId: ctx.resolved.id, brandId: ctx.scope.brandId ?? null })) {
-    redirect(`${request.pathname}?error=${encodeURIComponent("You do not have permission.")}`);
-  }
-  return ctx;
-}
-
-async function audit(ctx: Awaited<ReturnType<typeof orgMutation>>, action: string, targetType: string, targetId?: string, metadata?: Record<string, string>) {
-  const actorId = ctx.auth.user.id;
-  await appendOrgAudit(ctx.resolved.id, {
-    actorId,
-    action,
-    targetType,
-    targetId,
-    metadata: { ...metadata, ...(ctx.impersonatingHere ? { impersonatedUserId: ctx.impersonatingHere.targetUserId } : {}) },
-  });
-  if (ctx.impersonatingHere) {
-    await appendPlatformAudit({
-      actorId,
-      action,
-      targetType,
-      targetId,
-      metadata: { organizationId: ctx.resolved.id, impersonatedUserId: ctx.impersonatingHere.targetUserId, ...(metadata ?? {}) },
-    });
-  }
-}
+const audit = orgAudit;
 
 export async function setBrand(formData: FormData) {
   const request = await currentRequest();
@@ -178,7 +151,7 @@ export async function createRole(formData: FormData) {
   if (await tenantDb(ctx.resolved.id).role.findFirst({ where: { slug: roleSlug } })) {
     redirect(`/settings/roles?error=${encodeURIComponent("A role with that name already exists.")}`);
   }
-  await tenantDb(ctx.resolved.id).role.create({
+  const created = await tenantDb(ctx.resolved.id).role.create({
     data: {
       organizationId: ctx.resolved.id,
       name,
@@ -187,7 +160,7 @@ export async function createRole(formData: FormData) {
       isSystem: false,
     },
   });
-  await audit(ctx, "role.created", "role", undefined, { name });
+  await audit(ctx, "role.created", "role", created.id, { name });
   redirect(`/settings/roles?notice=${encodeURIComponent(`${name} added. It has no access yet: set it in the tables below.`)}`);
 }
 
@@ -203,6 +176,8 @@ export async function toggleModule(formData: FormData) {
   const updated = await db.organizationModule.updateMany({ where: { moduleId }, data: { enabled } });
   if (updated.count === 0) await db.organizationModule.create({ data: { organizationId: ctx.resolved.id, moduleId, enabled } });
   await audit(ctx, "module.entitlement.changed", "module", moduleId, { enabled: String(enabled) });
+  // Keep the support agents' "Which apps each organization has" article current (best-effort).
+  await regenerateOrgAppsArticle().catch(() => null);
   redirect(`/settings/modules?notice=${encodeURIComponent(enabled ? "App turned on." : "App turned off. Its data is kept; turning it back on restores it.")}`);
 }
 
@@ -412,15 +387,46 @@ export async function saveRoleAccess(formData: FormData) {
           await db.rolePermission.updateMany({ where: { roleId: plan.role.id, permission }, data: { effect: "ALLOW" } });
         });
     }
+    const customized = await recordRoleOverrides(ctx, plan.role, plan.add, plan.remove, sectionKeys);
     await audit(ctx, "role.permissions.updated", "role", plan.role.id, {
       role: plan.role.name,
       app: section.name,
       added: plan.add.join(","),
       removed: plan.remove.join(","),
+      ...(customized === null ? {} : { platformDefault: customized ? "customized" : "matches" }),
     });
   }
   const message = plans.length === 0 ? `${section.name}: nothing changed.` : `${section.name} access saved for ${plans.map((plan) => plan.role.name).join(", ")}.`;
   redirect(rolesHref("notice", message, section.id));
+}
+
+/**
+ * For a role that follows a platform role: the apps just saved are marked "Customized for this
+ * organization" while they differ from the platform default, and go back to following it when
+ * they match again. Returns null for an organization-only role, else whether anything differs.
+ */
+async function recordRoleOverrides(
+  ctx: Awaited<ReturnType<typeof orgMutation>>,
+  role: { id: string; templateId: string | null; grants: { permission: string; effect: string }[] },
+  add: readonly string[],
+  remove: readonly string[],
+  sectionKeys: readonly string[],
+): Promise<boolean | null> {
+  if (!role.templateId) return null;
+  const template = (await loadRoleTemplates()).find((row) => row.id === role.templateId);
+  if (!template) return null;
+  const moduleOf = permissionModuleMap(classifyPermissions(moduleRegistry.all()));
+  const removed = new Set(remove);
+  const saved = [...role.grants.filter((grant) => grant.effect === "ALLOW" && !removed.has(grant.permission)).map((grant) => grant.permission), ...add];
+  const touched = [...new Set(sectionKeys.map((key) => moduleOf[key]).filter((id): id is string => Boolean(id)))];
+  const { mark, clear } = overridesAfterSave({ saved, template: template.permissions, touchedModules: touched, moduleOf });
+  const db = tenantDb(ctx.resolved.id);
+  if (clear.length > 0) await db.roleAppOverride.deleteMany({ where: { roleId: role.id, moduleId: { in: clear } } });
+  for (const moduleId of mark) {
+    const updated = await db.roleAppOverride.updateMany({ where: { roleId: role.id, moduleId }, data: { updatedById: ctx.auth.user.id } });
+    if (updated.count === 0) await db.roleAppOverride.create({ data: { organizationId: ctx.resolved.id, roleId: role.id, moduleId, updatedById: ctx.auth.user.id } });
+  }
+  return mark.length > 0;
 }
 
 export async function renameRole(formData: FormData) {
@@ -432,6 +438,7 @@ export async function renameRole(formData: FormData) {
   const role = await db.role.findFirst({ where: { id: roleId } });
   if (!role) redirect(rolesHref("error", "Unknown role."));
   if (role.isSystem) redirect(rolesHref("error", "Built-in roles keep their names."));
+  if (role.templateId) redirect(rolesHref("error", "Platform roles keep the name PubCommand gives them."));
   await db.role.updateMany({ where: { id: role.id }, data: { name } });
   await audit(ctx, "role.renamed", "role", role.id, { from: role.name, to: name });
   redirect(rolesHref("notice", `Role renamed to ${name}.`));
@@ -444,6 +451,7 @@ export async function deleteRole(formData: FormData) {
   const role = await db.role.findFirst({ where: { id: roleId } });
   if (!role) redirect(rolesHref("error", "Unknown role."));
   if (role.isSystem) redirect(rolesHref("error", "Built-in roles cannot be deleted."));
+  if (role.templateId) redirect(rolesHref("error", "Platform roles cannot be deleted here. Set an app to No access instead."));
   const people = await db.membership.count({ where: { roleId: role.id } });
   if (people > 0) {
     redirect(rolesHref("error", `${people} ${people === 1 ? "person has" : "people have"} the ${role.name} role. Give them another role first (Settings → Users).`));

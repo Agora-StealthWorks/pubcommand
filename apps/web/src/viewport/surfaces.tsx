@@ -12,11 +12,12 @@ import {
 import { AdminShell } from "@/components/admin-shell";
 import { OrgShell } from "@/components/org-shell";
 import { NewOrganizationForm, OrganizationDetail, OrganizationsList } from "@/components/organizations-console";
-import { PlansConsole } from "@/components/plans-console";
 import { UserDetail, UsersList } from "@/components/users-console";
+import { SubTabs } from "@/components/sub-tabs";
 import { TableScroll } from "@/components/table-scroll";
 import { PageHeader } from "@/components/ui";
 import { buildSwitcher } from "@/features/navigation/switcher";
+import { buildUserMenu } from "@/features/navigation/user-menu";
 import { VIEWPORT_ORG_ID, viewportSubject } from "./subject";
 
 const EMAIL = "stephen.operator.with.a.very.long.mailbox@onenationfinancial.example";
@@ -32,6 +33,11 @@ const switcherOrgs = [
   { slug: "harbor-research-and-a-very-long-organization-name", name: "Harbor Research and a Very Long Organization Name", member: false },
 ];
 const switcherBase = { organizations: switcherOrgs, staff: { ready: true }, rootDomain: "pubcommand.com", requestHost: `${SLUG}.pubcommand.com` };
+const userMenu = buildUserMenu({
+  user: { id: "00000000-0000-4000-8000-000000000001", name: "Viewport Checker With A Long Name", email: EMAIL, avatarVersion: null },
+  rootDomain: "pubcommand.com",
+  requestHost: `${SLUG}.pubcommand.com`,
+});
 
 function orgFrame(pathname: string, children: React.ReactNode, impersonating = false) {
   return (
@@ -44,6 +50,7 @@ function orgFrame(pathname: string, children: React.ReactNode, impersonating = f
       email={EMAIL}
       impersonating={impersonating ? { targetEmail: EMAIL } : null}
       switcher={buildSwitcher({ ...switcherBase, here: { kind: "org", slug: SLUG, name: organization.name } })}
+      userMenu={userMenu}
     >
       {children}
     </OrgShell>
@@ -52,7 +59,7 @@ function orgFrame(pathname: string, children: React.ReactNode, impersonating = f
 
 function adminFrame(pathname: string, children: React.ReactNode) {
   return (
-    <AdminShell role="SUPER_ADMIN" email={EMAIL} pathname={pathname} switcher={buildSwitcher({ ...switcherBase, here: { kind: "admin" } })}>
+    <AdminShell role="SUPER_ADMIN" email={EMAIL} pathname={pathname} switcher={buildSwitcher({ ...switcherBase, here: { kind: "admin" } })} userMenu={userMenu}>
       {children}
     </AdminShell>
   );
@@ -192,6 +199,15 @@ export async function ViewportSurface({
             canCreate
             newHref="/viewport/admin/orgs/new"
             detailHref={() => "/viewport/admin/orgs/detail"}
+            tabs={
+              <SubTabs
+                tabs={[
+                  { id: "active", href: "/viewport/admin/orgs", label: "Active" },
+                  { id: "deleted", href: "/viewport/admin/orgs", label: "Deleted (0)" },
+                ]}
+                active="active"
+              />
+            }
             organizations={[
               {
                 id: "org-northstar",
@@ -251,7 +267,7 @@ export async function ViewportSurface({
       <div data-surface="admin-orgs-new-empty">
         {adminFrame(
           "/orgs/new",
-          <NewOrganizationForm plans={[]} rootDomain="pubcommand.com" listHref="/viewport/admin/orgs" plansHref="/viewport/admin/plans" />,
+          <NewOrganizationForm plans={[]} rootDomain="pubcommand.com" listHref="/viewport/admin/orgs" />,
         )}
       </div>
     );
@@ -305,7 +321,8 @@ export async function ViewportSurface({
           <div>
             <PageHeader title="Users" description="Search accounts, then open one to edit it." />
             <UsersList
-              query=""
+              filter={{ query: "", staffOnly: false, disabledOnly: false }}
+              canManageStaff
               listPath="/viewport/admin/users"
               detailHref={() => "/viewport/admin/users/detail"}
               users={[
@@ -315,7 +332,13 @@ export async function ViewportSurface({
                   name: "Stephen Operator",
                   disabled: false,
                   staffRole: "SUPER_ADMIN",
-                  organizations: SLUG,
+                  organizations: [
+                    { name: organization.name, role: "Owner" },
+                    { name: "Harbor Weekly", role: "Editor" },
+                    { name: "Summit Daily", role: "User" },
+                  ],
+                  avatarVersion: null,
+                  lastActiveAt: "2026-11-28T12:00:00.000Z",
                 },
               ]}
             />
@@ -383,43 +406,6 @@ export async function ViewportSurface({
               <Button type="button" className="w-full md:w-auto">Save staff</Button>
             </form>
             <WideTable headers={["Email", "Role", "2FA"]} rows={[[EMAIL, "SUPER_ADMIN", "pending"]]} />
-          </div>,
-        )}
-      </div>
-    );
-  }
-
-  if (route === "admin/plans") {
-    return (
-      <div data-surface="admin-plans">
-        {adminFrame(
-          "/plans",
-          <div>
-            <PageHeader title="Plans" description="Create and edit plans. The price is display only." />
-            <PlansConsole
-              canEdit
-              canModules={false}
-              organizations={[{ id: "org-northstar", name: organization.name }]}
-              modules={[
-                { id: "knowledge", name: "Knowledge" },
-                { id: "editorial", name: "Editorial" },
-                { id: "charts", name: "Charts" },
-              ]}
-              plans={[
-                {
-                  id: "plan-internal",
-                  key: "internal",
-                  name: "Internal (unlimited)",
-                  seatLimit: 1_000_000,
-                  brandLimit: 1_000_000,
-                  workspaceLimit: 1_000_000,
-                  monthlyPriceCents: 0,
-                  archived: false,
-                  moduleIds: ["knowledge", "editorial", "charts"],
-                  organizationCount: 1,
-                },
-              ]}
-            />
           </div>,
         )}
       </div>

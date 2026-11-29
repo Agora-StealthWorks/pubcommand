@@ -72,7 +72,7 @@ const hiddenStripe = {
 
 /**
  * Plan management for platform staff. Visible only when the admin console exists
- * and the staff role has `platform.plans.manage` (super admin and billing).
+ * and the staff role has `platform.plans.manage` (super admins; billing staff are retired).
  */
 export function staffPlanManagementVisible(adminConsoleExists: boolean, role: PlatformRole | null): boolean {
   return adminConsoleExists && platformCan(role, PLATFORM_PERMISSIONS.managePlans);

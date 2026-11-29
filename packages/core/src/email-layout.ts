@@ -7,13 +7,18 @@
  * Use a PNG or JPEG logo by absolute URL. Many email clients block SVG.
  */
 
-import { bodyParagraphs, fillPlaceholders, systemEmailCopy, type SystemEmailKey, type SystemEmailOverrides } from "./system-emails";
+import { bodyParagraphs, fillPlaceholders, systemEmailCopy, systemEmailLogoWidth, type SystemEmailKey, type SystemEmailOverrides } from "./system-emails";
 
 export type EmailLayoutInput = {
   /** Shown as the logo's alt text, and as text when there is no logo. */
   senderName: string;
   /** Absolute https (or local http) URL of a PNG/JPEG logo. */
   logoUrl?: string | null;
+  /**
+   * Logo width in pixels (height follows). Sent as the img width attribute too, which Outlook needs.
+   * Without it the logo is 36px tall at its natural width.
+   */
+  logoWidth?: number | null;
   heading: string;
   /** Plain text. Each one becomes a paragraph. */
   paragraphs: string[];
@@ -71,8 +76,12 @@ export function renderEmailLayout(input: EmailLayoutInput): { html: string; text
   const buttonText = safeColor(look?.buttonText, "#ffffff");
   const accent = look?.accentBar ? safeColor(look.accentBar) : null;
   const font = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+  const logoWidth = typeof input.logoWidth === "number" && Number.isFinite(input.logoWidth) ? Math.min(456, Math.max(40, Math.round(input.logoWidth))) : null;
+  const logoDisplay = input.masthead ? "inline-block" : "block";
   const header = logo
-    ? `<img src="${escapeEmailHtml(logo)}" alt="${name}" height="36" style="display:${input.masthead ? "inline-block" : "block"};height:36px;width:auto;max-width:220px;border:0;outline:none;text-decoration:none">`
+    ? logoWidth
+      ? `<img src="${escapeEmailHtml(logo)}" alt="${name}" width="${logoWidth}" style="display:${logoDisplay};width:${logoWidth}px;max-width:100%;height:auto;border:0;outline:none;text-decoration:none">`
+      : `<img src="${escapeEmailHtml(logo)}" alt="${name}" height="36" style="display:${logoDisplay};height:36px;width:auto;max-width:220px;border:0;outline:none;text-decoration:none">`
     : band
       ? `<span style="font-size:20px;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:${wordmarkColor}">${name}</span>`
       : `<span style="font-size:18px;font-weight:700;color:${wordmarkColor}">${name}</span>`;
@@ -161,11 +170,14 @@ export function pubcommandSystemEmail(input: {
   paragraphs: string[];
   button: { label: string; url: string };
   footnote?: string | null;
+  /** Masthead logo width in pixels (Admin → Emails → Layout). Defaults to SYSTEM_EMAIL_LOGO_WIDTH.default. */
+  logoWidth?: number | null;
 }): { subject: string; html: string; text: string } {
   const base = input.origin ? input.origin.replace(/\/+$/, "") : null;
   const body = renderEmailLayout({
     senderName: "PubCommand",
     logoUrl: base ? `${base}/brand/logo-light.png` : null,
+    logoWidth: input.logoWidth ?? systemEmailLogoWidth(null),
     heading: input.heading,
     paragraphs: input.paragraphs,
     button: { ...input.button, color: PUBCOMMAND_EMAIL_BRAND.violet },
@@ -197,6 +209,7 @@ export function renderSystemEmail(
     paragraphs: bodyParagraphs(fill(copy.body)),
     button: { label: fill(copy.buttonLabel).trim(), url: input.link },
     footnote: footnote || null,
+    logoWidth: systemEmailLogoWidth(input.overrides),
   });
 }
 

@@ -6,6 +6,7 @@ import { manifest as example } from "../example/manifest";
 import { manifest as forms } from "../forms/manifest";
 import { manifest as funnels } from "../funnels/manifest";
 import { manifest as intel } from "../intel/manifest";
+import { manifest as vidripper } from "../vidripper/manifest";
 import { manifest as knowledge } from "../knowledge/manifest";
 import { manifest as miniblog } from "../miniblog/manifest";
 import { manifest as performance } from "../performance/manifest";
@@ -26,6 +27,7 @@ export const moduleManifests = [
   promoStudio,
   research,
   intel,
+  vidripper,
   forms,
   charts,
   funnels,
@@ -48,6 +50,7 @@ export const PRODUCT_MODULE_IDS = [
   "promo-studio",
   "research",
   "intel",
+  "vidripper",
   "forms",
   "charts",
   "funnels",
@@ -68,6 +71,7 @@ export {
   forms,
   funnels,
   intel,
+  vidripper,
   knowledge,
   miniblog,
   performance,

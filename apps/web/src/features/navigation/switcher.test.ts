@@ -7,7 +7,7 @@ const orgs = [
 ];
 
 describe("site switcher", () => {
-  it("inside an organization: lists every org, the console for staff, and Your account here", () => {
+  it("inside an organization: lists every org, and the console for staff", () => {
     const model = buildSwitcher({
       here: { kind: "org", slug: "example-gazette", name: "Example Gazette" },
       organizations: orgs,
@@ -21,21 +21,19 @@ describe("site switcher", () => {
       { key: "org:example-harbor", label: "Example Harbor", href: "https://example-harbor.pubcommand.com", current: false },
     ]);
     expect(model.console?.href).toBe("https://admin.pubcommand.com");
-    expect(model.account?.href).toBe("/account");
+    expect(model).not.toHaveProperty("account");
     expect(model.chooser?.href).toBe("https://app.pubcommand.com");
   });
 
-  it("in the console: the console is current and Your account goes to the first organization", () => {
+  it("in the console: the console is current and every organization is a full link", () => {
     const model = buildSwitcher({ here: { kind: "admin" }, organizations: orgs, staff: { ready: true }, rootDomain: "pubcommand.com", requestHost: "admin.pubcommand.com" });
     expect(model.currentLabel).toBe("Platform console");
     expect(model.console).toMatchObject({ href: "/", current: true });
     expect(model.organizations.every((org) => !org.current && org.href.startsWith("https://"))).toBe(true);
-    expect(model.account?.href).toBe("https://example-gazette.pubcommand.com/account");
     expect(switcherPaletteItems(model).map((item) => item.label)).toEqual([
       "Example Gazette",
       "Example Harbor",
       "All workspaces",
-      "Your account (password, name)",
     ]);
   });
 
@@ -45,9 +43,8 @@ describe("site switcher", () => {
     expect(buildSwitcher({ ...base, staff: { ready: false } }).console?.href).toBe("https://admin.pubcommand.com/2fa");
   });
 
-  it("uses local hosts in development and has no account link without an organization", () => {
+  it("uses local hosts in development and no workspace list without organizations", () => {
     const model = buildSwitcher({ here: { kind: "admin" }, organizations: [], staff: { ready: true }, rootDomain: "localhost", requestHost: "localhost:3159" });
-    expect(model.account).toBeNull();
     expect(model.chooser).toBeNull();
     const local = buildSwitcher({ here: { kind: "admin" }, organizations: orgs.slice(0, 1), staff: { ready: true }, rootDomain: "localhost", requestHost: "localhost:3159" });
     expect(local.organizations[0]!.href).toBe("http://localhost:3159/?org=example-gazette");

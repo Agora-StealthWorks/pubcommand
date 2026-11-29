@@ -9,7 +9,7 @@ import {
   userDeleteBlocked,
   type AppAccessChoice,
 } from "@pubcommand/core";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { rawPrisma } from "./client";
 import { platformTx } from "./entitlements";
 
@@ -271,7 +271,11 @@ export async function deleteUserAccount(input: { actorId: string; userId: string
     const sessions = await tx.session.deleteMany({ where: { userId: target.id } });
     await tx.magicLink.deleteMany({ where: { userId: target.id } });
     await tx.memberAppAccess.deleteMany({ where: { userId: target.id } });
+    // Groups (organization and platform): a deleted person leaves every group.
+    await tx.userGroupMember.deleteMany({ where: { userId: target.id } });
+    await tx.platformUserGroupMember.deleteMany({ where: { userId: target.id } });
     await tx.membership.deleteMany({ where: { userId: target.id } });
+    await tx.userAvatar.deleteMany({ where: { userId: target.id } });
     await tx.platformStaff.updateMany({
       where: { userId: target.id },
       data: { disabledAt: new Date(), totpSecretCipher: null, totpConfirmedAt: null },
@@ -279,7 +283,17 @@ export async function deleteUserAccount(input: { actorId: string; userId: string
     const now = new Date();
     await tx.user.update({
       where: { id: target.id },
-      data: { email: anonymizedEmail(target.id), name: null, passwordHash: null, disabledAt: now, deletedAt: now, deletedById: input.actorId },
+      data: {
+        email: anonymizedEmail(target.id),
+        name: null,
+        passwordHash: null,
+        position: null,
+        primaryOrganizationId: null,
+        socials: Prisma.DbNull,
+        disabledAt: now,
+        deletedAt: now,
+        deletedById: input.actorId,
+      },
     });
     await tx.platformAuditLog.create({
       data: {

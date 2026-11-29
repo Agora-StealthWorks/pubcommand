@@ -9,7 +9,6 @@ export const viewportRoutes = [
   { path: "/viewport/admin/users", surface: "admin-users" },
   { path: "/viewport/admin/users/detail", surface: "admin-users-detail" },
   { path: "/viewport/admin/staff", surface: "admin-staff" },
-  { path: "/viewport/admin/plans", surface: "admin-plans" },
   { path: "/viewport/admin/domains", surface: "admin-domains" },
   { path: "/viewport/admin/audit", surface: "admin-audit" },
   { path: "/viewport/app", surface: "app" },

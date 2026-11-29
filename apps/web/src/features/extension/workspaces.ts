@@ -11,7 +11,7 @@ import { CONSOLE_ORG_NAME, CONSOLE_ORG_SLUG, ensureConsoleOrganization } from "@
  * manage the Brain also get the admin console's workspace (its VidRipper).
  *
  * Features are listed by id so the extension can grow: today `vidripper`
- * (capture a promo video; needs iSpy turned on and intel.write).
+ * (capture a promo video; needs VidRipper turned on with vidripper.write).
  */
 
 export const EXTENSION_FEATURES = ["vidripper"] as const;
@@ -40,15 +40,20 @@ export async function extensionWorkspaces(userId: string): Promise<ExtensionWork
     select: { organization: { select: { id: true, name: true, slug: true } } },
     orderBy: { organization: { name: "asc" } },
   });
-  const withIntel = await organizationsWithModule(memberships.map((membership) => membership.organization.id), "intel");
+  const ids = memberships.map((membership) => membership.organization.id);
+  const withVidRipper = await organizationsWithModule(ids, "vidripper");
   const out: ExtensionWorkspace[] = [];
   for (const { organization } of memberships) {
-    if (!withIntel.has(organization.id)) continue;
+    if (!withVidRipper.has(organization.id)) continue;
     const subject = await loadAccessSubject(organization.id, userId, moduleRegistry.permissionModules());
     if (!subject) continue;
     const brands = await tenantDb(organization.id).brand.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } });
     const usable = brands
-      .map((brand) => ({ ...brand, features: (can(subject, "intel.write", { organizationId: organization.id, brandId: brand.id }) ? ["vidripper"] : []) as ExtensionFeature[] }))
+      .map((brand) => {
+        const scope = { organizationId: organization.id, brandId: brand.id };
+        const capture = can(subject, "vidripper.write", scope);
+        return { ...brand, features: (capture ? ["vidripper"] : []) as ExtensionFeature[] };
+      })
       .filter((brand) => brand.features.length);
     if (usable.length) out.push({ organizationId: organization.id, organizationName: organization.name, slug: organization.slug, console: false, brands: usable });
   }

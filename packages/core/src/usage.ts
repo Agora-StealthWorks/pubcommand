@@ -181,6 +181,9 @@ export function contentSnapshot(record: Record<string, unknown>, options: { maxL
 export const SNAPSHOT_SKIP_TARGETS: ReadonlySet<string> = new Set([
   "user",
   "role",
+  "user_group",
+  "platform_role_template",
+  "platform_user_group",
   "membership",
   "exclusion",
   "ai_agent",

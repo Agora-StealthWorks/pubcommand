@@ -15,6 +15,7 @@ Register the manifest in `modules/src/index.ts`. The registry rejects duplicate 
 | `performance` | `/performance` | `performance.read` | `performance` |
 | `promo-studio` | `/promo-studio` | `promo.read`, `promo.write`, `promo.approve` | `promo-studio` |
 | `intel` | `/ispy` (iSpy; `/intel` redirects) | `intel.read` | `intel` |
+| `vidripper` | `/vidripper` (iSpy's video pages; `/ispy/videos` redirects) | `vidripper.read`, `vidripper.write` | `vidripper` |
 | `forms` | `/forms` | `forms.read`, `forms.write`, `forms.export` | `forms` |
 | `charts` | `/charts` | `charts.read` | `charts` |
 | `billing` | `/billing` | `billing.read`, `billing.manage` | `billing` |

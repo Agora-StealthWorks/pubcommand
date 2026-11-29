@@ -9,7 +9,7 @@ import { EXTENSION_CORS, extensionReply, SIGNED_OUT } from "../../cors";
  * VidRipper from the PubCommand Extension: the promo page, the video found on
  * it, the page screenshot and hero text (captured in the person's browser), or
  * just a pasted link, into the organization and brand picked in the popup.
- * Access is checked on every call (iSpy on, intel.write in that brand).
+ * Access is checked on every call (VidRipper on, vidripper.write in that brand).
  */
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -29,7 +29,7 @@ export async function POST(request: Request) {
   const brandId = typeof body?.brandId === "string" ? body.brandId : "";
   if (!UUID.test(organizationId) || !UUID.test(brandId)) return extensionReply(400, { error: "Pick the organization and brand in the extension." });
   const workspace = await canUseFeature(who.userId, organizationId, brandId, "vidripper");
-  if (!workspace) return extensionReply(403, { error: "You cannot capture videos in that organization and brand (VidRipper needs iSpy turned on and permission to change it)." });
+  if (!workspace) return extensionReply(403, { error: "You cannot capture videos in that organization and brand (VidRipper needs the VidRipper or iSpy app turned on and permission to capture)." });
   const parsed = parseExtensionCapture(body);
   if (!parsed.ok) return extensionReply(400, { error: parsed.error });
   const capture = parsed.value;
@@ -46,6 +46,6 @@ export async function POST(request: Request) {
   if ("error" in queued) return extensionReply(400, { error: queued.error });
   after(() => drainVideoQueue().catch((error: unknown) => console.error("[extension] VidRipper drain failed", error)));
   const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "";
-  const url = workspaceUrl(workspace, `${workspace.console ? "/intel/videos" : "/ispy/videos"}/${queued.id}`, host);
+  const url = workspaceUrl(workspace, `${workspace.console ? "/intel/videos" : "/vidripper"}/${queued.id}`, host);
   return extensionReply(202, { id: queued.id, url });
 }

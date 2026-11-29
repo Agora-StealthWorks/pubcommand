@@ -2,7 +2,9 @@
 
 import {
   isSystemEmailKey,
+  parseSystemEmailLogoWidth,
   PLATFORM_PERMISSIONS,
+  SYSTEM_EMAIL_LOGO_WIDTH,
   platformCan,
   renderSystemEmail,
   SYSTEM_EMAILS,
@@ -15,7 +17,7 @@ import { redirect } from "next/navigation";
 import { readSession, readStaff, staffReady } from "@/lib/auth";
 import { sendEmail } from "@/lib/email";
 import { currentRequest } from "@/lib/request";
-import { saveSystemEmailCopy, SYSTEM_EMAIL_COPY_KEY } from "@/features/system-emails/store";
+import { loadSystemEmailOverrides, saveSystemEmailCopy, saveSystemEmailLayout, SYSTEM_EMAIL_COPY_KEY } from "@/features/system-emails/store";
 
 /** Admin → Emails: edit, reset and test PubCommand's own system emails. Super admin only. */
 
@@ -99,7 +101,7 @@ export async function sendSystemEmailTest(formData: FormData) {
     link: `${request.origin}/login`,
     origin: request.origin,
     values: SYSTEM_EMAILS[key].sample,
-    overrides: { [key]: copy },
+    overrides: { [key]: copy, layout: (await loadSystemEmailOverrides()).layout },
   });
   const result = await sendEmail({ to: auth.user.email, subject: `[Test] ${message.subject}`, html: message.html, text: message.text });
   await appendPlatformAudit({
@@ -112,4 +114,21 @@ export async function sendSystemEmailTest(formData: FormData) {
   if (result.status === "sent") back(key, { notice: `Test sent to ${auth.user.email}. It uses the copy in the form, saved or not.` });
   if (result.status === "logged") back(key, { error: "Email is not set up on this server (RESEND_API_KEY is missing), so the test was not sent." });
   back(key, { error: `The test could not be sent. ${result.reason}` });
+}
+
+/** Admin → Emails → Layout: the masthead logo width shared by every system email. */
+export async function saveSystemEmailLayoutAction(formData: FormData) {
+  const { auth } = await emailStaff();
+  const key = isSystemEmailKey(String(formData.get("key") ?? "")) ? String(formData.get("key")) : "sign_in";
+  const logoWidth = parseSystemEmailLogoWidth(formData.get("logoWidth"));
+  if (logoWidth === null) back(key, { error: `Logo width must be ${SYSTEM_EMAIL_LOGO_WIDTH.min} to ${SYSTEM_EMAIL_LOGO_WIDTH.max} pixels.` });
+  await saveSystemEmailLayout({ layout: { logoWidth }, actorId: auth.user.id });
+  await appendPlatformAudit({
+    actorId: auth.user.id,
+    action: "system_email.layout.updated",
+    targetType: "platform_setting",
+    targetId: SYSTEM_EMAIL_COPY_KEY,
+    metadata: { logoWidth },
+  });
+  back(key, { notice: `Logo width saved (${logoWidth}px). Every system email uses it from now on.` });
 }

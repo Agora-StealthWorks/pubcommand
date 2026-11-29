@@ -214,9 +214,9 @@ describe("plans settings screen", () => {
 });
 
 describe("staff plan management", () => {
-  it("is visible to billing staff only when the admin console exists", () => {
+  it("is visible to super admins only when the admin console exists (billing staff are retired)", () => {
     expect(staffPlanManagementVisible(true, "SUPER_ADMIN")).toBe(true);
-    expect(staffPlanManagementVisible(true, "BILLING")).toBe(true);
+    expect(staffPlanManagementVisible(true, "BILLING")).toBe(false);
     expect(staffPlanManagementVisible(true, "SUPPORT")).toBe(false);
     expect(staffPlanManagementVisible(true, "OPS")).toBe(false);
     expect(staffPlanManagementVisible(true, null)).toBe(false);

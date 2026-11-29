@@ -1,6 +1,9 @@
-import { PLATFORM_ROLES, PLATFORM_STAFF_MANAGER_EMAIL } from "@pubcommand/core";
+import { ASSIGNABLE_PLATFORM_ROLES, PLATFORM_STAFF_MANAGER_EMAIL } from "@pubcommand/core";
 import { Button, Input, Label } from "@pubcommand/ui";
 import Link from "next/link";
+import { Avatar, avatarSrc } from "./avatar";
+import { MemberRow } from "./member-row";
+import { TableScroll } from "./table-scroll";
 
 type FormAction = (formData: FormData) => void | Promise<void>;
 
@@ -9,41 +12,204 @@ export type UserListRow = {
   email: string;
   name: string | null;
   disabled: boolean;
+  deleted?: boolean;
+  /** Active platform staff role, or null. */
   staffRole: string | null;
-  organizations: string;
+  /** Organizations (active and invited memberships) with their role there, primary (first joined) first. */
+  organizations: { name: string; role: string }[];
+  /** Profile picture version (UserAvatar.updatedAt in ms), or null for initials. */
+  avatarVersion?: number | null;
+  /** Latest session activity (ISO), or null when never signed in / signed out everywhere. */
+  lastActiveAt?: string | null;
 };
+
+export type UsersFilter = { query: string; staffOnly: boolean; disabledOnly: boolean };
 
 const linkClass = "inline-flex min-h-11 items-center break-words font-semibold text-ink";
 
+function shortDate(iso: string | null | undefined): string {
+  if (!iso) return "Never";
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+}
+
+/** SUPER_ADMIN → "Super admin" (the stored value stays the enum). */
+function staffRoleLabel(role: string): string {
+  if (role === "BILLING") return "Billing (retired)";
+  const words = role.toLowerCase().replace(/_/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+const staffBadge: Record<string, string> = {
+  SUPER_ADMIN: "bg-[#f4f3ff] text-[#5925dc]",
+  SUPPORT: "bg-[#eff8ff] text-[#175cd3]",
+  BILLING: "bg-[#fdf2fa] text-[#c11574]",
+  OPS: "bg-[#ecfdf3] text-[#067647]",
+};
+
+/**
+ * Admin → Users: every account in one table (people and PubCommand staff). Search, "Staff only"
+ * and "Disabled" filters; staff roles can be changed in the row by whoever may manage staff.
+ */
 export function UsersList({
   users,
-  query,
+  filter,
   listPath = "/users",
   detailHref = (id: string) => `/users/${id}`,
+  viewerId,
+  canManageStaff = false,
+  actions,
 }: {
   users: UserListRow[];
-  query: string;
+  filter: UsersFilter;
   listPath?: string;
   detailHref?: (id: string) => string;
+  viewerId?: string;
+  canManageStaff?: boolean;
+  actions?: { saveStaff?: FormAction; inviteStaff?: FormAction };
 }) {
+  const filtered = Boolean(filter.query || filter.staffOnly || filter.disabledOnly);
+  const chip = "inline-flex min-h-11 items-center gap-2 rounded-full border border-line bg-white px-3 text-sm";
   return (
     <div className="min-w-0">
-      <form action={listPath} method="get" className="pc-form-row mb-4">
-        <Input name="q" defaultValue={query} aria-label="Search users" placeholder="Search name or email" autoComplete="off" />
-        <Button type="submit" className="w-full sm:w-auto">Search</Button>
+      <form action={listPath} method="get" className="mb-4 flex flex-wrap items-center gap-2">
+        <Input
+          name="q"
+          defaultValue={filter.query}
+          aria-label="Search users"
+          placeholder="Search name, email or organization"
+          autoComplete="off"
+          className="min-w-0 flex-1 sm:max-w-sm"
+        />
+        <label className={chip}>
+          <input type="checkbox" name="staff" value="1" defaultChecked={filter.staffOnly} className="h-5 w-5" />
+          Staff only
+        </label>
+        <label className={chip}>
+          <input type="checkbox" name="disabled" value="1" defaultChecked={filter.disabledOnly} className="h-5 w-5" />
+          Disabled
+        </label>
+        <Button type="submit" className="w-full sm:w-auto">
+          Search
+        </Button>
+        {filtered ? (
+          <Link href={listPath} className="inline-flex min-h-11 items-center px-2 text-sm font-medium text-muted hover:text-ink">
+            Clear
+          </Link>
+        ) : null}
       </form>
+      {canManageStaff && actions?.inviteStaff ? (
+        <details className="mb-4 rounded-lg border border-line bg-white">
+          <summary className="flex min-h-11 cursor-pointer items-center px-3 text-sm font-semibold">Add a staff member</summary>
+          <form action={actions.inviteStaff} className="pc-form-row border-t border-line p-3">
+            <Input name="email" type="email" required placeholder="person@example.com" aria-label="Staff email" className="md:max-w-xs" />
+            <select name="role" aria-label="Staff role" className="pc-control w-full md:w-auto" defaultValue="SUPPORT">
+              {ASSIGNABLE_PLATFORM_ROLES.map((role) => (
+                <option key={role} value={role}>{staffRoleLabel(role)}</option>
+              ))}
+            </select>
+            <Button type="submit" className="w-full md:w-auto">
+              Add staff
+            </Button>
+          </form>
+          <p className="px-3 pb-3 text-xs text-muted">They get a sign-in link by email and must enroll 2FA before the console opens.</p>
+        </details>
+      ) : null}
+      <p className="mb-2 text-sm text-muted">
+        {users.length} {users.length === 1 ? "account" : "accounts"}
+      </p>
       {users.length === 0 ? (
-        <p className="rounded-lg border border-line bg-white p-4 text-sm">{query ? "No users match that search." : "No users yet."}</p>
+        <p className="rounded-lg border border-line bg-white p-4 text-sm">{filtered ? "No users match." : "No users yet."}</p>
       ) : (
-        <ul className="space-y-3">
-          {users.map((user) => (
-            <li key={user.id} className="min-w-0 rounded-lg border border-line bg-white p-3">
-              <Link href={detailHref(user.id)} className={linkClass}>{user.email}</Link>
-              <p className="text-sm text-muted">{user.name ?? "No name"} · {user.staffRole ?? "Not staff"} · {user.disabled ? "Disabled" : "Active"}</p>
-              <p className="pc-break text-sm text-muted">{user.organizations || "No organizations"}</p>
-            </li>
-          ))}
-        </ul>
+        <div className="rounded-lg border border-line bg-white">
+          <TableScroll>
+            <table className="w-full min-w-[46rem] border-collapse text-sm" aria-label="Users">
+              <thead className="whitespace-nowrap text-left text-xs uppercase tracking-wide text-muted">
+                <tr>
+                  <th scope="col" className="px-3 py-2 font-semibold">Person</th>
+                  <th scope="col" className="px-2 py-2 font-semibold">Organizations</th>
+                  <th scope="col" className="px-2 py-2 font-semibold">Staff role</th>
+                  <th scope="col" className="px-2 py-2 font-semibold">Last active</th>
+                  <th scope="col" className="px-2 py-2 font-semibold">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {users.map((user) => {
+                  const orgs = user.organizations;
+                  const status = user.deleted ? "Deleted" : user.disabled ? "Disabled" : "Active";
+                  const editableStaff = Boolean(canManageStaff && actions?.saveStaff && user.id !== viewerId && !user.deleted);
+                  return (
+                    <tr key={user.id} className="border-t border-line align-top">
+                      <td className="px-3 py-2">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <Avatar src={avatarSrc(user.id, user.avatarVersion)} name={user.name} email={user.email} size="md" />
+                          <div className="min-w-0">
+                            <Link href={detailHref(user.id)} className={linkClass}>
+                              {user.name || user.email}
+                            </Link>
+                            <p className="pc-break text-xs text-muted">{user.name ? user.email : "No name"}</p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-2 py-2 text-xs">
+                        {orgs.length ? (
+                          <ul className="space-y-0.5">
+                            {orgs.slice(0, 2).map((org, index) => (
+                              <li key={`${org.name}-${index}`} className="pc-break">
+                                <span className="font-medium text-ink">{org.name}</span>
+                                <span className="text-muted"> · {org.role}</span>
+                              </li>
+                            ))}
+                            {orgs.length > 2 ? <li className="text-muted">+{orgs.length - 2} more</li> : null}
+                          </ul>
+                        ) : (
+                          <span className="text-muted">None</span>
+                        )}
+                      </td>
+                      <td className="px-2 py-2">
+                        {editableStaff ? (
+                          <form action={actions?.saveStaff} className="flex items-center gap-1">
+                            <input type="hidden" name="userId" value={user.id} />
+                            <input type="hidden" name="next" value="list" />
+                            <select
+                              name="role"
+                              aria-label={`Staff role for ${user.email}`}
+                              defaultValue={user.staffRole ?? ""}
+                              className="min-h-9 rounded-md border border-line bg-white px-2 text-xs"
+                            >
+                              <option value="" disabled>
+                                Not staff
+                              </option>
+                              {ASSIGNABLE_PLATFORM_ROLES.map((role) => (
+                                <option key={role} value={role}>{staffRoleLabel(role)}</option>
+                              ))}
+                              {user.staffRole === "BILLING" ? (
+                                <option value="BILLING" disabled>
+                                  Billing (retired)
+                                </option>
+                              ) : null}
+                            </select>
+                            <button type="submit" className="min-h-9 rounded-md px-2 text-xs font-semibold text-accent hover:underline">
+                              Save
+                            </button>
+                          </form>
+                        ) : user.staffRole ? (
+                          <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${staffBadge[user.staffRole] ?? "bg-canvas text-muted"}`}>{staffRoleLabel(user.staffRole)}</span>
+                        ) : (
+                          <span className="text-xs text-muted">Not staff</span>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap px-2 py-2 text-xs">{shortDate(user.lastActiveAt)}</td>
+                      <td className="px-2 py-2 text-xs">
+                        <span className={status === "Active" ? "text-[#067647]" : "font-semibold text-[#b42318]"}>{status}</span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </TableScroll>
+        </div>
       )}
     </div>
   );
@@ -183,31 +349,19 @@ export function UserDetail({
         {memberships.length === 0 ? <p className="mt-2 text-sm text-muted">No organization memberships.</p> : null}
         <ul className="mt-2">
           {memberships.map((membership) => (
-            <li key={membership.id} className="min-w-0 border-t border-line py-3">
-              <p className="break-words font-semibold">{membership.organizationName}</p>
-              <p className="text-sm text-muted">{membership.roleName} · {membership.status === "ACTIVE" ? "Active" : membership.status === "INVITED" ? "Invited" : "Removed"}</p>
-              {canEdit && membership.status !== "DISABLED" ? (
-                <div className="mt-2 space-y-2">
-                  <form action={actions?.changeRole} className="pc-form-row">
-                    <input type="hidden" name="organizationId" value={membership.organizationId} />
-                    <input type="hidden" name="membershipId" value={membership.id} />
-                    <input type="hidden" name="next" value={`/users/${user.id}`} />
-                    <select name="roleId" aria-label={`Role at ${membership.organizationName}`} className="pc-control w-full" defaultValue={membership.roleId}>
-                      {membership.roles.map((role) => (
-                        <option key={role.id} value={role.id}>{role.name}</option>
-                      ))}
-                    </select>
-                    <Button type={submit(actions?.changeRole)} variant="secondary" className="w-full sm:w-auto">Save role</Button>
-                  </form>
-                  <form action={actions?.removeMember}>
-                    <input type="hidden" name="organizationId" value={membership.organizationId} />
-                    <input type="hidden" name="membershipId" value={membership.id} />
-                    <input type="hidden" name="next" value={`/users/${user.id}`} />
-                    <Button type={submit(actions?.removeMember)} variant="danger" className="w-full sm:w-auto">Remove</Button>
-                  </form>
-                </div>
-              ) : null}
-            </li>
+            <MemberRow
+              key={membership.id}
+              title={membership.organizationName}
+              detail={`${membership.roleName} · ${membership.status === "ACTIVE" ? "Active" : membership.status === "INVITED" ? "Invited" : "Removed"}`}
+              organizationId={membership.organizationId}
+              membershipId={membership.id}
+              roleId={membership.roleId}
+              roles={membership.roles}
+              roleLabel={`Role at ${membership.organizationName}`}
+              next={`/users/${user.id}`}
+              editable={canEdit && membership.status !== "DISABLED"}
+              actions={{ changeRole: actions?.changeRole, removeMember: actions?.removeMember }}
+            />
           ))}
         </ul>
         {canEdit && placements.length > 0 ? (
@@ -227,16 +381,21 @@ export function UserDetail({
       <section className="space-y-3 rounded-lg border border-line bg-white p-4">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Staff</h2>
         <p className="text-sm text-muted">
-          {user.staff && !user.staff.removed ? `${user.staff.role} · 2FA ${user.staff.totp}` : "Not staff"}
+          {user.staff && !user.staff.removed ? `${staffRoleLabel(user.staff.role)} · 2FA ${user.staff.totp}` : "Not staff"}
         </p>
         {canStaff && !self ? (
           <div className="space-y-3">
             <form action={actions?.saveStaff} className="pc-form-row">
               <input type="hidden" name="userId" value={user.id} />
               <select name="role" aria-label="Staff role" className="pc-control w-full" defaultValue={user.staff && !user.staff.removed ? user.staff.role : "SUPPORT"}>
-                {PLATFORM_ROLES.map((role) => (
-                  <option key={role}>{role}</option>
+                {ASSIGNABLE_PLATFORM_ROLES.map((role) => (
+                  <option key={role} value={role}>{staffRoleLabel(role)}</option>
                 ))}
+                {user.staff?.role === "BILLING" ? (
+                  <option value="BILLING" disabled>
+                    Billing (retired)
+                  </option>
+                ) : null}
               </select>
               <Button type={submit(actions?.saveStaff)} className="w-full sm:w-auto">Save staff</Button>
             </form>
