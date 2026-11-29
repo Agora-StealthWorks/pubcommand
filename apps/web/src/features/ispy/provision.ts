@@ -1,7 +1,6 @@
 import { appendOrgAudit, organizationHasModule } from "@pubcommand/db";
 import { ispyDb } from "./db";
 import { provisionFromPublicationSetup } from "./admin";
-import { resolveSetupDuplicates } from "./merge";
 import { syncAssignedLists } from "./assigned-lists";
 
 /** Publishing brands iSpy tracks even when their organization does not use the iSpy app. */
@@ -18,12 +17,10 @@ export async function provisionIspyPublication(input: { organizationId: string; 
     const niche = (brand?.niche ?? "").toLowerCase();
     if (!PUBLISHING_NICHES.has(niche) && !(await organizationHasModule(input.organizationId, "intel"))) return;
     const made = await provisionFromPublicationSetup({ ...input, niche: brand?.niche ?? null });
-    // Fold any duplicates an earlier set-up made into the records that have mail.
-    await resolveSetupDuplicates({ brandId: input.brandId }).catch((error: unknown) => console.error("[ispy] duplicate merge failed", error));
     // Its list assignments (Editorial → Stats) become its iSpy lists.
     await syncAssignedLists({ brandId: input.brandId }).catch((error: unknown) => console.error("[ispy] assigned lists failed", error));
     if (made) {
-      await appendOrgAudit(input.organizationId, { actorId: input.actorId, action: "ispy.publication.provisioned", targetType: "ispy_publication", targetId: made.publicationId, metadata: { inboxCreated: Boolean(made.inbox), reusedExisting: made.reused } });
+      await appendOrgAudit(input.organizationId, { actorId: input.actorId, action: "ispy.list.provisioned", targetType: "ispy_list", targetId: made.listId, metadata: { publicationId: made.publicationId, inboxCreated: Boolean(made.inbox), reusedExisting: made.reused } });
     }
   } catch (error) {
     console.error("[ispy] provisioning failed", input.calendarPublicationId, error);

@@ -1,5 +1,5 @@
 import { appendOrgAudit, appendPlatformAudit } from "@pubcommand/db";
-import { canonListName, findExistingPublication, pickSurvivor, sameRegistryName, suggestMatches } from "../../../../../modules/ispy/index";
+import { canonListName, pickSurvivor } from "../../../../../modules/ispy/index";
 import { ispyDb, type IspyTx } from "./db";
 import { deleteMachineMailInbox, listMachineMailMessages, machineMailConfig } from "./providers/machinemail";
 
@@ -81,12 +81,14 @@ export async function mergePublicationInto(tx: IspyTx, fromId: string, intoId: s
     if (!has) await tx.ispyGuruPublication.create({ data: { ...g, publicationId: intoId } });
     await tx.ispyGuruPublication.delete({ where: { guruId_publicationId: { guruId: g.guruId, publicationId: fromId } } });
   }
-  const inboxes = await tx.ispyInbox.findMany({ where: { publicationId: fromId }, select: { id: true, status: true, lastMessageAt: true } });
+  const inboxes = await tx.ispyInbox.findMany({ where: { publicationId: fromId }, select: { id: true, status: true, lastMessageAt: true, level: true } });
   const withMail = await inboxesWithMail(tx, inboxes.map((i) => i.id));
   let kept = 0;
   let retired = 0;
   for (const inbox of inboxes) {
-    if (withMail.has(inbox.id) || inbox.lastMessageAt) {
+    // A list's inbox moves with its list (it may be waiting for its first email); only an unused
+    // publication-level inbox of the duplicate goes.
+    if (withMail.has(inbox.id) || inbox.lastMessageAt || inbox.level !== "PUBLICATION") {
       kept += 1;
       await tx.ispyInbox.update({ where: { id: inbox.id }, data: target });
     } else {
@@ -148,11 +150,7 @@ async function publicationMail(tx: IspyTx, ids: readonly string[]): Promise<Map<
   return new Map(rows.map((r) => [r.publicationId!, r._count._all]));
 }
 
-async function publisherMail(tx: IspyTx, ids: readonly string[]): Promise<Map<string, number>> {
-  if (!ids.length) return new Map();
-  const rows = await tx.ispyEmail.groupBy({ by: ["publisherId"], where: { publisherId: { in: [...ids] } }, _count: { _all: true } });
-  return new Map(rows.map((r) => [r.publisherId!, r._count._all]));
-}
+
 
 /** Same-named publications under one publisher: keep the one with mail, fold the rest in. */
 async function mergeTwinPublications(tx: IspyTx, publisherId: string): Promise<number> {
@@ -174,39 +172,8 @@ async function mergeTwinPublications(tx: IspyTx, publisherId: string): Promise<n
   return merged;
 }
 
-type CalRecord = { id: string; code: string; dedicatedCode: string | null; name: string; brandId: string };
 
-async function brandInfo(tx: IspyTx, brandId: string) {
-  return tx.brand.findUnique({ where: { id: brandId }, select: { id: true, name: true, organizationId: true, organization: { select: { name: true } } } });
-}
 
-/** The existing iSpy publication a Publication Setup record should use, if any. */
-export async function existingPublicationFor(tx: IspyTx, record: CalRecord, exceptId?: string): Promise<string | null> {
-  const brand = await brandInfo(tx, record.brandId);
-  if (!brand) return null;
-  // The organization's brands count as one family: Grey Swan's existing lists may sit under the
-  // Banyan Hill publisher even though Grey Swan is its own brand in Publication Setup.
-  const familyBrandIds = (await tx.brand.findMany({ where: { organizationId: brand.organizationId }, select: { id: true } })).map((b) => b.id);
-  const candidates = await tx.ispyPublication.findMany({
-    where: { deletedAt: null, linkedCalendarPublicationId: null, ...(exceptId ? { id: { not: exceptId } } : {}), publisher: { deletedAt: null, type: { notIn: ["AFFILIATE", "GROUP"] }, OR: [{ linkedBrandId: null }, { linkedBrandId: { in: familyBrandIds } }] } },
-    select: { id: true, name: true, aliases: true, lists: { where: { deletedAt: null }, select: { editorialPubCode: true, dedicatedPubCode: true } }, publisher: { select: { name: true, linkedBrandId: true } } },
-  });
-  const mail = await publicationMail(tx, candidates.map((c) => c.id));
-  return findExistingPublication(
-    record,
-    { name: brand.name, orgName: brand.organization.name },
-    candidates.map((c) => ({
-      id: c.id,
-      name: c.name,
-      aliases: c.aliases,
-      codes: c.lists.flatMap((l) => [l.editorialPubCode, l.dedicatedPubCode]).filter((x): x is string => !!x),
-      publisherName: c.publisher.name,
-      // A publisher of a sister brand counts as this brand's (same organization).
-      publisherBrandId: c.publisher.linkedBrandId ? record.brandId : null,
-      emails: mail.get(c.id) ?? 0,
-    })),
-  );
-}
 
 /** Move a publication, with its lists, inboxes, rules, candidates and mail, under another publisher. */
 export async function movePublicationTo(tx: IspyTx, publicationId: string, publisherId: string): Promise<void> {
@@ -217,95 +184,6 @@ export async function movePublicationTo(tx: IspyTx, publicationId: string, publi
   await tx.ispyRoutingRule.updateMany({ where: { publicationId }, data: target });
   await tx.ispyListCandidate.updateMany({ where: { publicationId }, data: target });
   await tx.ispyEmail.updateMany({ where: { publicationId }, data: target });
-}
-
-/** Link an existing publication (and its publisher, if unlinked) to a Publication Setup record. */
-export async function linkExisting(tx: IspyTx, publicationId: string, record: CalRecord): Promise<void> {
-  const brand = await brandInfo(tx, record.brandId);
-  if (!brand) return;
-  await tx.ispyPublication.updateMany({ where: { linkedCalendarPublicationId: record.id, NOT: { id: publicationId } }, data: { linkedCalendarPublicationId: null } });
-  const pub = await tx.ispyPublication.update({ where: { id: publicationId }, data: { linkedCalendarPublicationId: record.id, linkedBrandId: record.brandId, linkedOrganizationId: brand.organizationId }, select: { publisherId: true } });
-  const publisher = await tx.ispyPublisher.findUnique({ where: { id: pub.publisherId }, select: { linkedBrandId: true, type: true } });
-  if (publisher && !publisher.linkedBrandId) {
-    // Link it to the organization's brand that carries its name (Banyan Hill Publishing →
-    // Banyan Hill), falling back to the record's brand.
-    const name = (await tx.ispyPublisher.findUnique({ where: { id: pub.publisherId }, select: { name: true } }))?.name ?? "";
-    const brands = await tx.brand.findMany({ where: { organizationId: brand.organizationId }, select: { id: true, name: true } });
-    const own = brands.find((b) => sameRegistryName(name, b.name))?.id ?? record.brandId;
-    await tx.ispyPublisher.update({ where: { id: pub.publisherId }, data: { linkedBrandId: own, linkedOrganizationId: brand.organizationId, ...(publisher.type === "COMPETITOR" || publisher.type === "UNKNOWN" ? { type: "INTERNAL" } : {}) } });
-  }
-  await refreshAfterMerge(tx, { publicationId }, true);
-}
-
-/** The publisher a brand's new publication goes under: its busiest linked publisher, or an unlinked one with its name. */
-export async function publisherForBrand(tx: IspyTx, brandId: string): Promise<string | null> {
-  const brand = await brandInfo(tx, brandId);
-  if (!brand) return null;
-  const rows = await tx.ispyPublisher.findMany({ where: { deletedAt: null, type: { notIn: ["AFFILIATE", "GROUP"] }, OR: [{ linkedBrandId: brandId }, { linkedBrandId: null }] }, select: { id: true, name: true, linkedBrandId: true, legacyId: true, createdAt: true } });
-  const mine = rows.filter((r) => r.linkedBrandId === brandId || sameRegistryName(r.name, brand.name) || sameRegistryName(r.name, brand.organization.name));
-  const mail = await publisherMail(tx, mine.map((r) => r.id));
-  const best = pickSurvivor(mine.map((r) => ({ ...r, emails: mail.get(r.id) ?? 0, imported: !!r.legacyId })));
-  if (best && !best.linkedBrandId) {
-    const row = await tx.ispyPublisher.findUnique({ where: { id: best.id }, select: { type: true } });
-    await tx.ispyPublisher.update({ where: { id: best.id }, data: { linkedBrandId: brandId, linkedOrganizationId: brand.organizationId, ...(row?.type === "COMPETITOR" || row?.type === "UNKNOWN" ? { type: "INTERNAL" } : {}) } });
-  }
-  return best?.id ?? null;
-}
-
-/**
- * Fold duplicates that organization set-up created into the records that already had mail.
- * A duplicate publication is one linked to a Publication Setup record with no mail of its
- * own while an existing publication of that brand (with mail) matches the record. A
- * duplicate publisher is a set-up one with no mail and no iSpy history, linked to a brand
- * that has another publisher with mail. Idempotent; runs on set-up and every inbox poll.
- */
-export async function resolveSetupDuplicates(options: { brandId?: string; actorId?: string | null } = {}): Promise<{ publications: number; publishers: number; inboxesDeleted: number }> {
-  const result = await ispyDb(async (tx) => {
-    let publications = 0;
-    let publishers = 0;
-    const linked = await tx.ispyPublication.findMany({
-      where: { deletedAt: null, linkedCalendarPublicationId: { not: null }, ...(options.brandId ? { linkedBrandId: options.brandId } : {}) },
-      select: { id: true, name: true, publisherId: true, linkedCalendarPublicationId: true, publisher: { select: { linkedBrandId: true } } },
-    });
-    const mail = await publicationMail(tx, linked.map((p) => p.id));
-    const merges: { from: string; into: string; name: string }[] = [];
-    for (const p of linked) {
-      if (mail.get(p.id)) continue;
-      const record = await tx.calendarPublication.findUnique({ where: { id: p.linkedCalendarPublicationId! }, select: { id: true, code: true, dedicatedCode: true, name: true, brandId: true } });
-      if (!record) continue;
-      const into = await existingPublicationFor(tx, record, p.id);
-      if (!into || !(await publicationMail(tx, [into])).get(into)) continue;
-      await mergePublicationInto(tx, p.id, into);
-      // The record's brand owns the publication: if the existing one sits under another
-      // brand's publisher (Grey Swan under Banyan Hill), move it, lists, inboxes and mail.
-      const intoPublisher = (await tx.ispyPublication.findUnique({ where: { id: into }, select: { publisher: { select: { id: true, linkedBrandId: true } } } }))!.publisher;
-      if (p.publisher.linkedBrandId === record.brandId && intoPublisher.linkedBrandId !== record.brandId) await movePublicationTo(tx, into, p.publisherId);
-      await linkExisting(tx, into, record);
-      merges.push({ from: p.id, into, name: p.name });
-      publications += 1;
-    }
-    // Empty set-up publishers next to a publisher of the same brand that has mail.
-    const brandIds = options.brandId ? [options.brandId] : uniq((await tx.ispyPublisher.findMany({ where: { deletedAt: null, linkedBrandId: { not: null }, legacyId: null }, select: { linkedBrandId: true } })).map((r) => r.linkedBrandId));
-    const publisherMerges: { from: string; into: string }[] = [];
-    for (const brandId of brandIds) {
-      const rows = await tx.ispyPublisher.findMany({ where: { deletedAt: null, linkedBrandId: brandId, type: { notIn: ["AFFILIATE", "GROUP"] } }, select: { id: true, legacyId: true, createdAt: true } });
-      if (rows.length < 2) continue;
-      const pm = await publisherMail(tx, rows.map((r) => r.id));
-      const survivor = pickSurvivor(rows.map((r) => ({ ...r, emails: pm.get(r.id) ?? 0, imported: !!r.legacyId })))!;
-      if (!survivor.emails) continue;
-      for (const r of rows) {
-        if (r.id === survivor.id || r.legacyId || pm.get(r.id)) continue;
-        await mergePublisherInto(tx, r.id, survivor.id);
-        publisherMerges.push({ from: r.id, into: survivor.id });
-        publishers += 1;
-      }
-    }
-    return { publications, publishers, merges, publisherMerges };
-  }, { timeout: 180_000 });
-  for (const m of result.merges) await appendPlatformAudit({ actorId: options.actorId ?? null, action: "ispy.publication.merged", targetType: "ispy_publication", targetId: m.into, metadata: { fromId: m.from, why: "set-up duplicate" } });
-  for (const m of result.publisherMerges) await appendPlatformAudit({ actorId: options.actorId ?? null, action: "ispy.publisher.merged", targetType: "ispy_publisher", targetId: m.into, metadata: { fromId: m.from, why: "set-up duplicate" } });
-  const inboxes = await deleteDuplicateInboxes().catch(() => ({ deleted: 0, kept: 0 }));
-  return { publications: result.publications, publishers: result.publishers, inboxesDeleted: inboxes.deleted };
 }
 
 /**
@@ -347,108 +225,20 @@ export async function deleteDuplicateInboxes(): Promise<{ deleted: number; kept:
   return { deleted, kept };
 }
 
-/** A set-up publication with no mail, and the existing publications it most likely duplicates. */
-export type DuplicateReview = {
-  id: string;
-  name: string;
-  feed: string;
-  orgName: string;
-  brandName: string;
-  record: { id: string; code: string; name: string };
-  inboxes: string[];
-  suggestions: { id: string; name: string; publisherName: string; emails: number; why: string; linkedElsewhere: string | null; otherOrg: boolean }[];
-};
-
-/** For Admin → iSpy → Publications: set-up publications that may be duplicates, with suggested matches. */
-export async function reviewDuplicates(limit = 100): Promise<DuplicateReview[]> {
-  return ispyDb(async (tx) => {
-    const setUp = await tx.ispyPublication.findMany({
-      where: { deletedAt: null, linkedCalendarPublicationId: { not: null } },
-      select: { id: true, name: true, linkedCalendarPublicationId: true, publisher: { select: { feed: true, linkedBrandId: true } }, inboxes: { where: { status: { not: "RETIRED" } }, select: { address: true } } },
-    });
-    const mail = await publicationMail(tx, setUp.map((p) => p.id));
-    const empty = setUp.filter((p) => !mail.get(p.id)).slice(0, limit);
-    if (!empty.length) return [];
-    const records = await tx.calendarPublication.findMany({ where: { id: { in: empty.map((p) => p.linkedCalendarPublicationId!) } }, select: { id: true, code: true, dedicatedCode: true, name: true, brandId: true, organizationId: true } });
-    const recordById = new Map(records.map((r) => [r.id, r]));
-    const brands = await tx.brand.findMany({ where: { organizationId: { in: [...new Set(records.map((r) => r.organizationId))] } }, select: { id: true, name: true, organizationId: true, organization: { select: { name: true } } } });
-    const brandById = new Map(brands.map((b) => [b.id, b]));
-    const all = await tx.ispyPublication.findMany({
-      where: { deletedAt: null, publisher: { deletedAt: null, type: { notIn: ["AFFILIATE"] } } },
-      select: { id: true, name: true, aliases: true, linkedCalendarPublicationId: true, lists: { where: { deletedAt: null }, select: { editorialPubCode: true, dedicatedPubCode: true } }, publisher: { select: { name: true, feed: true, linkedBrandId: true } } },
-    });
-    const allMail = await publicationMail(tx, all.map((p) => p.id));
-    const withMail = all.filter((p) => allMail.get(p.id));
-    const linkedRecords = await tx.calendarPublication.findMany({ where: { id: { in: withMail.map((p) => p.linkedCalendarPublicationId).filter((x): x is string => !!x) } }, select: { id: true, name: true, brandId: true, organizationId: true } });
-    const linkedOrg = new Map(linkedRecords.map((r) => [r.id, r.organizationId]));
-    const otherBrands = new Map((await tx.brand.findMany({ where: { id: { in: [...new Set(linkedRecords.map((r) => r.brandId))] } }, select: { id: true, name: true } })).map((b) => [b.id, b.name]));
-    const linkedName = new Map(linkedRecords.map((r) => [r.id, `${otherBrands.get(r.brandId) ?? "brand"} · ${r.name}`]));
-    return empty.flatMap((p) => {
-      const record = recordById.get(p.linkedCalendarPublicationId!);
-      if (!record) return [];
-      const family = new Set(brands.filter((b) => b.organizationId === record.organizationId).map((b) => b.id));
-      const brand = brandById.get(record.brandId);
-      const suggestions = suggestMatches(
-        record,
-        withMail
-          .filter((c) => c.id !== p.id && c.publisher.feed === p.publisher.feed)
-          .map((c) => ({ id: c.id, name: c.name, aliases: c.aliases, codes: c.lists.flatMap((l) => [l.editorialPubCode, l.dedicatedPubCode]).filter((x): x is string => !!x), emails: allMail.get(c.id) ?? 0, sameFamily: !c.publisher.linkedBrandId || family.has(c.publisher.linkedBrandId), publisherName: c.publisher.name, linkedTo: c.linkedCalendarPublicationId })),
-      );
-      return [
-        {
-          id: p.id,
-          name: p.name,
-          feed: p.publisher.feed,
-          orgName: brand?.organization.name ?? "",
-          brandName: brand?.name ?? "",
-          record: { id: record.id, code: record.code, name: record.name },
-          inboxes: p.inboxes.map((i) => i.address),
-          // A match already linked to ANOTHER organization's record is that organization's: no merge offered.
-          suggestions: suggestions.map((s) => ({ id: s.id, name: s.name, publisherName: s.publisherName, emails: s.emails, why: s.why, linkedElsewhere: s.linkedTo ? (linkedName.get(s.linkedTo) ?? "another record") : null, otherOrg: !!s.linkedTo && linkedOrg.get(s.linkedTo) !== record.organizationId })),
-        },
-      ];
-    });
-  });
-}
-
 /**
- * Staff merge: fold publication `fromId` into `intoId` (the one with the mail history). The
- * survivor takes the duplicate's Publication Setup record (replacing an older link), moves under
- * that record's brand publisher when it sits under another brand, and empty duplicate inboxes
- * are deleted.
+ * Staff merge: fold publication `fromId` into `intoId` (the one to keep). Its lists, mail,
+ * inboxes, rules and gurus move across; its unused publication inbox is deleted.
  */
 export async function mergePublications(fromId: string, intoId: string, actorId: string | null): Promise<{ ok: true; inboxesDeleted: number } | { error: string }> {
   if (fromId === intoId) return { error: "Pick a different publication to merge into." };
   const done = await ispyDb(async (tx) => {
-    const from = await tx.ispyPublication.findUnique({ where: { id: fromId }, select: { id: true, deletedAt: true, publisherId: true, linkedCalendarPublicationId: true, publisher: { select: { linkedBrandId: true } } } });
-    const into = await tx.ispyPublication.findUnique({ where: { id: intoId }, select: { id: true, deletedAt: true } });
+    const [from, into] = await Promise.all([tx.ispyPublication.findUnique({ where: { id: fromId }, select: { deletedAt: true } }), tx.ispyPublication.findUnique({ where: { id: intoId }, select: { deletedAt: true } })]);
     if (!from || from.deletedAt || !into || into.deletedAt) return { error: "One of those publications no longer exists." } as const;
-    const recordId = from.linkedCalendarPublicationId;
-    if (recordId) {
-      const [record, intoLink] = await Promise.all([
-        tx.calendarPublication.findUnique({ where: { id: recordId }, select: { organizationId: true } }),
-        tx.ispyPublication.findUnique({ where: { id: intoId }, select: { linkedCalendarPublicationId: true } }),
-      ]);
-      const other = intoLink?.linkedCalendarPublicationId ? await tx.calendarPublication.findUnique({ where: { id: intoLink.linkedCalendarPublicationId }, select: { organizationId: true } }) : null;
-      if (other && record && other.organizationId !== record.organizationId) return { error: "That publication belongs to another organization's Publication Setup. Remove this copy instead." } as const;
-    }
-    // The duplicate's record wins: release the survivor's older link first (it is unique).
-    if (recordId) await tx.ispyPublication.update({ where: { id: intoId }, data: { linkedCalendarPublicationId: null } });
     await mergePublicationInto(tx, fromId, intoId);
-    if (recordId) {
-      const record = await tx.calendarPublication.findUnique({ where: { id: recordId }, select: { id: true, code: true, dedicatedCode: true, name: true, brandId: true } });
-      if (record) {
-        const intoPublisher = (await tx.ispyPublication.findUnique({ where: { id: intoId }, select: { publisher: { select: { linkedBrandId: true } } } }))!.publisher;
-        if (from.publisher.linkedBrandId === record.brandId && intoPublisher.linkedBrandId !== record.brandId) await movePublicationTo(tx, intoId, from.publisherId);
-        await linkExisting(tx, intoId, record);
-      }
-    }
     return { ok: true } as const;
   }, { timeout: 120_000 });
   if (done.error) return { error: done.error };
   await appendPlatformAudit({ actorId, action: "ispy.publication.merged", targetType: "ispy_publication", targetId: intoId, metadata: { fromId, why: "staff" } });
-  // Empty set-up publishers left behind merge too; then the never-used inboxes go.
-  await resolveSetupDuplicates({ actorId }).catch(() => undefined);
   const inboxes = await deleteDuplicateInboxes().catch(() => ({ deleted: 0, kept: 0 }));
   return { ok: true, inboxesDeleted: inboxes.deleted };
 }
@@ -481,29 +271,6 @@ export async function removePublication(id: string): Promise<{ inboxesDeleted: n
   });
   const inboxes = await deleteDuplicateInboxes().catch(() => ({ deleted: 0, kept: 0 }));
   return { inboxesDeleted: inboxes.deleted };
-}
-
-/** Move a list (with its mail, inboxes and rules) under another publication, of any publisher. */
-export async function moveListTo(listId: string, publicationId: string, actorId: string | null): Promise<{ ok: true } | { error: string }> {
-  const done = await ispyDb(async (tx) => {
-    const [list, pub] = await Promise.all([
-      tx.ispyList.findUnique({ where: { id: listId }, select: { deletedAt: true, publicationId: true } }),
-      tx.ispyPublication.findUnique({ where: { id: publicationId }, select: { deletedAt: true, publisherId: true, linkedCalendarPublicationId: true, name: true } }),
-    ]);
-    if (!list || list.deletedAt || !pub || pub.deletedAt) return { error: "That list or publication no longer exists." };
-    if (list.publicationId === publicationId) return { error: `It is already under ${pub.name}.` };
-    const target = { publicationId, publisherId: pub.publisherId };
-    await tx.ispyList.update({ where: { id: listId }, data: { ...target, linkedCalendarPublicationId: pub.linkedCalendarPublicationId } });
-    await tx.ispyEmail.updateMany({ where: { listId }, data: target });
-    await tx.ispyInbox.updateMany({ where: { listId }, data: target });
-    await tx.ispyRoutingRule.updateMany({ where: { listId }, data: target });
-    await refreshAfterMerge(tx, { publicationId }, !!pub.linkedCalendarPublicationId);
-    return { ok: true as const };
-  }, { timeout: 120_000 });
-  if ("error" in done && done.error) return { error: done.error };
-  await appendPlatformAudit({ actorId, action: "ispy.list.moved", targetType: "ispy_list", targetId: listId, metadata: { publicationId } });
-  await syncListsToAssignments().catch(() => undefined);
-  return { ok: true };
 }
 
 /**

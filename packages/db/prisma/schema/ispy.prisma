@@ -82,6 +82,8 @@ model IspyList {
   editorialPubCode String?           @map("editorial_pub_code")
   dedicatedPubCode String?           @map("dedicated_pub_code")
   /// The Publication Setup record this list belongs to (a brand linked to the publication or publisher).
+  /// EDITORIAL (its own issues) or DEDICATED (sponsored sends): which Publication Setup code it carries.
+  kind                        String  @default("EDITORIAL")
   linkedCalendarPublicationId String? @map("linked_calendar_publication_id") @db.Uuid
   notes            String?
   legacyId         String?           @unique @map("legacy_id")
