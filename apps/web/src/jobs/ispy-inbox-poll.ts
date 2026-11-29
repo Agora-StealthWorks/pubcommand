@@ -1,7 +1,7 @@
 import { defineJob } from "@/lib/jobs/types";
 import { catchUpCopies, detachAffiliateLists, markSilentInboxes, pollMachineMail } from "@/features/ispy/pipeline";
 import { deleteDuplicateInboxes, syncListsToAssignments } from "@/features/ispy/merge";
-import { restructureToBrands } from "@/features/ispy/structure";
+import { restoreRecordPublications } from "@/features/ispy/structure";
 import { provisionMissedPublications } from "@/features/ispy/provision";
 import { syncAssignedLists } from "@/features/ispy/assigned-lists";
 import { scanPendingPromos } from "@/features/ispy/promos";
@@ -15,9 +15,8 @@ export const ispyInboxPoll = defineJob({
   timeoutMs: 14 * 60_000,
   async run() {
     const affiliates = await detachAffiliateLists();
-    // Organization → publisher, brand → publication, Publication Setup record → list: older
-    // publications that stood for a record become lists of their brand (once; then a no-op).
-    const restructured = await restructureToBrands().catch((error: unknown) => (console.error("[ispy] restructure failed", error), { converted: 0 }));
+    // Publication Setup records that were briefly filed as lists of a brand get their publications back (once; then a no-op).
+    const restored = await restoreRecordPublications().catch((error: unknown) => (console.error("[ispy] restore failed", error), { restored: 0 }));
     // Recent Publication Setup records iSpy has not taken in yet.
     const provisioned = await provisionMissedPublications().catch(() => 0);
     const duplicates = { inboxesDeleted: (await deleteDuplicateInboxes().catch(() => ({ deleted: 0 }))).deleted };
@@ -30,6 +29,6 @@ export const ispyInboxPoll = defineJob({
     const promos = await scanPendingPromos(80);
     const notes = await catchUpCopies();
     const silent = await markSilentInboxes((await readIspySettings()).silenceDays);
-    return { affiliateListsRetired: affiliates.lists, publicationsProvisioned: provisioned, assignedListsAdded: assigned.added, listAssignmentsAdded: setUpInOrgs, publicationsMadeLists: restructured.converted, duplicateInboxesDeleted: duplicates.inboxesDeleted, ...polled, promosScanned: promos.scanned, promosFound: promos.found, ...notes, silent };
+    return { affiliateListsRetired: affiliates.lists, publicationsProvisioned: provisioned, assignedListsAdded: assigned.added, listAssignmentsAdded: setUpInOrgs, publicationsRestored: restored.restored, duplicateInboxesDeleted: duplicates.inboxesDeleted, ...polled, promosScanned: promos.scanned, promosFound: promos.found, ...notes, silent };
   },
 });

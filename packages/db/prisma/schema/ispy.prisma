@@ -35,6 +35,7 @@ model IspyPublisher {
   children             IspyPublisher[]      @relation("IspyPublisherTree")
   publications         IspyPublication[]
   lists                IspyList[]
+  brands               IspyBrand[]
   inboxes              IspyInbox[]
   gurus                IspyGuru[]
   advertisers          IspyAdvertiser[]
@@ -47,11 +48,33 @@ model IspyPublisher {
 }
 
 /// A newsletter brand inside a publisher (Trade of the Day). Lists hang off it.
+/// A brand / franchise of a publisher (The Oxford Group → Oxford Club, Monument Traders Alliance).
+/// It may be a PubCommand brand (linkedBrandId); its publications are its Publication Setup records.
+model IspyBrand {
+  id            String            @id @default(uuid()) @db.Uuid
+  publisherId   String            @map("publisher_id") @db.Uuid
+  name          String
+  aliases       String[]          @default([])
+  linkedBrandId String?           @map("linked_brand_id") @db.Uuid
+  createdAt     DateTime          @default(now()) @map("created_at")
+  updatedAt     DateTime          @updatedAt @map("updated_at")
+  deletedAt     DateTime?         @map("deleted_at")
+  publisher     IspyPublisher     @relation(fields: [publisherId], references: [id], onDelete: Cascade)
+  publications  IspyPublication[]
+
+  @@index([publisherId])
+  @@index([linkedBrandId])
+  @@map("ispy_brands")
+}
+
 model IspyPublication {
   id                          String            @id @default(uuid()) @db.Uuid
   publisherId                 String            @map("publisher_id") @db.Uuid
   name                        String
   aliases                     String[]          @default([])
+  /// The iSpy brand (franchise) it belongs to, under its publisher (Oxford Club, Monument Traders Alliance).
+  brandId                     String?           @map("brand_id") @db.Uuid
+  brand                       IspyBrand?        @relation(fields: [brandId], references: [id], onDelete: SetNull)
   linkedBrandId               String?           @map("linked_brand_id") @db.Uuid
   linkedOrganizationId        String?           @map("linked_organization_id") @db.Uuid
   linkedCalendarPublicationId String?           @unique @map("linked_calendar_publication_id") @db.Uuid
@@ -67,6 +90,7 @@ model IspyPublication {
 
   @@index([publisherId])
   @@index([linkedOrganizationId])
+  @@index([brandId])
   @@map("ispy_publications")
 }
 

@@ -16,7 +16,6 @@ import { decideCopyType, syncCopyNote } from "./brain";
 import { requireIspyStaff } from "./console-auth";
 import { backPath, checked, list, optional, readConditionRows, text, uuidOrNull } from "./console-form";
 import { recordTypeFix, senderCopyIds, syncCorrectionsNote } from "./corrections";
-import { addListToPublicationSetup } from "./setup-record";
 import { mergePublications, mergePublishers, removePublication } from "./merge";
 import { ispyDb } from "./db";
 import { afterIngest } from "./pipeline";
@@ -560,7 +559,7 @@ export async function syncWithPubCommandAction(formData: FormData) {
   const staff = await requireIspyStaff();
   const back = backPath(formData, "/ispy/publications");
   const done = await syncWithPubCommand(staff.userId);
-  go(back, { notice: `Synced with PubCommand: ${done.lists} list${done.lists === 1 ? "" : "s"} added for Publication Setup records${done.converted ? `, ${done.converted} older publication${done.converted === 1 ? "" : "s"} made lists of their brand` : ""}${done.assignments ? `, ${done.assignments} list assignment${done.assignments === 1 ? "" : "s"} set up` : ""}.` });
+  go(back, { notice: `Synced with PubCommand: ${done.publications} publication${done.publications === 1 ? "" : "s"} added for Publication Setup records${done.restored ? `, ${done.restored} restored` : ""}${done.assignments ? `, ${done.assignments} list assignment${done.assignments === 1 ? "" : "s"} set up` : ""}.` });
 }
 
 // ── Merging duplicates ─────────────────────────────────────────────────────
@@ -592,12 +591,4 @@ export async function mergePublisherAction(formData: FormData) {
 
 
 
-export async function addListToSetupAction(formData: FormData) {
-  const staff = await requireIspyStaff();
-  const back = backPath(formData, "/ispy/publications");
-  const listId = uuidOrNull(formData.get("listId"));
-  if (!listId) go(back, { error: "Unknown list." });
-  const result = await addListToPublicationSetup(listId, staff.userId);
-  if ("error" in result) go(back, { error: result.error });
-  go(back, { notice: `Added to ${result.brandName}'s Publication Setup as a free publication (${result.code}) and linked.` });
-}
+

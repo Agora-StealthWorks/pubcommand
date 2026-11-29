@@ -379,10 +379,10 @@ export async function importLegacyIspy(options: { dryRun: boolean; databaseUrl?:
       );
     }
     for (const id of touchedPromos) await ispyDb((tx) => refreshPromoCounters(tx, id));
-    // Line up with PubCommand (organization → publisher, brand → publication, record → list), so
+    // Line up with PubCommand (organization → publisher, Publication Setup record → publication), so
     // the organizations' own mail is Internal for them and the notes below teach their Brains.
     const synced = await syncWithPubCommand(null);
-    report.notes.push(`Synced with PubCommand: ${synced.lists} list(s) added for Publication Setup records, ${synced.converted} publication(s) made lists.`);
+    report.notes.push(`Synced with PubCommand: ${synced.publications} publication(s) added for Publication Setup records.`);
     // Counters, types (old lift notes split into internal / external) and Brain notes. No AI.
     for (const id of touchedCopies) {
       await ispyDb((tx) => refreshCopyCounters(tx, id));

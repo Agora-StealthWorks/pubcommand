@@ -211,189 +211,133 @@ describe("iSpy shared data", () => {
     expect((await ispyDb((tx) => tx.ispyEmail.findFirst({ where: { fromAddress: from, subject: "Daily wheat" }, select: { emailType: true } })))!.emailType).toBe(target);
   });
 
-  it("makes a publication a list of another, sets the list up in the organization, and shows its inbox on the Wiki", async () => {
-    const { makeListOf } = await import("./merge");
-    const { wikiIspy } = await import("./wiki");
-    const { provisionMissedPublications } = await import("./provision");
-    const org = await db.organization.create({ data: { name: `${suffix} Swan Org`, slug: `swan-${suffix}`, planId: ids.plan, seatLimit: 5 } });
-    const t = tenantDb(org.id);
-    const brand = await t.brand.create({ data: { organizationId: org.id, name: `${suffix} Grey Swan`, slug: `gsw-${suffix}`, niche: "finance" } });
-    const gsf = await t.calendarPublication.create({ data: { organizationId: org.id, brandId: brand.id, code: "GSF", name: `${suffix} Grey Swan Fraternity` } });
-    const gsd = await t.calendarPublication.create({ data: { organizationId: org.id, brandId: brand.id, code: "GSD", name: `${suffix} Grey Swan Daily` } });
-    const made = await ispyDb(async (tx) => {
-      const publisher = await tx.ispyPublisher.create({ data: { name: `${suffix} Grey Swan`, type: "INTERNAL", linkedOrganizationId: org.id, linkedBrandId: brand.id } });
-      const fraternity = await tx.ispyPublication.create({ data: { publisherId: publisher.id, name: `${suffix} Grey Swan Fraternity`, linkedBrandId: brand.id, linkedOrganizationId: org.id, linkedCalendarPublicationId: gsf.id } });
-      const daily = await tx.ispyPublication.create({ data: { publisherId: publisher.id, name: `${suffix} Grey Swan Daily`, linkedBrandId: brand.id, linkedOrganizationId: org.id, linkedCalendarPublicationId: gsd.id } });
-      const inbox = await tx.ispyInbox.create({ data: { provider: "MACHINEMAIL", level: "PUBLICATION", address: `gsd-${suffix}@spy.test`, publisherId: publisher.id, publicationId: daily.id, status: "ACTIVE" } });
-      return { publisher, fraternity, daily, inbox };
-    });
-    await ingestAndProcess([{ raw: eml({ from: `daily@gs-${suffix}.com`, to: `gsd-${suffix}@spy.test`, subject: "Swan today", body: Array.from({ length: 30 }, (_, i) => `Swan ${i} market ${suffix}`).join("\n"), id: "gsd1" }), inboxId: made.inbox.id }]);
 
-    expect(await makeListOf(made.daily.id, made.fraternity.id, null)).toMatchObject({ ok: true });
-    const after = await ispyDb(async (tx) => ({
-      daily: await tx.ispyPublication.findUnique({ where: { id: made.daily.id } }),
-      list: await tx.ispyList.findFirst({ where: { publicationId: made.fraternity.id, deletedAt: null } }),
-      inbox: await tx.ispyInbox.findUnique({ where: { id: made.inbox.id } }),
-      email: await tx.ispyEmail.findFirst({ where: { receivedInboxId: made.inbox.id } }),
-    }));
-    expect(after.daily?.deletedAt).not.toBeNull();
-    expect(after.list).toMatchObject({ name: `${suffix} Grey Swan Daily`, linkedCalendarPublicationId: gsd.id, editorialPubCode: "GSD" });
-    expect(after.inbox).toMatchObject({ level: "LIST", listId: after.list!.id, publicationId: made.fraternity.id, status: "ACTIVE" });
-    expect(after.email).toMatchObject({ listId: after.list!.id, publicationId: made.fraternity.id });
-    // Set up in the organization too: a list assignment from the list's name to its record's code.
-    expect(await t.calendarListMapping.findFirst({ where: { brandId: brand.id, labelKey: `${suffix} grey swan daily` } })).toMatchObject({ pubCode: "GSD" });
-    // Grey Swan Daily's record is held by the list: the sweep does not add it back as a publication.
-    await provisionMissedPublications();
-    expect(await ispyDb((tx) => tx.ispyPublication.count({ where: { linkedCalendarPublicationId: gsd.id, deletedAt: null } }))).toBe(0);
-    // Its Wiki page shows the inbox address and what arrived there.
-    const wiki = await wikiIspy(gsd.id);
-    expect(wiki?.inbox?.inboxes[0]).toMatchObject({ address: `gsd-${suffix}@spy.test` });
-    expect(wiki?.inbox?.emails[0]?.subject).toBe("Swan today");
-
-    await ispyDb(async (tx) => {
-      const emails = await tx.ispyEmail.findMany({ where: { receivedInboxId: made.inbox.id }, select: { id: true, copyId: true } });
-      await tx.ispyEmail.deleteMany({ where: { id: { in: emails.map((e) => e.id) } } });
-      await tx.ispyCopy.deleteMany({ where: { id: { in: emails.map((e) => e.copyId).filter((x): x is string => !!x) } } });
-      await tx.ispyInbox.deleteMany({ where: { publisherId: made.publisher.id } });
-      await tx.ispyPublisher.deleteMany({ where: { id: made.publisher.id } });
-    });
-    await db.organization.deleteMany({ where: { id: org.id } });
-  });
-
-  it("adds a list to Publication Setup as a free publication of its brand, without a second iSpy publication", async () => {
-    const { addListToPublicationSetup, codeFor } = await import("./setup-record");
-    expect(codeFor("Tim Sykes Daily")).toBe("TSD");
-    const org = await db.organization.create({ data: { name: `${suffix} Banyan Two`, slug: `b2-${suffix}`, planId: ids.plan, seatLimit: 5 } });
-    const t = tenantDb(org.id);
-    const brand = await t.brand.create({ data: { organizationId: org.id, name: `${suffix} Banyan Edge`, slug: `be-${suffix}`, niche: "finance" } });
-    await t.calendarPublication.create({ data: { organizationId: org.id, brandId: brand.id, code: "TSD", name: "Taken code" } });
-    const made = await ispyDb(async (tx) => {
-      const publisher = await tx.ispyPublisher.create({ data: { name: `${suffix} Banyan Edge`, type: "INTERNAL", linkedOrganizationId: org.id, linkedBrandId: brand.id } });
-      const pub = await tx.ispyPublication.create({ data: { publisherId: publisher.id, name: `${suffix} Edge Main`, linkedBrandId: brand.id, linkedOrganizationId: org.id } });
-      const list = await tx.ispyList.create({ data: { publisherId: publisher.id, publicationId: pub.id, name: "Tim Sykes Daily" } });
-      return { publisher, pub, list };
-    });
-    const result = await addListToPublicationSetup(made.list.id, ids.org);
-    expect(result).toMatchObject({ ok: true, code: "TSD2" });
-    const record = await t.calendarPublication.findFirst({ where: { brandId: brand.id, code: "TSD2" } });
-    expect(record).toMatchObject({ name: "Tim Sykes Daily", tier: "Free", status: "active" });
-    expect(await ispyDb((tx) => tx.ispyList.findUnique({ where: { id: made.list.id }, select: { linkedCalendarPublicationId: true } }))).toEqual({ linkedCalendarPublicationId: record!.id });
-    // Set-up's follow-up runs: the list stands for the record, so no separate publication appears.
-    for (const fn of pendingAfter.splice(0)) await Promise.resolve(fn()).catch(() => undefined);
-    expect(await ispyDb((tx) => tx.ispyPublication.count({ where: { linkedCalendarPublicationId: record!.id } }))).toBe(0);
-    // And it is set up in the brand's list assignments.
-    expect(await t.calendarListMapping.findFirst({ where: { brandId: brand.id, labelKey: "tim sykes daily" } })).toMatchObject({ pubCode: "TSD2" });
-    expect(await addListToPublicationSetup(made.list.id, ids.org)).toMatchObject({ error: expect.stringContaining("already") });
-
-    await ispyDb((tx) => tx.ispyPublisher.deleteMany({ where: { id: made.publisher.id } }));
-    await db.organization.deleteMany({ where: { id: org.id } });
-  });
-
-  it("files organizations as publishers, brands as publications and records as lists, and re-files old record publications", async () => {
-    const { restructureToBrands } = await import("./structure");
-    const { provisionFromPublicationSetup } = await import("./admin");
+  it("restores publications that were filed as lists of a brand, with their lists, mail and inboxes", async () => {
+    const { restoreRecordPublications } = await import("./structure");
     const org = await db.organization.create({ data: { name: `${suffix} Banyan Hill`, slug: `bh-${suffix}`, planId: ids.plan, seatLimit: 5 } });
     const t = tenantDb(org.id);
     const gsf = await t.brand.create({ data: { organizationId: org.id, name: `${suffix} Grey Swan Fraternity`, slug: `gsf-${suffix}`, niche: "finance" } });
     const gsd = await t.calendarPublication.create({ data: { organizationId: org.id, brandId: gsf.id, code: "GSD", name: `${suffix} Grey Swan Daily` } });
-    // The old way: the imported publisher (unlinked, the organization's name) held a publication standing for the record, with a list that has mail.
-    const old = await ispyDb(async (tx) => {
-      const publisher = await tx.ispyPublisher.create({ data: { name: `${suffix} Banyan Hill Publishing`, type: "COMPETITOR", legacyId: `bh-${suffix}` } });
-      const pub = await tx.ispyPublication.create({ data: { publisherId: publisher.id, name: `${suffix} Grey Swan Daily`, linkedBrandId: gsf.id, linkedOrganizationId: org.id, linkedCalendarPublicationId: gsd.id } });
-      const list = await tx.ispyList.create({ data: { publisherId: publisher.id, publicationId: pub.id, name: `${suffix} GSD Free` } });
-      const inbox = await tx.ispyInbox.create({ data: { provider: "MANUAL", level: "LIST", address: `gsd-free-${suffix}@spy.test`, listId: list.id, publisherId: publisher.id, publicationId: pub.id } });
-      return { publisher, pub, list, inbox };
+    // The state the brief "record = list" filing left: a brand publication holding the record's lists, the record's publication folded away.
+    const left = await ispyDb(async (tx) => {
+      const publisher = await tx.ispyPublisher.create({ data: { name: `${suffix} Banyan Hill`, type: "INTERNAL", linkedOrganizationId: org.id } });
+      const folded = await tx.ispyPublication.create({ data: { publisherId: publisher.id, name: `${suffix} Grey Swan Daily`, linkedBrandId: gsf.id, linkedOrganizationId: org.id, deletedAt: new Date() } });
+      const brandPub = await tx.ispyPublication.create({ data: { publisherId: publisher.id, name: gsf.name, linkedBrandId: gsf.id, linkedOrganizationId: org.id } });
+      const free = await tx.ispyList.create({ data: { publisherId: publisher.id, publicationId: brandPub.id, name: `${suffix} GSD Free`, linkedCalendarPublicationId: gsd.id } });
+      const own = await tx.ispyList.create({ data: { publisherId: publisher.id, publicationId: brandPub.id, name: `${suffix} Grey Swan Daily`, linkedCalendarPublicationId: gsd.id } });
+      const inbox = await tx.ispyInbox.create({ data: { provider: "MANUAL", level: "LIST", address: `gsd-own-${suffix}@spy.test`, listId: own.id, publisherId: publisher.id, publicationId: brandPub.id } });
+      return { publisher, folded, brandPub, free, own, inbox };
     });
-    await ingestAndProcess([{ raw: eml({ from: `daily@gs2-${suffix}.com`, to: `gsd-free-${suffix}@spy.test`, subject: "Swan daily", body: Array.from({ length: 30 }, (_, i) => `Swan ${i} note ${suffix}`).join("\n"), id: "rs1" }), inboxId: old.inbox.id }]);
+    await ingestAndProcess([{ raw: eml({ from: `daily@gs3-${suffix}.com`, to: `gsd-own-${suffix}@spy.test`, subject: "Swan daily", body: Array.from({ length: 30 }, (_, i) => `Swan ${i} note ${suffix}`).join("\n"), id: "rs2" }), inboxId: left.inbox.id }]);
 
-    expect(await restructureToBrands()).toMatchObject({ converted: 1 });
+    expect((await restoreRecordPublications()).restored).toBeGreaterThanOrEqual(1);
     const after = await ispyDb(async (tx) => ({
-      publisher: await tx.ispyPublisher.findUnique({ where: { id: old.publisher.id } }),
-      oldPub: await tx.ispyPublication.findUnique({ where: { id: old.pub.id } }),
-      brandPub: await tx.ispyPublication.findFirst({ where: { linkedBrandId: gsf.id, deletedAt: null } }),
-      list: await tx.ispyList.findUnique({ where: { id: old.list.id } }),
-      inbox: await tx.ispyInbox.findUnique({ where: { id: old.inbox.id } }),
-      email: await tx.ispyEmail.findFirst({ where: { receivedInboxId: old.inbox.id } }),
+      folded: await tx.ispyPublication.findUnique({ where: { id: left.folded.id } }),
+      brandPub: await tx.ispyPublication.findUnique({ where: { id: left.brandPub.id } }),
+      free: await tx.ispyList.findUnique({ where: { id: left.free.id } }),
+      own: await tx.ispyList.findUnique({ where: { id: left.own.id } }),
+      inbox: await tx.ispyInbox.findUnique({ where: { id: left.inbox.id } }),
+      email: await tx.ispyEmail.findFirst({ where: { receivedInboxId: left.inbox.id } }),
+      brand: await tx.ispyBrand.findFirst({ where: { linkedBrandId: gsf.id, deletedAt: null } }),
     }));
-    // Publisher = the organization (the imported one, linked by name); publication = the brand; the record is the list.
-    expect(after.publisher).toMatchObject({ linkedOrganizationId: org.id, type: "INTERNAL" });
-    expect(after.oldPub?.deletedAt).not.toBeNull();
-    expect(after.brandPub).toMatchObject({ name: gsf.name, publisherId: old.publisher.id, linkedCalendarPublicationId: null });
-    expect(after.list).toMatchObject({ publicationId: after.brandPub!.id, linkedCalendarPublicationId: gsd.id, editorialPubCode: "GSD" });
-    expect(after.inbox).toMatchObject({ listId: old.list.id, publicationId: after.brandPub!.id, status: "ACTIVE" });
-    expect(after.email).toMatchObject({ listId: old.list.id, publicationId: after.brandPub!.id });
-    expect(await restructureToBrands()).toEqual({ converted: 0 });
-
-    // A new record of the brand becomes a list of the same publication; no second publication.
-    const gsp = await t.calendarPublication.create({ data: { organizationId: org.id, brandId: gsf.id, code: "GSP", name: `${suffix} Grey Swan Pro` } });
-    const made = await provisionFromPublicationSetup({ organizationId: org.id, brandId: gsf.id, calendarPublicationId: gsp.id, name: gsp.name, niche: "finance" });
-    expect(made).toMatchObject({ publicationId: after.brandPub!.id, reused: false });
-    expect(await ispyDb((tx) => tx.ispyList.findUnique({ where: { id: made!.listId } }))).toMatchObject({ name: gsp.name, linkedCalendarPublicationId: gsp.id, kind: "EDITORIAL" });
-    expect(await ispyDb((tx) => tx.ispyPublication.count({ where: { linkedBrandId: gsf.id, deletedAt: null } }))).toBe(1);
+    // Grey Swan Daily is a publication again (with its record and brand); its list is back under it.
+    expect(after.folded).toMatchObject({ deletedAt: null, linkedCalendarPublicationId: gsd.id, brandId: after.brand!.id });
+    expect(after.free).toMatchObject({ publicationId: left.folded.id, editorialPubCode: "GSD" });
+    // The list made to hold its own mail is dissolved: mail and inbox belong to the publication again.
+    expect(after.own?.deletedAt).not.toBeNull();
+    expect(after.inbox).toMatchObject({ level: "PUBLICATION", listId: null, publicationId: left.folded.id });
+    expect(after.email).toMatchObject({ listId: null, publicationId: left.folded.id });
+    // The brand-named publication made then is empty now and goes.
+    expect(after.brandPub?.deletedAt).not.toBeNull();
+    expect(after.brand).toMatchObject({ publisherId: left.publisher.id, name: gsf.name });
+    // Running it again changes nothing here.
+    await restoreRecordPublications();
+    expect(await ispyDb((tx) => tx.ispyList.findUnique({ where: { id: left.free.id }, select: { publicationId: true } }))).toEqual({ publicationId: left.folded.id });
 
     await ispyDb(async (tx) => {
-      const emails = await tx.ispyEmail.findMany({ where: { receivedInboxId: old.inbox.id }, select: { id: true, copyId: true } });
+      const emails = await tx.ispyEmail.findMany({ where: { receivedInboxId: left.inbox.id }, select: { id: true, copyId: true } });
       await tx.ispyEmail.deleteMany({ where: { id: { in: emails.map((e) => e.id) } } });
       await tx.ispyCopy.deleteMany({ where: { id: { in: emails.map((e) => e.copyId).filter((x): x is string => !!x) } } });
-      await tx.ispyInbox.deleteMany({ where: { publisherId: old.publisher.id } });
-      await tx.ispyPublisher.deleteMany({ where: { id: old.publisher.id } });
+      await tx.ispyInbox.deleteMany({ where: { publisherId: left.publisher.id } });
+      await tx.ispyPublisher.deleteMany({ where: { id: left.publisher.id } });
     });
     await db.organization.deleteMany({ where: { id: org.id } });
   });
 
-  it("takes in a health brand's records under Health, turns list assignments into lists, and a removed list stays removed", async () => {
+  it("files a health brand's records as publications under Health, its assignments as lists, and a removed publication stays removed", async () => {
     const { provisionMissedPublications } = await import("./provision");
-    const { syncAssignedLists } = await import("./assigned-lists");
+    const { removePublication } = await import("./merge");
     const org = await db.organization.create({ data: { name: `${suffix} MAHA`, slug: `maha-${suffix}`, planId: ids.plan, seatLimit: 5 } });
     const t = tenantDb(org.id);
     const brand = await t.brand.create({ data: { organizationId: org.id, name: `${suffix} MAHA Movie`, slug: `maha-movie-${suffix}`, niche: "health" } });
     const cal = await t.calendarPublication.create({ data: { organizationId: org.id, brandId: brand.id, code: "MHD", dedicatedCode: "MHDD", name: `${suffix} MAHA Daily` } });
     await t.calendarListMapping.create({ data: { organizationId: org.id, brandId: brand.id, labelKey: `mhd partners ${suffix}`, label: `MHD Partners ${suffix}`, pubCode: "MHDD" } });
     expect(await provisionMissedPublications()).toBeGreaterThanOrEqual(1);
-    const lists = await ispyDb((tx) => tx.ispyList.findMany({ where: { linkedCalendarPublicationId: cal.id, deletedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true, kind: true, dedicatedPubCode: true, publication: { select: { linkedBrandId: true, publisher: { select: { id: true, feed: true, linkedOrganizationId: true, type: true } } } } } }));
-    // The record's own list, and its dedicated list from the assignment.
-    expect(lists.map((l) => [l.name, l.kind])).toEqual([[`${suffix} MAHA Daily`, "EDITORIAL"], [`MHD Partners ${suffix}`, "DEDICATED"]]);
-    expect(lists[1]!.dedicatedPubCode).toBe("MHDD");
-    expect(lists[0]!.publication).toMatchObject({ linkedBrandId: brand.id, publisher: { feed: "HEALTH", linkedOrganizationId: org.id, type: "INTERNAL" } });
-    expect(await syncAssignedLists({ brandId: brand.id })).toEqual({ added: 0, linked: 0 });
-    // Remove the record's list: neither the sweep nor set-up brings it back.
-    await ispyDb((tx) => tx.ispyList.update({ where: { id: lists[0]!.id }, data: { deletedAt: new Date() } }));
-    await ispyDb((tx) => tx.ispyList.update({ where: { id: lists[1]!.id }, data: { deletedAt: new Date() } }));
+    const pub = await ispyDb((tx) => tx.ispyPublication.findFirst({ where: { linkedCalendarPublicationId: cal.id, deletedAt: null }, select: { id: true, name: true, brand: { select: { name: true, linkedBrandId: true } }, publisher: { select: { id: true, feed: true, linkedOrganizationId: true, type: true } }, lists: { select: { name: true, kind: true, dedicatedPubCode: true } } } }));
+    expect(pub).toMatchObject({ name: cal.name, brand: { name: brand.name, linkedBrandId: brand.id }, publisher: { feed: "HEALTH", linkedOrganizationId: org.id, type: "INTERNAL" } });
+    expect(pub!.lists).toEqual([{ name: `MHD Partners ${suffix}`, kind: "DEDICATED", dedicatedPubCode: "MHDD" }]);
+    await removePublication(pub!.id);
     await provisionMissedPublications();
-    expect(await ispyDb((tx) => tx.ispyList.count({ where: { linkedCalendarPublicationId: cal.id, deletedAt: null } }))).toBe(0);
-
-    const publisherId = lists[0]!.publication!.publisher.id;
+    expect(await ispyDb((tx) => tx.ispyPublication.count({ where: { linkedCalendarPublicationId: cal.id, deletedAt: null } }))).toBe(0);
     await ispyDb(async (tx) => {
-      await tx.ispyInbox.deleteMany({ where: { publisherId } });
-      await tx.ispyPublisher.deleteMany({ where: { id: publisherId } });
+      await tx.ispyInbox.deleteMany({ where: { publisherId: pub!.publisher.id } });
+      await tx.ispyPublisher.deleteMany({ where: { id: pub!.publisher.id } });
     });
     await db.organization.deleteMany({ where: { id: org.id } });
   });
 
-  it("makes a publication that was wrongly its brand's own a list of that brand's real publication", async () => {
-    const { ensurePublicationForBrand } = await import("./structure");
-    const { makeListOf } = await import("./merge");
-    const org = await db.organization.create({ data: { name: `${suffix} Swan Two`, slug: `sw2-${suffix}`, planId: ids.plan, seatLimit: 5 } });
-    const brand = await tenantDb(org.id).brand.create({ data: { organizationId: org.id, name: `${suffix} GS Fraternity`, slug: `gsf2-${suffix}`, niche: "finance" } });
-    const wrong = await ispyDb(async (tx) => {
-      const publisher = await tx.ispyPublisher.create({ data: { name: `${suffix} Swan Two`, type: "INTERNAL", linkedOrganizationId: org.id } });
-      const pub = await tx.ispyPublication.create({ data: { publisherId: publisher.id, name: `${suffix} GS Daily`, linkedBrandId: brand.id, linkedOrganizationId: org.id } });
+  it("adds a publication to Publication Setup as a free publication of the brand picked", async () => {
+    const { addPublicationToSetup, codeFor } = await import("./setup-record");
+    expect(codeFor("Tim Sykes Daily")).toBe("TSD");
+    const org = await db.organization.create({ data: { name: `${suffix} Banyan Two`, slug: `b2-${suffix}`, planId: ids.plan, seatLimit: 5 } });
+    const t = tenantDb(org.id);
+    const brand = await t.brand.create({ data: { organizationId: org.id, name: `${suffix} Banyan Edge`, slug: `be-${suffix}`, niche: "finance" } });
+    await t.calendarPublication.create({ data: { organizationId: org.id, brandId: brand.id, code: "TSD", name: "Taken code" } });
+    const made = await ispyDb(async (tx) => {
+      const publisher = await tx.ispyPublisher.create({ data: { name: `${suffix} Banyan Two`, type: "INTERNAL", linkedOrganizationId: org.id } });
+      const pub = await tx.ispyPublication.create({ data: { publisherId: publisher.id, name: "Tim Sykes Daily" } });
+      await tx.ispyList.create({ data: { publisherId: publisher.id, publicationId: pub.id, name: "TSD Free" } });
       return { publisher, pub };
     });
-    // What Make it a list of <brand> does: release the brand, then find or make the brand's real publication.
-    const into = await ispyDb(async (tx) => {
-      await tx.ispyPublication.updateMany({ where: { id: wrong.pub.id, linkedBrandId: brand.id }, data: { linkedBrandId: null } });
-      return ensurePublicationForBrand(tx, brand.id);
-    });
-    expect(into).not.toBe(wrong.pub.id);
-    expect(await makeListOf(wrong.pub.id, into!, null)).toMatchObject({ ok: true });
-    const after = await ispyDb(async (tx) => ({
-      brandPub: await tx.ispyPublication.findUnique({ where: { id: into! } }),
-      list: await tx.ispyList.findFirst({ where: { publicationId: into!, deletedAt: null } }),
-    }));
-    expect(after.brandPub).toMatchObject({ name: brand.name, linkedBrandId: brand.id, publisherId: wrong.publisher.id });
-    expect(after.list?.name).toBe(`${suffix} GS Daily`);
-    await ispyDb((tx) => tx.ispyPublisher.deleteMany({ where: { id: wrong.publisher.id } }));
+    expect(await addPublicationToSetup(made.pub.id, brand.id, ids.org)).toMatchObject({ ok: true, code: "TSD2" });
+    const record = await t.calendarPublication.findFirst({ where: { brandId: brand.id, code: "TSD2" } });
+    expect(record).toMatchObject({ name: "Tim Sykes Daily", tier: "Free", status: "active" });
+    for (const fn of pendingAfter.splice(0)) await Promise.resolve(fn()).catch(() => undefined);
+    // One publication (the one we had), now linked; its list carries the new code.
+    expect(await ispyDb((tx) => tx.ispyPublication.findMany({ where: { linkedCalendarPublicationId: record!.id, deletedAt: null }, select: { id: true } }))).toEqual([{ id: made.pub.id }]);
+    expect(await ispyDb((tx) => tx.ispyList.findFirst({ where: { publicationId: made.pub.id } }))).toMatchObject({ editorialPubCode: "TSD2", linkedCalendarPublicationId: record!.id });
+    await ispyDb((tx) => tx.ispyPublisher.deleteMany({ where: { id: made.publisher.id } }));
     await db.organization.deleteMany({ where: { id: org.id } });
+  });
+
+  it("turns a group into a publisher whose members become its brands, and a publisher into a brand of another", async () => {
+    const { foldPublisherIntoBrand } = await import("./merge");
+    const made = await ispyDb(async (tx) => {
+      const agora = await tx.ispyPublisher.create({ data: { name: `${suffix} Agora`, type: "GROUP" } });
+      const oxford = await tx.ispyPublisher.create({ data: { name: `${suffix} The Oxford Group`, type: "GROUP", parentId: agora.id } });
+      const mta = await tx.ispyPublisher.create({ data: { name: `${suffix} Monument Traders Alliance`, type: "COMPETITOR", parentId: oxford.id, domains: [`mta-${suffix}.com`] } });
+      const totd = await tx.ispyPublication.create({ data: { publisherId: mta.id, name: `${suffix} Trade of the Day` } });
+      const club = await tx.ispyPublisher.create({ data: { name: `${suffix} Oxford Club`, type: "COMPETITOR" } });
+      const comm = await tx.ispyPublication.create({ data: { publisherId: club.id, name: `${suffix} Oxford Communique` } });
+      return { agora, oxford, mta, totd, club, comm };
+    });
+    await ispyDb(async (tx) => {
+      await tx.ispyPublisher.update({ where: { id: made.oxford.id }, data: { type: "COMPETITOR" } });
+      await foldPublisherIntoBrand(tx, made.mta.id, made.oxford.id);
+      await foldPublisherIntoBrand(tx, made.club.id, made.oxford.id);
+    });
+    const after = await ispyDb(async (tx) => ({
+      brands: await tx.ispyBrand.findMany({ where: { publisherId: made.oxford.id, deletedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+      totd: await tx.ispyPublication.findUnique({ where: { id: made.totd.id } }),
+      comm: await tx.ispyPublication.findUnique({ where: { id: made.comm.id } }),
+      oxford: await tx.ispyPublisher.findUnique({ where: { id: made.oxford.id } }),
+      mta: await tx.ispyPublisher.findUnique({ where: { id: made.mta.id } }),
+    }));
+    expect(after.brands.map((b) => b.name)).toEqual([`${suffix} Monument Traders Alliance`, `${suffix} Oxford Club`]);
+    expect(after.totd).toMatchObject({ publisherId: made.oxford.id, brandId: after.brands[0]!.id });
+    expect(after.comm).toMatchObject({ publisherId: made.oxford.id, brandId: after.brands[1]!.id });
+    expect(after.oxford).toMatchObject({ parentId: made.agora.id, domains: [`mta-${suffix}.com`] });
+    expect(after.mta?.deletedAt).not.toBeNull();
+    await ispyDb((tx) => tx.ispyPublisher.deleteMany({ where: { id: { in: [made.agora.id, made.oxford.id, made.mta.id, made.club.id] } } }));
   });
 });

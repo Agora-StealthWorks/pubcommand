@@ -6,8 +6,9 @@ import { FEEDS, LIST_CATEGORIES, PUBLISHER_TYPES, isOneOf } from "../../../../..
 import { requireIspyStaff } from "./console-auth";
 import { backPath, list, optional, text, uuidOrNull } from "./console-form";
 import { ispyDb } from "./db";
-import { makeListOf, syncListsToAssignments } from "./merge";
-import { ensurePublicationForBrand, ensurePublisherForOrg } from "./structure";
+import { foldPublisherIntoBrand, makeListOf, syncListsToAssignments } from "./merge";
+import { addPublicationToSetup } from "./setup-record";
+import { ensureIspyBrand, ensurePublisherForOrg, placeListUnder } from "./structure";
 
 /**
  * Admin → iSpy → Publications, the simple way: Group → Publisher (a PubCommand organization) →
@@ -63,7 +64,8 @@ export async function savePublisherAction(formData: FormData) {
   const data = {
     name,
     feed,
-    type: linkedOrganizationId && (type === "COMPETITOR" || type === "UNKNOWN") ? "INTERNAL" : type,
+    // The type is what staff pick: linking an organization does not change it.
+    type,
     parentId,
     linkedOrganizationId,
     domains: list(formData, "domains", { lower: true }).map((d) => d.replace(/^@/, "")),
@@ -78,41 +80,51 @@ export async function savePublisherAction(formData: FormData) {
   go(back, { notice: `${name} saved.` });
 }
 
-/** A publication is a brand: choosing its brand puts it under that brand's organization (its publisher). */
+/**
+ * A publication is a Publication Setup record (its pub code): linking the record gives it the
+ * record's brand and puts it under that organization's publisher. Competitors have no record.
+ */
 export async function savePublicationAction(formData: FormData) {
   const staff = await requireIspyStaff();
   const back = backPath(formData, "/ispy/publications");
   const id = uuidOrNull(formData.get("id"));
   const name = text(formData, "name", 200);
-  const brandId = uuidOrNull(formData.get("brandId"));
+  const recordId = uuidOrNull(formData.get("recordId"));
   let publisherId = uuidOrNull(formData.get("publisherId"));
   if (!name) go(back, { error: "Give the publication a name." });
-  let organizationId: string | null = null;
-  if (brandId) {
-    const brand = await ispyDb((tx) => tx.brand.findUnique({ where: { id: brandId }, select: { organizationId: true, name: true } }));
-    if (!brand) go(back, { error: "That brand no longer exists." });
-    const taken = await ispyDb((tx) => tx.ispyPublication.findFirst({ where: { linkedBrandId: brandId, deletedAt: null, linkedCalendarPublicationId: null, ...(id ? { NOT: { id } } : {}) }, select: { name: true } }));
-    if (taken) go(back, { error: `${brand.name} is already the publication ${taken.name}. Use Merge to make them one.` });
-    organizationId = brand.organizationId;
-    publisherId = await ispyDb((tx) => ensurePublisherForOrg(tx, brand.organizationId));
+  let link: { linkedCalendarPublicationId: string | null; linkedBrandId: string | null; linkedOrganizationId: string | null } = { linkedCalendarPublicationId: null, linkedBrandId: null, linkedOrganizationId: null };
+  if (recordId) {
+    const record = await ispyDb((tx) => tx.calendarPublication.findUnique({ where: { id: recordId }, select: { brandId: true, organizationId: true, name: true } }));
+    if (!record) go(back, { error: "That Publication Setup record no longer exists." });
+    const taken = await ispyDb((tx) => tx.ispyPublication.findFirst({ where: { linkedCalendarPublicationId: recordId, deletedAt: null, ...(id ? { NOT: { id } } : {}) }, select: { name: true } }));
+    if (taken) go(back, { error: `${record.name} is already the publication ${taken.name}. Use Merge to make them one.` });
+    // A removed publication may still hold the record (so set-up does not bring it back): release it.
+    await ispyDb((tx) => tx.ispyPublication.updateMany({ where: { linkedCalendarPublicationId: recordId, deletedAt: { not: null } }, data: { linkedCalendarPublicationId: null } }));
+    link = { linkedCalendarPublicationId: recordId, linkedBrandId: record.brandId, linkedOrganizationId: record.organizationId };
+    publisherId = await ispyDb((tx) => ensurePublisherForOrg(tx, record.organizationId));
   }
-  if (!publisherId) go(back, { error: "Pick its brand (or publisher)." });
-  const data = { name, aliases: list(formData, "aliases"), linkedBrandId: brandId, linkedOrganizationId: organizationId, publisherId };
+  if (!publisherId) go(back, { error: "Pick its Publication Setup record (or add it under a publisher)." });
+  // Its brand: the record's brand when it has a record, else the brand picked (one of the publisher's).
+  let brandId = uuidOrNull(formData.get("brandId"));
+  if (link.linkedBrandId) brandId = await ispyDb((tx) => ensureIspyBrand(tx, publisherId!, link.linkedBrandId!));
+  else if (brandId && !(await ispyDb((tx) => tx.ispyBrand.findFirst({ where: { id: brandId!, publisherId: publisherId!, deletedAt: null }, select: { id: true } })))) brandId = null;
+  const data = { name, aliases: list(formData, "aliases"), publisherId, brandId, ...link };
   const row = await ispyDb(async (tx) => {
     const saved = id ? await tx.ispyPublication.update({ where: { id }, data, select: { id: true } }) : await tx.ispyPublication.create({ data, select: { id: true } });
-    // Its lists, mail, inboxes and rules follow it to its publisher.
+    // Its lists take its record; lists, mail, inboxes and rules follow it to its publisher.
+    for (const l of await tx.ispyList.findMany({ where: { publicationId: saved.id, deletedAt: null }, select: { id: true } })) await placeListUnder(tx, l.id, saved.id);
     const move = { publisherId: publisherId! };
-    await tx.ispyList.updateMany({ where: { publicationId: saved.id }, data: move });
     await tx.ispyInbox.updateMany({ where: { publicationId: saved.id }, data: move });
     await tx.ispyRoutingRule.updateMany({ where: { publicationId: saved.id }, data: move });
     await tx.ispyEmail.updateMany({ where: { publicationId: saved.id }, data: move });
     return saved;
-  });
-  await audit(staff.userId, id ? "ispy.publication.updated" : "ispy.publication.created", "ispy_publication", row.id, { brandId });
+  }, { timeout: 120_000 });
+  await audit(staff.userId, id ? "ispy.publication.updated" : "ispy.publication.created", "ispy_publication", row.id, { recordId });
+  await syncListsToAssignments().catch(() => undefined);
   go(back, { notice: `${name} saved.` });
 }
 
-/** Lists: editorial or dedicated, a type, and the Publication Setup record of its brand it stands for. */
+/** Lists of a publication: editorial or dedicated (which of its record's codes it carries) and a type. */
 export async function saveListAction(formData: FormData) {
   const staff = await requireIspyStaff();
   const back = backPath(formData, "/ispy/publications");
@@ -121,65 +133,138 @@ export async function saveListAction(formData: FormData) {
   const name = text(formData, "name", 200);
   const kind = text(formData, "kind") === "DEDICATED" ? "DEDICATED" : "EDITORIAL";
   const category = text(formData, "category");
-  const recordId = uuidOrNull(formData.get("recordId"));
   if (!publicationId || !name) go(back, { error: "A list needs a publication and a name." });
   if (!isOneOf(LIST_CATEGORIES, category)) go(back, { error: "Pick a list type." });
-  const pub = await ispyDb((tx) => tx.ispyPublication.findUnique({ where: { id: publicationId }, select: { publisherId: true, linkedBrandId: true } }));
+  const pub = await ispyDb((tx) => tx.ispyPublication.findUnique({ where: { id: publicationId }, select: { publisherId: true } }));
   if (!pub) go(back, { error: "That publication no longer exists." });
-  let codes: { editorialPubCode?: string | null; dedicatedPubCode?: string | null } = {};
-  if (recordId) {
-    const record = await ispyDb((tx) => tx.calendarPublication.findUnique({ where: { id: recordId }, select: { brandId: true, code: true, dedicatedCode: true } }));
-    if (!record || record.brandId !== pub.linkedBrandId) go(back, { error: "Pick a Publication Setup record of this publication's brand." });
-    codes = kind === "DEDICATED" ? { dedicatedPubCode: record.dedicatedCode ?? record.code } : { editorialPubCode: record.code };
-  }
-  const data = { publicationId, publisherId: pub.publisherId, name, kind, category, synonyms: list(formData, "synonyms"), linkedCalendarPublicationId: recordId, ...codes };
-  const row = id ? await ispyDb((tx) => tx.ispyList.update({ where: { id }, data, select: { id: true } })) : await ispyDb((tx) => tx.ispyList.create({ data, select: { id: true } }));
+  const data = { publicationId, publisherId: pub.publisherId, name, kind, category, synonyms: list(formData, "synonyms") };
+  const row = await ispyDb(async (tx) => {
+    const saved = id ? await tx.ispyList.update({ where: { id }, data, select: { id: true } }) : await tx.ispyList.create({ data, select: { id: true } });
+    await placeListUnder(tx, saved.id, publicationId);
+    return saved;
+  });
   await audit(staff.userId, id ? "ispy.list.updated" : "ispy.list.created", "ispy_list", row.id, { kind, category });
   await syncListsToAssignments().catch(() => undefined);
   go(back, { notice: `${name} saved.` });
 }
 
-/** Move a list under another brand's publication (by PubCommand organization and brand). */
-export async function moveListToBrandAction(formData: FormData) {
+/** Move a list under another publication (any publisher). */
+export async function moveListAction(formData: FormData) {
   const staff = await requireIspyStaff();
   const back = backPath(formData, "/ispy/publications");
   const listId = uuidOrNull(formData.get("listId"));
-  const brandId = uuidOrNull(formData.get("brandId"));
-  if (!listId || !brandId) go(back, { error: "Pick the brand to move it to." });
-  const moved = await ispyDb(async (tx) => {
-    const publicationId = await ensurePublicationForBrand(tx, brandId);
-    if (!publicationId) return null;
-    const pub = (await tx.ispyPublication.findUnique({ where: { id: publicationId }, select: { publisherId: true, name: true } }))!;
-    const target = { publicationId, publisherId: pub.publisherId };
-    const list = await tx.ispyList.findUnique({ where: { id: listId }, select: { linkedCalendarPublicationId: true } });
-    // A Publication Setup record of another brand no longer fits: the list keeps its codes, the link goes.
-    const record = list?.linkedCalendarPublicationId ? await tx.calendarPublication.findUnique({ where: { id: list.linkedCalendarPublicationId }, select: { brandId: true } }) : null;
-    await tx.ispyList.update({ where: { id: listId }, data: { ...target, ...(record && record.brandId !== brandId ? { linkedCalendarPublicationId: null } : {}) } });
-    await tx.ispyEmail.updateMany({ where: { listId }, data: target });
-    await tx.ispyInbox.updateMany({ where: { listId }, data: target });
-    await tx.ispyRoutingRule.updateMany({ where: { listId }, data: target });
+  const publicationId = uuidOrNull(formData.get("publicationId"));
+  if (!listId || !publicationId) go(back, { error: "Pick the publication to move it to." });
+  const name = await ispyDb(async (tx) => {
+    const pub = await tx.ispyPublication.findUnique({ where: { id: publicationId }, select: { name: true, deletedAt: true } });
+    if (!pub || pub.deletedAt) return null;
+    await placeListUnder(tx, listId, publicationId);
     return pub.name;
   }, { timeout: 120_000 });
-  if (!moved) go(back, { error: "That brand no longer exists." });
-  await audit(staff.userId, "ispy.list.moved", "ispy_list", listId, { brandId });
-  go(back, { notice: `Moved to ${moved}, with its mail and inbox. Add it to that brand's Publication Setup from its settings if it is not there yet.` });
+  if (!name) go(back, { error: "That publication no longer exists." });
+  await audit(staff.userId, "ispy.list.moved", "ispy_list", listId, { publicationId });
+  await syncListsToAssignments().catch(() => undefined);
+  go(back, { notice: `Moved to ${name}, with its mail and inbox.` });
 }
 
-/** A "publication" that is really one list of a brand (Grey Swan Daily → Grey Swan Fraternity). */
-export async function makeListOfBrandAction(formData: FormData) {
+/** A "publication" that is really one list of another publication. */
+export async function makeListOfAction(formData: FormData) {
   const staff = await requireIspyStaff();
   const back = backPath(formData, "/ispy/publications");
   const fromId = uuidOrNull(formData.get("publicationId"));
-  const brandId = uuidOrNull(formData.get("brandId"));
-  if (!fromId || !brandId) go(back, { error: "Pick the brand it is a list of." });
-  // If this publication is (wrongly) the brand's own, release it first so the brand's real
-  // publication is found or made, rather than making it a list of itself.
-  const intoId = await ispyDb(async (tx) => {
-    await tx.ispyPublication.updateMany({ where: { id: fromId, linkedBrandId: brandId }, data: { linkedBrandId: null } });
-    return ensurePublicationForBrand(tx, brandId);
-  }, { timeout: 60_000 });
-  if (!intoId || intoId === fromId) go(back, { error: "That brand no longer exists." });
+  const intoId = uuidOrNull(formData.get("intoId"));
+  if (!fromId || !intoId) go(back, { error: "Pick the publication it is a list of." });
   const result = await makeListOf(fromId, intoId, staff.userId);
   if ("error" in result) go(back, { error: result.error });
-  go(back, { notice: `It is now a list of that brand, with its mail and inbox${result.inboxesDeleted ? `; ${result.inboxesDeleted} unused inbox${result.inboxesDeleted === 1 ? "" : "es"} deleted` : ""}.` });
+  go(back, { notice: `It is now a list there, with its mail and inbox${result.inboxesDeleted ? `; ${result.inboxesDeleted} unused inbox${result.inboxesDeleted === 1 ? "" : "es"} deleted` : ""}.` });
+}
+
+/** Add a publication to Publication Setup (a free publication of the brand picked) and link it. */
+export async function addToSetupAction(formData: FormData) {
+  const staff = await requireIspyStaff();
+  const back = backPath(formData, "/ispy/publications");
+  const publicationId = uuidOrNull(formData.get("publicationId"));
+  const brandId = uuidOrNull(formData.get("brandId"));
+  if (!publicationId || !brandId) go(back, { error: "Pick the brand to add it to." });
+  const result = await addPublicationToSetup(publicationId, brandId, staff.userId);
+  if ("error" in result) go(back, { error: result.error });
+  go(back, { notice: `Added to ${result.brandName}'s Publication Setup as a free publication (${result.code}) and linked.` });
+}
+
+/** A brand / franchise of a publisher, optionally a PubCommand brand. */
+export async function saveBrandAction(formData: FormData) {
+  const staff = await requireIspyStaff();
+  const back = backPath(formData, "/ispy/publications");
+  const id = uuidOrNull(formData.get("id"));
+  const publisherId = uuidOrNull(formData.get("publisherId"));
+  const name = text(formData, "name", 200);
+  const linkedBrandId = uuidOrNull(formData.get("pubcommandBrandId"));
+  if (!publisherId || !name) go(back, { error: "A brand needs a publisher and a name." });
+  if (linkedBrandId) {
+    const taken = await ispyDb((tx) => tx.ispyBrand.findFirst({ where: { linkedBrandId, deletedAt: null, ...(id ? { NOT: { id } } : {}) }, select: { name: true } }));
+    if (taken) go(back, { error: `That PubCommand brand is already the iSpy brand ${taken.name}.` });
+  }
+  const data = { publisherId, name, aliases: list(formData, "aliases"), linkedBrandId };
+  const row = await ispyDb(async (tx) => {
+    const saved = id ? await tx.ispyBrand.update({ where: { id }, data, select: { id: true } }) : await tx.ispyBrand.create({ data, select: { id: true } });
+    // Its publications carry the PubCommand brand too (what teaches that brand's Brain).
+    if (linkedBrandId) {
+      const brand = await tx.brand.findUnique({ where: { id: linkedBrandId }, select: { organizationId: true } });
+      await tx.ispyPublication.updateMany({ where: { brandId: saved.id }, data: { linkedBrandId, linkedOrganizationId: brand?.organizationId ?? null } });
+    }
+    return saved;
+  });
+  await audit(staff.userId, id ? "ispy.brand.updated" : "ispy.brand.created", "ispy_brand", row.id, { linked: Boolean(linkedBrandId) });
+  go(back, { notice: `${name} saved.` });
+}
+
+export async function deleteBrandAction(formData: FormData) {
+  const staff = await requireIspyStaff();
+  const back = backPath(formData, "/ispy/publications");
+  const id = uuidOrNull(formData.get("id"));
+  if (!id) go(back, { error: "Unknown brand." });
+  await ispyDb(async (tx) => {
+    await tx.ispyPublication.updateMany({ where: { brandId: id }, data: { brandId: null } });
+    await tx.ispyBrand.update({ where: { id }, data: { deletedAt: new Date() } });
+  });
+  await audit(staff.userId, "ispy.brand.deleted", "ispy_brand", id);
+  go(back, { notice: "Brand removed. Its publications stay, without a brand." });
+}
+
+/** A publisher that is really a brand of another publisher (MTA → a brand of The Oxford Group). */
+export async function makeBrandOfAction(formData: FormData) {
+  const staff = await requireIspyStaff();
+  const back = backPath(formData, "/ispy/publications");
+  const fromId = uuidOrNull(formData.get("publisherId"));
+  const intoId = uuidOrNull(formData.get("intoId"));
+  if (!fromId || !intoId || fromId === intoId) go(back, { error: "Pick the publisher it is a brand of." });
+  const brandId = await ispyDb((tx) => foldPublisherIntoBrand(tx, fromId, intoId), { timeout: 120_000 });
+  if (!brandId) go(back, { error: "That publisher no longer exists." });
+  await audit(staff.userId, "ispy.publisher.made_brand", "ispy_publisher", fromId, { intoId, brandId });
+  go(back, { notice: "It is now a brand of that publisher, with its publications, lists, mail and inboxes." });
+}
+
+/**
+ * A "group" that is really a publisher (The Oxford Group): it becomes a publisher, its member
+ * publishers become its brands, and it can sit in a group itself (Agora).
+ */
+export async function groupToPublisherAction(formData: FormData) {
+  const staff = await requireIspyStaff();
+  const back = backPath(formData, "/ispy/publications");
+  const id = uuidOrNull(formData.get("id"));
+  const parentId = uuidOrNull(formData.get("parentId"));
+  const type = text(formData, "type");
+  if (!id) go(back, { error: "Unknown group." });
+  if (!isOneOf(PUBLISHER_TYPES, type) || type === "GROUP" || type === "AFFILIATE") go(back, { error: "Pick its type." });
+  const made = await ispyDb(async (tx) => {
+    const group = await tx.ispyPublisher.findUnique({ where: { id }, select: { id: true } });
+    if (!group) return null;
+    await tx.ispyPublisher.update({ where: { id }, data: { type, parentId: parentId && parentId !== id ? parentId : null } });
+    const members = await tx.ispyPublisher.findMany({ where: { parentId: id, deletedAt: null, type: { notIn: ["GROUP", "AFFILIATE"] } }, select: { id: true } });
+    for (const m of members) await foldPublisherIntoBrand(tx, m.id, id);
+    return members.length;
+  }, { timeout: 180_000 });
+  if (made === null) go(back, { error: "Unknown group." });
+  await audit(staff.userId, "ispy.publisher.group_to_publisher", "ispy_publisher", id, { brands: made });
+  go(back, { notice: `It is now a publisher${made ? ` with ${made} brand${made === 1 ? "" : "s"} (its former member publishers)` : ""}.` });
 }

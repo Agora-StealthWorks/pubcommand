@@ -1,5 +1,5 @@
 import { EMAIL_TYPE_LABELS, EMAIL_TYPES, type IspyEmailType, FEED_LABELS, FEEDS, PUBLISHER_TYPE_LABELS, PUBLISHER_TYPES } from "../../../../../modules/ispy/index";
-import { addListToSetupAction, mergePublicationAction, mergePublisherAction, setCopyType, createInboxAction, deleteList, deletePublication, deletePublisher, savePublisher } from "./console-actions";
+import { mergePublicationAction, mergePublisherAction, setCopyType, createInboxAction, deleteList, deletePublication, deletePublisher, savePublisher } from "./console-actions";
 import { Back, btnDanger, btnPrimary, btnSm, input, label } from "./console-ui";
 
 /** The iSpy console's registry forms (server components posting to server actions). */
@@ -249,19 +249,6 @@ export function MergeIntoForm({ kind, fromId, options, back }: { kind: "publicat
       <p className="w-full text-xs text-muted">
         This {kind} is folded into the one you pick: its lists, rules, gurus, mail and links move there. Inboxes with mail keep working; inboxes that never received mail are deleted.
       </p>
-    </form>
-  );
-}
-
-/** Add a list to Publication Setup as a free publication of its linked brand. */
-export function AddListToSetupButton({ listId, back }: { listId: string; back: string }) {
-  return (
-    <form action={addListToSetupAction}>
-      <Back to={back} />
-      <input type="hidden" name="listId" value={listId} />
-      <button type="submit" className={btnSm} title="Creates a free publication with this list's name in the brand linked to its publication, and links the list to it.">
-        + Add to Publication Setup as a free list
-      </button>
     </form>
   );
 }

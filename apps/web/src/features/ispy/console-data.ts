@@ -26,15 +26,16 @@ export async function loadRegistry(feed: string) {
       select: { id: true, name: true, type: true, feed: true, parentId: true, domains: true, fromAddresses: true, website: true, notes: true, excludeBrands: true, linkedOrganizationId: true, linkedBrandId: true, hideFromOtherOrgs: true },
     });
     const ids = publishers.map((p) => p.id);
-    const [publications, lists, inboxes, gurus, listCounts] = await Promise.all([
-      tx.ispyPublication.findMany({ where: { deletedAt: null, publisherId: { in: ids } }, orderBy: { name: "asc" }, select: { id: true, publisherId: true, name: true, aliases: true, notes: true, linkedBrandId: true, linkedOrganizationId: true, linkedCalendarPublicationId: true } }),
+    const [brands, publications, lists, inboxes, gurus, listCounts] = await Promise.all([
+      tx.ispyBrand.findMany({ where: { deletedAt: null, publisherId: { in: ids } }, orderBy: { name: "asc" }, select: { id: true, publisherId: true, name: true, aliases: true, linkedBrandId: true } }),
+      tx.ispyPublication.findMany({ where: { deletedAt: null, publisherId: { in: ids } }, orderBy: { name: "asc" }, select: { id: true, publisherId: true, brandId: true, name: true, aliases: true, notes: true, linkedBrandId: true, linkedOrganizationId: true, linkedCalendarPublicationId: true } }),
       tx.ispyList.findMany({ where: { deletedAt: null, publisherId: { in: ids } }, orderBy: { name: "asc" }, select: { id: true, publisherId: true, publicationId: true, name: true, category: true, kind: true, synonyms: true, isIgnored: true, editorialPubCode: true, dedicatedPubCode: true, linkedCalendarPublicationId: true } }),
       tx.ispyInbox.findMany({ where: { OR: [{ publisherId: { in: ids } }, { list: { publisherId: { in: ids } } }] }, select: { id: true, address: true, level: true, status: true, provider: true, publisherId: true, publicationId: true, listId: true, affiliateSeed: true, lastMessageAt: true } }),
       tx.ispyGuruPublication.findMany({ where: { publication: { publisherId: { in: ids } } }, select: { publicationId: true, role: true, guru: { select: { id: true, name: true } } } }),
       tx.ispyEmail.groupBy({ by: ["listId"], where: { listId: { not: null }, receivedAt: { gte: new Date(Date.now() - 7 * 86_400_000) } }, _count: { _all: true } }),
     ]);
     const weekly = new Map(listCounts.map((c) => [c.listId!, c._count._all]));
-    return { publishers, publications, lists: lists.map((l) => ({ ...l, perWeek: weekly.get(l.id) ?? 0 })), inboxes, gurus };
+    return { publishers, brands, publications, lists: lists.map((l) => ({ ...l, perWeek: weekly.get(l.id) ?? 0 })), inboxes, gurus };
   });
 }
 

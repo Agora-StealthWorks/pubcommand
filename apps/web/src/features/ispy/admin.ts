@@ -12,7 +12,7 @@ import {
   type RuleCondition,
 } from "../../../../../modules/ispy/index";
 import { processCopies } from "./brain";
-import { ensureListForRecord } from "./structure";
+import { ensurePublicationForRecord } from "./structure";
 import { ispyDb, type IspyTx } from "./db";
 import { decideRoute, loadRoutingRegistry, refreshCopyCounters } from "./ingest";
 import { blockPromo, mergePromos } from "./promos";
@@ -261,28 +261,26 @@ export async function mergeCopies(fromId: string, intoId: string): Promise<void>
 
 /** Provision iSpy for a publication an org created in Publication Setup (orgs with iSpy only). */
 /**
- * A new Publication Setup record joins iSpy as a list of its brand's publication, under its
- * organization's publisher (structure.ts). A list iSpy already has for it (by link, code or
- * name) is used, with its inboxes; only a new list gets its own inbox. A record staff removed
- * from iSpy (a removed list or publication still holds it) is left out.
+ * A new Publication Setup record joins iSpy as a publication of its organization's publisher,
+ * carrying its brand (structure.ts). A publication iSpy already has for it (by link, a list's
+ * code, or name) is used, with its inboxes; only a new publication gets its own inbox. A record
+ * staff removed from iSpy (a removed publication still holds it) is left out.
  */
-export async function provisionFromPublicationSetup(input: { organizationId: string; brandId: string; calendarPublicationId: string; name: string; niche: string | null }): Promise<{ publicationId: string; listId: string; inbox: string | null; reused: boolean } | null> {
+export async function provisionFromPublicationSetup(input: { organizationId: string; brandId: string; calendarPublicationId: string; name: string; niche: string | null }): Promise<{ publicationId: string; inbox: string | null; reused: boolean } | null> {
   const feed = (input.niche ?? "").toLowerCase() === "health" ? "HEALTH" : "FINPUB";
   const made = await ispyDb(async (tx) => {
-    const removed =
-      (await tx.ispyList.findFirst({ where: { linkedCalendarPublicationId: input.calendarPublicationId, deletedAt: { not: null } }, select: { id: true } })) ??
-      (await tx.ispyPublication.findFirst({ where: { linkedCalendarPublicationId: input.calendarPublicationId, deletedAt: { not: null } }, select: { id: true } }));
-    const live = await tx.ispyList.findFirst({ where: { linkedCalendarPublicationId: input.calendarPublicationId, deletedAt: null }, select: { id: true } });
+    const removed = await tx.ispyPublication.findFirst({ where: { linkedCalendarPublicationId: input.calendarPublicationId, deletedAt: { not: null } }, select: { id: true } });
+    const live = await tx.ispyPublication.findFirst({ where: { linkedCalendarPublicationId: input.calendarPublicationId, deletedAt: null }, select: { id: true } });
     if (removed && !live) return null;
     const record = await tx.calendarPublication.findUnique({ where: { id: input.calendarPublicationId }, select: { id: true, code: true, dedicatedCode: true, name: true, brandId: true } });
     if (!record) return null;
-    const list = await ensureListForRecord(tx, record);
-    if (!list) return null;
-    const row = (await tx.ispyList.findUnique({ where: { id: list.listId }, select: { publisherId: true, publicationId: true } }))!;
-    return { ...list, publisherId: row.publisherId, publicationId: row.publicationId! };
+    const pub = await ensurePublicationForRecord(tx, record);
+    if (!pub) return null;
+    const row = (await tx.ispyPublication.findUnique({ where: { id: pub.publicationId }, select: { publisherId: true } }))!;
+    return { ...pub, publisherId: row.publisherId };
   }, { timeout: 120_000 });
   if (!made) return null;
-  if (!made.created) return { publicationId: made.publicationId, listId: made.listId, inbox: null, reused: true };
-  const inbox = await createInbox({ level: "LIST", publisherId: made.publisherId, publicationId: made.publicationId, listId: made.listId, name: input.name, feed });
-  return { publicationId: made.publicationId, listId: made.listId, inbox: "error" in inbox ? null : inbox.address, reused: false };
+  if (!made.created) return { publicationId: made.publicationId, inbox: null, reused: true };
+  const inbox = await createInbox({ level: "PUBLICATION", publisherId: made.publisherId, publicationId: made.publicationId, name: input.name, feed });
+  return { publicationId: made.publicationId, inbox: "error" in inbox ? null : inbox.address, reused: false };
 }
