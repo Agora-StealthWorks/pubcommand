@@ -17,6 +17,7 @@ CREATE TABLE "platform_role_templates" (
     "name" TEXT NOT NULL,
     "description" TEXT NOT NULL DEFAULT '',
     "is_system" BOOLEAN NOT NULL DEFAULT false,
+    "known_modules" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "created_by_id" UUID,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,

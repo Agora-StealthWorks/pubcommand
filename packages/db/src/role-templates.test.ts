@@ -6,7 +6,7 @@ import { moduleRegistry } from "@pubcommand/modules";
 import { PrismaClient } from "@prisma/client";
 import { loadAccessSubject } from "./access";
 import { provisionOrganization } from "./provision";
-import { deletePlatformRoleTemplate, loadRoleTemplates, resetRoleToTemplate, syncRoleTemplatesForAll } from "./role-templates";
+import { deletePlatformRoleTemplate, ensurePlatformRoleTemplates, loadRoleTemplates, resetRoleToTemplate, syncRoleTemplatesForAll } from "./role-templates";
 import { createTenantClient, tenantDb } from "./tenant";
 
 const databaseUrl = process.env.DATABASE_URL ?? "postgresql://postgres:postgres@127.0.0.1:5432/pubcommand";
@@ -217,6 +217,23 @@ describe("platform role templates and groups", () => {
     } finally {
       await app.$disconnect();
     }
+  });
+
+  it("a built-in role picks up a new app's defaults once and never re-adds what staff removed from a known app", async () => {
+    const user = await db.platformRoleTemplate.findUniqueOrThrow({ where: { slug: "user" } });
+    const formsRead = ALL.filter((key) => permissionModules[key] === "forms" && key.endsWith(".read"));
+    expect(formsRead.length).toBeGreaterThan(0);
+    // Pretend Forms is a brand-new app the template has never seen.
+    await db.platformRoleTemplateGrant.deleteMany({ where: { templateId: user.id, permission: { in: formsRead } } });
+    await db.platformRoleTemplate.update({ where: { id: user.id }, data: { knownModules: user.knownModules.filter((id) => id !== "forms") } });
+    await db.$transaction((tx) => ensurePlatformRoleTemplates(tx));
+    const after = await db.platformRoleTemplateGrant.findMany({ where: { templateId: user.id, permission: { in: formsRead } } });
+    expect(after.length).toBe(formsRead.length);
+    // Now known: removing it again (a staff edit) sticks across boots.
+    await db.platformRoleTemplateGrant.deleteMany({ where: { templateId: user.id, permission: { in: formsRead } } });
+    await db.$transaction((tx) => ensurePlatformRoleTemplates(tx));
+    expect(await db.platformRoleTemplateGrant.count({ where: { templateId: user.id, permission: { in: formsRead } } })).toBe(0);
+    await db.platformRoleTemplateGrant.createMany({ data: formsRead.map((permission) => ({ templateId: user.id, permission })), skipDuplicates: true });
   });
 
   it("deleting a platform role deletes unused org roles and keeps used ones as the org's own", async () => {

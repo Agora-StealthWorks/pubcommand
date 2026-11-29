@@ -10,6 +10,9 @@ model PlatformRoleTemplate {
   description String                      @default("")
   /// Owner, Admin, Editor, User: cannot be deleted or renamed.
   isSystem    Boolean                     @default(false) @map("is_system")
+  /// Built-in roles only: the apps whose default permissions were already added. An app added to
+  /// PubCommand later gets its defaults once (on boot); staff edits to known apps are never undone.
+  knownModules String[]                   @default([]) @map("known_modules")
   createdById String?                     @map("created_by_id") @db.Uuid
   createdAt   DateTime                    @default(now()) @map("created_at")
   updatedAt   DateTime                    @updatedAt @map("updated_at")

@@ -39,17 +39,42 @@ async function bypass(tx: Prisma.TransactionClient): Promise<void> {
   await tx.$executeRaw`SELECT set_config('app.bypass_rls', 'on', true)`;
 }
 
-/** Insert-only: creates the built-in Owner, Admin, Editor and User templates when missing. Never edits one. */
+/**
+ * Creates the built-in Owner, Admin, Editor and User templates when missing. For an existing one it
+ * only adds the default permissions of apps it has never seen (known_modules), so a new app reaches
+ * the built-in roles once and staff edits to apps it already knows are never undone.
+ */
 export async function ensurePlatformRoleTemplates(tx: Prisma.TransactionClient): Promise<number> {
   await bypass(tx);
   let created = 0;
+  const manifests = moduleRegistry.all();
+  const moduleOf = moduleMap();
+  const allModules = [...new Set(manifests.map((manifest) => manifest.planEntitlement))].sort();
   for (const template of SYSTEM_ROLE_TEMPLATES) {
+    const permissions = systemTemplatePermissions(template.slug, manifests);
     const existing = await tx.platformRoleTemplate.findUnique({ where: { slug: template.slug } });
-    if (existing) continue;
+    if (existing) {
+      const known = new Set(existing.knownModules);
+      // Templates made before known_modules existed: treat every app they already have grants for as known.
+      if (known.size === 0) {
+        const grants = await tx.platformRoleTemplateGrant.findMany({ where: { templateId: existing.id }, select: { permission: true } });
+        for (const grant of grants) {
+          const moduleId = moduleOf[grant.permission];
+          if (moduleId) known.add(moduleId);
+        }
+      }
+      const fresh = allModules.filter((moduleId) => !known.has(moduleId));
+      if (fresh.length === 0 && existing.knownModules.length > 0) continue;
+      const add = permissions.filter((permission) => fresh.includes(moduleOf[permission] ?? ""));
+      if (add.length > 0) {
+        await tx.platformRoleTemplateGrant.createMany({ data: add.map((permission) => ({ templateId: existing.id, permission })), skipDuplicates: true });
+      }
+      await tx.platformRoleTemplate.update({ where: { id: existing.id }, data: { knownModules: allModules } });
+      continue;
+    }
     const row = await tx.platformRoleTemplate.create({
-      data: { slug: template.slug, name: template.name, description: template.description, isSystem: true },
+      data: { slug: template.slug, name: template.name, description: template.description, isSystem: true, knownModules: allModules },
     });
-    const permissions = systemTemplatePermissions(template.slug, moduleRegistry.all());
     if (permissions.length > 0) {
       await tx.platformRoleTemplateGrant.createMany({ data: permissions.map((permission) => ({ templateId: row.id, permission })), skipDuplicates: true });
     }
