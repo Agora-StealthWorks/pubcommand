@@ -1,0 +1,155 @@
+// PubCommand Support (platform level): the tutorials every PubCommand user can read at
+// app.<root>/support, and the running changelog in the console. Platform tables: no
+// organizationId, RLS lets only code with app.bypass_rls read or write them (platformTx).
+// Source of truth is the repository: docs/tutorials/*.md and docs/changelog/*.md, synced on
+// boot and nightly (apps/web/src/features/platform-support/sync.ts).
+
+/// One PubCommand Support tutorial (docs/tutorials/<slug>.md).
+model PlatformSupportArticle {
+  id             String    @id @default(uuid()) @db.Uuid
+  /// The file name without .md: stable, used in links (/support/<slug>).
+  slug           String    @unique
+  title          String
+  summary        String    @default("")
+  body           String
+  /// App / feature: a module id from the registry (e.g. "forms") or a feature key
+  /// (account, dashboard, getting-help, ai-agents, extension, console). See modules/support/platform-kb.ts.
+  moduleId       String?   @map("module_id")
+  /// Grouping in the reader: "Getting started", "Apps", "AI & tools", "Settings", "Platform staff".
+  category       String    @default("Apps")
+  /// A PlatformSupportAudience slug (platform-wide | org-admin | platform-admin | one a super admin added).
+  audience       String    @default("platform-wide")
+  /// Made by PubCommand, not from a file ("Which apps each organization has"): read-only in the editor.
+  generated      Boolean   @default(false)
+  /// Sort order inside its category, lowest first.
+  order          Int       @default(100)
+  /// docs/tutorials/<slug>.md
+  sourcePath     String    @map("source_path")
+  /// Hash of the repository file the article was last taken from (or reviewed against).
+  sourceHash     String    @map("source_hash")
+  /// A super admin edited it in the console: syncs keep their version.
+  editedById     String?   @map("edited_by_id") @db.Uuid
+  editedAt       DateTime? @map("edited_at")
+  /// The repository file changed after a console edit: its new version waits for review.
+  repoChangedAt  DateTime? @map("repo_changed_at")
+  pendingTitle   String?   @map("pending_title")
+  pendingSummary String?   @map("pending_summary")
+  pendingBody    String?   @map("pending_body")
+  pendingHash    String?   @map("pending_hash")
+  /// Its file was removed from the repository.
+  archivedAt     DateTime? @map("archived_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  @@index([archivedAt, category, order])
+  @@map("platform_support_articles")
+}
+
+/// A question the PubCommand Support knowledge base could not answer (a search with no
+/// results from the reader, the API or an AI agent, or pasted by staff).
+model PlatformSupportGap {
+  id          String    @id @default(uuid()) @db.Uuid
+  question    String
+  normalized  String    @unique
+  reason      String    @default("")
+  /// reader | api | mcp | manual
+  source      String    @default("manual")
+  count       Int       @default(1)
+  /// open | resolved | dismissed
+  status      String    @default("open")
+  articleId   String?   @map("article_id") @db.Uuid
+  createdById String?   @map("created_by_id") @db.Uuid
+  firstSeenAt DateTime  @default(now()) @map("first_seen_at")
+  lastSeenAt  DateTime  @default(now()) @map("last_seen_at")
+  resolvedAt  DateTime? @map("resolved_at")
+
+  @@index([status, lastSeenAt])
+  @@map("platform_support_gaps")
+}
+
+/// Who may read a tutorial. Editable by super admins in the console (Support → Audiences).
+/// Seeded: platform-wide (every PubCommand user), org-admin (admins of an organization),
+/// platform-admin (PubCommand staff). Each article has exactly one audience (its slug).
+model PlatformSupportAudience {
+  id          String    @id @default(uuid()) @db.Uuid
+  slug        String    @unique
+  name        String
+  description String    @default("")
+  order       Int       @default(100)
+  archivedAt  DateTime? @map("archived_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  @@map("platform_support_audiences")
+}
+
+/// An access profile, as in Merlin: one AI support agent or chat tool. Its key IS its scope:
+/// the audiences it may read. Optionally linked to an ElevenLabs agent that is pushed the
+/// documents, the guide and the webhook tools (which call the read API with this key).
+model PlatformSupportProfile {
+  id             String                   @id @default(uuid()) @db.Uuid
+  name           String
+  /// Audience slugs this profile may read.
+  audiences      String[]                 @default([])
+  /// SHA-256 of the key (pcs_…, shown once). Null until one is made.
+  keyHash        String?                  @unique @map("key_hash")
+  keyPrefix      String?                  @map("key_prefix")
+  keyCreatedAt   DateTime?                @map("key_created_at")
+  lastUsedAt     DateTime?                @map("last_used_at")
+  personaName    String                   @default("") @map("persona_name")
+  /// ElevenLabs agent id (optional).
+  remoteAgentId  String?                  @map("remote_agent_id")
+  /// ElevenLabs workspace secret holding "Bearer <key>", used by the pushed tools.
+  remoteSecretId String?                  @map("remote_secret_id")
+  lastPushedAt   DateTime?                @map("last_pushed_at")
+  lastPushResult Json?                    @map("last_push_result")
+  createdById    String?                  @map("created_by_id") @db.Uuid
+  createdAt      DateTime                 @default(now()) @map("created_at")
+  updatedAt      DateTime                 @updatedAt @map("updated_at")
+  archivedAt     DateTime?                @map("archived_at")
+  docs           PlatformSupportSyncDoc[]
+
+  @@map("platform_support_profiles")
+}
+
+/// Sync state of one pushed document or tool on ElevenLabs, per profile.
+model PlatformSupportSyncDoc {
+  id           String                 @id @default(uuid()) @db.Uuid
+  profileId    String                 @map("profile_id") @db.Uuid
+  /// doc | tool
+  kind         String                 @default("doc")
+  docKey       String                 @map("doc_key")
+  name         String                 @default("")
+  remoteId     String?                @map("remote_id")
+  contentHash  String                 @default("") @map("content_hash")
+  remoteHash   String?                @map("remote_hash")
+  /// synced | pending | error | remote_changed
+  status       String                 @default("pending")
+  error        String?
+  lastPushedAt DateTime?              @map("last_pushed_at")
+  profile      PlatformSupportProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@unique([profileId, kind, docKey])
+  @@map("platform_support_sync_docs")
+}
+
+/// One entry of the running changelog (docs/changelog/YYYY-MM-DD-<slug>.md).
+model PlatformChangelogEntry {
+  id         String    @id @default(uuid()) @db.Uuid
+  slug       String    @unique
+  title      String
+  date       DateTime  @db.Date
+  /// One to three plain sentences anyone can understand.
+  summary    String
+  /// The "Read more" technical detail (Markdown).
+  body       String    @default("")
+  /// Module ids or feature names the change touched.
+  apps       String[]  @default([])
+  sourceHash String    @map("source_hash")
+  archivedAt DateTime? @map("archived_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  @@index([archivedAt, date])
+  @@map("platform_changelog_entries")
+}

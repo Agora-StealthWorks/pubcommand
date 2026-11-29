@@ -9,6 +9,7 @@ import { rootDomain } from "@/lib/auth";
 import { getOrgContext } from "@/lib/org";
 import { rawPrisma, tenantDb } from "@pubcommand/db";
 import { loadSwitcher } from "@/features/navigation/load";
+import { SupportChatWidget } from "@/components/support-chat-widget";
 
 export const dynamic = "force-dynamic";
 /** PubCommand's favicon and icons on its own pages (public customer sites set their own). */
@@ -97,6 +98,7 @@ export default async function OrgLayout({
       cardSettings={cardSettings}
     >
       {children}
+      <SupportChatWidget />
     </OrgShell>
   );
 }

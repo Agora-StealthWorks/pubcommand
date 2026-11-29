@@ -12,5 +12,8 @@ export async function register() {
     // The usage docs as Operations Brain reference notes. Never blocks boot.
     const { syncReference } = await import("./features/usage/reference");
     void syncReference().catch((error: unknown) => console.warn("[usage] reference sync failed", error));
+    // PubCommand Support tutorials and the changelog (docs/tutorials, docs/changelog). Never blocks boot.
+    const { syncPlatformSupport } = await import("./features/platform-support/sync");
+    void syncPlatformSupport().catch((error: unknown) => console.warn("[support] tutorial and changelog sync failed", error));
   }
 }
