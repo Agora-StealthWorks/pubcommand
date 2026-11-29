@@ -25,7 +25,7 @@ BrainChat is a chat in the console that knows the Master Brain and can look at l
 1. In the console, open **Master Brain → BrainChat**.
 2. Press **New chat**, or open one of your chats on the left.
 3. Type your question and press **Send**. Name the organization or publication when it matters, for example "MTA" or "XAI".
-4. Watch the lines above the answer. The first one, **Planned the answer**, shows what BrainChat decided it needs (for example "normal effort · Track Record, Sales"). The next lines show each thing it looked at.
+4. The answer appears as it is written. While BrainChat works, one short line above it says what it is doing right now (for example "Checked the Track Record"). When it is done, the full list shows. The first line, **Planned the answer**, shows what BrainChat decided it needs (for example "normal effort · Track Record, Sales").
 5. Ask follow-ups in the same chat ("and last month?"). BrainChat remembers the conversation.
 6. To teach it, say "remember this" or "save this", or attach a file (Word, PDF, text, CSV, HTML). Files become Brain notes.
 

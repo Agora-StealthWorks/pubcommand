@@ -20,6 +20,7 @@ import { mainBrain } from "../main-brain/db";
 import { uniqueMainSlug } from "../main-brain/learn";
 import { getMainNote, provenanceNames, searchMainNotes } from "../main-brain/notes";
 import { agentChatTools, staffChatContext } from "../agents/chat-tools";
+import { publishLive } from "./live-bus";
 import { routeTurn, toolsForRoute } from "./router";
 import { syncPushDown } from "../main-brain/push";
 
@@ -230,6 +231,9 @@ async function sharedTools(staff: Staff): Promise<ChatTool[]> {
 export async function runBrainChatTurn(input: { chatId: string; userMessageId: string; assistantMessageId: string; staff: Staff; uploads: UploadedForTurn[]; pdfs: AiInput[] }): Promise<void> {
   // Only while the answer is still running: a stopped answer stays stopped.
   const save = (data: Prisma.MainBrainChatMessageUpdateManyMutationInput) => mainBrain((tx) => tx.mainBrainChatMessage.updateMany({ where: { id: input.assistantMessageId, status: "RUNNING" }, data }));
+  // The live stream route forwards these to the browser right away (features/brain-chat/live-bus.ts).
+  const live = (patch: Parameters<typeof publishLive>[1]) => publishLive(input.assistantMessageId, patch);
+  live({ status: "RUNNING" });
   try {
     const rows = await mainBrain((tx) =>
       tx.mainBrainChatMessage.findMany({ where: { chatId: input.chatId, status: "DONE" }, orderBy: { createdAt: "desc" }, take: HISTORY_TURNS + 1, select: { id: true, role: true, content: true, uploads: true } }),
@@ -247,7 +251,10 @@ export async function runBrainChatTurn(input: { chatId: string; userMessageId: s
     const tools = (await brainTools(input.staff, savedNoteIds)).filter((tool) => allowed.has(tool.name));
     const lead: ChatActivity[] = route.activity ? [route.activity] : [];
     const activity: ChatActivity[] = [...lead];
-    if (route.activity) await save({ activity: activity as unknown as Prisma.InputJsonValue });
+    if (route.activity) {
+      live({ activity: [...activity] });
+      await save({ activity: activity as unknown as Prisma.InputJsonValue });
+    }
     let lastSave = 0;
     let saving: Promise<unknown> = Promise.resolve();
     const result = await runChat({
@@ -257,6 +264,7 @@ export async function runBrainChatTurn(input: { chatId: string; userMessageId: s
       tools,
       effort: route.effort,
       onText: async (sofar) => {
+        live({ text: sofar });
         if (Date.now() - lastSave < LIVE_SAVE_MS) return;
         lastSave = Date.now();
         saving = save({ content: sofar });
@@ -264,6 +272,7 @@ export async function runBrainChatTurn(input: { chatId: string; userMessageId: s
       },
       onActivity: async (entry) => {
         activity.push(entry);
+        live({ activity: [...activity] });
         await save({ activity: activity as unknown as Prisma.InputJsonValue });
       },
     });
@@ -271,14 +280,19 @@ export async function runBrainChatTurn(input: { chatId: string; userMessageId: s
     if (result.status === "ok") {
       await save({ status: "DONE", content: result.text || "(no answer)", error: null, model: result.usage.model, usage: result.usage as unknown as Prisma.InputJsonValue, activity: [...lead, ...result.activity] as unknown as Prisma.InputJsonValue });
       console.info("[brainchat] usage", input.staff.userId, JSON.stringify(result.usage));
+      live({ status: "DONE", text: result.text || "(no answer)", activity: [...lead, ...result.activity] });
     } else if (result.status === "unavailable") {
       await save({ status: "FAILED", error: result.reason });
+      live({ status: "FAILED", error: result.reason });
     } else {
       await save({ status: "FAILED", content: result.text, error: result.reason, activity: [...lead, ...result.activity] as unknown as Prisma.InputJsonValue, ...(result.usage ? { usage: result.usage as unknown as Prisma.InputJsonValue } : {}) });
+      live({ status: "FAILED", text: result.text, error: result.reason, activity: [...lead, ...result.activity] });
     }
     await mainBrain((tx) => tx.mainBrainChat.update({ where: { id: input.chatId }, data: { updatedAt: new Date() } }));
   } catch (error) {
-    await save({ status: "FAILED", error: error instanceof Error ? error.message : "BrainChat failed." }).catch(() => undefined);
+    const reason = error instanceof Error ? error.message : "BrainChat failed.";
+    await save({ status: "FAILED", error: reason }).catch(() => undefined);
+    live({ status: "FAILED", error: reason });
   }
 }
 
