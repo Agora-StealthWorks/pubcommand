@@ -190,6 +190,8 @@ describe("audiences, apps and agent documents", () => {
     const config = platformWebhookToolConfig(tools[1]!, { apiBase: "https://app.example.com/", secretId: "sec_1" });
     expect(config.api_schema.url).toBe("https://app.example.com/api/v1/platform-support/search");
     expect(config.api_schema.query_params_schema.properties.token).toMatchObject({ dynamic_variable: "user_context_token" });
+    // ElevenLabs refuses a property with both (422 "Can only set one of: description, dynamic_variable").
+    expect(config.api_schema.query_params_schema.properties.token).not.toHaveProperty("description");
     expect(config.api_schema.query_params_schema.required).toEqual(["q", "token"]);
     expect(config.api_schema.request_headers).toEqual({ Authorization: { secret_id: "sec_1" } });
   });

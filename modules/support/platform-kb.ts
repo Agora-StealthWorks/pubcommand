@@ -408,7 +408,9 @@ export function platformSupportTools(): PlatformToolDef[] {
 /** An ElevenLabs webhook-tool config. The token parameter is filled from the conversation's dynamic variable, never by the model. */
 export function platformWebhookToolConfig(tool: PlatformToolDef, input: { apiBase: string; secretId: string | null }) {
   const properties = Object.fromEntries(
-    tool.params.map((p) => [p.name, p.dynamicVariable ? { type: p.type, description: p.description, dynamic_variable: p.dynamicVariable } : { type: p.type, description: p.description }]),
+    // ElevenLabs accepts either a description (the model fills the value) or a dynamic_variable
+    // (filled from the conversation, never by the model), not both.
+    tool.params.map((p) => [p.name, p.dynamicVariable ? { type: p.type, dynamic_variable: p.dynamicVariable } : { type: p.type, description: p.description }]),
   );
   return {
     type: "webhook",

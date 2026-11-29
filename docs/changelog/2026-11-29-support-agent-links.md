@@ -9,3 +9,4 @@ apps: [getting-help, support]
 - The "Which apps each organization has" article lists each organization's address.
 - `get_user_context` (and the widget's `user_organizations` variable) include each organization's `address`.
 - The agent guide has a **Links** section: give the direct link with the steps, built from the person's organization address and the links article; ask which organization when there is more than one; never invent a link.
+- Fix: the pushed ElevenLabs webhook tools now give the `token` parameter only `dynamic_variable` (no `description`); ElevenLabs refused both together with a 422 ("Can only set one of: description, dynamic_variable").
