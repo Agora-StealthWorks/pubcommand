@@ -9,9 +9,9 @@ import { KB_CATEGORIES } from "../../../../../../../modules/support/platform-kb"
 import { supportReader } from "./guard";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "PubCommand Support" };
+export const metadata = { title: "Platform Support" };
 
-/** app.<root>/support: PubCommand Support, simple how-to tutorials for every app and feature. Any signed-in person. */
+/** app.<root>/support: Platform Support, simple how-to tutorials for every app and feature. Any signed-in person. */
 export default async function SupportHome({ searchParams }: { searchParams: Promise<{ q?: string; app?: string }> }) {
   const query = await searchParams;
   const { user, audiences } = await supportReader();
@@ -33,7 +33,7 @@ export default async function SupportHome({ searchParams }: { searchParams: Prom
     <>
     <AppHostBar userMenu={userMenu} />
     <main data-surface="app" className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 sm:px-6">
-      <h1 className="text-3xl font-semibold">PubCommand Support</h1>
+      <h1 className="text-3xl font-semibold">Platform Support</h1>
       <p className="mt-1 text-sm text-muted">Short, simple guides for every part of PubCommand. Search, or pick an app.</p>
 
       <form method="get" action="/support" className="mt-5 flex flex-wrap gap-2" role="search">

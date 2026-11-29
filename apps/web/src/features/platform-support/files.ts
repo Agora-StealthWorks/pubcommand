@@ -4,7 +4,7 @@ import { parseChangelog, parseTutorial, type ChangelogEntry, type Tutorial } fro
 import { repoRoot } from "../usage/reference";
 
 /**
- * The repository's PubCommand Support tutorials (docs/tutorials/*.md) and changelog entries
+ * The repository's Platform Support tutorials (docs/tutorials/*.md) and changelog entries
  * (docs/changelog/*.md). Files that do not parse are reported, never half-loaded.
  * The Master Brain's reference sync (usage/reference.ts) reads only top-level docs/*.md, so
  * these sub-folders do not also land there as platform docs.

@@ -1,5 +1,5 @@
 /**
- * PubCommand Support (platform level): the tutorials every PubCommand user can read at
+ * Platform Support (platform level): the tutorials every PubCommand user can read at
  * app.<root>/support, and the running changelog. Built on Support Knowledge: the same
  * content hash (render.ts), search words and idf (search.ts), document shape for ElevenLabs
  * and the bundle (Doc), push plan (sync.ts) and gaps (gaps.ts). Stored apart from every
@@ -338,7 +338,7 @@ export function platformSupportTools(): PlatformToolDef[] {
     },
     {
       name: "search_tutorials",
-      description: "Search the PubCommand Support tutorials this person may read. Use it before answering any question about how to use PubCommand.",
+      description: "Search the Platform Support tutorials this person may read. Use it before answering any question about how to use PubCommand.",
       path: "/search",
       params: [{ name: "q", type: "string", description: "The person's question, or its key words.", required: true }, token],
     },
@@ -370,9 +370,9 @@ export function platformWebhookToolConfig(tool: PlatformToolDef, input: { apiBas
   };
 }
 
-/** The system prompt for a PubCommand Support assistant (ElevenLabs agent, chat widget, any AI chat tool). */
+/** The system prompt for a Platform Support assistant (ElevenLabs agent, chat widget, any AI chat tool). */
 export function platformSupportGuide(input: { personaName?: string; apiBase?: string; withTools?: boolean } = {}): string {
-  const persona = input.personaName?.trim() || "the PubCommand Support assistant";
+  const persona = input.personaName?.trim() || "the Platform Support assistant";
   const tools = input.withTools !== false;
   return [
     `You are ${persona}. You help people use PubCommand, the workspace publishers use for their newsletters, promos, websites and research.`,

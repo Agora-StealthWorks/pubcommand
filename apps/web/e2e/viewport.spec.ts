@@ -101,12 +101,6 @@ test("organization admin fits a phone", async ({ page }) => {
   const userDetail = await overflow(page);
   expect(userDetail.scrollWidth).toBeLessThanOrEqual(userDetail.clientWidth);
 
-  await page.goto("/viewport/admin/plans");
-  await expect(page.getByRole("button", { name: "Create plan" })).toBeVisible();
-  await expectTapTarget(page.getByRole("button", { name: "Create plan" }));
-  await expectTapTarget(page.getByRole("button", { name: "Archive" }));
-  const plans = await overflow(page);
-  expect(plans.scrollWidth).toBeLessThanOrEqual(plans.clientWidth);
 });
 
 test("org drawer and command palette fit the viewport", async ({ page }) => {

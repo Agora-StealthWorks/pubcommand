@@ -16,7 +16,7 @@ The **console** (`admin.<root>`) is where PubCommand staff run the whole platfor
 - **Overview**, **Organizations**, **Users**, **Domains**, **Apps**, **Roles & groups**.
 - **Master Brain**: **Brain** and **BrainChat**.
 - **Promo Analyzer**, **VidRipper**, **iSpy**, **Track Record**.
-- **Platform Settings**: **Overview**, **Emails**, **Usage** (with Activity, Audit and Jobs), **AI Agents**, **Changelog** and **Support knowledge**.
+- **Platform Settings**: **Overview**, **Emails**, **Usage** (with Activity, Audit and Jobs), **AI Agents**, **Changelog** and **Platform Support**.
 
 Press **Ctrl + K** (**Cmd + K** on a Mac) and type a page name to jump there, for example "BrainChat" or "Emails".
 

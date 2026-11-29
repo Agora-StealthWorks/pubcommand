@@ -25,7 +25,7 @@ afterAll(async () => {
   await rawPrisma().user.deleteMany({ where: { id: userId } });
 });
 
-describe("PubCommand Support sync", () => {
+describe("Platform Support sync", () => {
   it("syncs the repository tutorials and changelog, and a second sync changes nothing", async () => {
     const first = await syncPlatformSupport(root);
     expect(first.errors).toEqual([]);

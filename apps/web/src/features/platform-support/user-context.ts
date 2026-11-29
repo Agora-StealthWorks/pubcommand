@@ -9,7 +9,7 @@ import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
 import { authSecret } from "../support/guard";
 
 /**
- * Who a person is, for PubCommand Support: their organizations, their role in each, the apps they
+ * Who a person is, for Platform Support: their organizations, their role in each, the apps they
  * can open there (entitlements and can(), like the sidebar), whether they are an organization admin
  * (settings.manage) and which tutorial audiences they qualify for. Always computed on the server
  * from the database; the widget's token carries only the user id.

@@ -12,7 +12,6 @@ import {
 import { AdminShell } from "@/components/admin-shell";
 import { OrgShell } from "@/components/org-shell";
 import { NewOrganizationForm, OrganizationDetail, OrganizationsList } from "@/components/organizations-console";
-import { PlansConsole } from "@/components/plans-console";
 import { UserDetail, UsersList } from "@/components/users-console";
 import { TableScroll } from "@/components/table-scroll";
 import { PageHeader } from "@/components/ui";
@@ -395,43 +394,6 @@ export async function ViewportSurface({
               <Button type="button" className="w-full md:w-auto">Save staff</Button>
             </form>
             <WideTable headers={["Email", "Role", "2FA"]} rows={[[EMAIL, "SUPER_ADMIN", "pending"]]} />
-          </div>,
-        )}
-      </div>
-    );
-  }
-
-  if (route === "admin/plans") {
-    return (
-      <div data-surface="admin-plans">
-        {adminFrame(
-          "/plans",
-          <div>
-            <PageHeader title="Plans" description="Create and edit plans. The price is display only." />
-            <PlansConsole
-              canEdit
-              canModules={false}
-              organizations={[{ id: "org-northstar", name: organization.name }]}
-              modules={[
-                { id: "knowledge", name: "Knowledge" },
-                { id: "editorial", name: "Editorial" },
-                { id: "charts", name: "Charts" },
-              ]}
-              plans={[
-                {
-                  id: "plan-internal",
-                  key: "internal",
-                  name: "Internal (unlimited)",
-                  seatLimit: 1_000_000,
-                  brandLimit: 1_000_000,
-                  workspaceLimit: 1_000_000,
-                  monthlyPriceCents: 0,
-                  archived: false,
-                  moduleIds: ["knowledge", "editorial", "charts"],
-                  organizationCount: 1,
-                },
-              ]}
-            />
           </div>,
         )}
       </div>

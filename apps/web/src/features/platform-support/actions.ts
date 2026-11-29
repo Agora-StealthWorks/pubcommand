@@ -28,7 +28,7 @@ async function superAdmin(back: string) {
   const auth = await readSession();
   if (!auth.user || !auth.session?.mfaVerified) redirect("/2fa");
   const staff = await readStaff(auth.user.id);
-  if (!staff || !staffReady(staff, auth.session) || staff.role !== "SUPER_ADMIN") go(back, { error: "Only super admins can change PubCommand Support." });
+  if (!staff || !staffReady(staff, auth.session) || staff.role !== "SUPER_ADMIN") go(back, { error: "Only super admins can change Platform Support." });
   return { actorId: auth.user.id };
 }
 
@@ -258,7 +258,7 @@ export async function profileKeyAction(_previous: SecretState, formData: FormDat
   const updated = await platformTx((tx) => tx.platformSupportProfile.updateMany({ where: { id, archivedAt: null }, data: { keyHash: minted.hash, keyPrefix: minted.prefix, keyCreatedAt: new Date(), remoteSecretId: null } }));
   if (!updated.count) return { ok: false, error: "That profile no longer exists." };
   await audit(auth.user.id, "platform_support.profile.key_created", "platform_support_profile", id, { prefix: minted.prefix });
-  return { ok: true, secret: minted.key, label: "PubCommand Support key" };
+  return { ok: true, secret: minted.key, label: "Platform Support key" };
 }
 
 export async function archiveProfileAction(formData: FormData) {

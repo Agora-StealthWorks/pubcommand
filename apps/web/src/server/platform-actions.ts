@@ -3,11 +3,10 @@
 import {
   PLATFORM_PERMISSIONS,
   isNiche,
-  isPlatformRole,
+  isAssignablePlatformRole,
   NICHE_LABELS,
   organizationInviteNotice,
   platformCan,
-  validatePlanDraft,
   canManagePlatformStaff,
   hostnameConfirmationMatches,
   parseAppAccessChoice,
@@ -29,7 +28,6 @@ import {
   assignOrganizationPlan,
   changeOrganizationMemberRole as changeOrganizationMemberRoleRecord,
   changeOrganizationSlug,
-  createCatalogPlan,
   provisionOrganization,
   rawPrisma,
   saveDefaultAppIds,
@@ -38,12 +36,10 @@ import {
   revokeUserSessions,
   setUserIdleTimeout,
   setOrganizationSuspended,
-  setPlanArchived,
   setPlatformStaffAccess,
   setAppDisabledGlobally,
   setUserDisabled,
   setUserPasswordHash,
-  updateCatalogPlan,
   updateUserProfile,
 } from "@pubcommand/db";
 import { IMPERSONATION_COOKIE, authCookieBase, hashPassword, normalizeEmail, sealImpersonation } from "@pubcommand/auth";
@@ -88,23 +84,6 @@ function allowedReturn(formData: FormData, organizationId: string): string {
   if (next === fallback) return next;
   if (/^\/users\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(next)) return next;
   return fallback;
-}
-
-function planDraft(formData: FormData, key?: string) {
-  return validatePlanDraft(
-    {
-      name: String(formData.get("name") ?? ""),
-      seatLimit: String(formData.get("seatLimit") ?? ""),
-      brandLimit: String(formData.get("brandLimit") ?? ""),
-      workspaceLimit: String(formData.get("workspaceLimit") ?? ""),
-      monthlyPrice: String(formData.get("monthlyPrice") ?? ""),
-      seatUnlimited: String(formData.get("seatUnlimited") ?? "") === "1",
-      brandUnlimited: String(formData.get("brandUnlimited") ?? "") === "1",
-      workspaceUnlimited: String(formData.get("workspaceUnlimited") ?? "") === "1",
-      moduleIds: formData.getAll("moduleId").map((value) => String(value)),
-    },
-    key ? { key } : undefined,
-  );
 }
 
 function catalogModuleIds() {
@@ -271,43 +250,6 @@ export async function overrideSlug(formData: FormData) {
   redirect("/domains?notice=Slug updated.");
 }
 
-export async function assignPlan(formData: FormData) {
-  const { auth } = await staffMutation(PLATFORM_PERMISSIONS.managePlans);
-  const organizationId = String(formData.get("organizationId") ?? "");
-  const planId = String(formData.get("planId") ?? "");
-  try {
-    await assignOrganizationPlan({ organizationId, planId, actorId: auth.user.id });
-  } catch (error) {
-    redirect(`/apps?error=${encodeURIComponent(failureMessage(error, "Could not change the plan."))}`);
-  }
-  redirect("/apps?notice=Plan updated.");
-}
-
-export async function togglePlanModule(formData: FormData) {
-  const { auth } = await staffMutation(PLATFORM_PERMISSIONS.manageModules);
-  const planId = String(formData.get("planId") ?? "");
-  const moduleId = String(formData.get("moduleId") ?? "");
-  const enabled = String(formData.get("enabled") ?? "") === "1";
-  if (enabled) {
-    await rawPrisma().planModule.upsert({
-      where: { planId_moduleId: { planId, moduleId } },
-      create: { planId, moduleId },
-      update: {},
-    });
-  } else if (moduleId !== "settings") {
-    await rawPrisma().planModule.deleteMany({ where: { planId, moduleId } });
-  }
-  await appendPlatformAudit({
-    actorId: auth.user.id,
-    action: "plan.module.changed",
-    targetType: "plan",
-    targetId: planId,
-    metadata: { moduleId, enabled: String(enabled || moduleId === "settings") },
-  });
-  redirect("/apps?notice=Plan modules updated.");
-}
-
-/** Admin → Apps → Defaults by niche: the apps new organizations start with switched on. */
 export async function saveDefaultApps(formData: FormData) {
   const { auth } = await staffMutation(PLATFORM_PERMISSIONS.manageModules);
   const niche = String(formData.get("niche") ?? "");
@@ -350,7 +292,7 @@ export async function inviteStaff(formData: FormData) {
   }
   const email = normalizeEmail(String(formData.get("email") ?? ""));
   const role = String(formData.get("role") ?? "");
-  if (!isPlatformRole(role)) redirect("/users?staff=1&error=Choose a staff role.");
+  if (!isAssignablePlatformRole(role)) redirect("/users?staff=1&error=Choose a staff role.");
   if (!email.includes("@")) redirect("/users?staff=1&error=Enter an email address.");
   let userId = "";
   try {
@@ -387,65 +329,6 @@ export async function disableStaff(formData: FormData) {
     redirect(`/users?staff=1&error=${encodeURIComponent(failureMessage(error, "Could not remove that staff member."))}`);
   }
   redirect("/users?staff=1&notice=Staff access removed.");
-}
-
-export async function createPlan(formData: FormData) {
-  const { auth } = await staffMutation(PLATFORM_PERMISSIONS.managePlans);
-  const draft = planDraft(formData);
-  if (!draft.ok) redirect(`/apps?error=${encodeURIComponent(draft.message)}`);
-  try {
-    await createCatalogPlan({
-      actorId: auth.user.id,
-      key: draft.key,
-      name: draft.name,
-      seatLimit: draft.seatLimit,
-      brandLimit: draft.brandLimit,
-      workspaceLimit: draft.workspaceLimit,
-      monthlyPriceCents: draft.monthlyPriceCents,
-      moduleIds: draft.moduleIds,
-      allowedModuleIds: catalogModuleIds(),
-    });
-  } catch (error) {
-    redirect(`/apps?error=${encodeURIComponent(failureMessage(error, "Could not create the plan."))}`);
-  }
-  redirect("/apps?notice=Plan created.");
-}
-
-export async function updatePlan(formData: FormData) {
-  const { auth } = await staffMutation(PLATFORM_PERMISSIONS.managePlans);
-  const planId = String(formData.get("planId") ?? "");
-  const existing = await rawPrisma().plan.findUnique({ where: { id: planId }, select: { key: true } });
-  if (!existing) redirect("/apps?error=Unknown plan.");
-  const draft = planDraft(formData, existing.key);
-  if (!draft.ok) redirect(`/apps?error=${encodeURIComponent(draft.message)}`);
-  try {
-    await updateCatalogPlan({
-      actorId: auth.user.id,
-      planId,
-      name: draft.name,
-      seatLimit: draft.seatLimit,
-      brandLimit: draft.brandLimit,
-      workspaceLimit: draft.workspaceLimit,
-      monthlyPriceCents: draft.monthlyPriceCents,
-      moduleIds: draft.moduleIds,
-      allowedModuleIds: catalogModuleIds(),
-    });
-  } catch (error) {
-    redirect(`/apps?error=${encodeURIComponent(failureMessage(error, "Could not save the plan."))}`);
-  }
-  redirect("/apps?notice=Plan saved.");
-}
-
-export async function archivePlan(formData: FormData) {
-  const { auth } = await staffMutation(PLATFORM_PERMISSIONS.managePlans);
-  const planId = String(formData.get("planId") ?? "");
-  const archived = String(formData.get("archived") ?? "") === "1";
-  try {
-    await setPlanArchived({ actorId: auth.user.id, planId, archived });
-  } catch (error) {
-    redirect(`/apps?error=${encodeURIComponent(failureMessage(error, "Could not update the plan."))}`);
-  }
-  redirect(`/apps?notice=${encodeURIComponent(archived ? "Plan archived." : "Plan restored.")}`);
 }
 
 export async function changeOrganizationMemberRole(formData: FormData) {
@@ -594,12 +477,12 @@ export async function saveUserStaff(formData: FormData) {
   const back = fromList ? "/users?staff=1&" : `${userHref(userId)}?`;
   const remove = String(formData.get("remove") ?? "") === "1";
   const role = String(formData.get("role") ?? "");
-  if (!remove && !isPlatformRole(role)) redirect(`${back}error=${encodeURIComponent("Choose a staff role.")}`);
+  if (!remove && !isAssignablePlatformRole(role)) redirect(`${back}error=${encodeURIComponent("Choose a staff role.")}`);
   try {
     await setPlatformStaffAccess({
       actorId: auth.user.id,
       userId,
-      role: remove || !isPlatformRole(role) ? null : role,
+      role: remove || !isAssignablePlatformRole(role) ? null : role,
     });
   } catch (error) {
     redirect(`${back}error=${encodeURIComponent(failureMessage(error, "Could not update staff."))}`);

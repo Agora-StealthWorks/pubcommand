@@ -95,8 +95,8 @@ export const ADMIN_NAV: AdminNavEntry[] = [
       { href: "/changelog", label: "Changelog", description: "What changed in PubCommand, release by release.", permissions: [PLATFORM_PERMISSIONS.viewOrgs] },
       {
         href: "/support",
-        label: "Support knowledge",
-        description: "The PubCommand Support knowledge base: the answers support gives staff and customers.",
+        label: "Platform Support",
+        description: "The Platform Support knowledge base: the answers support gives staff and customers.",
         permissions: [PLATFORM_PERMISSIONS.viewOrgs],
       },
     ],

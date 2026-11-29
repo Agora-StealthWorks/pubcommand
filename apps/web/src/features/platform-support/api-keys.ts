@@ -31,7 +31,7 @@ export type ProfileAuth = { ok: true; profile: { id: string; name: string; audie
 /** The live profile behind a key, or why the call is refused. */
 export async function authenticatePlatformKey(headers: { get(name: string): string | null }): Promise<ProfileAuth> {
   const key = presentedPlatformKey(headers);
-  if (!key) return { ok: false, status: 401, error: "Send a PubCommand Support key: Authorization: Bearer pcs_…" };
+  if (!key) return { ok: false, status: 401, error: "Send a Platform Support key: Authorization: Bearer pcs_…" };
   const row = await platformTx((tx) => tx.platformSupportProfile.findUnique({ where: { keyHash: hashKey(key) }, select: { id: true, name: true, audiences: true, archivedAt: true } }));
   if (!row || row.archivedAt) return { ok: false, status: 401, error: "That key is not valid." };
   const now = Date.now();

@@ -4,7 +4,7 @@ import { KB_CATEGORIES, fitsApps, rankArticles } from "../../../../../modules/su
 import { loadUserContext } from "./user-context";
 
 /**
- * Reading PubCommand Support: the article list, one article, search, and the gaps a search
+ * Reading Platform Support: the article list, one article, search, and the gaps a search
  * leaves (questions with no answer). Every read names who it is for: the audiences allowed and,
  * for an agent answering one person, the apps that person's organizations have.
  * Platform tables, so every read goes through platformTx.

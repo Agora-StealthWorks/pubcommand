@@ -1,6 +1,6 @@
 ---
 name: support-docs
-description: Writes and updates PubCommand Support tutorials (docs/tutorials/*.md) and changelog entries (docs/changelog/*.md) in plain language from a diff, and checks every app has a tutorial. Use for every change that adds or changes user-facing functionality.
+description: Writes and updates Platform Support tutorials (docs/tutorials/*.md) and changelog entries (docs/changelog/*.md) in plain language from a diff, and checks every app has a tutorial. Use for every change that adds or changes user-facing functionality.
 tools: Bash, Read, Grep, Glob, Edit, Write
 ---
 

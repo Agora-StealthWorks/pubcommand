@@ -6,7 +6,7 @@ import { KB_FEATURE_KEYS, parseChangelog, parseTutorial } from "../support/platf
 import { moduleManifests } from "./index";
 
 /**
- * PubCommand Support cannot go stale silently: every app with a manifest has a tutorial in
+ * Platform Support cannot go stale silently: every app with a manifest has a tutorial in
  * docs/tutorials (front matter `app: <module id>`), and every tutorial and changelog file parses.
  * Rules: AGENTS.md ("Support tutorials and the changelog").
  */
@@ -22,7 +22,7 @@ function markdown(dir: string): string[] {
 /** Apps without a tutorial on purpose: the reference stub. */
 const NO_TUTORIAL = new Set(["example"]);
 
-describe("PubCommand Support tutorials", () => {
+describe("Platform Support tutorials", () => {
   const files = markdown(tutorialsDir);
   const parsed = files.map((name) => ({ name, result: parseTutorial(name, readFileSync(path.join(tutorialsDir, name), "utf8")) }));
 

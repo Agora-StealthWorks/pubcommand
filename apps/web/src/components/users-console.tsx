@@ -1,4 +1,4 @@
-import { PLATFORM_ROLES, PLATFORM_STAFF_MANAGER_EMAIL } from "@pubcommand/core";
+import { ASSIGNABLE_PLATFORM_ROLES, PLATFORM_STAFF_MANAGER_EMAIL } from "@pubcommand/core";
 import { Button, Input, Label } from "@pubcommand/ui";
 import Link from "next/link";
 import { TableScroll } from "./table-scroll";
@@ -42,6 +42,7 @@ function shortDate(iso: string | null | undefined): string {
 
 /** SUPER_ADMIN → "Super admin" (the stored value stays the enum). */
 function staffRoleLabel(role: string): string {
+  if (role === "BILLING") return "Billing (retired)";
   const words = role.toLowerCase().replace(/_/g, " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
@@ -110,7 +111,7 @@ export function UsersList({
           <form action={actions.inviteStaff} className="pc-form-row border-t border-line p-3">
             <Input name="email" type="email" required placeholder="person@example.com" aria-label="Staff email" className="md:max-w-xs" />
             <select name="role" aria-label="Staff role" className="pc-control w-full md:w-auto" defaultValue="SUPPORT">
-              {PLATFORM_ROLES.map((role) => (
+              {ASSIGNABLE_PLATFORM_ROLES.map((role) => (
                 <option key={role} value={role}>{staffRoleLabel(role)}</option>
               ))}
             </select>
@@ -190,9 +191,14 @@ export function UsersList({
                               <option value="" disabled>
                                 Not staff
                               </option>
-                              {PLATFORM_ROLES.map((role) => (
+                              {ASSIGNABLE_PLATFORM_ROLES.map((role) => (
                                 <option key={role} value={role}>{staffRoleLabel(role)}</option>
                               ))}
+                              {user.staffRole === "BILLING" ? (
+                                <option value="BILLING" disabled>
+                                  Billing (retired)
+                                </option>
+                              ) : null}
                             </select>
                             <button type="submit" className="min-h-9 rounded-md px-2 text-xs font-semibold text-accent hover:underline">
                               Save
@@ -413,9 +419,14 @@ export function UserDetail({
             <form action={actions?.saveStaff} className="pc-form-row">
               <input type="hidden" name="userId" value={user.id} />
               <select name="role" aria-label="Staff role" className="pc-control w-full" defaultValue={user.staff && !user.staff.removed ? user.staff.role : "SUPPORT"}>
-                {PLATFORM_ROLES.map((role) => (
+                {ASSIGNABLE_PLATFORM_ROLES.map((role) => (
                   <option key={role} value={role}>{staffRoleLabel(role)}</option>
                 ))}
+                {user.staff?.role === "BILLING" ? (
+                  <option value="BILLING" disabled>
+                    Billing (retired)
+                  </option>
+                ) : null}
               </select>
               <Button type={submit(actions?.saveStaff)} className="w-full sm:w-auto">Save staff</Button>
             </form>

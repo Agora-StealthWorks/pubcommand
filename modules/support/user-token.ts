@@ -1,5 +1,5 @@
 /**
- * The user context token for PubCommand Support agents. Server-only (node:crypto).
+ * The user context token for Platform Support agents. Server-only (node:crypto).
  *
  * The chat widget gets a short-lived token for the signed-in person; the agent passes it to
  * its tools (get_user_context, search, article). The token carries only the user id and an

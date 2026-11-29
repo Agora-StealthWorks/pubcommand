@@ -9,7 +9,7 @@ import { supportReader } from "../guard";
 
 export const dynamic = "force-dynamic";
 
-/** One PubCommand Support tutorial. */
+/** One Platform Support tutorial. */
 export default async function SupportArticlePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const { user, audiences } = await supportReader();

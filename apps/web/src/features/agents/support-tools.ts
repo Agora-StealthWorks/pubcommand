@@ -5,7 +5,7 @@ import type { AgentContext } from "./context";
 import { ToolError, limit, str, type Tool } from "./tool-kit";
 
 /**
- * PubCommand Support and the changelog for every agent (read-only): how to use PubCommand,
+ * Platform Support and the changelog for every agent (read-only): how to use PubCommand,
  * in plain language, and what changed lately. Platform agents read every audience; an organization's
  * agent reads the audiences its agent user qualifies for and only tutorials for apps its organization has.
  */
@@ -20,7 +20,7 @@ async function readFilter(ctx: AgentContext): Promise<ReadFilter> {
 export const SUPPORT_TOOLS: Tool[] = [
   {
     name: "support_tutorials_search",
-    title: "Search PubCommand Support tutorials",
+    title: "Search Platform Support tutorials",
     description:
       "Search PubCommand's own how-to tutorials (one per app and feature, written for non-technical people): what it is, when to use it, numbered steps, tips. Use it to answer 'how do I … in PubCommand'. Returns slugs; read one with support_tutorial_get. Call with no query to list them all.",
     inputSchema: {
@@ -43,8 +43,8 @@ export const SUPPORT_TOOLS: Tool[] = [
   },
   {
     name: "support_tutorial_get",
-    title: "Read a PubCommand Support tutorial",
-    description: "One PubCommand Support tutorial in full (Markdown), by slug from support_tutorials_search.",
+    title: "Read a Platform Support tutorial",
+    description: "One Platform Support tutorial in full (Markdown), by slug from support_tutorials_search.",
     inputSchema: { type: "object", properties: { slug: { type: "string", description: "The tutorial's slug, e.g. forms or signing-in." } }, required: ["slug"], additionalProperties: false },
     readOnly: true,
     available: () => true,

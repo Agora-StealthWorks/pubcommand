@@ -14,7 +14,7 @@ The foundation registry already loads `manifest.ts`. The organization route is `
 
 `buildPlansSettingsScreen` is the plans settings screen for `/billing`. Members with `billing.read` see the current plan, seats, and add-ons. Members with `billing.manage` also see the catalog. Anyone else gets a denied screen with no billing data.
 
-Platform staff do not manage plans in the console any more: `/plans` redirects to Admin → Apps, where staff switch apps on or off for everyone and set the apps new organizations start with. Plan rows stay; every organization keeps its plan, a plan can still be changed on an organization's console page by staff with `platform.plans.manage`, and new organizations get the default plan. `staffPlanManagementVisible` still tells whether a role may manage plans.
+Platform staff do not manage plans in the console any more: `/plans` redirects to Admin → Apps, where staff switch apps on or off for everyone and set the apps new organizations start with. Plan rows stay; every organization keeps its plan, a plan can still be changed on an organization's console page by super admins (`platform.plans.manage`; there are no billing staff), and new organizations get the default plan. `staffPlanManagementVisible` still tells whether a role may manage plans.
 
 ## Stripe
 

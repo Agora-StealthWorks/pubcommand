@@ -1,6 +1,6 @@
-# PubCommand Support and the changelog
+# Platform Support and the changelog
 
-PubCommand has its own support knowledge base, **PubCommand Support**: short, simple tutorials for
+PubCommand has its own support knowledge base, **Platform Support**: short, simple tutorials for
 every app and main feature, for everyone who uses PubCommand. It is built on the same tool as each
 organization's **Support Knowledge** app (the PubCommand port of OxfordHub's Merlin: rendering,
 search words, the ElevenLabs client, push by content hash, the bundle export and gaps), but its data
@@ -101,7 +101,7 @@ its SHA-256 stored) and optionally an ElevenLabs agent id and assistant name.
   `modules/support/elevenlabs.ts` and `sync.ts`), creates three webhook tools (below) whose
   Authorization header comes from an ElevenLabs workspace secret holding a fresh profile key (the key
   is never stored or shown here; making a new key by hand clears that secret, so the next push
-  stores a new one), and sets the agent's prompt to the PubCommand Support guide
+  stores a new one), and sets the agent's prompt to the Platform Support guide
   (`platformSupportGuide()`), keeping tools PubCommand did not create.
 - **Bundle:** "Download this profile's bundle" (or the Platform Wide bundle): README, `guide.md`,
   `tools-elevenlabs.json` and one Markdown file per tutorial, for a manual import.

@@ -84,7 +84,7 @@ learn up into the Master Brain like any taught note. An agent can update only no
 itself. No tool calls PubCommand's LLM: the agent's own AI reads the search results. An app's tools are listed only when the app is on and the agent can
 read it. Each call checks the agent's permission in the post's brand.
 
-### PubCommand Support and the changelog (every agent, read-only)
+### Platform Support and the changelog (every agent, read-only)
 
 `support_tutorials_search` (search PubCommand's own how-to tutorials; with no query it lists them),
 `support_tutorial_get` (one tutorial in full, by slug) and `changelog_list` (what changed in

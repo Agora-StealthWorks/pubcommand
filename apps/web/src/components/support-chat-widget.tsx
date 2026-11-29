@@ -5,7 +5,7 @@ import { USER_TOKEN_VARIABLE } from "../../../../modules/support/platform-kb";
 import { SupportChatWidgetClient } from "./support-chat-widget-client";
 
 /**
- * The PubCommand Support chat widget, bottom-right on signed-in pages. The snippet is set by a
+ * The Platform Support chat widget, bottom-right on signed-in pages. The snippet is set by a
  * super admin in the console (Support → Chat widget). Nothing renders for signed-out visitors,
  * when it is off, or when the setting cannot be read.
  *

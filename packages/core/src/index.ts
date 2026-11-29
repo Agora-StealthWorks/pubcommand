@@ -14,6 +14,8 @@ export {
   platformPermissionsFor,
   PLATFORM_PERMISSIONS,
   PLATFORM_ROLES,
+  ASSIGNABLE_PLATFORM_ROLES,
+  isAssignablePlatformRole,
   type AdminAccessDecision,
   type PlatformPermission,
   type PlatformRole,

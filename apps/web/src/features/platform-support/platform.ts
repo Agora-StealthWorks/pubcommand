@@ -24,13 +24,13 @@ import { audienceNames } from "./data";
 import { regenerateOrgAppsArticle } from "./org-apps";
 
 /**
- * PubCommand Support on ElevenLabs, built on Support Knowledge's client and push plan.
+ * Platform Support on ElevenLabs, built on Support Knowledge's client and push plan.
  * One platform API key (encrypted with AUTH_SECRET, PlatformSetting `support_elevenlabs`).
  * Each access profile with an ElevenLabs agent id gets: one knowledge document per tutorial in
  * the profile's audiences (pushed by content hash), the webhook tools get_user_context,
  * search_tutorials and get_tutorial (calling the read API with the profile's key, held in an
  * ElevenLabs workspace secret, and the person's context token from the widget's dynamic
- * variables), and the PubCommand Support guide as its prompt. Without a key, the same documents
+ * variables), and the Platform Support guide as its prompt. Without a key, the same documents
  * download as a bundle.
  */
 
@@ -141,7 +141,7 @@ export async function pushProfileToElevenLabs(input: { profileId: string; force?
   if (!secretId) {
     try {
       const minted = mintPlatformSupportKey();
-      secretId = await createSecret(eleven, `${profile.name.slice(0, 60)} PubCommand Support key`, `Bearer ${minted.key}`);
+      secretId = await createSecret(eleven, `${profile.name.slice(0, 60)} Platform Support key`, `Bearer ${minted.key}`);
       await platformTx((tx) => tx.platformSupportProfile.update({ where: { id: profile.id }, data: { keyHash: minted.hash, keyPrefix: minted.prefix, keyCreatedAt: new Date(), remoteSecretId: secretId } }));
       if (profile.keyHash) result.warnings.push("The profile's key was replaced by one stored in ElevenLabs; a key copied earlier no longer works.");
     } catch (error) {
@@ -209,7 +209,7 @@ export async function supportBundle(origin: string, audiences: readonly string[]
   const files: Record<string, Uint8Array> = {
     "README.txt": strToU8(
       [
-        `PubCommand Support knowledge bundle (audiences: ${audiences.join(", ")}).`,
+        `Platform Support knowledge bundle (audiences: ${audiences.join(", ")}).`,
         "",
         "1. In ElevenLabs (or any AI chat tool), create or open the support agent.",
         "2. Paste guide.md into its system prompt.",

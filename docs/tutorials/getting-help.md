@@ -9,7 +9,7 @@ summary: Where to find these guides, what changed lately, and who to ask.
 # Getting help in PubCommand
 
 ## What it is
-**PubCommand Support** is the library of simple guides you are reading now. There is one guide for every app and main feature. **What's new** lists what changed in PubCommand, newest first.
+**Platform Support** is the library of simple guides you are reading now. There is one guide for every app and main feature. **What's new** lists what changed in PubCommand, newest first.
 
 ## How to find a guide
 1. Click your picture (or your initials) at the top right, then **Support**. You can also use **Support** under **Quick links** on your home page.

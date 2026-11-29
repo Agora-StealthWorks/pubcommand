@@ -82,7 +82,7 @@ functionality must update the matching doc in the same commit**:
 | The coding-agent team in this file | `docs/CODING-AGENTS.md` |
 | A new doc topic | a new `docs/<TOPIC>.md` (it is picked up automatically under Platform) |
 | Any user-facing functionality (added, changed, removed) | a `docs/changelog/YYYY-MM-DD-<topic>.md` entry **and** the matching `docs/tutorials/<app-or-feature>.md` |
-| PubCommand Support, the changelog, the chat widget | `docs/SUPPORT-KB.md` |
+| Platform Support, the changelog, the chat widget | `docs/SUPPORT-KB.md` |
 
 Write docs as the current state of the product, in plain language: what it does, where it is,
 who can use it, and the rules it follows. Not a changelog. The first `# heading` becomes the
@@ -101,7 +101,7 @@ Every change that adds or changes user-facing functionality must, **in the same 
    (`platform-wide` for everyday users, `org-admin` for anything in organization Settings,
    `platform-admin` for console-only topics), `order`, `summary`.
 
-Both sync on boot and nightly into PubCommand Support (`app.<root>/support`, the support chat) and the
+Both sync on boot and nightly into Platform Support (`app.<root>/support`, the support chat) and the
 console's Changelog (`docs/SUPPORT-KB.md`). A new app needs a tutorial: `modules/src/support-docs.test.ts`
 fails without one, and fails if any tutorial or changelog front matter does not parse.
 The `support-docs` agent (`.claude/agents/support-docs.md`) writes both from a diff.

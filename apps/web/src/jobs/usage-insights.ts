@@ -14,7 +14,7 @@ export const usageInsights = defineJob({
     // Catch up first so the note sees everything up to midnight.
     await captureActivities({ log: ctx.log });
     const reference = await syncReference();
-    // PubCommand Support tutorials and the changelog: a failure here never stops the daily read.
+    // Platform Support tutorials and the changelog: a failure here never stops the daily read.
     const support = await syncPlatformSupport().catch((error: unknown) => ({ failed: error instanceof Error ? error.message : String(error) }));
     return { ...(await runInsights(ctx.scheduledFor)), reference, support };
   },

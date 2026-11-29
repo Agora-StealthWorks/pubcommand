@@ -26,7 +26,7 @@ import { readSession, readStaff, rootDomain } from "@/lib/auth";
 import { currentRequest } from "@/lib/request";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "PubCommand Support" };
+export const metadata = { title: "Platform Support" };
 
 const TABS = [
   { key: "", label: "Tutorials" },
@@ -38,7 +38,7 @@ const TABS = [
 
 const input = "mt-1 block min-h-11 w-full rounded-md border border-line bg-white px-3 text-base sm:text-sm";
 
-/** Console → Support: the PubCommand Support knowledge base (tutorials for every user), audiences, gaps, access profiles (ElevenLabs agents and API keys) and the chat widget. */
+/** Console → Support: the Platform Support knowledge base (tutorials for every user), audiences, gaps, access profiles (ElevenLabs agents and API keys) and the chat widget. */
 export default async function PlatformSupportPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; error?: string; notice?: string }> }) {
   const query = await searchParams;
   const auth = await readSession();
@@ -54,7 +54,7 @@ export default async function PlatformSupportPage({ searchParams }: { searchPara
   return (
     <div>
       <PageHeader
-        title="PubCommand Support"
+        title="Platform Support"
         description="Simple how-to guides for every app and feature. People read the ones for their audience on the Support page (Open the reader). Guides come from the repository and re-sync every night."
         actions={
           <div className="flex flex-wrap gap-2">
@@ -358,7 +358,7 @@ async function ConnectTab({ canEdit, apiBase }: { canEdit: boolean; apiBase: str
                   </label>
                   <label className="block text-sm font-medium" htmlFor={`p-persona-${profile.id}`}>
                     Assistant name (optional)
-                    <input id={`p-persona-${profile.id}`} name="personaName" defaultValue={profile.personaName} placeholder="PubCommand Support" className={input} />
+                    <input id={`p-persona-${profile.id}`} name="personaName" defaultValue={profile.personaName} placeholder="Platform Support" className={input} />
                   </label>
                   <AudienceBoxes id={`p-aud-${profile.id}`} checked={profile.audiences} />
                   <div className="sm:col-span-3">
