@@ -141,6 +141,20 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
 
       <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
         <section className="min-w-0 space-y-4">
+          {video.pageScreenshotSize ? (
+            <div className="rounded-xl border border-line bg-white p-4">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">The page, as captured in the browser</h3>
+                <a href={`${base}/page-shot`} target="_blank" rel="noopener noreferrer" className="text-sm text-accent underline">
+                  Open full size
+                </a>
+              </div>
+              <a href={`${base}/page-shot`} target="_blank" rel="noopener noreferrer">
+                <img src={`${base}/page-shot`} alt="The top of the sales page" className="w-full rounded-md border border-line" loading="lazy" />
+              </a>
+              <p className="mt-1 text-xs text-muted">Sent by the VidRipper Chrome extension: the top of the page with its headline.</p>
+            </div>
+          ) : null}
           {video.frames.length ? (
             <div className="rounded-xl border border-line bg-white p-4">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -170,10 +184,16 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
                 </a>
               ) : null}
             </div>
-            {video.headline ? (
+            {video.eyebrow || video.headline || video.subhead || video.subhead2 ? (
               <div className="mb-3 rounded-md border border-line bg-canvas p-3">
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted">Headline · {video.headlineSource === "screenshot" ? "read from the opening screenshots" : "from the page"}</p>
-                <p className="pc-break mt-1 text-base font-semibold text-ink">{video.headline}</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+                  Headline ·{" "}
+                  {video.headlineSource === "page" ? "read from the page screenshot" : video.headlineSource === "screenshot" ? "read from the opening of the video" : "from the page text"}
+                </p>
+                {video.eyebrow ? <p className="pc-break mt-1 text-sm font-bold uppercase text-ink">{video.eyebrow}</p> : null}
+                {video.headline ? <p className="pc-break mt-1 text-xl font-bold text-ink">{video.headline}</p> : null}
+                {video.subhead ? <p className="pc-break mt-1 text-base font-bold text-ink">{video.subhead}</p> : null}
+                {video.subhead2 ? <p className="pc-break mt-1 text-sm font-bold text-ink">{video.subhead2}</p> : null}
               </div>
             ) : null}
             {video.transcript ? (

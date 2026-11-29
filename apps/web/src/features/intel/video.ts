@@ -7,11 +7,15 @@ import { runPromoAnalysis } from "../promos/server";
 import {
   CaptureError,
   EXTRACTION_SCHEMA,
+  EMPTY_HEADLINE,
+  HEADLINE_IMAGE_PROMPT,
   HEADLINE_SCHEMA,
   HEADLINE_SYSTEM,
-  cleanHeadline,
-  headlinePrompt,
+  cleanHeadlineBlock,
+  hasHeadline,
+  headlineTextPrompt,
   pageHeadline,
+  type HeadlineBlock,
   videoPromoText,
   VIDEO_EXTRACTION_SYSTEM,
   checkUrlShape,
@@ -65,18 +69,58 @@ export function isVideoStale(status: string, updatedAt: Date): boolean {
 }
 
 /** Queue a capture. Returns the new video id, or an error to show. */
-export async function queueVideo(input: { organizationId: string; brandId: string; actorId: string; url: string }): Promise<{ id: string } | { error: string }> {
+export async function queueVideo(input: {
+  organizationId: string;
+  brandId: string;
+  actorId: string;
+  url: string;
+  /** From the Chrome extension: the video it found, the page screenshot and hero text, captured in the person's browser. */
+  extension?: { mediaUrl: string | null; title: string | null; heroText: string | null; screenshot: Uint8Array | null };
+}): Promise<{ id: string } | { error: string }> {
   const shape = checkUrlShape(input.url);
   if (!shape.ok) return { error: shape.reason };
   const url = shape.url.toString().slice(0, 2000);
+  let mediaUrl: string | null = null;
+  if (input.extension?.mediaUrl) {
+    const media = checkUrlShape(input.extension.mediaUrl);
+    if (!media.ok) return { error: `The video address was refused: ${media.reason}` };
+    mediaUrl = media.url.toString().slice(0, 2000);
+  }
   const db = tenantDb(input.organizationId);
-  const recent = await db.intelVideo.findFirst({ where: { brandId: input.brandId, url, deletedAt: null, status: { in: ["QUEUED", "RUNNING"] } }, select: { id: true } });
-  if (recent) return { id: recent.id };
+  // A paste of a page already being captured joins it; an extension capture always brings a fresh page and headline.
+  if (!input.extension) {
+    const recent = await db.intelVideo.findFirst({ where: { brandId: input.brandId, url, deletedAt: null, status: { in: ["QUEUED", "RUNNING"] } }, select: { id: true } });
+    if (recent) return { id: recent.id };
+  }
+  const shot = input.extension?.screenshot ?? null;
   const row = await db.intelVideo.create({
-    data: { organizationId: input.organizationId, brandId: input.brandId, url, platform: null, status: "QUEUED", createdById: input.actorId },
+    data: {
+      organizationId: input.organizationId,
+      brandId: input.brandId,
+      url,
+      platform: null,
+      status: "QUEUED",
+      createdById: input.actorId,
+      ...(input.extension
+        ? {
+            captureSource: "extension",
+            mediaUrl,
+            title: input.extension.title,
+            heroText: input.extension.heroText,
+            pageScreenshot: shot ? new Uint8Array(shot) : null,
+            pageScreenshotSize: shot?.byteLength ?? null,
+          }
+        : {}),
+    },
     select: { id: true },
   });
-  await appendOrgAudit(input.organizationId, { actorId: input.actorId, action: "intel.video.queued", targetType: "intel_video", targetId: row.id });
+  await appendOrgAudit(input.organizationId, {
+    actorId: input.actorId,
+    action: "intel.video.queued",
+    targetType: "intel_video",
+    targetId: row.id,
+    metadata: { source: input.extension ? "extension" : "paste" },
+  });
   return row;
 }
 
@@ -151,7 +195,7 @@ async function captureVideo(input: { organizationId: string; brand: IntelBrand; 
   try {
     const limits = videoLimits(process.env);
     workspace = await createWorkspace({ limits, onStep: setStep, signal: controller.signal });
-    const result = await runCapturePipeline(workspace.deps, { url: video.url, limits });
+    const result = await runCapturePipeline(workspace.deps, { url: video.url, limits, mediaUrl: video.captureSource === "extension" ? video.mediaUrl : null });
 
     // The page the video sits on is its landing page; for platform links, the description's main link.
     let landingId: string | null = null;
@@ -178,8 +222,9 @@ async function captureVideo(input: { organizationId: string; brand: IntelBrand; 
     const headline = await readVideoHeadline({
       organizationId: input.organizationId,
       actorId: video.createdById,
-      title: result.title,
+      pageScreenshot: video.pageScreenshot ? new Uint8Array(video.pageScreenshot) : null,
       frames: result.frames,
+      heroText: video.heroText,
       landingPageId: landingId,
     });
     const extract = aiConfigured() && (result.transcript.length > 0 || Boolean(landingId));
@@ -191,7 +236,7 @@ async function captureVideo(input: { organizationId: string; brand: IntelBrand; 
         finishedAt: new Date(),
         mediaUrl: result.mediaUrl.slice(0, 2000),
         platform: result.platform,
-        title: result.title,
+        title: result.title ?? video.title,
         uploader: result.uploader,
         durationSec: result.durationSec,
         thumbnailUrl: result.thumbnailUrl,
@@ -201,8 +246,11 @@ async function captureVideo(input: { organizationId: string; brand: IntelBrand; 
         error: result.warnings.join(" ").slice(0, 1000) || null,
         ...(match ? { competitorId: match.competitorId, matchedBy: match.matchedBy } : {}),
         ...(publisher ? { ispyPublisherId: publisher.ispyPublisherId, publisherName: publisher.publisherName, publisherMatchedBy: publisher.publisherMatchedBy } : {}),
-        headline: headline?.text ?? null,
-        headlineSource: headline?.source ?? null,
+        eyebrow: headline.block.eyebrow,
+        headline: headline.block.headline,
+        subhead: headline.block.subhead,
+        subhead2: headline.block.subhead2,
+        headlineSource: headline.source,
         extractionStatus: extract ? "QUEUED" : "NONE",
         extractionError: aiConfigured() ? null : "The AI key is not set, so the video was not extracted. Add ANTHROPIC_API_KEY.",
       },
@@ -360,43 +408,57 @@ export async function sendVideoToPromoAnalyzer(input: { organizationId: string; 
 }
 
 /**
- * The promo's headline, the way VidRipper finds it: the AI reads the opening
- * screenshots (a VSL's headline card) and the page's headings; the page's own
- * text headline is the fallback without an AI key. Never throws.
+ * The promo's headline block, the way VidRipper finds it. Candidate images in
+ * order: the page screenshot from the Chrome extension (the hero as the person
+ * saw it; the headline is the text above the video), then the opening video
+ * frames (a VSL's title card or its thumbnail). The first image that shows a
+ * headline wins. Then the page's hero text, then the page's own text headline
+ * (no AI needed). Never throws.
  */
 async function readVideoHeadline(input: {
   organizationId: string;
   actorId: string | null;
-  title: string | null;
+  pageScreenshot: Uint8Array | null;
   frames: { atSec: number; data: Uint8Array }[];
+  heroText: string | null;
   landingPageId: string | null;
-}): Promise<{ text: string; source: "screenshot" | "page" } | null> {
+}): Promise<{ block: HeadlineBlock; source: "page" | "screenshot" | "text" | null }> {
   const landing = await loadLanding(input.organizationId, input.landingPageId).catch(() => null);
   const page = landing?.status === "OK" ? landing : null;
-  const fallback = pageHeadline(page);
-  const opening = input.frames.slice(0, 3);
-  if (!aiConfigured() || !opening.length) return fallback ? { text: fallback, source: "page" } : null;
-  try {
-    const answer = await runStructured<{ headline: string | null; source: "screenshot" | "page" | "none" }>({
-      system: HEADLINE_SYSTEM,
-      input: [
-        ...opening.map((frame) => ({ type: "image" as const, base64: Buffer.from(frame.data).toString("base64"), mediaType: "image/jpeg" as const })),
-        { type: "text", text: headlinePrompt({ title: input.title, pageTitle: page?.title ?? null, pageHeadings: page?.headings ?? [], frameTimes: opening.map((frame) => frame.atSec) }) },
-      ],
-      schema: HEADLINE_SCHEMA as unknown as Record<string, unknown>,
-      effort: "low",
-      maxTokens: 600,
-    });
+  const fallbackLine = pageHeadline(page);
+  const fallback = fallbackLine ? { block: { ...EMPTY_HEADLINE, headline: fallbackLine }, source: "text" as const } : { block: EMPTY_HEADLINE, source: null };
+  if (!aiConfigured()) return fallback;
+  const ask = async (parts: Parameters<typeof runStructured>[0]["input"]) => {
+    const answer = await runStructured<Record<string, unknown>>({ system: HEADLINE_SYSTEM, input: parts, schema: HEADLINE_SCHEMA as unknown as Record<string, unknown>, effort: "low", maxTokens: 600 });
     if ("usage" in answer && answer.usage) await logAiUsage({ organizationId: input.organizationId, moduleId: "intel", feature: "intel.video.headline", actorId: input.actorId, usage: answer.usage });
-    if (answer.status === "ok") {
-      const text = cleanHeadline(answer.data.headline);
-      if (text) return { text, source: answer.data.source === "page" ? "page" : "screenshot" };
-      return fallback ? { text: fallback, source: "page" } : null;
+    return answer.status === "ok" ? cleanHeadlineBlock(answer.data) : EMPTY_HEADLINE;
+  };
+  const images: { data: Uint8Array; source: "page" | "screenshot" }[] = [
+    ...(input.pageScreenshot ? [{ data: input.pageScreenshot, source: "page" as const }] : []),
+    ...input.frames.slice(0, 3).map((frame) => ({ data: frame.data, source: "screenshot" as const })),
+  ];
+  for (const image of images) {
+    try {
+      const mediaType = image.data[0] === 0x89 ? ("image/png" as const) : ("image/jpeg" as const);
+      const block = await ask([
+        { type: "image", base64: Buffer.from(image.data).toString("base64"), mediaType },
+        { type: "text", text: HEADLINE_IMAGE_PROMPT },
+      ]);
+      if (hasHeadline(block)) return { block, source: image.source };
+    } catch (error) {
+      console.error("[intel] video headline (image) failed", error);
     }
-  } catch (error) {
-    console.error("[intel] video headline failed", error);
   }
-  return fallback ? { text: fallback, source: "page" } : null;
+  const heroText = input.heroText?.trim() || (page ? [page.title, ...page.headings].filter(Boolean).join("\n") : "");
+  if (heroText) {
+    try {
+      const block = await ask([{ type: "text", text: headlineTextPrompt(heroText) }]);
+      if (hasHeadline(block)) return { block, source: "text" };
+    } catch (error) {
+      console.error("[intel] video headline (text) failed", error);
+    }
+  }
+  return fallback;
 }
 
 /**

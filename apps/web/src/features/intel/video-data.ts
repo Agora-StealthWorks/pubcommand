@@ -67,6 +67,7 @@ export async function listVideos(organizationId: string, brandId: string, filter
       createdAt: true,
       updatedAt: true,
       headline: true,
+      captureSource: true,
       publisherName: true,
       assignedPublicationName: true,
       assignedPublicationCode: true,
@@ -112,6 +113,7 @@ export async function loadVideo(organizationId: string, brandId: string, videoId
   const db = tenantDb(organizationId);
   const video = await db.intelVideo.findFirst({
     where: { id: videoId, brandId, deletedAt: null },
+    omit: { pageScreenshot: true },
     include: { competitor: { select: { id: true, name: true } }, frames: { orderBy: { position: "asc" }, select: { position: true, atSec: true, size: true } } },
   });
   if (!video) return null;

@@ -374,6 +374,8 @@ export type ProbeResult = {
 export type CaptureDeps = {
   /** Guarded page fetch. Null when the page could not be read (the URL may still be a video). */
   fetchPage: (url: string) => Promise<{ finalUrl: string; html: string } | null>;
+  /** Turns an embed the downloader cannot read into one it can (a Vidalytics embed into its HLS stream). Null keeps the URL. */
+  resolveMedia?: (mediaUrl: string) => Promise<string | null>;
   /** Guarded fetch of one of the page's own scripts (text), to find a player configured in JS. Null when unreadable. */
   fetchScript?: (url: string) => Promise<string | null>;
   probe: (mediaUrl: string) => Promise<ProbeResult>;
@@ -414,12 +416,13 @@ function message(error: unknown, fallback: string): string {
 }
 
 /** The whole capture. Throws CaptureError when nothing useful could be captured. */
-export async function runCapturePipeline(deps: CaptureDeps, input: { url: string; limits: VideoLimits }): Promise<CaptureResult> {
+export async function runCapturePipeline(deps: CaptureDeps, input: { url: string; limits: VideoLimits; mediaUrl?: string | null }): Promise<CaptureResult> {
   const warnings: string[] = [];
-  let mediaUrl = input.url;
+  let mediaUrl = input.mediaUrl || input.url;
   let page: CaptureResult["page"] = null;
 
-  if (!isDirectVideoUrl(input.url)) {
+  // The Chrome extension already found the video in the person's browser: no page fetch (it is often Cloudflare-gated).
+  if (!input.mediaUrl && !isDirectVideoUrl(input.url)) {
     await deps.step("page");
     page = await deps.fetchPage(input.url);
     if (page) {
@@ -439,12 +442,13 @@ export async function runCapturePipeline(deps: CaptureDeps, input: { url: string
   }
 
   await deps.step("probe");
+  if (deps.resolveMedia) mediaUrl = (await deps.resolveMedia(mediaUrl).catch(() => null)) ?? mediaUrl;
   let probe: ProbeResult;
   try {
     probe = await deps.probe(mediaUrl);
   } catch (error) {
-    const why = mediaUrl === input.url && !isDirectVideoUrl(input.url) ? (page ? " No video player was found in the page or its scripts (it may only load after sign-in or a click)." : " The page itself could not be read (it may block automated visitors).") : "";
-    throw new CaptureError(`No downloadable video was found: ${message(error, "the downloader could not read it").replace(/\.$/, "")}.${why} Paste the video's own link (for Wistia, the fast.wistia.net/embed/iframe/<id> address) to capture it.`);
+    const why = mediaUrl === input.url && !isDirectVideoUrl(input.url) ? (page ? " No video player was found in the page or its scripts: it only loads in a browser (often a Cloudflare-protected page)." : " The page itself could not be read (it may block automated visitors).") : "";
+    throw new CaptureError(`No downloadable video was found: ${message(error, "the downloader could not read it").replace(/\.$/, "")}.${why} Open the page in Chrome and click the VidRipper extension: it captures the video, the page and its headline from your browser.`);
   }
   if (probe.durationSec && probe.durationSec > input.limits.maxDurationSec) {
     throw new CaptureError(`The video is ${formatDuration(probe.durationSec)} long; the limit is ${formatDuration(input.limits.maxDurationSec)}.`);
@@ -639,37 +643,157 @@ export function pageHeadline(page: { title: string | null; headings: readonly st
   return cleanHeadline(page.headings.find((heading) => heading.trim().length >= 8) ?? null) ?? cleanHeadline(page.title);
 }
 
-export const HEADLINE_SYSTEM = `You read the opening of a video sales letter (VSL) or promo video for a newsletter publisher. Video promos usually open on a headline card: large on-screen text stating the big promise. Sales pages often show the headline as an image above or beside the player.
-Report the promo's main headline exactly as written on screen (keep its wording, numbers and capitalisation; join lines into one sentence; leave out "Click play", player controls, logos and disclaimers).
-- Use the screenshots first. If none of them shows a headline, use the page headline if it is the promo's promise (not a site name or "Video").
-- If there is no headline anywhere, answer null. Never invent one and never summarise the video as a headline.
-source is "screenshot" when the text came from a screenshot, "page" when it came from the page text, "none" when headline is null.`;
+/** The promo's headline block, as VidRipper reads it: eyebrow, headline, subhead, subhead2. */
+export type HeadlineBlock = { eyebrow: string | null; headline: string | null; subhead: string | null; subhead2: string | null };
+
+export const EMPTY_HEADLINE: HeadlineBlock = { eyebrow: null, headline: null, subhead: null, subhead2: null };
+
+export function cleanHeadlineBlock(raw: unknown): HeadlineBlock {
+  const value = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const line = (key: string, min = 2) => {
+    const text = typeof value[key] === "string" ? (value[key] as string).replace(/\s+/g, " ").trim().replace(/^["'“”]+|["'“”]+$/g, "").trim() : "";
+    return text.length >= min ? text.slice(0, 400) : null;
+  };
+  return { eyebrow: line("eyebrow"), headline: line("headline", 4), subhead: line("subhead"), subhead2: line("subhead2") };
+}
+
+export function hasHeadline(block: HeadlineBlock): boolean {
+  return Boolean(block.eyebrow || block.headline || block.subhead || block.subhead2);
+}
+
+/** The original VidRipper's instructions, kept word for word where they apply. */
+export const HEADLINE_SYSTEM = `You read the promo headline block of a financial (or health) newsletter promo for a newsletter publisher's research team. Report text verbatim; never invent, summarise or correct it.`;
+
+export const HEADLINE_IMAGE_PROMPT = `This image is either the top of a financial promo landing page or the pre-play thumbnail of its VSL video (or an early frame of the video). Extract the promo headline block, verbatim, in these parts:
+- "eyebrow": the small pre-headline line ABOVE the headline (e.g. "FORMER CIA ADVISOR RELEASES:").
+- "headline": the single largest / most prominent line (e.g. "THE AI BLACK PAPER").
+- "subhead": the line directly under the headline (e.g. "WARNS THE AI BUBBLE IS SET TO POP ON JULY 29TH AT 6:30PM").
+- "subhead2": a secondary subhead or pull-quote, often below the video (e.g. "The Dow Could Drop By 80% - Former CIA Advisor Jim Rickards").
+Which text to read: if there is promo text ABOVE the video, use that; otherwise read the headline block from the video thumbnail shown in the image.
+Ignore only an obvious cookie/consent/privacy popup or an "I AGREE" access box overlaying the page. Still read the main promo hero (the largest heading and its sub-lines), including confirmation-style headers (e.g. "MEETING CONFIRMED"). Return all nulls ONLY if the image is purely a bot/security verification page, a blank frame, or has no marketing content.
+Use null for any part that is not present.`;
+
+export function headlineTextPrompt(heroText: string): string {
+  return `The following is the raw hero/top text scraped from a financial promo landing page (order roughly matches on-page order):
+
+"""
+${heroText.slice(0, 2000)}
+"""
+
+Extract the promo headline block, verbatim, in these parts:
+- "eyebrow": the small pre-headline line above the headline.
+- "headline": the single largest / most prominent line.
+- "subhead": the line directly under the headline.
+- "subhead2": a secondary subhead or pull-quote.
+Ignore nav links, buttons, disclaimers, boilerplate and cookie/consent popups. If there is no promo headline, return all nulls. Use null for any part not present.`;
+}
 
 export const HEADLINE_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["headline", "source"],
+  required: ["eyebrow", "headline", "subhead", "subhead2"],
   properties: {
+    eyebrow: { type: ["string", "null"] },
     headline: { type: ["string", "null"] },
-    source: { type: "string", enum: ["screenshot", "page", "none"] },
+    subhead: { type: ["string", "null"] },
+    subhead2: { type: ["string", "null"] },
   },
 } as const;
 
-export function headlinePrompt(input: { title: string | null; pageTitle: string | null; pageHeadings: readonly string[]; frameTimes: readonly number[] }): string {
-  return [
-    `Video title: ${input.title ?? "(none)"}`,
-    `Page title: ${input.pageTitle ?? "(none)"}`,
-    `Page headings: ${input.pageHeadings.length ? input.pageHeadings.slice(0, 6).join(" / ") : "(none)"}`,
-    `The images are screenshots taken at ${input.frameTimes.map((sec) => formatDuration(sec) || "0:00").join(", ")} into the video.`,
-    "What is the promo's headline?",
-  ].join("\n");
+/**
+ * The promo copy a video becomes (download, extraction, Promo Analyzer): its
+ * headline block on top, in VidRipper's order (eyebrow, headline, subhead,
+ * subhead2), then the transcript.
+ */
+export function videoPromoText(input: { eyebrow?: string | null; headline: string | null; subhead?: string | null; subhead2?: string | null; transcript: string }): string {
+  const transcript = input.transcript.trim();
+  const lines = [
+    input.eyebrow ? `EYEBROW: ${input.eyebrow}` : null,
+    input.headline ? `HEADLINE: ${input.headline}` : null,
+    input.subhead ? `SUBHEAD: ${input.subhead}` : null,
+    input.subhead2 ? `SUBHEAD 2: ${input.subhead2}` : null,
+  ].filter(Boolean);
+  return lines.length ? `${lines.join("\n")}\n\n${transcript}` : transcript;
+}
+
+// ── Vidalytics ──────────────────────────────────────────────────────────────
+
+/** A Vidalytics embed URL's account and embed ids. */
+export function vidalyticsEmbed(url: string): { account: string; embed: string } | null {
+  const match = url.match(/fast\.vidalytics\.com\/embeds\/([A-Za-z0-9_-]+)\/([A-Za-z0-9_-]+)/);
+  return match ? { account: match[1]!, embed: match[2]! } : null;
 }
 
 /**
- * The promo copy a video becomes (download, Promo Analyzer): its headline on
- * top, then the transcript.
+ * The playable HLS stream inside a Vidalytics embed's loader.min.js (the embed
+ * page itself is Cloudflare-protected and refuses downloaders; the loader is
+ * public). An embed can hold several videos (the VSL plus short intro/CTA
+ * loops): the one with the longest duration is the VSL. As the original
+ * VidRipper does it.
  */
-export function videoPromoText(input: { headline: string | null; transcript: string }): string {
-  const transcript = input.transcript.trim();
-  return input.headline ? `HEADLINE: ${input.headline}\n\n${transcript}` : transcript;
+export function vidalyticsStreamFromLoader(loaderJs: string, account: string): string | null {
+  const src = loaderJs.replace(/\\\//g, "/");
+  const escaped = account.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const streams = new Map<string, string>();
+  for (const match of src.matchAll(new RegExp(`fast\\.vidalytics\\.com/video/${escaped}/([A-Za-z0-9_-]+)/\\d+/\\d+__FFMPEG/stream\\.m3u8`, "g"))) {
+    if (!streams.has(match[1]!)) streams.set(match[1]!, `https://${match[0]}`);
+  }
+  if (!streams.size) return null;
+  let best: { id: string; duration: number } | null = null;
+  for (const match of src.matchAll(/"duration"\s*:\s*([\d.]+)/g)) {
+    const duration = Number(match[1]);
+    if (!Number.isFinite(duration)) continue;
+    // The duration belongs to the video named nearest before it.
+    const before = src.slice(Math.max(0, (match.index ?? 0) - 600), match.index ?? 0);
+    const ids = [...before.matchAll(new RegExp(`/video/${escaped}/([A-Za-z0-9_-]+)/`, "g"))].map((video) => video[1]!).filter((id) => streams.has(id));
+    const id = ids[ids.length - 1];
+    if (id && (!best || duration > best.duration)) best = { id, duration };
+  }
+  return streams.get(best?.id ?? [...streams.keys()][0]!) ?? null;
+}
+
+// ── The Chrome extension ────────────────────────────────────────────────────
+
+export type ExtensionCapture = {
+  pageUrl: string;
+  /** The video the extension found on the page, or null to let the server look. */
+  mediaUrl: string | null;
+  title: string | null;
+  heroText: string | null;
+  /** JPEG bytes of the visible top of the page. */
+  screenshot: Uint8Array | null;
+};
+
+export const MAX_EXTENSION_SCREENSHOT = 8 * 1024 * 1024;
+
+/** Check and tidy what the Chrome extension posts. */
+export function parseExtensionCapture(body: unknown): { ok: true; value: ExtensionCapture } | { ok: false; error: string } {
+  if (!body || typeof body !== "object") return { ok: false, error: "Send JSON." };
+  const raw = body as Record<string, unknown>;
+  const url = (value: unknown) => {
+    if (typeof value !== "string" || value.length > 4000) return null;
+    try {
+      const parsed = new URL(value.trim());
+      return /^https?:$/.test(parsed.protocol) ? parsed.toString() : null;
+    } catch {
+      return null;
+    }
+  };
+  const pageUrl = url(raw.pageUrl ?? raw.page_url);
+  if (!pageUrl) return { ok: false, error: "pageUrl must be an http(s) address." };
+  const mediaUrl = url(raw.mediaUrl ?? raw.url);
+  let screenshot: Uint8Array | null = null;
+  if (typeof raw.screenshot === "string") {
+    const match = raw.screenshot.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);
+    if (match) {
+      const bytes = Uint8Array.from(Buffer.from(match[2]!, "base64"));
+      if (bytes.byteLength > MAX_EXTENSION_SCREENSHOT) return { ok: false, error: "The screenshot is too large." };
+      screenshot = bytes.byteLength ? bytes : null;
+    }
+  }
+  const text = (value: unknown, max: number) => (typeof value === "string" && value.trim() ? value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim().slice(0, max) : null);
+  return {
+    ok: true,
+    value: { pageUrl, mediaUrl: mediaUrl && mediaUrl !== pageUrl ? mediaUrl : null, title: text(raw.title, 300), heroText: text(raw.heroText ?? raw.hero_text, 4000), screenshot },
+  };
 }

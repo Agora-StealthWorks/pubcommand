@@ -2,7 +2,8 @@ import { Badge, Button, Input, Label } from "@pubcommand/ui";
 import Link from "next/link";
 import { Denied, Flash } from "@/components/ui";
 import { intelAccess } from "@/features/intel/context";
-import { captureVideoAction } from "@/features/intel/more-actions";
+import { activeCaptureTokens } from "@/features/intel/extension";
+import { captureVideoAction, revokeExtensionKeysAction } from "@/features/intel/more-actions";
 import { TypeBadge, VideoStatusBadge, formatDay } from "@/features/intel/ui";
 import { listVideos, readVideoFilters, videoPublicationOptions, videoPublisherOptions, videoQueueCounts } from "@/features/intel/video-data";
 import { toolStatus } from "@/features/intel/video-tools";
@@ -23,6 +24,7 @@ export default async function IntelVideosPage({ params, searchParams }: { params
     videoPublicationOptions(scope.organizationId, scope.brand.id),
     toolStatus(),
   ]);
+  const extensionKeys = scope.canWrite ? await activeCaptureTokens({ organizationId: scope.organizationId, brandId: scope.brand.id, userId: scope.actorId }) : [];
   const stt = sttConfig(process.env);
   const speechFirst = sttFirst(stt);
   const screenshots = videoLimits(process.env).frames;
@@ -86,6 +88,53 @@ export default async function IntelVideosPage({ params, searchParams }: { params
           </p>
         </aside>
       </div>
+
+      {scope.canWrite ? (
+        <section className="mb-4 rounded-xl border border-line bg-white p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 max-w-2xl">
+              <h2 className="text-base font-semibold">VidRipper Chrome extension</h2>
+              <p className="mt-1 text-sm text-muted">
+                For pages a paste cannot read (Cloudflare-protected sales pages, pages behind a sign-in, players that load with a click): open the page in Chrome and click the
+                extension. It finds the video, captures the top of the page with its headline and the hero text in your own browser, and sends them here. The capture then runs
+                as usual: download, Rev AI transcript, screenshots, headline, AI read.
+              </p>
+            </div>
+            <form method="post" action="/ispy/videos/extension">
+              <Button type="submit">Download the extension (.zip)</Button>
+            </form>
+          </div>
+          <details className="mt-3 text-sm">
+            <summary className="cursor-pointer font-semibold text-accent">How to install it</summary>
+            <ol className="mt-2 list-decimal space-y-1 pl-5">
+              <li>Download the .zip above and unzip it. Keep the <code>vidripper-extension</code> folder somewhere permanent (e.g. Documents).</li>
+              <li>
+                In Chrome open <code>chrome://extensions</code> and turn on <strong>Developer mode</strong> (top right).
+              </li>
+              <li>
+                Click <strong>Load unpacked</strong> and choose the <code>vidripper-extension</code> folder.
+              </li>
+              <li>Pin “VidRipper” from Chrome&apos;s puzzle-piece menu so its button is always visible.</li>
+              <li>On a promo page with a video, click the VidRipper button: a ✓ appears and the new video opens here.</li>
+            </ol>
+            <p className="mt-2 text-xs text-muted">
+              Each download carries your own key for {scope.brand.name}; do not share it. To update, download again, replace the folder&apos;s files and click reload on the
+              VidRipper card in <code>chrome://extensions</code>.
+            </p>
+          </details>
+          {extensionKeys.length ? (
+            <form action={revokeExtensionKeysAction} className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">
+              <span>
+                {extensionKeys.length} extension key{extensionKeys.length === 1 ? "" : "s"} active
+                {extensionKeys[0]?.lastUsedAt ? ` · last used ${formatDay(extensionKeys[0].lastUsedAt)}` : ""}.
+              </span>
+              <Button type="submit" variant="secondary" size="sm">
+                Turn off my extension keys
+              </Button>
+            </form>
+          ) : null}
+        </section>
+      ) : null}
 
       <form action="/ispy/videos" className="mb-4 grid gap-3 rounded-xl border border-line bg-white p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_repeat(5,minmax(0,1fr))_auto]">
         <div className="min-w-0">
@@ -175,6 +224,7 @@ export default async function IntelVideosPage({ params, searchParams }: { params
                     <VideoStatusBadge status={video.status} step={video.step} />
                     <TypeBadge type={video.videoType} />
                     {video.platform && video.platform !== "other" ? <Badge>{video.platform}</Badge> : null}
+                    {video.captureSource === "extension" ? <Badge>extension</Badge> : null}
                     {video.durationSec ? <span className="text-xs text-muted">{formatDuration(video.durationSec)}</span> : null}
                     <span className="ml-auto shrink-0 text-xs text-muted">{formatDay(video.createdAt)}</span>
                   </div>
