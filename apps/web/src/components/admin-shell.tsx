@@ -20,6 +20,7 @@ const links: { href: string; label: string; permissions: string[]; superAdminOnl
   { href: "/promo-studio", label: "Promo Analyzer", permissions: [PLATFORM_PERMISSIONS.manageBrain] },
   { href: "/intel/videos", label: "VidRipper", permissions: [PLATFORM_PERMISSIONS.manageBrain] },
   { href: "/ispy", label: "iSpy", permissions: [PLATFORM_PERMISSIONS.manageIspy] },
+  { href: "/track-record", label: "Track Record", permissions: [PLATFORM_PERMISSIONS.viewOrgs] },
   // Usage holds the dashboard plus Activity, Audit and Jobs (tabs on the Usage page).
   { href: "/usage", label: "Usage", permissions: [PLATFORM_PERMISSIONS.viewAudit, PLATFORM_PERMISSIONS.manageJobs] },
   { href: "/agents", label: "AI Agents", permissions: [PLATFORM_PERMISSIONS.manageStaff], superAdminOnly: true },

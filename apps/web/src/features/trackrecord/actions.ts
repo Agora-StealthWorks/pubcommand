@@ -36,7 +36,7 @@ async function brandEditorId(scope: TrackScope, raw: string): Promise<string | n
   return editor && !editor.archived ? editor.id : null;
 }
 
-async function writer(back = "/performance"): Promise<TrackScope> {
+async function writer(back = "/performance/portfolios"): Promise<TrackScope> {
   const access = await trackAccess("performance.write");
   if (!access.ok) go(back, { error: access.error });
   return access.scope;
@@ -47,9 +47,9 @@ async function writer(back = "/performance"): Promise<TrackScope> {
 export async function createPortfolio(formData: FormData) {
   const scope = await writer();
   const name = text(formData, "name", 120);
-  if (!name) go("/performance", { error: "Give the portfolio a name." });
+  if (!name) go("/performance/portfolios", { error: "Give the portfolio a name." });
   const existing = await listPortfolios(scope);
-  if (existing.some((p) => p.name.toLowerCase() === name.toLowerCase())) go("/performance", { error: `There is already a portfolio called ${name}.` });
+  if (existing.some((p) => p.name.toLowerCase() === name.toLowerCase())) go("/performance/portfolios", { error: `There is already a portfolio called ${name}.` });
   const portfolio = await tenantDb(scope.organizationId).trackPortfolio.create({
     data: {
       organizationId: scope.organizationId,
@@ -67,7 +67,7 @@ export async function createPortfolio(formData: FormData) {
 export async function updatePortfolio(formData: FormData) {
   const scope = await writer();
   const portfolio = await getPortfolio(scope, text(formData, "portfolioId", 40));
-  if (!portfolio) go("/performance", { error: "That portfolio no longer exists." });
+  if (!portfolio) go("/performance/portfolios", { error: "That portfolio no longer exists." });
   const name = text(formData, "name", 120) || portfolio.name;
   const defaultEditorId = formData.has("defaultEditorId") ? await brandEditorId(scope, text(formData, "defaultEditorId", 40)) : portfolio.defaultEditorId;
   await tenantDb(scope.organizationId).trackPortfolio.updateMany({
@@ -81,7 +81,7 @@ export async function updatePortfolio(formData: FormData) {
 export async function updatePublicLink(formData: FormData) {
   const scope = await writer();
   const portfolio = await getPortfolio(scope, text(formData, "portfolioId", 40));
-  if (!portfolio) go("/performance", { error: "That portfolio no longer exists." });
+  if (!portfolio) go("/performance/portfolios", { error: "That portfolio no longer exists." });
   const mode = text(formData, "mode", 20);
   const data =
     mode === "enable"
@@ -100,7 +100,7 @@ export async function updatePublicLink(formData: FormData) {
 export async function updateWidget(formData: FormData) {
   const scope = await writer();
   const portfolio = await getPortfolio(scope, text(formData, "portfolioId", 40));
-  if (!portfolio) go("/performance", { error: "That portfolio no longer exists." });
+  if (!portfolio) go("/performance/portfolios", { error: "That portfolio no longer exists." });
   const mode = text(formData, "mode", 20);
   const data =
     mode === "enable"
@@ -118,14 +118,14 @@ export async function updateWidget(formData: FormData) {
 export async function deletePortfolio(formData: FormData) {
   const scope = await writer();
   const portfolio = await getPortfolio(scope, text(formData, "portfolioId", 40));
-  if (!portfolio) go("/performance", { error: "That portfolio no longer exists." });
+  if (!portfolio) go("/performance/portfolios", { error: "That portfolio no longer exists." });
   if (text(formData, "confirm", 120) !== portfolio.name) go(`/performance/${portfolio.id}?tab=settings`, { error: "Type the portfolio name exactly to delete it." });
   const db = tenantDb(scope.organizationId);
   const now = new Date();
   await db.trackPosition.updateMany({ where: { portfolioId: portfolio.id, deletedAt: null }, data: { deletedAt: now } });
   await db.trackPortfolio.updateMany({ where: { id: portfolio.id }, data: { deletedAt: now, publicEnabled: false, widgetEnabled: false } });
   await auditTrack(scope, "trackrecord.portfolio.deleted", "track_portfolio", portfolio.id);
-  go("/performance", { notice: `${portfolio.name} was deleted.` });
+  go("/performance/portfolios", { notice: `${portfolio.name} was deleted.` });
 }
 
 // ----------------------------------------------------------------------------- positions
@@ -142,7 +142,7 @@ function rawFromForm(formData: FormData): RawPosition {
 export async function savePosition(formData: FormData) {
   const scope = await writer();
   const portfolio = await getPortfolio(scope, text(formData, "portfolioId", 40));
-  if (!portfolio) go("/performance", { error: "That portfolio no longer exists." });
+  if (!portfolio) go("/performance/portfolios", { error: "That portfolio no longer exists." });
   const positionId = text(formData, "positionId", 40);
   const back = positionId ? `/performance/${portfolio.id}/positions/${positionId}` : `/performance/${portfolio.id}/positions/new`;
   const result = validatePosition(rawFromForm(formData), new Date());
@@ -200,7 +200,7 @@ export async function savePosition(formData: FormData) {
 export async function closePosition(formData: FormData) {
   const scope = await writer();
   const portfolio = await getPortfolio(scope, text(formData, "portfolioId", 40));
-  if (!portfolio) go("/performance", { error: "That portfolio no longer exists." });
+  if (!portfolio) go("/performance/portfolios", { error: "That portfolio no longer exists." });
   const positionId = text(formData, "positionId", 40);
   const db = tenantDb(scope.organizationId);
   const position = UUID.test(positionId) ? await db.trackPosition.findFirst({ where: { id: positionId, portfolioId: portfolio.id, deletedAt: null } }) : null;
@@ -226,7 +226,7 @@ export async function closePosition(formData: FormData) {
 export async function deletePosition(formData: FormData) {
   const scope = await writer();
   const portfolio = await getPortfolio(scope, text(formData, "portfolioId", 40));
-  if (!portfolio) go("/performance", { error: "That portfolio no longer exists." });
+  if (!portfolio) go("/performance/portfolios", { error: "That portfolio no longer exists." });
   const positionId = text(formData, "positionId", 40);
   if (!UUID.test(positionId)) go(`/performance/${portfolio.id}`);
   await tenantDb(scope.organizationId).trackPosition.updateMany({ where: { id: positionId, portfolioId: portfolio.id, deletedAt: null }, data: { deletedAt: new Date() } });
@@ -238,7 +238,7 @@ export async function deletePosition(formData: FormData) {
 export async function refreshPortfolioPrices(formData: FormData) {
   const scope = await writer();
   const portfolio = await getPortfolio(scope, text(formData, "portfolioId", 40));
-  if (!portfolio) go("/performance", { error: "That portfolio no longer exists." });
+  if (!portfolio) go("/performance/portfolios", { error: "That portfolio no longer exists." });
   const rows = await tenantDb(scope.organizationId).trackPosition.findMany({ where: { portfolioId: portfolio.id, deletedAt: null } });
   const symbols = rows.filter((row) => row.status !== "CLOSED" && row.priceSymbol).map((row) => row.priceSymbol as string);
   const quotes = await loadQuotes(scope.organizationId, symbols, { force: true });
@@ -252,7 +252,7 @@ export async function refreshPortfolioPrices(formData: FormData) {
 export async function teachPortfolioWeek(formData: FormData) {
   const scope = await writer();
   const portfolio = await getPortfolio(scope, text(formData, "portfolioId", 40));
-  if (!portfolio) go("/performance", { error: "That portfolio no longer exists." });
+  if (!portfolio) go("/performance/portfolios", { error: "That portfolio no longer exists." });
   const week = await teachWeeklySummary(scope, portfolio.id);
   go(`/performance/${portfolio.id}`, { notice: `This week's summary (${week}) was saved to the ${scope.brandName} Brain.` });
 }
@@ -294,7 +294,7 @@ export async function commitImport(formData: FormData) {
   const result = await applyImportPlan(scope, plan, "csv");
   after(() => afterPositionsChanged(scope, result.portfolioIds, result.positionIds.slice(0, 200)));
   const problems = result.problems.length ? ` ${result.problems.length} close(s) could not be applied: ${result.problems.slice(0, 3).join(" ")}` : "";
-  go("/performance", { notice: `Imported ${result.created} new and closed ${result.closed} recommendation(s). Prices and history fill in shortly.${problems}` });
+  go("/performance/portfolios", { notice: `Imported ${result.created} new and closed ${result.closed} recommendation(s). Prices and history fill in shortly.${problems}` });
 }
 
 // ----------------------------------------------------------------------------- call archive

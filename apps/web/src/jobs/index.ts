@@ -28,6 +28,7 @@ import { knowledgePushDown } from "./knowledge-push-down";
 import { miniblogCalendarStatus } from "./miniblog-calendar-status";
 import { performanceImportSync } from "./performance-import-sync";
 import { performancePriceRefresh } from "./performance-price-refresh";
+import { performanceRecordSync } from "./performance-record-sync";
 import { performanceWeeklyReport } from "./performance-weekly-report";
 import { performanceWeeklySummary } from "./performance-weekly-summary";
 import { platformOrgPurge } from "./platform-org-purge";
@@ -76,6 +77,7 @@ export const JOBS: JobDefinition[] = [
   miniblogCalendarStatus,
   performanceImportSync,
   performancePriceRefresh,
+  performanceRecordSync,
   performanceWeeklyReport,
   performanceWeeklySummary,
   platformOrgPurge,

@@ -1,0 +1,95 @@
+import { execSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { rawPrisma, tenantDb } from "@pubcommand/db";
+import { syncService } from "./sync";
+
+/**
+ * Publication track records: a sync reads the source and replaces the stored trades; a failed read keeps the
+ * trades and records why. The Google Sheet is faked (public CSV, no service account; no network).
+ */
+
+process.env.DATABASE_URL ??= "postgresql://postgres:postgres@127.0.0.1:5432/pubcommand";
+
+const db = rawPrisma();
+const suffix = randomBytes(4).toString("hex");
+const ids = { plan: "", org: "", brand: "", publication: "", service: "" };
+
+let csv = "";
+const fakeFetch = (async (input: RequestInfo | URL) => {
+  const url = String(input);
+  if (url.includes("/gviz/tq") && url.includes("sheet=Since%20Inception")) return new Response(csv, { status: 200 });
+  return new Response("<html>nope</html>", { status: 404 });
+}) as typeof fetch;
+
+beforeAll(async () => {
+  execSync("pnpm exec prisma migrate deploy --schema prisma/schema", { cwd: new URL("../../../../../../packages/db", import.meta.url).pathname, env: process.env, stdio: "ignore" });
+  const plan = await db.plan.create({ data: { key: `trsync-${suffix}`, name: "Track Record sync test", seatLimit: 5, monthlyPriceCents: 0 } });
+  const org = await db.organization.create({ data: { name: `TrSync ${suffix}`, slug: `trsync-${suffix}`, planId: plan.id, seatLimit: 5 } });
+  const brand = await db.brand.create({ data: { organizationId: org.id, name: "Monument", slug: `mon-${suffix}`, niche: "finance" } });
+  const t = tenantDb(org.id);
+  const publication = await t.calendarPublication.create({ data: { organizationId: org.id, brandId: brand.id, code: "WAR", slug: "war-room", name: "The War Room" } });
+  const service = await t.trackRecordService.create({
+    data: {
+      organizationId: org.id,
+      brandId: brand.id,
+      publicationId: publication.id,
+      source: "GSHEET",
+      sheetId: "sheet-id-for-test-0000000000",
+      sheetTabs: [{ tab: "Since Inception", portfolio: "Main", inHeadline: true }],
+      editorAliases: { B: "Bryan Bottarelli" },
+      kind: "HYBRID",
+      weighted: true,
+    },
+  });
+  Object.assign(ids, { plan: plan.id, org: org.id, brand: brand.id, publication: publication.id, service: service.id });
+});
+
+afterAll(async () => {
+  if (ids.org) await db.organization.delete({ where: { id: ids.org } }).catch(() => undefined);
+  if (ids.plan) await db.plan.delete({ where: { id: ids.plan } }).catch(() => undefined);
+});
+
+async function service() {
+  return (await tenantDb(ids.org).trackRecordService.findFirst({ where: { id: ids.service } }))!;
+}
+
+describe("publication record sync", () => {
+  it("reads the sheet, stores the trades and reports rows it could not read", async () => {
+    csv = ['"Symbol","B/K","Open Date","Close Date","Gain %","Weight"', '"AAPL","B","10/1/2026","10/20/2026","50.00%","1"', '"NVDA","B","11/1/2026","","",""', '"MSFT","B","","10/20/2026","5%",""'].join("\n");
+    const result = await syncService(ids.org, await service(), fakeFetch);
+    expect(result).toMatchObject({ ok: true, trades: 2, issues: 1 });
+    const trades = await tenantDb(ids.org).trackRecordTrade.findMany({ where: { serviceId: ids.service }, orderBy: { symbol: "asc" } });
+    expect(trades.map((t) => [t.symbol, t.status, t.returnPct, t.editor])).toEqual([
+      ["AAPL", "CLOSED", 0.5, "Bryan Bottarelli"],
+      ["NVDA", "OPEN", null, "Bryan Bottarelli"],
+    ]);
+    const after = await service();
+    expect(after.lastSyncOk).toBe(true);
+    expect(after.lastSyncIssues).toEqual([{ tab: "Since Inception", row: 4, symbol: "MSFT", reason: "No open date" }]);
+  });
+
+  it("replaces trades on the next sync: a row fixed or removed in the sheet is fixed or removed here", async () => {
+    csv = ['"Symbol","B/K","Open Date","Close Date","Gain %"', '"AAPL","B","10/1/2026","10/20/2026","40%"'].join("\n");
+    const result = await syncService(ids.org, await service(), fakeFetch);
+    expect(result).toMatchObject({ ok: true, trades: 1 });
+    const trades = await tenantDb(ids.org).trackRecordTrade.findMany({ where: { serviceId: ids.service } });
+    expect(trades).toHaveLength(1);
+    expect(trades[0]!.returnPct).toBeCloseTo(0.4);
+  });
+
+  it("keeps the stored trades and says why when the sheet cannot be read", async () => {
+    await tenantDb(ids.org).trackRecordService.updateMany({ where: { id: ids.service }, data: { sheetTabs: [{ tab: "Missing tab", portfolio: "Main", inHeadline: true }] } });
+    const result = await syncService(ids.org, await service(), fakeFetch);
+    expect(result.ok).toBe(false);
+    expect(result.message).toMatch(/could not be read/);
+    expect(await tenantDb(ids.org).trackRecordTrade.count({ where: { serviceId: ids.service } })).toBe(1);
+    expect((await service()).lastSyncOk).toBe(false);
+  });
+
+  it("does not let another organization see the trades", async () => {
+    const other = await db.organization.findFirst({ where: { id: { not: ids.org } }, select: { id: true } });
+    if (!other) return;
+    expect(await tenantDb(other.id).trackRecordTrade.count({ where: { serviceId: ids.service } })).toBe(0);
+  });
+});
