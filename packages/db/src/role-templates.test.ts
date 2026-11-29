@@ -90,6 +90,25 @@ describe("platform role templates and groups", () => {
     expect(after.grants.map((row) => row.permission).sort()).toEqual(before);
   });
 
+  it("an organization's own role that shares a platform role's slug is never linked or renamed", async () => {
+    const own = await db.role.create({
+      data: { organizationId: orgIds[0]!, slug: `team-${suffix}`, name: "Content team", isSystem: false },
+    });
+    const template = await db.platformRoleTemplate.create({ data: { slug: `team-${suffix}`, name: "Team", isSystem: false } });
+    try {
+      await syncRoleTemplatesForAll();
+      const after = await db.role.findUniqueOrThrow({ where: { id: own.id } });
+      expect(after.templateId).toBeNull();
+      expect(after.name).toBe("Content team");
+      // The other organization had no such role, so it gets one that follows the template.
+      const created = await db.role.findFirst({ where: { organizationId: orgIds[1], slug: `team-${suffix}` } });
+      expect(created?.templateId).toBe(template.id);
+    } finally {
+      await db.role.deleteMany({ where: { slug: `team-${suffix}` } });
+      await db.platformRoleTemplate.delete({ where: { id: template.id } });
+    }
+  });
+
   it("a new platform role reaches every organization, and changes follow except customized apps", async () => {
     const template = await db.platformRoleTemplate.create({
       data: { slug: `copywriter-${suffix}`, name: "Copywriter", grants: { create: [{ permission: "forms.read" }, { permission: "forms.write" }] } },

@@ -4,9 +4,9 @@ VidRipper captures publication videos (sales pages, webinar replays, YouTube, Vi
 
 ## Who can use it
 
-- The organization needs the **VidRipper** app (plan entitlement `vidripper`, the organization's switch in Settings → Apps, staff overrides in the console) **or iSpy** (`intel`). Organizations that had iSpy keep their videos: the switch, plans, overrides, role grants and exclusions were copied from iSpy when VidRipper became its own app (migration `20261129210000_user_profiles`), and a niche whose default apps include iSpy also starts with VidRipper on.
-- `vidripper.read` sees the brand's videos, transcripts and screenshots; `vidripper.write` captures, edits the promo name and creative code, sets the publisher, re-captures, deletes and sends to Promo Analyzer. With only iSpy on, `intel.read` / `intel.write` do the same.
-- The **PubCommand Extension** (`docs/EXTENSION.md`) captures from the page you are on, in any brand where you have `vidripper.write` (or `intel.write`).
+- The organization needs the **VidRipper** app (plan entitlement `vidripper`, the organization's switch in Settings → Apps, staff overrides in the console) (iSpy alone does not open it; switching VidRipper off always closes it). Organizations that had iSpy keep their videos: the switch, plans, overrides, role grants and exclusions were copied from iSpy when VidRipper became its own app (migration `20261129210000_user_profiles`), and a niche whose default apps include iSpy also starts with VidRipper on.
+- `vidripper.read` sees the brand's videos, transcripts and screenshots; `vidripper.write` captures, edits the promo name and creative code, sets the publisher, re-captures, deletes and sends to Promo Analyzer.
+- The **PubCommand Extension** (`docs/EXTENSION.md`) captures from the page you are on, in any brand where you have `vidripper.write`.
 - Platform staff have the console's own VidRipper (Admin → VidRipper, `/intel/videos`), which runs in the console workspace and feeds the Master Brain.
 
 ## Rules

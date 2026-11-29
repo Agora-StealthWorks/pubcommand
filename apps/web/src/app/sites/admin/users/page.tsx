@@ -73,7 +73,7 @@ export default async function PlatformUsersPage({
     <div>
       <PageHeader
         title="Users"
-        description={`Every account, including PubCommand staff. Open one to edit the profile, memberships, password, 2FA or staff access. Only ${PLATFORM_STAFF_MANAGER_EMAIL} can add staff or change staff roles; every staff member must enroll 2FA before the console opens.`}
+        description={`Every account, including PubCommand staff. Open one to edit it. Only ${PLATFORM_STAFF_MANAGER_EMAIL} can add staff or change staff roles.`}
       />
       <Flash error={params.error} notice={params.notice} />
       <UsersList

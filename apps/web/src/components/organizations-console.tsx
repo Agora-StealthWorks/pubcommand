@@ -307,15 +307,15 @@ export function OrganizationDetail({
         {workspace && workspace.access !== "none" && !organization.deleted ? (
           <div className="mt-3">
             <a href={workspace.href} className={primaryLink} data-testid="open-workspace">
-              Open workspace
+              Open org
             </a>
             <p className="mt-2 text-xs text-muted">
-              {workspace.access === "member" ? "You are a member. Use the switcher at the top of the sidebar to come back here." : "You are not a member. As super admin you can still open any organization."}
+              {workspace.access === "member" ? "You are a member. Use the organization switcher at the top right to come back here." : "You are not a member. As super admin you can still open any organization."}
             </p>
           </div>
         ) : workspace && !organization.deleted ? (
           <p className="mt-3 text-sm text-muted" data-testid="open-workspace-none">
-            You are not a member, so you cannot open its workspace yet.{" "}
+            You are not a member, so you cannot open it yet.{" "}
             {canManage ? (
               <>
                 <a href="#members" className="font-semibold text-accent">Add yourself as admin</a>

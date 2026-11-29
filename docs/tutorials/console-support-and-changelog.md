@@ -10,7 +10,7 @@ summary: How PubCommand staff keep these guides and the changelog current, and c
 # Support guides and the changelog (staff)
 
 ## What it is
-The console's **Support** page manages these guides for every PubCommand user. **Changelog** lists what changed, newest first.
+In the console, **Platform Settings → Support knowledge** manages these guides for every PubCommand user. **Platform Settings → Changelog** lists what changed, newest first (everyone else sees the same list on the **What's new** page).
 
 ## Where the words come from
 - Guides: `docs/tutorials/<app>.md` in the repository.
@@ -18,7 +18,7 @@ The console's **Support** page manages these guides for every PubCommand user. *
 - Both sync on every start and every night. **Re-sync from repo** does it now.
 
 ## Edit a guide
-1. Open **Support** in the console and click a guide.
+1. Open **Platform Settings → Support knowledge** in the console and click a guide.
 2. Edit and save (super admins). Your edit is kept when the repository syncs.
 3. If the file changes later, the guide shows **Repo updated, review**: take the repository version or keep yours.
 

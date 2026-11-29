@@ -9,7 +9,7 @@ import { EXTENSION_CORS, extensionReply, SIGNED_OUT } from "../../cors";
  * VidRipper from the PubCommand Extension: the promo page, the video found on
  * it, the page screenshot and hero text (captured in the person's browser), or
  * just a pasted link, into the organization and brand picked in the popup.
- * Access is checked on every call (VidRipper or iSpy on, vidripper.write or intel.write in that brand).
+ * Access is checked on every call (VidRipper on, vidripper.write in that brand).
  */
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;

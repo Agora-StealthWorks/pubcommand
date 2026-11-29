@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { can } from "@pubcommand/core";
 import { loadAccessSubject, platformTx, rawPrisma } from "@pubcommand/db";
 import { moduleRegistry } from "@pubcommand/modules";
@@ -22,7 +23,7 @@ async function audienceSlugs(): Promise<string[]> {
   return rows.map((row) => row.slug);
 }
 
-export async function loadUserContext(userId: string): Promise<UserContext | null> {
+async function loadUserContextUncached(userId: string): Promise<UserContext | null> {
   const user = await rawPrisma().user.findUnique({ where: { id: userId }, select: { id: true, name: true, email: true, disabledAt: true } });
   if (!user || user.disabledAt) return null;
   const [staff, memberships, allAudiences] = await Promise.all([
@@ -36,20 +37,23 @@ export async function loadUserContext(userId: string): Promise<UserContext | nul
     audienceSlugs(),
   ]);
   const permissionModules = moduleRegistry.permissionModules();
-  const organizations: UserOrg[] = [];
-  for (const membership of memberships) {
-    const subject = await loadAccessSubject(membership.organization.id, userId, permissionModules).catch(() => null);
-    if (!subject) continue;
-    const scope = { organizationId: membership.organization.id, brandId: subject.membershipBrandId };
-    const enabled = moduleRegistry.all().filter((manifest) => manifest.id !== "example" && subject.entitledModuleIds.includes(manifest.planEntitlement));
-    const apps = enabled
-      .filter((manifest) => {
-        const entry = manifest.nav[0];
-        return Boolean(entry) && (!entry!.permission || can(subject, entry!.permission, scope));
-      })
-      .map((manifest) => ({ id: manifest.id, name: manifest.name }));
-    organizations.push({ ...membership.organization, role: membership.role.name, admin: can(subject, "settings.manage", scope), apps, enabledApps: enabled.map((manifest) => manifest.id) });
-  }
+  // One access load per organization, in parallel (people in many organizations, e.g. staff).
+  const loaded = await Promise.all(
+    memberships.map(async (membership): Promise<UserOrg | null> => {
+      const subject = await loadAccessSubject(membership.organization.id, userId, permissionModules).catch(() => null);
+      if (!subject) return null;
+      const scope = { organizationId: membership.organization.id, brandId: subject.membershipBrandId };
+      const enabled = moduleRegistry.all().filter((manifest) => manifest.id !== "example" && subject.entitledModuleIds.includes(manifest.planEntitlement));
+      const apps = enabled
+        .filter((manifest) => {
+          const entry = manifest.nav[0];
+          return Boolean(entry) && (!entry!.permission || can(subject, entry!.permission, scope));
+        })
+        .map((manifest) => ({ id: manifest.id, name: manifest.name }));
+      return { ...membership.organization, role: membership.role.name, admin: can(subject, "settings.manage", scope), apps, enabledApps: enabled.map((manifest) => manifest.id) };
+    }),
+  );
+  const organizations: UserOrg[] = loaded.filter((org): org is UserOrg => org !== null);
   const audiences = visibleAudiences({ staff: Boolean(staff), orgAdmin: organizations.some((org) => org.admin) }, allAudiences);
   return {
     userId: user.id,
@@ -79,3 +83,6 @@ export function organizationsText(context: UserContext): string {
   if (!context.organizations.length) return context.staff ? "PubCommand staff (no organization membership)." : "No organization yet.";
   return context.organizations.map((org) => `${org.name} (role: ${org.role}${org.admin ? ", organization admin" : ""}; apps: ${org.apps.map((app) => app.name).join(", ") || "none"})`).join("; ");
 }
+
+/** Once per request: the layout widget and the /support pages share one load. */
+export const loadUserContext = cache(loadUserContextUncached);

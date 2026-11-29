@@ -34,7 +34,6 @@ async function expectTapTarget(locator: Locator) {
 
 test("organization admin fits a phone", async ({ page }) => {
   await page.goto("/viewport/admin/orgs/empty");
-  await expect(page.getByRole("columnheader", { name: "Name" })).toBeVisible();
   await expect(page.getByText("No organizations yet")).toBeVisible();
   await expectTapTarget(page.getByRole("link", { name: "Create" }));
   await expectTapTarget(page.getByRole("link", { name: "New organization" }));
@@ -43,10 +42,10 @@ test("organization admin fits a phone", async ({ page }) => {
 
   await page.goto("/viewport/admin/orgs");
   await expect(page.getByRole("columnheader", { name: "Name" })).toBeVisible();
-  await expect(page.getByRole("columnheader", { name: "Plan" })).toBeVisible();
-  await expect(page.getByRole("columnheader", { name: "Seats" })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Members" })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Apps on" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Northstar Publishing Desk" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "https://northstar-publishing-command-desk.pubcommand.com" }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: /Open org/ }).first()).toBeVisible();
   await expectTapTarget(page.getByRole("link", { name: "New organization" }));
   await expectTapTarget(page.getByRole("link", { name: "Open org" }));
   await page.getByRole("link", { name: "New organization" }).click();

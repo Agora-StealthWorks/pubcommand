@@ -56,6 +56,7 @@ import { createLoginLink, readSession, readStaff, rootDomain, secret, staffReady
 import { deliverMagicLink, exposeMagicLinkOnPage, magicLinkUrl } from "@/lib/mail";
 import { loadSystemEmailOverrides } from "@/features/system-emails/store";
 import { currentRequest, siteUrl } from "@/lib/request";
+import { regenerateOrgAppsArticle } from "@/features/platform-support/org-apps";
 
 const ORGANIZATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -336,6 +337,8 @@ export async function setAppGloballyDisabled(formData: FormData) {
   } catch (error) {
     redirect(`/apps?error=${encodeURIComponent(failureMessage(error, "Could not change that app."))}`);
   }
+  // Keep the support agents' "Which apps each organization has" article current (best-effort).
+  await regenerateOrgAppsArticle().catch(() => null);
   const notice = disabled ? `${name} is switched off for every organization.` : `${name} is available again (plans, staff overrides and each organization's switch apply).`;
   redirect(`/apps?notice=${encodeURIComponent(notice)}#card-${encodeURIComponent(moduleId)}`);
 }
@@ -670,6 +673,8 @@ export async function setOrgAppAccess(formData: FormData) {
   } catch (error) {
     redirect(`${organizationHref(organizationId)}?error=${encodeURIComponent(failureMessage(error, "Could not change app access."))}`);
   }
+  // Keep the support agents' "Which apps each organization has" article current (best-effort).
+  await regenerateOrgAppsArticle().catch(() => null);
   const name = moduleRegistry.getById(moduleId)?.name ?? moduleId;
   const label = choice === "PLAN" ? "follows the plan" : choice === "ALLOWED" ? "allowed" : "blocked";
   redirect(`${organizationHref(organizationId)}?notice=${encodeURIComponent(`${name} ${label}. Its data is kept either way.`)}#apps`);

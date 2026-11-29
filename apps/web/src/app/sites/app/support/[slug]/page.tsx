@@ -1,7 +1,8 @@
 import "@/features/brain/brain.css";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { BrandLogo } from "@/components/brand";
+import { AppHostBar } from "@/components/app-host-frame";
+import { loadUserMenu } from "@/features/navigation/load-user-menu";
 import { getArticle, listArticles } from "@/features/platform-support/data";
 import { ArticleBody, appName } from "@/features/platform-support/view";
 import { supportReader } from "../guard";
@@ -11,21 +12,17 @@ export const dynamic = "force-dynamic";
 /** One PubCommand Support tutorial. */
 export default async function SupportArticlePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const { audiences, home } = await supportReader();
-  const article = await getArticle(slug, { audiences });
+  const { user, audiences } = await supportReader();
+  const [article, userMenu] = await Promise.all([getArticle(slug, { audiences }), loadUserMenu(user)]);
   if (!article) notFound();
   const related = (await listArticles({ audiences })).filter((a) => a.slug !== article.slug && (article.moduleId ? a.moduleId === article.moduleId : a.category === article.category)).slice(0, 4);
   const app = appName(article.moduleId);
 
   return (
-    <main data-surface="app" className="mx-auto w-full max-w-3xl flex-1 px-4 py-10 sm:px-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <a href={home} aria-label="PubCommand home">
-          <BrandLogo className="h-8 w-auto" />
-        </a>
-        <Link href="/support" className="text-sm font-semibold text-accent">All guides</Link>
-      </div>
-      <nav className="mt-6 text-sm text-muted" aria-label="Breadcrumb">
+    <>
+    <AppHostBar userMenu={userMenu} />
+    <main data-surface="app" className="mx-auto w-full max-w-3xl flex-1 px-4 py-8 sm:px-6">
+      <nav className="text-sm text-muted" aria-label="Breadcrumb">
         <Link href="/support" className="hover:underline">Support</Link>
         <span aria-hidden> / </span>
         {article.moduleId ? <Link href={`/support?app=${encodeURIComponent(article.moduleId)}`} className="hover:underline">{app}</Link> : <span>{article.category}</span>}
@@ -54,5 +51,6 @@ export default async function SupportArticlePage({ params }: { params: Promise<{
         Still stuck? Ask your organization admin, or <Link href="/support" className="font-semibold text-accent">search the guides</Link> with other words.
       </p>
     </main>
+    </>
   );
 }

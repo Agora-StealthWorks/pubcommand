@@ -38,6 +38,7 @@ import { getOrgContext } from "@/lib/org";
 import { currentRequest } from "@/lib/request";
 import { roleAccessSections } from "@/lib/role-access";
 import { orgAudit, orgMutation } from "./org-mutation";
+import { regenerateOrgAppsArticle } from "@/features/platform-support/org-apps";
 
 const audit = orgAudit;
 
@@ -175,6 +176,8 @@ export async function toggleModule(formData: FormData) {
   const updated = await db.organizationModule.updateMany({ where: { moduleId }, data: { enabled } });
   if (updated.count === 0) await db.organizationModule.create({ data: { organizationId: ctx.resolved.id, moduleId, enabled } });
   await audit(ctx, "module.entitlement.changed", "module", moduleId, { enabled: String(enabled) });
+  // Keep the support agents' "Which apps each organization has" article current (best-effort).
+  await regenerateOrgAppsArticle().catch(() => null);
   redirect(`/settings/modules?notice=${encodeURIComponent(enabled ? "App turned on." : "App turned off. Its data is kept; turning it back on restores it.")}`);
 }
 

@@ -1,6 +1,17 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
+
+/**
+ * Pages that hand out keys or codes: the third-party widget script (and the user token in its
+ * attributes) never loads there.
+ */
+const HIDDEN_PREFIXES = ["/extension", "/agents/connect", "/2fa", "/account", "/agent-api"];
+
+export function widgetHiddenOn(pathname: string): boolean {
+  return HIDDEN_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
 
 /**
  * Mounts the staff-set widget snippet. HTML put in with innerHTML never runs its scripts, so
@@ -12,9 +23,10 @@ import { useEffect, useRef } from "react";
 export function SupportChatWidgetClient({ html, variables }: { html: string; variables: Record<string, string> }) {
   const ref = useRef<HTMLDivElement>(null);
   const serialized = JSON.stringify(variables);
+  const hidden = widgetHiddenOn(usePathname() ?? "/");
   useEffect(() => {
     const host = ref.current;
-    if (!host) return;
+    if (!host || hidden) return;
     const template = document.createElement("template");
     template.innerHTML = html;
     const vars = JSON.parse(serialized) as Record<string, string>;
@@ -45,6 +57,6 @@ export function SupportChatWidgetClient({ html, variables }: { html: string; var
     return () => {
       for (const node of added) node.parentNode?.removeChild(node);
     };
-  }, [html, serialized]);
+  }, [html, serialized, hidden]);
   return <div ref={ref} data-support-widget="" className="fixed bottom-4 right-4 z-50 print:hidden" />;
 }

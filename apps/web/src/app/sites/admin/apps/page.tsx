@@ -1,10 +1,10 @@
 import { isGloballyDisabled, nichesWithOwnDefaults, PLATFORM_PERMISSIONS, platformCan } from "@pubcommand/core";
 import { readDefaultAppsByNiche, readDefaultAppsSetting, readDisabledApps } from "@pubcommand/db";
 import { moduleRegistry } from "@pubcommand/modules";
-import { Button } from "@pubcommand/ui";
-import Link from "next/link";
+import { Button, Input } from "@pubcommand/ui";
 import { AppCardTile } from "@/components/app-card";
 import { DefaultAppsForm } from "@/components/default-apps-form";
+import { SubTabs } from "@/components/sub-tabs";
 import { Denied, Flash, PageHeader } from "@/components/ui";
 import { loadAppCardSettings } from "@/features/app-cards/store";
 import { appCardImage, cardableApps, cardOnDashboard, sortByCardPosition } from "@/lib/apps";
@@ -38,24 +38,21 @@ export default async function AppsPage({
     readDefaultAppsSetting(),
   ]);
   const apps = sortByCardPosition(cardableApps(), settings);
-  const tabClass = (active: boolean) =>
-    `inline-flex min-h-11 items-center border-b-2 px-3 text-sm font-medium ${active ? "border-accent text-accent" : "border-transparent text-muted hover:text-ink"}`;
 
   return (
     <div>
       <PageHeader
         title="Apps"
-        description="Which apps exist on PubCommand, how their dashboard cards look, and which apps a new organization starts with. An organization can use an app when it is on here, its plan or a staff override allows it, and the organization switched it on."
+        description="Turn apps on or off for everyone, set their dashboard cards, and choose the apps a new organization starts with. An organization gets an app through its plan or a staff override, then switches it on or off itself."
       />
       <Flash error={query.error} notice={query.notice} />
-      <nav className="mb-4 flex gap-1 border-b border-line" aria-label="Apps settings">
-        <Link href="/apps" className={tabClass(tab === "apps")} aria-current={tab === "apps" ? "page" : undefined}>
-          Apps
-        </Link>
-        <Link href="/apps?tab=defaults" className={tabClass(tab === "defaults")} aria-current={tab === "defaults" ? "page" : undefined}>
-          Defaults by niche
-        </Link>
-      </nav>
+      <SubTabs
+        tabs={[
+          { id: "apps", href: "/apps", label: "Apps" },
+          { id: "defaults", href: "/apps?tab=defaults", label: "Defaults by niche" },
+        ]}
+        active={tab}
+      />
 
       {tab === "defaults" ? (
         <DefaultAppsForm
@@ -101,9 +98,7 @@ export default async function AppsPage({
                         {off ? "Turn on for everyone" : "Turn off for everyone"}
                       </Button>
                     </form>
-                    <p className="text-xs text-muted">
-                      {off ? "No organization can open it, whatever its plan or switches say." : "Organizations get it through their plan or a staff override, then switch it on or off themselves."}
-                    </p>
+                    {off ? <p className="text-xs text-muted">No organization can open it, whatever its plan or switches say.</p> : null}
                   </div>
 
                   <details className="rounded-md border border-line" open={query.configure === app.moduleId}>
@@ -113,14 +108,7 @@ export default async function AppsPage({
                         <input type="hidden" name="moduleId" value={app.moduleId} />
                         <label className="block min-w-0 flex-1 text-sm font-medium" htmlFor={`name-${app.moduleId}`}>
                           Card name
-                          <input
-                            id={`name-${app.moduleId}`}
-                            name="name"
-                            defaultValue={name}
-                            placeholder={app.name}
-                            maxLength={60}
-                            className="mt-1 block min-h-11 w-full rounded-md border border-line bg-white px-3 text-base sm:text-sm"
-                          />
+                          <Input id={`name-${app.moduleId}`} name="name" defaultValue={name} placeholder={app.name} maxLength={60} className="mt-1 text-base font-normal sm:text-sm" />
                         </label>
                         <label className="inline-flex min-h-11 items-center gap-2 rounded-md border border-line px-3 text-sm" htmlFor={`on-${app.moduleId}`}>
                           <input id={`on-${app.moduleId}`} type="checkbox" name="onDashboard" defaultChecked={on} className="h-5 w-5" />

@@ -21,7 +21,7 @@ export default async function ChangelogPage({ searchParams }: { searchParams: Pr
     <div>
       <PageHeader
         title="Changelog"
-        description="What changed in PubCommand, newest first. Written in the repository with every change (docs/changelog) and synced on every start and every night. AI agents read it with changelog_list."
+        description="What changed in PubCommand, newest first. Open Read more for the details. Everyone else sees the same list at What's new."
       />
       {app ? (
         <p className="mb-4 text-sm">

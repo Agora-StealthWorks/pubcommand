@@ -68,7 +68,11 @@ and Members only, `modules/support/taxonomy.ts`).
 
 - **Reader:** `app.<root>/support` for any signed-in person (signed-out visitors go to the login
   page and come back): a search box, a filter by App / feature, sections, and one page per tutorial
-  (`/support/<slug>`) with related guides. It shows only the audiences the person qualifies for.
+  (`/support/<slug>`) with related guides. It shows only the audiences the person qualifies for,
+  but every app's guide (so people can read about apps their organization could turn on); the chat
+  agent, the API and the MCP tools also leave out apps the person's organizations do not have.
+  The chat widget never loads on pages that hand out keys or codes (`/extension`, `/agents/connect`,
+  `/2fa`, `/account`, `/agent-api`).
   A search that finds nothing is kept as an unanswered question.
 - **Console editor:** `admin.<root>/support` (any staff reads; only super admins change): tutorials
   (search, state: from repo, edited here, repo updated, generated, archived), an editor per tutorial

@@ -271,6 +271,9 @@ export async function deleteUserAccount(input: { actorId: string; userId: string
     const sessions = await tx.session.deleteMany({ where: { userId: target.id } });
     await tx.magicLink.deleteMany({ where: { userId: target.id } });
     await tx.memberAppAccess.deleteMany({ where: { userId: target.id } });
+    // Groups (organization and platform): a deleted person leaves every group.
+    await tx.userGroupMember.deleteMany({ where: { userId: target.id } });
+    await tx.platformUserGroupMember.deleteMany({ where: { userId: target.id } });
     await tx.membership.deleteMany({ where: { userId: target.id } });
     await tx.userAvatar.deleteMany({ where: { userId: target.id } });
     await tx.platformStaff.updateMany({

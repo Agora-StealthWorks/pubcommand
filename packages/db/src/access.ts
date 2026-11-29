@@ -44,9 +44,10 @@ export async function loadAccessSubject(
       })),
       // Per-member app access (Settings → Users). Scoped like the member's role.
       ...member.grants.map((grant) => ({ ...grant, brandId: membership.role.brandId, workspaceId: membership.role.workspaceId })),
-      // Groups (the organization's own and platform-wide) add app access on top of the role.
+      // Groups (the organization's own and platform-wide) add app access on top of the role,
+      // scoped like the member's role (a brand-limited role keeps group access to that brand).
       // Member exclusions below still beat them, and can() checks entitlement first.
-      ...memberGroupGrants(groups),
+      ...memberGroupGrants(groups).map((grant) => ({ ...grant, brandId: membership.role.brandId, workspaceId: membership.role.workspaceId })),
     ],
     exclusions: [
       ...exclusions.map((exclusion) => ({

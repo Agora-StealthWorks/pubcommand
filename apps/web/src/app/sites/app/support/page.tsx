@@ -1,6 +1,8 @@
 import "@/features/brain/brain.css";
+import { Button, Input } from "@pubcommand/ui";
 import Link from "next/link";
-import { BrandLogo } from "@/components/brand";
+import { AppHostBar } from "@/components/app-host-frame";
+import { loadUserMenu } from "@/features/navigation/load-user-menu";
 import { listArticles, searchArticles, type ArticleSummary } from "@/features/platform-support/data";
 import { appName } from "@/features/platform-support/view";
 import { KB_CATEGORIES } from "../../../../../../../modules/support/platform-kb";
@@ -12,9 +14,13 @@ export const metadata = { title: "PubCommand Support" };
 /** app.<root>/support: PubCommand Support, simple how-to tutorials for every app and feature. Any signed-in person. */
 export default async function SupportHome({ searchParams }: { searchParams: Promise<{ q?: string; app?: string }> }) {
   const query = await searchParams;
-  const { audiences, home } = await supportReader();
+  const { user, audiences } = await supportReader();
   const q = query.q?.trim().slice(0, 200) ?? "";
-  const [articles, hits] = await Promise.all([listArticles({ audiences }), q ? searchArticles(q, { audiences }, { limit: 12, gapSource: "reader" }) : Promise.resolve(null)]);
+  const [articles, hits, userMenu] = await Promise.all([
+    listArticles({ audiences }),
+    q ? searchArticles(q, { audiences }, { limit: 12, gapSource: "reader" }) : Promise.resolve(null),
+    loadUserMenu(user),
+  ]);
   const app = query.app && articles.some((a) => a.moduleId === query.app) ? query.app : null;
   const shown = app ? articles.filter((a) => a.moduleId === app) : articles;
   const groups = [...KB_CATEGORIES, "Other"].map((category) => ({
@@ -24,26 +30,22 @@ export default async function SupportHome({ searchParams }: { searchParams: Prom
   const apps = [...new Map(articles.filter((a) => a.moduleId).map((a) => [a.moduleId as string, appName(a.moduleId) as string])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
 
   return (
-    <main data-surface="app" className="mx-auto w-full max-w-4xl flex-1 px-4 py-10 sm:px-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <a href={home} aria-label="PubCommand home">
-          <BrandLogo className="h-8 w-auto" />
-        </a>
-        <a href={home} className="text-sm font-semibold text-accent">Back to PubCommand</a>
-      </div>
-      <h1 className="mt-6 text-3xl font-semibold">PubCommand Support</h1>
+    <>
+    <AppHostBar userMenu={userMenu} />
+    <main data-surface="app" className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 sm:px-6">
+      <h1 className="text-3xl font-semibold">PubCommand Support</h1>
       <p className="mt-1 text-sm text-muted">Short, simple guides for every part of PubCommand. Search, or pick an app.</p>
 
       <form method="get" action="/support" className="mt-5 flex flex-wrap gap-2" role="search">
         <label htmlFor="support-q" className="sr-only">Search the guides</label>
-        <input
+        <Input
           id="support-q"
           name="q"
           defaultValue={q}
           placeholder="What do you want to do? e.g. make a form, share a funnel"
-          className="block min-h-11 min-w-0 flex-1 rounded-md border border-line bg-white px-3 text-base sm:text-sm"
+          className="min-w-0 flex-1 text-base sm:text-sm"
         />
-        <button type="submit" className="inline-flex min-h-11 items-center rounded-md bg-accent px-4 text-sm font-semibold text-white">Search</button>
+        <Button type="submit">Search</Button>
       </form>
 
       {hits ? (
@@ -90,6 +92,7 @@ export default async function SupportHome({ searchParams }: { searchParams: Prom
         {articles.length === 0 ? <p className="rounded-lg border border-line bg-white p-6 text-sm text-muted">The guides are being loaded. Check back in a minute.</p> : null}
       </div>
     </main>
+    </>
   );
 }
 

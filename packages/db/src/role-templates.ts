@@ -72,8 +72,11 @@ export async function ensurePlatformRoleTemplates(tx: Prisma.TransactionClient):
       await tx.platformRoleTemplate.update({ where: { id: existing.id }, data: { knownModules: allModules } });
       continue;
     }
-    const row = await tx.platformRoleTemplate.create({
-      data: { slug: template.slug, name: template.name, description: template.description, isSystem: true, knownModules: allModules },
+    // Upsert, not create: two copies booting at once must not fail one boot on the unique slug.
+    const row = await tx.platformRoleTemplate.upsert({
+      where: { slug: template.slug },
+      create: { slug: template.slug, name: template.name, description: template.description, isSystem: true, knownModules: allModules },
+      update: {},
     });
     if (permissions.length > 0) {
       await tx.platformRoleTemplateGrant.createMany({ data: permissions.map((permission) => ({ templateId: row.id, permission })), skipDuplicates: true });
@@ -106,7 +109,7 @@ export type RoleSyncResult = { rolesCreated: number; rolesLinked: number; grants
 
 /**
  * Makes one organization's roles follow the templates. Creates missing roles, links an existing
- * role with the same slug (marking every app where it differs as customized, so linking never
+ * built-in role with the same slug (an organization's own custom role is never linked; marking every app where it differs as customized, so linking never
  * changes anyone's access), and copies template changes into apps that are not customized.
  */
 export async function syncOrganizationRoleTemplates(
@@ -142,6 +145,9 @@ export async function syncOrganizationRoleTemplates(
     if (role.templateId && role.templateId !== template.id) continue;
     // A brand- or workspace-limited role is the organization's own, even if its slug matches.
     if (role.brandId || role.workspaceId) continue;
+    // So is a role the organization made itself (not a built-in one) that happens to share the slug:
+    // it is never linked, renamed or synced. Only built-in roles and roles this sync created follow a template.
+    if (!role.templateId && !role.isSystem) continue;
     const allowed = role.grants.filter((grant) => grant.effect === "ALLOW").map((grant) => grant.permission);
     if (!role.templateId) {
       const differing = template.slug === "owner" ? [] : modulesDifferingFromTemplate({ current: allowed, template: template.permissions, moduleOf });

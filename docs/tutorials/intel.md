@@ -9,12 +9,12 @@ summary: See what every publisher is mailing, spot new promos and trends, and ke
 # iSpy
 
 ## What it is
-**iSpy** is a shared feed of the emails publishers send: editorial, promos, lifts and more. It shows new promos, copy that gets reused, and trends across the industry. **My captures** keeps your own uploads, Gmail and videos private to your brand.
+**iSpy** is a shared feed of the emails publishers send: editorial, promos, lifts and more. It shows new promos, copy that gets reused, and trends across the industry. **My captures** keeps your own uploads and Gmail private to your brand. Promo videos are saved in **VidRipper**, its own app in the left menu.
 
 ## When to use it
 - To see what competitors are mailing today.
 - To find a promo and send it to the Promo Analyzer.
-- To save a promo video (VidRipper).
+- To save a promo video, use **VidRipper** (it has its own guide).
 
 ## How to browse the feed
 1. Open **iSpy** in the left menu.
@@ -25,10 +25,8 @@ summary: See what every publisher is mailing, spot new promos and trends, and ke
 1. Open the email or promo in iSpy.
 2. Click **Send to Promo Analyzer**.
 
-## Capture a promo video
-1. Open **iSpy**, then **Videos**.
-2. Paste the promo page link, or use the PubCommand Extension on the page (see the Extension guide).
-3. The video, its page and headline are saved.
+## Promo videos
+Videos live in **VidRipper**. Open **VidRipper** in the left menu (or the **Videos** tab in iSpy, which opens the same page), paste the link and click **Capture**. See the VidRipper guide.
 
 ## Tips
 - **Export CSV** downloads exactly what you filtered.

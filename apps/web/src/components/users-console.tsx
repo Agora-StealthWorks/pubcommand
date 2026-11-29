@@ -40,6 +40,12 @@ function shortDate(iso: string | null | undefined): string {
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 }
 
+/** SUPER_ADMIN → "Super admin" (the stored value stays the enum). */
+function staffRoleLabel(role: string): string {
+  const words = role.toLowerCase().replace(/_/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 const staffBadge: Record<string, string> = {
   SUPER_ADMIN: "bg-[#f4f3ff] text-[#5925dc]",
   SUPPORT: "bg-[#eff8ff] text-[#175cd3]",
@@ -105,7 +111,7 @@ export function UsersList({
             <Input name="email" type="email" required placeholder="person@example.com" aria-label="Staff email" className="md:max-w-xs" />
             <select name="role" aria-label="Staff role" className="pc-control w-full md:w-auto" defaultValue="SUPPORT">
               {PLATFORM_ROLES.map((role) => (
-                <option key={role}>{role}</option>
+                <option key={role} value={role}>{staffRoleLabel(role)}</option>
               ))}
             </select>
             <Button type="submit" className="w-full md:w-auto">
@@ -124,7 +130,7 @@ export function UsersList({
         <div className="rounded-lg border border-line bg-white">
           <TableScroll>
             <table className="w-full min-w-[64rem] border-collapse text-sm" aria-label="Users">
-              <thead className="text-left text-xs uppercase tracking-wide text-muted">
+              <thead className="whitespace-nowrap text-left text-xs uppercase tracking-wide text-muted">
                 <tr>
                   <th scope="col" className="px-3 py-2 font-semibold">Person</th>
                   <th scope="col" className="px-2 py-2 font-semibold">Organizations</th>
@@ -185,7 +191,7 @@ export function UsersList({
                                 Not staff
                               </option>
                               {PLATFORM_ROLES.map((role) => (
-                                <option key={role}>{role}</option>
+                                <option key={role} value={role}>{staffRoleLabel(role)}</option>
                               ))}
                             </select>
                             <button type="submit" className="min-h-9 rounded-md px-2 text-xs font-semibold text-accent hover:underline">
@@ -193,12 +199,12 @@ export function UsersList({
                             </button>
                           </form>
                         ) : user.staffRole ? (
-                          <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${staffBadge[user.staffRole] ?? "bg-canvas text-muted"}`}>{user.staffRole}</span>
+                          <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${staffBadge[user.staffRole] ?? "bg-canvas text-muted"}`}>{staffRoleLabel(user.staffRole)}</span>
                         ) : (
                           <span className="text-xs text-muted">Not staff</span>
                         )}
                       </td>
-                      <td className="px-2 py-2 text-xs">
+                      <td className="whitespace-nowrap px-2 py-2 text-xs">
                         {user.staffRole ? (
                           <span className={user.staffTotp === "enrolled" ? "text-[#067647]" : "text-[#b54708]"}>{user.staffTotp === "enrolled" ? "Enrolled" : "Pending"}</span>
                         ) : (
@@ -400,7 +406,7 @@ export function UserDetail({
       <section className="space-y-3 rounded-lg border border-line bg-white p-4">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Staff</h2>
         <p className="text-sm text-muted">
-          {user.staff && !user.staff.removed ? `${user.staff.role} · 2FA ${user.staff.totp}` : "Not staff"}
+          {user.staff && !user.staff.removed ? `${staffRoleLabel(user.staff.role)} · 2FA ${user.staff.totp}` : "Not staff"}
         </p>
         {canStaff && !self ? (
           <div className="space-y-3">
@@ -408,7 +414,7 @@ export function UserDetail({
               <input type="hidden" name="userId" value={user.id} />
               <select name="role" aria-label="Staff role" className="pc-control w-full" defaultValue={user.staff && !user.staff.removed ? user.staff.role : "SUPPORT"}>
                 {PLATFORM_ROLES.map((role) => (
-                  <option key={role}>{role}</option>
+                  <option key={role} value={role}>{staffRoleLabel(role)}</option>
                 ))}
               </select>
               <Button type={submit(actions?.saveStaff)} className="w-full sm:w-auto">Save staff</Button>

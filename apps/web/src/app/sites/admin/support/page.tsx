@@ -55,7 +55,7 @@ export default async function PlatformSupportPage({ searchParams }: { searchPara
     <div>
       <PageHeader
         title="PubCommand Support"
-        description="Simple how-to tutorials for every app and feature, for everyone who uses PubCommand. Written in the repository (docs/tutorials), synced on every start and every night. People read the ones for their audience at the Support page on the app."
+        description="Simple how-to guides for every app and feature. People read the ones for their audience on the Support page (Open the reader). Guides come from the repository and re-sync every night."
         actions={
           <div className="flex flex-wrap gap-2">
             <a href={readerUrl} className="inline-flex min-h-11 items-center rounded-md border border-line bg-white px-3 text-sm font-semibold">Open the reader</a>

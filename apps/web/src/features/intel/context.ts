@@ -21,9 +21,10 @@ export const VIDRIPPER_PATH = "/vidripper";
  * Every Intel page, action and route calls this. Reading needs intel.read; writing
  * (competitors, uploads, Gmail, extraction, radar, sending to Promo Analyzer) needs intel.write.
  *
- * `app: "vidripper"` is for the video pages and actions (the VidRipper app): they open with
- * either app turned on, VidRipper (vidripper.read / vidripper.write) or iSpy (intel.read /
- * intel.write), so iSpy organizations keep their videos. The data is the same, per brand.
+ * `app: "vidripper"` is for the video pages and actions (the VidRipper app): they need the VidRipper
+ * app and vidripper.read / vidripper.write only, so switching VidRipper off (for everyone, for the
+ * organization or for one member) always closes them. Organizations that had videos through iSpy
+ * were given VidRipper by migration 20261129210000_user_profiles. The data is the same, per brand.
  */
 export async function intelAccess(need: "read" | "write", slug?: string, app: "intel" | "vidripper" = "intel"): Promise<IntelAccess> {
   const request = await currentRequest();
@@ -32,7 +33,7 @@ export async function intelAccess(need: "read" | "write", slug?: string, app: "i
   if (!orgSlug) return { ok: false, error: `Open ${label} from your organization.` };
   const ctx = await getOrgContext(orgSlug);
   if (ctx.kind !== "ok") return { ok: false, error: "You are not signed in to this organization." };
-  const apps: readonly ("vidripper" | "intel")[] = app === "vidripper" ? ["vidripper", "intel"] : ["intel"];
+  const apps: readonly ("vidripper" | "intel")[] = app === "vidripper" ? ["vidripper"] : ["intel"];
   const entitled = apps.filter((id) => ctx.subject.entitledModuleIds.includes(id));
   if (entitled.length === 0) return { ok: false, error: `${label} is turned off for this organization.` };
   const canRead = entitled.some((id) => can(ctx.subject, `${id}.read`, ctx.scope));
