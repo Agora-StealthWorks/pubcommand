@@ -1,25 +1,17 @@
-import { runText, streamText, type AiInput } from "@pubcommand/ai";
+import { streamText, type AiInput } from "@pubcommand/ai";
 import { brandProfile, brandPromptContext } from "@pubcommand/core";
 import { tenantDb, type Prisma } from "@pubcommand/db";
 import { logAiUsage } from "../ai/usage";
-import { currentAnalysisRow, currentByPromo } from "./current";
+import { currentAnalysisRow } from "./current";
 import { teachBrain } from "../brain/teach";
 import { getEditors, getPublications, publicationPromptBlock } from "../pubsetup/read";
 import { brandScope, scopeWhere } from "../../../../../modules/knowledge/visibility";
 import { promoTypeFromPrice, readability } from "../../../../../modules/promo-studio/analysis";
 import { rankNotes } from "../../../../../modules/promo-studio/packager";
 import { parseAnalysis } from "../../../../../modules/promo-studio/parse";
-import {
-  ANALYSIS_SYSTEM,
-  REEVALUATE_SYSTEM,
-  analysisContext,
-  analysisUserText,
-  matchDirectory,
-  reevaluatePrompt,
-  type AnalysisContextInput,
-  type CalibrationExample,
-} from "../../../../../modules/promo-studio/prompt";
-import { analysisDigest, brainNoteV2, buildStored, intelNote, isStoredV2, sourceCopyNote, type StoredAnalysisV2 } from "../../../../../modules/promo-studio/stored";
+import { ANALYSIS_SYSTEM, analysisContext, analysisUserText, matchDirectory, type AnalysisContextInput } from "../../../../../modules/promo-studio/prompt";
+import { analysisDigest, brainNoteV2, buildStored, intelNote, sourceCopyNote, type StoredAnalysisV2 } from "../../../../../modules/promo-studio/stored";
+import { afterReview } from "../promo-model/pipeline";
 
 /** Below this many characters of text, a PDF is treated as scanned and sent to the AI as a document. */
 const SCANNED_PDF_TEXT_MIN = 800;
@@ -75,7 +67,11 @@ type Brand = { id?: string; name: string; niche?: string | null; audience?: stri
 type Db = ReturnType<typeof tenantDb>;
 type PromoRow = NonNullable<Awaited<ReturnType<Db["promo"]["findFirst"]>>>;
 
-/** Everything the prompt's context block needs, read from Publication Setup, past promos, lessons and the Brain. */
+/**
+ * Everything the prompt's context block needs: the brand and its reader, Publication Setup and the Brain.
+ * Promo Model v1 firewall (plan §7.2): no real-world results go in. No calibration examples, best performers
+ * or results-derived lessons, and promo reviews and promo notes are left out of the Brain notes.
+ */
 async function gatherContext(db: Db, organizationId: string, promo: PromoRow, brand: Brand, visual: boolean): Promise<AnalysisContextInput> {
   const [publications, editors] = await Promise.all([getPublications(organizationId, promo.brandId, { activeOnly: true }), getEditors(organizationId, promo.brandId, { activeOnly: true })]);
   const directory: AnalysisContextInput["directory"] = {
@@ -95,48 +91,15 @@ async function gatherContext(db: Db, organizationId: string, promo: PromoRow, br
     }));
   const matchedPub = matches.find((m) => m.kind === "publication")?.name ?? matches[0]?.publications[0] ?? promo.product;
 
-  const [trained, lessons, notes, publicationBlock] = await Promise.all([
-    db.promo.findMany({
-      where: {
-        brandId: promo.brandId,
-        deletedAt: null,
-        id: { not: promo.id },
-        OR: [{ trainingNotes: { not: null } }, { myScore: { not: null } }, { performanceScore: { not: null } }, { isBestPerformer: true }],
-      },
-      select: { id: true, title: true, gurus: true, publisher: true, product: true, promoType: true, trainingNotes: true, myScore: true, performanceScore: true, isBestPerformer: true },
-      orderBy: { updatedAt: "desc" },
-      take: 150,
-    }),
-    db.promoLesson.findMany({ where: { brandId: promo.brandId, hidden: false }, orderBy: [{ pinned: "desc" }, { evidenceCount: "desc" }], select: { title: true, body: true, pinned: true }, take: 60 }),
+  const [notes, publicationBlock] = await Promise.all([
     db.knowledgePage.findMany({
-      where: { AND: [scopeWhere(brandScope(promo.brandId)), { NOT: { folder: "Promo reviews" } }, { NOT: { sourceRef: { startsWith: "promo" } } }] },
+      where: { AND: [scopeWhere(brandScope(promo.brandId)), { NOT: { folder: "Promo reviews" } }, { NOT: { folder: { startsWith: "Promo model" } } }, { NOT: { sourceRef: { startsWith: "promo" } } }] },
       select: { title: true, body: true },
       orderBy: { updatedAt: "desc" },
       take: 80,
     }),
     matchedPub ? publicationPromptBlock(organizationId, promo.brandId, matchedPub).catch(() => "") : Promise.resolve(""),
   ]);
-  const analyses = trained.length
-    ? await db.promoAnalysis.findMany({ where: { promoId: { in: trained.map((t) => t.id) } }, orderBy: { version: "desc" }, select: { promoId: true, score: true, result: true } })
-    : [];
-  const latest = currentByPromo(analyses);
-  const calibration: CalibrationExample[] = trained.map((t) => {
-    const a = latest.get(t.id);
-    return {
-      id: t.id,
-      title: t.title,
-      gurus: t.gurus,
-      publisher: t.publisher,
-      product: t.product,
-      promoType: t.promoType,
-      bigIdea: a ? (analysisDigest(a.result, brand.name)?.bigIdea ?? "") : "",
-      predicted: a?.score ?? null,
-      performance: t.performanceScore,
-      myScore: t.myScore,
-      notes: t.trainingNotes?.trim() ?? "",
-      bestPerformer: t.isBestPerformer,
-    };
-  });
   const query = [promo.title, ...matches.map((m) => m.name), ...matches.flatMap((m) => m.publications)].join(" ");
   return {
     brandContext: brandPromptContext(brandProfile(brand)),
@@ -144,14 +107,11 @@ async function gatherContext(db: Db, organizationId: string, promo: PromoRow, br
     matches,
     publicationBlock,
     editorProfiles,
-    calibration,
-    lessons,
     brainNotes: rankNotes(notes, query, 3),
     visual,
     title: promo.title,
     runStartDate: promo.runStartDate ? promo.runStartDate.toISOString().slice(0, 10) : null,
     promoCode: promo.promoCode,
-    known: { gurus: promo.gurus, promoType: promo.promoType, publisher: promo.publisher, product: promo.product },
   };
 }
 
@@ -162,8 +122,9 @@ const running = new Set<string>();
  * sections. It runs on the server, detached from any browser (after() or the
  * bulk queue), writing the answer so far to the promo row about once a second
  * so the page can show it live; closing the tab changes nothing. When it ends
- * the sections are parsed, scored in code and saved as a new PromoAnalysis
- * version, then the Brain is taught.
+ * the sections are parsed and saved as a new PromoAnalysis version, the Brain
+ * is taught, the promo breakdown is written and the Promo Model scores the copy
+ * (promo-model/pipeline.ts). The review itself no longer scores (no 1-10 number).
  */
 export async function runPromoAnalysis(input: {
   organizationId: string;
@@ -226,7 +187,8 @@ export async function runPromoAnalysis(input: {
     }
     const parsed = parseAnalysis(stored.sections);
     const digest = analysisDigest(stored, input.brand.name)!;
-    const score = stored.scorecard.final;
+    // Promo Model v1: the review no longer produces a 1-10 score. Old analyses keep theirs.
+    const score = null;
     const fk = promo.sourceText ? readability(promo.sourceText) : null;
     const version = (await db.promoAnalysis.count({ where: { promoId: promo.id } })) + 1;
     await db.promoAnalysis.create({
@@ -259,7 +221,6 @@ export async function runPromoAnalysis(input: {
         analysisStatus: "DONE",
         analysisError: answer.status === "truncated" ? `${answer.reason} Sections it did not reach are marked; run it again for a full review.` : null,
         analysisLive: null,
-        effectivenessScore: score,
         fkReadingEase: fk?.ease ?? null,
         fkGradeLevel: fk?.grade ?? null,
         // Detected details fill blanks only; anything a person typed wins. A code match beats the AI's guess (see detectedFrom).
@@ -275,6 +236,8 @@ export async function runPromoAnalysis(input: {
 
     const meta = { publisher: promo.publisher || digest.detected.publisher, gurus: promo.gurus.length ? promo.gurus : digest.detected.gurus, product: promo.product || digest.detected.product, promoCode: promo.promoCode, analyzedAt: new Date() };
     await teachAnalysis({ organizationId: input.organizationId, brand: input.brand, promo, stored, fk, meta, intel: parsed.intel, score, actorId: input.actorId });
+    // The promo breakdown (unless staff edited it) and the blind prediction, in the background.
+    await afterReview({ organizationId: input.organizationId, brandId: promo.brandId, promoId: promo.id, sections: stored.sections, actorId: input.actorId }).catch(() => undefined);
   } catch (error) {
     await fail(error instanceof Error ? error.message : "The analysis failed.");
   } finally {
@@ -305,43 +268,6 @@ async function teachAnalysis(input: {
     meta: [input.meta.publisher ? `Publisher: ${input.meta.publisher}` : "", input.meta.gurus?.length ? `Editor: ${input.meta.gurus.join(", ")}` : "", input.meta.promoCode ? `Promo code: ${input.meta.promoCode}` : "", input.score != null ? `Analyzer score: ${input.score.toFixed(1)}/10` : ""].filter(Boolean),
   });
   if (copy) await teachBrain({ ...base, sourceRef: `promo-copy:${input.promo.id}`, title: copy.title, body: copy.body, folder: "Promo copy" });
-}
-
-/** A re-evaluation stuck this long is shown as failed. */
-export const STALE_REEVAL_MS = 5 * 60 * 1000;
-
-/**
- * Re-score the eight dimensions with the publisher's training feedback (the
- * Training tab's Re-evaluate). The proposal is saved on the current analysis
- * for the person to apply or ignore; applying it changes the shown score.
- */
-export async function runReevaluation(input: { organizationId: string; promoId: string; brand: Brand; actorId: string | null }): Promise<void> {
-  const db = tenantDb(input.organizationId);
-  const row = await currentAnalysisRow(db, input.promoId);
-  const promo = await db.promo.findFirst({ where: { id: input.promoId, deletedAt: null } });
-  if (!row || !promo || !isStoredV2(row.result)) return;
-  const stored = row.result;
-  const save = (reevaluation: StoredAnalysisV2["reevaluation"]) =>
-    db.promoAnalysis.updateMany({ where: { id: row.id }, data: { result: { ...stored, reevaluation } as unknown as Prisma.InputJsonValue } });
-  const startedAt = new Date().toISOString();
-  await save({ status: "RUNNING", startedAt });
-  const strongSignal = promo.isBestPerformer || (promo.performanceScore != null && promo.performanceScore >= 9);
-  const answer = await runText({
-    system: REEVALUATE_SYSTEM,
-    prompt: reevaluatePrompt({
-      brandContext: brandPromptContext(brandProfile(input.brand)),
-      scorecardText: stored.calibrated?.text ?? stored.sections.SCORECARD ?? "",
-      promoType: promo.promoType,
-      performance: promo.performanceScore,
-      myScore: promo.myScore,
-      notes: promo.trainingNotes ?? "",
-      strongSignal,
-    }),
-    effort: "high",
-    maxTokens: 8000,
-  });
-  if (answer.status === "ok") await logAiUsage({ organizationId: input.organizationId, moduleId: "promo-studio", feature: "promo.reevaluate", actorId: input.actorId, usage: answer.usage });
-  await save(answer.status === "ok" && answer.text.trim() ? { status: "DONE", startedAt, text: answer.text.trim() } : { status: "FAILED", startedAt, error: answer.status === "ok" ? "The AI returned nothing." : answer.reason });
 }
 
 export function isStale(status: string, updatedAt: Date): boolean {

@@ -4,17 +4,17 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { parseAnalysis } from "../../../../../modules/promo-studio/parse";
 import { activeSection, progressPercent, SECTION_KEYS, SECTION_LABELS, splitSections, type SectionKey } from "../../../../../modules/promo-studio/sections";
-import { CubView, HeadlineView, OutlineView, SixteenWordView, SummaryView } from "./sections-view";
+import { HeadlineView, OutlineView, SixteenWordView, SummaryView } from "./sections-view";
 
 type Live = { status: string; error: string | null; text: string; startedAt: string | null };
 
-const TABS: { key: "live" | "summary" | "headline" | "outline" | "sixteen" | "cub"; label: string; needs: SectionKey[] }[] = [
+/** A new review writes no CUB or SCORECARD (Promo Model v1): the live view neither shows nor waits for them. */
+const TABS: { key: "live" | "summary" | "headline" | "outline" | "sixteen"; label: string; needs: SectionKey[] }[] = [
   { key: "live", label: "Live", needs: [] },
-  { key: "summary", label: "Summary", needs: ["OFFER", "TEASE", "SCORECARD"] },
+  { key: "summary", label: "Summary", needs: ["OFFER", "TEASE"] },
   { key: "headline", label: "Headline", needs: ["HEADLINE"] },
   { key: "outline", label: "Outline", needs: ["OUTLINE"] },
   { key: "sixteen", label: "16-Word Sales Letter", needs: ["SIXTEEN_WORD"] },
-  { key: "cub", label: "CUB Review", needs: ["CUB"] },
 ];
 
 /**
@@ -23,7 +23,7 @@ const TABS: { key: "live" | "summary" | "headline" | "outline" | "sixteen" | "cu
  * from another device, and the run carries on if this tab is closed. When the
  * run ends the page reloads into the formatted result.
  */
-export function LiveAnalysis({ promoId, sourceText, initial, everyMs = 1000 }: { promoId: string; sourceText: string; initial: Live; everyMs?: number }) {
+export function LiveAnalysis({ promoId, initial, everyMs = 1000 }: { promoId: string; initial: Live; everyMs?: number }) {
   const router = useRouter();
   const [live, setLive] = useState<Live>(initial);
   const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("live");
@@ -141,11 +141,10 @@ export function LiveAnalysis({ promoId, sourceText, initial, everyMs = 1000 }: {
           )}
         </div>
       ) : null}
-      {tab === "summary" ? (done(["OFFER"]) || done(["SCORECARD"]) ? <SummaryView parsed={parsed} card={parsed.scorecard} attribution={null} missing={[]} /> : <Waiting />) : null}
+      {tab === "summary" ? (done(["OFFER"]) ? <SummaryView parsed={parsed} card={parsed.scorecard} attribution={null} missing={[]} /> : <Waiting />) : null}
       {tab === "headline" ? (done(["HEADLINE"]) ? <HeadlineView headline={parsed.headline} /> : <Waiting />) : null}
       {tab === "outline" ? (done(["OUTLINE"]) ? <OutlineView outline={parsed.outline} /> : <Waiting />) : null}
       {tab === "sixteen" ? (done(["SIXTEEN_WORD"]) ? <SixteenWordView sixteen={parsed.sixteenWord} /> : <Waiting />) : null}
-      {tab === "cub" ? (done(["CUB"]) ? <CubView flags={parsed.cub} raw={split.CUB?.text ?? ""} sourceText={sourceText} /> : <Waiting text="Reviewing the full copy line by line. This is the longest step." />) : null}
     </div>
   );
 }

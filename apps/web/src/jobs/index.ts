@@ -37,6 +37,8 @@ import { performanceWeeklySummary } from "./performance-weekly-summary";
 import { platformOrgPurge } from "./platform-org-purge";
 import { promoBulkReanalyze } from "./promo-bulk-reanalyze";
 import { promoSheetsSync } from "./promo-sheets-sync";
+import { promoModelBackfill } from "./promo-model-backfill";
+import { promoModelBrain } from "./promo-model-brain";
 import { promoModelPull } from "./promo-model-pull";
 import { reportingSalesCapture } from "./reporting-sales-capture";
 import { reportingSalesHistory } from "./reporting-sales-history";
@@ -91,6 +93,8 @@ export const JOBS: JobDefinition[] = [
   performanceWeeklySummary,
   platformOrgPurge,
   promoBulkReanalyze,
+  promoModelBackfill,
+  promoModelBrain,
   promoModelPull,
   promoSheetsSync,
   reportingSalesCapture,

@@ -45,7 +45,7 @@ async function target(formData: FormData, permission: Permission) {
   const back = packagePath(promoId, packageId);
   const ctx = await packagerContext(permission, back);
   const loaded = await loadPackage(ctx.resolved.id, ctx.brand.id, promoId, packageId);
-  if (!loaded) redirect(`/promo-studio/${promoId}?tab=package&error=${enc("That package no longer exists.")}`);
+  if (!loaded) redirect(`/promo-studio/${promoId}?tab=more&error=${enc("That package no longer exists.")}#package`);
   return { ctx, loaded, back };
 }
 
@@ -294,7 +294,7 @@ export async function deletePackage(formData: FormData) {
   const { ctx, loaded } = await target(formData, "promo.write");
   await tenantDb(ctx.resolved.id).promoPackage.updateMany({ where: { id: loaded.pkg.id }, data: { deletedAt: new Date() } });
   await appendOrgAudit(ctx.resolved.id, { actorId: ctx.auth.user.id, action: "package.deleted", targetType: "promo_package", targetId: loaded.pkg.id });
-  redirect(`/promo-studio/${loaded.promo.id}?tab=package&notice=${enc("Package deleted.")}`);
+  redirect(`/promo-studio/${loaded.promo.id}?tab=more&notice=${enc("Package deleted.")}#package`);
 }
 
 // ---------------------------------------------------------------------------

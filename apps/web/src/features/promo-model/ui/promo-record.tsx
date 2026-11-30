@@ -1,0 +1,338 @@
+import { Badge, Button, Input, Label } from "@pubcommand/ui";
+import type { ReactNode } from "react";
+import { SubTabs } from "@/components/sub-tabs";
+import { AutoRefresh } from "@/features/promos/auto-refresh";
+import type { PromoModelView, PromoPredictionView, ScoringState } from "../view-types";
+import { AddDraftDialog } from "./add-draft-dialog";
+import { BreakdownCard } from "./breakdown-card";
+import { CopyFactors, FactorsAtAGlance } from "./copy-factors";
+import type { PromoFormAction } from "./data";
+import { BAND_LABEL, BAND_TONE, BUCKET_LABEL, MORE_SECTIONS, RECORD_TABS, monthLabel, needsScore, ordinal, parseFactorFilter, percentileLine, pullRankLabel, shortDate, toPercentile, viewedVersion, type FactorFilter, type MoreSection, type RecordTab } from "./format";
+
+export { MORE_SECTIONS, RECORD_TABS, resolveRecordTab, type MoreSection, type RecordTab } from "./format";
+import { LifecycleStrip, VersionsList } from "./versions-list";
+
+export type RecordActions = { addDraft: PromoFormAction; scoreNow: PromoFormAction; updateBreakdown: PromoFormAction; setPromoModelFields: PromoFormAction };
+
+export type PromoRecordProps = {
+  view: PromoModelView;
+  /** The promo's name in PubCommand (headers, dialog title). */
+  title: string;
+  /** e.g. "/promo-studio/<id>". */
+  basePath: string;
+  tab: RecordTab;
+  /** ?version=, ?filter=, ?edit= */
+  query: { version?: string; filter?: string; edit?: string };
+  writable: boolean;
+  actions: RecordActions;
+  /** Panels the page renders with its existing data: Review and Results tabs, and More's sections (Documents, History…). */
+  panels: Partial<Record<RecordTab | MoreSection, ReactNode>>;
+  /** Counts shown beside a tab or a More section's name. */
+  tabCounts?: Partial<Record<RecordTab | MoreSection, number>>;
+  /** Chips beside the title (publisher, tier, type…). */
+  chips?: ReactNode;
+  /** Flash messages and notices, shown above the tabs. */
+  notices?: ReactNode;
+  downloadHref: string | null;
+  copyLabHref: string | null;
+};
+
+const linkButton = "inline-flex min-h-11 items-center rounded-md border border-line bg-white px-3.5 text-sm font-semibold hover:bg-canvas";
+
+/** The promo record: headline block and prediction, lifecycle, actions, tabs. */
+export function PromoRecord(props: PromoRecordProps) {
+  const { view, title, basePath, tab, query, writable, actions, panels } = props;
+  const viewed = viewedVersion(view.versions, query.version);
+  const versionParam = query.version && viewed?.id === query.version ? query.version : undefined;
+  const href = (params: Record<string, string | undefined>) => {
+    const search = new URLSearchParams();
+    for (const [key, value] of Object.entries({ version: versionParam, ...params })) if (value) search.set(key, value);
+    const qs = search.toString();
+    return qs ? `${basePath}?${qs}` : basePath;
+  };
+  const filter = parseFactorFilter(query.filter);
+  const showScore = writable && needsScore(view);
+  const addDraft = writable ? (
+    <AddDraftDialog promoId={view.promoId} promoTitle={title} action={actions.addDraft} canScore={view.canScore} copyLabHref={props.copyLabHref} />
+  ) : null;
+
+  return (
+    <div className="space-y-4">
+      <header className="space-y-3">
+        <div className="min-w-0">
+          <h1 className="pc-break text-2xl font-semibold tracking-tight">{title}</h1>
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
+            {view.product ? <span>{view.product}</span> : null}
+            {view.bucket ? <Badge>{view.bucket === "front_end" ? "Front-end" : "Back-end"}</Badge> : null}
+            {view.codes.map((c) => (
+              <Badge key={`${c.kind}:${c.code}`} tone={c.code === view.creativeCode ? "accent" : "neutral"} title={c.kind}>
+                {c.code}
+              </Badge>
+            ))}
+            {viewed?.mailMonth ? <span>· mails {monthLabel(viewed.mailMonth)}</span> : null}
+            {props.chips}
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {addDraft}
+          {showScore ? (
+            <form action={actions.scoreNow}>
+              <input type="hidden" name="promoId" value={view.promoId} />
+              <input type="hidden" name="versionId" value={viewed?.id ?? ""} />
+              <Button type="submit" variant="secondary">
+                Score now
+              </Button>
+            </form>
+          ) : null}
+          {props.downloadHref ? (
+            <a href={props.downloadHref} className={linkButton}>
+              Download
+            </a>
+          ) : null}
+        </div>
+      </header>
+
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <HeadlineBlock view={view} versionLabel={viewed?.label ?? null} />
+        <PredictionCard prediction={view.prediction} scoring={view.scoring} canScore={view.canScore} />
+      </div>
+
+      <LifecycleStrip versions={view.versions} viewedId={viewed?.id ?? null} scoring={view.scoring} versionHref={(id) => href({ version: id, tab: tab === "breakdown" ? undefined : tab })} />
+
+      {props.notices}
+
+      <SubTabs
+        active={tab}
+        tabs={RECORD_TABS.map((t) => {
+          const count = t.id === "factors" ? view.factors.length : t.id === "versions" ? view.versions.length : props.tabCounts?.[t.id];
+          return { id: t.id, href: href({ tab: t.id === "breakdown" ? undefined : t.id }), label: count ? `${t.label} ${count}` : t.label };
+        })}
+      />
+
+      {tab === "breakdown" ? (
+        <div className="grid items-start gap-4 lg:grid-cols-2">
+          <BreakdownCard
+            breakdown={view.breakdown}
+            promoId={view.promoId}
+            versionId={viewed?.id ?? null}
+            editing={query.edit === "1"}
+            writable={writable}
+            editHref={href({ edit: "1" })}
+            cancelHref={href({})}
+            action={actions.updateBreakdown}
+          />
+          <FactorsAtAGlance factors={view.factors} allHref={href({ tab: "factors" })} />
+        </div>
+      ) : null}
+
+      {tab === "factors" ? (
+        <CopyFactors
+          factors={view.factors}
+          filter={filter}
+          filterHref={(f: FactorFilter) => href({ tab: "factors", filter: f === "all" ? undefined : f })}
+          versionLabel={viewed?.label ?? null}
+          product={view.product}
+        />
+      ) : null}
+
+      {tab === "versions" ? (
+        <div className="space-y-4">
+          <VersionsList versions={view.versions} viewedId={viewed?.id ?? null} versionHref={(id) => href({ tab: "factors", version: id })} addDraft={addDraft} />
+          {writable ? <ModelFieldsForm view={view} mailMonth={view.mailMonth !== undefined ? view.mailMonth : (viewed?.mailMonth ?? null)} action={actions.setPromoModelFields} /> : null}
+        </div>
+      ) : null}
+
+      {tab === "results" ? (
+        <div className="space-y-4">
+          {view.prediction?.result ? <ResultSummary prediction={view.prediction} /> : null}
+          {panels.results}
+        </div>
+      ) : null}
+
+      {tab === "review" ? panels.review ?? null : null}
+
+      {tab === "more" ? <MoreSections panels={panels} counts={props.tabCounts} /> : null}
+    </div>
+  );
+}
+
+/** More: Documents, Package, Copy, Details, Training (read-only) and History, one under the other, each with an anchor. */
+function MoreSections({ panels, counts }: { panels: PromoRecordProps["panels"]; counts: PromoRecordProps["tabCounts"] }) {
+  const shown = MORE_SECTIONS.filter((s) => panels[s.id] != null);
+  return (
+    <div className="space-y-6">
+      <nav className="flex flex-wrap gap-1" aria-label="Sections">
+        {shown.map((s) => (
+          <a key={s.id} href={`#${s.id}`} className="inline-flex min-h-9 items-center rounded-full border border-line bg-white px-3 text-xs font-semibold text-muted hover:text-ink">
+            {s.label}
+            {counts?.[s.id] ? ` ${counts[s.id]}` : ""}
+          </a>
+        ))}
+      </nav>
+      {shown.map((s) => (
+        <section key={s.id} id={s.id} className="scroll-mt-4 space-y-3">
+          <h2 className="font-semibold">{s.label}</h2>
+          {panels[s.id]}
+        </section>
+      ))}
+    </div>
+  );
+}
+
+/** The promo's own headline block from the viewed version. */
+function HeadlineBlock({ view, versionLabel }: { view: PromoModelView; versionLabel: string | null }) {
+  const { eyebrow, headline, subhead } = view.headline;
+  const empty = !eyebrow && !headline && !subhead;
+  return (
+    <section className="rounded-lg border border-line bg-white p-4 sm:p-5">
+      <p className="text-xs text-muted">Headline{versionLabel ? ` · ${versionLabel}` : ""}</p>
+      {empty ? (
+        <p className="mt-3 text-sm text-muted">Appears here once the copy has been read.</p>
+      ) : (
+        <>
+          {eyebrow ? <p className="pc-break mt-2 text-sm font-semibold text-[#b42318]">{eyebrow}</p> : null}
+          {headline ? <p className="pc-break mt-1.5 text-2xl font-bold leading-tight tracking-tight sm:text-[28px]">{headline}</p> : null}
+          {subhead ? <p className="pc-break mt-3 text-base leading-relaxed text-muted">{subhead}</p> : null}
+        </>
+      )}
+    </section>
+  );
+}
+
+function ScoringLine({ scoring }: { scoring: ScoringState }) {
+  if (scoring.state === "running") {
+    return (
+      <p className="flex items-center gap-2 text-sm text-[#1e3a8a]">
+        <span className="h-3 w-3 shrink-0 animate-spin rounded-full border-2 border-[#1e3a8a] border-t-transparent" aria-hidden />
+        <span className="min-w-0 flex-1">{scoring.step}</span>
+        <span className="text-xs text-muted">
+          <AutoRefresh />
+        </span>
+      </p>
+    );
+  }
+  if (scoring.state === "failed") {
+    return <p className="rounded-md border border-[#fecdca] bg-[#fef3f2] px-3 py-2 text-sm text-[#912018]">Scoring failed: {scoring.reason}</p>;
+  }
+  return null;
+}
+
+/** The one place the page says scoring is not set up (the AI is not configured). */
+function NotConfigured() {
+  return <p className="rounded-md border border-dashed border-line px-3 py-2 text-sm text-muted">Scoring not configured: the AI is not set up for scoring here yet.</p>;
+}
+
+/** The Prediction card: band, percentile, the three parts, the frozen line and the result. */
+export function PredictionCard({ prediction: p, scoring, canScore }: { prediction: PromoPredictionView | null; scoring: ScoringState; canScore: boolean }) {
+  if (!p) {
+    return (
+      <section className="space-y-3 rounded-lg border border-line bg-white p-4 sm:p-5">
+        <h2 className="text-sm font-semibold">Predicted pull</h2>
+        <ScoringLine scoring={scoring} />
+        {canScore && (scoring.state === "none" || scoring.state === "done") ? (
+          <p className="text-sm text-muted">Not scored yet. Score it to get a blind prediction, frozen before mailing.</p>
+        ) : null}
+        {!canScore ? <NotConfigured /> : null}
+      </section>
+    );
+  }
+  const pct = toPercentile(p.percentile);
+  const tone = BAND_TONE[p.band];
+  return (
+    <section className="space-y-3 rounded-lg border border-line bg-white p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold">Predicted pull</h2>
+        <span className="rounded-full bg-canvas px-2 py-0.5 text-xs font-semibold text-muted">
+          Blind · frozen {shortDate(p.scoredAt)} · model {p.modelVersion}
+        </span>
+      </div>
+      <div className={`rounded-lg px-3 py-2.5 ${tone.box}`}>
+        <p className={`text-3xl font-bold leading-none ${tone.text}`}>{BAND_LABEL[p.band]}</p>
+        <p className="mt-1 text-sm text-muted">{percentileLine(p.percentile, p.bucket)}</p>
+        <div className="mt-2 h-2 rounded-full bg-white" role="img" aria-label={`${pct} of 100`}>
+          <div className="h-2 rounded-full bg-accent" style={{ width: `${pct}%` }} />
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {p.versionLabel ? <Badge>{p.versionLabel}</Badge> : null}
+        {p.mode === "copy_only" ? <Badge title="No product history: copy only">copy only</Badge> : null}
+        {p.backtest ? <Badge tone="warn" title="Scored after mailing, from old copy or without a future mail month: shown, but not used to track the model">backtest, not pre-mail</Badge> : null}
+        {p.late ? <Badge tone="warn" title="Scored after the code's first sale">late: not tracked</Badge> : null}
+      </div>
+      <ul className="grid grid-cols-3 gap-2">
+        {p.parts.map((part) => (
+          <li key={part.key} className="min-w-0 rounded-md border border-line px-2 py-2">
+            <p className="pc-break text-xs text-muted">{part.label}</p>
+            <p className="text-lg font-semibold leading-tight">{part.percentile == null ? "—" : ordinal(toPercentile(part.percentile))}</p>
+            <p className="pc-break text-[11px] leading-snug text-muted">{part.detail}</p>
+          </li>
+        ))}
+      </ul>
+      <ScoringLine scoring={scoring} />
+      {!canScore ? <NotConfigured /> : null}
+      {p.result ? (
+        <div className="border-t border-line pt-3">
+          <p className="text-xs text-muted">Actual pull rank · measured {shortDate(p.result.measuredAt)}</p>
+          <p className="flex flex-wrap items-center gap-2">
+            <span className="text-2xl font-bold">{pullRankLabel(p.result.pullRank)}</span>
+            <Badge tone={p.result.landedInBand ? "ok" : "danger"}>{p.result.landedInBand ? "landed in its band" : "missed its band"}</Badge>
+          </p>
+        </div>
+      ) : (
+        <p className="text-xs text-muted">Result: due about 30 days after first sale (pull rank on 3 or more lists).</p>
+      )}
+    </section>
+  );
+}
+
+function ResultSummary({ prediction: p }: { prediction: PromoPredictionView }) {
+  const r = p.result!;
+  return (
+    <section className="rounded-lg border border-line bg-white p-4 text-sm sm:p-5">
+      <h2 className="font-semibold">Prediction vs result</h2>
+      <p className="mt-1">
+        Predicted <strong>{BAND_LABEL[p.band]}</strong> ({percentileLine(p.percentile, p.bucket)}). Actual pull rank <strong>{pullRankLabel(r.pullRank)}</strong> within {BUCKET_LABEL[p.bucket]} promos, measured{" "}
+        {shortDate(r.measuredAt)}: {r.landedInBand ? "it landed in its band." : "it missed its band."}
+      </p>
+    </section>
+  );
+}
+
+/** Front-end/back-end, product, creative code and mail month: what the model scores against. */
+function ModelFieldsForm({ view, mailMonth, action }: { view: PromoModelView; mailMonth: string | null; action: PromoFormAction }) {
+  return (
+    <form action={action} className="space-y-4 rounded-lg border border-line bg-white p-4 sm:p-5">
+      <input type="hidden" name="promoId" value={view.promoId} />
+      <div>
+        <h2 className="font-semibold">Scoring details</h2>
+        <p className="mt-1 text-sm text-muted">The prediction compares this promo with others in the same bucket and product.</p>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-4">
+        <div>
+          <Label htmlFor="pm-bucket">Front-end or back-end</Label>
+          <select id="pm-bucket" name="bucket" className="pc-control" defaultValue={view.bucket ?? ""}>
+            <option value="">Not set</option>
+            <option value="front_end">Front-end</option>
+            <option value="back_end">Back-end</option>
+          </select>
+        </div>
+        <div>
+          <Label htmlFor="pm-product">Product</Label>
+          <Input id="pm-product" value={view.product ?? ""} readOnly disabled placeholder="From the creative code" />
+          <p className="mt-1 text-xs text-muted">The creative code&apos;s first three letters.</p>
+        </div>
+        <div>
+          <Label htmlFor="pm-creative">Creative code</Label>
+          <Input id="pm-creative" name="creativeCode" defaultValue={view.creativeCode ?? ""} maxLength={60} />
+        </div>
+        <div>
+          <Label htmlFor="pm-month">Mail month</Label>
+          <Input id="pm-month" name="mailMonth" type="month" defaultValue={mailMonth?.slice(0, 7) ?? ""} />
+        </div>
+      </div>
+      <Button type="submit" variant="secondary">
+        Save scoring details
+      </Button>
+    </form>
+  );
+}

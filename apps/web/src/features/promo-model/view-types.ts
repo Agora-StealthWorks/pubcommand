@@ -85,6 +85,8 @@ export type PromoModelView = {
   bucket: PromoBucket | null;
   product: string | null;
   creativeCode: string | null;
+  /** The promo's mail month (YYYY-MM): Reporting's earliest mail date, else the planned month. Optional for older callers. */
+  mailMonth?: string | null;
   codes: { kind: string; code: string }[];
   breakdown: PromoBreakdown | null;
   prediction: PromoPredictionView | null;
