@@ -2,6 +2,15 @@
 
 Shell module, not one of the seven product modules. Route: `/settings`. Phase 1 implements organization settings, users, the role matrix, module entitlements, and the org audit log behind this manifest. The shell is always entitled so an organization cannot lock itself out of settings.
 
+## General
+
+Settings → General (`settings.manage`): display name, timezone, support email, **Organization logo** and the
+web address (subdomain). The organization logo is the organization's own look (for example The Oxford Group),
+separate from its brands' logos (Settings → Brands → Brand defaults): a logo for light backgrounds, a logo for
+dark backgrounds and a main color, stored in `organization_branding`. It shows on the organization's card on the
+PubCommand home page (falling back to the first brand's logo) and on its sign-in page (`<org>.<root>/login`).
+Platform staff can set it from the console too. Saves are audited (`targetType: organization_branding`).
+
 ## Roles & access
 
 `/settings/roles`, for people with `settings.roles.manage`. Two tabs:

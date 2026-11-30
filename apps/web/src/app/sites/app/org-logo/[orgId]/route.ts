@@ -1,3 +1,4 @@
+import { rawPrisma } from "@pubcommand/db";
 import { logoResponse, orgLogo } from "@/features/org-branding/server";
 import { readSession } from "@/lib/auth";
 
@@ -12,6 +13,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ org
   if (!UUID.test(orgId)) return new Response("Not found", { status: 404 });
   const auth = await readSession();
   if (!auth.user) return new Response("Not found", { status: 404 });
+  const org = await rawPrisma().organization.findUnique({ where: { id: orgId }, select: { deletedAt: true } });
+  if (!org || org.deletedAt) return new Response("Not found", { status: 404 });
   const image = await orgLogo(orgId, "auto");
   return image ? logoResponse(image) : new Response("Not found", { status: 404 });
 }

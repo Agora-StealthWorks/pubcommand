@@ -25,7 +25,9 @@ export default async function SettingsPage({
     tenantDb(ctx.resolved.id).orgSettings.findUnique({ where: { organizationId: ctx.resolved.id } }),
     orgBrandingSummary(ctx.resolved.id),
   ]);
-  const logoSrc = (slot: "light" | "dark") => `/org-logo?slot=${slot}&v=${branding?.version ?? 0}`;
+  // Keep ?org= on a bare localhost host so the preview reaches this organization.
+  const local = ctx.request.host.startsWith("localhost") || ctx.request.host.startsWith("127.");
+  const logoSrc = (slot: "light" | "dark") => `/org-logo?slot=${slot}&v=${branding?.version ?? 0}${local ? `&org=${encodeURIComponent(ctx.resolved.slug)}` : ""}`;
   return (
     <div className="max-w-xl min-w-0">
       <PageHeader title="General" description="Workspace name, timezone, organization logo and web address." />

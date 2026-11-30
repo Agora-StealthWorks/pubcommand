@@ -78,6 +78,11 @@ Turning an app off hides it but **keeps its data**.
 ## The other tabs
 
 - **General**: display name, timezone, support email, your **Organization logo**, and your web address (subdomain).
+- **Brands**: add a brand and set its defaults, such as its logo.
+- **Publications**: Publication Setup (see its own guide).
+- **Domains**: connect your own web address to a website or funnel.
+- **Email**: your organization's email settings.
+- **Activity**: who changed what, and when.
 
 ## Add your organization's logo
 
@@ -89,11 +94,6 @@ Your organization's own logo (for example The Oxford Group) is separate from you
 4. Click **Save … branding**.
 
 Tick **Remove this logo** to take one away. Brand logos stay in **Settings → Brands → Brand defaults**. If you add no organization logo, the home page card uses your first brand's logo instead.
-- **Brands**: add a brand and set its defaults, such as its logo.
-- **Publications**: Publication Setup (see its own guide).
-- **Domains**: connect your own web address to a website or funnel.
-- **Email**: your organization's email settings.
-- **Activity**: who changed what, and when.
 
 ## Troubleshooting
 
