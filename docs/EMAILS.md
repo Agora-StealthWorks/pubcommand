@@ -11,7 +11,7 @@ PubCommand sends a few emails on its own behalf, never on an organization's: inv
 | Sign-in link | Someone uses "Email me a link" on the login page (only when `EMAIL_LOGIN_ENABLED=true`) | none |
 | Password reset | Someone uses "Forgot password" on the login page | `{minutes}` |
 
-The catalog, default copy and placeholder rules live in `packages/core/src/system-emails.ts`. They are sent through Resend with PubCommand's own key (`RESEND_API_KEY`). The From address is the one in `EMAIL_FROM`; the From name is set under Layout (**PubCommand** by default), so they arrive as `"PubCommand" <login@pubcommand.com>` (`systemEmailFrom()` in `apps/web/src/lib/mail.ts`). Without a key nothing is sent and the sign-in link is logged.
+The catalog, default copy and placeholder rules live in `packages/core/src/system-emails.ts`. They are sent through Resend with PubCommand's own key (`RESEND_API_KEY`). The From address is the one in `EMAIL_FROM`; the From name is set under Layout (**PubCommand** by default), so they arrive as `"PubCommand" <login@pubcommand.com>` (`systemEmailFrom()` in `apps/web/src/lib/mail.ts`). These are PubCommand's emails, not an organization's: every invite (including an invite into an organization, sent from that organization's Settings → Users), sign-in link and password reset goes out from PubCommand's sender and PubCommand's Resend account, never an organization's sender name, address or Resend key. The organization is only named in the words of the invite. Without a key nothing is sent and the sign-in link is logged.
 
 ## Editing and previewing (Admin → Emails)
 
