@@ -2,7 +2,7 @@ import { AVATAR_MAX_BYTES, AVATAR_SIZE, buildSiteUrl, PASSWORD_MAX_LENGTH, PASSW
 import { loadOwnProfile, rawPrisma } from "@pubcommand/db";
 import { Button, Input, Label } from "@pubcommand/ui";
 import { redirect } from "next/navigation";
-import { AppHostBar } from "@/components/app-host-frame";
+import { AppHostShell } from "@/components/app-host-frame";
 import { Avatar, avatarSrc } from "@/components/avatar";
 import { AvatarUpload } from "@/components/avatar-upload";
 import { Flash, PageHeader } from "@/components/ui";
@@ -38,9 +38,8 @@ export default async function AccountSettingsPage({ searchParams }: { searchPara
   const picture = avatarSrc(profile.id, profile.avatarVersion);
 
   return (
-    <>
-      <AppHostBar userMenu={userMenu} />
-      <main data-surface="app" className="mx-auto w-full max-w-3xl flex-1 space-y-4 px-4 py-8 sm:px-6">
+    <AppHostShell userMenu={userMenu}>
+      <div data-surface="app" className="mx-auto w-full max-w-3xl space-y-4">
         <PageHeader title="Your settings" description="Your profile and sign-in, the same in every organization and in the platform console." />
         <Flash error={query.error} notice={query.notice} />
         {!profile.hasPassword ? (
@@ -194,7 +193,7 @@ export default async function AccountSettingsPage({ searchParams }: { searchPara
             </Button>
           </form>
         </section>
-      </main>
-    </>
+      </div>
+    </AppHostShell>
   );
 }

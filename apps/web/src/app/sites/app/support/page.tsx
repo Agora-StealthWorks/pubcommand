@@ -1,7 +1,7 @@
 import "@/features/brain/brain.css";
 import { Button, Input } from "@pubcommand/ui";
 import Link from "next/link";
-import { AppHostBar } from "@/components/app-host-frame";
+import { AppHostShell } from "@/components/app-host-frame";
 import { loadUserMenu } from "@/features/navigation/load-user-menu";
 import { listArticles, searchArticles, type ArticleSummary } from "@/features/platform-support/data";
 import { appName, lastUpdatedLabel } from "@/features/platform-support/view";
@@ -30,9 +30,8 @@ export default async function SupportHome({ searchParams }: { searchParams: Prom
   const apps = [...new Map(articles.filter((a) => a.moduleId).map((a) => [a.moduleId as string, appName(a.moduleId) as string])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
 
   return (
-    <>
-    <AppHostBar userMenu={userMenu} />
-    <main data-surface="app" className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 sm:px-6">
+    <AppHostShell userMenu={userMenu}>
+    <div data-surface="app" className="mx-auto w-full max-w-4xl">
       <h1 className="text-3xl font-semibold">Platform Support</h1>
       <p className="mt-1 text-sm text-muted">Short, simple guides for every part of PubCommand. Search, or pick an app.</p>
 
@@ -91,8 +90,8 @@ export default async function SupportHome({ searchParams }: { searchParams: Prom
           ))}
         {articles.length === 0 ? <p className="rounded-lg border border-line bg-white p-6 text-sm text-muted">The guides are being loaded. Check back in a minute.</p> : null}
       </div>
-    </main>
-    </>
+    </div>
+    </AppHostShell>
   );
 }
 

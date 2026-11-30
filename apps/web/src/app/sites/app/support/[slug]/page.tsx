@@ -1,7 +1,7 @@
 import "@/features/brain/brain.css";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AppHostBar } from "@/components/app-host-frame";
+import { AppHostShell } from "@/components/app-host-frame";
 import { loadUserMenu } from "@/features/navigation/load-user-menu";
 import { getArticle, listArticles } from "@/features/platform-support/data";
 import { ArticleBody, appName, lastUpdatedLabel } from "@/features/platform-support/view";
@@ -19,9 +19,8 @@ export default async function SupportArticlePage({ params }: { params: Promise<{
   const app = appName(article.moduleId);
 
   return (
-    <>
-    <AppHostBar userMenu={userMenu} />
-    <main data-surface="app" className="mx-auto w-full max-w-3xl flex-1 px-4 py-8 sm:px-6">
+    <AppHostShell userMenu={userMenu}>
+    <div data-surface="app" className="mx-auto w-full max-w-3xl">
       <nav className="text-sm text-muted" aria-label="Breadcrumb">
         <Link href="/support" className="hover:underline">Support</Link>
         <span aria-hidden> / </span>
@@ -54,7 +53,7 @@ export default async function SupportArticlePage({ params }: { params: Promise<{
       <p className="mt-8 text-sm text-muted">
         Still stuck? Ask your organization admin, or <Link href="/support" className="font-semibold text-accent">search the guides</Link> with other words.
       </p>
-    </main>
-    </>
+    </div>
+    </AppHostShell>
   );
 }
