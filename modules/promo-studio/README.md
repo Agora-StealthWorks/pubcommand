@@ -57,6 +57,24 @@ Analyses saved before November 2026 are one JSON object (`PromoAnalysisResult` i
 
 Exports: `/promo-studio/<id>/export` (Word, with the copy annotated by CUB flag) and `?format=md` (Markdown).
 
+## Promo Model v1 (prediction)
+
+A second, separate way to judge a promo: a prediction of how well it will sell against other promos sent to the same lists (its "same-list pull"), shown as a **low / middle / high band** and a percentile within front-end or back-end. It was tested fairly on promos it had never seen (train on earlier launches, predict later ones): about +0.62 rank correlation with real results, against +0.48 for the product's past average alone.
+
+How it works:
+- **AI readers answer fixed questions and never see results.** A full reading (`RUBRIC.md`, 50 questions), a second reading of the opening and close (`RUBRIC2.md`: learned questions and timeliness), and an opening reading of the first ~170 words.
+- **Code counts 74 traits** from the copywriting books (`model/traits.ts`; no AI).
+- **The product's past average** (shrunk toward the house average) and a **head-to-head ranking** of the promo against the product's earlier promos by an AI judge.
+- **Code computes the score**: each part becomes a percentile against the training promos of the same bucket; copy (four parts) + 2 × product average + 2 × product-and-head-to-head. A product with fewer than 3 past promos gets the copy score only. With no mail month, the timeliness answers are left neutral.
+
+Where it lives:
+- `model/clean.ts`: copy cleaning before any reader sees it (front matter, catalog headers, file paths, HTML, image tags, URLs) and `leakTokens()` to catch a promo code, file name or title word left in the text.
+- `model/traits.ts`: the counted book traits. `model/score.ts`: `scorePromo(input, artifact)`, a pure function.
+- `model/artifacts/v1.json`: the fitted model (no per-promo results). `model/artifacts/training-corpus.json` holds the 158 training promos' results and excerpts. It is a **results file**: never give it, or any `pullRank`, to a reader or judge; judges may only see the excerpt text.
+- `tools/promo-model/` (repository root): the offline Python that reproduces the test and fits the artifact (`reproduce.py`, `export_v1.py`).
+
+The model is not wired into the Analyzer yet; the readers and the judge calls come next.
+
 ## Testing without an API key
 
 `pnpm test` covers the parsers (including malformed and missing sections), scoring, attribution, calibration and the stored shape; `packages/ai/src/stream.test.ts` covers `streamText` against a local SSE server (stream, refusal, max_tokens, no key). For the browser, run a fake Messages API that streams `SAMPLE_ANSWER` slowly and start the dev server with `ANTHROPIC_API_KEY=anything ANTHROPIC_BASE_URL=http://127.0.0.1:<port>`.
