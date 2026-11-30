@@ -19,7 +19,7 @@ import { ToolError, UUID, date, limit, oneOf, str, type Tool } from "./tool-kit"
  */
 
 const orgArgs = {
-  organization: { type: "string", description: "Platform only: the organization's slug or id (see list_organizations). Organization agents leave it out." },
+  organization: { type: "string", description: "Platform only: the organization's slug or id (see list_organizations), or \"pubcommand-console\" for the console workspace, which holds the 114 OxfordHub analyzer promos and all promo results (the Promos tools). Organization agents leave it out." },
   brand: { type: "string", description: "Brand id, slug or name. Default: the first brand." },
 };
 
@@ -29,7 +29,12 @@ async function target(ctx: AgentContext, args: Record<string, unknown>, permissi
   if (ctx.scope === "platform") {
     const wanted = (str(args, "organization", 100) ?? "").trim().toLowerCase();
     if (!wanted) throw new ToolError("organization is required (slug or id). Call list_organizations.");
-    const org = await rawPrisma().organization.findFirst({ where: { deletedAt: null, NOT: { slug: CONSOLE_ORG_SLUG }, OR: [{ slug: wanted }, ...(UUID.test(wanted) ? [{ id: wanted }] : [])] }, select: { id: true, name: true } });
+    // The console workspace is readable by name only: it holds the OxfordHub analyzer promos and all promo results.
+    const consoleWanted = wanted === CONSOLE_ORG_SLUG || wanted === "console";
+    const org = await rawPrisma().organization.findFirst({
+      where: consoleWanted ? { deletedAt: null, slug: CONSOLE_ORG_SLUG } : { deletedAt: null, NOT: { slug: CONSOLE_ORG_SLUG }, OR: [{ slug: wanted }, ...(UUID.test(wanted) ? [{ id: wanted }] : [])] },
+      select: { id: true, name: true },
+    });
     if (!org) throw new ToolError(`No organization "${wanted}". Call list_organizations.`);
     const brands = await tenantDb(org.id).brand.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, slug: true } });
     const w = str(args, "brand", 100)?.trim().toLowerCase();

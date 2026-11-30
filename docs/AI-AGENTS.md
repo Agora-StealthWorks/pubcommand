@@ -93,6 +93,8 @@ own organization and need the app's read permission in the brand; platform agent
 - Promo Analyzer (`promo.read`): `promo_search`, `promo_get` (the current review digest: headline,
   big idea, offer, the 8 sub-scores, strengths and fixes, plus imported results), `promo_results`
   (imported real-world results, best first), `promo_best_performers` and `promo_lessons`.
+  Platform callers (BrainChat) can name `organization: "pubcommand-console"` to read the console
+  workspace, which holds the 114 promos imported from the OxfordHub analyzer and all imported promo results.
 - Agora sales (platform callers only; never listed for organization agents): `sales_report`
   (Reporting → Sales grouped by creative code, pub or affiliate for New York dates, with totals; same
   filters as the Reporting page) and `sales_breakdown` (one row broken down).
