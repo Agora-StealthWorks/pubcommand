@@ -24,7 +24,7 @@ The platform console has an **Emails** page (`admin.pubcommand.com/emails`) for 
 - **Reset to the default copy**: removes the edits.
 - **Layout (every system email)**, saved together with **Save layout** and applied to every system email and test send. The preview changes straight away.
   - **From name**: the name people see in their inbox (default **PubCommand**, up to 80 characters, no quotes, `@`, `<` or `>`). The address stays `EMAIL_FROM`. It is also the masthead logo's alt text.
-  - **Content alignment**: **Left** (default) or **Centered**. Centered puts the heading, body text, button, the spelled-out link and the footnote in the middle (the content cell gets `align="center"` and the button table `align="center"`, which Outlook needs). Single paragraphs can still be aligned on their own in the body editor.
+  - **Content alignment**: **Left** (default) or **Centred**. Centered puts the heading, body text, button, the spelled-out link and the footnote in the middle (the content cell gets `align="center"` and the button table `align="center"`, which Outlook needs). Single paragraphs can still be aligned on their own in the body editor.
   - **Logo width in the masthead**: a slider and number (80–400 px, default 240 px) for the size of the PubCommand logo at the top.
 
 Rules: subject, heading, body (its text, not just empty lines) and button label can't be empty; each field has a length limit; only the placeholders listed for that email are allowed. The button always carries the person's own secure link, which can't be edited.

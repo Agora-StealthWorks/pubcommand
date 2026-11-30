@@ -114,7 +114,7 @@ export function SystemEmailEditor({
             </label>
             <div className="text-sm font-medium">
               <label htmlFor="system-email-body">Body</label>
-              <span className="block text-xs font-normal text-muted">Bold, italic, links, lists and centred text. Colours, headings and images are not used in these emails.</span>
+              <span className="block text-xs font-normal text-muted">Use Insert tag to add a placeholder.</span>
               <div className="mt-1">
                 <RichTextEditor
                   id="system-email-body"
@@ -142,7 +142,7 @@ export function SystemEmailEditor({
           <div className="rounded-md bg-canvas px-3 py-2 text-xs text-muted">
             {placeholders.length ? (
               <>
-                Placeholders:{" "}
+                Placeholders (also work in the subject and heading):{" "}
                 {placeholders.map(([name, description], index) => (
                   <span key={name}>
                     {index ? ", " : ""}
@@ -189,7 +189,8 @@ export function SystemEmailEditor({
 
         <form action={actions.saveLayout} className="mt-4 border-t border-line pt-4">
           <input type="hidden" name="key" value={emailKey} />
-          <h3 className="text-sm font-semibold">Layout (every system email)</h3>
+          <details open={layoutDirty || Boolean(layoutProblem) || undefined}>
+          <summary className="min-h-11 cursor-pointer text-sm font-semibold leading-[44px]">Layout (every system email)</summary>
           <fieldset disabled={!canEdit || !actions.saveLayout} className="mt-2 space-y-4">
             <label className="block text-sm font-medium">
               From name
@@ -205,12 +206,12 @@ export function SystemEmailEditor({
             </label>
             <div className="text-sm font-medium">
               <span id="email-align-label">Content alignment</span>
-              <span className="block text-xs font-normal text-muted">Where the heading, text, button and footnote sit. You can also centre single paragraphs in the body.</span>
+              <span className="block text-xs font-normal text-muted">Where the heading, text, button and footnote sit.</span>
               <div className="mt-1 inline-flex rounded-md border border-line p-0.5" role="radiogroup" aria-labelledby="email-align-label">
                 {(["left", "center"] as const).map((option) => (
-                  <label key={option} className={`flex min-h-9 cursor-pointer items-center rounded px-3 text-sm font-medium ${align === option ? "bg-ink text-white" : "text-muted hover:text-ink"}`}>
+                  <label key={option} className={`flex min-h-11 cursor-pointer items-center rounded px-3 text-sm font-medium ${align === option ? "bg-ink text-white" : "text-muted hover:text-ink"}`}>
                     <input type="radio" name="align" value={option} checked={align === option} onChange={() => setAlign(option)} className="sr-only" />
-                    {option === "left" ? "Left" : "Centered"}
+                    {option === "left" ? "Left" : "Centred"}
                   </label>
                 ))}
               </div>
@@ -264,11 +265,12 @@ export function SystemEmailEditor({
                   }}
                   className="min-h-11 w-full rounded-md px-3 text-sm font-medium text-muted hover:text-ink sm:w-auto"
                 >
-                  Undo
+                  Discard changes
                 </button>
               ) : null}
             </div>
           ) : null}
+          </details>
         </form>
       </section>
 
