@@ -58,6 +58,9 @@ export async function slugAvailability(input: string, currentOrganizationId?: st
   return { slug: parsed.slug, available: true as const, reason: "available" as const };
 }
 
+/** The admin console's own workspace (apps/web/src/lib/console-workspace.ts: CONSOLE_ORG_SLUG). */
+export const CONSOLE_ORGANIZATION_SLUG = "pubcommand-console";
+
 export async function changeOrganizationSlug(organizationId: string, nextSlug: string) {
   const parsed = validateSlug(nextSlug);
   if (!parsed.ok) throw new Error(parsed.reason === "reserved" ? "That slug is reserved." : "Enter 3-40 lowercase letters, numbers, or hyphens.");
@@ -65,6 +68,9 @@ export async function changeOrganizationSlug(organizationId: string, nextSlug: s
     const organization = await tx.organization.findUnique({ where: { id: organizationId } });
     if (!organization) throw new Error("Organization not found.");
     if (organization.slug === parsed.slug) return organization;
+    // The admin console's own workspace is found by its slug: changing it breaks the console.
+    const consoleHistory = await tx.organizationSlugHistory.findUnique({ where: { slug: CONSOLE_ORGANIZATION_SLUG }, select: { organizationId: true } });
+    if (organization.slug === CONSOLE_ORGANIZATION_SLUG || consoleHistory?.organizationId === organizationId) throw new Error("The PubCommand Console workspace's slug cannot be changed.");
     const taken = await tx.organization.findUnique({ where: { slug: parsed.slug } });
     if (taken) throw new Error("That slug is already in use.");
     const history = await tx.organizationSlugHistory.findUnique({ where: { slug: parsed.slug } });
