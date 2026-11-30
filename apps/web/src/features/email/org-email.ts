@@ -1,6 +1,7 @@
 import { decryptSecret, encryptSecret, secretHint } from "@pubcommand/auth";
 import { chooseEmailRoute, isEmailAddress, renderEmailLayout, resolveSender, type EmailRoute, type SenderFields } from "@pubcommand/core";
 import { appendOrgAudit, tenantDb } from "@pubcommand/db";
+import { recordEmail } from "@/features/email-log/store";
 import { sendEmail, type EmailResult } from "@/lib/email";
 import { emailFrom } from "@/lib/mail";
 
@@ -165,6 +166,7 @@ export async function sendOrgEmail(input: {
   const route = await routeFor(input);
   if (route.kind === "none") {
     console.info(`[email] organization ${input.organizationId}: not sent (no Resend key): "${input.subject}"`);
+    await recordEmail({ organizationId: input.organizationId, kind: input.kind ?? "website_member", subject: input.subject, fromHeader: route.from, recipients: [input.to], status: "logged" });
     return { status: "logged", route: route.kind };
   }
   const result = await sendEmail({

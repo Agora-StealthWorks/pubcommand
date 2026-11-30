@@ -34,6 +34,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await db.emailMessage.deleteMany({ where: { recipients: { hasSome: ["active", "disabled", "nobody"].map(email) } } });
   await db.user.deleteMany({ where: { id: { in: Object.values(users).filter(Boolean) } } });
   await db.$disconnect();
 });

@@ -24,13 +24,14 @@ export async function sendEmail(input: {
   apiKey?: string | null;
   fetchImpl?: typeof fetch;
   /**
-   * The email log (Admin → Emails → Sent log; the organization's Settings → Email → Sent emails):
+   * The email log (Admin → Emails → Sent emails; the organization's Settings → Email → Sent emails):
    * what sent it and for which organization (none = PubCommand's own). Every send is logged;
    * without this it is logged as kind "other" with no organization.
    */
   log?: { kind: string; organizationId?: string | null; viaOrgKey?: boolean };
 }): Promise<EmailResult> {
   const result = await deliver(input);
+  if (result.status === "failed" && result.reason === "No recipient.") return result;
   const from = input.from ?? emailFrom();
   await recordEmail({
     organizationId: input.log?.organizationId ?? null,

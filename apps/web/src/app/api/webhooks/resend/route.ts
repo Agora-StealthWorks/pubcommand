@@ -10,6 +10,7 @@ import { parseResendEvent, verifyResendWebhook } from "@/features/email-log/webh
 export async function POST(request: Request) {
   const secret = process.env.RESEND_WEBHOOK_SECRET?.trim() ?? "";
   if (!secret) return NextResponse.json({ error: "Webhook is not set up." }, { status: 503 });
+  if (Number(request.headers.get("content-length") ?? 0) > 256_000) return NextResponse.json({ error: "Too large." }, { status: 413 });
   const body = await request.text();
   if (body.length > 256_000) return NextResponse.json({ error: "Too large." }, { status: 413 });
   const id = request.headers.get("svix-id");
@@ -26,6 +27,10 @@ export async function POST(request: Request) {
   if (!event) return NextResponse.json({ ok: true, ignored: true });
   try {
     const outcome = await applyResendEvent(id, event);
+    // A fresh event for an email not logged yet most likely beat its log row: ask Resend to retry it.
+    if (outcome === "unknown" && Date.now() - event.occurredAt.getTime() < 2 * 60 * 1000) {
+      return NextResponse.json({ error: "Email not logged yet." }, { status: 404 });
+    }
     return NextResponse.json({ ok: true, outcome });
   } catch (error) {
     console.error(`[resend-webhook] ${event.type} for ${event.emailId} failed: ${error instanceof Error ? error.message : String(error)}`);

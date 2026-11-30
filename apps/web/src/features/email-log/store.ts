@@ -3,7 +3,7 @@ import type { ResendEvent } from "./webhook";
 
 /**
  * The email log: every email sent through sendEmail() (lib/email.ts), and what Resend reports back.
- * Admin → Emails → Sent log shows all of it; an organization's Settings → Email → Sent emails shows
+ * Admin → Emails → Sent emails shows all of it; an organization's Settings → Email → Sent emails shows
  * only its own rows (the tenant client and row-level security). See docs/EMAILS.md.
  */
 
@@ -11,8 +11,20 @@ export type EmailLogKind = string;
 
 const MAX_RECIPIENTS = 50;
 
-/** Records one send. Never throws: a log problem must never stop an email or a sign-in. */
-export async function recordEmail(input: {
+/** How long a send waits for its log row before moving on (the row is still written when the database catches up). */
+const RECORD_WAIT_MS = 1500;
+
+/**
+ * Records one send. Never throws, and never holds a send up for more than RECORD_WAIT_MS:
+ * a log problem must never stop or slow an email or a sign-in.
+ */
+export async function recordEmail(input: Parameters<typeof writeEmailRecord>[0]): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([writeEmailRecord(input), new Promise<void>((resolve) => (timer = setTimeout(resolve, RECORD_WAIT_MS)))]);
+  clearTimeout(timer);
+}
+
+async function writeEmailRecord(input: {
   organizationId?: string | null;
   kind: EmailLogKind;
   subject: string;
@@ -44,6 +56,22 @@ export async function recordEmail(input: {
   }
 }
 
+/** Days the log keeps an email (and its events). */
+export const EMAIL_LOG_RETENTION_DAYS = 180;
+
+/** Deletes log entries older than EMAIL_LOG_RETENTION_DAYS, in batches (events go with them). Returns how many. */
+export async function purgeOldEmailLog(now = new Date()): Promise<number> {
+  const cutoff = new Date(now.getTime() - EMAIL_LOG_RETENTION_DAYS * 24 * 60 * 60 * 1000);
+  let deleted = 0;
+  for (;;) {
+    const batch = await platformTx((tx) => tx.emailMessage.findMany({ where: { createdAt: { lt: cutoff } }, select: { id: true }, take: 1000 }));
+    if (!batch.length) return deleted;
+    const { count } = await platformTx((tx) => tx.emailMessage.deleteMany({ where: { id: { in: batch.map((row) => row.id) } } }));
+    deleted += count;
+    if (batch.length < 1000) return deleted;
+  }
+}
+
 /** Status after a delivery event: bounces and complaints win; delivered replaces sent / delayed. */
 function nextStatus(current: string, type: ResendEvent["type"]): string {
   if (type === "email.bounced") return "bounced";
@@ -60,8 +88,12 @@ function nextStatus(current: string, type: ResendEvent["type"]): string {
  * when this delivery was already applied (Resend retries).
  */
 export async function applyResendEvent(eventId: string, event: ResendEvent): Promise<"applied" | "unknown" | "duplicate"> {
+  // The log row is written just after Resend accepts the email, so a very fast event can arrive first.
   return platformTx(async (tx) => {
-    const message = await tx.emailMessage.findUnique({ where: { resendId: event.emailId } });
+    // Lock the email's row so two events arriving together (a bounce and a delivery) can't overwrite each other's status.
+    const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM email_messages WHERE resend_id = ${event.emailId} FOR UPDATE`;
+    if (!locked.length) return "unknown";
+    const message = await tx.emailMessage.findUnique({ where: { id: locked[0]!.id } });
     if (!message) return "unknown";
     try {
       await tx.emailMessageEvent.create({

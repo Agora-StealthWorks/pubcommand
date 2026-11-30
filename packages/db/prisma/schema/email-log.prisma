@@ -57,5 +57,6 @@ model EmailMessageEvent {
   organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@index([messageId, occurredAt])
+  @@index([organizationId])
   @@map("email_message_events")
 }

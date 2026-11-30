@@ -41,6 +41,7 @@ CREATE INDEX "email_messages_organization_id_created_at_idx" ON "email_messages"
 CREATE INDEX "email_messages_created_at_idx" ON "email_messages"("created_at");
 CREATE UNIQUE INDEX "email_message_events_event_id_key" ON "email_message_events"("event_id");
 CREATE INDEX "email_message_events_message_id_occurred_at_idx" ON "email_message_events"("message_id", "occurred_at");
+CREATE INDEX "email_message_events_organization_id_idx" ON "email_message_events"("organization_id");
 
 ALTER TABLE "email_messages" ADD CONSTRAINT "email_messages_organization_id_fkey" FOREIGN KEY ("organization_id") REFERENCES "organizations"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "email_message_events" ADD CONSTRAINT "email_message_events_organization_id_fkey" FOREIGN KEY ("organization_id") REFERENCES "organizations"("id") ON DELETE CASCADE ON UPDATE CASCADE;

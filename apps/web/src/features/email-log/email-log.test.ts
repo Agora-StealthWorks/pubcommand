@@ -2,7 +2,7 @@ import { execSync } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { rawPrisma } from "@pubcommand/db";
-import { applyResendEvent, listAllEmails, listOrgEmails, recordEmail } from "./store";
+import { applyResendEvent, listAllEmails, listOrgEmails, purgeOldEmailLog, recordEmail } from "./store";
 import { parseResendEvent, verifyResendWebhook } from "./webhook";
 
 /** The email log: recording sends, Resend webhook events (signature, opens, clicks, retries) and organization isolation. */
@@ -75,6 +75,14 @@ describe("email log (database)", () => {
     expect(await applyResendEvent(`evt-${suffix}-5`, { ...event("email.opened"), emailId: "someone-else" })).toBe("unknown");
     const row = (await listOrgEmails(ids.orgA, { search: "ann@example.com" }))[0]!;
     expect(row).toMatchObject({ status: "delivered", openCount: 2, clickCount: 1, lastClickedUrl: "https://pubcommand.com/x", recipients: ["ann@example.com"] });
+  });
+
+  it("deletes entries older than 180 days, with their events", async () => {
+    await recordEmail({ organizationId: ids.orgA, kind: "other", subject: `Old ${suffix}`, fromHeader: "x", recipients: ["old@example.com"], resendId: `re-${suffix}-old`, status: "sent" });
+    await db.emailMessage.updateMany({ where: { resendId: `re-${suffix}-old` }, data: { createdAt: new Date(Date.now() - 181 * 24 * 60 * 60 * 1000) } });
+    expect(await purgeOldEmailLog()).toBeGreaterThanOrEqual(1);
+    expect(await db.emailMessage.count({ where: { resendId: `re-${suffix}-old` } })).toBe(0);
+    expect(await db.emailMessage.count({ where: { resendId: `re-${suffix}-1` } })).toBe(1);
   });
 
   it("shows an organization only its own emails, never another's or PubCommand's own", async () => {

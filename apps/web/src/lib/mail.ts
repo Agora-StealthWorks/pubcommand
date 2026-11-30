@@ -91,12 +91,6 @@ export async function deliverMagicLink(input: {
   const apiKey = env.RESEND_API_KEY?.trim() ?? "";
   const logKind = input.kind === "login" ? "sign_in" : input.organizationName?.trim() ? "invite_organization" : "invite_staff";
   const from = systemEmailFrom(input.overrides, env);
-  if (!apiKey) {
-    log(`[magic-link] ${input.url}`);
-    await recordEmail({ organizationId: input.organizationId ?? null, kind: logKind, subject: "(not sent: email is not set up)", fromHeader: from, recipients: [input.to], status: "logged" });
-    return "logged";
-  }
-
   let origin: string | null = null;
   try {
     origin = new URL(input.url).origin;
@@ -106,6 +100,12 @@ export async function deliverMagicLink(input: {
   const { subject, ...body } =
     input.kind === "invite" ? inviteEmail({ link: input.url, origin, organizationName: input.organizationName, overrides: input.overrides })
       : signInLinkEmail({ link: input.url, origin, overrides: input.overrides });
+  if (!apiKey) {
+    log(`[magic-link] ${input.url}`);
+    await recordEmail({ organizationId: input.organizationId ?? null, kind: logKind, subject, fromHeader: from, recipients: [input.to], status: "logged" });
+    return "logged";
+  }
+
   const response = await (input.fetchImpl ?? fetch)("https://api.resend.com/emails", {
     method: "POST",
     headers: {
