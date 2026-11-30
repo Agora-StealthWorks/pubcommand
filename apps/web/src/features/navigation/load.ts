@@ -1,3 +1,4 @@
+import { hasFullPlatformAccess } from "@pubcommand/core";
 import { rawPrisma } from "@pubcommand/db";
 import { readStaff, rootDomain, staffReady } from "@/lib/auth";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
@@ -28,7 +29,7 @@ export async function loadSwitcher(input: { userId: string; session: { mfaVerifi
     suspended: Boolean(organization.suspendedAt),
     member: true,
   }));
-  if (staff?.role === "SUPER_ADMIN" && ready) {
+  if (hasFullPlatformAccess(staff?.role) && ready) {
     const memberSlugs = organizations.map((org) => org.slug);
     const others = await rawPrisma().organization.findMany({
       where: { deletedAt: null, slug: { notIn: [...memberSlugs, CONSOLE_ORG_SLUG] } },

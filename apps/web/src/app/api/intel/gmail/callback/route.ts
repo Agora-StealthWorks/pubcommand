@@ -1,5 +1,5 @@
 import { cookieDomain } from "@pubcommand/auth";
-import { buildSiteUrl, can } from "@pubcommand/core";
+import { buildSiteUrl, can, hasFullPlatformAccess } from "@pubcommand/core";
 import { loadAccessSubject, loadSuperAdminSubject } from "@pubcommand/db";
 import { moduleRegistry } from "@pubcommand/modules";
 import { after } from "next/server";
@@ -49,7 +49,7 @@ export async function GET(request: Request) {
   let subject = await loadAccessSubject(state.organizationId, state.userId, moduleRegistry.permissionModules());
   if (!subject && user?.id === state.userId) {
     const staff = await readStaff(state.userId);
-    if (staff?.role === "SUPER_ADMIN" && staffReady(staff, session)) subject = await loadSuperAdminSubject(state.organizationId, state.userId, moduleRegistry.permissionModules());
+    if (hasFullPlatformAccess(staff?.role) && staffReady(staff, session)) subject = await loadSuperAdminSubject(state.organizationId, state.userId, moduleRegistry.permissionModules());
   }
   const scope = { organizationId: state.organizationId, brandId: state.brandId };
   if (!subject || !subject.entitledModuleIds.includes("intel") || !can(subject, "intel.write", scope)) {

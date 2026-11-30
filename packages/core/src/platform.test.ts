@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   canAccessPlatformConsole,
   decideAdminAccess,
+  hasFullPlatformAccess,
   isAssignablePlatformRole,
   platformCan,
+  STAFF_TWO_FACTOR_PAUSED,
+  staffTwoFactorRequiredBy,
   PLATFORM_PERMISSIONS,
 } from "./platform";
 
@@ -25,6 +28,16 @@ describe("platform staff", () => {
     expect(platformCan("OPS", PLATFORM_PERMISSIONS.manageDomains)).toBe(true);
     expect(platformCan("OPS", PLATFORM_PERMISSIONS.manageStaff)).toBe(false);
     expect(platformCan(null, PLATFORM_PERMISSIONS.viewOrgs)).toBe(false);
+    for (const permission of Object.values(PLATFORM_PERMISSIONS)) expect(platformCan("ADMIN", permission)).toBe(true);
+    expect(hasFullPlatformAccess("ADMIN")).toBe(true);
+    expect(hasFullPlatformAccess("SUPER_ADMIN")).toBe(true);
+    expect(hasFullPlatformAccess("SUPPORT")).toBe(false);
+    expect(hasFullPlatformAccess(null)).toBe(false);
+  });
+
+  it("pauses staff two-factor regardless of REQUIRE_STAFF_2FA while the pause is on", () => {
+    expect(staffTwoFactorRequiredBy({ REQUIRE_STAFF_2FA: "true" })).toBe(!STAFF_TWO_FACTOR_PAUSED);
+    expect(staffTwoFactorRequiredBy({})).toBe(false);
   });
 
   it("refuses the console without staff, without enrollment, or without a verified session", () => {

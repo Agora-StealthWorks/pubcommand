@@ -1,4 +1,4 @@
-import { buildSiteUrl } from "@pubcommand/core";
+import { buildSiteUrl, hasFullPlatformAccess } from "@pubcommand/core";
 import { loadOwnProfile, rawPrisma, tenantDb } from "@pubcommand/db";
 import { redirect } from "next/navigation";
 import { AppHostShell } from "@/components/app-host-frame";
@@ -51,7 +51,7 @@ export default async function AppHomePage() {
   }
 
   // Super admins open every organization without being a member (lib/org.ts), so they see all of them here.
-  const superAdmin = Boolean(staff && staff.role === "SUPER_ADMIN" && staffReady(staff, auth.session));
+  const superAdmin = Boolean(staff && hasFullPlatformAccess(staff.role) && staffReady(staff, auth.session));
   const roleByOrg = new Map(memberships.map((membership) => [membership.organization.id, { role: membership.role.name, brandId: membership.brandId }]));
   const orgs = superAdmin
     ? await rawPrisma().organization.findMany({

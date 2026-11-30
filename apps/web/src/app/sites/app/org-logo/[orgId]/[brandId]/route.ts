@@ -1,3 +1,4 @@
+import { hasFullPlatformAccess } from "@pubcommand/core";
 import { rawPrisma } from "@pubcommand/db";
 import { getImage } from "@/features/pubsetup/read";
 import { readSession, readStaff, staffReady } from "@/lib/auth";
@@ -26,7 +27,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ org
     const staff = await readStaff(auth.user.id);
     // Same rule as lib/org.ts: a super admin with a verified (2FA) session, organization not deleted.
     const org = await rawPrisma().organization.findUnique({ where: { id: orgId }, select: { deletedAt: true } });
-    allowed = Boolean(org && !org.deletedAt && auth.session.mfaVerified && staff && staff.role === "SUPER_ADMIN" && staffReady(staff, auth.session));
+    allowed = Boolean(org && !org.deletedAt && staff && hasFullPlatformAccess(staff.role) && staffReady(staff, auth.session));
   }
   if (!allowed) return notFound();
   const image = (await getImage(orgId, "brand-logo", brandId, brandId)) ?? (await getImage(orgId, "brand-logo-dark", brandId, brandId));

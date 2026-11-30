@@ -1,6 +1,6 @@
 "use server";
 
-import { buildSiteUrl } from "@pubcommand/core";
+import { buildSiteUrl, hasFullPlatformAccess } from "@pubcommand/core";
 import { appendPlatformAudit, platformTx, type Prisma } from "@pubcommand/db";
 import { redirect } from "next/navigation";
 import { parsePasted } from "../../../../../modules/support/gaps";
@@ -26,9 +26,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function superAdmin(back: string) {
   const auth = await readSession();
-  if (!auth.user || !auth.session?.mfaVerified) redirect("/2fa");
+  if (!auth.user || !auth.session) redirect("/login");
   const staff = await readStaff(auth.user.id);
-  if (!staff || !staffReady(staff, auth.session) || staff.role !== "SUPER_ADMIN") go(back, { error: "Only super admins can change Platform Support." });
+  if (!staff || !staffReady(staff, auth.session) || !hasFullPlatformAccess(staff.role)) go(back, { error: "Only super admins can change Platform Support." });
   return { actorId: auth.user.id };
 }
 
@@ -260,7 +260,7 @@ export async function saveProfileAction(formData: FormData) {
 export async function profileKeyAction(_previous: SecretState, formData: FormData): Promise<SecretState> {
   const auth = await readSession();
   const staff = auth.user ? await readStaff(auth.user.id) : null;
-  if (!auth.user || !staff || !staffReady(staff, auth.session) || staff.role !== "SUPER_ADMIN") return { ok: false, error: "Only super admins can make keys." };
+  if (!auth.user || !staff || !staffReady(staff, auth.session) || !hasFullPlatformAccess(staff.role)) return { ok: false, error: "Only super admins can make keys." };
   const id = field(formData, "profileId", 60);
   if (!UUID.test(id)) return { ok: false, error: "Unknown profile." };
   const minted = mintPlatformSupportKey();

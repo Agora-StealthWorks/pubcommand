@@ -1,4 +1,4 @@
-import { buildSiteUrl } from "@pubcommand/core";
+import { buildSiteUrl, hasFullPlatformAccess } from "@pubcommand/core";
 import { platformTx } from "@pubcommand/db";
 import { Button } from "@pubcommand/ui";
 import Link from "next/link";
@@ -44,7 +44,7 @@ export default async function PlatformSupportPage({ searchParams }: { searchPara
   const auth = await readSession();
   const staff = auth.user ? await readStaff(auth.user.id) : null;
   if (!staff) return <Denied />;
-  const canEdit = staff.role === "SUPER_ADMIN";
+  const canEdit = hasFullPlatformAccess(staff.role);
   const tab = TABS.some((t) => t.key === query.tab) ? (query.tab as string) : "";
   const request = await currentRequest();
   const readerUrl = buildSiteUrl({ rootDomain: rootDomain(), requestHost: request.host, site: { kind: "app" }, pathname: "/support" });

@@ -3,7 +3,7 @@ import { loadAccessSubject, loadSuperAdminSubject, rawPrisma, resolveOrgBySlug, 
 import { moduleRegistry } from "@pubcommand/modules";
 import { cookies } from "next/headers";
 import { cache } from "react";
-import { PLATFORM_PERMISSIONS, platformCan } from "@pubcommand/core";
+import { hasFullPlatformAccess, PLATFORM_PERMISSIONS, platformCan } from "@pubcommand/core";
 import { readAgentPassFromRequest, readImpersonation, readSession, readStaff, staffReady } from "./auth";
 import { agentSettings } from "@/features/agents/data";
 import { CONSOLE_ORG_SLUG, ensureConsoleOrganization } from "./console-workspace";
@@ -43,10 +43,10 @@ export const getOrgContext = cache(async (slug: string) => {
     return { kind: "suspended" as const, request, resolved, auth, impersonatingHere };
   }
   let subject = await loadAccessSubject(resolved.id, effectiveUserId, moduleRegistry.permissionModules());
-  if (!subject && !impersonatingHere && auth.session.mfaVerified) {
-    // The platform super admin can open every organization without being a member.
+  if (!subject && !impersonatingHere) {
+    // Platform super admins and admins can open every organization without being a member.
     const staff = await readStaff(auth.user.id);
-    if (staff?.role === "SUPER_ADMIN" && staffReady(staff, auth.session)) {
+    if (hasFullPlatformAccess(staff?.role) && staffReady(staff, auth.session)) {
       subject = await loadSuperAdminSubject(resolved.id, auth.user.id, moduleRegistry.permissionModules());
     }
   }

@@ -1,3 +1,4 @@
+import { hasFullPlatformAccess } from "@pubcommand/core";
 import "@/features/brain/brain.css";
 import { platformTx } from "@pubcommand/db";
 import { Button } from "@pubcommand/ui";
@@ -31,7 +32,7 @@ export default async function PlatformSupportArticlePage({ params, searchParams 
   const audienceName = audiences.find((a) => a.slug === article.audience)?.name ?? article.audience;
   const options = appFeatureOptions(moduleRegistry.all());
   // Generated articles (the organization apps list) are made by PubCommand: read-only here.
-  const canEdit = staff.role === "SUPER_ADMIN" && !article.generated;
+  const canEdit = hasFullPlatformAccess(staff.role) && !article.generated;
 
   return (
     <div className="space-y-5">

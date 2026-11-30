@@ -16,7 +16,7 @@ import { encryptSecret } from "../../../../modules/performance/sources";
 
 async function trackStaff() {
   const auth = await readSession();
-  if (!auth.user || !auth.session?.mfaVerified) redirect("/2fa");
+  if (!auth.user || !auth.session) redirect("/login");
   const staff = await readStaff(auth.user.id);
   if (!staff || !staffReady(staff, auth.session) || !platformCan(staff.role, PLATFORM_PERMISSIONS.manageModules)) {
     redirect("/track-record?error=Only staff who manage apps can change the Track Record connection.");

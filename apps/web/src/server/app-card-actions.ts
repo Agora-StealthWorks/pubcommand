@@ -11,7 +11,7 @@ import { readSession, readStaff, staffReady } from "@/lib/auth";
 
 async function cardStaff() {
   const auth = await readSession();
-  if (!auth.user || !auth.session?.mfaVerified) redirect("/2fa");
+  if (!auth.user || !auth.session) redirect("/login");
   const staff = await readStaff(auth.user.id);
   if (!staff || !staffReady(staff, auth.session) || !platformCan(staff.role, PLATFORM_PERMISSIONS.manageModules)) {
     redirect("/?error=You do not have permission.");

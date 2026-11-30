@@ -27,7 +27,7 @@ import { loadSystemEmailOverrides, saveSystemEmailCopy, saveSystemEmailLayout, S
 
 async function emailStaff() {
   const auth = await readSession();
-  if (!auth.user || !auth.session?.mfaVerified) redirect("/2fa");
+  if (!auth.user || !auth.session) redirect("/login");
   const staff = await readStaff(auth.user.id);
   if (!staff || !staffReady(staff, auth.session) || !platformCan(staff.role, PLATFORM_PERMISSIONS.manageSystemEmails)) {
     redirect("/?error=You do not have permission.");

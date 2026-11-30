@@ -5,7 +5,7 @@ import { SubTabs } from "@/components/sub-tabs";
 import { TableScroll } from "@/components/table-scroll";
 import { UsersList, type UserListRow } from "@/components/users-console";
 import { Denied, Flash, PageHeader } from "@/components/ui";
-import { readSession, readStaff } from "@/lib/auth";
+import { readSession, readStaff, staffTwoFactorRequired } from "@/lib/auth";
 import { inviteStaff, saveUserStaff } from "@/server/platform-actions";
 
 export const metadata = { title: "Users" };
@@ -86,7 +86,7 @@ export default async function PlatformUsersPage({
     <div>
       <PageHeader
         title="Users"
-        description={`Every account, including PubCommand staff. AI agents are on their own tab. Open one to edit it. Only ${PLATFORM_STAFF_MANAGER_EMAIL} can add staff or change staff roles.`}
+        description={`Every account, including PubCommand staff. AI agents are on their own tab. Open one to edit it. ${PLATFORM_STAFF_MANAGER_EMAIL} and admins can add staff or change staff roles; admins cannot make, change or remove super admins.`}
       />
       <Flash error={params.error} notice={params.notice} />
       {tabs.length ? <SubTabs tabs={tabs} active={tab} /> : null}
@@ -96,7 +96,9 @@ export default async function PlatformUsersPage({
         users={rows}
         filter={{ query, staffOnly: onlyStaff, disabledOnly }}
         viewerId={auth.user.id}
+        viewerRole={staff.role}
         canManageStaff={canManageStaff}
+        staffTwoFactor={staffTwoFactorRequired()}
         actions={canManageStaff ? { saveStaff: saveUserStaff, inviteStaff } : undefined}
       />
       )}

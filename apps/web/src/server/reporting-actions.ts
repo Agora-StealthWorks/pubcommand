@@ -14,7 +14,7 @@ import { parseSpreadsheetId } from "../../../../modules/promo-studio/sheets";
 
 async function reportingStaff(permission: string): Promise<string | null> {
   const auth = await readSession();
-  if (!auth.user || !auth.session?.mfaVerified) return null;
+  if (!auth.user || !auth.session) return null;
   const staff = await readStaff(auth.user.id);
   if (!staff || !staffReady(staff, auth.session) || !platformCan(staff.role, permission)) return null;
   return auth.user.id;

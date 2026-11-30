@@ -12,6 +12,7 @@ import {
   updateUserProfile,
 } from "./accounts";
 import { changeOrganizationMemberRole, provisionOrganization } from "./provision";
+import { userDeleteCheck } from "./lifecycle";
 import { ensureSuperadmin } from "./superadmin";
 
 const databaseUrl = process.env.DATABASE_URL ?? "postgresql://postgres:postgres@127.0.0.1:5432/pubcommand";
@@ -25,11 +26,13 @@ describe("account administration", () => {
   const otherEmail = `accounts-other-${suffix}@example.com`;
   const targetEmail = `accounts-person-${suffix}@example.com`;
   const orgAdminEmail = `accounts-member-${suffix}@example.com`;
+  const adminEmail = `accounts-admin-${suffix}@example.com`;
   let superId = "";
   let billingId = "";
   let otherId = "";
   let targetId = "";
   let stephenId = "";
+  let adminId = "";
   let organizationId = "";
   let planId = "";
 
@@ -53,6 +56,9 @@ describe("account administration", () => {
     await db.platformStaff.create({
       data: { userId: targetId, role: "SUPPORT", totpSecretCipher: "cipher", totpConfirmedAt: new Date() },
     });
+    const admin = await db.user.create({ data: { email: adminEmail, passwordHash: null } });
+    adminId = admin.id;
+    await db.platformStaff.create({ data: { userId: adminId, role: "ADMIN" } });
     const stephen = await ensureSuperadmin();
     stephenId = stephen.userId;
     const plan = await db.plan.create({
@@ -73,10 +79,30 @@ describe("account administration", () => {
 
   afterAll(async () => {
     if (organizationId) await db.organization.deleteMany({ where: { id: organizationId } });
-    await db.session.deleteMany({ where: { userId: { in: [superId, billingId, otherId, targetId] } } });
-    await db.user.deleteMany({ where: { email: { in: [superEmail, billingEmail, otherEmail, targetEmail, orgAdminEmail] } } });
+    await db.session.deleteMany({ where: { userId: { in: [superId, billingId, otherId, targetId, adminId] } } });
+    await db.user.deleteMany({ where: { email: { in: [superEmail, billingEmail, otherEmail, targetEmail, orgAdminEmail, adminEmail] } } });
     if (planId) await db.plan.deleteMany({ where: { id: planId } });
     await db.$disconnect();
+  });
+
+  it("lets an admin manage staff but never grant, change or remove a super admin", async () => {
+    await expect(setPlatformStaffAccess({ actorId: adminId, userId: superId, role: null })).rejects.toThrow(/cannot change or remove a super admin/);
+    await expect(setPlatformStaffAccess({ actorId: adminId, userId: superId, role: "OPS" })).rejects.toThrow(/cannot change or remove a super admin/);
+    await expect(setPlatformStaffAccess({ actorId: adminId, userId: targetId, role: "SUPER_ADMIN" })).rejects.toThrow(/Only a super admin/);
+    await expect(setUserDisabled({ actorId: adminId, userId: superId, disabled: true })).rejects.toThrow(/super admin/);
+    await expect(resetUserTwoFactor({ actorId: adminId, userId: superId })).rejects.toThrow(/super admin/);
+    await expect(setUserPasswordHash({ actorId: adminId, userId: superId, passwordHash: null })).rejects.toThrow(/super admin/);
+    await expect(
+      updateUserProfile({ actorId: adminId, userId: superId, name: "Super", email: `taken-${suffix}@example.com` }),
+    ).rejects.toThrow(/super admin/);
+    expect(await userDeleteCheck(adminId, superId)).toMatch(/super admin/);
+    const untouched = await db.user.findUniqueOrThrow({ where: { id: superId }, include: { staff: true } });
+    expect(untouched.disabledAt).toBeNull();
+    expect(untouched.staff?.role).toBe("SUPER_ADMIN");
+    expect(untouched.staff?.disabledAt).toBeNull();
+    await setPlatformStaffAccess({ actorId: adminId, userId: targetId, role: "OPS" });
+    expect((await db.platformStaff.findUniqueOrThrow({ where: { userId: targetId } })).role).toBe("OPS");
+    await setPlatformStaffAccess({ actorId: adminId, userId: targetId, role: "SUPPORT" });
   });
 
   it("refuses staff changes from anyone except Stephen and refuses self lockout", async () => {

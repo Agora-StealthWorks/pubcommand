@@ -1,4 +1,4 @@
-import { platformCan, PLATFORM_PERMISSIONS, type PlatformRole } from "@pubcommand/core";
+import { hasFullPlatformAccess, platformCan, PLATFORM_PERMISSIONS, type PlatformRole } from "@pubcommand/core";
 
 /**
  * The platform console sidebar (admin.<root>): top-level links and groups with sub-items.
@@ -109,7 +109,7 @@ export function isAdminNavGroup(entry: AdminNavEntry): entry is AdminNavGroup {
 }
 
 export function adminLinkVisible(role: PlatformRole, link: AdminNavLink): boolean {
-  return (!link.superAdminOnly || role === "SUPER_ADMIN") && link.permissions.some((permission) => platformCan(role, permission));
+  return (!link.superAdminOnly || hasFullPlatformAccess(role)) && link.permissions.some((permission) => platformCan(role, permission));
 }
 
 /** The entries this role may see; groups keep only their visible sub-items and vanish when none are left. */

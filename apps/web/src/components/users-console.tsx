@@ -1,4 +1,4 @@
-import { ASSIGNABLE_PLATFORM_ROLES, PLATFORM_STAFF_MANAGER_EMAIL } from "@pubcommand/core";
+import { ASSIGNABLE_PLATFORM_ROLES, PLATFORM_STAFF_MANAGER_EMAIL, adminSuperAdminBlock, assignablePlatformRoles, type PlatformRole } from "@pubcommand/core";
 import { Button, Input, Label } from "@pubcommand/ui";
 import Link from "next/link";
 import { Avatar, avatarSrc } from "./avatar";
@@ -42,6 +42,7 @@ function staffRoleLabel(role: string): string {
 
 const staffBadge: Record<string, string> = {
   SUPER_ADMIN: "bg-[#f4f3ff] text-[#5925dc]",
+  ADMIN: "bg-[#f5f3ff] text-[#6d28d9]",
   SUPPORT: "bg-[#eff8ff] text-[#175cd3]",
   BILLING: "bg-[#fdf2fa] text-[#c11574]",
   OPS: "bg-[#ecfdf3] text-[#067647]",
@@ -57,7 +58,9 @@ export function UsersList({
   listPath = "/users",
   detailHref = (id: string) => `/users/${id}`,
   viewerId,
+  viewerRole,
   canManageStaff = false,
+  staffTwoFactor = false,
   actions,
 }: {
   users: UserListRow[];
@@ -65,7 +68,11 @@ export function UsersList({
   listPath?: string;
   detailHref?: (id: string) => string;
   viewerId?: string;
+  /** The viewer's staff role: admins get no Super admin option and cannot edit super admins. */
+  viewerRole?: PlatformRole | null;
   canManageStaff?: boolean;
+  /** Staff 2FA is required (the invite note mentions enrollment only then). */
+  staffTwoFactor?: boolean;
   actions?: { saveStaff?: FormAction; inviteStaff?: FormAction };
 }) {
   const filtered = Boolean(filter.query || filter.staffOnly || filter.disabledOnly);
@@ -104,7 +111,7 @@ export function UsersList({
           <form action={actions.inviteStaff} className="pc-form-row border-t border-line p-3">
             <Input name="email" type="email" required placeholder="person@example.com" aria-label="Staff email" className="md:max-w-xs" />
             <select name="role" aria-label="Staff role" className="pc-control w-full md:w-auto" defaultValue="SUPPORT">
-              {ASSIGNABLE_PLATFORM_ROLES.map((role) => (
+              {assignablePlatformRoles(viewerRole).map((role) => (
                 <option key={role} value={role}>{staffRoleLabel(role)}</option>
               ))}
             </select>
@@ -112,7 +119,7 @@ export function UsersList({
               Add staff
             </Button>
           </form>
-          <p className="px-3 pb-3 text-xs text-muted">They get a sign-in link by email and must enroll 2FA before the console opens.</p>
+          <p className="px-3 pb-3 text-xs text-muted">They get a sign-in link by email{staffTwoFactor ? " and must enroll 2FA before the console opens" : ""}.</p>
         </details>
       ) : null}
       <p className="mb-2 text-sm text-muted">
@@ -137,7 +144,13 @@ export function UsersList({
                 {users.map((user) => {
                   const orgs = user.organizations;
                   const status = user.deleted ? "Deleted" : user.disabled ? "Disabled" : "Active";
-                  const editableStaff = Boolean(canManageStaff && actions?.saveStaff && user.id !== viewerId && !user.deleted);
+                  const editableStaff = Boolean(
+                    canManageStaff &&
+                      actions?.saveStaff &&
+                      user.id !== viewerId &&
+                      !user.deleted &&
+                      !adminSuperAdminBlock({ actorRole: viewerRole ?? null, targetRole: (user.staffRole as PlatformRole | null) ?? null }),
+                  );
                   return (
                     <tr key={user.id} className="border-t border-line align-top">
                       <td className="px-3 py-2">
@@ -180,7 +193,7 @@ export function UsersList({
                               <option value="" disabled>
                                 Not staff
                               </option>
-                              {ASSIGNABLE_PLATFORM_ROLES.map((role) => (
+                              {assignablePlatformRoles(viewerRole).map((role) => (
                                 <option key={role} value={role}>{staffRoleLabel(role)}</option>
                               ))}
                               {user.staffRole === "BILLING" ? (
@@ -238,6 +251,7 @@ export function UserDetail({
   placements,
   canEdit,
   canStaff,
+  staffRoles,
   self,
   actions,
   listHref = "/users",
@@ -255,6 +269,8 @@ export function UserDetail({
   placements: UserPlacement[];
   canEdit: boolean;
   canStaff: boolean;
+  /** Roles the viewer may assign (admins cannot assign SUPER_ADMIN). Defaults to all. */
+  staffRoles?: readonly PlatformRole[];
   self: boolean;
   actions?: {
     saveProfile?: FormAction;
@@ -388,7 +404,7 @@ export function UserDetail({
             <form action={actions?.saveStaff} className="pc-form-row">
               <input type="hidden" name="userId" value={user.id} />
               <select name="role" aria-label="Staff role" className="pc-control w-full" defaultValue={user.staff && !user.staff.removed ? user.staff.role : "SUPPORT"}>
-                {ASSIGNABLE_PLATFORM_ROLES.map((role) => (
+                {(staffRoles ?? ASSIGNABLE_PLATFORM_ROLES).map((role) => (
                   <option key={role} value={role}>{staffRoleLabel(role)}</option>
                 ))}
                 {user.staff?.role === "BILLING" ? (

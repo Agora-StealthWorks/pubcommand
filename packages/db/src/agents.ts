@@ -1,4 +1,4 @@
-import { agentEmail, isAgentEmail, isAgentPlatform, type AgentPlatform } from "@pubcommand/core";
+import { agentEmail, hasFullPlatformAccess, isAgentEmail, isAgentPlatform, type AgentPlatform } from "@pubcommand/core";
 import { randomUUID } from "node:crypto";
 import { rawPrisma } from "./client";
 
@@ -108,7 +108,7 @@ export async function createPlatformAgent(input: {
   return rawPrisma().$transaction(async (tx) => {
     await tx.$executeRaw`SELECT set_config('app.bypass_rls', 'on', true)`;
     const staff = await tx.platformStaff.findUnique({ where: { userId: input.ownerUserId }, include: { user: true } });
-    if (!staff || staff.disabledAt || staff.role !== "SUPER_ADMIN" || staff.user.disabledAt || staff.user.deletedAt) throw new Error("Only an active super admin can own a platform agent.");
+    if (!staff || staff.disabledAt || !hasFullPlatformAccess(staff.role) || staff.user.disabledAt || staff.user.deletedAt) throw new Error("Only an active super admin can own a platform agent.");
     const agentId = randomUUID();
     const user = await tx.user.create({ data: { email: agentEmail(agentId), name, passwordHash: null } });
     await tx.aiAgent.create({

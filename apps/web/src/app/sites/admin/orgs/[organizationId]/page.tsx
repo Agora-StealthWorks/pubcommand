@@ -1,4 +1,4 @@
-import { buildSiteUrl, PLATFORM_PERMISSIONS, appAccessSummary, defaultMemberRoleId, isAgentEmail, organizationPurgeDate, platformCan } from "@pubcommand/core";
+import { buildSiteUrl, PLATFORM_PERMISSIONS, appAccessSummary, defaultMemberRoleId, isAgentEmail, organizationPurgeDate, hasFullPlatformAccess, platformCan } from "@pubcommand/core";
 import { loadEntitlementState, platformTx, rawPrisma, tenantDb } from "@pubcommand/db";
 import { moduleRegistry } from "@pubcommand/modules";
 import { OrgAppsSection, OrgBrandingSection, OrgDangerZone, OrgDomainsSection, type OrgAppRow, type OrgBrandBrandingRow } from "@/components/platform-admin";
@@ -112,7 +112,7 @@ export default async function OrganizationDetailPage({
   const workspace = {
     href: buildSiteUrl({ rootDomain: rootDomain(), requestHost: request.host, site: { kind: "org", slug: organization.slug }, pathname: "/" }),
     // Same rule as getOrgContext: members get in; the super admin may open any organization.
-    access: self ? ("member" as const) : staff.role === "SUPER_ADMIN" && staffReady(staff, auth.session) && !organization.suspendedAt ? ("super_admin" as const) : ("none" as const),
+    access: self ? ("member" as const) : hasFullPlatformAccess(staff.role) && staffReady(staff, auth.session) && !organization.suspendedAt ? ("super_admin" as const) : ("none" as const),
   };
   const members: OrganizationMemberRow[] = organization.memberships.map((member) => ({
     id: member.id,
