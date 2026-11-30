@@ -4,7 +4,7 @@ import { SAMPLE_ANSWER, SAMPLE_COPY } from "./fixtures";
 import { parseAnalysis, parseCub, parseHeadline, parseIntel, parseOffer, parseOutline, parseSixteenWord, parseTease } from "./parse";
 import { ANALYSIS_SYSTEM, analysisContext, directiveBlock, matchDirectory } from "./prompt";
 import { blend, DIMENSION_WEIGHTS, DIMENSIONS, finalScore, parseScorecard, TOTAL_WEIGHT } from "./score";
-import { activeSection, ALL_SECTION_KEYS, LEGACY_SECTION_KEYS, progressPercent, SECTION_KEYS, splitSections } from "./sections";
+import { activeSection, ALL_SECTION_KEYS, LEGACY_SECTION_KEYS, progressPercent, SECTION_KEYS, splitSections, type SectionKey } from "./sections";
 import { analysisDigest, analysisMarkdown, buildStored, cubQuotes, currentAnalysis, effectiveScorecard, intelNote, isIncomplete, sourceCopyNote } from "./stored";
 
 describe("sections", () => {
@@ -92,7 +92,7 @@ describe("scorecard", () => {
 
 describe("section parsers", () => {
   const sections = splitSections(SAMPLE_ANSWER, true);
-  const text = (k: (typeof SECTION_KEYS)[number]) => sections[k]!.text;
+  const text = (k: SectionKey) => sections[k]!.text;
 
   it("headline: block, 4 U's and verdict", () => {
     const h = parseHeadline(text("HEADLINE"));
