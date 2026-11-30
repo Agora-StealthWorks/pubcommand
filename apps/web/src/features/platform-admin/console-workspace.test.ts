@@ -3,6 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 
 describe("console workspace (database)", () => {
   it("is still found after its slug was changed, and its slug cannot be changed through the app", async () => {
+    // A fresh database has no plan, and the console workspace is created on one.
+    await platformTx(async (tx) => {
+      if (!(await tx.plan.count())) await tx.plan.create({ data: { key: `console-test-${Date.now()}`, name: "Console workspace test", seatLimit: 5, monthlyPriceCents: 0 } });
+    });
     const { CONSOLE_ORG_SLUG, ensureConsoleOrganization } = await import("@/lib/console-workspace");
     const id = await ensureConsoleOrganization();
     // What happened in production on 2026-11-30: the console workspace got another slug.
