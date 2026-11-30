@@ -45,6 +45,28 @@ The job `promo-model.brain` writes these notes on the 1st of each month (reporti
 
 Notes are keyed (`promo-model:model-card`, `promo-model:rule:<id>`, `promo-model:corrections`, `promo-model:tracking:<YYYY-MM>`), so a rerun updates them in place. A note a staff member edited is never overwritten, and an archived note is not brought back. Notes never contain revenue figures (`assertNoMoney`). BrainChat can explain the model and its rules to staff from them.
 
+## The universal promo record today
+
+The plan is one record per real-world promo that every app reads and writes. Today part of it exists, inside each organization's own promos, and the rest is still to come.
+
+**What exists now**
+
+- **Versions** (`promo_versions`, organization table): the copy the model reads. Each promo gets a primary, live version made from its uploaded text (`source` docx, pdf_text or pasted from the upload type; `copy_hash` is the readers' `copyHash` of the cleaned text, the same text the readers see; `word_count`). Scoring adds versions too, and staff can add drafts on the promo record page.
+- **Codes** (`promo_codes`, organization table): exactly one `creative` code per promo (the first code in the promo's Promo code field) and `alias` codes for the rest, plus aliases from the IRIS performance rows linked to the promo. Codes are never invented.
+- **Bucket and mail month** on `promos`: front-end or back-end from the Analyzer type (Front-end → front_end; Backend / Mega-Bundle → back_end), and the mail month from Reporting's earliest mail date of the creative code. Only filled where empty.
+- **Readings** (`promo_readings`, platform table): every AI reading, keyed by copy hash. The 158 training promos' stored testbed readings are here as platform rows with no organization or promo (`reader_model` `claude-testbed`; parts r1, r2 and opening with rubric versions `r1-v1`, `r2-v1`, `opening-v1`; `code_key` is the training creative key). Their copy hash is of the cleaned full training text; `answers._source` names the testbed file and how the hash was made. Readings are linked to promos by code, not by setting anything on a promo.
+- **Model version** `v1` in `promo_model_versions`: production, with the artifact hash, the artifact's configuration and the backtest metrics (final +0.618, copy v3 +0.566, product average +0.479).
+
+**How it was filled: job `promo-model.backfill`.** Manual only (the console **Promo model** page → **Fill promo record**, which needs Reporting access and the right to run jobs and is logged as `promo_model.backfill_started` on `job`; or Usage → Jobs → Run now). It goes through every organization, the console workspace included, and is additive and idempotent: a second run creates nothing. It never moves, merges or deletes a promo, analysis, file or note and never changes a promo's organization or brand. Console copies of promos (made by the Past data job) get no versions or codes; they are counted as skipped. Deleted promos and promos with no text are skipped. Each organization that gained rows gets one `promo_model.backfill` audit entry with counts. The job returns counts only, including how many organization promos share a creative code with a training promo. The training readings come from `modules/promo-studio/model/artifacts/training-readings.json`, written offline by `tools/promo-model/export_training_readings.ts` (it reads only the promo number, key, product, bucket and launch date from the results key map, so the file holds no results).
+
+**Still to come (planned, not built)**
+
+- A platform-wide promo record (one row per real-world promo for the whole platform, with an owner organization), so the console and BrainChat see every promo without copies.
+- Folding the console copies into their originals.
+- Giving the 53 Oxford Club and MTA promos that live only in the console their proper owner.
+- Importing the Oxford Club catalog (387 promos) and the 158 training promos as versions with codes.
+- Campaign and list codes from Reporting, files in the bucket, and duplicate review.
+
 ## The firewall
 
 Nothing in the "Promo model" folder, and no result, lesson or Brain note, ever reaches a reader or judge. Reader and judge requests are built only by `buildBlindRequest()` (`readers/firewall.ts`), which takes the cleaned copy, launch month and offer type; a test fails if the readers folder imports results, Brain, rules or tracking code. Learning flows one way: results update the rules notes and the tracking report; nothing flows back into scoring except through a refit and the promotion rule.
@@ -52,6 +74,6 @@ Nothing in the "Promo model" folder, and no result, lesson or Brain note, ever r
 ## Where things live
 
 - Code: `apps/web/src/features/promo-model` — `pull.ts` and `run-pull.ts` (the result), `readers/` (blind readers and the firewall), `rules.ts` (the rules), `tracking.ts` (the report, pure), `brain-notes.ts` (note text), `run-brain.ts` (loading and writing notes), `actions.ts` (Update Brain notes).
-- Jobs: `promo-model.pull` (nightly, 11:13 PM Eastern), `promo-model.brain` (monthly, 1st at 6:47 AM Eastern).
+- Jobs: `promo-model.pull` (nightly, 11:13 PM Eastern), `promo-model.brain` (monthly, 1st at 6:47 AM Eastern), `promo-model.backfill` (manual only; `backfill.ts`).
 - Pages: `apps/web/src/app/sites/admin/promo-model` (Tracking, Rules), in the console sidebar as **Promo model**.
 - Tables: `promo_predictions`, `promo_pulls`, `promo_readings`, `promo_model_versions` (platform tables, `docs/ARCHITECTURE.md`); notes in `main_brain_notes`.

@@ -42,6 +42,15 @@ The Master Brain has a **Promo model** folder with the model card, one note per 
 1. To update it now, click **Update Brain notes** at the top of the page. (You need Master Brain access to see this button.)
 2. Click **Brain notes →** to open the folder.
 
+## Fill the promo record
+
+The promo model reads each promo's copy, codes, front-end or back-end type and mail month. **Fill promo record** sets these up from what is already in PubCommand.
+
+1. Click **Fill promo record** at the top of the page. (You need permission to run jobs to see this button.)
+2. It runs in the background. To see what it added, go to **Usage → Jobs** and open **promo-model.backfill**.
+
+It only adds things. It never moves, merges or deletes a promo, and it is safe to click again: a second run adds nothing.
+
 ## Tips
 
 - The page shows result ranks and correlations only, never revenue.
@@ -53,5 +62,7 @@ The Master Brain has a **Promo model** folder with the model card, one note per 
 ## Common questions
 
 **Why does it say "Not enough yet"?** The model needs at least 30 promos that were scored before mailing and have 30 days of results. Until then any number would be luck.
+
+**Why did Fill promo record skip some promos?** Copies of promos that the console keeps from other organizations are skipped on purpose; they will be joined to their originals later. Promos with no text are skipped too.
 
 **Do the AI readers see these notes or rules?** No. The readers only ever see the promo's copy, its launch month and its offer type.
