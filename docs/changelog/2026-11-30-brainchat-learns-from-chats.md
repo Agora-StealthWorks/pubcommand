@@ -21,5 +21,5 @@ apps: [console, knowledge]
   - The BrainChat start page shows a "to review" count.
   - `search_brain`/`read_note` label unreviewed learnings as unverified, and the prompt treats them so.
   - Editing a note marks it reviewed.
-- **Migration** `20261130130000_brainchat_feedback_learning`: four nullable columns, `learn_attempts` (default 0, no rewrite), and an index on (`learned_at`, `created_at`).
+- **Migration** `20261130140000_brainchat_feedback_learning`: four nullable columns, `learn_attempts` (default 0, no rewrite), and an index on (`learned_at`, `created_at`).
 - **Code:** `modules/knowledge/brain-chat-learn.ts` (rules, tested), `features/brain-chat/learn.ts` (database tests), `answer-tools.tsx`, `jobs/brain-chat-learn.ts`.
