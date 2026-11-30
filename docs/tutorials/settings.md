@@ -77,12 +77,23 @@ Turning an app off hides it but **keeps its data**.
 
 ## The other tabs
 
-- **General**: display name, timezone, support email, and your web address (subdomain).
+- **General**: display name, timezone, support email, your **Organization logo**, and your web address (subdomain).
 - **Brands**: add a brand and set its defaults, such as its logo.
 - **Publications**: Publication Setup (see its own guide).
 - **Domains**: connect your own web address to a website or funnel.
 - **Email**: your organization's email settings.
 - **Activity**: who changed what, and when.
+
+## Add your organization's logo
+
+Your organization's own logo (for example The Oxford Group) is separate from your brands' logos (for example MTA or The Oxford Club). It shows on your organization's card on the PubCommand home page and on your sign-in page.
+
+1. Open **Settings → General**.
+2. Under **Organization logo**, choose a file for **Logo for light backgrounds** (dark artwork) and, if you have one, **Logo for dark backgrounds** (light artwork).
+3. Optional: type a **Main color** like `#1f2a44`.
+4. Click **Save … branding**.
+
+Tick **Remove this logo** to take one away. Brand logos stay in **Settings → Brands → Brand defaults**. If you add no organization logo, the home page card uses your first brand's logo instead.
 
 ## Troubleshooting
 

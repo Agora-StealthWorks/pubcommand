@@ -4,6 +4,8 @@ import { moduleRegistry } from "@pubcommand/modules";
 import { OrgAppsSection, OrgBrandingSection, OrgDangerZone, OrgDomainsSection, type OrgAppRow, type OrgBrandBrandingRow } from "@/components/platform-admin";
 import { appCatalog } from "@/lib/apps";
 import { notFound } from "next/navigation";
+import { OrgBrandingForm } from "@/components/org-branding-form";
+import { orgBrandingSummary } from "@/features/org-branding/server";
 import { OrganizationDetail, type OrganizationMemberRow } from "@/components/organizations-console";
 import { Denied, Flash } from "@/components/ui";
 import { readSession, readStaff, rootDomain, staffReady } from "@/lib/auth";
@@ -19,6 +21,7 @@ import {
   removeCustomDomain,
   restoreDeletedOrganization,
   saveOrgBrandBranding,
+  saveOrganizationBrandingConsole,
   setOrgAppAccess,
   startImpersonation,
   suspendOrganization,
@@ -60,12 +63,14 @@ export default async function OrganizationDetailPage({
       select: { id: true, name: true, slug: true },
     }),
   ]);
-  const [state, domains, brandRows, brandingRows] = await Promise.all([
+  const [state, domains, brandRows, brandingRows, orgBranding] = await Promise.all([
     loadEntitlementState(organization.id),
     platformTx((tx) => tx.customDomain.findMany({ where: { organizationId: organization.id }, orderBy: { hostname: "asc" } })),
     tenantDb(organization.id).brand.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
     tenantDb(organization.id).pubBrandBranding.findMany({ select: { brandId: true, updatedAt: true, logoMime: true, logoOnDarkMime: true, primaryColor: true } }),
+    orgBrandingSummary(organization.id),
   ]);
+  const orgLogoSrc = (slot: "light" | "dark") => `/orgs/${organization.id}/org-logo/${slot}?v=${orgBranding?.version ?? 0}`;
   const brandingFor = new Map(brandingRows.map((row) => [row.brandId, row]));
   const brandLogo = (brandId: string, slot: "light" | "dark", version: Date) => `/orgs/${organization.id}/brand-logo/${brandId}/${slot}?v=${version.getTime()}`;
   const branding: OrgBrandBrandingRow[] = brandRows.map((brand) => {
@@ -164,6 +169,22 @@ export default async function OrganizationDetailPage({
           canEdit={platformCan(staff.role, PLATFORM_PERMISSIONS.manageModules)}
           action={setOrgAppAccess}
         />
+        <section id="org-logo" className="rounded-lg border border-line bg-white p-4">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Organization logo</h2>
+          <p className="mb-3 mt-1 text-sm text-muted">
+            {organization.name}&apos;s own logo, separate from its brands&apos; logos below. It shows on the Home page cards and on the organization&apos;s sign-in page.
+            Organization admins can change it in Settings → General.
+          </p>
+          <OrgBrandingForm
+            action={saveOrganizationBrandingConsole}
+            hidden={{ organizationId: organization.id }}
+            name={organization.name}
+            logoLight={orgBranding?.hasLight ? orgLogoSrc("light") : null}
+            logoDark={orgBranding?.hasDark ? orgLogoSrc("dark") : null}
+            primaryColor={orgBranding?.primaryColor ?? null}
+            canEdit={platformCan(staff.role, PLATFORM_PERMISSIONS.manageOrgs) && !organization.deletedAt}
+          />
+        </section>
         <OrgBrandingSection
           organizationId={organization.id}
           brands={branding}
