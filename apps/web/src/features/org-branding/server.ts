@@ -62,6 +62,12 @@ export async function saveOrgBranding(organizationId: string, formData: FormData
   const { logoSorted: _sorted, ...logoData } = logos.data;
   const data = { ...logoData, primaryColor: color, updatedById: actorId };
   if (existing) await db.organizationBranding.updateMany({ where: {}, data });
-  else await db.organizationBranding.create({ data: { organizationId, ...data } });
+  else {
+    // Two first saves at once: the second create hits the primary key, so it updates instead.
+    await db.organizationBranding.create({ data: { organizationId, ...data } }).catch(async (error: unknown) => {
+      if ((error as { code?: string } | null)?.code !== "P2002") throw error;
+      await db.organizationBranding.updateMany({ where: {}, data });
+    });
+  }
   return { logos: Object.keys(logoData).length > 0, color: (existing?.primaryColor ?? null) !== color, note: logos.note };
 }
