@@ -26,7 +26,7 @@ export type RichTextEditorProps = {
   /** Upload an image and return its public https (or same-site) address. Without it, images can only be added by link. */
   onUploadImage?: (file: File) => Promise<UploadResult>;
   /** Turn parts of the toolbar off. */
-  features?: { images?: boolean; embeds?: boolean; colors?: boolean; headings?: boolean };
+  features?: { images?: boolean; embeds?: boolean; colors?: boolean; headings?: boolean; quotes?: boolean; dividers?: boolean; source?: boolean };
   /** {tags} offered in an "Insert tag" menu (email templates). */
   mergeTags?: readonly { tag: string; description: string }[];
   /** Toolbar buttons that insert a fixed block of text as its own paragraph (e.g. a [content ad] shortcode). */
@@ -124,7 +124,7 @@ export function RichTextEditor({
 }: RichTextEditorProps) {
   const autoId = useId();
   const fieldId = id ?? `rte-${autoId.replace(/:/g, "")}`;
-  const { images = true, embeds = true, colors = true, headings = true } = features;
+  const { images = true, embeds = true, colors = true, headings = true, quotes = true, dividers = true, source: sourceView = true } = features;
   const controlled = value !== undefined;
   const [html, setHtml] = useState(controlled ? value : defaultValue ?? "");
   const lastEmitted = useRef(html);
@@ -326,8 +326,8 @@ export function RichTextEditor({
           <Sep />
           <B label="• List" title="Bulleted list" active={state?.bullet} onClick={() => editor?.chain().focus().toggleBulletList().run()} />
           <B label="1. List" title="Numbered list" active={state?.ordered} onClick={() => editor?.chain().focus().toggleOrderedList().run()} />
-          <B label="❝" title="Quote" active={state?.quote} onClick={() => editor?.chain().focus().toggleBlockquote().run()} />
-          <B label="―" title="Divider line" onClick={() => editor?.chain().focus().setHorizontalRule().run()} />
+          {quotes ? <B label="❝" title="Quote" active={state?.quote} onClick={() => editor?.chain().focus().toggleBlockquote().run()} /> : null}
+          {dividers ? <B label="―" title="Divider line" onClick={() => editor?.chain().focus().setHorizontalRule().run()} /> : null}
           <Sep />
           <B label="Link" title="Link" active={state?.link || panel === "link"} onClick={() => open("link", (editor?.getAttributes("link").href as string | undefined) ?? "")} />
           {images ? (
@@ -361,9 +361,11 @@ export function RichTextEditor({
           <Sep />
           <B label="↶" title="Undo" disabled={!state?.canUndo} onClick={() => editor?.chain().focus().undo().run()} />
           <B label="↷" title="Redo" disabled={!state?.canRedo} onClick={() => editor?.chain().focus().redo().run()} />
-          <button type="button" className={btn(source)} aria-pressed={source} title="Edit the HTML" disabled={disabled || !editor} onClick={toggleSource}>
-            HTML
-          </button>
+          {sourceView ? (
+            <button type="button" className={btn(source)} aria-pressed={source} title="Edit the HTML" disabled={disabled || !editor} onClick={toggleSource}>
+              HTML
+            </button>
+          ) : null}
           {images && onUploadImage ? (
             <input
               ref={file}

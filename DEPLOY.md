@@ -35,7 +35,8 @@ Set these on the **pubcommand** web service. Reference syntax is copied into the
 | `SUPERADMIN_EMAIL` | yes for boot | `Stephen@onenationfinancial.com` |
 | `SUPERADMIN_PASSWORD_HASH` | no | bcrypt hash (`$2a$` or `$2b$`). When set, every boot writes it onto that user. |
 | `RESEND_API_KEY` | no | Resend API key. When unset, magic links are written to server logs as `[magic-link]` and are not shown on the page. |
-| `EMAIL_FROM` | no | From address for those emails. Defaults to `login@pubcommand.com`. |
+| `RESEND_WEBHOOK_SECRET` | no | Signing secret (`whsec_…`) of the Resend webhook to `https://app.pubcommand.com/api/webhooks/resend`. Turns on opens, clicks, deliveries and bounces in the email logs (`docs/EMAILS.md`). Unset: those columns show "—". |
+| `EMAIL_FROM` | no | From address for those emails. Defaults to `login@pubcommand.com`. PubCommand's system emails (invites, sign-in links, password resets) use only its address; their From name is set in Admin → Emails → Layout (default PubCommand). |
 | `EMAIL_LOGIN_ENABLED` | no | `true` shows "Email me a link" on the login page. Unset (the default) means password login only; invite links still work. |
 | `REDIS_URL` | no, read if set | `${{Redis.REDIS_URL}}` |
 | `S3_ENDPOINT` | no, read if the whole set is present | `${{pubcommand-files.ENDPOINT}}` |

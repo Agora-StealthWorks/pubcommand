@@ -1,0 +1,62 @@
+// Email log: one row per email PubCommand sends through Resend (sendEmail), with what Resend
+// reports back through its webhook (delivered, bounced, opened, clicked). Never the body.
+// organizationId is null for PubCommand's own emails (invites, sign-in links, password resets,
+// platform digests): row-level security then hides them from every organization.
+
+model EmailMessage {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String?   @map("organization_id") @db.Uuid
+  /// What sent it, e.g. password_reset, invite_organization, form_notification, website_member.
+  kind           String
+  subject        String
+  /// The From header it went out with.
+  fromHeader     String    @map("from_header")
+  /// Who it was sent to (contact details: shown only to staff and the organization's admins).
+  recipients     String[]
+  /// Resend's id for the email; webhook events are matched on it.
+  resendId       String?   @unique @map("resend_id")
+  /// Sent through the organization's own Resend account: its opens and clicks reach that account, not PubCommand.
+  viaOrgKey      Boolean   @default(false) @map("via_org_key")
+  /// sent | logged (no RESEND_API_KEY) | failed | delivered | bounced | complained | delayed
+  status         String
+  error          String?
+  deliveredAt    DateTime? @map("delivered_at")
+  bouncedAt      DateTime? @map("bounced_at")
+  complainedAt   DateTime? @map("complained_at")
+  openCount      Int       @default(0) @map("open_count")
+  firstOpenedAt  DateTime? @map("first_opened_at")
+  lastOpenedAt   DateTime? @map("last_opened_at")
+  clickCount     Int       @default(0) @map("click_count")
+  lastClickedAt  DateTime? @map("last_clicked_at")
+  lastClickedUrl String?   @map("last_clicked_url")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  events       EmailMessageEvent[]
+  organization Organization?       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt])
+  @@index([createdAt])
+  @@map("email_messages")
+}
+
+/// One webhook event from Resend for an email (delivered, opened, clicked…). Stored once per event id.
+model EmailMessageEvent {
+  id             String        @id @default(uuid()) @db.Uuid
+  messageId      String        @map("message_id") @db.Uuid
+  organizationId String?       @map("organization_id") @db.Uuid
+  /// The webhook delivery id (svix-id), so a retried delivery is counted once.
+  eventId        String        @unique @map("event_id")
+  /// email.delivered, email.opened, email.clicked, email.bounced, …
+  type           String
+  /// The link, for clicks.
+  url            String?
+  occurredAt     DateTime      @map("occurred_at")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  message        EmailMessage  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([messageId, occurredAt])
+  @@index([organizationId])
+  @@map("email_message_events")
+}

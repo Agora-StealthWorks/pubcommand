@@ -54,6 +54,7 @@ async function deliver(input: {
       text: input.text,
       html: textToHtml(input.text),
       attachments: input.attachment ? [input.attachment] : undefined,
+      log: { kind: `cub_${input.kind}`, organizationId: input.organizationId },
     });
     status = statusOf(result);
     reason = result.status === "failed" ? result.reason : undefined;

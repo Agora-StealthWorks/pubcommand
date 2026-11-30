@@ -30,6 +30,11 @@ export default async function EmailSettingsPage({
       <PageHeader
         title="Email"
         description="Emails your websites send to readers (set or reset a password) go out through your own Resend account, from your own address."
+        actions={
+          <Link href="/settings/email/log" className="inline-flex min-h-11 items-center rounded-md border border-line bg-white px-4 text-sm font-medium hover:bg-canvas">
+            Sent emails
+          </Link>
+        }
       />
       <Flash error={query.error} notice={query.notice} />
 

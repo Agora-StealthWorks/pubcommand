@@ -1,12 +1,19 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
-import { deliverMagicLink, emailFrom, exposeMagicLinkOnPage } from "./mail.ts";
+import { afterAll, describe, it } from "vitest";
+import { rawPrisma } from "@pubcommand/db";
+import { deliverMagicLink, emailFrom, exposeMagicLinkOnPage } from "@/lib/mail";
+
+process.env.DATABASE_URL ??= "postgresql://postgres:postgres@127.0.0.1:5432/pubcommand";
+
+afterAll(async () => {
+  await rawPrisma().emailMessage.deleteMany({ where: { recipients: { has: "magic-link-test@example.com" } } });
+});
 
 describe("magic link delivery", () => {
   it("logs the link when Resend is not configured", async () => {
     const lines: string[] = [];
     const result = await deliverMagicLink({
-      to: "stephen@onenationfinancial.com",
+      to: "magic-link-test@example.com",
       url: "https://admin.pubcommand.com/api/auth/magic-link/verify?token=abc",
       kind: "login",
       env: { NODE_ENV: "production" },
@@ -20,7 +27,7 @@ describe("magic link delivery", () => {
     const lines: string[] = [];
     let body = "";
     const result = await deliverMagicLink({
-      to: "stephen@onenationfinancial.com",
+      to: "magic-link-test@example.com",
       url: "https://admin.pubcommand.com/api/auth/magic-link/verify?token=abc",
       kind: "invite",
       env: { RESEND_API_KEY: "re_test", EMAIL_FROM: "  login@pubcommand.com  " },
@@ -34,8 +41,8 @@ describe("magic link delivery", () => {
     assert.equal(result, "sent");
     assert.deepEqual(lines, []);
     const payload = JSON.parse(body) as { from: string; to: string[]; text: string; html: string };
-    assert.equal(payload.from, "login@pubcommand.com");
-    assert.deepEqual(payload.to, ["stephen@onenationfinancial.com"]);
+    assert.equal(payload.from, '"PubCommand" <login@pubcommand.com>');
+    assert.deepEqual(payload.to, ["magic-link-test@example.com"]);
     assert.match(payload.text, /token=abc/);
     // Invites use the PubCommand email template (logo + button), not bare text.
     assert.match(payload.html, /brand\/logo-light\.png/);

@@ -7,7 +7,12 @@
 export const SYSTEM_EMAIL_KEYS = ["invite_organization", "invite_staff", "sign_in", "password_reset"] as const;
 export type SystemEmailKey = (typeof SYSTEM_EMAIL_KEYS)[number];
 
-/** The editable parts of one email. `body` is plain text; a blank line starts a new paragraph. */
+import { isRichBody, richBodyText } from "./email-rich-text";
+
+/**
+ * The editable parts of one email. `body` is rich text from the editor (a few safe tags, see
+ * email-rich-text.ts) or, for the defaults and older edits, plain text where a blank line starts a new paragraph.
+ */
 export type SystemEmailCopy = {
   subject: string;
   heading: string;
@@ -22,7 +27,36 @@ export const SYSTEM_EMAIL_FIELDS = ["subject", "heading", "body", "buttonLabel",
 export type SystemEmailLayout = {
   /** Width of the PubCommand logo in the masthead, in pixels. */
   logoWidth?: number;
+  /** The name people see the email come from ("PubCommand" when unset). The address stays EMAIL_FROM. */
+  fromName?: string;
+  /** Where the heading, text, button and footnote sit. Left when unset. */
+  align?: SystemEmailAlign;
 };
+
+export const SYSTEM_EMAIL_ALIGNS = ["left", "center"] as const;
+export type SystemEmailAlign = (typeof SYSTEM_EMAIL_ALIGNS)[number];
+
+/** The default From name of system emails, and its longest allowed length. */
+export const SYSTEM_EMAIL_FROM_NAME = { default: "PubCommand", max: 80 } as const;
+
+/** The From name to use: the saved one or "PubCommand". */
+export function systemEmailFromName(overrides?: SystemEmailOverrides | null): string {
+  const value = overrides?.layout?.fromName;
+  return typeof value === "string" && value.trim() ? value.trim() : SYSTEM_EMAIL_FROM_NAME.default;
+}
+
+/** Reads a submitted From name: the default for blank, null when it can't be used in an email header. */
+export function parseSystemEmailFromName(value: unknown): string | null {
+  const text = typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
+  if (!text) return SYSTEM_EMAIL_FROM_NAME.default;
+  if (text.length > SYSTEM_EMAIL_FROM_NAME.max || /["\\<>@]/.test(text)) return null;
+  return text;
+}
+
+/** The content alignment to use: the saved one or left. */
+export function systemEmailAlign(overrides?: SystemEmailOverrides | null): SystemEmailAlign {
+  return overrides?.layout?.align === "center" ? "center" : "left";
+}
 
 /** The masthead logo width staff can pick, and the default (the logo is 512 × 127). */
 export const SYSTEM_EMAIL_LOGO_WIDTH = { min: 80, max: 400, default: 240 } as const;
@@ -128,7 +162,7 @@ export const SYSTEM_EMAILS: Record<SystemEmailKey, SystemEmailDefinition> = {
 export const SYSTEM_EMAIL_LIMITS: Record<keyof SystemEmailCopy, number> = {
   subject: 150,
   heading: 150,
-  body: 3000,
+  body: 6000,
   buttonLabel: 40,
   footnote: 500,
 };
@@ -167,11 +201,14 @@ export function systemEmailCopyProblem(key: SystemEmailKey, copy: SystemEmailCop
   const labels: Record<keyof SystemEmailCopy, string> = { subject: "Subject", heading: "Heading", body: "Body", buttonLabel: "Button label", footnote: "Footnote" };
   for (const field of SYSTEM_EMAIL_FIELDS) {
     const value = copy[field];
-    if (field !== "footnote" && !value.trim()) return `${labels[field]} can't be empty.`;
+    const empty = field === "body" && isRichBody(value) ? !richBodyText(value).join("").trim() : !value.trim();
+    if (field !== "footnote" && empty) return `${labels[field]} can't be empty.`;
     if (value.length > SYSTEM_EMAIL_LIMITS[field]) return `${labels[field]} is too long (${SYSTEM_EMAIL_LIMITS[field]} characters at most).`;
     if (field !== "body" && /[\r\n]/.test(value)) return `${labels[field]} must be one line.`;
     const allowed = SYSTEM_EMAILS[key].placeholders;
-    for (const [, name] of value.matchAll(/\{([a-z_]+)\}/g)) {
+    // In a rich body, check the text people will read: formatting inside a placeholder would hide it from the check.
+    const checked = field === "body" && isRichBody(value) ? richBodyText(value).join("\n") : value;
+    for (const [, name] of checked.matchAll(/\{([a-z_]+)\}/g)) {
       if (!Object.hasOwn(allowed, name!)) {
         const list = Object.keys(allowed);
         return `${labels[field]} uses {${name}}, which this email doesn't have.${list.length ? ` It can use ${list.map((item) => `{${item}}`).join(", ")}.` : " It has no placeholders."}`;
@@ -198,7 +235,12 @@ export function parseSystemEmailOverrides(value: unknown): SystemEmailOverrides 
   const layout = (value as Record<string, unknown>).layout;
   if (layout && typeof layout === "object" && !Array.isArray(layout)) {
     const width = (layout as Record<string, unknown>).logoWidth;
-    if (typeof width === "number" && Number.isFinite(width)) result.layout = { logoWidth: systemEmailLogoWidth({ layout: { logoWidth: width } }) };
+    const clean: SystemEmailLayout = {};
+    if (typeof width === "number" && Number.isFinite(width)) clean.logoWidth = systemEmailLogoWidth({ layout: { logoWidth: width } });
+    const fromName = parseSystemEmailFromName((layout as Record<string, unknown>).fromName);
+    if (fromName && fromName !== SYSTEM_EMAIL_FROM_NAME.default) clean.fromName = fromName;
+    if ((layout as Record<string, unknown>).align === "center") clean.align = "center";
+    if (Object.keys(clean).length) result.layout = clean;
   }
   return result;
 }

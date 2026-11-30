@@ -19,6 +19,7 @@ import { ispyImportLegacy } from "./ispy-import-legacy";
 import { ispyInboxPoll } from "./ispy-inbox-poll";
 import { ispyPromoScan } from "./ispy-promo-scan";
 import { ispyTrends } from "./ispy-trends";
+import { emailLogCleanup } from "./email-log-cleanup";
 import { jobRunsCleanup } from "./job-runs-cleanup";
 import { knowledgeConflictCheck } from "./knowledge-conflict-check";
 import { knowledgeIndustryLens } from "./knowledge-industry-lens";
@@ -71,6 +72,7 @@ export const JOBS: JobDefinition[] = [
   ispyInboxPoll,
   ispyPromoScan,
   ispyTrends,
+  emailLogCleanup,
   jobRunsCleanup,
   knowledgeConflictCheck,
   knowledgeIndustryLens,

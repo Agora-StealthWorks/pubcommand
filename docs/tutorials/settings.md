@@ -81,7 +81,7 @@ Turning an app off hides it but **keeps its data**.
 - **Brands**: add a brand and set its defaults, such as its logo.
 - **Publications**: Publication Setup (see its own guide).
 - **Domains**: connect your own web address to a website or funnel.
-- **Email**: your organization's email settings.
+- **Email**: your organization's email settings. Click **Sent emails** there to see every email sent for your organization: who it went to, the subject, whether it was delivered, and how many times it was opened and clicked. Search by subject or a full email address. Emails sent through your own Resend account show their opens and clicks in Resend instead.
 - **Activity**: who changed what, and when.
 
 ## Add your organization's logo
