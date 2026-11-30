@@ -62,7 +62,7 @@ Open any promo to see its record page.
 1. Click **+ Add new draft**.
 2. Choose **Upload** (Word, PDF, scanned pages, page images or screenshots) or **Paste**.
 3. Fill in **Label**, **What changed** and **Planned mail month**.
-4. Pick one: **Score it and compare with the current version**, **Open in Copy lab** (coming soon) or **Just save the draft**.
+4. Pick one: **Score it and compare with the current version**, **Open in Copy lab with other drafts** or **Just save the draft**.
 5. Click **Add draft**. It's saved as a new version of the same promo, never a separate promo.
 
 Scoring takes about 3 minutes. The card shows progress ("Reading the copy… 2 of 4") and refreshes by itself. If nothing has been scored yet, click **Score now**.
@@ -76,6 +76,25 @@ Each factor shows its strength (three bars), yes/no or a count, and what testing
 
 On **Breakdown**, click **Edit**, correct the fields and click **Save breakdown**. Your corrections are kept; the review won't overwrite them.
 
+## Compare drafts in Copy lab
+
+Use **Copy lab** when you have two to five versions of the copy for the same product (different leads, headlines or whole drafts) and want to know which to split-test first.
+
+1. In Promo Analyzer, click **Copy lab** in the menu above the page.
+2. Click **New comparison**.
+3. Give it a **Name**, type the **Product code** (like TPU), choose **Front-end or back-end**, and add the **Planned mail month** if you know it.
+4. For each variant, type a **label** and click **Paste** or **Upload** (Word, PDF, scanned pages or screenshots). Click **+ Add a variant** for more, up to five.
+5. Click **Compare variants**. It takes a few minutes; the page shows what it is doing and refreshes by itself.
+6. Read the result: the variants in order, each with a band (High, Middle or Low) and the three answers that set it apart (▲ helps, ▼ hurts). **The answers side by side** shows why.
+7. When your split test finishes, pick the winner and click **Record split-test winner**.
+
+From a promo, **+ Add new draft** → **Open in Copy lab with other drafts** saves the draft and opens a new comparison with the promo's current version and the draft already filled in.
+
+Tips:
+- **Too close to call** means the two rankings (done in a different order each time) disagreed on the best one. Test the top two.
+- Within one product the ranking matches real results only loosely (about +0.3). It tells you what to test first, not who wins.
+- Recording winners teaches the next model, and the list shows how often the tool's top pick won.
+
 ## Results and training
 
 You no longer type scores. Real results come from sales automatically, and the **Training** tab shows any scores entered before as history. Open **Lessons** to add rules every future written review should follow (they never change the prediction).
@@ -84,6 +103,7 @@ Everything you teach also goes into your brand's **Brain**.
 
 ## Other tabs
 
+- **Copy lab**: rank drafts for the same product before you split-test them.
 - **Performance**: how analyzed promos did.
 - **Lessons**: your rules for future reviews.
 - **Directory**: all promos in one list.

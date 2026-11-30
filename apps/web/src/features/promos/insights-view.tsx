@@ -4,6 +4,7 @@ import { TIER_LABELS, TIER_TONE, type TierKey } from "../../../../../modules/pro
 import { calibrationStats, type CalibrationPoint } from "../../../../../modules/promo-studio/similar";
 
 export const INSIGHT_VIEWS = [
+  ["copy-lab", "Copy lab"],
   ["performance", "Performance"],
   ["lessons", "Lessons"],
   ["directory", "Directory"],
