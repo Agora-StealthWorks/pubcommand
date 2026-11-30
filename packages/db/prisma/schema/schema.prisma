@@ -40,6 +40,8 @@ model Organization {
 
   plan        Plan                       @relation(fields: [planId], references: [id])
   brands      Brand[]
+  emailMessages      EmailMessage[]
+  emailMessageEvents EmailMessageEvent[]
   workspaces  Workspace[]
   memberships Membership[]
   roles       Role[]

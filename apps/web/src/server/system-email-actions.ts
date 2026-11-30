@@ -109,7 +109,7 @@ export async function sendSystemEmailTest(formData: FormData) {
     values: SYSTEM_EMAILS[key].sample,
     overrides,
   });
-  const result = await sendEmail({ to: auth.user.email, from: systemEmailFrom(overrides), subject: `[Test] ${message.subject}`, html: message.html, text: message.text });
+  const result = await sendEmail({ to: auth.user.email, from: systemEmailFrom(overrides), subject: `[Test] ${message.subject}`, html: message.html, text: message.text, log: { kind: "system_email_test" } });
   await appendPlatformAudit({
     actorId: auth.user.id,
     action: "system_email.test_sent",

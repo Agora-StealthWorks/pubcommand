@@ -114,7 +114,7 @@ async function inviteNotice(userId: string, email: string, lead: string, organiz
   const organizationName = organizationId
     ? ((await rawPrisma().organization.findUnique({ where: { id: organizationId }, select: { name: true } }))?.name ?? null)
     : null;
-  const delivered = await deliverMagicLink({ to: email, url: magicUrl, kind: "invite", organizationName, overrides: await loadSystemEmailOverrides() });
+  const delivered = await deliverMagicLink({ to: email, url: magicUrl, kind: "invite", organizationName, organizationId: organizationId ?? null, overrides: await loadSystemEmailOverrides() });
   return organizationInviteNotice({ lead, delivered, magicUrl, exposeOnPage: exposeMagicLinkOnPage() });
 }
 

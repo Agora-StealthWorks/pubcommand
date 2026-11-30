@@ -1,3 +1,4 @@
+import { recordEmail } from "@/features/email-log/store";
 import { addressOf, buildSiteUrl, formatFrom, inviteEmail, signInLinkEmail, resolveSite, systemEmailFromName, type SystemEmailOverrides } from "@pubcommand/core";
 export const DEFAULT_EMAIL_FROM = "login@pubcommand.com";
 
@@ -15,6 +16,16 @@ type MailResponse = {
   status: number;
   text: () => Promise<string>;
 };
+
+/** Resend's id for a sent email ({"id": "…"}), for matching opens and clicks. Null when it can't be read. */
+async function readResendId(response: MailResponse): Promise<string | null> {
+  try {
+    const data = JSON.parse(await response.text()) as { id?: unknown };
+    return typeof data.id === "string" ? data.id : null;
+  } catch {
+    return null;
+  }
+}
 
 export function emailFrom(env: MailEnv = process.env): string {
   const value = env.EMAIL_FROM?.trim() ?? "";
@@ -67,6 +78,8 @@ export async function deliverMagicLink(input: {
   organizationName?: string | null;
   /** Staff edits to the copy (Admin → Emails); callers load them with loadSystemEmailOverrides(). */
   overrides?: SystemEmailOverrides | null;
+  /** Invites: the organization they are joining, so its admins see the invite in their email log. */
+  organizationId?: string | null;
   env?: MailEnv;
   fetchImpl?: (url: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<MailResponse>;
   log?: (line: string) => void;
@@ -76,8 +89,11 @@ export async function deliverMagicLink(input: {
   const log = input.log ?? ((line: string) => console.info(line));
   const errorLog = input.errorLog ?? ((line: string) => console.error(line));
   const apiKey = env.RESEND_API_KEY?.trim() ?? "";
+  const logKind = input.kind === "login" ? "sign_in" : input.organizationName?.trim() ? "invite_organization" : "invite_staff";
+  const from = systemEmailFrom(input.overrides, env);
   if (!apiKey) {
     log(`[magic-link] ${input.url}`);
+    await recordEmail({ organizationId: input.organizationId ?? null, kind: logKind, subject: "(not sent: email is not set up)", fromHeader: from, recipients: [input.to], status: "logged" });
     return "logged";
   }
 
@@ -97,7 +113,7 @@ export async function deliverMagicLink(input: {
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      from: systemEmailFrom(input.overrides, env),
+      from,
       to: [input.to],
       subject,
       html: body.html,
@@ -107,7 +123,10 @@ export async function deliverMagicLink(input: {
   if (!response.ok) {
     const detail = await response.text();
     errorLog(`[magic-link] Resend failed (${response.status}) ${detail}`);
+    await recordEmail({ organizationId: input.organizationId ?? null, kind: logKind, subject, fromHeader: from, recipients: [input.to], status: "failed", error: `The email service returned ${response.status}.` });
     return "failed";
   }
+  const resendId = await readResendId(response);
+  await recordEmail({ organizationId: input.organizationId ?? null, kind: logKind, subject, fromHeader: from, recipients: [input.to], resendId, status: "sent" });
   return "sent";
 }

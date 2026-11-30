@@ -29,7 +29,7 @@ export async function POST(request: Request) {
       const link = `${linkOrigin}/reset-password?token=${issued.token}`;
       const overrides = await loadSystemEmailOverrides();
       const message = passwordResetEmail({ link, logoUrl: `${linkOrigin}/brand/logo-light.png`, minutes: MAGIC_LINK_TTL_MS.password_reset / 60_000, overrides });
-      const result = await sendEmail({ to: issued.email, from: systemEmailFrom(overrides), ...message });
+      const result = await sendEmail({ to: issued.email, from: systemEmailFrom(overrides), ...message, log: { kind: "password_reset" } });
       if (result.status === "logged") console.info("[password-reset] email not sent (RESEND_API_KEY unset)");
       if (result.status === "failed") console.error(`[password-reset] email failed: ${result.reason}`);
       await appendPlatformAudit({

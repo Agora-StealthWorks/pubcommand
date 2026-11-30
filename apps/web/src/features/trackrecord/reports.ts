@@ -80,7 +80,7 @@ export async function sendWeeklyReport(scope: TrackWorkScope, report: ReportRow)
   let logged = 0;
   let lastError: string | null = null;
   for (const member of recipients) {
-    const result: EmailResult = await sendEmail({ to: member.email, subject: report.subject, html: report.html, text: report.text });
+    const result: EmailResult = await sendEmail({ to: member.email, subject: report.subject, html: report.html, text: report.text, log: { kind: "track_record_report", organizationId: scope.organizationId } });
     if (result.status === "sent") sent += 1;
     else if (result.status === "logged") logged += 1;
     else lastError = result.reason;

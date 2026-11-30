@@ -24,6 +24,11 @@ export default async function SystemEmailsPage({ searchParams }: { searchParams:
       <PageHeader
         title="Emails"
         description="The emails PubCommand sends on its own behalf: invites, sign-in links and password resets. Edit the words and layout, preview them and send yourself a test. Organizations' own emails are in their Settings → Email."
+        actions={
+          <Link href="/emails/log" className="inline-flex min-h-11 items-center rounded-md border border-line bg-white px-4 text-sm font-medium hover:bg-canvas">
+            Sent emails
+          </Link>
+        }
       />
       <Flash error={query.error} notice={query.notice} />
       {!emailConfigured() ? (

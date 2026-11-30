@@ -85,6 +85,15 @@ Tip: "Forgot password" emails always link to the app address (app.pubcommand.com
 
 Organizations' own emails are in their **Settings → Email**, not here.
 
+### See every email that went out
+
+1. Go to **Platform Settings → Emails** and click **Sent emails**.
+2. Each row shows when it was sent, who it went to, the subject, the organization (or PubCommand), the type, whether it was delivered, and how many times it was opened and clicked.
+3. Type a subject or a full email address in **Search**. Pick **PubCommand's own** under **Show** to see only invites, sign-in links and password resets.
+4. Click **Older emails** at the bottom to go further back.
+
+Tip: opens and clicks show "—" until the Resend webhook is set up (an engineer adds it once). Opens are a rough guide: some mail apps open every email by themselves.
+
 ## Troubleshooting
 
 | What's happening | What to do |

@@ -87,7 +87,7 @@ export async function notifyTeam(organizationId: string, formId: string, respons
         items: batch.map((record) => ({ completedAt: record.completedAt ?? now, lines: answers ? answerLines(fields, record.answers) : null })),
       });
       // One message per recipient so team addresses are not shared with each other.
-      for (const recipient of group) results.push(await sendEmail({ to: recipient.email, ...mail }));
+      for (const recipient of group) results.push(await sendEmail({ to: recipient.email, ...mail, log: { kind: "form_notification", organizationId } }));
     }
     if (results.some((result) => result.status === "failed")) {
       outcome.failed += batch.length;
@@ -116,5 +116,5 @@ export async function sendConfirmation(organizationId: string, formId: string, r
   // Stamp first: a confirmation must never be sent twice, even if the send is retried by a reload.
   const claimed = await db.formResponse.updateMany({ where: { id: responseId, confirmationSentAt: null }, data: { confirmationSentAt: new Date() } });
   if (!claimed.count) return null;
-  return sendEmail({ to, ...mail });
+  return sendEmail({ to, ...mail, log: { kind: "form_confirmation", organizationId } });
 }

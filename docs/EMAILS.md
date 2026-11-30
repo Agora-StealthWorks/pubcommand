@@ -35,6 +35,19 @@ Edits are stored in `platform_settings` under the key `system_email_copy` (one e
 
 Password reset links never point at the console. Someone who uses **Forgot password** on `admin.pubcommand.com` gets a link to `app.pubcommand.com/reset-password` (`passwordResetLinkOrigin()` in `apps/web/src/lib/mail.ts`); the sign-in cookie covers every PubCommand host, so staff still reach the console afterwards. Requests from the app host or an organization's own address keep that address.
 
+## Email log (sent emails, opens and clicks)
+
+Every email PubCommand sends through `sendEmail()` (`apps/web/src/lib/email.ts`) or `deliverMagicLink()` is logged in `email_messages`: when, the From header, who it went to, the subject, what sent it (`kind`, such as `password_reset`, `invite_organization`, `form_notification`, `website_member`, `track_record_report`, `intel_digest`, `cub_*`) and the outcome. The body is never stored. Logging never blocks a send (`recordEmail()` in `apps/web/src/features/email-log/store.ts` never throws).
+
+- **Admin → Emails → Sent emails** (`admin.<root>/emails/log`, super admins, `platform.emails.manage`): every logged email, PubCommand's own and organizations', with an Organization column. Search by subject or a full email address; **Show** narrows to PubCommand's own; **Older emails** pages back 50 at a time.
+- **Settings → Email → Sent emails** (`/settings/email/log` on an organization's address, `settings.manage`): only that organization's emails (invites into it, website member emails, form notifications and confirmations, Track Record reports, Intel digests, CUB emails, test emails). PubCommand's own emails (no organization) and other organizations' never show: the tenant client filters by organization and row-level security hides rows whose `organization_id` doesn't match.
+
+Each row shows Sent, To, Subject, Type, Status (Sent, Delivered, Delayed, Bounced, Marked as spam, Failed, Not sent) and Opens / Clicks. Hover Opens for the first open, Clicks for the last link clicked.
+
+**Opens and clicks** come from Resend's webhook, `POST https://app.<root>/api/webhooks/resend` (`app/api/webhooks/resend/route.ts`). It needs, once, in Resend: open and click tracking turned on for the sending domain, and a webhook to that address for `email.delivered`, `email.delivery_delayed`, `email.bounced`, `email.complained`, `email.opened` and `email.clicked`, whose signing secret goes in `RESEND_WEBHOOK_SECRET` on Railway. Each delivery's Svix signature is checked (HMAC-SHA256, five-minute window) and its id is stored in `email_message_events`, so a retried delivery is counted once. Events for emails not in the log are acknowledged and ignored. Without the secret the route answers 503 and both pages say opens and clicks aren't tracked yet; they show "—" instead of numbers. Emails an organization sends through its own Resend account show "—" too: their events go to that account.
+
+Opens are approximate: some mail apps load every image automatically (Apple Mail Privacy Protection), so an email can show as opened without being read, and others block the tracking image.
+
 ## How they look
 
 Every system email uses the same template (`pubcommandSystemEmail` in `packages/core/src/email-layout.ts`):

@@ -1,3 +1,4 @@
+import { recordEmail } from "@/features/email-log/store";
 import { emailFrom } from "./mail";
 
 export type EmailResult = { status: "sent"; id: string | null } | { status: "logged" } | { status: "failed"; reason: string };
@@ -22,7 +23,30 @@ export async function sendEmail(input: {
   /** Another Resend key (an organization's own). Defaults to PubCommand's RESEND_API_KEY. */
   apiKey?: string | null;
   fetchImpl?: typeof fetch;
+  /**
+   * The email log (Admin → Emails → Sent log; the organization's Settings → Email → Sent emails):
+   * what sent it and for which organization (none = PubCommand's own). Every send is logged;
+   * without this it is logged as kind "other" with no organization.
+   */
+  log?: { kind: string; organizationId?: string | null; viaOrgKey?: boolean };
 }): Promise<EmailResult> {
+  const result = await deliver(input);
+  const from = input.from ?? emailFrom();
+  await recordEmail({
+    organizationId: input.log?.organizationId ?? null,
+    kind: input.log?.kind ?? "other",
+    subject: input.subject,
+    fromHeader: from,
+    recipients: (Array.isArray(input.to) ? input.to : [input.to]).map((value) => value.trim()).filter(Boolean),
+    resendId: result.status === "sent" ? result.id : null,
+    viaOrgKey: input.log?.viaOrgKey ?? false,
+    status: result.status,
+    error: result.status === "failed" ? result.reason : null,
+  });
+  return result;
+}
+
+async function deliver(input: Parameters<typeof sendEmail>[0]): Promise<EmailResult> {
   const recipients = (Array.isArray(input.to) ? input.to : [input.to]).map((value) => value.trim()).filter(Boolean);
   if (recipients.length === 0) return { status: "failed", reason: "No recipient." };
   const apiKey = (input.apiKey ?? process.env.RESEND_API_KEY)?.trim() ?? "";
