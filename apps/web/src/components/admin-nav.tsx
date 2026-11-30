@@ -9,9 +9,14 @@ import { adminGroupActive, adminLinkActive, isAdminNavGroup, visibleAdminNav } f
  * The console sidebar links. A client component on purpose: the console layout is not re-rendered
  * when someone moves between pages, so the current page is read from the browser (usePathname).
  * Reading it from the layout's request left the previous page highlighted.
+ * `base` (the console's address) is set when the menu is shown on another host (app.<root>): the
+ * links then go to the console, and nothing is highlighted.
  */
-export function AdminNav({ role }: { role: PlatformRole }) {
-  const pathname = usePathname() ?? "/";
+export function AdminNav({ role, base }: { role: PlatformRole; base?: string }) {
+  const browserPath = usePathname() ?? "/";
+  // On another host no console page is current: a path that matches nothing.
+  const pathname = base ? "\u0000" : browserPath;
+  const to = (href: string) => (base ? `${base.replace(/\/$/, "")}${href}` : href);
   const visible = visibleAdminNav(role);
   return (
       <nav className="mt-4" aria-label="Platform console">
@@ -28,7 +33,7 @@ export function AdminNav({ role }: { role: PlatformRole }) {
                   return (
                     <Link
                       key={child.href}
-                      href={child.href}
+                      href={to(child.href)}
                       aria-current={active ? "page" : undefined}
                       className={`flex min-h-9 items-center rounded-md px-2.5 text-[13px] ${active ? "bg-[#dbe7ff] font-semibold text-[#1e3a8a]" : "text-muted hover:bg-canvas hover:text-ink"}`}
                     >
@@ -39,7 +44,7 @@ export function AdminNav({ role }: { role: PlatformRole }) {
               </div>
             </details>
           ) : (
-            <Link key={entry.href} href={entry.href} aria-current={adminLinkActive(pathname, entry) ? "page" : undefined} className={navClass(adminLinkActive(pathname, entry))}>
+            <Link key={entry.href} href={to(entry.href)} aria-current={adminLinkActive(pathname, entry) ? "page" : undefined} className={navClass(adminLinkActive(pathname, entry))}>
               {entry.label}
             </Link>
           ),
