@@ -1,7 +1,7 @@
 import { platformCan, PLATFORM_PERMISSIONS } from "@pubcommand/core";
 import Link from "next/link";
 import { Denied, PageHeader } from "@/components/ui";
-import { updatePromoModelBrainNotes } from "@/features/promo-model/actions";
+import { updatePromoModelBrainNotes } from "@/features/promo-model/brain-actions";
 import { readSession, readStaff } from "@/lib/auth";
 import { currentRequest } from "@/lib/request";
 
