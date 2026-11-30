@@ -290,7 +290,8 @@ function ModelFieldsForm({ view, mailMonth, action }: { view: PromoModelView; ma
         </div>
         <div>
           <Label htmlFor="pm-product">Product</Label>
-          <Input id="pm-product" name="product" defaultValue={view.product ?? ""} maxLength={200} />
+          <Input id="pm-product" value={view.product ?? ""} readOnly disabled placeholder="From the creative code" />
+          <p className="mt-1 text-xs text-muted">The creative code&apos;s first three letters.</p>
         </div>
         <div>
           <Label htmlFor="pm-creative">Creative code</Label>

@@ -167,7 +167,6 @@ export default async function PromoPage({
       {busy ? (
         <LiveAnalysis
           promoId={promo.id}
-          sourceText={promo.sourceText}
           initial={{ status: promo.analysisStatus, error: promo.analysisError, text: promo.analysisLive ?? "", startedAt: promo.analysisStartedAt?.toISOString() ?? null }}
         />
       ) : null}

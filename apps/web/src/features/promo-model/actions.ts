@@ -35,58 +35,65 @@ function startScore(input: { organizationId: string; brandId: string; promoId: s
 }
 
 /**
- * + Add new draft: an uploaded file (Word, PDF, scanned pages, screenshots) or pasted copy becomes a new
- * promo_versions row with status draft, never a new promo. Images and scanned PDFs are kept as files and
- * transcribed when the draft is scored. `next` = "score" scores it now; anything else just saves it.
+ * + Add new draft: an uploaded file (Word, PDF, scanned pages, screenshots: one Word/PDF file or several page
+ * images) or pasted copy (`text`, or `pasted`) becomes a new promo_versions row with status draft, never a new
+ * promo. Images and scanned PDFs are kept as files and transcribed when the draft is scored. `whatChanged` is
+ * added to the label. `next` = "score" scores it now; "save" (and "lab", until a Copy lab route exists) just saves it.
  */
 export async function addDraft(formData: FormData) {
   const ctx = await promoAction("promo.write");
   const promo = await ownPromo(ctx.resolved.id, ctx.brand.id, field(formData, "promoId", 40));
   const back = (q: string) => page(promo.id, q);
-  const file = formData.get("file");
-  const upload = file instanceof File && file.size > 0 ? file : null;
-  if (upload && upload.size > MAX_FILE_BYTES) redirect(back(`error=${enc("That file is over 50 MB.")}`));
-  const ext = upload?.name.toLowerCase().split(".").pop() ?? "";
-  const imageType = upload ? IMAGE_TYPES[ext] : undefined;
+  const uploads = formData.getAll("file").filter((f): f is File => f instanceof File && f.size > 0);
+  if (uploads.some((f) => f.size > MAX_FILE_BYTES)) redirect(back(`error=${enc("That file is over 50 MB.")}`));
+  const imageTypeOf = (f: File) => IMAGE_TYPES[f.name.toLowerCase().split(".").pop() ?? ""];
+  const allImages = uploads.length > 0 && uploads.every((f) => imageTypeOf(f));
+  if (uploads.length > 1 && !allImages) redirect(back(`error=${enc("Choose one Word or PDF file, or several page images.")}`));
+  if (uploads.length > 40) redirect(back(`error=${enc("Choose up to 40 page images.")}`));
+  const pasted = field(formData, "text", 2_000_000) || field(formData, "pasted", 2_000_000);
 
   let text = "";
   let source = "pasted";
-  let keep: { filename: string; mimeType: string; data: Buffer; kind: string } | null = null;
-  if (upload && imageType) {
+  const keep: { filename: string; mimeType: string; data: Buffer; kind: string; pageNumber: number | null }[] = [];
+  if (allImages) {
     source = "page_capture";
-    keep = { filename: upload.name.slice(0, 200), mimeType: imageType, data: Buffer.from(await upload.arrayBuffer()), kind: "page_image" };
+    for (const [i, f] of uploads.entries()) {
+      keep.push({ filename: f.name.slice(0, 200), mimeType: imageTypeOf(f)!, data: Buffer.from(await f.arrayBuffer()), kind: "page_image", pageNumber: i + 1 });
+    }
   } else {
-    const extracted = await extractSource(upload, field(formData, "pasted", 2_000_000));
+    const extracted = await extractSource(uploads[0] ?? null, pasted);
     if ("error" in extracted) redirect(back(`error=${enc(extracted.error)}`));
     text = extracted.text;
     source = extracted.inputType === "docx" ? "docx" : extracted.inputType === "pdf" ? "pdf_text" : extracted.inputType === "scanned-pdf" ? "vision_transcript" : "pasted";
-    if (extracted.file) keep = { ...extracted.file, kind: "draft_source" };
+    if (extracted.file) keep.push({ ...extracted.file, kind: "draft_source", pageNumber: null });
   }
+  const whatChanged = field(formData, "whatChanged", 200);
   const plannedMonth = parseMonth(field(formData, "mailMonth", 7));
   const db = tenantDb(ctx.resolved.id);
   const count = await db.promoVersion.count({ where: { promoId: promo.id } });
   const version = await db.promoVersion.create({
     data: {
       organizationId: ctx.resolved.id, brandId: promo.brandId, promoId: promo.id,
-      label: field(formData, "label", 120) || `Draft ${count + 1}`,
+      label: [field(formData, "label", 120) || `Draft ${count + 1}`, whatChanged].filter(Boolean).join(" — "),
       status: "draft", source, text, copyHash: copyHash(text), wordCount: wordCount(text),
       mailMonth: plannedMonth, createdById: ctx.auth.user.id,
     },
   });
-  if (keep) {
+  for (const k of keep) {
     await db.promoFile.create({
       data: {
-        organizationId: ctx.resolved.id, promoId: promo.id, kind: keep.kind, category: `version:${version.id}`, filename: keep.filename,
-        mimeType: keep.mimeType, size: keep.data.length, data: new Uint8Array(keep.data), pageNumber: keep.kind === "page_image" ? 1 : null,
+        organizationId: ctx.resolved.id, promoId: promo.id, kind: k.kind, category: `version:${version.id}`, filename: k.filename,
+        mimeType: k.mimeType, size: k.data.length, data: new Uint8Array(k.data), pageNumber: k.pageNumber,
       },
     });
   }
-  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.auth.user.id, action: "promo_version.created", targetType: "promo_version", targetId: version.id, metadata: { promoId: promo.id, status: "draft", source } });
-  const score = field(formData, "next", 20) === "score";
+  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.auth.user.id, action: "promo_version.created", targetType: "promo_version", targetId: version.id, metadata: { promoId: promo.id, status: "draft", source, files: keep.length } });
+  const next = field(formData, "next", 20);
+  const score = next === "score";
   if (score) {
     startScore({ organizationId: ctx.resolved.id, brandId: promo.brandId, promoId: promo.id, versionId: version.id, actorId: ctx.auth.user.id, plannedMailMonth: plannedMonth?.toISOString().slice(0, 7) ?? null });
   }
-  redirect(back(`version=${version.id}&notice=${enc(score ? "Draft saved. Scoring it now: this takes a few minutes." : "Draft saved.")}`));
+  redirect(back(`version=${version.id}&notice=${enc(score ? "Draft saved. Scoring it now: this takes a few minutes." : next === "lab" ? "Draft saved. Copy lab is coming soon." : "Draft saved.")}`));
 }
 
 /** Score a version now (default: the promo's current copy). Adds a new frozen prediction; older ones stay. */
@@ -127,10 +134,15 @@ export async function updateBreakdown(formData: FormData) {
   const before = readBreakdown(promo.breakdown);
   await tenantDb(ctx.resolved.id).promo.updateMany({ where: { id: promo.id }, data: { breakdown: next as unknown as Prisma.InputJsonValue } });
   await appendOrgAudit(ctx.resolved.id, { actorId: ctx.auth.user.id, action: "promo.breakdown.updated", targetType: "promo", targetId: promo.id, metadata: { firstEdit: !before?.editedByStaff } });
-  redirect(page(promo.id, `notice=${enc("Breakdown saved.")}`));
+  const versionId = field(formData, "versionId", 40);
+  redirect(page(promo.id, `tab=breakdown${versionId ? `&version=${enc(versionId)}` : ""}&notice=${enc("Breakdown saved.")}`));
 }
 
-/** Front-end or back-end, the creative code (one per promo) and the planned mail month. */
+/**
+ * Front-end or back-end, the creative code (one per promo) and the planned mail month. The model's product is
+ * the creative code's first three characters, so a `product` field is not saved here (the promo's Details
+ * product is a different, free-text field).
+ */
 export async function setPromoModelFields(formData: FormData) {
   const ctx = await promoAction("promo.write");
   const promo = await ownPromo(ctx.resolved.id, ctx.brand.id, field(formData, "promoId", 40));
@@ -148,5 +160,5 @@ export async function setPromoModelFields(formData: FormData) {
     actorId: ctx.auth.user.id, action: "promo.model_fields.updated", targetType: "promo", targetId: promo.id,
     metadata: { fields: ["bucket", "mailMonth", "creativeCode"].filter((k) => formData.has(k)) },
   });
-  redirect(page(promo.id, `notice=${enc("Saved.")}`));
+  redirect(page(promo.id, `tab=versions&notice=${enc("Scoring details saved.")}`));
 }

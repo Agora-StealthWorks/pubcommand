@@ -200,7 +200,7 @@ describe("scorePromoVersion", () => {
     expect(view.creativeCode).toBe(code("main"));
     expect(view.product).toBe("TPU");
     expect(view.factors.length).toBeGreaterThan(80);
-    expect(view.factors.find((f) => f.key === "r1.l_hook")).toMatchObject({ group: "lead", status: "unproven", gap: false, value: { kind: "scale", max: 3 } });
+    expect(view.factors.find((f) => f.key === "r1.l_hook")).toMatchObject({ group: "lead", status: "held", direction: 1, gap: false, value: { kind: "scale", max: 3 } });
     expect(view.factors.some((f) => f.group === "traits")).toBe(true);
     expect(view.scoring).toEqual({ state: "done" });
     expect(view.canScore).toBe(true);

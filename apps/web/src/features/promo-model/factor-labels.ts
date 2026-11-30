@@ -2,12 +2,12 @@
  * Copy factors for the promo record page: every blind-reader answer (full reading, second reading, opening
  * reading) and every counted book trait, labelled and grouped, with what testing found about it.
  *
- * What testing found ("held", "reversed", "unproven"...) comes from ONE function, `factorRule`. Until the rules
- * notes land (rules.ts, another branch) every factor is "unproven"; plug rules in by replacing `factorRule` or
- * passing `rule` to `buildFactors`. The top-third levels are results-derived (top-third.json): they are only
- * shown to staff and never reach a reader or judge.
+ * What testing found ("held", "reversed", "unproven"...) comes from ONE function, `factorRule`, which reads the
+ * rules list (rules.ts `ruleForAnswerKey`). Tests can pass their own `rule` to `buildFactors`. The rules and the
+ * top-third levels are results-derived: they are only shown to staff and never reach a reader or judge.
  */
 import { QUESTIONS, type Question } from "./readers/rubrics";
+import { ruleForAnswerKey } from "./rules";
 import type { CopyFactor, RuleStatus } from "./view-types";
 
 type Group = CopyFactor["group"];
@@ -142,12 +142,36 @@ export function factorLabel(key: string): { label: string; group: Group; source?
 
 export type FactorRule = { status: RuleStatus; direction: -1 | 0 | 1 };
 
+const UNPROVEN: FactorRule = { status: "unproven", direction: 0 };
+
 /**
- * What testing found about a factor in this bucket. The single plug-in point for the rules notes (rules.ts):
- * until they exist every factor is "unproven".
+ * What testing found about a factor (`<part>.<answer key>`, part r1 | r2 | opening | traits) in this bucket, from
+ * rules.ts. A rule tested only on back-end (or front-end) promos is a "back_end_rule" there and unproven on the
+ * other bucket; "did not hold within product" with no measurable effect is "no_effect_in_product". Direction is
+ * the sign of the testbed correlation (+1 helps, -1 hurts) for held, reversed and bucket rules; 0 otherwise.
  */
-export function factorRule(_key: string, _bucket: "front_end" | "back_end" | null): FactorRule {
-  return { status: "unproven", direction: 0 };
+export function factorRule(key: string, bucket: "front_end" | "back_end" | null): FactorRule {
+  if (key.startsWith("traits.")) return UNPROVEN;
+  const rule = ruleForAnswerKey(key);
+  if (!rule) return UNPROVEN;
+  const sign: -1 | 0 | 1 = rule.r == null || rule.r === 0 ? 0 : rule.r > 0 ? 1 : -1;
+  switch (rule.status) {
+    case "held":
+      if (rule.scope === "back_end" || rule.scope === "front_end") {
+        const ruleBucket = rule.scope === "back_end" ? "back_end" : "front_end";
+        if (bucket && bucket !== ruleBucket) return UNPROVEN;
+        return { status: "back_end_rule", direction: sign };
+      }
+      return { status: "held", direction: sign };
+    case "reversed":
+      return { status: "reversed", direction: sign };
+    case "not_held":
+      return { status: rule.scope === "within_product" && rule.r == null ? "no_effect_in_product" : "not_held", direction: 0 };
+    case "retired":
+      return { status: "retired", direction: 0 };
+    default:
+      return UNPROVEN;
+  }
 }
 
 const SPEC = new Map<string, Question>();
