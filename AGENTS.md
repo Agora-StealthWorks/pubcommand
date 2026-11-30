@@ -127,6 +127,7 @@ details in audit metadata.
   against Postgres, and the web build. CI green is the gate for merging to `main`.
 - Merging to `main` deploys the `pubcommand` service on Railway. Migrations run on boot.
 - Database changes need a migration in `packages/db/prisma/schema/migrations/`.
+- Web tests must live under `apps/web/src/features/**` (`*.test.ts`): vitest includes nothing else, so tests elsewhere never run in CI.
 - Layout, commands and local setup: `README.md`. Architecture: `docs/ARCHITECTURE.md`. Adding an app: `docs/BUILDING-APPS.md`.
 - The Brain should always be learning and evaluating.
 
