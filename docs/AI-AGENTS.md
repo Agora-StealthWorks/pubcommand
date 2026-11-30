@@ -95,6 +95,12 @@ own organization and need the app's read permission in the brand; platform agent
   (imported real-world results, best first), `promo_best_performers` and `promo_lessons`.
   Platform callers (BrainChat) can name `organization: "pubcommand-console"` to read the console
   workspace, which holds the 114 promos imported from the OxfordHub analyzer and all imported promo results.
+- Promo Model (`promo.read`, `features/agents/promo-model-tools.ts`): `promo_model_get` (one promo's
+  Promo Model v1 view: the prediction's band, percentile in its front-end or back-end bucket, the copy /
+  product-average / head-to-head parts, `pre_mail` or `backtest`, late, model version and, once measured,
+  where it landed; the scoring state; the breakdown; the top 15 copy factors with their rule status and
+  whether they help or hurt; the versions with label, status and band; the codes). It never returns the
+  copy text, sales or revenue. Platform callers name the `organization`; BrainChat has it too.
 - Agora sales (platform callers only; never listed for organization agents): `sales_report`
   (Reporting → Sales grouped by creative code, pub or affiliate for New York dates, with totals; same
   filters as the Reporting page) and `sales_breakdown` (one row broken down).
@@ -251,6 +257,13 @@ with a `pca_` key.
   - Reporting, Agora sales (`features/agents/reporting-tools.ts`, see `docs/REPORTING.md`):
     - Read (every platform agent): `reporting_status` (sheets, mapping, history progress per tab, recent reads, range saved) and `reporting_sales` (the Sales report: group by creative code, pub or affiliate, Pub type, the same filters, sort, and `breakdown` to open one row).
     - Behind **Can make admin changes**, each with a reason in the platform audit log (`agents.admin.reporting.*`): `reporting_set_sheets` (daily: one link; history: every sheet, in order), `reporting_read_headers`, `reporting_set_mapping`, `reporting_read_daily_now`, and `reporting_history` (`start`, `stop`, or `clear` with `confirm: true`; clearing keeps the days from the daily sheet).
+  - Promo Model, behind **Can make admin changes** (never BrainChat): `promo_model_score` starts a
+    Score now run of a promo (or one `version_id`) in the background, in any organization or the console
+    workspace, and returns at once with `started` and the scoring state. The pipeline's own rules decide
+    `pre_mail` vs `backtest` (a promo that already mailed is a backtest), and its guard applies: a promo
+    already being scored returns `started: false`, and at most two runs go at once per server (the rest
+    wait). Needs a `reason`; written to the platform audit log as `promo_model.score_requested`
+    (target the promo, with the organization and reason). Read the result later with `promo_model_get`.
   - Deliberately left out: deleting or purging organizations and users, deleting a brand that
     has content, passwords, 2FA, impersonation, staff changes and domains.
   - Read anything (`features/agents/platform-audit-tools.ts`): `describe_data` lists every model and
