@@ -67,6 +67,7 @@ export function BrainSubnav({ path }: { path: string }) {
       {item("/brain/chat", "BrainChat", path.startsWith("/brain/chat"))}
       {item("/brain/conflicts", "Conflicts", path.startsWith("/brain/conflicts"))}
       {item("/brain/graph", "Graph", path.startsWith("/brain/graph"))}
+      {item("/brain/library", "Library", path.startsWith("/brain/library"))}
       {item("/brain/import", "Import", path.startsWith("/brain/import"))}
       {item("/brain/past", "Past promos & videos", path.startsWith("/brain/past"))}
       {item("/brain/new", "+ New note", path === "/brain/new")}
