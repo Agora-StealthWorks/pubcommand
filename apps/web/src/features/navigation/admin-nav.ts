@@ -23,42 +23,10 @@ export type AdminNavGroup = { id: string; label: string; children: AdminNavLink[
 export type AdminNavEntry = AdminNavLink | AdminNavGroup;
 
 export const ADMIN_NAV: AdminNavEntry[] = [
-  { href: "/orgs", label: "Organizations", permissions: [PLATFORM_PERMISSIONS.viewOrgs] },
-  {
-    href: "/users",
-    label: "Users",
-    permissions: [PLATFORM_PERMISSIONS.viewUsers, PLATFORM_PERMISSIONS.manageStaff],
-    alsoActive: (pathname) => pathname === "/staff",
-  },
-  { href: "/domains", label: "Domains", permissions: [PLATFORM_PERMISSIONS.manageDomains] },
-  {
-    href: "/apps",
-    label: "Apps",
-    permissions: [PLATFORM_PERMISSIONS.manageModules],
-    alsoActive: (pathname) => pathname === "/app-cards" || pathname === "/plans",
-  },
-  { href: "/roles", label: "Roles & groups", permissions: [PLATFORM_PERMISSIONS.manageStaff], superAdminOnly: true },
-  {
-    id: "brain",
-    label: "Master Brain",
-    children: [
-      { href: "/brain", label: "Brain", permissions: [PLATFORM_PERMISSIONS.manageBrain] },
-      { href: "/brain/chat", label: "BrainChat", permissions: [PLATFORM_PERMISSIONS.manageBrain] },
-    ],
-  },
-  { href: "/promo-studio", label: "Promo Analyzer", permissions: [PLATFORM_PERMISSIONS.manageBrain] },
-  {
-    href: "/intel/videos",
-    label: "VidRipper",
-    permissions: [PLATFORM_PERMISSIONS.manageBrain],
-    alsoActive: (pathname) => pathname.startsWith("/intel"),
-  },
-  { href: "/ispy", label: "iSpy", permissions: [PLATFORM_PERMISSIONS.manageIspy] },
-  { href: "/track-record", label: "Track Record", permissions: [PLATFORM_PERMISSIONS.viewOrgs] },
-  { href: "/reporting", label: "Reporting", permissions: [PLATFORM_PERMISSIONS.viewReporting] },
+  // Admin Settings first (above Organizations), as Stephen asked.
   {
     id: "platform",
-    label: "Platform Settings",
+    label: "Admin Settings",
     children: [
       {
         href: "/platform",
@@ -101,6 +69,39 @@ export const ADMIN_NAV: AdminNavEntry[] = [
       },
     ],
   },
+  { href: "/orgs", label: "Organizations", permissions: [PLATFORM_PERMISSIONS.viewOrgs] },
+  {
+    href: "/users",
+    label: "Users",
+    permissions: [PLATFORM_PERMISSIONS.viewUsers, PLATFORM_PERMISSIONS.manageStaff],
+    alsoActive: (pathname) => pathname === "/staff",
+  },
+  { href: "/domains", label: "Domains", permissions: [PLATFORM_PERMISSIONS.manageDomains] },
+  {
+    href: "/apps",
+    label: "Apps",
+    permissions: [PLATFORM_PERMISSIONS.manageModules],
+    alsoActive: (pathname) => pathname === "/app-cards" || pathname === "/plans",
+  },
+  { href: "/roles", label: "Roles & groups", permissions: [PLATFORM_PERMISSIONS.manageStaff], superAdminOnly: true },
+  {
+    id: "brain",
+    label: "Master Brain",
+    children: [
+      { href: "/brain", label: "Brain", permissions: [PLATFORM_PERMISSIONS.manageBrain] },
+      { href: "/brain/chat", label: "BrainChat", permissions: [PLATFORM_PERMISSIONS.manageBrain] },
+    ],
+  },
+  { href: "/promo-studio", label: "Promo Analyzer", permissions: [PLATFORM_PERMISSIONS.manageBrain] },
+  {
+    href: "/intel/videos",
+    label: "VidRipper",
+    permissions: [PLATFORM_PERMISSIONS.manageBrain],
+    alsoActive: (pathname) => pathname.startsWith("/intel"),
+  },
+  { href: "/ispy", label: "iSpy", permissions: [PLATFORM_PERMISSIONS.manageIspy] },
+  { href: "/track-record", label: "Track Record", permissions: [PLATFORM_PERMISSIONS.viewOrgs] },
+  { href: "/reporting", label: "Reporting", permissions: [PLATFORM_PERMISSIONS.viewReporting] },
 ];
 
 export function isAdminNavGroup(entry: AdminNavEntry): entry is AdminNavGroup {
