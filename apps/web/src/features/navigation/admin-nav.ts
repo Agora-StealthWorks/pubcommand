@@ -23,7 +23,6 @@ export type AdminNavGroup = { id: string; label: string; children: AdminNavLink[
 export type AdminNavEntry = AdminNavLink | AdminNavGroup;
 
 export const ADMIN_NAV: AdminNavEntry[] = [
-  { href: "/", label: "Overview", permissions: [PLATFORM_PERMISSIONS.viewOrgs] },
   { href: "/orgs", label: "Organizations", permissions: [PLATFORM_PERMISSIONS.viewOrgs] },
   {
     href: "/users",

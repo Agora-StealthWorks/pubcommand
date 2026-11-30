@@ -1,6 +1,6 @@
 import "@/features/brain/brain.css";
 import Link from "next/link";
-import { AppHostBar } from "@/components/app-host-frame";
+import { AppHostShell } from "@/components/app-host-frame";
 import { loadUserMenu } from "@/features/navigation/load-user-menu";
 import { listChangelog } from "@/features/changelog/load";
 import { ChangelogList, changelogAppFilter } from "@/features/changelog/list";
@@ -17,9 +17,8 @@ export default async function WhatsNewPage({ searchParams }: { searchParams: Pro
   const app = changelogAppFilter(query.app);
   const [entries, userMenu] = await Promise.all([listChangelog({ app }), loadUserMenu(user)]);
   return (
-    <>
-    <AppHostBar userMenu={userMenu} />
-    <main data-surface="app" className="mx-auto w-full max-w-3xl flex-1 px-4 py-8 sm:px-6">
+    <AppHostShell userMenu={userMenu}>
+    <div data-surface="app" className="mx-auto w-full max-w-3xl">
       <h1 className="text-3xl font-semibold">What&apos;s new</h1>
       <p className="mb-5 mt-1 text-sm text-muted">New and improved in PubCommand, newest first. Open &quot;Read more&quot; for the details.</p>
       {app ? (
@@ -28,7 +27,7 @@ export default async function WhatsNewPage({ searchParams }: { searchParams: Pro
         </p>
       ) : null}
       <ChangelogList entries={entries} basePath="/whats-new" />
-    </main>
-    </>
+    </div>
+    </AppHostShell>
   );
 }

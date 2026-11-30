@@ -15,7 +15,7 @@ You only see the pages your staff role allows. Some (Roles & groups, AI Agents, 
 
 ## The menu
 
-- **Overview**, **Organizations**, **Users**, **Domains**, **Apps**, **Roles & groups**
+- **Organizations** (the console opens here), **Users**, **Domains**, **Apps**, **Roles & groups**
 - **Master Brain**: **Brain** and **BrainChat**
 - **Promo Analyzer**, **VidRipper**, **iSpy**, **Track Record**
 - **Platform Settings**: **Overview**, **Emails**, **Usage** (with Activity, Audit and Jobs), **AI Agents**, **Changelog**, **Platform Support**

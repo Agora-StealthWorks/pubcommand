@@ -1,6 +1,6 @@
 import { buildSiteUrl } from "@pubcommand/core";
 import { redirect } from "next/navigation";
-import { AppHostBar } from "@/components/app-host-frame";
+import { AppHostShell } from "@/components/app-host-frame";
 import { PageHeader } from "@/components/ui";
 import { downloadItems } from "@/features/downloads/items";
 import { loadUserMenu } from "@/features/navigation/load-user-menu";
@@ -22,9 +22,8 @@ export default async function DownloadsPage() {
   const hosts = { rootDomain: rootDomain(), requestHost: request.host };
   const items = downloadItems();
   return (
-    <>
-      <AppHostBar userMenu={userMenu} />
-      <main data-surface="app" className="mx-auto w-full max-w-3xl flex-1 px-4 py-8 sm:px-6">
+    <AppHostShell userMenu={userMenu}>
+      <div data-surface="app" className="mx-auto w-full max-w-3xl">
         <PageHeader title="Downloads" description="Apps and tools that work with PubCommand." />
         <ul className="space-y-3">
           {items.map((item) => (
@@ -53,7 +52,7 @@ export default async function DownloadsPage() {
             </li>
           ))}
         </ul>
-      </main>
-    </>
+      </div>
+    </AppHostShell>
   );
 }

@@ -1,13 +1,14 @@
 import { buildSiteUrl } from "@pubcommand/core";
 import { loadOwnProfile, rawPrisma, tenantDb } from "@pubcommand/db";
 import { redirect } from "next/navigation";
-import { AppHostBar } from "@/components/app-host-frame";
+import { AppHostShell } from "@/components/app-host-frame";
 import { Avatar, avatarSrc } from "@/components/avatar";
 import { latestChangelog } from "@/features/changelog/load";
 import { loadUserMenu } from "@/features/navigation/load-user-menu";
 import { appHostLink } from "@/features/navigation/user-menu";
 import { readSession, readStaff, rootDomain, staffReady } from "@/lib/auth";
 import { currentRequest } from "@/lib/request";
+import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,10 @@ const CARD_BRANDS = 4;
 /**
  * app.<root>/: the signed-in home. A greeting, your organizations as cards (primary first),
  * the platform console for staff, What's new and quick links.
+ *
+ * Super admins see every organization (they can open any of them without being a member); everyone
+ * else sees the ones they belong to. Each card carries the organization's branding: the logo and
+ * primary color of its first branded brand.
  *
  * Right after login (no ?home=1), someone in exactly one organization who is not staff goes
  * straight to that organization, as before. The PubCommand logo in every sidebar links here
@@ -44,50 +49,69 @@ export default async function AppHomePage({ searchParams }: { searchParams: Prom
     redirect(buildSiteUrl({ ...hosts, site: { kind: "org", slug: memberships[0]!.organization.slug }, pathname: "/" }));
   }
 
+  // Super admins open every organization without being a member (lib/org.ts), so they see all of them here.
+  const superAdmin = Boolean(staff && staff.role === "SUPER_ADMIN" && staffReady(staff, auth.session));
+  const roleByOrg = new Map(memberships.map((membership) => [membership.organization.id, { role: membership.role.name, brandId: membership.brandId }]));
+  const orgs = superAdmin
+    ? await rawPrisma().organization.findMany({
+        where: { deletedAt: null, NOT: { slug: CONSOLE_ORG_SLUG } },
+        select: { id: true, name: true, slug: true, suspendedAt: true },
+        orderBy: { name: "asc" },
+        take: 500,
+      })
+    : memberships.map((membership) => membership.organization);
+
   const [userMenu, news, cards] = await Promise.all([
     loadUserMenu(auth.user),
     latestChangelog(5).catch(() => []),
     Promise.all(
-      memberships.map(async (membership) => {
-        const db = tenantDb(membership.organizationId);
-        const [brands, logos] = await Promise.all([
+      orgs.map(async (org) => {
+        const mine = roleByOrg.get(org.id);
+        const db = tenantDb(org.id);
+        const [brands, branding] = await Promise.all([
           db.brand.findMany({
-            where: membership.brandId ? { id: membership.brandId } : {},
+            where: mine?.brandId ? { id: mine.brandId } : {},
             select: { id: true, name: true },
             orderBy: { name: "asc" },
             take: CARD_BRANDS + 1,
           }),
           db.pubBrandBranding.findMany({
-            where: { OR: [{ logoMime: { not: null } }, { logoOnDarkMime: { not: null } }] },
-            select: { brandId: true, updatedAt: true, logoMime: true, primaryColor: true },
+            select: { brandId: true, updatedAt: true, logoMime: true, logoOnDarkMime: true, primaryColor: true },
           }),
         ]);
-        const logoFor = new Map(logos.map((row) => [row.brandId, row]));
-        const org = membership.organization;
+        const brandingFor = new Map(branding.map((row) => [row.brandId, row]));
+        const logoUrl = (brandId: string, version: Date) =>
+          buildSiteUrl({ ...hosts, site: { kind: "org", slug: org.slug }, pathname: `/brand-logo/${brandId}`, search: `?v=${version.getTime()}` });
+        // The organization's look: the first of its brands (in name order) that has a logo or a color.
+        const lead = brands.map((brand) => ({ brand, look: brandingFor.get(brand.id) })).find((entry) => entry.look && (entry.look.logoMime || entry.look.logoOnDarkMime || entry.look.primaryColor));
+        const color = lead?.look?.primaryColor && /^#[0-9a-f]{6}$/i.test(lead.look.primaryColor) ? lead.look.primaryColor : null;
         return {
           id: org.id,
           name: org.name,
-          role: membership.role.name,
+          role: mine?.role ?? "Super admin access",
           suspended: Boolean(org.suspendedAt),
           href: buildSiteUrl({ ...hosts, site: { kind: "org", slug: org.slug }, pathname: "/" }),
+          color,
+          logo: lead?.look && (lead.look.logoMime || lead.look.logoOnDarkMime) ? { src: logoUrl(lead.brand.id, lead.look.updatedAt), alt: `${lead.brand.name} logo`, onColor: !lead.look.logoMime } : null,
           moreBrands: brands.length > CARD_BRANDS,
-          brands: brands.slice(0, CARD_BRANDS).map((brand) => {
-            const logo = logoFor.get(brand.id);
-            return {
-              id: brand.id,
-              name: brand.name,
-              logo: logo
-                ? {
-                    src: buildSiteUrl({ ...hosts, site: { kind: "org", slug: org.slug }, pathname: `/brand-logo/${brand.id}`, search: `?v=${logo.updatedAt.getTime()}` }),
-                    background: logo.logoMime ? null : /^#[0-9a-f]{6}$/i.test(logo.primaryColor ?? "") ? logo.primaryColor! : "#1f2a44",
-                  }
-                : null,
-            };
-          }),
+          brands: brands.slice(0, CARD_BRANDS).map((brand) => ({ id: brand.id, name: brand.name })),
         };
       }),
     ),
   ]);
+  // The platform's numbers (the console's old Overview), for PubCommand staff only: never for
+  // organization members or organization admins.
+  const stats = staff
+    ? await Promise.all([
+        rawPrisma().organization.count({ where: { deletedAt: null, NOT: { slug: CONSOLE_ORG_SLUG } } }),
+        rawPrisma().platformStaff.count({ where: { disabledAt: null } }),
+        rawPrisma().platformAuditLog.count(),
+      ]).then(([orgCount, staffCount, auditCount]) => [
+        { label: "Organizations", value: orgCount, href: buildSiteUrl({ ...hosts, site: { kind: "admin" }, pathname: "/orgs" }) },
+        { label: "Active staff", value: staffCount, href: buildSiteUrl({ ...hosts, site: { kind: "admin" }, pathname: "/users", search: "?staff=1" }) },
+        { label: "Platform audit events", value: auditCount, href: buildSiteUrl({ ...hosts, site: { kind: "admin" }, pathname: "/usage/audit" }) },
+      ])
+    : null;
   const primaryId = profile?.primaryOrganizationId ?? null;
   const organizations = [...cards].sort((a, b) => Number(b.id === primaryId) - Number(a.id === primaryId));
   const consoleReady = staff ? staffReady(staff, auth.session) : false;
@@ -101,9 +125,8 @@ export default async function AppHomePage({ searchParams }: { searchParams: Prom
   ];
 
   return (
-    <>
-      <AppHostBar userMenu={userMenu} />
-      <main data-surface="app" className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
+    <AppHostShell userMenu={userMenu}>
+      <div data-surface="app" className="mx-auto w-full max-w-5xl">
         <div className="flex flex-wrap items-center gap-4">
           <Avatar src={avatarSrc(auth.user.id, profile?.avatarVersion)} name={name} email={auth.user.email} size="lg" />
           <div className="min-w-0 flex-1">
@@ -122,55 +145,70 @@ export default async function AppHomePage({ searchParams }: { searchParams: Prom
 
         <section className="mt-8" aria-labelledby="orgs-heading">
           <h2 id="orgs-heading" className="text-sm font-semibold uppercase tracking-wide text-muted">
-            Your organizations
+            {superAdmin ? "All organizations" : "Your organizations"}
           </h2>
           {organizations.length === 0 ? (
             <p className="mt-3 rounded-xl border border-line bg-white px-4 py-6 text-sm text-muted">You do not have access to any organization yet. Ask your admin for an invite.</p>
           ) : (
             <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {organizations.map((org) => (
-                <li key={org.id} className="flex min-w-0 flex-col rounded-xl border border-line bg-white p-4">
-                  <div className="flex min-w-0 items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="break-words font-semibold">{org.name}</p>
-                      <p className="text-sm text-muted">
-                        {org.role}
-                        {org.id === primaryId ? " · Primary" : ""}
-                        {org.suspended ? " · Suspended" : ""}
-                      </p>
-                    </div>
+                <li key={org.id} className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-white">
+                  {/* The organization's branding: its brand color as the banner, its logo on top. */}
+                  <div
+                    className="flex h-24 items-center justify-center px-4"
+                    style={{ background: org.logo && !org.logo.onColor ? "#ffffff" : org.color ?? "#1f2a44", borderBottom: org.color ? `4px solid ${org.color}` : undefined }}
+                  >
+                    {org.logo ? (
+                      <img src={org.logo.src} alt={org.logo.alt} className="max-h-16 max-w-full object-contain" loading="lazy" />
+                    ) : (
+                      <span className="truncate text-2xl font-semibold text-white">{org.name}</span>
+                    )}
                   </div>
-                  {org.brands.length > 0 ? (
-                    <ul className="mt-3 flex flex-wrap gap-2" aria-label={`${org.name} brands`}>
-                      {org.brands.map((brand) => (
-                        <li key={brand.id} className="min-w-0">
-                          {brand.logo ? (
-                            <span
-                              className="flex h-10 w-24 items-center justify-center rounded-md border border-line px-1.5"
-                              style={brand.logo.background ? { background: brand.logo.background } : undefined}
-                              title={brand.name}
-                            >
-                              <img src={brand.logo.src} alt={brand.name} className="max-h-8 w-full object-contain" loading="lazy" />
-                            </span>
-                          ) : (
-                            <span className="inline-flex h-10 max-w-[12rem] items-center truncate rounded-md border border-line bg-canvas px-2 text-xs font-medium">{brand.name}</span>
-                          )}
-                        </li>
-                      ))}
-                      {org.moreBrands ? <li className="inline-flex h-10 items-center text-xs text-muted">and more</li> : null}
-                    </ul>
-                  ) : null}
-                  <a href={org.href} className="mt-4 inline-flex min-h-11 items-center justify-center rounded-md border border-line px-4 text-sm font-semibold text-accent hover:bg-canvas sm:mt-auto sm:self-start">
-                    Open<span className="sr-only"> {org.name}</span>
-                    <span aria-hidden className="ml-1">
-                      →
-                    </span>
-                  </a>
+                  <div className="flex min-w-0 flex-1 flex-col p-4">
+                    <p className="break-words font-semibold">{org.name}</p>
+                    <p className="text-sm text-muted">
+                      {org.role}
+                      {org.id === primaryId ? " · Primary" : ""}
+                      {org.suspended ? " · Suspended" : ""}
+                    </p>
+                    {org.brands.length > 0 ? (
+                      <p className="mt-2 text-xs text-muted">
+                        {org.brands.map((brand) => brand.name).join(" · ")}
+                        {org.moreBrands ? " · and more" : ""}
+                      </p>
+                    ) : null}
+                    <a
+                      href={org.href}
+                      className="mt-4 inline-flex min-h-11 items-center justify-center rounded-md px-4 text-sm font-semibold text-white sm:mt-auto sm:self-start"
+                      style={{ background: org.color ?? "var(--accent, #1d4ed8)" }}
+                    >
+                      Open<span className="sr-only"> {org.name}</span>
+                      <span aria-hidden className="ml-1">
+                        →
+                      </span>
+                    </a>
+                  </div>
                 </li>
               ))}
             </ul>
           )}
         </section>
+
+        {stats ? (
+          <section className="mt-8" aria-labelledby="platform-heading">
+            <h2 id="platform-heading" className="text-sm font-semibold uppercase tracking-wide text-muted">
+              Platform (staff only)
+            </h2>
+            <div className="mt-3 grid gap-3 sm:grid-cols-3">
+              {stats.map((stat) => (
+                <a key={stat.label} href={stat.href} className="block rounded-xl border border-line bg-white p-4 hover:border-accent">
+                  <span className="block text-xs font-semibold uppercase text-muted">{stat.label}</span>
+                  <span className="mt-2 block text-3xl font-semibold">{stat.value.toLocaleString("en-US")}</span>
+                </a>
+              ))}
+            </div>
+          </section>
+        ) : null}
 
         <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <section aria-labelledby="news-heading" className="min-w-0">
@@ -218,8 +256,8 @@ export default async function AppHomePage({ searchParams }: { searchParams: Prom
             </ul>
           </section>
         </div>
-      </main>
-    </>
+      </div>
+    </AppHostShell>
   );
 }
 
