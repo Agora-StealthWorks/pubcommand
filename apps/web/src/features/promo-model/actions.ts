@@ -11,6 +11,7 @@ import { redirect } from "next/navigation";
 import { extractSource } from "../promos/server";
 import { promoAction } from "../promos/guard";
 import { retier } from "../promos/insights";
+import { copyLabNewHref } from "./copy-lab-href";
 import { parseBucket, parseMonth, setCreativeCode } from "./codes";
 import { cleanForModel, isScoring, scorePromoVersion, wordCount, type ScoreTrigger } from "./pipeline";
 import { copyHash } from "./readers/run";
@@ -39,7 +40,8 @@ function startScore(input: { organizationId: string; brandId: string; promoId: s
  * + Add new draft: an uploaded file (Word, PDF, scanned pages, screenshots: one Word/PDF file or several page
  * images) or pasted copy (`text`, or `pasted`) becomes a new promo_versions row with status draft, never a new
  * promo. Images and scanned PDFs are kept as files and transcribed when the draft is scored. `whatChanged` is
- * added to the label. `next` = "score" scores it now; "save" (and "lab", until a Copy lab route exists) just saves it.
+ * added to the label. `next` = "score" scores it now; "lab" opens a new Copy lab comparison of the current version and this draft;
+ * "save" just saves it.
  */
 export async function addDraft(formData: FormData) {
   const ctx = await promoAction("promo.write");
@@ -94,7 +96,8 @@ export async function addDraft(formData: FormData) {
   if (score) {
     startScore({ organizationId: ctx.resolved.id, brandId: promo.brandId, promoId: promo.id, versionId: version.id, actorId: ctx.auth.user.id, plannedMailMonth: plannedMonth?.toISOString().slice(0, 7) ?? null, trigger: "draft" });
   }
-  redirect(back(`version=${version.id}&notice=${enc(score ? "Draft saved. Scoring it now: this takes a few minutes." : next === "lab" ? "Draft saved. Copy lab is coming soon." : "Draft saved.")}`));
+  if (next === "lab") redirect(copyLabNewHref(promo.id, version.id));
+  redirect(back(`version=${version.id}&notice=${enc(score ? "Draft saved. Scoring it now: this takes a few minutes." : "Draft saved.")}`));
 }
 
 /** Score a version now (default: the promo's current copy). Adds a new frozen prediction; older ones stay. */

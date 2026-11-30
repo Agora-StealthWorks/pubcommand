@@ -5,7 +5,7 @@
  * The actions are server actions posted as forms. Field names the UI sends (all include `promoId`):
  * - addDraft: `file` (one Word/PDF/scanned PDF, or several page images/screenshots) or `text` (pasted; `pasted`
  *   also accepted), `label`, `whatChanged` (added to the label), `mailMonth` (YYYY-MM), `next` = "score" | "lab" | "save"
- *   ("lab" saves until a Copy lab route exists).
+ *   ("lab" saves, then opens a new Copy lab comparison of the current version and the draft).
  * - scoreNow: `versionId` (the version being viewed; empty = the newest).
  * - updateBreakdown: `versionId`, `about`, `bigIdea`, `mechanism`, `expert`, `product`, `price`, `payment`,
  *   `premiums` (one per line), `guarantee`, `urgency`, `teasedWhat`, `teasedGuess`, `teasedConfidence` ("high" | "medium" | "low" | "").

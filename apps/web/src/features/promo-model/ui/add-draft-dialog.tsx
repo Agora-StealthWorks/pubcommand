@@ -17,7 +17,6 @@ export function AddDraftDialog({
   promoTitle,
   action,
   canScore,
-  copyLabHref,
   defaultMailMonth,
   triggerClassName,
 }: {
@@ -25,8 +24,11 @@ export function AddDraftDialog({
   promoTitle: string;
   action: PromoFormAction;
   canScore: boolean;
-  /** Copy lab's route; null shows the option as "coming soon". */
-  copyLabHref: string | null;
+  /**
+   * Kept for callers; Copy lab is always available now. After saving, the draft opens in a new Copy lab comparison
+   * with the promo's current version (`copyLabNewHref(promoId, draftVersionId)`, done by the addDraft action).
+   */
+  copyLabHref?: string | null;
   /** YYYY-MM. */
   defaultMailMonth?: string | null;
   triggerClassName?: string;
@@ -42,7 +44,7 @@ export function AddDraftDialog({
       disabled: !canScore,
       note: canScore ? undefined : "Not configured",
     },
-    { id: "lab", title: "Open in Copy lab with other drafts", body: 'Rank several drafts at once; "too close to call" when the judges disagree.', disabled: !copyLabHref, note: copyLabHref ? undefined : "Coming soon" },
+    { id: "lab", title: "Open in Copy lab with other drafts", body: 'Rank it against the current version and other drafts; "too close to call" when the judges disagree. Opens Copy lab with both filled in.' },
     { id: "save", title: "Just save the draft", body: "No scoring yet." },
   ];
   return (
