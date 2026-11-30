@@ -31,6 +31,8 @@ BrainChat is a chat in the console that knows the Master Brain and can look at l
 
 ## Tips
 
+- Asking about a stock ("Which editors recommended NVIDIA?") checks the track records, the editors' bios and promo claims all at once. Recorded trades come first; claims from promo copy are labelled as claims.
+
 - Short questions get short answers. Ask for "more detail" or "a table" when you want it.
 - BrainChat only gives suggestions (topics, angles, subject lines) when you ask for them, and says what each one is based on.
 - Numbers come from the apps, with the dates they cover. If something is not in the data, BrainChat says so instead of guessing.

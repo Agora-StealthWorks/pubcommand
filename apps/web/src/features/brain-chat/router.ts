@@ -9,7 +9,7 @@ import { askJev, type AiEffort, type ChatActivity, type JevQuestion } from "@pub
 
 /** Data tools by group. BrainChat's own Brain tools and list_organizations are always sent. */
 export const TOOL_GROUPS = {
-  track_record: { label: "Track Record", tools: ["track_record_publications", "track_record_trades"], question: "Does answering need trading performance, track records, trades, win rates or returns of publications (Track Record)?" },
+  track_record: { label: "Track Record", tools: ["track_record_publications", "track_record_trades"], question: "Does answering need stock picks or recommendations (who recommended, bought, sold or holds a stock or ticker), trades, open positions, win rates, returns or track records of publications or editors?" },
   promos: { label: "Promos", tools: ["promo_search", "promo_get", "promo_results", "promo_best_performers", "promo_lessons"], question: "Does answering need promos, sales letters, promo copy, promo reviews and scores, promo results or copy lessons (Promo Analyzer)?" },
   sales: { label: "Sales", tools: ["sales_report", "sales_breakdown"], question: "Does answering need sales, orders, revenue or average order value figures?" },
   ispy: {
@@ -22,7 +22,7 @@ export const TOOL_GROUPS = {
 } as const;
 
 export type ToolGroup = keyof typeof TOOL_GROUPS;
-export const ALWAYS_TOOLS = ["search_brain", "read_note", "list_brain", "save_note", "list_organizations"] as const;
+export const ALWAYS_TOOLS = ["search_brain", "read_note", "list_brain", "save_note", "list_organizations", "ticker_lookup"] as const;
 
 /** Below this probability a group is left out; low on purpose: a missing tool hurts more than an extra one. */
 export const GROUP_THRESHOLD = 0.35;
