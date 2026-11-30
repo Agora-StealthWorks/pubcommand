@@ -17,7 +17,8 @@
   and set `RESEND_WEBHOOK_SECRET` on Railway.
 - Invite emails sent from the console still link to `admin.` (only the reset link was in scope). Ask Stephen.
 - UI proposal: move Layout to its own tab on Admin → Emails instead of under every email.
-- Organizations that use their own Resend key: opens/clicks go to their account (log shows "—"). A per-organization webhook secret would fix it.
+- Organizations that use their own Resend key: opens/clicks go to their account (log shows "—"). Stephen (2026-11-30): no per-organization Resend setup for now; don't build it.
+- Stephen's rule: every PubCommand email (invites, including into an organization, sign-in links, resets) comes from PubCommand's sender and Resend account, never the organization's. Locked by `features/email/mail-delivery.test.ts`.
 - Log search is row-by-row; add GIN (`recipients`) and `pg_trgm` (`subject`) indexes, built CONCURRENTLY, once the table is large.
 
 **Lesson:** `apps/web/vitest.config.ts` only includes `src/features/**/*.test.ts`. Tests under `src/lib` (the old `node:test`

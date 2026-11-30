@@ -23,6 +23,25 @@ describe("magic link delivery", () => {
     assert.deepEqual(lines, ["[magic-link] https://admin.pubcommand.com/api/auth/magic-link/verify?token=abc"]);
   });
 
+  it("sends organization invites from PubCommand's sender, never the organization's", async () => {
+    let body = "";
+    const result = await deliverMagicLink({
+      to: "magic-link-test@example.com",
+      url: "https://oxford.pubcommand.com/api/auth/magic-link/verify?token=abc",
+      kind: "invite",
+      organizationName: "The Oxford Group",
+      env: { RESEND_API_KEY: "re_test", EMAIL_FROM: "login@pubcommand.com" },
+      fetchImpl: async (_url, init) => {
+        body = init.body;
+        return { ok: true, status: 200, text: async () => "" };
+      },
+    });
+    assert.equal(result, "sent");
+    const payload = JSON.parse(body) as { from: string; subject: string };
+    assert.equal(payload.from, '"PubCommand" <login@pubcommand.com>');
+    assert.match(payload.subject, /The Oxford Group/);
+  });
+
   it("sends through Resend and does not log the link", async () => {
     const lines: string[] = [];
     let body = "";
