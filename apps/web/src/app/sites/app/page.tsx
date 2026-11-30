@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { AppHostShell } from "@/components/app-host-frame";
 import { Avatar, avatarSrc } from "@/components/avatar";
 import { latestChangelog } from "@/features/changelog/load";
+import { orgBrandingSummary } from "@/features/org-branding/server";
 import { loadUserMenu } from "@/features/navigation/load-user-menu";
 import { appHostLink } from "@/features/navigation/user-menu";
 import { readSession, readStaff, rootDomain, staffReady } from "@/lib/auth";
@@ -21,7 +22,7 @@ const CARD_BRANDS = 4;
  *
  * Super admins see every organization (they can open any of them without being a member); everyone
  * else sees the ones they belong to. Each card carries the organization's branding: the logo and
- * primary color of its first branded brand.
+ * primary color of the organization's own branding (Settings → General), else of its first branded brand.
  *
  * Someone who is not platform staff and is in exactly one organization never sees this page: it
  * always sends them straight into that organization. Platform staff get the console's sidebar here;
@@ -69,7 +70,7 @@ export default async function AppHomePage() {
       orgs.map(async (org) => {
         const mine = roleByOrg.get(org.id);
         const db = tenantDb(org.id);
-        const [brands, branding] = await Promise.all([
+        const [brands, branding, own] = await Promise.all([
           db.brand.findMany({
             where: mine?.brandId ? { id: mine.brandId } : {},
             select: { id: true, name: true },
@@ -79,14 +80,22 @@ export default async function AppHomePage() {
           db.pubBrandBranding.findMany({
             select: { brandId: true, updatedAt: true, logoMime: true, logoOnDarkMime: true, primaryColor: true },
           }),
+          orgBrandingSummary(org.id),
         ]);
         const brandingFor = new Map(branding.map((row) => [row.brandId, row]));
         // Served from this host (sites/app/org-logo), never the organization's own host.
         const logoUrl = (brandId: string, version: Date) =>
           buildSiteUrl({ ...hosts, site: { kind: "app" }, pathname: `/org-logo/${org.id}/${brandId}`, search: `?v=${version.getTime()}` });
-        // The organization's look: the first of its brands (in name order) that has a logo or a color.
+        // The organization's look: its own branding (Settings → General → Organization logo) first;
+        // without one, the first of its brands (in name order) that has a logo or a color.
         const lead = brands.map((brand) => ({ brand, look: brandingFor.get(brand.id) })).find((entry) => entry.look && (entry.look.logoMime || entry.look.logoOnDarkMime || entry.look.primaryColor));
-        const color = lead?.look?.primaryColor && /^#[0-9a-f]{6}$/i.test(lead.look.primaryColor) ? lead.look.primaryColor : null;
+        const brandColor = lead?.look?.primaryColor && /^#[0-9a-f]{6}$/i.test(lead.look.primaryColor) ? lead.look.primaryColor : null;
+        const color = own?.primaryColor ?? brandColor;
+        const brandLogo = lead?.look && (lead.look.logoMime || lead.look.logoOnDarkMime) ? { src: logoUrl(lead.brand.id, lead.look.updatedAt), alt: `${lead.brand.name} logo`, onColor: !lead.look.logoMime } : null;
+        const ownLogo =
+          own && (own.hasLight || own.hasDark)
+            ? { src: buildSiteUrl({ ...hosts, site: { kind: "app" }, pathname: `/org-logo/${org.id}`, search: `?v=${own.version}` }), alt: `${org.name} logo`, onColor: !own.hasLight }
+            : null;
         return {
           id: org.id,
           name: org.name,
@@ -94,7 +103,7 @@ export default async function AppHomePage() {
           suspended: Boolean(org.suspendedAt),
           href: buildSiteUrl({ ...hosts, site: { kind: "org", slug: org.slug }, pathname: "/" }),
           color,
-          logo: lead?.look && (lead.look.logoMime || lead.look.logoOnDarkMime) ? { src: logoUrl(lead.brand.id, lead.look.updatedAt), alt: `${lead.brand.name} logo`, onColor: !lead.look.logoMime } : null,
+          logo: ownLogo ?? brandLogo,
           moreBrands: brands.length > CARD_BRANDS,
           brands: brands.slice(0, CARD_BRANDS).map((brand) => ({ id: brand.id, name: brand.name })),
         };

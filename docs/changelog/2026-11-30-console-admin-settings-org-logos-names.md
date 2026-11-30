@@ -6,6 +6,6 @@ apps: [console, settings, dashboard]
 ---
 
 - `features/navigation/admin-nav.ts`: the "Platform Settings" group is now **Admin Settings** and comes first, above Organizations.
-- `features/orgs/org-logo.ts` (`consoleOrgLogos`): each organization's logo is its first branded brand's (light logo, else the dark one on its main color), served by the console route `/orgs/<org>/brand-logo/<brand>/<slot>`. It's shown in the Organizations table and the organization page header, with an initial tile when there's no logo.
-- `server/org-actions.ts` `updateSettings`: Settings → General → **Display name** now also updates `organizations.name`, which the menus, switcher, console and home cards read. Migration `20261130130000_org_name_from_display_name` carries earlier renames across.
+- `features/orgs/org-logo.ts` (`consoleOrgLogos`): each organization's logo is its own **Organization logo** (`organization_branding`, `/orgs/<org>/org-logo/<slot>`), else its first branded brand's (`/orgs/<org>/brand-logo/<brand>/<slot>`); a dark-only logo sits on its main color. It's shown in the Organizations table and the organization page header, with an initial tile when there's no logo.
+- `server/org-actions.ts` `updateSettings`: Settings → General → **Display name** now also updates `organizations.name`, which the menus, switcher, console and home cards read. Migration `20261130140000_org_name_from_display_name` carries earlier renames across.
 - Home (`app/sites/app/page.tsx`): super admins' **All organizations** now includes the console workspace (`pubcommand-console`).
