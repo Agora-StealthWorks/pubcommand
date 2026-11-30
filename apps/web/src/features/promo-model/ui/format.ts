@@ -229,27 +229,52 @@ export function emptyView(promoId: string): PromoModelView {
   };
 }
 
+/** The record's six tabs. Documents, Package, Copy, Details, Training and History are sections of More. */
 export const RECORD_TABS = [
   { id: "breakdown", label: "Breakdown" },
   { id: "factors", label: "Copy factors" },
   { id: "review", label: "Review" },
   { id: "versions", label: "Versions & drafts" },
-  { id: "files", label: "Documents" },
   { id: "results", label: "Results" },
+  { id: "more", label: "More" },
+] as const;
+export type RecordTab = (typeof RECORD_TABS)[number]["id"];
+
+/** The sections of More, in order; each id is also its anchor (#files…) and its old ?tab= id. */
+export const MORE_SECTIONS = [
+  { id: "files", label: "Documents" },
   { id: "package", label: "Package" },
   { id: "copy", label: "Copy" },
   { id: "details", label: "Details" },
-  { id: "training", label: "Training" },
+  { id: "training", label: "Training (read-only)" },
   { id: "history", label: "History" },
 ] as const;
-export type RecordTab = (typeof RECORD_TABS)[number]["id"];
+export type MoreSection = (typeof MORE_SECTIONS)[number]["id"];
 
 /** Old analyzer tab keys (?tab=summary…) now live under Review; they map to its sections. */
 const REVIEW_SECTION_KEYS = ["live", "summary", "overview", "headline", "outline", "sixteen", "offer", "tease", "compliance", "cub"];
 
-/** Reads ?tab=: unknown → Breakdown; old review keys → Review with that section. */
-export function resolveRecordTab(tab: string | undefined, section?: string): { tab: RecordTab; section: string | null } {
-  if (tab && REVIEW_SECTION_KEYS.includes(tab)) return { tab: "review", section: tab };
+/**
+ * Reads ?tab=: unknown → Breakdown; old review keys → Review with that section; old Documents, Package, Copy, Details,
+ * Training and History tabs → More with that section as `anchor`.
+ */
+export function resolveRecordTab(tab: string | undefined, section?: string): { tab: RecordTab; section: string | null; anchor: MoreSection | null } {
+  if (tab && REVIEW_SECTION_KEYS.includes(tab)) return { tab: "review", section: tab, anchor: null };
+  const more = MORE_SECTIONS.find((s) => s.id === tab);
+  if (more) return { tab: "more", section: null, anchor: more.id };
   const found = RECORD_TABS.find((t) => t.id === tab);
-  return { tab: found ? found.id : "breakdown", section: found?.id === "review" ? (section ?? null) : null };
+  return { tab: found ? found.id : "breakdown", section: found?.id === "review" ? (section ?? null) : null, anchor: null };
+}
+
+/**
+ * Where an old ?tab= link (files, package, copy, details, training, history) now lives: the same page with
+ * tab=more and the section's anchor, keeping every other parameter. Null when the link is already current.
+ */
+export function legacyTabHref(basePath: string, query: Readonly<Record<string, string | undefined>>): string | null {
+  const { anchor } = resolveRecordTab(query.tab);
+  if (!anchor) return null;
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) if (value !== undefined && key !== "tab") search.set(key, value);
+  search.set("tab", "more");
+  return `${basePath}?${search.toString()}#${anchor}`;
 }

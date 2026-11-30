@@ -30,7 +30,7 @@ export default async function NewPackagePage({
   return (
     <div className="max-w-3xl space-y-4">
       <div>
-        <Link href={`/promo-studio/${promo.id}?tab=package`} className="text-sm text-accent hover:underline">
+        <Link href={`/promo-studio/${promo.id}?tab=more#package`} className="text-sm text-accent hover:underline">
           ← {promo.title}
         </Link>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight">New copy package</h1>

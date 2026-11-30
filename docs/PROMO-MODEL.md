@@ -6,7 +6,8 @@ The promo model predicts how a long-form promo (a sales letter or video script) 
 
 - AI **readers** answer fixed questions about the copy (a full reading, a second reading of the opening and close, an opening reading, and a head-to-head ranking against the same product's earlier promos). They never see results, codes or sales. See `apps/web/src/features/promo-model/readers/README.md`.
 - **Code** turns the answers into a score and combines it with the product's past average and the head-to-head ranking. The AI never outputs the final score.
-- Every prediction is **frozen** when it is made (`promo_predictions`). A re-score adds a new row; the first one is the prediction of record. A prediction made after the code's first sale is marked **late** and never judged.
+- Every prediction is **frozen** when it is made (`promo_predictions`). A re-score (only from Score now) adds a new row; the first one is the prediction of record. A prediction made after the code's first sale is marked **late** and never judged.
+- Every prediction records its **context** (`parts.context`): **pre_mail** when it was made before the promo mailed (a planned mail month this month or later, no sales on its code, no past run start, not an iSpy, Intel or imported promo), otherwise **backtest** (older rows without a context count as backtests). Only pre-mail predictions get web search for timeliness and count in tracking; backtests are shown on the promo with a "backtest, not pre-mail" label and counted apart. A review starts scoring by itself only for a new upload with a planned mail month (its first review); everything else is scored with Score now, so a bulk re-analysis never re-scores old promos.
 - Tested on promos it never saw: **+0.62** (Spearman correlation with the result rank, 158 promos). About 40 variants were tried on the same promos, so copy alone is treated as +0.50 to +0.55. Scoring the same promos twice on two halves of their lists agrees at about 0.85: that is the ceiling for any predictor.
 
 ## The result it predicts
@@ -21,7 +22,7 @@ The **Promo model** page in the admin console (`/promo-model`) is for platform s
 - **Average result rank by predicted band** (Low, Middle, High), with counts. High should sit clearly above Low.
 - **Within product**: the correlation after removing each product's average (products with at least 3 measured promos).
 - **Each part on its own**: copy score, product average, head-to-head, and copy plus product average.
-- **Coverage** for the month: promos first mailed (from Reporting's mail dates), scored before mailing, scored late, with 30-day results, re-runs.
+- **Coverage** for the month: promos first mailed (from Reporting's mail dates), scored before mailing, scored late, with 30-day results, re-runs, and backtests (counted apart). Coverage, the late share, every correlation, the bands and the rules' live evidence use pre-mail predictions only.
 - **Biggest misses**: the five promos furthest above and below their prediction (measured this month, or the latest 50 when none were).
 - **Alarms**: rolling correlation below +0.35 on 50 or more promos, or its range includes zero; copy adds nothing over product average two months running; High band not above Low; more than 20% of the month's promos scored late; reader drift (the 20-promo monthly re-read, shown as "not checked" until it is built).
 
@@ -35,7 +36,7 @@ Each rule is also checked on promos scored before mailing (live r with a range, 
 
 ## What the Brain learns (Master Brain folder "Promo model")
 
-The job `promo-model.brain` writes these notes on the 1st of each month (reporting on the month just ended), on boot when the model card is missing, from Usage → Jobs → Run now, and from **Update Brain notes** on the Promo model page (logged as `promo_model.brain_notes_updated` on `main_brain_note`):
+The job `promo-model.brain` writes these notes on the 1st of each month (reporting on the month just ended), on boot when the model card is missing, from Usage → Jobs → Run now, and from **Update Brain notes** on the Promo model page (each logged as `promo_model.brain_notes_updated` on `main_brain_note`, counts only; job runs carry `scheduled: true`):
 
 - **Model card**: what the model is and predicts, the tested numbers with their caveats, the production version from `promo_model_versions`, the limits, and that the old OxfordHub and vault lesson stores are unverified, outcome-derived.
 - **One note per rule** with its status, testbed evidence and live evidence by month.

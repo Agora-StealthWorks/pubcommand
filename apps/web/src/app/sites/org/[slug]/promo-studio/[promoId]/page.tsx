@@ -1,7 +1,7 @@
 import { brandProfile } from "@pubcommand/core";
 import { Badge, Button, Input, Label } from "@pubcommand/ui";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
 import { addPromoFile, deletePromo, reanalyzePromo, removePromoFile, updatePromoDetails } from "@/features/promos/actions";
 import { ComplianceTab, CubTab, HeadlineTab, OfferTab, OutlineTab, OverviewTab, SixteenWordTab, TeaseTab } from "@/features/promos/analysis-view";
@@ -26,7 +26,7 @@ import { analysisDigest, effectiveScorecard, isStoredV2 } from "../../../../../.
 
 import { PromoRecord, resolveRecordTab } from "@/features/promo-model/ui/promo-record";
 import { addDraft, loadPromoModelView, scoreNow, setPromoModelFields, updateBreakdown } from "@/features/promo-model/ui/data";
-import { emptyView } from "@/features/promo-model/ui/format";
+import { emptyView, legacyTabHref } from "@/features/promo-model/ui/format";
 
 /** The copy review's sections (v2 analyses). CUB is no longer written; older reviews that have one still show it, read-only. */
 const SECTION_TABS = [
@@ -62,6 +62,9 @@ export default async function PromoPage({
 }) {
   const { slug, promoId } = await params;
   const query = await searchParams;
+  // Documents, Package, Copy, Details, Training and History are sections of More now: old ?tab= links land there.
+  const moved = legacyTabHref(`/promo-studio/${promoId}`, query);
+  if (moved) redirect(moved);
   const access = await promoPage(slug);
   if ("denied" in access) {
     if (access.denied === "notfound") notFound();
@@ -83,15 +86,15 @@ export default async function PromoPage({
   const reviewSections: readonly (readonly [string, string])[] = !busy && hasOldCub ? [...baseSections, CUB_TAB] : baseSections;
   const section = reviewSections.some(([key]) => key === askedSection) ? askedSection! : (reviewSections[0]?.[0] ?? null);
   const [packages, insights, pickerOptions, view] = await Promise.all([
-    tab === "package" ? listPackages(ctx.resolved.id, promo.id) : Promise.resolve([]),
+    tab === "more" ? listPackages(ctx.resolved.id, promo.id) : Promise.resolve([]),
     promoInsights(ctx.resolved.id, ctx.brand.id, promo.id),
-    tab === "details" ? getPickerOptions(ctx.resolved.id, ctx.brand.id) : Promise.resolve(null),
+    tab === "more" ? getPickerOptions(ctx.resolved.id, ctx.brand.id) : Promise.resolve(null),
     loadPromoModelView(ctx.resolved.id, ctx.brand.id, promo.id, query.version),
   ]);
   const shown = displayEntities(promo, insights.overrides);
   const perf = insights.performance.find((row) => row.tier) ?? insights.performance[0] ?? null;
   const similar = tab === "results" ? similarOutcomes({ id: promo.id, vector: scoreVector(digest?.scores), promoType: promo.promoType }, await trainingPairs(ctx.resolved.id, ctx.brand.id)) : null;
-  const [calibration, gallery] = tab === "training" ? await Promise.all([calibrationPoints(ctx.resolved.id, ctx.brand.id), bestPerformers(ctx.resolved.id, ctx.brand.id)]) : [[], []];
+  const [calibration, gallery] = tab === "more" ? await Promise.all([calibrationPoints(ctx.resolved.id, ctx.brand.id), bestPerformers(ctx.resolved.id, ctx.brand.id)]) : [[], []];
   const realScore = promo.performanceScore ?? (perf?.tier ? percentileScore(perf.percentile) : null);
   const fk = promo.fkReadingEase != null && promo.fkGradeLevel != null ? { ease: promo.fkReadingEase, grade: promo.fkGradeLevel } : null;
   const attribution = v2?.matches.length && digest ? { publisher: digest.detected.publisher, names: v2.matches.map((m) => m.name).join(", ") } : null;
@@ -144,7 +147,7 @@ export default async function PromoPage({
       {keptEarlier && !busy && current ? (
         <p className="rounded-md border border-[#fedf89] bg-[#fffaeb] px-3 py-2 text-sm text-[#93370d]">
           The latest run (version {newest!.version}) stopped early: the AI ran out of room. You are seeing version {current.version}.{" "}
-          <Link href={`/promo-studio/${promo.id}?tab=history`} className="font-semibold underline">See what it finished</Link>
+          <Link href={`/promo-studio/${promo.id}?tab=more#history`} className="font-semibold underline">See what it finished</Link>
         </p>
       ) : null}
       {reviewSections.length > 1 ? (
@@ -300,7 +303,7 @@ export default async function PromoPage({
             {promo.sourceText ? (
               <div className="max-h-[75vh] overflow-y-auto whitespace-pre-wrap text-sm leading-7">{promo.sourceText}</div>
             ) : (
-              <p className="text-sm text-muted">Scanned PDF — the AI reads the file directly. Download it from Files.</p>
+              <p className="text-sm text-muted">Scanned PDF — the AI reads the file directly. Download it from Documents above.</p>
             )}
           </section>
         ),

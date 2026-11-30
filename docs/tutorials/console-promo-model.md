@@ -47,6 +47,7 @@ The Master Brain has a **Promo model** folder with the model card, one note per 
 - The page shows result ranks and correlations only, never revenue.
 - A promo scored after it started selling is marked late and never counts.
 - Re-runs (promos that first sold more than 60 days after their mail month) are counted apart.
+- Only **pre-mail** predictions (made before the promo mailed) are checked. **Backtests** (old promos, promos already selling, iSpy or Intel promos) are shown as a count under Coverage and never change the numbers.
 - If you edit one of the Promo model notes in the Master Brain, the monthly update keeps your version.
 
 ## Common questions

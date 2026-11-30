@@ -7,9 +7,9 @@ import { AddDraftDialog } from "./add-draft-dialog";
 import { BreakdownCard } from "./breakdown-card";
 import { CopyFactors, FactorsAtAGlance } from "./copy-factors";
 import type { PromoFormAction } from "./data";
-import { BAND_LABEL, BAND_TONE, BUCKET_LABEL, RECORD_TABS, monthLabel, needsScore, ordinal, parseFactorFilter, percentileLine, pullRankLabel, shortDate, toPercentile, viewedVersion, type FactorFilter, type RecordTab } from "./format";
+import { BAND_LABEL, BAND_TONE, BUCKET_LABEL, MORE_SECTIONS, RECORD_TABS, monthLabel, needsScore, ordinal, parseFactorFilter, percentileLine, pullRankLabel, shortDate, toPercentile, viewedVersion, type FactorFilter, type MoreSection, type RecordTab } from "./format";
 
-export { RECORD_TABS, resolveRecordTab, type RecordTab } from "./format";
+export { MORE_SECTIONS, RECORD_TABS, resolveRecordTab, type MoreSection, type RecordTab } from "./format";
 import { LifecycleStrip, VersionsList } from "./versions-list";
 
 export type RecordActions = { addDraft: PromoFormAction; scoreNow: PromoFormAction; updateBreakdown: PromoFormAction; setPromoModelFields: PromoFormAction };
@@ -25,9 +25,10 @@ export type PromoRecordProps = {
   query: { version?: string; filter?: string; edit?: string };
   writable: boolean;
   actions: RecordActions;
-  /** Panels the page renders with its existing data (Review, Results, History, Documents…). */
-  panels: Partial<Record<RecordTab, ReactNode>>;
-  tabCounts?: Partial<Record<RecordTab, number>>;
+  /** Panels the page renders with its existing data: Review and Results tabs, and More's sections (Documents, History…). */
+  panels: Partial<Record<RecordTab | MoreSection, ReactNode>>;
+  /** Counts shown beside a tab or a More section's name. */
+  tabCounts?: Partial<Record<RecordTab | MoreSection, number>>;
   /** Chips beside the title (publisher, tier, type…). */
   chips?: ReactNode;
   /** Flash messages and notices, shown above the tabs. */
@@ -82,11 +83,6 @@ export function PromoRecord(props: PromoRecordProps) {
                 Score now
               </Button>
             </form>
-          ) : null}
-          {!view.canScore ? (
-            <span className="inline-flex min-h-11 items-center rounded-md border border-dashed border-line px-3 text-sm text-muted" title="The AI is not configured for scoring.">
-              Scoring not configured
-            </span>
           ) : null}
           {props.downloadHref ? (
             <a href={props.downloadHref} className={linkButton}>
@@ -153,7 +149,32 @@ export function PromoRecord(props: PromoRecordProps) {
         </div>
       ) : null}
 
-      {tab !== "breakdown" && tab !== "factors" && tab !== "versions" && tab !== "results" ? panels[tab] ?? null : null}
+      {tab === "review" ? panels.review ?? null : null}
+
+      {tab === "more" ? <MoreSections panels={panels} counts={props.tabCounts} /> : null}
+    </div>
+  );
+}
+
+/** More: Documents, Package, Copy, Details, Training (read-only) and History, one under the other, each with an anchor. */
+function MoreSections({ panels, counts }: { panels: PromoRecordProps["panels"]; counts: PromoRecordProps["tabCounts"] }) {
+  const shown = MORE_SECTIONS.filter((s) => panels[s.id] != null);
+  return (
+    <div className="space-y-6">
+      <nav className="flex flex-wrap gap-1" aria-label="Sections">
+        {shown.map((s) => (
+          <a key={s.id} href={`#${s.id}`} className="inline-flex min-h-9 items-center rounded-full border border-line bg-white px-3 text-xs font-semibold text-muted hover:text-ink">
+            {s.label}
+            {counts?.[s.id] ? ` ${counts[s.id]}` : ""}
+          </a>
+        ))}
+      </nav>
+      {shown.map((s) => (
+        <section key={s.id} id={s.id} className="scroll-mt-4 space-y-3">
+          <h2 className="font-semibold">{s.label}</h2>
+          {panels[s.id]}
+        </section>
+      ))}
     </div>
   );
 }
@@ -196,6 +217,11 @@ function ScoringLine({ scoring }: { scoring: ScoringState }) {
   return null;
 }
 
+/** The one place the page says scoring is not set up (the AI is not configured). */
+function NotConfigured() {
+  return <p className="rounded-md border border-dashed border-line px-3 py-2 text-sm text-muted">Scoring not configured: the AI is not set up for scoring here yet.</p>;
+}
+
 /** The Prediction card: band, percentile, the three parts, the frozen line and the result. */
 export function PredictionCard({ prediction: p, scoring, canScore }: { prediction: PromoPredictionView | null; scoring: ScoringState; canScore: boolean }) {
   if (!p) {
@@ -203,9 +229,10 @@ export function PredictionCard({ prediction: p, scoring, canScore }: { predictio
       <section className="space-y-3 rounded-lg border border-line bg-white p-4 sm:p-5">
         <h2 className="text-sm font-semibold">Predicted pull</h2>
         <ScoringLine scoring={scoring} />
-        {scoring.state === "none" || scoring.state === "done" ? (
-          <p className="text-sm text-muted">{canScore ? "Not scored yet. Score it to get a blind prediction, frozen before mailing." : "Scoring is not set up here yet."}</p>
+        {canScore && (scoring.state === "none" || scoring.state === "done") ? (
+          <p className="text-sm text-muted">Not scored yet. Score it to get a blind prediction, frozen before mailing.</p>
         ) : null}
+        {!canScore ? <NotConfigured /> : null}
       </section>
     );
   }
@@ -229,7 +256,7 @@ export function PredictionCard({ prediction: p, scoring, canScore }: { predictio
       <div className="flex flex-wrap gap-1.5">
         {p.versionLabel ? <Badge>{p.versionLabel}</Badge> : null}
         {p.mode === "copy_only" ? <Badge title="No product history: copy only">copy only</Badge> : null}
-        {p.backtest ? <Badge tone="warn">backtest, not pre-mail</Badge> : null}
+        {p.backtest ? <Badge tone="warn" title="Scored after mailing, from old copy or without a future mail month: shown, but not used to track the model">backtest, not pre-mail</Badge> : null}
         {p.late ? <Badge tone="warn" title="Scored after the code's first sale">late: not tracked</Badge> : null}
       </div>
       <ul className="grid grid-cols-3 gap-2">
@@ -242,6 +269,7 @@ export function PredictionCard({ prediction: p, scoring, canScore }: { predictio
         ))}
       </ul>
       <ScoringLine scoring={scoring} />
+      {!canScore ? <NotConfigured /> : null}
       {p.result ? (
         <div className="border-t border-line pt-3">
           <p className="text-xs text-muted">Actual pull rank · measured {shortDate(p.result.measuredAt)}</p>

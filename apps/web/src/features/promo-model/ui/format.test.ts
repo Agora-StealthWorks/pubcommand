@@ -6,7 +6,9 @@ import {
   filterFactors,
   groupFactors,
   heatStrip,
+  legacyTabHref,
   lifecycle,
+  MORE_SECTIONS,
   monthLabel,
   movedBy,
   needsScore,
@@ -14,6 +16,7 @@ import {
   parseFactorFilter,
   percentileLine,
   pullRankLabel,
+  RECORD_TABS,
   resolveRecordTab,
   shortDate,
   toPercentile,
@@ -121,12 +124,32 @@ describe("score now", () => {
 });
 
 describe("tabs", () => {
+  it("has at most six tabs", () => {
+    expect(RECORD_TABS.map((t) => t.id)).toEqual(["breakdown", "factors", "review", "versions", "results", "more"]);
+  });
+
   it("maps old analyzer keys into Review", () => {
-    expect(resolveRecordTab(undefined)).toEqual({ tab: "breakdown", section: null });
-    expect(resolveRecordTab("summary")).toEqual({ tab: "review", section: "summary" });
-    expect(resolveRecordTab("cub")).toEqual({ tab: "review", section: "cub" });
-    expect(resolveRecordTab("review", "outline")).toEqual({ tab: "review", section: "outline" });
-    expect(resolveRecordTab("package")).toEqual({ tab: "package", section: null });
-    expect(resolveRecordTab("bogus")).toEqual({ tab: "breakdown", section: null });
+    expect(resolveRecordTab(undefined)).toEqual({ tab: "breakdown", section: null, anchor: null });
+    expect(resolveRecordTab("summary")).toEqual({ tab: "review", section: "summary", anchor: null });
+    expect(resolveRecordTab("cub")).toEqual({ tab: "review", section: "cub", anchor: null });
+    expect(resolveRecordTab("review", "outline")).toEqual({ tab: "review", section: "outline", anchor: null });
+    expect(resolveRecordTab("bogus")).toEqual({ tab: "breakdown", section: null, anchor: null });
+    expect(resolveRecordTab("results")).toEqual({ tab: "results", section: null, anchor: null });
+    expect(resolveRecordTab("more")).toEqual({ tab: "more", section: null, anchor: null });
+  });
+
+  it("maps every old tab id that moved into More to its section", () => {
+    for (const id of ["files", "package", "copy", "details", "training", "history"]) {
+      expect(resolveRecordTab(id)).toEqual({ tab: "more", section: null, anchor: id });
+    }
+    expect(MORE_SECTIONS.map((s) => s.id)).toEqual(["files", "package", "copy", "details", "training", "history"]);
+  });
+
+  it("sends old ?tab= links to More at the section's anchor, keeping the other parameters", () => {
+    expect(legacyTabHref("/promo-studio/p1", { tab: "details", notice: "Saved." })).toBe("/promo-studio/p1?notice=Saved.&tab=more#details");
+    expect(legacyTabHref("/promo-studio/p1", { tab: "history", version: "v2" })).toBe("/promo-studio/p1?version=v2&tab=more#history");
+    expect(legacyTabHref("/promo-studio/p1", { tab: "more" })).toBeNull();
+    expect(legacyTabHref("/promo-studio/p1", { tab: "summary" })).toBeNull();
+    expect(legacyTabHref("/promo-studio/p1", {})).toBeNull();
   });
 });

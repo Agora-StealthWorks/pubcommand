@@ -111,7 +111,7 @@ export function CalibrationChart({ points, highlightId }: { points: CalibrationP
               <tbody>
                 {points.map((p) => (
                   <tr key={p.id} className="border-t border-line">
-                    <td className="py-1 pr-2"><Link className="text-accent hover:underline" href={`/promo-studio/${p.id}?tab=training`}>{p.title}</Link></td>
+                    <td className="py-1 pr-2"><Link className="text-accent hover:underline" href={`/promo-studio/${p.id}?tab=more#training`}>{p.title}</Link></td>
                     <td className="pr-2">{p.ai}</td>
                     <td className="pr-2">{p.mine ?? "—"}</td>
                     <td>{p.real ?? "—"}</td>

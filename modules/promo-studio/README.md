@@ -38,7 +38,9 @@ Bulk re-analyze (`bulk-queue.ts` + `insights.ts#runBulkJob`) calls the same `run
 
 ## Training (retired)
 
-The promo page's Training tab no longer asks for your score or a real-world score, and Re-evaluate is gone: results now come from sales automatically (same-list pull from Reporting, `promo_pulls`). Values entered before are shown read-only as history. The Packager's Training library (`PromoTrainingExample`) is unchanged.
+**Lessons** (`promo_lessons`, the Lessons page) no longer shape reviews or scores: they are kept as history and reference (and the `promo_lessons` agent tool still reads them). What the model learns from results lives in the Master Brain's "Promo model" folder (the rule notes, `docs/PROMO-MODEL.md`).
+
+The promo page's Training section (under More) no longer asks for your score or a real-world score, and Re-evaluate is gone: results now come from sales automatically (same-list pull from Reporting, `promo_pulls`). Values entered before are shown read-only as history. The Packager's Training library (`PromoTrainingExample`) is unchanged.
 
 ## Old analyses
 
@@ -64,12 +66,16 @@ The official prediction: how well a promo will sell against other promos sent to
 
 How a promo is scored (`apps/web/src/features/promo-model/pipeline.ts#scorePromoVersion`):
 1. **The copy is a version** (`promo_versions`). The first time, a primary version is made from the upload's text. Scanned PDFs and page images (PNG, JPG, WebP drafts) are transcribed by the AI (`transcribe` reading) into a `vision_transcript` version; the original file stays in `promo_files` (page images are not split out of PDFs yet).
-2. **Cleaning** (`model/clean.ts`): front matter, headers, file paths, HTML, URLs, and the promo's codes, file name and title words are removed. The cleaned text's hash (`copy_hash`) keys every reading.
-3. **Blind readings**, two runs each, stored once in `promo_readings` (immutable) and reused for the same copy hash, part, rubric version and reader model: the full reading (`RUBRIC.md`, ~50 questions), the second reading (`RUBRIC2.md`, with the launch month and offer type; its stored key also carries the month and offer type) and the opening reading (first ~170 words). Only a promo scored before it mails gets web search on the second reading (timeliness). With no mail month the timeliness answers are left neutral.
+2. **Cleaning** (`model/clean.ts`): front matter, headers, file paths, HTML, URLs, and the promo's codes, file name and title words are removed (also from the product's earlier promos sent to the head-to-head judge, with each one's own codes). The cleaned text's hash (`copy_hash`) keys every reading.
+3. **Blind readings**, two runs each, stored once in `promo_readings` (immutable) and reused for the same copy hash, part, rubric version and reader model: the full reading (`RUBRIC.md`, ~50 questions), the second reading (`RUBRIC2.md`, with the launch month and offer type; its stored key also carries the month and offer type) and the opening reading (first ~170 words). Only a **pre-mail** run gets web search on the second reading (timeliness). With no mail month the timeliness answers are left neutral.
 4. **Head-to-head**: the AI judge ranks the promo against up to 14 of its product's earlier promos (the 158 training excerpts and this organization's own scored promos of the product, launched before it), twice in shuffled orders. Fewer than 2 earlier promos: no head-to-head.
 5. **Code computes the score** (`model/score.ts`): 74 counted book traits (`model/traits.ts`), the four copy parts as percentiles against the training promos of the bucket, plus 2 × product average and 2 × product-and-head-to-head. A product with fewer than 3 earlier measured promos gets the copy score only.
 6. **Frozen** in `promo_predictions` (a trigger refuses changes, except filling the result later): band, percentile, parts, reading ids, model and rubric versions, and `late` (scored after the creative code's first sale in Reporting: kept out of tracking). Re-scoring adds a row. `promos.current_prediction_id` points at the newest. Audited as `promo_prediction.created`.
 7. **Result**: the nightly `promo-model.pull` job measures same-list pull 30 days after the first sale and fills `pull_rank` on predictions that were not late.
+
+**Pre-mail or backtest** (`scoringContext`, stored as `parts.context` on the prediction, with `parts.trigger`): `pre_mail` only when the version or promo has a planned mail month that is this month or later, the code (if any) has no sales and no past Reporting mail month, the run start date is not past, and the promo did not come from iSpy, Intel or an import. Everything else is a `backtest`: it gets no web search, the record shows "backtest, not pre-mail", and tracking leaves it out. Older predictions without a context count as backtests.
+
+When it runs: **Score now** (`trigger: score_now`, the only run that may re-score the same copy), **+ Add new draft** with "Score it" (`draft`), and automatically after a review (`review`) only for a promo with no prediction yet that was created through the upload form (`promos.source = "upload"`) with a planned mail month, on its first review (`shouldAutoScore`). Re-analysis (one or bulk) and iSpy/Intel promos are never scored automatically. At most 2 runs score at once on a server (others wait in memory, `scoringSlots`). Before a prediction is written, a transaction-level advisory lock on promo + copy hash + model version stops a second prediction for the same copy and model (unless Score now). A scanned promo whose transcription failed is not transcribed again by automatic runs for an hour.
 
 Inputs it needs: **front-end or back-end** (`promos.bucket`, else the promo type), the **creative code** (product = its first three characters), and the **mail month** (Reporting's earliest mail date for the code, else the planned month entered on upload or on a draft).
 
@@ -89,10 +95,10 @@ Where it lives:
 ### The promo record page
 
 `/promo-studio/<id>` (and the console copy, which re-exports it) is the promo record (`apps/web/src/features/promo-model/ui/`):
-- Header: title, product, front-end/back-end, codes; **+ Add new draft**, **Score now** (when nothing is scored or the newest version is not), **Download** (Word export). "Scoring not configured" shows when the AI is not set up.
+- Header: title, product, front-end/back-end, codes; **+ Add new draft**, **Score now** (when nothing is scored or the newest version is not), **Download** (Word export). "Scoring not configured" shows once, in the Prediction card, when the AI is not set up.
 - The promo's own headline block (eyebrow, headline, subhead) beside the **Prediction card**: band, percentile within its bucket, a bar, the three parts with percentiles and details, "Blind · frozen <date> · model v1", backtest/late/copy-only labels, and the Result (pull rank, landed in band) once measured. While scoring it shows the step and refreshes itself; a failure shows its reason.
 - A lifecycle strip of all versions (oldest first); `?version=<id>` views one.
-- Tabs (`?tab=`): `breakdown` (spec list, edit form at `&edit=1`, the copy-factor heat strip and the held rules that moved it), `factors` (`&filter=held|gaps`), `review` (the existing review sections without CUB, `&section=`), `versions` (list + scoring details form), `files`, `results`, `package`, `copy`, `details`, `training`, `history`. Old keys (`?tab=summary`, `headline`…) open Review at that section.
+- Six tabs (`?tab=`): `breakdown` (spec list, edit form at `&edit=1`, the copy-factor heat strip and the held rules that moved it), `factors` (`&filter=held|gaps`), `review` (the existing review sections without CUB, `&section=`), `versions` (list + scoring details form), `results`, and `more`: sections Documents (`#files`), Package (`#package`), Copy (`#copy`), Details (`#details`), Training read-only (`#training`) and History (`#history`). Old keys (`?tab=summary`, `headline`…) open Review at that section; old `?tab=files|package|copy|details|training|history` links redirect to `?tab=more#<section>` keeping the other parameters (`legacyTabHref` in `ui/format.ts`).
 - Data comes from `loadPromoModelView` through the one adapter file `features/promo-model/ui/data.ts` (contract: `features/promo-model/view-types.ts`). Draft upload, scoring, breakdown edits and scoring details post to the server actions `addDraft`, `scoreNow`, `updateBreakdown`, `setPromoModelFields` through the same file; the form field names are listed there.
 
 ## Testing without an API key
