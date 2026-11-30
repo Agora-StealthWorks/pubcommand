@@ -1,9 +1,16 @@
 "use client";
 
 import {
+  bodyParagraphs,
+  cleanRichBody,
+  isRichBody,
+  plainBodyToRich,
   renderSystemEmail,
+  SYSTEM_EMAIL_FROM_NAME,
   SYSTEM_EMAIL_LIMITS,
   SYSTEM_EMAIL_LOGO_WIDTH,
+  type SystemEmailAlign,
+  type SystemEmailLayout,
   systemEmailCopyProblem,
   type SystemEmailCopy,
   type SystemEmailDefinition,
@@ -11,8 +18,17 @@ import {
 } from "@pubcommand/core";
 import { Button } from "@pubcommand/ui";
 import { useMemo, useState } from "react";
+import { RichTextEditor } from "@/components/rich-text-editor";
 
 type FormAction = (formData: FormData) => void | Promise<void>;
+
+/** The body as editor HTML: older plain-text bodies (and the defaults) become one paragraph per blank-line block. */
+function editorBody(body: string): string {
+  return isRichBody(body) ? cleanRichBody(body) : plainBodyToRich(bodyParagraphs(body));
+}
+
+const fromNameProblem = (value: string) =>
+  value.trim().length > SYSTEM_EMAIL_FROM_NAME.max || /["\\<>@]/.test(value) ? `From name must be ${SYSTEM_EMAIL_FROM_NAME.max} characters or fewer, without quotes, @, < or >.` : null;
 
 /**
  * Admin → Emails: one system email's copy on the left, a live preview on the right.
@@ -27,6 +43,8 @@ export function SystemEmailEditor({
   origin,
   canEdit,
   savedLogoWidth = SYSTEM_EMAIL_LOGO_WIDTH.default,
+  savedFromName = SYSTEM_EMAIL_FROM_NAME.default,
+  savedAlign = "left",
   actions,
 }: {
   emailKey: SystemEmailKey;
@@ -39,17 +57,32 @@ export function SystemEmailEditor({
   canEdit: boolean;
   /** Masthead logo width shared by every system email (Layout). */
   savedLogoWidth?: number;
+  /** From name shared by every system email (Layout). */
+  savedFromName?: string;
+  /** Content alignment shared by every system email (Layout). */
+  savedAlign?: SystemEmailAlign;
   actions: { save: FormAction; reset: FormAction; test: FormAction; saveLayout?: FormAction };
 }) {
-  const [copy, setCopy] = useState<SystemEmailCopy>(saved);
+  const start = useMemo(() => ({ ...saved, body: editorBody(saved.body) }), [saved]);
+  const [copy, setCopy] = useState<SystemEmailCopy>(start);
   const [logoWidth, setLogoWidth] = useState(savedLogoWidth);
-  const layoutDirty = logoWidth !== savedLogoWidth;
+  const [fromName, setFromName] = useState(savedFromName);
+  const [align, setAlign] = useState<SystemEmailAlign>(savedAlign);
+  const layoutDirty = logoWidth !== savedLogoWidth || fromName.trim() !== savedFromName || align !== savedAlign;
+  const layoutProblem =
+    logoWidth < SYSTEM_EMAIL_LOGO_WIDTH.min || logoWidth > SYSTEM_EMAIL_LOGO_WIDTH.max
+      ? `Logo width must be ${SYSTEM_EMAIL_LOGO_WIDTH.min} to ${SYSTEM_EMAIL_LOGO_WIDTH.max} pixels.`
+      : fromNameProblem(fromName);
   const [width, setWidth] = useState<"desktop" | "phone">("desktop");
-  const dirty = (Object.keys(copy) as (keyof SystemEmailCopy)[]).some((field) => copy[field] !== saved[field]);
+  // The editor rewrites HTML its own way (spacing in styles, attributes), so compare the cleaned form.
+  const dirty = (Object.keys(copy) as (keyof SystemEmailCopy)[]).some((field) =>
+    field === "body" ? cleanRichBody(copy.body) !== cleanRichBody(start.body) : copy[field] !== start[field],
+  );
   const problem = systemEmailCopyProblem(emailKey, copy);
+  const layout = useMemo<SystemEmailLayout>(() => ({ logoWidth, fromName: fromName.trim() || SYSTEM_EMAIL_FROM_NAME.default, align }), [logoWidth, fromName, align]);
   const preview = useMemo(
-    () => renderSystemEmail(emailKey, { link: `${origin}/login`, origin, values: definition.sample, overrides: { [emailKey]: copy, layout: { logoWidth } } }),
-    [emailKey, origin, definition.sample, copy, logoWidth],
+    () => renderSystemEmail(emailKey, { link: `${origin}/login`, origin, values: definition.sample, overrides: { [emailKey]: copy, layout } }),
+    [emailKey, origin, definition.sample, copy, layout],
   );
   const set = (field: keyof SystemEmailCopy) => (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setCopy((current) => ({ ...current, [field]: event.target.value }));
@@ -79,18 +112,23 @@ export function SystemEmailEditor({
               Heading
               <input name="heading" value={copy.heading} onChange={set("heading")} maxLength={SYSTEM_EMAIL_LIMITS.heading} className={inputClass} />
             </label>
-            <label className="block text-sm font-medium">
-              Body
-              <span className="block text-xs font-normal text-muted">Leave a blank line between paragraphs.</span>
-              <textarea
-                name="body"
-                value={copy.body}
-                onChange={set("body")}
-                rows={9}
-                maxLength={SYSTEM_EMAIL_LIMITS.body}
-                className="mt-1 block w-full rounded-md border border-line bg-white px-3 py-2 text-base leading-6 text-ink sm:text-sm"
-              />
-            </label>
+            <div className="text-sm font-medium">
+              <label htmlFor="system-email-body">Body</label>
+              <span className="block text-xs font-normal text-muted">Bold, italic, links, lists and centred text. Colours, headings and images are not used in these emails.</span>
+              <div className="mt-1">
+                <RichTextEditor
+                  id="system-email-body"
+                  name="body"
+                  value={copy.body}
+                  onChange={(html) => setCopy((current) => ({ ...current, body: html }))}
+                  features={{ images: false, embeds: false, colors: false, headings: false }}
+                  mergeTags={placeholders.map(([tag, description]) => ({ tag, description }))}
+                  minHeight={200}
+                  disabled={!canEdit}
+                  ariaLabel="Email body"
+                />
+              </div>
+            </div>
             <label className="block text-sm font-medium">
               Button label
               <input name="buttonLabel" value={copy.buttonLabel} onChange={set("buttonLabel")} maxLength={SYSTEM_EMAIL_LIMITS.buttonLabel} className={inputClass} />
@@ -130,7 +168,7 @@ export function SystemEmailEditor({
                 Send a test to me
               </Button>
               {dirty ? (
-                <button type="button" onClick={() => setCopy(saved)} className="min-h-11 w-full rounded-md px-3 text-sm font-medium text-muted hover:text-ink sm:w-auto">
+                <button type="button" onClick={() => setCopy(start)} className="min-h-11 w-full rounded-md px-3 text-sm font-medium text-muted hover:text-ink sm:w-auto">
                   Discard changes
                 </button>
               ) : null}
@@ -152,49 +190,80 @@ export function SystemEmailEditor({
         <form action={actions.saveLayout} className="mt-4 border-t border-line pt-4">
           <input type="hidden" name="key" value={emailKey} />
           <h3 className="text-sm font-semibold">Layout (every system email)</h3>
-          <fieldset disabled={!canEdit || !actions.saveLayout} className="mt-2">
-            <label htmlFor="logo-width" className="block text-sm font-medium">
-              Logo width in the masthead
+          <fieldset disabled={!canEdit || !actions.saveLayout} className="mt-2 space-y-4">
+            <label className="block text-sm font-medium">
+              From name
+              <span className="block text-xs font-normal text-muted">The name people see in their inbox. The address stays the same. Blank means {SYSTEM_EMAIL_FROM_NAME.default}.</span>
+              <input
+                name="fromName"
+                value={fromName}
+                onChange={(event) => setFromName(event.target.value)}
+                maxLength={SYSTEM_EMAIL_FROM_NAME.max}
+                placeholder={SYSTEM_EMAIL_FROM_NAME.default}
+                className={inputClass}
+              />
             </label>
-            <div className="mt-1 flex items-center gap-3">
-              <input
-                id="logo-width"
-                type="range"
-                min={SYSTEM_EMAIL_LOGO_WIDTH.min}
-                max={SYSTEM_EMAIL_LOGO_WIDTH.max}
-                step={10}
-                value={logoWidth}
-                onChange={(event) => setLogoWidth(Number(event.target.value))}
-                className="h-11 min-w-0 flex-1"
-              />
-              <input
-                type="number"
-                name="logoWidth"
-                aria-label="Logo width in pixels"
-                min={SYSTEM_EMAIL_LOGO_WIDTH.min}
-                max={SYSTEM_EMAIL_LOGO_WIDTH.max}
-                value={logoWidth}
-                onChange={(event) => setLogoWidth(Number(event.target.value))}
-                className="min-h-11 w-20 rounded-md border border-line bg-white px-2 text-base sm:text-sm"
-              />
-              <span className="text-sm text-muted">px</span>
+            <div className="text-sm font-medium">
+              <span id="email-align-label">Content alignment</span>
+              <span className="block text-xs font-normal text-muted">Where the heading, text, button and footnote sit. You can also centre single paragraphs in the body.</span>
+              <div className="mt-1 inline-flex rounded-md border border-line p-0.5" role="radiogroup" aria-labelledby="email-align-label">
+                {(["left", "center"] as const).map((option) => (
+                  <label key={option} className={`flex min-h-9 cursor-pointer items-center rounded px-3 text-sm font-medium ${align === option ? "bg-ink text-white" : "text-muted hover:text-ink"}`}>
+                    <input type="radio" name="align" value={option} checked={align === option} onChange={() => setAlign(option)} className="sr-only" />
+                    {option === "left" ? "Left" : "Centered"}
+                  </label>
+                ))}
+              </div>
             </div>
-            <p className="mt-1 text-xs text-muted">
-              {SYSTEM_EMAIL_LOGO_WIDTH.min}–{SYSTEM_EMAIL_LOGO_WIDTH.max} px (default {SYSTEM_EMAIL_LOGO_WIDTH.default}). The preview shows it straight away; saving applies it to every system email.
-            </p>
+            <div>
+              <label htmlFor="logo-width" className="block text-sm font-medium">
+                Logo width in the masthead
+              </label>
+              <div className="mt-1 flex items-center gap-3">
+                <input
+                  id="logo-width"
+                  type="range"
+                  min={SYSTEM_EMAIL_LOGO_WIDTH.min}
+                  max={SYSTEM_EMAIL_LOGO_WIDTH.max}
+                  step={10}
+                  value={logoWidth}
+                  onChange={(event) => setLogoWidth(Number(event.target.value))}
+                  className="h-11 min-w-0 flex-1"
+                />
+                <input
+                  type="number"
+                  name="logoWidth"
+                  aria-label="Logo width in pixels"
+                  min={SYSTEM_EMAIL_LOGO_WIDTH.min}
+                  max={SYSTEM_EMAIL_LOGO_WIDTH.max}
+                  value={logoWidth}
+                  onChange={(event) => setLogoWidth(Number(event.target.value))}
+                  className="min-h-11 w-20 rounded-md border border-line bg-white px-2 text-base sm:text-sm"
+                />
+                <span className="text-sm text-muted">px</span>
+              </div>
+              <p className="mt-1 text-xs text-muted">
+                {SYSTEM_EMAIL_LOGO_WIDTH.min}–{SYSTEM_EMAIL_LOGO_WIDTH.max} px (default {SYSTEM_EMAIL_LOGO_WIDTH.default}).
+              </p>
+            </div>
           </fieldset>
+          <p className="mt-2 text-xs text-muted">The preview shows layout changes straight away; saving applies them to every system email.</p>
+          {layoutProblem ? <p className="mt-2 rounded-md border border-[#fecdca] bg-[#fef3f2] px-3 py-2 text-sm text-[#912018]">{layoutProblem}</p> : null}
           {canEdit && actions.saveLayout ? (
             <div className="mt-3 flex flex-wrap gap-2">
-              <Button
-                type="submit"
-                variant="secondary"
-                disabled={!layoutDirty || logoWidth < SYSTEM_EMAIL_LOGO_WIDTH.min || logoWidth > SYSTEM_EMAIL_LOGO_WIDTH.max}
-                className="w-full sm:w-auto"
-              >
-                Save logo width
+              <Button type="submit" variant="secondary" disabled={!layoutDirty || Boolean(layoutProblem)} className="w-full sm:w-auto">
+                Save layout
               </Button>
               {layoutDirty ? (
-                <button type="button" onClick={() => setLogoWidth(savedLogoWidth)} className="min-h-11 w-full rounded-md px-3 text-sm font-medium text-muted hover:text-ink sm:w-auto">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLogoWidth(savedLogoWidth);
+                    setFromName(savedFromName);
+                    setAlign(savedAlign);
+                  }}
+                  className="min-h-11 w-full rounded-md px-3 text-sm font-medium text-muted hover:text-ink sm:w-auto"
+                >
                   Undo
                 </button>
               ) : null}
@@ -208,7 +277,8 @@ export function SystemEmailEditor({
           <div className="min-w-0">
             <p className="text-xs uppercase tracking-wide text-muted">Preview{dirty || layoutDirty ? " (unsaved)" : ""}</p>
             <p className="pc-break text-sm">
-              <span className="text-muted">From </span>PubCommand <span className="text-muted">· Subject </span>
+              <span className="text-muted">From </span>
+              {layout.fromName} <span className="text-muted">· Subject </span>
               <b>{preview.subject}</b>
             </p>
           </div>

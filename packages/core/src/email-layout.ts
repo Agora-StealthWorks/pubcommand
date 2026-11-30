@@ -7,7 +7,18 @@
  * Use a PNG or JPEG logo by absolute URL. Many email clients block SVG.
  */
 
-import { bodyParagraphs, fillPlaceholders, systemEmailCopy, systemEmailLogoWidth, type SystemEmailKey, type SystemEmailOverrides } from "./system-emails";
+import { isRichBody, richBodyEmailHtml, richBodyText } from "./email-rich-text";
+import {
+  bodyParagraphs,
+  fillPlaceholders,
+  systemEmailAlign,
+  systemEmailCopy,
+  systemEmailFromName,
+  systemEmailLogoWidth,
+  type SystemEmailAlign,
+  type SystemEmailKey,
+  type SystemEmailOverrides,
+} from "./system-emails";
 
 export type EmailLayoutInput = {
   /** Shown as the logo's alt text, and as text when there is no logo. */
@@ -20,8 +31,15 @@ export type EmailLayoutInput = {
    */
   logoWidth?: number | null;
   heading: string;
-  /** Plain text. Each one becomes a paragraph. */
+  /** Plain text. Each one becomes a paragraph (and is used for the plain-text version). */
   paragraphs: string[];
+  /**
+   * Already-safe email HTML for the body (richBodyEmailHtml), used in place of `paragraphs` in the
+   * HTML version. Never pass unchecked HTML here.
+   */
+  bodyHtml?: string | null;
+  /** "center" centres the heading, text, button and footnote. Left by default. */
+  align?: SystemEmailAlign | null;
   button: { label: string; url: string; color?: string | null };
   /** Small grey text under the button (plain text). */
   footnote?: string | null;
@@ -108,7 +126,8 @@ export function renderEmailLayout(input: EmailLayoutInput): { html: string; text
   const footerHtml = input.footer?.length
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px"><tr><td align="center" style="padding:16px 32px 0;font-family:${font};font-size:12px;line-height:18px;color:#667085">${input.footer.map((line) => escapeEmailHtml(line)).join("<br>")}</td></tr></table>`
     : "";
-  const paragraphs = input.paragraphs
+  const center = input.align === "center";
+  const paragraphs = input.bodyHtml ?? input.paragraphs
     .map((text) => `<p style="margin:0 0 16px;font-size:15px;line-height:24px;color:#344054">${escapeEmailHtml(text)}</p>`)
     .join("");
   const footnote = input.footnote
@@ -121,10 +140,10 @@ export function renderEmailLayout(input: EmailLayoutInput): { html: string; text
 <tr><td align="center" style="padding:32px 16px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;background:#ffffff;border:1px solid #e4e7ec;border-radius:12px;font-family:${font}">
 ${headerRow}
-<tr><td style="padding:${masthead ? "28px" : "24px"} 32px 32px">
+<tr><td${center ? ' align="center"' : ""} style="padding:${masthead ? "28px" : "24px"} 32px 32px${center ? ";text-align:center" : ""}">
 <h1 style="margin:0 0 16px;font-size:20px;line-height:28px;font-weight:600;color:#101828">${escapeEmailHtml(input.heading)}</h1>
 ${paragraphs}
-<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 0"><tr><td style="border-radius:8px;background:${color}">
+<table role="presentation"${center ? ' align="center"' : ""} cellpadding="0" cellspacing="0" border="0" style="margin:8px ${center ? "auto" : "0"} 0"><tr><td style="border-radius:8px;background:${color}">
 <a href="${escapeEmailHtml(href)}" style="display:inline-block;padding:12px 22px;font-size:15px;font-weight:600;color:${buttonText};text-decoration:none;border-radius:8px">${escapeEmailHtml(input.button.label)}</a>
 </td></tr></table>
 <p style="margin:20px 0 0;font-size:13px;line-height:20px;color:#667085">If the button does not work, copy this link into your browser:<br><a href="${escapeEmailHtml(href)}" style="color:#475467;word-break:break-all">${escapeEmailHtml(href)}</a></p>
@@ -172,14 +191,22 @@ export function pubcommandSystemEmail(input: {
   footnote?: string | null;
   /** Masthead logo width in pixels (Admin → Emails → Layout). Defaults to SYSTEM_EMAIL_LOGO_WIDTH.default. */
   logoWidth?: number | null;
+  /** Safe body HTML (richBodyEmailHtml) used instead of `paragraphs` in the HTML version. */
+  bodyHtml?: string | null;
+  /** Content alignment (Admin → Emails → Layout). */
+  align?: SystemEmailAlign | null;
+  /** The From name (Admin → Emails → Layout), also the logo's alt text. Defaults to PubCommand. */
+  fromName?: string | null;
 }): { subject: string; html: string; text: string } {
   const base = input.origin ? input.origin.replace(/\/+$/, "") : null;
   const body = renderEmailLayout({
-    senderName: "PubCommand",
+    senderName: input.fromName?.trim() || "PubCommand",
     logoUrl: base ? `${base}/brand/logo-light.png` : null,
     logoWidth: input.logoWidth ?? systemEmailLogoWidth(null),
     heading: input.heading,
     paragraphs: input.paragraphs,
+    bodyHtml: input.bodyHtml ?? null,
+    align: input.align ?? null,
     button: { ...input.button, color: PUBCOMMAND_EMAIL_BRAND.violet },
     footnote: input.footnote ?? null,
     look: { pageBackground: PUBCOMMAND_EMAIL_BRAND.lilac, headerText: PUBCOMMAND_EMAIL_BRAND.indigo },
@@ -202,11 +229,15 @@ export function renderSystemEmail(
   const values = input.values ?? {};
   const fill = (text: string) => fillPlaceholders(text, values);
   const footnote = fill(copy.footnote).trim();
+  const rich = isRichBody(copy.body);
   return pubcommandSystemEmail({
     origin: input.origin,
     subject: fill(copy.subject).trim(),
     heading: fill(copy.heading).trim(),
-    paragraphs: bodyParagraphs(fill(copy.body)),
+    paragraphs: rich ? richBodyText(copy.body, fill) : bodyParagraphs(fill(copy.body)),
+    bodyHtml: rich ? richBodyEmailHtml(copy.body, fill) : null,
+    align: systemEmailAlign(input.overrides),
+    fromName: systemEmailFromName(input.overrides),
     button: { label: fill(copy.buttonLabel).trim(), url: input.link },
     footnote: footnote || null,
     logoWidth: systemEmailLogoWidth(input.overrides),

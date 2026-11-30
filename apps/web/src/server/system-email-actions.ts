@@ -1,8 +1,11 @@
 "use server";
 
 import {
+  cleanRichBody,
   isSystemEmailKey,
+  parseSystemEmailFromName,
   parseSystemEmailLogoWidth,
+  SYSTEM_EMAIL_FROM_NAME,
   PLATFORM_PERMISSIONS,
   SYSTEM_EMAIL_LOGO_WIDTH,
   platformCan,
@@ -16,6 +19,7 @@ import { appendPlatformAudit } from "@pubcommand/db";
 import { redirect } from "next/navigation";
 import { readSession, readStaff, staffReady } from "@/lib/auth";
 import { sendEmail } from "@/lib/email";
+import { systemEmailFrom } from "@/lib/mail";
 import { currentRequest } from "@/lib/request";
 import { loadSystemEmailOverrides, saveSystemEmailCopy, saveSystemEmailLayout, SYSTEM_EMAIL_COPY_KEY } from "@/features/system-emails/store";
 
@@ -49,7 +53,8 @@ function readCopy(formData: FormData): SystemEmailCopy {
   return {
     subject: field("subject").trim(),
     heading: field("heading").trim(),
-    body: field("body").trim(),
+    // The editor sends HTML; only the allowed tags are kept (cleanRichBody), so nothing unsafe is stored or sent.
+    body: cleanRichBody(field("body")).trim(),
     buttonLabel: field("buttonLabel").trim(),
     footnote: field("footnote").trim(),
   };
@@ -97,13 +102,14 @@ export async function sendSystemEmailTest(formData: FormData) {
   const problem = systemEmailCopyProblem(key, copy);
   if (problem) back(key, { error: problem });
   const request = await currentRequest();
+  const overrides = { [key]: copy, layout: (await loadSystemEmailOverrides()).layout };
   const message = renderSystemEmail(key, {
     link: `${request.origin}/login`,
     origin: request.origin,
     values: SYSTEM_EMAILS[key].sample,
-    overrides: { [key]: copy, layout: (await loadSystemEmailOverrides()).layout },
+    overrides,
   });
-  const result = await sendEmail({ to: auth.user.email, subject: `[Test] ${message.subject}`, html: message.html, text: message.text });
+  const result = await sendEmail({ to: auth.user.email, from: systemEmailFrom(overrides), subject: `[Test] ${message.subject}`, html: message.html, text: message.text });
   await appendPlatformAudit({
     actorId: auth.user.id,
     action: "system_email.test_sent",
@@ -116,19 +122,22 @@ export async function sendSystemEmailTest(formData: FormData) {
   back(key, { error: `The test could not be sent. ${result.reason}` });
 }
 
-/** Admin → Emails → Layout: the masthead logo width shared by every system email. */
+/** Admin → Emails → Layout: the From name, masthead logo width and content alignment shared by every system email. */
 export async function saveSystemEmailLayoutAction(formData: FormData) {
   const { auth } = await emailStaff();
   const key = isSystemEmailKey(String(formData.get("key") ?? "")) ? String(formData.get("key")) : "sign_in";
   const logoWidth = parseSystemEmailLogoWidth(formData.get("logoWidth"));
   if (logoWidth === null) back(key, { error: `Logo width must be ${SYSTEM_EMAIL_LOGO_WIDTH.min} to ${SYSTEM_EMAIL_LOGO_WIDTH.max} pixels.` });
-  await saveSystemEmailLayout({ layout: { logoWidth }, actorId: auth.user.id });
+  const fromName = parseSystemEmailFromName(formData.get("fromName"));
+  if (fromName === null) back(key, { error: `From name must be ${SYSTEM_EMAIL_FROM_NAME.max} characters or fewer, without quotes, @, < or >.` });
+  const align = formData.get("align") === "center" ? "center" : "left";
+  await saveSystemEmailLayout({ layout: { logoWidth, fromName, align }, actorId: auth.user.id });
   await appendPlatformAudit({
     actorId: auth.user.id,
     action: "system_email.layout.updated",
     targetType: "platform_setting",
     targetId: SYSTEM_EMAIL_COPY_KEY,
-    metadata: { logoWidth },
+    metadata: { logoWidth, fromName, align },
   });
-  back(key, { notice: `Logo width saved (${logoWidth}px). Every system email uses it from now on.` });
+  back(key, { notice: `Layout saved. Every system email now comes from "${fromName}", with ${align === "center" ? "centered" : "left-aligned"} content.` });
 }

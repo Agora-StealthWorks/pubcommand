@@ -1,4 +1,4 @@
-import { inviteEmail, signInLinkEmail, type SystemEmailOverrides } from "@pubcommand/core";
+import { addressOf, buildSiteUrl, formatFrom, inviteEmail, signInLinkEmail, resolveSite, systemEmailFromName, type SystemEmailOverrides } from "@pubcommand/core";
 export const DEFAULT_EMAIL_FROM = "login@pubcommand.com";
 
 export type MagicLinkDelivery = "sent" | "logged" | "failed";
@@ -21,6 +21,14 @@ export function emailFrom(env: MailEnv = process.env): string {
   return value.length > 0 ? value : DEFAULT_EMAIL_FROM;
 }
 
+/**
+ * The From header of PubCommand's system emails: the From name set in Admin → Emails → Layout
+ * ("PubCommand" by default) with PubCommand's verified address (EMAIL_FROM).
+ */
+export function systemEmailFrom(overrides?: SystemEmailOverrides | null, env: MailEnv = process.env): string {
+  return formatFrom(systemEmailFromName(overrides), addressOf(emailFrom(env)));
+}
+
 /** "Email me a link" sign-in. Off unless EMAIL_LOGIN_ENABLED=true (invite links still work). */
 export function emailLoginEnabled(env: MailEnv = process.env): boolean {
   return (env as Record<string, string | undefined>).EMAIL_LOGIN_ENABLED === "true";
@@ -28,6 +36,19 @@ export function emailLoginEnabled(env: MailEnv = process.env): boolean {
 
 export function exposeMagicLinkOnPage(env: MailEnv = process.env): boolean {
   return env.NODE_ENV !== "production" && env.AUTH_DEV_EXPOSE_LINKS === "true";
+}
+
+/**
+ * Where the reset link in the email points. Asked for on the console (admin.), it goes to the
+ * app host instead, so the email never sends people to the admin address. The session cookie
+ * covers every host, so staff still reach the console after choosing a password.
+ * Organization and app hosts keep their own address.
+ */
+export function passwordResetLinkOrigin(origin: string, root: string): string {
+  const url = new URL(origin);
+  const site = resolveSite(url.host, root, url.searchParams);
+  if (site.kind !== "admin") return origin;
+  return new URL(buildSiteUrl({ rootDomain: root, requestHost: url.host, site: { kind: "app" }, pathname: "/" })).origin;
 }
 
 export function magicLinkUrl(origin: string, token: string): string {
@@ -72,7 +93,7 @@ export async function deliverMagicLink(input: {
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      from: emailFrom(env),
+      from: systemEmailFrom(input.overrides, env),
       to: [input.to],
       subject,
       html: body.html,

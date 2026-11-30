@@ -1,4 +1,4 @@
-import { isSystemEmailKey, PLATFORM_PERMISSIONS, platformCan, SYSTEM_EMAIL_KEYS, SYSTEM_EMAILS, systemEmailCopy, systemEmailLogoWidth, type SystemEmailKey } from "@pubcommand/core";
+import { isSystemEmailKey, PLATFORM_PERMISSIONS, platformCan, SYSTEM_EMAIL_KEYS, SYSTEM_EMAILS, systemEmailAlign, systemEmailCopy, systemEmailFromName, systemEmailLogoWidth, type SystemEmailKey } from "@pubcommand/core";
 import Link from "next/link";
 import { SystemEmailEditor } from "@/components/system-email-editor";
 import { Denied, Flash, PageHeader } from "@/components/ui";
@@ -23,7 +23,7 @@ export default async function SystemEmailsPage({ searchParams }: { searchParams:
     <div>
       <PageHeader
         title="Emails"
-        description="The emails PubCommand sends on its own behalf: invites, sign-in links and password resets. Edit the words and the masthead logo size, see exactly how each one looks, and send yourself a test before saving. Organizations' own emails are set up in their Settings → Email."
+        description="The emails PubCommand sends on its own behalf: invites, sign-in links and password resets. Edit the words (with bold, links, lists and centring), the From name, the alignment and the masthead logo size, see exactly how each one looks, and send yourself a test before saving. Organizations' own emails are set up in their Settings → Email."
       />
       <Flash error={query.error} notice={query.notice} />
       {!emailConfigured() ? (
@@ -47,7 +47,7 @@ export default async function SystemEmailsPage({ searchParams }: { searchParams:
         ))}
       </nav>
       <SystemEmailEditor
-        key={`${selected}:${JSON.stringify(overrides[selected] ?? null)}:${systemEmailLogoWidth(overrides)}`}
+        key={`${selected}:${JSON.stringify(overrides[selected] ?? null)}:${JSON.stringify(overrides.layout ?? null)}`}
         emailKey={selected}
         definition={SYSTEM_EMAILS[selected]}
         saved={systemEmailCopy(selected, overrides)}
@@ -55,6 +55,8 @@ export default async function SystemEmailsPage({ searchParams }: { searchParams:
         origin={request.origin}
         canEdit
         savedLogoWidth={systemEmailLogoWidth(overrides)}
+        savedFromName={systemEmailFromName(overrides)}
+        savedAlign={systemEmailAlign(overrides)}
         actions={{ save: saveSystemEmail, reset: resetSystemEmail, test: sendSystemEmailTest, saveLayout: saveSystemEmailLayoutAction }}
       />
     </div>

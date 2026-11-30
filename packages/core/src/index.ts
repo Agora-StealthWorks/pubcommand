@@ -162,10 +162,16 @@ export {
   bodyParagraphs,
   fillPlaceholders,
   isSystemEmailKey,
+  parseSystemEmailFromName,
   parseSystemEmailLogoWidth,
   parseSystemEmailOverrides,
+  SYSTEM_EMAIL_ALIGNS,
+  SYSTEM_EMAIL_FROM_NAME,
   SYSTEM_EMAIL_LOGO_WIDTH,
+  systemEmailAlign,
+  systemEmailFromName,
   systemEmailLogoWidth,
+  type SystemEmailAlign,
   type SystemEmailLayout,
   SYSTEM_EMAIL_FIELDS,
   SYSTEM_EMAIL_KEYS,
@@ -178,6 +184,7 @@ export {
   type SystemEmailKey,
   type SystemEmailOverrides,
 } from "./system-emails";
+export { cleanRichBody, isRichBody, plainBodyToRich, richBodyEmailHtml, richBodyText, safeRichLink } from "./email-rich-text";
 export {
   addressOf,
   chooseEmailRoute,

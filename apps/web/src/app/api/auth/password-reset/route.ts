@@ -2,9 +2,9 @@ import { normalizeEmail, MAGIC_LINK_TTL_MS } from "@pubcommand/auth";
 import { passwordResetEmail } from "@pubcommand/core";
 import { appendPlatformAudit } from "@pubcommand/db";
 import { NextResponse } from "next/server";
-import { issuePasswordReset } from "@/lib/auth";
+import { issuePasswordReset, rootDomain } from "@/lib/auth";
 import { sendEmail } from "@/lib/email";
-import { exposeMagicLinkOnPage } from "@/lib/mail";
+import { exposeMagicLinkOnPage, passwordResetLinkOrigin, systemEmailFrom } from "@/lib/mail";
 import { loadSystemEmailOverrides } from "@/features/system-emails/store";
 import { allowResetRequest } from "@/lib/password-throttle";
 
@@ -25,11 +25,11 @@ export async function POST(request: Request) {
   if (email.includes("@") && allowResetRequest(email, ip)) {
     const issued = await issuePasswordReset(email);
     if (issued) {
-      const link = `${origin}/reset-password?token=${issued.token}`;
-      const message = passwordResetEmail({ link, logoUrl: `${origin}/brand/logo-light.png`, minutes: MAGIC_LINK_TTL_MS.password_reset / 60_000,
-        overrides: await loadSystemEmailOverrides(),
-      });
-      const result = await sendEmail({ to: issued.email, ...message });
+      const linkOrigin = passwordResetLinkOrigin(origin, rootDomain());
+      const link = `${linkOrigin}/reset-password?token=${issued.token}`;
+      const overrides = await loadSystemEmailOverrides();
+      const message = passwordResetEmail({ link, logoUrl: `${linkOrigin}/brand/logo-light.png`, minutes: MAGIC_LINK_TTL_MS.password_reset / 60_000, overrides });
+      const result = await sendEmail({ to: issued.email, from: systemEmailFrom(overrides), ...message });
       if (result.status === "logged") console.info("[password-reset] email not sent (RESEND_API_KEY unset)");
       if (result.status === "failed") console.error(`[password-reset] email failed: ${result.reason}`);
       await appendPlatformAudit({

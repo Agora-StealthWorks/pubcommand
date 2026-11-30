@@ -72,8 +72,15 @@ Plans are no longer edited in the console menu (super admins can still change on
 **Platform Settings → Emails** holds the emails PubCommand sends itself: invites, sign-in links and password resets.
 
 1. Pick an email, edit the words and check the preview.
-2. Under **Layout (every system email)**, set **Logo width in the masthead** (80 to 400 px, 240 by default) and click **Save logo width**. **Undo** puts back the saved size.
-3. Click **Send a test to me** to check it in your inbox before you save.
+2. In **Body**, use the toolbar like a word processor: **B** for bold, **I** for italic, **Link**, **• List**, and the align buttons to centre a paragraph. **Insert tag…** adds a placeholder such as `{organization}`.
+3. Under **Layout (every system email)**:
+   - **From name** is the name people see in their inbox. Leave it blank for **PubCommand**.
+   - **Content alignment**: pick **Centered** to put the heading, text and button in the middle.
+   - **Logo width in the masthead**: 80 to 400 px, 240 by default.
+   - Click **Save layout**. **Undo** puts back what is saved.
+4. Click **Send a test to me** to check it in your inbox before you save.
+
+Tip: "Forgot password" emails always link to the app address (app.pubcommand.com), never the admin console address, even when the request came from the console.
 
 Organizations' own emails are in their **Settings → Email**, not here.
 
