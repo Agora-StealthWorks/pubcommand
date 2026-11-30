@@ -1,15 +1,13 @@
 import { brandProfile } from "@pubcommand/core";
-import { Badge, Button, Input, Label, Textarea } from "@pubcommand/ui";
+import { Badge, Button, Input, Label } from "@pubcommand/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
-import { addPromoFile, decideReevaluation, deletePromo, reanalyzePromo, reevaluatePromo, removePromoFile, updatePromoDetails, updatePromoTraining } from "@/features/promos/actions";
+import { addPromoFile, deletePromo, reanalyzePromo, removePromoFile, updatePromoDetails } from "@/features/promos/actions";
 import { ComplianceTab, CubTab, HeadlineTab, OfferTab, OutlineTab, OverviewTab, SixteenWordTab, TeaseTab } from "@/features/promos/analysis-view";
-import { AutoRefresh } from "@/features/promos/auto-refresh";
 import { promoPage } from "@/features/promos/guard";
 import { LiveAnalysis } from "@/features/promos/live-analysis";
-import { STALE_REEVAL_MS } from "@/features/promos/server";
-import { CubView, HeadlineView, OutlineView, ScoreBadges, ScorecardView, SixteenWordView, SummaryView } from "@/features/promos/sections-view";
+import { CubView, HeadlineView, OutlineView, ScoreBadges, SixteenWordView, SummaryView } from "@/features/promos/sections-view";
 import { loadPromo } from "@/features/promos/data";
 import { listPackages } from "@/features/packager/data";
 import { PackageTab } from "@/features/packager/views";
@@ -23,7 +21,6 @@ import { describeTier, enrich, percentileScore } from "../../../../../../../../.
 import { BAND_LABELS, MIN_TRAINING_PAIRS, scoreVector, similarOutcomes } from "../../../../../../../../../modules/promo-studio/similar";
 import type { PromoAnalysisResult } from "../../../../../../../../../modules/promo-studio/analysis";
 import { parseAnalysis } from "../../../../../../../../../modules/promo-studio/parse";
-import { parseScorecard } from "../../../../../../../../../modules/promo-studio/score";
 import { SECTION_KEYS, SECTION_LABELS } from "../../../../../../../../../modules/promo-studio/sections";
 import { analysisDigest, effectiveScorecard, isStoredV2 } from "../../../../../../../../../modules/promo-studio/stored";
 
@@ -100,8 +97,6 @@ export default async function PromoPage({
   const realScore = promo.performanceScore ?? (perf?.tier ? percentileScore(perf.percentile) : null);
   const fk = promo.fkReadingEase != null && promo.fkGradeLevel != null ? { ease: promo.fkReadingEase, grade: promo.fkGradeLevel } : null;
   const attribution = v2?.matches.length && digest ? { publisher: digest.detected.publisher, names: v2.matches.map((m) => m.name).join(", ") } : null;
-  const reeval = v2?.reevaluation ?? null;
-  const reevalStale = reeval?.status === "RUNNING" && Date.now() - Date.parse(reeval.startedAt) > STALE_REEVAL_MS;
   const shownLegacyTab = legacy && !busy ? tab : null;
   const newest = history[0] ?? null;
   // The newest run stopped early and an earlier complete review is still the current one.
@@ -382,74 +377,15 @@ export default async function PromoPage({
             </div>
           ))}
         </div>
-        {writable ? (
-          <form action={updatePromoTraining} className="max-w-3xl space-y-4 rounded-xl border border-line bg-white p-5">
-            <input type="hidden" name="promoId" value={promo.id} />
-            <p className="text-sm text-muted">
-              Your judgment and real results. Notes here are shown to the AI on future reviews for {ctx.brand.name}, so it
-              calibrates to how this brand's promos actually perform.
-            </p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <Label htmlFor="myScore">Your score (1–10)</Label>
-                <Input id="myScore" name="myScore" inputMode="decimal" defaultValue={promo.myScore ?? ""} />
-              </div>
-              <div>
-                <Label htmlFor="performanceScore">Real-world performance (1–10)</Label>
-                <Input id="performanceScore" name="performanceScore" inputMode="decimal" defaultValue={promo.performanceScore ?? ""} />
-                <p className="mt-1 text-xs text-muted">Leave blank to use the imported results percentile.</p>
-              </div>
-            </div>
-            <div>
-              <Label htmlFor="trainingNotes">Why — what the AI got right or wrong</Label>
-              <Textarea id="trainingNotes" name="trainingNotes" rows={6} defaultValue={promo.trainingNotes ?? ""} maxLength={4000} />
-            </div>
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" name="isBestPerformer" defaultChecked={promo.isBestPerformer} className="h-4 w-4" />
-              Best performer (gold standard)
-            </label>
-            <Button type="submit">Save training</Button>
-          </form>
-        ) : (
-          <p className="text-sm text-muted">You can't edit training.</p>
-        )}
-        {v2 ? (
-          <section className="max-w-3xl space-y-3 rounded-xl border border-line bg-white p-5">
-            <h2 className="font-semibold">Re-evaluate with this feedback</h2>
-            <p className="text-sm text-muted">
-              The AI re-scores all eight dimensions in light of your score, the real-world result and your notes. You see the new
-              scores first and choose whether to apply them. {card?.calibrated && v2.calibrated ? `A re-evaluation was applied on ${v2.calibrated.appliedAt.slice(0, 10)}.` : ""}
-            </p>
-            {reeval?.status === "RUNNING" && !reevalStale ? (
-              <p className="flex items-center gap-2 text-sm text-[#1e3a8a]">
-                <span className="h-3 w-3 animate-spin rounded-full border-2 border-[#1e3a8a] border-t-transparent" aria-hidden />
-                Re-evaluating… <AutoRefresh />
-              </p>
-            ) : null}
-            {reeval?.status === "FAILED" || reevalStale ? (
-              <p className="rounded-md border border-[#fecdca] bg-[#fef3f2] px-3 py-2 text-sm text-[#912018]">Re-evaluation failed: {reevalStale ? "it was interrupted." : reeval?.error}</p>
-            ) : null}
-            {reeval?.status === "DONE" && reeval.text ? (
-              <div className="space-y-3">
-                <ScorecardView card={parseScorecard(reeval.text)} />
-                {writable ? (
-                  <form action={decideReevaluation} className="flex flex-wrap gap-2">
-                    <input type="hidden" name="promoId" value={promo.id} />
-                    <Button type="submit" name="decision" value="apply">Apply to analysis</Button>
-                    <Button type="submit" name="decision" value="discard" variant="secondary">Discard</Button>
-                  </form>
-                ) : null}
-              </div>
-            ) : null}
-            {writable && reeval?.status !== "RUNNING" && reeval?.status !== "DONE" ? (
-              <form action={reevaluatePromo}>
-                <input type="hidden" name="promoId" value={promo.id} />
-                <Button type="submit" variant="secondary" disabled={promo.myScore == null && promo.performanceScore == null}>Re-evaluate</Button>
-                {promo.myScore == null && promo.performanceScore == null ? <p className="mt-1 text-xs text-muted">Save your score or the real-world score first.</p> : null}
-              </form>
-            ) : null}
-          </section>
-        ) : null}
+        <section className="max-w-3xl space-y-2 rounded-xl border border-line bg-white p-5 text-sm">
+          <p className="text-muted">
+            Results now come from sales automatically: about 30 days after a promo mails, its same-list pull is measured from
+            Reporting and checked against the prediction. Manual scores are no longer needed and no longer change reviews. The values
+            below are kept as history.
+          </p>
+          <p>Best performer: {promo.isBestPerformer ? "yes" : "no"}</p>
+          {promo.trainingNotes ? <p className="whitespace-pre-wrap text-muted">Notes: {promo.trainingNotes}</p> : null}
+        </section>
         <section className="rounded-xl border border-line bg-white p-5">
           <h2 className="mb-3 font-semibold">Calibration for {ctx.brand.name}</h2>
           <CalibrationChart points={calibration} highlightId={promo.id} />

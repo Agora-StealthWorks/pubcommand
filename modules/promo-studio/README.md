@@ -2,42 +2,43 @@
 
 Route: `/promo-studio`. Permissions: `promo.read`, `promo.write`. Plan entitlement: `promo-studio`.
 
-Rebuilt to work like the OxfordHub Promo Analyzer: one promo in, one streamed review out, watched live, scored in code. Multi-brand: the reader, niche and compliance rules come from the brand profile, and the directory is the brand's Publication Setup.
+One promo in, one streamed written review out (watched live), then a blind **Promo Model v1** prediction of how it will pull (Low / Middle / High), computed in code. Multi-brand: the reader, niche and compliance rules come from the brand profile, and the directory is the brand's Publication Setup.
 
 ## The analysis pipeline
 
-1. **Upload** (`features/promos/actions.ts#createPromo`): a .docx, .pdf, .txt or pasted copy, plus an optional approximate run start date and promo code. The text is extracted (`extractSource`); the original file is kept in `promo_files`. The promo goes to `QUEUED` and the run starts with `after()`, so the request returns at once.
+1. **Upload** (`features/promos/actions.ts#createPromo`): a .docx, .pdf, .txt or pasted copy, plus optional: approximate run start date, promo / creative code (saved as the promo's one `creative` row in `promo_codes`; its first three characters are the product), front-end or back-end (`promos.bucket`), planned mail month (`promos.mail_month`) and the details (publication/product, type…). The text is extracted (`extractSource`); the original file is kept in `promo_files`. The promo goes to `QUEUED` and the run starts with `after()`, so the request returns at once.
 2. **Context** (`features/promos/server.ts#gatherContext`), all sent as a second system block after the cached instructions:
    - the brand and its reader (`brandPromptContext`), never a hardcoded avatar;
    - the brand's publications and editors from Publication Setup;
    - **attribution directive**: `matchDirectory` (prompt.ts) finds editors and publications named in the copy (whole-word names, codes only in brackets) before the call, and the model is told the publisher is the brand. Afterwards `detectedFrom` (stored.ts) uses the code match over the model's guess;
    - the matched publication's prompt block and the matched editors' profiles (bio, credentials, track record);
-   - **calibration**: this brand's promos with a person's training (your score, real-world score, notes, best performer). Best performers and real-world 9+ are always included as anchors; the rest are ranked by same editor, same type, same publication or product, and capped at 12 (`pickCalibration`). Imported results percentiles are not used here, only scores people entered;
-   - **lessons** from the Lessons page (pinned first, then the most relevant), and up to three related notes from the brand's Brain;
+   - up to three related notes from the brand's Brain (never promo reviews, promo notes or the `Promo model` folder);
+   - **no real-world results**: since Promo Model v1 the review gets no calibration examples, best performers or results-derived lessons (the firewall, plan §7.2). Its text never feeds the prediction;
    - the **input modality**: PDFs are sent as documents and read visually; Word and pasted copy are words only, and the model is told not to credit or penalise design it cannot see.
-3. **One streamed answer** (`streamText` in `@pubcommand/ai`: `claude-opus-5-5`, effort high, server-side fallbacks, cached system prompt, never throws). No JSON schema. The answer is eight labelled sections, in order, each between `<<KEY>>` and `<</KEY>>` (`sections.ts`):
+3. **One streamed answer** (`streamText` in `@pubcommand/ai`: `claude-opus-5-5`, effort high, server-side fallbacks, cached system prompt, never throws). No JSON schema. The answer is six labelled sections (`SECTION_KEYS`), in order, each between `<<KEY>>` and `<</KEY>>` (`sections.ts`):
    `HEADLINE` (eyebrow, headline, subhead; the 4 U's judged on the headline block only as present / weak / absent; verdict) ·
    `OUTLINE` (sections in order, the first is "The Lead", one-line purpose each) ·
    `SIXTEEN_WORD` (Q1-Q10 and close steps C1-C8 as Strong / Present but weak / Missing with why; testimonials count least; verdict) ·
-   `CUB` (raw JSON array of flagged lines: text, confusing | unbelievable | boring, reason) ·
    `OFFER` (big idea, publisher with the attribution rule, product, what it is, prices, payment options, premiums, guarantee, urgency) ·
    `TEASE` (what the promo teases without naming: a stock, an ingredient, a protocol...; clues, guesses, confidence; or NONE) ·
-   `INTEL` (raw JSON of facts the promo states about its expert, product, publication, strategies, topics, beliefs, proof; knowledge, not judgement) ·
-   `SCORECARD` (8 dimensions 1-10 with positive one-line rationales, an optional `Adjustment: ±x`, and a rationale).
-   Rules in every section: ignore placeholders and production marks, tiered pricing is not an unclear offer, score conversion for this reader not textbook compliance, compare with the proven winners in the context.
+   `INTEL` (raw JSON of facts the promo states about its expert, product, publication, strategies, topics, beliefs, proof; knowledge, not judgement).
+   Rules in every section: ignore placeholders and production marks, tiered pricing is not an unclear offer, judge conversion for this reader, not textbook compliance.
+   Analyses saved before Promo Model v1 also have `CUB` (flagged lines) and `SCORECARD` (8 dimensions 1-10). `LEGACY_SECTION_KEYS`; they still split, parse, show and export.
 4. **Live view**: while it streams, the server writes the answer so far to `promos.analysis_live` about once a second. The promo page shows `LiveAnalysis` (client), which polls `/promo-studio/<id>/live`, cuts the text into sections with the same `splitSections`, and shows the progress bar, the section being written as it appears, and each finished section formatted in its tab. The run belongs to the server: closing the tab or losing the connection changes nothing, and the page picks it up again on reload.
 5. **Save** (`buildStored`, stored.ts): a new `promo_analyses` version with `result = { format: "sections", version: 2, raw, sections, incomplete, truncated, visual, matches, scorecard }`. Sections are parsed on read (`parse.ts`), so parser fixes reach old rows.
    - Refusal → `FAILED` with "The AI declined…", the previous analysis stays.
    - `max_tokens` → the run is saved as an **incomplete** version (finished sections kept, the rest listed). It never replaces a complete review: `currentAnalysis` (stored.ts) picks the newest complete version, so the promo keeps its previous review and score, the page says the latest run stopped early and offers Re-analyze, and History shows the incomplete version with what it finished. With no earlier review, the partial one is shown with no score.
    - No sections at all → `FAILED`.
-6. **Score** (`score.ts`): the final score is computed in code: weighted blend of the 8 dimensions (Hook Strength 1.6, Believability 1.5, Specificity 0.8, Emotional Pull 1.4, Momentum 0.9, Offer Clarity 1.0, Call to Action / Urgency 0.9, Audience Fit 1.3; the publisher's weights from the OxfordHub analyzer) plus the AI's adjustment clamped to ±1, clamped to 1-10, one decimal. With fewer than 8 dimensions the observed weight is used. Reading ease and grade are computed locally (`readability`).
+6. **No review score.** New reviews have no 1-10 score (`promo_analyses.score` and `promos.effectiveness_score` stay empty; old values are kept and shown on old reviews). Reading ease and grade are still computed locally (`readability`). The prediction is the Promo Model's (below).
 7. **Brain** (`teachAnalysis`): three notes in the brand's Brain through `teachBrain()` with stable `sourceRef`s: the review (`promo:<id>`, folder "Promo reviews"), the promo's facts from `INTEL` (`promo-intel:<id>`, "Promo facts"), and the promo's own copy (`promo-copy:<id>`, "Promo copy").
+
+8. **Breakdown and prediction** (`features/promo-model/pipeline.ts#afterReview`): the promo breakdown (about, big idea, mechanism, expert, product, price, payment, premiums, guarantee, urgency, the tease and best guess) is parsed from the OFFER, TEASE and INTEL sections (`review-parse.ts`) into `promos.breakdown`, unless staff edited it; then the blind prediction starts in the background (skipped when this copy already has one).
 
 Bulk re-analyze (`bulk-queue.ts` + `insights.ts#runBulkJob`) calls the same `runPromoAnalysis`.
 
-## Re-evaluate (training loop)
+## Training (retired)
 
-On the Training tab, after saving your score and/or the real-world score, **Re-evaluate** asks the AI (`REEVALUATE_SYSTEM`) to re-score all eight dimensions in light of the feedback (strong-signal wording for best performers or 9+). The proposal is saved on the analysis (`reevaluation`) and shown with Apply / Discard. Applying stores it as `calibrated`; the shown scorecard and `promos.effectiveness_score` then come from it. `promo_analyses.score` keeps the first prediction, which the calibration chart uses. A re-analysis starts a new version without the calibration.
+The promo page's Training tab no longer asks for your score or a real-world score, and Re-evaluate is gone: results now come from sales automatically (same-list pull from Reporting, `promo_pulls`). Values entered before are shown read-only as history. The Packager's Training library (`PromoTrainingExample`) is unchanged.
 
 ## Old analyses
 
@@ -49,35 +50,43 @@ Analyses saved before November 2026 are one JSON object (`PromoAnalysisResult` i
 | --- | --- |
 | `analysis.ts` | Promo types and statuses, the 16-Word questions and close steps, `readability`, `readingEaseLabel`, `promoTypeFromPrice`, `locateCub`, the v1 type. |
 | `sections.ts` | Section keys, labels, `splitSections` (full or half-written answers), progress. |
-| `prompt.ts` | `ANALYSIS_SYSTEM`, `analysisContext`, `matchDirectory`, `directiveBlock`, calibration and lessons blocks, re-evaluation prompt. |
+| `prompt.ts` | `ANALYSIS_SYSTEM` (six sections), `analysisContext` (no results), `matchDirectory`, `directiveBlock`. |
 | `parse.ts` | Forgiving parsers for every section; broken CUB or INTEL JSON gives null (complete CUB items are salvaged), never an exception. |
-| `score.ts` | Dimensions, weights, `parseScorecard`, `finalScore`. |
+| `score.ts` | The old 1-10 scorecard: dimensions, weights, `parseScorecard`, `finalScore` (old analyses only). |
 | `stored.ts` | Saved shape, `analysisDigest`, Markdown, Brain notes. |
 | `fixtures.ts` | A realistic sample answer, used by tests and the local fake AI. |
 
-Exports: `/promo-studio/<id>/export` (Word, with the copy annotated by CUB flag) and `?format=md` (Markdown).
+Exports: `/promo-studio/<id>/export` (Word; old reviews annotate the copy by CUB flag) and `?format=md` (Markdown).
 
 ## Promo Model v1 (prediction)
 
-A second, separate way to judge a promo: a prediction of how well it will sell against other promos sent to the same lists (its "same-list pull"), shown as a **low / middle / high band** and a percentile within front-end or back-end. It was tested fairly on promos it had never seen (train on earlier launches, predict later ones): about +0.62 rank correlation with real results, against +0.48 for the product's past average alone.
+The official prediction: how well a promo will sell against other promos sent to the same lists (its "same-list pull"), shown as a **Low / Middle / High band** and a percentile within front-end or back-end. It was tested fairly on promos it had never seen: about +0.62 rank correlation with real results, against +0.48 for the product's past average alone. It never sees sales when it predicts.
 
-How it works:
-- **AI readers answer fixed questions and never see results.** A full reading (`RUBRIC.md`, 50 questions), a second reading of the opening and close (`RUBRIC2.md`: learned questions and timeliness), and an opening reading of the first ~170 words.
-- **Code counts 74 traits** from the copywriting books (`model/traits.ts`; no AI).
-- **The product's past average** (shrunk toward the house average) and a **head-to-head ranking** of the promo against the product's earlier promos by an AI judge.
-- **Code computes the score**: each part becomes a percentile against the training promos of the same bucket; copy (four parts) + 2 × product average + 2 × product-and-head-to-head. A product with fewer than 3 past promos gets the copy score only. With no mail month, the timeliness answers are left neutral.
+How a promo is scored (`apps/web/src/features/promo-model/pipeline.ts#scorePromoVersion`):
+1. **The copy is a version** (`promo_versions`). The first time, a primary version is made from the upload's text. Scanned PDFs and page images (PNG, JPG, WebP drafts) are transcribed by the AI (`transcribe` reading) into a `vision_transcript` version; the original file stays in `promo_files` (page images are not split out of PDFs yet).
+2. **Cleaning** (`model/clean.ts`): front matter, headers, file paths, HTML, URLs, and the promo's codes, file name and title words are removed. The cleaned text's hash (`copy_hash`) keys every reading.
+3. **Blind readings**, two runs each, stored once in `promo_readings` (immutable) and reused for the same copy hash, part, rubric version and reader model: the full reading (`RUBRIC.md`, ~50 questions), the second reading (`RUBRIC2.md`, with the launch month and offer type; its stored key also carries the month and offer type) and the opening reading (first ~170 words). Only a promo scored before it mails gets web search on the second reading (timeliness). With no mail month the timeliness answers are left neutral.
+4. **Head-to-head**: the AI judge ranks the promo against up to 14 of its product's earlier promos (the 158 training excerpts and this organization's own scored promos of the product, launched before it), twice in shuffled orders. Fewer than 2 earlier promos: no head-to-head.
+5. **Code computes the score** (`model/score.ts`): 74 counted book traits (`model/traits.ts`), the four copy parts as percentiles against the training promos of the bucket, plus 2 × product average and 2 × product-and-head-to-head. A product with fewer than 3 earlier measured promos gets the copy score only.
+6. **Frozen** in `promo_predictions` (a trigger refuses changes, except filling the result later): band, percentile, parts, reading ids, model and rubric versions, and `late` (scored after the creative code's first sale in Reporting: kept out of tracking). Re-scoring adds a row. `promos.current_prediction_id` points at the newest. Audited as `promo_prediction.created`.
+7. **Result**: the nightly `promo-model.pull` job measures same-list pull 30 days after the first sale and fills `pull_rank` on predictions that were not late.
+
+Inputs it needs: **front-end or back-end** (`promos.bucket`, else the promo type), the **creative code** (product = its first three characters), and the **mail month** (Reporting's earliest mail date for the code, else the planned month entered on upload or on a draft).
+
+On the promo record (`features/promo-model/view.ts#loadPromoModelView`, contract in `view-types.ts`): the headline from the review, the breakdown (staff can correct it: `updateBreakdown`, and then reviews no longer overwrite it), the prediction card with its three parts, **copy factors** (every reader answer and counted trait for the version, labelled in `factor-labels.ts`; what testing found about each factor is "unproven" until the rules notes are plugged into `factorRule`; "gaps vs top third" compares with the product's top-third training promos, `model/artifacts/top-third.json`), versions and drafts, and codes.
+
+Actions (`features/promo-model/actions.ts`, need `promo.write`, all audited): **Add new draft** (`addDraft`: upload or paste a draft as a new version with status draft, never a new promo; score now or just save), **Score now** (`scoreNow`), `updateBreakdown`, `setPromoModelFields` (front-end/back-end, creative code, planned mail month). Scoring runs in the background; a promo is never scored twice at once. Progress is kept in memory on the server that runs it (`scoringState`).
+
+Firewall (plan §7.2): reader and judge requests are built only by `buildBlindRequest` (cleaned copy, launch month, offer type, excerpts). Results files (`model/artifacts/training-corpus.json`, `top-third.json`, `promo_pulls`, sales) are read only by code; `trainingGroupRows()` hands out excerpts without `pullRank`, and tests check no request carries it.
 
 Where it lives:
-- `model/clean.ts`: copy cleaning before any reader sees it (front matter, catalog headers, file paths, HTML, image tags, URLs) and `leakTokens()` to catch a promo code, file name or title word left in the text.
-- `model/traits.ts`: the counted book traits. `model/score.ts`: `scorePromo(input, artifact)`, a pure function.
-- `model/artifacts/v1.json`: the fitted model (no per-promo results). `model/artifacts/training-corpus.json` holds the 158 training promos' results and excerpts. It is a **results file**: never give it, or any `pullRank`, to a reader or judge; judges may only see the excerpt text.
-- `tools/promo-model/` (repository root): the offline Python that reproduces the test and fits the artifact (`reproduce.py`, `export_v1.py`).
-
-The model is not wired into the Analyzer yet; the readers and the judge calls come next.
+- `model/clean.ts`, `model/traits.ts`, `model/score.ts` (pure), `model/artifacts/v1.json` (the fitted model).
+- `apps/web/src/features/promo-model/`: `readers/` (rubrics, firewall, runs), `pipeline.ts`, `h2h-group.ts`, `review-parse.ts`, `factor-labels.ts`, `view.ts`, `actions.ts`, `pull.ts` / `run-pull.ts` (results).
+- `tools/promo-model/` (repository root): the offline Python that reproduces the test and fits the artifacts (`reproduce.py`, `export_v1.py`, `export_top_third.py`).
 
 ## Testing without an API key
 
-`pnpm test` covers the parsers (including malformed and missing sections), scoring, attribution, calibration and the stored shape; `packages/ai/src/stream.test.ts` covers `streamText` against a local SSE server (stream, refusal, max_tokens, no key). For the browser, run a fake Messages API that streams `SAMPLE_ANSWER` slowly and start the dev server with `ANTHROPIC_API_KEY=anything ANTHROPIC_BASE_URL=http://127.0.0.1:<port>`.
+`pnpm test` covers the parsers (including malformed and missing sections, and old answers with CUB and SCORECARD), attribution, the firewall on the review's context and the stored shape; `apps/web/src/features/promo-model/*.test.ts` cover the scoring pipeline with the AI mocked; `packages/ai/src/stream.test.ts` covers `streamText` against a local SSE server (stream, refusal, max_tokens, no key). For the browser, run a fake Messages API that streams `SAMPLE_ANSWER` slowly and start the dev server with `ANTHROPIC_API_KEY=anything ANTHROPIC_BASE_URL=http://127.0.0.1:<port>`.
 
 ## AI agents and BrainChat
 

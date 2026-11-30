@@ -29,8 +29,8 @@ export default async function NewPromoPage({
       <h1 className="text-2xl font-semibold tracking-tight">Analyze a promo</h1>
       <p className="mt-1 text-sm text-muted">
         Upload a sales letter, VSL or webinar script for {ctx.brand?.name}. You watch the review being written: headline
-        and 4 U&apos;s, outline, 16-Word Sales Letter, CUB review, offer, tease and a weighted score. It finishes even if you
-        close the tab, and each review teaches this brand&apos;s Brain.
+        and 4 U&apos;s, outline, 16-Word Sales Letter, offer, tease and promo facts. Then the Promo Model predicts, blind, how it
+        will pull (Low, Middle or High). It finishes even if you close the tab, and each review teaches this brand&apos;s Brain.
       </p>
       <div className="mt-4">
         <Flash error={query.error} notice={query.notice} />
@@ -64,8 +64,23 @@ export default async function NewPromoPage({
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <RunAndCodeFields />
+            <div>
+              <Label htmlFor="bucket">Front-end or back-end</Label>
+              <select id="bucket" name="bucket" defaultValue="" className="pc-control mt-1 w-full">
+                <option value="">From the promo type</option>
+                <option value="front_end">Front-end</option>
+                <option value="back_end">Back-end</option>
+              </select>
+            </div>
+            <div>
+              <Label htmlFor="mailMonth">Planned mail month</Label>
+              <Input id="mailMonth" name="mailMonth" type="month" />
+            </div>
           </div>
-          <p className="-mt-3 text-xs text-muted">Both optional. The date tells the AI when it ran; the code links it to imported results.</p>
+          <p className="-mt-3 text-xs text-muted">
+            All optional. The creative code links the promo to its sales and its product; front-end or back-end and the mail month let the
+            Promo Model predict how it will pull. Predicting reads about 150,000 tokens and takes a few minutes.
+          </p>
           <details>
             <summary className="cursor-pointer text-sm font-semibold text-accent">Details (optional — the AI fills blanks)</summary>
             <div className="mt-3">
