@@ -1,4 +1,4 @@
-import { getImage } from "@/features/pubsetup/read";
+import { getImage, imageBrandId, visibleBrandIds } from "@/features/pubsetup/read";
 import { getFile } from "@/features/testimonials/server";
 import { wikiPage } from "@/features/wiki/guard";
 
@@ -15,7 +15,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
     const file = await getFile(ctx.resolved.id, ctx.brand.id, id, { approvedOnly: true });
     image = file && file.kind === "photo" ? file : null;
   } else if ((PUB_KINDS as readonly string[]).includes(kind)) {
-    image = await getImage(ctx.resolved.id, kind as (typeof PUB_KINDS)[number], id, ctx.brand.id);
+    const brandId = await imageBrandId(ctx.resolved.id, kind as (typeof PUB_KINDS)[number], id);
+    image = brandId && visibleBrandIds(ctx).includes(brandId) ? await getImage(ctx.resolved.id, kind as (typeof PUB_KINDS)[number], id, brandId) : null;
   }
   if (!image) return new Response("Not found", { status: 404 });
   return new Response(Buffer.from(image.data), {

@@ -122,6 +122,94 @@ export function OrgDomainsSection({ domains, canRemove, action }: { domains: Org
   );
 }
 
+export type OrgBrandBrandingRow = {
+  id: string;
+  name: string;
+  /** Console image URLs (null = no logo in that slot). */
+  logoLight: string | null;
+  logoDark: string | null;
+  primaryColor: string | null;
+};
+
+/**
+ * Console → an organization → Branding: each brand's logos and main color. The first brand (by
+ * name) with a logo or color is the organization's look on Home and in its sidebar.
+ */
+export function OrgBrandingSection({ organizationId, brands, canEdit, action }: { organizationId: string; brands: OrgBrandBrandingRow[]; canEdit: boolean; action: FormAction }) {
+  return (
+    <section id="branding" className={section}>
+      <h2 className={heading}>Branding</h2>
+      <p className="mt-1 text-sm text-muted">
+        Each brand&apos;s logo and main color. The first brand (by name) that has one is the organization&apos;s look on the Home page and in its sidebar.
+        Organization admins can change the same thing in Settings → Brands → Brand defaults.
+      </p>
+      {brands.length === 0 ? <p className="mt-2 text-sm text-muted">This organization has no brands.</p> : null}
+      <ul className="mt-2">
+        {brands.map((brand) => (
+          <li key={brand.id} className="border-t border-line py-4 first:border-t-0">
+            <p className="font-semibold">{brand.name}</p>
+            <div className="mt-2 flex flex-wrap gap-3">
+              <LogoPreview label="For light backgrounds" src={brand.logoLight} background="#ffffff" />
+              <LogoPreview label="For dark backgrounds" src={brand.logoDark} background={brand.primaryColor ?? "#1f2a44"} />
+              <div className="w-40">
+                <p className="text-xs text-muted">Main color</p>
+                <div className="mt-1 flex h-16 items-center justify-center rounded-md border border-line text-xs text-muted" style={brand.primaryColor ? { background: brand.primaryColor } : undefined}>
+                  {brand.primaryColor ? null : "None"}
+                </div>
+              </div>
+            </div>
+            {canEdit ? (
+              <form action={action} className="mt-3 space-y-3">
+                <input type="hidden" name="organizationId" value={organizationId} />
+                <input type="hidden" name="brandId" value={brand.id} />
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <Label htmlFor={`logo-light-${brand.id}`}>Logo for light backgrounds (dark artwork)</Label>
+                    <Input id={`logo-light-${brand.id}`} name="logoLight" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" />
+                    {brand.logoLight ? (
+                      <label className="mt-1 flex items-center gap-2 text-xs text-muted">
+                        <input type="checkbox" name="remove-logoLight" /> Remove this logo
+                      </label>
+                    ) : null}
+                  </div>
+                  <div>
+                    <Label htmlFor={`logo-dark-${brand.id}`}>Logo for dark backgrounds (light artwork)</Label>
+                    <Input id={`logo-dark-${brand.id}`} name="logoDark" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" />
+                    {brand.logoDark ? (
+                      <label className="mt-1 flex items-center gap-2 text-xs text-muted">
+                        <input type="checkbox" name="remove-logoDark" /> Remove this logo
+                      </label>
+                    ) : null}
+                  </div>
+                </div>
+                <div className="max-w-xs">
+                  <Label htmlFor={`color-${brand.id}`}>Main color</Label>
+                  <Input id={`color-${brand.id}`} name="primaryColor" defaultValue={brand.primaryColor ?? ""} placeholder="#1f2a44" pattern="#[0-9a-fA-F]{6}" />
+                </div>
+                <p className="text-xs text-muted">PNG, JPG, GIF, WebP or SVG, under 2 MB.</p>
+                <Button type="submit" className="w-full sm:w-auto">
+                  Save {brand.name} branding
+                </Button>
+              </form>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function LogoPreview({ label, src, background }: { label: string; src: string | null; background: string }) {
+  return (
+    <div className="w-40">
+      <p className="text-xs text-muted">{label}</p>
+      <div className="mt-1 flex h-16 items-center justify-center rounded-md border border-line p-2" style={{ background }}>
+        {src ? <img src={src} alt={label} className="max-h-12 max-w-full object-contain" /> : <span className="text-xs text-muted">None</span>}
+      </div>
+    </div>
+  );
+}
+
 export function OrgDangerZone({
   organization,
   deletedAt,

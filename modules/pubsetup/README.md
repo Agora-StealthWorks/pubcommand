@@ -58,7 +58,8 @@ Rules:
 - `active` stays the calendar's "show in pickers" flag: it is `false` for `status = retired` and for archived rows.
 - Archive = `deleted_at` (soft delete). Archived publications drop out of pickers but old issues and stats keep them; restore puts them back. Nothing is hard-deleted.
 - Changing a code updates `calendar_issues.publication_code` so issues stay attached (as the calendar did).
-- Images (logos, cover, editor photo, brand logos) are `Bytes` columns. `/settings/publication-setup/image/<kind>/<id>` serves them to admins; other apps call `getImage()` and serve from their own route.
+- Images (logos, cover, editor photo, brand logos) are `Bytes` columns. `/settings/publication-setup/image/<kind>/<id>` serves them to admins; other apps call `getImage()` and serve from their own route. Org image routes (this one, the Wiki's and the sidebar's `/brand-logo/<brandId>`) serve an image of **any brand the person may see** (`imageBrandId()` + `visibleBrandIds()` in `features/pubsetup/read.ts`), not only the brand picked in the switcher, so a second brand's logo shows on its own Brand defaults page.
+- Platform staff can also set each brand's logos and main color from the console: Organizations → an organization → **Branding** (`saveOrgBrandBranding`, same `pub_brand_branding` row, audited to both logs).
 - Email branding (email header image, default sender name/email, email footer) was removed from the app on 2026-11-17. Its columns stay (additive-only policy) but nothing reads or writes them. Nothing outside Publication Setup ever read them (funnels, Mini-Blog, forms and Calendar CUB emails have their own settings).
 
 ## Logos: two slots
