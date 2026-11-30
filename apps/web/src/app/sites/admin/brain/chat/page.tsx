@@ -3,11 +3,13 @@ import { Denied, Flash } from "@/components/ui";
 import { sendBrainChatMessage } from "@/features/brain-chat/actions";
 import { ChatComposer } from "@/features/brain-chat/composer";
 import { ChatList, listChats } from "@/features/brain-chat/parts";
+import { mainBrain } from "@/features/main-brain/db";
 import { brainStaff } from "@/features/main-brain/staff";
 
 export const dynamic = "force-dynamic";
 
 const STARTERS = [
+  "Which editors have recommended NVIDIA, and how did those trades do?",
   "What does the Brain know about our best-converting promos?",
   "Summarize the competitor videos VidRipper captured.",
   "Which editors and publications come up most, and what do we know about each?",
@@ -18,7 +20,10 @@ export default async function BrainChatHome({ searchParams }: { searchParams: Pr
   const staff = await brainStaff();
   if (!staff) return <Denied title="BrainChat needs the platform.brain.manage permission" />;
   const query = await searchParams;
-  const chats = await listChats(staff.userId);
+  const [chats, toReview] = await Promise.all([
+    listChats(staff.userId),
+    mainBrain((tx) => tx.mainBrainNote.count({ where: { source: "brainchat-learn", editedAt: null, deletedAt: null } })),
+  ]);
   return (
     <div className="grid min-w-0 gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
       <ChatList chats={chats} activeId={null} />
@@ -29,6 +34,14 @@ export default async function BrainChatHome({ searchParams }: { searchParams: Pr
         </p>
         <div className="mt-4">
           <Flash error={query.error} notice={query.notice} />
+          {toReview ? (
+            <p className="mb-4 text-sm">
+              <a href="/brain?app=brainchat-learn" className="font-medium text-accent underline">
+                {toReview} {toReview === 1 ? "thing" : "things"} BrainChat learned to review
+              </a>{" "}
+              <span className="text-muted">(edit a note to confirm it, or archive it)</span>
+            </p>
+          ) : null}
           {!aiConfigured() ? (
             <p className="mb-4 rounded-md border border-[#fedf89] bg-[#fffaeb] px-3 py-2 text-sm text-[#93370d]">
               The AI key is not set, so BrainChat cannot answer yet. Files you attach are still saved to the Master Brain. Add <code>ANTHROPIC_API_KEY</code> in Railway.
