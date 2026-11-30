@@ -47,6 +47,24 @@ Amounts are saved in US dollars (cents). Rows with a currency other than USD are
 - Every column sorts (on the server, across all rows); 100 rows per page.
 - **AOV** = Batch revenue ÷ Orders ("—" when there are no orders).
 
+## Same-list pull (Promo Model)
+
+The Promo Model's result for each promo is its **same-list pull**: how the promo sold compared with other promos sent to the same lists, over its first 30 days. It is worked out from the sales above, every night, by the job `promo-model.pull` (11:13 PM Eastern time). Nothing in it needs views or clicks.
+
+- **What is counted.** One creative code on one vendor (list), summed over that pair's first 30 days from its first sale. Front-end promos are judged on **orders**, back-end promos on **sales** (Batch revenue, USD). The bucket comes from the Pub Type column (Front-End or Back-End, ignoring case, spaces and dashes); other pub types (Product…), Creative Code `0` (unattributed) and rows with no vendor are left out. Codes are matched the way Promo Analyzer matches them (upper case, letters and digits only).
+- **The model.** log(measure) = list effect + promo effect, fitted with shrinkage (k = 2). Lists need at least 8 promos and promos at least 3 lists; a pair counts only once its 30 days are over. **Pull** is the promo effect; **pull rank** is its percentile among promos of the same bucket. Splitting each promo's lists in two and scoring twice agrees at about 0.85 (the ceiling for any prediction).
+- **Complete and frozen.** A code's result is complete once it has 30 days of sales on at least 3 lists. The first time it is complete, a **frozen 30-day** copy is saved and never changed; the model is always judged against that copy. A **current** copy is recomputed every night.
+- **Re-runs.** A code whose first sale is more than 60 days after its mail month (the month of its earliest Monthly mail date) is flagged as a re-run and reported separately.
+- **Predictions.** When a code's frozen pull appears, every prediction made for that code before its first sale (not marked late) gets the pull rank and the date it was measured. Predictions are otherwise frozen: the database refuses any other change to them.
+- **Who sees it.** The pulls are console data like the sales. Organizations will see only the band and rank for their own promos; orders and revenue stay behind the Reporting permission.
+- Code: `apps/web/src/features/promo-model/pull.ts` (the calculation, a port of the model testbed's `pull.py`, checked against it by `tools/promo-model-pull-check`), `run-pull.ts` (reads `sales_records` with the 30-day windows done in SQL and saves `promo_pulls`), job `apps/web/src/jobs/promo-model-pull.ts`.
+
+## Promo Model tables
+
+- Platform (console-only, `platformTx`): `promo_pulls` (current and frozen 30-day pulls), `promo_predictions` (frozen scores; only the pull rank is filled in later, once), `promo_readings` (AI readings of copy, keyed by copy hash; never changed), `promo_model_versions` (at most one in production), `promo_model_experiments` (every experiment needs a hypothesis).
+- Organization (row-level security per organization): `promo_codes` (a promo's creative, campaign, list, order-form codes and aliases), `promo_versions` (versions of a promo's copy: the model reads a version), `copy_lab_comparisons` (copy variants ranked twice, with the split-test winner).
+- `promos` also has `bucket`, `breakdown`, `mail_month`, `current_version_id` and `current_prediction_id`; `promo_files` has `storage_key` and `page_number`.
+
 ## AI agents
 
 A super admin's platform AI agent can do the same through PubCommand's MCP tools (`docs/AI-AGENTS.md`): read the setup and the sales (`reporting_status`, `reporting_sales`), and, when the agent may make admin changes, set the sheet links and mapping, read the daily sheet now, and start, stop or clear the history import. Each change needs a reason and is in the platform audit log.
@@ -55,4 +73,4 @@ A super admin's platform AI agent can do the same through PubCommand's MCP tools
 
 - Sales data may teach the Master Brain (Stephen's sign-off, 2026-11-29). Console BrainChat reads it live with `sales_report` / `sales_breakdown` (staff with `platform.reporting.view` only), and what staff learn from it in chats can be saved to the Brain. Organization users and agents have no sales tools. A sales finding saved as a Master Brain note reaches organizations only if that note is pushed down to them, like any other note.
 - Deleting a source or a read is blocked while rows still point at it. Every change on Sources and every saved read is in the platform audit log (`report_source`, `sales_capture`), with counts only.
-- Code: `apps/web/src/features/reporting` (parsing, capture, history tabs, queries, the filter bar and table), `apps/web/src/server/reporting-actions.ts`, pages in `apps/web/src/app/sites/admin/reporting`, jobs `reporting.sales-capture` and `reporting.sales-history`.
+- Code: `apps/web/src/features/reporting` (parsing, capture, history tabs, queries, the filter bar and table), `apps/web/src/server/reporting-actions.ts`, pages in `apps/web/src/app/sites/admin/reporting`, jobs `reporting.sales-capture` and `reporting.sales-history`; the same-list pull in `apps/web/src/features/promo-model` (job `promo-model.pull`).
