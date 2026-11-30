@@ -1,0 +1,76 @@
+"""lessons(): the 74 counted book traits, copied verbatim from testbed/lessons.py (MODEL_SPEC 4d).
+
+modules/promo-studio/model/traits.ts is a line-by-line port of this file; keep them in step.
+"""
+import re, math
+import numpy as np
+from scipy import stats
+
+
+MONTH=r'(?:January|February|March|April|May|June|July|August|September|October|November|December)'
+def cnt(p,t,fl=re.I): return len(re.findall(p,t,fl))
+def firstpos(p,t):
+    m=re.search(p,t,re.I); return m.start()/max(len(t),1) if m else np.nan
+EV={'q1_different':r"\b(?:unlike|different from|nothing like|never (?:before )?seen|has nothing to do with|forget (?:everything|what))\b",
+    'q2_for_me':r"\byou(?:'ll| will| could| can| might)\b[^.]{0,60}(?:\$|\bprofit|\bgain|\bincome|\bretire|\bwealth|\brich)",
+    'q3_real':r"\b(?:according to|reported|confirmed|study|data shows?|on record|documented|proof|proven|evidence)\b",
+    'q4_holding_back':r"\b(?:the real (?:reason|problem)|not your fault|what(?:'s| is) (?:really )?holding|the truth is|here's the problem|most (?:people|investors) (?:never|don't|miss))\b",
+    'q5_blame':r"\b(?:Wall Street|elites?|insiders|bureaucrats|politicians|big banks?|the (?:media|establishment|government|Fed)|they don't want you|rigged|greedy)\b",
+    'q6_why_now':r"\b(?:right now|before it's too late|window (?:is|will)|days? (?:from now|away|left)|as soon as|any day now|time is running|deadline|by "+MONTH+r")\b",
+    'q7_trust':r"\b(?:Ph\.?D|former|founder|years? of experience|I(?:'ve| have) (?:spent|been)|track record|my (?:readers|subscribers)|as seen (?:on|in)|featured (?:on|in)|bestselling|hedge fund|advis[eo]r to)\b",
+    'q8_how_works':r"\b(?:here's how|how it works|works like this|it's simple|step (?:one|two|1|2)|the way it works|let me explain|here's what happens)\b",
+    'q9_get_started':r"\b(?:to get started|get started|click (?:the|below|here)|join (?:us|me|now|today)|order form|subscribe|sign up|claim your)\b",
+    'q10_lose':r"\b(?:nothing to lose|risk[- ]free|no risk|money[- ]back|full refund|every penny|no questions asked|guarantee)\b"}
+def lessons(d):
+    t=d['text']; words=t.split(); w=max(len(words),1); k=1000/w; L=' '.join(words[:700]); O=' '.join(words[:150]); C=' '.join(words[-1200:])
+    sents=[s for s in re.split(r'(?<=[.!?])\s+',t) if len(s.split())>0]; paras=[p for p in re.split(r'\n\s*\n',t) if len(p.split())>0]
+    sl=np.array([len(s.split()) for s in sents]) if sents else np.array([1]); pl=np.array([len(p.split()) for p in paras]) if paras else np.array([1])
+    nums=re.findall(r'(?<![\w.])\d[\d,]*(?:\.\d+)?',t); f={}
+    # --- Gary Halbert: write like you talk, specifics, short and easy, personal
+    f['H_you_rate']=cnt(r"\byou(?:r|rs|'ll|'re|'ve|'d)?\b",t)*k; f['H_i_rate']=cnt(r"\b(?:I|I'm|I've|I'll|my|me)\b",t,0)*k; f['H_you_to_i']=f['H_you_rate']/(f['H_i_rate']+1)
+    f['H_contractions']=cnt(r"\b\w+'(?:s|t|re|ve|ll|d|m)\b",t)*k; f['H_sent_len']=sl.mean(); f['H_short_sent_share']=(sl<=8).mean(); f['H_long_sent_share']=(sl>=30).mean()
+    f['H_para_len']=np.median(pl); f['H_one_line_paras']=(pl<=12).mean(); f['H_word_len']=np.mean([len(x) for x in words]); f['H_long_words']=np.mean([len(re.sub(r'\W','',x))>=9 for x in words])
+    f['H_precise_numbers']=np.mean([not re.search(r'(?:0|5)$',n.replace(',','').split('.')[0]) or '.' in n for n in nums]) if nums else 0; f['H_numbers']=len(nums)*k
+    f['H_story_lead']=cnt(r"\b(?:I was|I remember|years ago|one (?:day|morning|night)|it was (?:a|the)|back in \d{4}|when I (?:was|first))\b",L)
+    # --- Bond Halbert: editing for a greased slide
+    f['B_subheads']=cnt(r'(?m)^#{1,4}\s|^\*\*[^*\n]{8,90}\*\*\s*$|^[A-Z][^.!?\n]{15,80}$',t,0)*k; f['B_ellipses']=cnt(r'\.\.\.|…',t)*k; f['B_parens']=cnt(r'\([^)]{3,120}\)',t)*k
+    f['B_commas_per_sent']=t.count(',')/max(len(sents),1); f['B_bullets']=cnt(r'(?m)^\s*(?:[-*•✓●]|\d{1,2}[.)])\s+\S',t)*k
+    f['B_transitions']=cnt(r"(?:^|[.!?]\s+)(?:And|But|So|Now|Look|Listen|You see|Here's why|Here's the thing|In fact|What's more|Think about it|That's why|Because|Yet|Still|Plus|Bottom line|The truth is|Let me explain|Fact is)\b",t,0)*k
+    f['B_questions']=t.count('?')*k; f['B_exclaims']=t.count('!')*k; f['B_allcaps']=cnt(r'\b[A-Z]{4,}\b',t,0)*k
+    # --- Makepeace: dominant emotion, proof, credibility, guarantee, premiums, bullets
+    fear=cnt(r"\b(?:crash|collaps\w+|crisis|danger\w*|threat\w*|wipe[d]? out|los[es]\w*|bankrupt\w*|catastroph\w+|devastat\w+|panic|fear\w*|worr\w+|disaster|destroy\w*|risk\w*|warning|nightmare)\b",t)*k
+    greed=cnt(r"\b(?:rich\w*|wealth\w*|millionaire|fortune|gains?|profits?|windfall|income|payout|cash|retire\w*|double|triple|\d+x|10-bagger|life-changing)\b",t)*k
+    f['M_fear']=fear; f['M_greed']=greed; f['M_emotion_total']=fear+greed; f['M_fear_share']=fear/(fear+greed+1e-6)
+    f['M_lead_fear']=cnt(r"\b(?:crash|collaps\w+|crisis|danger\w*|threat\w*|wipe|los[es]\w*|bankrupt\w*|catastroph\w+|warning|disaster)\b",L); f['M_lead_greed']=cnt(r"\b(?:rich\w*|wealth\w*|millionaire|fortune|gains?|profits?|windfall|income|retire\w*)\b",L)
+    f['M_named_sources']=cnt(r"\b(?:Wall Street Journal|Forbes|Bloomberg|Reuters|CNBC|Fox|Barron's|Financial Times|New York Times|Washington Post|Goldman|Morgan Stanley|JPMorgan|BlackRock|Harvard|MIT|Stanford|McKinsey|Fortune|The Economist|Associated Press|NPR|CNN)\b",t,0)*k
+    f['M_proof_words']=cnt(EV['q3_real'],t)*k; f['M_credentials']=cnt(EV['q7_trust'],t)*k
+    f['M_testimonials']=cnt(r'"[^"]{30,300}"\s*[-–—]\s*[A-Z][a-z]+',t,0)*k; f['M_guarantee_words']=cnt(r"\bguarant\w+",t)*k; f['M_guarantee_strong']=cnt(r"\b(?:every penny|no questions asked|100%|full refund|iron-?clad|unconditional|double your money)\b",C)
+    f['M_guar_days']=max([int(x) for x in re.findall(r'\b(\d{2,3})[- ]day',C)]+[0]) if True else 0; f['M_guar_days']=min(f['M_guar_days'],365)
+    f['M_premiums']=cnt(r"\b(?:bonus|free (?:report|gift|copy|guide)|special report|FREE)\b",t,0)*k; f['M_bullet_fascinations']=cnt(r'(?m)^\s*(?:[-*•✓●]\s*)?(?:How to|Why|What|The (?:one|secret|single|\d+)|When to|Where to|\d+ (?:ways|reasons|stocks|steps))\b',t,0)*k
+    f['M_dimensionalize']=cnt(r"\b(?:that means|which means|imagine|picture this|in other words|think about what|put another way|to put that in perspective)\b",t)*k
+    f['M_usp']=cnt(r"\b(?:the only|the first|no one else|nobody else|one of a kind|unlike any)\b",t)*k
+    # --- Carlton: a hook, power words, tell them exactly what to do
+    f['C_power_words']=cnt(r"\b(?:amazing|secret\w*|discover\w*|proven|shocking|instantly|breakthrough|weird|bizarre|strange|stunning|urgent|exposed|revealed|banned|forbidden|little-known|hidden|insider)\b",t)*k
+    f['C_lead_power']=cnt(r"\b(?:amazing|secret\w*|discover\w*|proven|shocking|breakthrough|weird|bizarre|strange|stunning|urgent|exposed|revealed|banned|forbidden|little-known|hidden|insider)\b",L)
+    f['C_close_commands']=cnt(r"(?:^|[.!?]\s+)(?:Click|Call|Join|Order|Act|Go|Take|Claim|Get|Grab|Start|Simply|Just)\b",C,0); f['C_what_to_do']=cnt(r"\b(?:here's what (?:to do|I want you to do|you (?:need|should) do)|all you (?:have to|need to) do|your next step)\b",C)
+    f['C_who_i_am_early']=1.0 if re.search(r"\b(?:my name is|I'm [A-Z][a-z]+ [A-Z][a-z]+|I am [A-Z][a-z]+ [A-Z][a-z]+)\b",L,0) else 0.0
+    # --- Cialdini: seven principles, plus the opener (Pre-Suasion) and reason-why
+    f['Ci_reciprocity']=cnt(r"\b(?:free|gift|complimentary|on me|my treat|at no (?:cost|charge)|yours to keep|I'(?:d|ll) like to (?:give|send))\b",t)*k
+    f['Ci_commitment']=cnt(r"\b(?:if you (?:agree|believe|care|want)|you (?:already|probably) (?:know|agree)|like I said|as you (?:know|saw)|remember when|you owe it to yourself)\b",t)*k
+    f['Ci_social_proof']=cnt(r"\b\d[\d,]*\+?\s+(?:readers|subscribers|members|people|investors|Americans|folks|traders)\b|\b(?:thousands|millions|hundreds) of (?:readers|subscribers|members|people|investors|Americans|folks)\b|\bjoin(?:ed|ing)?\b",t)*k
+    f['Ci_authority']=cnt(r"\b(?:Dr\.|Ph\.?D|professor|former|CIA|Pentagon|White House|Federal Reserve|Nobel|Goldman|hedge fund|billionaire|expert|economist|analyst|advis[eo]r)\b",t)*k
+    f['Ci_liking']=cnt(r"\b(?:like you|folks like|people like (?:us|you)|regular (?:Americans|folks|people)|everyday|hardworking|ordinary (?:Americans|folks|people)|my (?:wife|dad|father|mother|family|kids))\b",t)*k
+    f['Ci_scarcity']=cnt(r"\b(?:limited|only \d+|spots?|closes?|closing|deadline|last chance|never again|expires?|midnight|while (?:it|they) last|won't last|running out)\b",t)*k; f['Ci_close_scarcity']=cnt(r"\b(?:limited|only \d+|spots?|closes?|closing|deadline|last chance|never again|expires?|midnight|won't last|running out)\b",C)
+    f['Ci_unity']=cnt(r"\b(?:we|us|our|fellow|patriots?|Americans|together|folks)\b",t)*k
+    f['Ci_because']=cnt(r"\bbecause\b",t)*k
+    f['P_open_you']=cnt(r"\byou(?:r|'ll|'re)?\b",O); f['P_open_question']=O.count('?'); f['P_open_mystery']=cnt(r"\b(?:why|how|what if|secret|hidden|strange|mystery|nobody|no one)\b",O); f['P_open_number']=cnt(r'\d',O); f['P_open_threat']=cnt(r"\b(?:crash|crisis|warning|danger|threat|collapse|lose|urgent)\w*",O)
+    # --- Evaldo Albuquerque: new opportunity, ten questions answered, in order
+    pos=[]
+    for q,p in EV.items(): f['E_'+q]=cnt(p,t)*k; pos.append(firstpos(p,t))
+    f['E_questions_answered']=float(np.sum(~np.isnan(pos))); ok=~np.isnan(pos)
+    f['E_in_order']=stats.spearmanr(np.arange(10)[ok],np.array(pos)[ok])[0] if ok.sum()>=4 else 0.0
+    f['E_new_opportunity']=cnt(r"\b(?:new|first[- ]ever|never before|brand[- ]new|breakthrough|discovery|just (?:announced|released|signed|approved)|for the first time)\b",L)
+    f['E_one_thing']=cnt(r"\b(?:one (?:thing|company|stock|move|trade|ticker|investment)|single (?:company|stock|move|trade))\b",t)*k
+    f['E_us_vs_them_lead']=cnt(EV['q5_blame'],L)
+    f['is_backend']=1.0 if d['bucket']=='be' else 0.0; f['log_words']=math.log10(w)
+    return f

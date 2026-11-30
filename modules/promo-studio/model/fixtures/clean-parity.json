@@ -1,0 +1,15 @@
+{
+ "note": "Python clean() from testbed/copymodel.py on synthetic notes (tools/promo-model).",
+ "cases": [
+  {
+   "raw": "---\ntitle: \"TPU Indicator Promo\"\nguru: \"Bryan Bottarelli\"\ncode: TPUINDICATO-1\n---\n# Promo Catalog: TPU Indicator\n## File: Copy/TPU/TPUINDICATO-1_Indicator_Final_v3.docx\n- **Creative Code:** TPUINDICATO-1\n- Writer: Jane Doe\n### Full text\nShort draft only.\n## File: Copy/TPU/TPUINDICATO-1_Indicator_Final_v4.docx\n- **Creative Code:** TPUINDICATO-1\n### Full text\n<p style=\"color:red\">**The Weird Indicator That Called Every Crash**</p>\n\nDear Reader, you’ll see it here: https://example.com/x?y=1 and ![chart](img/chart.png) [[Some Note]]\n\nCafé owners don't panic. 😀 Sign up today with our 365-day guarantee.\n",
+   "text": "\n **The Weird Indicator That Called Every Crash** \n\nDear Reader, you’ll see it here:  and  \n\nCafé owners don't panic. 😀 Sign up today with our 365-day guarantee.\n",
+   "guru": "Bryan Bottarelli"
+  },
+  {
+   "raw": "---\nguru: Nate Bear\n---\n# Source Copy\n\n- **Pub:** PSU\n- **Creative Code:** PSUMONDAY-1\n---\n\n**How to supercharge your results**\n\nYou made a smart decision<br/>by joining. Visit http://psu.example/order now.\n",
+   "text": "**How to supercharge your results**\n\nYou made a smart decision by joining. Visit  now.\n",
+   "guru": "Nate Bear"
+  }
+ ]
+}

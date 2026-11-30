@@ -58,7 +58,7 @@ The worker does not need `DATABASE_URL`, `AUTH_SECRET`, or the `S3_*` variables 
 
 ## Reporting (Agora sales)
 
-No new environment variables. The `pubcommand` web service runs the `reporting.sales-capture` (hourly at :11 ET) and `reporting.sales-history` (every 5 minutes, only while an import runs) jobs. They read Google Sheets with the service account saved in Admin → Track Record, or the public CSV when a sheet is shared "anyone with the link". `docs.google.com` and `sheets.googleapis.com` must be reachable from Railway (they are).
+No new environment variables. The `pubcommand` web service runs the `reporting.sales-capture` (hourly at :11 ET) and `reporting.sales-history` (every 5 minutes, only while an import runs) jobs. They read Google Sheets with the service account saved in Admin → Track Record, or the public CSV when a sheet is shared "anyone with the link". `docs.google.com` and `sheets.googleapis.com` must be reachable from Railway (they are). It also runs `promo-model.pull` nightly (11:13 PM ET), which recomputes the Promo Model's same-list pull from the saved sales; no variables.
 
 ## iSpy service
 

@@ -1,0 +1,3719 @@
+[
+{
+"creativeCode": "fx-000",
+"vendor": "List 6",
+"pubType": "Front-End",
+"saleDate": "2025-03-09",
+"orders": 17,
+"revenue": 737.03,
+"mailDate": "2025-01-28"
+},
+{
+"creativeCode": "fx-000",
+"vendor": "List 6",
+"pubType": "Front-End",
+"saleDate": "2025-03-27",
+"orders": 11,
+"revenue": 754.17,
+"mailDate": null
+},
+{
+"creativeCode": "fx-000",
+"vendor": "List 8",
+"pubType": "Front-End",
+"saleDate": "2025-03-14",
+"orders": 13,
+"revenue": 765.11,
+"mailDate": "2025-01-28"
+},
+{
+"creativeCode": "fx-000",
+"vendor": "List 8",
+"pubType": "Front-End",
+"saleDate": "2025-04-07",
+"orders": 17,
+"revenue": 1348.41,
+"mailDate": null
+},
+{
+"creativeCode": "fx-000",
+"vendor": "List 8",
+"pubType": "Front-End",
+"saleDate": "2025-04-24",
+"orders": 8,
+"revenue": 406.49,
+"mailDate": null
+},
+{
+"creativeCode": "fx-000",
+"vendor": "List 7",
+"pubType": "Front-End",
+"saleDate": "2025-03-17",
+"orders": 21,
+"revenue": 857.97,
+"mailDate": "2025-01-28"
+},
+{
+"creativeCode": "fx-000",
+"vendor": "List 7",
+"pubType": "Front-End",
+"saleDate": "2025-04-19",
+"orders": 26,
+"revenue": 1731.41,
+"mailDate": null
+},
+{
+"creativeCode": "fx-000",
+"vendor": "List 0",
+"pubType": "Front-End",
+"saleDate": "2025-03-09",
+"orders": 13,
+"revenue": 700.55,
+"mailDate": "2025-01-28"
+},
+{
+"creativeCode": "fx-000",
+"vendor": "List 0",
+"pubType": "Front-End",
+"saleDate": "2025-03-23",
+"orders": 13,
+"revenue": 816.13,
+"mailDate": null
+},
+{
+"creativeCode": "fx-000",
+"vendor": "List 0",
+"pubType": "Front-End",
+"saleDate": "2025-04-17",
+"orders": 17,
+"revenue": 743.32,
+"mailDate": null
+},
+{
+"creativeCode": "fx-000",
+"vendor": "List 4",
+"pubType": "Front-End",
+"saleDate": "2025-03-26",
+"orders": 3,
+"revenue": 164.82,
+"mailDate": "2025-01-28"
+},
+{
+"creativeCode": "fx-000",
+"vendor": "List 4",
+"pubType": "Front-End",
+"saleDate": "2025-04-24",
+"orders": 11,
+"revenue": 503.43,
+"mailDate": null
+},
+{
+"creativeCode": "fx-000",
+"vendor": "List 4",
+"pubType": "Front-End",
+"saleDate": "2025-04-21",
+"orders": 13,
+"revenue": 575.27,
+"mailDate": null
+},
+{
+"creativeCode": "fx-000",
+"vendor": "Tiny A",
+"pubType": "Front-End",
+"saleDate": "2025-03-13",
+"orders": 9,
+"revenue": 550.44,
+"mailDate": "2025-01-28"
+},
+{
+"creativeCode": "fx-000",
+"vendor": "Tiny A",
+"pubType": "Front-End",
+"saleDate": "2025-03-26",
+"orders": 13,
+"revenue": 977.79,
+"mailDate": null
+},
+{
+"creativeCode": "FX001",
+"vendor": "List 5",
+"pubType": "FRONTEND",
+"saleDate": "2025-02-19",
+"orders": 4,
+"revenue": 192.08,
+"mailDate": "2025-01-05"
+},
+{
+"creativeCode": "FX001",
+"vendor": "List 1",
+"pubType": "FRONTEND",
+"saleDate": "2025-02-27",
+"orders": 4,
+"revenue": 257.01,
+"mailDate": "2025-01-05"
+},
+{
+"creativeCode": "FX001",
+"vendor": "List 1",
+"pubType": "FRONTEND",
+"saleDate": "2025-03-20",
+"orders": 1,
+"revenue": 74.1,
+"mailDate": null
+},
+{
+"creativeCode": "FX001",
+"vendor": "List 1",
+"pubType": "FRONTEND",
+"saleDate": "2025-03-02",
+"orders": 1,
+"revenue": 60.28,
+"mailDate": null
+},
+{
+"creativeCode": "FX001",
+"vendor": "List 6",
+"pubType": "FRONTEND",
+"saleDate": "2025-02-17",
+"orders": 2,
+"revenue": 130.7,
+"mailDate": "2025-01-05"
+},
+{
+"creativeCode": "FX001",
+"vendor": "List 6",
+"pubType": "FRONTEND",
+"saleDate": "2025-03-28",
+"orders": 5,
+"revenue": 336.58,
+"mailDate": null
+},
+{
+"creativeCode": "FX001",
+"vendor": "List 3",
+"pubType": "FRONTEND",
+"saleDate": "2025-02-18",
+"orders": 4,
+"revenue": 263.29,
+"mailDate": "2025-01-05"
+},
+{
+"creativeCode": "FX001",
+"vendor": "List 9",
+"pubType": "FRONTEND",
+"saleDate": "2025-02-17",
+"orders": 5,
+"revenue": 395.56,
+"mailDate": "2025-01-05"
+},
+{
+"creativeCode": "FX001",
+"vendor": "List 9",
+"pubType": "FRONTEND",
+"saleDate": "2025-02-28",
+"orders": 5,
+"revenue": 201.41,
+"mailDate": null
+},
+{
+"creativeCode": "FX001",
+"vendor": "List 9",
+"pubType": "FRONTEND",
+"saleDate": "2025-03-03",
+"orders": 7,
+"revenue": 548.21,
+"mailDate": null
+},
+{
+"creativeCode": "FX002",
+"vendor": "List 8",
+"pubType": "front-end",
+"saleDate": "2025-03-03",
+"orders": 4,
+"revenue": 288.23,
+"mailDate": "2025-01-11"
+},
+{
+"creativeCode": "FX002",
+"vendor": "List 7",
+"pubType": "front-end",
+"saleDate": "2025-03-06",
+"orders": 12,
+"revenue": 758.66,
+"mailDate": "2025-01-11"
+},
+{
+"creativeCode": "FX002",
+"vendor": "List 7",
+"pubType": "front-end",
+"saleDate": "2025-03-16",
+"orders": 13,
+"revenue": 723.7,
+"mailDate": null
+},
+{
+"creativeCode": "FX002",
+"vendor": "List 6",
+"pubType": "front-end",
+"saleDate": "2025-03-11",
+"orders": 7,
+"revenue": 303.79,
+"mailDate": "2025-01-11"
+},
+{
+"creativeCode": "FX002",
+"vendor": "List 2",
+"pubType": "front-end",
+"saleDate": "2025-03-04",
+"orders": 0,
+"revenue": 0.0,
+"mailDate": "2025-01-11"
+},
+{
+"creativeCode": "FX002",
+"vendor": "List 2",
+"pubType": "front-end",
+"saleDate": "2025-03-21",
+"orders": 1,
+"revenue": 53.5,
+"mailDate": null
+},
+{
+"creativeCode": "FX002",
+"vendor": "List 2",
+"pubType": "front-end",
+"saleDate": "2025-04-12",
+"orders": 3,
+"revenue": 216.26,
+"mailDate": null
+},
+{
+"creativeCode": "FX002",
+"vendor": "List 5",
+"pubType": "front-end",
+"saleDate": "2025-02-28",
+"orders": 9,
+"revenue": 442.53,
+"mailDate": "2025-01-11"
+},
+{
+"creativeCode": "FX002",
+"vendor": "List 5",
+"pubType": "front-end",
+"saleDate": "2025-04-07",
+"orders": 6,
+"revenue": 447.92,
+"mailDate": null
+},
+{
+"creativeCode": "fx-003",
+"vendor": "List 4",
+"pubType": "Front End",
+"saleDate": "2025-03-16",
+"orders": 1,
+"revenue": 79.14,
+"mailDate": "2025-02-11"
+},
+{
+"creativeCode": "fx-003",
+"vendor": "List 4",
+"pubType": "Front End",
+"saleDate": "2025-03-30",
+"orders": 3,
+"revenue": 202.41,
+"mailDate": null
+},
+{
+"creativeCode": "fx-003",
+"vendor": "List 0",
+"pubType": "Front End",
+"saleDate": "2025-03-06",
+"orders": 8,
+"revenue": 622.52,
+"mailDate": "2025-02-11"
+},
+{
+"creativeCode": "fx-003",
+"vendor": "List 0",
+"pubType": "Front End",
+"saleDate": "2025-03-17",
+"orders": 6,
+"revenue": 474.99,
+"mailDate": null
+},
+{
+"creativeCode": "fx-003",
+"vendor": "List 7",
+"pubType": "Front End",
+"saleDate": "2025-03-01",
+"orders": 10,
+"revenue": 433.76,
+"mailDate": "2025-02-11"
+},
+{
+"creativeCode": "fx-003",
+"vendor": "List 7",
+"pubType": "Front End",
+"saleDate": "2025-03-12",
+"orders": 6,
+"revenue": 369.82,
+"mailDate": null
+},
+{
+"creativeCode": "fx-003",
+"vendor": "List 7",
+"pubType": "Front End",
+"saleDate": "2025-03-25",
+"orders": 4,
+"revenue": 307.79,
+"mailDate": null
+},
+{
+"creativeCode": "fx-003",
+"vendor": "List 6",
+"pubType": "Front End",
+"saleDate": "2025-03-16",
+"orders": 3,
+"revenue": 172.59,
+"mailDate": "2025-02-11"
+},
+{
+"creativeCode": "fx-003",
+"vendor": "List 6",
+"pubType": "Front End",
+"saleDate": "2025-04-16",
+"orders": 8,
+"revenue": 469.78,
+"mailDate": null
+},
+{
+"creativeCode": "fx-003",
+"vendor": "List 2",
+"pubType": "Front End",
+"saleDate": "2025-03-14",
+"orders": 3,
+"revenue": 226.57,
+"mailDate": "2025-02-11"
+},
+{
+"creativeCode": "FX004",
+"vendor": "List 1",
+"pubType": "Front-End",
+"saleDate": "2025-05-09",
+"orders": 1,
+"revenue": 75.19,
+"mailDate": "2025-01-29"
+},
+{
+"creativeCode": "FX004",
+"vendor": "List 1",
+"pubType": "Front-End",
+"saleDate": "2025-05-17",
+"orders": 1,
+"revenue": 40.6,
+"mailDate": null
+},
+{
+"creativeCode": "FX004",
+"vendor": "List 1",
+"pubType": "Front-End",
+"saleDate": "2025-06-14",
+"orders": 2,
+"revenue": 150.53,
+"mailDate": null
+},
+{
+"creativeCode": "FX004",
+"vendor": "List 3",
+"pubType": "Front-End",
+"saleDate": "2025-05-05",
+"orders": 1,
+"revenue": 51.76,
+"mailDate": "2025-01-29"
+},
+{
+"creativeCode": "FX004",
+"vendor": "List 3",
+"pubType": "Front-End",
+"saleDate": "2025-06-10",
+"orders": 2,
+"revenue": 129.07,
+"mailDate": null
+},
+{
+"creativeCode": "FX004",
+"vendor": "List 3",
+"pubType": "Front-End",
+"saleDate": "2025-05-07",
+"orders": 1,
+"revenue": 64.67,
+"mailDate": null
+},
+{
+"creativeCode": "FX004",
+"vendor": "List 5",
+"pubType": "Front-End",
+"saleDate": "2025-05-02",
+"orders": 3,
+"revenue": 160.53,
+"mailDate": "2025-01-29"
+},
+{
+"creativeCode": "FX004",
+"vendor": "List 5",
+"pubType": "Front-End",
+"saleDate": "2025-05-23",
+"orders": 2,
+"revenue": 125.42,
+"mailDate": null
+},
+{
+"creativeCode": "FX004",
+"vendor": "List 5",
+"pubType": "Front-End",
+"saleDate": "2025-05-05",
+"orders": 4,
+"revenue": 218.38,
+"mailDate": null
+},
+{
+"creativeCode": "FX004",
+"vendor": "List 7",
+"pubType": "Front-End",
+"saleDate": "2025-05-03",
+"orders": 4,
+"revenue": 213.27,
+"mailDate": "2025-01-29"
+},
+{
+"creativeCode": "FX004",
+"vendor": "List 8",
+"pubType": "Front-End",
+"saleDate": "2025-04-24",
+"orders": 1,
+"revenue": 62.28,
+"mailDate": "2025-01-29"
+},
+{
+"creativeCode": "FX004",
+"vendor": "List 8",
+"pubType": "Front-End",
+"saleDate": "2025-05-26",
+"orders": 4,
+"revenue": 285.44,
+"mailDate": null
+},
+{
+"creativeCode": "FX004",
+"vendor": "List 8",
+"pubType": "Front-End",
+"saleDate": "2025-05-26",
+"orders": 1,
+"revenue": 70.48,
+"mailDate": null
+},
+{
+"creativeCode": "FX005",
+"vendor": "List 0",
+"pubType": "FRONTEND",
+"saleDate": "2025-01-20",
+"orders": 5,
+"revenue": 314.02,
+"mailDate": "2024-11-12"
+},
+{
+"creativeCode": "FX005",
+"vendor": "List 0",
+"pubType": "FRONTEND",
+"saleDate": "2025-01-25",
+"orders": 3,
+"revenue": 136.04,
+"mailDate": null
+},
+{
+"creativeCode": "FX005",
+"vendor": "List 0",
+"pubType": "FRONTEND",
+"saleDate": "2025-01-28",
+"orders": 5,
+"revenue": 285.52,
+"mailDate": null
+},
+{
+"creativeCode": "FX005",
+"vendor": "List 2",
+"pubType": "FRONTEND",
+"saleDate": "2025-01-15",
+"orders": 2,
+"revenue": 90.58,
+"mailDate": "2024-11-12"
+},
+{
+"creativeCode": "FX005",
+"vendor": "List 2",
+"pubType": "FRONTEND",
+"saleDate": "2025-01-28",
+"orders": 0,
+"revenue": 0.0,
+"mailDate": null
+},
+{
+"creativeCode": "FX005",
+"vendor": "List 5",
+"pubType": "FRONTEND",
+"saleDate": "2025-01-26",
+"orders": 4,
+"revenue": 196.05,
+"mailDate": "2024-11-12"
+},
+{
+"creativeCode": "FX005",
+"vendor": "List 5",
+"pubType": "FRONTEND",
+"saleDate": "2025-02-02",
+"orders": 6,
+"revenue": 450.71,
+"mailDate": null
+},
+{
+"creativeCode": "FX005",
+"vendor": "List 5",
+"pubType": "FRONTEND",
+"saleDate": "2025-01-27",
+"orders": 4,
+"revenue": 207.22,
+"mailDate": null
+},
+{
+"creativeCode": "FX005",
+"vendor": "List 8",
+"pubType": "FRONTEND",
+"saleDate": "2025-01-14",
+"orders": 2,
+"revenue": 114.42,
+"mailDate": "2024-11-12"
+},
+{
+"creativeCode": "FX005",
+"vendor": "List 8",
+"pubType": "FRONTEND",
+"saleDate": "2025-01-15",
+"orders": 5,
+"revenue": 335.47,
+"mailDate": null
+},
+{
+"creativeCode": "FX005",
+"vendor": "List 6",
+"pubType": "FRONTEND",
+"saleDate": "2025-01-21",
+"orders": 4,
+"revenue": 172.1,
+"mailDate": "2024-11-12"
+},
+{
+"creativeCode": "fx-006",
+"vendor": "List 3",
+"pubType": "front-end",
+"saleDate": "2025-04-20",
+"orders": 20,
+"revenue": 1429.17,
+"mailDate": "2025-03-29"
+},
+{
+"creativeCode": "fx-006",
+"vendor": "List 3",
+"pubType": "front-end",
+"saleDate": "2025-04-24",
+"orders": 14,
+"revenue": 1004.64,
+"mailDate": null
+},
+{
+"creativeCode": "fx-006",
+"vendor": "List 3",
+"pubType": "front-end",
+"saleDate": "2025-05-25",
+"orders": 18,
+"revenue": 954.79,
+"mailDate": null
+},
+{
+"creativeCode": "fx-006",
+"vendor": "List 8",
+"pubType": "front-end",
+"saleDate": "2025-05-01",
+"orders": 3,
+"revenue": 198.07,
+"mailDate": "2025-03-29"
+},
+{
+"creativeCode": "fx-006",
+"vendor": "List 8",
+"pubType": "front-end",
+"saleDate": "2025-06-13",
+"orders": 10,
+"revenue": 669.43,
+"mailDate": null
+},
+{
+"creativeCode": "fx-006",
+"vendor": "List 4",
+"pubType": "front-end",
+"saleDate": "2025-04-28",
+"orders": 5,
+"revenue": 219.68,
+"mailDate": "2025-03-29"
+},
+{
+"creativeCode": "fx-006",
+"vendor": "List 9",
+"pubType": "front-end",
+"saleDate": "2025-04-27",
+"orders": 15,
+"revenue": 996.39,
+"mailDate": "2025-03-29"
+},
+{
+"creativeCode": "fx-006",
+"vendor": "List 9",
+"pubType": "front-end",
+"saleDate": "2025-05-28",
+"orders": 20,
+"revenue": 808.3,
+"mailDate": null
+},
+{
+"creativeCode": "fx-006",
+"vendor": "List 9",
+"pubType": "front-end",
+"saleDate": "2025-06-10",
+"orders": 26,
+"revenue": 1428.11,
+"mailDate": null
+},
+{
+"creativeCode": "fx-006",
+"vendor": "List 7",
+"pubType": "front-end",
+"saleDate": "2025-04-28",
+"orders": 21,
+"revenue": 1224.6,
+"mailDate": "2025-03-29"
+},
+{
+"creativeCode": "fx-006",
+"vendor": "List 7",
+"pubType": "front-end",
+"saleDate": "2025-06-09",
+"orders": 25,
+"revenue": 1772.31,
+"mailDate": null
+},
+{
+"creativeCode": "fx-006",
+"vendor": "List 7",
+"pubType": "front-end",
+"saleDate": "2025-06-07",
+"orders": 19,
+"revenue": 1184.88,
+"mailDate": null
+},
+{
+"creativeCode": "FX007",
+"vendor": "List 9",
+"pubType": "Front End",
+"saleDate": "2025-01-13",
+"orders": 4,
+"revenue": 204.19,
+"mailDate": "2024-10-10"
+},
+{
+"creativeCode": "FX007",
+"vendor": "List 9",
+"pubType": "Front End",
+"saleDate": "2025-02-18",
+"orders": 2,
+"revenue": 87.37,
+"mailDate": null
+},
+{
+"creativeCode": "FX007",
+"vendor": "List 9",
+"pubType": "Front End",
+"saleDate": "2025-02-06",
+"orders": 5,
+"revenue": 329.76,
+"mailDate": null
+},
+{
+"creativeCode": "FX007",
+"vendor": "List 5",
+"pubType": "Front End",
+"saleDate": "2025-01-11",
+"orders": 3,
+"revenue": 151.06,
+"mailDate": "2024-10-10"
+},
+{
+"creativeCode": "FX007",
+"vendor": "List 5",
+"pubType": "Front End",
+"saleDate": "2025-02-15",
+"orders": 1,
+"revenue": 73.58,
+"mailDate": null
+},
+{
+"creativeCode": "FX007",
+"vendor": "List 5",
+"pubType": "Front End",
+"saleDate": "2025-01-16",
+"orders": 4,
+"revenue": 307.34,
+"mailDate": null
+},
+{
+"creativeCode": "FX007",
+"vendor": "List 7",
+"pubType": "Front End",
+"saleDate": "2025-01-15",
+"orders": 10,
+"revenue": 663.15,
+"mailDate": "2024-10-10"
+},
+{
+"creativeCode": "FX007",
+"vendor": "List 8",
+"pubType": "Front End",
+"saleDate": "2025-01-13",
+"orders": 4,
+"revenue": 192.77,
+"mailDate": "2024-10-10"
+},
+{
+"creativeCode": "FX007",
+"vendor": "List 8",
+"pubType": "Front End",
+"saleDate": "2025-02-05",
+"orders": 0,
+"revenue": 0.0,
+"mailDate": null
+},
+{
+"creativeCode": "FX007",
+"vendor": "List 8",
+"pubType": "Front End",
+"saleDate": "2025-02-15",
+"orders": 2,
+"revenue": 157.48,
+"mailDate": null
+},
+{
+"creativeCode": "FX007",
+"vendor": "List 3",
+"pubType": "Front End",
+"saleDate": "2025-01-21",
+"orders": 4,
+"revenue": 216.62,
+"mailDate": "2024-10-10"
+},
+{
+"creativeCode": "FX007",
+"vendor": "Tiny B",
+"pubType": "Front End",
+"saleDate": "2025-01-12",
+"orders": 1,
+"revenue": 46.03,
+"mailDate": "2024-10-10"
+},
+{
+"creativeCode": "FX007",
+"vendor": "Tiny B",
+"pubType": "Front End",
+"saleDate": "2025-02-15",
+"orders": 1,
+"revenue": 46.56,
+"mailDate": null
+},
+{
+"creativeCode": "FX008",
+"vendor": "List 9",
+"pubType": "Front-End",
+"saleDate": "2025-03-25",
+"orders": 11,
+"revenue": 463.93,
+"mailDate": "2025-03-01"
+},
+{
+"creativeCode": "FX008",
+"vendor": "List 9",
+"pubType": "Front-End",
+"saleDate": "2025-04-28",
+"orders": 6,
+"revenue": 341.2,
+"mailDate": null
+},
+{
+"creativeCode": "FX008",
+"vendor": "List 9",
+"pubType": "Front-End",
+"saleDate": "2025-03-26",
+"orders": 12,
+"revenue": 652.07,
+"mailDate": null
+},
+{
+"creativeCode": "FX008",
+"vendor": "List 2",
+"pubType": "Front-End",
+"saleDate": "2025-04-01",
+"orders": 0,
+"revenue": 0.0,
+"mailDate": "2025-03-01"
+},
+{
+"creativeCode": "FX008",
+"vendor": "List 2",
+"pubType": "Front-End",
+"saleDate": "2025-04-20",
+"orders": 0,
+"revenue": 0.0,
+"mailDate": null
+},
+{
+"creativeCode": "FX008",
+"vendor": "List 2",
+"pubType": "Front-End",
+"saleDate": "2025-04-24",
+"orders": 1,
+"revenue": 60.71,
+"mailDate": null
+},
+{
+"creativeCode": "FX008",
+"vendor": "List 1",
+"pubType": "Front-End",
+"saleDate": "2025-04-10",
+"orders": 3,
+"revenue": 189.84,
+"mailDate": "2025-03-01"
+},
+{
+"creativeCode": "FX008",
+"vendor": "List 6",
+"pubType": "Front-End",
+"saleDate": "2025-03-31",
+"orders": 7,
+"revenue": 284.4,
+"mailDate": "2025-03-01"
+},
+{
+"creativeCode": "FX008",
+"vendor": "List 6",
+"pubType": "Front-End",
+"saleDate": "2025-05-05",
+"orders": 7,
+"revenue": 446.73,
+"mailDate": null
+},
+{
+"creativeCode": "FX008",
+"vendor": "List 6",
+"pubType": "Front-End",
+"saleDate": "2025-05-10",
+"orders": 4,
+"revenue": 199.97,
+"mailDate": null
+},
+{
+"creativeCode": "FX008",
+"vendor": "List 5",
+"pubType": "Front-End",
+"saleDate": "2025-03-27",
+"orders": 3,
+"revenue": 130.95,
+"mailDate": "2025-03-01"
+},
+{
+"creativeCode": "fx-009",
+"vendor": "List 5",
+"pubType": "FRONTEND",
+"saleDate": "2025-05-01",
+"orders": 3,
+"revenue": 152.71,
+"mailDate": "2025-04-05"
+},
+{
+"creativeCode": "fx-009",
+"vendor": "List 5",
+"pubType": "FRONTEND",
+"saleDate": "2025-05-19",
+"orders": 3,
+"revenue": 121.33,
+"mailDate": null
+},
+{
+"creativeCode": "fx-009",
+"vendor": "List 9",
+"pubType": "FRONTEND",
+"saleDate": "2025-04-29",
+"orders": 9,
+"revenue": 422.7,
+"mailDate": "2025-04-05"
+},
+{
+"creativeCode": "fx-009",
+"vendor": "List 4",
+"pubType": "FRONTEND",
+"saleDate": "2025-04-28",
+"orders": 4,
+"revenue": 233.08,
+"mailDate": "2025-04-05"
+},
+{
+"creativeCode": "fx-009",
+"vendor": "List 4",
+"pubType": "FRONTEND",
+"saleDate": "2025-05-25",
+"orders": 8,
+"revenue": 442.32,
+"mailDate": null
+},
+{
+"creativeCode": "fx-009",
+"vendor": "List 3",
+"pubType": "FRONTEND",
+"saleDate": "2025-04-30",
+"orders": 2,
+"revenue": 94.93,
+"mailDate": "2025-04-05"
+},
+{
+"creativeCode": "fx-009",
+"vendor": "List 3",
+"pubType": "FRONTEND",
+"saleDate": "2025-06-08",
+"orders": 6,
+"revenue": 391.59,
+"mailDate": null
+},
+{
+"creativeCode": "fx-009",
+"vendor": "List 1",
+"pubType": "FRONTEND",
+"saleDate": "2025-05-02",
+"orders": 4,
+"revenue": 294.37,
+"mailDate": "2025-04-05"
+},
+{
+"creativeCode": "fx-009",
+"vendor": "List 1",
+"pubType": "FRONTEND",
+"saleDate": "2025-05-17",
+"orders": 5,
+"revenue": 302.8,
+"mailDate": null
+},
+{
+"creativeCode": "fx-009",
+"vendor": "List 1",
+"pubType": "FRONTEND",
+"saleDate": "2025-05-08",
+"orders": 1,
+"revenue": 59.46,
+"mailDate": null
+},
+{
+"creativeCode": "FX010",
+"vendor": "List 7",
+"pubType": "front-end",
+"saleDate": "2025-04-05",
+"orders": 2,
+"revenue": 129.95,
+"mailDate": "2025-01-09"
+},
+{
+"creativeCode": "FX010",
+"vendor": "List 7",
+"pubType": "front-end",
+"saleDate": "2025-05-04",
+"orders": 6,
+"revenue": 352.7,
+"mailDate": null
+},
+{
+"creativeCode": "FX010",
+"vendor": "List 1",
+"pubType": "front-end",
+"saleDate": "2025-04-02",
+"orders": 1,
+"revenue": 56.27,
+"mailDate": "2025-01-09"
+},
+{
+"creativeCode": "FX010",
+"vendor": "List 1",
+"pubType": "front-end",
+"saleDate": "2025-05-06",
+"orders": 0,
+"revenue": 0.0,
+"mailDate": null
+},
+{
+"creativeCode": "FX010",
+"vendor": "List 1",
+"pubType": "front-end",
+"saleDate": "2025-04-08",
+"orders": 0,
+"revenue": 0.0,
+"mailDate": null
+},
+{
+"creativeCode": "FX010",
+"vendor": "List 8",
+"pubType": "front-end",
+"saleDate": "2025-04-03",
+"orders": 4,
+"revenue": 231.09,
+"mailDate": "2025-01-09"
+},
+{
+"creativeCode": "FX010",
+"vendor": "List 8",
+"pubType": "front-end",
+"saleDate": "2025-04-27",
+"orders": 1,
+"revenue": 75.65,
+"mailDate": null
+},
+{
+"creativeCode": "FX010",
+"vendor": "List 6",
+"pubType": "front-end",
+"saleDate": "2025-04-04",
+"orders": 2,
+"revenue": 147.2,
+"mailDate": "2025-01-09"
+},
+{
+"creativeCode": "FX010",
+"vendor": "List 4",
+"pubType": "front-end",
+"saleDate": "2025-04-03",
+"orders": 2,
+"revenue": 80.24,
+"mailDate": "2025-01-09"
+},
+{
+"creativeCode": "FX011",
+"vendor": "List 0",
+"pubType": "Front End",
+"saleDate": "2025-05-13",
+"orders": 5,
+"revenue": 388.68,
+"mailDate": "2025-04-03"
+},
+{
+"creativeCode": "FX011",
+"vendor": "List 0",
+"pubType": "Front End",
+"saleDate": "2025-05-16",
+"orders": 5,
+"revenue": 389.02,
+"mailDate": null
+},
+{
+"creativeCode": "FX011",
+"vendor": "List 6",
+"pubType": "Front End",
+"saleDate": "2025-05-10",
+"orders": 5,
+"revenue": 375.99,
+"mailDate": "2025-04-03"
+},
+{
+"creativeCode": "FX011",
+"vendor": "List 6",
+"pubType": "Front End",
+"saleDate": "2025-05-16",
+"orders": 5,
+"revenue": 268.65,
+"mailDate": null
+},
+{
+"creativeCode": "FX011",
+"vendor": "List 6",
+"pubType": "Front End",
+"saleDate": "2025-06-23",
+"orders": 4,
+"revenue": 220.98,
+"mailDate": null
+},
+{
+"creativeCode": "FX011",
+"vendor": "List 7",
+"pubType": "Front End",
+"saleDate": "2025-04-29",
+"orders": 7,
+"revenue": 433.97,
+"mailDate": "2025-04-03"
+},
+{
+"creativeCode": "FX011",
+"vendor": "List 7",
+"pubType": "Front End",
+"saleDate": "2025-05-19",
+"orders": 11,
+"revenue": 823.25,
+"mailDate": null
+},
+{
+"creativeCode": "FX011",
+"vendor": "List 7",
+"pubType": "Front End",
+"saleDate": "2025-05-26",
+"orders": 9,
+"revenue": 365.57,
+"mailDate": null
+},
+{
+"creativeCode": "FX011",
+"vendor": "List 1",
+"pubType": "Front End",
+"saleDate": "2025-05-15",
+"orders": 5,
+"revenue": 294.53,
+"mailDate": "2025-04-03"
+},
+{
+"creativeCode": "FX011",
+"vendor": "List 1",
+"pubType": "Front End",
+"saleDate": "2025-06-21",
+"orders": 4,
+"revenue": 296.42,
+"mailDate": null
+},
+{
+"creativeCode": "FX011",
+"vendor": "List 1",
+"pubType": "Front End",
+"saleDate": "2025-06-28",
+"orders": 4,
+"revenue": 165.19,
+"mailDate": null
+},
+{
+"creativeCode": "FX011",
+"vendor": "List 5",
+"pubType": "Front End",
+"saleDate": "2025-05-02",
+"orders": 7,
+"revenue": 559.17,
+"mailDate": "2025-04-03"
+},
+{
+"creativeCode": "fx-012",
+"vendor": "List 8",
+"pubType": "Front-End",
+"saleDate": "2025-04-15",
+"orders": 3,
+"revenue": 152.32,
+"mailDate": "2025-04-04"
+},
+{
+"creativeCode": "fx-012",
+"vendor": "List 0",
+"pubType": "Front-End",
+"saleDate": "2025-04-22",
+"orders": 6,
+"revenue": 360.19,
+"mailDate": "2025-04-04"
+},
+{
+"creativeCode": "fx-012",
+"vendor": "List 0",
+"pubType": "Front-End",
+"saleDate": "2025-05-11",
+"orders": 3,
+"revenue": 195.19,
+"mailDate": null
+},
+{
+"creativeCode": "fx-012",
+"vendor": "List 9",
+"pubType": "Front-End",
+"saleDate": "2025-04-18",
+"orders": 7,
+"revenue": 457.06,
+"mailDate": "2025-04-04"
+},
+{
+"creativeCode": "fx-012",
+"vendor": "List 9",
+"pubType": "Front-End",
+"saleDate": "2025-05-08",
+"orders": 4,
+"revenue": 242.81,
+"mailDate": null
+},
+{
+"creativeCode": "fx-012",
+"vendor": "List 3",
+"pubType": "Front-End",
+"saleDate": "2025-04-15",
+"orders": 1,
+"revenue": 79.7,
+"mailDate": "2025-04-04"
+},
+{
+"creativeCode": "fx-012",
+"vendor": "List 4",
+"pubType": "Front-End",
+"saleDate": "2025-04-29",
+"orders": 1,
+"revenue": 63.52,
+"mailDate": "2025-04-04"
+},
+{
+"creativeCode": "fx-012",
+"vendor": "List 4",
+"pubType": "Front-End",
+"saleDate": "2025-06-11",
+"orders": 0,
+"revenue": 0.0,
+"mailDate": null
+},
+{
+"creativeCode": "fx-012",
+"vendor": "List 4",
+"pubType": "Front-End",
+"saleDate": "2025-05-23",
+"orders": 6,
+"revenue": 249.78,
+"mailDate": null
+},
+{
+"creativeCode": "FX013",
+"vendor": "List 7",
+"pubType": "FRONTEND",
+"saleDate": "2025-01-15",
+"orders": 5,
+"revenue": 296.3,
+"mailDate": "2024-12-08"
+},
+{
+"creativeCode": "FX013",
+"vendor": "List 7",
+"pubType": "FRONTEND",
+"saleDate": "2025-02-24",
+"orders": 8,
+"revenue": 632.27,
+"mailDate": null
+},
+{
+"creativeCode": "FX013",
+"vendor": "List 2",
+"pubType": "FRONTEND",
+"saleDate": "2025-01-16",
+"orders": 0,
+"revenue": 0.0,
+"mailDate": "2024-12-08"
+},
+{
+"creativeCode": "FX013",
+"vendor": "List 1",
+"pubType": "FRONTEND",
+"saleDate": "2025-01-16",
+"orders": 2,
+"revenue": 118.45,
+"mailDate": "2024-12-08"
+},
+{
+"creativeCode": "FX013",
+"vendor": "List 1",
+"pubType": "FRONTEND",
+"saleDate": "2025-03-01",
+"orders": 5,
+"revenue": 379.63,
+"mailDate": null
+},
+{
+"creativeCode": "FX013",
+"vendor": "List 0",
+"pubType": "FRONTEND",
+"saleDate": "2025-01-07",
+"orders": 7,
+"revenue": 384.6,
+"mailDate": "2024-12-08"
+},
+{
+"creativeCode": "FX013",
+"vendor": "List 0",
+"pubType": "FRONTEND",
+"saleDate": "2025-02-09",
+"orders": 3,
+"revenue": 186.26,
+"mailDate": null
+},
+{
+"creativeCode": "FX013",
+"vendor": "List 0",
+"pubType": "FRONTEND",
+"saleDate": "2025-02-17",
+"orders": 3,
+"revenue": 223.28,
+"mailDate": null
+},
+{
+"creativeCode": "FX013",
+"vendor": "List 5",
+"pubType": "FRONTEND",
+"saleDate": "2025-01-13",
+"orders": 5,
+"revenue": 220.02,
+"mailDate": "2024-12-08"
+},
+{
+"creativeCode": "FX014",
+"vendor": "List 0",
+"pubType": "front-end",
+"saleDate": "2025-04-27",
+"orders": 2,
+"revenue": 116.36,
+"mailDate": "2025-01-18"
+},
+{
+"creativeCode": "FX014",
+"vendor": "List 2",
+"pubType": "front-end",
+"saleDate": "2025-04-26",
+"orders": 0,
+"revenue": 0.0,
+"mailDate": "2025-01-18"
+},
+{
+"creativeCode": "FX014",
+"vendor": "List 2",
+"pubType": "front-end",
+"saleDate": "2025-05-17",
+"orders": 1,
+"revenue": 42.37,
+"mailDate": null
+},
+{
+"creativeCode": "FX014",
+"vendor": "List 2",
+"pubType": "front-end",
+"saleDate": "2025-06-08",
+"orders": 1,
+"revenue": 48.72,
+"mailDate": null
+},
+{
+"creativeCode": "FX014",
+"vendor": "List 1",
+"pubType": "front-end",
+"saleDate": "2025-04-26",
+"orders": 1,
+"revenue": 40.49,
+"mailDate": "2025-01-18"
+},
+{
+"creativeCode": "FX014",
+"vendor": "List 3",
+"pubType": "front-end",
+"saleDate": "2025-05-06",
+"orders": 1,
+"revenue": 76.01,
+"mailDate": "2025-01-18"
+},
+{
+"creativeCode": "FX014",
+"vendor": "List 4",
+"pubType": "front-end",
+"saleDate": "2025-04-22",
+"orders": 2,
+"revenue": 150.85,
+"mailDate": "2025-01-18"
+},
+{
+"creativeCode": "FX014",
+"vendor": "List 4",
+"pubType": "front-end",
+"saleDate": "2025-05-20",
+"orders": 4,
+"revenue": 176.67,
+"mailDate": null
+},
+{
+"creativeCode": "FX014",
+"vendor": "List 4",
+"pubType": "front-end",
+"saleDate": "2025-05-13",
+"orders": 2,
+"revenue": 101.62,
+"mailDate": null
+},
+{
+"creativeCode": "FX014",
+"vendor": "Tiny A",
+"pubType": "front-end",
+"saleDate": "2025-05-03",
+"orders": 2,
+"revenue": 98.23,
+"mailDate": "2025-01-18"
+},
+{
+"creativeCode": "FX014",
+"vendor": "Tiny A",
+"pubType": "front-end",
+"saleDate": "2025-06-08",
+"orders": 2,
+"revenue": 117.32,
+"mailDate": null
+},
+{
+"creativeCode": "fx-015",
+"vendor": "List 2",
+"pubType": "Front End",
+"saleDate": "2025-01-06",
+"orders": 6,
+"revenue": 391.84,
+"mailDate": "2024-11-19"
+},
+{
+"creativeCode": "fx-015",
+"vendor": "List 2",
+"pubType": "Front End",
+"saleDate": "2025-01-26",
+"orders": 4,
+"revenue": 262.12,
+"mailDate": null
+},
+{
+"creativeCode": "fx-015",
+"vendor": "List 7",
+"pubType": "Front End",
+"saleDate": "2025-01-05",
+"orders": 37,
+"revenue": 1711.25,
+"mailDate": "2024-11-19"
+},
+{
+"creativeCode": "fx-015",
+"vendor": "List 7",
+"pubType": "Front End",
+"saleDate": "2025-01-19",
+"orders": 46,
+"revenue": 2308.08,
+"mailDate": null
+},
+{
+"creativeCode": "fx-015",
+"vendor": "List 7",
+"pubType": "Front End",
+"saleDate": "2025-02-15",
+"orders": 39,
+"revenue": 2208.46,
+"mailDate": null
+},
+{
+"creativeCode": "fx-015",
+"vendor": "List 6",
+"pubType": "Front End",
+"saleDate": "2025-01-14",
+"orders": 17,
+"revenue": 1177.17,
+"mailDate": "2024-11-19"
+},
+{
+"creativeCode": "fx-015",
+"vendor": "List 6",
+"pubType": "Front End",
+"saleDate": "2025-01-28",
+"orders": 22,
+"revenue": 1440.96,
+"mailDate": null
+},
+{
+"creativeCode": "fx-015",
+"vendor": "List 6",
+"pubType": "Front End",
+"saleDate": "2025-02-19",
+"orders": 21,
+"revenue": 1487.31,
+"mailDate": null
+},
+{
+"creativeCode": "fx-015",
+"vendor": "List 4",
+"pubType": "Front End",
+"saleDate": "2025-01-17",
+"orders": 9,
+"revenue": 413.13,
+"mailDate": "2024-11-19"
+},
+{
+"creativeCode": "fx-015",
+"vendor": "List 1",
+"pubType": "Front End",
+"saleDate": "2025-01-16",
+"orders": 9,
+"revenue": 694.81,
+"mailDate": "2024-11-19"
+},
+{
+"creativeCode": "fx-015",
+"vendor": "List 1",
+"pubType": "Front End",
+"saleDate": "2025-02-18",
+"orders": 8,
+"revenue": 520.43,
+"mailDate": null
+},
+{
+"creativeCode": "FX016",
+"vendor": "List 2",
+"pubType": "Front-End",
+"saleDate": "2025-03-06",
+"orders": 1,
+"revenue": 53.99,
+"mailDate": "2025-01-15"
+},
+{
+"creativeCode": "FX016",
+"vendor": "List 2",
+"pubType": "Front-End",
+"saleDate": "2025-04-09",
+"orders": 0,
+"revenue": 0.0,
+"mailDate": null
+},
+{
+"creativeCode": "FX016",
+"vendor": "List 2",
+"pubType": "Front-End",
+"saleDate": "2025-03-06",
+"orders": 1,
+"revenue": 67.21,
+"mailDate": null
+},
+{
+"creativeCode": "FX016",
+"vendor": "List 7",
+"pubType": "Front-End",
+"saleDate": "2025-03-07",
+"orders": 8,
+"revenue": 442.87,
+"mailDate": "2025-01-15"
+},
+{
+"creativeCode": "FX016",
+"vendor": "List 3",
+"pubType": "Front-End",
+"saleDate": "2025-03-10",
+"orders": 4,
+"revenue": 289.34,
+"mailDate": "2025-01-15"
+},
+{
+"creativeCode": "FX016",
+"vendor": "List 3",
+"pubType": "Front-End",
+"saleDate": "2025-03-15",
+"orders": 6,
+"revenue": 258.0,
+"mailDate": null
+},
+{
+"creativeCode": "FX016",
+"vendor": "List 9",
+"pubType": "Front-End",
+"saleDate": "2025-03-22",
+"orders": 6,
+"revenue": 333.59,
+"mailDate": "2025-01-15"
+},
+{
+"creativeCode": "FX016",
+"vendor": "List 9",
+"pubType": "Front-End",
+"saleDate": "2025-04-18",
+"orders": 2,
+"revenue": 146.11,
+"mailDate": null
+},
+{
+"creativeCode": "FX016",
+"vendor": "List 9",
+"pubType": "Front-End",
+"saleDate": "2025-03-22",
+"orders": 3,
+"revenue": 130.15,
+"mailDate": null
+},
+{
+"creativeCode": "FX016",
+"vendor": "List 0",
+"pubType": "Front-End",
+"saleDate": "2025-03-12",
+"orders": 1,
+"revenue": 50.63,
+"mailDate": "2025-01-15"
+},
+{
+"creativeCode": "FX017",
+"vendor": "List 6",
+"pubType": "FRONTEND",
+"saleDate": "2025-02-06",
+"orders": 6,
+"revenue": 358.53,
+"mailDate": "2024-11-18"
+},
+{
+"creativeCode": "FX017",
+"vendor": "List 6",
+"pubType": "FRONTEND",
+"saleDate": "2025-02-25",
+"orders": 2,
+"revenue": 146.79,
+"mailDate": null
+},
+{
+"creativeCode": "FX017",
+"vendor": "List 6",
+"pubType": "FRONTEND",
+"saleDate": "2025-02-28",
+"orders": 6,
+"revenue": 396.69,
+"mailDate": null
+},
+{
+"creativeCode": "FX017",
+"vendor": "List 0",
+"pubType": "FRONTEND",
+"saleDate": "2025-02-04",
+"orders": 1,
+"revenue": 77.9,
+"mailDate": "2024-11-18"
+},
+{
+"creativeCode": "FX017",
+"vendor": "List 0",
+"pubType": "FRONTEND",
+"saleDate": "2025-02-17",
+"orders": 5,
+"revenue": 232.97,
+"mailDate": null
+},
+{
+"creativeCode": "FX017",
+"vendor": "List 0",
+"pubType": "FRONTEND",
+"saleDate": "2025-03-05",
+"orders": 0,
+"revenue": 0.0,
+"mailDate": null
+},
+{
+"creativeCode": "FX017",
+"vendor": "List 4",
+"pubType": "FRONTEND",
+"saleDate": "2025-02-15",
+"orders": 2,
+"revenue": 101.64,
+"mailDate": "2024-11-18"
+},
+{
+"creativeCode": "FX017",
+"vendor": "List 1",
+"pubType": "FRONTEND",
+"saleDate": "2025-02-13",
+"orders": 2,
+"revenue": 130.52,
+"mailDate": "2024-11-18"
+},
+{
+"creativeCode": "FX017",
+"vendor": "List 5",
+"pubType": "FRONTEND",
+"saleDate": "2025-02-01",
+"orders": 2,
+"revenue": 80.46,
+"mailDate": "2024-11-18"
+},
+{
+"creativeCode": "FX017",
+"vendor": "List 5",
+"pubType": "FRONTEND",
+"saleDate": "2025-02-14",
+"orders": 4,
+"revenue": 305.07,
+"mailDate": null
+},
+{
+"creativeCode": "fx-018",
+"vendor": "List 3",
+"pubType": "front-end",
+"saleDate": "2025-02-15",
+"orders": 3,
+"revenue": 218.24,
+"mailDate": "2025-01-15"
+},
+{
+"creativeCode": "fx-018",
+"vendor": "List 3",
+"pubType": "front-end",
+"saleDate": "2025-02-17",
+"orders": 1,
+"revenue": 43.08,
+"mailDate": null
+},
+{
+"creativeCode": "fx-018",
+"vendor": "List 3",
+"pubType": "front-end",
+"saleDate": "2025-03-31",
+"orders": 2,
+"revenue": 157.67,
+"mailDate": null
+},
+{
+"creativeCode": "fx-018",
+"vendor": "List 9",
+"pubType": "front-end",
+"saleDate": "2025-02-25",
+"orders": 1,
+"revenue": 79.87,
+"mailDate": "2025-01-15"
+},
+{
+"creativeCode": "fx-018",
+"vendor": "List 9",
+"pubType": "front-end",
+"saleDate": "2025-03-16",
+"orders": 2,
+"revenue": 112.78,
+"mailDate": null
+},
+{
+"creativeCode": "fx-018",
+"vendor": "List 9",
+"pubType": "front-end",
+"saleDate": "2025-04-03",
+"orders": 2,
+"revenue": 105.37,
+"mailDate": null
+},
+{
+"creativeCode": "fx-018",
+"vendor": "List 5",
+"pubType": "front-end",
+"saleDate": "2025-03-01",
+"orders": 3,
+"revenue": 144.01,
+"mailDate": "2025-01-15"
+},
+{
+"creativeCode": "fx-018",
+"vendor": "List 5",
+"pubType": "front-end",
+"saleDate": "2025-03-04",
+"orders": 1,
+"revenue": 44.87,
+"mailDate": null
+},
+{
+"creativeCode": "fx-018",
+"vendor": "List 5",
+"pubType": "front-end",
+"saleDate": "2025-03-08",
+"orders": 1,
+"revenue": 68.99,
+"mailDate": null
+},
+{
+"creativeCode": "fx-018",
+"vendor": "List 8",
+"pubType": "front-end",
+"saleDate": "2025-02-25",
+"orders": 0,
+"revenue": 0.0,
+"mailDate": "2025-01-15"
+},
+{
+"creativeCode": "fx-018",
+"vendor": "List 8",
+"pubType": "front-end",
+"saleDate": "2025-03-27",
+"orders": 1,
+"revenue": 75.6,
+"mailDate": null
+},
+{
+"creativeCode": "fx-018",
+"vendor": "List 7",
+"pubType": "front-end",
+"saleDate": "2025-02-18",
+"orders": 5,
+"revenue": 306.53,
+"mailDate": "2025-01-15"
+},
+{
+"creativeCode": "fx-018",
+"vendor": "List 7",
+"pubType": "front-end",
+"saleDate": "2025-02-27",
+"orders": 1,
+"revenue": 67.82,
+"mailDate": null
+},
+{
+"creativeCode": "fx-018",
+"vendor": "List 7",
+"pubType": "front-end",
+"saleDate": "2025-02-26",
+"orders": 0,
+"revenue": 0.0,
+"mailDate": null
+},
+{
+"creativeCode": "FX019",
+"vendor": "List 7",
+"pubType": "Front End",
+"saleDate": "2025-02-01",
+"orders": 3,
+"revenue": 194.06,
+"mailDate": "2024-10-21"
+},
+{
+"creativeCode": "FX019",
+"vendor": "List 3",
+"pubType": "Front End",
+"saleDate": "2025-02-05",
+"orders": 0,
+"revenue": 0.0,
+"mailDate": "2024-10-21"
+},
+{
+"creativeCode": "FX019",
+"vendor": "List 6",
+"pubType": "Front End",
+"saleDate": "2025-01-24",
+"orders": 2,
+"revenue": 130.08,
+"mailDate": "2024-10-21"
+},
+{
+"creativeCode": "FX019",
+"vendor": "List 9",
+"pubType": "Front End",
+"saleDate": "2025-01-22",
+"orders": 3,
+"revenue": 194.43,
+"mailDate": "2024-10-21"
+},
+{
+"creativeCode": "FX019",
+"vendor": "List 9",
+"pubType": "Front End",
+"saleDate": "2025-02-22",
+"orders": 4,
+"revenue": 314.9,
+"mailDate": null
+},
+{
+"creativeCode": "FX019",
+"vendor": "List 9",
+"pubType": "Front End",
+"saleDate": "2025-01-29",
+"orders": 1,
+"revenue": 53.74,
+"mailDate": null
+},
+{
+"creativeCode": "FX019",
+"vendor": "List 8",
+"pubType": "Front End",
+"saleDate": "2025-02-05",
+"orders": 4,
+"revenue": 238.18,
+"mailDate": "2024-10-21"
+},
+{
+"creativeCode": "FX020",
+"vendor": "List 6",
+"pubType": "Front-End",
+"saleDate": "2025-03-25",
+"orders": 5,
+"revenue": 221.71,
+"mailDate": "2024-12-25"
+},
+{
+"creativeCode": "FX020",
+"vendor": "List 6",
+"pubType": "Front-End",
+"saleDate": "2025-03-30",
+"orders": 6,
+"revenue": 328.22,
+"mailDate": null
+},
+{
+"creativeCode": "FX020",
+"vendor": "List 4",
+"pubType": "Front-End",
+"saleDate": "2025-03-27",
+"orders": 3,
+"revenue": 203.38,
+"mailDate": "2024-12-25"
+},
+{
+"creativeCode": "FX020",
+"vendor": "List 4",
+"pubType": "Front-End",
+"saleDate": "2025-04-21",
+"orders": 6,
+"revenue": 271.44,
+"mailDate": null
+},
+{
+"creativeCode": "FX020",
+"vendor": "List 4",
+"pubType": "Front-End",
+"saleDate": "2025-04-20",
+"orders": 5,
+"revenue": 372.36,
+"mailDate": null
+},
+{
+"creativeCode": "FX020",
+"vendor": "List 0",
+"pubType": "Front-End",
+"saleDate": "2025-03-30",
+"orders": 4,
+"revenue": 265.37,
+"mailDate": "2024-12-25"
+},
+{
+"creativeCode": "FX020",
+"vendor": "List 0",
+"pubType": "Front-End",
+"saleDate": "2025-04-23",
+"orders": 3,
+"revenue": 174.03,
+"mailDate": null
+},
+{
+"creativeCode": "FX020",
+"vendor": "List 7",
+"pubType": "Front-End",
+"saleDate": "2025-03-30",
+"orders": 11,
+"revenue": 868.05,
+"mailDate": "2024-12-25"
+},
+{
+"creativeCode": "FX020",
+"vendor": "List 1",
+"pubType": "Front-End",
+"saleDate": "2025-03-24",
+"orders": 0,
+"revenue": 0.0,
+"mailDate": "2024-12-25"
+},
+{
+"creativeCode": "fx-021",
+"vendor": "List 3",
+"pubType": "FRONTEND",
+"saleDate": "2025-04-09",
+"orders": 8,
+"revenue": 430.97,
+"mailDate": "2025-03-09"
+},
+{
+"creativeCode": "fx-021",
+"vendor": "List 3",
+"pubType": "FRONTEND",
+"saleDate": "2025-04-15",
+"orders": 2,
+"revenue": 117.66,
+"mailDate": null
+},
+{
+"creativeCode": "fx-021",
+"vendor": "List 3",
+"pubType": "FRONTEND",
+"saleDate": "2025-05-19",
+"orders": 6,
+"revenue": 456.13,
+"mailDate": null
+},
+{
+"creativeCode": "fx-021",
+"vendor": "List 4",
+"pubType": "FRONTEND",
+"saleDate": "2025-03-31",
+"orders": 2,
+"revenue": 133.4,
+"mailDate": "2025-03-09"
+},
+{
+"creativeCode": "fx-021",
+"vendor": "List 4",
+"pubType": "FRONTEND",
+"saleDate": "2025-05-06",
+"orders": 4,
+"revenue": 250.54,
+"mailDate": null
+},
+{
+"creativeCode": "fx-021",
+"vendor": "List 8",
+"pubType": "FRONTEND",
+"saleDate": "2025-03-25",
+"orders": 4,
+"revenue": 191.93,
+"mailDate": "2025-03-09"
+},
+{
+"creativeCode": "fx-021",
+"vendor": "List 5",
+"pubType": "FRONTEND",
+"saleDate": "2025-03-28",
+"orders": 1,
+"revenue": 53.66,
+"mailDate": "2025-03-09"
+},
+{
+"creativeCode": "fx-021",
+"vendor": "List 5",
+"pubType": "FRONTEND",
+"saleDate": "2025-05-04",
+"orders": 1,
+"revenue": 55.63,
+"mailDate": null
+},
+{
+"creativeCode": "fx-021",
+"vendor": "List 5",
+"pubType": "FRONTEND",
+"saleDate": "2025-04-28",
+"orders": 1,
+"revenue": 64.15,
+"mailDate": null
+},
+{
+"creativeCode": "fx-021",
+"vendor": "List 2",
+"pubType": "FRONTEND",
+"saleDate": "2025-03-30",
+"orders": 2,
+"revenue": 132.02,
+"mailDate": "2025-03-09"
+},
+{
+"creativeCode": "fx-021",
+"vendor": "List 2",
+"pubType": "FRONTEND",
+"saleDate": "2025-05-08",
+"orders": 3,
+"revenue": 135.93,
+"mailDate": null
+},
+{
+"creativeCode": "fx-021",
+"vendor": "Tiny B",
+"pubType": "FRONTEND",
+"saleDate": "2025-03-28",
+"orders": 0,
+"revenue": 0.0,
+"mailDate": "2025-03-09"
+},
+{
+"creativeCode": "FX022",
+"vendor": "List 9",
+"pubType": "front-end",
+"saleDate": "2025-02-22",
+"orders": 0,
+"revenue": 0.0,
+"mailDate": "2025-02-03"
+},
+{
+"creativeCode": "FX022",
+"vendor": "List 5",
+"pubType": "front-end",
+"saleDate": "2025-02-11",
+"orders": 1,
+"revenue": 45.9,
+"mailDate": "2025-02-03"
+},
+{
+"creativeCode": "FX022",
+"vendor": "List 5",
+"pubType": "front-end",
+"saleDate": "2025-03-14",
+"orders": 0,
+"revenue": 0.0,
+"mailDate": null
+},
+{
+"creativeCode": "FX022",
+"vendor": "List 5",
+"pubType": "front-end",
+"saleDate": "2025-03-15",
+"orders": 2,
+"revenue": 97.98,
+"mailDate": null
+},
+{
+"creativeCode": "FX022",
+"vendor": "List 0",
+"pubType": "front-end",
+"saleDate": "2025-02-14",
+"orders": 4,
+"revenue": 207.09,
+"mailDate": "2025-02-03"
+},
+{
+"creativeCode": "FX022",
+"vendor": "List 0",
+"pubType": "front-end",
+"saleDate": "2025-03-02",
+"orders": 0,
+"revenue": 0.0,
+"mailDate": null
+},
+{
+"creativeCode": "FX022",
+"vendor": "List 4",
+"pubType": "front-end",
+"saleDate": "2025-02-15",
+"orders": 0,
+"revenue": 0.0,
+"mailDate": "2025-02-03"
+},
+{
+"creativeCode": "FX022",
+"vendor": "List 4",
+"pubType": "front-end",
+"saleDate": "2025-03-25",
+"orders": 0,
+"revenue": 0.0,
+"mailDate": null
+},
+{
+"creativeCode": "FX022",
+"vendor": "List 8",
+"pubType": "front-end",
+"saleDate": "2025-02-12",
+"orders": 4,
+"revenue": 219.5,
+"mailDate": "2025-02-03"
+},
+{
+"creativeCode": "FX022",
+"vendor": "List 8",
+"pubType": "front-end",
+"saleDate": "2025-03-04",
+"orders": 0,
+"revenue": 0.0,
+"mailDate": null
+},
+{
+"creativeCode": "FX022",
+"vendor": "List 8",
+"pubType": "front-end",
+"saleDate": "2025-03-13",
+"orders": 1,
+"revenue": 54.19,
+"mailDate": null
+},
+{
+"creativeCode": "FX023",
+"vendor": "List 3",
+"pubType": "Front End",
+"saleDate": "2025-02-15",
+"orders": 3,
+"revenue": 175.95,
+"mailDate": "2024-11-23"
+},
+{
+"creativeCode": "FX023",
+"vendor": "List 3",
+"pubType": "Front End",
+"saleDate": "2025-02-25",
+"orders": 6,
+"revenue": 272.88,
+"mailDate": null
+},
+{
+"creativeCode": "FX023",
+"vendor": "List 9",
+"pubType": "Front End",
+"saleDate": "2025-03-03",
+"orders": 8,
+"revenue": 368.71,
+"mailDate": "2024-11-23"
+},
+{
+"creativeCode": "FX023",
+"vendor": "List 9",
+"pubType": "Front End",
+"saleDate": "2025-03-05",
+"orders": 6,
+"revenue": 338.73,
+"mailDate": null
+},
+{
+"creativeCode": "FX023",
+"vendor": "List 9",
+"pubType": "Front End",
+"saleDate": "2025-03-25",
+"orders": 6,
+"revenue": 470.4,
+"mailDate": null
+},
+{
+"creativeCode": "FX023",
+"vendor": "List 1",
+"pubType": "Front End",
+"saleDate": "2025-02-16",
+"orders": 1,
+"revenue": 41.64,
+"mailDate": "2024-11-23"
+},
+{
+"creativeCode": "FX023",
+"vendor": "List 1",
+"pubType": "Front End",
+"saleDate": "2025-02-24",
+"orders": 1,
+"revenue": 68.48,
+"mailDate": null
+},
+{
+"creativeCode": "FX023",
+"vendor": "List 1",
+"pubType": "Front End",
+"saleDate": "2025-03-08",
+"orders": 3,
+"revenue": 181.5,
+"mailDate": null
+},
+{
+"creativeCode": "FX023",
+"vendor": "List 5",
+"pubType": "Front End",
+"saleDate": "2025-02-19",
+"orders": 2,
+"revenue": 109.41,
+"mailDate": "2024-11-23"
+},
+{
+"creativeCode": "FX023",
+"vendor": "List 7",
+"pubType": "Front End",
+"saleDate": "2025-02-16",
+"orders": 4,
+"revenue": 209.59,
+"mailDate": "2024-11-23"
+},
+{
+"creativeCode": "bx-000",
+"vendor": "House 2",
+"pubType": "Back-End",
+"saleDate": "2025-03-06",
+"orders": 11,
+"revenue": 875.38,
+"mailDate": "2024-11-29"
+},
+{
+"creativeCode": "bx-000",
+"vendor": "House 2",
+"pubType": "Back-End",
+"saleDate": "2025-04-02",
+"orders": 4,
+"revenue": 257.12,
+"mailDate": null
+},
+{
+"creativeCode": "bx-000",
+"vendor": "House 2",
+"pubType": "Back-End",
+"saleDate": "2025-04-09",
+"orders": 8,
+"revenue": 413.02,
+"mailDate": null
+},
+{
+"creativeCode": "bx-000",
+"vendor": "House 0",
+"pubType": "Back-End",
+"saleDate": "2025-03-04",
+"orders": 23,
+"revenue": 1296.24,
+"mailDate": "2024-11-29"
+},
+{
+"creativeCode": "bx-000",
+"vendor": "House 0",
+"pubType": "Back-End",
+"saleDate": "2025-04-15",
+"orders": 12,
+"revenue": 639.26,
+"mailDate": null
+},
+{
+"creativeCode": "bx-000",
+"vendor": "House 0",
+"pubType": "Back-End",
+"saleDate": "2025-03-06",
+"orders": 19,
+"revenue": 949.73,
+"mailDate": null
+},
+{
+"creativeCode": "bx-000",
+"vendor": "House 4",
+"pubType": "Back-End",
+"saleDate": "2025-03-10",
+"orders": 34,
+"revenue": 1513.54,
+"mailDate": "2024-11-29"
+},
+{
+"creativeCode": "bx-000",
+"vendor": "House 4",
+"pubType": "Back-End",
+"saleDate": "2025-04-19",
+"orders": 36,
+"revenue": 1447.12,
+"mailDate": null
+},
+{
+"creativeCode": "bx-000",
+"vendor": "House 5",
+"pubType": "Back-End",
+"saleDate": "2025-03-11",
+"orders": 5,
+"revenue": 269.5,
+"mailDate": "2024-11-29"
+},
+{
+"creativeCode": "bx-000",
+"vendor": "House 5",
+"pubType": "Back-End",
+"saleDate": "2025-03-24",
+"orders": 10,
+"revenue": 792.18,
+"mailDate": null
+},
+{
+"creativeCode": "bx-000",
+"vendor": "House 5",
+"pubType": "Back-End",
+"saleDate": "2025-03-28",
+"orders": 11,
+"revenue": 464.79,
+"mailDate": null
+},
+{
+"creativeCode": "bx-000",
+"vendor": "House 1",
+"pubType": "Back-End",
+"saleDate": "2025-03-02",
+"orders": 14,
+"revenue": 975.38,
+"mailDate": "2024-11-29"
+},
+{
+"creativeCode": "bx-000",
+"vendor": "House 1",
+"pubType": "Back-End",
+"saleDate": "2025-03-21",
+"orders": 8,
+"revenue": 334.26,
+"mailDate": null
+},
+{
+"creativeCode": "bx-000",
+"vendor": "House 1",
+"pubType": "Back-End",
+"saleDate": "2025-03-10",
+"orders": 6,
+"revenue": 393.9,
+"mailDate": null
+},
+{
+"creativeCode": "BX001",
+"vendor": "House 3",
+"pubType": "BACKEND",
+"saleDate": "2025-04-15",
+"orders": 1,
+"revenue": 76.34,
+"mailDate": "2025-03-26"
+},
+{
+"creativeCode": "BX001",
+"vendor": "House 4",
+"pubType": "BACKEND",
+"saleDate": "2025-04-12",
+"orders": 15,
+"revenue": 763.85,
+"mailDate": "2025-03-26"
+},
+{
+"creativeCode": "BX001",
+"vendor": "House 2",
+"pubType": "BACKEND",
+"saleDate": "2025-04-07",
+"orders": 2,
+"revenue": 80.64,
+"mailDate": "2025-03-26"
+},
+{
+"creativeCode": "BX001",
+"vendor": "House 2",
+"pubType": "BACKEND",
+"saleDate": "2025-05-06",
+"orders": 3,
+"revenue": 174.33,
+"mailDate": null
+},
+{
+"creativeCode": "BX001",
+"vendor": "House 5",
+"pubType": "BACKEND",
+"saleDate": "2025-04-14",
+"orders": 7,
+"revenue": 422.57,
+"mailDate": "2025-03-26"
+},
+{
+"creativeCode": "BX001",
+"vendor": "House 1",
+"pubType": "BACKEND",
+"saleDate": "2025-04-08",
+"orders": 3,
+"revenue": 149.0,
+"mailDate": "2025-03-26"
+},
+{
+"creativeCode": "BX002",
+"vendor": "House 3",
+"pubType": "Back-End",
+"saleDate": "2025-02-19",
+"orders": 3,
+"revenue": 211.6,
+"mailDate": "2024-11-25"
+},
+{
+"creativeCode": "BX002",
+"vendor": "House 3",
+"pubType": "Back-End",
+"saleDate": "2025-04-02",
+"orders": 1,
+"revenue": 43.36,
+"mailDate": null
+},
+{
+"creativeCode": "BX002",
+"vendor": "House 3",
+"pubType": "Back-End",
+"saleDate": "2025-03-31",
+"orders": 2,
+"revenue": 138.15,
+"mailDate": null
+},
+{
+"creativeCode": "BX002",
+"vendor": "House 5",
+"pubType": "Back-End",
+"saleDate": "2025-02-20",
+"orders": 5,
+"revenue": 341.43,
+"mailDate": "2024-11-25"
+},
+{
+"creativeCode": "BX002",
+"vendor": "House 5",
+"pubType": "Back-End",
+"saleDate": "2025-03-13",
+"orders": 5,
+"revenue": 312.6,
+"mailDate": null
+},
+{
+"creativeCode": "BX002",
+"vendor": "House 5",
+"pubType": "Back-End",
+"saleDate": "2025-03-18",
+"orders": 4,
+"revenue": 303.98,
+"mailDate": null
+},
+{
+"creativeCode": "BX002",
+"vendor": "House 2",
+"pubType": "Back-End",
+"saleDate": "2025-02-18",
+"orders": 7,
+"revenue": 317.98,
+"mailDate": "2024-11-25"
+},
+{
+"creativeCode": "BX002",
+"vendor": "House 1",
+"pubType": "Back-End",
+"saleDate": "2025-02-28",
+"orders": 9,
+"revenue": 673.41,
+"mailDate": "2024-11-25"
+},
+{
+"creativeCode": "BX002",
+"vendor": "House 1",
+"pubType": "Back-End",
+"saleDate": "2025-03-20",
+"orders": 11,
+"revenue": 618.21,
+"mailDate": null
+},
+{
+"creativeCode": "BX002",
+"vendor": "House 1",
+"pubType": "Back-End",
+"saleDate": "2025-04-12",
+"orders": 5,
+"revenue": 368.55,
+"mailDate": null
+},
+{
+"creativeCode": "BX002",
+"vendor": "House 4",
+"pubType": "Back-End",
+"saleDate": "2025-02-24",
+"orders": 30,
+"revenue": 1701.35,
+"mailDate": "2024-11-25"
+},
+{
+"creativeCode": "bx-003",
+"vendor": "House 0",
+"pubType": "BACKEND",
+"saleDate": "2025-04-17",
+"orders": 16,
+"revenue": 707.46,
+"mailDate": "2025-01-03"
+},
+{
+"creativeCode": "bx-003",
+"vendor": "House 2",
+"pubType": "BACKEND",
+"saleDate": "2025-04-21",
+"orders": 4,
+"revenue": 165.31,
+"mailDate": "2025-01-03"
+},
+{
+"creativeCode": "bx-003",
+"vendor": "House 2",
+"pubType": "BACKEND",
+"saleDate": "2025-05-02",
+"orders": 8,
+"revenue": 320.92,
+"mailDate": null
+},
+{
+"creativeCode": "bx-003",
+"vendor": "House 2",
+"pubType": "BACKEND",
+"saleDate": "2025-05-10",
+"orders": 7,
+"revenue": 315.09,
+"mailDate": null
+},
+{
+"creativeCode": "bx-003",
+"vendor": "House 4",
+"pubType": "BACKEND",
+"saleDate": "2025-04-25",
+"orders": 20,
+"revenue": 1265.14,
+"mailDate": "2025-01-03"
+},
+{
+"creativeCode": "bx-003",
+"vendor": "House 4",
+"pubType": "BACKEND",
+"saleDate": "2025-05-23",
+"orders": 20,
+"revenue": 1580.91,
+"mailDate": null
+},
+{
+"creativeCode": "bx-003",
+"vendor": "House 5",
+"pubType": "BACKEND",
+"saleDate": "2025-04-24",
+"orders": 7,
+"revenue": 507.01,
+"mailDate": "2025-01-03"
+},
+{
+"creativeCode": "bx-003",
+"vendor": "House 5",
+"pubType": "BACKEND",
+"saleDate": "2025-04-25",
+"orders": 5,
+"revenue": 226.7,
+"mailDate": null
+},
+{
+"creativeCode": "bx-003",
+"vendor": "House 3",
+"pubType": "BACKEND",
+"saleDate": "2025-04-21",
+"orders": 8,
+"revenue": 354.39,
+"mailDate": "2025-01-03"
+},
+{
+"creativeCode": "BX004",
+"vendor": "House 3",
+"pubType": "Back-End",
+"saleDate": "2025-04-27",
+"orders": 4,
+"revenue": 185.14,
+"mailDate": "2025-02-15"
+},
+{
+"creativeCode": "BX004",
+"vendor": "House 3",
+"pubType": "Back-End",
+"saleDate": "2025-05-01",
+"orders": 6,
+"revenue": 325.49,
+"mailDate": null
+},
+{
+"creativeCode": "BX004",
+"vendor": "House 3",
+"pubType": "Back-End",
+"saleDate": "2025-05-28",
+"orders": 2,
+"revenue": 159.9,
+"mailDate": null
+},
+{
+"creativeCode": "BX004",
+"vendor": "House 4",
+"pubType": "Back-End",
+"saleDate": "2025-05-05",
+"orders": 24,
+"revenue": 1625.64,
+"mailDate": "2025-02-15"
+},
+{
+"creativeCode": "BX004",
+"vendor": "House 4",
+"pubType": "Back-End",
+"saleDate": "2025-05-06",
+"orders": 16,
+"revenue": 1238.48,
+"mailDate": null
+},
+{
+"creativeCode": "BX004",
+"vendor": "House 4",
+"pubType": "Back-End",
+"saleDate": "2025-05-27",
+"orders": 25,
+"revenue": 1693.05,
+"mailDate": null
+},
+{
+"creativeCode": "BX004",
+"vendor": "House 0",
+"pubType": "Back-End",
+"saleDate": "2025-05-11",
+"orders": 8,
+"revenue": 481.23,
+"mailDate": "2025-02-15"
+},
+{
+"creativeCode": "BX004",
+"vendor": "House 0",
+"pubType": "Back-End",
+"saleDate": "2025-05-31",
+"orders": 11,
+"revenue": 700.33,
+"mailDate": null
+},
+{
+"creativeCode": "BX004",
+"vendor": "House 1",
+"pubType": "Back-End",
+"saleDate": "2025-05-02",
+"orders": 6,
+"revenue": 388.94,
+"mailDate": "2025-02-15"
+},
+{
+"creativeCode": "BX004",
+"vendor": "House 1",
+"pubType": "Back-End",
+"saleDate": "2025-06-09",
+"orders": 4,
+"revenue": 249.36,
+"mailDate": null
+},
+{
+"creativeCode": "BX004",
+"vendor": "House 1",
+"pubType": "Back-End",
+"saleDate": "2025-05-31",
+"orders": 3,
+"revenue": 197.13,
+"mailDate": null
+},
+{
+"creativeCode": "BX004",
+"vendor": "House 2",
+"pubType": "Back-End",
+"saleDate": "2025-05-11",
+"orders": 4,
+"revenue": 265.92,
+"mailDate": "2025-02-15"
+},
+{
+"creativeCode": "BX004",
+"vendor": "House 2",
+"pubType": "Back-End",
+"saleDate": "2025-05-15",
+"orders": 4,
+"revenue": 167.87,
+"mailDate": null
+},
+{
+"creativeCode": "BX005",
+"vendor": "House 0",
+"pubType": "BACKEND",
+"saleDate": "2025-04-12",
+"orders": 8,
+"revenue": 578.91,
+"mailDate": "2025-02-03"
+},
+{
+"creativeCode": "BX005",
+"vendor": "House 0",
+"pubType": "BACKEND",
+"saleDate": "2025-04-23",
+"orders": 7,
+"revenue": 501.32,
+"mailDate": null
+},
+{
+"creativeCode": "BX005",
+"vendor": "House 0",
+"pubType": "BACKEND",
+"saleDate": "2025-05-22",
+"orders": 4,
+"revenue": 175.54,
+"mailDate": null
+},
+{
+"creativeCode": "BX005",
+"vendor": "House 4",
+"pubType": "BACKEND",
+"saleDate": "2025-04-01",
+"orders": 4,
+"revenue": 276.57,
+"mailDate": "2025-02-03"
+},
+{
+"creativeCode": "BX005",
+"vendor": "House 4",
+"pubType": "BACKEND",
+"saleDate": "2025-04-22",
+"orders": 10,
+"revenue": 625.14,
+"mailDate": null
+},
+{
+"creativeCode": "BX005",
+"vendor": "House 5",
+"pubType": "BACKEND",
+"saleDate": "2025-04-16",
+"orders": 0,
+"revenue": 0.0,
+"mailDate": "2025-02-03"
+},
+{
+"creativeCode": "BX005",
+"vendor": "House 5",
+"pubType": "BACKEND",
+"saleDate": "2025-05-14",
+"orders": 5,
+"revenue": 261.37,
+"mailDate": null
+},
+{
+"creativeCode": "BX005",
+"vendor": "House 5",
+"pubType": "BACKEND",
+"saleDate": "2025-05-26",
+"orders": 4,
+"revenue": 270.97,
+"mailDate": null
+},
+{
+"creativeCode": "BX005",
+"vendor": "House 3",
+"pubType": "BACKEND",
+"saleDate": "2025-04-08",
+"orders": 2,
+"revenue": 134.94,
+"mailDate": "2025-02-03"
+},
+{
+"creativeCode": "BX005",
+"vendor": "House 3",
+"pubType": "BACKEND",
+"saleDate": "2025-05-19",
+"orders": 1,
+"revenue": 59.95,
+"mailDate": null
+},
+{
+"creativeCode": "BX005",
+"vendor": "House 3",
+"pubType": "BACKEND",
+"saleDate": "2025-04-10",
+"orders": 2,
+"revenue": 126.38,
+"mailDate": null
+},
+{
+"creativeCode": "BX005",
+"vendor": "House 2",
+"pubType": "BACKEND",
+"saleDate": "2025-04-16",
+"orders": 5,
+"revenue": 332.59,
+"mailDate": "2025-02-03"
+},
+{
+"creativeCode": "bx-006",
+"vendor": "House 2",
+"pubType": "Back-End",
+"saleDate": "2025-02-19",
+"orders": 10,
+"revenue": 790.04,
+"mailDate": "2025-01-08"
+},
+{
+"creativeCode": "bx-006",
+"vendor": "House 2",
+"pubType": "Back-End",
+"saleDate": "2025-04-04",
+"orders": 4,
+"revenue": 202.8,
+"mailDate": null
+},
+{
+"creativeCode": "bx-006",
+"vendor": "House 3",
+"pubType": "Back-End",
+"saleDate": "2025-03-06",
+"orders": 5,
+"revenue": 240.57,
+"mailDate": "2025-01-08"
+},
+{
+"creativeCode": "bx-006",
+"vendor": "House 3",
+"pubType": "Back-End",
+"saleDate": "2025-04-14",
+"orders": 5,
+"revenue": 209.55,
+"mailDate": null
+},
+{
+"creativeCode": "bx-006",
+"vendor": "House 3",
+"pubType": "Back-End",
+"saleDate": "2025-04-05",
+"orders": 5,
+"revenue": 374.75,
+"mailDate": null
+},
+{
+"creativeCode": "bx-006",
+"vendor": "House 0",
+"pubType": "Back-End",
+"saleDate": "2025-03-02",
+"orders": 14,
+"revenue": 1061.3,
+"mailDate": "2025-01-08"
+},
+{
+"creativeCode": "bx-006",
+"vendor": "House 0",
+"pubType": "Back-End",
+"saleDate": "2025-04-01",
+"orders": 16,
+"revenue": 906.51,
+"mailDate": null
+},
+{
+"creativeCode": "bx-006",
+"vendor": "House 5",
+"pubType": "Back-End",
+"saleDate": "2025-02-23",
+"orders": 1,
+"revenue": 50.03,
+"mailDate": "2025-01-08"
+},
+{
+"creativeCode": "bx-006",
+"vendor": "House 5",
+"pubType": "Back-End",
+"saleDate": "2025-02-25",
+"orders": 6,
+"revenue": 433.68,
+"mailDate": null
+},
+{
+"creativeCode": "bx-006",
+"vendor": "House 1",
+"pubType": "Back-End",
+"saleDate": "2025-02-26",
+"orders": 3,
+"revenue": 233.34,
+"mailDate": "2025-01-08"
+},
+{
+"creativeCode": "bx-006",
+"vendor": "House 1",
+"pubType": "Back-End",
+"saleDate": "2025-03-29",
+"orders": 4,
+"revenue": 185.62,
+"mailDate": null
+},
+{
+"creativeCode": "bx-006",
+"vendor": "House 1",
+"pubType": "Back-End",
+"saleDate": "2025-03-04",
+"orders": 4,
+"revenue": 301.37,
+"mailDate": null
+},
+{
+"creativeCode": "BX007",
+"vendor": "House 5",
+"pubType": "BACKEND",
+"saleDate": "2025-03-01",
+"orders": 5,
+"revenue": 307.5,
+"mailDate": "2025-02-04"
+},
+{
+"creativeCode": "BX007",
+"vendor": "House 5",
+"pubType": "BACKEND",
+"saleDate": "2025-04-11",
+"orders": 5,
+"revenue": 285.55,
+"mailDate": null
+},
+{
+"creativeCode": "BX007",
+"vendor": "House 1",
+"pubType": "BACKEND",
+"saleDate": "2025-02-23",
+"orders": 5,
+"revenue": 364.6,
+"mailDate": "2025-02-04"
+},
+{
+"creativeCode": "BX007",
+"vendor": "House 1",
+"pubType": "BACKEND",
+"saleDate": "2025-04-07",
+"orders": 5,
+"revenue": 393.79,
+"mailDate": null
+},
+{
+"creativeCode": "BX007",
+"vendor": "House 1",
+"pubType": "BACKEND",
+"saleDate": "2025-03-18",
+"orders": 8,
+"revenue": 620.07,
+"mailDate": null
+},
+{
+"creativeCode": "BX007",
+"vendor": "House 3",
+"pubType": "BACKEND",
+"saleDate": "2025-03-08",
+"orders": 8,
+"revenue": 541.8,
+"mailDate": "2025-02-04"
+},
+{
+"creativeCode": "BX007",
+"vendor": "House 3",
+"pubType": "BACKEND",
+"saleDate": "2025-03-21",
+"orders": 3,
+"revenue": 126.27,
+"mailDate": null
+},
+{
+"creativeCode": "BX007",
+"vendor": "House 3",
+"pubType": "BACKEND",
+"saleDate": "2025-04-03",
+"orders": 3,
+"revenue": 120.51,
+"mailDate": null
+},
+{
+"creativeCode": "BX007",
+"vendor": "House 4",
+"pubType": "BACKEND",
+"saleDate": "2025-02-19",
+"orders": 22,
+"revenue": 1601.0,
+"mailDate": "2025-02-04"
+},
+{
+"creativeCode": "BX007",
+"vendor": "House 4",
+"pubType": "BACKEND",
+"saleDate": "2025-03-20",
+"orders": 13,
+"revenue": 902.74,
+"mailDate": null
+},
+{
+"creativeCode": "BX007",
+"vendor": "House 0",
+"pubType": "BACKEND",
+"saleDate": "2025-02-20",
+"orders": 5,
+"revenue": 340.31,
+"mailDate": "2025-02-04"
+},
+{
+"creativeCode": "BX007",
+"vendor": "House 0",
+"pubType": "BACKEND",
+"saleDate": "2025-02-25",
+"orders": 18,
+"revenue": 1141.5,
+"mailDate": null
+},
+{
+"creativeCode": "BX008",
+"vendor": "House 0",
+"pubType": "Back-End",
+"saleDate": "2025-04-12",
+"orders": 16,
+"revenue": 1042.61,
+"mailDate": "2025-03-06"
+},
+{
+"creativeCode": "BX008",
+"vendor": "House 0",
+"pubType": "Back-End",
+"saleDate": "2025-05-11",
+"orders": 15,
+"revenue": 743.87,
+"mailDate": null
+},
+{
+"creativeCode": "BX008",
+"vendor": "House 0",
+"pubType": "Back-End",
+"saleDate": "2025-05-10",
+"orders": 16,
+"revenue": 1164.15,
+"mailDate": null
+},
+{
+"creativeCode": "BX008",
+"vendor": "House 2",
+"pubType": "Back-End",
+"saleDate": "2025-04-10",
+"orders": 10,
+"revenue": 758.82,
+"mailDate": "2025-03-06"
+},
+{
+"creativeCode": "BX008",
+"vendor": "House 2",
+"pubType": "Back-End",
+"saleDate": "2025-05-08",
+"orders": 5,
+"revenue": 300.27,
+"mailDate": null
+},
+{
+"creativeCode": "BX008",
+"vendor": "House 4",
+"pubType": "Back-End",
+"saleDate": "2025-04-10",
+"orders": 27,
+"revenue": 1383.32,
+"mailDate": "2025-03-06"
+},
+{
+"creativeCode": "BX008",
+"vendor": "House 1",
+"pubType": "Back-End",
+"saleDate": "2025-04-14",
+"orders": 10,
+"revenue": 465.02,
+"mailDate": "2025-03-06"
+},
+{
+"creativeCode": "BX008",
+"vendor": "House 3",
+"pubType": "Back-End",
+"saleDate": "2025-04-04",
+"orders": 6,
+"revenue": 410.82,
+"mailDate": "2025-03-06"
+},
+{
+"creativeCode": "bx-009",
+"vendor": "House 4",
+"pubType": "BACKEND",
+"saleDate": "2025-03-09",
+"orders": 12,
+"revenue": 790.34,
+"mailDate": "2025-02-05"
+},
+{
+"creativeCode": "bx-009",
+"vendor": "House 5",
+"pubType": "BACKEND",
+"saleDate": "2025-03-08",
+"orders": 3,
+"revenue": 127.72,
+"mailDate": "2025-02-05"
+},
+{
+"creativeCode": "bx-009",
+"vendor": "House 2",
+"pubType": "BACKEND",
+"saleDate": "2025-03-11",
+"orders": 4,
+"revenue": 265.04,
+"mailDate": "2025-02-05"
+},
+{
+"creativeCode": "bx-009",
+"vendor": "House 2",
+"pubType": "BACKEND",
+"saleDate": "2025-03-14",
+"orders": 6,
+"revenue": 369.29,
+"mailDate": null
+},
+{
+"creativeCode": "bx-009",
+"vendor": "House 2",
+"pubType": "BACKEND",
+"saleDate": "2025-04-15",
+"orders": 5,
+"revenue": 316.05,
+"mailDate": null
+},
+{
+"creativeCode": "bx-009",
+"vendor": "House 0",
+"pubType": "BACKEND",
+"saleDate": "2025-03-05",
+"orders": 7,
+"revenue": 379.91,
+"mailDate": "2025-02-05"
+},
+{
+"creativeCode": "bx-009",
+"vendor": "House 0",
+"pubType": "BACKEND",
+"saleDate": "2025-03-08",
+"orders": 13,
+"revenue": 645.21,
+"mailDate": null
+},
+{
+"creativeCode": "bx-009",
+"vendor": "House 0",
+"pubType": "BACKEND",
+"saleDate": "2025-03-10",
+"orders": 6,
+"revenue": 388.7,
+"mailDate": null
+},
+{
+"creativeCode": "bx-009",
+"vendor": "House 3",
+"pubType": "BACKEND",
+"saleDate": "2025-02-21",
+"orders": 2,
+"revenue": 149.17,
+"mailDate": "2025-02-05"
+},
+{
+"creativeCode": "bx-009",
+"vendor": "House 3",
+"pubType": "BACKEND",
+"saleDate": "2025-03-27",
+"orders": 5,
+"revenue": 363.15,
+"mailDate": null
+},
+{
+"creativeCode": "bx-009",
+"vendor": "House 3",
+"pubType": "BACKEND",
+"saleDate": "2025-03-04",
+"orders": 3,
+"revenue": 150.01,
+"mailDate": null
+},
+{
+"creativeCode": "BX010",
+"vendor": "House 1",
+"pubType": "Back-End",
+"saleDate": "2025-01-12",
+"orders": 1,
+"revenue": 55.34,
+"mailDate": "2024-11-26"
+},
+{
+"creativeCode": "BX010",
+"vendor": "House 1",
+"pubType": "Back-End",
+"saleDate": "2025-01-18",
+"orders": 2,
+"revenue": 89.58,
+"mailDate": null
+},
+{
+"creativeCode": "BX010",
+"vendor": "House 1",
+"pubType": "Back-End",
+"saleDate": "2025-01-26",
+"orders": 6,
+"revenue": 299.17,
+"mailDate": null
+},
+{
+"creativeCode": "BX010",
+"vendor": "House 5",
+"pubType": "Back-End",
+"saleDate": "2025-01-16",
+"orders": 7,
+"revenue": 349.21,
+"mailDate": "2024-11-26"
+},
+{
+"creativeCode": "BX010",
+"vendor": "House 5",
+"pubType": "Back-End",
+"saleDate": "2025-02-08",
+"orders": 4,
+"revenue": 183.99,
+"mailDate": null
+},
+{
+"creativeCode": "BX010",
+"vendor": "House 4",
+"pubType": "Back-End",
+"saleDate": "2025-01-18",
+"orders": 8,
+"revenue": 566.13,
+"mailDate": "2024-11-26"
+},
+{
+"creativeCode": "BX010",
+"vendor": "House 4",
+"pubType": "Back-End",
+"saleDate": "2025-01-26",
+"orders": 16,
+"revenue": 873.37,
+"mailDate": null
+},
+{
+"creativeCode": "BX010",
+"vendor": "House 2",
+"pubType": "Back-End",
+"saleDate": "2025-01-10",
+"orders": 1,
+"revenue": 62.51,
+"mailDate": "2024-11-26"
+},
+{
+"creativeCode": "BX010",
+"vendor": "House 0",
+"pubType": "Back-End",
+"saleDate": "2025-01-08",
+"orders": 5,
+"revenue": 388.48,
+"mailDate": "2024-11-26"
+},
+{
+"creativeCode": "BX011",
+"vendor": "House 2",
+"pubType": "BACKEND",
+"saleDate": "2025-02-15",
+"orders": 2,
+"revenue": 104.06,
+"mailDate": "2024-12-03"
+},
+{
+"creativeCode": "BX011",
+"vendor": "House 3",
+"pubType": "BACKEND",
+"saleDate": "2025-02-16",
+"orders": 3,
+"revenue": 203.66,
+"mailDate": "2024-12-03"
+},
+{
+"creativeCode": "BX011",
+"vendor": "House 3",
+"pubType": "BACKEND",
+"saleDate": "2025-03-12",
+"orders": 9,
+"revenue": 682.41,
+"mailDate": null
+},
+{
+"creativeCode": "BX011",
+"vendor": "House 3",
+"pubType": "BACKEND",
+"saleDate": "2025-03-09",
+"orders": 3,
+"revenue": 229.51,
+"mailDate": null
+},
+{
+"creativeCode": "BX011",
+"vendor": "House 5",
+"pubType": "BACKEND",
+"saleDate": "2025-02-18",
+"orders": 4,
+"revenue": 162.28,
+"mailDate": "2024-12-03"
+},
+{
+"creativeCode": "BX011",
+"vendor": "House 5",
+"pubType": "BACKEND",
+"saleDate": "2025-03-11",
+"orders": 3,
+"revenue": 214.99,
+"mailDate": null
+},
+{
+"creativeCode": "BX011",
+"vendor": "House 5",
+"pubType": "BACKEND",
+"saleDate": "2025-03-13",
+"orders": 5,
+"revenue": 225.19,
+"mailDate": null
+},
+{
+"creativeCode": "BX011",
+"vendor": "House 4",
+"pubType": "BACKEND",
+"saleDate": "2025-02-27",
+"orders": 16,
+"revenue": 1093.38,
+"mailDate": "2024-12-03"
+},
+{
+"creativeCode": "BX011",
+"vendor": "House 4",
+"pubType": "BACKEND",
+"saleDate": "2025-03-19",
+"orders": 21,
+"revenue": 1256.7,
+"mailDate": null
+},
+{
+"creativeCode": "BX011",
+"vendor": "House 1",
+"pubType": "BACKEND",
+"saleDate": "2025-02-16",
+"orders": 10,
+"revenue": 615.67,
+"mailDate": "2024-12-03"
+},
+{
+"creativeCode": "BX011",
+"vendor": "House 1",
+"pubType": "BACKEND",
+"saleDate": "2025-03-02",
+"orders": 6,
+"revenue": 268.74,
+"mailDate": null
+},
+{
+"creativeCode": "BX011",
+"vendor": "House 1",
+"pubType": "BACKEND",
+"saleDate": "2025-03-31",
+"orders": 7,
+"revenue": 467.15,
+"mailDate": null
+},
+{
+"creativeCode": "FX001",
+"vendor": "List 0",
+"pubType": "Product",
+"saleDate": "2025-01-11",
+"orders": 5,
+"revenue": 300.0,
+"mailDate": null
+},
+{
+"creativeCode": "0",
+"vendor": "List 0",
+"pubType": "Front-End",
+"saleDate": "2025-01-11",
+"orders": 9,
+"revenue": 500.0,
+"mailDate": null
+},
+{
+"creativeCode": "FX002",
+"vendor": "",
+"pubType": "Front-End",
+"saleDate": "2025-01-11",
+"orders": 9,
+"revenue": 500.0,
+"mailDate": null
+},
+{
+"creativeCode": "FX001",
+"vendor": "List 1",
+"pubType": "Product",
+"saleDate": "2025-01-12",
+"orders": 5,
+"revenue": 300.0,
+"mailDate": null
+},
+{
+"creativeCode": "0",
+"vendor": "List 1",
+"pubType": "Front-End",
+"saleDate": "2025-01-12",
+"orders": 9,
+"revenue": 500.0,
+"mailDate": null
+},
+{
+"creativeCode": "FX002",
+"vendor": "",
+"pubType": "Front-End",
+"saleDate": "2025-01-12",
+"orders": 9,
+"revenue": 500.0,
+"mailDate": null
+},
+{
+"creativeCode": "FX001",
+"vendor": "List 2",
+"pubType": "Product",
+"saleDate": "2025-01-13",
+"orders": 5,
+"revenue": 300.0,
+"mailDate": null
+},
+{
+"creativeCode": "0",
+"vendor": "List 2",
+"pubType": "Front-End",
+"saleDate": "2025-01-13",
+"orders": 9,
+"revenue": 500.0,
+"mailDate": null
+},
+{
+"creativeCode": "FX002",
+"vendor": "",
+"pubType": "Front-End",
+"saleDate": "2025-01-13",
+"orders": 9,
+"revenue": 500.0,
+"mailDate": null
+},
+{
+"creativeCode": "FX001",
+"vendor": "List 3",
+"pubType": "Product",
+"saleDate": "2025-01-14",
+"orders": 5,
+"revenue": 300.0,
+"mailDate": null
+},
+{
+"creativeCode": "0",
+"vendor": "List 3",
+"pubType": "Front-End",
+"saleDate": "2025-01-14",
+"orders": 9,
+"revenue": 500.0,
+"mailDate": null
+},
+{
+"creativeCode": "FX002",
+"vendor": "",
+"pubType": "Front-End",
+"saleDate": "2025-01-14",
+"orders": 9,
+"revenue": 500.0,
+"mailDate": null
+},
+{
+"creativeCode": "FX001",
+"vendor": "List 4",
+"pubType": "Product",
+"saleDate": "2025-01-15",
+"orders": 5,
+"revenue": 300.0,
+"mailDate": null
+},
+{
+"creativeCode": "0",
+"vendor": "List 4",
+"pubType": "Front-End",
+"saleDate": "2025-01-15",
+"orders": 9,
+"revenue": 500.0,
+"mailDate": null
+},
+{
+"creativeCode": "FX002",
+"vendor": "",
+"pubType": "Front-End",
+"saleDate": "2025-01-15",
+"orders": 9,
+"revenue": 500.0,
+"mailDate": null
+},
+{
+"creativeCode": "FX001",
+"vendor": "List 5",
+"pubType": "Product",
+"saleDate": "2025-01-16",
+"orders": 5,
+"revenue": 300.0,
+"mailDate": null
+},
+{
+"creativeCode": "0",
+"vendor": "List 5",
+"pubType": "Front-End",
+"saleDate": "2025-01-16",
+"orders": 9,
+"revenue": 500.0,
+"mailDate": null
+},
+{
+"creativeCode": "FX002",
+"vendor": "",
+"pubType": "Front-End",
+"saleDate": "2025-01-16",
+"orders": 9,
+"revenue": 500.0,
+"mailDate": null
+},
+{
+"creativeCode": "FXTWO",
+"vendor": "List 0",
+"pubType": "Front-End",
+"saleDate": "2025-01-21",
+"orders": 6,
+"revenue": 300.0,
+"mailDate": null
+},
+{
+"creativeCode": "FXTWO",
+"vendor": "List 1",
+"pubType": "Front-End",
+"saleDate": "2025-01-21",
+"orders": 6,
+"revenue": 300.0,
+"mailDate": null
+},
+{
+"creativeCode": "FXLATE",
+"vendor": "List 0",
+"pubType": "Front-End",
+"saleDate": "2025-07-10",
+"orders": 4,
+"revenue": 200.0,
+"mailDate": null
+},
+{
+"creativeCode": "FXLATE",
+"vendor": "List 1",
+"pubType": "Front-End",
+"saleDate": "2025-07-10",
+"orders": 4,
+"revenue": 200.0,
+"mailDate": null
+},
+{
+"creativeCode": "FXLATE",
+"vendor": "List 2",
+"pubType": "Front-End",
+"saleDate": "2025-07-10",
+"orders": 4,
+"revenue": 200.0,
+"mailDate": null
+},
+{
+"creativeCode": "FXLATE",
+"vendor": "List 3",
+"pubType": "Front-End",
+"saleDate": "2025-07-10",
+"orders": 4,
+"revenue": 200.0,
+"mailDate": null
+},
+{
+"creativeCode": "FXLATE",
+"vendor": "List 4",
+"pubType": "Front-End",
+"saleDate": "2025-07-10",
+"orders": 4,
+"revenue": 200.0,
+"mailDate": null
+},
+{
+"creativeCode": "FX003",
+"vendor": "List 0",
+"pubType": "Front-End",
+"saleDate": "2025-07-20",
+"orders": 1,
+"revenue": 50.0,
+"mailDate": null
+}
+]

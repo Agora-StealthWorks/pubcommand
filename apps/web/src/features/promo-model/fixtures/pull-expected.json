@@ -1,0 +1,257 @@
+{
+ "end": "2025-07-20",
+ "pulls": [
+  {
+   "codeKey": "BX001",
+   "bucket": "back_end",
+   "pull": -0.6313960523012969,
+   "pullRank": 0.08333333333333333,
+   "lists": 5
+  },
+  {
+   "codeKey": "BX010",
+   "bucket": "back_end",
+   "pull": -0.46234771121167534,
+   "pullRank": 0.16666666666666666,
+   "lists": 5
+  },
+  {
+   "codeKey": "BX005",
+   "bucket": "back_end",
+   "pull": -0.25074279430192004,
+   "pullRank": 0.25,
+   "lists": 5
+  },
+  {
+   "codeKey": "BX009",
+   "bucket": "back_end",
+   "pull": -0.2218637365926504,
+   "pullRank": 0.3333333333333333,
+   "lists": 5
+  },
+  {
+   "codeKey": "BX006",
+   "bucket": "back_end",
+   "pull": -0.01196600973428953,
+   "pullRank": 0.4166666666666667,
+   "lists": 5
+  },
+  {
+   "codeKey": "BX002",
+   "bucket": "back_end",
+   "pull": 0.08565515730093305,
+   "pullRank": 0.5,
+   "lists": 5
+  },
+  {
+   "codeKey": "BX011",
+   "bucket": "back_end",
+   "pull": 0.08935084331780933,
+   "pullRank": 0.5833333333333334,
+   "lists": 5
+  },
+  {
+   "codeKey": "BX003",
+   "bucket": "back_end",
+   "pull": 0.16958937761742185,
+   "pullRank": 0.6666666666666666,
+   "lists": 5
+  },
+  {
+   "codeKey": "BX004",
+   "bucket": "back_end",
+   "pull": 0.2186043009807777,
+   "pullRank": 0.75,
+   "lists": 5
+  },
+  {
+   "codeKey": "BX007",
+   "bucket": "back_end",
+   "pull": 0.22404226194855278,
+   "pullRank": 0.8333333333333334,
+   "lists": 5
+  },
+  {
+   "codeKey": "BX008",
+   "bucket": "back_end",
+   "pull": 0.24242195290576138,
+   "pullRank": 0.9166666666666666,
+   "lists": 5
+  },
+  {
+   "codeKey": "BX000",
+   "bucket": "back_end",
+   "pull": 0.5516402736678943,
+   "pullRank": 1.0,
+   "lists": 5
+  },
+  {
+   "codeKey": "FX022",
+   "bucket": "front_end",
+   "pull": -0.8049896864169604,
+   "pullRank": 0.041666666666666664,
+   "lists": 5
+  },
+  {
+   "codeKey": "FX019",
+   "bucket": "front_end",
+   "pull": -0.6475095150243895,
+   "pullRank": 0.08333333333333333,
+   "lists": 5
+  },
+  {
+   "codeKey": "FX014",
+   "bucket": "front_end",
+   "pull": -0.575511842246671,
+   "pullRank": 0.125,
+   "lists": 5
+  },
+  {
+   "codeKey": "FX018",
+   "bucket": "front_end",
+   "pull": -0.4398176273676778,
+   "pullRank": 0.16666666666666666,
+   "lists": 5
+  },
+  {
+   "codeKey": "FX010",
+   "bucket": "front_end",
+   "pull": -0.43917659432361217,
+   "pullRank": 0.20833333333333334,
+   "lists": 5
+  },
+  {
+   "codeKey": "FX004",
+   "bucket": "front_end",
+   "pull": -0.4237190797022205,
+   "pullRank": 0.25,
+   "lists": 5
+  },
+  {
+   "codeKey": "FX021",
+   "bucket": "front_end",
+   "pull": -0.26035439664640386,
+   "pullRank": 0.2916666666666667,
+   "lists": 5
+  },
+  {
+   "codeKey": "FX013",
+   "bucket": "front_end",
+   "pull": -0.24111319100490874,
+   "pullRank": 0.3333333333333333,
+   "lists": 5
+  },
+  {
+   "codeKey": "FX016",
+   "bucket": "front_end",
+   "pull": -0.146510990136196,
+   "pullRank": 0.375,
+   "lists": 5
+  },
+  {
+   "codeKey": "FX012",
+   "bucket": "front_end",
+   "pull": -0.13070825036429906,
+   "pullRank": 0.4166666666666667,
+   "lists": 5
+  },
+  {
+   "codeKey": "FX017",
+   "bucket": "front_end",
+   "pull": -0.03133381981271621,
+   "pullRank": 0.4583333333333333,
+   "lists": 5
+  },
+  {
+   "codeKey": "FX008",
+   "bucket": "front_end",
+   "pull": -0.006685512238543808,
+   "pullRank": 0.5,
+   "lists": 5
+  },
+  {
+   "codeKey": "FX001",
+   "bucket": "front_end",
+   "pull": 0.0032075554176556054,
+   "pullRank": 0.5416666666666666,
+   "lists": 5
+  },
+  {
+   "codeKey": "FX007",
+   "bucket": "front_end",
+   "pull": 0.03621158837163711,
+   "pullRank": 0.5833333333333334,
+   "lists": 5
+  },
+  {
+   "codeKey": "FX023",
+   "bucket": "front_end",
+   "pull": 0.038822615520480816,
+   "pullRank": 0.625,
+   "lists": 5
+  },
+  {
+   "codeKey": "FX020",
+   "bucket": "front_end",
+   "pull": 0.12552015922457233,
+   "pullRank": 0.6666666666666666,
+   "lists": 5
+  },
+  {
+   "codeKey": "FX002",
+   "bucket": "front_end",
+   "pull": 0.13914415335070932,
+   "pullRank": 0.7083333333333334,
+   "lists": 5
+  },
+  {
+   "codeKey": "FX003",
+   "bucket": "front_end",
+   "pull": 0.1551271517394581,
+   "pullRank": 0.75,
+   "lists": 5
+  },
+  {
+   "codeKey": "FX009",
+   "bucket": "front_end",
+   "pull": 0.21829125843317443,
+   "pullRank": 0.7916666666666666,
+   "lists": 5
+  },
+  {
+   "codeKey": "FX005",
+   "bucket": "front_end",
+   "pull": 0.2672436611187682,
+   "pullRank": 0.8333333333333334,
+   "lists": 5
+  },
+  {
+   "codeKey": "FX011",
+   "bucket": "front_end",
+   "pull": 0.4228077014449752,
+   "pullRank": 0.875,
+   "lists": 5
+  },
+  {
+   "codeKey": "FX006",
+   "bucket": "front_end",
+   "pull": 0.4309628907416866,
+   "pullRank": 0.9166666666666666,
+   "lists": 5
+  },
+  {
+   "codeKey": "FX015",
+   "bucket": "front_end",
+   "pull": 1.0506391975718417,
+   "pullRank": 0.9583333333333334,
+   "lists": 5
+  },
+  {
+   "codeKey": "FX000",
+   "bucket": "front_end",
+   "pull": 1.0678559138897383,
+   "pullRank": 1.0,
+   "lists": 5
+  }
+ ]
+}

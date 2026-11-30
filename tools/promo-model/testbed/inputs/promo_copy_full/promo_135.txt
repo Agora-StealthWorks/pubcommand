@@ -1,0 +1,1828 @@
+
+
+ 
+
+** INTRO: **
+
+In 1994, one man made a call that sounded crazy.
+
+That something called the Internet would change everything.
+
+His name is Karim Rahemtulla.
+
+*\[B-roll: internet\]*
+
+But he didn’t tell people to chase flashy IPOs…
+
+ 
+
+He saw what others missed: the companies building the backbone of the Internet were about to explode.
+
+Companies like Comcast, Nextel and Ericsson proved him right. Theywent on to return peak gains of 10x, 20x, even 25x during the internet boom.
+
+ 
+
+ 
+
+  
+
+At the time, most people thought he was wrong.
+
+Just \$1,000 invested in each of them could have grown into \$69,000.
+
+Then it happened again.
+
+Long before Bitcoin made its first 100x run….
+
+ 
+
+He was talking about the backbone technology of distributed ledgers—the tech behind crypto.
+
+ 
+
+And years before stocks like Fortinet took off…
+
+ He said cybersecurity would become one of the biggest industries in the world.
+
+ 
+
+Each time, he was out of step with the headlines.
+
+But those who saw what he was seeing…
+
+And invested in that space…
+
+Had a chance to make life-changing money.
+
+And now, he’s back with another call.
+
+This one may sound even stranger.
+
+A technology the energy industry tried to bury for decades.
+
+A breakthrough so disruptive…
+
+It faced political pushback, public fear, and years of delays—
+
+Is coming back.
+
+And it’s happening for one simple reason:
+
+AI.
+
+> *\[B roll: AI stuff\]*
+
+The most power-hungry innovation in history.
+
+As the Wall Street Journal reports, “the explosive growth of AI is straining the U.S. power grid.”
+
+*Forbes* calls it “the coming energy shock.”
+
+But this one buried technology is the solution.
+
+And another window opening.
+
+But it may not stay open for long.
+
+The last time this happened, readers who followed Karim into energy had the chance to turn \$10,000 into more than \$100,000 in four years.
+
+ 
+
+So let’s get to it…
+
+> *\[CUT TO: Interview set. HOST and KARIM seated. A covered container sits on the table between them.\]*
+
+**HOST:**
+
+Karim Rahemtulla, the Indiana Jones of Finance, is here to explain it…
+
+Karim, welcome.
+
+**KARIM:**
+
+Thanks for having me.
+
+**HOST:**
+
+Four years ago, you uncovered a technology you now call the “Energy Cube.”
+
+You recommended a sub-two-dollar stock to your readers.
+
+And it went up more than 10x, resulting in some of the best gains your readers have seen yet.
+
+Now you’re back…
+
+And you’re saying this second opportunity could be even bigger.
+
+What *is* the Energy Cube—and why now?
+
+**KARIM:**
+
+It's the most important energy breakthrough in one hundred years.
+
+And almost no one outside the Pentagon, the Department of Energy, and a few corners of Silicon Valley even knows it exists.
+
+It's a device that fits on a flatbed truck.  
+
+You drive it to where power is needed —
+
+A data center…
+
+A military base...
+
+A remote industrial site.
+
+You set it down.
+
+Flip a switch
+
+And it delivers always-on, clean power.
+
+Think of it as the “Starlink of Energy.”
+
+Space X’s Starlink bypassed cables…
+
+And beamed internet from space.
+
+This does the same thing for electricity.
+
+You bring the power to the point of need.
+
+**HOST:**
+
+Why are we just hearing about this now?
+
+**KARIM:**
+
+Because now the need is too big to ignore.
+
+The International Energy Agency called it “a game changer….”
+
+The head of Amazon’s cloud computing division called it “an excellent source of energy.”
+
+Even the *Wall Street Journal* called it a “breakthrough.”
+
+And here’s why.
+
+AI is breaking the system.
+
+Microsoft…
+
+Amazon…
+
+Google…
+
+Meta…
+
+Oracle…
+
+Together, they’re pouring over \$600 billion into AI infrastructure this year alone.
+
+And still—it’s not enough.
+
+There are still 3,000 new data centers under construction or planned.
+
+But there is a serious problem.
+
+Every one of them needs power.
+
+24 hours a day.
+
+7 days a week.
+
+And we simply don’t have enough of it.
+
+In fact, America’s biggest power grid operator is already on the verge of collapse.
+
+A *Wall Street Journal* investigation found we’re on “the brink of a supply crisis.”
+
+If the power goes out—even for a minute—
+
+You’d have total chaos.
+
+And here’s the problem…
+
+Most of the alternative power sources simply won’t do the job.
+
+Solar shuts off at night.
+
+ Wind doesn’t blow all the time.
+
+Batteries can’t keep up.
+
+And the grid is already stretched thin.
+
+Demand is exploding.
+
+Supply isn’t.
+
+But that gap…
+
+Could create a massive opportunity in one tiny corner of the energy market.
+
+That’s where I’ve been focused for the last several years.
+
+Getting my subscribers in early.
+
+**HOST:**
+
+And you’re saying it’s still not too late?
+
+That this “Energy Cube” could be the solution to the coming energy crisis?
+
+**KARIM:**
+
+Yes—this is really the only solution that solves the core problem.
+
+Coal depends on railroads.
+
+Oil relies on tankers.
+
+Natural gas needs pipelines.
+
+The Energy Cube doesn’t depend on any of that.
+
+A full year of fuel—for an entire data center—can fit in the back of a pickup truck.
+
+One truck. Parked on-site.
+
+You can’t pick up a coal plant and move it 1,300 miles. You can’t reroute pipelines overnight.
+
+Traditional energy—whether it’s gas, coal, or even solar—is locked to a fixed location.
+
+The Energy Cube isn’t.
+
+It goes wherever power is needed…
+
+And because the fuel takes up so little space, it travels with it.
+
+**HOST:**
+
+The tech giants — they're already moving on this?
+
+**KARIM:**
+
+They are.
+
+Microsoft has already locked in future power supply from a next-generation Energy Cube developer—backed by billionaire Sam Altman.
+
+Amazon has acquired sites built around this technology.
+
+Google has locked in supply.
+
+NVIDIA is an investor in it.
+
+And then there's Larry Ellison — Oracle's chairman — on an earnings call last September.
+
+He said Oracle is designing a data center that will need more than a gigawatt of power.
+
+ That's enough electricity to power three quarters of a million homes — running around the clock, every day, for decades.
+
+His words:
+
+> "This is how crazy it's getting. This is what's going on."
+
+The site they selected already has permits for this.
+
+He’s not waiting. He’s going to build his own Energy Cube.
+
+These are massive bets—
+
+From companies with more cash than most countries.
+
+And here’s what really puts it in perspective:
+
+The capital already committed to AI infrastructure over the past two years exceeds the entire current market size of the Energy Cube industry—
+
+***By two to three times.***
+
+The demand is real. And the capital is there.
+
+The only thing missing is the power to run it.
+
+**HOST:**
+
+What does that mean for investors?
+
+**KARIM:**
+
+I’ve been doing this for thirty-five years.
+
+And what I see right now…
+
+Is a narrow window.
+
+Those windows do not stay open for long.
+
+With what is coming this August…
+
+This may be the most time-sensitive setup I have seen in years.
+
+The kind that can transform your retirement portfolio in just a few years.
+
+I’ll show you how to see my full Energy Cube investing blueprint in a moment—
+
+Including the one company at the center of it.
+
+But first…
+
+You need to see what this really is.
+
+**HOST:**
+
+I want to come back to August.
+
+But walk me through it.
+
+What is the Energy Cube?
+
+**KARIM:**
+
+It's called a “small modular reactor.”
+
+Or a “microreactor.”
+
+It’s a nuclear reactor small enough to build in a factory…
+
+Ship on a flatbed truck…
+
+And deploy in months—not decades.
+
+**HOST:**
+
+*Nuclear?*
+
+**KARIM:**
+
+I know what people think when they hear that word.
+
+ But this isn’t what you’re picturing.
+
+> *\[Karim reaches over and lifts the cloth from the container. Dozens of small, dense pellets rest at the bottom.\]*
+
+These are models.
+
+Replicas of the fuel behind the Energy Cube.
+
+> *\[He reaches in and holds one up between two fingers.\]*
+
+This one pellet…
+
+Contains as much energy as 1,780 pounds of coal…
+
+149 gallons of oil…
+
+Or 17,000 cubic feet of natural gas.
+
+Ten pellets can power a home for a year.
+
+A full year of fuel—
+
+For an entire data center—
+
+Fits in the back of a pickup truck.
+
+ The equivalent in natural gas would fill an Olympic swimming pool…
+
+At 10-times the cost.
+
+**HOST:**
+
+Hang on….
+
+*A pickup truck's worth of fuel — for an entire data center, for a year?*
+
+**KARIM:**
+
+It comes down to physics.
+
+This fuel is incredibly dense.
+
+One pound of fuel can match the energy of millions of pounds of coal.
+
+ It produces no carbon emissions. Completely different from fossil fuels.
+
+It comes from a single element.
+
+A dense, silvery metal with 92 protons.
+
+ 
+
+**HOST:**
+
+Uranium.
+
+**KARIM:**
+
+Uranium.
+
+And here’s what most people never heard….
+
+For decades, nuclear energy was pushed aside…
+
+In the 1970s, as utilities tried to build reactors, a powerful backlash took shape.
+
+Politicians joined in. Activists organized. Massive “No Nukes” rallies filled stadiums.
+
+ 
+
+And behind the scenes, fossil fuel interests helped fund that opposition—
+
+They supported groups that ran campaigns to scare the public and stall nuclear development.
+
+In 1970, for example, the CEO of Atlantic Richfield quietly sent \$200,000 to help launch “Friends of the Earth”—
+
+One of the organizations that would go on to lead anti-nuclear efforts for decades.
+
+And it worked… for decades.
+
+The same group that led anti-nuclear campaigns for the next five decades.
+
+That is not a conspiracy theory. It is documented history. And for half a century, it worked.
+
+But look at the facts.
+
+*The U.S. Navy has run nuclear reactors on submarines and aircraft carriers for seventy years.*
+
+ 
+
+Not one major reactor incident.
+
+France gets over 70% of its electricity from nuclear—safely…
+
+And they have for decades.
+
+Germany shut theirs down…
+
+Then had to burn coal and buy power from France.
+
+This isn't experimental.
+
+It is the most proven, most reliable, most energy-dense power technology ever developed.
+
+And now—
+
+It’s coming back.
+
+In a big way.
+
+Look, when most people think of Three Mile Island—what comes to mind?
+
+**HOST:**
+
+A catastrophic meltdown.
+
+**KARIM:**
+
+Exactly. But look what’s happening now.
+
+*In 2024, Microsoft restarted Three Mile Island.*
+
+ 
+
+Under a 20-year deal to power AI.
+
+**HOST:**
+
+So the plant people were told was too dangerous…
+
+*Is being restarted to power the most advanced technology on earth.*
+
+**KARIM:**
+
+Now, of course those old plants had real problems—
+
+They cost tens of billions.
+
+Took decades to build…and needed huge water sources.
+
+But remarkably, the one big problem was NOT safety.
+
+In fact, nuclear has one of the best safety records of any power source.
+
+ 
+
+When you look at the data—I mean the actual rate of accidents and pollution….
+
+It’s over 600 times safer than oil.
+
+And it’s actually almost 9 times greener than solar too.
+
+Nuclear’s only real drawback?
+
+It used to take 10-20 years to build.
+
+**HOST:**
+
+And the Energy Cube solves that problem?
+
+**KARIM:**
+
+Absolutely.
+
+This is factory-built.
+
+More like a jet engine than a traditional power plant.
+
+Built in as little as 3-5 years.
+
+Then shipped where it’s needed…
+
+And installed in a matter of months.
+
+It does not need a river, cooling towers, or a permanent site.
+
+It does not require years of permitting before construction begins.
+
+A single Energy Cube can power up to nearly half a million homes for 60 years.
+
+It can sit next to a data center in the desert.
+
+A military base in Alaska…
+
+A mining operation in northern Canada.
+
+It goes where power is needed.
+
+That is the Energy Cube.
+
+**HOST:**
+
+So Big Oil buried this. Now Big Tech is funding it.
+
+But who's actually behind it?
+
+**KARIM:**
+
+One company has been working on Energy Cube technology for more than sixty years.
+
+**HOST:**
+
+One company?
+
+**KARIM:**
+
+Rolls-Royce Holdings.
+
+**HOST:**
+
+Wait, the same company that made \$250,000 luxury cars?
+
+**KARIM:**
+
+Well, cars made them famous.
+
+But they sold off that business years ago.
+
+Today, they build jet engines and power systems.
+
+And for decades, it has designed and operated compact nuclear reactors for the British Royal Navy.
+
+ B roll here: 
+
+[  ](
+
+Every submarine in that fleet runs on those systems.
+
+That work led to what I call *The Energy Cube*—
+
+Small reactors that deliver steady power, anywhere.
+
+While others chased new ideas, Rolls Royce kept improving this one.
+
+What they have now is one of the most advanced Energy Cube platforms in the Western world.
+
+ PLAY .42 to .50: 
+
+[  ](
+
+Built on 6 decades of real-world use.
+
+Here’s what most investors miss:
+
+First—power.
+
+Each Energy Cube Rolls builds can produce about 470 megawatts.
+
+Most others make 77 to 300.
+
+That means fewer units, and a simpler build.
+
+Second—it’s factory-built.
+
+About 90% is built in a factory, not on-site.
+
+That cuts delays and lowers costs.
+
+Third—it uses proven tech.
+
+It’s based on pressurized water reactors.
+
+That’s the same type the U.S. Navy has used for 70 years.
+
+And fourth—the U.K. chose it.
+
+Out of all the designs in the West, this is the one their government picked.
+
+**HOST:**
+
+And I read somewhere that your subscribers had the chance to get in at \$1 a share?
+
+That must have been a while back.
+
+**KARIM:**
+
+No believe it or not, it was 2020. That’s when COVID hit, air travel collapsed.
+
+Their jet engine business took a massive hit.
+
+And by 2022, tthe stock had fallemn all the way below \$1.
+
+And the market assumed the entire company would go belly up.
+
+But while most analysts fixated on the jet engine business.
+
+I was looking at its nuclear division.
+
+So I recommended it to my readers.
+
+*{INSERT GRAPHIC OF WHAT HE SAID AT THE TIME}*
+
+**HOST:**
+
+How did the stock do?
+
+*\[SHOW ROLLS CHART\]*
+
+**KARIM:**
+
+It turned out to be one of my best recommendations.
+
+One reader—Timothy—put in \$20,000.
+
+He made several hundred thousand dollars In just 3 years. Today his account is worth over \$1 million.
+
+Another reader, named Baron, wrote::
+
+The biggest win in my lifetime, well; into six figures now, (after opening 13000 shares/contract at \$1.38). And i have a son-in-law who is going to have a very comfortable retirement now. Karim you have changed our lives . Saying thank you doesn't seem adequate…”
+
+One investor showed me his account at a conference.
+
+He bought over 500,000 shares…
+
+At under \$1.
+
+Now, at \$16 a share…
+
+He’s sitting on \$8 million.
+
+Bottom line, Rolls-Royce built the Energy Cube blueprint.
+
+Sixty years of engineering, leading to the most advanced microreactor program in the Western world.
+
+That phase delivered. As much as eleven times your money in four years.
+
+**HOST:**
+
+Sounds like we missed it.
+
+**KARIM:**
+
+That’s the thing. I can’t guarantee we’ll see gains that insane again, but we’re still early. That was just the first phase….
+
+**HOST:**
+
+How could we be early if nuclear power has been here for decades?
+
+**KARIM:**
+
+Because this isn't the nuclear you're thinking of.
+
+If it helps, call it something else.
+
+.
+
+The old plants took thirty years and twenty billion dollars.
+
+What I’m talking about is different.
+
+Factory-built. Ships on a flatbed. Installed in months. It can run for decades without refueling.
+
+That kind of system hasn’t been rolled out commercially in the West. Not once.
+
+Rolls Royce has spent six decades working toward that moment.
+
+And now, they’re close to final approval.
+
+When that approval comes — this sector moves.
+
+**HOST:**
+
+Is that the investment?
+
+**KARIM:**
+
+Not exactly.
+
+The Energy Cube is a two-step story.
+
+First, someone had to build the tech.
+
+Then, someone has to roll it out.
+
+Rolls-Royce built the tech.
+
+Over the past few years, money flowed into that phase.
+
+And the stock moved.
+
+But now we’re entering the second phase—
+
+The rollout.
+
+This is when it gets built… and deployed in the real world.
+
+And now, people are starting to hear about it.
+
+**HOST:**
+
+Who handles the second step?
+
+**KARIM:**
+
+I call them ***Rolls Royce’s Secret Partner***.
+
+Think of it as a second shot at the kind of gains out readers saw with Rolls-Royce.
+
+ 
+
+Most investors who've heard of them see a defense contractor—
+
+Government services… nothing exciting.
+
+What they miss — buried inside that balance sheet — is the most important role in the entire nuclear buildout.
+
+Analysts don't cover it. Headlines don't mention it.
+
+That gap between what the market sees and what's actually there — that's where the best opportunities hide.
+
+Look—
+
+Rolls built the architecture.
+
+Now it has to be deployed.
+
+Each Energy Cube has to be constructed, installed, and brought online.
+
+That means site work, system integration, and long-term operation.
+
+That work has already been contracted out.
+
+And one company is holding those contracts.
+
+**HOST:**
+
+You’re essentially describing a supplier?
+
+**KARIM:**
+
+Exactly. The suppliers build lasting wealth.
+
+In the 1990s…
+
+People chased dot-com stocks.
+
+But the real money was in the backbone—
+
+The modern-day sellers of picks and shovels.
+
+I told my readers back then that those companies would be the best performers. Companies like Comcast… Ericsson… Nextel.
+
+They rose as high as 10x… 20x… even 25x in 6 years.
+
+It wasn’t about the winning website.
+
+It was about the companies that made it all work.
+
+A similar pattern played out in energy.
+
+1999\. Oil was at \$10 a barrel. Everyone fled the sector.
+
+Around 1996, I’d told my readers to buy the oil services company — the contractor that services every well, regardless of where crude goes.
+
+It eventually was incorporated into NOV, an oilfield services company.
+
+Since then, shares have risen as high as 1,893%.
+
+You didn’t need oil to spike. You needed the company keeping the industry running.
+
+More recently — Comfort Systems USA builds the mechanical and electrical systems inside data centers—
+
+The cooling, the power infrastructure, the guts.
+
+At one point, the stock rose more than 2,000% over five years.
+
+Even outperforming NVIDIA during that stretch.
+
+Rolls’ Secret Partner plays that role here.
+
+This company does not pour concrete or assemble parts.
+
+It manages the delivery of large nuclear programs.
+
+That includes construction oversight, system integration, and supply chain coordination.
+
+It has managed major projects like the largest nuclear construction site in British history, currently being built at a cost exceeding 30 billion pounds.
+
+It’s also supported the UAE’s first nuclear buildout.
+
+And now Rolls-Royce has selected them as the lead delivery partner for its Energy Cube buildout.
+
+Earlier this year, it secured a 9-figure contract in Wales.
+
+That is one example of a broader pipeline.
+
+With 127 microreactors in the pipeline worldwide —
+
+Every one of them is a potential contract.
+
+Their current backlog: \$47 billion.
+
+Their market cap?
+
+One-seventh of that.
+
+The market hasn't connected those two numbers yet.
+
+When it does — the share price won’t stay where it is for long.
+
+Demand for Energy Cubes was \$159 million last year.
+
+By 2035, it's projected to hit \$5.17 billion.
+
+*** That's a 32x expansion in ten years! ***
+
+That \$5.17 billion doesn't appear from nowhere.
+
+Every unit has to be built, certified, and installed.
+
+Rolls-Royce chose this company to make it happen.
+
+When the U.K. approves this design —
+
+It sets the standard for every Energy Cube deployment that follows — worldwide.
+
+**HOST:**
+
+Walk me through the timing.
+
+**KARIM:**
+
+This August, the U.K.’s nuclear regulator finishes its final review of the Rolls-Royce Energy Cube.
+
+The process has taken over four years.
+
+Every system… safety case… and environmental standard — independently reviewed.
+
+If it passes…
+
+The design gets full approval.
+
+**HOST:**
+
+Why does what happens in the U.K. matter to an American investor?
+
+**KARIM:**
+
+Because the U.K. is simply first.
+
+The Rolls-Royce Energy Cube has already drawn interest from U.S. utilities and the Department of Energy.
+
+When a design clears one of the toughest nuclear regulators in the world—\
+U.S. regulators and buyers pay attention.
+
+The U.K. doesn’t just approve one reactor.
+
+It validates the entire model.
+
+And it opens the door to U.S. rollout.
+
+Right now, big money is waiting.
+
+Pension funds…
+
+Sovereign funds…
+
+Infrastructure investors.
+
+They’re not guessing.
+
+Some have made small bets—
+
+But they’re waiting for a clear signal before committing real
+
+capital.
+
+And when that signal comes—that’s when things move.
+
+It’s not you and me buying stocks that drives prices.
+
+It’s the institutions.
+
+**HOST:**
+
+What’s a good example of this?
+
+**KARIM:**
+
+Cheniere Energy.
+
+In 2016, the U.S. government approved liquid natural gas exports…
+
+The big firms had exactly what they needed…
+
+Blackrock, Morgan Stanley, Vanguard and others…
+
+And in the decade that followed, Cheniere Energy went on a 10x run.
+
+Or think about what Bitcoin looked like in 2016—before institutional custody was even legal.
+
+Before pension funds could hold it….
+
+**HOST:**
+
+It went parabolic.
+
+**KARIM:**
+
+Exactly—it went up 100x in just a few years.
+
+Because the biggest pools of capital on Earth can’t move… until the government clears the path.
+
+We saw it with GLP-1 drugs in 2023…
+
+Once regulators gave the green light, stocks like Viking Therapeutics surged 120% in a single day — part of a staggering 4,000%+ run over 2 years.
+
+~~Once regulators gave the green light, stocks like Eli Lilly and Company surged—doubling in about a year.~~
+
+The Energy Cube stocks I’ve found are at that same turning point.
+
+Because every reactor that gets approved… has to be built.
+
+And remember why this matters.
+
+Every AI data center being built right now—by Microsoft, Amazon, and Google—needs constant power.
+
+Not solar that shuts off at night.
+
+Not wind that stops in calm weather.
+
+*** Energy Cubes ***, which provide cheap electricity without interruption.
+
+And every Energy Cube has to be built by someone.
+
+One company in particular already has the contracts, the permits, and years of work locked in.
+
+So when August hits… and once their Cube is approved…
+
+That’s when investors could get the same kind of opportunity my readers saw with Rolls-Royce.
+
+A potentially life-altering wealth event….
+
+And here's how urgent this is.
+
+Training one major AI model—
+
+Can use as much electricity as 100 U.S. homes consume in a year.
+
+There are 4,165 data centers in the United States right now.
+
+2,788 more have been announced or are already under construction.
+
+Goldman Sachs projects data center power demand will grow 175% by 2030.
+
+And here’s the problem.
+
+We’re hitting physical limits.
+
+Microsoft has already paused data center projects in some markets — because the local grid can't support them.
+
+ 
+
+Google and Amazon are hitting the same wall.
+
+ 
+
+The demand is not coming. It's here. And the grid is already failing to keep up.
+
+That is the foundation of my Energy Cube 10x Blueprint.
+
+Now, I don’t have acrystal ball. **All investing involves risk, and you should never invest more than you can afford to lose.**
+
+But, I believe that investors who act early, while most people still don’t see what’s happening—could potentially see extraordinary gains over the next several years.
+
+Because we’re witnessing an unprecedented collision of supply and demand…
+
+The largest technological buildout we’ve ever seen…
+
+Driving the greatest demand for energy the world has ever seen.
+
+I break it all down in a new report:
+
+> ***The \$10 Trillion Energy Cube Rollout: 2 Stocks Behind Every AI Megawatt.***
+
+I’ll show you how to access it in a moment.
+
+**HOST:**
+
+You think this is the biggest energy shift we’ve seen?
+
+**KARIM:**
+
+In my lifetime? Nothing else comes close.
+
+When have you ever seen tech companies scramble like this for power?
+
+Microsoft signed a 20-year deal to restart Three Mile Island — to power AI.
+
+Amazon is building data centers next to nuclear plants.
+
+Google signed the first microreactor fleet deal in U.S. history. Six reactors. Up to 500 megawatts.
+
+Big Tech alone has committed over ten gigawatts of nuclear power — enough to power roughly ten million homes.
+
+The demand is off the charts.
+
+As the Nuclear Energy Institute put it:
+
+> “How will we meet demand when we need enough electricity to power 20 cities the size of New York City?”
+
+And it isn’t just tech.
+
+Every U.S. submarine. Every aircraft carrier. All of them run on nuclear.
+
+Because in 1954, when the Navy launched the USS Nautilus, they solved a problem no one else could.
+
+Power that never stops.
+
+Seventy years later, nothing has replaced it.
+
+Look at the grid.
+
+Nuclear runs over 90% of the time — around the clock, in any weather, any season.
+
+Solar? Around 25%.
+
+Wind? Around 35%.
+
+On good days.
+
+And then there’s the global picture.
+
+China has 57 reactors running. 29 more under construction. And proposals for 150 more.
+
+Thirty-one countries — including the U.S., Canada, the U.K., and France — have pledged to triple nuclear capacity by 2050.
+
+This isn’t a niche trend.
+
+This is a global energy race.
+
+And most investors are still thinking about solar panels.
+
+**HOST:**
+
+So why is right now the moment to act?
+
+**KARIM:**
+
+Because everything is lining up at once.
+
+Policy, capital, technology, and timing…
+
+They are all moving together.
+
+In 2024, Congress passed the ADVANCE Act—
+
+The biggest overhaul of nuclear licensing in decades.
+
+It cuts years off the approval process.
+
+And alongside it, executive actions are now aimed at dramatically expanding U.S. nuclear capacity by 2050.
+
+ 
+
+That is four times the current output.
+
+Four times more Energy Cubes needed.
+
+**HOST:**
+
+The report title mentions two companies. Tell me about the second one.
+
+**KARIM:**
+
+The second company operates in a different part of the system.
+
+It provides safety and monitoring equipment required for nuclear operations.
+
+Before a reactor can operate, these systems must be in place.
+
+Every reactor on earth — Rolls-Royce, Oklo, TerraPower, doesn't matter — uses the same safety systems. There is no workaround.
+
+In many cases, there is no direct substitute.
+
+They are required by law. No reactor earns its operating license without them.
+
+Think of it as the company that makes nuclear possible from a regulatory standpoint.
+
+It doesn't matter whose design wins — Oklo, TerraPower, Rolls-Royce.
+
+There is no workaround. No substitute.
+
+One company dominates 95% of nuclear facilities worldwide.
+
+Military bases. Research labs. Commercial plants.
+
+ NASA trusted them to protect the astronauts on the Artemis II moon mission.
+
+Right now, orders are at record highs.
+
+Because every new reactor needs what they make before it can turn on.
+
+So to recap:
+
+Company 1 gets paid to build the Cube.
+
+Company 2 gets paid to certify every plant that runs.
+
+Two positions. Both detailed in:
+
+> ***The \$10 Trillion Energy Cube Rollout: 2 Stocks Behind Every AI Megawatt.***
+
+That’s part one of my 10x Blueprint.
+
+**HOST:**
+
+I've got to ask — what's your secret?
+
+Rolls-Royce is not an isolated example. You've found hundreds of winners.
+
+And now, if your thesis plays out, these Energy Cube stocks too.
+
+How do you keep finding these home run winners before everyone else?
+
+**KARIM:**
+
+My father taught me something early.
+
+Never pay full price.
+
+Not for a house…
+
+A car…
+
+Or a stock.
+
+He wasn’t wealthy.
+
+But he understood value.
+
+And the best opportunities are almost always overlooked.
+
+I’ve carried that with me ever since.
+
+For example, in 2003, I bought a classic Porsche for \$12,500.
+
+ 
+
+Today, it’s worth more than ten times that.
+
+After the housing crash, I bought condos for around \$40,000 each.
+
+I collected rent for years and later sold them for multiples of that price.
+
+All these moves had something in common. I invested early—long before most people knew what was going on.
+
+And that’s really the only way to be successful. It’s just that most people can’t or won’t do this.
+
+They wait until something seems popular or “safe.” But by that point, the biggest gains are gone.
+
+I saw the same pattern on Wall Street.
+
+In the 1980s, I was one of the youngest CFOs ever for a trading firm clearing millions through Bear Stearns….
+
+You might think these people are smart. And they are—on paper. But they all do the same thing….
+
+Buy what’s popular. Then, hope to find a greater fool when it’s time to sell. I’m not built that way.
+
+I prefer to see things firsthand.
+
+So I left.
+
+I once bribed my way onto a fishing boat in the Persian Gulf…
+
+ 
+
+Just to see the Strait of Hormuz for myself.
+
+Not what some analyst in New York thought it looked like. But with my own eyes.
+
+Days after the revolution in Cairo in 2011, I sat across from the head of Egypt's stock exchange.
+
+ 
+
+I’ve stood inside a copper mine in Arizona…
+
+ 
+
+Years before data centers showed up nearby.
+
+At the core, I look for value that others overlook.
+
+I don’t chase what’s popular.
+
+And it’s led to some unusual calls.
+
+Like Darden Restaurants.
+
+It was ignored in the ’90s.
+
+By its peak in 2025, it climbed nearly 30x.
+
+Or AeroVironment.
+
+Almost unknown in 2013…
+
+Up more than 13x by 2025.
+
+Lockheed Martin—
+
+Unloved in 1999…
+
+By its peak this year, it had returned 40x — dividends included.
+
+And of course Rolls-Royce — the nuclear play nobody saw coming.
+
+My subscribers had the opportunity to see their capital rise as much as 11x in four years… *because we were early to the opportunity*.
+
+Now, we have that same kind of opportunity again in the fuel that runs every Energy Cube ever built.
+
+**HOST:**
+
+The uranium side.
+
+**KARIM:**
+
+Yes.
+
+Check this out—it’s almost unbelievable:
+
+*The U.S. imports 99% of the uranium concentrate it uses in its reactors.*
+
+*With domestic production covering **less than 2% of what it consumes.***
+
+**HOST:**
+
+That *is* incredible – that America would ever put itself in such a vulnerable position.
+
+**KARIM:**
+
+U.S. utilities consume over fifty million pounds of uranium a year.
+
+Domestic mines produce roughly one million.
+
+The rest comes from imports like Russia, Kazakhstan, and Canada.
+
+As Reuters wrote:
+
+> *“U.S. mine production of uranium is… only set to be around 1 million pounds this year compared to U.S. annual consumption of over 50 million* *pounds.”*
+
+*Fifty times what we produce.*
+
+The US Energy Department has been warning the supply gap is still widening…
+
+And that we will soon be a full 3 years behind demand.
+
+Already, Cameco, the largest Western uranium producer, stated they’re sold out through next year.
+
+It gets worse…
+
+The U.S. has moved to phase out Russian uranium imports, which have been a major source of supply.
+
+That ban phases out by 2028.
+
+Bottom line, utilities now have just a few years to replace supply that took decades to build.
+
+The Defense Production Act—typically a war-time measure—has been invoked to support domestic uranium supply.
+
+When something is critical—
+
+The government stockpiles it.
+
+They’ve done it with oil…
+
+ 
+
+Rare earths…
+
+ 
+
+Defense Materials…
+
+ 
+
+Medicine…
+
+ 
+
+Now uranium.
+
+The U.S. is building a Strategic Uranium Reserve.
+
+That tells you how serious this has become.
+
+And this August —
+
+The most advanced microreactor design in the Western world expects to clear its final regulatory hurdle.
+
+Everything is converging.
+
+The market hasn’t caught up yet.
+
+And when it does — it won’t move slowly.
+
+**HOST:**
+
+Has this happened before? Such a major supply imbalance?
+
+**KARIM:**
+
+Yes.
+
+And the last time, the move was huge.
+
+Uranium went from about \$10 to \$148 in four years.
+
+The stocks did even more.
+
+- Denison Mines rose over 2,000%.
+
+- Energy Metals Corp climbed over 8,000%.
+
+- Forsys Metals soared 50,000%+….
+
+- Even Cameco, the blue chip name in the space, climbed more than 500%.
+
+These cycles follow a pattern. Metals move first. Then energy follows.
+
+We are starting to see that shift now.
+
+Uranium stands out because it has all the pieces at once…
+
+Tight supply. Rising demand. And strong support from policy.
+
+And only a handful of domestic producers are positioned to benefit.
+
+**HOST:**
+
+So what is the best way to invest in uranium?
+
+**KARIM:**
+
+Before I show you the second report, there is something you should understand.
+
+Money is already flowing into nuclear.
+
+But many investors are making the same mistake.
+
+They’re chasing stories—new companies with big promises, but little revenue.
+
+Take Oklo.
+
+It is backed by Sam Altman and focused on Energy Cube technology.
+
+The stock has moved up fast.
+
+The market now values it in the tens of billions, even though revenue is still small and key approvals are not done.
+
+You see the same thing across the broader space….
+
+Take NexGen Energy — a pure development-stage uranium company with zero revenue and ongoing losses.
+
+The market now values it at over \$8 billion on the promise of its massive Rook I project…
+
+Even though production is still years away and key approvals remain pending.
+
+New names come public at high prices, but most of the real business is still ahead of them.
+
+Even *The Wall Street Journal* has called these kinds of stocks as the “frothiest” part of the AI Bubble.
+
+**HOST:**
+
+So what's the smarter play?
+
+**KARIM:**
+
+Out of all the uranium producers in the world, only a handful can deliver—right now.
+
+Not in five years.
+
+Not pending permits.
+
+*Now.*
+
+And we want companies already producing. Already under government contract.
+
+Of those, only one is still trading under \$2.
+
+It’s the first pick in my second report.
+
+A company based in Wyoming.
+
+They’ve been producing since 2013 using a method most investors don’t know.
+
+It’s called in-situ recovery.
+
+They drill wells and circulate a solution underground to bring uranium to the surface.
+
+No open pits. No surface disruption.
+
+When the process is complete, the aquifer is restored to its original condition.
+
+It’s cleaner. Lower cost. Faster economics.
+
+Wyoming's geology is ideal for it.
+
+Their primary mine holds millions of pounds of uranium in the ground.
+
+Several times the amount currently held in the U.S. Strategic Uranium Reserve.
+
+And Washington already knows it.
+
+When the Federal Government started building that reserve, this company was one of the first domestic producers they called.
+
+A signed government contract to supply America's strategic fuel reserve.
+
+But here's what the market hasn't priced in.
+
+This summer, their second mine comes online.
+
+Right now, the market sees a small, single-mine operation.
+
+That changes the moment new production begins.
+
+Now you're looking at a company with two active mines —
+
+A third on the way —
+
+Long-term contracts locked through 2033…
+
+And a mine life that runs to 2039.
+
+One of those contract buyers is Constellation Energy.
+
+The same company powering Microsoft's AI.
+
+At today's price, the stock still reflects what this company was — not what it's becoming.
+
+That gap is closing.
+
+**HOST:**
+
+And how could someone at home learn more about this stock?
+
+**KARIM:**
+
+I have written a second report, which I’ll give folks access to, just on uranium stocks like our Wyoming miner.
+
+Before I show you how to get it, let me give you a quick look at what’s inside.
+
+A few months ago, I got on the phone with one of the most respected resource investors alive.
+
+He built one of the largest natural resource investment firms in the world — ran it for decades.
+
+Sprott later acquired his business for \$90 million.
+
+He spent an hour walking me through one uranium company.
+
+Just one.
+
+When someone like that focuses on a single name—you pay attention.
+
+Most investors do not know the name. Because it doesn't trade on the NYSE or Nasdaq. So most American analysts never look at it.
+
+The ones who do… file it under mining and materials. Not nuclear.
+
+This company sits on one of the largest untapped uranium deposits on earth.
+
+The Athabasca Basin in Saskatchewan, Canada.
+
+Every serious uranium investor knows the Athabasca Basin.
+
+It is the world's premier uranium district. The ore grade there runs ten times the global average.
+
+This deposit holds 93.7 million pounds of uranium. The entire United States produces about one million pounds a year.
+
+This is ninety years of what America currently produces — in a single deposit.
+
+And unlike most Athabasca deposits, which are deep underground—
+
+This one is near the surface.
+
+That one fact changes everything….
+
+Lower cost. Faster build. Better economics from day one.
+
+In early 2026, the project cleared its key review step.
+
+The next stage is permits to build.
+
+But here's what makes this setup extraordinary.
+
+This company already has a producing mine in Namibia.
+
+With revenue coming in now. And long-term contracts already in place.
+
+So when you look at the market cap today — and compare it to what the Canadian deposit alone is worth —
+
+You're getting the producing operation for free.
+
+***🡪The value of one mine exceeds the value of the entire company.***
+
+That is a clear mispricing.
+
+And there’s more.
+
+In the last uranium cycle, this same company saw a massive run, rising more than 140,000% at its peak.
+
+Now it is back, with a major new deposit the market hasn’t priced in yet.
+
+You’ll find the full details on both of these stocks in my newly published special report, called:
+
+***Fifty-to-One: 3 Uranium Plays for America's Coming Supply Crisis***
+
+Inside, I also include a third position.
+
+The simplest way to own uranium directly.
+
+One vehicle that holds more than 70 million pounds of physical metal, with no mining risk, moving with the price.
+
+That's part two of my Energy Cube 10x Blueprint.
+
+And there's a bonus.
+
+We've covered the energy side of AI — the power that runs it.
+
+There is another piece…
+
+The same buildout driving power demand also requires computing infrastructure at an extraordinary scale.
+
+There's one company built for that job.
+
+It already has over \$22 billion in contracts from OpenAI — the company behind ChatGPT.
+
+Those contracts have expanded three times in seven months.
+
+Nvidia invested \$2 billion directly.
+
+Most investors have never heard its name.
+
+You're looking at a company with tens of billions in committed revenue…
+
+Still priced like an early-stage player.
+
+We've seen this movie. Nvidia didn't go up 20%. It went up multiples — because it was the infrastructure layer no one could build around.
+
+I’ve laid it all out — the company, the ticker, and my buy-up-to price — in a bonus report:
+
+> ***🡪OpenAI’s \$22 Billion Secret Partner: The \#1 AI Infrastructure Stock to Buy Now.***
+
+It's yours free with the Energy Cube 10x Blueprint today.
+
+**HOST:**
+
+How does someone get all of this?
+
+**KARIM:**
+
+Right now. When you join *Monument Trend Advisory*.
+
+You get both reports, the bonus, and all five positions delivered right away.
+
+Here’s what’s included.
+
+** Report One :** *The \$10 Trillion Energy Cube Rollout: 2 Stocks Behind Every AI Megawatt.*
+
+You will see the firm Rolls-Royce selected to build these Energy Cube systems.
+
+They are already on-site, with fourteen years of work in place.
+
+You will also see the company that provides required safety systems across nuclear operations.
+
+Military, commercial, research, and even NASA.
+
+If a reactor is running, they are involved.
+
+** Report Two: ** *Fifty-to-One: 3 Uranium Plays for America's Coming Supply Crisis*
+
+You will get a Wyoming producer with multiple mines moving into production.
+
+Contracts extend into the next decade, and the market has not fully reflected that yet.
+
+You will also see a second producer with a large undeveloped deposit and an existing operating mine.
+
+And a vehicle that holds over 72 million pounds of physical uranium.
+
+** Bonus Report: ** *OpenAI's \$22 Billion Secret Partner: The \#1 AI Infrastructure Stock to Buy Now.*
+
+Twenty-two billion dollars in contracts, Nvidia's direct backing, and a name most investors still don't know.
+
+*\[KARIM addresses camera\]*
+
+Six positions. Three reports. One megatrend —
+
+From the power behind AI, to the fuel that runs it, to the infrastructure that supports it.
+
+Yours free when you join *Monument Trend Advisory* today.
+
+Here's how it works.
+
+Every month, my partner, Bryan Bottarelli, and I focus on one major trend in the market.
+
+We identify the companies positioned to benefit early.
+
+You receive two recommendations with all of our research and analysis, along with clear entry points, targets, and guidance on when to act.
+
+Bryan spent more than a decade on the floor of the Chicago Board Options Exchange.
+
+He focuses on timing and execution.
+
+I focus on macro trends and resource markets.
+
+Together, we’ve covered every market environment since 2019.
+
+Across more than 3,000 recommendations, we’ve maintained a 76% win rate.
+
+That's not a cherry-picked number. That's the full record.
+
+Every Tuesday at 2 p.m., we host a live intelligence briefing…
+
+We review the market, update positions, and answer questions about our strategies.
+
+You’ll receive alerts when conditions change.
+
+You’ll also get access to additional research and watchlists so you always know what we’re tracking.
+
+This is the same approach that found Rolls-Royce under a dollar…
+
+One reader turned \$20,000 into several hundred thousand dollars in just 3 years, putting his account at more than \$1 million.
+
+Others have seen similar results.
+
+This is the work we do.
+
+**HOST:**
+
+Impressive, Karim…
+
+When we poll Karim’s subscribers across his advisories, we get comments like the ones you see before you…
+
+{SCROLL TESTIMONIALS}
+
+“Up 1,000%....”
+
+~Barry48
+
+▎ "On Friday I sold 100 shares of RYCEY @ \$16.71. Cost was
+
+▎ \$0.99. Over 1,680% profit! Thanks Karim! Still holding 200
+
+▎ shares and plan to hold for a long time."~MK60
+
+▎ "I got myself and my wife in at \$1.14 and we're very near a 10X gain. This is the best trade ever in my life. We've already taken our original investment off the table at \$6.36, plus some profit. The rest of our shares are pure profit. Just a few more cents on the stock price and I'll have a win over \$100K. Thanks again."
+
+~SpacemanSnoopy ~SpacemanSn.
+
+▎ "I opened 13,000 shares at \$1.38. I am still holding 3,000
+
+▎ but starting to liquidate my estate as I approach my 90th
+
+▎ birthday. Sold 10,000 shares for a net profit of \$141,567.
+
+▎ The biggest trade of my lifetime."~Baron
+
+“Sold half today for a double \$5.30 now I’m riding this winner for free, Thanks, Karim….”
+
+~Geno
+
+“EMX in \$1.88 out 3.72 Thank you!”
+
+~AEA!
+
+"Picked up a quick 257% winner…. this morning. You Rock!!"
+
+~Carl2
+
+"Big win on APLD this AM. Made the whole morning on this 150% win. Thanks Karim!!"
+
+~RickR
+
+"Opened APLD at \$3.30 and just closed for \$10.00 — 203% to end the week! Thanks Karim!" ~Scott S7
+
+**KARIM:**
+
+It’s humbling to see. All of those success stories, achievable in just 3-4 years.
+
+**HOST:**
+
+Folks, Monument Trend Advisory is normally \$997 per year.
+
+\[BEGIN \$79 ALT\]
+
+Because you've watched this presentation — and because the August window is closing — you can get started today for just \$79.
+
+But if that's still too much, we’ve worked out a special arrangement with Karim’s publisher to get this into your hands for even less.
+
+You'll find out the details when you click the button below. It'll take you to a secure order form where you can review everything — including your special discount.
+
+\[END \$79 ALT\]
+
+\[BEGIN \$99 ALT\]
+
+Because you've watched this presentation — and because the August window is closing — you can get started today for just \$99.
+
+But if that's still too much, we’ve worked out a special arrangement with Karim’s publisher to get this into your hands for even less.
+
+You'll find out the details when you click the button below.
+
+It'll take you to a secure order form where you can review everything — including your special discount.
+
+\[END \$99 ALT\]
+
+\[BEGIN \$199 ALT\]
+
+Because you've watched this presentation — and because the August window is closing — you can get started today for just \$199.
+
+But if that's still too much, we’ve worked out a special arrangement with Karim’s publisher to get this into your hands for even less.
+
+You'll find out the details when you click the button below. It'll take you to a secure order form where you can review everything — including your special discount.
+
+\[END \$199 ALT\]
+
+**KARIM:**
+
+Honestly — it costs us more than that to bring this message to you right now. We expect to lose money when you join today.
+
+We do that because the only way we profit is if you stick with us for the long haul. Our success is tied directly to yours.
+
+\[BEGIN 90-DAY ALT\]
+
+And you have 90 days to decide. Review everything. If Monument Trend Advisory isn't right for you — for any reason — you get every penny back. No questions asked.
+
+\[END 90-DAY ALT\]
+
+\[BEGIN 365-DAY ALT\]
+
+And you have a full year to decide. Review everything. If *Monument Trend Advisory* isn't right for you — for any reason — you get every penny back.
+
+No questions asked.
+
+\[END 365-DAY ALT\]
+
+You keep all three reports either way. Every ticker. Every position. Free of charge.
+
+I can make that offer for two reasons.
+
+I'm that confident in our work.
+
+And I believe that strongly in this opportunity.
+
+**HOST:**
+
+So what should someone do right now?
+
+**KARIM:**
+
+You have a choice.
+
+You can wait and watch as the August milestone approaches\
+and the Energy Cube story begins to unfold in the market.
+
+You can try to piece it together on your own.
+
+Or you can get the full research now and be ready.
+
+I’ve spent decades finding setups like this.
+
+The people who act early tend to be the ones who benefit the most.
+
+The window is open.
+
+It does not stay open forever.
+
+\[CTA BUTTON — SUBSCRIBE NOW\]
+
+You can review your order before it's final.
+
+May 2026
+

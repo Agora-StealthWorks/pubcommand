@@ -70,7 +70,7 @@ describe("tenant model registry", () => {
   it("includes every table that has an organization id", async () => {
     const { tenantModelNames } = await import("./tenant");
     expect(tenantModelNames()).toEqual(
-      expect.arrayContaining(["Organization", "Brand", "Membership", "Promo", "PromoAnalysis", "PromoFile", "KnowledgePage", "AiUsageLog"]),
+      expect.arrayContaining(["Organization", "Brand", "Membership", "Promo", "PromoAnalysis", "PromoFile", "PromoCode", "PromoVersion", "CopyLabComparison", "KnowledgePage", "AiUsageLog"]),
     );
     expect(tenantModelNames()).not.toContain("User");
     expect(tenantModelNames()).not.toContain("Plan");
