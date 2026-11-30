@@ -1,6 +1,7 @@
 import { Prisma } from "@pubcommand/db";
 import { reportingTx } from "@/features/reporting/db";
-import { fitPulls, type PullBucket, type PullPair, type PullResult } from "./pull";
+import { HISTORY_SOURCE } from "@/features/reporting/sync";
+import { fitPulls, pullReliability, type PullBucket, type PullPair, type PullResult } from "./pull";
 
 /**
  * The nightly same-list pull (job promo-model.pull). Reads Reporting's sales_records (a platform table) with the
@@ -81,6 +82,10 @@ const toRow = (result: PullResult, kind: "current" | "frozen30", computedAt: Dat
 });
 
 export type PullRunSummary = {
+  /** The sales history import was running: nothing was frozen this run. */
+  importing: boolean;
+  /** Split-half reliability per bucket (about 0.85 expected), null without data. */
+  reliability: { frontEnd: number | null; backEnd: number | null } | null;
   pairs: number;
   end: string | null;
   current: number;
@@ -101,10 +106,13 @@ export async function runPromoModelPull(options: { now?: Date } = {}): Promise<P
     await tx.promoPull.deleteMany({ where: { kind: "current", source: "reporting" } });
     if (results.length) await tx.promoPull.createMany({ data: results.map((r) => toRow(r, "current", now)) });
 
-    // A result in the fit has 30 days of sales on at least 3 lists: it is complete. Freeze it the first time.
+    // A result in the fit has 30 days of sales on at least 3 lists: it is complete. Freeze it the first time,
+    // but never while the sales history is still importing (a half-imported code would be frozen for good).
+    const history = await tx.reportSource.findUnique({ where: { id: HISTORY_SOURCE }, select: { status: true } });
+    const importing = history?.status === "RUNNING";
     const frozen = await tx.promoPull.findMany({ where: { kind: "frozen30", source: "reporting" }, select: { codeKey: true, bucket: true } });
     const seen = new Set(frozen.map((row) => `${row.bucket}:${row.codeKey}`));
-    const fresh = results.filter((r) => !seen.has(`${r.bucket}:${r.codeKey}`));
+    const fresh = importing ? [] : results.filter((r) => !seen.has(`${r.bucket}:${r.codeKey}`));
     const frozenNew = fresh.length
       ? (await tx.promoPull.createMany({ data: fresh.map((r) => toRow(r, "frozen30", now)), skipDuplicates: true })).count
       : 0;
@@ -118,7 +126,10 @@ export async function runPromoModelPull(options: { now?: Date } = {}): Promise<P
         AND p.code_key = f.code_key AND p.bucket = f.bucket
         AND p.pull_rank IS NULL AND p.late = false AND p.scored_at < f.first_sale::timestamp`;
 
+    const reliability = end ? { frontEnd: pullReliability(pairs, { end, bucket: "front_end" }), backEnd: pullReliability(pairs, { end, bucket: "back_end" }) } : null;
     return {
+      importing,
+      reliability,
       pairs: pairs.length,
       end,
       current: results.length,

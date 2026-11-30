@@ -1,3 +1,4 @@
+import { appendPlatformAudit } from "@pubcommand/db";
 import { defineJob } from "@/lib/jobs/types";
 import { runPromoModelPull } from "@/features/promo-model/run-pull";
 
@@ -14,8 +15,16 @@ export const promoModelPull = defineJob({
     const result = await runPromoModelPull();
     ctx.log(
       `Pull: ${result.current} codes (${result.frontEnd} front-end, ${result.backEnd} back-end) from ${result.pairs} code-list pairs through ${result.end ?? "no sales"}; ` +
-        `${result.frozenNew} newly frozen, ${result.predictionsFilled} predictions filled, ${result.reruns} re-runs.`,
+        `${result.frozenNew} newly frozen, ${result.predictionsFilled} predictions filled, ${result.reruns} re-runs.` +
+        (result.importing ? " Sales history is importing: nothing frozen." : "") +
+        (result.reliability ? ` Reliability: front-end ${result.reliability.frontEnd?.toFixed(2) ?? "n/a"}, back-end ${result.reliability.backEnd?.toFixed(2) ?? "n/a"}.` : ""),
     );
+    // Counts only (no sales figures).
+    await appendPlatformAudit({
+      action: "promo_model.pull",
+      targetType: "promo_pull",
+      metadata: { current: result.current, frozenNew: result.frozenNew, predictionsFilled: result.predictionsFilled, importing: result.importing },
+    });
     return result;
   },
 });

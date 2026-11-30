@@ -56,7 +56,8 @@ The Promo Model's result for each promo is its **same-list pull**: how the promo
 - **Complete and frozen.** A code's result is complete once it has 30 days of sales on at least 3 lists. The first time it is complete, a **frozen 30-day** copy is saved and never changed; the model is always judged against that copy. A **current** copy is recomputed every night.
 - **Re-runs.** A code whose first sale is more than 60 days after its mail month (the month of its earliest Monthly mail date) is flagged as a re-run and reported separately.
 - **Predictions.** When a code's frozen pull appears, every prediction made for that code before its first sale (not marked late) gets the pull rank and the date it was measured. Predictions are otherwise frozen: the database refuses any other change to them.
-- **Who sees it.** The pulls are console data like the sales. Organizations will see only the band and rank for their own promos; orders and revenue stay behind the Reporting permission.
+- **Who sees it.** The pulls are console data like the sales, read on the admin console only.
+- **Not frozen during an import.** While the sales history import is running, nothing is frozen (a half-imported code would be frozen for good); the next run freezes it.
 - Code: `apps/web/src/features/promo-model/pull.ts` (the calculation, a port of the model testbed's `pull.py`, checked against it by `tools/promo-model-pull-check`), `run-pull.ts` (reads `sales_records` with the 30-day windows done in SQL and saves `promo_pulls`), job `apps/web/src/jobs/promo-model-pull.ts`.
 
 ## Promo Model tables
