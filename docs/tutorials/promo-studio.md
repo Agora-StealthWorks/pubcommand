@@ -36,6 +36,32 @@ You can close the tab. The review finishes anyway and appears under **Past revie
 
 **Videos:** captures in VidRipper are sent here automatically when Promo Analyzer is on.
 
+## The promo page
+
+Open any promo to see its record page.
+
+- **Top:** the promo's own eyebrow, headline and subhead, next to the **Predicted pull** card: the band (Low, Middle or High), its percentile among front-end or back-end promos, and three parts (Copy, Product avg, Head-to-head). "Blind · frozen" means it was scored before mailing and never changes. After about 30 days the card adds the **actual pull rank** and whether it landed in its band.
+- **The strip under it** shows every draft and version, oldest to newest. Click one to see its factors.
+- **Tabs:** **Breakdown** (what the promo is: big idea, mechanism, expert, offer, guarantee, tease), **Copy factors**, **Review** (the written copy review), **Versions & drafts**, **Documents**, **Results**, **Package**, **Copy**, **Details**, **Training** and **History**.
+
+### Add a new draft
+
+1. Click **+ Add new draft**.
+2. Choose **Upload** (Word, PDF, scanned pages, page images or screenshots) or **Paste**.
+3. Fill in **Label**, **What changed** and **Planned mail month**.
+4. Pick one: **Score it and compare with the current version**, **Open in Copy lab** (coming soon) or **Just save the draft**.
+5. Click **Add draft**. It's saved as a new version of the same promo, never a separate promo.
+
+Scoring takes about 3 minutes. The card shows progress ("Reading the copy… 2 of 4") and refreshes by itself. If nothing has been scored yet, click **Score now**.
+
+### Copy factors
+
+Each factor shows its strength (three bars), yes/no or a count, and what testing found: **held**, **reversed**, **no effect in product**, **unproven** or **back-end rule**. Use **Held rules only** to see what matters, and **Gaps vs top third** for the to-do list of your next draft.
+
+### Fix the breakdown
+
+On **Breakdown**, click **Edit**, correct the fields and click **Save breakdown**. Your corrections are kept; the review won't overwrite them.
+
 ## Teach it what worked
 
 1. Open a promo you analyzed.

@@ -73,7 +73,14 @@ Where it lives:
 - `model/artifacts/v1.json`: the fitted model (no per-promo results). `model/artifacts/training-corpus.json` holds the 158 training promos' results and excerpts. It is a **results file**: never give it, or any `pullRank`, to a reader or judge; judges may only see the excerpt text.
 - `tools/promo-model/` (repository root): the offline Python that reproduces the test and fits the artifact (`reproduce.py`, `export_v1.py`).
 
-The model is not wired into the Analyzer yet; the readers and the judge calls come next.
+### The promo record page
+
+`/promo-studio/<id>` (and the console copy, which re-exports it) is the promo record (`apps/web/src/features/promo-model/ui/`):
+- Header: title, product, front-end/back-end, codes; **+ Add new draft**, **Score now** (when nothing is scored or the newest version is not), **Download** (Word export). "Scoring not configured" shows when the AI is not set up.
+- The promo's own headline block (eyebrow, headline, subhead) beside the **Prediction card**: band, percentile within its bucket, a bar, the three parts with percentiles and details, "Blind · frozen <date> · model v1", backtest/late/copy-only labels, and the Result (pull rank, landed in band) once measured. While scoring it shows the step and refreshes itself; a failure shows its reason.
+- A lifecycle strip of all versions (oldest first); `?version=<id>` views one.
+- Tabs (`?tab=`): `breakdown` (spec list, edit form at `&edit=1`, the copy-factor heat strip and the held rules that moved it), `factors` (`&filter=held|gaps`), `review` (the existing review sections without CUB, `&section=`), `versions` (list + scoring details form), `files`, `results`, `package`, `copy`, `details`, `training`, `history`. Old keys (`?tab=summary`, `headline`…) open Review at that section.
+- Data comes from `loadPromoModelView` through the one adapter file `features/promo-model/ui/data.ts` (contract: `features/promo-model/view-types.ts`). Draft upload, scoring, breakdown edits and scoring details post to the server actions `addDraft`, `scoreNow`, `updateBreakdown`, `setPromoModelFields` through the same file; the form field names are listed there.
 
 ## Testing without an API key
 
