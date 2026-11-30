@@ -1,8 +1,8 @@
-import { PLATFORM_PERMISSIONS, platformCan } from "@pubcommand/core";
+import { PLATFORM_PERMISSIONS, platformCan, type PlatformRole } from "@pubcommand/core";
 import { redirect } from "next/navigation";
 import { readSession, readStaff, staffReady } from "@/lib/auth";
 
-export type BrainStaff = { userId: string; email: string; role: string };
+export type BrainStaff = { userId: string; email: string; role: PlatformRole };
 
 /** For console pages: the signed-in staff member, if they may use the main Brain. */
 export async function brainStaff(): Promise<BrainStaff | null> {

@@ -81,6 +81,10 @@ checks and Settings:
   `track_record_trades`, `track_record_connection`. Every settings change and manual sync is audited
   (`track_record_service`; console changes as `track_record_connection`).
 
+## AI agents and BrainChat
+
+Read-only agent tools `track_record_publications` (each tracked publication's record by period, from `statsByPeriod`) and `track_record_trades` (one publication's trades with filters and a `computeStats` summary) live in `apps/web/src/features/agents/insight-tools.ts`. They need `performance.read` in the brand. Platform agents and console BrainChat name the organization. See `docs/AI-AGENTS.md`.
+
 ## Portfolio Manager pieces
 - **Portfolios and recommendations**: symbol, direction, asset type (stock, ETF, option by OCC symbol, other),
   entry/stop/target/exit, weight, notes. Manual add/edit/close, plus CSV import with a dry run (`planImport`).

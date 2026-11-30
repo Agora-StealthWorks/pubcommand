@@ -89,6 +89,16 @@ iSpy's background work (MachineMail polling, legacy Gmail sync, following email 
 
 MachineMail's free plan allows 100 messages a day (3,000 a month) and one custom domain; iSpy's volume needs a paid plan.
 
+## Jev (BrainChat's turn router)
+
+BrainChat asks TypeSafe's Jev decision model which tools and how much effort each message needs (`packages/ai/src/jev.ts`). It is optional: without a key BrainChat sends every tool at medium effort.
+
+| Variable | Value |
+| --- | --- |
+| `JEV_API_KEY` | the TypeSafe API key (typesafe.ai). Set on the **pubcommand** web service. |
+| `JEV_BASE_URL` | optional, default `https://api.typesafe.ai` |
+| `JEV_MODEL` | optional, default `jev-latest` (`GET /v1/models` lists the others, e.g. `jev-preview`) |
+
 ## VidRipper (video capture)
 
 Video capture (iSpy → Videos, and VidRipper in the admin console) runs on the **pubcommand** web service: the `intel.video-capture` job plus an immediate start when someone pastes a link. yt-dlp and ffmpeg are in the Docker image.

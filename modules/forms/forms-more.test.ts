@@ -391,7 +391,11 @@ describe("mirror", () => {
     expect(decryptSecret(token, secret)).toBe("patABCDEFGHIJ.0123456789abcdefghij");
     expect(decryptSecret(token, `${secret}-rotated`)).toBeNull();
     const parts = token.split(".");
-    parts[3] = `${parts[3]!.slice(0, -2)}AA`;
+    // Flip a bit of the ciphertext itself. (Rewriting its last base64 characters is not enough: the
+    // last character carries padding bits, so about 1 in 256 tokens decoded to the same bytes.)
+    const body = Buffer.from(parts[3]!, "base64url");
+    body[0] = body[0]! ^ 0x01;
+    parts[3] = body.toString("base64url");
     expect(decryptSecret(parts.join("."), secret)).toBeNull();
     expect(() => encryptSecret("x", "short")).toThrow(/AUTH_SECRET/);
   });

@@ -8,6 +8,7 @@ import { chatTitle, UPLOAD_MAX_BYTES, UPLOADS_PER_TURN, type UploadedForTurn } f
 import { mainBrain } from "../main-brain/db";
 import { requireBrainStaff } from "../main-brain/staff";
 import { runBrainChatTurn, saveUploadAsNote, type StoredUpload } from "./server";
+import { publishLive } from "./live-bus";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 const MESSAGE_MAX = 40_000;
@@ -64,7 +65,7 @@ export async function sendBrainChatMessage(formData: FormData) {
     await tx.mainBrainChat.update({ where: { id: chatId! }, data: { updatedAt: new Date() } });
     return [user, assistant];
   });
-  after(() => runBrainChatTurn({ chatId: chatId!, userMessageId: userMessage.id, assistantMessageId: assistantMessage.id, staff: { userId: staff.userId, email: staff.email }, uploads, pdfs }));
+  after(() => runBrainChatTurn({ chatId: chatId!, userMessageId: userMessage.id, assistantMessageId: assistantMessage.id, staff: { userId: staff.userId, email: staff.email, role: staff.role }, uploads, pdfs }));
   const notice = problems.length ? `?error=${encodeURIComponent(`Not uploaded: ${problems.join(" ")}`)}` : "";
   redirect(`/brain/chat/${chatId}${notice}#latest`);
 }
@@ -91,6 +92,11 @@ export async function stopBrainChatAnswer(formData: FormData) {
   const id = String(formData.get("chatId") ?? "");
   if (!UUID.test(id)) redirect("/brain/chat");
   const chat = await mainBrain((tx) => tx.mainBrainChat.findFirst({ where: { id, createdById: staff.userId }, select: { id: true } }));
-  if (chat) await mainBrain((tx) => tx.mainBrainChatMessage.updateMany({ where: { chatId: id, status: "RUNNING" }, data: { status: "FAILED", error: "Stopped." } }));
+  if (chat) {
+    const running = await mainBrain((tx) => tx.mainBrainChatMessage.findMany({ where: { chatId: id, status: "RUNNING" }, select: { id: true } }));
+    await mainBrain((tx) => tx.mainBrainChatMessage.updateMany({ where: { chatId: id, status: "RUNNING" }, data: { status: "FAILED", error: "Stopped." } }));
+    // Open streams end at once; later updates from a turn still running are ignored.
+    for (const message of running) publishLive(message.id, { status: "FAILED", error: "Stopped." });
+  }
   redirect(`/brain/chat/${id}`);
 }

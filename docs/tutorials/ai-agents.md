@@ -39,6 +39,8 @@ summary: Let Claude, ChatGPT, Grok or GrokBot draft posts, look things up and up
 - Agents don't use a seat.
 - Agents can't sign in through a browser and can't reach other organizations.
 - If you leave the organization, your agents stop working.
+- Agents can also read these Support guides and the list of what changed.
+- Agents can look up your **Track Record** (each publication's record and trades) and your **Promo Analyzer** promos, reviews, results and copy lessons. Ask things like "How did XAI do this year?" or "What are our best promos and why?". They only see brands and apps their access allows.
 - Agents can use the same apps you can, through the same pages and permissions.
 
 ## Troubleshooting
