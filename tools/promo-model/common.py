@@ -1,0 +1,172 @@
+"""Shared loaders for the Promo Model v1 tools (reproduce.py, export_v1.py).
+
+Builds every feature matrix exactly as testbed/round2b.py does, but from the files in the testbed
+pack instead of the original /home/claude workspace. Row order is the testbed's internal order
+(`row_in_csvs` in results_only/promo_key_map.csv), so the five-cut backtest matches the original.
+
+RESULTS RULE: results_only/ (promo_key_map.csv, study_sets/) holds sales results. It is read here
+only to get the training target. Never read it from any code that builds a reader or judge prompt.
+"""
+import json, os, re, collections, warnings
+import numpy as np, pandas as pd
+from scipy import stats
+from sklearn.linear_model import RidgeCV, LinearRegression
+from sklearn.preprocessing import StandardScaler
+from sklearn.pipeline import make_pipeline
+from sklearn.ensemble import RandomForestRegressor
+
+warnings.filterwarnings('ignore')
+HERE = os.path.dirname(os.path.abspath(__file__))
+DATA = os.environ.get('PROMO_MODEL_DATA', os.path.join(HERE, 'testbed'))
+ALPHAS = np.logspace(0, 4, 9)
+CUTS = ['2025-01-01', '2025-07-01', '2025-10-01', '2026-01-01', '2026-04-01']
+CAT1 = ['kind', 'format', 'lead_type', 'emotion']
+TXT1 = ['strongest', 'weakest']
+LEAD_COLS = ['new', 'one', 'hook', 'spec', 'event', 'emo', 'cred', 'big', 'topic']
+LEAD_TYPES = 'OPRSCT'
+LEAD_FMTS = 'LVEX'
+TCOLS = ['t_news', 't_rising', 't_saturated', 't_event_real', 't_mood_fit', 'timely']
+
+
+def path(*p):
+    return os.path.join(DATA, *p)
+
+
+def read_jsonl(fp):
+    out = []
+    for line in open(fp, encoding='utf-8'):
+        line = line.strip()
+        if line:
+            out.append(json.loads(line))
+    return out
+
+
+def copy_text(n, kind='promo_copy_full'):
+    return open(path('inputs', kind, f'promo_{int(n):03d}.txt'), encoding='utf-8').read()
+
+
+def load(traits_source='text'):
+    """Return a dict with the key frame K (testbed row order), the target and every feature matrix.
+
+    traits_source: 'text' computes lessons() on inputs/promo_copy_full except for the 13 promos whose
+    middle was cut for the readers (their stored CSV values are used); 'csv' uses
+    book_lesson_features_158.csv for every promo (rounded to 4 decimals).
+    """
+    K = pd.read_csv(path('results_only', 'promo_key_map.csv')).sort_values('row_in_csvs').reset_index(drop=True)
+    assert (K.row_in_csvs.values == np.arange(len(K))).all()
+    n_of = K.promo_file_number.astype(int).tolist()
+    y = K.pull_rank.values.astype(float)
+    dates = K.date.astype(str).values
+    isbe = (K.bucket == 'be').values.astype(float)
+
+    # 4a: full blind reading (RUBRIC.md)
+    raw1 = {int(r['n']): r for r in read_jsonl(path('full_blind_reading_raw.jsonl'))}
+    F = pd.DataFrame([raw1.get(n, {}) for n in n_of])
+    num = [c for c in F.columns if c not in CAT1 + TXT1 + ['n']]
+    for c in num:
+        F[c] = pd.to_numeric(F[c], errors='coerce')
+    med1 = F[num].median()
+    F[num] = F[num].fillna(med1)
+    Q = [c for c in num if c not in ('recognised', 'n_alt_leads', 'overall', 'overall_lead')]
+    Fd = F[Q + ['overall', 'overall_lead', 'n_alt_leads']].copy()
+    onehot1 = []
+    for c in CAT1:
+        for v in F[c].dropna().unique():
+            if (F[c] == v).sum() >= 6:
+                Fd[f'{c}_{v}'] = (F[c] == v).astype(float)
+                onehot1.append((c, v))
+    Fd['is_backend'] = isbe
+    names_a = list(Fd.columns)
+    XF = Fd.values.astype(float)
+
+    # 4b: second blind reading (RUBRIC2.md), back-end interactions
+    raw2 = {int(r['n']): r for r in read_jsonl(path('round2_reading_raw.jsonl'))}
+    R2 = pd.DataFrame([raw2.get(n, {}) for n in n_of]).drop(columns=['n'], errors='ignore').apply(pd.to_numeric, errors='coerce')
+    med2 = R2.median()
+    R2 = R2.fillna(med2)
+    xcols = [c for c in R2.columns if c.startswith('x_')]
+    base2 = xcols + TCOLS + ['overall2']
+    X2i = np.c_[R2[base2].values, isbe, R2[xcols + TCOLS].values * isbe[:, None]]
+    names_b = base2 + ['is_backend'] + [f'{c}*is_backend' for c in xcols + TCOLS]
+
+    # COPY v3 single ridge: every 4a and 4b answer with its own back-end weight
+    A1 = XF[:, :-1]
+    A2 = R2[base2].values
+    XI = np.c_[A1, A2, isbe, A1 * isbe[:, None], A2 * isbe[:, None]]
+    names_v3 = names_a[:-1] + base2 + ['is_backend'] + [f'{c}*is_backend' for c in names_a[:-1] + base2]
+
+    # 4c: opening ("lead") reading, one human-style reader, first ~170 words
+    Rd = pd.read_csv(path('blind_lead_reading_158.csv'))
+    assert (Rd.key.values == K.key.values).all()
+    names_c = LEAD_COLS + ['gut'] + [f'type_{t}' for t in LEAD_TYPES] + [f'fmt_{t}' for t in LEAD_FMTS] + ['sum9', 'is_backend']
+    XR = Rd[names_c].values.astype(float)
+
+    # 4d: counted book traits
+    Bk = pd.read_csv(path('book_lesson_features_158.csv'))
+    assert (Bk.key.values == K.key.values).all()
+    names_d = list(Bk.columns[9:])
+    if traits_source == 'csv':
+        XL = Bk[names_d].values.astype(float)
+    else:
+        from traits import lessons
+        rows = []
+        for i, r in K.iterrows():
+            t = copy_text(r.promo_file_number)
+            if r.words > 14000:   # copy file has its middle cut; the stored traits came from the full copy
+                rows.append({c: float(Bk.loc[i, c]) for c in names_d})
+            else:
+                rows.append(lessons(dict(text=t[:150000], bucket=r.bucket)))
+        XL = pd.DataFrame(rows).replace([np.inf, -np.inf], np.nan).fillna(0)[names_d].values.astype(float)
+
+    # head-to-head: rank -> h in [0,1] within group -> hc = h - 0.5 (0 when no group)
+    n2i = {n: i for i, n in enumerate(n_of)}
+    h = np.full(len(K), np.nan)
+    for g in json.load(open(path('head_to_head_rankings.json'))):
+        rk_, N = g['ranking'], len(g['ranking'])
+        for pos, n in enumerate(rk_):
+            if int(n) in n2i:
+                h[n2i[int(n)]] = 1 - pos / (N - 1) if N > 1 else .5
+    hc = np.where(np.isnan(h), 0.0, h - 0.5)
+
+    return dict(K=K, n_of=n_of, y=y, dates=dates, isbe=isbe, prod=K['prod'].values,
+                XF=XF, names_a=names_a, onehot1=onehot1, med1=med1, num1=num,
+                X2i=X2i, names_b=names_b, xcols=xcols, base2=base2, med2=med2,
+                XI=XI, names_v3=names_v3, XR=XR, names_c=names_c, XL=XL, names_d=names_d,
+                h=h, hc=hc, raw1=raw1, raw2=raw2)
+
+
+def sp(a, b):
+    a = np.asarray(a, float)
+    return stats.spearmanr(a, b)[0] if len(set(np.round(a, 6))) > 1 else float('nan')
+
+
+def ridge_model(Z, y, tr):
+    return make_pipeline(StandardScaler(), RidgeCV(alphas=ALPHAS)).fit(Z[tr], y[tr])
+
+
+def rf_model(Z, y, tr, seed=0):
+    return RandomForestRegressor(n_estimators=500, min_samples_leaf=4, max_features=0.33,
+                                 random_state=seed, n_jobs=-1).fit(Z[tr], y[tr])
+
+
+def grp_mean(y, prod, tr, te, k=3):
+    """Product average (lessons.grp_mean): past product mean shrunk to the overall mean with k=3."""
+    gm = y[tr].mean()
+    S = collections.defaultdict(float)
+    N = collections.Counter()
+    for i in tr:
+        S[prod[i]] += y[i]
+        N[prod[i]] += 1
+    return np.array([(S[prod[i]] + k * gm) / (N[prod[i]] + k) for i in te])
+
+
+def loo_product_mean(y, prod, tr):
+    """Training-side product mean used to fit ph: mean of the OTHER training promos of the product
+    (unshrunk), falling back to the training mean (round2b.py)."""
+    g = pd.Series(prod[tr]); ys = pd.Series(y[tr])
+    return ys.groupby(g.values).transform(lambda v: (v.sum() - v) / (len(v) - 1) if len(v) > 1 else np.nan).fillna(ys.mean()).values
+
+
+def fit_ph(y, prod, hc, tr):
+    gm = loo_product_mean(y, prod, tr)
+    return LinearRegression().fit(np.c_[gm, hc[tr]], y[tr])
