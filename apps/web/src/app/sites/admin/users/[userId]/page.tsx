@@ -1,4 +1,4 @@
-import { PLATFORM_PERMISSIONS, PLATFORM_STAFF_MANAGER_EMAIL, canManagePlatformStaff, platformCan } from "@pubcommand/core";
+import { PLATFORM_PERMISSIONS, PLATFORM_STAFF_MANAGER_EMAIL, adminSuperAdminBlock, assignablePlatformRoles, canManagePlatformStaff, platformCan } from "@pubcommand/core";
 import { rawPrisma, userDeleteCheck } from "@pubcommand/db";
 import { UserDeleteSection } from "@/components/platform-admin";
 import { notFound } from "next/navigation";
@@ -77,6 +77,10 @@ export default async function UserDetailPage({
   const canDelete = platformCan(staff.role, PLATFORM_PERMISSIONS.deleteData);
   const deleteBlocked = canDelete && !user.deletedAt ? await userDeleteCheck(viewer.id, user.id) : null;
   const usage = await userUsage(user.id, 30);
+  // An admin sees a super admin's account read-only: they cannot change or remove it.
+  const protectedFromViewer = Boolean(
+    adminSuperAdminBlock({ actorRole: staff.role, targetRole: user.staff && !user.staff.disabledAt ? user.staff.role : null }),
+  );
   return (
     <div className="space-y-4">
       <Flash error={query.error} notice={query.notice} />
@@ -98,8 +102,9 @@ export default async function UserDetailPage({
         }}
         memberships={memberships}
         placements={placements}
-        canEdit={platformCan(staff.role, PLATFORM_PERMISSIONS.manageUsers)}
-        canStaff={canManagePlatformStaff({ email: viewer.email, role: staff.role })}
+        canEdit={platformCan(staff.role, PLATFORM_PERMISSIONS.manageUsers) && !protectedFromViewer}
+        canStaff={canManagePlatformStaff({ email: viewer.email, role: staff.role }) && !protectedFromViewer}
+        staffRoles={assignablePlatformRoles(staff.role)}
         self={viewer.id === user.id}
         actions={{
           saveProfile: saveUserProfile,

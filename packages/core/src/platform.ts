@@ -1,4 +1,4 @@
-export const PLATFORM_ROLES = ["SUPER_ADMIN", "SUPPORT", "BILLING", "OPS"] as const;
+export const PLATFORM_ROLES = ["SUPER_ADMIN", "ADMIN", "SUPPORT", "BILLING", "OPS"] as const;
 export type PlatformRole = (typeof PLATFORM_ROLES)[number];
 
 export const PLATFORM_PERMISSIONS = {
@@ -30,6 +30,12 @@ const ALL_PLATFORM_PERMISSIONS: readonly PlatformPermission[] = Object.values(PL
 
 const PLATFORM_ROLE_PERMISSIONS: Record<PlatformRole, readonly PlatformPermission[]> = {
   SUPER_ADMIN: ALL_PLATFORM_PERMISSIONS,
+  /**
+   * Every permission a super admin has. What sets it apart is enforced where staff and accounts
+   * change (core/staff.ts): an admin cannot grant super admin, and cannot demote, remove,
+   * disable, delete or take over a super admin's account.
+   */
+  ADMIN: ALL_PLATFORM_PERMISSIONS,
   SUPPORT: [
     PLATFORM_PERMISSIONS.viewOrgs,
     PLATFORM_PERMISSIONS.viewUsers,
@@ -55,6 +61,18 @@ const PLATFORM_ROLE_PERMISSIONS: Record<PlatformRole, readonly PlatformPermissio
   ],
 };
 
+/**
+ * Staff two-factor is paused: while true, the console never asks for an authenticator code,
+ * even when REQUIRE_STAFF_2FA=true. Set it back to false to let REQUIRE_STAFF_2FA decide again.
+ */
+export const STAFF_TWO_FACTOR_PAUSED = true;
+
+/** True when staff must pass an authenticator check before the console opens. */
+export function staffTwoFactorRequiredBy(env: Readonly<Record<string, string | undefined>>): boolean {
+  if (STAFF_TWO_FACTOR_PAUSED) return false;
+  return env.REQUIRE_STAFF_2FA === "true";
+}
+
 export function isPlatformRole(value: string): value is PlatformRole {
   return (PLATFORM_ROLES as readonly string[]).includes(value);
 }
@@ -63,6 +81,14 @@ export function isPlatformRole(value: string): value is PlatformRole {
 export function platformCan(role: PlatformRole | null, permission: string): boolean {
   if (!role) return false;
   return PLATFORM_ROLE_PERMISSIONS[role].some((candidate) => candidate === permission);
+}
+
+/**
+ * Super admins and admins: open every organization without a membership, own platform AI
+ * agents, and see the console's super-admin-only pages.
+ */
+export function hasFullPlatformAccess(role: PlatformRole | null | undefined): boolean {
+  return role === "SUPER_ADMIN" || role === "ADMIN";
 }
 
 export function platformPermissionsFor(role: PlatformRole): readonly PlatformPermission[] {

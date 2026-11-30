@@ -1,5 +1,5 @@
 import { GATE_COOKIE, SESSION_COOKIE } from "@pubcommand/auth/edge";
-import { decideAdminAccess, resolveSite, type PlatformRole } from "@pubcommand/core";
+import { decideAdminAccess, resolveSite, staffTwoFactorRequiredBy, type PlatformRole } from "@pubcommand/core";
 import { NextResponse, type NextRequest } from "next/server";
 import { customDomainResponse, stripCustomDomainHeaders } from "./features/domains/middleware";
 import { GATE_RETRY_COOKIE, openGateSync } from "./lib/gate-sync";
@@ -44,7 +44,8 @@ export async function middleware(request: NextRequest) {
       pathname,
       hasSession: Boolean(request.cookies.get(SESSION_COOKIE)?.value),
       staffRole: (gate?.role as PlatformRole | undefined) ?? null,
-      mfaVerified: Boolean(gate?.mfa),
+      // A pass written while 2FA was on still says mfa: false; with 2FA off it must not send staff to /2fa.
+      mfaVerified: Boolean(gate?.mfa) || !staffTwoFactorRequiredBy(process.env),
       gateRetried: Boolean(request.cookies.get(GATE_RETRY_COOKIE)?.value),
     });
     if (decision.type === "refresh") {

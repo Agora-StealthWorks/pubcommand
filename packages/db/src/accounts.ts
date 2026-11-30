@@ -1,4 +1,5 @@
 import {
+  adminSuperAdminBlock,
   PLATFORM_PERMISSIONS,
   PLATFORM_STAFF_MANAGER_EMAIL,
   canManagePlatformStaff,
@@ -20,8 +21,18 @@ async function requireUserManager(actorId: string) {
   return actor;
 }
 
+/** Stops an ADMIN from removing or taking over a super admin's account (see core/staff.ts). */
+async function guardSuperAdminTarget(actor: { staff: { role: PlatformRole; disabledAt: Date | null } | null }, targetUserId: string) {
+  const actorRole = actor.staff && !actor.staff.disabledAt ? actor.staff.role : null;
+  if (actorRole !== "ADMIN") return;
+  const target = await rawPrisma().platformStaff.findUnique({ where: { userId: targetUserId } });
+  const blocked = adminSuperAdminBlock({ actorRole, targetRole: target && !target.disabledAt ? target.role : null });
+  if (blocked) throw new Error(blocked);
+}
+
 export async function updateUserProfile(input: { actorId: string; userId: string; name: string; email: string }) {
-  await requireUserManager(input.actorId);
+  const manager = await requireUserManager(input.actorId);
+  await guardSuperAdminTarget(manager, input.userId);
   const email = parseEmailAddress(input.email);
   if (!email) throw new Error("Enter an email address.");
   const name = input.name.trim().replace(/\s+/g, " ");
@@ -50,7 +61,8 @@ export async function updateUserProfile(input: { actorId: string; userId: string
 }
 
 export async function setUserPasswordHash(input: { actorId: string; userId: string; passwordHash: string | null }) {
-  await requireUserManager(input.actorId);
+  const manager = await requireUserManager(input.actorId);
+  await guardSuperAdminTarget(manager, input.userId);
   const target = await rawPrisma().user.findUnique({ where: { id: input.userId } });
   if (!target) throw new Error("Unknown account.");
   if (input.passwordHash !== null && input.passwordHash.length < 20) throw new Error("Could not save that password.");
@@ -65,7 +77,8 @@ export async function setUserPasswordHash(input: { actorId: string; userId: stri
 }
 
 export async function resetUserTwoFactor(input: { actorId: string; userId: string }) {
-  await requireUserManager(input.actorId);
+  const manager = await requireUserManager(input.actorId);
+  await guardSuperAdminTarget(manager, input.userId);
   const staff = await rawPrisma().platformStaff.findUnique({ where: { userId: input.userId } });
   if (!staff) throw new Error("That account has no authenticator.");
   await rawPrisma().platformStaff.update({
@@ -112,7 +125,8 @@ export async function setUserIdleTimeout(input: { actorId: string; userId: strin
 }
 
 export async function setUserDisabled(input: { actorId: string; userId: string; disabled: boolean }) {
-  await requireUserManager(input.actorId);
+  const manager = await requireUserManager(input.actorId);
+  await guardSuperAdminTarget(manager, input.userId);
   const target = await rawPrisma().user.findUnique({ where: { id: input.userId } });
   if (!target) throw new Error("Unknown account.");
   if (input.disabled) {
@@ -139,11 +153,13 @@ export async function setPlatformStaffAccess(input: { actorId: string; userId: s
   const actor = await rawPrisma().user.findUnique({ where: { id: input.actorId }, include: { staff: true } });
   const actorRole = actor?.staff && !actor.staff.disabledAt ? actor.staff.role : null;
   if (!actor || !canManagePlatformStaff({ email: actor.email, role: actorRole })) {
-    throw new Error("Only Stephen can manage staff.");
+    throw new Error("Only Stephen and admins can manage staff.");
   }
   const target = await rawPrisma().user.findUnique({ where: { id: input.userId }, include: { staff: true } });
   if (!target) throw new Error("Unknown account.");
   const current = target.staff && !target.staff.disabledAt ? target.staff.role : null;
+  const adminBlock = adminSuperAdminBlock({ actorRole, targetRole: current, newRole: input.role });
+  if (adminBlock) throw new Error(adminBlock);
   if (current === "SUPER_ADMIN" && input.role !== "SUPER_ADMIN") {
     const self = selfLockoutMessage({ actorUserId: actor.id, targetUserId: target.id, action: "demote" });
     if (self) throw new Error(self);

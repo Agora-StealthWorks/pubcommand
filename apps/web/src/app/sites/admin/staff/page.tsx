@@ -1,4 +1,4 @@
-import { PLATFORM_ROLES, PLATFORM_STAFF_MANAGER_EMAIL, canManagePlatformStaff } from "@pubcommand/core";
+import { PLATFORM_STAFF_MANAGER_EMAIL, adminSuperAdminBlock, assignablePlatformRoles, canManagePlatformStaff, staffTwoFactorRequiredBy } from "@pubcommand/core";
 import { rawPrisma } from "@pubcommand/db";
 import { Button, Input } from "@pubcommand/ui";
 import { TableScroll } from "@/components/table-scroll";
@@ -14,18 +14,18 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
   const staff = await rawPrisma().platformStaff.findMany({ include: { user: true }, orderBy: { createdAt: "asc" } });
   return (
     <div>
-      <PageHeader title="Staff" description={`Only ${PLATFORM_STAFF_MANAGER_EMAIL} can add, remove, or change staff roles. Every staff member must enroll TOTP before the console opens.`} />
+      <PageHeader title="Staff" description={`${PLATFORM_STAFF_MANAGER_EMAIL} and admins can add, remove, or change staff roles. Admins cannot make, change or remove super admins.${staffTwoFactorRequiredBy(process.env) ? " Every staff member must enroll TOTP before the console opens." : ""}`} />
       <Flash error={query.error} notice={query.notice} />
       {canManage ? (
       <form action={inviteStaff} className="pc-form-row mb-6">
         <Input name="email" type="email" required placeholder="person@onenationfinancial.com" className="md:max-w-xs" />
         <select name="role" className="pc-control w-full md:w-auto">
-          {PLATFORM_ROLES.map((role) => <option key={role}>{role}</option>)}
+          {assignablePlatformRoles(viewer?.role ?? null).map((role) => <option key={role}>{role}</option>)}
         </select>
         <Button type="submit" className="w-full md:w-auto">Save staff</Button>
       </form>
       ) : (
-        <p className="mb-6 text-sm text-muted">You can view staff. Only {PLATFORM_STAFF_MANAGER_EMAIL} can change it.</p>
+        <p className="mb-6 text-sm text-muted">You can view staff. Only {PLATFORM_STAFF_MANAGER_EMAIL} and admins can change it.</p>
       )}
       <TableScroll>
       <table className="w-full min-w-[36rem] border-collapse text-sm">
@@ -39,7 +39,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
               <td>{row.disabledAt ? "removed" : row.role}</td>
               <td>{row.totpConfirmedAt ? "enrolled" : "pending"}</td>
               <td>
-                {canManage && !row.disabledAt && row.userId !== auth.user?.id ? (
+                {canManage && !row.disabledAt && row.userId !== auth.user?.id && !adminSuperAdminBlock({ actorRole: viewer?.role ?? null, targetRole: row.role }) ? (
                   <form action={disableStaff}>
                     <input type="hidden" name="userId" value={row.userId} />
                     <button className="inline-flex min-h-11 items-center text-sm font-semibold text-[#b42318]">Remove</button>

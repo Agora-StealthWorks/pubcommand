@@ -10,8 +10,11 @@ export {
   canAccessPlatformConsole,
   decideAdminAccess,
   isPlatformRole,
+  hasFullPlatformAccess,
   platformCan,
   platformPermissionsFor,
+  STAFF_TWO_FACTOR_PAUSED,
+  staffTwoFactorRequiredBy,
   PLATFORM_PERMISSIONS,
   PLATFORM_ROLES,
   type AdminAccessDecision,
@@ -31,7 +34,7 @@ export {
   type PlanDraft,
   type PlanDraftInput,
 } from "./plans";
-export { canManagePlatformStaff, PLATFORM_STAFF_MANAGER_EMAIL, selfLockoutMessage } from "./staff";
+export { adminSuperAdminBlock, assignablePlatformRoles, canManagePlatformStaff, PLATFORM_STAFF_MANAGER_EMAIL, selfLockoutMessage } from "./staff";
 export { RESERVED_SLUGS, slugifyName, validateSlug, type SlugValidation } from "./slug";
 export { NICHES, NICHE_LABELS, brandProfile, brandPromptContext, isNiche, type BrandProfile, type Niche } from "./brand";
 export {

@@ -35,7 +35,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     role: staff.role,
     disabled: false,
     totpConfirmed: staffTwoFactorRequired() ? Boolean(staff.totpConfirmedAt) : true,
-    mfaVerified: auth.session.mfaVerified,
+    mfaVerified: staffTwoFactorRequired() ? auth.session.mfaVerified : true,
   });
   if (!mfa) {
     if (request.pathname !== "/2fa") redirect("/2fa");

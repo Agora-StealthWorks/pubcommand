@@ -51,7 +51,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { clearCustomHostCache } from "@/features/domains/resolve";
 import { detachDomainsFromRailway } from "@/features/platform-admin/domains";
-import { createLoginLink, readSession, readStaff, rootDomain, secret, staffReady } from "@/lib/auth";
+import { createLoginLink, readSession, readStaff, rootDomain, secret, staffReady, staffTwoFactorRequired } from "@/lib/auth";
 import { deliverMagicLink, exposeMagicLinkOnPage, magicLinkUrl } from "@/lib/mail";
 import { loadSystemEmailOverrides } from "@/features/system-emails/store";
 import { currentRequest, siteUrl } from "@/lib/request";
@@ -60,7 +60,7 @@ const ORGANIZATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 
 async function staffMutation(permission: string) {
   const auth = await readSession();
-  if (!auth.user || !auth.session?.mfaVerified) redirect("/2fa");
+  if (!auth.user || !auth.session) redirect("/login");
   const staff = await readStaff(auth.user.id);
   if (!staff || !staffReady(staff, auth.session) || !platformCan(staff.role, permission)) {
     redirect("/?error=You do not have permission.");
@@ -322,7 +322,7 @@ export async function saveDefaultApps(formData: FormData) {
 export async function inviteStaff(formData: FormData) {
   const { auth, staff } = await staffMutation(PLATFORM_PERMISSIONS.manageStaff);
   if (!canManagePlatformStaff({ email: auth.user.email, role: staff.role })) {
-    redirect("/staff?error=Only Stephen can manage staff.");
+    redirect("/staff?error=Only Stephen and admins can manage staff.");
   }
   const email = normalizeEmail(String(formData.get("email") ?? ""));
   const role = String(formData.get("role") ?? "");
@@ -341,20 +341,21 @@ export async function inviteStaff(formData: FormData) {
   const request = await currentRequest();
   const magicUrl = magicLinkUrl(request.origin, link.token);
   const delivered = await deliverMagicLink({ to: email, url: magicUrl, kind: "invite", overrides: await loadSystemEmailOverrides() });
+  const enroll = staffTwoFactorRequired() ? " They must enroll 2FA before the console opens." : "";
   const notice = exposeMagicLinkOnPage()
     ? `Staff member saved. Magic link: ${magicUrl}`
     : delivered === "sent"
-      ? "Staff member saved. A sign-in link was emailed. They must enroll 2FA before the console opens."
+      ? `Staff member saved. A sign-in link was emailed.${enroll}`
       : delivered === "failed"
-        ? "Staff member saved, but the sign-in email could not be sent. They must enroll 2FA before the console opens."
-        : "Staff member saved. They must enroll 2FA before the console opens.";
+        ? `Staff member saved, but the sign-in email could not be sent.${enroll}`
+        : `Staff member saved.${enroll}`;
   redirect(`/staff?notice=${encodeURIComponent(notice)}`);
 }
 
 export async function disableStaff(formData: FormData) {
   const { auth, staff } = await staffMutation(PLATFORM_PERMISSIONS.manageStaff);
   if (!canManagePlatformStaff({ email: auth.user.email, role: staff.role })) {
-    redirect("/staff?error=Only Stephen can manage staff.");
+    redirect("/staff?error=Only Stephen and admins can manage staff.");
   }
   const userId = String(formData.get("userId") ?? "");
   try {

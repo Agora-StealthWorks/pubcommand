@@ -15,7 +15,7 @@ import {
   verifyPassword,
   type MagicLinkStore,
 } from "@pubcommand/auth";
-import { buildSiteUrl, isAgentEmail, platformCan, PLATFORM_PERMISSIONS, safeNextUrl, sessionIdleExpired, sessionNeedsTouch } from "@pubcommand/core";
+import { buildSiteUrl, isAgentEmail, platformCan, PLATFORM_PERMISSIONS, safeNextUrl, sessionIdleExpired, sessionNeedsTouch, staffTwoFactorRequiredBy, type PlatformRole } from "@pubcommand/core";
 import { activateInvitedMemberships, rawPrisma, tenantDb } from "@pubcommand/db";
 import { cookies, headers } from "next/headers";
 import { cache } from "react";
@@ -125,7 +125,7 @@ export async function readImpersonation(staffUserId: string) {
   return payload;
 }
 
-async function writeGate(input: { sid: string; uid: string; role: "SUPER_ADMIN" | "SUPPORT" | "BILLING" | "OPS"; mfa: boolean } | null) {
+async function writeGate(input: { sid: string; uid: string; role: PlatformRole; mfa: boolean } | null) {
   const jar = await cookies();
   if (!input) {
     jar.set(GATE_COOKIE, "", { ...authCookieBase(), maxAge: 0 });
@@ -136,11 +136,12 @@ async function writeGate(input: { sid: string; uid: string; role: "SUPER_ADMIN" 
 }
 
 /**
- * Staff two-factor is off unless REQUIRE_STAFF_2FA=true. When off, a password or
- * magic-link sign-in is enough to open the admin console.
+ * Staff two-factor is off unless REQUIRE_STAFF_2FA=true, and is paused outright while
+ * STAFF_TWO_FACTOR_PAUSED is true (core/platform.ts). When off, a password or magic-link
+ * sign-in is enough to open the admin console.
  */
 export function staffTwoFactorRequired(): boolean {
-  return process.env.REQUIRE_STAFF_2FA === "true";
+  return staffTwoFactorRequiredBy(process.env);
 }
 
 /** True when this staff member may use the console with this session. */

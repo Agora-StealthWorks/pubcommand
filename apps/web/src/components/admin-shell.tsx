@@ -1,4 +1,4 @@
-import { platformCan, PLATFORM_PERMISSIONS, type PlatformRole } from "@pubcommand/core";
+import { hasFullPlatformAccess, platformCan, PLATFORM_PERMISSIONS, type PlatformRole } from "@pubcommand/core";
 import { BrandLogo } from "./brand";
 import Link from "next/link";
 import { AppFrame } from "./app-frame";
@@ -38,7 +38,7 @@ export function AdminShell({
   switcher: SwitcherModel;
   children: React.ReactNode;
 }) {
-  const visible = links.filter((link) => (!link.superAdminOnly || role === "SUPER_ADMIN") && link.permissions.some((permission) => platformCan(role, permission)));
+  const visible = links.filter((link) => (!link.superAdminOnly || hasFullPlatformAccess(role)) && link.permissions.some((permission) => platformCan(role, permission)));
   return (
     <>
       <AppFrame

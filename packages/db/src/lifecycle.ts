@@ -1,5 +1,6 @@
 import {
   ORG_ADMIN_ROLE_SLUGS,
+  adminSuperAdminBlock,
   PLATFORM_STAFF_MANAGER_EMAIL,
   anonymizedEmail,
   emailConfirmationMatches,
@@ -244,8 +245,14 @@ export function superAdminEmails(): string[] {
 }
 
 export async function userDeleteCheck(actorId: string, userId: string): Promise<string | null> {
-  const target = await rawPrisma().user.findUnique({ where: { id: userId } });
+  const target = await rawPrisma().user.findUnique({ where: { id: userId }, include: { staff: true } });
   if (!target) return "Unknown account.";
+  const actorStaff = await rawPrisma().platformStaff.findUnique({ where: { userId: actorId } });
+  const adminBlock = adminSuperAdminBlock({
+    actorRole: actorStaff && !actorStaff.disabledAt ? actorStaff.role : null,
+    targetRole: target.staff && !target.staff.disabledAt ? target.staff.role : null,
+  });
+  if (adminBlock) return adminBlock;
   return userDeleteBlocked({
     actorUserId: actorId,
     target: { id: target.id, email: target.email, deleted: Boolean(target.deletedAt) },

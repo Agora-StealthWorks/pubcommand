@@ -5,7 +5,7 @@ export const IMPERSONATION_COOKIE = "pc_impersonate";
 export type GatePayload = {
   sid: string;
   uid: string;
-  role: "SUPER_ADMIN" | "SUPPORT" | "BILLING" | "OPS";
+  role: "SUPER_ADMIN" | "ADMIN" | "SUPPORT" | "BILLING" | "OPS";
   mfa: boolean;
   exp: number;
 };

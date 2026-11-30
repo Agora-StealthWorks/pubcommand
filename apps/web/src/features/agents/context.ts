@@ -1,4 +1,4 @@
-import { can, type AccessScope, type AccessSubject } from "@pubcommand/core";
+import { can, hasFullPlatformAccess, type AccessScope, type AccessSubject } from "@pubcommand/core";
 import { loadAccessSubject, loadSuperAdminSubject, platformTx, rawPrisma, resolveOrgBySlug, tenantDb } from "@pubcommand/db";
 import { moduleRegistry } from "@pubcommand/modules";
 import { CONSOLE_ORG_SLUG, ensureConsoleOrganization } from "@/lib/console-workspace";
@@ -51,7 +51,7 @@ export async function hostOrganization() {
 /** A platform agent's owner must still be an active SUPER_ADMIN. */
 async function ownerIsSuperAdmin(userId: string): Promise<boolean> {
   const staff = await rawPrisma().platformStaff.findUnique({ where: { userId }, include: { user: { select: { disabledAt: true, deletedAt: true } } } });
-  return Boolean(staff && !staff.disabledAt && staff.role === "SUPER_ADMIN" && !staff.user.disabledAt && !staff.user.deletedAt);
+  return Boolean(staff && !staff.disabledAt && hasFullPlatformAccess(staff.role) && !staff.user.disabledAt && !staff.user.deletedAt);
 }
 
 /**

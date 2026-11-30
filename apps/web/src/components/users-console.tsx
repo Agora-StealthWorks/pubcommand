@@ -1,4 +1,4 @@
-import { PLATFORM_ROLES, PLATFORM_STAFF_MANAGER_EMAIL } from "@pubcommand/core";
+import { PLATFORM_ROLES, PLATFORM_STAFF_MANAGER_EMAIL, type PlatformRole } from "@pubcommand/core";
 import { Button, Input, Label } from "@pubcommand/ui";
 import Link from "next/link";
 
@@ -72,6 +72,7 @@ export function UserDetail({
   placements,
   canEdit,
   canStaff,
+  staffRoles,
   self,
   actions,
   listHref = "/users",
@@ -89,6 +90,8 @@ export function UserDetail({
   placements: UserPlacement[];
   canEdit: boolean;
   canStaff: boolean;
+  /** Roles the viewer may assign (admins cannot assign SUPER_ADMIN). Defaults to all. */
+  staffRoles?: readonly PlatformRole[];
   self: boolean;
   actions?: {
     saveProfile?: FormAction;
@@ -234,7 +237,7 @@ export function UserDetail({
             <form action={actions?.saveStaff} className="pc-form-row">
               <input type="hidden" name="userId" value={user.id} />
               <select name="role" aria-label="Staff role" className="pc-control w-full" defaultValue={user.staff && !user.staff.removed ? user.staff.role : "SUPPORT"}>
-                {PLATFORM_ROLES.map((role) => (
+                {(staffRoles ?? PLATFORM_ROLES).map((role) => (
                   <option key={role}>{role}</option>
                 ))}
               </select>

@@ -59,9 +59,9 @@ export async function loadAccessSubject(
 }
 
 /**
- * Full access for the platform SUPER_ADMIN in any organization, even without a
- * membership. The caller must confirm the user is an active SUPER_ADMIN with a
- * 2FA-verified session. Staff blocks and org module toggles still apply; the plan does not.
+ * Full access for a platform SUPER_ADMIN or ADMIN in any organization, even without a
+ * membership. The caller must confirm the user is an active SUPER_ADMIN or ADMIN with a
+ * ready session (2FA-verified when 2FA is required). Staff blocks and org module toggles still apply; the plan does not.
  */
 export async function loadSuperAdminSubject(
   organizationId: string,

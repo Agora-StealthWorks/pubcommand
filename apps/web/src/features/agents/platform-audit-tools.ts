@@ -1,3 +1,4 @@
+import { STAFF_TWO_FACTOR_PAUSED, staffTwoFactorRequiredBy } from "@pubcommand/core";
 import { publicLinker } from "../domains/public-links";
 import { Prisma, platformTx, rawPrisma } from "@pubcommand/db";
 import { rootDomain } from "@/lib/auth";
@@ -238,7 +239,7 @@ export const PLATFORM_AUDIT_TOOLS: Tool[] = [
       const findings: Finding[] = [];
       const add = (severity: Finding["severity"], finding: string) => findings.push({ severity, finding });
       const env = process.env;
-      if (env.REQUIRE_STAFF_2FA !== "true") add("high", "Staff two-factor is off (REQUIRE_STAFF_2FA is not true): a staff password alone opens the admin console.");
+      if (!staffTwoFactorRequiredBy(env)) add("high", STAFF_TWO_FACTOR_PAUSED ? "Staff two-factor is paused in code (STAFF_TWO_FACTOR_PAUSED): a staff password alone opens the admin console." : "Staff two-factor is off (REQUIRE_STAFF_2FA is not true): a staff password alone opens the admin console.");
       if (env.AUTH_DEV_EXPOSE_LINKS) add("high", "AUTH_DEV_EXPOSE_LINKS is set: sign-in links can show on the page. It must be unset in production.");
       if ((env.AUTH_SECRET ?? "").length < 32) add("medium", "AUTH_SECRET is shorter than 32 characters.");
       if (env.EMAIL_LOGIN_ENABLED === "true" && !env.RESEND_API_KEY) add("medium", "Email sign-in is on but RESEND_API_KEY is not set: sign-in links only go to server logs.");
@@ -270,9 +271,10 @@ export const PLATFORM_AUDIT_TOOLS: Tool[] = [
         platformTx((tx) => tx.form.findMany({ where: { status: "OPEN" }, select: { title: true, slug: true, organizationId: true, theme: { select: { privacyPolicyUrl: true } } } })),
       ]);
       const no2fa = staff.filter((s) => !s.totpConfirmedAt);
-      if (no2fa.length) add(env.REQUIRE_STAFF_2FA === "true" ? "high" : "medium", `${no2fa.length} active staff without 2FA set up: ${no2fa.map((s) => `${s.user.email} (${s.role})`).join(", ")}.`);
+      if (no2fa.length) add(staffTwoFactorRequiredBy(env) ? "high" : "medium", `${no2fa.length} active staff without 2FA set up: ${no2fa.map((s) => `${s.user.email} (${s.role})`).join(", ")}.`);
       const superAdmins = staff.filter((s) => s.role === "SUPER_ADMIN").length;
-      add("info", `${staff.length} active staff, ${superAdmins} super admin${superAdmins === 1 ? "" : "s"}.`);
+      const admins = staff.filter((s) => s.role === "ADMIN").length;
+      add("info", `${staff.length} active staff, ${superAdmins} super admin${superAdmins === 1 ? "" : "s"}, ${admins} admin${admins === 1 ? "" : "s"}.`);
       const weak = rls.filter((row) => !row.rls || !row.forced);
       if (weak.length) add("high", `Organization tables without forced row-level security: ${weak.map((row) => row.table_name).join(", ")}.`);
       else add("info", `All ${rls.length} organization tables have forced row-level security.`);
