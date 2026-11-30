@@ -1,8 +1,9 @@
-import { rawPrisma, tenantDb } from "@pubcommand/db";
+import { platformTx, rawPrisma, tenantDb } from "@pubcommand/db";
 import { computeStats, statsByPeriod, todayNY, type Stats } from "../../../../../modules/performance/record-stats";
 import { TIER_LABELS, type TierKey } from "../../../../../modules/promo-studio/performance";
 import { analysisDigest } from "../../../../../modules/promo-studio/stored";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
+import { searchMainNotes } from "../main-brain/notes";
 import { bestPerformers, latestResults, listPerformance } from "../promos/insights";
 import { listPromos, loadPromo } from "../promos/data";
 import { FILTER_KEYS, GROUPS, PUB_TYPES, parseView, salesBreakdown, salesReport, type Group } from "../reporting/queries";
@@ -333,6 +334,113 @@ const SALES_TOOLS: Tool[] = [
   },
 ];
 
-export const INSIGHT_TOOLS: Tool[] = [...TRACK_RECORD_TOOLS, ...PROMO_TOOLS, ...SALES_TOOLS];
+
+/**
+ * "Who recommended NVDA?" in one call: every Track Record trade of the ticker (across all tracked
+ * publications; for platform callers across every organization), the editors whose bios mention the
+ * company or ticker, and, for platform callers, Master Brain notes (promo and email copy) that
+ * mention it, labelled as claims. Built so a chat answers in one step instead of reading notes.
+ */
+const TICKER = /^[A-Z][A-Z0-9.\-]{0,9}$/;
+
+const TICKER_TOOLS: Tool[] = [
+  {
+    name: "ticker_lookup",
+    title: "Who recommended a stock",
+    description:
+      "Everything about one stock in a single call: (1) Track Record trades of the ticker in every tracked publication (editor, publication, opened/closed dates, entry/exit, return %), with a per-publication summary; (2) editors whose bios, credentials or track-record text mention the company or ticker; (3) platform only: Master Brain notes (promo and email copy) that mention it, as unverified claims. Use this FIRST for any question about who recommended, bought, sold or holds a stock.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        symbol: { type: "string", description: "The ticker, e.g. NVDA." },
+        company: { type: "string", description: "The company name, e.g. Nvidia (finds bios and copy that name it)." },
+        organization: { type: "string", description: "Optional: only this organization (slug or id). Platform callers search every organization by default." },
+        status: { type: "string", enum: ["OPEN", "CLOSED"], description: "Only open or only closed trades." },
+      },
+      required: ["symbol"],
+      additionalProperties: false,
+    },
+    readOnly: true,
+    available: readableFor("performance.read"),
+    run: async (ctx, args) => {
+      const symbol = (str(args, "symbol", 12) ?? "").trim().toUpperCase().replace(/^\$/, "");
+      if (!TICKER.test(symbol)) throw new ToolError("symbol must be a ticker like NVDA.");
+      const company = str(args, "company", 80)?.trim() || null;
+      const status = oneOf(args, "status", ["OPEN", "CLOSED"] as const);
+      // Which organizations: platform callers every one (or the one named); organization agents their own.
+      let orgIds: string[] | null = null;
+      let brandIds: string[] | null = null;
+      if (ctx.scope === "platform") {
+        if (args.organization) orgIds = [(await target(ctx, args, "performance.read")).organizationId];
+      } else {
+        await target(ctx, { ...args, brand: undefined }, "performance.read");
+        orgIds = [ctx.organization.id];
+        brandIds = ctx.brands.filter((b) => agentCan(ctx, "performance.read", b.id)).map((b) => b.id);
+      }
+      const orgWhere = orgIds ? { organizationId: { in: orgIds } } : {};
+      const brandWhere = brandIds ? { brandId: { in: brandIds } } : {};
+      const words = [symbol, ...(company ? [company] : [])];
+      const { trades, services, publications, editors, links, orgs } = await platformTx(async (tx) => {
+        const trades = await tx.trackRecordTrade.findMany({
+          where: { ...orgWhere, ...brandWhere, OR: [{ symbol: { equals: symbol, mode: "insensitive" } }, { underlying: { equals: symbol, mode: "insensitive" } }], ...(status ? { status } : {}) },
+          orderBy: [{ openDate: "asc" }],
+          take: 500,
+        });
+        const services = await tx.trackRecordService.findMany({ where: { id: { in: [...new Set(trades.map((t) => t.serviceId))] } }, select: { id: true, publicationId: true } });
+        const publications = await tx.calendarPublication.findMany({ where: { id: { in: services.map((s) => s.publicationId) } }, select: { id: true, code: true, name: true, organizationId: true } });
+        const bioText = words.flatMap((w) => ["shortBio", "longBio", "credentials", "trackRecord"].map((field) => ({ [field]: { contains: w, mode: "insensitive" as const } })));
+        const editors = await tx.pubEditor.findMany({
+          where: { ...orgWhere, ...brandWhere, deletedAt: null, OR: bioText },
+          select: { id: true, name: true, title: true, organizationId: true, shortBio: true, longBio: true, credentials: true, trackRecord: true },
+          take: 30,
+        });
+        const links = await tx.pubPublicationEditor.findMany({ where: { publicationId: { in: publications.map((p) => p.id) } }, select: { publicationId: true, role: true, editor: { select: { name: true } } } });
+        const orgs = await tx.organization.findMany({ where: { id: { in: [...new Set([...publications.map((p) => p.organizationId), ...editors.map((e) => e.organizationId)])] } }, select: { id: true, name: true } });
+        return { trades, services, publications, editors, links, orgs };
+      });
+      const orgName = new Map(orgs.map((o) => [o.id, o.name]));
+      const pubOfService = new Map(services.map((s) => [s.id, publications.find((p) => p.id === s.publicationId)]));
+      const editorsOf = (publicationId: string) => links.filter((l) => l.publicationId === publicationId).map((l) => `${l.editor.name}${l.role && l.role !== "lead" ? ` (${l.role})` : ""}`);
+      const byPub = new Map<string, typeof trades>();
+      for (const t of trades) byPub.set(t.serviceId, [...(byPub.get(t.serviceId) ?? []), t]);
+      const trackRecord = [...byPub.entries()].map(([serviceId, rows]) => {
+        const pub = pubOfService.get(serviceId);
+        return {
+          publication: pub ? `${pub.code} · ${pub.name}` : "Unknown publication",
+          organization: pub ? (orgName.get(pub.organizationId) ?? null) : null,
+          editors: [...new Set([...rows.map((r) => r.editor).filter((e): e is string => !!e), ...(pub ? editorsOf(pub.id) : [])])],
+          summary: statsJson(computeStats(rows.map(statInput))),
+          open_now: rows.filter((r) => r.status === "OPEN").length,
+          trades: rows.slice(-25).map((r) => ({ name: r.name, symbol: r.symbol, side: r.side, asset: r.assetType, status: r.status, opened: day(r.openDate), closed: day(r.closeDate), entry: r.entryPrice, exit: r.exitPrice, return_pct: pct(r.returnPct), editor: r.editor })),
+        };
+      });
+      const snippet = (text: string | null) => {
+        if (!text) return null;
+        const lower = text.toLowerCase();
+        const at = Math.min(...words.map((w) => lower.indexOf(w.toLowerCase())).filter((i) => i >= 0));
+        return Number.isFinite(at) ? text.slice(Math.max(0, at - 160), at + 220).replace(/\s+/g, " ").trim() : null;
+      };
+      const bios = editors.map((e) => ({ editor: e.name, title: e.title, organization: orgName.get(e.organizationId) ?? null, mentions: snippet(e.trackRecord) ?? snippet(e.credentials) ?? snippet(e.longBio) ?? snippet(e.shortBio) }));
+      let claims: { title: string; folder: string | null; note_id: string; snippet: string }[] = [];
+      if (ctx.scope === "platform") {
+        const hits = await searchMainNotes({ query: words.join(" "), mode: "any", limit: 12 });
+        claims = hits.map((h) => ({ title: h.title, folder: h.folder, note_id: h.id, snippet: h.snippet.replace(/\s+/g, " ").slice(0, 300) }));
+      }
+      return {
+        data: {
+          symbol,
+          company,
+          track_record: trackRecord,
+          track_record_note: trackRecord.length ? "Recorded trades from the publications' Track Record sheets (verified records)." : "No tracked publication has a recorded trade of this ticker.",
+          bios,
+          claims,
+          claims_note: claims.length ? "Notes that mention the stock (promo and email copy, research). These are claims made in copy, not verified records; read a note with read_note only if needed." : undefined,
+        },
+      };
+    },
+  },
+];
+
+export const INSIGHT_TOOLS: Tool[] = [...TICKER_TOOLS, ...TRACK_RECORD_TOOLS, ...PROMO_TOOLS, ...SALES_TOOLS];
 /** Tools that need the Reporting permission (platform.reporting.view) for console staff. */
 export const SALES_TOOL_NAMES = SALES_TOOLS.map((t) => t.name);

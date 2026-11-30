@@ -97,6 +97,7 @@ BrainChat asks TypeSafe's Jev decision model which tools and how much effort eac
 | --- | --- |
 | `JEV_API_KEY` | the TypeSafe API key (typesafe.ai). Set on the **pubcommand** web service. |
 | `JEV_BASE_URL` | optional, default `https://api.typesafe.ai` |
+| `BRAINCHAT_FAST` | optional. `off` turns off Claude's fast mode for BrainChat. Fast mode is on by default: faster answers at a premium price. |
 | `JEV_MODEL` | optional, default `jev-latest` (`GET /v1/models` lists the others, e.g. `jev-preview`) |
 
 ## VidRipper (video capture)

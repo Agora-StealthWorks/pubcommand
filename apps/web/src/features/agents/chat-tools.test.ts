@@ -3,7 +3,7 @@ import { strictSafeSchema } from "@pubcommand/ai";
 import { BRAINCHAT_AGENT_TOOLS, agentChatTools, toChatTool } from "./chat-tools";
 import type { AgentContext } from "./context";
 import { INSIGHT_TOOLS, SALES_TOOL_NAMES } from "./insight-tools";
-import { TOOL_GROUPS } from "../brain-chat/router";
+import { ALWAYS_TOOLS, TOOL_GROUPS } from "../brain-chat/router";
 
 /** A platform context: every platform tool is available (the subject is never consulted for these). */
 const platform = { scope: "platform", allowAdminActions: false, brands: [], organization: { id: "o", slug: "pubcommand-console", name: "Console" }, agent: { id: "brainchat", name: "BrainChat", platform: "brainchat", userId: "u", ownerUserId: "u" } } as unknown as AgentContext;
@@ -44,7 +44,7 @@ describe("BrainChat agent tools", () => {
   });
 
   it("sends only read-only tools, each in a router group, with strict-safe schemas", () => {
-    const grouped = new Set(["list_organizations", ...Object.values(TOOL_GROUPS).flatMap((g) => g.tools)]);
+    const grouped = new Set([...ALWAYS_TOOLS, ...Object.values(TOOL_GROUPS).flatMap((g) => g.tools)]);
     for (const name of BRAINCHAT_AGENT_TOOLS) expect(grouped.has(name), name).toBe(true);
     for (const tool of INSIGHT_TOOLS) {
       expect(tool.readOnly, tool.name).toBe(true);
@@ -68,5 +68,22 @@ describe("insight tools for organization agents", () => {
   it("refuses when the agent cannot read the app in any brand, and hides the tool", async () => {
     expect(tool("promo_search").available(org)).toBe(false);
     await expect(tool("promo_search").run(org, {})).rejects.toThrow("promo.read");
+  });
+});
+
+describe("ticker_lookup", () => {
+  const tool = () => INSIGHT_TOOLS.find((t) => t.name === "ticker_lookup")!;
+
+  it("refuses something that is not a ticker", async () => {
+    await expect(tool().run(platform, { symbol: "not a ticker!" })).rejects.toThrow("ticker");
+  });
+
+  it("searches trades, bios and Brain notes in one call (database)", async () => {
+    const result = await tool().run(platform, { symbol: "zzqx", company: "Zzqx Holdings" });
+    const data = result.data as { symbol: string; track_record: unknown[]; bios: unknown[]; claims: unknown[] };
+    expect(data.symbol).toBe("ZZQX");
+    expect(data.track_record).toEqual([]);
+    expect(data.bios).toEqual([]);
+    expect(Array.isArray(data.claims)).toBe(true);
   });
 });
