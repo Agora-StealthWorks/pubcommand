@@ -1,0 +1,36 @@
+// Book Library: marketing and copywriting books uploaded in the console. The AI reads each one and
+// writes lesson, summary and framework notes into the Master Brain. Platform table: no
+// organization_id; RLS allows only app.bypass_rls (like main_brain_*).
+
+/// One uploaded book. The file is kept here (console only); the notes it teaches are Master Brain notes.
+model MainBrainBook {
+  id           String    @id @default(uuid()) @db.Uuid
+  title        String
+  author       String?
+  /// Copywriting, Marketing, Persuasion, Sales, Direct response, Publishing, Other
+  category     String    @default("Copywriting")
+  niche        String    @default("general")
+  filename     String
+  contentType  String    @map("content_type")
+  size         Int
+  data         Bytes
+  /// QUEUED, READING, DONE, FAILED
+  status       String    @default("QUEUED")
+  /// Sections read so far / in total, and the notes written (for the progress list and to resume).
+  sectionsDone Int       @default(0) @map("sections_done")
+  sectionsTotal Int      @default(0) @map("sections_total")
+  notesWritten Int       @default(0) @map("notes_written")
+  /// Whether the text came from page images (a scanned PDF read by the AI).
+  scanned      Boolean   @default(false)
+  error        String?
+  attempts     Int       @default(0)
+  startedAt    DateTime? @map("started_at")
+  finishedAt   DateTime? @map("finished_at")
+  createdById  String?   @map("created_by_id") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
+
+  @@index([status, createdAt])
+  @@map("main_brain_books")
+}
