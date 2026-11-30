@@ -12,7 +12,7 @@ import { extractSource } from "../promos/server";
 import { promoAction } from "../promos/guard";
 import { retier } from "../promos/insights";
 import { parseBucket, parseMonth, setCreativeCode } from "./codes";
-import { isScoring, scorePromoVersion, wordCount, type ScoreTrigger } from "./pipeline";
+import { cleanForModel, isScoring, scorePromoVersion, wordCount, type ScoreTrigger } from "./pipeline";
 import { copyHash } from "./readers/run";
 import { readBreakdown } from "./review-parse";
 import type { PromoBreakdown } from "./view-types";
@@ -76,7 +76,7 @@ export async function addDraft(formData: FormData) {
     data: {
       organizationId: ctx.resolved.id, brandId: promo.brandId, promoId: promo.id,
       label: [field(formData, "label", 120) || `Draft ${count + 1}`, whatChanged].filter(Boolean).join(" — "),
-      status: "draft", source, text, copyHash: copyHash(text), wordCount: wordCount(text),
+      status: "draft", source, text, copyHash: copyHash(cleanForModel(text, { promoCode: promo.promoCode, fileName: promo.filename, title: promo.title }) || text), wordCount: wordCount(text),
       mailMonth: plannedMonth, createdById: ctx.auth.user.id,
     },
   });

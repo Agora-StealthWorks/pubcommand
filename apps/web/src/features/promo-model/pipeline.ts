@@ -360,7 +360,9 @@ async function versionToScore(db: Db, ctx: Ctx, promo: PromoRow, versionId: stri
     source = "vision_transcript";
     if (text.trim().length < MIN_TEXT_CHARS) return { error: "The transcription found too little copy to read." };
   }
-  const data = { text, source, copyHash: copyHash(text), wordCount: wordCount(text), pageCount };
+  // Same fingerprint as predictions and the backfill: the cleaned copy with the promo's own metadata stripped.
+  const clean = cleanForModel(text, { promoCode: promo.promoCode, fileName: promo.filename, title: promo.title });
+  const data = { text, source, copyHash: copyHash(clean || text), wordCount: wordCount(text), pageCount };
   if (version) {
     await db.promoVersion.updateMany({ where: { id: version.id }, data });
     return { ...version, ...data };
