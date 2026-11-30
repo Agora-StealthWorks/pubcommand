@@ -184,6 +184,7 @@ export async function loadPromoModelView(organizationId: string, brandId: string
     bucket: bucket as PromoBucket | null,
     product,
     creativeCode,
+    mailMonth: monthKey(promo.mailMonth),
     codes: allCodes.map((c) => ({ kind: c.kind, code: c.code })),
     breakdown,
     prediction: shown ? predictionView(shown, product, shownVersion?.label ?? null) : null,

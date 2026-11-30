@@ -142,7 +142,7 @@ export function PromoRecord(props: PromoRecordProps) {
       {tab === "versions" ? (
         <div className="space-y-4">
           <VersionsList versions={view.versions} viewedId={viewed?.id ?? null} versionHref={(id) => href({ tab: "factors", version: id })} addDraft={addDraft} />
-          {writable ? <ModelFieldsForm view={view} mailMonth={viewed?.mailMonth ?? null} action={actions.setPromoModelFields} /> : null}
+          {writable ? <ModelFieldsForm view={view} mailMonth={view.mailMonth !== undefined ? view.mailMonth : (viewed?.mailMonth ?? null)} action={actions.setPromoModelFields} /> : null}
         </div>
       ) : null}
 
