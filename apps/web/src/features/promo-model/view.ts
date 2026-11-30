@@ -40,6 +40,8 @@ type Parts = {
   productAverage?: { percentile?: number; productCount?: number };
   headToHead?: { percentile?: number; position?: number; groupSize?: number; tooCloseToCall?: boolean | null } | null;
   hasMailMonth?: boolean;
+  /** "pre_mail" for a genuine prediction before mailing; anything else (or missing, on older rows) is a backtest. */
+  context?: string;
 };
 
 /** A stored prediction as the page shows it, with plain-language part details. */
@@ -80,7 +82,7 @@ export function predictionView(row: PredictionRow, product: string | null, versi
     mode,
     parts: out,
     late: row.late,
-    backtest: false,
+    backtest: parts.context !== "pre_mail",
     versionLabel,
     result: row.pullRank !== null && row.pullMeasuredAt ? { pullRank: row.pullRank, measuredAt: row.pullMeasuredAt.toISOString(), landedInBand: bandOfRank(row.pullRank) === band(row.band) } : null,
   };

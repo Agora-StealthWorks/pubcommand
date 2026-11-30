@@ -138,6 +138,7 @@ export default async function PromoModelTrackingPage({ searchParams }: { searchP
               ["Scored late", `${coverage.scoredLate}${coverage.lateShare === null ? "" : ` (${pct(coverage.lateShare)}%)`}`],
               ["With 30-day results", `${coverage.withResults} (${coverage.measuredThisMonth} this month)`],
               ["Re-runs (reported apart)", coverage.reruns],
+              ["Backtests this month (not tracked)", coverage.backtests],
             ].map(([label, value]) => (
               <div key={label as string} className="flex justify-between gap-2">
                 <dt className="text-muted">{label}</dt>

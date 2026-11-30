@@ -10,6 +10,7 @@ import { PROMO_STATUSES, PROMO_TYPES } from "../../../../../modules/promo-studio
 import { retier } from "./insights";
 import { extractSource, runPromoAnalysis } from "./server";
 import { parseBucket, parseMonth, setCreativeCode } from "../promo-model/codes";
+import { UPLOAD_SOURCE } from "../promo-model/pipeline";
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 
@@ -81,6 +82,8 @@ export async function createPromo(formData: FormData) {
       // Promo Model: front-end or back-end, and the planned mail month (Reporting's mail date replaces it later).
       bucket: parseBucket(formData.get("bucket")),
       mailMonth: parseMonth(text(formData, "mailMonth", 7)),
+      // Marks the upload form: its first review may start a pre-mail prediction by itself (shouldAutoScore).
+      source: UPLOAD_SOURCE,
     },
   });
   // The creative code becomes the promo's one creative promo_codes row (the model's product and results key).
@@ -128,7 +131,7 @@ export async function updatePromoDetails(formData: FormData) {
   if (next.promoCode !== promo.promoCode) await setCreativeCode(ctx.resolved.id, promo.id, next.promoCode?.split(/[,;\n]+/)[0]!.trim() || null);
   if (next.promoCode !== promo.promoCode || next.promoType !== promo.promoType) await retier(ctx.resolved.id, ctx.brand.id);
   await appendOrgAudit(ctx.resolved.id, { actorId: ctx.auth.user.id, action: "promo.updated", targetType: "promo", targetId: promo.id });
-  redirect(`/promo-studio/${promo.id}?tab=details&notice=Saved.`);
+  redirect(`/promo-studio/${promo.id}?tab=more&notice=Saved.#details`);
 }
 
 export async function deletePromo(formData: FormData) {
@@ -144,8 +147,8 @@ export async function addPromoFile(formData: FormData) {
   const ctx = await promoContext("promo.write");
   const promo = await ownPromo(ctx, text(formData, "promoId", 40));
   const file = formData.get("file");
-  if (!(file instanceof File) || file.size === 0) redirect(`/promo-studio/${promo.id}?tab=files&error=Choose a file.`);
-  if (file.size > MAX_FILE_BYTES) redirect(`/promo-studio/${promo.id}?tab=files&error=That file is over 50 MB.`);
+  if (!(file instanceof File) || file.size === 0) redirect(`/promo-studio/${promo.id}?tab=more&error=Choose a file.#files`);
+  if (file.size > MAX_FILE_BYTES) redirect(`/promo-studio/${promo.id}?tab=more&error=That file is over 50 MB.#files`);
   await tenantDb(ctx.resolved.id).promoFile.create({
     data: {
       organizationId: ctx.resolved.id,
@@ -158,12 +161,12 @@ export async function addPromoFile(formData: FormData) {
       data: new Uint8Array(await file.arrayBuffer()),
     },
   });
-  redirect(`/promo-studio/${promo.id}?tab=files&notice=File added.`);
+  redirect(`/promo-studio/${promo.id}?tab=more&notice=File added.#files`);
 }
 
 export async function removePromoFile(formData: FormData) {
   const ctx = await promoContext("promo.write");
   const promo = await ownPromo(ctx, text(formData, "promoId", 40));
   await tenantDb(ctx.resolved.id).promoFile.deleteMany({ where: { id: text(formData, "fileId", 40), promoId: promo.id, kind: "supplemental" } });
-  redirect(`/promo-studio/${promo.id}?tab=files&notice=File removed.`);
+  redirect(`/promo-studio/${promo.id}?tab=more&notice=File removed.#files`);
 }

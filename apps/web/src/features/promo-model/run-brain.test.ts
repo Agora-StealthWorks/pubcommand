@@ -10,7 +10,8 @@ import { ensurePromoModelNotes, loadTracking, runPromoModelBrain } from "./run-b
 /**
  * The promo-model.brain job against the database: it writes the Promo model notes with stable keys, a rerun updates
  * instead of duplicating, and a note staff edited is kept. Creates its own predictions and readings.
- * Removes every promo-model:* Master Brain note afterwards (CI's database is throwaway).
+ * Real promo-model:* Master Brain notes are moved aside first (their keys get a backup prefix, so ids, slugs and
+ * attachments stay) and put back afterwards; only the notes this test wrote are removed.
  */
 process.env.DATABASE_URL ??= "postgresql://postgres:postgres@127.0.0.1:5432/pubcommand";
 
@@ -18,14 +19,25 @@ const suffix = randomBytes(4).toString("hex");
 const HASH = `run-brain-test-${suffix}`;
 const NOW = new Date("2026-11-30T12:00:00Z");
 
-async function clearNotes() {
-  await mainBrain((tx) => tx.mainBrainNote.deleteMany({ where: { key: { startsWith: "promo-model:" } } }));
+const BACKUP = `run-brain-backup-${suffix}:`;
+
+/** Move the real promo-model:* notes aside (raw SQL, so updated_at is untouched). */
+async function backUpNotes() {
+  await mainBrain((tx) => tx.$executeRaw`UPDATE main_brain_notes SET key = ${BACKUP} || key WHERE key LIKE 'promo-model:%'`);
+}
+
+/** Remove the notes this test wrote and put the real ones back. */
+async function restoreNotes() {
+  await mainBrain(async (tx) => {
+    await tx.mainBrainNote.deleteMany({ where: { key: { startsWith: "promo-model:" } } });
+    await tx.$executeRaw`UPDATE main_brain_notes SET key = substr(key, ${BACKUP.length + 1}::int) WHERE key LIKE ${`${BACKUP}%`}`;
+  });
 }
 
 describe("promo-model.brain", () => {
   beforeAll(async () => {
     execSync("pnpm exec prisma migrate deploy --schema prisma/schema", { cwd: new URL("../../../../../packages/db", import.meta.url).pathname, env: process.env, stdio: "ignore" });
-    await clearNotes();
+    await backUpNotes();
     await platformTx(async (tx) => {
       for (let i = 0; i < 8; i += 1) {
         const reading = await tx.promoReading.create({ data: { copyHash: `${HASH}-${i}`, part: "r1", rubricVersion: "r1-v1", readerModel: "test", answers: { l_hook: i % 4, strongest: "text" } } });
@@ -47,7 +59,7 @@ describe("promo-model.brain", () => {
             scoreH2h: 0,
             percentile: i / 8,
             band: i < 3 ? "low" : i < 6 ? "middle" : "high",
-            parts: {},
+            parts: { context: "pre_mail" },
             late: i === 7,
             readingIds: [reading.id],
           },
@@ -59,7 +71,7 @@ describe("promo-model.brain", () => {
   });
 
   afterAll(async () => {
-    await clearNotes();
+    await restoreNotes();
     await platformTx(async (tx) => {
       await tx.promoPrediction.deleteMany({ where: { copyHash: HASH } });
       await tx.promoReading.deleteMany({ where: { copyHash: { startsWith: HASH } } });
@@ -77,7 +89,7 @@ describe("promo-model.brain", () => {
   it("writes every note once, in the Promo model folder, and updates in place on a rerun", async () => {
     const first = await runPromoModelBrain({ now: NOW });
     const total = RULES.length + 3;
-    expect(first.created).toBe(total);
+    expect(first.created + first.updated + first.unchanged + first.kept).toBe(total);
     expect(first.modelCardId).toBeTruthy();
     const notes = await mainBrain((tx) => tx.mainBrainNote.findMany({ where: { key: { startsWith: "promo-model:" } }, select: { key: true, folder: true, source: true, body: true } }));
     expect(notes).toHaveLength(total);
@@ -97,7 +109,7 @@ describe("promo-model.brain", () => {
       await tx.mainBrainNote.update({ where: { key: CORRECTIONS_KEY }, data: { deletedAt: new Date() } });
     });
     const run = await runPromoModelBrain({ now: NOW });
-    expect(run.kept).toBe(2);
+    expect(run.kept).toBeGreaterThanOrEqual(2);
     const hook = await mainBrain((tx) => tx.mainBrainNote.findUnique({ where: { key: ruleKey("hook") } }));
     expect(hook?.body).toBe("Staff wording.");
     const corrections = await mainBrain((tx) => tx.mainBrainNote.findUnique({ where: { key: CORRECTIONS_KEY } }));

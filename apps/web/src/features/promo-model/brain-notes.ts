@@ -177,6 +177,7 @@ export function trackingNote(report: TrackingReport, links: { consoleUrl?: strin
     `- Scored late: ${report.coverage.scoredLate}${report.coverage.lateShare === null ? "" : ` (${pct(report.coverage.lateShare)}%)`}`,
     `- With 30-day results: ${report.coverage.withResults} (${report.coverage.measuredThisMonth} this month)`,
     `- Re-runs (reported apart): ${report.coverage.reruns}`,
+    `- Backtests this month (scored after mailing or from old copy; not tracked): ${report.coverage.backtests}`,
     "",
     "## Alarms",
     ...alarmLines,

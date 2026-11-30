@@ -5,8 +5,9 @@
  * the alarms. It also measures each rule's live evidence (rules.ts).
  *
  * Pure: no database. load-tracking.ts feeds it; the console page and the promo-model.brain job show it.
- * Only predictions made before the code's first sale (not late) and not re-runs are judged. Ranks and correlations
- * only: never revenue.
+ * Only genuine pre-mail predictions (parts.context "pre_mail"; a missing context is a backtest) count: backtests are
+ * only counted apart. Of those, only predictions made before the code's first sale (not late) and not re-runs are
+ * judged. Ranks and correlations only: never revenue.
  */
 import { RULE_MIN_N, type PromoRule } from "./rules";
 
@@ -33,7 +34,12 @@ export type TrackedPrediction = {
   pullMeasuredAt: Date | null;
   /** From the code's frozen 30-day pull: first sale more than 60 days after the mail month. */
   isRerun: boolean;
+  /** Scored in the pre-mail context (parts.context === "pre_mail"). False: a backtest, never judged or covered. */
+  preMail: boolean;
 };
+
+/** The scoring context stored in a prediction's parts: only "pre_mail" counts; anything else is a backtest. */
+export const isPreMail = (parts: unknown): boolean => Boolean(parts && typeof parts === "object" && (parts as { context?: unknown }).context === "pre_mail");
 
 /** Below this many measured promos no correlation is reported ("Not enough yet"). */
 export const MIN_MEASURED = 30;
@@ -199,6 +205,8 @@ export type Coverage = {
   measuredThisMonth: number;
   /** Measured re-runs, reported apart and never judged. */
   reruns: number;
+  /** Backtests (not scored before mailing) made during the month: counted apart, never judged or in the numbers above. */
+  backtests: number;
 };
 
 export type DriftInput = { checkedAt: string; maxMove: number; question?: string | null; providerChanged?: string | null } | null;
@@ -246,9 +254,9 @@ export function firstPredictions(rows: readonly TrackedPrediction[]): TrackedPre
   return out;
 }
 
-/** The predictions that judge the model: measured, made before the first sale, not re-runs; newest result first. */
+/** The predictions that judge the model: pre-mail, measured, made before the first sale, not re-runs; newest result first. */
 export function judgedPredictions(rows: readonly TrackedPrediction[]): (TrackedPrediction & { pullRank: number })[] {
-  return firstPredictions(rows)
+  return firstPredictions(rows.filter((row) => row.preMail))
     .filter((row): row is TrackedPrediction & { pullRank: number } => row.pullRank !== null && !row.late && !row.isRerun)
     .sort((a, b) => (b.pullMeasuredAt?.getTime() ?? 0) - (a.pullMeasuredAt?.getTime() ?? 0) || b.scoredAt.getTime() - a.scoredAt.getTime());
 }
@@ -277,7 +285,7 @@ export type TrackingInput = {
 export function buildTrackingReport(input: TrackingInput): TrackingReport {
   const now = input.now ?? new Date();
   const opts = { seed: input.seed, samples: input.samples };
-  const all = firstPredictions(input.predictions);
+  const all = firstPredictions(input.predictions.filter((row) => row.preMail));
   const judged = judgedPredictions(input.predictions);
   const latest = judged.slice(0, ROLLING_WINDOW);
   const corr = (rows: typeof judged, score: (row: TrackedPrediction) => number) => correlation(rows.map(score), rows.map((row) => row.pullRank), opts);
@@ -324,6 +332,7 @@ export function buildTrackingReport(input: TrackingInput): TrackingReport {
     withResults: judged.length,
     measuredThisMonth: thisMonth.length,
     reruns: all.filter((row) => row.pullRank !== null && row.isRerun).length,
+    backtests: input.predictions.filter((row) => !row.preMail && monthOf(row.scoredAt) === input.month).length,
   };
 
   const alarms: Alarm[] = [];

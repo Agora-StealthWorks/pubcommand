@@ -5,6 +5,7 @@ import {
   bootstrapRange,
   buildTrackingReport,
   firstPredictions,
+  isPreMail,
   previousMonth,
   ranks,
   reportMonth,
@@ -36,6 +37,7 @@ function prediction(overrides: Partial<TrackedPrediction> = {}): TrackedPredicti
     pullRank: null,
     pullMeasuredAt: null,
     isRerun: false,
+    preMail: true,
     ...overrides,
   };
 }
@@ -110,6 +112,25 @@ describe("tracking report", () => {
     expect(report.measured).toBe(31);
     expect(report.coverage.reruns).toBe(1);
     expect(report.coverage.scoredLate).toBe(1);
+  });
+
+  it("judges and covers only pre-mail predictions; backtests are only counted", () => {
+    const base = measured(31);
+    // Backtests that would wreck the correlation if they were judged.
+    const backtests = Array.from({ length: 20 }, (_, i) =>
+      prediction({ preMail: false, scoreFinal: i / 20, percentile: i / 20, pullRank: 1 - i / 20, late: i % 2 === 0, pullMeasuredAt: new Date("2026-11-05T00:00:00Z"), scoredAt: new Date("2026-11-10T00:00:00Z") }),
+    );
+    const withBacktests = buildTrackingReport({ predictions: [...base, ...backtests], month: "2026-11", ...FAST });
+    const without = buildTrackingReport({ predictions: base, month: "2026-11", ...FAST });
+    expect(withBacktests.measured).toBe(31);
+    expect(withBacktests.rolling).toEqual(without.rolling);
+    expect(withBacktests.coverage).toEqual({ ...without.coverage, backtests: 20 });
+    expect(withBacktests.coverage.scoredLate).toBe(0);
+    expect(without.coverage.backtests).toBe(0);
+    expect(isPreMail({ context: "pre_mail" })).toBe(true);
+    expect(isPreMail({ context: "backtest" })).toBe(false);
+    expect(isPreMail({})).toBe(false);
+    expect(isPreMail(null)).toBe(false);
   });
 
   it("reports a positive rolling correlation, band averages and the within-product check", () => {

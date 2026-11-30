@@ -7,9 +7,14 @@
  * 2. cleanCopy + metadata tokens stripped (promo code, creative codes, file name, title) → copy hash.
  * 3. Readings r1, r2, opening: reused when stored for the same copy hash, part, rubric version and reader model;
  *    otherwise run twice and saved to `promo_readings` (immutable). r2 gets the launch month (mail month) and the
- *    offer type, and web search only for a promo scored before it mails.
+ *    offer type, and web search only in the `pre_mail` scoring context (scoringContext below); every other run is a
+ *    `backtest`, stored in the prediction's parts.context.
  * 4. Head-to-head against the product's earlier promos (h2h-group.ts), judged twice with shuffled orders.
- * 5. bookTraits + scorePromo (pure code over the v1 artifact) → a `promo_predictions` row, written once.
+ * 5. bookTraits + scorePromo (pure code over the v1 artifact) → a `promo_predictions` row, written once. Under a
+ *    transaction-level advisory lock, a second prediction for the same promo, copy and model version is only added
+ *    by an explicit Score now.
+ *
+ * At most MAX_CONCURRENT_SCORING runs go at once on a server; the others wait in memory.
  *
  * FIREWALL: readers and the judge get only what buildBlindRequest accepts (cleaned copy, launch month, offer type,
  * excerpts). Results (pulls, sales, the corpus's pullRank) are read only to decide `late`, the product average
@@ -95,6 +100,54 @@ export function openingFrom(answers: Record<string, Answer>): OpeningReading {
   };
 }
 
+/**
+ * `pre_mail`: a genuine prediction made before the promo mails. Only these get web search on the second reading and
+ * count in tracking. Everything else (a past or missing mail month, a code with sales or a Reporting mail date in the
+ * past, a past run start date, a promo brought in from iSpy, Intel or an import, a re-review) is a `backtest`.
+ */
+export type ScoringContext = "pre_mail" | "backtest";
+
+/** Promos created from these sources are always backtests: they are copies of promos that already mailed. */
+const IMPORTED_SOURCE = /^(intel-|ispy-|vault:|oxfordhub|past-data|import)/i;
+
+export function scoringContext(input: {
+  /** "YYYY-MM": the version's or promo's planned mail month (not Reporting's). */
+  plannedMonth: string | null;
+  /** Reporting's earliest mail month for the code, when known. */
+  reportedMonth?: string | null;
+  /** The code has any sale (promo_pulls or sales_records). */
+  hasSales: boolean;
+  runStartDate?: Date | null;
+  source?: string | null;
+  copiedFromId?: string | null;
+  /** Scored from a re-review of a promo that already had an analysis. */
+  earlierAnalysis?: boolean;
+  now: Date;
+}): ScoringContext {
+  const thisMonth = monthKey(input.now)!;
+  const today = input.now.toISOString().slice(0, 10);
+  if (!input.plannedMonth || input.plannedMonth < thisMonth) return "backtest";
+  if (input.hasSales) return "backtest";
+  if (input.reportedMonth && input.reportedMonth < thisMonth) return "backtest";
+  if (input.runStartDate && input.runStartDate.toISOString().slice(0, 10) < today) return "backtest";
+  if (input.copiedFromId || (input.source && IMPORTED_SOURCE.test(input.source))) return "backtest";
+  if (input.earlierAnalysis) return "backtest";
+  return "pre_mail";
+}
+
+/** `promos.source` of a promo created through Promo Analyzer's upload form. */
+export const UPLOAD_SOURCE = "upload";
+
+/**
+ * Whether a finished review starts scoring by itself: only for a promo with no prediction yet that was created through
+ * the upload form with a planned mail month, on its first review. Re-analysis (bulk or one), iSpy and Intel promos and
+ * older promos are scored only by Score now, so a bulk re-analysis never spends the readings' tokens on old promos.
+ * (A draft added with "Score it" is scored by addDraft itself.)
+ */
+export function shouldAutoScore(promo: { source: string | null; mailMonth: Date | null; currentPredictionId: string | null }, counts: { analyses: number; predictions: number }): boolean {
+  return promo.source === UPLOAD_SOURCE && Boolean(promo.mailMonth) && !promo.currentPredictionId && counts.predictions === 0 && counts.analyses <= 1;
+}
+
 /** The key r2 readings are stored and reused under: the copy hash plus what else the reader saw. */
 export function r2Key(hash: string, launchMonth: string | null, offerType: OfferType): string {
   return `${hash}|${launchMonth ?? "no-month"}|${offerType}`;
@@ -106,6 +159,34 @@ export function r2Key(hash: string, launchMonth: string | null, offerType: Offer
 const store = globalThis as unknown as { __promoModelScoring?: Map<string, ScoringState> };
 const states = (store.__promoModelScoring ??= new Map<string, ScoringState>());
 const running = new Set<string>();
+
+/** Scoring runs allowed at once on this server; the rest wait in memory, first come first served. */
+export const MAX_CONCURRENT_SCORING = 2;
+const gateStore = globalThis as unknown as { __promoModelGate?: { active: number; queue: (() => void)[] } };
+const gate = (gateStore.__promoModelGate ??= { active: 0, queue: [] });
+
+async function acquireSlot(): Promise<void> {
+  if (gate.active < MAX_CONCURRENT_SCORING) {
+    gate.active += 1;
+    return;
+  }
+  // The finishing run hands its slot straight to the next one (active stays the same).
+  await new Promise<void>((resolve) => gate.queue.push(resolve));
+}
+
+function releaseSlot(): void {
+  const next = gate.queue.shift();
+  if (next) next();
+  else gate.active = Math.max(0, gate.active - 1);
+}
+
+/** Running and waiting scoring runs on this server. */
+export const scoringSlots = () => ({ active: gate.active, queued: gate.queue.length });
+
+/** Scanned copy whose transcription failed recently (promo:version → when): automatic runs do not retry it for an hour. */
+const TRANSCRIBE_RETRY_MS = 60 * 60 * 1000;
+const transcribeStore = globalThis as unknown as { __promoModelTranscribeFailed?: Map<string, number> };
+const transcribeFailed = (transcribeStore.__promoModelTranscribeFailed ??= new Map<string, number>());
 
 /** In-memory progress of the newest scoring run of a promo on this server, or null when none ran here. */
 export function scoringState(promoId: string): ScoringState | null {
@@ -244,7 +325,7 @@ async function readTwice<P extends Exclude<ReaderPart, "transcribe">>(
  * The version to score: the one asked for, else the promo's current or primary version, else a new primary
  * version made from promos.source_text. Versions without usable text are transcribed from their PDF or page images.
  */
-async function versionToScore(db: Db, ctx: Ctx, promo: PromoRow, versionId: string | null | undefined, startedAt: string): Promise<VersionRow | { error: string }> {
+async function versionToScore(db: Db, ctx: Ctx, promo: PromoRow, versionId: string | null | undefined, startedAt: string, trigger: ScoreTrigger): Promise<VersionRow | { error: string }> {
   let version: VersionRow | null = null;
   if (versionId) {
     version = await db.promoVersion.findFirst({ where: { id: versionId, promoId: promo.id } });
@@ -260,11 +341,20 @@ async function versionToScore(db: Db, ctx: Ctx, promo: PromoRow, versionId: stri
   let source = versionSourceOf(promo.inputType);
   let pageCount: number | null = null;
   if (!text) {
+    const failKey = `${promo.id}:${version?.id ?? "primary"}`;
+    const failedAt = transcribeFailed.get(failKey);
+    if (trigger !== "score_now" && failedAt && Date.now() - failedAt < TRANSCRIBE_RETRY_MS) {
+      return { error: "Reading the pages failed less than an hour ago. Click Score now to try again." };
+    }
     setStep(promo.id, "Transcribing the pages", startedAt);
     const input = await transcribeInput(db, promo.id, version && !version.isPrimary ? version.id : null);
     if (!input) return { error: "There is no copy to read: upload the promo's text, PDF or page images." };
     const result = await runReading({ part: "transcribe", input, model: READER_MODEL, run: 1, save: saver({ ...ctx, versionId: version?.id ?? null }) });
-    if (result.status !== "ok") return { error: result.reason };
+    if (result.status !== "ok") {
+      transcribeFailed.set(failKey, Date.now());
+      return { error: result.reason };
+    }
+    transcribeFailed.delete(failKey);
     text = String((result.answers as Answers).text ?? "");
     pageCount = Number((result.answers as Answers).pages ?? 0) || null;
     source = "vision_transcript";
@@ -290,15 +380,18 @@ async function ownProductPromos(db: Db, promo: PromoRow, product: string): Promi
   const others = await db.promo.findMany({ where: { id: { not: promo.id }, deletedAt: null, currentPredictionId: { not: null } }, select: { id: true, title: true, filename: true, promoCode: true, currentPredictionId: true } });
   if (!others.length) return [];
   const predictions = await platformTx((tx) =>
-    tx.promoPrediction.findMany({ where: { id: { in: others.map((o) => o.currentPredictionId!) }, product }, select: { promoId: true, versionId: true, codeKey: true, mailMonth: true, bucket: true } }),
+    tx.promoPrediction.findMany({ where: { id: { in: others.map((o) => o.currentPredictionId!) }, product }, select: { promoId: true, versionId: true, codeKey: true, creativeCode: true, mailMonth: true, bucket: true } }),
   );
   const versions = await db.promoVersion.findMany({ where: { id: { in: predictions.map((p) => p.versionId).filter((v): v is string => Boolean(v)) } }, select: { id: true, text: true } });
+  // Every code of each promo is stripped from its copy, so no code reaches the judge.
+  const codeRows = await db.promoCode.findMany({ where: { promoId: { in: predictions.map((p) => p.promoId).filter((id): id is string => Boolean(id)) } }, select: { promoId: true, code: true } });
   const out: OwnPromo[] = [];
   for (const p of predictions) {
     const o = others.find((x) => x.id === p.promoId);
     const v = versions.find((x) => x.id === p.versionId);
     if (!o || !v) continue;
-    out.push({ id: o.id, codeKey: p.codeKey, launchMonth: monthKey(p.mailMonth), bucket: p.bucket === "back_end" ? "be" : "fe", cleanCopy: cleanForModel(v.text, { promoCode: o.promoCode, fileName: o.filename, title: o.title }) });
+    const codes = [...codeRows.filter((c) => c.promoId === o.id).map((c) => c.code), ...(o.promoCode ? o.promoCode.split(/[,;\n]+/).map((c) => c.trim()) : []), p.creativeCode ?? "", p.codeKey ?? ""].filter(Boolean);
+    out.push({ id: o.id, codeKey: p.codeKey, launchMonth: monthKey(p.mailMonth), bucket: p.bucket === "back_end" ? "be" : "fe", cleanCopy: cleanForModel(v.text, { promoCode: o.promoCode, fileName: o.filename, title: o.title, codes }) });
   }
   return out;
 }
@@ -314,18 +407,22 @@ async function extraPastPromos(product: string, bucket: PromoBucket, exclude: st
 // ---------------------------------------------------------------------------------------------------------
 // The pipeline
 
+/**
+ * What started a run. `score_now`: the Score now button, the only run that may add a second prediction for the same
+ * copy and model (a re-score) or retry a transcription that just failed. `draft`: + Add new draft with "Score it".
+ * `review`: the automatic run after a promo's first review (shouldAutoScore).
+ */
+export type ScoreTrigger = "score_now" | "draft" | "review";
+
 export type ScorePromoInput = {
   organizationId: string;
   brandId: string;
   promoId: string;
   versionId?: string | null;
   actorId: string | null;
-  /** Scored now, before it mails (not a backfill): lets the second reading search the web for timeliness. */
-  current: boolean;
+  trigger: ScoreTrigger;
   /** "YYYY-MM": the planned mail month when the promo has none yet. */
   plannedMailMonth?: string | null;
-  /** Skip when this copy already has a prediction (the automatic run after a review). */
-  skipIfScored?: boolean;
 };
 
 export type ScoreOutcome = { status: "ok"; predictionId: string } | { status: "skipped" | "failed"; reason: string };
@@ -334,8 +431,12 @@ export async function scorePromoVersion(input: ScorePromoInput): Promise<ScoreOu
   if (running.has(input.promoId)) return { status: "skipped", reason: "This promo is already being scored." };
   running.add(input.promoId);
   const startedAt = new Date().toISOString();
-  setStep(input.promoId, "Reading the copy", startedAt);
+  let slot = false;
   try {
+    if (gate.active >= MAX_CONCURRENT_SCORING) setStep(input.promoId, "Waiting for other promos to finish scoring", startedAt);
+    await acquireSlot();
+    slot = true;
+    setStep(input.promoId, "Reading the copy", startedAt);
     const out = await score(input, startedAt);
     if (out.status === "failed") states.set(input.promoId, { state: "failed", reason: out.reason });
     else states.set(input.promoId, { state: "done" });
@@ -345,15 +446,15 @@ export async function scorePromoVersion(input: ScorePromoInput): Promise<ScoreOu
     states.set(input.promoId, { state: "failed", reason });
     return { status: "failed", reason };
   } finally {
+    if (slot) releaseSlot();
     running.delete(input.promoId);
   }
 }
 
-/** Start scoring in the background (after()/fire and forget). False when a run for this promo is already going. */
-export function startScoring(input: ScorePromoInput): boolean {
-  if (running.has(input.promoId)) return false;
-  void scorePromoVersion(input).catch(() => undefined);
-  return true;
+/** Start scoring in the background (fire and forget): the run's promise, or null when one for this promo is going. */
+export function startScoring(input: ScorePromoInput): Promise<ScoreOutcome> | null {
+  if (running.has(input.promoId)) return null;
+  return scorePromoVersion(input).catch((error: unknown) => ({ status: "failed" as const, reason: error instanceof Error ? error.message : "Scoring failed." }));
 }
 
 export const isScoring = (promoId: string) => running.has(promoId);
@@ -367,13 +468,15 @@ async function score(input: ScorePromoInput, startedAt: string): Promise<ScoreOu
   const code = await creativeCodeOf(db, promo);
   const ctx: Ctx = { organizationId: input.organizationId, promoId: promo.id, actorId: input.actorId, versionId: input.versionId ?? null, codeKey: code.codeKey, readingIds: [] };
 
-  const version = await versionToScore(db, ctx, promo, input.versionId, startedAt);
+  const version = await versionToScore(db, ctx, promo, input.versionId, startedAt, input.trigger);
   if ("error" in version) return { status: "failed", reason: version.error };
   ctx.versionId = version.id;
   const clean = cleanForModel(version.text, { promoCode: promo.promoCode, fileName: promo.filename, title: promo.title, codes: code.all });
   if (clean.length < MIN_TEXT_CHARS) return { status: "failed", reason: "After cleaning there is too little copy to read." };
   const hash = copyHash(clean);
-  if (input.skipIfScored) {
+  // Only Score now re-scores the same copy; every other run stops here before spending on readings.
+  const rescore = input.trigger === "score_now";
+  if (!rescore) {
     const existing = await platformTx((tx) => tx.promoPrediction.findFirst({ where: { promoId: promo.id, copyHash: hash }, select: { id: true } }));
     if (existing) return { status: "skipped", reason: "This copy already has a prediction." };
   }
@@ -381,9 +484,13 @@ async function score(input: ScorePromoInput, startedAt: string): Promise<ScoreOu
   const now = new Date();
   const facts = await salesFacts(code.codeKey);
   const late = isLate(facts.firstSale, now);
-  const mailMonth = monthKey(version.mailMonth) ?? monthKey(promo.mailMonth) ?? (monthDate(input.plannedMailMonth) ? input.plannedMailMonth!.slice(0, 7) : null) ?? facts.mailMonth;
-  // Web search only for a promo scored before it mails (plan §3.2): never for a late or past promo.
-  const web = input.current && !late && (!mailMonth || mailMonth >= monthKey(now)!);
+  const plannedMonth = monthKey(version.mailMonth) ?? monthKey(promo.mailMonth) ?? (monthDate(input.plannedMailMonth) ? input.plannedMailMonth!.slice(0, 7) : null);
+  const mailMonth = plannedMonth ?? facts.mailMonth;
+  const context = scoringContext({
+    plannedMonth, reportedMonth: facts.mailMonth, hasSales: Boolean(facts.firstSale), runStartDate: promo.runStartDate, source: promo.source, copiedFromId: promo.copiedFromId, now,
+  });
+  // Web search only for a genuine pre-mail prediction (plan §3.2): never for a backtest.
+  const web = context === "pre_mail";
   const offerType = offerTypeOf(bucket);
   const product = productOf(code.codeKey);
 
@@ -433,11 +540,17 @@ async function score(input: ScorePromoInput, startedAt: string): Promise<ScoreOu
     productAverage: { value: result.raw.productAverage, percentile: result.percentiles.productAverage, productCount: result.productCount },
     headToHead: h2h && group ? { percentile: result.percentiles.ph, position: h2h.position, groupSize: h2h.groupSize, others: group.others, tooCloseToCall: h2hRuns?.extra?.tooCloseToCall ?? null } : null,
     raw: result.raw, percentiles: result.percentiles, copyV3: result.copyV3, imputed: result.imputed,
-    hasMailMonth: Boolean(mailMonth), webSearch: R2.rubricVersion.endsWith(R2_WEB_SUFFIX),
+    context, trigger: input.trigger, hasMailMonth: Boolean(mailMonth), webSearch: R2.rubricVersion.endsWith(R2_WEB_SUFFIX),
     reused: { r1: R1.reused, r2: R2.reused, opening: OP.reused, h2h: h2hRuns?.reused ?? null },
   };
-  const prediction = await platformTx((tx) =>
-    tx.promoPrediction.create({
+  const prediction = await platformTx(async (tx) => {
+    // One prediction per promo, copy and model version, across servers, unless Score now asks for a re-score.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`promo-prediction:${promo.id}:${hash}:${art.version}`}))`;
+    if (!rescore) {
+      const dup = await tx.promoPrediction.findFirst({ where: { promoId: promo.id, copyHash: hash, modelVersion: art.version }, select: { id: true } });
+      if (dup) return null;
+    }
+    return tx.promoPrediction.create({
       data: {
         orgId: input.organizationId, promoId: promo.id, versionId: version.id, creativeCode: code.code, codeKey: code.codeKey, product, bucket,
         mailMonth: monthDate(mailMonth), copyHash: hash, modelVersion: art.version,
@@ -448,27 +561,34 @@ async function score(input: ScorePromoInput, startedAt: string): Promise<ScoreOu
         readingIds: [...new Set([...R1.ids, ...R2.ids, ...OP.ids, ...(h2hRuns?.ids ?? [])])],
       },
       select: { id: true },
-    }),
-  );
+    });
+  });
+  if (!prediction) return { status: "skipped", reason: "This copy already has a prediction from this model." };
   await db.promo.updateMany({ where: { id: promo.id }, data: { currentPredictionId: prediction.id, bucket } });
   await appendOrgAudit(input.organizationId, {
     actorId: input.actorId, action: "promo_prediction.created", targetType: "promo_prediction", targetId: prediction.id,
-    metadata: { promoId: promo.id, versionId: version.id, band: result.band, mode: result.mode, late },
+    metadata: { promoId: promo.id, versionId: version.id, band: result.band, mode: result.mode, late, context, trigger: input.trigger },
   });
   return { status: "ok", predictionId: prediction.id };
 }
 
 /**
- * After a written review finishes: write the promo breakdown from it (unless staff edited the breakdown) and start
- * the blind prediction in the background. The review's text never reaches the readers.
+ * After a written review finishes: write the promo breakdown from it (unless staff edited the breakdown) and, only when
+ * shouldAutoScore allows it, start the blind prediction in the background. The review's text never reaches the
+ * readers. Returns the scoring run's promise, or null when none was started.
  */
-export async function afterReview(input: { organizationId: string; brandId: string; promoId: string; sections: Partial<Record<SectionKey, string>>; actorId: string | null }): Promise<void> {
+export async function afterReview(input: { organizationId: string; brandId: string; promoId: string; sections: Partial<Record<SectionKey, string>>; actorId: string | null }): Promise<{ scoring: Promise<ScoreOutcome> | null }> {
   const db = tenantDb(input.organizationId);
-  const promo = await db.promo.findFirst({ where: { id: input.promoId, deletedAt: null }, select: { breakdown: true } });
-  if (!promo) return;
+  const promo = await db.promo.findFirst({ where: { id: input.promoId, deletedAt: null }, select: { breakdown: true, source: true, mailMonth: true, currentPredictionId: true } });
+  if (!promo) return { scoring: null };
   const next = breakdownFromSections(input.sections);
   if (next && !readBreakdown(promo.breakdown)?.editedByStaff) {
     await db.promo.updateMany({ where: { id: input.promoId }, data: { breakdown: next as unknown as Prisma.InputJsonValue } });
   }
-  startScoring({ organizationId: input.organizationId, brandId: input.brandId, promoId: input.promoId, actorId: input.actorId, current: true, skipIfScored: true });
+  const [analyses, predictions] = await Promise.all([
+    db.promoAnalysis.count({ where: { promoId: input.promoId } }),
+    platformTx((tx) => tx.promoPrediction.count({ where: { promoId: input.promoId } })),
+  ]);
+  if (!shouldAutoScore(promo, { analyses, predictions })) return { scoring: null };
+  return { scoring: startScoring({ organizationId: input.organizationId, brandId: input.brandId, promoId: input.promoId, actorId: input.actorId, trigger: "review" }) };
 }

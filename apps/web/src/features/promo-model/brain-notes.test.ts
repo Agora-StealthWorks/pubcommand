@@ -21,6 +21,7 @@ const rows: TrackedPrediction[] = Array.from({ length: 12 }, (_, i) => ({
   pullRank: (11 - i) / 12,
   pullMeasuredAt: new Date("2026-11-20T00:00:00Z"),
   isRerun: false,
+  preMail: true,
 }));
 
 describe("promo model Brain notes", () => {

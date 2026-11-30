@@ -18,6 +18,7 @@ import { RULES, ruleStatusNow, type RuleHistoryPoint } from "./rules";
 import {
   averageAnswers,
   buildTrackingReport,
+  isPreMail,
   judgedPredictions,
   previousMonth,
   reportMonth,
@@ -41,7 +42,7 @@ const nextMonthStart = (month: string) => {
   return date;
 };
 
-/** Every prediction with its pull rank and whether its code is a re-run. */
+/** Every prediction with its pull rank, whether it was scored pre-mail, and whether its code is a re-run. */
 export async function loadTrackedPredictions(tx: Prisma.TransactionClient): Promise<(TrackedPrediction & { readingIds: string[] })[]> {
   const rows = await tx.promoPrediction.findMany({
     select: {
@@ -62,6 +63,7 @@ export async function loadTrackedPredictions(tx: Prisma.TransactionClient): Prom
       pullRank: true,
       pullMeasuredAt: true,
       readingIds: true,
+      parts: true,
     },
     orderBy: { scoredAt: "asc" },
   });
@@ -70,7 +72,7 @@ export async function loadTrackedPredictions(tx: Prisma.TransactionClient): Prom
     ? await tx.promoPull.findMany({ where: { kind: "frozen30", source: "reporting", isRerun: true, codeKey: { in: keys } }, select: { codeKey: true, bucket: true } })
     : [];
   const rerun = new Set(reruns.map((row) => `${row.bucket}:${row.codeKey}`));
-  return rows.map((row) => ({ ...row, isRerun: Boolean(row.codeKey && rerun.has(`${row.bucket}:${row.codeKey}`)) }));
+  return rows.map(({ parts, ...row }) => ({ ...row, preMail: isPreMail(parts), isRerun: Boolean(row.codeKey && rerun.has(`${row.bucket}:${row.codeKey}`)) }));
 }
 
 /** Distinct creative codes whose earliest mail date falls in the month (Reporting's sales_records). */

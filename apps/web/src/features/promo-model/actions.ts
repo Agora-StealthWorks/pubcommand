@@ -12,7 +12,7 @@ import { extractSource } from "../promos/server";
 import { promoAction } from "../promos/guard";
 import { retier } from "../promos/insights";
 import { parseBucket, parseMonth, setCreativeCode } from "./codes";
-import { isScoring, scorePromoVersion, wordCount } from "./pipeline";
+import { isScoring, scorePromoVersion, wordCount, type ScoreTrigger } from "./pipeline";
 import { copyHash } from "./readers/run";
 import { readBreakdown } from "./review-parse";
 import type { PromoBreakdown } from "./view-types";
@@ -30,8 +30,9 @@ async function ownPromo(organizationId: string, brandId: string, promoId: string
   return promo;
 }
 
-function startScore(input: { organizationId: string; brandId: string; promoId: string; versionId: string | null; actorId: string; plannedMailMonth?: string | null }) {
-  after(() => scorePromoVersion({ ...input, current: true }).then(() => undefined));
+/** Score in the background. Whether it counts as a pre-mail prediction (and may search the web) is decided by the pipeline. */
+function startScore(input: { organizationId: string; brandId: string; promoId: string; versionId: string | null; actorId: string; plannedMailMonth?: string | null; trigger: ScoreTrigger }) {
+  after(() => scorePromoVersion(input).then(() => undefined));
 }
 
 /**
@@ -91,7 +92,7 @@ export async function addDraft(formData: FormData) {
   const next = field(formData, "next", 20);
   const score = next === "score";
   if (score) {
-    startScore({ organizationId: ctx.resolved.id, brandId: promo.brandId, promoId: promo.id, versionId: version.id, actorId: ctx.auth.user.id, plannedMailMonth: plannedMonth?.toISOString().slice(0, 7) ?? null });
+    startScore({ organizationId: ctx.resolved.id, brandId: promo.brandId, promoId: promo.id, versionId: version.id, actorId: ctx.auth.user.id, plannedMailMonth: plannedMonth?.toISOString().slice(0, 7) ?? null, trigger: "draft" });
   }
   redirect(back(`version=${version.id}&notice=${enc(score ? "Draft saved. Scoring it now: this takes a few minutes." : next === "lab" ? "Draft saved. Copy lab is coming soon." : "Draft saved.")}`));
 }
@@ -106,7 +107,7 @@ export async function scoreNow(formData: FormData) {
   }
   if (isScoring(promo.id)) redirect(page(promo.id, `${versionId ? `version=${versionId}&` : ""}notice=${enc("Already scoring this promo.")}`));
   await appendOrgAudit(ctx.resolved.id, { actorId: ctx.auth.user.id, action: "promo_prediction.requested", targetType: "promo", targetId: promo.id, metadata: { versionId } });
-  startScore({ organizationId: ctx.resolved.id, brandId: promo.brandId, promoId: promo.id, versionId, actorId: ctx.auth.user.id });
+  startScore({ organizationId: ctx.resolved.id, brandId: promo.brandId, promoId: promo.id, versionId, actorId: ctx.auth.user.id, trigger: "score_now" });
   redirect(page(promo.id, `${versionId ? `version=${versionId}&` : ""}notice=${enc("Scoring started: this takes a few minutes.")}`));
 }
 
