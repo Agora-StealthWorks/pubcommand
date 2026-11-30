@@ -114,14 +114,14 @@ export function SystemEmailEditor({
             </label>
             <div className="text-sm font-medium">
               <label htmlFor="system-email-body">Body</label>
-              <span className="block text-xs font-normal text-muted">Use Insert tag to add a placeholder.</span>
+              <span className="block text-xs font-normal text-muted">Use Insert tag to add a placeholder (placeholders work in text, not in link addresses).</span>
               <div className="mt-1">
                 <RichTextEditor
                   id="system-email-body"
                   name="body"
                   value={copy.body}
                   onChange={(html) => setCopy((current) => ({ ...current, body: html }))}
-                  features={{ images: false, embeds: false, colors: false, headings: false }}
+                  features={{ images: false, embeds: false, colors: false, headings: false, quotes: false, dividers: false, source: false }}
                   mergeTags={placeholders.map(([tag, description]) => ({ tag, description }))}
                   minHeight={200}
                   disabled={!canEdit}

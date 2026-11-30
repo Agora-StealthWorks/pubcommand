@@ -206,7 +206,9 @@ export function systemEmailCopyProblem(key: SystemEmailKey, copy: SystemEmailCop
     if (value.length > SYSTEM_EMAIL_LIMITS[field]) return `${labels[field]} is too long (${SYSTEM_EMAIL_LIMITS[field]} characters at most).`;
     if (field !== "body" && /[\r\n]/.test(value)) return `${labels[field]} must be one line.`;
     const allowed = SYSTEM_EMAILS[key].placeholders;
-    for (const [, name] of value.matchAll(/\{([a-z_]+)\}/g)) {
+    // In a rich body, check the text people will read: formatting inside a placeholder would hide it from the check.
+    const checked = field === "body" && isRichBody(value) ? richBodyText(value).join("\n") : value;
+    for (const [, name] of checked.matchAll(/\{([a-z_]+)\}/g)) {
       if (!Object.hasOwn(allowed, name!)) {
         const list = Object.keys(allowed);
         return `${labels[field]} uses {${name}}, which this email doesn't have.${list.length ? ` It can use ${list.map((item) => `{${item}}`).join(", ")}.` : " It has no placeholders."}`;

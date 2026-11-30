@@ -39,15 +39,19 @@ export function exposeMagicLinkOnPage(env: MailEnv = process.env): boolean {
 }
 
 /**
- * Where the reset link in the email points. Asked for on the console (admin.), it goes to the
- * app host instead, so the email never sends people to the admin address. The session cookie
+ * Where the reset link in the email points. Asked for on the console (admin.) or anywhere that
+ * isn't the app or an organization's address, it goes to the app host, so the email never sends
+ * people to the admin address. The session cookie
  * covers every host, so staff still reach the console after choosing a password.
  * Organization and app hosts keep their own address.
  */
 export function passwordResetLinkOrigin(origin: string, root: string): string {
   const url = new URL(origin);
   const site = resolveSite(url.host, root, url.searchParams);
-  if (site.kind !== "admin") return origin;
+  // Only PubCommand's own app and organization addresses are kept. Anything else (the console, the
+  // marketing site, an unknown host from a forged X-Forwarded-Host) gets the app address, so a reset
+  // link can never point at a host PubCommand does not control.
+  if (site.kind === "app" || site.kind === "org") return origin;
   return new URL(buildSiteUrl({ rootDomain: root, requestHost: url.host, site: { kind: "app" }, pathname: "/" })).origin;
 }
 

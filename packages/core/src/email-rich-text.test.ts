@@ -28,6 +28,14 @@ describe("system email rich text", () => {
     expect(html).toMatch(/<ol style="[^"]+"><li style="[^"]+">A<\/li><\/ol>/);
   });
 
+  it("keeps a list whole when it has a sub-list", () => {
+    expect(cleanRichBody("<ol><li><p>a</p><ol><li><p>b</p></li></ol></li><li><p>c</p></li></ol>")).toBe("<ol><li>a<br>b</li><li>c</li></ol>");
+  });
+
+  it("checks placeholders in the text even when formatting splits them", () => {
+    expect(systemEmailCopyProblem("sign_in", { ...SYSTEM_EMAILS.sign_in.defaults, body: "<p>Hi {organ<strong>ization</strong>}</p>" })).toMatch(/\{organization\}/);
+  });
+
   it("writes a plain-text version", () => {
     expect(richBodyText('<p>Hello <a href="https://x.com/">site</a></p><ol><li>One</li><li>Two</li></ol><p>Line<br>break</p>')).toEqual([
       "Hello site (https://x.com/)",

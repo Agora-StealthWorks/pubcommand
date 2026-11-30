@@ -75,6 +75,8 @@ function parse(html: string): Token[] {
   const out: Token[] = [];
   const stack: string[] = [];
   let skipping: string | null = null;
+  // Lists inside a list item are flattened into it; count them so their closing tags don't close the outer list.
+  let nestedLists = 0;
   const closeTo = (depth: number) => {
     while (stack.length > depth) out.push({ kind: "close", tag: stack.pop()! });
   };
@@ -127,7 +129,12 @@ function parse(html: string): Token[] {
       continue;
     }
     if (name === "ul" || name === "ol") {
-      if (inList()) continue;
+      if (inList()) {
+        if (!closing) nestedLists += 1;
+        else if (nestedLists > 0) nestedLists -= 1;
+        else closeTo(0);
+        continue;
+      }
       closeTo(0);
       if (!closing) {
         out.push({ kind: "open", tag: name });
@@ -136,6 +143,11 @@ function parse(html: string): Token[] {
       continue;
     }
     if (name === "li") {
+      // An item of a sub-list continues the outer item on a new line.
+      if (nestedLists > 0) {
+        if (!closing && out[out.length - 1]?.kind !== "br") out.push({ kind: "br" });
+        continue;
+      }
       const list = Math.max(stack.lastIndexOf("ul"), stack.lastIndexOf("ol"));
       if (closing) {
         const at = stack.lastIndexOf("li");

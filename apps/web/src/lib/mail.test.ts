@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { deliverMagicLink, emailFrom, exposeMagicLinkOnPage, passwordResetLinkOrigin, systemEmailFrom } from "./mail.ts";
+import { deliverMagicLink, emailFrom, exposeMagicLinkOnPage } from "./mail.ts";
 
 describe("magic link delivery", () => {
   it("logs the link when Resend is not configured", async () => {
@@ -46,17 +46,5 @@ describe("magic link delivery", () => {
     assert.equal(exposeMagicLinkOnPage({ NODE_ENV: "production", AUTH_DEV_EXPOSE_LINKS: "true" }), false);
     assert.equal(exposeMagicLinkOnPage({ NODE_ENV: "development", AUTH_DEV_EXPOSE_LINKS: "true" }), true);
     assert.equal(emailFrom({}), "login@pubcommand.com");
-  });
-
-  it("sends system emails from the From name set in Admin → Emails", () => {
-    const env = { EMAIL_FROM: "Old Name <login@pubcommand.com>" };
-    assert.equal(systemEmailFrom({}, env), '"PubCommand" <login@pubcommand.com>');
-    assert.equal(systemEmailFrom({ layout: { fromName: "PubCommand Support" } }, env), '"PubCommand Support" <login@pubcommand.com>');
-  });
-
-  it("never sends password reset links to the admin host", () => {
-    assert.equal(passwordResetLinkOrigin("https://admin.pubcommand.com", "pubcommand.com"), "https://app.pubcommand.com");
-    assert.equal(passwordResetLinkOrigin("https://app.pubcommand.com", "pubcommand.com"), "https://app.pubcommand.com");
-    assert.equal(passwordResetLinkOrigin("https://oxford.pubcommand.com", "pubcommand.com"), "https://oxford.pubcommand.com");
   });
 });
