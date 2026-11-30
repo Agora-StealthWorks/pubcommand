@@ -96,7 +96,7 @@ export function PromoRecord(props: PromoRecordProps) {
         </div>
       </header>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <HeadlineBlock view={view} versionLabel={viewed?.label ?? null} />
         <PredictionCard prediction={view.prediction} scoring={view.scoring} canScore={view.canScore} />
       </div>
@@ -164,9 +164,9 @@ function HeadlineBlock({ view, versionLabel }: { view: PromoModelView; versionLa
   const empty = !eyebrow && !headline && !subhead;
   return (
     <section className="rounded-lg border border-line bg-white p-4 sm:p-5">
-      <p className="text-xs text-muted">The promo&apos;s own headline block{versionLabel ? ` · ${versionLabel}` : ""}</p>
+      <p className="text-xs text-muted">Headline{versionLabel ? ` · ${versionLabel}` : ""}</p>
       {empty ? (
-        <p className="mt-3 text-sm text-muted">Not read yet. The headline block appears once the copy has been read.</p>
+        <p className="mt-3 text-sm text-muted">Appears here once the copy has been read.</p>
       ) : (
         <>
           {eyebrow ? <p className="pc-break mt-2 text-sm font-semibold text-[#b42318]">{eyebrow}</p> : null}
@@ -204,7 +204,7 @@ export function PredictionCard({ prediction: p, scoring, canScore }: { predictio
         <h2 className="text-sm font-semibold">Predicted pull</h2>
         <ScoringLine scoring={scoring} />
         {scoring.state === "none" || scoring.state === "done" ? (
-          <p className="text-sm text-muted">{canScore ? "Not scored yet. Score it to get a blind prediction, frozen before mailing." : "Not configured: the AI isn't set up for scoring here."}</p>
+          <p className="text-sm text-muted">{canScore ? "Not scored yet. Score it to get a blind prediction, frozen before mailing." : "Scoring is not set up here yet."}</p>
         ) : null}
       </section>
     );

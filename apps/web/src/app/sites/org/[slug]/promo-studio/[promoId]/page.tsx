@@ -210,7 +210,7 @@ export default async function PromoPage({
             <span title={shown.gurus.some((g) => g.original !== g.name) ? `Detected as ${promo.gurus.join(", ")}` : undefined}>· {shown.gurus.map((g) => g.name).join(", ")}</span>
           ) : null}
           {perf?.tier ? <TierBadge tier={perf.tier} title={describeTier(perf)} /> : null}
-          {promo.promoType ? <Badge>{promo.promoType}</Badge> : null}
+          {promo.promoType && promo.promoType.toLowerCase().replace(/[^a-z]/g, "") !== view?.bucket?.replace("_", "") ? <Badge>{promo.promoType}</Badge> : null}
           {promo.promoStatus ? <Badge>{promo.promoStatus}</Badge> : null}
         </>
       }

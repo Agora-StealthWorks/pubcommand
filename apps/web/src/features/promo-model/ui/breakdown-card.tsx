@@ -66,12 +66,12 @@ export function BreakdownCard({
             ))}
           </dl>
           <p className="mt-3 text-xs text-muted">
-            {breakdown.editedByStaff ? "Corrected by staff; the review pass no longer overwrites it." : "Written from the copy by the review pass; staff can correct it."}
+            {breakdown.editedByStaff ? "Corrected by staff. New reviews won't overwrite it." : "Written automatically from the copy. Use Edit to correct it."}
           </p>
         </>
       ) : (
         <div className="mt-2 space-y-2 text-sm text-muted">
-          <p>No breakdown yet. It is written by the review pass once the copy has been read.</p>
+          <p>No breakdown yet. It fills in automatically once the copy has been reviewed.</p>
           {writable ? (
             <Link href={editHref} className="inline-block font-semibold text-accent hover:underline">
               Fill it in by hand
@@ -99,7 +99,7 @@ function BreakdownForm({ breakdown: b, promoId, versionId, cancelHref, action }:
       <input type="hidden" name="versionId" value={versionId ?? ""} />
       <div>
         <h2 className="font-semibold">Edit what this promo is</h2>
-        <p className="mt-1 text-sm text-muted">Your corrections are kept: the review pass won't overwrite them.</p>
+        <p className="mt-1 text-sm text-muted">Your corrections are kept. New reviews won't overwrite them.</p>
       </div>
       <Field name="about" label="What it's about" value={b?.about} multiline />
       <Field name="bigIdea" label="Big idea" value={b?.bigIdea} multiline />
