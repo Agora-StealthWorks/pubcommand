@@ -132,15 +132,16 @@ export type OrgBrandBrandingRow = {
 };
 
 /**
- * Console → an organization → Branding: each brand's logos and main color. The first brand (by
+ * Console → an organization → Brand branding: each brand's logos and main color. The first brand (by
  * name) with a logo or color is the organization's look on Home and in its sidebar.
  */
 export function OrgBrandingSection({ organizationId, brands, canEdit, action }: { organizationId: string; brands: OrgBrandBrandingRow[]; canEdit: boolean; action: FormAction }) {
   return (
     <section id="branding" className={section}>
-      <h2 className={heading}>Branding</h2>
+      <h2 className={heading}>Brand branding</h2>
       <p className="mt-1 text-sm text-muted">
-        Each brand&apos;s logo and main color. The first brand (by name) that has one is the organization&apos;s look on the Home page and in its sidebar.
+        Each brand&apos;s logo and main color (for example MTA or The Oxford Club). The organization&apos;s sidebar uses these; the Home page card uses the
+        organization logo above, or the first brand (by name) with a logo when the organization has none.
         Organization admins can change the same thing in Settings → Brands → Brand defaults.
       </p>
       {brands.length === 0 ? <p className="mt-2 text-sm text-muted">This organization has no brands.</p> : null}

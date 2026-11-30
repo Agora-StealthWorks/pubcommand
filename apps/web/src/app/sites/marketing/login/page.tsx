@@ -1,6 +1,8 @@
 import { Button, Card, Input, Label } from "@pubcommand/ui";
 import Link from "next/link";
+import { resolveOrgBySlug } from "@pubcommand/db";
 import { BrandLogo } from "@/components/brand";
+import { orgBrandingSummary } from "@/features/org-branding/server";
 import { emailLoginEnabled, exposeMagicLinkOnPage } from "@/lib/mail";
 import { currentRequest } from "@/lib/request";
 
@@ -20,6 +22,11 @@ export default async function LoginPage({
   const keep = new URLSearchParams();
   const search = new URLSearchParams(request.search.replace(/^\?/, ""));
   for (const key of ["org", "site"]) if (search.get(key)) keep.set(key, search.get(key)!);
+  const withQueryPath = (path: string, extra: Record<string, string>) => {
+    const params = new URLSearchParams(keep);
+    for (const [key, value] of Object.entries(extra)) params.set(key, value);
+    return `${path}?${params.toString()}`;
+  };
   const withQuery = (extra: Record<string, string>) => {
     const params = new URLSearchParams(keep);
     for (const [key, value] of Object.entries(extra)) params.set(key, value);
@@ -27,13 +34,25 @@ export default async function LoginPage({
     return `/login${text ? `?${text}` : ""}`;
   };
   const forgot = query.forgot === "1";
+  // On an organization's own address, its logo (Settings → General → Organization logo) and name.
+  const org = request.site.kind === "org" ? await resolveOrgBySlug(request.site.slug) : null;
+  const orgLook = org && !org.redirected ? await orgBrandingSummary(org.id) : null;
+  const orgLogo = org && orgLook && (orgLook.hasLight || orgLook.hasDark)
+    ? { src: withQueryPath("/org-logo", { v: String(orgLook.version) }), onColor: !orgLook.hasLight, background: orgLook.primaryColor ?? "#1f2a44" }
+    : null;
 
   return (
     <main data-surface="login" className="mx-auto flex w-full flex-1 max-w-md flex-col justify-center px-4 py-12 sm:px-6 sm:py-16">
-      <Link href="/" className="block w-full" aria-label="PubCommand home">
-        <BrandLogo className="mx-auto block h-auto w-full" />
-      </Link>
-      <h1 className="mt-4 text-3xl font-semibold">{forgot ? "Reset your password" : "Log in"}</h1>
+      {orgLogo ? (
+        <div className="flex justify-center rounded-lg p-4" style={orgLogo.onColor ? { background: orgLogo.background } : undefined}>
+          <img src={orgLogo.src} alt={`${org!.name} logo`} className="max-h-24 max-w-full object-contain" />
+        </div>
+      ) : (
+        <Link href="/" className="block w-full" aria-label="PubCommand home">
+          <BrandLogo className="mx-auto block h-auto w-full" />
+        </Link>
+      )}
+      <h1 className="mt-4 text-3xl font-semibold">{forgot ? "Reset your password" : org && !org.redirected ? `Log in to ${org.name}` : "Log in"}</h1>
       {query.sent ? <p className="mt-4 text-sm text-[#067647]">If that account exists, a sign-in link is ready.</p> : null}
       {query.forgot === "sent" ? (
         <p className="mt-4 text-sm text-[#067647]" role="status">

@@ -42,7 +42,8 @@ Press **Ctrl + K** (**Cmd + K** on a Mac) and type a page name, such as "Emails"
 1. Open **Organizations**. Search by name or address. Tabs: **Active** and **Deleted (n)**.
 2. Click **Edit** to open its page: plan (**Change plan**) and members (**Save role**, **Remove**, **Add member**).
 3. **More actions** has the rare tools: **Add me as admin**, **Impersonate** (type a member's email), **Suspend** / **Reactivate**.
-4. **Branding** on the same page: each brand's logo for light backgrounds, logo for dark backgrounds and **Main color**. Choose a file or type a color like `#1f2a44`, then click **Save <brand> branding**. Tick **Remove this logo** to take one away. The first brand (by name) with a logo or color is how the organization looks on the Home page and in its menu.
+4. **Organization logo** on the same page: the organization's own logo (for example The Oxford Group) for light and dark backgrounds, and its **Main color**. It shows on the organization's card on the Home page and on its sign-in page. Choose a file or type a color like `#1f2a44`, then click **Save <organization> branding**. Organization admins can change it too, in **Settings → General**.
+   **Brand branding** below it does the same for each brand (for example MTA, The Oxford Club). The organization's menu uses brand logos; the Home card uses a brand logo only when the organization has no logo of its own.
 5. **Open org** opens its site in a new tab.
 6. **New organization**: name, plan, niche and first admin email, then **Create organization**.
 
@@ -89,7 +90,7 @@ Organizations' own emails are in their **Settings → Email**, not here.
 | What's happening | What to do |
 | --- | --- |
 | I can't see Roles & groups or AI Agents | They're for super admins. |
-| An organization's card on Home has no logo | Open the organization → **Branding** and upload a logo for its first brand (or ask its admin: **Settings → Brands → Brand defaults**). |
+| An organization's card on Home has no logo | Open the organization → **Organization logo** and upload one (or ask its admin: **Settings → General**). |
 | An organization says an app is missing | Check **Apps** first (is it off for everyone?), then the organization's plan on its **Edit** page, then its own **Settings → Apps** switch. |
 
 ## Good to know
