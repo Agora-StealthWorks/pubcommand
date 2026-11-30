@@ -27,6 +27,8 @@ Nothing here writes to the database: `runReading` takes an optional `save(readin
 - Determinism: `claude-opus-5-5` rejects `temperature`, and `runStructured` has no such option. Readers run at
   effort `medium` (`opening`/`lead`: `low`), twice, and the runs are averaged. `runTwice` reports agreement;
   for `h2h` the two runs see different shuffled orders and `tooCloseToCall` flags a split top pick.
+- Storage is the caller's: `pipeline.ts` saves each run to `promo_readings` (a `transcribe` run is stored with part
+  `transcript`, as the table's check constraint names it; r2 rows are keyed `<copy hash>|<launch month>|<offer type>`).
 - The scorer drops the timeliness answers (`R2_TIMELINESS_KEYS`) when a promo has no launch month.
 
 ## The firewall (hard rule)

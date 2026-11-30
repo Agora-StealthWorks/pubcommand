@@ -2,15 +2,15 @@ import { describe, expect, it } from "vitest";
 import { locateCub } from "./analysis";
 import { SAMPLE_ANSWER, SAMPLE_COPY } from "./fixtures";
 import { parseAnalysis, parseCub, parseHeadline, parseIntel, parseOffer, parseOutline, parseSixteenWord, parseTease } from "./parse";
-import { ANALYSIS_SYSTEM, analysisContext, directiveBlock, matchDirectory, pickCalibration, reevaluatePrompt, type CalibrationExample } from "./prompt";
+import { ANALYSIS_SYSTEM, analysisContext, directiveBlock, matchDirectory } from "./prompt";
 import { blend, DIMENSION_WEIGHTS, DIMENSIONS, finalScore, parseScorecard, TOTAL_WEIGHT } from "./score";
-import { activeSection, progressPercent, SECTION_KEYS, splitSections } from "./sections";
+import { activeSection, ALL_SECTION_KEYS, LEGACY_SECTION_KEYS, progressPercent, SECTION_KEYS, splitSections } from "./sections";
 import { analysisDigest, analysisMarkdown, buildStored, cubQuotes, currentAnalysis, effectiveScorecard, intelNote, isIncomplete, sourceCopyNote } from "./stored";
 
 describe("sections", () => {
-  it("cuts a full answer into all eight sections, in order", () => {
+  it("cuts a full (pre-v1, eight-section) answer into every section, in order", () => {
     const s = splitSections(SAMPLE_ANSWER, true);
-    expect(SECTION_KEYS.every((k) => s[k]?.complete)).toBe(true);
+    expect(ALL_SECTION_KEYS.every((k) => s[k]?.complete)).toBe(true);
     expect(s.HEADLINE!.text.startsWith("**Eyebrow:**")).toBe(true);
     expect(progressPercent(s)).toBe(100);
     expect(activeSection(s)).toBeNull();
@@ -24,7 +24,8 @@ describe("sections", () => {
     expect(s.SIXTEEN_WORD).toMatchObject({ complete: false });
     expect(s.SIXTEEN_WORD!.text).toContain("Q3");
     expect(activeSection(s)).toBe("SIXTEEN_WORD");
-    expect(progressPercent(s)).toBe(25);
+    // Two of the six review sections are finished.
+    expect(progressPercent(s)).toBe(33);
     expect(s.CUB).toBeUndefined();
   });
 
@@ -197,22 +198,13 @@ describe("attribution", () => {
 });
 
 describe("prompt", () => {
-  it("system prompt is stable, niche-neutral and lists the format", () => {
+  it("system prompt is stable, niche-neutral and lists the six review sections only", () => {
     for (const key of SECTION_KEYS) expect(ANALYSIS_SYSTEM).toContain(`<<${key}>>`);
+    for (const key of LEGACY_SECTION_KEYS) expect(ANALYSIS_SYSTEM).not.toContain(`<<${key}>>`);
     expect(ANALYSIS_SYSTEM).toContain("Why now?");
-    expect(ANALYSIS_SYSTEM).toContain("Call to Action / Urgency");
+    // Promo Model v1: no scorecard, no CUB, no calibration against real results.
+    expect(ANALYSIS_SYSTEM).not.toMatch(/scorecard|Call to Action \/ Urgency|Adjustment:|proven winners|CUB|1-10/i);
     expect(ANALYSIS_SYSTEM).not.toMatch(/50.?70|retire|stock market/i);
-  });
-
-  it("calibration keeps anchors and ranks the rest by relevance", () => {
-    const ex = (id: string, extra: Partial<CalibrationExample> = {}): CalibrationExample => ({ id, title: id, gurus: [], publisher: null, product: null, promoType: null, bigIdea: "", predicted: null, performance: null, myScore: null, notes: "", bestPerformer: false, ...extra });
-    const picked = pickCalibration(
-      [ex("a"), ex("b", { gurus: ["Alan Reyes"] }), ex("c", { performance: 9.5 }), ex("d", { promoType: "Front-end" })],
-      { gurus: ["alan reyes"], promoType: "Front-end", topics: [] },
-      2,
-    );
-    expect(picked.anchors.map((e) => e.id)).toEqual(["c"]);
-    expect(picked.standard.map((e) => e.id)).toEqual(["b", "d"]);
   });
 
   it("context carries the brand reader, directive, modality, and run date", () => {
@@ -222,26 +214,18 @@ describe("prompt", () => {
       matches: [{ kind: "publication", name: "Vital Gazette Letter", publications: ["Vital Gazette Letter"], editors: ["Alan Reyes"] }],
       publicationBlock: "",
       editorProfiles: [],
-      calibration: [],
-      lessons: [{ title: "Name the research", body: "Promos that name the study convert better.", pinned: true }],
       brainNotes: [],
       visual: false,
       title: "Morning Habit",
       runStartDate: "2026-10-01",
       promoCode: "VGL123",
-      known: { gurus: [], promoType: null, publisher: null, product: null },
     });
     expect(ctx).toContain("Reader: Adults 45-75");
     expect(ctx).toContain("the Publisher is Gazette Daily");
     expect(ctx).toContain("words only");
     expect(ctx).toContain("Started running around: 2026-10-01");
-    expect(ctx).toContain("Name the research");
-  });
-
-  it("re-evaluation prompt carries the feedback and the strong-signal flag", () => {
-    const p = reevaluatePrompt({ brandContext: "Brand: X", scorecardText: "1. Hook Strength: 5/10 — ok", promoType: "Front-end", performance: 9, myScore: null, notes: "Crushed it", strongSignal: true });
-    expect(p).toContain("Real-world performance: 9/10");
-    expect(p).toContain("STRONG SIGNAL");
+    // The firewall: no real-world results, calibration or lessons in the review's context.
+    expect(ctx).not.toMatch(/calibrat|Real-world performance|Proven winners|What this brand has learned|best performer/i);
   });
 });
 
@@ -268,7 +252,8 @@ describe("stored analysis", () => {
     const cut = SAMPLE_ANSWER.slice(0, SAMPLE_ANSWER.indexOf("<<TEASE>>") + 30);
     const stored = buildStored({ raw: cut, finished: false, visual: true, matches: [] });
     expect(stored.truncated).toBe(true);
-    expect(stored.incomplete).toEqual(["TEASE", "INTEL", "SCORECARD"]);
+    // Only the six current sections count as missing; CUB and SCORECARD are legacy.
+    expect(stored.incomplete).toEqual(["TEASE", "INTEL"]);
     expect(stored.scorecard.final).toBeNull();
     expect(analysisDigest(stored)!.final).toBeNull();
   });
