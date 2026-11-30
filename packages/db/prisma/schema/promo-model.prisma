@@ -1,0 +1,211 @@
+// Promo Model v1: the promo prediction model's tables (docs/REPORTING.md, "Same-list pull").
+//
+// Platform tables (no tenant RLS; platform_only like sales_records; read and written through platformTx()):
+// PromoModelVersion, PromoPull, PromoReading, PromoPrediction, PromoModelExperiment.
+// Their organization_id column is a plain nullable reference that server code filters on. The Prisma field is
+// called orgId on purpose: a field named organizationId would put the model on the tenant client
+// (packages/db/src/tenant.ts), whose queries row-level security would then refuse.
+//
+// Organization tables (organization_id NOT NULL + tenant_isolation RLS, like the Promo Analyzer tables):
+// PromoCode, PromoVersion, CopyLabComparison.
+
+/// One trained version of the model. At most one is production (partial unique index).
+model PromoModelVersion {
+  /// e.g. "v1".
+  id             String    @id
+  /// production | candidate | retired
+  status         String    @default("candidate")
+  config         Json
+  metrics        Json      @default("{}")
+  artifactHash   String?   @map("artifact_hash")
+  trainedThrough DateTime? @map("trained_through") @db.Date
+  promotedAt     DateTime? @map("promoted_at")
+  promotedById   String?   @map("promoted_by_id") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  @@map("promo_model_versions")
+}
+
+/// The 30-day same-list pull of one creative code in one bucket (built nightly from sales_records).
+/// kind "current" is replaced every night; kind "frozen30" is written once, when the result is complete, and never updated.
+model PromoPull {
+  id           String   @id @default(uuid()) @db.Uuid
+  /// normalizeCode(creative code): upper case, letters and digits only.
+  codeKey      String   @map("code_key")
+  creativeCode String   @map("creative_code")
+  /// front_end | back_end
+  bucket       String
+  /// The promo effect (log scale): how the promo sold compared with other promos sent to the same lists.
+  pull         Float
+  /// Percentile of pull within its bucket (0–1].
+  pullRank     Float    @map("pull_rank")
+  lists        Int
+  firstSale    DateTime @map("first_sale") @db.Date
+  /// Month of the code's earliest Monthly mail date.
+  mailMonth    DateTime? @map("mail_month") @db.Date
+  /// First sale more than 60 days after the mail month.
+  isRerun      Boolean  @default(false) @map("is_rerun")
+  /// The last sale day counted in any of the code's 30-day windows.
+  windowEnd    DateTime @map("window_end") @db.Date
+  /// current | frozen30
+  kind         String   @default("current")
+  /// reporting | testbed
+  source       String   @default("reporting")
+  computedAt   DateTime @default(now()) @map("computed_at")
+
+  @@unique([codeKey, bucket, kind, source])
+  @@index([kind, bucket])
+  @@map("promo_pulls")
+}
+
+/// One AI reading of a piece of copy. Immutable: keyed by copy hash so the same text is never read twice.
+model PromoReading {
+  id            String   @id @default(uuid()) @db.Uuid
+  orgId         String?  @map("organization_id") @db.Uuid
+  promoId       String?  @map("promo_id") @db.Uuid
+  versionId     String?  @map("version_id") @db.Uuid
+  codeKey       String?  @map("code_key")
+  copyHash      String   @map("copy_hash")
+  /// r1 | r2 | opening | lead | h2h | transcript
+  part          String
+  rubricVersion String   @map("rubric_version")
+  readerModel   String   @map("reader_model")
+  run           Int      @default(1)
+  answers       Json
+  inputTokens   Int      @default(0) @map("input_tokens")
+  outputTokens  Int      @default(0) @map("output_tokens")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([copyHash, part, rubricVersion, readerModel])
+  @@index([promoId])
+  @@map("promo_readings")
+}
+
+/// A score, frozen when it is made. Only pullRank and pullMeasuredAt may be filled later (a trigger enforces it).
+model PromoPrediction {
+  id              String    @id @default(uuid()) @db.Uuid
+  orgId           String?   @map("organization_id") @db.Uuid
+  promoId         String?   @map("promo_id") @db.Uuid
+  versionId       String?   @map("version_id") @db.Uuid
+  creativeCode    String?   @map("creative_code")
+  codeKey         String?   @map("code_key")
+  product         String
+  /// front_end | back_end
+  bucket          String
+  scoredAt        DateTime  @default(now()) @map("scored_at")
+  mailMonth       DateTime? @map("mail_month") @db.Date
+  copyHash        String    @map("copy_hash")
+  modelVersion    String    @map("model_version")
+  rubricVersions  Json      @map("rubric_versions")
+  readerModels    Json      @map("reader_models")
+  scoreFinal      Float     @map("score_final")
+  scoreCopy       Float     @map("score_copy")
+  scoreProductAvg Float     @map("score_product_avg")
+  scoreH2h        Float     @map("score_h2h")
+  percentile      Float
+  /// low | middle | high
+  band            String
+  parts           Json
+  /// Scored after the code's first sale: never used to judge the model.
+  late            Boolean   @default(false)
+  readingIds      String[]  @default([]) @map("reading_ids") @db.Uuid
+  /// Filled once from the frozen 30-day pull.
+  pullRank        Float?    @map("pull_rank")
+  pullMeasuredAt  DateTime? @map("pull_measured_at")
+
+  @@index([codeKey, bucket])
+  @@index([promoId, scoredAt])
+  @@index([orgId, scoredAt])
+  @@map("promo_predictions")
+}
+
+/// One model experiment. Append-only; a hypothesis is required.
+model PromoModelExperiment {
+  id           String   @id @default(uuid()) @db.Uuid
+  config       Json
+  hypothesis   String
+  createdById  String?  @map("created_by_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at")
+  metrics      Json     @default("{}")
+  n            Int      @default(0)
+  triedCount   Int      @default(0) @map("tried_count")
+  holdoutChecked Boolean @default(false) @map("holdout_checked")
+
+  @@index([createdAt])
+  @@map("promo_model_experiments")
+}
+
+/// A code on a promo: its creative code, campaign and list codes, order-form codes and aliases.
+model PromoCode {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  promoId        String       @map("promo_id") @db.Uuid
+  /// creative | campaign | list | order_form | alias
+  kind           String
+  code           String
+  /// normalizeCode(code).
+  codeKey        String       @map("code_key")
+  source         String       @default("manual")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  promo          Promo        @relation(fields: [promoId], references: [id], onDelete: Cascade)
+
+  @@unique([promoId, kind, codeKey])
+  @@index([codeKey])
+  @@index([organizationId])
+  @@map("promo_codes")
+}
+
+/// One version of a promo's copy (the legal final, an alt lead, a transcript…). The model reads a version.
+model PromoVersion {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  brandId        String       @map("brand_id") @db.Uuid
+  promoId        String       @map("promo_id") @db.Uuid
+  label          String
+  /// draft | live | retired
+  status         String       @default("draft")
+  /// docx | pdf_text | vision_transcript | video_transcript | pasted | page_capture
+  source         String
+  /// The raw text as it came in.
+  text           String
+  copyHash       String       @map("copy_hash")
+  wordCount      Int          @default(0) @map("word_count")
+  pageCount      Int?         @map("page_count")
+  irisPage       String?      @map("iris_page")
+  isPrimary      Boolean      @default(false) @map("is_primary")
+  mailMonth      DateTime?    @map("mail_month") @db.Date
+  createdById    String?      @map("created_by_id") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  brand          Brand        @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  promo          Promo        @relation("PromoVersions", fields: [promoId], references: [id], onDelete: Cascade)
+  currentOf      Promo[]      @relation("PromoCurrentVersion")
+
+  @@index([organizationId, promoId])
+  @@index([copyHash])
+  @@map("promo_versions")
+}
+
+/// Copy lab: variants of one piece of copy ranked twice by the model, with the split-test winner when known.
+model CopyLabComparison {
+  id              String       @id @default(uuid()) @db.Uuid
+  organizationId  String       @map("organization_id") @db.Uuid
+  brandId         String       @map("brand_id") @db.Uuid
+  product         String
+  title           String
+  variants        Json
+  rankingRun1     Json         @map("ranking_run1")
+  rankingRun2     Json         @map("ranking_run2")
+  tooClose        Boolean      @default(false) @map("too_close")
+  splitTestWinner String?      @map("split_test_winner")
+  recordedAt      DateTime?    @map("recorded_at")
+  createdById     String       @map("created_by_id") @db.Uuid
+  createdAt       DateTime     @default(now()) @map("created_at")
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  brand           Brand        @relation(fields: [brandId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, brandId, createdAt])
+  @@map("copy_lab_comparisons")
+}

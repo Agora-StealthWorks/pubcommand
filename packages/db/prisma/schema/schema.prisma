@@ -55,6 +55,9 @@ model Organization {
   promos         Promo[]
   promoAnalyses  PromoAnalysis[]
   promoFiles     PromoFile[]
+  promoCodes     PromoCode[]
+  promoVersions  PromoVersion[]
+  copyLabComparisons CopyLabComparison[]
   knowledgePages KnowledgePage[]
   aiUsage        AiUsageLog[]
 
@@ -124,6 +127,8 @@ model Brand {
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   workspaces     Workspace[]
   promos         Promo[]
+  promoVersions  PromoVersion[]
+  copyLabComparisons CopyLabComparison[]
   knowledgePages KnowledgePage[]
 
   @@unique([organizationId, slug])

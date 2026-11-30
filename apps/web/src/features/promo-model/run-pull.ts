@@ -1,0 +1,132 @@
+import { Prisma } from "@pubcommand/db";
+import { reportingTx } from "@/features/reporting/db";
+import { fitPulls, type PullBucket, type PullPair, type PullResult } from "./pull";
+
+/**
+ * The nightly same-list pull (job promo-model.pull). Reads Reporting's sales_records (a platform table) with the
+ * 30-day windowing done in SQL, fits the pull (pull.ts) and saves it to promo_pulls:
+ * - kind "current": every code's latest pull, replaced each run;
+ * - kind "frozen30": written once per code and bucket, the first time its result is complete, never updated;
+ * - then fills pull_rank / pull_measured_at on predictions that were made before the code's first sale (not late)
+ *   and have no pull yet.
+ */
+
+/** Same normalizer as normalizeCode (modules/promo-studio/performance.ts): upper case, letters and digits only. */
+const CODE_KEY_SQL = Prisma.sql`regexp_replace(upper(creative_code), '[^A-Z0-9]', '', 'g')`;
+/** Same as pullBucket(): pub type ignoring case and anything but letters. */
+const BUCKET_SQL = Prisma.sql`CASE regexp_replace(lower(pub_type), '[^a-z]', '', 'g') WHEN 'frontend' THEN 'front_end' WHEN 'backend' THEN 'back_end' END`;
+
+const iso = (date: Date) => date.toISOString().slice(0, 10);
+
+/** Pairs (summed over each pair's first 30 days), the last sale day, and each code's earliest mail date. */
+export async function loadPullInputs(tx: Prisma.TransactionClient): Promise<{ pairs: PullPair[]; end: string | null; mailDates: Map<string, string> }> {
+  const pairs = await tx.$queryRaw<{ code_key: string; creative_code: string; vendor: string; bucket: PullBucket; orders: number; sales: number; start: Date }[]>`
+    WITH usable AS (
+      SELECT ${CODE_KEY_SQL} AS code_key, creative_code, vendor, ${BUCKET_SQL} AS bucket, sale_date, orders, revenue_cents
+      FROM sales_records
+      WHERE btrim(vendor) <> ''
+    ), rows AS (
+      SELECT * FROM usable WHERE bucket IS NOT NULL AND code_key NOT IN ('', '0')
+    ), firsts AS (
+      SELECT code_key, vendor, min(sale_date) AS first_day FROM rows GROUP BY code_key, vendor
+    )
+    SELECT r.code_key, min(r.creative_code) AS creative_code, r.vendor, r.bucket,
+      sum(r.orders)::float8 AS orders, (sum(r.revenue_cents) / 100.0)::float8 AS sales, min(r.sale_date) AS start
+    FROM rows r JOIN firsts f ON f.code_key = r.code_key AND f.vendor = r.vendor
+    WHERE r.sale_date < f.first_day + 30
+    GROUP BY r.code_key, r.vendor, r.bucket`;
+  const meta = await tx.$queryRaw<{ code_key: string | null; end_day: Date | null; mail_date: Date | null }[]>`
+    WITH rows AS (
+      SELECT ${CODE_KEY_SQL} AS code_key, ${BUCKET_SQL} AS bucket, sale_date, mail_date
+      FROM sales_records
+      WHERE btrim(vendor) <> ''
+    )
+    SELECT NULL AS code_key, max(sale_date) AS end_day, NULL::date AS mail_date FROM rows WHERE bucket IS NOT NULL AND code_key NOT IN ('', '0')
+    UNION ALL
+    SELECT code_key, NULL, min(mail_date) FROM rows
+    WHERE bucket IS NOT NULL AND code_key NOT IN ('', '0') AND mail_date IS NOT NULL
+    GROUP BY code_key`;
+  const endRow = meta.find((row) => row.code_key === null);
+  const mailDates = new Map<string, string>();
+  for (const row of meta) if (row.code_key && row.mail_date) mailDates.set(row.code_key, iso(row.mail_date));
+  return {
+    pairs: pairs.map((row) => ({
+      codeKey: row.code_key,
+      creativeCode: row.creative_code,
+      vendor: row.vendor,
+      bucket: row.bucket,
+      orders: Number(row.orders),
+      sales: Number(row.sales),
+      start: iso(row.start),
+    })),
+    end: endRow?.end_day ? iso(endRow.end_day) : null,
+    mailDates,
+  };
+}
+
+const toRow = (result: PullResult, kind: "current" | "frozen30", computedAt: Date) => ({
+  codeKey: result.codeKey,
+  creativeCode: result.creativeCode,
+  bucket: result.bucket,
+  pull: result.pull,
+  pullRank: result.pullRank,
+  lists: result.lists,
+  firstSale: new Date(`${result.firstSale}T00:00:00Z`),
+  mailMonth: result.mailMonth ? new Date(`${result.mailMonth}T00:00:00Z`) : null,
+  isRerun: result.isRerun,
+  windowEnd: new Date(`${result.windowEnd}T00:00:00Z`),
+  kind,
+  source: "reporting",
+  computedAt,
+});
+
+export type PullRunSummary = {
+  pairs: number;
+  end: string | null;
+  current: number;
+  frontEnd: number;
+  backEnd: number;
+  reruns: number;
+  frozenNew: number;
+  predictionsFilled: number;
+};
+
+/** Run the same-list pull once. Returns counts only. */
+export async function runPromoModelPull(options: { now?: Date } = {}): Promise<PullRunSummary> {
+  const now = options.now ?? new Date();
+  return reportingTx(async (tx) => {
+    const { pairs, end, mailDates } = await loadPullInputs(tx);
+    const results = end ? fitPulls(pairs, { end, mailDates }) : [];
+
+    await tx.promoPull.deleteMany({ where: { kind: "current", source: "reporting" } });
+    if (results.length) await tx.promoPull.createMany({ data: results.map((r) => toRow(r, "current", now)) });
+
+    // A result in the fit has 30 days of sales on at least 3 lists: it is complete. Freeze it the first time.
+    const frozen = await tx.promoPull.findMany({ where: { kind: "frozen30", source: "reporting" }, select: { codeKey: true, bucket: true } });
+    const seen = new Set(frozen.map((row) => `${row.bucket}:${row.codeKey}`));
+    const fresh = results.filter((r) => !seen.has(`${r.bucket}:${r.codeKey}`));
+    const frozenNew = fresh.length
+      ? (await tx.promoPull.createMany({ data: fresh.map((r) => toRow(r, "frozen30", now)), skipDuplicates: true })).count
+      : 0;
+
+    // Predictions made before the first sale get the frozen pull rank, once (the freeze trigger allows only this).
+    const predictionsFilled = await tx.$executeRaw`
+      UPDATE promo_predictions AS p
+      SET pull_rank = f.pull_rank, pull_measured_at = f.computed_at
+      FROM promo_pulls f
+      WHERE f.kind = 'frozen30' AND f.source = 'reporting'
+        AND p.code_key = f.code_key AND p.bucket = f.bucket
+        AND p.pull_rank IS NULL AND p.late = false AND p.scored_at < f.first_sale::timestamp`;
+
+    return {
+      pairs: pairs.length,
+      end,
+      current: results.length,
+      frontEnd: results.filter((r) => r.bucket === "front_end").length,
+      backEnd: results.filter((r) => r.bucket === "back_end").length,
+      reruns: results.filter((r) => r.isRerun).length,
+      frozenNew,
+      predictionsFilled,
+    };
+  });
+}
