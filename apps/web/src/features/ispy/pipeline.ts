@@ -76,7 +76,7 @@ export async function syncLegacyGmail(): Promise<{ inboxes: number; added: numbe
 
 /** Catch-up: notes for copies that changed (new sends) and copies still waiting for extraction. */
 export async function catchUpCopies(): Promise<{ refreshed: number }> {
-  const stale = await staleCopyIds(200);
+  const stale = await staleCopyIds(500);
   const queued = (await ispyDb((tx) => tx.ispyCopy.findMany({ where: { extractionStatus: "QUEUED" }, select: { id: true }, take: 100 }))).map((r) => r.id);
   await processCopies([...new Set([...queued, ...stale])]);
   return { refreshed: stale.length + queued.length };

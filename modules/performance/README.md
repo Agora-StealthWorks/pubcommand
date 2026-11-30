@@ -1,9 +1,91 @@
 # Track Record (module `performance`)
 
-Route `/performance`, finance brands only (the nav hides it elsewhere and `trackAccess()` refuses it).
-Permissions: `performance.read` (view everything), `performance.write` (add/edit/close/import, archive, public links).
+Route `/performance`, finance brands only (the nav hides it elsewhere and `trackAccess()` refuses it). Health and
+general brands are left out of Track Record completely: the console's master view and its bulk actions, the hourly
+sync, the Wiki box and the Brain notes all skip them (`features/trackrecord/record/scope.ts`).
+Permissions: `performance.read` (view everything), `performance.write` (add/edit/close/import, archive, public links,
+publication sources).
 
-## Pieces
+Track Record has two parts, both under one sidebar entry with sub-pages Overview, Portfolio Manager, Sync & data
+checks and Settings:
+
+1. **Publication records** (the Overview, `/performance`): the OxfordHub Track Record, for every brand. Each
+   publication's closed trades are read from its source and shown with the publisher's own summary table.
+2. **Portfolio Manager** (`/performance/portfolios` and the tabs Portfolios, Call archive, Import, Weekly report):
+   portfolios and recommendations kept in PubCommand itself, described under "Pieces" below.
+
+## Publication records
+
+- **Sources.** Each publication from Publication Setup is assigned in **Track Record → Settings**
+  (`/performance/settings`, `performance.write`) to one of:
+  - **Airtable**: the one shared Portfolio Tracker base every publication uses. The publication picks its Pub Code
+    from a dropdown of the codes found in the base (the Airtable code may differ from ours: Airtable "MTA" is The
+    War Room). Its Airtable portfolios can be left out, renamed or merged. One position = one trade: entry and exit
+    are the weight-averaged opening and closing trade prices, side from the first opening trade, weight = opening
+    weight (blank = 1); closed when it has a close date and closing trades; cash and dividend lines are ignored.
+  - **Google Sheet**: the publication's own sheet (MTA's services use these). Settings take only the sheet link:
+    the whole spreadsheet is read (with the shared service account through the Sheets API, otherwise the `.xlsx`
+    download of a sheet shared "anyone with the link can view"). Every tab with a trade list (a header row in the
+    top 20 with Symbol and Open date; usual names such as Ticker, Entry Date, Gain %, B/K are understood) is read;
+    other tabs (summaries, notes) are skipped quietly. Whole-record tabs ("Since Inception", "All trades") are read
+    first and a trade already read from another tab (same symbol, dates and return) is counted once, so month and
+    year tabs never double-count. Period and whole-record tabs go to portfolio "Main", other tabs use their name. A
+    second header row lower in a tab switches the columns below it. "Tabs found on the last sync" (stored in
+    `detected_tabs`) lists every tab, read or skipped and why, with optional per-tab choices (leave out, portfolio
+    name, in or out of the headline numbers; a tab out of the headline gets its own table). Column names can be
+    overridden per field, and editor shorthand (`B = Bryan Bottarelli`) maps editor cells. The sheet's own return is
+    used; without one it is worked out from entry/exit. Rows that look like trades but cannot be read are listed,
+    never guessed at.
+  - **Not tracked**: hidden from Track Record.
+  "Match unassigned to Airtable by pub code" links every unassigned publication whose code is in the Airtable.
+- **Sync.** Saving settings, "Sync now" and the hourly job `performance.record-sync` re-read the source and
+  replace the publication's stored trades (`track_record_trades`) in one transaction: the source is the record,
+  so a row fixed or removed there is fixed or removed here. A failed read keeps the trades and records why.
+  Nothing is ever written back to Airtable or a sheet. **Sync & data checks** (`/performance/sync`) shows each
+  publication's last sync and the rows that need a look.
+- **Display options** per publication: type (Trading, Trading & investing, Long-term: groups the home page and the
+  Quick access menu), plain or weighted average, each editor's numbers separately, premium captured on put sells,
+  benchmark (S&P 500, Nasdaq 100, Russell 2000, Dow 30, MidCap 400).
+- **Home** (`/performance`): date, "Quick access: Pick a service" dropdown, market strip (S&P 500, Nasdaq 100,
+  Russell 2000 by ETF: last, week, month and year to date; hidden when market data is off), "This week across
+  <brand>" (closed trades, winners, win rate, average return and top trades of the trading publications), and one
+  card per publication with its summary table and this week's best trade.
+- **Publication page** (`/performance/p/<publicationId>`): performance summary (This Week, Last Week, Month to
+  Date, Year to Date, Since Inception × trades opened, closed, winners, win rate, average or weighted average,
+  benchmark over the same days, average days held), separately tracked tabs, breakdown by editor and by portfolio
+  for a chosen period, open positions, closed trades with filters (ticker, portfolio, editor, result) and a CSV
+  export of the filtered trades.
+- **Stats rules** (`record-stats.ts`): a period holds trades closed in it (New York dates); winner = return > 0;
+  weighted average = Σ(return × weight) / Σ weight; benchmark = the ETF's close-to-close over the trade's own days.
+  The number of losers and the worst trade are never shown.
+- **Wiki.** Every Wiki publication page with a record shows a Track Record box: closed trades, win rate and
+  average return for month, year and since inception, the year's best trade and each editor's numbers. The "Full
+  record" link shows to people with `performance.read`.
+- **Brain.** Each successful sync refreshes one note per publication in the brand's Brain (folder Track Record,
+  `sourceRef trackrecord-publication:<publicationId>`): aggregates only.
+- **Admin console → Track Record** (`/track-record`, staff with `platform.orgs.view`; changes need
+  `platform.modules.manage`): the master view of every active publication of every finance brand, from Publication
+  Setup (source or "Not set", link, closed trades, win rate, average return, last sync; unassigned publications whose
+  code is in the Airtable are highlighted), "Link unassigned by pub code" (gives every publication without settings
+  the Airtable when its code is there; never changes one already set), every column sortable, and per row **Edit** (the same settings form
+  as Track Record → Settings, at `/track-record/p/<publicationId>`, with Sync now) and **Open ↗** (opens the
+  publication's record on its organization site via `/performance/open/<publicationId>`, which switches to the
+  publication's brand first); the Pub Codes found in the shared Airtable and which publication each is linked to,
+  "Sync all now", and the connection itself: base, table names or ids (default Portfolios, Positions,
+  Trades), Airtable token (read-only scope is enough) and an optional Google service account JSON key whose email
+  people share private sheets with. Secrets are AES-256-GCM encrypted with `AUTH_SECRET` in
+  `track_record_connection` (a platform table, no organization) and never shown again. Without the service account,
+  sheets must be shared "anyone with the link can view".
+- Code: pure logic `record-trade.ts`, `record-sheet.ts`, `record-airtable.ts`, `record-stats.ts` (tests in
+  `record.test.ts`); server code `apps/web/src/features/trackrecord/record/`; tables `track_record_services`,
+  `track_record_trades`, `track_record_connection`. Every settings change and manual sync is audited
+  (`track_record_service`; console changes as `track_record_connection`).
+
+## AI agents and BrainChat
+
+Read-only agent tools `track_record_publications` (each tracked publication's record by period, from `statsByPeriod`) and `track_record_trades` (one publication's trades with filters and a `computeStats` summary) live in `apps/web/src/features/agents/insight-tools.ts`. They need `performance.read` in the brand. Platform agents and console BrainChat name the organization. See `docs/AI-AGENTS.md`.
+
+## Portfolio Manager pieces
 - **Portfolios and recommendations**: symbol, direction, asset type (stock, ETF, option by OCC symbol, other),
   entry/stop/target/exit, weight, notes. Manual add/edit/close, plus CSV import with a dry run (`planImport`).
 - **One gain engine** (`gain.ts` `computeGain`): TODAY, PEAK, EXIT (frozen), NONE. Shorts invert. Market prices

@@ -1,4 +1,4 @@
-import { isSystemEmailKey, PLATFORM_PERMISSIONS, platformCan, SYSTEM_EMAIL_KEYS, SYSTEM_EMAILS, systemEmailCopy, type SystemEmailKey } from "@pubcommand/core";
+import { isSystemEmailKey, PLATFORM_PERMISSIONS, platformCan, SYSTEM_EMAIL_KEYS, SYSTEM_EMAILS, systemEmailAlign, systemEmailCopy, systemEmailFromName, systemEmailLogoWidth, type SystemEmailKey } from "@pubcommand/core";
 import Link from "next/link";
 import { SystemEmailEditor } from "@/components/system-email-editor";
 import { Denied, Flash, PageHeader } from "@/components/ui";
@@ -6,7 +6,7 @@ import { loadSystemEmailOverrides } from "@/features/system-emails/store";
 import { readSession, readStaff } from "@/lib/auth";
 import { emailConfigured } from "@/lib/email";
 import { currentRequest } from "@/lib/request";
-import { resetSystemEmail, saveSystemEmail, sendSystemEmailTest } from "@/server/system-email-actions";
+import { resetSystemEmail, saveSystemEmail, saveSystemEmailLayoutAction, sendSystemEmailTest } from "@/server/system-email-actions";
 
 export const metadata = { title: "Emails" };
 
@@ -23,7 +23,12 @@ export default async function SystemEmailsPage({ searchParams }: { searchParams:
     <div>
       <PageHeader
         title="Emails"
-        description="The emails PubCommand sends on its own behalf: invites, sign-in links and password resets. Edit the words, see exactly how each one looks, and send yourself a test before saving. Organizations' own emails are set up in their Settings → Email."
+        description="The emails PubCommand sends on its own behalf: invites, sign-in links and password resets. Edit the words and layout, preview them and send yourself a test. Organizations' own emails are in their Settings → Email."
+        actions={
+          <Link href="/emails/log" className="inline-flex min-h-11 items-center rounded-md border border-line bg-white px-4 text-sm font-medium hover:bg-canvas">
+            Sent emails
+          </Link>
+        }
       />
       <Flash error={query.error} notice={query.notice} />
       {!emailConfigured() ? (
@@ -47,14 +52,17 @@ export default async function SystemEmailsPage({ searchParams }: { searchParams:
         ))}
       </nav>
       <SystemEmailEditor
-        key={`${selected}:${JSON.stringify(overrides[selected] ?? null)}`}
+        key={`${selected}:${JSON.stringify(overrides[selected] ?? null)}:${JSON.stringify(overrides.layout ?? null)}`}
         emailKey={selected}
         definition={SYSTEM_EMAILS[selected]}
         saved={systemEmailCopy(selected, overrides)}
         edited={Boolean(overrides[selected])}
         origin={request.origin}
         canEdit
-        actions={{ save: saveSystemEmail, reset: resetSystemEmail, test: sendSystemEmailTest }}
+        savedLogoWidth={systemEmailLogoWidth(overrides)}
+        savedFromName={systemEmailFromName(overrides)}
+        savedAlign={systemEmailAlign(overrides)}
+        actions={{ save: saveSystemEmail, reset: resetSystemEmail, test: sendSystemEmailTest, saveLayout: saveSystemEmailLayoutAction }}
       />
     </div>
   );

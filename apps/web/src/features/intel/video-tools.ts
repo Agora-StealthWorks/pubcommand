@@ -9,6 +9,9 @@ import {
   parseProbeJson,
   revAiTranscribe,
   sttConfig,
+  sttFirst,
+  vidalyticsEmbed,
+  vidalyticsStreamFromLoader,
   whisperTranscribe,
   type AudioChunk,
   type CaptureDeps,
@@ -30,7 +33,8 @@ const FFMPEG = process.env.INTEL_FFMPEG_PATH?.trim() || "ffmpeg";
 
 /** Audio is cut into 20-minute parts: at 32 kbit/s mono that is under 5 MB, well inside Whisper's 25 MB cap. */
 const AUDIO_SEGMENT_SEC = 20 * 60;
-const MAX_FRAME_BYTES = 250 * 1024;
+/** Screenshots are full-frame JPEGs (up to 1280 px wide; the download itself is at most 480p). */
+const MAX_FRAME_BYTES = 600 * 1024;
 
 export class ToolMissingError extends Error {}
 
@@ -121,6 +125,19 @@ export async function createWorkspace(input: { limits: VideoLimits; onStep: (ste
       if (!result.ok || result.status >= 400 || !isHtmlContentType(result.contentType)) return null;
       return { finalUrl: result.finalUrl, html: decodeHtmlBytes(result.body, result.contentType) };
     },
+    async resolveMedia(mediaUrl) {
+      // Vidalytics: the embed page refuses downloaders; its public loader.min.js names the HLS stream.
+      const embed = vidalyticsEmbed(mediaUrl);
+      if (!embed) return null;
+      const result = await fetchPublic(`https://fast.vidalytics.com/embeds/${embed.account}/${embed.embed}/loader.min.js`, { maxBytes: 3 * 1024 * 1024, timeoutMs: 20_000 });
+      if (!result.ok || result.status >= 400) return null;
+      return vidalyticsStreamFromLoader(new TextDecoder("utf-8", { fatal: false }).decode(result.body), embed.account);
+    },
+    async fetchScript(url) {
+      const result = await fetchPublic(url, { maxBytes: 3 * 1024 * 1024, timeoutMs: 15_000 });
+      if (!result.ok || result.status >= 400) return null;
+      return new TextDecoder("utf-8", { fatal: false }).decode(result.body);
+    },
     async probe(mediaUrl) {
       const url = await guard(mediaUrl);
       const result = await run(YT_DLP, [...ytBase(), "-J", "--skip-download", "--", url], { timeoutMs: 90_000, maxOutput: 30 * 1024 * 1024, signal });
@@ -184,12 +201,13 @@ export async function createWorkspace(input: { limits: VideoLimits; onStep: (ste
           return { text, source: stt.provider };
         }
       : null,
+    speechFirst: sttFirst(stt),
     async frames(videoPath, times) {
       const out: { atSec: number; data: Uint8Array }[] = [];
       for (const [index, atSec] of times.entries()) {
         const file = path.join(dir, `frame-${index}.jpg`);
         try {
-          await run(FFMPEG, ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-ss", String(atSec), "-i", videoPath, "-frames:v", "1", "-vf", "scale='min(640,iw)':-2", "-q:v", "6", file], { timeoutMs: 60_000, signal });
+          await run(FFMPEG, ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-ss", String(atSec), "-i", videoPath, "-frames:v", "1", "-vf", "scale='min(1280,iw)':-2", "-q:v", "3", file], { timeoutMs: 60_000, signal });
           const data = await readFile(file);
           if (data.byteLength > 0 && data.byteLength <= MAX_FRAME_BYTES) out.push({ atSec, data: new Uint8Array(data) });
         } catch {

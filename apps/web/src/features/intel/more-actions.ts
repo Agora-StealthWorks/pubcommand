@@ -13,15 +13,18 @@ import {
   normalizeEntityInput,
   parseDigestEmails,
   type EntityKind,
+  cleanCreativeCode,
 } from "../../../../../modules/intel/index";
-import { canUsePromoAnalyzer, intelAccess, type IntelScope } from "./context";
+import { canUsePromoAnalyzer, intelAccess, VIDRIPPER_PATH, type IntelScope } from "./context";
 import { authSecret } from "./gmail";
 import { captureEmailLanding } from "./landing";
 import { loadRegistry, mergeEntities, relinkAll } from "./registry";
 import { lastCompleteWeek, sendBrandDigest } from "./scheduled";
-import { drainExtractions } from "./server";
+import { drainExtractions, rematchEmailPublishers } from "./server";
 import { readSettings, writeSettings } from "./settings";
 import { drainVideoQueue, queueVideo, runVideoExtraction, sendVideoToPromoAnalyzer } from "./video";
+import { retier } from "../promos/insights";
+import { resolvePublisherAssignment, type PublisherAssignment } from "./video-publisher";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
@@ -33,8 +36,9 @@ function go(path: string, flash?: { error?: string; notice?: string }): never {
   redirect(query ? `${path}${path.includes("?") ? "&" : "?"}${query}` : path);
 }
 
+/** Video actions come back to VidRipper and open with either VidRipper or iSpy turned on. */
 async function writeScope(back: string): Promise<IntelScope> {
-  const access = await intelAccess("write");
+  const access = await intelAccess("write", undefined, back.startsWith(VIDRIPPER_PATH) ? "vidripper" : "intel");
   if (!access.ok) go(back, { error: access.error });
   return access.scope;
 }
@@ -46,71 +50,165 @@ function text(formData: FormData, key: string, max = 300): string {
 // ── Videos ──────────────────────────────────────────────────────────────────
 
 export async function captureVideoAction(formData: FormData) {
-  const scope = await writeScope("/ispy/videos");
+  const scope = await writeScope("/vidripper");
   const url = text(formData, "url", 2000);
-  if (!url) go("/ispy/videos", { error: "Paste the page or video URL." });
-  const queued = await queueVideo({ organizationId: scope.organizationId, brandId: scope.brand.id, actorId: scope.actorId, url });
-  if ("error" in queued) go("/ispy/videos", { error: queued.error });
+  if (!url) go("/vidripper", { error: "Paste the page or video URL." });
+  const creativeCode = text(formData, "creativeCode", 120);
+  if (creativeCode && !cleanCreativeCode(creativeCode)) go("/vidripper", { error: "The creative code can only have letters, digits and - _ . / (several codes: separate them with commas)." });
+  const queued = await queueVideo({ organizationId: scope.organizationId, brandId: scope.brand.id, actorId: scope.actorId, url, creativeCode });
+  if ("error" in queued) go("/vidripper", { error: queued.error });
   after(() => drainVideoQueue({ budgetMs: 45 * 60_000 }).then(() => undefined));
-  go(`/ispy/videos/${queued.id}`, { notice: "Capture queued. It runs in the background; this page updates by itself." });
+  go(`/vidripper/${queued.id}`, { notice: "Capture queued. It runs in the background; this page updates by itself." });
+}
+
+/** Rename the promo and set its creative code. Its Promo Analyzer promo follows, so its stats link on the code. */
+export async function updateVideoPromo(formData: FormData) {
+  const scope = await writeScope("/vidripper");
+  const video = await ownVideo(scope, text(formData, "videoId", 40));
+  const promoName = text(formData, "promoName", 200).replace(/\s+/g, " ").trim() || null;
+  const typed = text(formData, "creativeCode", 120);
+  const creativeCode = cleanCreativeCode(typed);
+  if (typed && !creativeCode) go(`/vidripper/${video.id}`, { error: "The creative code can only have letters, digits and - _ . / (several codes: separate them with commas)." });
+  const db = tenantDb(scope.organizationId);
+  await db.intelVideo.updateMany({ where: { id: video.id }, data: { promoName, creativeCode } });
+  if (video.analyzerPromoId) {
+    await db.promo.updateMany({
+      where: { id: video.analyzerPromoId, deletedAt: null },
+      data: { ...(promoName ? { title: promoName } : {}), promoCode: creativeCode },
+    });
+    await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "promo.updated", targetType: "promo", targetId: video.analyzerPromoId });
+    if (creativeCode !== video.creativeCode) await retier(scope.organizationId, scope.brand.id).catch(() => undefined);
+  }
+  await appendOrgAudit(scope.organizationId, {
+    actorId: scope.actorId,
+    action: "intel.video.updated",
+    targetType: "intel_video",
+    targetId: video.id,
+    metadata: { promoName, creativeCode },
+  });
+  go(`/vidripper/${video.id}`, { notice: creativeCode && creativeCode !== video.creativeCode ? `Saved. Creative code ${creativeCode} links this promo's stats.` : "Saved." });
 }
 
 async function ownVideo(scope: IntelScope, videoId: string) {
-  if (!UUID.test(videoId)) go("/ispy/videos", { error: "That video no longer exists." });
+  if (!UUID.test(videoId)) go("/vidripper", { error: "That video no longer exists." });
   const video = await tenantDb(scope.organizationId).intelVideo.findFirst({ where: { id: videoId, brandId: scope.brand.id, deletedAt: null } });
-  if (!video) go("/ispy/videos", { error: "That video no longer exists." });
+  if (!video) go("/vidripper", { error: "That video no longer exists." });
   return video;
 }
 
 export async function retryVideo(formData: FormData) {
-  const scope = await writeScope("/ispy/videos");
+  const scope = await writeScope("/vidripper");
   const video = await ownVideo(scope, text(formData, "videoId", 40));
-  if (video.status === "RUNNING" || video.status === "QUEUED") go(`/ispy/videos/${video.id}`);
+  if (video.status === "RUNNING" || video.status === "QUEUED") go(`/vidripper/${video.id}`);
   await tenantDb(scope.organizationId).intelVideo.updateMany({ where: { id: video.id }, data: { status: "QUEUED", step: null, error: null, attempts: 0 } });
   await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "intel.video.queued", targetType: "intel_video", targetId: video.id });
   after(() => drainVideoQueue({ budgetMs: 45 * 60_000 }).then(() => undefined));
-  go(`/ispy/videos/${video.id}`, { notice: "Capture queued again." });
+  go(`/vidripper/${video.id}`, { notice: "Capture queued again." });
 }
 
 export async function extractVideoAction(formData: FormData) {
-  const scope = await writeScope("/ispy/videos");
+  const scope = await writeScope("/vidripper");
   const video = await ownVideo(scope, text(formData, "videoId", 40));
-  if (!aiConfigured()) go(`/ispy/videos/${video.id}`, { error: "The AI key is not set. Add ANTHROPIC_API_KEY in Railway, then run extraction." });
-  if (video.status !== "DONE") go(`/ispy/videos/${video.id}`, { error: "Wait for the capture to finish." });
+  if (!aiConfigured()) go(`/vidripper/${video.id}`, { error: "The AI key is not set. Add ANTHROPIC_API_KEY in Railway, then run extraction." });
+  if (video.status !== "DONE") go(`/vidripper/${video.id}`, { error: "Wait for the capture to finish." });
   await tenantDb(scope.organizationId).intelVideo.updateMany({ where: { id: video.id }, data: { extractionStatus: "QUEUED", extractionError: null } });
   after(() => runVideoExtraction({ organizationId: scope.organizationId, brand: scope.brand, videoId: video.id, actorId: scope.actorId }));
-  go(`/ispy/videos/${video.id}`);
+  go(`/vidripper/${video.id}`);
 }
 
-export async function assignVideoCompetitor(formData: FormData) {
-  const scope = await writeScope("/ispy/videos");
+/** Set the video's publisher (from iSpy's list) and, for an internal publisher, its brand and publication. */
+export async function assignVideoPublisher(formData: FormData) {
+  const scope = await writeScope("/vidripper");
   const video = await ownVideo(scope, text(formData, "videoId", 40));
-  const competitorId = text(formData, "competitorId", 40);
+  const ids = { publisherId: text(formData, "publisherId", 40), brandId: text(formData, "brandId", 40), publicationId: text(formData, "publicationId", 40) };
+  const typed = { publicationName: text(formData, "publicationName", 200), publicationCode: text(formData, "publicationCode", 40) };
+  if (Object.values(ids).some((id) => id && !UUID.test(id))) go(`/vidripper/${video.id}`, { error: "Pick a publisher from the iSpy list." });
+  const resolved = await resolvePublisherAssignment(scope, { ...ids, ...typed });
+  if (!resolved.ok) go(`/vidripper/${video.id}`, { error: resolved.error });
+  const value = resolved.value;
   const db = tenantDb(scope.organizationId);
-  if (competitorId && !(await db.intelCompetitor.findFirst({ where: { id: competitorId, brandId: scope.brand.id, deletedAt: null }, select: { id: true } }))) {
-    go(`/ispy/videos/${video.id}`, { error: "Pick a competitor from the list." });
+  await db.intelVideo.updateMany({ where: { id: video.id }, data: { ...value, competitorId: null, matchedBy: null } });
+  // Its Promo Analyzer promo follows, so the publication's wiki lists it.
+  const row = await db.intelVideo.findFirst({ where: { id: video.id }, select: { analyzerPromoId: true } });
+  if (row?.analyzerPromoId) {
+    await db.promo.updateMany({
+      where: { id: row.analyzerPromoId, deletedAt: null },
+      data: { publisher: value.publisherName, ...(value.assignedPublicationName ? { product: value.assignedPublicationCode ?? value.assignedPublicationName } : {}) },
+    });
+    await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "promo.updated", targetType: "promo", targetId: row.analyzerPromoId });
   }
-  await db.intelVideo.updateMany({ where: { id: video.id }, data: competitorId ? { competitorId, matchedBy: "manual" } : { competitorId: null, matchedBy: null } });
-  await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "intel.video.assigned", targetType: "intel_video", targetId: video.id });
-  go(`/ispy/videos/${video.id}`, { notice: competitorId ? "Competitor set." : "Competitor cleared." });
+  await appendOrgAudit(scope.organizationId, {
+    actorId: scope.actorId,
+    action: "intel.video.publisher_set",
+    targetType: "intel_video",
+    targetId: video.id,
+    metadata: { publisher: value.publisherName, brand: value.assignedBrandName, publication: value.assignedPublicationName },
+  });
+  go(`/vidripper/${video.id}`, { notice: assignedNotice(value) });
+}
+
+function assignedNotice(value: PublisherAssignment): string {
+  if (!value.publisherName) return "Publisher cleared.";
+  const publication = value.assignedPublicationCode ?? value.assignedPublicationName;
+  return `Publisher set to ${value.publisherName}${publication ? ` · ${publication}` : value.assignedBrandName ? ` · ${value.assignedBrandName}` : ""}.`;
+}
+
+/** The same Set publisher for a captured email: one publisher list (iSpy's) for videos and emails. */
+export async function assignEmailPublisher(formData: FormData) {
+  const scope = await writeScope("/ispy/captures");
+  const emailId = text(formData, "emailId", 40);
+  if (!UUID.test(emailId)) go("/ispy/captures");
+  const db = tenantDb(scope.organizationId);
+  const email = await db.intelEmail.findFirst({ where: { id: emailId, brandId: scope.brand.id, deletedAt: null }, select: { id: true, analyzerPromoId: true } });
+  if (!email) go("/ispy/captures", { error: "That email no longer exists." });
+  const ids = { publisherId: text(formData, "publisherId", 40), brandId: text(formData, "brandId", 40), publicationId: text(formData, "publicationId", 40) };
+  const typed = { publicationName: text(formData, "publicationName", 200), publicationCode: text(formData, "publicationCode", 40) };
+  if (Object.values(ids).some((id) => id && !UUID.test(id))) go(`/ispy/emails/${email.id}`, { error: "Pick a publisher from the iSpy list." });
+  const resolved = await resolvePublisherAssignment(scope, { ...ids, ...typed });
+  if (!resolved.ok) go(`/ispy/emails/${email.id}`, { error: resolved.error });
+  const value = resolved.value;
+  await db.intelEmail.updateMany({ where: { id: email.id }, data: value });
+  if (email.analyzerPromoId) {
+    await db.promo.updateMany({
+      where: { id: email.analyzerPromoId, deletedAt: null },
+      data: { publisher: value.publisherName, ...(value.assignedPublicationName ? { product: value.assignedPublicationCode ?? value.assignedPublicationName } : {}) },
+    });
+    await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "promo.updated", targetType: "promo", targetId: email.analyzerPromoId });
+  }
+  await appendOrgAudit(scope.organizationId, {
+    actorId: scope.actorId,
+    action: "intel.email.publisher_set",
+    targetType: "intel_email",
+    targetId: email.id,
+    metadata: { publisher: value.publisherName, brand: value.assignedBrandName, publication: value.assignedPublicationCode ?? value.assignedPublicationName },
+  });
+  go(`/ispy/emails/${email.id}`, { notice: assignedNotice(value) });
+}
+
+/** Match every email whose publisher was not set by hand against iSpy's publisher list again. */
+export async function matchEmailPublishersAction() {
+  const scope = await writeScope("/ispy/captures");
+  const changed = await rematchEmailPublishers(scope.organizationId, scope.brand.id);
+  await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "intel.emails.publishers_matched", targetType: "intel_email", targetId: String(changed) });
+  go("/ispy/captures", { notice: changed ? `${changed} email${changed === 1 ? "" : "s"} matched to iSpy publishers.` : "Every email is already matched." });
 }
 
 export async function deleteVideo(formData: FormData) {
-  const scope = await writeScope("/ispy/videos");
+  const scope = await writeScope("/vidripper");
   const video = await ownVideo(scope, text(formData, "videoId", 40));
   const db = tenantDb(scope.organizationId);
   await db.intelVideo.updateMany({ where: { id: video.id }, data: { deletedAt: new Date() } });
   await db.intelVideoFrame.deleteMany({ where: { videoId: video.id } });
   await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "intel.video.deleted", targetType: "intel_video", targetId: video.id });
-  go("/ispy/videos", { notice: "Video deleted." });
+  go("/vidripper", { notice: "Video deleted." });
 }
 
 export async function sendVideoToAnalyzer(formData: FormData) {
-  const scope = await writeScope("/ispy/videos");
+  const scope = await writeScope("/vidripper");
   const video = await ownVideo(scope, text(formData, "videoId", 40));
-  if (!(await canUsePromoAnalyzer())) go(`/ispy/videos/${video.id}`, { error: "Sending to Promo Analyzer needs Promo Analyzer turned on and promo.write." });
+  if (!(await canUsePromoAnalyzer())) go(`/vidripper/${video.id}`, { error: "Sending to Promo Analyzer needs Promo Analyzer turned on and promo.write." });
   const result = await sendVideoToPromoAnalyzer({ organizationId: scope.organizationId, brand: scope.brand, videoId: video.id, actorId: scope.actorId });
-  if ("error" in result) go(`/ispy/videos/${video.id}`, { error: result.error });
+  if ("error" in result) go(`/vidripper/${video.id}`, { error: result.error });
   after(result.start);
   redirect(`/promo-studio/${result.promoId}`);
 }
@@ -176,7 +274,7 @@ export async function updateEntity(formData: FormData) {
   const db = tenantDb(scope.organizationId);
   const competitorId = kind === "topic" ? "" : text(formData, "competitorId", 40);
   if (competitorId && !(await db.intelCompetitor.findFirst({ where: { id: competitorId, brandId: scope.brand.id, deletedAt: null }, select: { id: true } }))) {
-    go(back, { error: "Pick a competitor from the list." });
+    go(back, { error: "Pick a publication from the list." });
   }
   await db.intelEntity.updateMany({ where: { id: entity.id }, data: { ...fields, competitorId: competitorId || null, autoCreated: false } });
   await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "intel.registry.updated", targetType: "intel_entity", targetId: entity.id });

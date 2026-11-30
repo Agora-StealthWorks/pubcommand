@@ -1,0 +1,40 @@
+---
+title: Look up a publication or editor in the Wiki
+app: wiki
+category: Apps
+audience: platform-wide
+order: 130
+summary: "Find any fact about one of your publications or editors fast: description, audience, branding, editor, promos, track record, recent emails and approved testimonials."
+---
+
+# Look up a publication or editor in the Wiki
+
+**Who it's for:** everyone · **Where:** left menu → **Wiki** (`/wiki`)
+
+The Wiki reads everything from Publication Setup, so it's always up to date. You don't edit it directly.
+
+## Find a publication
+
+1. Open **Wiki** in the left menu.
+   *You'll see:* counts of **Publications**, **Editors** and **Approved testimonials**, then your publications grouped by category (for example "Front-end" and "Back-end"), and your editors.
+
+2. Use **Search**, or click **Publications** or **Editors**.
+3. Click a publication.
+   *You'll see, top to bottom:* status and category, **About** (summary, description, audience), **Promos** (its newest promos from Promo Analyzer and VidRipper, up to 8, shown when it has any), **Inbox** (its recent emails from iSpy), **Track Record** (finance brands), **Testimonials**, **Recent issues** from the Calendar, **Editor** and **Branding** (fonts and colours).
+
+## Change something
+
+Click **Edit in Publication Setup** at the top of the publication page (admins only). The Wiki updates by itself.
+
+## Add a testimonial from here
+
+On a publication page, under **Testimonials**, click **+ Add**. It goes to the Testimonials app for review. Only approved ones show here.
+
+## Troubleshooting
+
+| What's happening | What to do |
+| --- | --- |
+| "No emails from this publication in iSpy yet" | The publication's inbox hasn't received anything yet, or its codes aren't linked in iSpy. |
+| A publication is missing | It may be archived in Publication Setup. |
+| I can't find an older promo | The Wiki shows the 8 newest. Open **Promo Analyzer** to see them all. |
+| No Track Record section | Track Record is for finance brands, and the publication must be connected in Track Record settings. |

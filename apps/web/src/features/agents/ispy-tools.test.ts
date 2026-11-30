@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { strictSafeSchema } from "@pubcommand/ai";
 import type { AgentContext } from "./context";
 import { ISPY_TOOLS } from "./ispy-tools";
 
@@ -35,5 +36,12 @@ describe("iSpy agent tools", () => {
     expect(readOnly).toContain("ispy_list_candidates");
     expect(readOnly).not.toContain("ispy_send_to_analyzer");
     expect(names(ctx({ scope: "platform", admin: true }))).toContain("ispy_send_to_analyzer");
+  });
+});
+
+describe("iSpy tools in BrainChat (strict tool use)", () => {
+  it("send no value limits once made strict-safe (strict mode rejects minimum/maximum)", () => {
+    const limits = /"(minimum|maximum|exclusiveMinimum|exclusiveMaximum|multipleOf|minLength|maxLength|maxItems|pattern)"/;
+    for (const tool of ISPY_TOOLS) expect(JSON.stringify(strictSafeSchema(tool.inputSchema)), tool.name).not.toMatch(limits);
   });
 });

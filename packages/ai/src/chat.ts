@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { schemaProblem, type AiEffort, type AiInput, type AiUsage } from "./index";
+import { aiInputBlock, schemaProblem, type AiEffort, type AiInput, type AiUsage } from "./index";
+import { strictSafeSchema } from "./strict-schema";
 
 /**
  * A chat turn where Claude may call the caller's tools (search a knowledge base,
@@ -14,6 +15,12 @@ export type ChatTool = {
   inputSchema: Record<string, unknown>;
   /** Runs the tool. Return text for the model; throw (or return { error }) for a failure it should see. */
   run: (input: Record<string, unknown>) => Promise<string | { error: string }>;
+  /**
+   * Strict tool use (default true) guarantees inputs match the schema, but the API limits how many
+   * strict tools and nullable properties one request may carry. Large shared tool sets turn it off;
+   * their inputs are still checked against the schema here before they run.
+   */
+  strict?: boolean;
 };
 
 /** One earlier turn, as plain text (tool calls of earlier turns are not replayed). */
@@ -29,6 +36,8 @@ export type ChatRequest = {
   input: readonly AiInput[];
   tools: readonly ChatTool[];
   effort?: AiEffort;
+  /** "fast": fast mode (same model, up to 2.5x faster output, premium price). Falls back to standard on a fast-mode rate limit. */
+  speed?: "fast" | "standard";
   maxTokens?: number;
   /** Most model calls in one turn (each tool round is one). */
   maxSteps?: number;
@@ -58,11 +67,7 @@ function readable(error: unknown): string {
 
 function userContent(input: readonly AiInput[]): Anthropic.Beta.BetaContentBlockParam[] {
   // Documents go before the text that talks about them.
-  const docs = input.flatMap((part) =>
-    part.type === "pdf"
-      ? [{ type: "document" as const, source: { type: "base64" as const, media_type: "application/pdf" as const, data: part.base64 }, ...(part.title ? { title: part.title } : {}) }]
-      : [],
-  );
+  const docs = input.flatMap((part) => (part.type === "pdf" || part.type === "image" ? [aiInputBlock(part)] : []));
   const texts = input.flatMap((part) => (part.type === "text" && part.text.trim() ? [{ type: "text" as const, text: part.text }] : []));
   return [...docs, ...(texts.length ? texts : [{ type: "text" as const, text: "(no message)" }])];
 }
@@ -113,8 +118,9 @@ export async function runChat(request: ChatRequest): Promise<ChatResult> {
   const tools: Anthropic.Beta.BetaToolUnion[] = request.tools.map((tool, index) => ({
     name: tool.name,
     description: tool.description,
-    input_schema: tool.inputSchema as Anthropic.Beta.BetaTool.InputSchema,
-    strict: true,
+    // Strict mode rejects value limits (minimum, maxLength…); they move into descriptions.
+    input_schema: strictSafeSchema(tool.inputSchema) as Anthropic.Beta.BetaTool.InputSchema,
+    strict: tool.strict ?? true,
     // Large inputs (a whole note to save) stream as they are written; inputs are checked below.
     eager_input_streaming: true,
     // Cache the tool list with the system prompt.
@@ -123,8 +129,10 @@ export async function runChat(request: ChatRequest): Promise<ChatResult> {
   const messages: Anthropic.Beta.BetaMessageParam[] = [...historyMessages(request.history), { role: "user", content: userContent(request.input) }];
   if (messages[0]?.role !== "user") messages.unshift({ role: "user", content: "(conversation start)" });
   try {
+    let fast = request.speed === "fast";
     for (let step = 0; step < (request.maxSteps ?? 12); step += 1) {
-      const stream = new Anthropic().beta.messages.stream({
+      const params: Anthropic.Beta.MessageCreateParamsStreaming = {
+        stream: true,
         model: request.model ?? DEFAULT_CHAT_MODEL,
         max_tokens: request.maxTokens ?? 32000,
         betas: ["server-side-fallback-2026-07-01"],
@@ -135,15 +143,28 @@ export async function runChat(request: ChatRequest): Promise<ChatResult> {
         cache_control: { type: "ephemeral" },
         tools,
         messages,
-      });
+        ...(fast ? { speed: "fast" as const } : {}),
+      };
       const before = text;
-      for await (const event of stream) {
-        if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
-          text += event.delta.text;
-          void report();
+      let message: Anthropic.Beta.BetaMessage;
+      try {
+        const stream = new Anthropic().beta.messages.stream(params);
+        for await (const event of stream) {
+          if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
+            text += event.delta.text;
+            void report();
+          }
         }
+        message = await stream.finalMessage();
+      } catch (error) {
+        // Fast mode has its own rate limit: carry on at standard speed (only if nothing was written yet).
+        if (fast && error instanceof Anthropic.RateLimitError && text === before) {
+          fast = false;
+          step -= 1;
+          continue;
+        }
+        throw error;
       }
-      const message = await stream.finalMessage();
       usage.model = message.model;
       usage.inputTokens += message.usage.input_tokens;
       usage.outputTokens += message.usage.output_tokens;

@@ -34,7 +34,6 @@ async function expectTapTarget(locator: Locator) {
 
 test("organization admin fits a phone", async ({ page }) => {
   await page.goto("/viewport/admin/orgs/empty");
-  await expect(page.getByRole("columnheader", { name: "Name" })).toBeVisible();
   await expect(page.getByText("No organizations yet")).toBeVisible();
   await expectTapTarget(page.getByRole("link", { name: "Create" }));
   await expectTapTarget(page.getByRole("link", { name: "New organization" }));
@@ -43,10 +42,11 @@ test("organization admin fits a phone", async ({ page }) => {
 
   await page.goto("/viewport/admin/orgs");
   await expect(page.getByRole("columnheader", { name: "Name" })).toBeVisible();
-  await expect(page.getByRole("columnheader", { name: "Plan" })).toBeVisible();
-  await expect(page.getByRole("columnheader", { name: "Seats" })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Members" })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Apps on" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Northstar Publishing Desk" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "https://northstar-publishing-command-desk.pubcommand.com" }).first()).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Deleted (0)" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Open org/ }).first()).toBeVisible();
   await expectTapTarget(page.getByRole("link", { name: "New organization" }));
   await expectTapTarget(page.getByRole("link", { name: "Open org" }));
   await page.getByRole("link", { name: "New organization" }).click();
@@ -72,17 +72,30 @@ test("organization admin fits a phone", async ({ page }) => {
   await expect(page.getByText(LONG_EMAIL, { exact: true })).toBeVisible();
   await expect(page.getByText("https://northstar-publishing-command-desk.pubcommand.com").first()).toBeVisible();
   await expectTapTarget(page.getByRole("link", { name: "Open org" }));
-  await expectTapTarget(page.getByRole("button", { name: "Add me as admin" }));
   await expectTapTarget(page.getByRole("button", { name: "Add member" }));
+  await expectTapTarget(page.getByRole("button", { name: "Save role" }));
   await expectTapTarget(page.getByRole("button", { name: "Remove" }));
   await expectTapTarget(page.getByRole("button", { name: "Change plan" }));
+  // Impersonate, Suspend and "Add me as admin" stay folded under "More actions".
+  await expect(page.getByRole("button", { name: "Suspend" })).toBeHidden();
+  await expectTapTarget(page.getByText("More actions"));
+  await page.getByText("More actions").click();
+  await expectTapTarget(page.getByRole("button", { name: "Add me as admin" }));
+  await expectTapTarget(page.getByRole("button", { name: "Impersonate" }));
   await expectTapTarget(page.getByRole("button", { name: "Suspend" }));
   const detail = await overflow(page);
   expect(detail.scrollWidth).toBeLessThanOrEqual(detail.clientWidth);
 
+  await page.goto("/viewport/admin/users");
+  for (const name of ["Person", "Organizations", "Staff role", "Last active", "Status"]) {
+    await expect(page.getByRole("columnheader", { name })).toBeVisible();
+  }
+  await expect(page.getByRole("columnheader", { name: "2FA" })).toHaveCount(0);
+  await expect(page.getByRole("columnheader", { name: "Created" })).toHaveCount(0);
+  await expect(page.getByText("+1 more")).toBeVisible();
+
   await page.goto("/viewport/admin/orgs/new-empty");
-  await expect(page.getByRole("link", { name: "Create a plan" })).toBeVisible();
-  await expectTapTarget(page.getByRole("link", { name: "Create a plan" }));
+  await expect(page.getByText("No plans exist yet.", { exact: false })).toBeVisible();
   const emptyPlans = await overflow(page);
   expect(emptyPlans.scrollWidth).toBeLessThanOrEqual(emptyPlans.clientWidth);
 
@@ -102,12 +115,6 @@ test("organization admin fits a phone", async ({ page }) => {
   const userDetail = await overflow(page);
   expect(userDetail.scrollWidth).toBeLessThanOrEqual(userDetail.clientWidth);
 
-  await page.goto("/viewport/admin/plans");
-  await expect(page.getByRole("button", { name: "Create plan" })).toBeVisible();
-  await expectTapTarget(page.getByRole("button", { name: "Create plan" }));
-  await expectTapTarget(page.getByRole("button", { name: "Archive" }));
-  const plans = await overflow(page);
-  expect(plans.scrollWidth).toBeLessThanOrEqual(plans.clientWidth);
 });
 
 test("org drawer and command palette fit the viewport", async ({ page }) => {
@@ -122,4 +129,16 @@ test("org drawer and command palette fit the viewport", async ({ page }) => {
   await expect(page.getByRole("dialog", { name: "Jump to a page" })).toBeVisible();
   const dialog = await overflow(page);
   expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth);
+});
+
+test("users table fits a laptop without sideways scrolling", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/viewport/admin/users");
+  const table = page.getByRole("table", { name: "Users" });
+  await expect(table).toBeVisible();
+  const box = await table.evaluate((element) => {
+    const scroller = element.parentElement!;
+    return { scrollWidth: scroller.scrollWidth, clientWidth: scroller.clientWidth };
+  });
+  expect(box.scrollWidth, `users table ${box.scrollWidth} > ${box.clientWidth}`).toBeLessThanOrEqual(box.clientWidth);
 });

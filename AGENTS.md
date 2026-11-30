@@ -1,9 +1,147 @@
-# Agents
+# PubCommand: rules for Claude Code and every coding agent
 
-Every coding agent (Claude Code, Codex, Cursor, Copilot and others) follows `CLAUDE.md`.
+Claude Code reads this file through `CLAUDE.md`. Codex, Cursor (GrokBot), Copilot and other agents
+read it directly. It is the single source: change the rules here.
 
-The short version: when you change what the app does, update its doc in the same commit
-(`modules/<app>/README.md`, `docs/*.md`, `DEPLOY.md`). Those docs are synced into the Master
-Brain (Operations → How PubCommand works), which is how the Brain and the platform AI agents know
-how PubCommand works today. And log every user action with `appendOrgAudit()` /
-`appendPlatformAudit()` so the Usage page and the Operations Brain see it.
+## The Goal of PubCommand
+
+The goal of PubCommand is two-fold.
+
+1. Provide publication staff tools and shared knowledge base to improve their work efficiency
+2. To teach a master brain about the industry, what's working and how operations work so that smart tools can be developed.
+
+## Hierarchy and Alternative Terms
+
+| --- | Publishing Group (Example: Agora)
+
+| --- | --- | Publisher / Affiliate / "Organization"  (Example: The Oxford Group)
+
+| --- | --- | --- | --- | Brand / Franchise  (Example: The Monument Traders Alliance)
+
+| --- | --- | --- | --- | --- | Publications / Newsletters / Products / Services (Example: The McCall Innovation Report) (Signified by a pub code... ie: XAI)
+
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | Lists (Example: The McCall Innovation Report Editorial or Dedicated lists)
+
+## The agent team
+
+The main session is the **Master Agent**. It talks to Stephen, plans the work, does small jobs
+itself and hands specialist work to the subagents in `.claude/agents/`. Subagents cannot start
+other subagents, so the Master Agent coordinates all of them: it sends independent jobs out in
+parallel and gives each one a short, complete brief (what changed, which files, what to check).
+
+| Agent | Use it for | It must not |
+| --- | --- | --- |
+| `github` (has the `/ship` skill) | Commit, push, PR, conflicts, merge when CI is green | Force-push, skip CI, merge red |
+| `railway` | Deploy status and logs, variables, services, domains/DNS, Postgres backups | Delete services, volumes or domains; print secret values |
+| `qa` | The rules below, code quality, tests, "does it actually work" | Fix things itself (it reports; the Master Agent fixes) |
+| `database` | Every schema change or migration, data safety, tenant isolation (RLS), production data questions | Run writes or destructive SQL on production |
+| `brain` | Master Brain health: duplicates, organization, access, learning from usage and uploads, the brain-learning goals | Hard-delete notes, rewrite notes staff edited |
+| `ui` | Keep the interface simple as features are added | Remove a feature without Stephen's OK |
+| `support-docs` | Changelog entries and Support tutorials in plain language, from the diff; every app has a tutorial | Write code-speak in summaries or tutorials; edit the generated organization-apps article |
+
+How the Master Agent runs a change:
+
+1. **Plan.** Small change: do it directly. Larger: split it, send research or review to subagents.
+2. **Build.** Make the change, with its doc update and audit logging (rules below).
+3. **Check, in parallel.** `qa` always. `database` when anything under `packages/db/prisma/` changed.
+   `ui` when pages or components changed. `brain` when Brain, knowledge, usage or iSpy learning changed.
+   `support-docs` when user-facing functionality was added or changed (changelog entry + tutorial).
+4. **Fix** what they report.
+5. **Ship.** Hand to `github` (or run `/ship` directly). After the merge, `railway` checks the deploy once.
+6. **Log.** Write the session note (below).
+
+Do not ask permission to deploy or commit. Do it in a way that will not overwrite previous work
+and resolves any conflicts.
+
+## Where things live
+
+- `apps/web`: the Next.js app for every host (marketing, `app.`, `admin.` console, organization sites, custom domains). Features in `apps/web/src/features/<feature>`, jobs in `apps/web/src/jobs`.
+- `apps/worker`: background worker (port 3001, `GET /health`).
+- `modules/<app>`: one folder per app (charts, editorial, forms, funnels, intel, ispy, knowledge, miniblog, performance, promo-studio, pubsetup, research, settings, support, testimonials, websites, wiki), each with a `README.md`.
+- `packages/db`: Prisma schema and migrations (`prisma/schema/migrations/`), tenancy (`tenant.ts`), RLS. Most database tests are here.
+- `packages/auth`, `packages/core` (`can()`, host routing), `packages/ui` (shared components), `packages/ai`, `packages/market`.
+- Brain code: `apps/web/src/features/brain`, `main-brain`, `brain-conflicts`, `brain-chat`, `usage` (Operations Brain, `reference.ts`).
+- `docs/`: platform docs, synced into the Master Brain. `DEPLOY.md`: the Railway map.
+- `docs/agent-log/`: session notes from coding agents (not synced into the Brain).
+
+## Keep the Brain's knowledge of the app current (required)
+
+The admin console's **Master Brain → Operations → How PubCommand works** is built from this
+repository's documentation, and the Brain, BrainChat and the platform AI agents rely on it to
+know what the app does today. It is synced on every boot and every night
+(`apps/web/src/features/usage/reference.ts`). So **every change that adds, removes or changes
+functionality must update the matching doc in the same commit**:
+
+| What changed | Update |
+| --- | --- |
+| An app (forms, funnels, promo analyzer, mini-blog, websites…) | `modules/<app>/README.md` (create one if the app has none) |
+| Platform: tenancy, permissions, hosts, auth, sessions, jobs, storage | `docs/ARCHITECTURE.md` (and `docs/MODULES.md` / `docs/BUILDING-APPS.md` when relevant) |
+| AI agents, MCP tools | `docs/AI-AGENTS.md` |
+| Usage tracking, the Usage page, the Operations Brain | `docs/USAGE.md` |
+| Deploy, environment variables | `DEPLOY.md` |
+| The coding-agent team in this file | `docs/CODING-AGENTS.md` |
+| A new doc topic | a new `docs/<TOPIC>.md` (it is picked up automatically under Platform) |
+| Any user-facing functionality (added, changed, removed) | a `docs/changelog/YYYY-MM-DD-<topic>.md` entry **and** the matching `docs/tutorials/<app-or-feature>.md` |
+| Platform Support, the changelog, the chat widget | `docs/SUPPORT-KB.md` |
+
+Write docs as the current state of the product, in plain language: what it does, where it is,
+who can use it, and the rules it follows. Not a changelog. The first `# heading` becomes the
+note's title. A new `modules/<app>/README.md` appears under **Apps** without any other change.
+
+## Support tutorials and the changelog (required)
+
+Every change that adds or changes user-facing functionality must, **in the same commit**:
+
+1. **Add a changelog entry** `docs/changelog/YYYY-MM-DD-<topic>.md` with front matter `title`, `date`,
+   `summary` (one to three very simple sentences anyone can understand: what people can now do) and
+   `apps` (module ids or features), and a body that is the technical "Read more".
+2. **Create or update the matching tutorial** `docs/tutorials/<app-or-feature>.md`, written super simply
+   for non-technical people: what it is, when to use it, numbered steps with the exact button names,
+   tips, common questions. Front matter: `title`, `app` (module id or feature key), `audience`
+   (`platform-wide` for everyday users, `org-admin` for anything in organization Settings,
+   `platform-admin` for console-only topics), `order`, `summary`.
+
+Both sync on boot and nightly into Platform Support (`app.<root>/support`, the support chat) and the
+console's Changelog (`docs/SUPPORT-KB.md`). A new app needs a tutorial: `modules/src/support-docs.test.ts`
+fails without one, and fails if any tutorial or changelog front matter does not parse.
+The `support-docs` agent (`.claude/agents/support-docs.md`) writes both from a diff.
+
+## Log what people do
+
+Every create, change, publish or delete in an app must call `appendOrgAudit()` (organization
+actions) or `appendPlatformAudit()` (console actions) with a real `targetType` (the table name in
+singular, e.g. `form`, `text_post`) and `targetId`. That is what the Usage page, the activity
+feed and the Operations Brain learn from (`docs/USAGE.md`). Never put secrets or people's contact
+details in audit metadata.
+
+## Checks and shipping
+
+- Before committing, run the **quick checks** for what changed (the `/ship` skill,
+  `.claude/skills/ship/SKILL.md`): `pnpm lint` and `pnpm turbo typecheck test --filter='...[origin/main]'`.
+  Database tests need a local Postgres. Cloud sessions on the **PubCommand** environment have one
+  installed and migrated by its setup script: run `service postgresql start` once (the tests'
+  default `DATABASE_URL` matches it). Elsewhere use the one from `README.md`. If none can start,
+  database tests may fail with a connection error: say so in the PR and let CI run them. Do not
+  spend time setting one up.
+- CI (`.github/workflows/ci.yml`) runs the full suite on every push: lint, typecheck, every test
+  against Postgres, and the web build. CI green is the gate for merging to `main`.
+- Merging to `main` deploys the `pubcommand` service on Railway. Migrations run on boot.
+- Database changes need a migration in `packages/db/prisma/schema/migrations/`.
+- Web tests must live under `apps/web/src/features/**` (`*.test.ts`): vitest includes nothing else, so tests elsewhere never run in CI.
+- Never pass the local `DATABASE_URL` as Prisma's `--shadow-database-url`: Prisma resets the shadow database, which wipes it.
+- Database tests must not rely on seed data (plans, the console workspace): CI's database starts empty, so create what the test needs.
+- Layout, commands and local setup: `README.md`. Architecture: `docs/ARCHITECTURE.md`. Adding an app: `docs/BUILDING-APPS.md`.
+- The Brain should always be learning and evaluating.
+
+## Session protocol
+
+Start of a session:
+
+1. Read the newest two or three notes in `docs/agent-log/` (open items and lessons).
+2. `git fetch origin main` and merge it into your branch before you change anything.
+
+End of a session (after shipping):
+
+1. Write `docs/agent-log/YYYY-MM-DD-<topic>.md`: what shipped (PR links), what is still open, and a
+   **Lesson** if something cost time (a Railway quirk, a flaky test, a rule that was unclear).
+2. If a lesson is a lasting rule, add it to this file or to the agent it belongs to.

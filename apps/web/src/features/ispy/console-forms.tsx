@@ -1,5 +1,5 @@
-import { EMAIL_TYPE_LABELS, EMAIL_TYPES, type IspyEmailType, FEED_LABELS, FEEDS, LIST_CATEGORIES, LIST_CATEGORY_LABELS, PUBLISHER_TYPE_LABELS, PUBLISHER_TYPES } from "../../../../../modules/ispy/index";
-import { setCopyType, createInboxAction, deleteList, deletePublication, deletePublisher, saveList, savePublication, savePublisher } from "./console-actions";
+import { EMAIL_TYPE_LABELS, EMAIL_TYPES, type IspyEmailType, FEED_LABELS, FEEDS, PUBLISHER_TYPE_LABELS, PUBLISHER_TYPES } from "../../../../../modules/ispy/index";
+import { mergePublicationAction, mergePublisherAction, setCopyType, createInboxAction, deleteList, deletePublication, deletePublisher, savePublisher } from "./console-actions";
 import { Back, btnDanger, btnPrimary, btnSm, input, label } from "./console-ui";
 
 /** The iSpy console's registry forms (server components posting to server actions). */
@@ -139,56 +139,15 @@ export function DeletePublisherButton({ id, back }: { id: string; back: string }
   );
 }
 
-export function PublicationForm({ publisherId, publication, orgs, cals, back }: { publisherId: string; publication?: { id: string; name: string; aliases: string[]; notes: string | null; linkedBrandId: string | null; linkedCalendarPublicationId: string | null }; orgs: OrgOption[]; cals: CalOption[]; back: string }) {
-  const p = publication;
-  return (
-    <form action={savePublication} className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
-      <Back to={back} />
-      <input type="hidden" name="publisherId" value={publisherId} />
-      {p ? <input type="hidden" name="id" value={p.id} /> : null}
-      <label className={label}>
-        Publication name
-        <input name="name" required defaultValue={p?.name} className={input} />
-      </label>
-      <label className={label}>
-        Aliases
-        <input name="aliases" defaultValue={p?.aliases.join(", ")} className={input} />
-      </label>
-      <label className={label}>
-        Linked brand
-        <select name="linkedBrandId" defaultValue={p?.linkedBrandId ?? ""} className={input}>
-          <option value="">(not linked)</option>
-          {orgs.flatMap((o) =>
-            o.brands.map((b) => (
-              <option key={b.id} value={b.id}>
-                {o.name} · {b.name}
-              </option>
-            )),
-          )}
-        </select>
-      </label>
-      <SetupRecordSelect cals={cals} value={p?.linkedCalendarPublicationId ?? null} />
-      <div className="flex flex-wrap items-center gap-4 md:col-span-2">
-        {!p ? (
-          <label className="inline-flex min-h-11 items-center gap-2 text-sm">
-            <input type="checkbox" name="createInbox" defaultChecked /> Create its publication inbox
-          </label>
-        ) : null}
-        <button type="submit" className={btnPrimary}>
-          {p ? "Save publication" : "Add publication"}
-        </button>
-      </div>
-    </form>
-  );
-}
 
-export function DeletePublicationButton({ id, back }: { id: string; back: string }) {
+
+export function DeletePublicationButton({ id, back, labelText = "Remove publication" }: { id: string; back: string; labelText?: string }) {
   return (
     <form action={deletePublication}>
       <Back to={back} />
       <input type="hidden" name="id" value={id} />
       <button type="submit" className={btnDanger}>
-        Remove publication
+        {labelText}
       </button>
     </form>
   );
@@ -196,71 +155,7 @@ export function DeletePublicationButton({ id, back }: { id: string; back: string
 
 export type ListRow = { id: string; name: string; category: string; synonyms: string[]; isIgnored: boolean; editorialPubCode: string | null; dedicatedPubCode: string | null; publicationId: string | null; linkedCalendarPublicationId?: string | null };
 
-export function ListForm({ publisherId, publicationId, list, publications, back, defaultCategory, cals }: { publisherId: string; publicationId: string | null; list?: ListRow; publications?: { id: string; name: string }[]; back: string; defaultCategory?: string; cals?: CalOption[] }) {
-  const l = list;
-  return (
-    <form action={saveList} className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-3">
-      <Back to={back} />
-      <input type="hidden" name="publisherId" value={publisherId} />
-      {l ? <input type="hidden" name="id" value={l.id} /> : null}
-      {publications ? (
-        <label className={label}>
-          Publication
-          <select name="publicationId" defaultValue={l?.publicationId ?? publicationId ?? ""} className={input}>
-            <option value="">(none: an affiliate file)</option>
-            {publications.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : (
-        <input type="hidden" name="publicationId" value={l?.publicationId ?? publicationId ?? ""} />
-      )}
-      <label className={label}>
-        List name
-        <input name="name" required defaultValue={l?.name} className={input} />
-      </label>
-      <label className={label}>
-        List type
-        <select name="category" defaultValue={l?.category ?? defaultCategory ?? "FREE_EDITORIAL"} className={input}>
-          {LIST_CATEGORIES.map((c) => (
-            <option key={c} value={c}>
-              {LIST_CATEGORY_LABELS[c]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className={label}>
-        Synonyms
-        <input name="synonyms" defaultValue={l?.synonyms.join(", ")} className={input} />
-      </label>
-      {cals ? <SetupRecordSelect cals={cals} value={l?.linkedCalendarPublicationId ?? null} /> : null}
-      <label className={label}>
-        Editorial pub code
-        <input name="editorialPubCode" defaultValue={l?.editorialPubCode ?? ""} className={input} />
-      </label>
-      <label className={label}>
-        Dedicated pub code
-        <input name="dedicatedPubCode" defaultValue={l?.dedicatedPubCode ?? ""} className={input} />
-      </label>
-      <div className="flex flex-wrap items-center gap-4 md:col-span-3">
-        <label className="inline-flex min-h-11 items-center gap-2 text-sm">
-          <input type="checkbox" name="isIgnored" defaultChecked={l?.isIgnored} /> Ignore this list
-        </label>
-        {!l ? (
-          <label className="inline-flex min-h-11 items-center gap-2 text-sm">
-            <input type="checkbox" name="createInbox" defaultChecked /> Create its own inbox
-          </label>
-        ) : null}
-        <button type="submit" className={btnSm}>
-          {l ? "Save list" : "Add list"}
-        </button>
-      </div>
-    </form>
-  );
-}
+
 
 export function DeleteListButton({ id, back }: { id: string; back: string }) {
   return (
@@ -327,22 +222,33 @@ export function FixTypeForm({ copyId, emailId, type, overridden, learned, back }
   );
 }
 
-/**
- * The Publication Setup record picker: only records of the brand linked to the publication
- * (or its publisher). With no linked brand there is nothing to pick from yet.
- */
-export function SetupRecordSelect({ cals, value }: { cals: CalOption[]; value: string | null }) {
+/** "Merge into…": fold this publication or publisher into another one (the survivor keeps its mail). */
+export function MergeIntoForm({ kind, fromId, options, back }: { kind: "publication" | "publisher"; fromId: string; options: { id: string; label: string }[]; back: string }) {
+  const choices = options.filter((o) => o.id !== fromId);
+  if (!choices.length) return null;
   return (
-    <label className={label}>
-      Publication Setup record
-      <select name="linkedCalendarPublicationId" defaultValue={value ?? ""} className={input}>
-        <option value="">{cals.length ? "(none)" : "(link a brand first)"}</option>
-        {cals.map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.name} ({c.code})
+    <form action={kind === "publication" ? mergePublicationAction : mergePublisherAction} className="flex flex-wrap items-end gap-2">
+      <Back to={back} />
+      <input type="hidden" name="fromId" value={fromId} />
+      <label className={label}>
+        Merge into…
+        <select name="intoId" required defaultValue="" className={input}>
+          <option value="" disabled>
+            Pick the {kind} to keep
           </option>
-        ))}
-      </select>
-    </label>
+          {choices.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button type="submit" className={btnSm}>
+        Merge
+      </button>
+      <p className="w-full text-xs text-muted">
+        This {kind} is folded into the one you pick: its lists, rules, gurus, mail and links move there. Inboxes with mail keep working; inboxes that never received mail are deleted.
+      </p>
+    </form>
   );
 }

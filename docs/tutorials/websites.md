@@ -1,0 +1,46 @@
+---
+title: "Run your brand's website and members-only site"
+app: websites
+category: Apps
+audience: platform-wide
+order: 110
+summary: "Publish articles and pages on your brand's public site, and control who can read members-only content."
+---
+
+# Run your brand's website and members-only site
+
+**Who it's for:** editors, web managers · **Where:** left menu → **Websites** (`/websites`)
+
+> **Words to know**
+> - **Post**: an article, listed by date.
+> - **Page**: a fixed page, such as About.
+> - **Member**: a reader with access to members-only content.
+
+## Find your way around
+
+*You'll see:* a card per website with **Live** or **Editing**, its address, and counts of live posts, pages, members and free sign-ups. Tabs: **Overview**, **Posts**, **Pages**, **Media**, **Categories & tags**, **Members**, **Products & access**, **Free sign-ups**, **Homepage**, **Menus**, **Settings**.
+
+## Write a post
+
+1. Click **+ New post**.
+2. Type the title and the text. Add images from **Media**.
+3. Pick categories and tags, and who can read it: public, free sign-ups, or members.
+4. Click **Publish** (or **Submit for review** if you can't publish).
+   *You'll see:* it in **Posts** and on the live site.
+
+## Create a new website
+
+1. Under **+ New website**, type a **Name** and its **Address on PubCommand**.
+2. Click **Create website**.
+
+## Put a site on your own domain
+
+1. Take the site live in its **Settings**.
+2. In **Settings → Domains**, add your domain (for example `yourbrand.com`) and point it at the website. Add a second one (for example `my.yourbrand.com`) for the members area if you want.
+3. Create the DNS records the Domains page shows, at your domain registrar. The page checks them and turns the domain on.
+
+## Good to know
+
+- Publications, editors and logos come from Publication Setup.
+- **Homepage**, **Menus** and **Settings** control how the site looks and works.
+- **Members**, **Products & access** and **Free sign-ups** control who reads what.

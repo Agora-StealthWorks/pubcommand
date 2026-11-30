@@ -3,6 +3,7 @@ import {
   canAccessPlatformConsole,
   decideAdminAccess,
   hasFullPlatformAccess,
+  isAssignablePlatformRole,
   platformCan,
   STAFF_TWO_FACTOR_PAUSED,
   staffTwoFactorRequiredBy,
@@ -15,7 +16,11 @@ describe("platform staff", () => {
     expect(platformCan("SUPPORT", PLATFORM_PERMISSIONS.impersonate)).toBe(true);
     expect(platformCan("SUPPORT", PLATFORM_PERMISSIONS.manageOrgs)).toBe(true);
     expect(platformCan("SUPPORT", PLATFORM_PERMISSIONS.managePlans)).toBe(false);
-    expect(platformCan("BILLING", PLATFORM_PERMISSIONS.managePlans)).toBe(true);
+    // Billing is retired: view only, no plans.
+    expect(platformCan("BILLING", PLATFORM_PERMISSIONS.managePlans)).toBe(false);
+    expect(platformCan("BILLING", PLATFORM_PERMISSIONS.viewOrgs)).toBe(true);
+    expect(isAssignablePlatformRole("BILLING")).toBe(false);
+    expect(isAssignablePlatformRole("SUPPORT")).toBe(true);
     expect(platformCan("BILLING", PLATFORM_PERMISSIONS.manageOrgs)).toBe(false);
     expect(platformCan("BILLING", PLATFORM_PERMISSIONS.suspendOrgs)).toBe(false);
     expect(platformCan("OPS", PLATFORM_PERMISSIONS.manageOrgs)).toBe(true);
@@ -90,6 +95,7 @@ describe("platform staff", () => {
 
   it("lets iSpy's signed image proxy through without a session (the email frame sends no cookies)", () => {
     expect(decideAdminAccess({ pathname: "/api/ispy/img", hasSession: false, staffRole: null, mfaVerified: false })).toEqual({ type: "allow" });
+    expect(decideAdminAccess({ pathname: "/api/extension/vidripper/capture", hasSession: false, staffRole: null, mfaVerified: false })).toEqual({ type: "allow" });
     expect(decideAdminAccess({ pathname: "/api/ispy/inbound", hasSession: false, staffRole: null, mfaVerified: false })).toEqual({ type: "login" });
   });
 

@@ -5,6 +5,7 @@ import { historyMessages, runChat, type ChatTool } from "./index";
 /** Each request pops the next scripted reply: text, or a tool call with its JSON input. */
 type Scripted = { text?: string; tool?: { name: string; input: unknown } };
 let script: Scripted[] = [];
+let rejectFast = false;
 const bodies: { messages: { role: string; content: unknown }[]; tools?: unknown[] }[] = [];
 let server: Server;
 const saved = { key: process.env.ANTHROPIC_API_KEY, base: process.env.ANTHROPIC_BASE_URL };
@@ -15,7 +16,13 @@ beforeAll(async () => {
     let raw = "";
     req.on("data", (chunk) => (raw += chunk));
     req.on("end", () => {
-      bodies.push(JSON.parse(raw));
+      const body = JSON.parse(raw);
+      bodies.push(body);
+      if (body.speed === "fast" && rejectFast) {
+        res.writeHead(429, { "content-type": "application/json", "x-should-retry": "false" });
+        res.end(JSON.stringify({ type: "error", error: { type: "rate_limit_error", message: "fast mode limit" } }));
+        return;
+      }
       const next = script.shift() ?? { text: "done" };
       res.writeHead(200, { "content-type": "text/event-stream" });
       res.write(sse("message_start", { type: "message_start", message: { id: "m", type: "message", role: "assistant", model: "claude-opus-5-5", content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 5, output_tokens: 1 } } }));
@@ -85,6 +92,28 @@ describe("runChat", () => {
     expect(ran).toBe(false);
     expect(result.status).toBe("ok");
     expect(JSON.stringify(bodies[1]!.messages.at(-1)!.content)).toContain("INVALID_INPUT");
+  });
+
+  it("sends tools strict by default, lets a tool opt out, and strips value limits", async () => {
+    const limited: ChatTool = { ...search, name: "limited", strict: false, inputSchema: { type: "object", additionalProperties: false, required: ["n"], properties: { n: { type: "integer", minimum: 1, maximum: 5 } } } };
+    script = [{ text: "ok" }];
+    await runChat({ system: "s", history: [], input: [{ type: "text", text: "go" }], tools: [search, limited] });
+    const sent = bodies[0]!.tools as { name: string; strict: boolean; input_schema: unknown }[];
+    expect(sent.map((t) => [t.name, t.strict])).toEqual([["search", true], ["limited", false]]);
+    expect(JSON.stringify(sent[1]!.input_schema)).not.toMatch(/minimum|maximum/);
+  });
+
+  it("asks for fast mode, and carries on at standard speed when fast mode is rate-limited", async () => {
+    script = [{ text: "quick" }];
+    await runChat({ system: "s", history: [], input: [{ type: "text", text: "go" }], tools: [search], speed: "fast" });
+    expect((bodies[0] as { speed?: string }).speed).toBe("fast");
+    bodies.length = 0;
+    rejectFast = true;
+    script = [{ text: "standard" }];
+    const result = await runChat({ system: "s", history: [], input: [{ type: "text", text: "go" }], tools: [search], speed: "fast" });
+    rejectFast = false;
+    expect(result.status).toBe("ok");
+    expect(bodies.map((b) => (b as { speed?: string }).speed)).toEqual(["fast", undefined]);
   });
 
   it("is unavailable without a key", async () => {

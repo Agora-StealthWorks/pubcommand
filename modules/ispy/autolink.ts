@@ -79,10 +79,13 @@ export function findExistingPublication(record: { code: string; dedicatedCode?: 
       const names = [p.name, ...p.aliases];
       const exact = !!want && names.some((n) => canonListName(n) === want);
       const prefix = !exact && names.some((n) => same(n, record.name));
-      if (!codeHit && !exact && !prefix) return null;
+      // "Strategic Fortunes" ⊂ "Ian King's Strategic Fortunes": every meaningful word is there.
+      // Automatic merges are strict: every word counts ("Oxford Income Pro" ≠ "Oxford Income Letter").
+      const contains = !exact && !prefix && names.some((n) => containsAllWords(n, record.name));
+      if (!codeHit && !exact && !prefix && !contains) return null;
       const ownsBrand = p.publisherBrandId ? p.publisherBrandId === record.brandId : codeHit || same(p.publisherName, brand.name) || same(p.publisherName, brand.orgName);
       if (!ownsBrand) return null;
-      return { id: p.id, score: (codeHit ? 4 : 0) + (exact ? 2 : 0) + (prefix ? 1 : 0), emails: p.emails };
+      return { id: p.id, score: (codeHit ? 4 : 0) + (exact ? 3 : 0) + (prefix ? 2 : 0) + (contains ? 1 : 0), emails: p.emails };
     })
     .filter((x): x is { id: string; score: number; emails: number } => !!x)
     .sort((a, b) => b.score - a.score || b.emails - a.emails);
@@ -95,3 +98,49 @@ export function pickSurvivor<T extends { id: string; emails: number; imported: b
 }
 
 export { same as sameRegistryName };
+
+/** Every word of the shorter name (two words at least) appears in the longer one. */
+export function containsAllWords(a: string, b: string): boolean {
+  const x = canonListName(a).split(" ").filter(Boolean);
+  const y = canonListName(b).split(" ").filter(Boolean);
+  const [small, big] = x.length <= y.length ? [x, new Set(y)] : [y, new Set(x)];
+  return small.length >= 2 && small.length < big.size && small.every((w) => big.has(w));
+}
+
+const NAME_NOISE = new Set(["the", "and", "of", "a", "an", "s", "daily", "weekly", "report", "letter", "newsletter", "alert", "alerts", "pro"]);
+
+/**
+ * How alike two publication names are, 0–1: the same name 1; one starting the other 0.85;
+ * every meaningful word of the shorter inside the longer ("Strategic Fortunes" in "Ian King's
+ * Strategic Fortunes") 0.75; otherwise the share of meaningful words they have in common.
+ */
+export function nameSimilarity(a: string, b: string): number {
+  const x = canonListName(a);
+  const y = canonListName(b);
+  if (!x || !y) return 0;
+  if (x === y) return 1;
+  if (x.startsWith(`${y} `) || y.startsWith(`${x} `)) return 0.85;
+  const words = (s: string) => new Set(s.split(" ").filter((w) => w && !NAME_NOISE.has(w)));
+  const wx = words(x);
+  const wy = words(y);
+  if (!wx.size || !wy.size) return 0;
+  const [small, big] = wx.size <= wy.size ? [wx, wy] : [wy, wx];
+  const shared = [...small].filter((w) => big.has(w)).length;
+  if (shared === small.size) return 0.75;
+  return shared / new Set([...wx, ...wy]).size;
+}
+
+/** Likely existing matches for a set-up publication, best first (for the console's review list). */
+export function suggestMatches<T extends { id: string; name: string; aliases: string[]; codes: string[]; emails: number; sameFamily: boolean }>(record: { code: string; dedicatedCode?: string | null; name: string }, candidates: readonly T[], max = 3): (T & { score: number; why: string })[] {
+  const codes = [record.code, record.dedicatedCode ?? ""].map((c) => c.trim().toUpperCase()).filter(Boolean);
+  return candidates
+    .map((c) => {
+      const codeHit = c.codes.some((x) => codes.includes(x.trim().toUpperCase()));
+      const sim = Math.max(...[c.name, ...c.aliases].map((n) => nameSimilarity(n, record.name)));
+      const score = (codeHit ? 1 : 0) + sim + (c.sameFamily ? 0.15 : 0);
+      return { ...c, score, why: codeHit ? "pub code" : sim === 1 ? "same name" : sim >= 0.85 ? "name starts the same" : sim >= 0.75 ? "name contains it" : "similar name" };
+    })
+    .filter((c) => c.score >= 0.5)
+    .sort((a, b) => b.score - a.score || b.emails - a.emails)
+    .slice(0, max);
+}

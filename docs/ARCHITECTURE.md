@@ -18,7 +18,7 @@ Do not query tenant tables with the raw client from an organization request. Boo
 
 ### Shared platform data (iSpy, the Master Brain)
 
-Some data belongs to no organization: the Master Brain (`main_brain_*`) and iSpy's shared competitor-email registry and feed (`ispy_*`). These tables have no `organization_id`, so the tenant client cannot reach them, and row-level security only allows a transaction that sets `app.bypass_rls` (`mainBrain()` and `ispyDb()`). Organizations read iSpy only through `features/ispy/read.ts`, which filters by the feeds the organization may see: its brands' niche (finance/general → FinPub, health → Health) plus staff overrides in `ispy_feed_access`. Staff change the registry in the console (`platform.ispy.manage`). A publisher or publication can be linked to an organization and brand; that organization then sees its mail as Internal and its Brain learns from it. `ispy_analyzer_sends` is the one iSpy tenant table (an organization's Promo Analyzer copies).
+Some data belongs to no organization: the Master Brain (`main_brain_*`) and iSpy's shared competitor-email registry and feed (`ispy_*`). Reporting's Agora sales tables (`report_sources`, `sales_captures`, `sales_records`) have no organization either: they are console-only (see `docs/REPORTING.md`). Track Record's shared Airtable connection (`track_record_connection`, one row) also has no organization: only the console writes it, and organizations' syncs read it on the server; its secrets never reach a page. These tables have no `organization_id`, so the tenant client cannot reach them, and row-level security only allows a transaction that sets `app.bypass_rls` (`mainBrain()` and `ispyDb()`). Organizations read iSpy only through `features/ispy/read.ts`, which filters by the feeds the organization may see: its brands' niche (finance/general → FinPub, health → Health) plus staff overrides in `ispy_feed_access`. Staff change the registry in the console (`platform.ispy.manage`). A publisher or publication can be linked to an organization and brand; that organization then sees its mail as Internal and its Brain learns from it. `ispy_analyzer_sends` is the one iSpy tenant table (an organization's Promo Analyzer copies). The email log (`email_messages`, `email_message_events`) is a tenant table whose `organization_id` may be null: null rows are PubCommand's own emails, which no organization matches, so only `platformTx` (the console and the Resend webhook) reads them (`docs/EMAILS.md`).
 
 ## Permissions
 
@@ -26,12 +26,32 @@ Some data belongs to no organization: the Master Brain (`main_brain_*`) and iSpy
 
 1. The membership covers the scope.
 2. An allow grant covers the permission and the scope.
-3. The organization plan entitles the module, and the org has not disabled it.
+3. The module is not switched off for everyone (Admin → Apps), the organization plan (or a staff override) entitles it, and the org has not disabled it.
 4. No exclusion and no deny grant covers that scope.
 
 The settings module is always entitled so an organization cannot lock itself out of `/settings`. Product modules are not.
 
 Platform permissions are separate. `platformCan(role, permission)` reads the staff role. An organization role never grants them, even when the email matches the super admin.
+
+### Roles and groups
+
+The grants in an access subject (`loadAccessSubject` in `packages/db/src/access.ts`) come from three places, and `can()` still makes the only decision:
+
+1. **The member's role** (`role_permissions`).
+2. **Their groups**: allow grants for each app a group gives (View, Edit or Manage; the highest wins when several groups give the same app). Groups only add access.
+3. **Their own app access** (Settings → Users, `member_app_access`): Edit adds grants; View and No access become exclusions, which beat any role or group grant.
+
+The organization's entitlement caps all three, because `can()` checks it first: no role, group or override can reach an app the organization does not have.
+
+**Platform roles.** Super admins (`platform.staff.manage`) manage roles for every organization in the console at **Roles** (`admin.<root>/roles`). A platform role (`platform_role_templates`, with its permission keys in `platform_role_template_grants`) is a template: every organization has a role with the same slug linked to it (`roles.template_id`). The built-in Owner, Admin, Editor and User are platform roles (created on boot with the permissions organizations always had; when PubCommand gains a new app, boot adds that app's default permissions to them once, tracked in `known_modules`, and never re-adds what staff removed from an app they already know); staff can add others, such as Copywriter, set their apps with the same per-app table organizations use, rename them and delete them. The Owner cannot be edited (it always has everything), and the Admin role always keeps `settings.users.manage` and `settings.roles.manage`.
+
+Organizations follow the platform role app by app. In an organization, an app on a platform role is either **Platform default** (it follows every change staff make) or **Customized for this organization** (`role_app_overrides`: the organization's own grants for that app are kept). An org admin who changes an app in Settings → Roles & access customizes it; changing it back to exactly the platform setting, or pressing **Reset to platform default**, makes it follow again. Org admins only see and set apps their organization has, cannot change the Owner, and cannot take user or role management away from their own role. Platform roles keep their names and cannot be deleted inside an organization. Roles an organization adds itself stay that organization's own.
+
+Syncing (`packages/db/src/role-templates.ts`) is idempotent and runs on every boot (`ensure-roles`), when an organization is created, and right after staff change a platform role. It creates the role in organizations that lack it, links an existing role with the same slug (marking every app where it differs as customized, so linking never changes anyone's access), and copies the platform role into every app that is not customized. It copies all apps, not only the organization's current ones, so turning an app on later needs no sync. Deleting a platform role deletes the organization roles nobody has and keeps the others as those organizations' own roles.
+
+**Groups.** A platform group (`platform_user_groups`, `_members`, `_apps`; console → Roles → Groups) applies in every organization its members belong to. An organization group (`user_groups`, `user_group_members`, `user_group_apps`; Settings → Roles & access → Groups, `settings.roles.manage`) applies only there. Groups can give only apps with read or write permissions (never the Settings or admin-only apps), and an organization group only apps that organization has. Organizations see platform groups read-only, for their own members.
+
+Platform role and group tables have no `organization_id`; row-level security lets only `app.bypass_rls` transactions read or write them, and tenant code reads them through `platformTx`. `role_app_overrides` and the `user_group*` tables are ordinary tenant tables. Changes are audited as `role`, `user_group` (organizations) and `platform_role_template`, `platform_user_group` (console).
 
 ## Hosts
 
@@ -40,11 +60,11 @@ Platform permissions are separate. `platformCan(role, permission)` reads the sta
 | Host | Site |
 | --- | --- |
 | `pubcommand.com`, `www.pubcommand.com` | Marketing and login |
-| `app.pubcommand.com` | Organization picker |
+| `app.pubcommand.com` | Home (your organizations), Your settings, Downloads, Support, the extension pages |
 | `admin.pubcommand.com` | Platform console, staff only |
 | `{slug}.pubcommand.com` | That organization |
 
-Module routes are the manifest slug: `/knowledge`, `/editorial`, `/performance`, `/promo-studio`, `/ispy` (the Intel module, shown as iSpy; `/intel` redirects to it), `/forms`, `/charts`, `/billing`. `/settings` is the shell. Product modules are manifests only. TODO: do not build their features in this PR. Disabled or unentitled modules show an upsell. Unknown slugs 404.
+Module routes are the manifest slug: `/knowledge`, `/editorial`, `/performance`, `/promo-studio`, `/ispy` (the Intel module, shown as iSpy; `/intel` redirects to it), `/forms`, `/charts`. `/settings` is the shell. There is no Billing app (removed: no plans to bill in the product); every organization still keeps a plan row, which only sets the apps it starts with. Product modules are manifests only. TODO: do not build their features in this PR. Disabled or unentitled modules show an upsell. Unknown slugs 404.
 
 Middleware parses the `Host` header (and, only on bare localhost, `?org=` or `?site=`). It rewrites to an internal route that includes the slug. The server resolves the slug again from the host, loads the organization, and requires a membership before any tenant query. The host is not authorization. Old slugs live in `organization_slug_history` and redirect to the current slug.
 
@@ -52,19 +72,41 @@ Auth cookies use `Domain=.pubcommand.com` when `ROOT_DOMAIN` is a real domain, s
 
 Reserved organization slugs: `www`, `app`, `admin`, `api`, `platform`, `mail`, `status`, `docs`, `help`, `billing`, `auth`, `static`, `cdn`. Slugs are lowercase, 3–40 characters, `[a-z0-9-]`, and cannot start or end with a hyphen.
 
-### Site switcher
+### The signed-in shell: sidebar and top bar
 
-The dropdown under the logo on every signed-in sidebar (organization, console and picker) is how people move between places. It lists every organization you can open; the one you are in is ticked. Super admins and admins (once two-factor is done, when it is required) see every organization, not just their memberships; ones they are not a member of say "Super admin access". Below the list: the Platform console (staff), All workspaces, Your account and Sign out. With more than seven organizations, a search box filters them by name. The same places are in the ⌘K palette. Brands are not in this dropdown: you pick the brand with the separate Brand picker below it. Code: `features/navigation/switcher.ts` (pure model), `features/navigation/load.ts` (memberships, staff), `components/site-switcher.tsx`.
+Organization pages and the platform console share one frame (`components/app-frame.tsx`).
+
+- **Sidebar.** PubCommand's logo at the top links to the app host's home (`app.<root>/?home=1`, where you choose an organization). In an organization, the current brand's logo (Settings → Brands → Brand defaults) sits directly under it. Then the apps (organizations) or the console's sections.
+- **The sidebar follows the page you are on.** The console nav (`components/admin-nav.tsx`) and the organization nav and page title (`components/org-nav.tsx`) are client components that read the current page with `usePathname`: the shell's layout is not re-rendered between pages, so a pathname from the layout's request would keep the previous page highlighted.
+- **Top bar, right side.** The **organization switcher** and, in organizations, the **Brand** picker, then your **user menu** at the far right: your picture (or initials) and name. It opens **Your settings**, **Downloads** and **Support** (all on the app host) and **Log out** (`POST /api/auth/logout`). Escape or a click outside closes it. On small screens the two pickers move into the phone menu (the sidebar drawer); the user menu stays in the bar. ⌘K (Ctrl+K) still jumps anywhere, by keyboard only; it also lists Your settings, Downloads and Support. Code: `components/user-menu.tsx`, `features/navigation/user-menu.ts` (links, built with `buildSiteUrl`), `features/navigation/load-user-menu.ts`.
+- **Organization switcher.** Every organization you can open; the one you are in is ticked. Super admins and admins (once two-factor is done, when it is required) see every organization, not just their memberships; ones they are not a member of say "Super admin access". Below the list: the Platform console (staff) and All workspaces. With more than seven organizations, a search box filters them by name. Your settings and Log out are not in it (they are in the user menu), and neither are brands (the Brand picker). Code: `features/navigation/switcher.ts` (pure model), `features/navigation/load.ts` (memberships, staff), `components/site-switcher.tsx`.
+
+### The app host (app.<root>)
+
+- **App host pages** (home, What's new, Support, Downloads, Your settings; `components/app-host-frame.tsx`): platform staff get the platform console's own sidebar (`AdminNav` with its links going to the console) and the organization switcher; everyone else gets a plain top bar (logo and user menu) and no sidebar until they open an organization. The user menu sits at the top right.
+- **Home (`/`).** A greeting with your picture; organization cards in each organization's branding (a banner in the organization's own branding (`organization_branding`: Settings → General → Organization logo, or the console's Organization logo; logo at `/org-logo/<orgId>`, for anyone signed in) or, without one, the primary color of its first branded brand with that brand's logo, served from the app host itself at `/org-logo/<orgId>/<brandId>` for members of that organization (a brand-limited member only their brand) and super admins, the organization name, your role, its brands, and an **Open** button in its color; your primary organization first). Super admins see **All organizations** (the console's own workspace included) and open any of them without being a member ("Super admin access"); everyone else sees the ones they belong to. Under the cards, PubCommand staff (only) see the platform numbers that used to be the console's Overview (organizations, active staff, platform audit events, each linking into the console). Then **Open platform console** for staff, **What's new** (the latest changelog entries, `features/changelog/load.ts`) and quick links to Support, Downloads and Your settings. Someone who is not platform staff and has exactly one organization never sees the home: it always sends them straight into that organization (the sidebar logo then simply reloads their organization's dashboard).
+- **Your settings (`/account`).** Every signed-in person's own account, organization members and platform staff alike (it is the console users' "edit my account" page too): picture (upload or remove), name, position, primary organization (one of your active memberships; a membership that ends stops counting), social links (X, LinkedIn, Facebook, Instagram, YouTube, website: a handle becomes a link, links must be https on the right site) and password (set or change; changing it signs you out elsewhere). Email is shown read-only: there is no confirm-the-new-address flow, so support changes it. An organization's `/account` redirects here (keeping `?welcome=1` for invited people setting their first password). It always edits the real signed-in person, also while staff are viewing an organization as someone else. Actions: `server/account-actions.ts`; data: `packages/db/src/profile.ts`, rules: `packages/core/src/profile.ts`. Each change writes `account.profile.updated` (field names only, never values), `account.avatar.uploaded` / `account.avatar.removed`, or `account.password.*` to the platform audit and to the primary organization's audit.
+- **Profile pictures** live in `user_avatars` (one row per person, PNG/JPEG/WebP, 512 KB at most), not on `users`, so loading a user never loads image bytes. The browser crops the picture to a centered 256 px square before upload; the server checks the type from the bytes and the size again. `GET /api/avatar/<userId>?v=<updated time>` serves it on every host to signed-in people (private cache, a year); without a picture, `components/avatar.tsx` shows initials on a color picked from the name. Deleting a user removes the picture and clears the profile.
+- **Downloads (`/downloads`).** Everything people can download, from the list in `features/downloads/items.ts` (today the PubCommand Extension; add an item there for a new download).
+- **Support (`/support`).** The support knowledge base.
 
 ## Staff and 2FA
 
 `PlatformStaff` is the staff flag. Roles:
 
-- `SUPER_ADMIN` — everything, including inviting and removing staff and editing PubCommand's own system emails (Admin → Emails, `platform.emails.manage`; see `docs/EMAILS.md`). Seeded for Stephen. Among super admins only Stephen's account can change staff, and only on `admin.pubcommand.com`.
+- `SUPER_ADMIN` — everything, including platform roles and groups (Admin → Roles, `platform.staff.manage`; see "Roles and groups" above), inviting and removing staff and editing PubCommand's own system emails (Admin → Emails, `platform.emails.manage`; see `docs/EMAILS.md`). Seeded for Stephen. Among super admins only Stephen's account can change staff, and only on `admin.pubcommand.com`.
 - `ADMIN` — every permission a super admin has: every organization without a membership, platform AI agents, users, staff, plans, domains, deletes, system emails. One limit: an admin cannot remove a super admin. They cannot grant `SUPER_ADMIN`, and cannot demote, remove from staff, disable, delete, or change the email, password or 2FA of an active super admin (those accounts show read-only to them). The rule lives in `adminSuperAdminBlock()` (`packages/core/src/staff.ts`) and is enforced in `packages/db/src/accounts.ts` and `userDeleteCheck()`.
 - `SUPPORT` — view organizations and users, create organizations, manage organization members, impersonate, read the platform audit.
-- `BILLING` — view organizations, manage plans, read the platform audit. Billing cannot create organizations or change members.
-- `OPS` — view and create organizations, manage members, suspend organizations, manage platform subdomains and plan modules, read the platform audit.
+- `BILLING` — retired: there are no billing staff. It can no longer be given (Users only offers Super admin, Admin, Support and Ops); an old row only views organizations. Plans are changed by super admins on an organization's console page.
+- `OPS` — view and create organizations, manage members, suspend organizations, manage platform subdomains and apps (Admin → Apps), read the platform audit.
+
+Staff are managed on the **Users** page (`admin.pubcommand.com/users`; the old `/staff` redirects to `/users?staff=1`). It has two tabs. **People** is one table of every person's account: picture (or initials), name and email, organizations with their role in each, platform staff role, last active (latest `sessions.last_active_at`) and status (active, disabled, deleted). **AI agents** (`?tab=agents`) lists every AI agent account (`ai_agents`, organization and platform agents): name and platform, organization, owner, last active and status (active, paused, removed); agents never appear among People. Filters: search (name, email or organization), **Staff only**, **Disabled**. Whoever may manage staff (the staff manager) adds staff there and changes a staff role from the row; removing staff, resetting 2FA and disabling an account are on the person's page (`/users/[userId]`). Each change writes a platform audit row.
+
+### Console navigation
+
+The console sidebar (`features/navigation/admin-nav.ts`, rendered by `components/admin-shell.tsx`) has top-level links and groups with sub-items; a group opens while one of its pages is current. **Admin Settings** comes first (Emails, Usage, AI Agents, Changelog, Platform Support; landing page `/platform`), then Organizations (the console opens here; each organization shows its logo, its Organization logo or else its first branded brand's, in the list and on its page; there is no Overview page, its numbers are on the app home for staff), Users, Domains, **Apps**, **Roles & groups** (super admins), **Master Brain** (Brain, BrainChat), Promo Analyzer, VidRipper, iSpy, Track Record, **Reporting** (Agora sales; `platform.reporting.view` for super admins and Ops, Sources tab `platform.reporting.manage` for super admins). Each link keeps its platform permission and is hidden from roles without it. The ⌘K palette lists the same pages ("Master Brain › BrainChat"). Plans are not in the console any more: every organization keeps a plan (new ones get the default plan), and which apps exist is set in Admin → Apps.
+
+The **Organizations** page (`/orgs`) is a table: name, slug, brands, members, apps on, status (active, suspended, deleted), created, with **Edit** (the console page) and **Open org** (the organization's own site, `buildSiteUrl`, in a new tab). A search box filters by name or slug; the Deleted tab lists deleted organizations.
 
 Creating an organization, adding or removing a member, and adding yourself require `platform.orgs.manage` plus an active staff row, confirmed TOTP, and a verified session. Each of those actions writes a platform audit row and an organization audit row. The create form asks for a name, a subdomain, a plan, and the first admin's email. It creates the default brand and workspace, owner and admin roles, and that admin's membership, then emails a sign-in link. When `RESEND_API_KEY` is unset the link is logged as `[magic-link]` and is never shown on the page in production.
 
@@ -103,3 +145,14 @@ Scheduled jobs run inside the web app's job runner (`lib/jobs/runner.ts`). `JOBS
 ## Phase 6, not built
 
 Optional per-organization custom domains, for example `hub.agora.com`, added from inside the hub through the Railway API, with a DNS verification status screen. Phase 1 does not call the Railway API. New organization slugs work from the wildcard domain alone.
+
+## Organization branding
+
+An organization has its own look, separate from its brands' branding: `organization_branding` (one row per
+organization, row-level security like every tenant table) holds a logo for light backgrounds, a logo for
+dark backgrounds and a main color. Organization admins (`settings.manage`) edit it in **Settings → General →
+Organization logo**; platform staff with `platform.orgs.manage` in the console (an organization → Organization
+logo). Both writes are audited (`targetType: organization_branding`). It is shown on the organization's card on
+the app host's Home (falling back to the first branded brand) and on the organization's sign-in page
+(`<org>.<root>/login`: the logo and "Log in to <name>"; the logo is public at `<org>.<root>/org-logo`).
+Code: `apps/web/src/features/org-branding/server.ts`, form `components/org-branding-form.tsx`.

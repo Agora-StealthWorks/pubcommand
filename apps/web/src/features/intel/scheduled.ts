@@ -92,7 +92,7 @@ async function weekVideos(organizationId: string, brandId: string, week: Date, s
     competitorName: row.competitor?.name ?? null,
     type: row.videoType,
     headline: (row.extraction as EmailExtraction | null)?.headline ?? null,
-    url: orgUrl(slug, `/ispy/videos/${row.id}`),
+    url: orgUrl(slug, `/vidripper/${row.id}`),
   }));
 }
 
@@ -159,7 +159,7 @@ export async function sendBrandDigest(input: { organizationId: string; brand: In
     } else outcome.slack = "failed";
   }
   if (settings.digestEmails.length) {
-    const result = await sendEmail({ to: settings.digestEmails, subject: content.subject, html: content.html, text: content.text });
+    const result = await sendEmail({ to: settings.digestEmails, subject: content.subject, html: content.html, text: content.text, log: { kind: "intel_digest", organizationId: input.organizationId } });
     outcome.email = result.status === "sent" ? "sent" : result.status === "logged" ? "logged" : "failed";
     if (result.status === "failed") errors.push(`Email: ${result.reason}`);
     if (result.status === "logged") errors.push("Email is not set up yet (RESEND_API_KEY), so the digest email was not sent.");

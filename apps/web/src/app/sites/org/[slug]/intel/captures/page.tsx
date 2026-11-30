@@ -4,7 +4,8 @@ import Link from "next/link";
 import { Denied, Flash } from "@/components/ui";
 import { extractAllPending } from "@/features/intel/actions";
 import { intelAccess } from "@/features/intel/context";
-import { PAGE_SIZE, competitorOptions, inboxCounts, listInbox, readFilters } from "@/features/intel/data";
+import { PAGE_SIZE, emailPublisherOptions, inboxCounts, listInbox, readFilters } from "@/features/intel/data";
+import { matchEmailPublishersAction } from "@/features/intel/more-actions";
 import { entityOptions } from "@/features/intel/registry";
 import { AiMissingNotice, TypeBadge, formatDay } from "@/features/intel/ui";
 import { AutoRefresh } from "@/features/promos/auto-refresh";
@@ -23,10 +24,10 @@ export default async function IntelInboxPage({
   if (!access.ok) return <Denied title={access.error} />;
   const { scope } = access;
   const filters = readFilters(search);
-  const [inbox, counts, competitors, experts, lists, topics] = await Promise.all([
+  const [inbox, counts, publishers, experts, lists, topics] = await Promise.all([
     listInbox(scope.organizationId, scope.brand.id, filters),
     inboxCounts(scope.organizationId, scope.brand.id),
-    competitorOptions(scope.organizationId, scope.brand.id),
+    emailPublisherOptions(scope.organizationId, scope.brand.id),
     entityOptions(scope.organizationId, scope.brand.id, "expert"),
     entityOptions(scope.organizationId, scope.brand.id, "list"),
     entityOptions(scope.organizationId, scope.brand.id, "topic"),
@@ -45,7 +46,7 @@ export default async function IntelInboxPage({
     const text = query.toString();
     return text ? `/ispy/captures?${text}` : "/ispy/captures";
   };
-  const filtered = Boolean(filters.competitor || filters.type || filters.from || filters.to || filters.q || filters.expert || filters.list || filters.topic);
+  const filtered = Boolean(filters.publisher || filters.type || filters.from || filters.to || filters.q || filters.expert || filters.list || filters.topic);
   const exportQuery = new URLSearchParams();
   for (const [key, value] of Object.entries(filters)) if (key !== "page" && value) exportQuery.set(key, String(value));
   const exportHref = `/ispy/export${exportQuery.toString() ? `?${exportQuery.toString()}` : ""}`;
@@ -53,7 +54,7 @@ export default async function IntelInboxPage({
   return (
     <div className="min-w-0">
       <Flash error={search.error} notice={search.notice} />
-      {!ai && counts.emails > 0 ? <AiMissingNotice what="emails are stored and matched to competitors but not extracted" /> : null}
+      {!ai && counts.emails > 0 ? <AiMissingNotice what="emails are stored and matched to publications but not extracted" /> : null}
       {counts.queued + counts.running > 0 ? (
         <p className="mb-4 rounded-md border border-[#fedf89] bg-[#fffaeb] px-3 py-2 text-sm text-[#93370d]">
           Extracting {counts.queued + counts.running} email{counts.queued + counts.running === 1 ? "" : "s"} · <AutoRefresh everyMs={6000} />
@@ -66,15 +67,15 @@ export default async function IntelInboxPage({
           <Input id="intel-q" name="q" defaultValue={filters.q} placeholder="Subject, sender or text" className="mt-1" />
         </div>
         <div className="min-w-0">
-          <Label htmlFor="intel-competitor">Competitor</Label>
-          <select id="intel-competitor" name="competitor" defaultValue={filters.competitor} className="pc-control mt-1 w-full">
+          <Label htmlFor="intel-publisher">Publisher</Label>
+          <select id="intel-publisher" name="publisher" defaultValue={filters.publisher} className="pc-control mt-1 w-full">
             <option value="">All</option>
-            {competitors.map((competitor) => (
-              <option key={competitor.id} value={competitor.id}>
-                {competitor.name}
+            {publishers.map((publisher) => (
+              <option key={publisher.id} value={publisher.id}>
+                {publisher.name}
               </option>
             ))}
-            <option value="none">Not matched</option>
+            <option value="none">Not set</option>
           </select>
         </div>
         <div className="min-w-0">
@@ -134,8 +135,8 @@ export default async function IntelInboxPage({
           {counts.unmatched ? (
             <>
               {" · "}
-              <Link href="/ispy/captures?competitor=none" className="underline">
-                {counts.unmatched} not matched to a competitor
+              <Link href="/ispy/captures?publisher=none" className="underline">
+                {counts.unmatched} without an iSpy publisher
               </Link>
             </>
           ) : null}
@@ -144,6 +145,13 @@ export default async function IntelInboxPage({
           <a href={exportHref} className="text-sm text-accent underline">
             Export CSV
           </a>
+          {scope.canWrite ? (
+            <form action={matchEmailPublishersAction}>
+              <Button type="submit" variant="secondary" size="sm">
+                Match publishers
+              </Button>
+            </form>
+          ) : null}
           {scope.canWrite && ai ? (
             <form action={extractAllPending}>
               <Button type="submit" variant="secondary" size="sm">
@@ -160,9 +168,9 @@ export default async function IntelInboxPage({
             "No emails match these filters."
           ) : (
             <>
-              <p className="font-semibold text-ink">No competitor emails yet.</p>
+              <p className="font-semibold text-ink">No publication emails yet.</p>
               <p className="mt-1">
-                Add competitors, then <Link href="/ispy/add" className="text-accent underline">upload .eml or .mbox files</Link>, paste an email, or{" "}
+                Add publications, then <Link href="/ispy/add" className="text-accent underline">upload .eml or .mbox files</Link>, paste an email, or{" "}
                 <Link href="/ispy/gmail" className="text-accent underline">connect a Gmail inbox</Link> that is subscribed to their lists.
               </p>
             </>
@@ -174,11 +182,12 @@ export default async function IntelInboxPage({
             <li key={row.id}>
               <Link href={`/ispy/emails/${row.id}`} className="block px-4 py-3 hover:bg-canvas">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="min-w-0 max-w-full truncate text-sm font-semibold text-ink">{row.competitor?.name ?? row.fromName ?? row.fromAddress}</span>
+                  <span className="min-w-0 max-w-full truncate text-sm font-semibold text-ink">{row.publisherName ?? row.fromName ?? row.fromAddress}</span>
+                  {row.assignedPublicationCode || row.assignedPublicationName ? <Badge>{row.assignedPublicationCode ?? row.assignedPublicationName}</Badge> : null}
                   <TypeBadge type={row.emailType} />
                   {row.extractionStatus === "QUEUED" || row.extractionStatus === "RUNNING" ? <Badge tone="warn">extracting</Badge> : null}
                   {row.extractionStatus === "FAILED" ? <Badge tone="danger">failed</Badge> : null}
-                  {!row.competitor ? <Badge>not matched</Badge> : null}
+                  {!row.publisherName ? <Badge>no publisher</Badge> : null}
                   <span className="ml-auto shrink-0 text-xs text-muted">{formatDay(row.receivedAt)}</span>
                 </div>
                 <p className="pc-break mt-0.5 text-sm text-ink">{row.subject}</p>

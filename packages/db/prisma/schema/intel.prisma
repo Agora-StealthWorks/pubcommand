@@ -69,6 +69,18 @@ model IntelEmail {
   analyzerPromoId  String?            @map("analyzer_promo_id") @db.Uuid
   /// The fetched landing page (text only), when one was captured.
   landingPageId    String?            @map("landing_page_id") @db.Uuid
+  /// The iSpy publisher who sent it (ispy_publishers; name copied). Matched by sender address or domain, or set by hand.
+  ispyPublisherId  String?            @map("ispy_publisher_id") @db.Uuid
+  publisherName    String?            @map("publisher_name")
+  /// address, domain or manual
+  publisherMatchedBy String?          @map("publisher_matched_by")
+  /// Internal publishers only: the organization, brand and Publication Setup record the email is for.
+  assignedOrganizationId String?      @map("assigned_organization_id") @db.Uuid
+  assignedBrandId  String?            @map("assigned_brand_id") @db.Uuid
+  assignedBrandName String?           @map("assigned_brand_name")
+  assignedPublicationId String?       @map("assigned_publication_id") @db.Uuid
+  assignedPublicationName String?     @map("assigned_publication_name")
+  assignedPublicationCode String?     @map("assigned_publication_code")
   createdById      String?            @map("created_by_id") @db.Uuid
   createdAt        DateTime           @default(now()) @map("created_at")
   updatedAt        DateTime           @updatedAt @map("updated_at")
@@ -82,6 +94,7 @@ model IntelEmail {
   @@index([organizationId, brandId, receivedAt])
   @@index([organizationId, brandId, competitorId])
   @@index([organizationId, extractionStatus])
+  @@index([organizationId, brandId, ispyPublisherId])
   @@map("intel_emails")
 }
 
@@ -172,6 +185,37 @@ model IntelVideo {
   extractionModel  String?           @map("extraction_model")
   extractedAt      DateTime?         @map("extracted_at")
   analyzerPromoId  String?           @map("analyzer_promo_id") @db.Uuid
+  /// The iSpy publisher who put the video out (platform table ispy_publishers; name copied for lists and exports).
+  ispyPublisherId  String?           @map("ispy_publisher_id") @db.Uuid
+  publisherName    String?           @map("publisher_name")
+  /// How the publisher was set: website (page host matched an iSpy publisher's domains) or manual.
+  publisherMatchedBy String?         @map("publisher_matched_by")
+  /// Internal publishers only: the organization, brand and Publication Setup record (calendar_publications) the promo belongs to.
+  assignedOrganizationId String?     @map("assigned_organization_id") @db.Uuid
+  assignedBrandId  String?           @map("assigned_brand_id") @db.Uuid
+  assignedBrandName String?          @map("assigned_brand_name")
+  assignedPublicationId String?      @map("assigned_publication_id") @db.Uuid
+  assignedPublicationName String?    @map("assigned_publication_name")
+  /// The publication's pub code (WAR for The War Room): what lists show and what Promo Analyzer stores as the product.
+  assignedPublicationCode String?    @map("assigned_publication_code")
+  /// The promo's name as people call it (editable; defaults to the headline, else the video title).
+  promoName        String?           @map("promo_name")
+  /// The creative (promo) code, e.g. "WBIL6B01". Copied onto its Promo Analyzer promo, which links the promo's stats.
+  creativeCode     String?           @map("creative_code")
+  /// The promo's headline block, as on the page (VidRipper's rule: the text above the video, else the video thumbnail).
+  eyebrow          String?
+  headline         String?
+  subhead          String?
+  subhead2         String?
+  /// page (the page screenshot from the Chrome extension), screenshot (a video frame), text (the page's hero text)
+  headlineSource   String?           @map("headline_source")
+  /// paste or extension (sent from the VidRipper Chrome extension, captured in the person's own browser).
+  captureSource    String            @default("paste") @map("capture_source")
+  /// The top of the sales page as the person saw it (JPEG from the Chrome extension). Works on Cloudflare-gated pages.
+  pageScreenshot   Bytes?            @map("page_screenshot")
+  pageScreenshotSize Int?            @map("page_screenshot_size")
+  /// The page's hero text (headings and lines above the video) from the Chrome extension.
+  heroText         String?           @map("hero_text")
   /// Set on the admin console's copy (VidRipper) of a video captured in another organization: the original video's id.
   copiedFromId     String?           @map("copied_from_id") @db.Uuid
   startedAt        DateTime?         @map("started_at")
@@ -188,6 +232,8 @@ model IntelVideo {
   @@index([organizationId, brandId, createdAt])
   @@index([status, createdAt])
   @@index([copiedFromId])
+  @@index([assignedPublicationId])
+  @@index([organizationId, brandId, creativeCode])
   @@map("intel_videos")
 }
 

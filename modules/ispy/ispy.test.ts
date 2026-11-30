@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  nameSimilarity,
+  suggestMatches,
   findExistingPublication,
   pickSurvivor,
   type ExistingPublication,
@@ -60,9 +62,27 @@ describe("copy fingerprints", () => {
     expect(matchCopy(b, [{ id: "c1", copyHash: a.hash, simhash: a.simhash, normalized: a.normalized }])).toBeNull();
   });
 
-  it("matches by campaign id when the body changed", () => {
-    const b = fingerprintCopy("short");
-    expect(matchCopy(b, [], "c9")).toEqual({ id: "c9", how: "campaign", similarity: 1 });
+  it("uses the campaign id only when the bodies are alike, never on the id alone", () => {
+    const a = fingerprintCopy(BODY);
+    const cand = { id: "c9", copyHash: a.hash, simhash: a.simhash, normalized: a.normalized };
+    // An edited re-send (about half the body changed) in the same campaign: same copy.
+    const edited = fingerprintCopy(BODY.split(". ").map((x, i) => (i % 6 === 0 ? `rewritten line ${i} with fresh words about rates and bonds` : x)).join(". "));
+    expect(matchCopy(edited, [cand], "c9")?.how).toMatch(/near|campaign/);
+    // A different email that happens to carry the same campaign / sender id: not the same copy.
+    const other = fingerprintCopy(Array.from({ length: 60 }, (_, i) => `paragraph ${i} explains why gold miners are cheap versus bullion right now`).join(". "));
+    expect(matchCopy(other, [cand], "c9")).toBeNull();
+  });
+
+  it("never matches a short or empty body, so empty emails do not become one copy", () => {
+    const empty = fingerprintCopy("");
+    const tiny = fingerprintCopy("View this email in your browser");
+    expect(matchCopy(empty, [{ id: "e", copyHash: empty.hash, simhash: empty.simhash, normalized: empty.normalized }])).toBeNull();
+    expect(matchCopy(tiny, [{ id: "t", copyHash: tiny.hash, simhash: tiny.simhash, normalized: tiny.normalized }])).toBeNull();
+  });
+
+  it("does not treat Feedback-ID or shared ESP headers as a campaign", () => {
+    expect(senderFacts({ "feedback-id": "1:123456:SFMC:abc", "x-sfmc-stack": "11", "x-ses-configuration-set": "marketing" }).campaignId).toBeNull();
+    expect(senderFacts({ "x-job": "7330310_5668384" }).campaignId).toBe("7330310_5668384");
   });
 });
 
@@ -302,6 +322,20 @@ describe("set-up never duplicates a known publication", () => {
     expect(findExistingPublication(rec, brand, [cand({ id: "a", emails: 3 }), cand({ id: "b", emails: 30 })])).toBe("b");
     // The dedicated list code identifies its lists too.
     expect(findExistingPublication({ ...rec, name: "Something else", dedicatedCode: "BHDD" }, brand, [cand({ id: "ded", name: "BH Partners", codes: ["BHDD"] })])).toBe("ded");
+  });
+
+  it("matches a set-up name inside a longer imported name, and suggests matches for review", () => {
+    expect(nameSimilarity("Strategic Fortunes", "Ian King's Strategic Fortunes")).toBe(0.75);
+    expect(nameSimilarity("Strategic Fortunes", "Extreme Fortunes")).toBeLessThan(0.5);
+    // Automatic matching needs every word: these two are different publications.
+    expect(findExistingPublication({ code: "OIP", name: "Oxford Income Pro", brandId: "b-bh" }, brand, [cand({ id: "oil", name: "Oxford Income Letter" })])).toBeNull();
+    expect(findExistingPublication({ code: "SF", name: "Strategic Fortunes", brandId: "b-bh" }, brand, [cand({ id: "ik", name: "Ian King's Strategic Fortunes" }), cand({ id: "ef", name: "Extreme Fortunes" })])).toBe("ik");
+    const s = suggestMatches({ code: "SF", name: "Strategic Fortunes" }, [
+      { id: "ik", name: "Ian King's Strategic Fortunes", aliases: [], codes: [], emails: 40, sameFamily: false },
+      { id: "sfp", name: "Strategic Fortunes Pro", aliases: [], codes: [], emails: 3, sameFamily: true },
+      { id: "x", name: "Profits Unlimited", aliases: [], codes: [], emails: 99, sameFamily: true },
+    ]);
+    expect(s.map((m) => m.id)).toEqual(["sfp", "ik"]);
   });
 
   it("keeps the record with the mail history", () => {

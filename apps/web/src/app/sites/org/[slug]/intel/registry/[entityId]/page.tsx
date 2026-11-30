@@ -83,7 +83,7 @@ export default async function IntelEntityPage({ params, searchParams }: { params
               <ul className="divide-y divide-line">
                 {entity.videos.map((video) => (
                   <li key={video.id}>
-                    <Link href={`/ispy/videos/${video.id}`} className="block px-4 py-2 hover:bg-canvas">
+                    <Link href={`/vidripper/${video.id}`} className="block px-4 py-2 hover:bg-canvas">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="pc-break min-w-0 text-sm">{video.title ?? video.url}</span>
                         <TypeBadge type={video.videoType} />
@@ -113,7 +113,7 @@ export default async function IntelEntityPage({ params, searchParams }: { params
               </div>
               {entity.kind !== "topic" ? (
                 <div>
-                  <Label htmlFor="entity-competitor">Competitor</Label>
+                  <Label htmlFor="entity-competitor">Publication</Label>
                   <select id="entity-competitor" name="competitorId" defaultValue={entity.competitorId ?? ""} className="pc-control mt-1 w-full">
                     <option value="">None</option>
                     {competitors.map((competitor) => (

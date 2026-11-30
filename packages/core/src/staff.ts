@@ -1,4 +1,4 @@
-import { PLATFORM_ROLES, type PlatformRole } from "./platform";
+import { ASSIGNABLE_PLATFORM_ROLES, type PlatformRole } from "./platform";
 
 /** The one super admin allowed to add, remove, or change platform staff (admins can too, below super admin). */
 export const PLATFORM_STAFF_MANAGER_EMAIL = "stephen@onenationfinancial.com";
@@ -11,9 +11,9 @@ export function canManagePlatformStaff(input: { email: string; role: PlatformRol
 }
 
 /** Roles this staff member may hand out. Admins cannot create super admins. */
-export function assignablePlatformRoles(actorRole: PlatformRole | null): readonly PlatformRole[] {
-  if (actorRole === "ADMIN") return PLATFORM_ROLES.filter((role) => role !== "SUPER_ADMIN");
-  return PLATFORM_ROLES;
+export function assignablePlatformRoles(actorRole: PlatformRole | null | undefined): readonly PlatformRole[] {
+  if (actorRole === "ADMIN") return ASSIGNABLE_PLATFORM_ROLES.filter((role) => role !== "SUPER_ADMIN");
+  return ASSIGNABLE_PLATFORM_ROLES;
 }
 
 /**

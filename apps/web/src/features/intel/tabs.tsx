@@ -9,7 +9,7 @@ const TABS: { href: string; label: string; match: (tail: string) => boolean }[] 
   { href: "/ispy/promos", label: "Promo Radar", match: (t) => t.startsWith("/ispy/promos") },
   { href: "/ispy/trends", label: "Trends", match: (t) => t.startsWith("/ispy/trends") },
   { href: "/ispy/publishers", label: "Publishers", match: (t) => t.startsWith("/ispy/publishers") },
-  { href: "/ispy/videos", label: "Videos", match: (t) => t.startsWith("/ispy/videos") },
+  { href: "/vidripper", label: "Videos", match: (t) => t.startsWith("/vidripper") },
   {
     href: "/ispy/captures",
     label: "My captures",
@@ -22,7 +22,6 @@ const TABS: { href: string; label: string; match: (tail: string) => boolean }[] 
 const CAPTURE_TABS: { href: string; label: string; also?: string[] }[] = [
   { href: "/ispy/captures", label: "Inbox", also: ["/ispy/emails"] },
   { href: "/ispy/radar", label: "Radar" },
-  { href: "/ispy/competitors", label: "Competitors" },
   { href: "/ispy/experts", label: "Registry", also: ["/ispy/lists", "/ispy/topics", "/ispy/registry"] },
   { href: "/ispy/add", label: "Add emails" },
   { href: "/ispy/gmail", label: "Gmail" },

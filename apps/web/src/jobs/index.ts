@@ -1,4 +1,6 @@
 import type { JobDefinition } from "@/lib/jobs/types";
+import { brainBookLearn } from "./brain-book-learn";
+import { brainChatLearn } from "./brain-chat-learn";
 import { consoleOxfordhubImport } from "./console-oxfordhub-import";
 import { consolePastData } from "./console-past-data";
 import { editorialBrainCatchup } from "./editorial-brain-catchup";
@@ -18,6 +20,7 @@ import { ispyImportLegacy } from "./ispy-import-legacy";
 import { ispyInboxPoll } from "./ispy-inbox-poll";
 import { ispyPromoScan } from "./ispy-promo-scan";
 import { ispyTrends } from "./ispy-trends";
+import { emailLogCleanup } from "./email-log-cleanup";
 import { jobRunsCleanup } from "./job-runs-cleanup";
 import { knowledgeConflictCheck } from "./knowledge-conflict-check";
 import { knowledgeIndustryLens } from "./knowledge-industry-lens";
@@ -28,11 +31,14 @@ import { knowledgePushDown } from "./knowledge-push-down";
 import { miniblogCalendarStatus } from "./miniblog-calendar-status";
 import { performanceImportSync } from "./performance-import-sync";
 import { performancePriceRefresh } from "./performance-price-refresh";
+import { performanceRecordSync } from "./performance-record-sync";
 import { performanceWeeklyReport } from "./performance-weekly-report";
 import { performanceWeeklySummary } from "./performance-weekly-summary";
 import { platformOrgPurge } from "./platform-org-purge";
 import { promoBulkReanalyze } from "./promo-bulk-reanalyze";
 import { promoSheetsSync } from "./promo-sheets-sync";
+import { reportingSalesCapture } from "./reporting-sales-capture";
+import { reportingSalesHistory } from "./reporting-sales-history";
 import { supportPlatformSync } from "./support-platform-sync";
 import { supportPubsetupSync } from "./support-pubsetup-sync";
 import { supportWebsiteSheet } from "./support-website-sheet";
@@ -47,6 +53,8 @@ import { usageInsights } from "./usage-insights";
 // Off for now (modules/editorial/features.ts): editorialAirtableSync (./editorial-airtable-sync)
 // and editorialCubEmails (./editorial-cub-emails). Add them back here with their flags.
 export const JOBS: JobDefinition[] = [
+  brainBookLearn,
+  brainChatLearn,
   consoleOxfordhubImport,
   consolePastData,
   editorialBrainCatchup,
@@ -66,6 +74,7 @@ export const JOBS: JobDefinition[] = [
   ispyInboxPoll,
   ispyPromoScan,
   ispyTrends,
+  emailLogCleanup,
   jobRunsCleanup,
   knowledgeConflictCheck,
   knowledgeIndustryLens,
@@ -76,11 +85,14 @@ export const JOBS: JobDefinition[] = [
   miniblogCalendarStatus,
   performanceImportSync,
   performancePriceRefresh,
+  performanceRecordSync,
   performanceWeeklyReport,
   performanceWeeklySummary,
   platformOrgPurge,
   promoBulkReanalyze,
   promoSheetsSync,
+  reportingSalesCapture,
+  reportingSalesHistory,
   supportPlatformSync,
   supportPubsetupSync,
   supportWebsiteSheet,

@@ -6,7 +6,17 @@ export const DEFAULT_MODEL = "claude-opus-5-5";
 export type AiEffort = "low" | "medium" | "high" | "xhigh" | "max";
 
 /** One piece of input: plain text, or a PDF the model reads directly (scanned promos). */
-export type AiInput = { type: "text"; text: string } | { type: "pdf"; base64: string; title?: string };
+export type AiInput =
+  | { type: "text"; text: string }
+  | { type: "pdf"; base64: string; title?: string }
+  | { type: "image"; base64: string; mediaType: "image/jpeg" | "image/png" | "image/webp" };
+
+/** One input part as an API content block (text, a PDF document or an image). */
+export function aiInputBlock(part: AiInput): Anthropic.Beta.BetaContentBlockParam {
+  if (part.type === "text") return { type: "text" as const, text: part.text };
+  if (part.type === "image") return { type: "image" as const, source: { type: "base64" as const, media_type: part.mediaType, data: part.base64 } };
+  return { type: "document" as const, source: { type: "base64" as const, media_type: "application/pdf" as const, data: part.base64 }, ...(part.title ? { title: part.title } : {}) };
+}
 
 export type AiUsage = {
   model: string;
@@ -110,15 +120,7 @@ function anthropic(): Anthropic {
 }
 
 function toContent(input: readonly AiInput[]): Anthropic.Beta.BetaContentBlockParam[] {
-  return input.map((part) =>
-    part.type === "text"
-      ? { type: "text" as const, text: part.text }
-      : {
-          type: "document" as const,
-          source: { type: "base64" as const, media_type: "application/pdf" as const, data: part.base64 },
-          ...(part.title ? { title: part.title } : {}),
-        },
-  );
+  return input.map(aiInputBlock);
 }
 
 /**
@@ -268,3 +270,5 @@ export async function runText(request: { system: string; prompt: string; effort?
 
 export { streamText, type AiStreamRequest, type AiStreamResult } from "./stream";
 export { runChat, historyMessages, type ChatTool, type ChatTurn, type ChatActivity, type ChatRequest, type ChatResult } from "./chat";
+export { strictSafeSchema } from "./strict-schema";
+export { askJev, jevConfigured, JEV_DEFAULT_BASE_URL, JEV_DEFAULT_MODEL, type JevAnswer, type JevQuestion, type JevResult } from "./jev";

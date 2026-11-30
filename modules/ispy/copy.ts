@@ -122,17 +122,21 @@ export type CopyCandidate = { id: string; copyHash: string; simhash: string; nor
 
 export type CopyMatch = { id: string; how: "exact" | "near" | "campaign"; similarity: number } | null;
 
+/** The same ESP campaign / job only links two emails whose content also agrees this much. */
+export const CAMPAIGN_MIN_JACCARD = 0.5;
+export const CAMPAIGN_MIN_CONTAINMENT = 0.8;
+
 /**
- * Pick the existing copy this fingerprint belongs to. Candidates are the copies that
- * share the exact hash or one SimHash band, plus recent copies from the same publisher
- * (the caller loads them from the database).
- * A short body (under MIN_COPY_WORDS) only ever matches exactly.
+ * Pick the existing copy this fingerprint belongs to. Candidates are the copies that share the
+ * exact hash or one SimHash band, plus recent copies from the same publisher (the caller loads
+ * them), plus the copy of an earlier email with the same campaign ID.
+ * A short body (under MIN_COPY_WORDS) never matches: an empty or one-line text body says
+ * nothing about the copy, so it would wrongly join every other short email.
  */
 export function matchCopy(fp: CopyFingerprint, candidates: readonly CopyCandidate[], campaignCopyId?: string | null): CopyMatch {
+  if (fp.words < MIN_COPY_WORDS) return null;
   const exact = candidates.find((c) => c.copyHash === fp.hash);
   if (exact) return { id: exact.id, how: "exact", similarity: 1 };
-  if (campaignCopyId) return { id: campaignCopyId, how: "campaign", similarity: 1 };
-  if (fp.words < MIN_COPY_WORDS) return null;
   let best: { id: string; similarity: number } | null = null;
   for (const c of candidates) {
     const close = hammingDistance(fp.simhash, c.simhash) <= NEAR_MATCH_DISTANCE;
@@ -141,5 +145,17 @@ export function matchCopy(fp: CopyFingerprint, candidates: readonly CopyCandidat
     if (!(jaccard >= NEAR_MATCH_JACCARD || (contained && (close || jaccard >= 0.5)))) continue;
     if (!best || jaccard > best.similarity) best = { id: c.id, similarity: jaccard };
   }
-  return best ? { id: best.id, how: "near", similarity: best.similarity } : null;
+  if (best) return { id: best.id, how: "near", similarity: best.similarity };
+  // Same campaign: only when the bodies really are alike (an edited re-send), never on the ID alone.
+  const campaign = campaignCopyId ? candidates.find((c) => c.id === campaignCopyId) : undefined;
+  if (campaign) {
+    const jaccard = shingleJaccard(fp.normalized, campaign.normalized);
+    if (jaccard >= CAMPAIGN_MIN_JACCARD || shingleContainment(fp.normalized, campaign.normalized) >= CAMPAIGN_MIN_CONTAINMENT) return { id: campaign.id, how: "campaign", similarity: jaccard };
+  }
+  return null;
+}
+
+/** Does this email's body belong to the copy (same rules as matchCopy, against one copy)? */
+export function sameCopy(fp: CopyFingerprint, copy: CopyCandidate): boolean {
+  return matchCopy(fp, [copy], copy.id) !== null;
 }

@@ -6,9 +6,9 @@ The one place a publisher records each publication, its editors and its branding
 
 **Dedicated list code.** Each publication has an optional Dedicated list code (Basics, next to Code): the code its dedicated (sponsored) sends use, e.g. WARD. iSpy matches its lists on it as well as on the pub code.
 
-**iSpy on the Wiki page.** A publication's Wiki page (`/wiki/publications/<code>`) shows two iSpy boxes to members who can read iSpy (`intel.read`), when iSpy publications or lists are linked to the record (Admin → iSpy → Publications):
-- **Editorial emails:** the latest 8 editorial emails of the linked publication and lists, with list and date, linking to the email in iSpy, plus "See all in iSpy".
-- **Its iSpy inbox:** shown only when the publication or its lists have their own (MachineMail) inbox. It lists each inbox by what it is for ("TOTD Free inbox", "Publication inbox"), its status and last email date, and the latest 8 emails that arrived there, of every type. Addresses and providers are never shown.
+**iSpy on the Wiki page.** A publication's Wiki page (`/wiki/publications/<code>`) always shows one **Inbox** box to everyone who can read the Wiki. It fills from the iSpy publications and lists linked to the record (Admin → iSpy → Publications): first the publication's own signup addresses (its MachineMail inboxes and its lists'), each with what it is for, status and last email date, or a note that it has none yet; then its latest 10 emails of every type, each labelled with its type (Editorial, Promo, Internal lift, External lift, Welcome, Other), with list and date. Emails link to iSpy and "See all in iSpy" shows for members with iSpy. Providers and headers are never shown.
+
+A publication's wiki page shows its **Promos**: Promo Analyzer promos whose product is the publication, plus the video promos (VidRipper, iSpy Videos) whose publisher was set to an internal publisher with this brand and publication (see `modules/intel/README.md`).
 
 ## Access
 
@@ -58,7 +58,8 @@ Rules:
 - `active` stays the calendar's "show in pickers" flag: it is `false` for `status = retired` and for archived rows.
 - Archive = `deleted_at` (soft delete). Archived publications drop out of pickers but old issues and stats keep them; restore puts them back. Nothing is hard-deleted.
 - Changing a code updates `calendar_issues.publication_code` so issues stay attached (as the calendar did).
-- Images (logos, cover, editor photo, brand logos) are `Bytes` columns. `/settings/publication-setup/image/<kind>/<id>` serves them to admins; other apps call `getImage()` and serve from their own route.
+- Images (logos, cover, editor photo, brand logos) are `Bytes` columns. `/settings/publication-setup/image/<kind>/<id>` serves them to admins; other apps call `getImage()` and serve from their own route. Org image routes (this one, the Wiki's and the sidebar's `/brand-logo/<brandId>`) serve an image of **any brand the person may see** (`imageBrandId()` + `visibleBrandIds()` in `features/pubsetup/read.ts`), not only the brand picked in the switcher, so a second brand's logo shows on its own Brand defaults page.
+- Platform staff can also set each brand's logos and main color from the console: Organizations → an organization → **Branding** (`saveOrgBrandBranding`, same `pub_brand_branding` row, audited to both logs).
 - Email branding (email header image, default sender name/email, email footer) was removed from the app on 2026-11-17. Its columns stay (additive-only policy) but nothing reads or writes them. Nothing outside Publication Setup ever read them (funnels, Mini-Blog, forms and Calendar CUB emails have their own settings).
 
 ## Logos: two slots

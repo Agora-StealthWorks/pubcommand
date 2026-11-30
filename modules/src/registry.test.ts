@@ -12,6 +12,7 @@ describe("module registry", () => {
       "promo-studio",
       "research",
       "intel",
+      "vidripper",
       "forms",
       "charts",
       "funnels",
@@ -21,7 +22,6 @@ describe("module registry", () => {
       "wiki",
       "testimonials",
       "support",
-      "billing",
       "settings",
     ]);
     for (const id of PRODUCT_MODULE_IDS) {
@@ -35,6 +35,8 @@ describe("module registry", () => {
     expect(moduleRegistry.permissionModules()["wiki.read"]).toBe("wiki");
     expect(moduleRegistry.permissionModules()["testimonials.approve"]).toBe("testimonials");
     expect(moduleRegistry.getById("wiki")?.nav[0]?.href).toBe("/wiki");
+    expect(moduleRegistry.getById("vidripper")?.nav[0]?.href).toBe("/vidripper");
+    expect(moduleRegistry.permissionModules()["vidripper.write"]).toBe("vidripper");
     expect(moduleRegistry.permissionModules()["support.publish"]).toBe("support");
     expect(moduleRegistry.getById("support")?.nav[0]?.href).toBe("/support");
     expect(moduleRegistry.getById("pubsetup")?.nav[0]?.href).toBe("/settings/publication-setup");

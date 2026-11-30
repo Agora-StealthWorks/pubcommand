@@ -1,6 +1,7 @@
 import { decryptSecret, encryptSecret, secretHint } from "@pubcommand/auth";
 import { chooseEmailRoute, isEmailAddress, renderEmailLayout, resolveSender, type EmailRoute, type SenderFields } from "@pubcommand/core";
 import { appendOrgAudit, tenantDb } from "@pubcommand/db";
+import { recordEmail } from "@/features/email-log/store";
 import { sendEmail, type EmailResult } from "@/lib/email";
 import { emailFrom } from "@/lib/mail";
 
@@ -159,10 +160,13 @@ export async function sendOrgEmail(input: {
   subject: string;
   html: string;
   text: string;
+  /** What sent it, for the email log (default website_member). */
+  kind?: string;
 }): Promise<EmailResult & { route: EmailRoute["kind"] }> {
   const route = await routeFor(input);
   if (route.kind === "none") {
     console.info(`[email] organization ${input.organizationId}: not sent (no Resend key): "${input.subject}"`);
+    await recordEmail({ organizationId: input.organizationId, kind: input.kind ?? "website_member", subject: input.subject, fromHeader: route.from, recipients: [input.to], status: "logged" });
     return { status: "logged", route: route.kind };
   }
   const result = await sendEmail({
@@ -173,6 +177,7 @@ export async function sendOrgEmail(input: {
     from: route.from,
     ...(route.replyTo ? { replyTo: route.replyTo } : {}),
     apiKey: route.apiKey,
+    log: { kind: input.kind ?? "website_member", organizationId: input.organizationId, viaOrgKey: route.kind === "org" },
   });
   return { ...result, route: route.kind };
 }
@@ -191,7 +196,7 @@ export async function sendTestEmail(input: { organizationId: string; organizatio
     ],
     button: { label: "Open Resend", url: "https://resend.com/domains" },
   });
-  const result = await sendEmail({ to: input.to, subject: `Test email from ${input.organizationName}`, ...body, from: route.from, apiKey: key });
+  const result = await sendEmail({ to: input.to, subject: `Test email from ${input.organizationName}`, ...body, from: route.from, apiKey: key, log: { kind: "org_email_test", organizationId: input.organizationId, viaOrgKey: Boolean(key) } });
   await appendOrgAudit(input.organizationId, { actorId: input.actorId, action: "email.test.sent", targetType: "org_email_settings", metadata: { status: result.status } });
   return result;
 }

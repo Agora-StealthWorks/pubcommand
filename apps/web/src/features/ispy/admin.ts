@@ -12,7 +12,7 @@ import {
   type RuleCondition,
 } from "../../../../../modules/ispy/index";
 import { processCopies } from "./brain";
-import { existingPublicationFor, linkExisting, movePublicationTo, publisherForBrand } from "./merge";
+import { ensurePublicationForRecord } from "./structure";
 import { ispyDb, type IspyTx } from "./db";
 import { decideRoute, loadRoutingRegistry, refreshCopyCounters } from "./ingest";
 import { blockPromo, mergePromos } from "./promos";
@@ -260,30 +260,27 @@ export async function mergeCopies(fromId: string, intoId: string): Promise<void>
 }
 
 /** Provision iSpy for a publication an org created in Publication Setup (orgs with iSpy only). */
+/**
+ * A new Publication Setup record joins iSpy as a publication of its organization's publisher,
+ * carrying its brand (structure.ts). A publication iSpy already has for it (by link, a list's
+ * code, or name) is used, with its inboxes; only a new publication gets its own inbox. A record
+ * staff removed from iSpy (a removed publication still holds it) is left out.
+ */
 export async function provisionFromPublicationSetup(input: { organizationId: string; brandId: string; calendarPublicationId: string; name: string; niche: string | null }): Promise<{ publicationId: string; inbox: string | null; reused: boolean } | null> {
   const feed = (input.niche ?? "").toLowerCase() === "health" ? "HEALTH" : "FINPUB";
   const made = await ispyDb(async (tx) => {
-    const existing = await tx.ispyPublication.findUnique({ where: { linkedCalendarPublicationId: input.calendarPublicationId }, select: { id: true } });
-    if (existing) return null;
+    const removed = await tx.ispyPublication.findFirst({ where: { linkedCalendarPublicationId: input.calendarPublicationId, deletedAt: { not: null } }, select: { id: true } });
+    const live = await tx.ispyPublication.findFirst({ where: { linkedCalendarPublicationId: input.calendarPublicationId, deletedAt: null }, select: { id: true } });
+    if (removed && !live) return null;
     const record = await tx.calendarPublication.findUnique({ where: { id: input.calendarPublicationId }, select: { id: true, code: true, dedicatedCode: true, name: true, brandId: true } });
-    // iSpy may already know this publication (imported, with mail and inboxes): use it, never a copy.
-    const known = record ? await existingPublicationFor(tx, record) : null;
-    if (known && record) {
-      const brandPublisher = await tx.ispyPublisher.findFirst({ where: { deletedAt: null, linkedBrandId: record.brandId, type: { notIn: ["AFFILIATE", "GROUP"] } }, orderBy: { createdAt: "asc" }, select: { id: true } });
-      const current = await tx.ispyPublication.findUnique({ where: { id: known }, select: { publisher: { select: { linkedBrandId: true } } } });
-      if (brandPublisher && current?.publisher.linkedBrandId && current.publisher.linkedBrandId !== record.brandId) await movePublicationTo(tx, known, brandPublisher.id);
-      await linkExisting(tx, known, record);
-      return { publicationId: known, publisherId: "", reused: true };
-    }
-    const publisherId =
-      (await publisherForBrand(tx, input.brandId)) ??
-      (await tx.ispyPublisher.create({ data: { name: (await tx.brand.findUnique({ where: { id: input.brandId }, select: { name: true } }))?.name ?? input.name, type: "INTERNAL", feed, linkedOrganizationId: input.organizationId, linkedBrandId: input.brandId, isConfirmed: true }, select: { id: true } })).id;
-    const publication = await tx.ispyPublication.create({ data: { publisherId, name: input.name, linkedBrandId: input.brandId, linkedOrganizationId: input.organizationId, linkedCalendarPublicationId: input.calendarPublicationId }, select: { id: true } });
-    return { publicationId: publication.id, publisherId, reused: false };
+    if (!record) return null;
+    const pub = await ensurePublicationForRecord(tx, record);
+    if (!pub) return null;
+    const row = (await tx.ispyPublication.findUnique({ where: { id: pub.publicationId }, select: { publisherId: true } }))!;
+    return { ...pub, publisherId: row.publisherId };
   }, { timeout: 120_000 });
   if (!made) return null;
-  // A known publication keeps the inboxes that already receive its mail.
-  if (made.reused) return { publicationId: made.publicationId, inbox: null, reused: true };
+  if (!made.created) return { publicationId: made.publicationId, inbox: null, reused: true };
   const inbox = await createInbox({ level: "PUBLICATION", publisherId: made.publisherId, publicationId: made.publicationId, name: input.name, feed });
   return { publicationId: made.publicationId, inbox: "error" in inbox ? null : inbox.address, reused: false };
 }

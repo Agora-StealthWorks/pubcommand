@@ -3,11 +3,10 @@
 import {
   PLATFORM_PERMISSIONS,
   isNiche,
-  isPlatformRole,
+  isAssignablePlatformRole,
   NICHE_LABELS,
   organizationInviteNotice,
   platformCan,
-  validatePlanDraft,
   canManagePlatformStaff,
   hostnameConfirmationMatches,
   parseAppAccessChoice,
@@ -29,7 +28,6 @@ import {
   assignOrganizationPlan,
   changeOrganizationMemberRole as changeOrganizationMemberRoleRecord,
   changeOrganizationSlug,
-  createCatalogPlan,
   provisionOrganization,
   rawPrisma,
   saveDefaultAppIds,
@@ -38,11 +36,12 @@ import {
   revokeUserSessions,
   setUserIdleTimeout,
   setOrganizationSuspended,
-  setPlanArchived,
   setPlatformStaffAccess,
+  setAppDisabledGlobally,
   setUserDisabled,
   setUserPasswordHash,
-  updateCatalogPlan,
+  syncBrandLook,
+  tenantDb,
   updateUserProfile,
 } from "@pubcommand/db";
 import { IMPERSONATION_COOKIE, authCookieBase, hashPassword, normalizeEmail, sealImpersonation } from "@pubcommand/auth";
@@ -55,6 +54,13 @@ import { createLoginLink, readSession, readStaff, rootDomain, secret, staffReady
 import { deliverMagicLink, exposeMagicLinkOnPage, magicLinkUrl } from "@/lib/mail";
 import { loadSystemEmailOverrides } from "@/features/system-emails/store";
 import { currentRequest, siteUrl } from "@/lib/request";
+import { regenerateOrgAppsArticle } from "@/features/platform-support/org-apps";
+import { logoColumns, storedLogos } from "@/features/pubsetup/logo-upload";
+import { refreshAllPublications } from "@/features/pubsetup/teach";
+import { saveOrgBranding } from "@/features/org-branding/server";
+import { notifyBrandSites } from "@/features/websites/api";
+import { normalizeHex } from "../../../../modules/pubsetup/fields";
+import { after } from "next/server";
 
 const ORGANIZATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -88,23 +94,6 @@ function allowedReturn(formData: FormData, organizationId: string): string {
   return fallback;
 }
 
-function planDraft(formData: FormData, key?: string) {
-  return validatePlanDraft(
-    {
-      name: String(formData.get("name") ?? ""),
-      seatLimit: String(formData.get("seatLimit") ?? ""),
-      brandLimit: String(formData.get("brandLimit") ?? ""),
-      workspaceLimit: String(formData.get("workspaceLimit") ?? ""),
-      monthlyPrice: String(formData.get("monthlyPrice") ?? ""),
-      seatUnlimited: String(formData.get("seatUnlimited") ?? "") === "1",
-      brandUnlimited: String(formData.get("brandUnlimited") ?? "") === "1",
-      workspaceUnlimited: String(formData.get("workspaceUnlimited") ?? "") === "1",
-      moduleIds: formData.getAll("moduleId").map((value) => String(value)),
-    },
-    key ? { key } : undefined,
-  );
-}
-
 function catalogModuleIds() {
   return moduleRegistry.all().map((manifest) => manifest.id);
 }
@@ -125,7 +114,7 @@ async function inviteNotice(userId: string, email: string, lead: string, organiz
   const organizationName = organizationId
     ? ((await rawPrisma().organization.findUnique({ where: { id: organizationId }, select: { name: true } }))?.name ?? null)
     : null;
-  const delivered = await deliverMagicLink({ to: email, url: magicUrl, kind: "invite", organizationName, overrides: await loadSystemEmailOverrides() });
+  const delivered = await deliverMagicLink({ to: email, url: magicUrl, kind: "invite", organizationName, organizationId: organizationId ?? null, overrides: await loadSystemEmailOverrides() });
   return organizationInviteNotice({ lead, delivered, magicUrl, exposeOnPage: exposeMagicLinkOnPage() });
 }
 
@@ -269,65 +258,50 @@ export async function overrideSlug(formData: FormData) {
   redirect("/domains?notice=Slug updated.");
 }
 
-export async function assignPlan(formData: FormData) {
-  const { auth } = await staffMutation(PLATFORM_PERMISSIONS.managePlans);
-  const organizationId = String(formData.get("organizationId") ?? "");
-  const planId = String(formData.get("planId") ?? "");
-  try {
-    await assignOrganizationPlan({ organizationId, planId, actorId: auth.user.id });
-  } catch (error) {
-    redirect(`/plans?error=${encodeURIComponent(failureMessage(error, "Could not change the plan."))}`);
-  }
-  redirect("/plans?notice=Plan updated.");
-}
-
-export async function togglePlanModule(formData: FormData) {
-  const { auth } = await staffMutation(PLATFORM_PERMISSIONS.manageModules);
-  const planId = String(formData.get("planId") ?? "");
-  const moduleId = String(formData.get("moduleId") ?? "");
-  const enabled = String(formData.get("enabled") ?? "") === "1";
-  if (enabled) {
-    await rawPrisma().planModule.upsert({
-      where: { planId_moduleId: { planId, moduleId } },
-      create: { planId, moduleId },
-      update: {},
-    });
-  } else if (moduleId !== "settings") {
-    await rawPrisma().planModule.deleteMany({ where: { planId, moduleId } });
-  }
-  await appendPlatformAudit({
-    actorId: auth.user.id,
-    action: "plan.module.changed",
-    targetType: "plan",
-    targetId: planId,
-    metadata: { moduleId, enabled: String(enabled || moduleId === "settings") },
-  });
-  redirect("/plans?notice=Plan modules updated.");
-}
-
-/** Admin → Plans → Default apps: the apps new organizations start with switched on. */
 export async function saveDefaultApps(formData: FormData) {
   const { auth } = await staffMutation(PLATFORM_PERMISSIONS.manageModules);
   const niche = String(formData.get("niche") ?? "");
-  if (!isNiche(niche)) redirect("/plans?error=Unknown niche.");
+  if (!isNiche(niche)) redirect("/apps?tab=defaults&error=Unknown niche.");
+  // "Use General" removes the niche's own list (General itself can't be cleared this way).
+  const useGeneral = niche !== "general" && String(formData.get("useGeneral") ?? "") === "1";
   await saveDefaultAppIds({
     actorId: auth.user.id,
     niche,
-    moduleIds: formData.getAll("moduleId").map(String),
+    moduleIds: useGeneral ? null : formData.getAll("moduleId").map(String),
     allowedModuleIds: catalogModuleIds(),
   });
-  redirect(`/plans?notice=${encodeURIComponent(`Default apps for ${NICHE_LABELS[niche]} saved. New organizations in that niche start with these switched on.`)}`);
+  const notice = useGeneral
+    ? `${NICHE_LABELS[niche]} now uses the General defaults.`
+    : `Default apps for ${NICHE_LABELS[niche]} saved. New organizations in that niche start with these switched on.`;
+  redirect(`/apps?tab=defaults&notice=${encodeURIComponent(notice)}`);
+}
+
+/** Admin → Apps: switch one app off (or back on) for every organization. */
+export async function setAppGloballyDisabled(formData: FormData) {
+  const { auth } = await staffMutation(PLATFORM_PERMISSIONS.manageModules);
+  const moduleId = String(formData.get("moduleId") ?? "");
+  const disabled = String(formData.get("disabled") ?? "") === "1";
+  const name = moduleRegistry.all().find((manifest) => manifest.id === moduleId)?.name ?? moduleId;
+  try {
+    await setAppDisabledGlobally({ actorId: auth.user.id, moduleId, disabled, allowedModuleIds: catalogModuleIds() });
+  } catch (error) {
+    redirect(`/apps?error=${encodeURIComponent(failureMessage(error, "Could not change that app."))}`);
+  }
+  // Keep the support agents' "Which apps each organization has" article current (best-effort).
+  await regenerateOrgAppsArticle().catch(() => null);
+  const notice = disabled ? `${name} is switched off for every organization.` : `${name} is available again (plans, staff overrides and each organization's switch apply).`;
+  redirect(`/apps?notice=${encodeURIComponent(notice)}#card-${encodeURIComponent(moduleId)}`);
 }
 
 export async function inviteStaff(formData: FormData) {
   const { auth, staff } = await staffMutation(PLATFORM_PERMISSIONS.manageStaff);
   if (!canManagePlatformStaff({ email: auth.user.email, role: staff.role })) {
-    redirect("/staff?error=Only Stephen and admins can manage staff.");
+    redirect("/users?staff=1&error=Only Stephen and admins can manage staff.");
   }
   const email = normalizeEmail(String(formData.get("email") ?? ""));
   const role = String(formData.get("role") ?? "");
-  if (!isPlatformRole(role)) redirect("/staff?error=Choose a staff role.");
-  if (!email.includes("@")) redirect("/staff?error=Enter an email address.");
+  if (!isAssignablePlatformRole(role)) redirect("/users?staff=1&error=Choose a staff role.");
+  if (!email.includes("@")) redirect("/users?staff=1&error=Enter an email address.");
   let userId = "";
   try {
     const existing = await rawPrisma().user.findFirst({ where: { email: { equals: email, mode: "insensitive" } } });
@@ -335,7 +309,7 @@ export async function inviteStaff(formData: FormData) {
     userId = user.id;
     await setPlatformStaffAccess({ actorId: auth.user.id, userId: user.id, role });
   } catch (error) {
-    redirect(`/staff?error=${encodeURIComponent(failureMessage(error, "Could not save that staff member."))}`);
+    redirect(`/users?staff=1&error=${encodeURIComponent(failureMessage(error, "Could not save that staff member."))}`);
   }
   const link = await createLoginLink(userId);
   const request = await currentRequest();
@@ -349,80 +323,21 @@ export async function inviteStaff(formData: FormData) {
       : delivered === "failed"
         ? `Staff member saved, but the sign-in email could not be sent.${enroll}`
         : `Staff member saved.${enroll}`;
-  redirect(`/staff?notice=${encodeURIComponent(notice)}`);
+  redirect(`/users?staff=1&notice=${encodeURIComponent(notice)}`);
 }
 
 export async function disableStaff(formData: FormData) {
   const { auth, staff } = await staffMutation(PLATFORM_PERMISSIONS.manageStaff);
   if (!canManagePlatformStaff({ email: auth.user.email, role: staff.role })) {
-    redirect("/staff?error=Only Stephen and admins can manage staff.");
+    redirect("/users?staff=1&error=Only Stephen and admins can manage staff.");
   }
   const userId = String(formData.get("userId") ?? "");
   try {
     await setPlatformStaffAccess({ actorId: auth.user.id, userId, role: null });
   } catch (error) {
-    redirect(`/staff?error=${encodeURIComponent(failureMessage(error, "Could not remove that staff member."))}`);
+    redirect(`/users?staff=1&error=${encodeURIComponent(failureMessage(error, "Could not remove that staff member."))}`);
   }
-  redirect("/staff?notice=Staff access removed.");
-}
-
-export async function createPlan(formData: FormData) {
-  const { auth } = await staffMutation(PLATFORM_PERMISSIONS.managePlans);
-  const draft = planDraft(formData);
-  if (!draft.ok) redirect(`/plans?error=${encodeURIComponent(draft.message)}`);
-  try {
-    await createCatalogPlan({
-      actorId: auth.user.id,
-      key: draft.key,
-      name: draft.name,
-      seatLimit: draft.seatLimit,
-      brandLimit: draft.brandLimit,
-      workspaceLimit: draft.workspaceLimit,
-      monthlyPriceCents: draft.monthlyPriceCents,
-      moduleIds: draft.moduleIds,
-      allowedModuleIds: catalogModuleIds(),
-    });
-  } catch (error) {
-    redirect(`/plans?error=${encodeURIComponent(failureMessage(error, "Could not create the plan."))}`);
-  }
-  redirect("/plans?notice=Plan created.");
-}
-
-export async function updatePlan(formData: FormData) {
-  const { auth } = await staffMutation(PLATFORM_PERMISSIONS.managePlans);
-  const planId = String(formData.get("planId") ?? "");
-  const existing = await rawPrisma().plan.findUnique({ where: { id: planId }, select: { key: true } });
-  if (!existing) redirect("/plans?error=Unknown plan.");
-  const draft = planDraft(formData, existing.key);
-  if (!draft.ok) redirect(`/plans?error=${encodeURIComponent(draft.message)}`);
-  try {
-    await updateCatalogPlan({
-      actorId: auth.user.id,
-      planId,
-      name: draft.name,
-      seatLimit: draft.seatLimit,
-      brandLimit: draft.brandLimit,
-      workspaceLimit: draft.workspaceLimit,
-      monthlyPriceCents: draft.monthlyPriceCents,
-      moduleIds: draft.moduleIds,
-      allowedModuleIds: catalogModuleIds(),
-    });
-  } catch (error) {
-    redirect(`/plans?error=${encodeURIComponent(failureMessage(error, "Could not save the plan."))}`);
-  }
-  redirect("/plans?notice=Plan saved.");
-}
-
-export async function archivePlan(formData: FormData) {
-  const { auth } = await staffMutation(PLATFORM_PERMISSIONS.managePlans);
-  const planId = String(formData.get("planId") ?? "");
-  const archived = String(formData.get("archived") ?? "") === "1";
-  try {
-    await setPlanArchived({ actorId: auth.user.id, planId, archived });
-  } catch (error) {
-    redirect(`/plans?error=${encodeURIComponent(failureMessage(error, "Could not update the plan."))}`);
-  }
-  redirect(`/plans?notice=${encodeURIComponent(archived ? "Plan archived." : "Plan restored.")}`);
+  redirect("/users?staff=1&notice=Staff access removed.");
 }
 
 export async function changeOrganizationMemberRole(formData: FormData) {
@@ -566,20 +481,22 @@ export async function addUserOrganization(formData: FormData) {
 export async function saveUserStaff(formData: FormData) {
   const { auth } = await staffMutation(PLATFORM_PERMISSIONS.manageStaff);
   const userId = String(formData.get("userId") ?? "");
-  const href = userHref(userId);
+  // From the Users table (role picker per row) go back to the list; otherwise to the user's page.
+  const fromList = String(formData.get("next") ?? "") === "list";
+  const back = fromList ? "/users?staff=1&" : `${userHref(userId)}?`;
   const remove = String(formData.get("remove") ?? "") === "1";
   const role = String(formData.get("role") ?? "");
-  if (!remove && !isPlatformRole(role)) redirect(`${href}?error=${encodeURIComponent("Choose a staff role.")}`);
+  if (!remove && !isAssignablePlatformRole(role)) redirect(`${back}error=${encodeURIComponent("Choose a staff role.")}`);
   try {
     await setPlatformStaffAccess({
       actorId: auth.user.id,
       userId,
-      role: remove || !isPlatformRole(role) ? null : role,
+      role: remove || !isAssignablePlatformRole(role) ? null : role,
     });
   } catch (error) {
-    redirect(`${href}?error=${encodeURIComponent(failureMessage(error, "Could not update staff."))}`);
+    redirect(`${back}error=${encodeURIComponent(failureMessage(error, "Could not update staff."))}`);
   }
-  redirect(`${href}?notice=${encodeURIComponent(remove ? "Staff access removed." : "Staff access saved.")}`);
+  redirect(`${back}notice=${encodeURIComponent(remove ? "Staff access removed." : "Staff access saved.")}`);
 }
 
 export async function startImpersonation(formData: FormData) {
@@ -648,6 +565,8 @@ export async function setOrgAppAccess(formData: FormData) {
   } catch (error) {
     redirect(`${organizationHref(organizationId)}?error=${encodeURIComponent(failureMessage(error, "Could not change app access."))}`);
   }
+  // Keep the support agents' "Which apps each organization has" article current (best-effort).
+  await regenerateOrgAppsArticle().catch(() => null);
   const name = moduleRegistry.getById(moduleId)?.name ?? moduleId;
   const label = choice === "PLAN" ? "follows the plan" : choice === "ALLOWED" ? "allowed" : "blocked";
   redirect(`${organizationHref(organizationId)}?notice=${encodeURIComponent(`${name} ${label}. Its data is kept either way.`)}#apps`);
@@ -741,4 +660,63 @@ export async function removeCustomDomain(formData: FormData) {
   await appendOrgAudit(row.organizationId, { actorId: auth.user.id, action: "domain.removed", targetType: "domain", targetId: row.id, metadata: { ...metadata, by: "PubCommand staff" } });
   const kept = row.provider === "CLOUDFLARE_PURCHASED" ? " The registration itself was not cancelled." : "";
   redirect(`${href}?notice=${encodeURIComponent(`${result.hostnames.join(", ")} removed and no longer served.${kept}`)}`);
+}
+
+
+/**
+ * Console → Organizations → an organization → Branding: a brand's logos (for light and dark
+ * backgrounds) and its main color. The same branding as the organization's own Settings → Brands →
+ * Brand defaults (pub_brand_branding); it shows on the Home cards, the organization's sidebar,
+ * and everything that follows the brand look.
+ */
+export async function saveOrgBrandBranding(formData: FormData) {
+  const { auth } = await staffMutation(PLATFORM_PERMISSIONS.manageOrgs);
+  const organizationId = String(formData.get("organizationId") ?? "");
+  const brandId = String(formData.get("brandId") ?? "");
+  // Upload errors come back through withMessage(back, ...), which adds ?error= to this path.
+  const back = organizationHref(organizationId);
+  const backWith = (kind: "error" | "notice", message: string) => `${organizationHref(organizationId)}?${kind}=${encodeURIComponent(message)}#branding`;
+  if (!ORGANIZATION_ID.test(organizationId) || !ORGANIZATION_ID.test(brandId)) redirect(backWith("error", "That brand no longer exists."));
+  const organization = await rawPrisma().organization.findUnique({ where: { id: organizationId }, select: { deletedAt: true } });
+  if (!organization || organization.deletedAt) redirect(backWith("error", "That organization is deleted. Restore it first."));
+  const db = tenantDb(organizationId);
+  const brand = await db.brand.findFirst({ where: { id: brandId }, select: { id: true, name: true } });
+  if (!brand) redirect(backWith("error", "That brand no longer exists."));
+  const typed = String(formData.get("primaryColor") ?? "").trim();
+  // Same rule as Settings → Brands → Brand defaults: stored as lowercase #rrggbb.
+  const color = typed ? normalizeHex(typed) : null;
+  if (typed && !color) redirect(backWith("error", "Pick a color like #1f2a44."));
+  const logoSelect = { logoData: true, logoMime: true, logoFilename: true, logoOnDarkData: true, logoOnDarkMime: true, logoOnDarkFilename: true } as const;
+  const logos = await logoColumns(formData, back, async () => storedLogos(await db.pubBrandBranding.findFirst({ where: { brandId }, select: logoSelect })));
+  const data = { ...logos.data, primaryColor: color || null, updatedById: auth.user.id };
+  const existing = await db.pubBrandBranding.findFirst({ where: { brandId }, select: { id: true, primaryColor: true } });
+  if (existing) await db.pubBrandBranding.updateMany({ where: { id: existing.id }, data });
+  else await db.pubBrandBranding.create({ data: { organizationId, brandId, ...data } });
+  const changed = { logos: Object.keys(logos.data).some((key) => key !== "logoSorted"), color: (existing?.primaryColor ?? null) !== color };
+  await appendPlatformAudit({ actorId: auth.user.id, action: "organization.brand.branding", targetType: "brand", targetId: brandId, metadata: { organizationId, ...changed } });
+  await appendOrgAudit(organizationId, { actorId: auth.user.id, action: "pubsetup.brand.branding", targetType: "brand", targetId: brandId, metadata: { ...changed, by: "PubCommand staff" } });
+  // Form themes and Mini-Blogs that follow the brand look pick up the new logo and color.
+  await syncBrandLook(organizationId, brandId).catch((error: unknown) => console.error("[console] brand look sync failed", error));
+  // Like the organization's own Brand defaults save: publications' branding and the brand's websites follow.
+  const actorId = auth.user.id;
+  after(async () => {
+    await refreshAllPublications({ organizationId, brandId, actorId });
+    await notifyBrandSites(organizationId, brandId);
+  });
+  redirect(backWith("notice", `${brand.name} branding saved.${logos.note ? ` ${logos.note}` : ""}`));
+}
+
+/** Console → an organization → Organization logo: the organization's own logo and main color. */
+export async function saveOrganizationBrandingConsole(formData: FormData) {
+  const { auth } = await staffMutation(PLATFORM_PERMISSIONS.manageOrgs);
+  const organizationId = String(formData.get("organizationId") ?? "");
+  const back = organizationHref(organizationId);
+  if (!ORGANIZATION_ID.test(organizationId)) redirect(back);
+  const organization = await rawPrisma().organization.findUnique({ where: { id: organizationId }, select: { name: true, deletedAt: true } });
+  if (!organization || organization.deletedAt) redirect(`${back}?error=${encodeURIComponent("That organization is deleted. Restore it first.")}`);
+  const result = await saveOrgBranding(organizationId, formData, back, auth.user.id);
+  const metadata = { organizationId, logos: result.logos, color: result.color };
+  await appendPlatformAudit({ actorId: auth.user.id, action: "organization.branding", targetType: "organization_branding", targetId: organizationId, metadata });
+  await appendOrgAudit(organizationId, { actorId: auth.user.id, action: "settings.branding.updated", targetType: "organization_branding", targetId: organizationId, metadata: { logos: result.logos, color: result.color, by: "PubCommand staff" } });
+  redirect(`${back}?notice=${encodeURIComponent(`${organization.name} logo saved.${result.note ? ` ${result.note}` : ""}`)}#org-logo`);
 }

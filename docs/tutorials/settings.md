@@ -1,0 +1,105 @@
+---
+title: "Manage your team: people, roles, groups and apps"
+app: settings
+category: Settings
+audience: org-admin
+order: 10
+summary: Invite teammates, decide what each person can do, and turn apps on or off for your organization.
+---
+
+# Manage your team: people, roles, groups and apps
+
+**Who it's for:** organization admins · **Where:** left menu → **Settings** (`/settings`)
+
+> **Words to know**
+> - **Role**: a named set of permissions (Owner, Admin, Editor, User, or one you make).
+> - **Access level** for an app: **No access**, **View** (look only), **Edit** (also add and change things) or **Manage** (also the app's admin tools).
+> - **Group**: a set of people who all get the same extra app access, on top of their role.
+> - **Platform role**: a role PubCommand sets up for every organization. You can adjust it for your team.
+
+## What's in Settings
+
+*You'll see these tabs across the top:* **General**, **Users**, **Roles & access**, **Brands**, **Publications**, **Apps**, **Domains**, **Email**, **Activity**.
+
+## Invite someone
+
+1. Open **Settings → Users**.
+2. Type their email and pick a **Role**. (If you don't pick one, they start as **User**, which is read-only.)
+3. Click **Invite**.
+   *You'll see:* them in the list with their role and status.
+   *They get:* an email with a sign-in link. The first time they use it, they choose their own password.
+
+## Change what one person can do
+
+1. Open **Settings → Users** and click the person.
+2. Change their role, or give or remove access to single apps.
+3. Save.
+
+A person's own app access always wins over their role and groups.
+
+## Let people sign themselves up (optional)
+
+**Settings → Users** also has a **Registration page**. When you click **Open registration page**, anyone with the link can create an account and join as **User** (read-only), up to your seat limit. Change their role afterwards. It's **Closed** until you open it.
+
+## Set what each role can do
+
+1. Open **Settings → Roles & access**.
+   *You'll see:* one table per app, with a column per role.
+2. In an app's table, pick a level for each role: **No access**, **View**, **Edit** or **Manage**. For fine control, open **Advanced: each permission**.
+3. Click that app's save button (for example **Save Forms**).
+
+**About platform roles.** Owner, Admin, Editor and User come from PubCommand. Each shows either:
+- **Platform default**: it follows PubCommand's settings.
+- **Customized here**: someone in your organization changed it, so it no longer follows PubCommand for that app.
+
+To undo your changes, open **Platform roles**, find the role and click **Reset to platform default**.
+
+**Make your own role.** Open **Add or manage roles**, type a role name, choose the whole organization or one brand, and click **Add role**. It starts with no access, so set it in the tables. You can rename or delete your own roles, but not platform roles. The Owner always has everything.
+
+## Give a group of people the same extra access
+
+1. Open **Settings → Roles & access**, then the **Groups** tab.
+2. Type a group name (for example "Copywriters") and, if you like, what it's for. Click **Add group**.
+3. Click the group to open it.
+4. Under **Apps**, pick a level for each app and click **Save access**. Only apps your organization has are listed.
+5. Under **Members**, choose a person and click **Add to group**. **Remove** takes someone out.
+6. To rename or delete it, use **Rename or delete**.
+
+**Platform groups** are set by PubCommand for people in several organizations. You can see them but not change them.
+
+## Turn an app on or off
+
+1. Open **Settings → Apps**.
+   *You'll see:* a card for every app with a short description. Some say "Shows for finance brands only".
+2. Switch the app on or off.
+
+Turning an app off hides it but **keeps its data**.
+
+## The other tabs
+
+- **General**: the organization's name (**Display name**: changing it renames the organization everywhere, including the menus), timezone, support email, your **Organization logo**, and your web address (subdomain).
+- **Brands**: add a brand and set its defaults, such as its logo.
+- **Publications**: Publication Setup (see its own guide).
+- **Domains**: connect your own web address to a website or funnel.
+- **Email**: your organization's email settings. Click **Sent emails** there to see every email sent for your organization: who it went to, the subject, whether it was delivered, and how many times it was opened and clicked. Search by subject or a full email address. Emails sent through your own Resend account show their opens and clicks in Resend instead.
+- **Activity**: who changed what, and when.
+
+## Add your organization's logo
+
+Your organization's own logo (for example The Oxford Group) is separate from your brands' logos (for example MTA or The Oxford Club). It shows on your organization's card on the PubCommand home page and on your sign-in page.
+
+1. Open **Settings → General**.
+2. Under **Organization logo**, choose a file for **Logo for light backgrounds** (dark artwork) and, if you have one, **Logo for dark backgrounds** (light artwork).
+3. Optional: type a **Main color** like `#1f2a44`.
+4. Click **Save … branding**.
+
+Tick **Remove this logo** to take one away. Brand logos stay in **Settings → Brands → Brand defaults**. If you add no organization logo, the home page card uses your first brand's logo instead.
+
+## Troubleshooting
+
+| What's happening | What to do |
+| --- | --- |
+| An app has no table in Roles & access | Your organization doesn't have it. Turn it on in **Settings → Apps**, or ask PubCommand. |
+| I changed a platform role by mistake | **Roles & access → Platform roles → Reset to platform default**. |
+| An app can't be switched on | PubCommand may have turned it off for everyone, or your plan doesn't include it. Ask PubCommand support. |
+| A group didn't give someone access | Groups never give access to an app your organization doesn't have. |

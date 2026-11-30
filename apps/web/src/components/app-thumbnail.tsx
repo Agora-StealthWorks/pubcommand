@@ -96,6 +96,20 @@ const DRAWINGS: Record<string, React.ReactNode> = {
       ))}
     </Frame>
   ),
+  vidripper: (
+    <Frame tint="#FEF3F2">
+      <rect x="28" y="42" width="160" height="90" rx="6" fill="#1D2939" />
+      <path d="M98 72 L98 102 L124 87 Z" fill="#fff" />
+      <rect x="36" y="122" width="144" height="4" rx="2" fill="#475467" />
+      <rect x="36" y="122" width="58" height="4" rx="2" fill="#F04438" />
+      {[0, 1, 2].map((i) => (
+        <rect key={i} x="202" y={42 + i * 31} width="90" height="25" rx="4" fill="#fff" stroke={L} />
+      ))}
+      <Lines x={208} y={48} n={1} w={70} />
+      <Lines x={208} y={79} n={1} w={60} />
+      <Lines x={208} y={110} n={1} w={74} />
+    </Frame>
+  ),
   performance: (
     <Frame tint="#ECFDF3">
       <polyline points="32,128 70,118 105,122 140,100 175,104 210,80 245,86 288,58" fill="none" stroke={G} strokeWidth="3" />

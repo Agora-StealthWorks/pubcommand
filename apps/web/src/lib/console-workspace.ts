@@ -15,7 +15,7 @@ export const CONSOLE_ORG_NAME = "PubCommand Console";
 export const CONSOLE_BRAND_NAME = "PubCommand";
 
 /** Apps the console workspace always has, whatever its plan says. */
-export const CONSOLE_MODULE_IDS = ["promo-studio", "intel", "knowledge", "pubsetup"] as const;
+export const CONSOLE_MODULE_IDS = ["promo-studio", "intel", "vidripper", "knowledge", "pubsetup"] as const;
 
 let ensured: Promise<string> | null = null;
 
@@ -28,9 +28,25 @@ export function ensureConsoleOrganization(): Promise<string> {
   return ensured;
 }
 
+/**
+ * The console organization: by its slug, or, if its slug was ever changed, through the slug history
+ * (the old slug stays reserved there, so a new one could never be created). Read with the RLS bypass.
+ */
+async function findConsoleOrganization(): Promise<{ id: string; deletedAt: Date | null } | null> {
+  return rawPrisma().$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT set_config('app.bypass_rls', 'on', true)`;
+    const bySlug = await tx.organization.findUnique({ where: { slug: CONSOLE_ORG_SLUG }, select: { id: true, deletedAt: true } });
+    if (bySlug) return bySlug;
+    const history = await tx.organizationSlugHistory.findUnique({ where: { slug: CONSOLE_ORG_SLUG }, select: { organizationId: true } });
+    if (!history) return null;
+    console.warn(`[console-workspace] the console organization's slug was changed; found it through its old slug "${CONSOLE_ORG_SLUG}"`);
+    return tx.organization.findUnique({ where: { id: history.organizationId }, select: { id: true, deletedAt: true } });
+  });
+}
+
 async function createIfMissing(): Promise<string> {
   const db = rawPrisma();
-  const existing = await db.organization.findUnique({ where: { slug: CONSOLE_ORG_SLUG }, select: { id: true, deletedAt: true } });
+  const existing = await findConsoleOrganization();
   const organizationId =
     existing?.id ??
     (await db.$transaction(async (tx) => {

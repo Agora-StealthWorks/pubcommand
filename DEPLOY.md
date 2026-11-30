@@ -1,6 +1,6 @@
 # Deploy
 
-Project **divine-nourishment**, environment **production**. Do not create services, variables, or domains from this repository. Stephen already provisioned the project. Jeff adds the custom domains on the existing **pubcommand** service. This file is the map.
+Project **divine-nourishment** (shown as **PubCommand** in the Railway dashboard and API, id `8afff6a9-c2db-4be3-8167-6c0a4795de0b`), environment **production**. Merging to `main` deploys the `pubcommand` service. The `railway` coding agent (`.claude/agents/railway.md`) watches deploys and handles hosting and DNS tasks when asked. Do not create services, variables, or domains from this repository. Stephen already provisioned the project. Jeff adds the custom domains on the existing **pubcommand** service. This file is the map.
 
 ## Services
 
@@ -10,6 +10,14 @@ Project **divine-nourishment**, environment **production**. Do not create servic
 | `Postgres` | Official Postgres plugin. | `DATABASE_URL=${{Postgres.DATABASE_URL}}` |
 | `Redis` | Redis plugin. Present for a later queue. Phase 1 does not attach one. | `REDIS_URL=${{Redis.REDIS_URL}}` |
 | `pubcommand-files` | S3-compatible bucket. | `S3_*` below |
+
+### How `pubcommand` is built
+
+Every deploy of `pubcommand` builds from the root `Dockerfile`. `railway.json` pins it (`"builder": "DOCKERFILE"`, `"dockerfilePath": "Dockerfile"`). Railway reads `railway.json` from the repository root on every deploy and its values override the service's own settings.
+
+The service's own settings in the dashboard still say **Railpack**, with no Dockerfile path and no config file path. That is the stored default that `railway.json` overrides, not the builder that ran. Do not read the builder from the service settings (`serviceInstance.builder` in the API). A deployment that is still **BUILDING** also shows `RAILPACK` with no Dockerfile path in `meta.serviceManifest.build`: Railway fills in the values from `railway.json` once the build finishes, and from **DEPLOYING** on it shows `DOCKERFILE`. So read the builder only after the build has finished, or from the build logs. To see what a deploy used, read the deployment: `meta.serviceManifest.build.builder` (should be `DOCKERFILE`, `dockerfilePath` `/Dockerfile`), `meta.propertyFileMapping` (lists the fields taken from `railway.json`), or the build logs (`load build definition from Dockerfile` and the `[build n/17]` / `[runner n/6]` stages).
+
+Keep `railway.json` at the repository root under that name. If it is renamed, moved or deleted, the service falls back to Railpack. To make the dashboard match, Stephen can set the service's builder to **Dockerfile** and its config file path to `/railway.json` (Settings → Build and Settings → Config-as-code). That changes nothing about how deploys build today.
 
 The web start command is `sh scripts/start-web.sh`. It applies migrations, ensures the super admin exists, then starts Next.js. The super admin has no password unless `SUPERADMIN_PASSWORD_HASH` is set. When that bcrypt hash is set, every boot writes it onto the super admin user and leaves staff TOTP enrollment unchanged.
 
@@ -27,7 +35,8 @@ Set these on the **pubcommand** web service. Reference syntax is copied into the
 | `SUPERADMIN_EMAIL` | yes for boot | `Stephen@onenationfinancial.com` |
 | `SUPERADMIN_PASSWORD_HASH` | no | bcrypt hash (`$2a$` or `$2b$`). When set, every boot writes it onto that user. |
 | `RESEND_API_KEY` | no | Resend API key. When unset, magic links are written to server logs as `[magic-link]` and are not shown on the page. |
-| `EMAIL_FROM` | no | From address for those emails. Defaults to `login@pubcommand.com`. |
+| `RESEND_WEBHOOK_SECRET` | no | Signing secret (`whsec_…`) of the Resend webhook to `https://app.pubcommand.com/api/webhooks/resend`. Turns on opens, clicks, deliveries and bounces in the email logs (`docs/EMAILS.md`). Unset: those columns show "—". |
+| `EMAIL_FROM` | no | From address for those emails. Defaults to `login@pubcommand.com`. PubCommand's system emails (invites, sign-in links, password resets) use only its address; their From name is set in Admin → Emails → Layout (default PubCommand). |
 | `EMAIL_LOGIN_ENABLED` | no | `true` shows "Email me a link" on the login page. Unset (the default) means password login only; invite links still work. |
 | `REDIS_URL` | no, read if set | `${{Redis.REDIS_URL}}` |
 | `S3_ENDPOINT` | no, read if the whole set is present | `${{pubcommand-files.ENDPOINT}}` |
@@ -47,9 +56,15 @@ Worker service, when added:
 
 The worker does not need `DATABASE_URL`, `AUTH_SECRET`, or the `S3_*` variables in Phase 1.
 
+## Reporting (Agora sales)
+
+No new environment variables. The `pubcommand` web service runs the `reporting.sales-capture` (hourly at :11 ET) and `reporting.sales-history` (every 5 minutes, only while an import runs) jobs. They read Google Sheets with the service account saved in Admin → Track Record, or the public CSV when a sheet is shared "anyone with the link". `docs.google.com` and `sheets.googleapis.com` must be reachable from Railway (they are).
+
 ## iSpy service
 
 iSpy's background work (MachineMail polling, legacy Gmail sync, following email links to landing pages, trends, digest, the iSpy import) runs on its own Railway service so it never slows the web app. Same repository, same image, same Postgres and bucket.
+
+**Today the `ispy` service has not been added.** The web service has no `JOBS_EXCLUDE`, so it runs the iSpy jobs itself. Add the service with the steps below when iSpy's work starts slowing the web app. The `pubcommand-files` bucket exists (the web service's `S3_*` variables point at it); Railway's API lists buckets separately from services.
 
 1. In project **divine-nourishment**, add a service from this repository named `ispy` and set its config file to `railway.ispy.json`. It starts with `sh scripts/start-ispy.sh` (the web app with only `ispy.*` jobs; migrations stay on the web service). It needs no public domain.
 2. Variables on **ispy** (reference syntax where shown):
@@ -74,6 +89,28 @@ iSpy's background work (MachineMail polling, legacy Gmail sync, following email 
 **`me.pubcommand.com`** is a verified MachineMail domain with catch-all on (no expiry). Its records (MX and `_dmarc.me`, three DKIM CNAMEs under `_domainkey.me`, MX and SPF TXT on `mf.me`) live in Railway's DNS for `pubcommand.com`, next to the app's records. Because `me` has its own records, the `*.pubcommand.com` wildcard no longer answers for `me.pubcommand.com`: do not give an organization the slug `me`.
 
 MachineMail's free plan allows 100 messages a day (3,000 a month) and one custom domain; iSpy's volume needs a paid plan.
+
+## Jev (BrainChat's turn router)
+
+BrainChat asks TypeSafe's Jev decision model which tools and how much effort each message needs (`packages/ai/src/jev.ts`). It is optional: without a key BrainChat sends every tool at medium effort.
+
+| Variable | Value |
+| --- | --- |
+| `JEV_API_KEY` | the TypeSafe API key (typesafe.ai). Set on the **pubcommand** web service. |
+| `JEV_BASE_URL` | optional, default `https://api.typesafe.ai` |
+| `BRAINCHAT_FAST` | optional. `on` turns on Claude's fast mode for BrainChat: faster answers at a premium price. Off by default. |
+| `JEV_MODEL` | optional, default `jev-latest` (`GET /v1/models` lists the others, e.g. `jev-preview`) |
+
+## VidRipper (video capture)
+
+Video capture (iSpy → Videos, and VidRipper in the admin console) runs on the **pubcommand** web service: the `intel.video-capture` job plus an immediate start when someone pastes a link. yt-dlp and ffmpeg are in the Docker image.
+
+| Variable | Value |
+| --- | --- |
+| `REVAI_ACCESS_TOKEN` | a Rev AI access token (rev.ai → Access Token). With it set, Rev AI transcribes every captured video; platform captions are used only if Rev AI fails. Without it, only videos with platform captions get a transcript (or Whisper, if `INTEL_WHISPER_URL` / `OPENAI_API_KEY` is set). To replace the token, generate a new one at rev.ai and paste it over the old value; the next capture uses it. |
+| `INTEL_STT_PROVIDER` | optional: `revai`, `whisper` or `captions` to force one when several are configured. Default: Rev AI when its token is set. |
+| `INTEL_VIDEO_SCREENSHOTS` | optional: screenshots per video, default 12, at most 30. |
+| `INTEL_VIDEO_MAX_MINUTES`, `INTEL_VIDEO_MAX_MB` | optional: longest video (default 120 min, max 240) and largest download (default 600 MB). |
 
 ## DNS
 

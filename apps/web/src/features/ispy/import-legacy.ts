@@ -2,7 +2,7 @@ import { PrismaClient, type Prisma } from "@pubcommand/db";
 import { encryptToken, htmlToText, extractLinks, snippetOf } from "../../../../../modules/intel/index";
 import { canonListName, normalizeCopyExtraction } from "../../../../../modules/ispy/index";
 import { authSecret } from "../intel/gmail";
-import { autoLinkRegistry } from "./autolink";
+import { syncWithPubCommand } from "./structure";
 import { decideCopyType, syncCopyNote } from "./brain";
 import { ispyDb } from "./db";
 import { attachCopy, refreshCopyCounters } from "./ingest";
@@ -379,10 +379,10 @@ export async function importLegacyIspy(options: { dryRun: boolean; databaseUrl?:
       );
     }
     for (const id of touchedPromos) await ispyDb((tx) => refreshPromoCounters(tx, id));
-    // Link MTA and the other PubCommand organizations' own publishers and publications, so their
-    // mail is Internal for them and the notes below teach their Brains.
-    const links = await autoLinkRegistry({ actorId: null });
-    report.notes.push(`Linked to PubCommand: ${links.publishers.length} publisher(s), ${links.publications.length} publication(s).`);
+    // Line up with PubCommand (organization → publisher, Publication Setup record → publication), so
+    // the organizations' own mail is Internal for them and the notes below teach their Brains.
+    const synced = await syncWithPubCommand(null);
+    report.notes.push(`Synced with PubCommand: ${synced.publications} publication(s) added for Publication Setup records.`);
     // Counters, types (old lift notes split into internal / external) and Brain notes. No AI.
     for (const id of touchedCopies) {
       await ispyDb((tx) => refreshCopyCounters(tx, id));

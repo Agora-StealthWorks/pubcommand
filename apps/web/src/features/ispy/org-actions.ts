@@ -73,7 +73,7 @@ export async function ripPromoVideoAction(formData: FormData) {
   const queued = await queueVideo({ organizationId: scope.organizationId, brandId: scope.brand.id, actorId: scope.actorId, url: promo.promo.landingUrl });
   if ("error" in queued) go(back, { error: queued.error });
   after(() => drainVideoQueue({ budgetMs: 45 * 60_000 }).then(() => undefined));
-  go(`/ispy/videos/${queued.id}`, { notice: "Video capture queued. When the transcript is ready, use Send transcript to Promo Analyzer." });
+  go(`/vidripper/${queued.id}`, { notice: "Video capture queued. When the transcript is ready, use Send transcript to Promo Analyzer." });
 }
 
 /** "Deep analyze" on a copy: one bigger AI call, on request only. */

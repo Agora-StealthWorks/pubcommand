@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { inviteEmail, passwordResetEmail, renderEmailLayout } from "./email-layout";
+import { inviteEmail, passwordResetEmail, renderEmailLayout, renderSystemEmail } from "./email-layout";
+import { parseSystemEmailLogoWidth, parseSystemEmailOverrides, SYSTEM_EMAIL_LOGO_WIDTH, systemEmailLogoWidth } from "./system-emails";
 
 describe("email layout", () => {
   it("escapes every value and keeps the link in both versions", () => {
@@ -77,5 +78,38 @@ describe("email layout", () => {
 
   it("uses the staff invite when there is no organization", () => {
     expect(inviteEmail({ link: "https://admin.pubcommand.com/x", origin: null }).subject).toBe("You're invited to PubCommand");
+  });
+});
+
+describe("masthead logo width", () => {
+  const origin = "https://admin.pubcommand.com";
+
+  it("sizes the PubCommand logo with a width attribute and style (Outlook reads the attribute)", () => {
+    const email = renderSystemEmail("sign_in", { link: `${origin}/x`, origin });
+    expect(email.html).toContain(`width="${SYSTEM_EMAIL_LOGO_WIDTH.default}"`);
+    expect(email.html).toContain(`width:${SYSTEM_EMAIL_LOGO_WIDTH.default}px;max-width:100%;height:auto`);
+    // Larger than the old 36px-tall logo (512 × 127 → about 145px wide).
+    expect(SYSTEM_EMAIL_LOGO_WIDTH.default).toBeGreaterThan(145);
+  });
+
+  it("uses the saved width, kept in range", () => {
+    expect(renderSystemEmail("sign_in", { link: `${origin}/x`, origin, overrides: { layout: { logoWidth: 320 } } }).html).toContain('width="320"');
+    expect(systemEmailLogoWidth({ layout: { logoWidth: 9000 } })).toBe(SYSTEM_EMAIL_LOGO_WIDTH.max);
+    expect(systemEmailLogoWidth({ layout: { logoWidth: 10 } })).toBe(SYSTEM_EMAIL_LOGO_WIDTH.min);
+    expect(systemEmailLogoWidth(null)).toBe(SYSTEM_EMAIL_LOGO_WIDTH.default);
+  });
+
+  it("reads the stored layout next to the copy, and checks submitted widths", () => {
+    expect(parseSystemEmailOverrides({ layout: { logoWidth: 300 }, sign_in: { subject: "Hi" } })).toEqual({ layout: { logoWidth: 300 }, sign_in: { subject: "Hi" } });
+    expect(parseSystemEmailOverrides({ layout: { logoWidth: "big" } })).toEqual({});
+    expect(parseSystemEmailLogoWidth("260")).toBe(260);
+    expect(parseSystemEmailLogoWidth("79")).toBeNull();
+    expect(parseSystemEmailLogoWidth("401")).toBeNull();
+    expect(parseSystemEmailLogoWidth("")).toBeNull();
+  });
+
+  it("keeps the old 36px-tall logo when a layout call passes no width", () => {
+    const email = renderEmailLayout({ senderName: "S", logoUrl: "https://example.com/l.png", heading: "H", paragraphs: [], button: { label: "Go", url: "https://example.com" } });
+    expect(email.html).toContain('height="36"');
   });
 });

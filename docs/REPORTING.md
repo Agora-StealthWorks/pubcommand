@@ -1,0 +1,58 @@
+# Reporting (admin console)
+
+Reporting is a tab in the admin console (`admin.<root>/reporting`) for PubCommand's own reports. Today it holds **Agora sales**: every day's sales from Agora's sales sheet, kept in PubCommand's own database so they can be filtered, sorted and kept for good.
+
+## Who can use it
+
+- **Sales** (read the reports): super admins and Ops staff (`platform.reporting.view`).
+- **Sources** (which sheets feed Reporting, column mapping, history import): super admins only (`platform.reporting.manage`).
+- Organizations never see this data. The tables have no organization and row-level security only lets console code read them.
+
+## Where the data comes from
+
+Two Google Sheets, set on Reporting → Sources:
+
+- **Daily sales sheet.** Agora wipes it every morning; then it holds only yesterday's sales. PubCommand reads it every hour at :11 (Eastern time) and saves every day it sees, so the morning wipe cannot erase anything.
+  - Reading the same day again (a correction during the day) **replaces** that day's saved rows. It never adds to them.
+  - Days that drop off the sheet are never touched again.
+  - An empty sheet (mid-refresh) and an unchanged sheet change nothing. Saving a new column mapping reads the sheet again and replaces its day with the new mapping. A sheet that was already saved once is never saved again under a new date (for example after a mapping change).
+  - Rows more than 7 days old on the daily sheet are not saved (counted in the read's note), so a stray old row cannot replace a whole saved day.
+  - Two reads at the same moment (the hourly job and **Read now**) cannot both save: the second one waits and then skips.
+  - If the sheet has no date column, rows are saved as yesterday (Eastern time).
+  - Each read that saved rows keeps a compressed copy of the sheet's cells, so a day can be checked or replayed later.
+  - If yesterday has still not been saved by 11 AM Eastern time, the Sources page shows a warning.
+- **Sales history sheets** (Jan 1 2022 – Nov 27 2026). Agora's reporting tool exports at most 50,000 rows (about 3–4 months of sales), so the history comes as several Google Sheets: paste their links on Sources, **one per line**.
+  - **Import history** reads every sheet listed, and every tab in each, one after another, 25,000 rows at a time. Type a tab name to read only that tab of each sheet. Blank rows are skipped; a tab ends at the first block with no data.
+  - Tabs are listed with the service account, or from the sheet's public page when it is shared "anyone with the link". If a sheet's tabs cannot be listed, its first tab is read and the table says so.
+  - A job carries the import on every 5 minutes until every tab is done, so it survives restarts. Running it again removes the earlier history import first, so nothing is counted twice. Days the daily sheet saved are skipped (the daily sheet wins).
+  - Sources shows each sheet and tab with its dates, rows and state. When the import ends it flags **overlaps** (two tabs with sales on the same days: if they are the same sales they are counted twice) and tabs with **exactly 50,000 rows** (probably cut off by the export limit). Fix the sheet and run the import again.
+  - **Clear history** (tick the box first) removes everything the history import saved and resets its progress; days saved from the daily sheet stay. It also stops an import that is running.
+
+PubCommand reads the sheets with the Google service account saved in Admin → Track Record (share both sheets with its email as Viewer). Without one, a sheet must be shared "anyone with the link can view"; the first tab is then read as its plain CSV export, and a named tab through Google's query CSV, which can blank cells in columns that mix numbers and text. The sheet links are pasted on Sources (they are not kept in the code).
+
+## Column mapping
+
+Columns are matched by header name, so they can move around in the sheet. **Read column headers** loads the header row and matches what it can (Date or Day(Transaction Date), Affiliate, Item Code, Item, Creative Code, Channel Type, Channel, Vendor, Channel Category, Pub Type, IRIS Page 1, IRIS Link or IRIS Promotion Link, Orders, Sales…). Staff can change any match; "(not in sheet)" stays unmatched on purpose. Creative code, Orders and Batch revenue are required (and Sale date for the history sheet). Columns that are not mapped are still kept with each row.
+
+Amounts are saved in US dollars (cents). Rows with a currency other than USD are counted in the capture's note. Blank rows and "Total" rows are skipped; rows whose numbers or date cannot be read are skipped and counted.
+
+## The Sales report
+
+- **Filters** (dropdowns with a checkbox list and a search box): Date range (presets Yesterday, Last 7 days, Last 30 days, Month to date, Last month, Year to date, All time, or any dates), Affiliate, Item code, Creative code, Channel type, Channel, Vendor. The default is **yesterday**.
+- **Pub type** buttons: **All** (default), **Front-End**, **Back-End**, **Product**, from the sheet's Pub Type column (matched ignoring case, spaces and dashes).
+- **Group by Creative code** (default): columns Creative code, Pub (pub code · publication name), Orders, Batch revenue, AOV. Opening a row shows a breakdown by IRIS Page 1, Vendor and IRIS link (clickable), with orders, revenue and AOV.
+- **Group by Pub**: no Creative code column. Opening a row shows that pub's creative codes.
+- **Group by Affiliate**: one row per affiliate (no Pub column). Opening a row shows that affiliate's sales by pub.
+- Totals above the table: Orders, Batch revenue, Average order value, and how many creative codes or pubs.
+- Every column sorts (on the server, across all rows); 100 rows per page.
+- **AOV** = Batch revenue ÷ Orders ("—" when there are no orders).
+
+## AI agents
+
+A super admin's platform AI agent can do the same through PubCommand's MCP tools (`docs/AI-AGENTS.md`): read the setup and the sales (`reporting_status`, `reporting_sales`), and, when the agent may make admin changes, set the sheet links and mapping, read the daily sheet now, and start, stop or clear the history import. Each change needs a reason and is in the platform audit log.
+
+## Rules
+
+- Sales data may teach the Master Brain (Stephen's sign-off, 2026-11-29). Console BrainChat reads it live with `sales_report` / `sales_breakdown` (staff with `platform.reporting.view` only), and what staff learn from it in chats can be saved to the Brain. Organization users and agents have no sales tools. A sales finding saved as a Master Brain note reaches organizations only if that note is pushed down to them, like any other note.
+- Deleting a source or a read is blocked while rows still point at it. Every change on Sources and every saved read is in the platform audit log (`report_source`, `sales_capture`), with counts only.
+- Code: `apps/web/src/features/reporting` (parsing, capture, history tabs, queries, the filter bar and table), `apps/web/src/server/reporting-actions.ts`, pages in `apps/web/src/app/sites/admin/reporting`, jobs `reporting.sales-capture` and `reporting.sales-history`.

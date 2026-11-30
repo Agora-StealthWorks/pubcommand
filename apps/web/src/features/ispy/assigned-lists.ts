@@ -1,0 +1,52 @@
+import { appendPlatformAudit } from "@pubcommand/db";
+import { canonListName } from "../../../../../modules/ispy/index";
+import { ispyDb } from "./db";
+import { ensurePublicationForRecord } from "./structure";
+
+/**
+ * A brand's list assignments (Editorial → Stats: send-stat list label → publication code)
+ * become lists of the iSpy publication of the Publication Setup record that code belongs to:
+ * editorial when it is the record's code, dedicated when it is its dedicated code. People at
+ * the organization named these lists, so there is no approval step (Free editorial type; staff
+ * can change it). A list with the same name or synonym is linked instead of added. No inbox is
+ * made; staff add one when they subscribe.
+ */
+export async function syncAssignedLists(options: { brandId?: string } = {}): Promise<{ added: number; linked: number }> {
+  const mappings = await ispyDb((tx) => tx.calendarListMapping.findMany({ where: { pubCode: { not: "" }, ...(options.brandId ? { brandId: options.brandId } : {}) }, select: { brandId: true, label: true, pubCode: true }, take: 5000 }));
+  if (!mappings.length) return { added: 0, linked: 0 };
+  const added: string[] = [];
+  let linked = 0;
+  for (const brandId of [...new Set(mappings.map((m) => m.brandId))]) {
+    await ispyDb(async (tx) => {
+      const records = await tx.calendarPublication.findMany({ where: { brandId, deletedAt: null }, select: { id: true, code: true, dedicatedCode: true, name: true, brandId: true } });
+      const removed = new Set((await tx.ispyPublication.findMany({ where: { deletedAt: { not: null }, linkedCalendarPublicationId: { in: records.map((r) => r.id) } }, select: { linkedCalendarPublicationId: true } })).map((r) => r.linkedCalendarPublicationId!));
+      for (const m of mappings.filter((x) => x.brandId === brandId)) {
+        const c = m.pubCode.toUpperCase();
+        const editorial = records.find((r) => r.code.toUpperCase() === c);
+        const record = editorial ?? records.find((r) => (r.dedicatedCode ?? "").toUpperCase() === c);
+        const key = canonListName(m.label);
+        if (!record || !key || removed.has(record.id)) continue;
+        const kind = editorial ? "EDITORIAL" : "DEDICATED";
+        const pub = await ensurePublicationForRecord(tx, record);
+        if (!pub) continue;
+        const row = (await tx.ispyPublication.findUnique({ where: { id: pub.publicationId }, select: { publisherId: true } }))!;
+        const lists = await tx.ispyList.findMany({ where: { deletedAt: null, publisherId: row.publisherId }, select: { id: true, name: true, synonyms: true, publicationId: true, linkedCalendarPublicationId: true } });
+        const existing = lists.find((l) => canonListName(l.name) === key || l.synonyms.some((s) => canonListName(s) === key));
+        if (existing) {
+          if (!existing.linkedCalendarPublicationId) {
+            await tx.ispyList.update({ where: { id: existing.id }, data: { linkedCalendarPublicationId: record.id, kind, ...(existing.publicationId ? {} : { publicationId: pub.publicationId }) } });
+            linked += 1;
+          }
+          continue;
+        }
+        const made = await tx.ispyList.create({
+          data: { publisherId: row.publisherId, publicationId: pub.publicationId, name: m.label.trim().slice(0, 200), category: "FREE_EDITORIAL", kind, linkedCalendarPublicationId: record.id, ...(kind === "DEDICATED" ? { dedicatedPubCode: record.dedicatedCode } : { editorialPubCode: record.code }) },
+          select: { id: true },
+        });
+        added.push(made.id);
+      }
+    }, { timeout: 120_000 });
+  }
+  for (const id of added) await appendPlatformAudit({ actorId: null, action: "ispy.list.created", targetType: "ispy_list", targetId: id, metadata: { why: "list assignment" } });
+  return { added: added.length, linked };
+}

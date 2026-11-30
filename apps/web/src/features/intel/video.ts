@@ -1,14 +1,27 @@
 import { aiConfigured, runStructured } from "@pubcommand/ai";
 import { brandProfile, brandPromptContext } from "@pubcommand/core";
-import { appendOrgAudit, rawPrisma, tenantDb, type Prisma } from "@pubcommand/db";
+import { appendOrgAudit, organizationHasModule, rawPrisma, tenantDb, type Prisma } from "@pubcommand/db";
 import { logAiUsage } from "../ai/usage";
 import { teachBrain } from "../brain/teach";
+import { retier } from "../promos/insights";
 import { runPromoAnalysis } from "../promos/server";
 import {
   CaptureError,
   EXTRACTION_SCHEMA,
+  EMPTY_HEADLINE,
+  HEADLINE_IMAGE_PROMPT,
+  HEADLINE_SCHEMA,
+  HEADLINE_SYSTEM,
+  cleanHeadlineBlock,
+  hasHeadline,
+  headlineTextPrompt,
+  pageHeadline,
+  type HeadlineBlock,
+  videoPromoText,
   VIDEO_EXTRACTION_SYSTEM,
   checkUrlShape,
+  cleanCreativeCode,
+  videoPromoName,
   contentLinks,
   emailBrainNote,
   extractLinks,
@@ -28,6 +41,7 @@ import type { IntelBrand } from "./context";
 import { loadBrand } from "./gmail";
 import { captureLanding, loadLanding, storeLandingHtml } from "./landing";
 import { linkVideo } from "./registry";
+import { matchPublisherForPage, organizationScope, senderPublisherMatcher } from "./video-publisher";
 import { createWorkspace, ToolMissingError } from "./video-tools";
 
 /** A RUNNING capture whose heartbeat stopped this long ago was interrupted (server restart). */
@@ -58,18 +72,61 @@ export function isVideoStale(status: string, updatedAt: Date): boolean {
 }
 
 /** Queue a capture. Returns the new video id, or an error to show. */
-export async function queueVideo(input: { organizationId: string; brandId: string; actorId: string; url: string }): Promise<{ id: string } | { error: string }> {
+export async function queueVideo(input: {
+  organizationId: string;
+  brandId: string;
+  actorId: string;
+  url: string;
+  /** The creative (promo) code, which links the promo's stats. */
+  creativeCode?: string | null;
+  /** From the Chrome extension: the video it found, the page screenshot and hero text, captured in the person's browser. */
+  extension?: { mediaUrl: string | null; title: string | null; heroText: string | null; screenshot: Uint8Array | null };
+}): Promise<{ id: string } | { error: string }> {
   const shape = checkUrlShape(input.url);
   if (!shape.ok) return { error: shape.reason };
   const url = shape.url.toString().slice(0, 2000);
+  let mediaUrl: string | null = null;
+  if (input.extension?.mediaUrl) {
+    const media = checkUrlShape(input.extension.mediaUrl);
+    if (!media.ok) return { error: `The video address was refused: ${media.reason}` };
+    mediaUrl = media.url.toString().slice(0, 2000);
+  }
   const db = tenantDb(input.organizationId);
-  const recent = await db.intelVideo.findFirst({ where: { brandId: input.brandId, url, deletedAt: null, status: { in: ["QUEUED", "RUNNING"] } }, select: { id: true } });
-  if (recent) return { id: recent.id };
+  // A paste of a page already being captured joins it; an extension capture always brings a fresh page and headline.
+  if (!input.extension) {
+    const recent = await db.intelVideo.findFirst({ where: { brandId: input.brandId, url, deletedAt: null, status: { in: ["QUEUED", "RUNNING"] } }, select: { id: true } });
+    if (recent) return { id: recent.id };
+  }
+  const shot = input.extension?.screenshot ?? null;
   const row = await db.intelVideo.create({
-    data: { organizationId: input.organizationId, brandId: input.brandId, url, platform: null, status: "QUEUED", createdById: input.actorId },
+    data: {
+      organizationId: input.organizationId,
+      brandId: input.brandId,
+      url,
+      platform: null,
+      status: "QUEUED",
+      createdById: input.actorId,
+      creativeCode: cleanCreativeCode(input.creativeCode),
+      ...(input.extension
+        ? {
+            captureSource: "extension",
+            mediaUrl,
+            title: input.extension.title,
+            heroText: input.extension.heroText,
+            pageScreenshot: shot ? new Uint8Array(shot) : null,
+            pageScreenshotSize: shot?.byteLength ?? null,
+          }
+        : {}),
+    },
     select: { id: true },
   });
-  await appendOrgAudit(input.organizationId, { actorId: input.actorId, action: "intel.video.queued", targetType: "intel_video", targetId: row.id });
+  await appendOrgAudit(input.organizationId, {
+    actorId: input.actorId,
+    action: "intel.video.queued",
+    targetType: "intel_video",
+    targetId: row.id,
+    metadata: { source: input.extension ? "extension" : "paste" },
+  });
   return row;
 }
 
@@ -144,7 +201,7 @@ async function captureVideo(input: { organizationId: string; brand: IntelBrand; 
   try {
     const limits = videoLimits(process.env);
     workspace = await createWorkspace({ limits, onStep: setStep, signal: controller.signal });
-    const result = await runCapturePipeline(workspace.deps, { url: video.url, limits });
+    const result = await runCapturePipeline(workspace.deps, { url: video.url, limits, mediaUrl: video.captureSource === "extension" ? video.mediaUrl : null });
 
     // The page the video sits on is its landing page; for platform links, the description's main link.
     let landingId: string | null = null;
@@ -165,6 +222,17 @@ async function captureVideo(input: { organizationId: string; brand: IntelBrand; 
     for (const [position, frame] of result.frames.entries()) {
       await db.intelVideoFrame.create({ data: { organizationId: input.organizationId, videoId: video.id, position, atSec: frame.atSec, data: new Uint8Array(frame.data), size: frame.data.byteLength } });
     }
+    // The publisher: the iSpy publisher whose domains the page is on, unless someone set it by hand.
+    const publisher =
+      video.publisherMatchedBy === "manual" ? null : await matchPublisherForPage(await organizationScope(input.organizationId), result.page?.finalUrl ?? video.url).catch(() => null);
+    const headline = await readVideoHeadline({
+      organizationId: input.organizationId,
+      actorId: video.createdById,
+      pageScreenshot: video.pageScreenshot ? new Uint8Array(video.pageScreenshot) : null,
+      frames: result.frames,
+      heroText: video.heroText,
+      landingPageId: landingId,
+    });
     const extract = aiConfigured() && (result.transcript.length > 0 || Boolean(landingId));
     await db.intelVideo.updateMany({
       where: { id: video.id },
@@ -174,7 +242,9 @@ async function captureVideo(input: { organizationId: string; brand: IntelBrand; 
         finishedAt: new Date(),
         mediaUrl: result.mediaUrl.slice(0, 2000),
         platform: result.platform,
-        title: result.title,
+        title: result.title ?? video.title,
+        // The promo's name defaults to its headline, else the video's title; a name someone typed stays.
+        ...(video.promoName ? {} : { promoName: headline.block.headline ?? result.title ?? video.title }),
         uploader: result.uploader,
         durationSec: result.durationSec,
         thumbnailUrl: result.thumbnailUrl,
@@ -183,12 +253,19 @@ async function captureVideo(input: { organizationId: string; brand: IntelBrand; 
         landingPageId: landingId,
         error: result.warnings.join(" ").slice(0, 1000) || null,
         ...(match ? { competitorId: match.competitorId, matchedBy: match.matchedBy } : {}),
+        ...(publisher ? { ispyPublisherId: publisher.ispyPublisherId, publisherName: publisher.publisherName, publisherMatchedBy: publisher.publisherMatchedBy } : {}),
+        eyebrow: headline.block.eyebrow,
+        headline: headline.block.headline,
+        subhead: headline.block.subhead,
+        subhead2: headline.block.subhead2,
+        headlineSource: headline.source,
         extractionStatus: extract ? "QUEUED" : "NONE",
         extractionError: aiConfigured() ? null : "The AI key is not set, so the video was not extracted. Add ANTHROPIC_API_KEY.",
       },
     });
     await appendOrgAudit(input.organizationId, { actorId: video.createdById, action: "intel.video.captured", targetType: "intel_video", targetId: video.id });
     if (extract) await runVideoExtraction({ organizationId: input.organizationId, brand: input.brand, videoId: video.id, actorId: video.createdById });
+    await autoAnalyzePromo({ organizationId: input.organizationId, brand: input.brand, videoId: video.id, actorId: video.createdById, transcript: result.transcript });
   } catch (error) {
     const reason =
       error instanceof CaptureError || error instanceof ToolMissingError
@@ -209,6 +286,7 @@ export async function runVideoExtraction(input: { organizationId: string; brand:
   const db = tenantDb(input.organizationId);
   const video = await db.intelVideo.findFirst({ where: { id: input.videoId, brandId: input.brand.id, deletedAt: null }, include: { competitor: { select: { name: true } } } });
   if (!video) return;
+  const publisherName = video.publisherName ?? video.competitor?.name ?? null;
   await db.intelVideo.updateMany({ where: { id: video.id }, data: { extractionStatus: "RUNNING", extractionError: null } });
   try {
     const landing = await loadLanding(input.organizationId, video.landingPageId);
@@ -221,12 +299,12 @@ export async function runVideoExtraction(input: { organizationId: string; brand:
           type: "text",
           text: videoExtractionPrompt({
             brandContext: brandPromptContext(brandProfile(input.brand)),
-            competitorName: video.competitor?.name ?? null,
+            competitorName: publisherName,
             title: video.title,
             uploader: video.uploader,
             url: video.url,
             durationSec: video.durationSec,
-            transcript: video.transcript,
+            transcript: videoPromoText(video),
             links,
             landing: page,
           }),
@@ -250,7 +328,7 @@ export async function runVideoExtraction(input: { organizationId: string; brand:
     await linkVideo(input.organizationId, input.brand.id, video.id).catch((error: unknown) => console.error("[intel] video registry link failed", error));
     if (isCommercial(extraction.type)) {
       const note = emailBrainNote({
-        competitorName: video.competitor?.name ?? null,
+        competitorName: publisherName,
         fromAddress: hostOf(video.url) ?? video.url,
         subject: `Video: ${video.title ?? video.url}`,
         receivedAt: video.createdAt,
@@ -274,8 +352,25 @@ export async function runVideoExtraction(input: { organizationId: string; brand:
   }
 }
 
+/**
+ * The transcript is the promo: when the organization has Promo Analyzer, every
+ * capture with a usable transcript becomes a promo there and is analyzed at
+ * once (no button needed). Never throws: a failure leaves the video as it is.
+ */
+async function autoAnalyzePromo(input: { organizationId: string; brand: IntelBrand; videoId: string; actorId: string | null; transcript: string }): Promise<void> {
+  if (input.transcript.trim().length < 200) return;
+  try {
+    if (!(await organizationHasModule(input.organizationId, "promo-studio"))) return;
+    const sent = await sendVideoToPromoAnalyzer({ organizationId: input.organizationId, brand: input.brand, videoId: input.videoId, actorId: input.actorId });
+    if ("error" in sent) return;
+    await sent.start();
+  } catch (error) {
+    console.error("[intel] automatic Promo Analyzer send failed", error);
+  }
+}
+
 /** Create a Promo Analyzer promo from a video transcript and start its analysis. */
-export async function sendVideoToPromoAnalyzer(input: { organizationId: string; brand: IntelBrand; videoId: string; actorId: string }): Promise<{ promoId: string; start: () => Promise<void> } | { error: string }> {
+export async function sendVideoToPromoAnalyzer(input: { organizationId: string; brand: IntelBrand; videoId: string; actorId: string | null }): Promise<{ promoId: string; start: () => Promise<void> } | { error: string }> {
   const db = tenantDb(input.organizationId);
   const video = await db.intelVideo.findFirst({ where: { id: input.videoId, brandId: input.brand.id, deletedAt: null }, include: { competitor: { select: { name: true } } } });
   if (!video) return { error: "That video no longer exists." };
@@ -286,13 +381,15 @@ export async function sendVideoToPromoAnalyzer(input: { organizationId: string; 
   if (video.transcript.trim().length < 200) return { error: "This video has no usable transcript to analyze." };
   const extraction = video.extraction as EmailExtraction | null;
   const landing = await loadLanding(input.organizationId, video.landingPageId);
+  const publisherName = video.publisherName ?? video.competitor?.name ?? null;
   const header = [
-    `Competitor video${video.competitor ? ` from ${video.competitor.name}` : ""}, captured ${isoDay(video.createdAt)}.`,
+    `Video promo${publisherName ? ` from ${publisherName}` : ""}, captured ${isoDay(video.createdAt)}.`,
+    video.assignedPublicationName ? `Publication: ${video.assignedPublicationCode ? `${video.assignedPublicationCode} (${video.assignedPublicationName})` : video.assignedPublicationName}${video.assignedBrandName ? `, ${video.assignedBrandName}` : ""}` : null,
     `Page: ${video.url}`,
     video.title ? `Title: ${video.title}` : null,
-    landing?.status === "OK" && landing.headings.length ? `Headline on the page: ${landing.headings.slice(0, 3).join(" / ")}` : null,
+    landing?.status === "OK" && landing.headings.length ? `Headings on the page: ${landing.headings.slice(0, 3).join(" / ")}` : null,
     "",
-    "Transcript:",
+    "Promo (headline and transcript):",
   ]
     .filter((line) => line !== null)
     .join("\n");
@@ -300,12 +397,15 @@ export async function sendVideoToPromoAnalyzer(input: { organizationId: string; 
     data: {
       organizationId: input.organizationId,
       brandId: input.brand.id,
-      title: `${video.competitor?.name ?? hostOf(video.url) ?? "Video"}: ${video.title ?? "video transcript"}`.slice(0, 200),
+      title: (videoPromoName(video) ?? `${publisherName ?? hostOf(video.url) ?? "Video"}: video transcript`).slice(0, 200),
+      // The creative code links the promo's stats (Promo Analyzer matches performance rows on it).
+      promoCode: video.creativeCode,
       inputType: "text",
-      sourceText: `${header}\n${video.transcript}`.slice(0, 400_000),
-      publisher: video.competitor?.name ?? null,
+      sourceText: `${header}\n${videoPromoText(video)}`.slice(0, 400_000),
+      publisher: publisherName,
       gurus: extraction?.experts ?? [],
-      product: extraction?.product ?? null,
+      // The assigned publication's name: the publication's wiki lists promos by product.
+      product: video.assignedPublicationCode ?? video.assignedPublicationName ?? extraction?.product ?? null,
       source: `intel-video:${video.id}`,
       analysisStatus: "QUEUED",
       uploadedById: input.actorId,
@@ -313,6 +413,105 @@ export async function sendVideoToPromoAnalyzer(input: { organizationId: string; 
     select: { id: true },
   });
   await db.intelVideo.updateMany({ where: { id: video.id }, data: { analyzerPromoId: promo.id } });
+  if (video.creativeCode) await retier(input.organizationId, input.brand.id).catch((error: unknown) => console.error("[intel] retier after video promo failed", error));
   await appendOrgAudit(input.organizationId, { actorId: input.actorId, action: "promo.created", targetType: "promo", targetId: promo.id });
   return { promoId: promo.id, start: () => runPromoAnalysis({ organizationId: input.organizationId, promoId: promo.id, brand: input.brand, actorId: input.actorId }) };
+}
+
+/**
+ * The promo's headline block, the way VidRipper finds it. Candidate images in
+ * order: the page screenshot from the Chrome extension (the hero as the person
+ * saw it; the headline is the text above the video), then the opening video
+ * frames (a VSL's title card or its thumbnail). The first image that shows a
+ * headline wins. Then the page's hero text, then the page's own text headline
+ * (no AI needed). Never throws.
+ */
+async function readVideoHeadline(input: {
+  organizationId: string;
+  actorId: string | null;
+  pageScreenshot: Uint8Array | null;
+  frames: { atSec: number; data: Uint8Array }[];
+  heroText: string | null;
+  landingPageId: string | null;
+}): Promise<{ block: HeadlineBlock; source: "page" | "screenshot" | "text" | null }> {
+  const landing = await loadLanding(input.organizationId, input.landingPageId).catch(() => null);
+  const page = landing?.status === "OK" ? landing : null;
+  const fallbackLine = pageHeadline(page);
+  const fallback = fallbackLine ? { block: { ...EMPTY_HEADLINE, headline: fallbackLine }, source: "text" as const } : { block: EMPTY_HEADLINE, source: null };
+  if (!aiConfigured()) return fallback;
+  const ask = async (parts: Parameters<typeof runStructured>[0]["input"]) => {
+    const answer = await runStructured<Record<string, unknown>>({ system: HEADLINE_SYSTEM, input: parts, schema: HEADLINE_SCHEMA as unknown as Record<string, unknown>, effort: "low", maxTokens: 600 });
+    if ("usage" in answer && answer.usage) await logAiUsage({ organizationId: input.organizationId, moduleId: "intel", feature: "intel.video.headline", actorId: input.actorId, usage: answer.usage });
+    return answer.status === "ok" ? cleanHeadlineBlock(answer.data) : EMPTY_HEADLINE;
+  };
+  const images: { data: Uint8Array; source: "page" | "screenshot" }[] = [
+    ...(input.pageScreenshot ? [{ data: input.pageScreenshot, source: "page" as const }] : []),
+    ...input.frames.slice(0, 3).map((frame) => ({ data: frame.data, source: "screenshot" as const })),
+  ];
+  for (const image of images) {
+    try {
+      const mediaType = image.data[0] === 0x89 ? ("image/png" as const) : ("image/jpeg" as const);
+      const block = await ask([
+        { type: "image", base64: Buffer.from(image.data).toString("base64"), mediaType },
+        { type: "text", text: HEADLINE_IMAGE_PROMPT },
+      ]);
+      if (hasHeadline(block)) return { block, source: image.source };
+    } catch (error) {
+      console.error("[intel] video headline (image) failed", error);
+    }
+  }
+  const heroText = input.heroText?.trim() || (page ? [page.title, ...page.headings].filter(Boolean).join("\n") : "");
+  if (heroText) {
+    try {
+      const block = await ask([{ type: "text", text: headlineTextPrompt(heroText) }]);
+      if (hasHeadline(block)) return { block, source: "text" };
+    } catch (error) {
+      console.error("[intel] video headline (text) failed", error);
+    }
+  }
+  return fallback;
+}
+
+/**
+ * Give videos and emails that were never matched (captured before publishers
+ * came from iSpy, or while iSpy lacked the publisher) their iSpy publisher: a
+ * video by its page's host, an email by its sender. Rows with no match are
+ * marked "none" so they are not retried every run; Match publishers on the
+ * inbox re-tries them. Hand-set publishers are never touched.
+ */
+export async function backfillPublishers(options: { limit?: number } = {}): Promise<{ videos: number; emails: number }> {
+  const limit = options.limit ?? 2000;
+  const [videos, emails] = await bypass(async (tx) => {
+    const off = await offOrganizationIds(tx);
+    return Promise.all([
+      tx.intelVideo.findMany({ where: { deletedAt: null, publisherMatchedBy: null, status: "DONE", organizationId: { notIn: off } }, select: { id: true, organizationId: true, url: true }, take: limit }),
+      tx.intelEmail.findMany({ where: { deletedAt: null, publisherMatchedBy: null, organizationId: { notIn: off } }, select: { id: true, organizationId: true, fromAddress: true }, take: limit }),
+    ]);
+  });
+  const counts = { videos: 0, emails: 0 };
+  for (const organizationId of new Set(videos.map((row) => row.organizationId))) {
+    const scope = await organizationScope(organizationId);
+    const db = tenantDb(organizationId);
+    for (const row of videos.filter((video) => video.organizationId === organizationId)) {
+      const match = await matchPublisherForPage(scope, row.url).catch(() => null);
+      await db.intelVideo.updateMany({
+        where: { id: row.id, publisherMatchedBy: null },
+        data: match ? { ispyPublisherId: match.ispyPublisherId, publisherName: match.publisherName, publisherMatchedBy: match.publisherMatchedBy } : { publisherMatchedBy: "none" },
+      });
+      if (match) counts.videos += 1;
+    }
+  }
+  for (const organizationId of new Set(emails.map((row) => row.organizationId))) {
+    const publisherOf = await senderPublisherMatcher(organizationId);
+    const db = tenantDb(organizationId);
+    for (const row of emails.filter((email) => email.organizationId === organizationId)) {
+      const match = publisherOf(row.fromAddress);
+      await db.intelEmail.updateMany({
+        where: { id: row.id, publisherMatchedBy: null },
+        data: match ? { ispyPublisherId: match.ispyPublisherId, publisherName: match.publisherName, publisherMatchedBy: match.publisherMatchedBy } : { publisherMatchedBy: "none" },
+      });
+      if (match) counts.emails += 1;
+    }
+  }
+  return counts;
 }

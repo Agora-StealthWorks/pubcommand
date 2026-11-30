@@ -11,7 +11,7 @@ and write posts through PubCommand's MCP server. The sidebar's **AI Agents** sec
 - **Same permission system as people.** It starts with its owner's role. Narrow it or add
   access in Settings → Users like for anyone (role, per-app access, exclusions).
 - **No seat.** Seat counts skip agent users (`occupyingSeats` in `packages/db/src/provision.ts`
-  and the billing and console counts).
+  and the console counts).
 - **No browser sign-in.** `establishSession` refuses agent users. `readSession` ignores them, and
   magic links, password resets, admin-set passwords and invites to the reserved domain are refused.
 - **One organization only.** The organization comes from the host the agent calls
@@ -74,8 +74,44 @@ subject, takeaways, offer, topics), `ispy_promo` (landing page, aliases, transcr
 detected, sightings, copies), `ispy_promos` (a week's Promo Radar, sortable), `ispy_trends` (a
 week's niche-wide trends), `ispy_registry` (publishers, publications, lists with their type and
 gurus; search, or the linked dropdown options), and `ispy_alerts` (reuse, new-subject and frequency
-alerts). BrainChat in the console has the same read tools over both feeds. All read-only, limited to the feeds the organization sees; "internal" means the
+alerts). BrainChat in the console has the same read tools over both feeds (see below). All read-only, limited to the feeds the organization sees; "internal" means the
 organization's own linked publications. See `modules/ispy/README.md`.
+
+Insight tools (`features/agents/insight-tools.ts`, all read-only). Organization agents read their
+own organization and need the app's read permission in the brand; platform agents pass
+`organization` (slug or id) and optionally `brand`:
+- `ticker_lookup` (`performance.read`): everything about one stock in one call:
+  - the Track Record trades of the ticker in every tracked publication, with the publication's editors and a summary per publication;
+  - the editors whose bios, credentials or track-record text mention the company or ticker;
+  - for platform callers, Master Brain notes that mention it, returned as unverified claims from promo and email copy.
+  
+  Platform callers search every organization unless they name one. Organization agents search their own organization and the brands they may read.
+- Track Record (`performance.read`): `track_record_publications` (each tracked publication's record
+  by period: opened, closed, winners, win rate, average and weighted return, days held, benchmark,
+  best trade; returns as percentages) and `track_record_trades` (one publication by pub code; filter
+  by status, from/to dates and symbol; with a summary of the matching trades).
+- Promo Analyzer (`promo.read`): `promo_search`, `promo_get` (the current review digest: headline,
+  big idea, offer, the 8 sub-scores, strengths and fixes, plus imported results), `promo_results`
+  (imported real-world results, best first), `promo_best_performers` and `promo_lessons`.
+- Agora sales (platform callers only; never listed for organization agents): `sales_report`
+  (Reporting → Sales grouped by creative code, pub or affiliate for New York dates, with totals; same
+  filters as the Reporting page) and `sales_breakdown` (one row broken down).
+
+**BrainChat** (console, `/brain/chat`) uses these agent tools as well as its own Master Brain tools.
+`features/agents/chat-tools.ts` builds a read-only platform context for the signed-in staff member
+(`staffChatContext`, never admin changes) and adapts an allowlist of tools (`BRAINCHAT_AGENT_TOOLS`)
+to BrainChat's strict schemas (`toChatTool`: every property required but nullable; value limits move
+into descriptions, `strictSafeSchema` in `packages/ai`). Agora sales go only to staff whose role has
+`platform.reporting.view`. Before each answer the **Jev turn router**
+(`features/brain-chat/router.ts`) asks TypeSafe's Jev decision model, in one call of about 0.2 s,
+how much work the message needs (quick, normal, deep → effort low, medium, high) and which tool
+groups it needs (Track Record, Promos, Sales, iSpy, Publications, Support; a group is sent at 35%
+or more). The Brain tools, `list_organizations` and `ticker_lookup` are always sent. Answers use standard speed. Claude's fast mode (up to 2.5× faster output, at a premium price) is off. It can be turned on with `BRAINCHAT_FAST=on`, and it then falls back to standard speed on a fast-mode rate limit. The prompt asks BrainChat to:
+- write one short line about what it is checking;
+- run independent tools together;
+- stop looking once it can answer. The decision is shown as the
+first activity line ("Planned the answer: …"). Without `JEV_API_KEY`, or when Jev is slow or fails,
+every permitted tool is sent at medium effort. The Jev client is `packages/ai/src/jev.ts` (`askJev`).
 
 The Brain tools see what a person of that brand sees: the brand's notes and other brands'
 SHARED notes (`modules/knowledge/visibility.ts`). They need `knowledge.read`, and `save_brain_note`
@@ -83,6 +119,22 @@ also needs `knowledge.write`. Saved notes are private to the brand, carry source
 learn up into the Master Brain like any taught note. An agent can update only notes it saved
 itself. No tool calls PubCommand's LLM: the agent's own AI reads the search results. An app's tools are listed only when the app is on and the agent can
 read it. Each call checks the agent's permission in the post's brand.
+
+### Platform Support and the changelog (every agent reads; platform agents with admin changes edit)
+
+`support_tutorials_search` (search PubCommand's own how-to tutorials; with no query it lists them),
+`support_tutorial_get` (one tutorial in full, by slug) and `changelog_list` (what changed in
+PubCommand, newest first: date, title, plain summary, apps, and with `details=true` the technical
+"Read more"; filter by `app`). Code: `features/agents/support-tools.ts`. Platform agents read every
+audience; an organization's agent reads the audiences its own agent user qualifies for
+(Platform Wide, plus Org Admin when its role has `settings.manage`) and only tutorials for apps its
+organizations have. A search that finds nothing is kept as an unanswered question in the console's
+Support page. Platform agents with **Can make admin changes** also get `support_tutorial_update`
+(rewrite a tutorial: slug plus only the fields to change: title, summary, `text` in Markdown,
+audience, app, section, order) and `support_tutorial_retire` (take a tutorial down, or `restore=true`).
+They work exactly like a super admin's console edit (`features/platform-support/editing.ts`): live at
+once, kept when the repository syncs, audited as `platform_support.article.*` with the agent's id;
+generated articles cannot be changed. See `docs/SUPPORT-KB.md`.
 
 ### Using the apps (every app, through its own pages)
 
@@ -194,6 +246,9 @@ with a `pca_` key.
     - `delete_notes` (brand Brain or Master Brain, soft delete; pushed Master notes are withdrawn
       from brands), `list_deleted_notes`, `restore_notes`. Staff can restore any agent's delete
       batch from admin console → AI Agents → "Notes deleted by AI agents".
+  - Reporting, Agora sales (`features/agents/reporting-tools.ts`, see `docs/REPORTING.md`):
+    - Read (every platform agent): `reporting_status` (sheets, mapping, history progress per tab, recent reads, range saved) and `reporting_sales` (the Sales report: group by creative code, pub or affiliate, Pub type, the same filters, sort, and `breakdown` to open one row).
+    - Behind **Can make admin changes**, each with a reason in the platform audit log (`agents.admin.reporting.*`): `reporting_set_sheets` (daily: one link; history: every sheet, in order), `reporting_read_headers`, `reporting_set_mapping`, `reporting_read_daily_now`, and `reporting_history` (`start`, `stop`, or `clear` with `confirm: true`; clearing keeps the days from the daily sheet).
   - Deliberately left out: deleting or purging organizations and users, deleting a brand that
     has content, passwords, 2FA, impersonation, staff changes and domains.
   - Read anything (`features/agents/platform-audit-tools.ts`): `describe_data` lists every model and

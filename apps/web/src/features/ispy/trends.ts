@@ -137,6 +137,6 @@ export async function sendDailyDigest(): Promise<{ sent: boolean; skipped?: stri
   ].filter(Boolean);
   const text = lines.join("\n");
   if (webhook) await fetch(webhook, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }), signal: AbortSignal.timeout(15_000) }).catch(() => undefined);
-  if (settings.digestEmails.length) await sendEmail({ to: settings.digestEmails, subject: `iSpy digest · ${isoDay(since)}`, html: `<pre style="font-family:system-ui,sans-serif;white-space:pre-wrap">${escapeHtml(text)}</pre>`, text });
+  if (settings.digestEmails.length) await sendEmail({ to: settings.digestEmails, subject: `iSpy digest · ${isoDay(since)}`, html: `<pre style="font-family:system-ui,sans-serif;white-space:pre-wrap">${escapeHtml(text)}</pre>`, text, log: { kind: "ispy_digest" } });
   return { sent: true };
 }

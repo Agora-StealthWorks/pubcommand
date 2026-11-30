@@ -3,6 +3,8 @@ import { renderNote } from "../brain/markdown";
 import { LiveAnswer } from "./live-answer";
 import { mainBrain } from "../main-brain/db";
 import type { StoredUpload } from "./server";
+import { activityText, type Activity } from "./activity-labels";
+import { AnswerTools } from "./answer-tools";
 
 /** An answer still RUNNING this long (server restarted mid-turn) can be stopped. */
 export const STALE_ANSWER_MS = 4 * 60 * 1000;
@@ -35,11 +37,8 @@ export function ChatList({ chats, activeId }: { chats: { id: string; title: stri
   );
 }
 
-type Activity = { tool: string; input: Record<string, unknown>; ok: boolean; result: string };
-
 function activityLabel(entry: Activity): React.ReactNode {
   const noteLink = /\(\/brain\/([0-9a-f-]{36})\)/i.exec(entry.result)?.[1];
-  if (entry.tool === "search_brain") return <>Searched “{String(entry.input.query ?? "")}”</>;
   if (entry.tool === "read_note") {
     const title = /^# (.+)$/m.exec(entry.result)?.[1];
     const id = String(entry.input.note_id ?? "");
@@ -51,7 +50,6 @@ function activityLabel(entry: Activity): React.ReactNode {
       <>Tried to read a note</>
     );
   }
-  if (entry.tool === "list_brain") return <>Looked at {entry.input.folder ? `“${String(entry.input.folder)}”` : "the Brain’s folders"}</>;
   if (entry.tool === "save_note")
     return entry.ok && noteLink ? (
       <>
@@ -60,10 +58,10 @@ function activityLabel(entry: Activity): React.ReactNode {
     ) : (
       <>Could not save “{String(entry.input.title ?? "")}”</>
     );
-  return entry.tool;
+  return activityText(entry);
 }
 
-export function ChatMessage({ chatId, message, latest }: { chatId: string; message: { id: string; role: string; content: string; status: string; error: string | null; uploads: unknown; activity: unknown; updatedAt: Date }; latest: boolean }) {
+export function ChatMessage({ chatId, message, latest }: { chatId: string; message: { id: string; role: string; content: string; status: string; error: string | null; uploads: unknown; activity: unknown; updatedAt: Date; feedback?: number | null; feedbackNote?: string | null }; latest: boolean }) {
   const uploads = Array.isArray(message.uploads) ? (message.uploads as StoredUpload[]) : [];
   const activity = Array.isArray(message.activity) ? (message.activity as Activity[]) : [];
   if (message.role === "user") {
@@ -111,6 +109,7 @@ export function ChatMessage({ chatId, message, latest }: { chatId: string; messa
         ) : null}
         {html ? <div className="brain-prose" dangerouslySetInnerHTML={{ __html: html }} /> : null}
         {message.status === "FAILED" && message.error ? <p className="mt-2 rounded-md border border-[#fecdca] bg-[#fef3f2] px-3 py-2 text-sm text-[#912018]">{message.error}</p> : null}
+        {message.content ? <AnswerTools messageId={message.id} markdown={message.content} initial={{ value: message.feedback ?? null, note: message.feedbackNote ?? null }} /> : null}
       </div>
     </li>
   );

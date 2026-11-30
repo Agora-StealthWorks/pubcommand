@@ -2,21 +2,15 @@ import { Button, Card, Input, Label, Textarea } from "@pubcommand/ui";
 import { defaultSpec } from "@pubcommand/modules/charts";
 import { createProjectAction, fetchSeriesAction, saveChartAction, saveTemplateAction, uploadImageAction } from "@/features/charts/actions";
 import { ChartEditor } from "@/features/charts/editor";
-import {
-  buildPlansSettingsScreen,
-  createModuleAddOn,
-  createPlan,
-  createSeat,
-  stripeEnvStatus,
-} from "../../../../modules/billing/index";
 import { AdminShell } from "@/components/admin-shell";
 import { OrgShell } from "@/components/org-shell";
 import { NewOrganizationForm, OrganizationDetail, OrganizationsList } from "@/components/organizations-console";
-import { PlansConsole } from "@/components/plans-console";
 import { UserDetail, UsersList } from "@/components/users-console";
+import { SubTabs } from "@/components/sub-tabs";
 import { TableScroll } from "@/components/table-scroll";
 import { PageHeader } from "@/components/ui";
 import { buildSwitcher } from "@/features/navigation/switcher";
+import { buildUserMenu } from "@/features/navigation/user-menu";
 import { VIEWPORT_ORG_ID, viewportSubject } from "./subject";
 
 const EMAIL = "stephen.operator.with.a.very.long.mailbox@onenationfinancial.example";
@@ -32,6 +26,11 @@ const switcherOrgs = [
   { slug: "harbor-research-and-a-very-long-organization-name", name: "Harbor Research and a Very Long Organization Name", member: false },
 ];
 const switcherBase = { organizations: switcherOrgs, staff: { ready: true }, rootDomain: "pubcommand.com", requestHost: `${SLUG}.pubcommand.com` };
+const userMenu = buildUserMenu({
+  user: { id: "00000000-0000-4000-8000-000000000001", name: "Viewport Checker With A Long Name", email: EMAIL, avatarVersion: null },
+  rootDomain: "pubcommand.com",
+  requestHost: `${SLUG}.pubcommand.com`,
+});
 
 function orgFrame(pathname: string, children: React.ReactNode, impersonating = false) {
   return (
@@ -44,6 +43,7 @@ function orgFrame(pathname: string, children: React.ReactNode, impersonating = f
       email={EMAIL}
       impersonating={impersonating ? { targetEmail: EMAIL } : null}
       switcher={buildSwitcher({ ...switcherBase, here: { kind: "org", slug: SLUG, name: organization.name } })}
+      userMenu={userMenu}
     >
       {children}
     </OrgShell>
@@ -52,7 +52,7 @@ function orgFrame(pathname: string, children: React.ReactNode, impersonating = f
 
 function adminFrame(pathname: string, children: React.ReactNode) {
   return (
-    <AdminShell role="SUPER_ADMIN" email={EMAIL} pathname={pathname} switcher={buildSwitcher({ ...switcherBase, here: { kind: "admin" } })}>
+    <AdminShell role="SUPER_ADMIN" email={EMAIL} pathname={pathname} switcher={buildSwitcher({ ...switcherBase, here: { kind: "admin" } })} userMenu={userMenu}>
       {children}
     </AdminShell>
   );
@@ -85,43 +85,6 @@ function WideTable({ headers, rows }: { headers: string[]; rows: string[][] }) {
       </table>
     </TableScroll>
   );
-}
-
-function billingScreen() {
-  const plan = createPlan({
-    id: "plan-desk",
-    key: "desk",
-    name: "Desk",
-    seatLimit: 8,
-    monthlyPriceCents: 4900,
-    moduleIds: ["knowledge", "editorial", "charts"],
-  });
-  const seat = createSeat({
-    id: "seat-stephen",
-    organizationId: VIEWPORT_ORG_ID,
-    userId: "viewport-user",
-    status: "assigned",
-  });
-  const addOn = createModuleAddOn({
-    id: "addon-intel",
-    organizationId: VIEWPORT_ORG_ID,
-    moduleId: "intel",
-    monthlyPriceCents: 1500,
-    active: true,
-  });
-  return buildPlansSettingsScreen({
-    canRead: true,
-    canManage: true,
-    catalog: [plan],
-    assignment: {
-      organizationId: VIEWPORT_ORG_ID,
-      planId: plan.id,
-      seatLimit: plan.seatLimit,
-      seats: [seat],
-      addOns: [addOn],
-    },
-    stripe: stripeEnvStatus({}),
-  });
 }
 
 type ShareResult = { url: string } | { error: string };
@@ -192,6 +155,15 @@ export async function ViewportSurface({
             canCreate
             newHref="/viewport/admin/orgs/new"
             detailHref={() => "/viewport/admin/orgs/detail"}
+            tabs={
+              <SubTabs
+                tabs={[
+                  { id: "active", href: "/viewport/admin/orgs", label: "Active" },
+                  { id: "deleted", href: "/viewport/admin/orgs", label: "Deleted (0)" },
+                ]}
+                active="active"
+              />
+            }
             organizations={[
               {
                 id: "org-northstar",
@@ -251,7 +223,7 @@ export async function ViewportSurface({
       <div data-surface="admin-orgs-new-empty">
         {adminFrame(
           "/orgs/new",
-          <NewOrganizationForm plans={[]} rootDomain="pubcommand.com" listHref="/viewport/admin/orgs" plansHref="/viewport/admin/plans" />,
+          <NewOrganizationForm plans={[]} rootDomain="pubcommand.com" listHref="/viewport/admin/orgs" />,
         )}
       </div>
     );
@@ -305,7 +277,8 @@ export async function ViewportSurface({
           <div>
             <PageHeader title="Users" description="Search accounts, then open one to edit it." />
             <UsersList
-              query=""
+              filter={{ query: "", staffOnly: false, disabledOnly: false }}
+              canManageStaff
               listPath="/viewport/admin/users"
               detailHref={() => "/viewport/admin/users/detail"}
               users={[
@@ -315,7 +288,13 @@ export async function ViewportSurface({
                   name: "Stephen Operator",
                   disabled: false,
                   staffRole: "SUPER_ADMIN",
-                  organizations: SLUG,
+                  organizations: [
+                    { name: organization.name, role: "Owner" },
+                    { name: "Harbor Weekly", role: "Editor" },
+                    { name: "Summit Daily", role: "User" },
+                  ],
+                  avatarVersion: null,
+                  lastActiveAt: "2026-11-28T12:00:00.000Z",
                 },
               ]}
             />
@@ -383,43 +362,6 @@ export async function ViewportSurface({
               <Button type="button" className="w-full md:w-auto">Save staff</Button>
             </form>
             <WideTable headers={["Email", "Role", "2FA"]} rows={[[EMAIL, "SUPER_ADMIN", "pending"]]} />
-          </div>,
-        )}
-      </div>
-    );
-  }
-
-  if (route === "admin/plans") {
-    return (
-      <div data-surface="admin-plans">
-        {adminFrame(
-          "/plans",
-          <div>
-            <PageHeader title="Plans" description="Create and edit plans. The price is display only." />
-            <PlansConsole
-              canEdit
-              canModules={false}
-              organizations={[{ id: "org-northstar", name: organization.name }]}
-              modules={[
-                { id: "knowledge", name: "Knowledge" },
-                { id: "editorial", name: "Editorial" },
-                { id: "charts", name: "Charts" },
-              ]}
-              plans={[
-                {
-                  id: "plan-internal",
-                  key: "internal",
-                  name: "Internal (unlimited)",
-                  seatLimit: 1_000_000,
-                  brandLimit: 1_000_000,
-                  workspaceLimit: 1_000_000,
-                  monthlyPriceCents: 0,
-                  archived: false,
-                  moduleIds: ["knowledge", "editorial", "charts"],
-                  organizationCount: 1,
-                },
-              ]}
-            />
           </div>,
         )}
       </div>
@@ -495,49 +437,6 @@ export async function ViewportSurface({
             </div>
           </div>,
           true,
-        )}
-      </div>
-    );
-  }
-
-  if (route === "org/billing") {
-    const screen = billingScreen();
-    return (
-      <div data-surface="billing">
-        {orgFrame(
-          "/billing",
-          <div>
-            <PageHeader title={screen.title} description={screen.description} />
-            {screen.current ? (
-              <section className="rounded-lg border border-line bg-white p-5">
-                <h2 className="text-lg font-semibold text-ink">{screen.current.name}</h2>
-                <p className="mt-1 text-sm text-muted">
-                  {screen.current.price} · {screen.current.seatsUsed} of {screen.current.seatLimit} seats
-                </p>
-                <p className="pc-break mt-2 text-sm text-ink">{screen.current.modules.join(", ")}</p>
-              </section>
-            ) : null}
-            <ul className="mt-6 divide-y divide-line rounded-lg border border-line bg-white">
-              <li className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
-                <span className="pc-break min-w-0 font-medium">{EMAIL}</span>
-                <span className="text-muted">assigned</span>
-              </li>
-            </ul>
-            <form className="pc-form-row mt-6 rounded-lg border border-line bg-white p-4">
-              <label className="min-w-0 text-sm" htmlFor="billing-plan">
-                <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-muted">Plan</span>
-                <select id="billing-plan" className="pc-control w-full" defaultValue="desk">
-                  {screen.choices.map((choice) => (
-                    <option key={choice.planId} value={choice.planId}>
-                      {choice.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <Button type="button" className="w-full sm:w-auto">Assign plan</Button>
-            </form>
-            <p className="pc-break mt-6 text-sm text-muted">{screen.stripe.detail}</p>
-          </div>,
         )}
       </div>
     );
@@ -742,7 +641,7 @@ export async function ViewportSurface({
               headers={["Permission", "Owner"]}
               rows={[
                 ["settings.users.manage", "Allow"],
-                ["billing.manage", "Allow"],
+                ["forms.write", "Allow"],
                 ["knowledge.write", "Off"],
               ]}
             />

@@ -61,6 +61,17 @@ Exports: `/promo-studio/<id>/export` (Word, with the copy annotated by CUB flag)
 
 `pnpm test` covers the parsers (including malformed and missing sections), scoring, attribution, calibration and the stored shape; `packages/ai/src/stream.test.ts` covers `streamText` against a local SSE server (stream, refusal, max_tokens, no key). For the browser, run a fake Messages API that streams `SAMPLE_ANSWER` slowly and start the dev server with `ANTHROPIC_API_KEY=anything ANTHROPIC_BASE_URL=http://127.0.0.1:<port>`.
 
+## AI agents and BrainChat
+
+Read-only agent tools in `apps/web/src/features/agents/insight-tools.ts` need `promo.read` in the brand:
+- `promo_search` (`listPromos`);
+- `promo_get` (`loadPromo` plus `analysisDigest` and the promo's results);
+- `promo_results` (`listPerformance`);
+- `promo_best_performers` (`bestPerformers`);
+- `promo_lessons` (visible lessons, pinned first).
+
+Tiers are returned as their labels. See `docs/AI-AGENTS.md`.
+
 ## Other parts of this module
 
 `packager.ts` (copy package), `training.ts` (the Packager's example library), `lessons.ts` (lesson themes), `performance.ts`, `imports.ts`, `sheets.ts` (results), `similar.ts` (similar-promo outcomes), `entities.ts` (Directory overrides), `queue.ts` (bulk queue), `timely.ts` (timely hooks).

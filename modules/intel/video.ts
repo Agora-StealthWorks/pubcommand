@@ -1,6 +1,6 @@
 /**
- * Video capture (the old VidRipper): a page URL in, a transcript, a few
- * keyframes and the page text out. Pure: the pipeline takes every side effect
+ * Video capture (VidRipper): a page URL in, a transcript (Rev AI first when it
+ * is set up), screenshots and the page text out. Pure: the pipeline takes every side effect
  * (page fetch, yt-dlp, ffmpeg, speech-to-text) as an injected dependency, so it
  * is unit-tested with fakes. The real tools live in apps/web/src/features/intel/video-tools.ts.
  */
@@ -19,7 +19,7 @@ export const VIDEO_STEP_LABELS: Record<VideoStep, string> = {
   download: "Downloading",
   audio: "Extracting audio",
   transcribe: "Transcribing",
-  frames: "Taking keyframes",
+  frames: "Taking screenshots",
   extract: "AI extraction",
 };
 
@@ -28,16 +28,21 @@ export type VideoLimits = {
   maxDurationSec: number;
   /** yt-dlp --max-filesize. */
   maxDownloadBytes: number;
+  /** How many screenshots to take, evenly spaced through the video. */
   frames: number;
 };
+
+export const DEFAULT_SCREENSHOTS = 12;
+export const MAX_SCREENSHOTS = 30;
 
 export function videoLimits(env: Record<string, string | undefined>): VideoLimits {
   const minutes = Number(env.INTEL_VIDEO_MAX_MINUTES);
   const megabytes = Number(env.INTEL_VIDEO_MAX_MB);
+  const shots = Number(env.INTEL_VIDEO_SCREENSHOTS);
   return {
     maxDurationSec: Math.round((Number.isFinite(minutes) && minutes > 0 ? Math.min(minutes, 240) : 120) * 60),
     maxDownloadBytes: Math.round((Number.isFinite(megabytes) && megabytes > 0 ? Math.min(megabytes, 2000) : 600) * 1024 * 1024),
-    frames: 6,
+    frames: Number.isFinite(shots) && shots >= 1 ? Math.min(Math.floor(shots), MAX_SCREENSHOTS) : DEFAULT_SCREENSHOTS,
   };
 }
 
@@ -102,10 +107,21 @@ export function findEmbeddedVideos(html: string, pageUrl: string, max = 6): Embe
   for (const match of source.matchAll(/(?:https?:)?\/\/(?:player\.)?vimeo\.com\/(?:video\/)?(\d{6,12})(?:[^"'\s<>]*?[?&]h=([0-9a-f]+))?/gi)) {
     add(`https://player.vimeo.com/video/${match[1]}${match[2] ? `?h=${match[2]}` : ""}`, "vimeo");
   }
+  // Wistia: the classic async div, iframes and .jsonp scripts, the current
+  // <wistia-player media-id="…"> element with its fast.wistia.com/embed/<id>.js
+  // script, popover links (wistia_embed … wistia_async_<id>), JS embeds
+  // (Wistia.embed("id"), _wq.push({ id: "…" })) and share links (wi.st/medias/<id>).
   const wistia = [
     ...source.matchAll(/wistia_async_([a-z0-9]{6,})/gi),
     ...source.matchAll(/(?:fast\.)?wistia\.(?:net|com)\/(?:embed\/(?:iframe|medias)\/|medias\/)([a-z0-9]{6,})/gi),
+    ...source.matchAll(/(?:fast\.)?wistia\.(?:net|com)\/embed\/([a-z0-9]{6,})\.js/gi),
+    ...source.matchAll(/<wistia-player\b[^>]*\bmedia-id\s*=\s*["']?([a-z0-9]{6,})/gi),
     ...source.matchAll(/data-wistia-id\s*=\s*["']([a-z0-9]{6,})/gi),
+    ...source.matchAll(/data-wistia-media-id\s*=\s*["']([a-z0-9]{6,})/gi),
+    ...source.matchAll(/Wistia\.embed\(\s*["']([a-z0-9]{6,})["']/g),
+    ...source.matchAll(/_wq\.push\(\s*\{[^}]*?\bid\s*:\s*["']([a-z0-9]{6,})["']/gi),
+    ...source.matchAll(/\bwi\.st\/medias\/([a-z0-9]{6,})/gi),
+    ...source.matchAll(/\.wistia\.com\/medias\/([a-z0-9]{6,})/gi),
   ];
   for (const match of wistia) add(`https://fast.wistia.net/embed/iframe/${match[1]!.toLowerCase()}`, "wistia");
   for (const match of source.matchAll(/(?:https?:)?\/\/(?:fast|quick)\.vidalytics\.com\/(?:embeds|video)\/([\w-]+)\/([\w-]+)/gi)) {
@@ -132,6 +148,31 @@ export function findEmbeddedVideos(html: string, pageUrl: string, max = 6): Embe
   for (const match of source.matchAll(/["'(\s](https?:\/\/[^"'()\s<>]+?\.(?:mp4|m3u8|m4v|webm)(?:\?[^"'()\s<>]*)?)["')\s]/gi)) add(match[1]);
 
   return found.slice(0, max);
+}
+
+/**
+ * Scripts the page loads from its own site (same host or a subdomain of the
+ * same parent), where funnel builders often keep the player's media id. Third
+ * party scripts (analytics, CDNs) are skipped.
+ */
+export function pageScriptUrls(html: string, pageUrl: string, max = 6): string[] {
+  const host = hostOf(pageUrl);
+  if (!host) return [];
+  const site = host.split(".").slice(-2).join(".");
+  const out: string[] = [];
+  for (const match of html.slice(0, 4 * 1024 * 1024).matchAll(/<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi)) {
+    let url: URL;
+    try {
+      url = new URL(decodeEntities(match[1]!.trim()).replace(/^\/\//, "https://"), pageUrl);
+    } catch {
+      continue;
+    }
+    const scriptHost = url.hostname.toLowerCase().replace(/^www\./, "");
+    if (!/^https?:$/.test(url.protocol) || !hostIs(scriptHost, site) || /(jquery|bootstrap|analytics|gtag|gtm|pixel|polyfill)/i.test(url.pathname)) continue;
+    if (!out.includes(url.toString())) out.push(url.toString());
+    if (out.length >= max) break;
+  }
+  return out;
 }
 
 /**
@@ -169,11 +210,15 @@ export function captionsToText(vtt: string): string {
   return paragraphs.join("\n\n");
 }
 
-/** Evenly spaced keyframe times, skipping the first and last few seconds. */
+/**
+ * Evenly spaced screenshot times. The first is two seconds in, where a video
+ * sales letter shows its headline card (read for the promo's headline); the
+ * last stops short of the end.
+ */
 export function keyframeTimes(durationSec: number | null, count: number): number[] {
   if (!durationSec || durationSec < 2 || count < 1) return [0];
   if (durationSec < 10) return [Math.floor(durationSec / 2)];
-  const start = Math.min(5, durationSec * 0.05);
+  const start = Math.min(2, durationSec * 0.05);
   const end = durationSec - Math.min(5, durationSec * 0.05);
   const step = (end - start) / Math.max(1, count - 1);
   const times = Array.from({ length: count }, (_, index) => Math.floor(start + step * index));
@@ -191,12 +236,15 @@ export function formatDuration(seconds: number | null | undefined): string {
 // ── Speech-to-text ──────────────────────────────────────────────────────────
 
 /**
- * Transcription when a video has no captions:
+ * Speech-to-text:
+ * - revai: Rev AI, REVAI_ACCESS_TOKEN (what OxfordHub's VidRipper uses). The default
+ *   when its token is set, and then it transcribes every video, captions or not:
+ *   platform captions are only the fallback when Rev AI fails.
  * - whisper: any OpenAI-compatible /v1/audio/transcriptions endpoint. Set
  *   INTEL_WHISPER_URL to a self-hosted server (faster-whisper-server, speaches,
  *   whisper.cpp server: free) or leave it blank with OPENAI_API_KEY set to use OpenAI.
- * - revai: Rev AI (what the old app used), REVAI_ACCESS_TOKEN.
- * INTEL_STT_PROVIDER picks one when both are configured. Captions always win and cost nothing.
+ *   Whisper is only used for videos without captions.
+ * INTEL_STT_PROVIDER (revai, whisper, captions) picks one when both are configured.
  */
 export type SttConfig =
   | { provider: "whisper"; url: string; apiKey: string | null; model: string }
@@ -217,7 +265,12 @@ export function sttConfig(env: Record<string, string | undefined>): SttConfig | 
   if (pick === "revai") return rev;
   if (pick === "whisper") return whisper;
   if (pick === "none" || pick === "captions") return null;
-  return whisper ?? rev;
+  return rev ?? whisper;
+}
+
+/** Rev AI transcribes every video (its transcript is the promo copy); Whisper only fills in when there are no captions. */
+export function sttFirst(config: SttConfig | null): boolean {
+  return config?.provider === "revai";
 }
 
 export function sttLabel(config: SttConfig | null): string {
@@ -321,6 +374,10 @@ export type ProbeResult = {
 export type CaptureDeps = {
   /** Guarded page fetch. Null when the page could not be read (the URL may still be a video). */
   fetchPage: (url: string) => Promise<{ finalUrl: string; html: string } | null>;
+  /** Turns an embed the downloader cannot read into one it can (a Vidalytics embed into its HLS stream). Null keeps the URL. */
+  resolveMedia?: (mediaUrl: string) => Promise<string | null>;
+  /** Guarded fetch of one of the page's own scripts (text), to find a player configured in JS. Null when unreadable. */
+  fetchScript?: (url: string) => Promise<string | null>;
   probe: (mediaUrl: string) => Promise<ProbeResult>;
   /** WebVTT text of the best English caption track, or null. */
   captions: (mediaUrl: string) => Promise<string | null>;
@@ -329,6 +386,8 @@ export type CaptureDeps = {
   audio: (videoPath: string, maxSec: number) => Promise<AudioChunk[]>;
   /** Null when no speech-to-text service is configured. */
   transcribe: ((chunks: AudioChunk[]) => Promise<{ text: string; source: string }>) | null;
+  /** Transcribe with speech-to-text even when the platform has captions (Rev AI); captions become the fallback. */
+  speechFirst?: boolean;
   frames: (videoPath: string, times: number[]) => Promise<{ atSec: number; data: Uint8Array }[]>;
   /** Called as each step starts (the page shows it). */
   step: (step: VideoStep) => Promise<void>;
@@ -357,16 +416,24 @@ function message(error: unknown, fallback: string): string {
 }
 
 /** The whole capture. Throws CaptureError when nothing useful could be captured. */
-export async function runCapturePipeline(deps: CaptureDeps, input: { url: string; limits: VideoLimits }): Promise<CaptureResult> {
+export async function runCapturePipeline(deps: CaptureDeps, input: { url: string; limits: VideoLimits; mediaUrl?: string | null }): Promise<CaptureResult> {
   const warnings: string[] = [];
-  let mediaUrl = input.url;
+  let mediaUrl = input.mediaUrl || input.url;
   let page: CaptureResult["page"] = null;
 
-  if (!isDirectVideoUrl(input.url)) {
+  // The Chrome extension already found the video in the person's browser: no page fetch (it is often Cloudflare-gated).
+  if (!input.mediaUrl && !isDirectVideoUrl(input.url)) {
     await deps.step("page");
     page = await deps.fetchPage(input.url);
     if (page) {
-      const embeds = findEmbeddedVideos(page.html, page.finalUrl);
+      let embeds = findEmbeddedVideos(page.html, page.finalUrl);
+      if (!embeds[0] && deps.fetchScript) {
+        for (const scriptUrl of pageScriptUrls(page.html, page.finalUrl)) {
+          const code = await deps.fetchScript(scriptUrl).catch(() => null);
+          embeds = code ? findEmbeddedVideos(code, page.finalUrl).filter((embed) => embed.platform !== "file" && embed.platform !== "other") : [];
+          if (embeds[0]) break;
+        }
+      }
       if (embeds[0]) mediaUrl = embeds[0].url;
       else warnings.push("No video player was found on the page, so the page URL itself was tried.");
     } else {
@@ -375,11 +442,13 @@ export async function runCapturePipeline(deps: CaptureDeps, input: { url: string
   }
 
   await deps.step("probe");
+  if (deps.resolveMedia) mediaUrl = (await deps.resolveMedia(mediaUrl).catch(() => null)) ?? mediaUrl;
   let probe: ProbeResult;
   try {
     probe = await deps.probe(mediaUrl);
   } catch (error) {
-    throw new CaptureError(`No downloadable video was found: ${message(error, "the downloader could not read it")}`);
+    const why = mediaUrl === input.url && !isDirectVideoUrl(input.url) ? (page ? " No video player was found in the page or its scripts: it only loads in a browser (often a Cloudflare-protected page)." : " The page itself could not be read (it may block automated visitors).") : "";
+    throw new CaptureError(`No downloadable video was found: ${message(error, "the downloader could not read it").replace(/\.$/, "")}.${why} Open the page in Chrome and click the VidRipper extension: it captures the video, the page and its headline from your browser.`);
   }
   if (probe.durationSec && probe.durationSec > input.limits.maxDurationSec) {
     throw new CaptureError(`The video is ${formatDuration(probe.durationSec)} long; the limit is ${formatDuration(input.limits.maxDurationSec)}.`);
@@ -387,7 +456,11 @@ export async function runCapturePipeline(deps: CaptureDeps, input: { url: string
 
   let transcript = "";
   let transcriptSource: string | null = null;
-  if (probe.hasCaptions) {
+  const speechFirst = Boolean(deps.transcribe && deps.speechFirst);
+  let captionsTried = false;
+  const tryCaptions = async () => {
+    if (!probe.hasCaptions || captionsTried || transcript) return;
+    captionsTried = true;
     await deps.step("captions");
     try {
       const vtt = await deps.captions(mediaUrl);
@@ -399,20 +472,22 @@ export async function runCapturePipeline(deps: CaptureDeps, input: { url: string
     } catch (error) {
       warnings.push(`Captions could not be read: ${message(error, "unknown error")}`);
     }
-  }
+  };
+  if (!speechFirst) await tryCaptions();
 
   await deps.step("download");
   let video: { path: string; bytes: number } | null = null;
   try {
     video = await deps.download(mediaUrl);
   } catch (error) {
+    await tryCaptions();
     if (!transcript) throw new CaptureError(`The video could not be downloaded: ${message(error, "unknown error")}`);
-    warnings.push(`The video could not be downloaded, so there are no keyframes: ${message(error, "unknown error")}`);
+    warnings.push(`The video could not be downloaded, so there are no screenshots: ${message(error, "unknown error")}`);
   }
 
   if (!transcript && video) {
     if (!deps.transcribe) {
-      warnings.push("This video has no captions and no speech-to-text service is set up, so there is no transcript. Set INTEL_WHISPER_URL, OPENAI_API_KEY or REVAI_ACCESS_TOKEN.");
+      warnings.push("This video has no captions and no speech-to-text service is set up, so there is no transcript. Set REVAI_ACCESS_TOKEN (Rev AI).");
     } else {
       await deps.step("audio");
       const chunks = await deps.audio(video.path, input.limits.maxDurationSec);
@@ -420,13 +495,14 @@ export async function runCapturePipeline(deps: CaptureDeps, input: { url: string
       try {
         const result = await deps.transcribe(chunks);
         transcript = result.text.trim();
-        transcriptSource = result.source;
+        transcriptSource = transcript ? result.source : null;
         if (!transcript) warnings.push("The transcription came back empty (the video may have no speech).");
       } catch (error) {
         warnings.push(`Transcription failed: ${message(error, "unknown error")}`);
       }
     }
   }
+  await tryCaptions();
 
   let frames: CaptureResult["frames"] = [];
   if (video) {
@@ -434,7 +510,7 @@ export async function runCapturePipeline(deps: CaptureDeps, input: { url: string
     try {
       frames = await deps.frames(video.path, keyframeTimes(probe.durationSec, input.limits.frames));
     } catch (error) {
-      warnings.push(`Keyframes failed: ${message(error, "unknown error")}`);
+      warnings.push(`Screenshots failed: ${message(error, "unknown error")}`);
     }
   }
 
@@ -498,4 +574,254 @@ export function matchVideoCompetitor(
     }
   }
   return null;
+}
+
+
+// ── Publisher, headline and the promo text ─────────────────────────────────
+
+/** The fields of an iSpy publisher used to recognise a video's page. */
+export type PublisherForMatch = { id: string; name: string; domains: readonly string[]; website: string | null };
+
+/**
+ * Which iSpy publisher put out a video: the page's host against each
+ * publisher's domains and website (most specific wins). Platform pages
+ * (youtube.com, wistia.com…) never match. Null when unknown.
+ */
+export function matchVideoPublisher(pageUrl: string, publishers: readonly PublisherForMatch[]): string | null {
+  const host = hostOf(pageUrl);
+  if (!host || detectPlatform(pageUrl) !== "other") return null;
+  let best: { id: string; length: number } | null = null;
+  for (const publisher of publishers) {
+    for (const entry of [...publisher.domains, ...(publisher.website ? [publisher.website] : [])]) {
+      const domain = hostOf(/^[a-z]+:\/\//i.test(entry) ? entry : `https://${entry.replace(/^.*@/, "")}`);
+      if (domain && hostIs(host, domain) && (!best || domain.length > best.length)) best = { id: publisher.id, length: domain.length };
+    }
+  }
+  return best?.id ?? null;
+}
+
+/**
+ * Which iSpy publisher sent an email: an exact from address first, then the
+ * sender's domain against each publisher's domains (a subdomain matches; most
+ * specific wins). Null when unknown.
+ */
+export function matchSenderPublisher(
+  fromAddress: string,
+  publishers: readonly { id: string; domains: readonly string[]; fromAddresses: readonly string[] }[],
+): { id: string; matchedBy: "address" | "domain" } | null {
+  const address = fromAddress.trim().toLowerCase();
+  const domain = address.split("@")[1]?.replace(/^www\./, "") ?? "";
+  if (!address) return null;
+  for (const publisher of publishers) {
+    if (publisher.fromAddresses.some((entry) => entry.trim().toLowerCase() === address)) return { id: publisher.id, matchedBy: "address" };
+  }
+  if (!domain) return null;
+  let best: { id: string; length: number } | null = null;
+  for (const publisher of publishers) {
+    for (const entry of publisher.domains) {
+      const value = entry.trim().toLowerCase().replace(/^.*@/, "").replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^www\./, "");
+      if (value && hostIs(domain, value) && (!best || value.length > best.length)) best = { id: publisher.id, length: value.length };
+    }
+  }
+  return best ? { id: best.id, matchedBy: "domain" } : null;
+}
+
+/** How lists show an assigned publication: its pub code (WAR), else its name. */
+export function publicationLabel(input: { assignedPublicationCode?: string | null; assignedPublicationName?: string | null }): string | null {
+  return input.assignedPublicationCode?.trim() || input.assignedPublicationName?.trim() || null;
+}
+
+export function cleanHeadline(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const text = value.replace(/\s+/g, " ").trim().replace(/^["'“”]+|["'“”]+$/g, "").trim();
+  return text.length >= 4 ? text.slice(0, 300) : null;
+}
+
+/** The page's own headline when it has one in text: its first h1-h3, else its title. */
+export function pageHeadline(page: { title: string | null; headings: readonly string[] } | null): string | null {
+  if (!page) return null;
+  return cleanHeadline(page.headings.find((heading) => heading.trim().length >= 8) ?? null) ?? cleanHeadline(page.title);
+}
+
+/** The promo's headline block, as VidRipper reads it: eyebrow, headline, subhead, subhead2. */
+export type HeadlineBlock = { eyebrow: string | null; headline: string | null; subhead: string | null; subhead2: string | null };
+
+export const EMPTY_HEADLINE: HeadlineBlock = { eyebrow: null, headline: null, subhead: null, subhead2: null };
+
+export function cleanHeadlineBlock(raw: unknown): HeadlineBlock {
+  const value = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const line = (key: string, min = 2) => {
+    const text = typeof value[key] === "string" ? (value[key] as string).replace(/\s+/g, " ").trim().replace(/^["'“”]+|["'“”]+$/g, "").trim() : "";
+    return text.length >= min ? text.slice(0, 400) : null;
+  };
+  return { eyebrow: line("eyebrow"), headline: line("headline", 4), subhead: line("subhead"), subhead2: line("subhead2") };
+}
+
+export function hasHeadline(block: HeadlineBlock): boolean {
+  return Boolean(block.eyebrow || block.headline || block.subhead || block.subhead2);
+}
+
+/** The original VidRipper's instructions, kept word for word where they apply. */
+export const HEADLINE_SYSTEM = `You read the promo headline block of a financial (or health) newsletter promo for a newsletter publisher's research team. Report text verbatim; never invent, summarise or correct it.`;
+
+export const HEADLINE_IMAGE_PROMPT = `This image is either the top of a financial promo landing page or the pre-play thumbnail of its VSL video (or an early frame of the video). Extract the promo headline block, verbatim, in these parts:
+- "eyebrow": the small pre-headline line ABOVE the headline (e.g. "FORMER CIA ADVISOR RELEASES:").
+- "headline": the single largest / most prominent line (e.g. "THE AI BLACK PAPER").
+- "subhead": the line directly under the headline (e.g. "WARNS THE AI BUBBLE IS SET TO POP ON JULY 29TH AT 6:30PM").
+- "subhead2": a secondary subhead or pull-quote, often below the video (e.g. "The Dow Could Drop By 80% - Former CIA Advisor Jim Rickards").
+Which text to read: if there is promo text ABOVE the video, use that; otherwise read the headline block from the video thumbnail shown in the image.
+Ignore only an obvious cookie/consent/privacy popup or an "I AGREE" access box overlaying the page. Still read the main promo hero (the largest heading and its sub-lines), including confirmation-style headers (e.g. "MEETING CONFIRMED"). Return all nulls ONLY if the image is purely a bot/security verification page, a blank frame, or has no marketing content.
+Use null for any part that is not present.`;
+
+export function headlineTextPrompt(heroText: string): string {
+  return `The following is the raw hero/top text scraped from a financial promo landing page (order roughly matches on-page order):
+
+"""
+${heroText.slice(0, 2000)}
+"""
+
+Extract the promo headline block, verbatim, in these parts:
+- "eyebrow": the small pre-headline line above the headline.
+- "headline": the single largest / most prominent line.
+- "subhead": the line directly under the headline.
+- "subhead2": a secondary subhead or pull-quote.
+Ignore nav links, buttons, disclaimers, boilerplate and cookie/consent popups. If there is no promo headline, return all nulls. Use null for any part not present.`;
+}
+
+export const HEADLINE_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["eyebrow", "headline", "subhead", "subhead2"],
+  properties: {
+    eyebrow: { type: ["string", "null"] },
+    headline: { type: ["string", "null"] },
+    subhead: { type: ["string", "null"] },
+    subhead2: { type: ["string", "null"] },
+  },
+} as const;
+
+/**
+ * The promo copy a video becomes (download, extraction, Promo Analyzer): its
+ * headline block on top, in VidRipper's order (eyebrow, headline, subhead,
+ * subhead2), then the transcript.
+ */
+export function videoPromoText(input: { eyebrow?: string | null; headline: string | null; subhead?: string | null; subhead2?: string | null; transcript: string }): string {
+  const transcript = input.transcript.trim();
+  const lines = [
+    input.eyebrow ? `EYEBROW: ${input.eyebrow}` : null,
+    input.headline ? `HEADLINE: ${input.headline}` : null,
+    input.subhead ? `SUBHEAD: ${input.subhead}` : null,
+    input.subhead2 ? `SUBHEAD 2: ${input.subhead2}` : null,
+  ].filter(Boolean);
+  return lines.length ? `${lines.join("\n")}\n\n${transcript}` : transcript;
+}
+
+// ── Vidalytics ──────────────────────────────────────────────────────────────
+
+/** A Vidalytics embed URL's account and embed ids. */
+export function vidalyticsEmbed(url: string): { account: string; embed: string } | null {
+  const match = url.match(/fast\.vidalytics\.com\/embeds\/([A-Za-z0-9_-]+)\/([A-Za-z0-9_-]+)/);
+  return match ? { account: match[1]!, embed: match[2]! } : null;
+}
+
+/**
+ * The playable HLS stream inside a Vidalytics embed's loader.min.js (the embed
+ * page itself is Cloudflare-protected and refuses downloaders; the loader is
+ * public). An embed can hold several videos (the VSL plus short intro/CTA
+ * loops): the one with the longest duration is the VSL. As the original
+ * VidRipper does it.
+ */
+export function vidalyticsStreamFromLoader(loaderJs: string, account: string): string | null {
+  const src = loaderJs.replace(/\\\//g, "/");
+  const escaped = account.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const streams = new Map<string, string>();
+  for (const match of src.matchAll(new RegExp(`fast\\.vidalytics\\.com/video/${escaped}/([A-Za-z0-9_-]+)/\\d+/\\d+__FFMPEG/stream\\.m3u8`, "g"))) {
+    if (!streams.has(match[1]!)) streams.set(match[1]!, `https://${match[0]}`);
+  }
+  if (!streams.size) return null;
+  let best: { id: string; duration: number } | null = null;
+  for (const match of src.matchAll(/"duration"\s*:\s*([\d.]+)/g)) {
+    const duration = Number(match[1]);
+    if (!Number.isFinite(duration)) continue;
+    // The duration belongs to the video named nearest before it.
+    const before = src.slice(Math.max(0, (match.index ?? 0) - 600), match.index ?? 0);
+    const ids = [...before.matchAll(new RegExp(`/video/${escaped}/([A-Za-z0-9_-]+)/`, "g"))].map((video) => video[1]!).filter((id) => streams.has(id));
+    const id = ids[ids.length - 1];
+    if (id && (!best || duration > best.duration)) best = { id, duration };
+  }
+  return streams.get(best?.id ?? [...streams.keys()][0]!) ?? null;
+}
+
+// ── The Chrome extension ────────────────────────────────────────────────────
+
+export type ExtensionCapture = {
+  pageUrl: string;
+  /** The video the extension found on the page, or null to let the server look. */
+  mediaUrl: string | null;
+  title: string | null;
+  heroText: string | null;
+  /** JPEG bytes of the visible top of the page. */
+  screenshot: Uint8Array | null;
+  /** The creative (promo) code the person typed, which links the promo's stats. */
+  creativeCode: string | null;
+};
+
+export const MAX_EXTENSION_SCREENSHOT = 8 * 1024 * 1024;
+
+/** Check and tidy what the Chrome extension posts. */
+export function parseExtensionCapture(body: unknown): { ok: true; value: ExtensionCapture } | { ok: false; error: string } {
+  if (!body || typeof body !== "object") return { ok: false, error: "Send JSON." };
+  const raw = body as Record<string, unknown>;
+  const url = (value: unknown) => {
+    if (typeof value !== "string" || value.length > 4000) return null;
+    try {
+      const parsed = new URL(value.trim());
+      return /^https?:$/.test(parsed.protocol) ? parsed.toString() : null;
+    } catch {
+      return null;
+    }
+  };
+  const pageUrl = url(raw.pageUrl ?? raw.page_url);
+  if (!pageUrl) return { ok: false, error: "pageUrl must be an http(s) address." };
+  const mediaUrl = url(raw.mediaUrl ?? raw.url);
+  let screenshot: Uint8Array | null = null;
+  if (typeof raw.screenshot === "string") {
+    const match = raw.screenshot.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);
+    if (match) {
+      const bytes = Uint8Array.from(Buffer.from(match[2]!, "base64"));
+      if (bytes.byteLength > MAX_EXTENSION_SCREENSHOT) return { ok: false, error: "The screenshot is too large." };
+      screenshot = bytes.byteLength ? bytes : null;
+    }
+  }
+  const text = (value: unknown, max: number) => (typeof value === "string" && value.trim() ? value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim().slice(0, max) : null);
+  return {
+    ok: true,
+    value: {
+      pageUrl,
+      mediaUrl: mediaUrl && mediaUrl !== pageUrl ? mediaUrl : null,
+      title: text(raw.title, 300),
+      heroText: text(raw.heroText ?? raw.hero_text, 4000),
+      screenshot,
+      creativeCode: cleanCreativeCode(raw.creativeCode),
+    },
+  };
+}
+
+/** A creative (promo) code as typed: trimmed, inner spaces removed, at most 80 characters. Several codes may be comma-separated. Null when empty or not a code. */
+export function cleanCreativeCode(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const code = value.trim().replace(/\s*([,;])\s*/g, "$1").replace(/\s+/g, "").slice(0, 80);
+  return code && /^[A-Za-z0-9][A-Za-z0-9_.,;:/-]*$/.test(code) ? code : null;
+}
+
+/** The name a captured promo is listed under: the one people gave it, else its headline, else the video's title. */
+export function videoPromoName(video: { promoName?: string | null; headline?: string | null; title?: string | null }): string | null {
+  return video.promoName?.trim() || video.headline?.trim() || video.title?.trim() || null;
+}
+
+/** A publication's pub code (WAR, XAI…): upper case letters and digits (and - _), at most 20. Null when empty or not a code. */
+export function cleanPubCode(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const code = value.trim().toUpperCase();
+  return /^[A-Z0-9][A-Z0-9_-]{0,19}$/.test(code) ? code : null;
 }

@@ -19,7 +19,7 @@ export default async function BrainChatPage({ params, searchParams }: { params: 
     mainBrain((tx) =>
       tx.mainBrainChat.findFirst({
         where: { id: chatId, createdById: staff.userId, deletedAt: null },
-        include: { messages: { orderBy: { createdAt: "asc" }, select: { id: true, role: true, content: true, status: true, error: true, uploads: true, activity: true, updatedAt: true } } },
+        include: { messages: { orderBy: { createdAt: "asc" }, select: { id: true, role: true, content: true, status: true, error: true, uploads: true, activity: true, updatedAt: true, feedback: true, feedbackNote: true } } },
       }),
     ),
     listChats(staff.userId),

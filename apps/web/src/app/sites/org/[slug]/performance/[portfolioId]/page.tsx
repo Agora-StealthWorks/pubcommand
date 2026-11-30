@@ -51,7 +51,7 @@ export default async function PortfolioPage({
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <Link href="/performance" className="text-sm text-accent">
+          <Link href="/performance/portfolios" className="text-sm text-accent">
             ← All portfolios
           </Link>
           <h2 className="mt-1 break-words text-xl font-semibold">{portfolio.name}</h2>

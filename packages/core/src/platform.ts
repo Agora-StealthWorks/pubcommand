@@ -1,6 +1,16 @@
 export const PLATFORM_ROLES = ["SUPER_ADMIN", "ADMIN", "SUPPORT", "BILLING", "OPS"] as const;
 export type PlatformRole = (typeof PLATFORM_ROLES)[number];
 
+/**
+ * The staff roles that can be given today. BILLING is retired (there are no billing staff): it
+ * stays in the database type so an old row still reads, but it cannot be chosen and only views.
+ */
+export const ASSIGNABLE_PLATFORM_ROLES = ["SUPER_ADMIN", "ADMIN", "SUPPORT", "OPS"] as const satisfies readonly PlatformRole[];
+
+export function isAssignablePlatformRole(value: string): value is (typeof ASSIGNABLE_PLATFORM_ROLES)[number] {
+  return (ASSIGNABLE_PLATFORM_ROLES as readonly string[]).includes(value);
+}
+
 export const PLATFORM_PERMISSIONS = {
   viewOrgs: "platform.orgs.view",
   viewUsers: "platform.users.view",
@@ -20,6 +30,10 @@ export const PLATFORM_PERMISSIONS = {
   manageSystemEmails: "platform.emails.manage",
   /** ISpy: the shared publisher registry, inboxes, routing rules, list approvals, reports, access and import. */
   manageIspy: "platform.ispy.manage",
+  /** Reporting: Agora sales captured from Google Sheets (read the reports). */
+  viewReporting: "platform.reporting.view",
+  /** Reporting → Sources: which sheets feed Reporting, column mapping, the history import. Super admin only. */
+  manageReporting: "platform.reporting.manage",
   /** Delete, restore and purge organizations, delete accounts, remove domains. Super admin only. */
   deleteData: "platform.data.delete",
 } as const;
@@ -43,11 +57,8 @@ const PLATFORM_ROLE_PERMISSIONS: Record<PlatformRole, readonly PlatformPermissio
     PLATFORM_PERMISSIONS.manageOrgs,
     PLATFORM_PERMISSIONS.viewAudit,
   ],
-  BILLING: [
-    PLATFORM_PERMISSIONS.viewOrgs,
-    PLATFORM_PERMISSIONS.managePlans,
-    PLATFORM_PERMISSIONS.viewAudit,
-  ],
+  // Retired: view only. Plans are changed by super admins on an organization's console page.
+  BILLING: [PLATFORM_PERMISSIONS.viewOrgs],
   OPS: [
     PLATFORM_PERMISSIONS.viewOrgs,
     PLATFORM_PERMISSIONS.manageOrgs,
@@ -58,6 +69,7 @@ const PLATFORM_ROLE_PERMISSIONS: Record<PlatformRole, readonly PlatformPermissio
     PLATFORM_PERMISSIONS.manageJobs,
     PLATFORM_PERMISSIONS.manageBrain,
     PLATFORM_PERMISSIONS.manageIspy,
+    PLATFORM_PERMISSIONS.viewReporting,
   ],
 };
 
@@ -141,6 +153,8 @@ export function decideAdminAccess(input: {
   // iSpy's email image proxy checks its own signed URLs. The email reader's sandboxed frame
   // sends no cookies, so the images would otherwise be sent to the login page.
   if (input.pathname === "/api/ispy/img") return { type: "allow" };
+  // The PubCommand Extension calls its API with its own key (no session cookie).
+  if (pathIs(input.pathname, "/api/extension")) return { type: "allow" };
   // Platform AI agents: the MCP server and its OAuth endpoints check their own tokens (no session).
   if (
     pathIs(input.pathname, "/api/mcp") ||

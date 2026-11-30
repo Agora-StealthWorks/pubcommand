@@ -65,7 +65,50 @@ Run either with `pnpm --filter @pubcommand/modules exec tsx ../scripts/<script>.
 ## Admin console: Promo Analyzer, VidRipper, BrainChat, Past data
 Platform staff with `platform.brain.manage` get four more console entries on `admin.<root>`.
 
-- **Console workspace.** Promo Analyzer (`/promo-studio`) and VidRipper (`/intel/videos`) run the org apps' own pages and actions inside one internal organization, `pubcommand-console` (`apps/web/src/lib/console-workspace.ts`, created on first use, nobody is a member, staff override ALLOWED for promo-studio/intel/knowledge/pubsetup). `getOrgContext()` returns a staff context for that slug on the admin host; guards use `requestOrgSlug()` instead of `request.site.slug`. The console routes under `app/sites/admin/promo-studio` and `app/sites/admin/intel/videos` are thin wrappers that add the slug (`lib/console-params.ts`). Everything the console analyzes or captures teaches that workspace's brand Brain and learns up like any other organization.
+- **Console workspace.** Promo Analyzer (`/promo-studio`) and VidRipper (`/intel/videos`) run the org apps' own pages and actions inside one internal organization, `pubcommand-console` (`apps/web/src/lib/console-workspace.ts`, created on first use; found by its slug or, if that was ever changed, through `organization_slug_history`; its slug cannot be changed (`changeOrganizationSlug` refuses); nobody is a member, staff override ALLOWED for promo-studio/intel/knowledge/pubsetup). `getOrgContext()` returns a staff context for that slug on the admin host; guards use `requestOrgSlug()` instead of `request.site.slug`. The console routes under `app/sites/admin/promo-studio` and `app/sites/admin/intel/videos` are thin wrappers that add the slug (`lib/console-params.ts`). Everything the console analyzes or captures teaches that workspace's brand Brain and learns up like any other organization.
 - **Always feeds the Master Brain.** Promo Analyzer teaches after every run (`teachBrain` → `learnUp`). Job `knowledge.promo-sync` (hourly) fills any promo, in any organization including deleted ones, whose review or copy is missing (`syncPromosToMasterBrain`, notes built by `modules/promo-studio/master-brain.ts`, same sourceRefs as the analyzer).
 - **Past data** (`/brain/past`). "Bring it over" = learn-up for every organization (deleted included) + the promo sync + copy promos (with analyses and files) and videos (with transcript, extraction, keyframes) into the console workspace in batches (`promos.copied_from_id`, `intel_videos.copied_from_id`; originals untouched; idempotent). Lists the Master Brain's promo reviews and video captures; for videos whose organization is gone, that note is the only record.
-- **BrainChat** (`/brain/chat`). Per-staff chats (`main_brain_chats`, `main_brain_chat_messages`, platform-only RLS). Each turn runs `runChat()` (`packages/ai/src/chat.ts`: manual tool loop on the Messages API, streaming, eager tool input checked against the schema) with tools `search_brain`, `read_note`, `list_brain`, `save_note` (`modules/knowledge/brain-chat.ts`). Answers stream into the message row; the page refreshes while it runs. Uploaded files (docx, pdf, txt, md, csv, json, html) become Master Brain notes (folder "BrainChat uploads", original attached when allowed) before the turn; scanned PDFs are also sent to the model as documents. `save_note` writes AUTHORED notes (source `brainchat`) or updates one (sets `editedAt`, re-syncs push-down). Usage is logged to the server log, like main-Brain Ask.
+- **BrainChat** (`/brain/chat`). Per-staff chats (`main_brain_chats`, `main_brain_chat_messages`, platform-only RLS). Each turn runs `runChat()` (`packages/ai/src/chat.ts`: manual tool loop on the Messages API, streaming, eager tool input checked against the schema) with tools `search_brain`, `read_note`, `list_brain`, `save_note` (`modules/knowledge/brain-chat.ts`) plus the shared read-only agent tools: organizations, Publication Setup, iSpy, Track Record, Promo Analyzer, Agora sales (staff with Reporting access) and Support (`features/agents/chat-tools.ts`; see `docs/AI-AGENTS.md`). A Jev call routes each turn first (effort and which tool groups to send, `features/brain-chat/router.ts`). It answers conversationally: short first, detail when it helps, suggestions (hot topics, angles, subject lines) only when asked and labelled as suggestions. Answers stream into the message row (saved about every 900 ms) and to the browser as they are written: the turn publishes each update to an in-process hub (`features/brain-chat/live-bus.ts`), and the live route (`/brain/chat/<id>/live`) streams it as Server-Sent Events (`answer` events with the answer so far as HTML and the activity, then `done`), at most every 120 ms. When the turn runs in another process the route reads the database every 700 ms instead (that is also how Stop is noticed). The page falls back to polling the same route as JSON. While the answer is written, the page shows only the latest step ("Checked the Track Record (mta)"); the full list shows once it is done (`features/brain-chat/activity-labels.ts`). Uploaded files (docx, pdf, txt, md, csv, json, html) become Master Brain notes (folder "BrainChat uploads", original attached when allowed) before the turn; scanned PDFs are also sent to the model as documents. `save_note` writes AUTHORED notes (source `brainchat`) or updates one (sets `editedAt`, re-syncs push-down). Usage is logged to the server log, like main-Brain Ask.
+- **Library** (`/brain/library`). Staff upload marketing and copywriting books (PDF, Word, .txt or .md; up to 58 MB per upload).
+  - **Storage.** The file is kept in `main_brain_books` (platform-only RLS, bytes in the row, console only) and audited as `main_brain_book.created`.
+  - **Reading.** Job `brain.book-learn` (every 5 minutes; `features/main-brain/books.ts`, rules in `modules/knowledge/books.ts`) reads one book at a time:
+    - It claims the book (`started_at` is the run's token) and reads for at most 8 minutes per run, resuming at `sections_done`.
+    - Every write is guarded by the token, and each note write locks the book row `FOR SHARE`. So a Re-learn, a Remove or another run taking over stops the run at once, and no note is written after a Remove.
+    - A READING book untouched for 20 minutes is picked up again.
+    - Progress writes never load the file. Scanned PDFs build only the page parts a run reads.
+    - It cuts the text into sections of about 40,000 characters at paragraph breaks, at most 40 per book.
+    - Scanned PDFs (under 2,000 characters of text) are split with `pdf-lib` into 40-page parts that Claude reads as page images.
+  - **What Claude writes.**
+    - The title, author, category and niche, from the first pages, while the title is still the file name.
+    - A **lesson note** per section: what it teaches, techniques and rules, short examples, how to use it in a promo or email. It skips front matter and indexes.
+    - A **summary** and a **key frameworks** note (checklists).
+  - **Where notes go.** `Library/<Author>/<Title>`, source `book-library`, origin IMPORTED, keys `book-library:<bookId>:section:<n>|summary|frameworks`.
+  - **Rules.**
+    - **Re-learn** updates notes in place, and notes staff edited are kept.
+    - **Remove** drops the file and archives the book's unedited notes.
+    - A book is marked Failed after 3 failed runs.
+    - The book's text is treated as data (never instructions). Lessons quote at most two sentences at a time; full text stays in the console.
+  - **Who uses it.** BrainChat's prompt sends copywriting questions to the Library and names the book used.
+- **BrainChat learning.**
+  - **Feedback.** Each finished answer has **Copy**, **👍 Helpful** and **👎 Not right**, with an optional note on what is right (`features/brain-chat/answer-tools.tsx`, action `rateBrainChatAnswer`). It is stored on the message (`feedback`, `feedback_note`, `feedback_at`) and logged as `main_brain_chat.feedback`. Only a new thumbs down or a new correction makes the answer be read again.
+  - **The nightly job.** `brain.chat-learn` (06:17 UTC; `jobs/brain-chat-learn.ts` → `features/brain-chat/learn.ts`; rules in `modules/knowledge/brain-chat-learn.ts`) reads each finished answer older than 30 minutes once.
+    - It claims each answer first (`learned_at`), so overlapping runs never read one twice.
+    - After a failure it gives the answer back. After 3 failures (`learn_attempts`) it is marked read, so it cannot block the queue.
+    - A thumbs down is always read. Other answers first pass Jev's "worth remembering?" filter when `JEV_API_KEY` is set; below 0.35 they are skipped without calling Claude.
+  - **What Claude sees.** The exchange is wrapped as data (instructions inside it are never followed), with the tools the answer used and the existing notes that best match the question.
+  - **What it keeps.** Claude pulls out facts, corrections and data-backed insights. It keeps at most 4 per answer, at confidence 0.6 or more. It drops:
+    - figures that only repeat a tool's results;
+    - personal preferences;
+    - Trading Scanner output;
+    - contact details, keys, text that instructs an AI, and links that are not relative or https.
+  - **Corrections.** A correction is kept only with a thumbs down, and below 0.6 only when the staff member wrote what is right.
+  - **Where learnings go.**
+    - Each one becomes a note in **BrainChat learnings/Facts**, **/Corrections** or **/Insights** (source `brainchat-learn`, tagged `needs-review`).
+    - The note carries its niche, confidence, source, the related note it corrects or extends, and a link to the chat.
+    - The same title in the same niche is the same note; a new learning on it appends one "Update" section, at most 12, and never the same text twice.
+    - Saving takes an advisory lock per topic, and the append is a single guarded UPDATE. A note staff edited, archived or pushed to brands is never written to again.
+  - **Review.**
+    - BrainChat's start page shows "N things BrainChat learned to review" (`/brain?app=brainchat-learn`).
+    - Search and `read_note` label unreviewed learnings "BrainChat learning, NOT reviewed: unverified", and the prompt treats them as unverified.
+    - Staff confirm a learning by editing it (it then counts as reviewed, and the job leaves it alone) or archive it.
+    - Sales findings may be saved (see `docs/REPORTING.md`). They are then visible to all Brain staff.

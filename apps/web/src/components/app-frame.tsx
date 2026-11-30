@@ -9,11 +9,14 @@ export function AppFrame({
   sidebar,
   header,
   banner,
+  footer = true,
   children,
 }: {
   sidebar: React.ReactNode;
   header: React.ReactNode;
   banner?: React.ReactNode;
+  /** Off where the page's layout already adds the footer (app.<root>). */
+  footer?: boolean;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -76,7 +79,7 @@ export function AppFrame({
             <div className="min-w-0 flex-1">{header}</div>
           </header>
           <main className="pc-main min-w-0 flex-1 px-4 py-5 sm:px-6">{children}</main>
-          <OwnerFooter />
+          {footer ? <OwnerFooter /> : null}
         </div>
       </div>
     </div>

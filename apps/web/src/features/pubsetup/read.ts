@@ -416,6 +416,26 @@ export async function getImage(organizationId: string, kind: ImageKind, id: stri
   }
 }
 
+/**
+ * The brand an image belongs to (brand images: the brand itself; publication images: the
+ * publication's brand; editor photos: the editor's brand), or null when it does not exist.
+ * Image routes check this against the brands the person may see, so a logo shows on any of
+ * their brands' pages, not only the brand picked in the switcher.
+ */
+export async function imageBrandId(organizationId: string, kind: ImageKind, id: string): Promise<string | null> {
+  if (!UUID.test(id)) return null;
+  const db = tenantDb(organizationId);
+  if (kind.startsWith("brand-")) return (await db.brand.findFirst({ where: { id }, select: { id: true } }))?.id ?? null;
+  if (kind === "editor-photo") return (await db.pubEditor.findFirst({ where: { id }, select: { brandId: true } }))?.brandId ?? null;
+  return (await db.calendarPublication.findFirst({ where: { id }, select: { brandId: true } }))?.brandId ?? null;
+}
+
+/** The brands a person may see in an organization: their membership's brand, else every brand. */
+export function visibleBrandIds(ctx: { subject: { membershipBrandId: string | null }; brands: { id: string }[] }): string[] {
+  const all = ctx.brands.map((brand) => brand.id);
+  return ctx.subject.membershipBrandId ? all.filter((id) => id === ctx.subject.membershipBrandId) : all;
+}
+
 /** The publication a promo belongs to, from its free-text product (code, slug or name). */
 export async function findPublicationForProduct(organizationId: string, brandId: string, product: string | null | undefined): Promise<Publication | null> {
   if (!product?.trim()) return null;
