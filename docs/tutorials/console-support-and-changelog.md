@@ -9,7 +9,7 @@ summary: "Edit PubCommand's own help guides, decide who sees them, answer unansw
 
 # Keep the support guides and changelog up to date (staff)
 
-**Who it's for:** PubCommand staff (changes need super admin) · **Where:** console → **Platform Settings → Platform Support** and **→ Changelog**
+**Who it's for:** PubCommand staff (changes need super admin) · **Where:** console → **Admin Settings → Platform Support** and **→ Changelog**
 
 > **Words to know**
 > - **Guide (tutorial)**: one help article.
@@ -23,7 +23,7 @@ Guides and changelog entries are written as files in the code repository by the 
 
 ## Edit a guide
 
-1. Open **Platform Settings → Platform Support** and click a guide.
+1. Open **Admin Settings → Platform Support** and click a guide.
    *You'll see:* its title, summary, app, section, audience, order and text, plus its state: from repo, edited here, repo updated, generated or archived.
 2. Edit and save. Your edit is kept when the repository syncs.
 3. If the repository version changes later, the guide shows **Repo updated, review**. Choose the repository version, or keep yours. **Drop my edit** goes back to following the repository.
@@ -41,7 +41,7 @@ Generated guides (**Which apps each organization has**, **How PubCommand links w
 
 A platform AI agent (for example GrokBot connected to the console) can rewrite guides and take them down for you.
 
-1. Open **Platform Settings → AI Agents** and open the agent.
+1. Open **Admin Settings → AI Agents** and open the agent.
 2. Turn on **Can make admin changes** and save.
 3. Ask the agent to improve a guide. It reads the guide, then saves its rewrite.
    *You'll see:* the guide's **Last updated** date change. Every change is in the audit log.
@@ -69,4 +69,4 @@ For other AI tools, make a key on a profile and use the read API. Keys are shown
 
 ## The changelog
 
-**Platform Settings → Changelog** lists changes newest first, with a plain summary, app filters and **Read more**. Everyone else sees the same list on **What's new**.
+**Admin Settings → Changelog** lists changes newest first, with a plain summary, app filters and **Read more**. Everyone else sees the same list on **What's new**.

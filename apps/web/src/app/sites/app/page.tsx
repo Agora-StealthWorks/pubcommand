@@ -54,7 +54,8 @@ export default async function AppHomePage() {
   const roleByOrg = new Map(memberships.map((membership) => [membership.organization.id, { role: membership.role.name, brandId: membership.brandId }]));
   const orgs = superAdmin
     ? await rawPrisma().organization.findMany({
-        where: { deletedAt: null, NOT: { slug: CONSOLE_ORG_SLUG } },
+        // Every organization, the console's own workspace included.
+        where: { deletedAt: null },
         select: { id: true, name: true, slug: true, suspendedAt: true },
         orderBy: { name: "asc" },
         take: 500,

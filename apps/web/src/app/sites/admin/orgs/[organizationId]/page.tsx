@@ -8,6 +8,7 @@ import { OrganizationDetail, type OrganizationMemberRow } from "@/components/org
 import { Denied, Flash } from "@/components/ui";
 import { readSession, readStaff, rootDomain, staffReady } from "@/lib/auth";
 import { currentRequest } from "@/lib/request";
+import { consoleOrgLogos } from "@/features/orgs/org-logo";
 import {
   addOrganizationMember,
   addSelfAsOrganizationAdmin,
@@ -137,6 +138,7 @@ export default async function OrganizationDetailPage({
           workspaces: organization._count.workspaces,
           suspended: Boolean(organization.suspendedAt),
           deleted: Boolean(organization.deletedAt),
+          logo: (await consoleOrgLogos([organization.id])).get(organization.id) ?? null,
         }}
         plans={plans}
         roles={[...roles].sort((a, b) => Number(b.id === defaultRoleId) - Number(a.id === defaultRoleId)).map((role) => ({ id: role.id, name: role.name }))}

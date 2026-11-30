@@ -5,6 +5,7 @@ import { SubTabs } from "@/components/sub-tabs";
 import { Flash } from "@/components/ui";
 import { readSession, readStaff, rootDomain } from "@/lib/auth";
 import { currentRequest } from "@/lib/request";
+import { consoleOrgLogos } from "@/features/orgs/org-logo";
 
 export const metadata = { title: "Organizations" };
 
@@ -29,7 +30,7 @@ export default async function OrgsPage({ searchParams }: { searchParams: Promise
     },
     orderBy: { name: "asc" },
   });
-  const [states, request] = await Promise.all([loadEntitlementStates(rows.map((row) => row.id)), currentRequest()]);
+  const [states, request, logos] = await Promise.all([loadEntitlementStates(rows.map((row) => row.id)), currentRequest(), consoleOrgLogos(rows.map((row) => row.id))]);
   const root = rootDomain();
   const organizations: OrganizationListItem[] = rows.map((organization) => {
     const seats = organization.memberships.filter((member) => member.status === "ACTIVE" || member.status === "INVITED").length;
@@ -49,6 +50,7 @@ export default async function OrgsPage({ searchParams }: { searchParams: Promise
       members: seats,
       appsEnabled: state ? entitledFromState(state).filter((moduleId) => !isAlwaysOnModule(moduleId)).length : 0,
       createdAt: organization.createdAt.toISOString(),
+      logo: logos.get(organization.id) ?? null,
       openUrl: buildSiteUrl({ rootDomain: root, requestHost: request.host, site: { kind: "org", slug: organization.slug }, pathname: "/" }),
     };
   });

@@ -25,6 +25,7 @@ import {
   changeOrganizationSlug,
   loadEntitlementState,
   loadRoleTemplates,
+  platformTx,
   rawPrisma,
   setMemberPassword,
   tenantDb,
@@ -69,7 +70,12 @@ export async function updateSettings(formData: FormData) {
     where: {},
     data: { displayName, timezone: timezone || "America/New_York", supportEmail: supportEmail || null },
   });
-  await audit(ctx, "settings.updated", "organization", ctx.resolved.id);
+  // The display name IS the organization's name: menus, the switcher, the console and the home cards
+  // read organizations.name, so renaming here must change it there too.
+  if (displayName.slice(0, 120) !== ctx.resolved.name) {
+    await platformTx((tx) => tx.organization.update({ where: { id: ctx.resolved.id }, data: { name: displayName.slice(0, 120) } }));
+  }
+  await audit(ctx, "settings.updated", "organization", ctx.resolved.id, { renamed: String(displayName !== ctx.resolved.name) });
   redirect("/settings?notice=Settings saved.");
 }
 

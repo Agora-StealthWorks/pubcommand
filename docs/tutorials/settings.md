@@ -77,7 +77,7 @@ Turning an app off hides it but **keeps its data**.
 
 ## The other tabs
 
-- **General**: display name, timezone, support email, and your web address (subdomain).
+- **General**: the organization's name (**Display name**: changing it renames the organization everywhere, including the menus), timezone, support email, and your web address (subdomain).
 - **Brands**: add a brand and set its defaults, such as its logo.
 - **Publications**: Publication Setup (see its own guide).
 - **Domains**: connect your own web address to a website or funnel.
