@@ -144,7 +144,7 @@ async function brainTools(staff: Staff, savedNoteIds: string[]): Promise<ChatToo
           folder: hit.folder,
           updatedAt: hit.updatedAt,
           snippet: hit.snippet.replace(/[«»]/g, ""),
-          where: hit.originBrandId ? (names.brands.get(hit.originBrandId)?.name ?? "a brand") : hit.originOrganizationId ? (names.orgs.get(hit.originOrganizationId)?.name ?? "an organization") : hit.source === "brainchat" ? "BrainChat" : "Platform",
+          where: hit.originBrandId ? (names.brands.get(hit.originBrandId)?.name ?? "a brand") : hit.originOrganizationId ? (names.orgs.get(hit.originOrganizationId)?.name ?? "an organization") : hit.source === "brainchat-learn" && !hit.editedAt ? "BrainChat learning, NOT reviewed: unverified" : hit.source === "brainchat" ? "BrainChat" : "Platform",
         })),
       );
     },
@@ -153,7 +153,8 @@ async function brainTools(staff: Staff, savedNoteIds: string[]): Promise<ChatToo
       const note = await getMainNote(input.note_id);
       if (!note) return { error: "That note does not exist (or was deleted)." };
       const names = await provenanceNames();
-      const where = [note.originOrganizationId ? names.orgs.get(note.originOrganizationId)?.name : null, note.originBrandId ? names.brands.get(note.originBrandId)?.name : null, note.source].filter(Boolean).join(" · ");
+      const unreviewed = note.source === "brainchat-learn" && !note.editedAt ? "BrainChat learning, NOT reviewed: unverified, do not state it as fact" : null;
+      const where = [note.originOrganizationId ? names.orgs.get(note.originOrganizationId)?.name : null, note.originBrandId ? names.brands.get(note.originBrandId)?.name : null, unreviewed ?? note.source].filter(Boolean).join(" · ");
       return [`# ${note.title}`, `id ${note.id} · folder ${note.folder ?? "Top level"} · from ${where || "Platform"} · updated ${note.updatedAt.toISOString().slice(0, 10)}`, "", note.body].join("\n");
     },
     async list_brain(input) {

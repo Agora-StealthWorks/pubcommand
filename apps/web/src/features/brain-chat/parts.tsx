@@ -4,6 +4,7 @@ import { LiveAnswer } from "./live-answer";
 import { mainBrain } from "../main-brain/db";
 import type { StoredUpload } from "./server";
 import { activityText, type Activity } from "./activity-labels";
+import { AnswerTools } from "./answer-tools";
 
 /** An answer still RUNNING this long (server restarted mid-turn) can be stopped. */
 export const STALE_ANSWER_MS = 4 * 60 * 1000;
@@ -60,7 +61,7 @@ function activityLabel(entry: Activity): React.ReactNode {
   return activityText(entry);
 }
 
-export function ChatMessage({ chatId, message, latest }: { chatId: string; message: { id: string; role: string; content: string; status: string; error: string | null; uploads: unknown; activity: unknown; updatedAt: Date }; latest: boolean }) {
+export function ChatMessage({ chatId, message, latest }: { chatId: string; message: { id: string; role: string; content: string; status: string; error: string | null; uploads: unknown; activity: unknown; updatedAt: Date; feedback?: number | null; feedbackNote?: string | null }; latest: boolean }) {
   const uploads = Array.isArray(message.uploads) ? (message.uploads as StoredUpload[]) : [];
   const activity = Array.isArray(message.activity) ? (message.activity as Activity[]) : [];
   if (message.role === "user") {
@@ -108,6 +109,7 @@ export function ChatMessage({ chatId, message, latest }: { chatId: string; messa
         ) : null}
         {html ? <div className="brain-prose" dangerouslySetInnerHTML={{ __html: html }} /> : null}
         {message.status === "FAILED" && message.error ? <p className="mt-2 rounded-md border border-[#fecdca] bg-[#fef3f2] px-3 py-2 text-sm text-[#912018]">{message.error}</p> : null}
+        {message.content ? <AnswerTools messageId={message.id} markdown={message.content} initial={{ value: message.feedback ?? null, note: message.feedbackNote ?? null }} /> : null}
       </div>
     </li>
   );

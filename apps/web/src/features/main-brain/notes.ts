@@ -16,6 +16,7 @@ export const MAIN_LIST_SELECT = {
   originOrganizationId: true,
   originBrandId: true,
   pushScope: true,
+  editedAt: true,
   updatedAt: true,
 } as const;
 
