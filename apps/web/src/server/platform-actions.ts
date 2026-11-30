@@ -57,6 +57,7 @@ import { currentRequest, siteUrl } from "@/lib/request";
 import { regenerateOrgAppsArticle } from "@/features/platform-support/org-apps";
 import { logoColumns, storedLogos } from "@/features/pubsetup/logo-upload";
 import { refreshAllPublications } from "@/features/pubsetup/teach";
+import { saveOrgBranding } from "@/features/org-branding/server";
 import { notifyBrandSites } from "@/features/websites/api";
 import { normalizeHex } from "../../../../modules/pubsetup/fields";
 import { after } from "next/server";
@@ -702,4 +703,19 @@ export async function saveOrgBrandBranding(formData: FormData) {
     await notifyBrandSites(organizationId, brandId);
   });
   redirect(backWith("notice", `${brand.name} branding saved.${logos.note ? ` ${logos.note}` : ""}`));
+}
+
+/** Console → an organization → Organization logo: the organization's own logo and main color. */
+export async function saveOrganizationBrandingConsole(formData: FormData) {
+  const { auth } = await staffMutation(PLATFORM_PERMISSIONS.manageOrgs);
+  const organizationId = String(formData.get("organizationId") ?? "");
+  const back = organizationHref(organizationId);
+  if (!ORGANIZATION_ID.test(organizationId)) redirect(back);
+  const organization = await rawPrisma().organization.findUnique({ where: { id: organizationId }, select: { name: true, deletedAt: true } });
+  if (!organization || organization.deletedAt) redirect(`${back}?error=${encodeURIComponent("That organization is deleted. Restore it first.")}`);
+  const result = await saveOrgBranding(organizationId, formData, back, auth.user.id);
+  const metadata = { organizationId, logos: result.logos, color: result.color };
+  await appendPlatformAudit({ actorId: auth.user.id, action: "organization.branding", targetType: "organization_branding", targetId: organizationId, metadata });
+  await appendOrgAudit(organizationId, { actorId: auth.user.id, action: "settings.branding.updated", targetType: "organization_branding", targetId: organizationId, metadata: { logos: result.logos, color: result.color, by: "PubCommand staff" } });
+  redirect(`${back}?notice=${encodeURIComponent(`${organization.name} logo saved.${result.note ? ` ${result.note}` : ""}`)}#org-logo`);
 }

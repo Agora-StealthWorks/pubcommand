@@ -2,10 +2,12 @@ import { can } from "@pubcommand/core";
 import { Button, Input, Label } from "@pubcommand/ui";
 import { tenantDb } from "@pubcommand/db";
 import { notFound } from "next/navigation";
+import { OrgBrandingForm } from "@/components/org-branding-form";
 import { SlugField } from "@/components/slug-field";
+import { orgBrandingSummary } from "@/features/org-branding/server";
 import { Denied, Flash, PageHeader } from "@/components/ui";
 import { getOrgContext } from "@/lib/org";
-import { updateSettings, updateSlug } from "@/server/org-actions";
+import { saveOrganizationBranding, updateSettings, updateSlug } from "@/server/org-actions";
 
 export default async function SettingsPage({
   params,
@@ -19,10 +21,14 @@ export default async function SettingsPage({
   const ctx = await getOrgContext(slug);
   if (ctx.kind !== "ok") notFound();
   if (!can(ctx.subject, "settings.manage", ctx.scope)) return <Denied />;
-  const settings = await tenantDb(ctx.resolved.id).orgSettings.findUnique({ where: { organizationId: ctx.resolved.id } });
+  const [settings, branding] = await Promise.all([
+    tenantDb(ctx.resolved.id).orgSettings.findUnique({ where: { organizationId: ctx.resolved.id } }),
+    orgBrandingSummary(ctx.resolved.id),
+  ]);
+  const logoSrc = (slot: "light" | "dark") => `/org-logo?slot=${slot}&v=${branding?.version ?? 0}`;
   return (
     <div className="max-w-xl min-w-0">
-      <PageHeader title="General" description="Workspace name, timezone and web address." />
+      <PageHeader title="General" description="Workspace name, timezone, organization logo and web address." />
       <Flash error={query.error} notice={query.notice} />
       <form action={updateSettings} className="space-y-3 rounded-lg border border-line bg-white p-5">
         <Label htmlFor="displayName">Display name</Label>
@@ -33,6 +39,21 @@ export default async function SettingsPage({
         <Input id="supportEmail" name="supportEmail" defaultValue={settings?.supportEmail ?? ""} />
         <Button type="submit" className="w-full sm:w-auto">Save settings</Button>
       </form>
+      <section id="branding" className="mt-6 rounded-lg border border-line bg-white p-5">
+        <h2 className="text-base font-semibold">Organization logo</h2>
+        <p className="mb-3 mt-1 text-sm text-muted">
+          {ctx.resolved.name}&apos;s own logo, separate from your brands&apos; logos (those are in Settings → Brands). It shows on the PubCommand home page and on your sign-in page.
+        </p>
+        <OrgBrandingForm
+          action={saveOrganizationBranding}
+          hidden={{}}
+          name={ctx.resolved.name}
+          logoLight={branding?.hasLight ? logoSrc("light") : null}
+          logoDark={branding?.hasDark ? logoSrc("dark") : null}
+          primaryColor={branding?.primaryColor ?? null}
+          canEdit
+        />
+      </section>
       <form action={updateSlug} className="mt-6 space-y-3 rounded-lg border border-line bg-white p-5">
         <SlugField current={ctx.resolved.slug} />
         <Button type="submit" variant="secondary" className="w-full sm:w-auto">Change web address</Button>

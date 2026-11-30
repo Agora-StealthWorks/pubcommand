@@ -38,6 +38,7 @@ import { getOrgContext } from "@/lib/org";
 import { currentRequest } from "@/lib/request";
 import { roleAccessSections } from "@/lib/role-access";
 import { orgAudit, orgMutation } from "./org-mutation";
+import { saveOrgBranding } from "@/features/org-branding/server";
 import { regenerateOrgAppsArticle } from "@/features/platform-support/org-apps";
 
 const audit = orgAudit;
@@ -71,6 +72,14 @@ export async function updateSettings(formData: FormData) {
   });
   await audit(ctx, "settings.updated", "organization", ctx.resolved.id);
   redirect("/settings?notice=Settings saved.");
+}
+
+/** Settings → General → Organization logo: the organization's own logo and main color. */
+export async function saveOrganizationBranding(formData: FormData) {
+  const ctx = await orgMutation("settings.manage");
+  const result = await saveOrgBranding(ctx.resolved.id, formData, "/settings", ctx.auth.user.id);
+  await audit(ctx, "settings.branding.updated", "organization_branding", ctx.resolved.id, { logos: String(result.logos), color: String(result.color) });
+  redirect(`/settings?notice=${encodeURIComponent(`Organization logo saved.${result.note ? ` ${result.note}` : ""}`)}#branding`);
 }
 
 export async function updateSlug(formData: FormData) {
