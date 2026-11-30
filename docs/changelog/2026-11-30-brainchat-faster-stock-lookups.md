@@ -17,4 +17,4 @@ apps: [console, knowledge, performance]
   It is always sent in BrainChat.
 - **Router.** The Track Record question now covers stock picks and recommendations.
 - **Prompt.** Use the most direct tool first, call independent tools together, stop when the question is answerable (two or three steps, at most three note reads), and write one short line about what is being checked first.
-- **Fast mode.** `runChat` takes `speed: "fast"`. On a fast-mode rate limit it retries the step at standard speed. BrainChat uses fast mode unless `BRAINCHAT_FAST=off`.
+- **Fast mode, off by default.** `runChat` takes `speed: "fast"` and retries the step at standard speed on a fast-mode rate limit. BrainChat uses standard speed; fast mode only runs with `BRAINCHAT_FAST=on`.

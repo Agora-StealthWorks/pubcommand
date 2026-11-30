@@ -106,7 +106,7 @@ into descriptions, `strictSafeSchema` in `packages/ai`). Agora sales go only to 
 (`features/brain-chat/router.ts`) asks TypeSafe's Jev decision model, in one call of about 0.2 s,
 how much work the message needs (quick, normal, deep → effort low, medium, high) and which tool
 groups it needs (Track Record, Promos, Sales, iSpy, Publications, Support; a group is sent at 35%
-or more). The Brain tools, `list_organizations` and `ticker_lookup` are always sent. Answers use Claude's fast mode (up to 2.5× faster output, at a premium price), falling back to standard speed on a fast-mode rate limit. Set `BRAINCHAT_FAST=off` to turn fast mode off. The prompt asks BrainChat to:
+or more). The Brain tools, `list_organizations` and `ticker_lookup` are always sent. Answers use standard speed. Claude's fast mode (up to 2.5× faster output, at a premium price) is off. It can be turned on with `BRAINCHAT_FAST=on`, and it then falls back to standard speed on a fast-mode rate limit. The prompt asks BrainChat to:
 - write one short line about what it is checking;
 - run independent tools together;
 - stop looking once it can answer. The decision is shown as the
