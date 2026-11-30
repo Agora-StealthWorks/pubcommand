@@ -66,8 +66,8 @@ export async function readSheetRows(sheetId: string, tab: string, fromRow: numbe
 const asDate = (day: string) => new Date(`${day}T00:00:00.000Z`);
 
 function toRecord(row: SalesRow, captureId: string) {
-  const { saleDate, revenueCents, extra, ...rest } = row;
-  return { ...rest, saleDate: asDate(saleDate), revenueCents: BigInt(revenueCents), extra: extra ?? undefined, captureId };
+  const { saleDate, mailDate, revenueCents, extra, ...rest } = row;
+  return { ...rest, saleDate: asDate(saleDate), mailDate: mailDate ? asDate(mailDate) : null, revenueCents: BigInt(revenueCents), extra: extra ?? undefined, captureId };
 }
 
 function totals(rows: SalesRow[]) {

@@ -19,7 +19,7 @@ export const FILTER_KEYS = [
 
 export type FilterKey = (typeof FILTER_KEYS)[number]["key"];
 const groupOf = (key: string): Group => GROUPS.find((g) => g.key === key)?.key ?? "creative";
-export type SortKey = "key" | "pub" | "orders" | "revenue" | "aov";
+export type SortKey = "key" | "pub" | "mail" | "orders" | "revenue" | "aov";
 
 export type SalesFilters = { from: string; to: string; ptype: PubTypeKey } & Record<FilterKey, string[]>;
 export type SalesView = { filters: SalesFilters; group: Group; sort: SortKey; dir: "asc" | "desc"; page: number };
@@ -44,11 +44,12 @@ export function parseView(params: Params, now = new Date()): SalesView {
   for (const f of FILTER_KEYS) filters[f.key] = list(params[f.key]);
   const group = groupOf(one(params.group));
   const sortText = one(params.sort);
-  const sort: SortKey = (["key", "pub", "orders", "revenue", "aov"] as const).find((k) => k === sortText) ?? "revenue";
+  const sort: SortKey = (["key", "pub", "mail", "orders", "revenue", "aov"] as const).find((k) => k === sortText) ?? "revenue";
   const dir = one(params.dir) === "asc" ? "asc" : "desc";
   const page = Math.max(1, Math.min(10_000, Number.parseInt(one(params.page), 10) || 1));
   // Pub view has no separate key column; the Affiliate view has no Pub column.
-  const fixed: SortKey = group === "pub" && sort === "key" ? "pub" : group === "affiliate" && sort === "pub" ? "key" : sort;
+  // The mail date column is on the creative code view only.
+  const fixed: SortKey = group === "pub" && sort === "key" ? "pub" : group === "affiliate" && sort === "pub" ? "key" : group !== "creative" && sort === "mail" ? "revenue" : sort;
   return { filters, group, sort: fixed, dir, page };
 }
 
@@ -84,10 +85,11 @@ function where(filters: SalesFilters, values: unknown[]): string {
   return parts.join(" AND ");
 }
 
-export type SalesGroupRow = { key: string; pub: string; pubs: number; orders: number; revenueCents: number };
+/** mailDate: the earliest Monthly mail date of the row's sales (YYYY-MM-DD), shown for creative codes. */
+export type SalesGroupRow = { key: string; pub: string; pubs: number; mailDate: string | null; orders: number; revenueCents: number };
 export type SalesTotals = { orders: number; revenueCents: number; groups: number; rows: number };
 
-type RawGroup = { key: string; item_code: string; item_name: string; pubs: bigint; orders: bigint; revenue: bigint };
+type RawGroup = { key: string; item_code: string; item_name: string; pubs: bigint; mail_date: Date | null; orders: bigint; revenue: bigint };
 
 export async function salesReport(view: SalesView): Promise<{ rows: SalesGroupRow[]; totals: SalesTotals }> {
   const keyColumn = GROUPS.find((g) => g.key === view.group)!.column;
@@ -97,6 +99,7 @@ export async function salesReport(view: SalesView): Promise<{ rows: SalesGroupRo
     orders: `SUM(orders)`,
     revenue: `SUM(revenue_cents)`,
     aov: `(SUM(revenue_cents)::numeric / NULLIF(SUM(orders), 0))`,
+    mail: `MIN(mail_date)`,
   }[view.sort];
   const dir = view.dir === "asc" ? "ASC NULLS FIRST" : "DESC NULLS LAST";
   const values: unknown[] = [];
@@ -106,7 +109,7 @@ export async function salesReport(view: SalesView): Promise<{ rows: SalesGroupRo
     const rows = await tx.$queryRawUnsafe<RawGroup[]>(
       `SELECT ${keyColumn} AS "key", (ARRAY_AGG(item_code ORDER BY item_code, item_name))[1] AS item_code,
               (ARRAY_AGG(item_name ORDER BY item_code, item_name))[1] AS item_name,
-              COUNT(DISTINCT item_code) AS pubs, SUM(orders)::bigint AS orders, SUM(revenue_cents)::bigint AS revenue
+              COUNT(DISTINCT item_code) AS pubs, MIN(mail_date) AS mail_date, SUM(orders)::bigint AS orders, SUM(revenue_cents)::bigint AS revenue
        FROM sales_records WHERE ${filter}
        GROUP BY ${keyColumn}
        ORDER BY ${order} ${dir}, "key" ASC
@@ -124,6 +127,7 @@ export async function salesReport(view: SalesView): Promise<{ rows: SalesGroupRo
         key: r.key,
         pub: pubLabel(r.item_code, r.item_name),
         pubs: Number(r.pubs),
+        mailDate: r.mail_date ? r.mail_date.toISOString().slice(0, 10) : null,
         orders: Number(r.orders),
         revenueCents: Number(r.revenue),
       })),

@@ -40,7 +40,7 @@ Amounts are saved in US dollars (cents). Rows with a currency other than USD are
 
 - **Filters** (dropdowns with a checkbox list and a search box): Date range (presets Yesterday, Last 7 days, Last 30 days, Month to date, Last month, Year to date, All time, or any dates), Affiliate, Item code, Creative code, Channel type, Channel, Vendor. The default is **yesterday**.
 - **Pub type** buttons: **All** (default), **Front-End**, **Back-End**, **Product**, from the sheet's Pub Type column (matched ignoring case, spaces and dashes).
-- **Group by Creative code** (default): columns Creative code, Pub (pub code · publication name), Orders, Batch revenue, AOV. Opening a row shows a breakdown by IRIS Page 1, Vendor and IRIS link (clickable), with orders, revenue and AOV.
+- **Group by Creative code** (default): columns Creative code, Mail date (the earliest **Monthly mail date** of that creative code's sales: when the promo code was created), Pub (pub code · publication name), Orders, Batch revenue, AOV. Opening a row shows a breakdown by IRIS Page 1, Vendor and IRIS link (clickable), with orders, revenue and AOV.
 - **Group by Pub**: no Creative code column. Opening a row shows that pub's creative codes.
 - **Group by Affiliate**: one row per affiliate (no Pub column). Opening a row shows that affiliate's sales by pub.
 - Totals above the table: Orders, Batch revenue, Average order value, and how many creative codes or pubs.

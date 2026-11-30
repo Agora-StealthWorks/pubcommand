@@ -8,6 +8,11 @@ import type { BreakdownRow, Group, SalesGroupRow } from "./queries";
 const td = "px-3 py-2.5 align-top";
 const num = "px-3 py-2.5 text-right tabular-nums whitespace-nowrap";
 
+/** "2026-11-03" → "Nov 3, 2026"; "—" when there is none. */
+function mailDay(day: string | null): string {
+  return day ? new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : "—";
+}
+
 function Aov({ revenueCents, orders }: { revenueCents: number; orders: number }) {
   const aov = aovCents(revenueCents, orders);
   return <>{aov == null ? "—" : formatUsd(aov)}</>;
@@ -102,7 +107,7 @@ function Breakdown({ rows, group }: { rows: BreakdownRow[]; group: Group }) {
 export function SalesRows({ rows, group, query }: { rows: SalesGroupRow[]; group: Group; query: string }) {
   const [open, setOpen] = useState<Record<string, BreakdownRow[] | "loading" | "error">>({});
   const creative = group === "creative";
-  const columns = creative ? 5 : 4;
+  const columns = creative ? 6 : 4;
 
   async function toggle(key: string) {
     if (open[key]) {
@@ -144,6 +149,7 @@ export function SalesRows({ rows, group, query }: { rows: SalesGroupRow[]; group
                   </button>
                 </td>
               ) : null}
+              {creative ? <td className={`${td} whitespace-nowrap tabular-nums`}>{mailDay(row.mailDate)}</td> : null}
               <td className={td}>
                 {creative ? (
                   <span className="flex min-w-0 items-baseline gap-1">

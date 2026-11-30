@@ -74,6 +74,7 @@ export default async function ReportingSalesPage({ searchParams }: { searchParam
             <thead className="border-b border-line bg-canvas">
               <tr>
                 {creative ? <SortHead view={view} sortKey="key" label="Creative code" /> : null}
+                {creative ? <SortHead view={view} sortKey="mail" label="Mail date" /> : null}
                 {view.group === "affiliate" ? <SortHead view={view} sortKey="key" label="Affiliate" /> : <SortHead view={view} sortKey="pub" label="Pub" />}
                 <SortHead view={view} sortKey="orders" label="Orders" right />
                 <SortHead view={view} sortKey="revenue" label="Batch revenue" right />
