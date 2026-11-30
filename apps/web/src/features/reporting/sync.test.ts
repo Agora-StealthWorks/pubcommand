@@ -12,7 +12,7 @@ import { captureDaily, clearHistory, DAILY_SOURCE, HISTORY_SOURCE, startHistoryI
 
 process.env.DATABASE_URL ??= "postgresql://postgres:postgres@127.0.0.1:5432/pubcommand";
 
-const HEAD = "Date,Affiliate,Item Code,Item,Creative Code,Channel Type,Channel,Vendor,IRIS Page 1,IRIS Link,Orders,#Sales,Pub Type";
+const HEAD = "Date,Affiliate,Item Code,Item,Creative Code,Channel Type,Channel,Vendor,IRIS Page 1,IRIS Link,Orders,#Sales,Pub Type,Monthly mail date";
 let daily = "";
 let history: string[] = [];
 /** Other history sheets: sheet id → tabs (gid → rows). A sheet with an htmlview lists its tabs; others do not. */
@@ -72,7 +72,7 @@ afterAll(async () => {
 });
 
 const line = (date: string, cc: string, page: string, vendor: string, orders: number, sales: string) =>
-  `${date},Oxford Group,XAI,McCall Innovation Report,${cc},Email,House file,${vendor},${page},https://iris.example/p/${page.length},${orders},"${sales}",${page === "Upsell" ? "Back-End" : "Front-End"}`;
+  `${date},Oxford Group,XAI,McCall Innovation Report,${cc},Email,House file,${vendor},${page},https://iris.example/p/${page.length},${orders},"${sales}",${page === "Upsell" ? "Back-End" : "Front-End"},${page === "Upsell" ? "10/01/2026" : "11/03/2026"}`;
 
 describe("captureDaily", () => {
   it("keeps a day after the sheet moves on, and replaces a day read again", async () => {
@@ -110,6 +110,13 @@ describe("captureDaily", () => {
     const byPub = await salesReport({ ...view, group: "pub" });
     expect(byPub.rows).toHaveLength(1);
     expect((await salesBreakdown(view.filters, "pub", "XAI")).map((b) => b.label)).toEqual(["XAI-2", "XAI-1"]);
+
+    // Mail date: a creative code shows its earliest Monthly mail date, and sorts by it.
+    expect(report.rows.find((r) => r.key === "XAI-1")!.mailDate).toBe("2026-10-01");
+    expect(report.rows.find((r) => r.key === "XAI-2")!.mailDate).toBe("2026-11-03");
+    const byMail = await salesReport(parseView({ from: "2026-11-01", to: "2026-11-30", sort: "mail", dir: "asc" }));
+    expect(byMail.rows.map((r) => r.key)).toEqual(["XAI-1", "XAI-2"]);
+    expect(parseView({ group: "pub", sort: "mail" }).sort).toBe("revenue");
 
     // Pub Type buttons: "Back-End" in the sheet matches the Back-End button.
     const back = await salesReport(parseView({ from: "2026-11-01", to: "2026-11-30", ptype: "back" }));

@@ -95,7 +95,7 @@ export const REPORTING_TOOLS: Tool[] = [
         channel_type: { type: "array", items: { type: "string" } },
         channel: { type: "array", items: { type: "string" } },
         vendor: { type: "array", items: { type: "string" } },
-        sort: { type: "string", enum: ["revenue", "orders", "aov", "key", "pub"] },
+        sort: { type: "string", enum: ["revenue", "orders", "aov", "key", "pub", "mail"], description: "mail: earliest Monthly mail date (creative codes)." },
         dir: { type: "string", enum: ["desc", "asc"] },
         breakdown: { type: "string", description: "Open this row instead of listing rows." },
         limit: { type: "integer", minimum: 1, maximum: 100 },
@@ -148,6 +148,7 @@ export const REPORTING_TOOLS: Tool[] = [
           rows: rows.slice(0, take).map((r) => ({
             [view.group === "creative" ? "creative_code" : view.group === "pub" ? "pub_code" : "affiliate"]: r.key,
             ...(view.group !== "affiliate" ? { pub: r.pub } : {}),
+            ...(view.group === "creative" ? { mail_date: r.mailDate } : {}),
             orders: r.orders,
             revenue_usd: usd(r.revenueCents),
             aov_usd: r.orders ? usd(r.revenueCents / r.orders) : null,

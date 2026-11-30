@@ -15,6 +15,7 @@ export const SALES_FIELDS = [
   { key: "vendor", label: "Vendor", synonyms: ["vendor", "vendorname"] },
   { key: "channelCategory", label: "Channel category", synonyms: ["channelcategory"] },
   { key: "pubType", label: "Pub type", synonyms: ["pubtype", "publicationtype"] },
+  { key: "mailDate", label: "Monthly mail date", synonyms: ["monthlymaildate", "maildate", "mailingdate"] },
   { key: "irisPage1", label: "IRIS Page 1", synonyms: ["irispage1", "irispage", "page1"] },
   { key: "irisLink", label: "IRIS link", synonyms: ["irislink", "irispromotionlink", "irisurl"] },
   { key: "orders", label: "Orders", synonyms: ["orders", "order", "ordercount", "numberoforders", "noorders", "units"] },
@@ -28,7 +29,8 @@ export type SalesMapping = Partial<Record<SalesField, string>>;
 const TEXT_FIELDS = ["affiliate", "itemCode", "itemName", "creativeCode", "channelType", "channel", "vendor", "channelCategory", "pubType", "irisPage1", "irisLink"] as const;
 type TextField = (typeof TEXT_FIELDS)[number];
 
-export type SalesRow = Record<TextField, string> & { saleDate: string; orders: number; revenueCents: number; currency: string; extra: Record<string, string> | null };
+/** mailDate: the Monthly mail date (when the promo code was created), YYYY-MM-DD or null. */
+export type SalesRow = Record<TextField, string> & { saleDate: string; mailDate: string | null; orders: number; revenueCents: number; currency: string; extra: Record<string, string> | null };
 
 /** "#Sales" → "sales", "IRIS Page 1" → "irispage1". */
 export function headerKey(header: string): string {
@@ -185,7 +187,9 @@ export function normalizeSheet(values: unknown[][], mapping: SalesMapping, fallb
       const value = cellText(cells[i]);
       if (value) (extra ??= {})[header] = value;
     });
-    out.rows.push({ ...text, saleDate, orders, revenueCents, currency, extra });
+    // An unreadable mail date is left empty; it does not reject the sale.
+    const mailDate = index.mailDate == null ? null : parseSaleDate(get("mailDate"));
+    out.rows.push({ ...text, saleDate, mailDate, orders, revenueCents, currency, extra });
   }
   return out;
 }
