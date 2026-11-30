@@ -29,7 +29,26 @@ export type OrganizationListItem = {
   createdAt?: string | null;
   /** The organization's own site (buildSiteUrl), opened in a new tab. */
   openUrl?: string;
+  /** Its logo (the first branded brand's), from features/orgs/org-logo.ts. */
+  logo?: { src: string; background: string | null; alt: string } | null;
 };
+
+/** An organization's logo, or its initial in a tile when it has none. */
+function OrgLogoTile({ organization, size }: { organization: Pick<OrganizationListItem, "name" | "logo">; size: "sm" | "lg" }) {
+  const box = size === "lg" ? "h-14 w-28" : "h-9 w-16";
+  if (organization.logo) {
+    return (
+      <span className={`flex shrink-0 items-center justify-center rounded-md border border-line px-1.5 ${box}`} style={organization.logo.background ? { background: organization.logo.background } : { background: "#ffffff" }}>
+        <img src={organization.logo.src} alt={organization.logo.alt} className="max-h-full max-w-full object-contain" loading="lazy" />
+      </span>
+    );
+  }
+  return (
+    <span aria-hidden className={`flex shrink-0 items-center justify-center rounded-md bg-[#1f2a44] font-semibold text-white ${box}`}>
+      {organization.name.trim().charAt(0).toUpperCase() || "?"}
+    </span>
+  );
+}
 
 const primaryLink =
   "inline-flex min-h-11 w-full items-center justify-center rounded-md border border-accent bg-accent px-4 text-sm font-semibold text-white sm:w-auto";
@@ -129,7 +148,8 @@ export function OrganizationsList({
                   return (
                     <tr key={organization.id} className="border-t border-line align-middle">
                       <td className="px-3 py-2">
-                        <Link href={detailHref(organization.id)} className="inline-flex min-h-11 items-center break-words font-semibold text-ink">
+                        <Link href={detailHref(organization.id)} className="inline-flex min-h-11 items-center gap-3 break-words font-semibold text-ink">
+                          <OrgLogoTile organization={organization} size="sm" />
                           {organization.name}
                         </Link>
                       </td>
@@ -300,7 +320,10 @@ export function OrganizationDetail({
         Organizations
       </Link>
       <header>
-        <h1 className="break-words text-2xl font-semibold tracking-tight text-ink">{organization.name}</h1>
+        <div className="flex min-w-0 items-center gap-3">
+          <OrgLogoTile organization={organization} size="lg" />
+          <h1 className="break-words text-2xl font-semibold tracking-tight text-ink">{organization.name}</h1>
+        </div>
         <p className="mt-1 text-sm text-muted">
           {organization.deleted ? "Deleted. " : organization.suspended ? "Suspended. " : ""}
           {organization.seatsUsed}/{organization.seatLimit} seats · {organization.brands} brands · {organization.workspaces} workspaces

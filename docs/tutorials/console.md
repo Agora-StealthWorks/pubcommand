@@ -18,7 +18,7 @@ You only see the pages your staff role allows. Some (Roles & groups, AI Agents, 
 - **Organizations** (the console opens here), **Users**, **Domains**, **Apps**, **Roles & groups**
 - **Master Brain**: **Brain** and **BrainChat**
 - **Promo Analyzer**, **VidRipper**, **iSpy**, **Track Record**
-- **Platform Settings**: **Overview**, **Emails**, **Usage** (with Activity, Audit and Jobs), **AI Agents**, **Changelog**, **Platform Support**
+- **Admin Settings**: **Overview**, **Emails**, **Usage** (with Activity, Audit and Jobs), **AI Agents**, **Changelog**, **Platform Support**
 
 Press **Ctrl + K** (**Cmd + K** on a Mac) and type a page name, such as "Emails", to jump there.
 
@@ -70,7 +70,7 @@ Plans are no longer edited in the console menu (super admins can still change on
 
 ## Edit PubCommand's own emails
 
-**Platform Settings → Emails** holds the emails PubCommand sends itself: invites, sign-in links and password resets.
+**Admin Settings → Emails** holds the emails PubCommand sends itself: invites, sign-in links and password resets.
 
 1. Pick an email, edit the words and check the preview.
 2. In **Body**, use the toolbar like a word processor: **B** for bold, **I** for italic, **Link**, **• List**, and the align buttons to centre a paragraph. **Insert tag…** adds a placeholder such as `{organization}`.
@@ -105,4 +105,4 @@ Tip: opens and clicks show "—" until the Resend webhook is set up (an engineer
 ## Good to know
 
 - Old links still work: Staff opens **Users** with **Staff only** ticked, and Plans and App cards open **Apps**.
-- Every console change is logged in **Platform Settings → Usage → Audit**.
+- Every console change is logged in **Admin Settings → Usage → Audit**.

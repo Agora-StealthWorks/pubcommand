@@ -42,7 +42,7 @@ describe("platform console sidebar", () => {
   it("names grouped pages after their group in the palette", () => {
     const labels = adminPaletteItems(visibleAdminNav("SUPER_ADMIN")).map((item) => item.label);
     expect(labels).toContain("Master Brain › BrainChat");
-    expect(labels).toContain("Platform Settings");
-    expect(labels).toContain("Platform Settings › Emails");
+    expect(labels).toContain("Admin Settings");
+    expect(labels).toContain("Admin Settings › Emails");
   });
 });

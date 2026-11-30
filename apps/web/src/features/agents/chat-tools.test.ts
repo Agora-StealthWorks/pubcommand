@@ -87,3 +87,9 @@ describe("ticker_lookup", () => {
     expect(Array.isArray(data.claims)).toBe(true);
   });
 });
+
+describe("Trading Scanner never teaches the Brain (Stephen, 2026-07-01)", () => {
+  it("gives BrainChat no scanner tool", () => {
+    expect(BRAINCHAT_AGENT_TOOLS.filter((name) => /scanner/i.test(name))).toEqual([]);
+  });
+});

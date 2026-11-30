@@ -1,7 +1,7 @@
 "use server";
 
 import type { AiInput } from "@pubcommand/ai";
-import type { Prisma } from "@pubcommand/db";
+import { appendPlatformAudit, type Prisma } from "@pubcommand/db";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { chatTitle, UPLOAD_MAX_BYTES, UPLOADS_PER_TURN, type UploadedForTurn } from "../../../../../modules/knowledge/brain-chat";
@@ -99,4 +99,35 @@ export async function stopBrainChatAnswer(formData: FormData) {
     for (const message of running) publishLive(message.id, { status: "FAILED", error: "Stopped." });
   }
   redirect(`/brain/chat/${id}`);
+}
+
+const FEEDBACK_NOTE_MAX = 4000;
+const STRICT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Rate an answer: helpful (1) or not right (-1), with an optional note on what was wrong and what
+ * is right. The nightly learning job (brain.chat-learn) reads it again: a correction becomes a
+ * flagged Brain note.
+ */
+export async function rateBrainChatAnswer(input: { messageId: string; value: 1 | -1 | 0; note?: string }): Promise<{ ok: boolean; error?: string }> {
+  const staff = await requireBrainStaff();
+  const messageId = String(input?.messageId ?? "");
+  const value = Number(input?.value);
+  if (!STRICT_UUID.test(messageId) || ![1, -1, 0].includes(value)) return { ok: false, error: "That answer was not found." };
+  const note = String(input?.note ?? "").trim().slice(0, FEEDBACK_NOTE_MAX) || null;
+  const where = { id: messageId, role: "assistant", status: { not: "RUNNING" }, chat: { createdById: staff.userId, deletedAt: null } };
+  const current = await mainBrain((tx) => tx.mainBrainChatMessage.findFirst({ where, select: { feedback: true, feedbackNote: true } }));
+  if (!current) return { ok: false, error: "That answer was not found." };
+  const nextNote = value === -1 ? note : null;
+  // Only a new thumbs down or a new correction makes the learning job read the answer again.
+  const relearn = value === -1 && (current.feedback !== -1 || current.feedbackNote !== nextNote);
+  const updated = await mainBrain((tx) =>
+    tx.mainBrainChatMessage.updateMany({
+      where,
+      data: value === 0 ? { feedback: null, feedbackNote: null, feedbackAt: null } : { feedback: value, feedbackNote: nextNote, feedbackAt: new Date(), ...(relearn ? { learnedAt: null, learnAttempts: 0 } : {}) },
+    }),
+  );
+  if (updated.count !== 1) return { ok: false, error: "That answer was not found." };
+  await appendPlatformAudit({ actorId: staff.userId, action: "main_brain_chat.feedback", targetType: "main_brain_chat_message", targetId: messageId, metadata: { value, withNote: Boolean(nextNote) } });
+  return { ok: true };
 }

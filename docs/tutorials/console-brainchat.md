@@ -29,6 +29,15 @@ BrainChat is a chat in the console that knows the Master Brain and can look at l
 5. Ask follow-ups in the same chat ("and last month?"). BrainChat remembers the conversation.
 6. To teach it, say "remember this" or "save this", or attach a file (Word, PDF, text, CSV, HTML). Files become Brain notes.
 
+## Help BrainChat learn
+
+- Under each answer, press **👍 Helpful** when it was right, or **👎 Not right** when it was wrong. With **Not right** you can write what is right, for example "Nate Bear closed NVDA in March, not April", then press **Save**.
+- Every night BrainChat reads the day's conversations and saves what it learned to the Master Brain folder **BrainChat learnings** (Facts, Corrections and Insights). When you write what is right with **Not right**, that correction is saved.
+- BrainChat's start page shows **N things BrainChat learned to review**. Click it to see them. Each note says where it came from and links back to the chat.
+- To confirm a note, open it and edit it (even a small fix). BrainChat then treats it as checked and never changes it again. Archive a note that is wrong.
+- Until you check a note, BrainChat treats it as unverified and says so if it uses it.
+- **Copy** copies the answer.
+
 ## Tips
 
 - Asking about a stock ("Which editors recommended NVIDIA?") checks the track records, the editors' bios and promo claims all at once. Recorded trades come first; claims from promo copy are labelled as claims.
