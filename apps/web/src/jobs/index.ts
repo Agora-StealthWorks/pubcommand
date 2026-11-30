@@ -1,4 +1,5 @@
 import type { JobDefinition } from "@/lib/jobs/types";
+import { brainBookLearn } from "./brain-book-learn";
 import { brainChatLearn } from "./brain-chat-learn";
 import { consoleOxfordhubImport } from "./console-oxfordhub-import";
 import { consolePastData } from "./console-past-data";
@@ -51,6 +52,7 @@ import { usageInsights } from "./usage-insights";
 // Off for now (modules/editorial/features.ts): editorialAirtableSync (./editorial-airtable-sync)
 // and editorialCubEmails (./editorial-cub-emails). Add them back here with their flags.
 export const JOBS: JobDefinition[] = [
+  brainBookLearn,
   brainChatLearn,
   consoleOxfordhubImport,
   consolePastData,
