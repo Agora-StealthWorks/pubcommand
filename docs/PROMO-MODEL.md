@@ -1,0 +1,56 @@
+# Promo model: prediction, tracking and rules
+
+The promo model predicts how a long-form promo (a sales letter or video script) will sell, from its copy, before it mails. This page says what the model is, the result it predicts, how it is tracked, what the Brain learns from it, and the firewall that keeps results away from the AI readers.
+
+## What the model is
+
+- AI **readers** answer fixed questions about the copy (a full reading, a second reading of the opening and close, an opening reading, and a head-to-head ranking against the same product's earlier promos). They never see results, codes or sales. See `apps/web/src/features/promo-model/readers/README.md`.
+- **Code** turns the answers into a score and combines it with the product's past average and the head-to-head ranking. The AI never outputs the final score.
+- Every prediction is **frozen** when it is made (`promo_predictions`). A re-score adds a new row; the first one is the prediction of record. A prediction made after the code's first sale is marked **late** and never judged.
+- Tested on promos it never saw: **+0.62** (Spearman correlation with the result rank, 158 promos). About 40 variants were tried on the same promos, so copy alone is treated as +0.50 to +0.55. Scoring the same promos twice on two halves of their lists agrees at about 0.85: that is the ceiling for any predictor.
+
+## The result it predicts
+
+**Same-list pull**: how a promo sold compared with other promos sent to the same lists, over each list's first 30 days. Front-end promos are judged on orders, back-end promos on sales. The result is shown as a rank from 0 to 1 within front-end or back-end (`pull_rank`). It is worked out every night from Reporting's sales by the job `promo-model.pull` (`docs/REPORTING.md`, Same-list pull). When a code's result is complete (30 days on at least 3 lists) it is frozen, and predictions made before the first sale get its rank. Re-runs (first sale more than 60 days after the mail month) are reported apart and never judged.
+
+## Tracking (console → Promo model)
+
+The **Promo model** page in the admin console (`/promo-model`) is for platform staff who can see Reporting (`platform.reporting.view`). Its **Tracking** tab shows, live:
+
+- **Rolling correlation** over the latest 50 measured promos, with a bootstrap 95% range (2,000 resamples, seeded), overall and for front-end and back-end. Below 30 measured promos it says **Not enough yet (n of 30)**.
+- **Average result rank by predicted band** (Low, Middle, High), with counts. High should sit clearly above Low.
+- **Within product**: the correlation after removing each product's average (products with at least 3 measured promos).
+- **Each part on its own**: copy score, product average, head-to-head, and copy plus product average.
+- **Coverage** for the month: promos first mailed (from Reporting's mail dates), scored before mailing, scored late, with 30-day results, re-runs.
+- **Biggest misses**: the five promos furthest above and below their prediction (measured this month, or the latest 50 when none were).
+- **Alarms**: rolling correlation below +0.35 on 50 or more promos, or its range includes zero; copy adds nothing over product average two months running; High band not above Low; more than 20% of the month's promos scored late; reader drift (the 20-promo monthly re-read, shown as "not checked" until it is built).
+
+Every number shows the count behind it. Ranks and correlations only: never revenue.
+
+## Rules
+
+The **Rules** tab lists what held up and what did not when the model was tested (`apps/web/src/features/promo-model/rules.ts`): held within the same product (hook, a lead that feels new, Four U's, lead type fits awareness, one belief, open loop, one idea), held on later promos (a brand-new service, access to power, a counted set of picks, one definite pick, a rising topic), back-end specific (teach-yourself framing, win-count guarantees, effort and percent-gain headlines hurt; plain share-buying helps), did not hold or reversed (lead type alone; proof, offer, guarantee and call-to-action within a product; money-pool headlines; a hidden asset class), timing answers not yet confirmed, and market direction (does not predict). Each rule has its reader answer keys, scope, r, n, status (held, not held, reversed, unproven, retired) and source. `ruleForAnswerKey()` tags a reader answer with its rule so the promo record's copy factors can show it.
+
+Each rule is also checked on promos scored before mailing (live r with a range, once 30 are measured). A rule whose live correlation stays near zero (under 0.05) for two quarters of monthly checks becomes **retired**.
+
+## What the Brain learns (Master Brain folder "Promo model")
+
+The job `promo-model.brain` writes these notes on the 1st of each month (reporting on the month just ended), on boot when the model card is missing, from Usage → Jobs → Run now, and from **Update Brain notes** on the Promo model page (logged as `promo_model.brain_notes_updated` on `main_brain_note`):
+
+- **Model card**: what the model is and predicts, the tested numbers with their caveats, the production version from `promo_model_versions`, the limits, and that the old OxfordHub and vault lesson stores are unverified, outcome-derived.
+- **One note per rule** with its status, testbed evidence and live evidence by month.
+- **Corrections of record**: OxfordHub's stored scores saw results, so they are not labels; the header-leak correction (+0.46 to +0.24); mail month, not first sale; market direction alone does not predict.
+- **Promo model tracking: <month>**: the month's report, one note per month.
+
+Notes are keyed (`promo-model:model-card`, `promo-model:rule:<id>`, `promo-model:corrections`, `promo-model:tracking:<YYYY-MM>`), so a rerun updates them in place. A note a staff member edited is never overwritten, and an archived note is not brought back. Notes never contain revenue figures (`assertNoMoney`). BrainChat can explain the model and its rules to staff from them.
+
+## The firewall
+
+Nothing in the "Promo model" folder, and no result, lesson or Brain note, ever reaches a reader or judge. Reader and judge requests are built only by `buildBlindRequest()` (`readers/firewall.ts`), which takes the cleaned copy, launch month and offer type; a test fails if the readers folder imports results, Brain, rules or tracking code. Learning flows one way: results update the rules notes and the tracking report; nothing flows back into scoring except through a refit and the promotion rule.
+
+## Where things live
+
+- Code: `apps/web/src/features/promo-model` — `pull.ts` and `run-pull.ts` (the result), `readers/` (blind readers and the firewall), `rules.ts` (the rules), `tracking.ts` (the report, pure), `brain-notes.ts` (note text), `run-brain.ts` (loading and writing notes), `actions.ts` (Update Brain notes).
+- Jobs: `promo-model.pull` (nightly, 11:13 PM Eastern), `promo-model.brain` (monthly, 1st at 6:47 AM Eastern).
+- Pages: `apps/web/src/app/sites/admin/promo-model` (Tracking, Rules), in the console sidebar as **Promo model**.
+- Tables: `promo_predictions`, `promo_pulls`, `promo_readings`, `promo_model_versions` (platform tables, `docs/ARCHITECTURE.md`); notes in `main_brain_notes`.

@@ -1,0 +1,52 @@
+import { platformCan, PLATFORM_PERMISSIONS } from "@pubcommand/core";
+import Link from "next/link";
+import { Denied, PageHeader } from "@/components/ui";
+import { updatePromoModelBrainNotes } from "@/features/promo-model/actions";
+import { readSession, readStaff } from "@/lib/auth";
+import { currentRequest } from "@/lib/request";
+
+/** Promo model: Tracking (the monthly report, live) and Rules (what held up). Staff who can see Reporting. */
+export default async function PromoModelLayout({ children }: { children: React.ReactNode }) {
+  const auth = await readSession();
+  const staff = auth.user ? await readStaff(auth.user.id) : null;
+  if (!staff || !platformCan(staff.role, PLATFORM_PERMISSIONS.viewReporting)) return <Denied />;
+  const { pathname } = await currentRequest();
+  const canWriteBrain = platformCan(staff.role, PLATFORM_PERMISSIONS.manageBrain);
+  const tabs = [
+    { href: "/promo-model", label: "Tracking", active: pathname === "/promo-model" },
+    { href: "/promo-model/rules", label: "Rules", active: pathname.startsWith("/promo-model/rules") },
+  ];
+  return (
+    <div className="min-w-0">
+      <PageHeader
+        title="Promo model"
+        description="How well the promo model's predictions, frozen before mailing, match each promo's 30-day same-list result. Ranks only, never revenue."
+        actions={
+          canWriteBrain ? (
+            <form action={updatePromoModelBrainNotes}>
+              <button type="submit" className="rounded-md border border-line bg-white px-3 py-1.5 text-sm font-medium hover:bg-canvas">
+                Update Brain notes
+              </button>
+            </form>
+          ) : null
+        }
+      />
+      <nav className="mb-5 flex flex-wrap items-center gap-1 border-b border-line pb-2" aria-label="Promo model">
+        {tabs.map((tab) => (
+          <Link
+            key={tab.href}
+            href={tab.href}
+            aria-current={tab.active ? "page" : undefined}
+            className={`inline-flex min-h-9 items-center rounded-md px-3 text-sm font-medium ${tab.active ? "bg-[#eef2ff] text-[#1e3a8a]" : "text-ink hover:bg-canvas"}`}
+          >
+            {tab.label}
+          </Link>
+        ))}
+        <Link href={`/brain?folder=${encodeURIComponent("Promo model")}`} className="ml-auto inline-flex min-h-9 items-center px-3 text-sm font-medium text-accent">
+          Brain notes →
+        </Link>
+      </nav>
+      {children}
+    </div>
+  );
+}

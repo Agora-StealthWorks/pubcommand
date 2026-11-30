@@ -1,0 +1,56 @@
+---
+title: "Promo model: tracking and rules (staff)"
+app: console
+category: Platform staff
+audience: platform-admin
+order: 21
+summary: "How to read the Promo model page: is the model's prediction matching real results, which alarms are on, and which copy rules held up."
+---
+
+# Promo model: tracking and rules (staff)
+
+The **Promo model** page shows whether the promo model is working. The model predicts, before a promo mails, how well it will sell compared with other promos sent to the same lists. Thirty days after a promo mails, its real result comes in. This page compares the two.
+
+## When to use it
+
+- Once a month, to see if the model's predictions are matching real results.
+- When someone asks "how good is the promo model?".
+- To see which copy rules (like "put a hook in the lead") held up on real promos.
+
+## Read the Tracking tab
+
+1. In the console sidebar, click **Promo model**. The **Tracking** tab opens.
+2. **Rolling correlation** is the main number. It goes from −1 to +1. Higher is better; above +0.35 is healthy. The range next to it shows how sure we are.
+   - If it says **Not enough yet**, fewer than 30 promos have results. Wait for more.
+3. **Average result rank by predicted band** is the simplest check. Promos the model called **High** should do better on average than promos it called **Low**. The number in brackets is how many promos are in each band.
+4. **Coverage** shows how many promos mailed this month, how many were scored before mailing, how many were scored too late to count, and how many have results.
+5. **Alarms** shows a ✓ when all is well and a **!** when something needs a look.
+6. **Biggest misses** lists the promos that did much better or much worse than predicted. Read these by hand: they are where new ideas for the model come from.
+
+## Read the Rules tab
+
+1. Click **Rules**.
+2. Each rule shows its **Status**: **Held** (it worked in testing), **Not held**, **Reversed** (it did the opposite), **Unproven** or **Retired** (it stopped working).
+3. **r** is how strongly it was linked to results in testing. A minus sign means more of it went with worse results.
+4. **Live check** shows how the rule is doing on new promos, once 30 have results.
+5. Click a rule's name to open its note in the Master Brain.
+
+## Update the Brain notes
+
+The Master Brain has a **Promo model** folder with the model card, one note per rule and a monthly tracking report. It updates itself on the 1st of every month.
+
+1. To update it now, click **Update Brain notes** at the top of the page. (You need Master Brain access to see this button.)
+2. Click **Brain notes →** to open the folder.
+
+## Tips
+
+- The page shows result ranks and correlations only, never revenue.
+- A promo scored after it started selling is marked late and never counts.
+- Re-runs (promos that first sold more than 60 days after their mail month) are counted apart.
+- If you edit one of the Promo model notes in the Master Brain, the monthly update keeps your version.
+
+## Common questions
+
+**Why does it say "Not enough yet"?** The model needs at least 30 promos that were scored before mailing and have 30 days of results. Until then any number would be luck.
+
+**Do the AI readers see these notes or rules?** No. The readers only ever see the promo's copy, its launch month and its offer type.

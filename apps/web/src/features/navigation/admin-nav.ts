@@ -102,6 +102,8 @@ export const ADMIN_NAV: AdminNavEntry[] = [
   { href: "/ispy", label: "iSpy", permissions: [PLATFORM_PERMISSIONS.manageIspy] },
   { href: "/track-record", label: "Track Record", permissions: [PLATFORM_PERMISSIONS.viewOrgs] },
   { href: "/reporting", label: "Reporting", permissions: [PLATFORM_PERMISSIONS.viewReporting] },
+  // Promo model tracking and rules: the same staff as Reporting (its results come from Reporting's sales).
+  { href: "/promo-model", label: "Promo model", permissions: [PLATFORM_PERMISSIONS.viewReporting] },
 ];
 
 export function isAdminNavGroup(entry: AdminNavEntry): entry is AdminNavGroup {

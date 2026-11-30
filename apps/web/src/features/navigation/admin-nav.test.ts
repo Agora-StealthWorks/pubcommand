@@ -24,6 +24,16 @@ describe("platform console sidebar", () => {
     expect(ops).toContain("/usage");
   });
 
+  it("shows Promo model to the staff who can see Reporting", () => {
+    const hrefs = (role: "SUPER_ADMIN" | "OPS" | "SUPPORT" | "BILLING") => adminPaletteItems(visibleAdminNav(role)).map((item) => item.href);
+    expect(hrefs("SUPER_ADMIN")).toContain("/promo-model");
+    expect(hrefs("OPS")).toContain("/promo-model");
+    expect(hrefs("SUPPORT")).not.toContain("/promo-model");
+    expect(hrefs("BILLING")).not.toContain("/promo-model");
+    const link = ADMIN_NAV.find((entry) => !isAdminNavGroup(entry) && entry.href === "/promo-model");
+    expect(link && !isAdminNavGroup(link) && adminLinkActive("/promo-model/rules", link)).toBe(true);
+  });
+
   it("drops a group whose sub-items are all hidden", () => {
     const billing = visibleAdminNav("BILLING");
     expect(billing.some((entry) => isAdminNavGroup(entry) && entry.id === "brain")).toBe(false);
