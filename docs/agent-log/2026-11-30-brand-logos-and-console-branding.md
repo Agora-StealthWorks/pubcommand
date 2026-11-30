@@ -15,3 +15,11 @@ org card logo (fixed above). If it still breaks, ask which page.
 **Lesson:** Railway `httpLogs` with `filter` (for example `@httpStatus:404`) is the quickest way to find
 a broken image in production; unfiltered queries return only one row. Reading production Postgres from a
 session is blocked by the auto-mode classifier, so plan to diagnose from logs and code.
+
+## Later: organization logo
+
+**Shipped:** [Agora-StealthWorks/pubcommand#67](https://github.com/Agora-StealthWorks/pubcommand/pull/67). Stephen wanted the
+organization's own logo (The Oxford Group), separate from brand logos (MTA, The Oxford Club), on the Home
+cards and the sign-in page. New table `organization_branding`, set in Settings → General or the console.
+
+**Open:** Home runs a few queries per organization card (already N+1 before); batch them if Home gets slow.
