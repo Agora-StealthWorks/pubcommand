@@ -263,6 +263,8 @@ export async function runBrainChatTurn(input: { chatId: string; userMessageId: s
       input: [...input.pdfs, { type: "text", text: text || "(no message)" }],
       tools,
       effort: route.effort,
+      // Standard speed. Claude's fast mode (premium price) only when BRAINCHAT_FAST=on.
+      speed: process.env.BRAINCHAT_FAST === "on" ? "fast" : "standard",
       onText: async (sofar) => {
         live({ text: sofar });
         if (Date.now() - lastSave < LIVE_SAVE_MS) return;

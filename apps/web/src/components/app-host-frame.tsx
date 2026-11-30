@@ -1,57 +1,61 @@
 import { buildSiteUrl } from "@pubcommand/core";
 import type { UserMenuModel } from "@/features/navigation/user-menu";
-import { appHostLink } from "@/features/navigation/user-menu";
 import { loadSwitcher } from "@/features/navigation/load";
 import { readSession, readStaff, rootDomain, staffReady } from "@/lib/auth";
 import { currentRequest } from "@/lib/request";
+import { AdminNav } from "./admin-nav";
 import { AppFrame } from "./app-frame";
-import { AppHostNav } from "./app-host-nav";
 import { BrandLogo } from "./brand";
 import { SiteSwitcher } from "./site-switcher";
 import { UserMenu } from "./user-menu";
 
 /**
- * The frame of app.<root> pages for signed-in people (home, What's new, Support, Downloads, Your
- * settings): the same sidebar layout as organizations and the console. Sidebar: PubCommand's logo
- * (to the home page), the organization switcher, the app host pages and, for staff, the platform
- * console. Top bar: the user menu at the far right.
+ * The top bar of app.<root> pages for people who are not platform staff: PubCommand's logo (to the
+ * home page) and the user menu. No sidebar.
+ */
+export function AppHostBar({ userMenu }: { userMenu: UserMenuModel }) {
+  return (
+    <header className="border-b border-line bg-white">
+      <div className="mx-auto flex min-h-14 w-full max-w-5xl items-center gap-3 px-4 py-2 sm:px-6">
+        <a href={userMenu.homeHref} aria-label="PubCommand home" className="shrink-0">
+          <BrandLogo className="h-7 w-auto" />
+        </a>
+        <div className="ml-auto">
+          <UserMenu model={userMenu} />
+        </div>
+      </div>
+    </header>
+  );
+}
+
+/**
+ * The frame of app.<root> pages (home, What's new, Support, Downloads, Your settings).
+ * Platform staff (2FA done) get the platform console's own sidebar, its links going to the console,
+ * plus the organization switcher. Everyone else gets the plain top bar and no sidebar.
  */
 export async function AppHostShell({ userMenu, children }: { userMenu: UserMenuModel; children: React.ReactNode }) {
   const [auth, request] = await Promise.all([readSession(), currentRequest()]);
+  const staff = auth.user ? await readStaff(auth.user.id) : null;
+  if (!auth.user || !staff || !staffReady(staff, auth.session)) {
+    return (
+      <>
+        <AppHostBar userMenu={userMenu} />
+        <main className="w-full flex-1 px-4 py-8 sm:px-6 sm:py-10">{children}</main>
+      </>
+    );
+  }
   const hosts = { rootDomain: rootDomain(), requestHost: request.host };
-  const [switcher, staff] = auth.user
-    ? await Promise.all([loadSwitcher({ userId: auth.user.id, session: auth.session, here: { kind: "app" } }), readStaff(auth.user.id)])
-    : [null, null];
-  const consoleReady = staff ? staffReady(staff, auth.session) : false;
-  const links = [
-    { path: "/", href: userMenu.homeHref, label: "Home", icon: "🏠" },
-    { path: "/whats-new", href: appHostLink(hosts, "/whats-new"), label: "What's new", icon: "✨" },
-    { path: "/support", href: appHostLink(hosts, "/support"), label: "Support", icon: "❓" },
-    { path: "/downloads", href: appHostLink(hosts, "/downloads"), label: "Downloads", icon: "⬇️" },
-    { path: "/account", href: appHostLink(hosts, "/account"), label: "Your settings", icon: "⚙️" },
-  ];
+  const consoleBase = buildSiteUrl({ ...hosts, site: { kind: "admin" }, pathname: "/" }).replace(/\/$/, "");
+  const switcher = await loadSwitcher({ userId: auth.user.id, session: auth.session, here: { kind: "app" } });
   const sidebar = (
-    <div className="flex min-h-full flex-col">
-      <div className="space-y-3 px-4 py-4">
-        <a href={userMenu.homeHref} className="block" aria-label="PubCommand home: choose an organization">
-          <BrandLogo fill className="w-full" />
-        </a>
-        {switcher ? <SiteSwitcher model={switcher} variant="inline" /> : null}
+    <div className="px-3 py-4">
+      <a href={userMenu.homeHref} className="block px-1" aria-label="PubCommand home: choose an organization">
+        <BrandLogo fill className="w-full" />
+      </a>
+      <div className="mt-3 px-1">
+        <SiteSwitcher model={switcher} variant="inline" />
       </div>
-      <AppHostNav links={links} />
-      {staff ? (
-        <div className="mt-auto border-t border-line px-2 py-3">
-          <a
-            href={buildSiteUrl({ ...hosts, site: { kind: "admin" }, pathname: consoleReady ? "/" : "/2fa" })}
-            className="flex min-h-10 items-center gap-2 rounded-md px-3 text-sm font-medium text-ink hover:bg-canvas"
-          >
-            <span aria-hidden className="w-5 text-center">
-              🛠️
-            </span>
-            Platform console
-          </a>
-        </div>
-      ) : null}
+      <AdminNav role={staff.role} base={consoleBase} />
     </div>
   );
   return (

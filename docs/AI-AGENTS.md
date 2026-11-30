@@ -80,6 +80,12 @@ organization's own linked publications. See `modules/ispy/README.md`.
 Insight tools (`features/agents/insight-tools.ts`, all read-only). Organization agents read their
 own organization and need the app's read permission in the brand; platform agents pass
 `organization` (slug or id) and optionally `brand`:
+- `ticker_lookup` (`performance.read`): everything about one stock in one call:
+  - the Track Record trades of the ticker in every tracked publication, with the publication's editors and a summary per publication;
+  - the editors whose bios, credentials or track-record text mention the company or ticker;
+  - for platform callers, Master Brain notes that mention it, returned as unverified claims from promo and email copy.
+  
+  Platform callers search every organization unless they name one. Organization agents search their own organization and the brands they may read.
 - Track Record (`performance.read`): `track_record_publications` (each tracked publication's record
   by period: opened, closed, winners, win rate, average and weighted return, days held, benchmark,
   best trade; returns as percentages) and `track_record_trades` (one publication by pub code; filter
@@ -100,7 +106,10 @@ into descriptions, `strictSafeSchema` in `packages/ai`). Agora sales go only to 
 (`features/brain-chat/router.ts`) asks TypeSafe's Jev decision model, in one call of about 0.2 s,
 how much work the message needs (quick, normal, deep → effort low, medium, high) and which tool
 groups it needs (Track Record, Promos, Sales, iSpy, Publications, Support; a group is sent at 35%
-or more). The Brain tools and `list_organizations` are always sent. The decision is shown as the
+or more). The Brain tools, `list_organizations` and `ticker_lookup` are always sent. Answers use standard speed. Claude's fast mode (up to 2.5× faster output, at a premium price) is off. It can be turned on with `BRAINCHAT_FAST=on`, and it then falls back to standard speed on a fast-mode rate limit. The prompt asks BrainChat to:
+- write one short line about what it is checking;
+- run independent tools together;
+- stop looking once it can answer. The decision is shown as the
 first activity line ("Planned the answer: …"). Without `JEV_API_KEY`, or when Jev is slow or fails,
 every permitted tool is sent at medium effort. The Jev client is `packages/ai/src/jev.ts` (`askJev`).
 

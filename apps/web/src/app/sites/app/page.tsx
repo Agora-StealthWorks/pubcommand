@@ -23,12 +23,11 @@ const CARD_BRANDS = 4;
  * else sees the ones they belong to. Each card carries the organization's branding: the logo and
  * primary color of its first branded brand.
  *
- * Right after login (no ?home=1), someone in exactly one organization who is not staff goes
- * straight to that organization, as before. The PubCommand logo in every sidebar links here
- * with ?home=1, so this page always shows from there.
+ * Someone who is not platform staff and is in exactly one organization never sees this page: it
+ * always sends them straight into that organization. Platform staff get the console's sidebar here;
+ * people with several organizations get no sidebar until they open one (components/app-host-frame.tsx).
  */
-export default async function AppHomePage({ searchParams }: { searchParams: Promise<{ home?: string }> }) {
-  const query = await searchParams;
+export default async function AppHomePage() {
   const auth = await readSession();
   const request = await currentRequest();
   const hosts = { rootDomain: rootDomain(), requestHost: request.host };
@@ -45,7 +44,8 @@ export default async function AppHomePage({ searchParams }: { searchParams: Prom
     loadOwnProfile(auth.user.id),
   ]);
 
-  if (memberships.length === 1 && !staff && !query.home) {
+  // Not platform staff and in exactly one organization: this page has nothing for them, go straight in.
+  if (memberships.length === 1 && !staff) {
     redirect(buildSiteUrl({ ...hosts, site: { kind: "org", slug: memberships[0]!.organization.slug }, pathname: "/" }));
   }
 

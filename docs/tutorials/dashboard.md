@@ -21,7 +21,7 @@ summary: Get to the right workspace and the right brand, and jump to any page fa
 
 *You'll see:*
 - **Your organizations**: one card per organization, in that organization's own logo and colors, with its brands.
-- **The left menu**: Home, What's new, Support, Downloads and Your settings, plus the organization switcher.
+- If you belong to just one organization, PubCommand skips this page and opens your organization straight away.
 - **What's new**: the latest changes to PubCommand.
 - **Quick links**: Your settings, Downloads and Support.
 

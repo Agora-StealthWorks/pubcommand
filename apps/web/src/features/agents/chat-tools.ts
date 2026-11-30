@@ -32,6 +32,7 @@ export const BRAINCHAT_AGENT_TOOLS = [
   "ispy_alerts",
   "ispy_unsorted",
   "ispy_list_candidates",
+  "ticker_lookup",
   "track_record_publications",
   "track_record_trades",
   "promo_search",

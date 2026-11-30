@@ -36,6 +36,8 @@ export type ChatRequest = {
   input: readonly AiInput[];
   tools: readonly ChatTool[];
   effort?: AiEffort;
+  /** "fast": fast mode (same model, up to 2.5x faster output, premium price). Falls back to standard on a fast-mode rate limit. */
+  speed?: "fast" | "standard";
   maxTokens?: number;
   /** Most model calls in one turn (each tool round is one). */
   maxSteps?: number;
@@ -127,8 +129,10 @@ export async function runChat(request: ChatRequest): Promise<ChatResult> {
   const messages: Anthropic.Beta.BetaMessageParam[] = [...historyMessages(request.history), { role: "user", content: userContent(request.input) }];
   if (messages[0]?.role !== "user") messages.unshift({ role: "user", content: "(conversation start)" });
   try {
+    let fast = request.speed === "fast";
     for (let step = 0; step < (request.maxSteps ?? 12); step += 1) {
-      const stream = new Anthropic().beta.messages.stream({
+      const params: Anthropic.Beta.MessageCreateParamsStreaming = {
+        stream: true,
         model: request.model ?? DEFAULT_CHAT_MODEL,
         max_tokens: request.maxTokens ?? 32000,
         betas: ["server-side-fallback-2026-07-01"],
@@ -139,15 +143,28 @@ export async function runChat(request: ChatRequest): Promise<ChatResult> {
         cache_control: { type: "ephemeral" },
         tools,
         messages,
-      });
+        ...(fast ? { speed: "fast" as const } : {}),
+      };
       const before = text;
-      for await (const event of stream) {
-        if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
-          text += event.delta.text;
-          void report();
+      let message: Anthropic.Beta.BetaMessage;
+      try {
+        const stream = new Anthropic().beta.messages.stream(params);
+        for await (const event of stream) {
+          if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
+            text += event.delta.text;
+            void report();
+          }
         }
+        message = await stream.finalMessage();
+      } catch (error) {
+        // Fast mode has its own rate limit: carry on at standard speed (only if nothing was written yet).
+        if (fast && error instanceof Anthropic.RateLimitError && text === before) {
+          fast = false;
+          step -= 1;
+          continue;
+        }
+        throw error;
       }
-      const message = await stream.finalMessage();
       usage.model = message.model;
       usage.inputTokens += message.usage.input_tokens;
       usage.outputTokens += message.usage.output_tokens;
