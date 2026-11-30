@@ -38,3 +38,7 @@ and drops anything else. Head-to-head labels never reach the model (promos are n
 `firewall.test.ts` fails if this folder's import graph reaches results, pull, sales, reporting, lessons, Brain,
 knowledge or model-artifact code, or any package other than `@pubcommand/ai`. Do not add such imports here:
 scoring and storage live outside this folder and call in.
+
+The Master Brain's "Promo model" folder (model card, rules, tracking reports; written by `promo-model.brain`, see
+`docs/PROMO-MODEL.md`) and `../rules.ts` / `../tracking.ts` are outcome-derived. They explain the model to staff and
+must never be read into a reader or judge prompt.
