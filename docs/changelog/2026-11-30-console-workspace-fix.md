@@ -9,3 +9,4 @@ apps: [console]
 - **Fix.** The console organization is looked up by its slug or, failing that, through `organization_slug_history`, with the RLS bypass. A warning is logged when that happens.
 - **Guard.** `changeOrganizationSlug()` (`packages/db/src/platform.ts`) now refuses to change the console workspace's slug, which covers all three callers: org Settings, the console override and the platform agent tool.
 - **Test:** `features/platform-admin/console-workspace.test.ts`.
+- **Data fix** (approved by Stephen; a manual Postgres backup was taken first, "Before console slug restore 2026-11-30"): migration `20261130160000_restore_console_slug` puts the slug `pubcommand-console` back on the console organization and removes it from the slug history. It is guarded: it changes nothing unless no organization holds the slug and the history row exists.
