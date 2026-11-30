@@ -33,6 +33,8 @@ const ALLOWED_PACKAGES: Record<string, string | null> = {
 };
 const ALLOWED_DIRS = [HERE, join(ROOT, "packages/ai/src")];
 const CLEAN = join(ROOT, "modules/promo-studio/model/clean.ts");
+/** Pure text helpers clean.ts uses (Python-compatible regex); they hold no results. */
+const CLEAN_HELPERS = [join(ROOT, "modules/promo-studio/model/pyregex.ts")];
 
 function resolveRelative(from: string, spec: string): string {
   const base = resolve(dirname(from), spec);
@@ -49,7 +51,7 @@ function scan(roots: string[]): { files: string[]; problems: string[] } {
     if (seen.has(file)) continue;
     seen.add(file);
     const rel = relative(ROOT, file);
-    if (!ALLOWED_DIRS.some((d) => file.startsWith(`${d}/`)) && file !== CLEAN) problems.push(`${rel} is outside the readers' allowed files`);
+    if (!ALLOWED_DIRS.some((d) => file.startsWith(`${d}/`)) && file !== CLEAN && !CLEAN_HELPERS.includes(file)) problems.push(`${rel} is outside the readers' allowed files`);
     for (const spec of importSpecifiers(readFileSync(file, "utf8"))) {
       if (FORBIDDEN.test(spec)) problems.push(`${rel} imports ${spec}`);
       if (spec.startsWith(".")) {
