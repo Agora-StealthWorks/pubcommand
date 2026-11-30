@@ -56,6 +56,10 @@ import { loadSystemEmailOverrides } from "@/features/system-emails/store";
 import { currentRequest, siteUrl } from "@/lib/request";
 import { regenerateOrgAppsArticle } from "@/features/platform-support/org-apps";
 import { logoColumns, storedLogos } from "@/features/pubsetup/logo-upload";
+import { refreshAllPublications } from "@/features/pubsetup/teach";
+import { notifyBrandSites } from "@/features/websites/api";
+import { normalizeHex } from "../../../../modules/pubsetup/fields";
+import { after } from "next/server";
 
 const ORGANIZATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -656,7 +660,6 @@ export async function removeCustomDomain(formData: FormData) {
   redirect(`${href}?notice=${encodeURIComponent(`${result.hostnames.join(", ")} removed and no longer served.${kept}`)}`);
 }
 
-const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
 /**
  * Console → Organizations → an organization → Branding: a brand's logos (for light and dark
@@ -672,21 +675,31 @@ export async function saveOrgBrandBranding(formData: FormData) {
   const back = organizationHref(organizationId);
   const backWith = (kind: "error" | "notice", message: string) => `${organizationHref(organizationId)}?${kind}=${encodeURIComponent(message)}#branding`;
   if (!ORGANIZATION_ID.test(organizationId) || !ORGANIZATION_ID.test(brandId)) redirect(backWith("error", "That brand no longer exists."));
+  const organization = await rawPrisma().organization.findUnique({ where: { id: organizationId }, select: { deletedAt: true } });
+  if (!organization || organization.deletedAt) redirect(backWith("error", "That organization is deleted. Restore it first."));
   const db = tenantDb(organizationId);
   const brand = await db.brand.findFirst({ where: { id: brandId }, select: { id: true, name: true } });
   if (!brand) redirect(backWith("error", "That brand no longer exists."));
-  const color = String(formData.get("primaryColor") ?? "").trim();
-  if (color && !HEX_COLOR.test(color)) redirect(backWith("error", "Pick a color like #1f2a44."));
+  const typed = String(formData.get("primaryColor") ?? "").trim();
+  // Same rule as Settings → Brands → Brand defaults: stored as lowercase #rrggbb.
+  const color = typed ? normalizeHex(typed) : null;
+  if (typed && !color) redirect(backWith("error", "Pick a color like #1f2a44."));
   const logoSelect = { logoData: true, logoMime: true, logoFilename: true, logoOnDarkData: true, logoOnDarkMime: true, logoOnDarkFilename: true } as const;
   const logos = await logoColumns(formData, back, async () => storedLogos(await db.pubBrandBranding.findFirst({ where: { brandId }, select: logoSelect })));
   const data = { ...logos.data, primaryColor: color || null, updatedById: auth.user.id };
-  const existing = await db.pubBrandBranding.findFirst({ where: { brandId }, select: { id: true } });
+  const existing = await db.pubBrandBranding.findFirst({ where: { brandId }, select: { id: true, primaryColor: true } });
   if (existing) await db.pubBrandBranding.updateMany({ where: { id: existing.id }, data });
   else await db.pubBrandBranding.create({ data: { organizationId, brandId, ...data } });
-  const changed = { logos: Object.keys(logos.data).some((key) => key !== "logoSorted"), color: Boolean(color) };
+  const changed = { logos: Object.keys(logos.data).some((key) => key !== "logoSorted"), color: (existing?.primaryColor ?? null) !== color };
   await appendPlatformAudit({ actorId: auth.user.id, action: "organization.brand.branding", targetType: "brand", targetId: brandId, metadata: { organizationId, ...changed } });
   await appendOrgAudit(organizationId, { actorId: auth.user.id, action: "pubsetup.brand.branding", targetType: "brand", targetId: brandId, metadata: { ...changed, by: "PubCommand staff" } });
   // Form themes and Mini-Blogs that follow the brand look pick up the new logo and color.
   await syncBrandLook(organizationId, brandId).catch((error: unknown) => console.error("[console] brand look sync failed", error));
+  // Like the organization's own Brand defaults save: publications' branding and the brand's websites follow.
+  const actorId = auth.user.id;
+  after(async () => {
+    await refreshAllPublications({ organizationId, brandId, actorId });
+    await notifyBrandSites(organizationId, brandId);
+  });
   redirect(backWith("notice", `${brand.name} branding saved.${logos.note ? ` ${logos.note}` : ""}`));
 }

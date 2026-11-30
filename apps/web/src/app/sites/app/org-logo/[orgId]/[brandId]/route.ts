@@ -24,7 +24,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ org
   let allowed = Boolean(membership && (!membership.brandId || membership.brandId === brandId));
   if (!allowed) {
     const staff = await readStaff(auth.user.id);
-    allowed = Boolean(staff && staff.role === "SUPER_ADMIN" && staffReady(staff, auth.session));
+    // Same rule as lib/org.ts: a super admin with a verified (2FA) session, organization not deleted.
+    const org = await rawPrisma().organization.findUnique({ where: { id: orgId }, select: { deletedAt: true } });
+    allowed = Boolean(org && !org.deletedAt && auth.session.mfaVerified && staff && staff.role === "SUPER_ADMIN" && staffReady(staff, auth.session));
   }
   if (!allowed) return notFound();
   const image = (await getImage(orgId, "brand-logo", brandId, brandId)) ?? (await getImage(orgId, "brand-logo-dark", brandId, brandId));
