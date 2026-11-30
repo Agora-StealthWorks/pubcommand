@@ -1,7 +1,7 @@
 import { buildSiteUrl, PLATFORM_PERMISSIONS, appAccessSummary, defaultMemberRoleId, isAgentEmail, organizationPurgeDate, platformCan } from "@pubcommand/core";
-import { loadEntitlementState, platformTx, rawPrisma } from "@pubcommand/db";
+import { loadEntitlementState, platformTx, rawPrisma, tenantDb } from "@pubcommand/db";
 import { moduleRegistry } from "@pubcommand/modules";
-import { OrgAppsSection, OrgDangerZone, OrgDomainsSection, type OrgAppRow } from "@/components/platform-admin";
+import { OrgAppsSection, OrgBrandingSection, OrgDangerZone, OrgDomainsSection, type OrgAppRow, type OrgBrandBrandingRow } from "@/components/platform-admin";
 import { appCatalog } from "@/lib/apps";
 import { notFound } from "next/navigation";
 import { OrganizationDetail, type OrganizationMemberRow } from "@/components/organizations-console";
@@ -18,6 +18,7 @@ import {
   purgeOrganizationNow,
   removeCustomDomain,
   restoreDeletedOrganization,
+  saveOrgBrandBranding,
   setOrgAppAccess,
   startImpersonation,
   suspendOrganization,
@@ -59,10 +60,24 @@ export default async function OrganizationDetailPage({
       select: { id: true, name: true, slug: true },
     }),
   ]);
-  const [state, domains] = await Promise.all([
+  const [state, domains, brandRows, brandingRows] = await Promise.all([
     loadEntitlementState(organization.id),
     platformTx((tx) => tx.customDomain.findMany({ where: { organizationId: organization.id }, orderBy: { hostname: "asc" } })),
+    tenantDb(organization.id).brand.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    tenantDb(organization.id).pubBrandBranding.findMany({ select: { brandId: true, updatedAt: true, logoMime: true, logoOnDarkMime: true, primaryColor: true } }),
   ]);
+  const brandingFor = new Map(brandingRows.map((row) => [row.brandId, row]));
+  const brandLogo = (brandId: string, slot: "light" | "dark", version: Date) => `/orgs/${organization.id}/brand-logo/${brandId}/${slot}?v=${version.getTime()}`;
+  const branding: OrgBrandBrandingRow[] = brandRows.map((brand) => {
+    const look = brandingFor.get(brand.id);
+    return {
+      id: brand.id,
+      name: brand.name,
+      logoLight: look?.logoMime ? brandLogo(brand.id, "light", look.updatedAt) : null,
+      logoDark: look?.logoOnDarkMime ? brandLogo(brand.id, "dark", look.updatedAt) : null,
+      primaryColor: look?.primaryColor && /^#[0-9a-f]{6}$/i.test(look.primaryColor) ? look.primaryColor : null,
+    };
+  });
   const cards = new Map(appCatalog().map((card) => [card.moduleId, card]));
   const ordered = [
     ...appCatalog().map((card) => card.moduleId),
@@ -148,6 +163,12 @@ export default async function OrganizationDetailPage({
           apps={apps}
           canEdit={platformCan(staff.role, PLATFORM_PERMISSIONS.manageModules)}
           action={setOrgAppAccess}
+        />
+        <OrgBrandingSection
+          organizationId={organization.id}
+          brands={branding}
+          canEdit={platformCan(staff.role, PLATFORM_PERMISSIONS.manageOrgs) && !organization.deletedAt}
+          action={saveOrgBrandBranding}
         />
         <OrgDomainsSection
           domains={domains.map((domain) => ({

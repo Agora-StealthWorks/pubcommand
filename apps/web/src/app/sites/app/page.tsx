@@ -80,8 +80,9 @@ export default async function AppHomePage() {
           }),
         ]);
         const brandingFor = new Map(branding.map((row) => [row.brandId, row]));
+        // Served from this host (sites/app/org-logo), never the organization's own host.
         const logoUrl = (brandId: string, version: Date) =>
-          buildSiteUrl({ ...hosts, site: { kind: "org", slug: org.slug }, pathname: `/brand-logo/${brandId}`, search: `?v=${version.getTime()}` });
+          buildSiteUrl({ ...hosts, site: { kind: "app" }, pathname: `/org-logo/${org.id}/${brandId}`, search: `?v=${version.getTime()}` });
         // The organization's look: the first of its brands (in name order) that has a logo or a color.
         const lead = brands.map((brand) => ({ brand, look: brandingFor.get(brand.id) })).find((entry) => entry.look && (entry.look.logoMime || entry.look.logoOnDarkMime || entry.look.primaryColor));
         const color = lead?.look?.primaryColor && /^#[0-9a-f]{6}$/i.test(lead.look.primaryColor) ? lead.look.primaryColor : null;

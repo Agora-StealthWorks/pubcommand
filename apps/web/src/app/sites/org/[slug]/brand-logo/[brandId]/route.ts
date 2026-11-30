@@ -1,4 +1,4 @@
-import { getImage } from "@/features/pubsetup/read";
+import { getImage, visibleBrandIds } from "@/features/pubsetup/read";
 import { getOrgContext } from "@/lib/org";
 
 /**
@@ -8,7 +8,7 @@ import { getOrgContext } from "@/lib/org";
 export async function GET(_request: Request, { params }: { params: Promise<{ slug: string; brandId: string }> }) {
   const { slug, brandId } = await params;
   const ctx = await getOrgContext(slug);
-  if (ctx.kind !== "ok" || !ctx.brands.some((brand) => brand.id === brandId)) return new Response("Not found", { status: 404 });
+  if (ctx.kind !== "ok" || !visibleBrandIds(ctx).includes(brandId)) return new Response("Not found", { status: 404 });
   const image = (await getImage(ctx.resolved.id, "brand-logo", brandId, brandId)) ?? (await getImage(ctx.resolved.id, "brand-logo-dark", brandId, brandId));
   if (!image) return new Response("Not found", { status: 404 });
   return new Response(Buffer.from(image.data), {
