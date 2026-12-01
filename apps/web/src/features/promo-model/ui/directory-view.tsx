@@ -10,6 +10,7 @@ import {
 import { BUCKET_SOURCE_LABEL, type BucketSource, type RegistryOptions } from "../registry-core";
 import { CascadeSelect } from "./cascade-select";
 import { letterGrade, rankGrade } from "../grades";
+import { GRADE_LEGEND } from "./format";
 
 /** What PromoDirectory shows: the same shape listDirectory returns. */
 export type DirectoryViewResult = {
@@ -311,6 +312,7 @@ export function PromoDirectory({
           ) : <span />}
         </nav>
       ) : null}
+      <p className="mt-3 text-xs text-muted">Grades: {GRADE_LEGEND}</p>
     </div>
   );
 }

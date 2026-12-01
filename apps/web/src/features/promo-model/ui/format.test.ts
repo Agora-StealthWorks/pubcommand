@@ -4,6 +4,9 @@ import {
   emptyView,
   factorStrength,
   filterFactors,
+  rangeLine,
+  resultLine,
+  splitFactors,
   groupFactors,
   heatStrip,
   legacyTabHref,
@@ -54,15 +57,24 @@ describe("copy factors", () => {
     expect(groups[0]!.label).toBe("Opening (first ~170 words)");
     expect(groups.reduce((n, g) => n + g.factors.length, 0)).toBe(SAMPLE_FACTORS.length);
   });
-  it("filters held rules and gaps", () => {
-    const held = filterFactors(SAMPLE_FACTORS, "held");
-    expect(held.every((f) => ["held", "reversed", "back_end_rule"].includes(f.status))).toBe(true);
-    expect(held.some((f) => f.status === "unproven" || f.status === "no_effect_in_product")).toBe(false);
+  it("splits held factors from all other inputs, and filters gaps", () => {
+    const { held, rest } = splitFactors(SAMPLE_FACTORS);
+    expect(held.every((f) => f.status === "held" || f.status === "back_end_rule")).toBe(true);
+    expect(rest.some((f) => f.status === "held" || f.status === "back_end_rule")).toBe(false);
+    expect(held.length + rest.length).toBe(SAMPLE_FACTORS.length);
+    // Reversed rules and offer/guarantee scores are inputs, not held factors.
+    expect(rest.map((f) => f.key)).toEqual(expect.arrayContaining(["money_pool", "guarantee", "offer_value", "proof_amount", "you_rate"]));
     expect(filterFactors(SAMPLE_FACTORS, "gaps").map((f) => f.key)).toEqual(["feels_new", "one_idea_opening", "counted_picks", "interest_rising"]);
     expect(filterFactors(SAMPLE_FACTORS, "all")).toHaveLength(SAMPLE_FACTORS.length);
   });
+  it("shows an actual result like the prediction and a copy-only range", () => {
+    expect(resultLine(0.55)).toBe("B · 55th percentile");
+    expect(resultLine(0.93)).toBe("A · 93rd percentile");
+    expect(resultLine(0.08)).toBe("D · 8th percentile");
+    expect(rangeLine({ low: 0.62, high: 0.97 })).toBe("likely 62nd–97th percentile");
+  });
   it("parses the filter param", () => {
-    expect(parseFactorFilter("held")).toBe("held");
+    expect(parseFactorFilter("held")).toBe("all");
     expect(parseFactorFilter("gaps")).toBe("gaps");
     expect(parseFactorFilter("nonsense")).toBe("all");
     expect(parseFactorFilter(undefined)).toBe("all");

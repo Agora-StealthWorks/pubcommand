@@ -23,7 +23,8 @@ import { parseAnalysis } from "../../../../../../../../../modules/promo-studio/p
 import { SECTION_KEYS, SECTION_LABELS } from "../../../../../../../../../modules/promo-studio/sections";
 import { analysisDigest, effectiveScorecard, isStoredV2 } from "../../../../../../../../../modules/promo-studio/stored";
 
-import { PromoRecord, resolveRecordTab } from "@/features/promo-model/ui/promo-record";
+import { PromoRecord, ProvenanceBox, resolveRecordTab } from "@/features/promo-model/ui/promo-record";
+import { modelDisplayName } from "@/features/promo-model/provenance";
 import { addDraft, linkPromoRegistryAction, loadPromoModelView, loadRegistryIndex, orgRegistry, scoreNow, setPromoModelFields, updateBreakdown } from "@/features/promo-model/ui/data";
 import { pickerOptions as registryPickerOptions } from "@/features/promo-model/registry-core";
 import { emptyView, legacyTabHref } from "@/features/promo-model/ui/format";
@@ -208,6 +209,7 @@ export default async function PromoPage({
           ))}
         </nav>
       ) : null}
+      {current && !busy ? <ProvenanceBox review={modelDisplayName(current.model)} /> : null}
       {!current && !busy ? <p className="rounded-lg border border-line bg-white p-5 text-sm text-muted">Not reviewed yet.</p> : null}
 
       {busy ? (
@@ -252,8 +254,9 @@ export default async function PromoPage({
       chips={
         <>
           {promo.isBestPerformer ? <span title="Best performer">★ Best performer</span> : null}
-          {/* Publisher, publication and gurus come from the Publications registry (PromoRecord shows them). */}
-          {perf?.tier ? <TierBadge tier={perf.tier} title={describeTier(perf)} /> : null}
+          {/* Publisher, publication and gurus come from the Publications registry (PromoRecord shows them). The old
+              Performance-sheet tier ("Middle 35%") is not shown here: next to the Promo Model's prediction it read as a
+              second, contradicting grade. It stays under Results → Real-world results. */}
           {promo.promoType && promo.promoType.toLowerCase().replace(/[^a-z]/g, "") !== view?.bucket?.replace("_", "") ? <Badge>{promo.promoType}</Badge> : null}
           {promo.promoStatus ? <Badge>{promo.promoStatus}</Badge> : null}
         </>

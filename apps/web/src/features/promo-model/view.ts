@@ -7,8 +7,12 @@ import { platformTx, tenantDb } from "@pubcommand/db";
 import { averageRuns, bookTraits, type Answer } from "../../../../../modules/promo-studio/model";
 import { analysisDigest, isStoredV2 } from "../../../../../modules/promo-studio/stored";
 import { currentAnalysisRow } from "../promos/current";
-import { loadTopThird, topThirdLevels } from "./artifacts";
-import { buildFactors } from "./factor-labels";
+import { loadTopThird } from "./artifacts";
+import { copyOnlyRange } from "./copy-range";
+import { buildFactors, productTopThird } from "./factor-labels";
+import { llmUses } from "./provenance";
+import { isRerun } from "./pull";
+import MAIL_MONTHS from "../../../../../modules/promo-studio/model/artifacts/mail-months.json";
 import { bucketOf, cleanForModel, modelBucket, monthKey } from "./pipeline";
 import type { BucketSource } from "./registry-core";
 import { loadPromoRegistry } from "./registry-links";
@@ -29,6 +33,9 @@ type PredictionRow = {
   pullRank: number | null;
   pullMeasuredAt: Date | null;
   readingIds: string[];
+  codeKey?: string | null;
+  /** Reading part → reader model id (promo_predictions.reader_models). */
+  readerModels?: unknown;
 };
 
 const band = (b: string): PromoBand => (b === "low" || b === "high" ? b : "middle");
@@ -47,7 +54,7 @@ type Parts = {
 };
 
 /** A stored prediction as the page shows it, with plain-language part details. */
-export function predictionView(row: PredictionRow, product: string | null, versionLabel: string | null): PromoPredictionView {
+export function predictionView(row: PredictionRow, product: string | null, versionLabel: string | null, extraModels: Record<string, string | null> = {}, rerun = false): PromoPredictionView {
   const parts = (row.parts && typeof row.parts === "object" ? row.parts : {}) as Parts;
   const mode = parts.mode === "copy_only" ? "copy_only" : "full";
   const count = parts.productAverage?.productCount ?? 0;
@@ -57,7 +64,7 @@ export function predictionView(row: PredictionRow, product: string | null, versi
       key: "copy",
       label: "Copy",
       percentile: pct(parts.copy?.percentile),
-      detail: `Blind readings of the copy (full, second and opening readings) plus 74 counted traits.${parts.hasMailMonth === false ? " No mail month, so timing was left neutral." : ""}`,
+      detail: `Blind readings of the copy (full, second and opening readings) plus counted traits (word counts).${parts.hasMailMonth === false ? " No mail month, so timing was left neutral." : ""}`,
     },
     {
       key: "product_average",
@@ -86,9 +93,20 @@ export function predictionView(row: PredictionRow, product: string | null, versi
     late: row.late,
     backtest: parts.context !== "pre_mail",
     versionLabel,
-    result: row.pullRank !== null && row.pullMeasuredAt ? { pullRank: row.pullRank, measuredAt: row.pullMeasuredAt.toISOString(), landedInBand: bandOfRank(row.pullRank) === band(row.band) } : null,
+    range: mode === "copy_only" ? copyOnlyRange(row.percentile, row.bucket === "back_end" ? "back_end" : "front_end") : null,
+    llms: llmUses({ ...readerModelsOf(row.readerModels), ...extraModels }),
+    result: row.pullRank !== null && row.pullMeasuredAt ? { pullRank: row.pullRank, measuredAt: row.pullMeasuredAt.toISOString(), landedInBand: bandOfRank(row.pullRank) === band(row.band), rerun } : null,
   };
 }
+
+/** promo_predictions.reader_models as part → model id (string values only). */
+function readerModelsOf(value: unknown): Record<string, string> {
+  if (!value || typeof value !== "object") return {};
+  return Object.fromEntries(Object.entries(value as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === "string" && e[1].length > 0));
+}
+
+/** "full" or "copy_only", as stored in the prediction's parts. */
+const predictionMode = (row: PredictionRow): "full" | "copy_only" => ((row.parts as Parts | null)?.mode === "copy_only" ? "copy_only" : "full");
 
 const VERSION_STATUS = new Set(["draft", "live", "retired"]);
 
@@ -105,7 +123,7 @@ export async function loadPromoModelView(organizationId: string, brandId: string
     tx.promoPrediction.findMany({
       where: { promoId },
       orderBy: { scoredAt: "desc" },
-      select: { id: true, versionId: true, scoredAt: true, modelVersion: true, band: true, percentile: true, bucket: true, parts: true, late: true, pullRank: true, pullMeasuredAt: true, readingIds: true },
+      select: { id: true, versionId: true, scoredAt: true, modelVersion: true, band: true, percentile: true, bucket: true, parts: true, late: true, pullRank: true, pullMeasuredAt: true, readingIds: true, readerModels: true, codeKey: true },
     }),
   );
 
@@ -139,9 +157,28 @@ export async function loadPromoModelView(organizationId: string, brandId: string
   const current = (promo.currentPredictionId ? predictions.find((p) => p.id === promo.currentPredictionId) : null) ?? predictions[0] ?? null;
   const shown = viewed && versionId ? latestFor(viewed.id) : current;
   const shownVersion = shown?.versionId ? versions.find((v) => v.id === shown.versionId) : null;
+  // A re-run (first sale more than 60 days after the mail month): the stored flag on the code's pull, else computed
+  // from its first sale and the mail month (Reporting's, else the testbed mail-months fallback).
+  let rerun = false;
+  if (shown?.pullRank != null && shown.codeKey) {
+    const codeKey = shown.codeKey;
+    const pulls = await platformTx((tx) => tx.promoPull.findMany({ where: { codeKey, bucket: shown.bucket }, select: { kind: true, isRerun: true, firstSale: true, mailMonth: true } }));
+    const pull = pulls.find((x) => x.kind === "frozen30") ?? pulls[0] ?? null;
+    if (pull) {
+      const fallback = (MAIL_MONTHS as { months: Record<string, string> }).months[codeKey] ?? null;
+      const mailMonth = pull.mailMonth ? pull.mailMonth.toISOString().slice(0, 10) : fallback;
+      rerun = pull.isRerun || isRerun(pull.firstSale.toISOString().slice(0, 10), mailMonth);
+    }
+  }
+  // The vision transcription is a reading of its own (part "transcript"), not in the prediction's reading ids.
+  const shownVersionId = shown?.versionId ?? null;
+  const transcript = shownVersionId
+    ? await platformTx((tx) => tx.promoReading.findFirst({ where: { promoId, versionId: shownVersionId, part: "transcript" }, orderBy: { createdAt: "desc" }, select: { readerModel: true } }))
+    : null;
 
   // Copy factors of the viewed version: its prediction's readings, else its own latest readings.
   let factors: CopyFactor[] = [];
+  let gapBaseline: PromoModelView["gapBaseline"] = null;
   if (viewed) {
     const pred = latestFor(viewed.id);
     const readings = await platformTx((tx) =>
@@ -158,6 +195,8 @@ export async function loadPromoModelView(organizationId: string, brandId: string
       if (runs.size) byPart[part] = averageRuns([...runs.values()]);
     }
     const mb = bucket ? modelBucket(bucket) : null;
+    const baseline = productTopThird(await loadTopThird(), product, mb, pred ? predictionMode(pred) : null);
+    if (baseline && product) gapBaseline = { product, n: baseline.n };
     const clean = viewed.text.trim() ? cleanForModel(viewed.text, { promoCode: promo.promoCode, fileName: promo.filename, title: promo.title, codes: allCodes.map((c) => c.code) }) : "";
     const hasReadings = Object.keys(byPart).length > 0;
     if (hasReadings || pred) {
@@ -165,7 +204,8 @@ export async function loadPromoModelView(organizationId: string, brandId: string
         answers: byPart,
         traits: mb && clean ? bookTraits(clean, mb) : null,
         bucket,
-        topThird: mb ? topThirdLevels(await loadTopThird(), product, mb) : {},
+        // Gaps only against the product's own top third, and only when it has enough earlier promos (else none).
+        topThird: baseline?.levels ?? {},
       });
     }
   }
@@ -194,7 +234,8 @@ export async function loadPromoModelView(organizationId: string, brandId: string
     mailMonth: monthKey(promo.mailMonth),
     codes: allCodes.map((c) => ({ kind: c.kind, code: c.code })),
     breakdown,
-    prediction: shown ? predictionView(shown, product, shownVersion?.label ?? null) : null,
+    prediction: shown ? predictionView(shown, product, shownVersion?.label ?? null, transcript ? { transcribe: transcript.readerModel } : {}, rerun) : null,
+    gapBaseline,
     factors,
     versions: versionViews,
     scoring: scoringState(promoId) ?? (shown ? { state: "done" } : { state: "none" }),
