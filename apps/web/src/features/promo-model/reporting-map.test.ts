@@ -151,7 +151,8 @@ describe("publications.auto-map: Reporting products", () => {
 describe("promo-model.results-records: placed by sales rows", () => {
   it("places codes by their sales rows, with the pub-code prefix as the fallback", async () => {
     const r = await runResultsRecords({ dryRun: false, codeKeys: resultKeys, consoleOrganizationId: ids.console });
-    expect(r).toMatchObject({ created: 6, errors: 0, byOrganization: { [`Sales Org ${S}`]: 3 }, toConsole: { internal: 1, external: 1, affiliate: 1 }, byRule: { sales: 4, prefix: 1, none: 1 } });
+    // Every counter in the failure message, so a skipped code says why.
+    expect(r, JSON.stringify({ ...r, promoIds: undefined })).toMatchObject({ created: 6, errors: 0, byOrganization: { [`Sales Org ${S}`]: 3 }, toConsole: { internal: 1, external: 1, affiliate: 1 }, byRule: { sales: 4, prefix: 1, none: 1 } });
     const made = await platformTx((tx) => tx.promo.findMany({ where: { source: "results_records", organizationId: { in: [ids.org, ids.console] } }, include: { codes: true } }));
     const byKey = new Map(made.map((p) => [p.codes[0]!.codeKey, p]));
     expect(byKey.get(keyOf(creative.bySales))).toMatchObject({ organizationId: ids.org, brandId: ids.brand, ownership: "internal", publicationRefId: ids.coded, publisherRefId: ids.house });
