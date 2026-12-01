@@ -15,6 +15,8 @@ You only see the pages your staff role allows. Some (Roles & groups, AI Agents, 
 
 ## The menu
 
+The menu starts with a small **Admin Panel:** label. **Admin Settings** is at the bottom.
+
 - **Organizations** (the console opens here), **Users**, **Domains**, **Apps**, **Roles & groups**
 - **Master Brain**: **Brain** and **BrainChat**
 - **Promo Analyzer**, **VidRipper**, **iSpy**, **Track Record**

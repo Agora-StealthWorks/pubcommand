@@ -13,6 +13,11 @@ describe("platform console sidebar", () => {
     expect(group("brain").children.map((child) => child.href)).toEqual(["/brain", "/brain/chat"]);
   });
 
+  it("puts Admin Settings at the bottom of the menu", () => {
+    const last = ADMIN_NAV[ADMIN_NAV.length - 1]!;
+    expect(isAdminNavGroup(last) && last.id).toBe("platform");
+  });
+
   it("shows super admins everything and hides super-admin-only pages from other roles", () => {
     const all = adminPaletteItems(visibleAdminNav("SUPER_ADMIN")).map((item) => item.href);
     expect(all).toEqual(expect.arrayContaining(["/apps", "/roles", "/agents", "/emails", "/usage", "/changelog", "/support", "/platform"]));

@@ -38,52 +38,6 @@ const PROMO_ANALYZER_PATHS = [
 ];
 
 export const ADMIN_NAV: AdminNavEntry[] = [
-  // Admin Settings first (above Organizations), as Stephen asked.
-  {
-    id: "platform",
-    label: "Admin Settings",
-    children: [
-      {
-        href: "/platform",
-        label: "Overview",
-        permissions: [
-          PLATFORM_PERMISSIONS.manageSystemEmails,
-          PLATFORM_PERMISSIONS.viewAudit,
-          PLATFORM_PERMISSIONS.manageJobs,
-          PLATFORM_PERMISSIONS.viewOrgs,
-          PLATFORM_PERMISSIONS.manageBrain,
-        ],
-      },
-      {
-        href: "/emails",
-        label: "Emails",
-        description: "The emails PubCommand sends itself (invites, sign-in links, password resets) and the masthead logo size.",
-        permissions: [PLATFORM_PERMISSIONS.manageSystemEmails],
-      },
-      // Usage holds the dashboard plus Activity, Audit and Jobs (tabs on the Usage page).
-      {
-        href: "/usage",
-        label: "Usage",
-        description: "Who uses what: the Usage dashboard, Activity, Audit and Jobs.",
-        permissions: [PLATFORM_PERMISSIONS.viewAudit, PLATFORM_PERMISSIONS.manageJobs],
-        alsoActive: (pathname) => pathname === "/audit" || pathname === "/jobs",
-      },
-      {
-        href: "/agents",
-        label: "AI Agents",
-        description: "Platform AI agents, their access and MCP connections.",
-        permissions: [PLATFORM_PERMISSIONS.manageStaff],
-        superAdminOnly: true,
-      },
-      { href: "/changelog", label: "Changelog", description: "What changed in PubCommand, release by release.", permissions: [PLATFORM_PERMISSIONS.viewOrgs] },
-      {
-        href: "/support",
-        label: "Platform Support",
-        description: "The Platform Support knowledge base: the answers support gives staff and customers.",
-        permissions: [PLATFORM_PERMISSIONS.viewOrgs],
-      },
-    ],
-  },
   { href: "/orgs", label: "Organizations", permissions: [PLATFORM_PERMISSIONS.viewOrgs] },
   {
     href: "/users",
@@ -156,6 +110,52 @@ export const ADMIN_NAV: AdminNavEntry[] = [
   { href: "/ispy", label: "iSpy", permissions: [PLATFORM_PERMISSIONS.manageIspy] },
   { href: "/track-record", label: "Track Record", permissions: [PLATFORM_PERMISSIONS.viewOrgs] },
   { href: "/reporting", label: "Reporting", permissions: [PLATFORM_PERMISSIONS.viewReporting] },
+  // Admin Settings last (at the bottom of the menu), as Stephen asked.
+  {
+    id: "platform",
+    label: "Admin Settings",
+    children: [
+      {
+        href: "/platform",
+        label: "Overview",
+        permissions: [
+          PLATFORM_PERMISSIONS.manageSystemEmails,
+          PLATFORM_PERMISSIONS.viewAudit,
+          PLATFORM_PERMISSIONS.manageJobs,
+          PLATFORM_PERMISSIONS.viewOrgs,
+          PLATFORM_PERMISSIONS.manageBrain,
+        ],
+      },
+      {
+        href: "/emails",
+        label: "Emails",
+        description: "The emails PubCommand sends itself (invites, sign-in links, password resets) and the masthead logo size.",
+        permissions: [PLATFORM_PERMISSIONS.manageSystemEmails],
+      },
+      // Usage holds the dashboard plus Activity, Audit and Jobs (tabs on the Usage page).
+      {
+        href: "/usage",
+        label: "Usage",
+        description: "Who uses what: the Usage dashboard, Activity, Audit and Jobs.",
+        permissions: [PLATFORM_PERMISSIONS.viewAudit, PLATFORM_PERMISSIONS.manageJobs],
+        alsoActive: (pathname) => pathname === "/audit" || pathname === "/jobs",
+      },
+      {
+        href: "/agents",
+        label: "AI Agents",
+        description: "Platform AI agents, their access and MCP connections.",
+        permissions: [PLATFORM_PERMISSIONS.manageStaff],
+        superAdminOnly: true,
+      },
+      { href: "/changelog", label: "Changelog", description: "What changed in PubCommand, release by release.", permissions: [PLATFORM_PERMISSIONS.viewOrgs] },
+      {
+        href: "/support",
+        label: "Platform Support",
+        description: "The Platform Support knowledge base: the answers support gives staff and customers.",
+        permissions: [PLATFORM_PERMISSIONS.viewOrgs],
+      },
+    ],
+  },
 ];
 
 export function isAdminNavGroup(entry: AdminNavEntry): entry is AdminNavGroup {
