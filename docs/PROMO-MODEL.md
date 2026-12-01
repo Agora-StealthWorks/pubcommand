@@ -14,9 +14,11 @@ The promo model predicts how a long-form promo (a sales letter or video script) 
 
 **Same-list pull**: how a promo sold compared with other promos sent to the same lists, over each list's first 30 days. Front-end promos are judged on orders, back-end promos on sales. The result is shown as a rank from 0 to 1 within front-end or back-end (`pull_rank`). It is worked out every night from Reporting's sales by the job `promo-model.pull` (`docs/REPORTING.md`, Same-list pull). When a code's result is complete (30 days on at least 3 lists) it is frozen, and predictions made before the first sale get its rank. Re-runs (first sale more than 60 days after the mail month) are reported apart and never judged.
 
-## Tracking (console → Promo model)
+## Tracking (console → Promos → Promo Model)
 
-The **Promo model** page in the admin console (`/promo-model`) is for platform staff who can see Reporting (`platform.reporting.view`). Its **Tracking** tab shows, live:
+Organizations see a read-only summary of their own predictions under **Promos → Promo Model** (`/promo-studio/model`, `promo.read`; `features/promo-model/org-model.ts`): the model card in plain words, the rules that held, counts of pre-mail predictions and backtests, promos with 30-day results, and band averages once 30 pre-mail predictions are judged. Never revenue or orders.
+
+The **Promo Model** page in the admin console (`/promo-model`, sidebar **Promos → Promo Model**) is for platform staff who can see Reporting (`platform.reporting.view`). Its **Tracking** tab shows, live:
 
 - **Rolling correlation** over the latest 50 measured promos, with a bootstrap 95% range (2,000 resamples, seeded), overall and for front-end and back-end. Below 30 measured promos it says **Not enough yet (n of 30)**.
 - **Average result rank by predicted band** (Low, Middle, High), with counts. High should sit clearly above Low.
@@ -67,6 +69,16 @@ promo keeps its row with `merged_into_id` set to the surviving promo.
 - **Merged promos are never listed.** Every promo list and count (the Promo Analyzer list, Directory, Lessons,
   Performance, best performers and real-world scores, the wiki's promos box, BrainChat's promo tools, the head-to-head
   groups, package examples) filters `merged_into_id IS NULL`. Opening a merged promo's own id still works.
+
+## Jev's role in the Promo Model
+
+Jev (TypeSafe's decision model) is used for **decisions**, not for the prediction:
+
+- **Same promo or not?** When two promos are similar but not identical, Jev gives the probability that they are one creative. The pair is flagged for review in Console → Promo model → Duplicates; nothing is merged automatically.
+- **Front-end or back-end?** When a promo has no type, Jev picks one (only when it is at least 80% sure; otherwise a person sets it). See below.
+- **BrainChat** uses Jev to route questions and to decide which chats are worth learning from.
+
+Jev does **not** score copy for the prediction. It was tested as a reader on the 158 model promos (Dec 2026): it was the most repeatable reader and matched Claude alone, but averaged with Claude it added +0.01 (noise), and it cannot read a full promo (60,000-character limit). The earlier plan to put Jev in the Promo Analyzer as a second scorer of the old 8 dimensions, a predicted tier and weight fitting is replaced by Promo Model v1 (the old 8 dimensions are retired). Results: `tools/promo-model/reader-compare/RESULTS.md`. Jev is re-tested whenever the model is refitted, through the same comparison.
 
 ## Jev decides the bucket when nothing else does
 

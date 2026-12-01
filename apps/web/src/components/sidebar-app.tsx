@@ -2,8 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-
-type Item = { label: string; href: string };
+import { sidebarItems, type OrgSubNavItem } from "@/features/navigation/org-nav-items";
 
 const STORAGE_KEY = "pc-sidebar-open";
 
@@ -26,7 +25,7 @@ function writeOpen(id: string, open: boolean) {
 
 /**
  * One app in the sidebar. An app with its own pages (e.g. Websites) opens and closes
- * when you click its name; its first sub-item is the app's overview. Each app remembers
+ * when you click its name; its first sub-item is the app's overview ("Overview", or the app's own label for it). Each app remembers
  * whether you left it open. It starts open while you are inside the app.
  */
 export function SidebarApp({
@@ -44,7 +43,7 @@ export function SidebarApp({
   icon: string;
   href: string;
   open: boolean;
-  subnav: Item[];
+  subnav: OrgSubNavItem[];
   activeSub: string | null;
   linkClass: string;
 }) {
@@ -71,7 +70,7 @@ export function SidebarApp({
       return !value;
     });
   };
-  const items = [{ label: "Overview", href }, ...subnav.filter((item) => item.href !== href)];
+  const items = sidebarItems(href, subnav);
   const overviewActive = open && (activeSub === null || activeSub === href);
   return (
     <div>

@@ -1,6 +1,34 @@
-# Promo Analyzer (`promo-studio`)
+# Promos: Promo Directory, Promo Analyzer and Promo Model (`promo-studio`)
 
 Route: `/promo-studio`. Permissions: `promo.read`, `promo.write`. Plan entitlement: `promo-studio`.
+
+## Menu
+
+The app is called **Promos** (manifest `name`, dashboard card). In the organization sidebar it opens to three
+sub-items, all `promo.read` (manifest `nav`):
+
+- **Promo Directory** → `/promo-studio`. It shares the app's own href, so it replaces the sidebar's usual "Overview"
+  (`sidebarItems`, `features/navigation/org-nav-items.ts`). Promo profiles (`/promo-studio/<id>`,
+  `/promo-studio/market/<id>`) highlight it.
+- **Promo Analyzer** → `/promo-studio/new` (upload & score). Its tool tabs (`InsightsNav`: **Upload & score**, Copy lab,
+  Performance, Lessons, Publishers & gurus, Bulk re-analyze, Training library) highlight it through the nav item's
+  `match` prefixes (`ModuleNavItem.match`, longest prefix wins in `activeSubHref`).
+- **Promo Model** → `/promo-studio/model` (below).
+
+The console sidebar has the same **Promos** group (`features/navigation/admin-nav.ts`): Promo Directory `/promo-studio`
+and Promo Analyzer `/promo-studio/new` (manageBrain), Promo Model `/promo-model` (viewReporting; `/promo-model/*` and
+`/promo-studio/model` highlight it).
+
+### Promo Model page (`/promo-studio/model`)
+
+Read-only, `promo.read`, org sites plus the console mirror. A plain-language model card (what it predicts, blind
+scoring, +0.62 rank correlation on 158 unseen promos with the caveat, only pre-mail predictions count), the rules
+whose status is `held` (`rules.ts`, titles only), and this organization's tracking from
+`features/promo-model/org-model.ts` (`loadOrgModel(orgId)`: `loadTrackedPredictions(tx, { orgId })` through
+`platformTx`, since `promo_predictions` is platform-only under RLS, always filtered to the organization):
+predictions pre-mail vs backtest (first prediction per code), promos with 30-day results, and the average pull rank per
+predicted band for judged pre-mail predictions, shown only from 30 (`MIN_MEASURED`), "Not enough yet" below. Never
+revenue or orders.
 
 One promo in, one streamed written review out (watched live), then a blind **Promo Model v1** prediction of how it will pull (Low / Middle / High), computed in code. Multi-brand: the reader, niche and compliance rules come from the brand profile, and the directory is the brand's Publication Setup.
 
@@ -111,13 +139,17 @@ promo ("profile"), 50 a page, server-rendered from query params. Data: `features
   testbed) → `pull_rank`: Top 10% ≥ 0.9, Upper 0.65–0.9, Middle 0.35–0.65, Lower 0.1–0.35, Bottom 10% < 0.1; "—"
   with no result.
 - **Predicted**: the current prediction's band, with "backtest" unless its context is `pre_mail`.
-- Filter bar directly above the table, one row that wraps on mobile: search (`q`: title, publisher, guru, publication,
+- Below 768px each promo is a tappable card (title + gurus; publisher · pub · code · type · mail date; tier and
+  predicted badges on the right) instead of the table, and the filter bar is a two-column grid (search, Ours/Market,
+  the mail-month range and Apply full width; selects two per row). No sideways scroll at 390px. From 768px: the table.
+- Filter bar directly above the table, one row that wraps on narrower desktops: search (`q`: title, publisher, guru, publication,
   code), `publisher`, `pub`, `type`, `tier` (or `none`), `band` (or `none`), `from`/`to` (mail months), `sort`
   (`mail_desc` default, `mail_asc`, `title`, `tier`), `page`. Active filters show as removable chips with **Clear filters**.
 - A row opens `/promo-studio/<id>` or `/promo-studio/market/<id>`. **+ Upload promo** opens the create form at
   `/promo-studio/new`. Never shows money (revenue, orders, price).
-- The layout no longer has a promo-list sidebar: every tab renders full width, the tab bar (`InsightsNav`) starts with
-  **Promo Directory**, and a promo profile shows "← Promo Directory". The publishers/gurus entity tab (`/promo-studio/directory`)
+- The layout no longer has a promo-list sidebar: every tab renders full width. The Promo Directory has no tab bar (it
+  is its own sidebar item); the tool tab bar (`InsightsNav`) starts with **Upload & score** (`/promo-studio/new`), and a
+  promo profile shows "← Promo Directory". The publishers/gurus entity tab (`/promo-studio/directory`)
   is labelled **Publishers & gurus**.
 
 ### The promo record page
@@ -161,11 +193,13 @@ and close of the copy (`classify.ts`, confidence 0.8 or more) and stores the ans
 ## AI agents and BrainChat
 
 Read-only agent tools in `apps/web/src/features/agents/insight-tools.ts` need `promo.read` in the brand:
-- `promo_search` (`listPromos`);
-- `promo_get` (`loadPromo` plus `analysisDigest` and the promo's results);
-- `promo_results` (`listPerformance`);
-- `promo_best_performers` (`bestPerformers`);
+- `promo_search` (the Directory's rows, `brandDirectoryRows`: predicted band and percentile, real-results tier from the same-list pull, mail month; the retired score only as `legacy_score`);
+- `promo_get` (`loadPromoModelView`: breakdown, prediction, same-list results, the held copy factors that moved it, versions, codes; IRIS rows as `iris_results`; the retired review as `legacy_review` only when an old analysis has a scorecard);
+- `promo_results` (same-list results best first; `source: "iris"` for `listPerformance`, or `both`);
+- `promo_best_performers` (Top 10% and Upper results, then predicted High; old stars only as `legacy_starred`);
 - `promo_lessons` (visible lessons, pinned first).
+
+Merged duplicates are left out of every tool, and none returns Reporting sales money.
 
 Tiers are returned as their labels. See `docs/AI-AGENTS.md`.
 

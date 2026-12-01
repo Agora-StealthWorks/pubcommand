@@ -4,12 +4,18 @@ app: promo-studio
 category: Apps
 audience: platform-wide
 order: 40
-summary: Upload a sales letter, video script or webinar script, get a full written review, and see a blind prediction of how well it will pull (Low, Middle or High). Add new drafts and score them before you mail, find any promo in the Promo Directory, and browse other publishers' promos under Market.
+summary: Everything about promos sits under Promos in the left menu. Promo Directory finds any promo (yours or other publishers'). Promo Analyzer uploads a sales letter, video script or webinar script, writes a full review and predicts, blind, how well it will pull (Low, Middle or High). Promo Model shows how well those predictions have worked.
 ---
 
 # Get a copy review of a promo with Promo Analyzer
 
-**Who it's for:** copywriters, editors, marketers · **Where:** left menu → **Promo Analyzer** (`/promo-studio`)
+**Who it's for:** copywriters, editors, marketers · **Where:** left menu → **Promos**
+
+Click **Promos** in the left menu to open it. It has three items underneath:
+
+- **Promo Directory**: every promo in one table (`/promo-studio`).
+- **Promo Analyzer**: upload and score a promo, plus the tools: **Copy lab**, **Performance**, **Lessons**, **Publishers & gurus**, **Bulk re-analyze** and **Training library** (`/promo-studio/new`).
+- **Promo Model**: what the prediction is, how well it has worked, and how it is doing for your organization (`/promo-studio/model`).
 
 > **Words to know**
 > - **Promo**: a sales piece: sales letter, VSL (video sales letter) or webinar script.
@@ -21,10 +27,10 @@ summary: Upload a sales letter, video script or webinar script, get a full writt
 
 ## Find a promo in the Promo Directory
 
-The **Promo Directory** is the first page you see when you open **Promo Analyzer**. It is a table with one row per promo.
+The **Promo Directory** is the first page you see when you open **Promos**. It is a table with one row per promo. On a phone, each promo is a card instead: the title and guru on top, then publisher, publication and code, type and mail date, with the tier and prediction on the right. Tap a card to open it.
 
-1. Open **Promo Analyzer** in the left menu.
-   *You'll see:* **Promo Directory** at the top, the tabs (**Promo Directory**, **Copy lab**, **Performance**, **Lessons**, **Publishers & gurus**, **Bulk re-analyze**, **Training library**), and a filter bar right above the table.
+1. In the left menu, click **Promos** → **Promo Directory**.
+   *You'll see:* **Promo Directory** at the top and a filter bar right above the table.
 2. In the filter bar, pick **Ours** (your brand's promos) or **Market** (other publishers' promos, read-only).
 3. Type in the search box to find a title, publisher, guru or code.
 4. Narrow the list with the drop-downs: **All publishers**, **All publications**, **Any type** (Front-end or Back-end), **Any tier**, **Any prediction**, and the **Mailed … to …** months. Choose how to sort (**Newest mail date**, **Oldest mail date**, **Title A–Z**, **Best tier first**). Click **Apply**.
@@ -46,7 +52,7 @@ Tips:
 
 ## Analyze a promo
 
-1. Open **Promo Analyzer** in the left menu and click **+ Upload promo** (top right of the Promo Directory).
+1. In the left menu, click **Promos** → **Promo Analyzer** (or **+ Upload promo**, top right of the Promo Directory). The **Upload & score** tab opens.
    *You'll see:* the **Analyze a promo** page.
 
 2. Add the promo one of two ways:
@@ -109,8 +115,8 @@ On **Breakdown**, click **Edit**, correct the fields and click **Save breakdown*
 Market promos are promos from other publishers (for example Paradigm, Banyan or Stansberry) that the PubCommand team
 collected. Every organization can read them, like a shared swipe file. You can't change them.
 
-1. Open **Promo Analyzer**.
-2. In the filter bar of the **Promo Directory**, click **Market**. (Click **Ours** to go back to your own promos.)
+1. In the left menu, click **Promos** → **Promo Directory**.
+2. In the filter bar, click **Market**. (Click **Ours** to go back to your own promos.)
 3. Type in the search box to find a title, publisher, guru or code. Pick **Front-end** or **Back-end** under **Any type** to show only that kind, then click **Apply**.
 4. Click a promo to open it. The top says **Market promo · captured by PubCommand staff · read-only**.
 5. Read its headline, the predicted pull, the **Breakdown**, **Copy factors** and **Versions & drafts**.
@@ -123,7 +129,7 @@ Tips:
 
 Use **Copy lab** when you have two to five versions of the copy for the same product (different leads, headlines or whole drafts) and want to know which to split-test first.
 
-1. In Promo Analyzer, click **Copy lab** in the menu above the page.
+1. Click **Promos** → **Promo Analyzer**, then the **Copy lab** tab above the page.
 2. Click **New comparison**.
 3. Give it a **Name**, type the **Product code** (like TPU), choose **Front-end or back-end**, and add the **Planned mail month** if you know it.
 4. For each variant, type a **label** and click **Paste** or **Upload** (Word, PDF, scanned pages or screenshots). Click **+ Add a variant** for more, up to five.
@@ -146,7 +152,21 @@ You no longer type scores. Real results come from sales automatically, and **Mor
 
 Everything you teach also goes into your brand's **Brain**.
 
+## See how good the predictions are (Promo Model)
+
+1. In the left menu, click **Promos** → **Promo Model**.
+2. **What it predicts** and **How well it has worked** explain the prediction in plain words. In testing it matched real results at about +0.62 (on a scale from −1 to +1) on 158 promos it had never seen.
+3. **Your tracking** shows your own numbers: how many promos were predicted before mailing, how many are backtests (scored after mailing, never used to judge the model), and how many have their 30-day results.
+4. **Average result rank by predicted band** appears once 30 of your promos predicted before mailing have results. Until then it says **Not enough yet**. Promos called **High** should do better on average than promos called **Low**.
+5. **What held up** lists the copy advice that matched real results in testing.
+
+The page is read-only and never shows revenue or orders.
+
 ## Other tabs
+
+These are tabs at the top of **Promo Analyzer**:
+
+- **Upload & score**: upload a promo and get its review and prediction.
 
 - **Copy lab**: rank drafts for the same product before you split-test them.
 - **Performance**: how analyzed promos did.

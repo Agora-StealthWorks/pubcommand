@@ -2,9 +2,10 @@ import { appendPlatformAudit, tenantDb } from "@pubcommand/db";
 import { after } from "next/server";
 import { scoringState, startScoring } from "../promo-model/pipeline";
 import { loadPromoModelView } from "../promo-model/view";
-import type { CopyFactor, ScoringState } from "../promo-model/view-types";
+import type { ScoringState } from "../promo-model/view-types";
 import { agentCan, type AgentContext } from "./context";
 import { platformOrganization } from "./insight-tools";
+import { predictionJson, topFactors } from "./promo-model-json";
 import { ToolError, UUID, str, type Tool } from "./tool-kit";
 
 /**
@@ -49,15 +50,6 @@ async function findPromo(ctx: AgentContext, args: Record<string, unknown>, promo
   return { organizationId: org.id, organizationName: org.name, brandId: promo.brandId, promoId: promo.id };
 }
 
-/** Factors that move the prediction first (a held rule with a direction), then gaps against the product's top third. */
-function topFactors(factors: CopyFactor[]) {
-  const weight = (f: CopyFactor) => (f.direction !== 0 ? 2 : 0) + (f.gap ? 1 : 0);
-  return [...factors]
-    .sort((a, b) => weight(b) - weight(a))
-    .slice(0, TOP_FACTORS)
-    .map((f) => ({ key: f.key, label: f.label, group: f.group, value: f.value, status: f.status, direction: f.direction === 1 ? "helps" : f.direction === -1 ? "hurts" : "neutral", gap: f.gap }));
-}
-
 export const PROMO_MODEL_TOOLS: Tool[] = [
   {
     name: "promo_model_get",
@@ -89,25 +81,11 @@ export const PROMO_MODEL_TOOLS: Tool[] = [
           creative_code: view.creativeCode,
           mail_month: view.mailMonth ?? null,
           codes: view.codes,
-          prediction: p
-            ? {
-                band: p.band,
-                percentile: Math.round(p.percentile * 1000) / 10,
-                bucket: p.bucket,
-                mode: p.mode,
-                context: p.backtest ? "backtest" : "pre_mail",
-                late: p.late,
-                model_version: p.modelVersion,
-                scored_at: p.scoredAt,
-                version: p.versionLabel,
-                parts: p.parts.map((part) => ({ part: part.key, label: part.label, percentile: part.percentile == null ? null : Math.round(part.percentile * 1000) / 10, detail: part.detail })),
-                result: p.result ? { pull_rank_pct: Math.round(p.result.pullRank * 1000) / 10, measured_at: p.result.measuredAt, landed_in_band: p.result.landedInBand } : null,
-              }
-            : null,
+          prediction: p ? predictionJson(p) : null,
           scoring: view.scoring,
           can_score: view.canScore,
           breakdown: view.breakdown,
-          copy_factors: topFactors(view.factors),
+          copy_factors: topFactors(view.factors, TOP_FACTORS),
           factor_count: view.factors.length,
           versions: view.versions.map((v) => ({ id: v.id, label: v.label, status: v.status, primary: v.isPrimary, mail_month: v.mailMonth, band: v.predictionBand })),
           note: "Percentiles are 0-100 within the bucket. A backtest scores a promo that already mailed; only pre_mail predictions count in tracking.",

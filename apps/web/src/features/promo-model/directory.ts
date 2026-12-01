@@ -13,7 +13,7 @@ import { normalizeCode, promoCodeKeys } from "../../../../../modules/promo-studi
 import { loadOverrides } from "../promos/insights";
 import {
   filterRows, mailDateOf, optionsOf, pageRows, sortRows, tierOfRank,
-  type DirectoryFilters, type DirectoryRow, type DirectoryScope, type DirectorySort,
+  type DirectoryFilters, type DirectoryPull, type DirectoryRow, type DirectoryScope, type DirectorySort,
 } from "./directory-core";
 import { listMarketPromos } from "./market";
 import { bucketOf, productOf } from "./pipeline";
@@ -36,7 +36,7 @@ export type DirectoryResult = {
 };
 
 /** A promo before enrichment: the fields the directory needs, plus the ids it looks up. */
-type BaseRow = Omit<DirectoryRow, "mailDate" | "tier" | "prediction"> & {
+type BaseRow = Omit<DirectoryRow, "mailDate" | "tier" | "prediction" | "pull"> & {
   codeKey: string | null;
   predictionId: string | null;
   mailMonth: Date | null;
@@ -46,16 +46,43 @@ type BaseRow = Omit<DirectoryRow, "mailDate" | "tier" | "prediction"> & {
 const testbed = (MAIL_MONTHS as { months: Record<string, string> }).months;
 const bandOf = (b: string): PromoBand => (b === "low" || b === "high" ? b : "middle");
 
+type PullRow = { codeKey: string; bucket: string; pullRank: number; lists: number; windowEnd: Date; source: string; mailMonth: Date | null };
+const PULL_SELECT = { codeKey: true, bucket: true, pullRank: true, lists: true, windowEnd: true, source: true, mailMonth: true } as const;
+
+/** The current pull of each code in each bucket, keyed "codeKey|bucket"; Reporting's pull wins over the testbed's. */
+export function currentPullMap(pulls: readonly PullRow[]): Map<string, PullRow> {
+  const out = new Map<string, PullRow>();
+  for (const p of pulls) {
+    const k = `${p.codeKey}|${p.bucket}`;
+    const had = out.get(k);
+    if (!had || (had.source !== "reporting" && p.source === "reporting")) out.set(k, p);
+  }
+  return out;
+}
+
+/** The pull of a code in the promo's bucket (no bucket: front-end, then back-end), as a DirectoryPull. */
+export function pullFor(map: ReadonlyMap<string, PullRow>, codeKey: string | null | undefined, bucket: PromoBucket | null | undefined): DirectoryPull | null {
+  if (!codeKey) return null;
+  const p = bucket ? map.get(`${codeKey}|${bucket}`) : (map.get(`${codeKey}|front_end`) ?? map.get(`${codeKey}|back_end`));
+  if (!p) return null;
+  return { rank: p.pullRank, bucket: p.bucket === "back_end" ? "back_end" : "front_end", lists: p.lists, measured: p.windowEnd.toISOString().slice(0, 10) };
+}
+
+/** The current same-list pulls of these code keys (platform read), for pullFor. */
+export async function loadCurrentPulls(keys: readonly string[]): Promise<Map<string, PullRow>> {
+  const wanted = [...new Set(keys.filter(Boolean))];
+  if (!wanted.length) return new Map();
+  return currentPullMap(await platformTx((tx) => tx.promoPull.findMany({ where: { codeKey: { in: wanted }, kind: "current" }, select: PULL_SELECT })));
+}
+
 /** Tier, mail date and prediction for each base row (platform reads only). */
 export async function enrichRows(base: readonly BaseRow[]): Promise<DirectoryRow[]> {
   const keys = [...new Set(base.map((r) => r.codeKey).filter((k): k is string => Boolean(k)))];
   const predictionIds = [...new Set(base.map((r) => r.predictionId).filter((id): id is string => Boolean(id)))];
   const { pulls, predictions, reporting } = await platformTx(async (tx) => {
     const [pulls, predictions, reporting] = await Promise.all([
-      keys.length
-        ? tx.promoPull.findMany({ where: { codeKey: { in: keys }, kind: "current" }, select: { codeKey: true, bucket: true, pullRank: true, source: true, mailMonth: true } })
-        : [],
-      predictionIds.length ? tx.promoPrediction.findMany({ where: { id: { in: predictionIds } }, select: { id: true, band: true, parts: true } }) : [],
+      keys.length ? tx.promoPull.findMany({ where: { codeKey: { in: keys }, kind: "current" }, select: PULL_SELECT }) : [],
+      predictionIds.length ? tx.promoPrediction.findMany({ where: { id: { in: predictionIds } }, select: { id: true, band: true, percentile: true, parts: true } }) : [],
       keys.length
         ? tx.$queryRaw<{ key: string; mail: Date | null }[]>`
             SELECT regexp_replace(upper(creative_code), '[^A-Z0-9]', '', 'g') AS key, min(mail_date) AS mail FROM sales_records
@@ -65,24 +92,14 @@ export async function enrichRows(base: readonly BaseRow[]): Promise<DirectoryRow
     return { pulls, predictions, reporting };
   });
 
-  // The current pull of a code in a bucket; Reporting's pull wins over the testbed's.
-  const pullOf = new Map<string, (typeof pulls)[number]>();
-  for (const p of pulls) {
-    const k = `${p.codeKey}|${p.bucket}`;
-    const had = pullOf.get(k);
-    if (!had || (had.source !== "reporting" && p.source === "reporting")) pullOf.set(k, p);
-  }
+  const pullMap = currentPullMap(pulls);
   const reportingMail = new Map<string, Date>();
   for (const r of reporting) if (r.mail) reportingMail.set(r.key, r.mail);
   for (const p of pulls) if (p.mailMonth && !reportingMail.has(p.codeKey)) reportingMail.set(p.codeKey, p.mailMonth);
   const predictionById = new Map(predictions.map((p) => [p.id, p]));
 
   return base.map(({ codeKey, predictionId, mailMonth, runStartDate, ...row }) => {
-    const pull = codeKey
-      ? row.bucket
-        ? pullOf.get(`${codeKey}|${row.bucket}`)
-        : (pullOf.get(`${codeKey}|front_end`) ?? pullOf.get(`${codeKey}|back_end`))
-      : undefined;
+    const pull = pullFor(pullMap, codeKey, row.bucket);
     const prediction = predictionId ? predictionById.get(predictionId) : undefined;
     const context = prediction?.parts && typeof prediction.parts === "object" ? (prediction.parts as { context?: string }).context : undefined;
     return {
@@ -93,10 +110,16 @@ export async function enrichRows(base: readonly BaseRow[]): Promise<DirectoryRow
         testbedMonth: codeKey ? testbed[codeKey] : null,
         runStartDate,
       }),
-      tier: tierOfRank(pull?.pullRank),
-      prediction: prediction ? { band: bandOf(prediction.band), backtest: context !== "pre_mail" } : null,
+      tier: tierOfRank(pull?.rank),
+      pull,
+      prediction: prediction ? { band: bandOf(prediction.band), backtest: context !== "pre_mail", percentile: prediction.percentile } : null,
     };
   });
+}
+
+/** This brand's promos (not deleted, not merged), enriched: the same rows the Directory's Ours tab lists (AI agents use it). */
+export async function brandDirectoryRows(organizationId: string, brandId: string): Promise<DirectoryRow[]> {
+  return enrichRows(await ourRows(organizationId, brandId));
 }
 
 /** This brand's promos (not deleted, not merged), with publisher and guru names as the Directory tab resolves them. */

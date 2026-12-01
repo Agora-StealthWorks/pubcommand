@@ -42,9 +42,13 @@ const nextMonthStart = (month: string) => {
   return date;
 };
 
-/** Every prediction with its pull rank, whether it was scored pre-mail, and whether its code is a re-run. */
-export async function loadTrackedPredictions(tx: Prisma.TransactionClient): Promise<(TrackedPrediction & { readingIds: string[] })[]> {
+/**
+ * Every prediction with its pull rank, whether it was scored pre-mail, and whether its code is a re-run.
+ * `orgId` keeps only one organization's predictions (its Promos → Promo Model page); omit it for the platform report.
+ */
+export async function loadTrackedPredictions(tx: Prisma.TransactionClient, options: { orgId?: string } = {}): Promise<(TrackedPrediction & { readingIds: string[] })[]> {
   const rows = await tx.promoPrediction.findMany({
+    ...(options.orgId ? { where: { orgId: options.orgId } } : {}),
     select: {
       id: true,
       codeKey: true,

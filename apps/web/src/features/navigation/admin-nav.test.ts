@@ -24,14 +24,43 @@ describe("platform console sidebar", () => {
     expect(ops).toContain("/usage");
   });
 
-  it("shows Promo model to the staff who can see Reporting", () => {
+  it("shows Promo Model to the staff who can see Reporting", () => {
     const hrefs = (role: "SUPER_ADMIN" | "OPS" | "SUPPORT" | "BILLING") => adminPaletteItems(visibleAdminNav(role)).map((item) => item.href);
     expect(hrefs("SUPER_ADMIN")).toContain("/promo-model");
     expect(hrefs("OPS")).toContain("/promo-model");
     expect(hrefs("SUPPORT")).not.toContain("/promo-model");
     expect(hrefs("BILLING")).not.toContain("/promo-model");
-    const link = ADMIN_NAV.find((entry) => !isAdminNavGroup(entry) && entry.href === "/promo-model");
-    expect(link && !isAdminNavGroup(link) && adminLinkActive("/promo-model/rules", link)).toBe(true);
+  });
+
+  it("puts Promo Directory, Promo Analyzer and Promo Model under one Promos group", () => {
+    const promos = group("promos");
+    expect(promos.label).toBe("Promos");
+    expect(promos.children.map((child) => [child.label, child.href])).toEqual([
+      ["Promo Directory", "/promo-studio"],
+      ["Promo Analyzer", "/promo-studio/new"],
+      ["Promo Model", "/promo-model"],
+    ]);
+    const tops = ADMIN_NAV.flatMap((entry) => (isAdminNavGroup(entry) ? [] : [entry.href]));
+    expect(tops).not.toContain("/promo-studio");
+    expect(tops).not.toContain("/promo-model");
+    expect(adminPaletteItems([promos]).map((item) => item.label)).toEqual(["Promos › Promo Directory", "Promos › Promo Analyzer", "Promos › Promo Model"]);
+  });
+
+  it("highlights the right Promos sub-item for each page", () => {
+    const promos = group("promos");
+    const active = (pathname: string) => promos.children.filter((child) => adminLinkActive(pathname, child, promos.children)).map((child) => child.label);
+    for (const path of ["/promo-studio", "/promo-studio/9b1c2d3e-0000-4000-8000-000000000000", "/promo-studio/abc/package/new", "/promo-studio/market/abc"]) {
+      expect(active(path), path).toEqual(["Promo Directory"]);
+    }
+    for (const path of ["/promo-studio/new", "/promo-studio/copy-lab", "/promo-studio/copy-lab/x", "/promo-studio/performance", "/promo-studio/lessons", "/promo-studio/directory", "/promo-studio/bulk", "/promo-studio/training"]) {
+      expect(active(path), path).toEqual(["Promo Analyzer"]);
+    }
+    for (const path of ["/promo-model", "/promo-model/rules", "/promo-model/duplicates", "/promo-studio/model"]) {
+      expect(active(path), path).toEqual(["Promo Model"]);
+    }
+    expect(adminGroupActive("/reporting", promos)).toBe(false);
+    // The Promos group needs manageBrain or viewReporting: Billing sees none of it.
+    expect(visibleAdminNav("BILLING").some((entry) => isAdminNavGroup(entry) && entry.id === "promos")).toBe(false);
   });
 
   it("drops a group whose sub-items are all hidden", () => {

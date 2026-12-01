@@ -2,6 +2,8 @@ export type ModuleNavItem = {
   label: string;
   href: string;
   permission?: string;
+  /** Extra path prefixes that count as this sub-item in the sidebar (e.g. an app's tool tabs under one entry). */
+  match?: readonly string[];
 };
 
 /** read = look at data; write = create/change/publish; admin = organization administration only. */

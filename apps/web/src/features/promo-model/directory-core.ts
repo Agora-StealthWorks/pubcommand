@@ -101,9 +101,14 @@ export type DirectoryRow = {
   promoType: string | null;
   mailDate: DirectoryMailDate | null;
   tier: DirectoryTier | null;
-  prediction: { band: PromoBand; backtest: boolean } | null;
+  /** percentile: 0..1 within the bucket (filled by enrichRows; optional for older callers). */
+  prediction: { band: PromoBand; backtest: boolean; percentile?: number } | null;
+  /** The same-list result behind the tier: pull rank (0–1], lists, the last sale day counted (YYYY-MM-DD). No money. */
+  pull?: DirectoryPull | null;
   createdAt: string;
 };
+
+export type DirectoryPull = { rank: number; bucket: PromoBucket; lists: number; measured: string };
 
 export type DirectorySort = "mail_desc" | "mail_asc" | "title" | "tier";
 export const DIRECTORY_SORTS: readonly DirectorySort[] = ["mail_desc", "mail_asc", "title", "tier"];

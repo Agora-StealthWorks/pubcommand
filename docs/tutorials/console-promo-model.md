@@ -1,25 +1,28 @@
 ---
-title: "Promo model: tracking and rules (staff)"
+title: "Promo Model: tracking and rules (staff)"
 app: console
 category: Platform staff
 audience: platform-admin
 order: 21
-summary: "How to read the Promo model page: is the model's prediction matching real results, which alarms are on, which copy rules held up, and how to review possible duplicate promos."
+summary: "How to read the Promo Model page (console sidebar: Promos → Promo Model): is the model's prediction matching real results, which alarms are on, which copy rules held up, and how to review possible duplicate promos."
 ---
 
-# Promo model: tracking and rules (staff)
+# Promo Model: tracking and rules (staff)
 
-The **Promo model** page shows whether the promo model is working. The model predicts, before a promo mails, how well it will sell compared with other promos sent to the same lists. Thirty days after a promo mails, its real result comes in. This page compares the two.
+In the console sidebar, **Promos** has three items: **Promo Directory** (every promo), **Promo Analyzer** (upload and score, with its tool tabs) and **Promo Model** (this page). You see **Promo Model** if you can see Reporting, and the other two if you have Master Brain access.
+
+The **Promo Model** page shows whether the promo model is working. The model predicts, before a promo mails, how well it will sell compared with other promos sent to the same lists. Thirty days after a promo mails, its real result comes in. This page compares the two.
 
 ## When to use it
 
 - Once a month, to see if the model's predictions are matching real results.
+- Organizations see a simpler, read-only version of their own numbers under **Promos → Promo Model** in their app.
 - When someone asks "how good is the promo model?".
 - To see which copy rules (like "put a hook in the lead") held up on real promos.
 
 ## Read the Tracking tab
 
-1. In the console sidebar, click **Promo model**. The **Tracking** tab opens.
+1. In the console sidebar, click **Promos** → **Promo Model**. The **Tracking** tab opens.
 2. **Rolling correlation** is the main number. It goes from −1 to +1. Higher is better; above +0.35 is healthy. The range next to it shows how sure we are.
    - If it says **Not enough yet**, fewer than 30 promos have results. Wait for more.
 3. **Average result rank by predicted band** is the simplest check. Promos the model called **High** should do better on average than promos it called **Low**. The number in brackets is how many promos are in each band.

@@ -17,8 +17,8 @@ type AppCard = {
 const CARDS: AppCard[] = [
   {
     moduleId: "promo-studio",
-    name: "Promo Analyzer",
-    description: "Upload promos, score them, and build the copy package from what works.",
+    name: "Promos",
+    description: "Every promo in one directory, the Promo Analyzer to upload and score new ones, and the Promo Model's track record.",
     icon: "📣",
     category: "Copy & Promos",
   },
@@ -207,7 +207,8 @@ export function dashboardCards(apps: VisibleApp[], settings: AppCardSettings = {
   ).map((app) => ({ ...app, image: appCardImage(app.moduleId, settings[app.moduleId]) }));
 }
 
-export type SubNavItem = { label: string; href: string };
+/** `match`: extra path prefixes that count as this item (see ModuleNavItem). */
+export type SubNavItem = { label: string; href: string; match?: string[] };
 export type VisibleApp = AppCard & { href: string; /** The app's own pages, shown under it in the sidebar while it is open. */ subnav: SubNavItem[] };
 
 /**
@@ -229,7 +230,7 @@ export function visibleApps(subject: AccessSubject, scope: AccessScope, niche: N
     const entry = manifest.nav[0];
     if (!entry) return [];
     if (entry.permission && !can(subject, entry.permission, scope)) return [];
-    const subnav = manifest.nav.slice(1).filter((item) => !item.permission || can(subject, item.permission, scope)).map((item) => ({ label: item.label, href: item.href }));
+    const subnav = manifest.nav.slice(1).filter((item) => !item.permission || can(subject, item.permission, scope)).map((item) => ({ label: item.label, href: item.href, ...(item.match?.length ? { match: [...item.match] } : {}) }));
     return [{ ...card, href: entry.href, subnav }];
   });
 }
