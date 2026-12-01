@@ -31,7 +31,8 @@ import { emptyView, legacyTabHref } from "@/features/promo-model/ui/format";
 import { resolveMergedPromo, type MergedPromo } from "@/features/promo-model/dedupe";
 import { loadCurrentPulls, pullFor, tierOfRank } from "@/features/promo-model/directory";
 import { resultLabel } from "@/features/promo-model/ui/directory-view";
-import { tenantDb } from "@pubcommand/db";
+import { platformTx, tenantDb } from "@pubcommand/db";
+import { promoScope } from "@/features/promos/record-scope";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
 import { normalizeCode } from "../../../../../../../../../modules/promo-studio/performance";
 import { readStaff } from "@/lib/auth";
@@ -43,11 +44,12 @@ import { MissingLinksNotice, missingPromoLinks } from "@/features/promo-model/ui
 
 /** Where a merged promo's link goes: the winner on this site, or on its organization's site when the viewer may open it. */
 async function mergedPromoHref(
-  ctx: { resolved: { id: string }; brand: { id: string }; request: { site: { kind: string } }; memberships: { organizationId: string }[]; auth: { user?: { id: string } | null } },
+  ctx: { resolved: { id: string; slug: string }; brand: { id: string }; request: { site: { kind: string } }; memberships: { organizationId: string }[]; auth: { user?: { id: string } | null } },
   merged: MergedPromo,
 ): Promise<string | null> {
   const path = `/promo-studio/${merged.winnerId}`;
-  if (merged.organizationId === ctx.resolved.id) return path;
+  // The console opens every organization's promo here.
+  if (merged.organizationId === ctx.resolved.id || ctx.resolved.slug === CONSOLE_ORG_SLUG) return path;
   const member = ctx.memberships.some((m) => m.organizationId === merged.organizationId);
   const staff = ctx.auth.user ? await readStaff(ctx.auth.user.id) : null;
   if (!member && !hasFullPlatformAccess(staff?.role)) return null;
@@ -78,7 +80,11 @@ function kb(size: number) {
   return size > 1024 * 1024 ? `${(size / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(size / 1024))} KB`;
 }
 
-/** The promo record page: the promo's headline and prediction, its versions, and tabs. The admin console re-exports it. */
+/**
+ * The promo record page: the promo's headline and prediction, its versions, and tabs. The admin console re-exports it
+ * and opens ANY organization's promo here with every control (promos/record-scope.ts): the page reads and the forms
+ * change the promo in its owning organization and brand.
+ */
 export default async function PromoPage({
   params,
   searchParams,
@@ -102,8 +108,12 @@ export default async function PromoPage({
   }
   const { ctx, writable } = access;
   const inConsole = ctx.resolved.slug === CONSOLE_ORG_SLUG;
+  // Where the promo lives: this organization, or in the console the promo's owning organization and brand.
+  const scope = await promoScope(ctx, promoId);
+  const orgId = scope?.organizationId ?? ctx.resolved.id;
+  const brand = scope?.brand ?? ctx.brand;
   // An organization never opens a "Platform admins only" promo, its own included; the console opens every promo.
-  const loaded = await loadPromo(ctx.resolved.id, ctx.brand.id, promoId, { console: inConsole });
+  const loaded = scope ? await loadPromo(orgId, brand.id, promoId, { console: inConsole }) : null;
   if (!loaded) {
     // A promo of another brand of this organization (Our promos lists every brand): switch to its brand and open it.
     if (!inConsole && /^[0-9a-f-]{36}$/i.test(promoId)) {
@@ -124,7 +134,7 @@ export default async function PromoPage({
   const legacy = current && !v2 ? (current.result as PromoAnalysisResult) : null;
   const parsed = v2 ? parseAnalysis(v2.sections) : null;
   const card = v2 ? effectiveScorecard(v2) : null;
-  const digest = current ? analysisDigest(current.result, ctx.brand.name) : null;
+  const digest = current ? analysisDigest(current.result, brand.name) : null;
   const { tab, section: askedSection } = resolveRecordTab(query.tab, query.section);
   const hasOldCub = Boolean(v2?.sections.CUB?.trim()) || Boolean(legacy?.cub?.length);
   const baseSections: readonly (readonly [string, string])[] = busy ? [["live", "Analysis (live)"]] : v2 ? SECTION_TABS : legacy ? LEGACY_TABS : [];
@@ -132,11 +142,15 @@ export default async function PromoPage({
   const section = reviewSections.some(([key]) => key === askedSection) ? askedSection! : (reviewSections[0]?.[0] ?? null);
   // The console, for platform admins: the Visibility setting (More → Details) and a read-only line in the header.
   const visibility = inConsole && hasFullPlatformAccess((await readStaff(ctx.auth.user.id))?.role) ? await readPromoVisibility(promo.id) : null;
+  // The console on another organization's promo: whose it is (every change here is made in that organization's record).
+  const owner = inConsole && orgId !== ctx.resolved.id
+    ? await platformTx((tx) => tx.organization.findUnique({ where: { id: orgId }, select: { name: true } }))
+    : null;
   const [packages, insights, pickerOptions, view] = await Promise.all([
-    tab === "more" ? listPackages(ctx.resolved.id, promo.id) : Promise.resolve([]),
-    promoInsights(ctx.resolved.id, ctx.brand.id, promo.id),
-    tab === "more" ? getPickerOptions(ctx.resolved.id, ctx.brand.id) : Promise.resolve(null),
-    loadPromoModelView(ctx.resolved.id, ctx.brand.id, promo.id, query.version),
+    tab === "more" ? listPackages(orgId, promo.id) : Promise.resolve([]),
+    promoInsights(orgId, brand.id, promo.id, { console: inConsole }),
+    tab === "more" ? getPickerOptions(orgId, brand.id) : Promise.resolve(null),
+    loadPromoModelView(orgId, brand.id, promo.id, query.version),
   ]);
   // The registry pickers (editing the promo's publisher, publication and gurus): options cascade from the query.
   const editingLinks = writable && query.links === "1" && tab === "breakdown";
@@ -153,11 +167,11 @@ export default async function PromoPage({
         return { selection, q: (query.rq ?? "").slice(0, 100), guruIds };
       })()
     : null;
-  // Only registry records this organization may see (no other organization's hidden publishers).
-  const pickerIndex = registryPicker ? orgRegistry(await loadRegistryIndex(), ctx.resolved.id) : null;
+  // Only registry records the owner organization may see (no other organization's hidden publishers), in the console too.
+  const pickerIndex = registryPicker ? orgRegistry(await loadRegistryIndex(), orgId) : null;
   const perf = insights.performance.find((row) => row.tier) ?? insights.performance[0] ?? null;
-  const similar = tab === "results" ? similarOutcomes({ id: promo.id, vector: scoreVector(digest?.scores), promoType: promo.promoType }, await trainingPairs(ctx.resolved.id, ctx.brand.id)) : null;
-  const [calibration, gallery] = tab === "more" ? await Promise.all([calibrationPoints(ctx.resolved.id, ctx.brand.id), bestPerformers(ctx.resolved.id, ctx.brand.id)]) : [[], []];
+  const similar = tab === "results" ? similarOutcomes({ id: promo.id, vector: scoreVector(digest?.scores), promoType: promo.promoType }, await trainingPairs(orgId, brand.id)) : null;
+  const [calibration, gallery] = tab === "more" ? await Promise.all([calibrationPoints(orgId, brand.id), bestPerformers(orgId, brand.id)]) : [[], []];
   // Real results: Reporting's same-list pull for a promo with Reporting sales; the Performance import only as the fallback.
   const realScore = promo.performanceScore ?? (insights.reporting ? percentileScore(insights.reporting.pull?.rank ?? null) : perf?.tier ? percentileScore(perf.percentile) : null);
   const fk = promo.fkReadingEase != null && promo.fkGradeLevel != null ? { ease: promo.fkReadingEase, grade: promo.fkGradeLevel } : null;
@@ -254,7 +268,7 @@ export default async function PromoPage({
       {legacy && shownLegacyTab === "cub" ? <CubTab result={legacy} sourceText={promo.sourceText} /> : null}
       {legacy && shownLegacyTab === "offer" ? <OfferTab result={legacy} /> : null}
       {legacy && shownLegacyTab === "tease" ? <TeaseTab result={legacy} /> : null}
-      {legacy && shownLegacyTab === "compliance" ? <ComplianceTab result={legacy} rules={brandProfile(ctx.brand).complianceRules} /> : null}
+      {legacy && shownLegacyTab === "compliance" ? <ComplianceTab result={legacy} rules={brandProfile(brand).complianceRules} /> : null}
     </div>
   );
 
@@ -297,6 +311,16 @@ export default async function PromoPage({
       notices={
         <>
           <Flash error={query.error} notice={query.notice} />
+          {owner ? (
+            <p className="text-sm text-muted">
+              {owner.name} · {brand.name} · you can change anything here: every change is made in {owner.name}&apos;s record and logged for both.
+            </p>
+          ) : null}
+          {inConsole ? (
+            <p className="text-xs text-muted">
+              Duplicates and merges: <Link href="/promo-model/duplicates" className="text-accent hover:underline">Promo model → Duplicates</Link>.
+            </p>
+          ) : null}
           {visibility ? <VisibilityLine state={visibility} changeHref={`/promo-studio/${promo.id}?tab=more#visibility`} /> : null}
           {view && missingPromoLinks(view.registry) ? <MissingLinksNotice promoId={promo.id} writable={writable} /> : null}
         </>
@@ -420,7 +444,7 @@ export default async function PromoPage({
                 <Label htmlFor="title">Title</Label>
                 <Input id="title" name="title" defaultValue={promo.title} maxLength={200} />
               </div>
-              <PromoDetailsFields values={promo} options={pickerOptions ? { publishers: [ctx.brand.name], ...pickerOptions } : undefined} />
+              <PromoDetailsFields values={promo} options={pickerOptions ? { publishers: [brand.name], ...pickerOptions } : undefined} />
               <Button type="submit">Save details</Button>
             </form>
           ) : (
@@ -488,7 +512,7 @@ export default async function PromoPage({
             {promo.trainingNotes ? <p className="whitespace-pre-wrap text-muted">Notes: {promo.trainingNotes}</p> : null}
           </section>
           <section className="rounded-xl border border-line bg-white p-5">
-            <h2 className="mb-3 font-semibold">Calibration for {ctx.brand.name}</h2>
+            <h2 className="mb-3 font-semibold">Calibration for {brand.name}</h2>
             <CalibrationChart points={calibration} highlightId={promo.id} />
           </section>
           <section className="space-y-3">

@@ -4,7 +4,7 @@ app: console
 category: Platform staff
 audience: platform-admin
 order: 21
-summary: "How to read the Promo Model page (console: Promos → Promo Model): how the model works, whether predictions match real results, alarms, copy rules, duplicate review, the Playground, Sharing, who sees each promo (Visibility), and the console's complete Promo Directory."
+summary: "How to read the Promo Model page (console: Promos → Promo Model): how the model works, whether predictions match real results, alarms, copy rules, duplicate review, the Playground, Sharing, who sees each promo (Visibility), and the console's complete Promo Directory, where you can open any promo and change anything."
 ---
 
 # Promo Model: tracking and rules (staff)
@@ -63,12 +63,32 @@ and brand, plus the market library.
 1. Click **Promos → Promo Directory**. **All promos** is selected.
 2. Use **All organizations** and **All brands** to narrow it to one organization or brand, plus the usual filters
    (publisher, publication, guru, type, tier, prediction, **Copy: any**, mail months).
-3. Each row shows its **Organization · Brand**. Click a row: console promos open their own page; another
-   organization's promo opens read-only with its organization and brand on top, and **Open in …** takes a platform
-   admin to it on that organization's site.
+3. Each row shows its **Organization · Brand**. Click any row to open the promo's full page.
 4. To find older promos that still need a publisher or guru, choose **Missing publisher or guru** in the filter bar
-   and click **Apply**. Those rows also say **Needs publisher and guru** under the title. Open one and use **Open in …**
-   (or the promo's own page for console promos) and **Add publisher and guru** to fix it.
+   and click **Apply**. Those rows also say **Needs publisher and guru** under the title. Open one and click
+   **Add publisher and guru** to fix it.
+
+## Open any promo and change anything
+
+In the console you can open any promo and change anything. It does not matter which organization owns it or who
+it is shown to (even **Platform admins only** and market promos).
+
+1. Click **Promos → Promo Directory** and click the promo.
+   *You'll see:* the promo's full page. On another organization's promo, a line under the title names the
+   organization and brand.
+2. Use the same buttons the organization has: **Score now**, **+ Add new draft**, **Analyze** / **Re-analyze**,
+   **Scoring details** (front-end or back-end, creative code, mail month), **Edit** on the Breakdown, **Add publisher
+   and guru**, and under **More**: Details, Documents, Package, Copy lab and **Delete promo**.
+3. Console-only extras: **Visibility** (platform admins) under **More → Details**, and a link to **Promo model →
+   Duplicates** to merge duplicates.
+
+Tips:
+- Your change is saved on the organization's own promo. It shows up for them right away.
+- Every change is recorded twice: in the platform audit log and in the organization's **Activity**, marked as made
+  from the console.
+- **Score now** works exactly as it does for the organization: it takes a few minutes, and older predictions are kept
+  as they were.
+- You need Master Brain access to open the Promo Directory and change promos. Support staff cannot.
 
 ## Choose who sees a promo (Visibility)
 
@@ -89,7 +109,7 @@ Visibility is one of the promo's own settings, not a column in the Promo Directo
 1. Open **Promos → Promo Directory** and click the promo.
    *You'll see:* a small line under the title, for example **Visibility: All organizations (default) · Change in settings**.
 2. Click **Change in settings** (or open **More** and scroll to **Details**).
-   *You'll see:* the **Visibility** dropdown. On another organization's promo it is in **Settings** at the bottom of the page.
+   *You'll see:* the **Visibility** dropdown, on any organization's promo.
 3. Pick **Organization only**, **All organizations** or **Platform admins only**.
    *You'll see:* the page reloads with **Visibility: …**. It is saved at once; there is no Save button.
 4. To go back to the automatic choice, pick **Reset to default (…)**.

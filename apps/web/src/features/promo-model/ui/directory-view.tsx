@@ -39,9 +39,12 @@ function typeLabel(row: DirectoryRow): string {
   return row.promoType || "—";
 }
 
-/** Own promos open their record; market and shared promos open the read-only profile. */
-const rowHref = (row: DirectoryRow) =>
-  row.scope === "market" ? `/promo-studio/market/${row.id}` : row.scope === "shared" ? `/promo-studio/shared/${row.id}` : `/promo-studio/${row.id}`;
+/**
+ * Own promos open their record; on an organization site market and shared promos open the read-only profile. In the
+ * console every row (any organization's, market promos included) opens the full record with every control.
+ */
+export const rowHref = (row: Pick<DirectoryRow, "id" | "scope">, inConsole = false) =>
+  inConsole ? `/promo-studio/${row.id}` : row.scope === "market" ? `/promo-studio/market/${row.id}` : row.scope === "shared" ? `/promo-studio/shared/${row.id}` : `/promo-studio/${row.id}`;
 
 /** "Monument Traders Alliance · The Oxford Group" (console, and other organizations' shared rows), or the brand only (own rows). */
 const ownerLine = (row: DirectoryRow, withOrg: boolean) =>
@@ -296,7 +299,7 @@ export function PromoDirectory({
         <ul className="divide-y divide-line overflow-hidden rounded-b-xl border border-line bg-white md:hidden" aria-label="Promos">
           {result.rows.map((row) => (
             <li key={row.id}>
-              <Link href={rowHref(row)} className="flex items-start gap-3 px-3 py-3 hover:bg-canvas">
+              <Link href={rowHref(row, inConsole)} className="flex items-start gap-3 px-3 py-3 hover:bg-canvas">
                 <span className="min-w-0 flex-1">
                   <span className="block font-semibold leading-snug text-ink [overflow-wrap:anywhere]">{row.title}</span>
                   {row.gurus.length ? <span className="block truncate text-xs text-muted">{row.gurus.join(", ")}</span> : null}
@@ -334,7 +337,7 @@ export function PromoDirectory({
               </thead>
               <tbody className="divide-y divide-line">
                 {result.rows.map((row) => {
-                  const href = rowHref(row);
+                  const href = rowHref(row, inConsole);
                   return (
                     <tr key={row.id} className="relative hover:bg-canvas">
                       <td className="max-w-[22rem] px-3 py-2.5">

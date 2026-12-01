@@ -19,7 +19,7 @@ export default async function PackagePage({
 }) {
   const { slug, promoId, packageId } = await params;
   const query = await searchParams;
-  const access = await packagerAccess(slug);
+  const access = await packagerAccess(slug, promoId);
   if (access.kind === "missing") notFound();
   if (access.kind === "denied") return <Denied title={access.title} />;
   const { ctx, writable, approver } = access;

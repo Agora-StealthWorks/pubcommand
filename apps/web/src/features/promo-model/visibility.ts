@@ -85,6 +85,8 @@ export async function setPromoVisibility(promoId: string, next: PromoVisibility 
     previous: before?.value ?? null,
     previousSource: before?.source ?? null,
     reset: next === null,
+    // Only the console sets a promo's visibility.
+    via: "console",
   };
   await appendPlatformAudit({ actorId, action: "promo.visibility_set", targetType: "promo", targetId: promoId, metadata: { ...metadata, organizationId: promo.organizationId } });
   await appendOrgAudit(promo.organizationId, { actorId, action: "promo.visibility_set", targetType: "promo", targetId: promoId, metadata });

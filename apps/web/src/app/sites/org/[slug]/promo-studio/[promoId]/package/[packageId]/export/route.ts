@@ -5,7 +5,7 @@ import { packageMarkdown } from "../../../../../../../../../../../../modules/pro
 
 export async function GET(request: Request, { params }: { params: Promise<{ slug: string; promoId: string; packageId: string }> }) {
   const { slug, promoId, packageId } = await params;
-  const access = await packagerAccess(slug);
+  const access = await packagerAccess(slug, promoId);
   if (access.kind !== "ok") return new Response("Not found", { status: 404 });
   const { ctx } = access;
   const loaded = await loadPackage(ctx.resolved.id, ctx.brand.id, promoId, packageId);
