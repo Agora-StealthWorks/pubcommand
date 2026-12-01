@@ -1,4 +1,5 @@
 import { handleUnsubscribe } from "@/features/funnels/public-routes";
+import { withBufferedBody } from "@/lib/buffered-body";
 
 type Context = { params: Promise<{ slug: string; funnelSlug: string }> };
 
@@ -8,7 +9,9 @@ export async function GET(request: Request, { params }: Context) {
   return handleUnsubscribe(request, slug, funnelSlug);
 }
 
-export async function POST(request: Request, { params }: Context) {
+async function handlePost(request: Request, { params }: Context) {
   const { slug, funnelSlug } = await params;
   return handleUnsubscribe(request, slug, funnelSlug);
 }
+
+export const POST = withBufferedBody(handlePost);

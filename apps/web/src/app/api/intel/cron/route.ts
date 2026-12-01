@@ -3,6 +3,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { after } from "next/server";
 import { buildAllRadars, extractTouched, lastCompleteWeek, narrateAll, syncAllInboxes } from "@/features/intel/scheduled";
 import { isoDay } from "../../../../../../../modules/intel/index";
+import { withBufferedBody } from "@/lib/buffered-body";
 
 export const maxDuration = 300;
 
@@ -52,5 +53,5 @@ async function handle(request: Request) {
   return Response.json(result);
 }
 
-export const POST = handle;
+export const POST = withBufferedBody(handle);
 export const GET = handle;

@@ -1,5 +1,6 @@
 import { agentJson, clip, withAgent } from "@/features/support/agent-api";
 import { findArticles } from "@/features/support/search";
+import { withBufferedBody } from "@/lib/buffered-body";
 
 export const dynamic = "force-dynamic";
 
@@ -18,4 +19,4 @@ const handler = withAgent("find_articles", async (ctx, params) => {
 });
 
 export const GET = handler;
-export const POST = handler;
+export const POST = withBufferedBody(handler);

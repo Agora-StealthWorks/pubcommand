@@ -2,8 +2,9 @@ import { decryptTotpSecret, encryptTotpSecret, generateTotpSecret, verifyTotp } 
 import { appendPlatformAudit, rawPrisma } from "@pubcommand/db";
 import { NextResponse } from "next/server";
 import { markSessionMfa, readSession, readStaff, secret } from "@/lib/auth";
+import { withBufferedBody } from "@/lib/buffered-body";
 
-export async function POST(request: Request) {
+async function handlePost(request: Request) {
   const auth = await readSession();
   const host = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "localhost:3000").split(",")[0]!.trim();
   const proto = request.headers.get("x-forwarded-proto") ?? "http";
@@ -39,3 +40,5 @@ export async function POST(request: Request) {
   await markSessionMfa(auth.session.id, auth.user.id);
   return NextResponse.redirect(new URL("/", back.origin));
 }
+
+export const POST = withBufferedBody(handlePost, { maxBytes: 64 * 1024 });
