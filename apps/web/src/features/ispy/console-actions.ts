@@ -48,7 +48,7 @@ async function audit(actorId: string, action: string, targetType: string, target
 
 export async function savePublisher(formData: FormData) {
   const staff = await requireIspyStaff();
-  const back = backPath(formData, "/ispy/publications");
+  const back = backPath(formData, "/publications");
   const id = uuidOrNull(formData.get("id"));
   const name = text(formData, "name", 200);
   if (!name) go(back, { error: "Give the publisher a name." });
@@ -93,7 +93,7 @@ export async function savePublisher(formData: FormData) {
 
 export async function deletePublisher(formData: FormData) {
   const staff = await requireIspyStaff();
-  const back = backPath(formData, "/ispy/publications");
+  const back = backPath(formData, "/publications");
   const id = uuidOrNull(formData.get("id"));
   if (!id) go(back, { error: "Unknown publisher." });
   await ispyDb((tx) => tx.ispyPublisher.update({ where: { id }, data: { deletedAt: new Date() } }));
@@ -105,7 +105,7 @@ export async function deletePublisher(formData: FormData) {
 
 export async function deletePublication(formData: FormData) {
   const staff = await requireIspyStaff();
-  const back = backPath(formData, "/ispy/publications");
+  const back = backPath(formData, "/publications");
   const id = uuidOrNull(formData.get("id"));
   if (!id) go(back, { error: "Unknown publication." });
   // The Publication Setup link is kept on the removed row, so set-up and the inbox poll do not
@@ -119,7 +119,7 @@ export async function deletePublication(formData: FormData) {
 
 export async function deleteList(formData: FormData) {
   const staff = await requireIspyStaff();
-  const back = backPath(formData, "/ispy/publications");
+  const back = backPath(formData, "/publications");
   const id = uuidOrNull(formData.get("id"));
   if (!id) go(back, { error: "Unknown list." });
   await ispyDb((tx) => tx.ispyList.update({ where: { id }, data: { deletedAt: new Date() } }));
@@ -327,7 +327,7 @@ export async function assignCandidatePublisher(formData: FormData) {
 
 export async function saveGuru(formData: FormData) {
   const staff = await requireIspyStaff();
-  const back = backPath(formData, "/ispy/gurus");
+  const back = backPath(formData, "/publications/gurus");
   const id = uuidOrNull(formData.get("id"));
   const name = text(formData, "name", 120);
   const feed = text(formData, "feed");
@@ -343,7 +343,7 @@ export async function saveGuru(formData: FormData) {
 
 export async function linkGuruPublication(formData: FormData) {
   const staff = await requireIspyStaff();
-  const back = backPath(formData, "/ispy/gurus");
+  const back = backPath(formData, "/publications/gurus");
   const guruId = uuidOrNull(formData.get("guruId"));
   const publicationId = uuidOrNull(formData.get("publicationId"));
   const role = text(formData, "role") || "lead";
@@ -356,7 +356,7 @@ export async function linkGuruPublication(formData: FormData) {
 
 export async function unlinkGuruPublication(formData: FormData) {
   const staff = await requireIspyStaff();
-  const back = backPath(formData, "/ispy/gurus");
+  const back = backPath(formData, "/publications/gurus");
   const guruId = uuidOrNull(formData.get("guruId"));
   const publicationId = uuidOrNull(formData.get("publicationId"));
   if (!guruId || !publicationId) go(back, { error: "Unknown link." });
@@ -367,7 +367,7 @@ export async function unlinkGuruPublication(formData: FormData) {
 
 export async function linkGuruList(formData: FormData) {
   const staff = await requireIspyStaff();
-  const back = backPath(formData, "/ispy/gurus");
+  const back = backPath(formData, "/publications/gurus");
   const guruId = uuidOrNull(formData.get("guruId"));
   const listId = uuidOrNull(formData.get("listId"));
   if (!guruId || !listId) go(back, { error: "Pick a guru and a list." });
@@ -380,7 +380,7 @@ export async function linkGuruList(formData: FormData) {
 
 export async function unlinkGuruList(formData: FormData) {
   const staff = await requireIspyStaff();
-  const back = backPath(formData, "/ispy/gurus");
+  const back = backPath(formData, "/publications/gurus");
   const guruId = uuidOrNull(formData.get("guruId"));
   const listId = uuidOrNull(formData.get("listId"));
   if (!guruId || !listId) go(back, { error: "Unknown link." });
@@ -560,7 +560,7 @@ export async function registerMachineMailWebhook(formData: FormData) {
 
 export async function syncWithPubCommandAction(formData: FormData) {
   const staff = await requireIspyStaff();
-  const back = backPath(formData, "/ispy/publications");
+  const back = backPath(formData, "/publications");
   const done = await syncWithPubCommand(staff.userId);
   go(back, { notice: `Synced with PubCommand: ${done.publications} publication${done.publications === 1 ? "" : "s"} added for Publication Setup records${done.restored ? `, ${done.restored} restored` : ""}${done.assignments ? `, ${done.assignments} list assignment${done.assignments === 1 ? "" : "s"} set up` : ""}.` });
 }
@@ -570,7 +570,7 @@ export async function syncWithPubCommandAction(formData: FormData) {
 /** Fold one publication into another (the one with the mail). Audited in mergePublications. */
 export async function mergePublicationAction(formData: FormData) {
   const staff = await requireIspyStaff();
-  const back = backPath(formData, "/ispy/publications");
+  const back = backPath(formData, "/publications");
   const fromId = uuidOrNull(formData.get("fromId"));
   const intoId = uuidOrNull(formData.get("intoId"));
   if (!fromId || !intoId) go(back, { error: "Pick the publication to merge into." });
@@ -581,7 +581,7 @@ export async function mergePublicationAction(formData: FormData) {
 
 export async function mergePublisherAction(formData: FormData) {
   const staff = await requireIspyStaff();
-  const back = backPath(formData, "/ispy/publications");
+  const back = backPath(formData, "/publications");
   const fromId = uuidOrNull(formData.get("fromId"));
   const intoId = uuidOrNull(formData.get("intoId"));
   if (!fromId || !intoId) go(back, { error: "Pick the publisher to merge into." });

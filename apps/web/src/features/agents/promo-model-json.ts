@@ -1,5 +1,6 @@
 import { DIRECTORY_TIER_LABELS, tierOfRank, type DirectoryPull } from "../promo-model/directory-core";
 import type { CopyFactor, PromoPredictionView } from "../promo-model/view-types";
+import type { PromoRegistryView } from "../promo-model/registry-links";
 
 /**
  * Promo Model v1 data as AI agents see it, shared by the Promo Analyzer insight tools (promo_search, promo_get,
@@ -55,4 +56,16 @@ export function movingFactors(factors: readonly CopyFactor[], n: number) {
     factors.filter((f) => f.direction !== 0 && (f.status === "held" || f.status === "back_end_rule")),
     n,
   );
+}
+
+/**
+ * Publisher, publication and gurus as agents see them: names from the Publications registry (the one canonical
+ * record). Fields not linked yet fall back to the promo's legacy text, marked `linked: false`.
+ */
+export function registryJson(r: PromoRegistryView | null | undefined, fallback: { publisher: string | null; product: string | null; gurus: string[] }) {
+  return {
+    publisher: r?.publisher ? { name: r.publisher.name, linked: true } : fallback.publisher ? { name: fallback.publisher, linked: false } : null,
+    publication: r?.publication ? { name: r.publication.name, code: r.publication.code, funnel: r.publication.funnel, linked: true } : fallback.product ? { name: fallback.product, linked: false } : null,
+    gurus: r?.gurus.length ? r.gurus.map((g) => ({ name: g.name, role: g.role, linked: true })) : fallback.gurus.map((name) => ({ name, linked: false })),
+  };
 }

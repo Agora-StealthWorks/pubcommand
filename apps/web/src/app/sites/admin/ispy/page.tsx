@@ -43,8 +43,8 @@ export default async function IspyOverview({ searchParams }: { searchParams: Pro
         {tile(data.unsorted, "unsorted emails", "/ispy/inboxes#unsorted")}
         {tile(data.candidates, "new lists to approve", "/ispy/approvals")}
         {tile(data.reports, "open reports", "/ispy/reports")}
-        {tile(data.publishers, "publishers", "/ispy/publications")}
-        {tile(data.lists, "lists", "/ispy/publications")}
+        {tile(data.publishers, "publishers", "/publications")}
+        {tile(data.lists, "lists", "/publications")}
         {tile(inboxCount, "inboxes", "/ispy/inboxes")}
       </div>
       <section className={`${card} p-4`}>

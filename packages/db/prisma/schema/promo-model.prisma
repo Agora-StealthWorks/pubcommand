@@ -231,3 +231,47 @@ model PromoDuplicateFlag {
   @@index([status, createdAt])
   @@map("promo_duplicate_flags")
 }
+
+/// A promo's guru (or copywriter), from the Publications registry (ispy_gurus). Organization table: tenant RLS.
+model PromoGuru {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  promoId        String       @map("promo_id") @db.Uuid
+  guruId         String       @map("guru_id") @db.Uuid
+  /// guru | copywriter
+  role           String       @default("guru")
+  /// auto | staff
+  source         String       @default("auto")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  promo          Promo        @relation(fields: [promoId], references: [id], onDelete: Cascade)
+  guru           IspyGuru     @relation(fields: [guruId], references: [id], onDelete: Cascade)
+
+  @@unique([promoId, guruId])
+  @@index([guruId])
+  @@index([organizationId])
+  @@map("promo_gurus")
+}
+
+/// Promo text that did not resolve to exactly one registry record: the console's "Unlinked promo fields" list.
+/// Platform table (rows span organizations).
+model RegistryLinkReview {
+  id           String    @id @default(uuid()) @db.Uuid
+  /// publisher | publication | guru
+  entityType   String    @map("entity_type")
+  promoId      String    @map("promo_id") @db.Uuid
+  orgId        String?   @map("org_id") @db.Uuid
+  rawText      String    @map("raw_text")
+  /// [{ id, name, code? }] registry records that nearly matched (ambiguous), or [].
+  candidates   Json      @default("[]")
+  /// open | linked | dismissed
+  status       String    @default("open")
+  reviewedById String?   @map("reviewed_by_id") @db.Uuid
+  reviewedAt   DateTime? @map("reviewed_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  promo        Promo     @relation(fields: [promoId], references: [id], onDelete: Cascade)
+
+  @@unique([promoId, entityType, rawText])
+  @@index([status, entityType])
+  @@map("registry_link_reviews")
+}

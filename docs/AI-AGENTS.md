@@ -96,7 +96,8 @@ own organization and need the app's read permission in the brand; platform agent
     `pre_mail` or `backtest`), `results_tier` (Top 10%, Upper, Middle, Lower, Bottom 10% from the
     same-list pull rank; null with no result yet), `mail_month`, bucket and creative code.
     `legacy_score` / `legacy_best_performer` appear only when the retired review had them.
-  - `promo_get`: one promo's breakdown, prediction (band, percentile, parts with details, context,
+  - `promo_get`: one promo's publisher, publication (name, pub code, funnel) and gurus from the Publications registry
+    (`linked: false` when it is only the promo's old text), `bucket` with `bucket_source`, breakdown, prediction (band, percentile, parts with details, context,
     late, model version), `results` from the current same-list pull (rank, tier, lists, measured), the
     top 8 held copy factors that moved it (helps or hurts), versions and codes; the imported IRIS rows
     as `iris_results`; `legacy_review` (the retired 1-10 review) only for old analyses with a scorecard.

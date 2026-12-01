@@ -33,14 +33,15 @@ The **Promo Directory** is the first page you see when you open **Promos**. It i
    *You'll see:* **Promo Directory** at the top and a filter bar right above the table.
 2. In the filter bar, pick **Ours** (your brand's promos) or **Market** (other publishers' promos, read-only).
 3. Type in the search box to find a title, publisher, guru or code.
-4. Narrow the list with the drop-downs: **All publishers**, **All publications**, **Any type** (Front-end or Back-end), **Any tier**, **Any prediction**, and the **Mailed … to …** months. Choose how to sort (**Newest mail date**, **Oldest mail date**, **Title A–Z**, **Best tier first**). Click **Apply**.
+4. Narrow the list with the drop-downs: **All publishers**, **All publications**, **All gurus**, **Any type** (Front-end or Back-end), **Any tier**, **Any prediction**, and the **Mailed … to …** months. Choose how to sort (**Newest mail date**, **Oldest mail date**, **Title A–Z**, **Best tier first**). Click **Apply**.
+   The publisher, publication and guru lists work together: pick a publisher and the other two only show that publisher's publications and gurus. Pick a publication and its publisher is chosen for you, and only its gurus are left. Pick a guru and only that guru's publications are left.
 5. Each filter you use shows as a small chip under the bar. Click a chip's **×** to remove that filter, or **Clear filters** to remove them all.
 6. Click any row to open that promo's page with all its tabs.
 
 What the columns mean:
 - **Promo**: the title, with the guru(s) underneath.
-- **Publisher**, **Pub** (the publication code, like TPU) and **Creative code**.
-- **Type**: Front-end or Back-end.
+- **Publisher**, **Pub** (the publication code, like TPU) and **Creative code**. Publisher, publication and gurus come from the **Publications** list that PubCommand admins keep. Grey, slanted text means the promo is not linked to that list yet.
+- **Type**: Front-end or Back-end. It comes from the promo's publication. Hover over it to see where it came from.
 - **Mail date**: the month it first mailed, like "Mar 2025". A grey date means no mail date is known yet and it shows the date the promo started running instead.
 - **Tier**: how the promo really sold compared with other promos sent to the same lists: **Top 10%**, **Upper**, **Middle**, **Lower** or **Bottom 10%**. A dash means there is no result yet.
 - **Predicted**: the Promo Model's band (**High**, **Middle** or **Low**). **backtest** next to it means it was scored after the promo mailed, so it is not a real forecast.
@@ -105,6 +106,32 @@ Scoring takes about 3 minutes. The card shows progress ("Reading the copy… 2 o
 
 **Copy factors** lists every answer from the blind readings and the counted traits, grouped (Opening, Lead, Idea and belief, Construction, Timing, Proof/offer/close, Counted traits).
 Each factor shows its strength (three bars), yes/no or a count, and what testing found: **held**, **reversed**, **no effect in product**, **unproven** or **back-end rule**. Use **Held rules only** to see what matters, and **Gaps vs top third** for the to-do list of your next draft.
+
+### Set the publisher, publication and gurus
+
+The publisher, publication and gurus of a promo come from one shared list, **Publications**, so every promo uses the same names and pub codes.
+
+1. Open the promo. On the **Breakdown** tab, find the **Publisher, publication and gurus** box. (Or click **Link to Publications** at the top of the page.)
+2. Click **Change**.
+3. Pick the **Publisher**. The **Publication** list then shows only that publisher's publications.
+4. Pick the **Publication**. Its publisher is filled in for you, and the gurus below are its gurus.
+5. Tick the **Gurus**. If the publication has just one guru, you can leave them all unticked: it is added for you.
+6. Click **Save links**.
+
+Tips:
+- Can't find it? Type part of the name or the pub code in **Search the registry** and click **Show choices**.
+- If a publisher, publication or guru is missing from the lists, ask a PubCommand admin to add it under **Publications**. You can't add a new one from a promo, so there are never two copies of the same publication.
+- Grey, slanted text is what was typed on the promo before. It is kept so nothing is lost, but it is not used until the promo is linked.
+
+### Front-end or back-end
+
+Next to the type at the top of the promo you see where it came from:
+- **from publication**: the promo's publication says it is a front-end or back-end publication. This is the usual case.
+- **set by staff**: someone picked it on the promo.
+- **from promo type**: the promo type picked when it was uploaded.
+- **Jev guess**: nothing else said, so PubCommand guessed from the copy.
+
+To override it, open **Versions & drafts**, pick **Front-end** or **Back-end** under **Front-end or back-end** and click **Save scoring details**. Pick **Automatic** to go back to the publication's choice.
 
 ### Fix the breakdown
 
@@ -184,8 +211,9 @@ These are tabs at the top of **Promo Analyzer**:
 
 | What's happening | What to do |
 | --- | --- |
-| "Set front-end or back-end (or the promo type) first." | PubCommand tries to tell from the copy first. When it can't tell for sure, open **Versions & drafts**, choose front-end or back-end, then click **Score now**. |
+| "Set front-end or back-end (or the promo type) first." | Link the promo to its publication (see **Set the publisher, publication and gurus**): the publication says front-end or back-end. PubCommand also tries to tell from the copy. When it can't tell for sure, open **Versions & drafts**, choose front-end or back-end, then click **Score now**. |
 | My file was refused | Use .docx or .pdf, up to 50 MB. Or paste the text. |
 | The review is still running | Long promos take a few minutes. You can leave and come back. |
-| There is no prediction | Set **Front-end or back-end** (or the promo type) and click **Score now**. The AI key must be set. |
+| There is no prediction | Link the promo's publication, or set **Front-end or back-end**, and click **Score now**. The AI key must be set. |
+| The publisher or guru is grey and slanted | The promo is not linked to the Publications list yet. Click **Link to Publications** and pick it. |
 | The prediction says "copy only" | The product has fewer than 3 earlier promos, or the promo has no creative code. Add the creative code if you have one. |

@@ -20,6 +20,9 @@ Master Agent can fix them. Start from `git diff origin/main...HEAD` (and uncommi
 - **Tenancy.** Organization data is read and written through the tenant client (`tenantDb`), never
   across organizations by accident. Permission checks use `can()`.
 - **Secrets.** No keys, tokens or passwords in code, tests, fixtures or logs.
+- **One record per real thing.** No new table or Brain note copies a name, code or alias of something that has an
+  owner (`docs/DATA-MODEL.md`): it stores the owner's id and reads the name from it. Free text is resolved to the
+  owner or sent to a review list, never saved as a new duplicate record.
 
 ## 2. Quality
 

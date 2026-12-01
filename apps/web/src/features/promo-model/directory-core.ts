@@ -106,6 +106,14 @@ export type DirectoryRow = {
   /** The same-list result behind the tier: pull rank (0–1], lists, the last sale day counted (YYYY-MM-DD). No money. */
   pull?: DirectoryPull | null;
   createdAt: string;
+  /** Publications registry links (ids). When set, publisher / publication / gurus above are the registry's names. */
+  publisherId?: string | null;
+  publicationId?: string | null;
+  guruIds?: string[];
+  /** Which of publisher / publication / gurus still show legacy promo text (shown greyed). */
+  legacy?: { publisher: boolean; publication: boolean; gurus: boolean };
+  /** Who decided the bucket (registry-core BucketSource). */
+  typeSource?: string | null;
 };
 
 export type DirectoryPull = { rank: number; bucket: PromoBucket; lists: number; measured: string };
@@ -117,6 +125,10 @@ export type DirectoryFilters = {
   q: string;
   publisher: string;
   publication: string;
+  /** Publications registry filters (ids): publisher, publication, guru. */
+  publisherId: string;
+  publicationId: string;
+  guruId: string;
   type: PromoBucket | "";
   /** A tier, "none" (no result yet), or "". */
   tier: DirectoryTier | "none" | "";
@@ -145,6 +157,9 @@ function monthParam(value: string): string {
   return m ? `${m[1]}-${m[2]}` : "";
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const uuidParam = (value: string) => (UUID.test(value) ? value.toLowerCase() : "");
+
 /** The page's query params → a valid query; anything unknown falls back to the default. */
 export function parseDirectoryParams(params: Params): DirectoryQuery {
   const scope: DirectoryScope = read(params, "scope") === "market" ? "market" : "ours";
@@ -159,6 +174,9 @@ export function parseDirectoryParams(params: Params): DirectoryQuery {
       q: read(params, "q").slice(0, 200),
       publisher: read(params, "publisher").slice(0, 200),
       publication: read(params, "pub").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20),
+      publisherId: uuidParam(read(params, "pid")),
+      publicationId: uuidParam(read(params, "pubid")),
+      guruId: uuidParam(read(params, "guru")),
       type: type === "front_end" || type === "back_end" ? type : "",
       tier: (DIRECTORY_TIERS as readonly string[]).includes(tier) || tier === "none" ? (tier as DirectoryTier | "none") : "",
       band: band === "low" || band === "middle" || band === "high" || band === "none" ? band : "",
@@ -180,6 +198,9 @@ export function directoryHref(query: DirectoryQuery, change: Partial<Omit<Direct
   if (next.filters.q) p.set("q", next.filters.q);
   if (next.filters.publisher) p.set("publisher", next.filters.publisher);
   if (next.filters.publication) p.set("pub", next.filters.publication);
+  if (next.filters.publisherId) p.set("pid", next.filters.publisherId);
+  if (next.filters.publicationId) p.set("pubid", next.filters.publicationId);
+  if (next.filters.guruId) p.set("guru", next.filters.guruId);
   if (next.filters.type) p.set("type", next.filters.type);
   if (next.filters.tier) p.set("tier", next.filters.tier);
   if (next.filters.band) p.set("band", next.filters.band);
@@ -205,6 +226,9 @@ export function filterRows(rows: readonly DirectoryRow[], f: DirectoryFilters): 
     }
     if (f.publisher && norm(r.publisher) !== norm(f.publisher)) return false;
     if (f.publication && (r.publication ?? "").toUpperCase() !== f.publication) return false;
+    if (f.publisherId && r.publisherId !== f.publisherId) return false;
+    if (f.publicationId && r.publicationId !== f.publicationId) return false;
+    if (f.guruId && !(r.guruIds ?? []).includes(f.guruId)) return false;
     if (f.type && r.bucket !== f.type) return false;
     if (f.tier && (f.tier === "none" ? r.tier !== null : r.tier !== f.tier)) return false;
     if (f.band && (f.band === "none" ? r.prediction !== null : r.prediction?.band !== f.band)) return false;
@@ -217,7 +241,7 @@ export function filterRows(rows: readonly DirectoryRow[], f: DirectoryFilters): 
 }
 
 /** Every filter cleared (search included). */
-export const NO_FILTERS: DirectoryFilters = { q: "", publisher: "", publication: "", type: "", tier: "", band: "", from: "", to: "" };
+export const NO_FILTERS: DirectoryFilters = { q: "", publisher: "", publication: "", publisherId: "", publicationId: "", guruId: "", type: "", tier: "", band: "", from: "", to: "" };
 
 /** Sort key of a mail date: run start dates count as their month. */
 const mailKey = (r: DirectoryRow) => r.mailDate?.value.slice(0, 7) ?? null;

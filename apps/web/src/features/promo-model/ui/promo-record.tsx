@@ -11,8 +11,10 @@ import { BAND_LABEL, BAND_TONE, BUCKET_LABEL, MORE_SECTIONS, RECORD_TABS, monthL
 
 export { MORE_SECTIONS, RECORD_TABS, resolveRecordTab, type MoreSection, type RecordTab } from "./format";
 import { LifecycleStrip, VersionsList } from "./versions-list";
+import { BUCKET_SOURCE_LABEL } from "../registry-core";
+import { RegistryCard, type RegistryPicker } from "./registry-card";
 
-export type RecordActions = { addDraft: PromoFormAction; scoreNow: PromoFormAction; updateBreakdown: PromoFormAction; setPromoModelFields: PromoFormAction };
+export type RecordActions = { addDraft: PromoFormAction; scoreNow: PromoFormAction; updateBreakdown: PromoFormAction; setPromoModelFields: PromoFormAction; linkRegistry?: PromoFormAction };
 
 export type PromoRecordProps = {
   view: PromoModelView;
@@ -35,6 +37,8 @@ export type PromoRecordProps = {
   notices?: ReactNode;
   downloadHref: string | null;
   copyLabHref: string | null;
+  /** The registry pickers' options while editing the links (?links=1), else null. */
+  registryPicker?: RegistryPicker | null;
 };
 
 const linkButton = "inline-flex min-h-11 items-center rounded-md border border-line bg-white px-3.5 text-sm font-semibold hover:bg-canvas";
@@ -63,7 +67,25 @@ export function PromoRecord(props: PromoRecordProps) {
           <h1 className="pc-break text-2xl font-semibold tracking-tight">{title}</h1>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
             {view.product ? <span>{view.product}</span> : null}
-            {view.bucket ? <Badge>{view.bucket === "front_end" ? "Front-end" : "Back-end"}</Badge> : null}
+            {view.bucket ? (
+              <span className="inline-flex items-center gap-1">
+                <Badge>{view.bucket === "front_end" ? "Front-end" : "Back-end"}</Badge>
+                {view.typeSource ? <span className="text-xs">{BUCKET_SOURCE_LABEL[view.typeSource]}</span> : null}
+              </span>
+            ) : null}
+            {view.registry?.publisher ? <span>· {view.registry.publisher.name}</span> : view.registry?.legacy.publisher ? <span className="italic" title="Not linked to the Publications registry yet">· {view.registry.legacy.publisher}</span> : null}
+            {view.registry?.publication ? (
+              <span>
+                · {view.registry.publication.name}
+                {view.registry.publication.code ? ` (${view.registry.publication.code})` : ""}
+              </span>
+            ) : null}
+            {view.registry?.gurus.length ? <span>· {view.registry.gurus.map((g) => g.name).join(", ")}</span> : view.registry?.legacy.gurus.length ? <span className="italic" title="Not linked to the Publications registry yet">· {view.registry.legacy.gurus.join(", ")}</span> : null}
+            {view.registry && (!view.registry.publisher || !view.registry.publication || !view.registry.gurus.length) && writable ? (
+              <a href={`${basePath}?links=1#registry`} className="text-xs font-semibold text-accent hover:underline">
+                Link to Publications
+              </a>
+            ) : null}
             {view.codes.map((c) => (
               <Badge key={`${c.kind}:${c.code}`} tone={c.code === view.creativeCode ? "accent" : "neutral"} title={c.kind}>
                 {c.code}
@@ -121,7 +143,10 @@ export function PromoRecord(props: PromoRecordProps) {
             cancelHref={href({})}
             action={actions.updateBreakdown}
           />
-          <FactorsAtAGlance factors={view.factors} allHref={href({ tab: "factors" })} />
+          <div className="space-y-4">
+            <RegistryCard registry={view.registry} promoId={view.promoId} basePath={basePath} writable={writable && Boolean(actions.linkRegistry)} picker={props.registryPicker ?? null} action={actions.linkRegistry} />
+            <FactorsAtAGlance factors={view.factors} allHref={href({ tab: "factors" })} />
+          </div>
         </div>
       ) : null}
 
@@ -305,13 +330,13 @@ function ModelFieldsForm({ view, mailMonth, action }: { view: PromoModelView; ma
       <input type="hidden" name="promoId" value={view.promoId} />
       <div>
         <h2 className="font-semibold">Scoring details</h2>
-        <p className="mt-1 text-sm text-muted">The prediction compares this promo with others in the same bucket and product.</p>
+        <p className="mt-1 text-sm text-muted">The prediction compares this promo with others in the same bucket and product. Front-end or back-end comes from the promo&apos;s publication; pick one here only to override it.</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-4">
         <div>
           <Label htmlFor="pm-bucket">Front-end or back-end</Label>
-          <select id="pm-bucket" name="bucket" className="pc-control" defaultValue={view.bucket ?? ""}>
-            <option value="">Not set</option>
+          <select id="pm-bucket" name="bucket" className="pc-control" defaultValue={view.typeSource === "staff" ? (view.bucket ?? "") : ""}>
+            <option value="">{view.bucket && view.typeSource !== "staff" ? `Automatic: ${view.bucket === "front_end" ? "front-end" : "back-end"} (${BUCKET_SOURCE_LABEL[view.typeSource ?? "promo_type"]})` : "Automatic (from its publication)"}</option>
             <option value="front_end">Front-end</option>
             <option value="back_end">Back-end</option>
           </select>

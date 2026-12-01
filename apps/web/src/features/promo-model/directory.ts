@@ -17,6 +17,8 @@ import {
 } from "./directory-core";
 import { listMarketPromos } from "./market";
 import { bucketOf, productOf } from "./pipeline";
+import { cascadeOptions, publicationLabel, type RegistryOptions } from "./registry-core";
+import { loadPromoLinks, loadRegistryIndex, orgRegistry } from "./registry-links";
 import type { PromoBand, PromoBucket } from "./view-types";
 
 export * from "./directory-core";
@@ -31,8 +33,8 @@ export type DirectoryResult = {
   total: number;
   page: number;
   pages: number;
-  /** Filter options, from every row of the scope. */
-  options: { publishers: string[]; publications: string[] };
+  /** Filter options, from every row of the scope; `registry`: the cascaded registry pickers (publisher, publication, guru). */
+  options: { publishers: string[]; publications: string[]; registry?: RegistryOptions };
 };
 
 /** A promo before enrichment: the fields the directory needs, plus the ids it looks up. */
@@ -92,6 +94,8 @@ export async function enrichRows(base: readonly BaseRow[]): Promise<DirectoryRow
     return { pulls, predictions, reporting };
   });
 
+  // Publisher, publication and gurus from the Publications registry: names come from the registry, never copied.
+  const [links, index] = await Promise.all([loadPromoLinks(base.map((r) => r.id)), loadRegistryIndex()]);
   const pullMap = currentPullMap(pulls);
   const reportingMail = new Map<string, Date>();
   for (const r of reporting) if (r.mail) reportingMail.set(r.key, r.mail);
@@ -102,8 +106,20 @@ export async function enrichRows(base: readonly BaseRow[]): Promise<DirectoryRow
     const pull = pullFor(pullMap, codeKey, row.bucket);
     const prediction = predictionId ? predictionById.get(predictionId) : undefined;
     const context = prediction?.parts && typeof prediction.parts === "object" ? (prediction.parts as { context?: string }).context : undefined;
+    const link = links.get(row.id);
+    const publisher = link?.publisherId ? index.publisherById.get(link.publisherId) : undefined;
+    const publication = link?.publicationId ? index.publicationById.get(link.publicationId) : undefined;
+    const gurus = (link?.guruIds ?? []).flatMap((id) => { const g = index.guruById.get(id); return g ? [g] : []; });
     return {
       ...row,
+      publisher: publisher?.name ?? row.publisher,
+      publication: publication ? (publication.code ?? publicationLabel(publication)) : row.publication,
+      gurus: gurus.length ? gurus.map((g) => g.name) : row.gurus,
+      publisherId: publisher?.id ?? null,
+      publicationId: publication?.id ?? null,
+      guruIds: gurus.map((g) => g.id),
+      legacy: { publisher: !publisher && Boolean(row.publisher), publication: !publication && Boolean(row.publication), gurus: !gurus.length && row.gurus.length > 0 },
+      typeSource: row.bucket ? (link?.bucketSource ?? null) : null,
       mailDate: mailDateOf({
         promoMonth: mailMonth,
         reportingMonth: codeKey ? reportingMail.get(codeKey) : null,
@@ -206,13 +222,23 @@ export async function listDirectory(input: {
 }): Promise<DirectoryResult> {
   const base = input.scope === "market" ? await marketRows() : await ourRows(input.organizationId, input.brandId);
   const all = await enrichRows(base);
-  const matched = sortRows(filterRows(all, input.filters), input.sort);
+  // Registry filters cascade (a publication sets its publisher); options are the registry records on this scope's promos.
+  // Only records this organization may see: another organization's hidden publishers never appear, even by ?pid=.
+  const index = orgRegistry(await loadRegistryIndex(), input.organizationId);
+  const within = {
+    publisherIds: new Set(all.map((r) => r.publisherId).filter((x): x is string => Boolean(x))),
+    publicationIds: new Set(all.map((r) => r.publicationId).filter((x): x is string => Boolean(x))),
+    guruIds: new Set(all.flatMap((r) => r.guruIds ?? [])),
+  };
+  const registry = cascadeOptions(index, { publisherId: input.filters.publisherId, publicationId: input.filters.publicationId, guruId: input.filters.guruId }, within);
+  const filters = { ...input.filters, ...registry.selection };
+  const matched = sortRows(filterRows(all, filters), input.sort);
   const { items, page, pages } = pageRows(matched, input.page);
   return {
     rows: items,
     total: matched.length,
     page,
     pages,
-    options: { publishers: optionsOf(all, (r) => r.publisher), publications: optionsOf(all, (r) => r.publication) },
+    options: { publishers: optionsOf(all, (r) => r.publisher), publications: optionsOf(all, (r) => r.publication), registry },
   };
 }

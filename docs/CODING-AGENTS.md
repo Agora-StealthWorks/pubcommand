@@ -15,7 +15,8 @@ Stephen. Their rules live in `AGENTS.md` at the root of the repository; `CLAUDE.
   variables, services, custom domains and DNS records, and confirms Postgres backups. It never
   deletes services, volumes or domains.
 - **QA agent.** Checks each change against the rules (docs updated, actions audited, migrations
-  present, tenant isolation, no secrets), reviews code quality and runs the tests. It reports and
+  present, tenant isolation, no secrets, one record per real thing: no copied names or codes, see
+  `docs/DATA-MODEL.md`), reviews code quality and runs the tests. It reports and
   does not fix.
 - **Database agent.** Reviews every schema change and migration for data loss, tenant isolation
   and changes that would break the running app or lock large tables. It is read-only on production.

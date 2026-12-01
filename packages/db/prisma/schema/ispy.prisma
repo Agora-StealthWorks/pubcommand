@@ -40,6 +40,7 @@ model IspyPublisher {
   gurus                IspyGuru[]
   advertisers          IspyAdvertiser[]
   rules                IspyRoutingRule[]
+  promos               Promo[]              @relation("PromoPublisherRef")
 
   @@index([feed, type])
   @@index([parentId])
@@ -78,6 +79,10 @@ model IspyPublication {
   linkedBrandId               String?           @map("linked_brand_id") @db.Uuid
   linkedOrganizationId        String?           @map("linked_organization_id") @db.Uuid
   linkedCalendarPublicationId String?           @unique @map("linked_calendar_publication_id") @db.Uuid
+  /// The pub code (TPU, XAI): upper case, unique per publisher when set. Edited on the console's Publications page.
+  code                        String?
+  /// front_end | back_end: the funnel position. A promo linked to the publication takes its type from here.
+  funnel                      String?
   notes                       String?
   createdAt                   DateTime          @default(now()) @map("created_at")
   updatedAt                   DateTime          @updatedAt @map("updated_at")
@@ -87,10 +92,12 @@ model IspyPublication {
   inboxes                     IspyInbox[]
   gurus                       IspyGuruPublication[]
   rules                       IspyRoutingRule[]
+  promos                      Promo[]               @relation("PromoPublicationRef")
 
   @@index([publisherId])
   @@index([linkedOrganizationId])
   @@index([brandId])
+  @@index([code])
   @@map("ispy_publications")
 }
 
@@ -234,6 +241,7 @@ model IspyGuru {
   publisher        IspyPublisher?        @relation(fields: [publisherId], references: [id], onDelete: SetNull)
   publications     IspyGuruPublication[]
   lists            IspyGuruList[]
+  promos           PromoGuru[]
 
   @@unique([feed, name])
   @@map("ispy_gurus")

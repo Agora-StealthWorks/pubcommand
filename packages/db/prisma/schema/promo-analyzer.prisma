@@ -62,6 +62,18 @@ model Promo {
   ownership          String         @default("internal")
   /// Set on a duplicate folded into the surviving promo (soft merge: the row stays and resolves to the winner).
   mergedIntoId       String?        @map("merged_into_id") @db.Uuid
+  /// The registry publisher (ispy_publishers): the canonical record. `publisher` is legacy input only.
+  publisherRefId     String?        @map("publisher_ref_id") @db.Uuid
+  /// The registry publication (ispy_publications). `product` is legacy input only.
+  publicationRefId   String?        @map("publication_ref_id") @db.Uuid
+  /// auto (the link-registry job) | staff (a person set or cleared the links: the job leaves them alone).
+  registryLinkSource String?        @map("registry_link_source")
+  /// Where `bucket` came from: staff | publication | promo_type | jev.
+  bucketSource       String?        @map("bucket_source")
+  publisherRef       IspyPublisher?   @relation("PromoPublisherRef", fields: [publisherRefId], references: [id], onDelete: SetNull)
+  publicationRef     IspyPublication? @relation("PromoPublicationRef", fields: [publicationRefId], references: [id], onDelete: SetNull)
+  guruLinks          PromoGuru[]
+  linkReviews        RegistryLinkReview[]
   mergedInto         Promo?         @relation("PromoMerge", fields: [mergedIntoId], references: [id], onDelete: SetNull)
   mergedFrom         Promo[]        @relation("PromoMerge")
   currentVersion     PromoVersion?  @relation("PromoCurrentVersion", fields: [currentVersionId], references: [id], onDelete: SetNull)
@@ -72,6 +84,8 @@ model Promo {
   @@index([copiedFromId])
   @@index([ownership])
   @@index([mergedIntoId])
+  @@index([publisherRefId])
+  @@index([publicationRefId])
   @@map("promos")
 }
 

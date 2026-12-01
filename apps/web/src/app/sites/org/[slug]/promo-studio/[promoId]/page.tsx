@@ -16,7 +16,6 @@ import { getPickerOptions } from "@/features/pubsetup/read";
 import { bestPerformers, calibrationPoints, promoInsights, trainingPairs } from "@/features/promos/insights";
 import { BestPerformers, CalibrationChart, TierBadge, fmtMoney, fmtNumber, fmtPercent } from "@/features/promos/insights-view";
 import { TableScroll } from "@/components/table-scroll";
-import { displayEntities } from "../../../../../../../../../modules/promo-studio/entities";
 import { describeTier, enrich, percentileScore } from "../../../../../../../../../modules/promo-studio/performance";
 import { BAND_LABELS, MIN_TRAINING_PAIRS, scoreVector, similarOutcomes } from "../../../../../../../../../modules/promo-studio/similar";
 import type { PromoAnalysisResult } from "../../../../../../../../../modules/promo-studio/analysis";
@@ -25,7 +24,8 @@ import { SECTION_KEYS, SECTION_LABELS } from "../../../../../../../../../modules
 import { analysisDigest, effectiveScorecard, isStoredV2 } from "../../../../../../../../../modules/promo-studio/stored";
 
 import { PromoRecord, resolveRecordTab } from "@/features/promo-model/ui/promo-record";
-import { addDraft, loadPromoModelView, scoreNow, setPromoModelFields, updateBreakdown } from "@/features/promo-model/ui/data";
+import { addDraft, linkPromoRegistryAction, loadPromoModelView, loadRegistryIndex, orgRegistry, scoreNow, setPromoModelFields, updateBreakdown } from "@/features/promo-model/ui/data";
+import { pickerOptions as registryPickerOptions } from "@/features/promo-model/registry-core";
 import { emptyView, legacyTabHref } from "@/features/promo-model/ui/format";
 import { resolveMergedPromo, type MergedPromo } from "@/features/promo-model/dedupe";
 import { readStaff } from "@/lib/auth";
@@ -74,12 +74,16 @@ export default async function PromoPage({
   searchParams,
 }: {
   params: Promise<{ slug: string; promoId: string }>;
-  searchParams: Promise<{ tab?: string; section?: string; version?: string; filter?: string; edit?: string; error?: string; notice?: string }>;
+  searchParams: Promise<{
+    tab?: string; section?: string; version?: string; filter?: string; edit?: string; error?: string; notice?: string;
+    /** Registry pickers: ?links=1&publisherId=&publicationId=&guruId=&rq= */
+    links?: string; publisherId?: string; publicationId?: string; guruId?: string | string[]; rq?: string;
+  }>;
 }) {
   const { slug, promoId } = await params;
   const query = await searchParams;
   // Documents, Package, Copy, Details, Training and History are sections of More now: old ?tab= links land there.
-  const moved = legacyTabHref(`/promo-studio/${promoId}`, query);
+  const moved = legacyTabHref(`/promo-studio/${promoId}`, { ...query, guruId: undefined });
   if (moved) redirect(moved);
   const access = await promoPage(slug);
   if ("denied" in access) {
@@ -114,7 +118,23 @@ export default async function PromoPage({
     tab === "more" ? getPickerOptions(ctx.resolved.id, ctx.brand.id) : Promise.resolve(null),
     loadPromoModelView(ctx.resolved.id, ctx.brand.id, promo.id, query.version),
   ]);
-  const shown = displayEntities(promo, insights.overrides);
+  // The registry pickers (editing the promo's publisher, publication and gurus): options cascade from the query.
+  const editingLinks = writable && query.links === "1" && tab === "breakdown";
+  const registryPicker = editingLinks && view
+    ? (() => {
+        const asked = (key: "publisherId" | "publicationId") => (query[key] !== undefined ? query[key]! : null);
+        const askedGurus = query.guruId === undefined ? null : Array.isArray(query.guruId) ? query.guruId : [query.guruId];
+        const guruIds = askedGurus ?? view.registry?.gurus.map((g) => g.id) ?? [];
+        const selection = {
+          publisherId: asked("publisherId") ?? view.registry?.publisher?.id ?? "",
+          publicationId: asked("publicationId") ?? (query.publisherId !== undefined ? "" : (view.registry?.publication?.id ?? "")),
+          guruIds,
+        };
+        return { selection, q: (query.rq ?? "").slice(0, 100), guruIds };
+      })()
+    : null;
+  // Only registry records this organization may see (no other organization's hidden publishers).
+  const pickerIndex = registryPicker ? orgRegistry(await loadRegistryIndex(), ctx.resolved.id) : null;
   const perf = insights.performance.find((row) => row.tier) ?? insights.performance[0] ?? null;
   const similar = tab === "results" ? similarOutcomes({ id: promo.id, vector: scoreVector(digest?.scores), promoType: promo.promoType }, await trainingPairs(ctx.resolved.id, ctx.brand.id)) : null;
   const [calibration, gallery] = tab === "more" ? await Promise.all([calibrationPoints(ctx.resolved.id, ctx.brand.id), bestPerformers(ctx.resolved.id, ctx.brand.id)]) : [[], []];
@@ -224,17 +244,15 @@ export default async function PromoPage({
       tab={tab}
       query={query}
       writable={writable}
-      actions={{ addDraft, scoreNow, updateBreakdown, setPromoModelFields }}
+      actions={{ addDraft, scoreNow, updateBreakdown, setPromoModelFields, linkRegistry: linkPromoRegistryAction }}
+      registryPicker={registryPicker && pickerIndex ? { options: registryPickerOptions(pickerIndex, registryPicker.selection, registryPicker.q), guruIds: registryPicker.guruIds, q: registryPicker.q } : null}
       downloadHref={current && !busy ? `/promo-studio/${promo.id}/export` : null}
       copyLabHref={null}
       tabCounts={{ files: files.length }}
       chips={
         <>
           {promo.isBestPerformer ? <span title="Best performer">★ Best performer</span> : null}
-          {shown.publisher ? <span title={shown.publisher.original !== shown.publisher.name ? `Detected as ${shown.publisher.original}` : undefined}>· {shown.publisher.name}</span> : null}
-          {shown.gurus.length ? (
-            <span title={shown.gurus.some((g) => g.original !== g.name) ? `Detected as ${promo.gurus.join(", ")}` : undefined}>· {shown.gurus.map((g) => g.name).join(", ")}</span>
-          ) : null}
+          {/* Publisher, publication and gurus come from the Publications registry (PromoRecord shows them). */}
           {perf?.tier ? <TierBadge tier={perf.tier} title={describeTier(perf)} /> : null}
           {promo.promoType && promo.promoType.toLowerCase().replace(/[^a-z]/g, "") !== view?.bucket?.replace("_", "") ? <Badge>{promo.promoType}</Badge> : null}
           {promo.promoStatus ? <Badge>{promo.promoStatus}</Badge> : null}

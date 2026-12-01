@@ -32,6 +32,9 @@ import type { SectionKey } from "../../../../../modules/promo-studio/sections";
 import { loadModelArtifact, trainingGroupRows } from "./artifacts";
 import { buildH2hGroup, h2hPosition, type OwnPromo } from "./h2h-group";
 import { classifyBucket } from "./classify";
+import { bucketOfPromoType } from "./registry-core";
+import { linkPromoRegistry, refreshPromoTypes } from "./registry-links";
+import { parseOffer } from "../../../../../modules/promo-studio/parse";
 import { breakdownFromSections, readBreakdown } from "./review-parse";
 import type { OfferType } from "./readers/excerpts";
 import type { BlindInput, TranscribeInput } from "./readers/firewall";
@@ -58,13 +61,13 @@ export function monthDate(value: string | null | undefined): Date | null {
   return m ? new Date(`${m[1]}-${m[2]}-01T00:00:00Z`) : null;
 }
 
-/** Front-end or back-end: the promo's own bucket, else its Analyzer type (Front-end vs Backend / Mega-Bundle). */
+/**
+ * Front-end or back-end: the promo's stored bucket (always the resolved type: staff override → publication funnel →
+ * promo type → Jev, registry-core resolvePromoType), else its Analyzer type for rows not resolved yet.
+ */
 export function bucketOf(promo: { bucket: string | null; promoType: string | null }): PromoBucket | null {
   if (promo.bucket === "front_end" || promo.bucket === "back_end") return promo.bucket;
-  const t = (promo.promoType ?? "").toLowerCase().replace(/[^a-z]/g, "");
-  if (t.startsWith("frontend")) return "front_end";
-  if (t.startsWith("backend") || t.includes("mega")) return "back_end";
-  return null;
+  return bucketOfPromoType(promo.promoType);
 }
 
 export const modelBucket = (b: PromoBucket): "fe" | "be" => (b === "back_end" ? "be" : "fe");
@@ -469,6 +472,11 @@ async function score(input: ScorePromoInput, startedAt: string): Promise<ScoreOu
   const db = tenantDb(input.organizationId);
   const promo = await db.promo.findFirst({ where: { id: input.promoId, brandId: input.brandId, deletedAt: null } });
   if (!promo) return { status: "failed", reason: "That promo no longer exists." };
+  // The type in its order (staff override → the publication's funnel → promo type → Jev's stored guess), stored first.
+  if (await platformTx((tx) => refreshPromoTypes(tx, [promo.id], input.actorId))) {
+    const fresh = await db.promo.findFirst({ where: { id: promo.id }, select: { bucket: true, bucketSource: true } });
+    if (fresh) Object.assign(promo, fresh);
+  }
   let bucket = bucketOf(promo);
   const noBucket = "Set front-end or back-end (or the promo type) first.";
   // Without a bucket only Jev can decide it, from the version being scored: stop before any reading when Jev is off.
@@ -483,7 +491,7 @@ async function score(input: ScorePromoInput, startedAt: string): Promise<ScoreOu
   const jevBucket = bucket ? null : await classifyBucket(version.text);
   if (jevBucket) {
     bucket = jevBucket.bucket;
-    await db.promo.updateMany({ where: { id: promo.id }, data: { bucket } });
+    await db.promo.updateMany({ where: { id: promo.id }, data: { bucket, bucketSource: "jev" } });
     await appendOrgAudit(input.organizationId, {
       actorId: input.actorId,
       action: "promo.bucket_set",
@@ -587,7 +595,7 @@ async function score(input: ScorePromoInput, startedAt: string): Promise<ScoreOu
     });
   });
   if (!prediction) return { status: "skipped", reason: "This copy already has a prediction from this model." };
-  await db.promo.updateMany({ where: { id: promo.id }, data: { currentPredictionId: prediction.id, bucket } });
+  await db.promo.updateMany({ where: { id: promo.id }, data: { currentPredictionId: prediction.id } });
   await appendOrgAudit(input.organizationId, {
     actorId: input.actorId, action: "promo_prediction.created", targetType: "promo_prediction", targetId: prediction.id,
     metadata: { promoId: promo.id, versionId: version.id, band: result.band, mode: result.mode, late, context, trigger: input.trigger },
@@ -608,6 +616,12 @@ export async function afterReview(input: { organizationId: string; brandId: stri
   if (next && !readBreakdown(promo.breakdown)?.editedByStaff) {
     await db.promo.updateMany({ where: { id: input.promoId }, data: { breakdown: next as unknown as Prisma.InputJsonValue } });
   }
+  // The review's OFFER publisher and product and its INTEL expert fill the promo's empty registry links (never a new
+  // registry record; what does not match goes to Publications → Unlinked promo fields).
+  const offer = parseOffer(input.sections.OFFER ?? "");
+  await linkPromoRegistry(input.promoId, { publisher: offer.publisherInferred ? null : offer.publisher || null, product: next?.product ?? null, experts: next?.expert ? [next.expert] : [] }).catch(
+    (error: unknown) => console.error("[promo-model] registry link failed", error),
+  );
   const [analyses, predictions] = await Promise.all([
     db.promoAnalysis.count({ where: { promoId: input.promoId } }),
     platformTx((tx) => tx.promoPrediction.count({ where: { promoId: input.promoId } })),

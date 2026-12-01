@@ -1,3 +1,5 @@
+import type { BucketSource } from "./registry-core";
+import type { PromoRegistryView } from "./registry-links";
 /**
  * The contract between the Promo Model pipeline (server, loads data) and the promo record page (UI).
  * Plain serializable data only, so a server component can pass it to client components.
@@ -80,6 +82,10 @@ export type ScoringState =
   | { state: "done" };
 
 export type PromoModelView = {
+  /** Who decided the bucket: staff | publication | promo_type | jev (registry-core BUCKET_SOURCE_LABEL). */
+  typeSource?: BucketSource | null;
+  /** Publisher, publication and gurus from the Publications registry (names from the registry). */
+  registry?: PromoRegistryView | null;
   promoId: string;
   headline: { eyebrow: string | null; headline: string | null; subhead: string | null };
   bucket: PromoBucket | null;

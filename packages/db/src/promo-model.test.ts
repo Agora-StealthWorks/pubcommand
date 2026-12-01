@@ -97,6 +97,50 @@ describe("Promo Model tables", () => {
     expect(await counts(true)).toEqual({ codes: 2, pulls: 1 });
   });
 
+  it("keeps a promo's registry gurus (promo_gurus) inside its organization; the review list is platform only", async () => {
+    const [a, b] = orgs as [(typeof orgs)[0], (typeof orgs)[0]];
+    const guru = await platformTx((tx) => tx.ispyGuru.create({ data: { name: `RLS Guru ${suffix}` } }));
+    try {
+      expect(tenantModelNames()).toContain("PromoGuru");
+      expect(tenantModelNames()).not.toContain("RegistryLinkReview");
+      await tenantDb(a.id).promoGuru.create({ data: { organizationId: a.id, promoId: a.promoId, guruId: guru.id } });
+      await tenantDb(b.id).promoGuru.create({ data: { organizationId: b.id, promoId: b.promoId, guruId: guru.id, role: "copywriter" } });
+      expect((await tenantDb(a.id).promoGuru.findMany()).map((row) => row.promoId)).toEqual([a.promoId]);
+      expect((await tenantDb(b.id).promoGuru.deleteMany({ where: { promoId: a.promoId } })).count).toBe(0);
+      await expect(tenantDb(a.id).promoGuru.create({ data: { organizationId: b.id, promoId: b.promoId, guruId: guru.id } })).rejects.toBeInstanceOf(TenantIsolationError);
+      // One link per promo and guru; the role is guru or copywriter.
+      await expect(tenantDb(a.id).promoGuru.create({ data: { organizationId: a.id, promoId: a.promoId, guruId: guru.id } })).rejects.toThrow();
+      await expect(platformTx((tx) => tx.promoGuru.updateMany({ where: { guruId: guru.id }, data: { role: "editor" } }))).rejects.toThrow();
+      await platformTx((tx) => tx.registryLinkReview.create({ data: { entityType: "guru", promoId: a.promoId, orgId: a.id, rawText: `Someone ${suffix}` } }));
+
+      const gRole = `${role}_g`;
+      await db.$executeRawUnsafe(`CREATE ROLE ${gRole} NOLOGIN NOSUPERUSER NOBYPASSRLS`);
+      try {
+        await db.$executeRawUnsafe(`GRANT USAGE ON SCHEMA public TO ${gRole}`);
+        await db.$executeRawUnsafe(`GRANT SELECT ON promo_gurus, registry_link_reviews TO ${gRole}`);
+        await db.$executeRawUnsafe(`GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO ${gRole}`);
+        const counts = (bypass: boolean) =>
+          db.$transaction(async (tx) => {
+            await tx.$executeRawUnsafe(`SET LOCAL ROLE ${gRole}`);
+            await tx.$executeRaw`SELECT set_config('app.current_org_id', ${a.id}, true)`;
+            if (bypass) await tx.$executeRaw`SELECT set_config('app.bypass_rls', 'on', true)`;
+            const gurus = await tx.$queryRawUnsafe<{ n: bigint }[]>(`SELECT count(*)::bigint AS n FROM promo_gurus WHERE guru_id = '${guru.id}'`);
+            const reviews = await tx.$queryRawUnsafe<{ n: bigint }[]>(`SELECT count(*)::bigint AS n FROM registry_link_reviews WHERE promo_id = '${a.promoId}'`);
+            return { gurus: Number(gurus[0]!.n), reviews: Number(reviews[0]!.n) };
+          });
+        expect(await counts(false)).toEqual({ gurus: 1, reviews: 0 });
+        expect(await counts(true)).toEqual({ gurus: 2, reviews: 1 });
+      } finally {
+        await db.$executeRawUnsafe(`REVOKE ALL ON ALL TABLES IN SCHEMA public FROM ${gRole}`);
+        await db.$executeRawUnsafe(`REVOKE ALL ON SCHEMA public FROM ${gRole}`);
+        await db.$executeRawUnsafe(`REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM ${gRole}`);
+        await db.$executeRawUnsafe(`DROP ROLE ${gRole}`);
+      }
+    } finally {
+      await platformTx((tx) => tx.ispyGuru.deleteMany({ where: { id: guru.id } }));
+    }
+  });
+
   it("freezes a prediction except for filling in its pull rank once", async () => {
     const prediction = await platformTx((tx) =>
       tx.promoPrediction.create({
