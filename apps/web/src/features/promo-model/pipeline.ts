@@ -46,7 +46,7 @@ import type { PromoBucket, ScoringState } from "./view-types";
 /** The reader model readings are run with and reused for. */
 export const READER_MODEL = DEFAULT_MODEL;
 /** Below this many characters a promo's text is treated as missing (a scanned PDF or an image). */
-const MIN_TEXT_CHARS = 200;
+export const MIN_TEXT_CHARS = 200;
 
 // ---------------------------------------------------------------------------------------------------------
 // Pure helpers
@@ -264,7 +264,10 @@ async function transcribeInput(db: Db, promoId: string, versionId: string | null
   return bytes ? { pdf: { base64: Buffer.from(bytes).toString("base64") } } : null;
 }
 
-type Ctx = { organizationId: string; promoId: string; actorId: string | null; versionId: string | null; codeKey: string | null; readingIds: string[]; chargeTo: AiChargeTo | null };
+type Ctx = { organizationId: string; promoId: string; actorId: string | null; versionId: string | null; codeKey: string | null; readingIds: string[]; chargeTo: AiChargeTo | null; onUsage?: ((usage: ReadingUsage) => void) | null };
+
+/** One saved reading's spend, reported to a caller that keeps a budget (the score-unscored job). */
+export type ReadingUsage = { part: string; model: string; inputTokens: number; outputTokens: number; costUsd: number | null };
 
 /** Save one successful run as an immutable promo_readings row (and log its tokens). */
 function saver(ctx: Ctx, overrideHash?: string) {
@@ -282,6 +285,7 @@ function saver(ctx: Ctx, overrideHash?: string) {
     );
     ctx.readingIds.push(row.id);
     await logAiUsage({ organizationId: ctx.organizationId, moduleId: "promo-studio", feature: `promo.model.${r.part}`, actorId: ctx.actorId, chargeTo: ctx.chargeTo, usage: { model: r.readerModel, inputTokens: r.inputTokens, outputTokens: r.outputTokens } });
+    ctx.onUsage?.({ part: r.part, model: r.readerModel, inputTokens: r.inputTokens, outputTokens: r.outputTokens, costUsd: r.costUsd ?? null });
   };
 }
 
@@ -420,9 +424,10 @@ async function extraPastPromos(product: string, bucket: PromoBucket, exclude: st
 /**
  * What started a run. `score_now`: the Score now button, the only run that may add a second prediction for the same
  * copy and model (a re-score) or retry a transcription that just failed. `draft`: + Add new draft with "Score it".
- * `review`: the automatic run after a promo's first review (shouldAutoScore).
+ * `review`: the automatic run after a promo's first review (shouldAutoScore). `backlog`: the `promo-model.score-unscored`
+ * job (score-unscored.ts), always a backtest and never a re-score.
  */
-export type ScoreTrigger = "score_now" | "draft" | "review";
+export type ScoreTrigger = "score_now" | "draft" | "review" | "backlog";
 
 export type ScorePromoInput = {
   organizationId: string;
@@ -435,6 +440,13 @@ export type ScorePromoInput = {
   plannedMailMonth?: string | null;
   /** The console scoring another organization's promo: AI usage is logged on the console workspace (ai/usage.ts). */
   chargeTo?: AiChargeTo | null;
+  /**
+   * Forces the scoring context. The score-unscored job passes "backtest": its promos already mailed, so the second
+   * reading never searches the web and the prediction never counts in tracking. Only ever narrows to a backtest.
+   */
+  forceContext?: "backtest";
+  /** Called after each new (not reused) reading is saved, with its tokens and the provider's cost when reported. */
+  onUsage?: ((usage: ReadingUsage) => void) | null;
 };
 
 export type ScoreOutcome = { status: "ok"; predictionId: string } | { status: "skipped" | "failed"; reason: string };
@@ -485,7 +497,7 @@ async function score(input: ScorePromoInput, startedAt: string): Promise<ScoreOu
   // Without a bucket only Jev can decide it, from the version being scored: stop before any reading when Jev is off.
   if (!bucket && !jevConfigured()) return { status: "failed", reason: noBucket };
   const code = await creativeCodeOf(db, promo);
-  const ctx: Ctx = { organizationId: input.organizationId, promoId: promo.id, actorId: input.actorId, versionId: input.versionId ?? null, codeKey: code.codeKey, readingIds: [], chargeTo: input.chargeTo ?? null };
+  const ctx: Ctx = { organizationId: input.organizationId, promoId: promo.id, actorId: input.actorId, versionId: input.versionId ?? null, codeKey: code.codeKey, readingIds: [], chargeTo: input.chargeTo ?? null, onUsage: input.onUsage ?? null };
 
   const version = await versionToScore(db, ctx, promo, input.versionId, startedAt, input.trigger);
   if ("error" in version) return { status: "failed", reason: version.error };
@@ -519,9 +531,10 @@ async function score(input: ScorePromoInput, startedAt: string): Promise<ScoreOu
   const late = isLate(facts.firstSale, now);
   const plannedMonth = monthKey(version.mailMonth) ?? monthKey(promo.mailMonth) ?? (monthDate(input.plannedMailMonth) ? input.plannedMailMonth!.slice(0, 7) : null);
   const mailMonth = plannedMonth ?? facts.mailMonth;
-  const context = scoringContext({
-    plannedMonth, reportedMonth: facts.mailMonth, hasSales: Boolean(facts.firstSale), runStartDate: promo.runStartDate, source: promo.source, copiedFromId: promo.copiedFromId, now,
-  });
+  const context: ScoringContext =
+    input.forceContext === "backtest"
+      ? "backtest"
+      : scoringContext({ plannedMonth, reportedMonth: facts.mailMonth, hasSales: Boolean(facts.firstSale), runStartDate: promo.runStartDate, source: promo.source, copiedFromId: promo.copiedFromId, now });
   // Web search only for a genuine pre-mail prediction (plan §3.2): never for a backtest.
   const web = context === "pre_mail";
   const offerType = offerTypeOf(bucket);

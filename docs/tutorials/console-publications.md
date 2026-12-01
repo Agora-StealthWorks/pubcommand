@@ -138,6 +138,7 @@ Some promos were saved with typed names that don't match exactly one record here
 
 - Every record has its own note in the Master Brain, kept up to date by itself. Click **Brain note** on the page to read it. If you edit that note by hand in the Master Brain, PubCommand stops updating it.
 - A new name keeps the old one as "also called", so emails and promos that use the old name still match.
+- Merging two publishers (on **Manage**, **Merge…**) keeps the duplicate's name as "also called" on the one you keep, and moves its brands, publications, lists, gurus, mail and promos across. The duplicate is removed, not erased. A platform AI agent can do the same merge for you: it shows what would move first.
 - PubCommand never adds a publisher, publication or guru by itself from promo text. Only you can.
 - Every change here is recorded in the audit log.
 
