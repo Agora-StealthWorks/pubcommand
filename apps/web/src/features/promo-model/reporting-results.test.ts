@@ -142,13 +142,12 @@ describe("a promo with Reporting sales", () => {
     expect(shared!.owner).toMatchObject({ organizationId: ids.owner, organizationName: `Oxford ${suffix}` });
     // Only the grade, lists and mail dates: no money, no row count, no first or last sale.
     expect(shared!.reporting).toMatchObject({ mailMonths: ["2025-05", "2025-09"], lists: 3, pull: { grade: "A-" }, money: null, rows: null, firstSale: null, lastSale: null });
-    const json = JSON.stringify(shared);
-    expect(json).not.toMatch(/"orders"|"revenue"|294|123456|999/);
+    expect(moneyLeaks(shared)).toEqual([]);
     // In the viewer's directory the promo is listed with its owner, and no money.
     const list = await listDirectory({ organizationId: ids.viewer, scope: "ours", filters: { ...NO_FILTERS, q: tag }, sort: "title", page: 1 });
     const row = list.rows.find((r) => r.id === promo.unicorn)!;
     expect(row).toMatchObject({ scope: "shared", organizationName: `Oxford ${suffix}`, mailDate: { value: "2025-05" } });
-    expect(JSON.stringify(list.rows)).not.toMatch(/294|123456|"orders"|"revenue"/);
+    expect(moneyLeaks(list.rows)).toEqual([]);
   });
 });
 
@@ -210,3 +209,17 @@ describe("creative code suggestions on upload", () => {
     expect(await suggestCreativeCodes({ publicationId: ids.publication, organizationId: ids.viewer, console: true })).toHaveLength(1);
   });
 });
+
+/** Any "orders" / "revenue" key, or a number equal to the seeded orders or revenue, anywhere in the value. (A text search
+ * over JSON would also match random ids that happen to contain those digits.) */
+function moneyLeaks(value: unknown, path = "$"): string[] {
+  if (value === null || value === undefined) return [];
+  if (typeof value === "number") return [294, 123456, 999, 1234.56].includes(value) ? [path] : [];
+  if (Array.isArray(value)) return value.flatMap((v, i) => moneyLeaks(v, `${path}[${i}]`));
+  if (typeof value === "object") {
+    return Object.entries(value as Record<string, unknown>).flatMap(([k, v]) =>
+      /^(orders|revenue|revenueCents)$/i.test(k) && v !== null ? [`${path}.${k}`] : moneyLeaks(v, `${path}.${k}`),
+    );
+  }
+  return [];
+}
