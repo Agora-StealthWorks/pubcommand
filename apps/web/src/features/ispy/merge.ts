@@ -16,6 +16,7 @@ import { deleteMachineMailInbox, listMachineMailMessages, machineMailConfig } fr
  */
 
 const DUPLICATE_NOTE = "Duplicate of";
+const FEED_REFUSAL = "They are in different feeds (FinPub and Health): records of different feeds can't be merged.";
 
 const uniq = (values: readonly (string | null | undefined)[]) => [...new Set(values.map((v) => (v ?? "").trim()).filter(Boolean))];
 
@@ -80,6 +81,11 @@ export async function mergePublicationInto(tx: IspyTx, fromId: string, intoId: s
   await tx.ispyListCandidate.updateMany({ where: { publicationId: fromId }, data: target });
   // Promos link the registry by id: they follow the survivor (and its publisher).
   await tx.promo.updateMany({ where: { publicationRefId: fromId }, data: { publicationRefId: intoId, publisherRefId: into.publisherId } });
+  if (from.publisherId !== into.publisherId) {
+    // Mail moving to another publisher: its promo sightings and type fixes follow it.
+    await tx.$executeRaw`UPDATE ispy_promo_sightings s SET publisher_id = ${into.publisherId}::uuid FROM ispy_emails e WHERE s.email_id = e.id AND e.publication_id = ${fromId}::uuid AND s.publisher_id IS DISTINCT FROM ${into.publisherId}::uuid`;
+    await tx.$executeRaw`UPDATE ispy_type_corrections c SET publisher_id = ${into.publisherId}::uuid FROM ispy_emails e WHERE c.email_id = e.id AND e.publication_id = ${fromId}::uuid AND c.publisher_id IS DISTINCT FROM ${into.publisherId}::uuid`;
+  }
   const emails = await tx.ispyEmail.updateMany({ where: { publicationId: fromId }, data: target });
   for (const g of await tx.ispyGuruPublication.findMany({ where: { publicationId: fromId } })) {
     const has = await tx.ispyGuruPublication.findUnique({ where: { guruId_publicationId: { guruId: g.guruId, publicationId: intoId } } });
@@ -300,13 +306,18 @@ export async function deleteDuplicateInboxes(): Promise<{ deleted: number; kept:
 export async function mergePublications(fromId: string, intoId: string, actorId: string | null): Promise<{ ok: true; inboxesDeleted: number; notes: string[] } | { error: string }> {
   if (fromId === intoId) return { error: "Pick a different publication to merge into." };
   const done = await ispyDb(async (tx) => {
-    const [from, into] = await Promise.all([tx.ispyPublication.findUnique({ where: { id: fromId }, select: { deletedAt: true } }), tx.ispyPublication.findUnique({ where: { id: intoId }, select: { deletedAt: true } })]);
+    const select = { deletedAt: true, name: true, publisher: { select: { feed: true } } };
+    const [from, into] = await Promise.all([tx.ispyPublication.findUnique({ where: { id: fromId }, select }), tx.ispyPublication.findUnique({ where: { id: intoId }, select })]);
     if (!from || from.deletedAt || !into || into.deletedAt) return { error: "One of those publications no longer exists." } as const;
+    if (from.publisher.feed !== into.publisher.feed) return { error: FEED_REFUSAL } as const;
     await mergePublicationInto(tx, fromId, intoId);
-    return { ok: true } as const;
+    return { ok: true, fromName: from.name, intoName: into.name } as const;
   }, { timeout: 120_000 });
   if (done.error) return { error: done.error };
-  await appendPlatformAudit({ actorId, action: "ispy.publication.merged", targetType: "ispy_publication", targetId: intoId, metadata: { fromId, why: "staff" } });
+  // The merged record is the target, the keeper in `into` (as the merge popup audits).
+  await appendPlatformAudit({ actorId, action: "ispy.publication.merged", targetType: "ispy_publication", targetId: fromId, metadata: { into: intoId, intoName: done.intoName, fromName: done.fromName, why: "staff" } }).catch((error: unknown) =>
+    console.error("[ispy] merge audit failed", fromId, error),
+  );
   // The survivor may now hold the Publication Setup link: fill what is missing on either side (names are never overwritten here).
   // Its warnings (a clashing code, a name that differs) are shown in the merge notice.
   const synced = await pushRegistryToSetup(intoId, actorId, "fill");
@@ -329,17 +340,20 @@ export async function mergePublishers(
 ): Promise<{ ok: true; inboxesDeleted: number; moved: { publications: number; emails: number; promos: number; gurus: number } } | { error: string }> {
   if (fromId === intoId) return { error: "Pick a different publisher to merge into." };
   const done = await ispyDb(async (tx) => {
-    const [from, into] = await Promise.all([tx.ispyPublisher.findUnique({ where: { id: fromId }, select: { deletedAt: true, name: true } }), tx.ispyPublisher.findUnique({ where: { id: intoId }, select: { deletedAt: true } })]);
+    const select = { deletedAt: true, name: true, feed: true };
+    const [from, into] = await Promise.all([tx.ispyPublisher.findUnique({ where: { id: fromId }, select }), tx.ispyPublisher.findUnique({ where: { id: intoId }, select })]);
     if (!from || from.deletedAt || !into || into.deletedAt) return { error: "One of those publishers no longer exists." } as const;
+    if (from.feed !== into.feed) return { error: FEED_REFUSAL } as const;
     const moved = await mergePublisherInto(tx, fromId, intoId);
-    return { ok: true, moved, fromName: from.name } as const;
+    return { ok: true, moved, fromName: from.name, intoName: into.name } as const;
   }, { timeout: 120_000 });
   if (done.error) return { error: done.error };
   clearRegistryCache();
+  // The merged record is the target, the keeper in `into` (as the merge popup audits).
   await appendPlatformAudit({
-    actorId, action: "ispy.publisher.merged", targetType: "ispy_publisher", targetId: intoId,
-    metadata: { fromId, fromName: done.fromName, why: audit.why ?? "staff", ...(audit.reason ? { reason: audit.reason } : {}), ...(audit.agent ? { agent: audit.agent } : {}), moved: done.moved },
-  });
+    actorId, action: "ispy.publisher.merged", targetType: "ispy_publisher", targetId: fromId,
+    metadata: { into: intoId, intoName: done.intoName, fromName: done.fromName, why: audit.why ?? "staff", ...(audit.reason ? { reason: audit.reason } : {}), ...(audit.agent ? { agent: audit.agent } : {}), moved: done.moved },
+  }).catch((error: unknown) => console.error("[ispy] merge audit failed", fromId, error));
   const inboxes = await deleteDuplicateInboxes().catch(() => ({ deleted: 0, kept: 0 }));
   return { ok: true, inboxesDeleted: inboxes.deleted, moved: done.moved };
 }
@@ -471,4 +485,140 @@ export async function foldPublisherIntoBrand(tx: IspyTx, fromId: string, intoId:
   await tx.ispyBrand.updateMany({ where: { publisherId: fromId, deletedAt: null }, data: { deletedAt: new Date() } });
   await mergePublisherInto(tx, fromId, intoId);
   return brandId;
+}
+
+// ── Merging brands, gurus and lists (console → Publications and iSpy → Lists: "Merge N…") ─────────────────────────
+// The in-transaction merges below fold one record (`fromId`, the duplicate) into another (`intoId`, the keeper).
+// Never a hard delete: the duplicate is soft-deleted (brand, list) or ignored (guru), so it can be recovered by hand.
+// The caller checks the rules (features/publications/merge-records.ts), audits and schedules the Brain notes.
+
+/** Names of the duplicate that the keeper does not already go by (its name and aliases), for the keeper's aliases. */
+export function aliasesToAdd(into: { name: string; aliases: readonly string[] }, from: { name: string; aliases: readonly string[] }): string[] {
+  const have = new Set([into.name, ...into.aliases].map((a) => a.trim().toLowerCase()));
+  return uniq([from.name, ...from.aliases]).filter((a) => !have.has(a.toLowerCase()));
+}
+
+/**
+ * A brand into another of the same publisher: its publications (and with them their lists) join the keeper, the
+ * duplicate's name and aliases become the keeper's aliases, the keeper keeps its PubCommand brand link (or takes the
+ * duplicate's when it has none), and the duplicate is soft-deleted.
+ */
+export async function mergeBrandInto(tx: IspyTx, fromId: string, intoId: string): Promise<{ publications: number; aliasesAdded: string[] }> {
+  if (fromId === intoId) return { publications: 0, aliasesAdded: [] };
+  const [from, into] = await Promise.all([tx.ispyBrand.findUnique({ where: { id: fromId } }), tx.ispyBrand.findUnique({ where: { id: intoId } })]);
+  if (!from || !into) return { publications: 0, aliasesAdded: [] };
+  const added = aliasesToAdd(into, from);
+  await tx.ispyBrand.update({ where: { id: fromId }, data: { deletedAt: new Date() } });
+  await tx.ispyBrand.update({ where: { id: intoId }, data: { aliases: [...into.aliases, ...added], linkedBrandId: into.linkedBrandId ?? from.linkedBrandId } });
+  const pubs = await tx.ispyPublication.updateMany({ where: { brandId: fromId }, data: { brandId: intoId } });
+  return { publications: pubs.count, aliasesAdded: added };
+}
+
+const ROLE_RANK: Record<string, number> = { editor: 2, contributor: 1 };
+
+/**
+ * A guru into another of the same feed: publication links move (when both have one, the higher role wins: editor over
+ * contributor), list links and promo links move (a link the keeper has already is kept as it is), Publication Setup
+ * editors linked to the duplicate link to the keeper, the duplicate's name and aliases become the keeper's aliases, the
+ * keeper keeps its publisher (or takes the duplicate's when it has none), and the duplicate is ignored.
+ */
+export async function mergeGuruInto(
+  tx: IspyTx,
+  fromId: string,
+  intoId: string,
+): Promise<{ publications: number; lists: number; promos: number; editors: number; aliasesAdded: string[]; publisherTaken: boolean }> {
+  const none = { publications: 0, lists: 0, promos: 0, editors: 0, aliasesAdded: [] as string[], publisherTaken: false };
+  if (fromId === intoId) return none;
+  const [from, into] = await Promise.all([tx.ispyGuru.findUnique({ where: { id: fromId } }), tx.ispyGuru.findUnique({ where: { id: intoId } })]);
+  if (!from || !into) return none;
+  const added = aliasesToAdd(into, from);
+  const publisherTaken = !into.publisherId && !!from.publisherId;
+  await tx.ispyGuru.update({ where: { id: fromId }, data: { isIgnored: true } });
+  await tx.ispyGuru.update({
+    where: { id: intoId },
+    data: {
+      aliases: [...into.aliases, ...added],
+      ...(publisherTaken ? { publisherId: from.publisherId, publisherSource: from.publisherSource } : {}),
+      notes: into.notes ?? from.notes,
+      // The duplicate's hand-set extras are kept: arrays united (never naming the keeper or the duplicate), the flag OR-ed.
+      secondaryPublisherIds: uniq([...into.secondaryPublisherIds, ...from.secondaryPublisherIds]).filter((x) => x !== (publisherTaken ? from.publisherId : into.publisherId)),
+      primaryGuruIds: uniq([...into.primaryGuruIds, ...from.primaryGuruIds]).filter((x) => x !== intoId && x !== fromId),
+      isSecondaryVoice: into.isSecondaryVoice || from.isSecondaryVoice,
+    },
+  });
+  let publications = 0;
+  for (const link of await tx.ispyGuruPublication.findMany({ where: { guruId: fromId } })) {
+    const key = { guruId: intoId, publicationId: link.publicationId };
+    const has = await tx.ispyGuruPublication.findUnique({ where: { guruId_publicationId: key } });
+    if (!has) await tx.ispyGuruPublication.create({ data: { ...key, role: link.role, source: link.source } });
+    else if ((ROLE_RANK[link.role] ?? 0) > (ROLE_RANK[has.role] ?? 0)) await tx.ispyGuruPublication.update({ where: { guruId_publicationId: key }, data: { role: link.role, source: link.source } });
+    await tx.ispyGuruPublication.delete({ where: { guruId_publicationId: { guruId: fromId, publicationId: link.publicationId } } });
+    publications++;
+  }
+  let lists = 0;
+  for (const link of await tx.ispyGuruList.findMany({ where: { guruId: fromId } })) {
+    const has = await tx.ispyGuruList.findUnique({ where: { guruId_listId: { guruId: intoId, listId: link.listId } } });
+    if (!has) await tx.ispyGuruList.create({ data: { ...link, guruId: intoId } });
+    await tx.ispyGuruList.delete({ where: { guruId_listId: { guruId: fromId, listId: link.listId } } });
+    lists++;
+  }
+  const promoLinks = await tx.promoGuru.findMany({ where: { guruId: fromId }, select: { organizationId: true, promoId: true, role: true, source: true } });
+  if (promoLinks.length) {
+    await tx.promoGuru.createMany({ data: promoLinks.map((l) => ({ ...l, guruId: intoId })), skipDuplicates: true });
+    await tx.promoGuru.deleteMany({ where: { guruId: fromId } });
+  }
+  const editors = await tx.pubEditor.updateMany({ where: { ispyGuruId: fromId }, data: { ispyGuruId: intoId } });
+  // Gurus that named the duplicate as their primary voice name the keeper.
+  for (const g of await tx.ispyGuru.findMany({ where: { primaryGuruIds: { has: fromId } }, select: { id: true, primaryGuruIds: true } })) {
+    await tx.ispyGuru.update({ where: { id: g.id }, data: { primaryGuruIds: uniq(g.primaryGuruIds.map((x) => (x === fromId ? intoId : x))).filter((x) => x !== g.id) } });
+  }
+  return { publications, lists, promos: promoLinks.length, editors: editors.count, aliasesAdded: added, publisherTaken };
+}
+
+/**
+ * A list into another: every reference moves to the keeper (emails, inboxes, routing rules, guru links, list
+ * candidates' results, promo sightings and type fixes), with the keeper's publication and publisher; the keeper fills
+ * its missing Publication Setup link and pub codes from the duplicate, the duplicate's name and synonyms become the
+ * keeper's synonyms, and the duplicate is soft-deleted.
+ */
+export async function mergeListInto(
+  tx: IspyTx,
+  fromId: string,
+  intoId: string,
+): Promise<{ emails: number; inboxes: number; rules: number; sightings: number; gurus: number; synonymsAdded: string[] }> {
+  const none = { emails: 0, inboxes: 0, rules: 0, sightings: 0, gurus: 0, synonymsAdded: [] as string[] };
+  if (fromId === intoId) return none;
+  const [from, into] = await Promise.all([tx.ispyList.findUnique({ where: { id: fromId } }), tx.ispyList.findUnique({ where: { id: intoId } })]);
+  if (!from || !into) return none;
+  const added = aliasesToAdd({ name: into.name, aliases: into.synonyms }, { name: from.name, aliases: from.synonyms });
+  await tx.ispyList.update({ where: { id: fromId }, data: { deletedAt: new Date() } });
+  await tx.ispyList.update({
+    where: { id: intoId },
+    data: {
+      synonyms: [...into.synonyms, ...added],
+      linkedCalendarPublicationId: into.linkedCalendarPublicationId ?? from.linkedCalendarPublicationId,
+      editorialPubCode: into.editorialPubCode ?? from.editorialPubCode,
+      dedicatedPubCode: into.dedicatedPubCode ?? from.dedicatedPubCode,
+      notes: into.notes ?? from.notes,
+    },
+  });
+  const target = { listId: intoId, publisherId: into.publisherId, publicationId: into.publicationId };
+  // Mail that changes publication: its copies' Brain notes are rewritten.
+  if (from.publicationId !== into.publicationId) await markCopiesStale(tx, { listId: fromId });
+  const emails = await tx.ispyEmail.updateMany({ where: { listId: fromId }, data: target });
+  const inboxes = await tx.ispyInbox.updateMany({ where: { listId: fromId }, data: target });
+  const rules = await tx.ispyRoutingRule.updateMany({ where: { listId: fromId }, data: target });
+  await tx.ispyListCandidate.updateMany({ where: { resultListId: fromId }, data: { resultListId: intoId } });
+  const sightings = await tx.ispyPromoSighting.updateMany({ where: { listId: fromId }, data: { listId: intoId, publisherId: into.publisherId } });
+  await tx.ispyTypeCorrection.updateMany({ where: { listId: fromId }, data: { listId: intoId, publisherId: into.publisherId } });
+  let gurus = 0;
+  for (const link of await tx.ispyGuruList.findMany({ where: { listId: fromId } })) {
+    const key = { guruId: link.guruId, listId: intoId };
+    const has = await tx.ispyGuruList.findUnique({ where: { guruId_listId: key } });
+    if (!has) await tx.ispyGuruList.create({ data: { ...link, listId: intoId } });
+    else if (link.isPrimary && !has.isPrimary) await tx.ispyGuruList.update({ where: { guruId_listId: key }, data: { isPrimary: true } });
+    await tx.ispyGuruList.delete({ where: { guruId_listId: { guruId: link.guruId, listId: fromId } } });
+    gurus++;
+  }
+  return { emails: emails.count, inboxes: inboxes.count, rules: rules.count, sightings: sightings.count, gurus, synonymsAdded: added };
 }

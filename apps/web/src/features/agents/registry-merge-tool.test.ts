@@ -104,8 +104,8 @@ describe("registry_merge_publishers", () => {
     expect(brand.publisherId).toBe(ids.keep);
     const promo = await tenantDb(ids.org).promo.findUniqueOrThrow({ where: { id: ids.promo } });
     expect(promo).toMatchObject({ publisherRefId: ids.keep, publicationRefId: ids.pub });
-    const audit = await db.platformAuditLog.findFirst({ where: { action: "ispy.publisher.merged", targetId: ids.keep } });
-    expect(audit?.metadata).toMatchObject({ fromId: ids.dup, why: "agent", reason: "Reporting uses Banyan Hill Publishing", moved: { promos: 1, gurus: 1 } });
+    const audit = await db.platformAuditLog.findFirst({ where: { action: "ispy.publisher.merged", targetId: ids.dup } });
+    expect(audit?.metadata).toMatchObject({ into: ids.keep, why: "agent", reason: "Reporting uses Banyan Hill Publishing", moved: { promos: 1, gurus: 1 } });
     expect(scheduleRecordNotes.mock.calls).toEqual([["ispy_publisher", ids.keep], ["ispy_publisher", ids.dup]]);
     // The loser is gone from lookups: a second merge is refused.
     await expect(tool.run(ctx(true), { from_publisher_id: ids.dup, into_publisher_id: ids.keep, reason: "again please", dry_run: false })).rejects.toThrow(/No live publisher/);

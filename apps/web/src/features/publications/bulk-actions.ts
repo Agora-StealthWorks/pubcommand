@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { requireIspyStaff } from "../ispy/console-auth";
 import { text, uuidOrNull } from "../ispy/console-form";
 import { bulkRemove, isBulkKind, undoBulkRemove, type BulkKind } from "./bulk";
+import { isMergeKind, mergeNotice, mergeRecords, planMerge, type MergeKind, type MergePlan } from "./merge-records";
 import { quickAddBrand, quickAddGuru, quickAddPublication, quickAddPublisher, type QuickAddResult, type RecordKind } from "./quick-add";
 
 /**
@@ -68,6 +69,45 @@ export async function undoBulkRemoveAction(formData: FormData) {
   const skipped = result.skipped.length ? ` Not restored: ${result.skipped.map((s) => `${s.name} (${s.reason})`).join(", ")}.` : "";
   const flash = `Undone: ${count(result.restored, result.kind)} restored${result.linksRestored ? `, ${result.linksRestored} link${result.linksRestored === 1 ? "" : "s"} put back` : ""}.${skipped}`;
   back(formData, result.kind, result.restored ? { notice: flash } : { error: flash });
+}
+
+// ── Merge N… (the directories and iSpy → Lists) ───────────────────────────────────────────────────────────────────
+
+const MERGE_HOME: Record<MergeKind, string> = { ...DIRECTORY, list: "/ispy/lists" };
+
+const idsOf = (values: unknown[]) => values.map(uuidOrNull).filter((x): x is string => Boolean(x));
+
+/** The merge popup's preview: read only, called again when the person picks another keeper. */
+export async function previewMergeAction(kind: string, ids: string[], keeperId: string | null): Promise<MergePlan | { error: string }> {
+  await requireIspyStaff();
+  if (!isMergeKind(kind)) return { error: "Unknown record type." };
+  return planMerge(kind, idsOf(ids), keeperId ? uuidOrNull(keeperId) : null);
+}
+
+/** Merge the ticked records into the one picked to keep (rules, audits and Brain notes in merge-records.ts). */
+export async function mergeRecordsAction(formData: FormData) {
+  const staff = await requireIspyStaff();
+  const raw = String(formData.get("kind") ?? "");
+  // An unknown kind merges nothing: back to the Publications directory with the reason.
+  if (!isMergeKind(raw)) redirect(`/publications?${new URLSearchParams({ error: "Unknown record type: nothing merged." }).toString()}`);
+  const kind: MergeKind = raw;
+  const back = (flash: Record<string, string>): never => {
+    const home = MERGE_HOME[kind];
+    const given = String(formData.get("back") ?? "");
+    const base = given.startsWith(home) && !given.startsWith("//") ? given : home;
+    const [path, query = ""] = base.split("?");
+    const params = new URLSearchParams(query);
+    for (const k of ["error", "notice", "undo", "exists", "existsName", "existsRemoved"]) params.delete(k);
+    for (const [k, v] of Object.entries(flash)) if (v) params.set(k, v);
+    const s = params.toString();
+    redirect(s ? `${path}?${s}` : path!);
+  };
+  const ids = idsOf(formData.getAll("ids"));
+  const keeper = uuidOrNull(formData.get("keeper"));
+  if (ids.length < 2 || !keeper) back({ error: "Tick at least two records and pick the one to keep." });
+  const result = await mergeRecords(kind, ids, keeper!, staff.userId, { acknowledged: formData.get("ack") === "1" });
+  if (result.error) back({ error: result.error });
+  back(result.ok ? { notice: mergeNotice(result) } : { error: mergeNotice(result) });
 }
 
 function landed(formData: FormData, kind: RecordKind, result: QuickAddResult): never {

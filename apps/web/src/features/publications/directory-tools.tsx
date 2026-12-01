@@ -63,14 +63,14 @@ export const REMOVE_CONSEQUENCE: Record<BulkKind, string> = {
 
 const NOUNS: Record<BulkKind, [string, string]> = { publisher: ["publisher", "publishers"], brand: ["brand", "brands"], publication: ["publication", "publications"], guru: ["guru", "gurus"] };
 
-/** The bulk remove form: tick boxes in the list submit with it (RecordList `select={bulkFormId(kind)}`). */
+/** The bulk remove form: tick boxes in the list submit with it (RecordList `select={bulkFormId(kind)}`). Two or more ticked also offer "Merge N…". */
 export function BulkForm({ kind, back }: { kind: BulkKind; back: string }) {
   const [singular, plural] = NOUNS[kind];
   return (
     <form id={bulkFormId(kind)} action={bulkRemoveAction}>
       <input type="hidden" name="kind" value={kind} />
       <input type="hidden" name="back" value={back} />
-      <BulkBar form={bulkFormId(kind)} one={singular} many={plural} consequence={REMOVE_CONSEQUENCE[kind]} />
+      <BulkBar form={bulkFormId(kind)} one={singular} many={plural} consequence={REMOVE_CONSEQUENCE[kind]} merge={{ kind, back }} />
     </form>
   );
 }
