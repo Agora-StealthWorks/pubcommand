@@ -1,0 +1,258 @@
+import { Badge } from "@pubcommand/ui";
+import Link from "next/link";
+import { TableScroll } from "@/components/table-scroll";
+import { Flash } from "@/components/ui";
+import { InsightsNav } from "@/features/promos/insights-view";
+import {
+  DIRECTORY_TIERS, DIRECTORY_TIER_LABELS, DIRECTORY_TIER_TONE, NO_FILTERS, directoryHref, formatMailDate,
+  type DirectoryFilters, type DirectoryQuery, type DirectoryRow, type DirectorySort,
+} from "../directory-core";
+
+/** What PromoDirectory shows: the same shape listDirectory returns. */
+export type DirectoryViewResult = {
+  rows: DirectoryRow[];
+  total: number;
+  page: number;
+  pages: number;
+  options: { publishers: string[]; publications: string[] };
+};
+
+const BAND_TONE = { high: "ok", middle: "neutral", low: "warn" } as const;
+const BAND_LABEL = { high: "High", middle: "Middle", low: "Low" } as const;
+
+function typeLabel(row: DirectoryRow): string {
+  if (row.bucket === "front_end") return "Front-end";
+  if (row.bucket === "back_end") return "Back-end";
+  return row.promoType || "—";
+}
+
+const control = "pc-control min-h-11 text-sm";
+const BAND_FILTER = { high: "Predicted High", middle: "Predicted Middle", low: "Predicted Low", none: "Not predicted" } as const;
+
+/** The Promo Directory: header with Ours / Market and Upload, the Promo Analyzer tabs, filters, and the table. */
+export function PromoDirectory({
+  query,
+  result,
+  brandName,
+  writable,
+  error,
+  notice,
+}: {
+  query: DirectoryQuery;
+  result: DirectoryViewResult;
+  brandName: string;
+  writable: boolean;
+  error?: string;
+  notice?: string;
+}) {
+  const market = query.scope === "market";
+  const f = query.filters;
+  // Active filters, each a chip that removes itself.
+  const chip = (key: keyof DirectoryFilters, label: string) => ({ key, label, href: directoryHref(query, { filters: { [key]: "" } }) });
+  const chips = [
+    f.q ? chip("q", `“${f.q}”`) : null,
+    f.publisher ? chip("publisher", f.publisher) : null,
+    f.publication ? chip("publication", `Pub ${f.publication}`) : null,
+    f.type ? chip("type", f.type === "front_end" ? "Front-end" : "Back-end") : null,
+    f.tier ? chip("tier", f.tier === "none" ? "No result yet" : `Tier: ${DIRECTORY_TIER_LABELS[f.tier]}`) : null,
+    f.band ? chip("band", BAND_FILTER[f.band]) : null,
+    f.from ? chip("from", `Mailed from ${formatMailDate(f.from)}`) : null,
+    f.to ? chip("to", `Mailed to ${formatMailDate(f.to)}`) : null,
+  ].filter((c): c is NonNullable<typeof c> => c !== null);
+  const filtered = chips.length > 0;
+  const segment = (on: boolean) =>
+    `inline-flex min-h-9 items-center rounded-md px-4 text-sm font-semibold ${on ? "bg-white text-ink shadow-sm" : "text-muted hover:text-ink"}`;
+  const sortLink = (sort: DirectorySort, label: string) => {
+    const on = query.sort === sort || (sort === "mail_desc" && query.sort === "mail_asc");
+    const next: DirectorySort = sort === "mail_desc" && query.sort === "mail_desc" ? "mail_asc" : sort;
+    const arrow = on ? (query.sort === "mail_asc" ? " ↑" : " ↓") : "";
+    return (
+      <Link href={directoryHref(query, { sort: next })} className={`hover:text-ink ${on ? "text-ink" : ""}`}>
+        {label}
+        {arrow}
+      </Link>
+    );
+  };
+  const first = result.total === 0 ? 0 : (result.page - 1) * 50 + 1;
+  const last = Math.min(result.page * 50, result.total);
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold tracking-tight">Promo Directory</h1>
+          <p className="mt-1 text-sm text-muted">
+            {market
+              ? "Market promos captured by PubCommand staff. Read-only: open one to read its review and prediction."
+              : `Every promo for ${brandName}. Open one to see its review, prediction and results.`}
+          </p>
+        </div>
+        {writable ? (
+          <Link href="/promo-studio/new" className="inline-flex min-h-11 items-center rounded-md bg-accent px-4 text-sm font-semibold text-white hover:opacity-90">
+            + Upload promo
+          </Link>
+        ) : null}
+      </div>
+
+      <div className="mt-4">
+        <InsightsNav active="" />
+        <Flash error={error} notice={notice} />
+      </div>
+
+      {/* The filter bar sits directly on top of the table: one row that wraps on small screens. */}
+      <form action="/promo-studio" className="flex flex-wrap items-center gap-2 rounded-t-xl border border-line bg-white p-3" aria-label="Search and filter promos">
+        <nav className="inline-flex shrink-0 rounded-lg border border-line bg-canvas p-1" aria-label="Whose promos">
+          <Link href={directoryHref(query, { scope: "ours", filters: { publisher: "", publication: "" } })} className={segment(!market)} aria-current={!market ? "page" : undefined}>
+            Ours
+          </Link>
+          <Link href={directoryHref(query, { scope: "market", filters: { publisher: "", publication: "" } })} className={segment(market)} aria-current={market ? "page" : undefined}>
+            Market
+          </Link>
+        </nav>
+        {market ? <input type="hidden" name="scope" value="market" /> : null}
+        <input name="q" defaultValue={f.q} placeholder="Search title, publisher, guru, code" aria-label="Search promos" className={`${control} w-full sm:w-64 sm:flex-1`} />
+        <select name="publisher" defaultValue={f.publisher} aria-label="Publisher" className={control}>
+          <option value="">All publishers</option>
+          {result.options.publishers.map((p) => <option key={p} value={p}>{p}</option>)}
+        </select>
+        <select name="pub" defaultValue={f.publication} aria-label="Publication" className={control}>
+          <option value="">All publications</option>
+          {result.options.publications.map((p) => <option key={p} value={p}>{p}</option>)}
+        </select>
+        <select name="type" defaultValue={f.type} aria-label="Type" className={control}>
+          <option value="">Any type</option>
+          <option value="front_end">Front-end</option>
+          <option value="back_end">Back-end</option>
+        </select>
+        <select name="tier" defaultValue={f.tier} aria-label="Tier" className={control}>
+          <option value="">Any tier</option>
+          {DIRECTORY_TIERS.map((t) => <option key={t} value={t}>{DIRECTORY_TIER_LABELS[t]}</option>)}
+          <option value="none">No result yet</option>
+        </select>
+        <select name="band" defaultValue={f.band} aria-label="Predicted" className={control}>
+          <option value="">Any prediction</option>
+          <option value="high">High</option>
+          <option value="middle">Middle</option>
+          <option value="low">Low</option>
+          <option value="none">Not predicted</option>
+        </select>
+        <span className="flex w-full items-center gap-1 text-xs text-muted sm:w-auto">
+          <label htmlFor="dir-from" className="shrink-0">Mailed</label>
+          <input id="dir-from" name="from" type="month" defaultValue={f.from} aria-label="Mail date from" className={`${control} min-w-0 flex-1 sm:w-40 sm:flex-none`} />
+          <label htmlFor="dir-to" className="shrink-0">to</label>
+          <input id="dir-to" name="to" type="month" defaultValue={f.to} aria-label="Mail date to" className={`${control} min-w-0 flex-1 sm:w-40 sm:flex-none`} />
+        </span>
+        <select name="sort" defaultValue={query.sort} aria-label="Sort" className={control}>
+          <option value="mail_desc">Newest mail date</option>
+          <option value="mail_asc">Oldest mail date</option>
+          <option value="title">Title A–Z</option>
+          <option value="tier">Best tier first</option>
+        </select>
+        <button type="submit" className="inline-flex min-h-11 items-center justify-center rounded-md border border-line bg-white px-4 text-sm font-semibold hover:bg-canvas">
+          Apply
+        </button>
+      </form>
+      <div className="flex flex-wrap items-center gap-2 border-x border-line bg-white px-3 pb-2 text-xs">
+        {chips.map((chip) => (
+          <Link key={chip.key} href={chip.href} className="inline-flex min-h-8 items-center gap-1 rounded-full border border-[#b2ccff] bg-[#eef4ff] px-3 font-semibold text-[#1e3a8a] hover:bg-[#dbe7ff]" aria-label={`Remove filter ${chip.label}`}>
+            {chip.label}
+            <span aria-hidden>×</span>
+          </Link>
+        ))}
+        {chips.length ? (
+          <Link href={directoryHref(query, { filters: NO_FILTERS })} className="inline-flex min-h-8 items-center font-semibold text-accent hover:underline">
+            Clear filters
+          </Link>
+        ) : null}
+        <span className={`${chips.length ? "ml-auto" : ""} py-1 text-muted`}>
+          {result.total === 0 ? "No promos" : `${first}–${last} of ${result.total} promo${result.total === 1 ? "" : "s"}`}
+        </span>
+      </div>
+
+      {result.rows.length === 0 ? (
+        <div className="rounded-b-xl border border-line bg-white p-6 text-sm text-muted">
+          {filtered ? "No promos match. Try a shorter search or clear the filters." : market ? "No market promos yet." : "No promos yet. Press + Upload promo to add your first one."}
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-b-xl border border-line bg-white">
+          <TableScroll>
+            <table className="w-full min-w-[60rem] text-sm">
+              <thead className="border-b border-line bg-canvas text-left text-xs uppercase tracking-wide text-muted">
+                <tr>
+                  <th scope="col" className="px-3 py-2 font-semibold">{sortLink("title", "Promo")}</th>
+                  <th scope="col" className="px-2 py-2 font-semibold">Publisher</th>
+                  <th scope="col" className="px-2 py-2 font-semibold">Pub</th>
+                  <th scope="col" className="px-2 py-2 font-semibold">Creative code</th>
+                  <th scope="col" className="px-2 py-2 font-semibold">Type</th>
+                  <th scope="col" className="px-2 py-2 font-semibold">{sortLink("mail_desc", "Mail date")}</th>
+                  <th scope="col" className="px-2 py-2 font-semibold">{sortLink("tier", "Tier")}</th>
+                  <th scope="col" className="px-3 py-2 font-semibold">Predicted</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {result.rows.map((row) => {
+                  const href = row.scope === "market" ? `/promo-studio/market/${row.id}` : `/promo-studio/${row.id}`;
+                  return (
+                    <tr key={row.id} className="relative hover:bg-canvas">
+                      <td className="max-w-[22rem] px-3 py-2.5">
+                        {/* The title link covers the whole row, so a click anywhere opens the profile. */}
+                        <Link href={href} className="block truncate font-semibold text-ink after:absolute after:inset-0 after:content-[''] hover:text-accent">
+                          {row.title}
+                        </Link>
+                        {row.gurus.length ? <span className="block truncate text-xs text-muted">{row.gurus.join(", ")}</span> : null}
+                      </td>
+                      <td className="px-2 py-2.5">{row.publisher ?? <span className="text-muted">—</span>}</td>
+                      <td className="px-2 py-2.5 font-mono text-xs">{row.publication ?? <span className="text-muted">—</span>}</td>
+                      <td className="px-2 py-2.5 font-mono text-xs">{row.creativeCode ?? <span className="text-muted">—</span>}</td>
+                      <td className="whitespace-nowrap px-2 py-2.5">{typeLabel(row)}</td>
+                      <td className="whitespace-nowrap px-2 py-2.5">
+                        {row.mailDate ? (
+                          row.mailDate.source === "run_start" ? (
+                            <span className="text-muted" title="No mail date yet: this is the run start date">{formatMailDate(row.mailDate.value)}</span>
+                          ) : (
+                            formatMailDate(row.mailDate.value)
+                          )
+                        ) : (
+                          <span className="text-muted">—</span>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap px-2 py-2.5">
+                        {row.tier ? (
+                          <Badge tone={DIRECTORY_TIER_TONE[row.tier]} title="Real results: how it pulled against promos sent to the same lists">{DIRECTORY_TIER_LABELS[row.tier]}</Badge>
+                        ) : (
+                          <span className="text-muted" title="No result yet">—</span>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5">
+                        {row.prediction ? (
+                          <span className="inline-flex items-center gap-1.5">
+                            <Badge tone={BAND_TONE[row.prediction.band]}>{BAND_LABEL[row.prediction.band]}</Badge>
+                            {row.prediction.backtest ? <span className="text-xs text-muted" title="Scored after the promo mailed, so it is a backtest, not a forecast">backtest</span> : null}
+                          </span>
+                        ) : (
+                          <span className="text-muted">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </TableScroll>
+        </div>
+      )}
+
+      {result.pages > 1 ? (
+        <nav className="mt-3 flex items-center justify-between gap-2 text-sm" aria-label="Pages">
+          {result.page > 1 ? (
+            <Link href={directoryHref(query, { page: result.page - 1 })} className="inline-flex min-h-11 items-center rounded-md border border-line bg-white px-3 font-semibold hover:bg-canvas">← Previous</Link>
+          ) : <span />}
+          <span className="text-muted">Page {result.page} of {result.pages}</span>
+          {result.page < result.pages ? (
+            <Link href={directoryHref(query, { page: result.page + 1 })} className="inline-flex min-h-11 items-center rounded-md border border-line bg-white px-3 font-semibold hover:bg-canvas">Next →</Link>
+          ) : <span />}
+        </nav>
+      ) : null}
+    </div>
+  );
+}

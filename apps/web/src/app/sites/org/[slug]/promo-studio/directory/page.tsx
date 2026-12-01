@@ -41,7 +41,7 @@ export default async function DirectoryPage({
     <div className="space-y-5">
       <InsightsNav active="directory" />
       <header>
-        <h1 className="text-2xl font-semibold tracking-tight">Directory</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Publishers &amp; gurus</h1>
         <p className="mt-1 max-w-3xl text-sm text-muted">
           Publishers, experts and products seen across {ctx.brand.name}&apos;s promos, from the details the AI detected and people edited.
           Rename or merge duplicates here: promos show the corrected name, and each promo keeps its original value.
