@@ -122,13 +122,31 @@ identical both ways:
   updated; it will be retried tonight". A new or imported record is provisioned into the registry first, then the
   registry publication takes the record's code if it has none; warnings from that step (no one sees a notice) go to
   the platform audit (`ispy.publication_setup.sync_warning`, with the warning kinds).
+- **A registry publication of an organization's publisher gets its Publication Setup record.** The organization's
+  wiki, VidRipper's Publication list and every other reader of Publication Setup only see publications that have a
+  record. So when a person saves a registry publication (Manage, quick add, the profile's edit; any "push") whose
+  publisher is linked to an organization and which has no record, one is made in that organization
+  (`ensureSetupRecord` in `features/ispy/setup-sync.ts`): its brand is the registry brand's linked PubCommand brand,
+  else the publisher's linked brand, else the organization's only brand; it takes the name (first 120 characters), the
+  pub code and the funnel as its tier, and the registry publication is linked to it (`linked_calendar_publication_id`,
+  `linked_brand_id`, `linked_organization_id`). A live record of that brand with the same pub code or name (or alias)
+  is linked instead (never a duplicate). Skipped with a typed warning shown in the save's notice: no brand
+  (`setup_no_brand`), no pub code or one Publication Setup cannot hold (`setup_no_code`), a matching record another
+  registry publication already holds (`setup_record_taken`: Merge), a code an archived record holds
+  (`calendar_code_clash`). A publication already pointing at a record (even an archived one) is never touched, so an
+  archived record is not brought back. Audited `pubsetup.publication.created` / `pubsetup.publication.registry_linked`
+  (`calendar_publication`, metadata `via: publications_registry`) on the organization and
+  `ispy.publication.setup_record_created` / `_linked` (`ispy_publication`) on the platform; the record's Brain note and
+  the brand's websites are refreshed. The nightly job below does the same for registry publications made in the last
+  14 days (a save whose follow-up failed).
 - **Names**: the registry allows 200 characters, Publication Setup 120. They are compared on the first 120 characters;
   a longer registry name is written to Publication Setup cut, and the cut name is never pushed back.
 - **A registry publication that is renamed keeps its old name as an alias**, so promo text naming it still matches.
 - **Funnel**: the registry's front-end / back-end fills the record's **Tier** ("Front-end" / "Back-end") only when the
   tier is empty. The tier (Free, Mid-tier, High-ticket…) and `pub_type` (Free newsletter, Alert service…) say more
   than the funnel, so they are never overwritten.
-- **The job `ispy.sync-publication-setup`** (nightly, and from Usage → Jobs) fills what is missing on every linked
+- **The job `ispy.sync-publication-setup`** (nightly, and from Usage → Jobs) first gives recent registry publications of
+  an organization's publisher their Publication Setup record (above), then fills what is missing on every linked
   pair (a registry publication with no code takes the record's; an empty tier takes the funnel). A record whose
   Publication Setup update failed (platform audit `ispy.publication.setup_push_failed`, newer than the record's last
   successful sync) and whose name or code differs is pushed to the registry, under the same rules. Nothing else is
@@ -165,7 +183,7 @@ its lead and co-editor become editor when the Setup sync links the editor's guru
 
 - **Contributors never count as gurus.** They are support staff kept only to attribute emails. A guru with links and
   no editor link is **contributor-only**: it has no Brain note (a note it had is removed) and no bio box. Every count
-  and list in console → Publications counts editors only: the Gurus column of the Publishers, Brands and Publications
+  and list in console → Publications counts editors only: the Gurus column of the Publishers and Brands
   directories (a publisher also counts its own gurus that are not contributor-only), the Gurus directory and its
   total (contributor-only gurus are shown only with **Show email-only contributors**), a guru's publication count
   (publications it edits), and the Brain notes (publisher and brand notes list their editors; a publication note its
@@ -237,7 +255,12 @@ no publication** under a known publisher (no publication has their code or name,
 **Profiles.** Console → Publications has a directory and a profile page for each kind of record: Publishers
 (`/publications`, `/publications/publishers/<id>`), Brands (`/publications/brands/<id>`), Publications
 (`/publications/publications/<id>`) and Gurus (`/publications/gurus/<id>`). Directories show every feed by default and
-filter by search (name, alias, code), feed, publisher, type and "linked to an organization". A profile shows the
+filter by search (name, alias, code), feed, publisher, type and "linked to an organization". Rows show a record's feed
+under its name, not its aliases (aliases are on the profile and still match the search). The Publications directory's
+**Editor** column is the publication's main editor, read from the guru record by id: the guru its Publication Setup
+record names as lead editor (`pubsetup_publication_editors.role = lead`, via `pubsetup_editors.ispy_guru_id`), else an
+editor-role guru (by name), else the first linked guru (by name); "—" when none (`mainEditorId` in
+`features/publications/records-core.ts`). A profile shows the
 record, its relations (publisher → brands → publications → lists; gurus), the linked organization, the Publication
 Setup (wiki) details, the newest 20 emails iSpy captured and the newest 20 promos (with the Promo Model's results tier
 and prediction band, never money), with counts. The directories' counts are cached for five minutes and dropped on

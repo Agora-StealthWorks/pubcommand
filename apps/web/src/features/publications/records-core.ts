@@ -37,8 +37,23 @@ export type PublicationRow = Filterable & {
   brand: Ref | null;
   /** The linked Publication Setup record's status (active, launching, paused, retired); null when not linked. */
   setupStatus: string | null;
+  /** Its main editor: the registry guru (id and current name, read from ispy_gurus), or null when no guru is linked. */
+  editor: Ref | null;
   counts: RecordCounts;
 };
+
+/**
+ * A publication's main editor among its linked gurus (ispy_guru_publications): the guru its Publication Setup record
+ * names as lead editor, else an editor (by name), else the first linked guru (by name). Null when none is linked.
+ */
+export function mainEditorId(links: readonly { guruId: string; name: string; role: "editor" | "contributor" }[], leadGuruIds: readonly string[] = []): string | null {
+  if (!links.length) return null;
+  const linked = new Set(links.map((l) => l.guruId));
+  const lead = leadGuruIds.find((id) => linked.has(id));
+  if (lead) return lead;
+  const byName = [...links].sort((a, b) => a.name.localeCompare(b.name) || a.guruId.localeCompare(b.guruId));
+  return (byName.find((l) => l.role === "editor") ?? byName[0]!).guruId;
+}
 export type GuruRow = Filterable & {
   kind: "guru";
   publisher: Ref | null;

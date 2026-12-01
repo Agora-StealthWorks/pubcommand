@@ -150,6 +150,38 @@ describe("publication setup ↔ registry sync", () => {
     expect((await registry(ids.pubE)).code).toBeNull();
   });
 
+  it("a new publication of the organization's publisher gets its Publication Setup record (wiki, VidRipper)", async () => {
+    const made = await platformTx(async (tx) => ({
+      withCode: (await tx.ispyPublication.create({ data: { publisherId: ids.publisher, name: `Microcap ${S}`, code: code("M"), funnel: "back_end" } })).id,
+      noCode: (await tx.ispyPublication.create({ data: { publisherId: ids.publisher, name: `Codeless ${S}` } })).id,
+    }));
+    const r = await pushRegistryToSetup(made.withCode, null);
+    expect(r.setupRecord).toMatchObject({ action: "created", organizationId: ids.org, brandId: ids.brand });
+    const pub = await platformTx((tx) => tx.ispyPublication.findUniqueOrThrow({ where: { id: made.withCode }, select: { linkedCalendarPublicationId: true, linkedOrganizationId: true, linkedBrandId: true } }));
+    expect(pub).toMatchObject({ linkedOrganizationId: ids.org, linkedBrandId: ids.brand });
+    const record = await tenantDb(ids.org).calendarPublication.findFirst({ where: { id: pub.linkedCalendarPublicationId! }, select: { name: true, code: true, tier: true, active: true } });
+    expect(record).toEqual({ name: `Microcap ${S}`, code: code("M"), tier: "Back-end", active: true });
+    // The organization's wiki and VidRipper's publication list read Publication Setup: it is there now.
+    const { getPublications } = await import("../pubsetup/read");
+    expect((await getPublications(ids.org, ids.brand)).map((p) => p.code)).toContain(code("M"));
+    const { publisherPicker } = await import("../intel/video-publisher");
+    const picker = await publisherPicker({ organizationId: ids.org, orgSlug: `ss-${suffix}` });
+    expect(picker.publications.filter((p) => p.brandId === ids.brand).map((p) => p.code)).toContain(code("M"));
+    const audit = await tenantDb(ids.org).auditLog.findFirst({ where: { action: "pubsetup.publication.created", targetId: pub.linkedCalendarPublicationId! }, select: { targetType: true } });
+    expect(audit?.targetType).toBe("calendar_publication");
+    // Saving again changes nothing (it is linked now).
+    expect((await pushRegistryToSetup(made.withCode, null)).setupRecord).toEqual({ action: "none" });
+    // Publication Setup needs a code: none is a typed warning and no record.
+    const none = await pushRegistryToSetup(made.noCode, null);
+    expect(kinds(none)).toEqual(["setup_no_code"]);
+    expect((await platformTx((tx) => tx.ispyPublication.findUniqueOrThrow({ where: { id: made.noCode }, select: { linkedCalendarPublicationId: true } }))).linkedCalendarPublicationId).toBeNull();
+    // A live record with the same name is linked, never duplicated.
+    const twin = await tenantDb(ids.org).calendarPublication.create({ data: { organizationId: ids.org, brandId: ids.brand, code: code("L"), name: `Twin Letter ${S}`, slug: `twin-${suffix}` } });
+    const twinPub = await platformTx(async (tx) => (await tx.ispyPublication.create({ data: { publisherId: ids.publisher, name: `twin letter ${S}` } })).id);
+    expect((await pushRegistryToSetup(twinPub, null)).setupRecord).toMatchObject({ action: "linked", calendarPublicationId: twin.id });
+    expect(await tenantDb(ids.org).calendarPublication.count({ where: { brandId: ids.brand, name: { contains: "Twin", mode: "insensitive" } } })).toBe(1);
+  });
+
   it("editors link to the registry guru on their publications or publishers only", async () => {
     clearRegistryCache();
     const r = await linkEditorToGuru(ids.editor, null);

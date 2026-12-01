@@ -4,7 +4,7 @@ app: console
 category: Platform staff
 audience: platform-admin
 order: 22
-summary: "Publications (console sidebar) is the one list of publishers, brands, publications and gurus every app uses. Each has its own page you can edit. Add one with + Add, tick several to remove them (with Undo) or merge duplicates with Merge, and see what still needs a publisher or pub code in Needs mapping."
+summary: "Publications (console sidebar) is the one list of publishers, brands, publications and gurus every app uses. Each has its own page you can edit, and a new publication of ours goes straight into its organization's wiki. Add one with + Add, tick several to remove them (with Undo) or merge duplicates with Merge, and see what still needs a publisher or pub code in Needs mapping. Only editors count as gurus."
 ---
 
 # Publications: publishers, brands, publications and gurus (staff)
@@ -53,7 +53,9 @@ You can add a record straight from its list, without going into **Manage**.
    - **Guru**: their name, their **Publisher** (required: a guru has one publisher) and the publications they are **Editor of** (optional).
 4. Click **Add publisher** (or **Add brand**, **Add publication**, **Add guru**).
 
-You land on the new record's page. If a record with the same name, or another name it goes by, already exists, nothing is added: you see **Already exists:** with a link to it. A pub code that another publication of the same publisher already has is refused too.
+You land on the new record's page. A new publication of **one of our publishers** (one linked to a PubCommand organization) also gets its own **Publication Setup** record in that organization straight away, so it shows up in the organization's **Wiki** and in **VidRipper**'s Publication list. For that it needs a **Pub code** and a brand (its own brand, the publisher's linked brand, or the organization's only brand). The green message says **Added to the organization's Publication Setup and wiki.** If something is missing it tells you what to add (for example "Add a pub code ..."); add it and save again. If the organization already has a Publication Setup record with the same pub code or name, the two are linked instead of making a second one.
+
+If a record with the same name, or another name it goes by, already exists, nothing is added: you see **Already exists:** with a link to it. A pub code that another publication of the same publisher already has is refused too.
 
 ## Remove several records at once
 
@@ -157,7 +159,8 @@ Where you see them:
 - A publication's page lists its **Editors**. Its contributors sit folded under one line, **Email-only contributors (N)**: click it to see them.
 - The **Gurus** list and its total show editors only. Click **Show email-only contributors** to see the people who are only ever contributors.
 - A guru's page lists the publications they are **Editor of**, and folds the rest under **Email-only contributor on (N)**.
-- The guru numbers on the Publishers, Brands and Publications lists count editors only.
+- The **Publications** list has an **Editor** column: the publication's main editor (the lead editor in Publication Setup, else an editor, else the first guru linked to it). It shows a dash when no guru is linked.
+- The guru numbers on the Publishers and Brands lists count editors only.
 
 To change a role:
 
@@ -219,6 +222,10 @@ Some promos were saved with typed names that don't match exactly one record here
 - Every change here is recorded in the audit log.
 
 ## Common questions
+
+**I added a publication but it is not in the organization's Wiki or in VidRipper.** Open it and check it has a **Pub code**, a brand, and that its publisher is linked to the organization. Then click **Edit name, pub code and publication type** and **Save publication**: it gets its Publication Setup record right away. Publications added in the last 14 days are also picked up every night.
+
+**Where did the other names ("also ...") under each publication go?** The Publications list no longer shows them, to keep it short. They are still on the publication's page (**Also called**), and searching for one still finds the publication.
 
 **Why don't I see a publication?** Check **All feeds** is picked: Health publications are listed too. If it belongs to one of our organizations, link that organization to its publisher (above).
 

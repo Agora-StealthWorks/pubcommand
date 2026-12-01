@@ -7,7 +7,7 @@ import { bucketOf } from "../promo-model/pipeline";
 import type { DirectoryRow } from "../promo-model/directory-core";
 import { editorsFirst, isContributorOnly, normalizeGuruRole, type GuruRole } from "./guru-roles";
 import {
-  countMap, guruNames, sumOver,
+  countMap, guruNames, mainEditorId, sumOver,
   type BrandRow, type GuruRow, type OrgRef, type PublicationRow, type PublisherRow, type Ref,
 } from "./records-core";
 
@@ -94,8 +94,12 @@ export async function readRecordDirectory(): Promise<RecordDirectory> {
       orgIndex(tx),
     ]);
     const calIds = publications.map((p) => p.linkedCalendarPublicationId).filter((x): x is string => Boolean(x));
-    const [cals, ePub, ePubn, eList, pPub, pPubn, pGuru] = await Promise.all([
+    const [cals, leads, ePub, ePubn, eList, pPub, pPubn, pGuru] = await Promise.all([
       calIds.length ? tx.calendarPublication.findMany({ where: { id: { in: calIds } }, select: { id: true, status: true, deletedAt: true } }) : [],
+      // Publication Setup lead editors who are registry gurus: a publication's main editor (mainEditorId).
+      calIds.length
+        ? tx.pubPublicationEditor.findMany({ where: { publicationId: { in: calIds }, role: "lead", editor: { ispyGuruId: { not: null }, deletedAt: null } }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { publicationId: true, editor: { select: { ispyGuruId: true } } } })
+        : [],
       tx.ispyEmail.groupBy({ by: ["publisherId"], where: { publisherId: { not: null } }, _count: { _all: true } }),
       tx.ispyEmail.groupBy({ by: ["publicationId"], where: { publicationId: { not: null } }, _count: { _all: true } }),
       tx.ispyEmail.groupBy({ by: ["listId"], where: { listId: { not: null } }, _count: { _all: true } }),
@@ -130,6 +134,20 @@ export async function readRecordDirectory(): Promise<RecordDirectory> {
       if (role === "editor") (editorsOfPub.get(gp.publicationId) ?? editorsOfPub.set(gp.publicationId, new Set()).get(gp.publicationId)!).add(gp.guruId);
       (pubsOfGuru.get(gp.guruId) ?? pubsOfGuru.set(gp.guruId, []).get(gp.guruId)!).push(gp.publicationId);
     }
+    // Each publication's main editor (the Editor column): its name is read from the guru record, never copied.
+    const guruById = new Map(gurus.map((g) => [g.id, g]));
+    const leadsOfCal = new Map<string, string[]>();
+    for (const l of leads) if (l.editor.ispyGuruId) (leadsOfCal.get(l.publicationId) ?? leadsOfCal.set(l.publicationId, []).get(l.publicationId)!).push(l.editor.ispyGuruId);
+    const linksOfPub = new Map<string, { guruId: string; name: string; role: GuruRole }[]>();
+    for (const [key, role] of roleOf) {
+      const [guruId, publicationId] = key.split(":") as [string, string];
+      (linksOfPub.get(publicationId) ?? linksOfPub.set(publicationId, []).get(publicationId)!).push({ guruId, name: guruById.get(guruId)!.name, role });
+    }
+    const editorOf = (p: { id: string; linkedCalendarPublicationId: string | null }): Ref | null => {
+      const id = mainEditorId(linksOfPub.get(p.id) ?? [], p.linkedCalendarPublicationId ? (leadsOfCal.get(p.linkedCalendarPublicationId) ?? []) : []);
+      const guru = id ? guruById.get(id) : undefined;
+      return guru ? { id: guru.id, name: guru.name } : null;
+    };
     const contributorOnly = new Set(gurus.filter((g) => isContributorOnly((pubsOfGuru.get(g.id) ?? []).map((pid) => roleOf.get(`${g.id}:${pid}`)))).map((g) => g.id));
     const listsOfGuru = new Map<string, string[]>();
     for (const gl of guruLists) (listsOfGuru.get(gl.guruId) ?? listsOfGuru.set(gl.guruId, []).get(gl.guruId)!).push(gl.listId);
@@ -203,6 +221,7 @@ export async function readRecordDirectory(): Promise<RecordDirectory> {
         publisher: ref(publisher),
         brand: p.brandId && brandNameById.has(p.brandId) ? { id: p.brandId, name: brandNameById.get(p.brandId)! } : null,
         setupStatus: cal ? (cal.deletedAt ? "deleted" : cal.status) : null,
+        editor: editorOf(p),
         counts: { gurus: editorsOfPub.get(p.id)?.size ?? 0, emails: emailsByPublication.get(p.id) ?? 0, promos: promosByPublication.get(p.id) ?? 0 },
       };
     });

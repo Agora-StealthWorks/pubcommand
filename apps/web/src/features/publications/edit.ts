@@ -2,7 +2,7 @@ import { appendOrgAudit, appendPlatformAudit, type Prisma } from "@pubcommand/db
 import { EDITOR_FIELDS, PUBLICATION_FIELDS, type FieldDef } from "../../../../../modules/pubsetup/fields";
 import { PUBLISHER_TYPES, isOneOf } from "../../../../../modules/ispy/index";
 import { ispyDb } from "../ispy/db";
-import { pushRegistryToSetup } from "../ispy/setup-sync";
+import { pushRegistryToSetup, setupRecordNotice, warningText } from "../ispy/setup-sync";
 import { clearRegistryCache, normalizeName, normalizePubCode, refreshPromoTypes } from "../promo-model/registry-links";
 import { formFrom, saveEditorRecord, savePublicationRecord } from "../pubsetup/records";
 import { GURU_ROLE_LABELS, isGuruRole } from "./guru-roles";
@@ -112,7 +112,7 @@ export async function editPublicationIdentity(actorId: string, id: string, v: Va
   // Its Publication Setup record caches the name and code: they follow (a clashing code is left, with a warning).
   const synced = await pushRegistryToSetup(id, actorId).catch(() => null);
   await audit(actorId, "ispy.publication.updated", "ispy_publication", id, p.linkedOrganizationId ?? p.publisher.linkedOrganizationId, { via: "profile", code, funnel, renamed: p.name !== name });
-  return { ok: true, notice: [`${name} saved.`, ...(synced?.warnings ?? [])].join(" ") };
+  return { ok: true, notice: [`${name} saved.`, setupRecordNotice(synced?.setupRecord), ...warningText(synced?.warnings ?? [])].filter(Boolean).join(" ") };
 }
 
 /** The Publication Setup fields a profile edits (the rest of the record keeps its stored values). */
