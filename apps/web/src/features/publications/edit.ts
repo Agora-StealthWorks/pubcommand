@@ -45,15 +45,19 @@ export async function editPublisher(actorId: string, id: string, v: Values): Pro
   if (!before) return { ok: false, error: "That publisher no longer exists." };
   // A publisher that is a PubCommand organization stays a publisher: never a group or an affiliate.
   if (before.linkedOrganizationId && (type === "GROUP" || type === "AFFILIATE")) return { ok: false, error: "This publisher is linked to a PubCommand organization, so it cannot be a group or an affiliate. Unlink it first (Organizations → the organization → Publisher)." };
+  // Other names it goes by (the name Reporting's sales use); a rename keeps the old name as an alias.
+  let aliases = listOf(v, "aliases").filter((a) => normalizeName(a) !== normalizeName(name));
+  if (normalizeName(before.name) !== normalizeName(name) && !aliases.some((a) => normalizeName(a) === normalizeName(before.name))) aliases = [...aliases, before.name];
   const data = {
     name,
+    aliases,
     type: isOneOf(PUBLISHER_TYPES, type) ? type : before.type,
     domains: [...new Set(listOf(v, "domains").map((d) => d.toLowerCase()))],
     notes: str(v, "notes", 2000) || null,
   };
   await ispyDb((tx) => tx.ispyPublisher.update({ where: { id }, data }));
   clearRegistryCache();
-  await audit(actorId, "ispy.publisher.updated", "ispy_publisher", id, before.linkedOrganizationId, { via: "profile", renamed: before.name !== name, type: data.type });
+  await audit(actorId, "ispy.publisher.updated", "ispy_publisher", id, before.linkedOrganizationId, { via: "profile", renamed: before.name !== name, type: data.type, aliases: aliases.length });
   return { ok: true, notice: `${name} saved.` };
 }
 

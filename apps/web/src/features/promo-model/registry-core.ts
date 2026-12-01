@@ -13,6 +13,8 @@ import type { PromoBucket } from "./view-types";
 export type RegistryPublisher = {
   id: string;
   name: string;
+  /** Other names it goes by (Reporting's affiliate name, an old name). */
+  aliases?: string[];
   /** INTERNAL | COMPETITOR | AFFILIATE | UNKNOWN | GROUP */
   type: string;
   domains: string[];
@@ -148,11 +150,11 @@ function decide<T extends { id: string; name: string; code?: string | null }>(ma
   return { status: "ambiguous", id: null, candidates: pool.map((m) => ({ id: m.id, name: m.name, ...(m.code !== undefined ? { code: m.code } : {}) })) };
 }
 
-/** Names a publisher goes by: its name and its linked organization's name. */
-const publisherNames = (p: RegistryPublisher) => [p.name, p.organizationName ?? ""].map(normalizeName).filter(Boolean);
+/** Names a publisher goes by: its name, its aliases and its linked organization's name. */
+export const publisherNames = (p: RegistryPublisher) => [p.name, ...(p.aliases ?? []), p.organizationName ?? ""].map(normalizeName).filter(Boolean);
 
 /**
- * The registry publisher this text names (exact name or linked organization name; a domain matches its domains).
+ * The registry publisher this text names (exact name, alias or linked organization name; a domain matches its domains).
  * Several matches are narrowed by the promo's organization (linked organization), then by sending domains;
  * a group only wins when nothing else matches.
  */
