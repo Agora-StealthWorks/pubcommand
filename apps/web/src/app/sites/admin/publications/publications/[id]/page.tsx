@@ -51,7 +51,7 @@ export default async function PublicationProfilePage({ params, searchParams }: {
         />
       </Section>
 
-      <Section id="setup" title="Publication Setup (wiki)" note={s ? <>From {s.organization?.name ?? "its organization"}&apos;s Publication Setup record{s.brand ? ` (${s.brand.name})` : ""}. Edited here updates that wiki too.</> : undefined}>
+      <Section id="setup" title="Publication Setup (wiki)" note={s ? <>From {s.organization?.name ?? "its organization"}&apos;s Publication Setup record{s.brand ? ` (${s.brand.name})` : ""}. Edits here also update that wiki.</> : undefined}>
         {s ? (
           <div className="flex flex-col gap-3">
             <Facts
@@ -73,7 +73,7 @@ export default async function PublicationProfilePage({ params, searchParams }: {
             {!s.deleted ? <SetupEditForm publicationId={p.publication.id} setup={s} /> : null}
           </div>
         ) : (
-          <p className="text-sm text-muted">Not in Publication Setup. A competitor&apos;s publication has no Setup record; for one of ours, link it in Manage (Settings → Publication Setup record) or link its organization to the publisher.</p>
+          <p className="text-sm text-muted">No Publication Setup record. Competitors&apos; publications have none. For one of ours, link its organization to the publisher, or pick the record in Manage.</p>
         )}
       </Section>
 

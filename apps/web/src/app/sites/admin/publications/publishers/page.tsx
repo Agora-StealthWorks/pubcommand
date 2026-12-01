@@ -1,7 +1,7 @@
 import { Badge } from "@pubcommand/ui";
 import { filterRecords, loadRecordDirectory, parseRecordFilters } from "@/features/publications/records";
 import { recordPath } from "@/features/publications/urls";
-import { RecordFilterBar, RecordList, feedLabel, typeLabel } from "@/features/publications/ui";
+import { RecordFilterBar, RecordList, feedLabel, typeLabel, plural } from "@/features/publications/ui";
 
 export const metadata = { title: "Publications · Publishers" };
 
@@ -32,7 +32,7 @@ export default async function PublishersDirectory({ searchParams }: { searchPara
             p.counts.emails.toLocaleString("en-US"),
             p.counts.promos,
           ],
-          meta: [typeLabel(p.type), `${p.counts.publications} publications`, `${p.counts.gurus} gurus`, `${p.counts.emails.toLocaleString("en-US")} emails`, `${p.counts.promos} promos`],
+          meta: [typeLabel(p.type), plural(p.counts.publications, "publication"), plural(p.counts.gurus, "guru"), plural(p.counts.emails, "email"), plural(p.counts.promos, "promo")],
           badge: p.org ? <Badge tone="ok">{p.org.name}</Badge> : undefined,
         }))}
       />

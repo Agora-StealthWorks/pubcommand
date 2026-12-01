@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { filterRecords, loadRecordDirectory, parseRecordFilters } from "@/features/publications/records";
 import { recordPath } from "@/features/publications/urls";
-import { RecordFilterBar, RecordList, feedLabel } from "@/features/publications/ui";
+import { RecordFilterBar, RecordList, feedLabel, plural } from "@/features/publications/ui";
 
 export const metadata = { title: "Publications · Gurus" };
 
@@ -34,7 +34,7 @@ export default async function GurusDirectory({ searchParams }: { searchParams: P
             g.counts.emails.toLocaleString("en-US"),
             g.counts.promos,
           ],
-          meta: [g.publisher?.name ?? "", `${g.counts.publications} publications`, `${g.counts.emails.toLocaleString("en-US")} emails`, `${g.counts.promos} promos`],
+          meta: [g.publisher?.name ?? "", plural(g.counts.publications, "publication"), plural(g.counts.emails, "email"), plural(g.counts.promos, "promo")],
         }))}
       />
     </div>

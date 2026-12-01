@@ -16,8 +16,7 @@ export function OrgPublisherSection({ organizationId, organizationName, data, ca
     <section id="publisher" className="rounded-lg border border-line bg-white p-4">
       <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Publisher</h2>
       <p className="mb-3 mt-1 text-sm text-muted">
-        The publisher this organization is in Publications (the one list of publishers, brands, publications and gurus every app uses).
-        Linking puts its brands and Publication Setup records (its wiki publications) under that publisher right away.
+        Which publisher this organization is in Publications. Linking files its brands and wiki publications under that publisher.
       </p>
       {p ? (
         <div className="mb-3 flex flex-col gap-1 text-sm">

@@ -3,7 +3,8 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { TableScroll } from "@/components/table-scroll";
 import { EMAIL_TYPE_LABELS, FEED_LABELS, PUBLISHER_TYPE_LABELS, type Feed, type IspyEmailType, type PublisherType } from "../../../../../modules/ispy/index";
-import { DIRECTORY_TIER_LABELS, DIRECTORY_TIER_TONE, formatMailDate } from "../promo-model/directory-core";
+import { DIRECTORY_TIER_TONE, formatMailDate } from "../promo-model/directory-core";
+import { predictedLabel, resultLabel } from "../promo-model/ui/directory-view";
 import { NO_RECORD_FILTERS, recordsHref, type RecordFilters, type Ref } from "./records-core";
 import type { ProfilePromo, RecentEmail } from "./records";
 import type { RecordLinks } from "./urls";
@@ -14,6 +15,8 @@ const control = "pc-control min-h-11 text-sm";
 const select = `${control} w-full md:w-auto`;
 
 export const feedLabel = (feed: string) => FEED_LABELS[feed as Feed] ?? feed;
+/** "1 promo", "2,340 emails". */
+export const plural = (n: number | undefined, noun: string) => `${(n ?? 0).toLocaleString("en-US")} ${noun}${n === 1 ? "" : "s"}`;
 export const typeLabel = (type: string) => PUBLISHER_TYPE_LABELS[type as PublisherType] ?? type;
 
 /** The filter bar on top of a directory: search, feed, publisher, type, linked to an organization. */
@@ -252,7 +255,6 @@ export function EmailList({ emails, count, capped, note }: { emails: RecentEmail
 }
 
 const BAND_TONE = { high: "ok", middle: "neutral", low: "warn" } as const;
-const BAND_LABEL = { high: "High", middle: "Middle", low: "Low" } as const;
 
 /** Recent promos (newest first): results tier and prediction band from the Promo Model, never money. */
 export function PromoList({ promos, count, links }: { promos: ProfilePromo[]; count: number; links: RecordLinks }) {
@@ -280,8 +282,8 @@ export function PromoList({ promos, count, links }: { promos: ProfilePromo[]; co
                     </span>
                   </span>
                   <span className="flex shrink-0 flex-col items-end gap-1">
-                    {p.tier ? <Badge tone={DIRECTORY_TIER_TONE[p.tier]}>{DIRECTORY_TIER_LABELS[p.tier]}</Badge> : null}
-                    {p.prediction ? <Badge tone={BAND_TONE[p.prediction.band]}>{BAND_LABEL[p.prediction.band]}{p.prediction.backtest ? " · backtest" : ""}</Badge> : null}
+                    {p.tier ? <Badge tone={DIRECTORY_TIER_TONE[p.tier]}>{resultLabel({ tier: p.tier, rank: p.pull?.rank })}</Badge> : null}
+                    {p.prediction ? <Badge tone={BAND_TONE[p.prediction.band]}>{predictedLabel(p.prediction)}{p.prediction.backtest ? " · backtest" : ""}</Badge> : null}
                   </span>
                 </a>
               </li>

@@ -1,7 +1,7 @@
 import { Badge } from "@pubcommand/ui";
 import { filterRecords, funnelLabel, loadRecordDirectory, parseRecordFilters, setupStatusLabel } from "@/features/publications/records";
 import { recordPath } from "@/features/publications/urls";
-import { RecordFilterBar, RecordList, feedLabel } from "@/features/publications/ui";
+import { RecordFilterBar, RecordList, feedLabel, plural } from "@/features/publications/ui";
 
 export const metadata = { title: "Publications · Publications" };
 
@@ -33,7 +33,7 @@ export default async function PublicationsDirectory({ searchParams }: { searchPa
             p.counts.emails.toLocaleString("en-US"),
             p.counts.promos,
           ],
-          meta: [p.publisher.name, p.brand?.name ?? "", funnelLabel(p.funnel) === "—" ? "" : funnelLabel(p.funnel), `${p.counts.emails.toLocaleString("en-US")} emails`, `${p.counts.promos} promos`],
+          meta: [p.publisher.name, p.brand?.name ?? "", funnelLabel(p.funnel) === "—" ? "" : funnelLabel(p.funnel), plural(p.counts.emails, "email"), plural(p.counts.promos, "promo")],
           badge: p.code ? <Badge tone="accent">{p.code}</Badge> : undefined,
         }))}
       />

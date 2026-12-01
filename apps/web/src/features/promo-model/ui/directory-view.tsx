@@ -23,9 +23,9 @@ export type DirectoryViewResult = {
 const BAND_TONE = { high: "ok", middle: "neutral", low: "warn" } as const;
 const BAND_LABEL = { high: "High", middle: "Middle", low: "Low" } as const;
 /** "A- · High": the letter grade first, when the percentile is known. */
-const predictedLabel = (p: { band: keyof typeof BAND_LABEL; percentile?: number }) => (typeof p.percentile === "number" ? `${letterGrade(p.band, p.percentile)} · ${BAND_LABEL[p.band]}` : BAND_LABEL[p.band]);
+export const predictedLabel = (p: { band: keyof typeof BAND_LABEL; percentile?: number }) => (typeof p.percentile === "number" ? `${letterGrade(p.band, p.percentile)} · ${BAND_LABEL[p.band]}` : BAND_LABEL[p.band]);
 /** "B+ · Upper": the result's letter grade first, when the pull rank is known. */
-const resultLabel = (row: { tier: keyof typeof DIRECTORY_TIER_LABELS; rank: number | null | undefined }) => {
+export const resultLabel = (row: { tier: keyof typeof DIRECTORY_TIER_LABELS; rank: number | null | undefined }) => {
   const grade = rankGrade(row.rank);
   return grade ? `${grade} · ${DIRECTORY_TIER_LABELS[row.tier]}` : DIRECTORY_TIER_LABELS[row.tier];
 };

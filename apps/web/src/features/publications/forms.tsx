@@ -98,7 +98,7 @@ export function PublicationIdentityForm({ publication }: { publication: { id: st
 export function SetupEditForm({ publicationId, setup }: { publicationId: string; setup: SetupRecord }) {
   const rows = [...setup.offers, ...Array.from({ length: Math.max(0, 3 - setup.offers.length) }, () => ({ label: "", price: "", term: "" }))].slice(0, 12);
   return (
-    <EditBox title="Edit Publication Setup details" note={<>Edited here updates {setup.organization?.name ?? "the organization"}&apos;s wiki too: this is its Publication Setup record, not a copy.</>}>
+    <EditBox title="Edit Publication Setup details" note={<>Edits here also update {setup.organization?.name ?? "the organization"}&apos;s wiki: this is its Publication Setup record, not a copy.</>}>
       <form action={editPublicationSetupAction} className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <input type="hidden" name="id" value={publicationId} />
         <input type="hidden" name="offers.sent" value="1" />
@@ -155,7 +155,7 @@ export function GuruEditForm({ guru }: { guru: { id: string; name: string; alias
 
 export function GuruBioForm({ guruId, editor }: { guruId: string; editor: GuruEditor }) {
   return (
-    <EditBox title={`Edit bio (${editor.organization.name})`} note={<>Edited here updates {editor.organization.name}&apos;s wiki too: this is its Publication Setup editor record. The photo is changed in Publication Setup.</>}>
+    <EditBox title={`Edit bio (${editor.organization.name})`} note={<>Edits here also update {editor.organization.name}&apos;s wiki: this is its Publication Setup editor record. The photo is changed in Publication Setup.</>}>
       <form action={editGuruBioAction} className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <input type="hidden" name="id" value={guruId} />
         <input type="hidden" name="editorId" value={editor.id} />

@@ -1,6 +1,6 @@
 import { filterRecords, loadRecordDirectory, parseRecordFilters } from "@/features/publications/records";
 import { recordPath } from "@/features/publications/urls";
-import { RecordFilterBar, RecordList, feedLabel } from "@/features/publications/ui";
+import { RecordFilterBar, RecordList, feedLabel, plural } from "@/features/publications/ui";
 
 export const metadata = { title: "Publications · Brands" };
 
@@ -23,7 +23,7 @@ export default async function BrandsDirectory({ searchParams }: { searchParams: 
           title: b.name,
           sub: [feedLabel(b.feed), b.aliases.length ? `also ${b.aliases.join(", ")}` : null, b.codes.length ? b.codes.slice(0, 6).join(", ") : null].filter(Boolean).join(" · "),
           cells: [b.publisher.name, b.org ? b.org.name : <span className="text-muted">—</span>, b.counts.publications, b.counts.gurus, b.counts.emails.toLocaleString("en-US"), b.counts.promos],
-          meta: [b.publisher.name, `${b.counts.publications} publications`, `${b.counts.emails.toLocaleString("en-US")} emails`, `${b.counts.promos} promos`],
+          meta: [b.publisher.name, plural(b.counts.publications, "publication"), plural(b.counts.emails, "email"), plural(b.counts.promos, "promo")],
         }))}
       />
     </div>
