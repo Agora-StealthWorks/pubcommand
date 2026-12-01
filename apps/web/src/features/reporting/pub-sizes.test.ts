@@ -61,3 +61,11 @@ describe("publication size", () => {
     expect(rows.find((r) => r.code === "ZZ9")!.publication).toBeNull();
   });
 });
+
+describe("list size on the wiki", () => {
+  it("reads the size by the registry code linked to a Publication Setup record, else the record's own code", async () => {
+    const { pubSizeForSetupRecord } = await import("./pub-sizes");
+    expect(await pubSizeForSetupRecord("00000000-0000-4000-8000-000000000000", "xq1")).toMatchObject({ size: 1210, code: "XQ1", date: "2026-12-01" });
+    expect(await pubSizeForSetupRecord("00000000-0000-4000-8000-000000000000", null)).toBeNull();
+  });
+});
