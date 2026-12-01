@@ -431,7 +431,9 @@ export async function planDedupe(options: PlanOptions = {}): Promise<DedupePlan>
   }
 
   // d. Possible duplicates: flagged for a person, never merged here.
-  const flagged = new Set(data.flags.map((f) => `${f.leftPromoId}|${f.rightPromoId}`));
+  // Every pair that already has a flag (open or reviewed, either order) is never flagged again: a person's
+  // "not a duplicate" or "version" decision stands.
+  const flagged = new Set(data.flags.flatMap((f) => [`${f.leftPromoId}|${f.rightPromoId}`, `${f.rightPromoId}|${f.leftPromoId}`]));
   const byBrand = new Map<string, Row[]>();
   for (const r of live()) {
     const a = at.get(r.id)!;
@@ -714,6 +716,29 @@ async function foldInto(tx: Prisma.TransactionClient, loserId: string, winnerId:
   return change;
 }
 
+export type FoldChange = Change;
+export const emptyApplyResult = (): ApplyResult => ({ done: {}, skipped: 0, failed: 0, errors: [], moved: { analyses: 0, files: 0, versions: 0, codes: 0 }, movedRows: {}, linksKept: 0, conflicts: [], flagIds: [], brainNotesToFollowUp: 0 });
+
+/**
+ * Fold one promo into another in one platform transaction (the console's duplicate review). `before` runs first in
+ * the same transaction (claim the flag, turn the loser's copy into a version); if anything throws, nothing changes.
+ * Throws when the loser is already merged or is the winner.
+ */
+export async function foldPromo<T>(
+  loserId: string,
+  winnerId: string,
+  before?: (tx: Prisma.TransactionClient) => Promise<T>,
+): Promise<{ change: FoldChange; result: ApplyResult; before: T | undefined }> {
+  const tables = await promoTables();
+  const result = emptyApplyResult();
+  return bypassTx(async (tx) => {
+    const pre = before ? await before(tx) : undefined;
+    const change = await foldInto(tx, loserId, winnerId, null, tables, result);
+    if (!change) throw new Error("That promo was already merged.");
+    return { change, result, before: pre };
+  });
+}
+
 /** Move a promo and every row that belongs to it into another organization and brand. Any failure rolls it all back. */
 async function moveTo(tx: Prisma.TransactionClient, promoId: string, to: Place, tables: TableInfo[], result: ApplyResult): Promise<Change | null> {
   const promo = await tx.promo.findUnique({ where: { id: promoId }, select: { id: true, organizationId: true, brandId: true, mergedIntoId: true, deletedAt: true, ownership: true } });
@@ -746,7 +771,7 @@ export type ApplyOptions = {
 
 /** Carry out a plan. Safe to run again: lines already done are skipped. */
 export async function applyDedupe(plan: Pick<DedupePlan, "lines">, options: ApplyOptions): Promise<ApplyResult> {
-  const result: ApplyResult = { done: {}, skipped: 0, failed: 0, errors: [], moved: { analyses: 0, files: 0, versions: 0, codes: 0 }, movedRows: {}, linksKept: 0, conflicts: [], flagIds: [], brainNotesToFollowUp: 0 };
+  const result = emptyApplyResult();
   const tables = await promoTables();
   const touched: string[] = [];
   for (const line of plan.lines) {

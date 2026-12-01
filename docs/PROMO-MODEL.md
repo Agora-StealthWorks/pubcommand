@@ -94,9 +94,8 @@ The plan is one record per real-world promo that every app reads and writes. Tod
 
 **Still to come (planned, not built)**
 
-- A console page for reviewing flagged possible duplicates (today they are listed in `promo_duplicate_flags` and through the `promo_dedupe` tool).
 - Importing the Oxford Club catalog (387 promos) and the 158 training promos as versions with codes.
-- Campaign and list codes from Reporting, files in the bucket, and duplicate review.
+- Campaign and list codes from Reporting and files in the bucket.
 
 ## One promo, one row
 
@@ -116,6 +115,20 @@ One real promo is one row in `promos`. There are no copies: the admin console re
 
 When a duplicate folds into the winner, the loser's analyses the winner lacks move over (placed before the winner's own, so the winner's current review stays current), files whose content the winner lacks move (renamed "name (2).ext" when the winner already has that name), versions with a copy hash it lacks and codes it lacks move, and every other row that points at the loser (packages, performance rows, training examples, bulk jobs, calendar rows, iSpy sends) is repointed to the winner, except rows the winner cannot take (a unique key), which stay and are reported. Readings and predictions (`promo_readings`, `promo_predictions`) are immutable platform rows and keep their organization id and promo id. Master Brain notes are not changed; the result counts the notes of moved and merged promos as a follow-up. Each step is one short transaction and writes a platform audit entry (`promo.merged`, `promo.moved`, `promo.ownership_set`, `promo.duplicate_flagged`, target `promo`) with the from/to organization and brand ids, the winner, the rule, the previous ownership, every moved row id (`movedIds`: analyses, files, versions, codes and other tables), the analysis version renumbering (`versionMap`), renamed files and the promo code set on the winner, so it can be reversed by hand. A step already done is skipped: running the same plan twice changes nothing.
 
+## Reviewing possible duplicates (console → Promo model → Duplicates)
+
+The **Duplicates** tab (`/promo-model/duplicates`) lists the `promo_duplicate_flags` rows for a person to decide. Staff who can see Reporting can look; deciding needs Master Brain access (`platform.brain.manage`). **Open** shows open flags, highest score first; **Reviewed** shows decided ones with who decided, when and why.
+
+Each flag is a card with the two promos side by side (a platform read: they can be in different organizations): title, organization, brand, publisher, creative codes, created date, word count, number of analyses, the current prediction band, and the first ~300 words of the primary version's text (else the uploaded text). Above them: the rule (`near_text`, `same_title`, `same_code`) and the score, read as Jev's probability that the two are one creative when Jev scored it, else the text similarity (Jaccard of 5-word shingles). The suggested promo to keep is the one the clean-up would pick: a creative code, then more analyses, then the older.
+
+The reviewer picks the promo to keep and one of:
+
+- **Merge**: the other promo folds into the kept one with the same machinery as the clean-up (`foldPromo` in `dedupe.ts`: analyses, files, versions, codes and other rows the winner lacks move; the loser gets `merged_into_id` and `deleted_at`). Status `merged`.
+- **Link as version** (same promo, different version): first the other promo's copy becomes a `promo_versions` row on the kept promo, labelled "Version: <its title>", status **Retired** (default) or **Live**, never primary: its primary version (else its newest) is moved and relabelled, or, when it has none, one is created from its uploaded text. If the kept promo already has a version with the same copy hash, nothing new is made. Then it is merged as above. Status `variant`.
+- **Not a duplicate**: nothing moves. Status `not_duplicate`. The clean-up never flags a pair again once it has a flag row in either order, whatever its status, so a decision stands.
+
+Each decision sets `reviewed_by_id`, `reviewed_at` and `reason` (typed by the reviewer, or a default), all in one transaction with the merge (if anything fails nothing changes, and a second click on a reviewed flag is refused). It writes one platform audit entry `promo.duplicate_resolved` on target `promo_duplicate_flag` with the decision, winner and loser, the from/to organization and brand, the version step (its id, whether it was created, its previous promo, label, status and primary flag) and every moved row id (`movedIds`, `versionMap`, `renamedFiles`, `promoCodeSet`), so it can be reversed by hand. Code: `duplicate-review.ts` (list and decisions) and `duplicate-actions.ts` (the server action).
+
 ## The firewall
 
 Nothing in the "Promo model" folder, and no result, lesson or Brain note, ever reaches a reader or judge. Reader and judge requests are built only by `buildBlindRequest()` (`readers/firewall.ts`), which takes the cleaned copy, launch month and offer type; a test fails if the readers folder imports results, Brain, rules or tracking code. Learning flows one way: results update the rules notes and the tracking report; nothing flows back into scoring except through a refit and the promotion rule.
@@ -124,5 +137,5 @@ Nothing in the "Promo model" folder, and no result, lesson or Brain note, ever r
 
 - Code: `apps/web/src/features/promo-model` — `pull.ts` and `run-pull.ts` (the result), `readers/` (blind readers and the firewall), `rules.ts` (the rules), `tracking.ts` (the report, pure), `brain-notes.ts` (note text), `run-brain.ts` (loading and writing notes), `actions.ts` (Update Brain notes).
 - Jobs: `promo-model.pull` (nightly, 11:13 PM Eastern), `promo-model.brain` (monthly, 1st at 6:47 AM Eastern), `promo-model.backfill` (manual only; `backfill.ts`).
-- Pages: `apps/web/src/app/sites/admin/promo-model` (Tracking, Rules), in the console sidebar as **Promo model**.
+- Pages: `apps/web/src/app/sites/admin/promo-model` (Tracking, Rules, Duplicates), in the console sidebar as **Promo model**.
 - Tables: `promo_predictions`, `promo_pulls`, `promo_readings`, `promo_model_versions` (platform tables, `docs/ARCHITECTURE.md`); notes in `main_brain_notes`.
