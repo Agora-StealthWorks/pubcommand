@@ -11,9 +11,9 @@ The rule for coding agents is in `AGENTS.md` ("One record per real thing").
 
 | Real thing | Owner (the one record) | Where admins edit it |
 | --- | --- | --- |
-| Publishing group, publisher, brand / franchise, publication (pub code, front-end or back-end), list, guru | The **Publications registry**: `ispy_publishers` (groups are publishers of type GROUP), `ispy_brands`, `ispy_publications`, `ispy_lists`, `ispy_gurus`, `ispy_guru_publications` | Console → **Publications** (Publishers & publications, Gurus) |
+| Publishing group, publisher, brand / franchise, publication (pub code, front-end or back-end), list, guru | The **Publications registry**: `ispy_publishers` (groups are publishers of type GROUP), `ispy_brands`, `ispy_publications`, `ispy_lists`, `ispy_gurus`, `ispy_guru_publications` | Console → **Publications**: each record's profile (Publishers, Brands, Publications, Gurus) and **Manage** (the full editor) |
 | Promo | The universal promo record: `promos` (with `promo_codes`, `promo_versions`) | The promo record page (console and organization sites, under Promos) |
-| Organization and brand (who uses PubCommand, tenancy) | `organizations`, `brands`. Registry publishers and brands point at them (`linked_organization_id`, `linked_brand_id`) | Console → Organizations; organization Settings |
+| Organization and brand (who uses PubCommand, tenancy) | `organizations`, `brands`. Registry publishers and brands point at them (`linked_organization_id`, `linked_brand_id`) | Console → Organizations (with **Link to publisher**); organization Settings |
 | Publication Setup details (description, offers, logo, tier) | `calendar_publications`. A registry publication points at its record (`linked_calendar_publication_id`); the record's name and code are a cache of the registry's, kept in sync both ways (below) | Publication Setup (name and code: either place) |
 | Sales | Reporting's `sales_records` | Console → Reporting |
 | Promo results | `promo_pulls` (computed from sales) | Computed by the Promo Model |
@@ -103,3 +103,45 @@ The Brain notes Publication Setup writes for publications and editors carry the 
 (`Publications registry: publication <id>` / `guru <id>`, and `registry` in the facts JSON), so the Brain can join them.
 
 Code: `apps/web/src/features/ispy/setup-sync.ts`.
+
+## Record profiles, Link to publisher and Brain notes
+
+**Profiles.** Console → Publications has a directory and a profile page for each kind of record: Publishers
+(`/publications`, `/publications/publishers/<id>`), Brands (`/publications/brands/<id>`), Publications
+(`/publications/publications/<id>`) and Gurus (`/publications/gurus/<id>`). Directories show every feed by default and
+filter by search (name, alias, code), feed, publisher, type and "linked to an organization". A profile shows the
+record, its relations (publisher → brands → publications → lists; gurus), the linked organization, the Publication
+Setup (wiki) details, the newest 20 emails iSpy captured and the newest 20 promos (with the Promo Model's results tier
+and prediction band, never money), with counts. A guru's emails are the mail on its lists (`ispy_guru_lists`) plus mail
+of the last 90 days whose `ispy_emails.gurus` names it (name or alias), counted up to 10,000.
+
+**Edits on a profile write to the owner.** Identity (name, aliases, pub code, funnel, publisher type, sending
+domains, the linked PubCommand brand) is saved on the registry row. A publication's Publication Setup details
+(tagline, descriptions, frequency, status, positioning, audience, website and sign-up links, offers) and a guru's
+editor bio (title, bios, specialties) are saved through Publication Setup's own save (`features/pubsetup/records.ts`),
+so the organization's wiki changes with them and the registry ↔ Setup sync runs; the page says "Edited here updates
+<organization>'s wiki too". Every edit is audited on the platform and on the record's organization. Moving a
+publication to another publisher, merging and lists stay on **Manage**. Code: `apps/web/src/features/publications/`
+(`records.ts` reads, `edit.ts` edits).
+
+**Link to publisher.** Console → Organizations → an organization → **Publisher** links the organization to one
+registry publisher (`ispy_publishers.linked_organization_id`), or creates a new publisher with its name. One publisher
+per organization and one organization per publisher: linking unlinks any other publisher of that organization, and a
+publisher already linked to another organization cannot be picked. Linking brings the organization's records in right
+away, whatever its niche and whether or not it has iSpy: every brand becomes a registry brand of that publisher, and
+every Publication Setup record (except deleted ones and ones staff removed from the registry) becomes a registry
+publication linked to it, found or made with the registry's usual matching (no duplicates). Publications already
+under another publisher move across, with their promos' publisher. Linking again re-syncs and changes nothing else.
+Audited as `organization.publisher_linked` / `organization.publisher_unlinked` (`organization`) on the platform and the
+organization. The publisher's profile shows the linked organization, and the organization's page its publisher.
+Code: `features/publications/link.ts`.
+
+**Brain notes.** Every registry record has one Master Brain note, keyed by its id: `registry:<type>:<id>` (type
+`publisher`, `brand`, `publication` or `guru`; folder `Publications/<type>s`; also its `originSourceRef`). It holds the
+identity, the relations with their registry ids, the Publication Setup details or editor bio, and counts of emails
+and promos; never email addresses, social links or staff notes. It is rewritten after every audited registry change
+to the record or a relation (the registry save actions, profile edits, merges, Link to publisher) and nightly by the
+job `publications.brain-sync`, which also removes notes of records that are gone. A note staff edited in the Master
+Brain is never overwritten (counted as skipped). The profile's **Brain note** button opens it. The per-feed map note
+(`ispy:registry:<feed>`) stays. Code: `features/publications/brain-notes.ts`.
+

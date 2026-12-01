@@ -19,6 +19,7 @@ import { recordTypeFix, senderCopyIds, syncCorrectionsNote } from "./corrections
 import { mergePublications, mergePublishers, removePublication } from "./merge";
 import { ispyDb } from "./db";
 import { syncRegistryNotes } from "./registry-note";
+import { scheduleRecordNotes } from "../publications/brain-notes";
 import { afterIngest } from "./pipeline";
 import { blockPromo, mergePromos } from "./promos";
 import { ISPY_GMAIL_STATE_SLUG, syncIspyGmail } from "./providers/gmail";
@@ -41,6 +42,7 @@ function go(path: string, flash: { error?: string; notice?: string }): never {
 }
 
 async function audit(actorId: string, action: string, targetType: string, targetId: string | null, metadata?: Prisma.InputJsonValue) {
+  scheduleRecordNotes(targetType, targetId); // The record's Brain note (and its relations') follow every audited change.
   await appendPlatformAudit({ actorId, action, targetType, targetId, ...(metadata ? { metadata } : {}) });
 }
 
@@ -576,6 +578,7 @@ export async function mergePublicationAction(formData: FormData) {
   if (!fromId || !intoId) go(back, { error: "Pick the publication to merge into." });
   const result = await mergePublications(fromId, intoId, staff.userId);
   if ("error" in result) go(back, { error: result.error });
+  for (const recordId of [intoId, fromId]) scheduleRecordNotes("ispy_publication", recordId);
   go(back, { notice: `Merged. Its lists, inboxes with mail and Publication Setup link moved across${result.inboxesDeleted ? `; ${result.inboxesDeleted} unused duplicate inbox${result.inboxesDeleted === 1 ? "" : "es"} deleted` : ""}.` });
 }
 
@@ -587,6 +590,7 @@ export async function mergePublisherAction(formData: FormData) {
   if (!fromId || !intoId) go(back, { error: "Pick the publisher to merge into." });
   const result = await mergePublishers(fromId, intoId, staff.userId);
   if ("error" in result) go(back, { error: result.error });
+  for (const recordId of [intoId, fromId]) scheduleRecordNotes("ispy_publisher", recordId);
   go(back, { notice: `Publishers merged${result.inboxesDeleted ? `; ${result.inboxesDeleted} unused duplicate inbox${result.inboxesDeleted === 1 ? "" : "es"} deleted` : ""}.` });
 }
 

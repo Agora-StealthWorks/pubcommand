@@ -11,6 +11,8 @@ import { Denied, Flash } from "@/components/ui";
 import { readSession, readStaff, rootDomain, staffReady } from "@/lib/auth";
 import { currentRequest } from "@/lib/request";
 import { consoleOrgLogos } from "@/features/orgs/org-logo";
+import { loadOrganizationPublisherLink } from "@/features/publications/link";
+import { OrgPublisherSection } from "@/features/publications/org-section";
 import {
   addOrganizationMember,
   addSelfAsOrganizationAdmin,
@@ -71,6 +73,7 @@ export default async function OrganizationDetailPage({
     tenantDb(organization.id).pubBrandBranding.findMany({ select: { brandId: true, updatedAt: true, logoMime: true, logoOnDarkMime: true, primaryColor: true } }),
     orgBrandingSummary(organization.id),
   ]);
+  const publisherLink = await loadOrganizationPublisherLink(organization.id);
   const orgLogoSrc = (slot: "light" | "dark") => `/orgs/${organization.id}/org-logo/${slot}?v=${orgBranding?.version ?? 0}`;
   const brandingFor = new Map(brandingRows.map((row) => [row.brandId, row]));
   const brandLogo = (brandId: string, slot: "light" | "dark", version: Date) => `/orgs/${organization.id}/brand-logo/${brandId}/${slot}?v=${version.getTime()}`;
@@ -170,6 +173,12 @@ export default async function OrganizationDetailPage({
           apps={apps}
           canEdit={platformCan(staff.role, PLATFORM_PERMISSIONS.manageModules)}
           action={setOrgAppAccess}
+        />
+        <OrgPublisherSection
+          organizationId={organization.id}
+          organizationName={organization.name}
+          data={publisherLink}
+          canEdit={platformCan(staff.role, PLATFORM_PERMISSIONS.manageIspy) && platformCan(staff.role, PLATFORM_PERMISSIONS.manageOrgs) && !organization.deletedAt}
         />
         <section id="org-logo" className="rounded-lg border border-line bg-white p-4">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Organization logo</h2>

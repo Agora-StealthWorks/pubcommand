@@ -11,6 +11,7 @@ import { clearRegistryCache, normalizeName, normalizePubCode, refreshPromoTypes 
 import { refreshPublication } from "../pubsetup/teach";
 import { pushRegistryToSetup } from "./setup-sync";
 import { syncRegistryNotes } from "./registry-note";
+import { scheduleRecordNotes } from "../publications/brain-notes";
 import { foldPublisherIntoBrand, makeListOf, syncListsToAssignments } from "./merge";
 import { addPublicationToSetup } from "./setup-record";
 import { ensureIspyBrand, ensurePublisherForOrg, markCopiesStale, placeListUnder } from "./structure";
@@ -34,8 +35,10 @@ function go(path: string, flash: { error?: string; notice?: string }): never {
   redirect(search ? `${base}?${search}` : base!);
 }
 
-const audit = (actorId: string, action: string, targetType: string, targetId: string, metadata?: Record<string, string | number | boolean | null>) =>
-  appendPlatformAudit({ actorId, action, targetType, targetId, ...(metadata ? { metadata } : {}) });
+const audit = (actorId: string, action: string, targetType: string, targetId: string, metadata?: Record<string, string | number | boolean | null>) => {
+  scheduleRecordNotes(targetType, targetId); // The record's Brain note (and its relations') follow every audited change.
+  return appendPlatformAudit({ actorId, action, targetType, targetId, ...(metadata ? { metadata } : {}) });
+};
 
 export async function saveGroupAction(formData: FormData) {
   const staff = await requireIspyStaff();
