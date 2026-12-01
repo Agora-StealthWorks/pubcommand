@@ -32,7 +32,7 @@ function Field({ name, title, value, area, wide }: { name: string; title: string
   );
 }
 
-export function PublisherEditForm({ publisher }: { publisher: { id: string; name: string; type: string; domains: string[]; notes: string | null } }) {
+export function PublisherEditForm({ publisher }: { publisher: { id: string; name: string; aliases: string[]; type: string; domains: string[]; notes: string | null } }) {
   return (
     <EditBox title="Edit publisher">
       <form action={editPublisherAction} className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -44,6 +44,7 @@ export function PublisherEditForm({ publisher }: { publisher: { id: string; name
             {PUBLISHER_TYPES.map((t) => <option key={t} value={t}>{PUBLISHER_TYPE_LABELS[t]}</option>)}
           </select>
         </label>
+        <Field name="aliases" title="Also called (comma separated; e.g. the name Reporting's sales use)" value={publisher.aliases.join(", ")} wide />
         <Field name="domains" title="Sending domains (comma or one per line)" value={publisher.domains.join(", ")} wide />
         <Field name="notes" title="Notes (staff only)" value={publisher.notes} area wide />
         <div className="md:col-span-2"><button type="submit" className={save}>Save publisher</button></div>

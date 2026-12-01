@@ -14,7 +14,8 @@ const tab = (active: boolean) =>
 /**
  * Console → Publications → Publications: every publication (pub code) of every publisher, each opening its profile.
  * "Needs mapping" lists publications with no pub code that the publications.auto-map job could not fill, with the
- * codes its lists use.
+ * codes its lists and Reporting use, then the Reporting affiliates that match no publisher and the Reporting products
+ * that match no publication, with their sales-row counts.
  */
 export default async function PublicationsDirectory({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
@@ -40,7 +41,7 @@ export default async function PublicationsDirectory({ searchParams }: { searchPa
       </nav>
       {unmapped ? (
         <p className="mb-3 rounded-lg border border-line bg-white px-4 py-3 text-sm text-muted">
-          Publications with no pub code that the mapping job could not fill: their lists use no code or several, the code is taken under the same publisher, or the publication is in Publication Setup (set the code there). Open one to set its code.
+          Publications with no pub code that the mapping job could not fill: their lists and Reporting&apos;s sales use no code or several, the code is taken under the same publisher, or the publication&apos;s Publication Setup record has another code (set it there). Open one to set its code. Below: Reporting names that match no record (add the name as an alias on the right record).
         </p>
       ) : null}
       <RecordFilterBar base="/publications/publications" filters={filters} noun="publications" publishers={data.publisherOptions} feeds={data.feeds} types={data.types} shown={rows.length} total={data.publications.length} hidden={{ unmapped: unmapped ? "1" : "" }} />
@@ -48,7 +49,7 @@ export default async function PublicationsDirectory({ searchParams }: { searchPa
         <RecordList
           label="Publications that need mapping"
           empty="Nothing to map. Every publication that matches has a pub code or a clear one is waiting for the job."
-          headers={[{ title: "Publication" }, { title: "Publisher" }, { title: "Why" }, { title: "Suggestion" }, { title: "Codes on its lists" }, { title: "Lists" }]}
+          headers={[{ title: "Publication" }, { title: "Publisher" }, { title: "Why" }, { title: "Suggestion" }, { title: "Codes on its lists" }, { title: "Reporting" }, { title: "Lists" }]}
           items={rows.map((p) => {
             const r = reviewById.get(p.id)!;
             return {
@@ -61,9 +62,10 @@ export default async function PublicationsDirectory({ searchParams }: { searchPa
                 PUBLICATION_REVIEW_LABELS[r.reason],
                 r.suggestion ?? <span className="text-muted">—</span>,
                 r.listCodes.length ? r.listCodes.join(", ") : <span className="text-muted">—</span>,
+                r.reporting ? `${r.reporting.codes.join(", ")} (${plural(r.reporting.rows, "sale")})` : <span className="text-muted">—</span>,
                 <span key="l" className="block max-w-[16rem] truncate">{r.lists.length ? r.lists.join(", ") : "—"}</span>,
               ],
-              meta: [p.publisher.name, PUBLICATION_REVIEW_LABELS[r.reason], r.listCodes.length ? `codes ${r.listCodes.join(", ")}` : "", plural(r.lists.length, "list")],
+              meta: [p.publisher.name, PUBLICATION_REVIEW_LABELS[r.reason], r.listCodes.length ? `codes ${r.listCodes.join(", ")}` : "", r.reporting ? `Reporting ${r.reporting.codes.join(", ")}` : "", plural(r.lists.length, "list")],
             };
           })}
         />
@@ -92,6 +94,48 @@ export default async function PublicationsDirectory({ searchParams }: { searchPa
           }))}
         />
       )}
+      {review ? (
+        <>
+          <h2 className="mb-2 mt-6 text-base font-semibold">Reporting affiliates with no publisher</h2>
+          <p className="mb-3 text-sm text-muted">Names in Reporting&apos;s sales data that match no publisher. Open the right publisher and add the name under &quot;Also called&quot;; the next mapping run uses it. &quot;AF:&quot; means an affiliate.</p>
+          <RecordList
+            label="Reporting affiliates with no publisher"
+            empty="Every Reporting affiliate matches a publisher."
+            headers={[{ title: "Affiliate in Reporting" }, { title: "Why" }, { title: "Maybe" }, { title: "Products", right: true }, { title: "Sales rows", right: true }]}
+            items={review.affiliates.map((a, i) => ({
+              id: `aff-${i}`,
+              href: a.suggestion ? recordPath.publisher(a.suggestion.id) : "/publications",
+              title: a.affiliate,
+              sub: a.isAffiliate ? "Affiliate (AF:)" : undefined,
+              cells: [
+                a.reason === "ambiguous" ? `Several publishers: ${a.candidates.map((c) => c.name).join(", ")}` : "No publisher has this name or alias",
+                a.suggestion?.name ?? <span className="text-muted">—</span>,
+                a.products,
+                a.rows.toLocaleString("en-US"),
+              ],
+              meta: [a.suggestion ? `maybe ${a.suggestion.name}` : "", plural(a.products, "product"), plural(a.rows, "sale")],
+            }))}
+          />
+          <h2 className="mb-2 mt-6 text-base font-semibold">Reporting products with no publication</h2>
+          <p className="mb-3 text-sm text-muted">Products in Reporting&apos;s sales data whose publisher is known but whose code and name match no publication of that publisher (or several). Add the code or name to the right publication.</p>
+          <RecordList
+            label="Reporting products with no publication"
+            empty="Every Reporting product matches a publication."
+            headers={[{ title: "Product in Reporting" }, { title: "Code" }, { title: "Publisher" }, { title: "Why" }, { title: "Sales rows", right: true }]}
+            items={review.products.map((r, i) => {
+              const publisher = data.publisherOptions.find((o) => o.id === r.publisherId)?.name ?? "";
+              return {
+                id: `prod-${i}`,
+                href: recordPath.publisher(r.publisherId),
+                title: r.itemName || r.itemCode,
+                sub: r.affiliate,
+                cells: [r.itemCode || <span className="text-muted">—</span>, publisher, r.reason === "ambiguous_publication" ? "Matches several publications" : "No publication has this code or name", r.rows.toLocaleString("en-US")],
+                meta: [r.itemCode, publisher, plural(r.rows, "sale")],
+              };
+            })}
+          />
+        </>
+      ) : null}
     </div>
   );
 }

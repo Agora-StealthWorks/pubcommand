@@ -222,6 +222,35 @@ other organizations** tab and on `/promo-studio/shared/<id>`.
   `sharedFor`), like `market.ts`; row-level security is never widened. `shared.ts#loadSharedPromo` returns null for
   anything the list would not show. The console reads any promo.
 
+## Where a code's promo goes (`code-placement.ts`)
+
+The jobs that create a promo record from a creative code (`promo-model.results-records`, `promo-model.copy-import`)
+place it the same way:
+
+1. **Its sales rows first.** Reporting's `sales_records` rows with that creative code (code key: upper case, letters
+   and digits) give its main product: the (affiliate, item code) most of its rows have, with their most common item
+   name. A tie at the top decides nothing. The affiliate (an "AF: " prefix removed) is matched to a registry publisher
+   by exact name, alias or linked organization name; the publication is that publisher's publication with the item
+   code as its pub code, else the one whose name or alias is the item name without its "CODE - " prefix
+   (`reporting-products.ts`). The publication's `linked_organization_id`, else the publisher's linked organization,
+   is the owner. A publisher linked to no organization sends the code to the console workspace: ownership
+   `affiliate` when the affiliate starts with "AF:" (or the publisher is an AFFILIATE), `external` for a COMPETITOR
+   (the market library), `internal` otherwise. The pub-code prefix is not used then.
+2. **Fallback: the pub-code prefix,** when the sales rows name no registry publisher (no rows, a tie, an affiliate
+   that matches nothing): the registry publication with the longest pub code the creative code starts with
+   (`publicationFromCreativeCode`) → its organization, else its publisher's; with no organization, the console
+   workspace, `external` for a COMPETITOR or AFFILIATE publisher, else `internal`.
+3. **Nothing found:** the console workspace, `internal` ("unmapped"; `affiliate` when the sales rows' affiliate starts
+   with "AF:").
+
+**Brand:** the publication's Publication Setup brand (`linked_calendar_publication_id`), else its `linked_brand_id`,
+else the brand its registry brand (`ispy_brands.linked_brand_id`) links to, else the organization's first brand.
+Registry links are set only when the owner organization may see them (`orgRegistry`). Both jobs report the counts per
+organization, the console's `external` / `affiliate` / `internal` (unmapped), and `byRule` (sales, prefix, none).
+An affiliate name Reporting uses that matches no publisher is never added as an alias automatically: it is listed in
+Console → Publications → Publications → **Needs mapping** (job `publications.auto-map`, `docs/DATA-MODEL.md`), and
+staff add it under the publisher's **Also called**.
+
 ## A record for every promo with results (job `promo-model.results-records`)
 
 Reporting's same-list results (`promo_pulls`) cover creative codes that never got a promo record. The manual job
@@ -232,12 +261,8 @@ run) creates **one promo per such creative code**:
   skipped, a code whose records are all merged into a deleted promo is skipped, and (dedupe's code rule) a code on
   another live promo as an alias or in `promos.promo_code` is skipped for a person. Codes that are not creative codes
   (`isCreativeCodeKey`) are skipped.
-- **Organization:** the code's pub code → the registry publication with the longest matching code
-  (`publicationFromCreativeCode`) → its `linked_organization_id`, else its publisher's.
-- **Brand:** the publication's Publication Setup brand (`linked_calendar_publication_id`), else its `linked_brand_id`,
-  else the brand its registry brand (`ispy_brands.linked_brand_id`) links to, else the organization's first brand.
-- **No organization:** the console workspace, `ownership` external for a COMPETITOR or AFFILIATE publisher (it joins the
-  market library), internal otherwise (unknown publishers are left for a person, as dedupe does).
+- **Organization, brand and ownership:** see "Where a code's promo goes" below (sales rows first, then the pub-code
+  prefix).
 - **The promo:** title = the creative code only (the page reads the publication name from the link; never a copied name), a creative
   `promo_codes` row, publisher and publication links and the publication's gurus (registry ids, `registry_link_source`
   auto), the type from the pull's bucket as the promo type (resolved the usual way, so the publication's funnel wins),
@@ -338,14 +363,14 @@ Many creative codes have measured results (`promo_pulls`) but no copy on their p
    - the same copy (same copy hash, or the same cleaned text by the dedupe rule): skipped;
    - different copy: skipped and listed by code. Copy is never overwritten.
    - A code that is the creative code of two live promos is skipped (`skippedAmbiguous`); one whose promo was merged into a promo that is gone, or deleted, is skipped (`skippedMerged`).
-2. **No promo, but the code has a `promo_pulls` row**: one new promo in the console workspace (`pubcommand-console`, its first brand, where imported OxfordHub promos land): ownership `internal`, the title and publisher text from the source, the promo code, `source` `import:<source>` (so any later scoring counts as a backtest), the mail month from the pull, a `creative` `promo_codes` row (source `copy_import`), the primary live version, and registry links (`linkPromoRegistry`). Before creating, the same checks as the clean-up (`dedupe.ts`) run against every live promo: if the code is already on another promo (an alias, or the Promo code field) or a live promo has the same cleaned copy, nothing is created and the code is listed. Near duplicates in the console brand or The Oxford Group (60%+ text similarity, or the same title) are created and flagged in `promo_duplicate_flags` for a person, exactly as the clean-up flags them. A promo whose publisher is The Oxford Club or Monument Traders Alliance then moves to The Oxford Group with the next clean-up, like any console promo.
+2. **No promo, but the code has a `promo_pulls` row**: one new promo, placed as in "Where a code's promo goes" (its sales rows, then its pub-code prefix; with no organization, the console workspace `pubcommand-console`, its first brand, ownership `affiliate`, `external` or `internal`), with the organization's publisher and publication links set, the title and publisher text from the source, the promo code, `source` `import:<source>` (so any later scoring counts as a backtest), the mail month from the pull, a `creative` `promo_codes` row (source `copy_import`), the primary live version, and registry links (`linkPromoRegistry`). Before creating, the same checks as the clean-up (`dedupe.ts`) run against every live promo: if the code is already on another promo (an alias, or the Promo code field) or a live promo has the same cleaned copy, nothing is created and the code is listed. Near duplicates in the console brand or The Oxford Group (60%+ text similarity, or the same title) are created and flagged in `promo_duplicate_flags` for a person, exactly as the clean-up flags them. A promo whose publisher is The Oxford Club or Monument Traders Alliance then moves to The Oxford Group with the next clean-up, like any console promo.
 3. **No promo and no pull**: skipped (no results to learn from).
 
 A second run adds nothing. Imported promos are never analyzed or scored by the import (`analysis_status` stays `NONE` and `shouldAutoScore` never fires for them).
 
 **Safety.** One run at a time: the run (dry runs too) holds a transaction-level advisory lock on `promo-model.copy-import` for its whole length, and a second run started meanwhile is refused with "already running". A new promo's four writes (the promo, its creative `promo_codes` row, the version and the current-version link) are one transaction, and so is a version added to an existing promo with its current-version link: a failure part-way leaves nothing half-built and counts as an error (nothing is counted as added). Duplicate flags and registry links follow the transaction.
 
-**Audit.** Every promo and version the import creates is audited on the organization that owns it (the console workspace for new promos; the promo's organization for a version added to an existing promo): `promo.created` (target type `promo`) and `promo_version.created` (target type `promo_version`), metadata `{ source: "copy_import" }`, never the text. The run also writes one platform audit entry (below).
+**Audit.** Every promo and version the import creates is audited on the organization that owns it (the organization it was placed in for new promos; the promo's organization for a version added to an existing promo): `promo.created` (target type `promo`) and `promo_version.created` (target type `promo_version`), metadata `{ source: "copy_import" }`, never the text. The run also writes one platform audit entry (below).
 
 **Running it.** Manual only (the schedule slot is a no-op). First a dry run through the platform MCP tool `run_job` with `job: "promo-model.copy-import"` and `dryRun: true`: it decides everything and writes nothing. Read the counts with `list_job_runs` and the job name. Then the same call without `dryRun` (or console Usage → Jobs → Run now, which always runs for real). The real run writes one platform audit entry `promo_model.copy_import` on target `job` (`promo-model.copy-import`) with the counts (matched, through a merge, versions added, promos created, flags opened, skipped: same text, different text, no pull, merged, ambiguous, code on another promo, duplicate text; errors), the listed codes and the ids of every version and promo it made, so it can be reversed by hand. Code: `apps/web/src/features/promo-model/copy-import.ts`.
 

@@ -60,14 +60,38 @@ The rule for coding agents is in `AGENTS.md` ("One record per real thing").
 - When a publication moves to another publisher, its promos' publisher moves with it, audited on each promo's
   organization.
 - A creative code with Reporting results (`promo_pulls`) and no promo gets exactly one promo record (job
-  `promo-model.results-records`), placed by its publication's organization and brand and linked to the registry by id;
-  a code already on a promo (creative, alias, merged or in `promos.promo_code`) never gets a second one.
+  `promo-model.results-records`), placed by its organization and brand and linked to the registry by id: first by its
+  Reporting sales rows (below), then by its pub-code prefix; a code already on a promo (creative, alias, merged or in
+  `promos.promo_code`) never gets a second one.
 - Another organization's promo is never copied to show it: "Sent by other organizations" and the console's complete
   Promo Directory read the owner's one record (`docs/PROMO-MODEL.md`).
 
 Code: `apps/web/src/features/promo-model/registry-core.ts` (matching, cascading options, type order) and
 `registry-links.ts` (database side, the job). Tables: `promo_gurus` (organization table, tenant row-level security) and
 `registry_link_reviews` (platform table).
+
+## Reporting products: evidence, never records
+
+Reporting's sales rows (`sales_records`) say which publisher sold which product under which creative code: `affiliate`
+(the publisher, "Oxford Financial Group", or "AF: Paradigm Press" when an affiliate sold it), `item_code` (the
+product's pub code, "BRK"), `item_name` ("BRK - The Oxford Income Letter"), `creative_code` and `pub_type`
+(FRONTEND / BACKEND). A **Reporting product** is one distinct (affiliate, item code, item name), with its sales-row
+counts. Products are **evidence** for the registry, never records: no publisher, publication or alias is ever created
+from them, and no product name is stored anywhere else.
+
+- **Affiliate → publisher:** the affiliate without its "AF: " prefix, matched exactly (the usual normalizing) to a
+  registry publisher's name, one of its **aliases** (`ispy_publishers.aliases`, edited on the publisher's page under
+  **Also called**; a renamed publisher keeps its old name as an alias) or its linked organization's name. An affiliate
+  that matches no publisher is listed for review with a suggestion (the publisher whose name shares the most words);
+  it is never added as an alias by a job. Staff add the alias.
+- **Product → publication:** within that publisher only, the publication whose pub code is the item code, else the
+  one whose name or alias is the item name without its "CODE - " prefix (a publication's own name beats another's
+  alias).
+- **Used by:** `publications.auto-map` (missing pub codes and funnels, below) and the jobs that place a creative code's
+  promo (`docs/PROMO-MODEL.md`, "Where a code's promo goes": the code's most common affiliate and item code → publisher
+  → publication → organization, before the pub-code prefix rule).
+
+Code: `apps/web/src/features/promo-model/reporting-products.ts` (pure) and `reporting-products-db.ts` (the grouped SQL).
 
 ## Publication Setup and the registry
 
@@ -166,8 +190,19 @@ writes nothing) maps what the data makes clear and lists the rest. Code: `featur
 4. **Pub code** (only when `code` is empty): the one distinct editorial pub code across the publication's lists
    (normalized, upper-case letters and digits), when no other publication of the same publisher has it or would take
    it in the same run. Publications linked to Publication Setup are left to the Setup sync (set the code there).
+5. **Pub code from Reporting** (only when `code` is empty and rule 4 set none): the one item code of the Reporting
+   products whose affiliate is the publication's publisher and whose item name is its name or an alias ("Reporting
+   products" above), when no other publication of the publisher has it or would take it, its lists' code (rule 4) does
+   not disagree, and its Publication Setup record, if it has one, has no other code. A product whose item code is
+   another publication's code never gives this one a code. A Publication Setup record linked to the publication takes
+   the new code through the Setup sync (`pushRegistryToSetup`). Audited as `ispy.publication.code_mapped` with reason
+   `reporting_product` and the sales-row count.
+6. **Funnel from Reporting** (only when `funnel` is empty): front-end or back-end when strictly more than half of the
+   matched Reporting sales rows that say one (`pub_type` FRONTEND / BACKEND) say it. Promos linked to the publication
+   take the new type. Audited as `ispy.publication.funnel_mapped` (reason `reporting_pub_type`, the row counts).
 
-Every write is conditional (still empty / still an `auto` contributor), so a person's change made meanwhile wins and a
+The job reports codes set from lists and from Reporting, funnels set, and the review counts; its log names the
+Reporting affiliates that match no publisher. Every write is conditional (still empty / still an `auto` contributor), so a person's change made meanwhile wins and a
 second run changes nothing. Each change is audited on the platform (`ispy.guru.publisher_mapped` and
 `ispy.guru.role_mapped` on `ispy_guru`, `ispy.publication.code_mapped` on `ispy_publication`, with the reason and
 evidence) plus a run summary (`publications.auto_map.run`, target `job` / `publications.auto-map`). The first 40 changed records get their Brain notes
@@ -176,7 +211,11 @@ rewritten right away; `publications.brain-sync` does the rest that night.
 **Needs mapping.** Console → Publications → Gurus / Publications → **Needs mapping** (`?unmapped=1`) runs the same rules
 on the live data and lists what they leave: gurus with a tie, too few links, no links, a contradicted or unknown curated
 suggestion (with the suggestion, the links per publisher and the guru's lists), gurus whose publisher was set by mapping
-and is not confirmed yet, and publications with no code (no list code, several, a clash, or in Publication Setup).
+and is not confirmed yet, and publications with no code (no list code, several, a clash, lists and Reporting
+disagreeing, Reporting using several codes, or a Publication Setup record with another code), with the codes and
+sales rows Reporting has for them. The Publications tab also lists **Reporting affiliates with no publisher** (with a
+suggestion and their sales rows: add the name to the right publisher's **Also called**) and **Reporting products with
+no publication** under a known publisher (no publication has their code or name, or several do).
 
 ## Record profiles, Link to publisher and Brain notes
 

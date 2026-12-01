@@ -33,7 +33,7 @@ export function clearRegistryCache(): void {
 /** Publishers, publications and gurus that are not removed (or ignored), with their relations. */
 export async function readRegistryIndex(tx: Tx): Promise<RegistryIndex> {
   const [publishers, publications, gurus] = await Promise.all([
-    tx.ispyPublisher.findMany({ where: { deletedAt: null }, select: { id: true, name: true, type: true, domains: true, linkedOrganizationId: true, hideFromOtherOrgs: true } }),
+    tx.ispyPublisher.findMany({ where: { deletedAt: null }, select: { id: true, name: true, aliases: true, type: true, domains: true, linkedOrganizationId: true, hideFromOtherOrgs: true } }),
     tx.ispyPublication.findMany({
       where: { deletedAt: null, publisher: { deletedAt: null } },
       select: { id: true, publisherId: true, name: true, aliases: true, code: true, funnel: true, gurus: { select: { guruId: true } } },

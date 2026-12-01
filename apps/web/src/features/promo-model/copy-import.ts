@@ -7,7 +7,8 @@ import { ensureConsoleOrganization } from "@/lib/console-workspace";
 import { CONSOLE_SLUG, NEAR_MIN, OWNER_SLUG, dedupeText, jaccard, normalizeTitle, shingles, sketchJaccard, sketchOf, textHash } from "./dedupe";
 import { cleanForModel, wordCount } from "./pipeline";
 import { copyHash } from "./readers/run";
-import { linkPromoRegistry } from "./registry-links";
+import { loadPlacementContext, placeCode, type PlacementContext } from "./code-placement";
+import { linkPromoRegistry, loadRegistryIndex, orgRegistry } from "./registry-links";
 
 /**
  * Promo Model: the copy import (job promo-model.copy-import; docs/PROMO-MODEL.md, "Copy import").
@@ -21,10 +22,12 @@ import { linkPromoRegistry } from "./registry-links";
  * - the promo with that creative code (promo_codes kind creative), following merged_into_id to the surviving promo:
  *   no copy yet → a live promo_version (primary when it has none); the same copy → skipped; different copy →
  *   skipped and listed (never overwritten);
- * - no promo, but the code has a promo_pulls row → one new promo in the console workspace (ownership internal, a
- *   creative promo_codes row, the version, registry links), unless dedupe.ts's rules find it already exists (the code on
- *   another promo, or the same cleaned text); near duplicates (text similarity 0.6+, same title) are created and flagged
- *   for a person in promo_duplicate_flags, as dedupe does;
+ * - no promo, but the code has a promo_pulls row → one new promo (a creative promo_codes row, the version, registry
+ *   links) placed by code-placement.ts: the organization and brand the code's Reporting sales rows map to (affiliate →
+ *   publisher → publication), else its pub-code prefix, else the console workspace (ownership "affiliate", "external"
+ *   or "internal" unmapped); unless dedupe.ts's rules find it already exists (the code on another promo, or the same
+ *   cleaned text); near duplicates (text similarity 0.6+, same title) are created and flagged for a person in
+ *   promo_duplicate_flags, as dedupe does;
  * - no promo and no pull → skipped (no results to learn from).
  * Idempotent: a second run adds nothing. A dry run decides the same way and writes nothing.
  *
@@ -58,6 +61,12 @@ export type CopyImportResult = {
   skippedCodeElsewhere: number;
   /** No creative promo, but a live promo has the same cleaned copy (dedupe's same_text). */
   skippedDuplicateText: number;
+  /** New promos placed in an organization, by organization name. */
+  byOrganization: Record<string, number>;
+  /** New promos placed in the console workspace, by ownership ("internal" = unmapped). */
+  toConsole: { internal: number; external: number; affiliate: number };
+  /** New promos by the rule that placed them: the code's sales rows, its pub-code prefix, or neither. */
+  byRule: { sales: number; prefix: number; none: number };
   errors: number;
   bySource: Record<string, { versionsAdded: number; promosCreated: number }>;
   differentTextCodes: string[];
@@ -192,6 +201,7 @@ async function findCreativePromos(keys: string[]): Promise<Map<string, { promos:
 const emptyResult = (dryRun: boolean, entries: number): CopyImportResult => ({
   dryRun, entries, matched: 0, followedMerges: 0, versionsAdded: 0, promosCreated: 0, flagsOpened: 0,
   skippedSameText: 0, skippedDifferentText: 0, skippedNoPull: 0, skippedMerged: 0, skippedAmbiguous: 0, skippedCodeElsewhere: 0, skippedDuplicateText: 0,
+  byOrganization: {}, toConsole: { internal: 0, external: 0, affiliate: 0 }, byRule: { sales: 0, prefix: 0, none: 0 },
   errors: 0, bySource: {}, differentTextCodes: [], codeElsewhereCodes: [], duplicateTextCodes: [], errorMessages: [], versionIds: [], promoIds: [],
 });
 
@@ -288,6 +298,13 @@ async function importCopy(options: CopyImportOptions): Promise<CopyImportResult>
     const before = pullMonth.get(p.codeKey);
     if (!before || (p.mailMonth && p.mailMonth < before)) pullMonth.set(p.codeKey, p.mailMonth ?? before ?? null);
   }
+
+  // Where a new promo goes (codes with results only): sales rows, then the pub-code prefix, then the console.
+  let placing: PlacementContext | null = null;
+  const placeOf = async (codeKey: string) => {
+    placing ??= await loadPlacementContext(await loadRegistryIndex({ fresh: true }), entries.filter((e) => pullMonth.has(e.codeKey)).map((e) => e.codeKey));
+    return { place: placeCode(codeKey, placing), orgs: placing.orgs, index: placing.index };
+  };
 
   let dup: DupIndex | null = null;
   const touched = new Map<string, { hash: string; text: string }>();
@@ -391,10 +408,15 @@ async function importCopy(options: CopyImportOptions): Promise<CopyImportResult>
           if (rule) flags.push({ otherId: other.id, otherOrgId: other.orgId, rule, score: score == null ? null : Math.round(score * 1000) / 1000 });
         }
         const codes = dup.codes;
+        const { place, orgs: orgInfo, index } = await placeOf(entry.codeKey);
+        const orgName = place.organizationId ? (orgInfo.get(place.organizationId)?.name ?? place.organizationId) : null;
         const counted = () => {
           bump(entry.source, "promosCreated");
           result.promosCreated++;
           result.flagsOpened += flags.length;
+          if (orgName) result.byOrganization[orgName] = (result.byOrganization[orgName] ?? 0) + 1;
+          else result.toConsole[place.ownership]++;
+          result.byRule[place.rule]++;
           codes.add(entry.codeKey);
         };
         if (dryRun) {
@@ -403,17 +425,30 @@ async function importCopy(options: CopyImportOptions): Promise<CopyImportResult>
           continue;
         }
 
-        if (!consoleOrgId) consoleOrgId = await ensureConsoleOrganization();
-        brandId ??= await consoleBrandId();
-        if (!brandId) throw new Error("The console workspace has no brand.");
-        const orgId: string = consoleOrgId;
-        const brand: string = brandId;
+        let orgId: string;
+        let brand: string;
+        if (place.organizationId && place.brandId) {
+          orgId = place.organizationId;
+          brand = place.brandId;
+        } else {
+          if (!consoleOrgId) consoleOrgId = await ensureConsoleOrganization();
+          brandId ??= await consoleBrandId();
+          if (!brandId) throw new Error("The console workspace has no brand.");
+          orgId = consoleOrgId;
+          brand = brandId;
+        }
+        const ownership = place.organizationId ? "internal" : place.ownership;
+        // Only links the owner organization may see (another organization's hidden publisher never links).
+        const visible = orgRegistry(index, orgId);
+        const publicationRefId = place.publicationId && visible.publicationById.has(place.publicationId) ? place.publicationId : null;
+        const publisherRefId = place.publisherId && visible.publisherById.has(place.publisherId) ? place.publisherId : null;
         // Promo, creative code, version and current-version link: one transaction (all or nothing).
         const { promo, version } = await withOrgContext(rawPrisma(), orgId, async (tx) => {
           const created = await tx.promo.create({
             data: {
               organizationId: orgId, brandId: brand, title, inputType: "text", sourceText: entry.text, publisher: entry.publisher ?? null, promoCode: entry.code,
-              ownership: "internal", source: `import:${entry.source}`, mailMonth: pullMonth.get(entry.codeKey) ?? null,
+              ownership, source: `import:${entry.source}`, mailMonth: pullMonth.get(entry.codeKey) ?? null,
+              publisherRefId, publicationRefId, registryLinkSource: publisherRefId || publicationRefId ? "auto" : null,
             },
             select: { id: true, promoCode: true, filename: true, title: true },
           });
@@ -435,10 +470,10 @@ async function importCopy(options: CopyImportOptions): Promise<CopyImportResult>
         await audit(orgId, actorId, "promo.created", "promo", promo.id);
         await audit(orgId, actorId, "promo_version.created", "promo_version", version.id);
         if (sameAs) dup.hashes.set(sameAs, promo.id);
-        dup.near.push({ id: promo.id, orgId: consoleOrgId, title, sketch });
+        dup.near.push({ id: promo.id, orgId, title, sketch });
         for (const f of flags) {
           const [left, right] = promo.id < f.otherId ? [promo.id, f.otherId] : [f.otherId, promo.id];
-          const [leftOrgId, rightOrgId] = left === promo.id ? [consoleOrgId, f.otherOrgId] : [f.otherOrgId, consoleOrgId];
+          const [leftOrgId, rightOrgId] = left === promo.id ? [orgId, f.otherOrgId] : [f.otherOrgId, orgId];
           await platformTx((tx) =>
             tx.promoDuplicateFlag.createMany({ data: [{ leftPromoId: left, rightPromoId: right, leftOrgId, rightOrgId, rule: f.rule, score: f.score, reason: `Possible duplicate (${f.rule}), found by the copy import.` }], skipDuplicates: true }),
           );
