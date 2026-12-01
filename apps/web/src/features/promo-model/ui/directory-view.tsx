@@ -11,6 +11,7 @@ import { BUCKET_SOURCE_LABEL, type BucketSource, type RegistryOptions } from "..
 import { CascadeSelect } from "./cascade-select";
 import { letterGrade, rankGrade } from "../grades";
 import { GRADE_LEGEND } from "./format";
+import { VisibilitySelect } from "./visibility-select";
 
 /** What PromoDirectory shows: the same shape listDirectory returns. */
 export type DirectoryViewResult = {
@@ -69,6 +70,7 @@ export function PromoDirectory({
   notice,
   console: inConsole = false,
   sharingOn = true,
+  visibilityEditable = false,
 }: {
   query: DirectoryQuery;
   result: DirectoryViewResult;
@@ -81,6 +83,8 @@ export function PromoDirectory({
   console?: boolean;
   /** The platform sharing switch: shows the "Sent by other organizations" tab. */
   sharingOn?: boolean;
+  /** The console, for platform admins: each row's Visibility dropdown. */
+  visibilityEditable?: boolean;
 }) {
   const scope: DirectoryScope = result.scope ?? query.scope;
   const market = scope === "market";
@@ -108,6 +112,7 @@ export function PromoDirectory({
     f.org ? { key: "org" as const, label: labelOf(orgs, f.org), href: directoryHref(query, { filters: { org: "", brand: "" } }) } : null,
     f.brand ? chip("brand", labelOf(brands, f.brand)) : null,
     f.copy ? chip("copy", f.copy === "has" ? "Has copy" : "Missing copy") : null,
+    f.links ? chip("links", "Missing publisher or guru") : null,
     f.from ? chip("from", `Mailed from ${formatMailDate(f.from)}`) : null,
     f.to ? chip("to", `Mailed to ${formatMailDate(f.to)}`) : null,
   ].filter((c): c is NonNullable<typeof c> => c !== null);
@@ -125,6 +130,8 @@ export function PromoDirectory({
       </Link>
     );
   };
+  const showVisibility = inConsole && visibilityEditable;
+  const returnTo = directoryHref(query, { page: result.page });
   const first = result.total === 0 ? 0 : (result.page - 1) * 50 + 1;
   const last = Math.min(result.page * 50, result.total);
 
@@ -221,6 +228,12 @@ export function PromoDirectory({
           <option value="has">Has copy</option>
           <option value="missing">Missing copy</option>
         </select>
+        {inConsole ? (
+          <select name="links" defaultValue={f.links} aria-label="Publisher and guru" className={select}>
+            <option value="">Publisher and guru: any</option>
+            <option value="missing">Missing publisher or guru</option>
+          </select>
+        ) : null}
         <select name="sort" defaultValue={query.sort} aria-label="Sort" className={select}>
           <option value="mail_desc">Newest mail date</option>
           <option value="mail_asc">Oldest mail date</option>
@@ -289,6 +302,11 @@ export function PromoDirectory({
                   ) : null}
                 </span>
               </Link>
+              {showVisibility && row.visibility ? (
+                <div className="px-3 pb-3">
+                  <VisibilitySelect promoId={row.id} state={row.visibility} returnTo={returnTo} compact />
+                </div>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -306,6 +324,7 @@ export function PromoDirectory({
                   <th scope="col" className="px-2 py-2 font-semibold">{sortLink("mail_desc", "Mail date")}</th>
                   <th scope="col" className="px-2 py-2 font-semibold">{sortLink("tier", "Tier")}</th>
                   <th scope="col" className="px-3 py-2 font-semibold">Predicted</th>
+                  {showVisibility ? <th scope="col" className="px-3 py-2 font-semibold">Visibility</th> : null}
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -320,6 +339,7 @@ export function PromoDirectory({
                         </Link>
                         {row.gurus.length ? <span className={`block truncate text-xs text-muted ${row.legacy?.gurus ? "italic" : ""}`}>{row.gurus.join(", ")}</span> : null}
                         {row.hasCopy === false && !shared ? <span className="block text-xs font-medium text-[#b54708]" title="No copy yet: open the promo to upload or paste it">Copy needed</span> : null}
+                        {row.missingLinks && inConsole ? <span className="block text-xs font-medium text-[#b54708]" title="Open the promo to add its publisher and guru">Needs publisher and guru</span> : null}
                       </td>
                       {showOwner ? (
                         <td className="max-w-[14rem] px-2 py-2.5 text-xs">
@@ -359,6 +379,9 @@ export function PromoDirectory({
                           <span className="text-muted">—</span>
                         )}
                       </td>
+                      {showVisibility ? (
+                        <td className="whitespace-nowrap px-3 py-2">{row.visibility ? <VisibilitySelect promoId={row.id} state={row.visibility} returnTo={returnTo} compact /> : null}</td>
+                      ) : null}
                     </tr>
                   );
                 })}

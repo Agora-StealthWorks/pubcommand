@@ -32,6 +32,8 @@ export type RegistryPublication = {
   funnel: PromoBucket | null;
   /** Gurus linked to it (ispy_guru_publications). */
   guruIds: string[];
+  /** Of those, the editors (ispy_guru_publications.role editor). */
+  editorIds?: string[];
 };
 
 export type RegistryGuru = {
@@ -87,7 +89,7 @@ export function registryForOrg(index: RegistryIndex, orgId: string | null): Regi
   const guruIds = new Set(gurus.map((g) => g.id));
   return buildRegistryIndex({
     publishers: index.publishers.filter((p) => !hidden.has(p.id)),
-    publications: publications.map((p) => ({ ...p, guruIds: p.guruIds.filter((id) => guruIds.has(id)) })),
+    publications: publications.map((p) => ({ ...p, guruIds: p.guruIds.filter((id) => guruIds.has(id)), editorIds: p.editorIds?.filter((id) => guruIds.has(id)) })),
     gurus,
   });
 }
@@ -214,13 +216,44 @@ export function resolveGurus(index: RegistryIndex, names: readonly string[], con
 
 /**
  * Linking a promo to a publication: its publisher always comes with it (a publication has one publisher), and its
- * guru when the publication has exactly one; with several, they are suggested in the picker instead.
+ * guru when the publication has exactly one guru, or exactly one editor among several; otherwise they are suggested in
+ * the picker instead.
  */
 export function autoLinksFromPublication(index: RegistryIndex, publicationId: string): { publisherId: string | null; guruIds: string[]; suggestedGuruIds: string[] } {
   const pub = index.publicationById.get(publicationId);
   if (!pub) return { publisherId: null, guruIds: [], suggestedGuruIds: [] };
   const gurus = pub.guruIds.filter((id) => index.guruById.has(id));
-  return { publisherId: pub.publisherId, guruIds: gurus.length === 1 ? gurus : [], suggestedGuruIds: gurus.length > 1 ? gurus : [] };
+  if (gurus.length === 1) return { publisherId: pub.publisherId, guruIds: gurus, suggestedGuruIds: [] };
+  const editors = (pub.editorIds ?? []).filter((id) => gurus.includes(id));
+  if (editors.length === 1) return { publisherId: pub.publisherId, guruIds: editors, suggestedGuruIds: gurus.filter((id) => id !== editors[0]) };
+  return { publisherId: pub.publisherId, guruIds: [], suggestedGuruIds: gurus.length > 1 ? gurus : [] };
+}
+
+export const NEW_PROMO_LINK_ERRORS = {
+  publisher: "Choose the promo's publisher (or its publication) from the Publications registry.",
+  guru: "Choose at least one guru (the promo's editor) from the Publications registry.",
+} as const;
+
+export type NewPromoLinks = { publisherId: string; publicationId: string | null; guruIds: string[] };
+
+/**
+ * The publisher and gurus a NEW promo made by a person must have (the upload form, agents and MCP tools): a registry
+ * publisher (a publication brings its own) and at least one guru (a publication with one guru, or one editor, brings
+ * it when none was picked). `index` is the registry the promo's organization may see. Ids outside it are dropped.
+ * System jobs (copy import, results-records, backfill) are exempt: they link what they can.
+ */
+export function checkNewPromoLinks(
+  index: RegistryIndex,
+  input: { publisherId?: string | null; publicationId?: string | null; guruIds?: readonly string[] },
+): { ok: true; links: NewPromoLinks } | { ok: false; error: string } {
+  const publication = input.publicationId ? index.publicationById.get(input.publicationId) : undefined;
+  const auto = publication ? autoLinksFromPublication(index, publication.id) : null;
+  const publisherId = auto?.publisherId ?? (input.publisherId && index.publisherById.has(input.publisherId) ? input.publisherId : null);
+  if (!publisherId) return { ok: false, error: NEW_PROMO_LINK_ERRORS.publisher };
+  let guruIds = [...new Set((input.guruIds ?? []).filter((id) => index.guruById.has(id)))];
+  if (!guruIds.length && auto?.guruIds.length) guruIds = auto.guruIds;
+  if (!guruIds.length) return { ok: false, error: NEW_PROMO_LINK_ERRORS.guru };
+  return { ok: true, links: { publisherId, publicationId: publication?.id ?? null, guruIds } };
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -349,4 +382,24 @@ export function pickerOptions(index: RegistryIndex, selection: Partial<RegistryS
     return [...hit.filter((o) => keep.has(o.id)), ...hit.filter((o) => !keep.has(o.id)).slice(0, limit)];
   };
   return { selection: cascade.selection, publishers: cap(cascade.publishers), publications: cap(cascade.publications), gurus: cap(cascade.gurus), truncated };
+}
+
+/**
+ * The upload form's registry pickers (ui/new-promo-registry.tsx): publishers (not groups), publications with their
+ * publisher, gurus and editors, and gurus with every publisher they belong to, sorted by name. `index`: the registry
+ * the organization may see (orgRegistry).
+ */
+export function newPromoPickerData(index: RegistryIndex): {
+  publishers: RegistryOption[];
+  publications: (RegistryOption & { publisherId: string; guruIds: string[]; editorIds: string[] })[];
+  gurus: (RegistryOption & { publisherIds: string[] })[];
+} {
+  const withPublications = new Set(index.publications.map((p) => p.publisherId));
+  return {
+    publishers: index.publishers.filter((p) => p.type !== "GROUP" || withPublications.has(p.id)).map((p) => ({ id: p.id, label: p.name })).sort(byLabel),
+    publications: index.publications
+      .map((p) => ({ id: p.id, label: publicationLabel(p), publisherId: p.publisherId, guruIds: p.guruIds, editorIds: p.editorIds ?? [] }))
+      .sort(byLabel),
+    gurus: index.gurus.map((g) => ({ id: g.id, label: g.name, publisherIds: [...guruPublisherIds(index, g)] })).sort(byLabel),
+  };
 }

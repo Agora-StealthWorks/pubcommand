@@ -7,6 +7,8 @@ import { PromoDetailsFields, RunAndCodeFields } from "@/features/promos/details-
 import { getPickerOptions } from "@/features/pubsetup/read";
 import { promoPage } from "@/features/promos/guard";
 import { InsightsNav } from "@/features/promos/insights-view";
+import { loadRegistryIndex, newPromoPickerData, orgRegistry } from "@/features/promo-model/registry-links";
+import { NewPromoRegistryFields } from "@/features/promo-model/ui/new-promo-registry";
 
 export default async function NewPromoPage({
   params,
@@ -24,6 +26,8 @@ export default async function NewPromoPage({
   }
   const { ctx, writable } = access;
   const picks = ctx.brand && writable ? { publishers: [ctx.brand.name], ...(await getPickerOptions(ctx.resolved.id, ctx.brand.id)) } : undefined;
+  // Every new promo needs its publisher and a guru from the Publications registry (as this organization may see it).
+  const registry = writable ? newPromoPickerData(orgRegistry(await loadRegistryIndex(), ctx.resolved.id)) : null;
 
   return (
     <div>
@@ -61,6 +65,7 @@ export default async function NewPromoPage({
               <summary className="cursor-pointer text-sm font-semibold text-accent">…or paste the copy</summary>
               <Textarea name="pasted" rows={10} className="mt-2" placeholder="Paste the full promo copy" />
             </details>
+            {registry ? <NewPromoRegistryFields data={registry} /> : null}
             <div>
               <Label htmlFor="promo-title">Title</Label>
               <Input id="promo-title" name="title" maxLength={200} placeholder="Defaults to the file name" />
@@ -81,7 +86,7 @@ export default async function NewPromoPage({
               </div>
             </div>
             <p className="-mt-3 text-xs text-muted">
-              All optional. The creative code links the promo to its sales and its product; front-end or back-end and the mail month let the
+              Optional. The creative code links the promo to its sales and its product; front-end or back-end and the mail month let the
               Promo Model predict how it will pull. Predicting reads about 150,000 tokens and takes a few minutes.
             </p>
             <details>

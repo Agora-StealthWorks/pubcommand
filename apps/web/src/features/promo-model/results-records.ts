@@ -344,6 +344,8 @@ async function createRecords(options: ResultsRecordsOptions): Promise<ResultsRec
         // Raced with another writer (a person, the copy import): the code has a record now.
         const taken = await tx.promoCode.findFirst({ where: { codeKey: f.codeKey, promo: { deletedAt: null } }, select: { id: true } });
         if (taken) return null;
+        // A system job: exempt from "every new promo needs a publisher and a guru" (checkNewPromoLinks); it links what
+        // the creative code gives and leaves the rest to Needs mapping and Unlinked promo fields.
         const promo = await tx.promo.create({
           data: {
             organizationId: orgId, brandId: brandId!, title, inputType: "text", sourceText: "", promoCode: f.code, promoType, ownership,

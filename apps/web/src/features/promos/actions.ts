@@ -1,31 +1,27 @@
 "use server";
 
-import { can } from "@pubcommand/core";
-import { appendOrgAudit, tenantDb } from "@pubcommand/db";
+import { appendOrgAudit, platformTx, tenantDb } from "@pubcommand/db";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
-import { getOrgContext, requestOrgSlug } from "@/lib/org";
-import { currentRequest } from "@/lib/request";
+import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
+import { promoAction } from "./guard";
 import { PROMO_STATUSES, PROMO_TYPES } from "../../../../../modules/promo-studio/analysis";
 import { retier } from "./insights";
 import { extractSource, runPromoAnalysis } from "./server";
 import { parseBucket, parseMonth, setCreativeCode } from "../promo-model/codes";
 import { UPLOAD_SOURCE } from "../promo-model/pipeline";
+import { checkNewPromoLinks, clearRegistryCache, loadRegistryIndex, orgRegistry, setPromoLinks } from "../promo-model/registry-links";
+import { OWNER_VISIBLE } from "../promo-model/visibility";
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 
+/** The org context with a brand, or a redirect (guard.ts promoAction: module on, permission, a brand). */
 async function promoContext(permission: "promo.read" | "promo.write") {
-  const request = await currentRequest();
-  const orgSlug = requestOrgSlug(request);
-  if (!orgSlug) redirect("/");
-  const ctx = await getOrgContext(orgSlug);
-  if (ctx.kind !== "ok") redirect("/");
-  if (!ctx.subject.entitledModuleIds.includes("promo-studio") || !can(ctx.subject, permission, ctx.scope)) {
-    redirect("/promo-studio?error=You do not have permission.");
-  }
-  if (!ctx.brand) redirect("/promo-studio?error=Add a brand in Settings first.");
-  return { ...ctx, brand: ctx.brand };
+  return promoAction(permission);
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const uuidOf = (value: FormDataEntryValue | null) => (typeof value === "string" && UUID.test(value.trim()) ? value.trim().toLowerCase() : null);
 
 function text(formData: FormData, key: string, max = 300): string {
   return String(formData.get(key) ?? "").trim().slice(0, max);
@@ -59,8 +55,20 @@ function startAnalysis(ctx: Awaited<ReturnType<typeof promoContext>>, promoId: s
   );
 }
 
+/**
+ * Upload a promo (Promo Analyzer → Upload promo, organization sites and the console). Every new promo needs a registry
+ * publisher (a publication brings its own) and at least one guru: checked here again (the form also requires them)
+ * and refused with a clear message, before anything is saved.
+ */
 export async function createPromo(formData: FormData) {
   const ctx = await promoContext("promo.write");
+  const index = orgRegistry(await loadRegistryIndex({ fresh: true }), ctx.resolved.id);
+  const checked = checkNewPromoLinks(index, {
+    publisherId: uuidOf(formData.get("publisherId")),
+    publicationId: uuidOf(formData.get("publicationId")),
+    guruIds: formData.getAll("guruId").map(uuidOf).filter((id): id is string => Boolean(id)).slice(0, 20),
+  });
+  if (!checked.ok) redirect(`/promo-studio/new?error=${encodeURIComponent(checked.error)}`);
   const file = formData.get("file");
   const upload = file instanceof File && file.size > 0 ? file : null;
   if (upload && upload.size > MAX_FILE_BYTES) redirect("/promo-studio/new?error=That file is over 50 MB.");
@@ -86,6 +94,9 @@ export async function createPromo(formData: FormData) {
       source: UPLOAD_SOURCE,
     },
   });
+  // The publisher, publication and gurus the person chose (set by staff: the link job leaves them alone).
+  const links = await platformTx((tx) => setPromoLinks(tx, index, promo.id, checked.links, ctx.auth.user.id));
+  clearRegistryCache();
   // The creative code becomes the promo's one creative promo_codes row (the model's product and results key).
   if (promo.promoCode) await setCreativeCode(ctx.resolved.id, promo.id, promo.promoCode.split(/[,;\n]+/)[0]!.trim() || null);
   if (source.file) {
@@ -101,13 +112,21 @@ export async function createPromo(formData: FormData) {
       },
     });
   }
-  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.auth.user.id, action: "promo.created", targetType: "promo", targetId: promo.id });
+  await appendOrgAudit(ctx.resolved.id, {
+    actorId: ctx.auth.user.id,
+    action: "promo.created",
+    targetType: "promo",
+    targetId: promo.id,
+    metadata: { publisherId: links?.publisherId ?? null, publicationId: links?.publicationId ?? null, gurus: links?.guruIds.length ?? 0 },
+  });
   startAnalysis(ctx, promo.id);
   redirect(`/promo-studio/${promo.id}`);
 }
 
 async function ownPromo(ctx: Awaited<ReturnType<typeof promoContext>>, promoId: string) {
-  const promo = await tenantDb(ctx.resolved.id).promo.findFirst({ where: { id: promoId, deletedAt: null } });
+  // A "Platform admins only" promo is hidden from its organization (the console workspace opens every promo).
+  const inConsole = ctx.resolved.slug === CONSOLE_ORG_SLUG;
+  const promo = await tenantDb(ctx.resolved.id).promo.findFirst({ where: { id: promoId, deletedAt: null, ...(inConsole ? {} : { AND: [OWNER_VISIBLE] }) } });
   if (!promo) redirect("/promo-studio?error=That promo no longer exists.");
   return promo;
 }

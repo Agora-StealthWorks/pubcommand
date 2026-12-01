@@ -1,0 +1,68 @@
+/**
+ * Who sees a promo (docs/PROMO-MODEL.md "Who sees a promo"). Each promo has one visibility:
+ * - organization: "Organization only": the owning organization (and the console) only;
+ * - all: "All organizations": every organization, read-only (no money; the copy per the owner's "Include the copy"),
+ *   still subject to the platform sharing switch and the owner's opt-out (sharing.ts);
+ * - platform: "Platform admins only": the console only, hidden from every organization including the owner.
+ *
+ * `promos.visibility` is NULL until a platform admin sets it (`visibility_source` = 'staff'). While NULL the value is
+ * the default, computed at read time in SQL by `promo_default_visibility(promo_id)` (migration
+ * 20261201200000_promo_visibility), so it follows every change of links, creative codes and registry organization
+ * links with no cache to recompute. The rule, in order: a market promo (external) → all; a creative code → all; no
+ * publication and no publisher → platform in the console workspace, organization elsewhere; its publication (else its
+ * publisher) linked to a PubCommand organization → organization; otherwise (not on PubCommand) → all.
+ */
+import { appendOrgAudit, appendPlatformAudit, platformTx, type Prisma } from "@pubcommand/db";
+
+import { isVisibility, type PromoVisibility, type VisibilityState } from "./visibility-core";
+
+export * from "./visibility-core";
+
+/**
+ * Prisma filter for reads by the owning organization: everything except "platform" promos. Only a platform admin can
+ * make an organization's promo "platform" (the default is "platform" only in the console workspace), so the stored
+ * column decides. Use it inside AND (it is an OR).
+ */
+export const OWNER_VISIBLE: Prisma.PromoWhereInput = { OR: [{ visibility: null }, { visibility: { not: "platform" } }] };
+
+/** Market reads by organizations: an external promo's default is always "all", so only a staff choice can hide it. */
+export const MARKET_VISIBLE: Prisma.PromoWhereInput = { OR: [{ visibility: null }, { visibility: "all" }] };
+
+const asVisibility = (v: string | null | undefined): PromoVisibility => (isVisibility(v) ? v : "organization");
+
+/** A promo's visibility now, or null when there is no such promo (platform read). */
+export async function readPromoVisibility(promoId: string): Promise<VisibilityState | null> {
+  const [row] = await platformTx((tx) =>
+    tx.$queryRaw<{ visibility: string | null; source: string; dflt: string | null }[]>`
+      SELECT visibility, visibility_source AS source, promo_default_visibility(id) AS dflt FROM promos WHERE id = ${promoId}::uuid`,
+  );
+  if (!row) return null;
+  const defaultValue = asVisibility(row.dflt);
+  const staff = row.source === "staff" && isVisibility(row.visibility);
+  return { value: staff ? (row.visibility as PromoVisibility) : defaultValue, source: staff ? "staff" : "default", defaultValue };
+}
+
+/**
+ * Set a promo's visibility (platform admins; the caller checks). `next` null resets it to the default. Audited on the
+ * platform and on the owning organization (`promo.visibility_set`, target promo) with the previous value. Returns the
+ * state after, or null when the promo does not exist.
+ */
+export async function setPromoVisibility(promoId: string, next: PromoVisibility | null, actorId: string | null): Promise<VisibilityState | null> {
+  const promo = await platformTx((tx) => tx.promo.findUnique({ where: { id: promoId }, select: { id: true, organizationId: true } }));
+  if (!promo) return null;
+  const before = await readPromoVisibility(promoId);
+  await platformTx((tx) =>
+    tx.promo.update({ where: { id: promoId }, data: next ? { visibility: next, visibilitySource: "staff" } : { visibility: null, visibilitySource: "default" } }),
+  );
+  const after = await readPromoVisibility(promoId);
+  const metadata = {
+    visibility: after?.value ?? null,
+    source: after?.source ?? null,
+    previous: before?.value ?? null,
+    previousSource: before?.source ?? null,
+    reset: next === null,
+  };
+  await appendPlatformAudit({ actorId, action: "promo.visibility_set", targetType: "promo", targetId: promoId, metadata: { ...metadata, organizationId: promo.organizationId } });
+  await appendOrgAudit(promo.organizationId, { actorId, action: "promo.visibility_set", targetType: "promo", targetId: promoId, metadata });
+  return after;
+}

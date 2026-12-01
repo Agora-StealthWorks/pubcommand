@@ -408,7 +408,9 @@ async function importCopy(options: CopyImportOptions): Promise<CopyImportResult>
         if (!brandId) throw new Error("The console workspace has no brand.");
         const orgId: string = consoleOrgId;
         const brand: string = brandId;
-        // Promo, creative code, version and current-version link: one transaction (all or nothing).
+        // Promo, creative code, version and current-version link: one transaction (all or nothing). A system job: exempt
+        // from "every new promo needs a publisher and a guru" (checkNewPromoLinks); it links what the data gives and leaves
+        // the rest to Needs mapping and Unlinked promo fields.
         const { promo, version } = await withOrgContext(rawPrisma(), orgId, async (tx) => {
           const created = await tx.promo.create({
             data: {
