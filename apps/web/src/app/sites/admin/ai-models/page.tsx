@@ -3,23 +3,15 @@ import Link from "next/link";
 import { Flash } from "@/components/ui";
 import { TableScroll } from "@/components/table-scroll";
 import { loadDaily, loadFeatureStats, loadRecentCalls } from "@/features/ai-models/data";
+import { featureInfo } from "@/features/ai-models/features";
 import { failRate, formatCount, formatMs, formatUsd, pickDays } from "@/features/ai-models/format";
 import { ModelForm, ModelOptions } from "@/features/ai-models/model-form";
+import { StatTile } from "@/features/usage/parts";
 
 export const dynamic = "force-dynamic";
 
 const th = "whitespace-nowrap px-3 py-2 text-left text-xs font-semibold text-muted";
 const td = "whitespace-nowrap px-3 py-2 align-middle";
-
-function Tile({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return (
-    <div className="rounded-xl border border-line bg-white p-4">
-      <p className="text-xs font-medium text-muted">{label}</p>
-      <p className="mt-1 text-2xl font-semibold tabular-nums text-ink">{value}</p>
-      {hint ? <p className="mt-1 text-xs text-muted">{hint}</p> : null}
-    </div>
-  );
-}
 
 export default async function AiModelsPage({ searchParams }: { searchParams: Promise<{ days?: string; error?: string; notice?: string }> }) {
   const query = await searchParams;
@@ -53,14 +45,17 @@ export default async function AiModelsPage({ searchParams }: { searchParams: Pro
       </div>
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Tile label="AI requests" value={formatCount(totals.calls)} />
-        <Tile label="Cost" value={formatUsd(totals.cost)} hint={totals.calls && totals.costed < totals.calls ? `${formatCount(totals.calls - totals.costed)} requests had no reported cost` : undefined} />
-        <Tile label="Failed" value={failRate(totals.calls, totals.failed)} hint={totals.failed ? `${formatCount(totals.failed)} requests` : undefined} />
-        <Tile label="Slowest feature (95% finish within)" value={slowest ? formatMs(slowest.p95Ms) : "—"} hint={slowest?.feature.label} />
+        <StatTile label="AI requests" value={formatCount(totals.calls)} />
+        <StatTile label="Cost" value={formatUsd(totals.cost)} hint={totals.calls && totals.costed < totals.calls ? `${formatCount(totals.calls - totals.costed)} requests had no reported cost` : undefined} />
+        <StatTile label="Failed" value={failRate(totals.calls, totals.failed)} hint={totals.failed ? `${formatCount(totals.failed)} requests` : undefined} />
+        <StatTile label="Slowest feature" value={slowest ? formatMs(slowest.p95Ms) : "—"} hint={slowest ? `${slowest.feature.label} (95% finish within this)` : undefined} />
       </section>
 
       <section className="rounded-xl border border-line bg-white p-4">
-        <h2 className="text-sm font-semibold">Cost per day, last 30 days</h2>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-sm font-semibold">Cost per day, last 30 days</h2>
+          <p className="text-xs text-muted">Red: more than 1 in 10 requests failed that day.</p>
+        </div>
         {daily.length ? (
           <div className="mt-3 flex h-24 items-end gap-1" role="img" aria-label="Cost per day">
             {daily.map((d) => (
@@ -80,7 +75,7 @@ export default async function AiModelsPage({ searchParams }: { searchParams: Pro
       <section className="rounded-xl border border-line bg-white">
         <div className="flex flex-wrap items-baseline justify-between gap-2 px-4 pt-4">
           <h2 className="text-sm font-semibold">Features</h2>
-          <p className="text-xs text-muted">Typical = half of requests finish faster. Change a model and every later request of that feature uses it within a minute.</p>
+          <p className="text-xs text-muted">Typical: half of requests finish faster. A new model applies to later requests within a minute.</p>
         </div>
         <ModelOptions id="ai-model-options" extra={models} />
         <TableScroll>
@@ -100,7 +95,7 @@ export default async function AiModelsPage({ searchParams }: { searchParams: Pro
               {rows.map((row) => (
                 <tr key={row.feature.id} className="border-b border-line last:border-0">
                   <td className={td}>
-                    <Link href={`/ai-models/${encodeURIComponent(row.feature.id)}`} className="font-medium text-ink hover:underline">
+                    <Link href={`/ai-models/${encodeURIComponent(row.feature.id)}${days === 7 ? "" : `?days=${days}`}`} className="font-medium text-ink hover:underline">
                       {row.feature.label}
                     </Link>
                     <span className="block text-xs text-muted">{row.feature.area}</span>
@@ -112,7 +107,7 @@ export default async function AiModelsPage({ searchParams }: { searchParams: Pro
                   <td className={`${td} tabular-nums`}>{row.calls ? formatUsd(row.costUsd) : "—"}</td>
                   <td className={td}>
                     <ModelForm feature={row.feature.id} current={row.lastModel ?? row.feature.codeModel} adminModel={row.adminModel} back={back} locked={row.feature.locked} listId="ai-model-options" />
-                    {row.adminModel ? <span className="mt-0.5 block text-xs text-muted">Set here (code picks {row.feature.codeModel})</span> : null}
+                    {row.adminModel ? <span className="mt-0.5 block text-xs text-muted">Changed here. Default: {row.feature.codeModel}</span> : null}
                   </td>
                 </tr>
               ))}
@@ -128,7 +123,7 @@ export default async function AiModelsPage({ searchParams }: { searchParams: Pro
             {failures.map((call) => (
               <li key={call.id} className="flex flex-wrap items-baseline gap-x-3 py-2">
                 <Link href={`/ai-models/calls/${call.id}`} className="font-medium hover:underline">
-                  {call.feature}
+                  {featureInfo(call.feature).label}
                 </Link>
                 <span className="font-mono text-xs text-muted">{call.model}</span>
                 <span className="text-xs text-muted">{call.createdAt.toISOString().slice(0, 16).replace("T", " ")} UTC</span>

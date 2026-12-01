@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import type { AiProvider } from "./provider";
+import { aiProvider, type AiProvider } from "./provider";
 
 /**
  * Call telemetry and per-feature model choice for the console's AI Models page.
@@ -11,8 +11,8 @@ import type { AiProvider } from "./provider";
  *   model the code asks for. Test-bench runs (`withAiTestRun`) always use the model they name.
  */
 
-/** Everything needed to send a recorded request again (files are left out: they are too big to keep). */
-export type AiCallRequest =
+/** Everything needed to send a recorded request again (files are left out: they are too big to keep). `clipped`: cut to fit, not re-sendable. */
+export type AiCallRequest = { clipped?: true } & (
   | {
       kind: "structured";
       system: string;
@@ -25,7 +25,8 @@ export type AiCallRequest =
   | { kind: "text"; system: string; prompt: string; effort?: string; maxTokens?: number }
   | { kind: "stream"; system: string; context?: string; input: AiCallInput[]; effort?: string; maxTokens?: number }
   /** A chat turn. Tools are not replayed: a re-run answers from the conversation alone. */
-  | { kind: "chat"; system: string; history: { role: "user" | "assistant"; content: string }[]; input: AiCallInput[]; effort?: string; maxTokens?: number; tools: string[] };
+  | { kind: "chat"; system: string; history: { role: "user" | "assistant"; content: string }[]; input: AiCallInput[]; effort?: string; maxTokens?: number; tools: string[]; speed?: "fast" }
+);
 
 /** Text as sent; a PDF or image as a placeholder (its size), which makes the request not replayable. */
 export type AiCallInput = { type: "text"; text: string } | { type: "file"; kind: "pdf" | "image"; bytes: number };
@@ -101,7 +102,43 @@ export function chooseModel(feature: string, requested: string | undefined, fall
   } catch {
     chosen = undefined;
   }
+  // A non-Claude model (vendor/model) only works through OpenRouter: ignore it on another provider.
+  if (chosen?.includes("/") && aiProvider() !== "openrouter") chosen = undefined;
   return chosen && chosen !== requestedModel ? { model: chosen, requestedModel, overridden: true } : { model: requestedModel, requestedModel, overridden: false };
+}
+
+export type ModelChoice = { model: string; requestedModel: string; overridden: boolean };
+
+/**
+ * Runs one AI call with the feature's model and records it. When an admin's model fails and nothing was shown yet
+ * (`retryable`), the call runs once more on the code's own model, so one bad model choice never takes a feature down.
+ */
+export async function runWithModelChoice<R extends { status: string }>(
+  feature: string,
+  requested: string | undefined,
+  fallback: string,
+  run: (model: string) => Promise<R>,
+  log: (choice: ModelChoice, started: number, result: R) => void,
+  retryable: (result: R) => boolean = () => true,
+): Promise<R> {
+  const record = (choice: ModelChoice, started: number, result: R) => {
+    try {
+      log(choice, started, result);
+    } catch (error) {
+      console.warn("[ai] could not record a call", error);
+    }
+  };
+  const choice = chooseModel(feature, requested, fallback);
+  let started = Date.now();
+  let result = await run(choice.model);
+  record(choice, started, result);
+  if (choice.overridden && result.status === "failed" && retryable(result)) {
+    const own: ModelChoice = { model: choice.requestedModel, requestedModel: choice.requestedModel, overridden: false };
+    started = Date.now();
+    result = await run(own.model);
+    record(own, started, result);
+  }
+  return result;
 }
 
 export function isTestRun(): boolean {
@@ -131,8 +168,33 @@ export function snapshotInput(input: readonly ({ type: "text"; text: string } | 
   );
 }
 
+/** Largest request copy kept with a record (JSON characters). Bigger ones are cut down and marked `clipped`. */
+export const REQUEST_MAX = 256_000;
+const CLIP_PART = 20_000;
+const CLIP_TURNS = 10;
+
+const clip = (text: string) => (text.length > CLIP_PART ? `${text.slice(0, CLIP_PART)}\n…(cut)` : text);
+
+/** Keeps a stored request copy under REQUEST_MAX: long texts are cut, only the last turns of a chat are kept. A cut copy cannot be re-sent. */
+export function capRequest(request: AiCallRequest): AiCallRequest {
+  if (JSON.stringify(request).length <= REQUEST_MAX) return request;
+  const input = (parts: AiCallInput[]) => parts.map((part) => (part.type === "text" ? { type: "text" as const, text: clip(part.text) } : part));
+  const base = { system: clip(request.system), clipped: true as const };
+  switch (request.kind) {
+    case "text":
+      return { ...request, ...base, prompt: clip(request.prompt) };
+    case "stream":
+      return { ...request, ...base, ...(request.context ? { context: clip(request.context) } : {}), input: input(request.input) };
+    case "structured":
+      return { ...request, ...base, input: input(request.input) };
+    case "chat":
+      return { ...request, ...base, history: request.history.slice(-CLIP_TURNS).map((turn) => ({ ...turn, content: clip(turn.content) })), input: input(request.input) };
+  }
+}
+
 /** Can this recorded request be sent again as it was? (Not when it had files or a part was cut.) */
 export function replayable(request: AiCallRequest): boolean {
+  if (request.clipped) return false;
   if (request.kind === "text") return request.prompt.length < INPUT_TEXT_MAX;
   return request.input.every((part) => part.type === "text" && part.text.length < INPUT_TEXT_MAX);
 }
@@ -171,7 +233,7 @@ export function logAiCall(args: {
     outputTokens: args.usage?.outputTokens ?? 0,
     cacheReadTokens: args.usage?.cacheReadTokens ?? 0,
     costUsd: args.usage?.costUsd ?? null,
-    request: args.request,
+    request: capRequest(args.request),
     output: clipOutput(args.output),
     testRun: isTestRun(),
     ...(scope.getStore()?.replayOf ? { replayOf: scope.getStore()!.replayOf } : {}),

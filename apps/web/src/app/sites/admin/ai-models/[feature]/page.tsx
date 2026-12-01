@@ -11,32 +11,52 @@ const th = "whitespace-nowrap px-3 py-2 text-left text-xs font-semibold text-mut
 const td = "whitespace-nowrap px-3 py-2 align-top";
 
 export default async function AiFeaturePage({ params, searchParams }: { params: Promise<{ feature: string }>; searchParams: Promise<{ days?: string; show?: string; error?: string; notice?: string }> }) {
-  const feature = decodeURIComponent((await params).feature);
+  const raw = (await params).feature;
+  let feature = raw;
+  try {
+    feature = decodeURIComponent(raw);
+  } catch {
+    // A malformed address: show "no such feature" below.
+  }
   const query = await searchParams;
   const days = pickDays(query.days);
   const failedOnly = query.show === "failed";
   const [{ rows }, daily, calls] = await Promise.all([loadFeatureStats(days), loadDaily(30, feature), loadRecentCalls({ feature, limit: 50, ...(failedOnly ? { status: "failed" as const } : {}) })]);
   const row = rows.find((r) => r.feature.id === feature);
   if (!row) return <p className="text-sm text-muted">No AI feature called {feature}.</p>;
-  const back = `/ai-models/${encodeURIComponent(feature)}`;
+  // The period travels with every link and back to the overview.
+  const period = days === 7 ? "" : `days=${days}`;
+  const base = `/ai-models/${encodeURIComponent(feature)}`;
+  const back = period ? `${base}?${period}` : base;
   const maxMs = Math.max(1, ...daily.map((d) => d.medianMs ?? 0));
 
   return (
     <div className="min-w-0 space-y-5">
       <Flash error={query.error} notice={query.notice} />
       <p className="text-sm">
-        <Link href="/ai-models" className="text-accent hover:underline">
+        <Link href={period ? `/ai-models?${period}` : "/ai-models"} className="text-accent hover:underline">
           ‹ All features
         </Link>
       </p>
       <section className="rounded-xl border border-line bg-white p-4">
         <h2 className="text-lg font-semibold">{row.feature.label}</h2>
         <p className="text-sm text-muted">
-          {row.feature.area} · id <code className="font-mono text-xs">{row.feature.id}</code>
+          {row.feature.area}
         </p>
         <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
           <div>
-            <dt className="text-xs text-muted">Requests ({days === 1 ? "24 h" : `${days} days`})</dt>
+            <dt className="text-xs text-muted">
+              Requests (
+              {([1, 7, 30] as const).map((d, i) => (
+                <span key={d}>
+                  {i ? " · " : ""}
+                  <Link href={`${base}${d === 7 ? "" : `?days=${d}`}`} aria-current={d === days ? "page" : undefined} className={d === days ? "font-semibold text-ink" : "text-accent hover:underline"}>
+                    {d === 1 ? "24 h" : `${d} days`}
+                  </Link>
+                </span>
+              ))}
+              )
+            </dt>
             <dd className="font-semibold tabular-nums">{formatCount(row.calls)}</dd>
           </div>
           <div>
@@ -60,16 +80,19 @@ export default async function AiFeaturePage({ params, searchParams }: { params: 
           <p className="mb-1 text-xs font-medium text-muted">Model</p>
           <ModelOptions id="ai-model-options" extra={row.lastModel ? [row.lastModel] : []} />
           <ModelForm feature={row.feature.id} current={row.lastModel ?? row.feature.codeModel} adminModel={row.adminModel} back={back} locked={row.feature.locked} listId="ai-model-options" />
-          <p className="mt-1 text-xs text-muted">{row.feature.locked ?? (row.adminModel ? `Set here. The code picks ${row.feature.codeModel}.` : `The code picks ${row.feature.codeModel}. Try another model on a real request below before you change it.`)}</p>
+          <p className="mt-1 text-xs text-muted">{row.feature.locked ?? (row.adminModel ? `Changed here. Default: ${row.feature.codeModel}.` : `Default: ${row.feature.codeModel}. Try another model on a real request below before you change it.`)}</p>
         </div>
       </section>
 
       {daily.length ? (
         <section className="rounded-xl border border-line bg-white p-4">
-          <h2 className="text-sm font-semibold">Typical time per day, last 30 days</h2>
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-sm font-semibold">Typical time per day, last 30 days</h2>
+            <p className="text-xs text-muted">Red: more than 1 in 10 requests failed that day.</p>
+          </div>
           <div className="mt-3 flex h-20 items-end gap-1" role="img" aria-label="Typical time per day">
             {daily.map((d) => (
-              <div key={d.day} title={`${d.day}: typical ${formatMs(d.medianMs)}, ${d.calls} requests, ${d.failed} failed, ${formatUsd(d.costUsd)}`} className={`min-w-[6px] flex-1 rounded-t ${d.failed ? "bg-[#f04438]" : "bg-[#6172f3]"}`} style={{ height: `${Math.max(4, ((d.medianMs ?? 0) / maxMs) * 100)}%` }} />
+              <div key={d.day} title={`${d.day}: typical ${formatMs(d.medianMs)}, ${d.calls} requests, ${d.failed} failed, ${formatUsd(d.costUsd)}`} className={`min-w-[6px] flex-1 rounded-t ${d.failed > d.calls / 10 ? "bg-[#f04438]" : "bg-[#6172f3]"}`} style={{ height: `${Math.max(4, ((d.medianMs ?? 0) / maxMs) * 100)}%` }} />
             ))}
           </div>
         </section>
@@ -78,11 +101,11 @@ export default async function AiFeaturePage({ params, searchParams }: { params: 
       <section className="rounded-xl border border-line bg-white">
         <div className="flex flex-wrap items-baseline justify-between gap-2 px-4 pt-4">
           <h2 className="text-sm font-semibold">Recent requests</h2>
-          <nav className="flex gap-1 text-xs">
-            <Link href={back} className={`rounded-md px-2 py-1 ${failedOnly ? "text-muted hover:bg-canvas" : "bg-[#dbe7ff] text-[#1e3a8a]"}`}>
+          <nav className="flex gap-1 text-xs" aria-label="Show">
+            <Link href={back} aria-current={failedOnly ? undefined : "page"} className={`rounded-md px-2 py-1 ${failedOnly ? "text-muted hover:bg-canvas" : "bg-[#dbe7ff] text-[#1e3a8a]"}`}>
               All
             </Link>
-            <Link href={`${back}?show=failed`} className={`rounded-md px-2 py-1 ${failedOnly ? "bg-[#dbe7ff] text-[#1e3a8a]" : "text-muted hover:bg-canvas"}`}>
+            <Link href={`${base}?${period ? `${period}&` : ""}show=failed`} aria-current={failedOnly ? "page" : undefined} className={`rounded-md px-2 py-1 ${failedOnly ? "bg-[#dbe7ff] text-[#1e3a8a]" : "text-muted hover:bg-canvas"}`}>
               Failed
             </Link>
           </nav>
@@ -108,7 +131,7 @@ export default async function AiFeaturePage({ params, searchParams }: { params: 
                     <Link href={`/ai-models/calls/${call.id}`} className="text-accent hover:underline">
                       {call.createdAt.toISOString().slice(0, 16).replace("T", " ")}
                     </Link>
-                    {call.lane === "background" ? <span className="block text-xs text-muted">background job</span> : null}
+                    {call.lane === "background" ? <span className="block text-xs text-muted">automatic job</span> : null}
                   </td>
                   <td className={`${td} font-mono text-xs`}>{call.model}</td>
                   <td className={`${td} tabular-nums`}>{formatMs(call.latencyMs)}</td>

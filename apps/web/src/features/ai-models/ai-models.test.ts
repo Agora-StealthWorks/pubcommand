@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { ADMIN_NAV, isAdminNavGroup } from "@/features/navigation/admin-nav";
 import { AI_FEATURES, featureInfo, isLocked, validModelId } from "./features";
 import { failRate, formatMs, formatUsd, pickDays } from "./format";
+import { requestPreview, withoutNul } from "./telemetry";
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -67,6 +68,17 @@ describe("AI Models helpers", () => {
     expect(failRate(10, 3)).toBe("30%");
     expect(pickDays("30")).toBe(30);
     expect(pickDays("x")).toBe(7);
+  });
+
+  it("strips NUL characters Postgres refuses, and builds list previews", () => {
+    expect(withoutNul({ a: "x\u0000y", b: ["\u0000"], c: 3, d: null })).toEqual({ a: "xy", b: [""], c: 3, d: null });
+    expect(requestPreview({ kind: "stream", system: "s", input: [{ type: "text", text: "Hello   there" }, { type: "file", kind: "pdf", bytes: 3 }] })).toBe("Hello there [pdf]");
+    expect(requestPreview({ kind: "text", system: "s", prompt: "y".repeat(500) })).toHaveLength(160);
+  });
+
+  it("keeps only numbers for features with contact details, and Claude only where files or web search are sent", () => {
+    for (const id of ["testimonials.review", "forms.summary", "intel.email-read", "ispy.brain"]) expect(featureInfo(id).noCopy).toBe(true);
+    for (const id of ["promos.analyze", "packager.research", "brain-chat.chat"]) expect(featureInfo(id).claudeOnly).toBe(true);
   });
 
   it("is in the console menu under Admin Settings for staff who manage apps", () => {

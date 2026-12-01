@@ -10,12 +10,14 @@
  */
 import { aiProvider, listOpenRouterModels, providerModel, replayAiCall, type AiCallRequest } from "@pubcommand/ai";
 import { PLATFORM_PERMISSIONS, platformCan } from "@pubcommand/core";
-import { appendPlatformAudit, platformTx } from "@pubcommand/db";
+import { appendPlatformAudit, getPrisma, platformTx } from "@pubcommand/db";
 import { redirect } from "next/navigation";
 import { readSession, readStaff, staffReady } from "@/lib/auth";
-import { featureInfo, isLocked, MAX_BENCH_MODELS, validModelId } from "./features";
+import { featureInfo, isKnownFeature, isLocked, MAX_BENCH_MODELS, validModelId } from "./features";
 import { reloadModelSettings } from "./telemetry";
 
+/** Test-bench runs one person may start per hour (each can cost what the original request did, times three). */
+const BENCH_RUNS_PER_HOUR = 20;
 const fail = (path: string, message: string): never => redirect(`${path}${path.includes("?") ? "&" : "?"}error=${encodeURIComponent(message)}`);
 const text = (formData: FormData, key: string, max = 200) => String(formData.get(key) ?? "").trim().slice(0, max);
 /** Only redirect back to a console page under /ai-models. */
@@ -24,7 +26,7 @@ const backTo = (formData: FormData) => {
   return path.startsWith("/ai-models") && !path.includes("//") ? path : "/ai-models";
 };
 
-export async function aiModelsStaff(): Promise<{ userId: string }> {
+async function aiModelsStaff(): Promise<{ userId: string }> {
   const auth = await readSession();
   if (!auth.user || !auth.session) redirect("/login");
   const staff = await readStaff(auth.user!.id);
@@ -33,14 +35,18 @@ export async function aiModelsStaff(): Promise<{ userId: string }> {
 }
 
 /** Is this model one the provider has? Returns a reason when not, null when fine (or when the list cannot be read). */
-async function modelProblem(model: string): Promise<string | null> {
+async function modelProblem(model: string, feature?: string): Promise<string | null> {
   if (!validModelId(model)) return "That is not a model id. Use one like claude-sonnet-5-5 or google/gemini-4-hydrogen.";
+  const claude = /^(anthropic\/)?claude-/i.test(model);
+  if (feature && featureInfo(feature).claudeOnly && !claude) return `${featureInfo(feature).label} sends files or searches the web, which only Claude models can do. Pick a Claude model.`;
+  if (aiProvider() !== "openrouter" && !/^claude-[a-z]+-\d+(-\d+)?$/.test(model)) return "While the AI provider is Anthropic, only Claude model names (like claude-sonnet-5-5) work.";
   if (aiProvider() !== "openrouter") return model.includes("/") ? "Only Claude models work while the AI provider is Anthropic." : null;
   try {
     const ids = new Set((await listOpenRouterModels()).map((m) => m.id));
     return ids.has(providerModel(model)) ? null : `OpenRouter has no model called ${providerModel(model)}.`;
   } catch {
-    return null;
+    // The list could not be read: Claude names are safe (and a failing model falls back to the default anyway).
+    return claude ? null : "OpenRouter's model list could not be read just now, so this model cannot be checked. Try again in a minute.";
   }
 }
 
@@ -49,9 +55,9 @@ export async function setFeatureModel(formData: FormData) {
   const back = backTo(formData);
   const feature = text(formData, "feature", 120);
   const model = text(formData, "model", 120);
-  if (!feature) fail(back, "Pick a feature.");
+  if (!feature || !isKnownFeature(feature)) fail(back, "Pick a feature from the list.");
   if (isLocked(feature)) fail(back, featureInfo(feature).locked ?? "This feature's model cannot be changed here.");
-  const problem = await modelProblem(model);
+  const problem = await modelProblem(model, feature);
   if (problem) fail(back, problem);
   const previous = await platformTx(async (tx) => {
     const before = await tx.aiModelSetting.findUnique({ where: { feature }, select: { model: true } });
@@ -86,8 +92,11 @@ export async function runTestBench(formData: FormData) {
     const problem = await modelProblem(model);
     if (problem) fail(path, problem);
   }
-  const call = await platformTx((tx) => tx.aiCall.findUnique({ where: { id: callId }, select: { feature: true, request: true } }));
-  if (!call?.request) fail(path, "This request is no longer kept (requests are kept for 30 days).");
+  const call = await platformTx((tx) => tx.aiCall.findUnique({ where: { id: callId }, select: { feature: true, request: true, testRun: true, replayable: true } }));
+  if (!call?.request || !call.replayable) fail(path, "This request cannot be sent again (it had a file, was cut, or is older than 30 days).");
+  if (call!.testRun) fail(path, "This is already a test run. Open the original request to test it.");
+  const recent = await getPrisma().platformAuditLog.count({ where: { actorId: staff.userId, action: "ai_models.test_run", createdAt: { gte: new Date(Date.now() - 3_600_000) } } });
+  if (recent >= BENCH_RUNS_PER_HOUR) fail(path, `You can run ${BENCH_RUNS_PER_HOUR} tests an hour. Try again later.`);
   const results = await Promise.all(models.map((model) => replayAiCall(call!.feature, call!.request as unknown as AiCallRequest, model, callId)));
   await appendPlatformAudit({
     actorId: staff.userId,

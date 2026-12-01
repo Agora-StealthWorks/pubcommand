@@ -1,4 +1,4 @@
-import { replayable, type AiCallRequest } from "@pubcommand/ai";
+import type { AiCallRequest } from "@pubcommand/ai";
 import { platformTx } from "@pubcommand/db";
 import { AI_FEATURES, featureInfo, type AiFeatureInfo } from "./features";
 
@@ -102,12 +102,6 @@ export type CallRow = {
   preview: string;
 };
 
-function preview(request: AiCallRequest | null): string {
-  if (!request) return "";
-  const text = request.kind === "text" ? request.prompt : request.input.map((part) => (part.type === "text" ? part.text : `[${part.kind}]`)).join(" ");
-  return text.replace(/\s+/g, " ").trim().slice(0, 160);
-}
-
 const SELECT = {
   id: true,
   createdAt: true,
@@ -125,15 +119,15 @@ const SELECT = {
   cacheReadTokens: true,
   costUsd: true,
   testRun: true,
-  request: true,
+  replayable: true,
+  preview: true,
 } as const;
 
-type Raw = { request: unknown; costUsd: { toString(): string } | null } & Omit<CallRow, "costUsd" | "canReplay" | "preview">;
+type Raw = { costUsd: { toString(): string } | null; replayable: boolean; preview: string | null } & Omit<CallRow, "costUsd" | "canReplay" | "preview">;
 
 function toRow(raw: Raw): CallRow {
-  const request = (raw.request ?? null) as AiCallRequest | null;
-  const { request: _request, costUsd, ...rest } = raw;
-  return { ...rest, costUsd: costUsd === null ? null : Number(costUsd.toString()), canReplay: request ? replayable(request) : false, preview: preview(request) };
+  const { costUsd, replayable, preview, ...rest } = raw;
+  return { ...rest, costUsd: costUsd === null ? null : Number(costUsd.toString()), canReplay: replayable, preview: preview ?? "" };
 }
 
 export async function loadRecentCalls(opts: { feature?: string; status?: "failed"; limit?: number }): Promise<CallRow[]> {
@@ -153,13 +147,14 @@ export type CallDetail = CallRow & { request: AiCallRequest | null; output: stri
 export async function loadCall(id: string): Promise<CallDetail | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const [call, tests] = await platformTx(async (tx) => [
-    await tx.aiCall.findUnique({ where: { id }, select: { ...SELECT, output: true } }),
+    await tx.aiCall.findUnique({ where: { id }, select: { ...SELECT, output: true, request: true } }),
     await tx.aiCall.findMany({ where: { replayOfId: id }, orderBy: { createdAt: "desc" }, take: 30, select: { ...SELECT, output: true } }),
   ]);
   if (!call) return null;
+  const { request, ...rest } = call;
   return {
-    ...toRow(call),
-    request: (call.request ?? null) as AiCallRequest | null,
+    ...toRow(rest),
+    request: (request ?? null) as AiCallRequest | null,
     output: call.output,
     tests: tests.map((t) => ({ ...toRow(t), output: t.output })),
   };

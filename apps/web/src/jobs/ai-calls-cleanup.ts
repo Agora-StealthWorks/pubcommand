@@ -11,7 +11,7 @@ export const aiCallsCleanup = defineJob({
   async run() {
     const now = Date.now();
     return platformTx(async (tx) => ({
-      cleared: (await tx.aiCall.updateMany({ where: { createdAt: { lt: new Date(now - 30 * DAY) }, OR: [{ request: { not: Prisma.DbNull } }, { output: { not: null } }] }, data: { request: Prisma.DbNull, output: null } })).count,
+      cleared: (await tx.aiCall.updateMany({ where: { createdAt: { lt: new Date(now - 30 * DAY) }, OR: [{ request: { not: Prisma.DbNull } }, { output: { not: null } }] }, data: { request: Prisma.DbNull, output: null, replayable: false } })).count,
       removed: (await tx.aiCall.deleteMany({ where: { createdAt: { lt: new Date(now - 180 * DAY) } } })).count,
     }));
   },

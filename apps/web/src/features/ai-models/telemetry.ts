@@ -1,6 +1,6 @@
-import { setAiCallRecorder, setAiModelChooser, type AiCallRecord } from "@pubcommand/ai";
+import { replayable, setAiCallRecorder, setAiModelChooser, type AiCallRecord, type AiCallRequest } from "@pubcommand/ai";
 import { platformTx, Prisma } from "@pubcommand/db";
-import { isLocked } from "./features";
+import { isLocked, keepsNoCopy } from "./features";
 
 /**
  * Connects @pubcommand/ai to the database (started on boot, instrumentation.ts):
@@ -24,7 +24,11 @@ export async function reloadModelSettings(): Promise<void> {
 function refreshSoon(): void {
   if (loading || Date.now() - loadedAt < REFRESH_MS) return;
   loading = reloadModelSettings()
-    .catch((error: unknown) => console.warn("[ai-models] could not load model settings", error))
+    .catch((error: unknown) => {
+      // Wait a full interval before trying again (no retry storm while the database is down).
+      loadedAt = Date.now();
+      console.warn("[ai-models] could not load model settings", error);
+    })
     .finally(() => {
       loading = null;
     });
@@ -36,7 +40,24 @@ export function chosenModel(feature: string): string | undefined {
   return isLocked(feature) ? undefined : models.get(feature);
 }
 
-export async function saveAiCall(record: AiCallRecord): Promise<string> {
+/** Postgres refuses NUL characters in text and JSON (they turn up in text read from PDFs and emails). */
+export function withoutNul<T>(value: T): T {
+  if (typeof value === "string") return value.replace(/\u0000/g, "") as T;
+  if (Array.isArray(value)) return value.map(withoutNul) as T;
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, withoutNul(inner)])) as T;
+  return value;
+}
+
+/** The start of a request's text, for lists. */
+export function requestPreview(request: AiCallRequest): string {
+  const text = request.kind === "text" ? request.prompt : request.input.map((part) => (part.type === "text" ? part.text : `[${part.kind}]`)).join(" ");
+  return text.replace(/\s+/g, " ").trim().slice(0, 160);
+}
+
+export async function saveAiCall(raw: AiCallRecord): Promise<string> {
+  const record = withoutNul(raw);
+  // Features whose requests hold contact details keep only the numbers.
+  const keep = !keepsNoCopy(record.feature);
   const row = await platformTx((tx) =>
     tx.aiCall.create({
       data: {
@@ -54,8 +75,10 @@ export async function saveAiCall(record: AiCallRecord): Promise<string> {
         outputTokens: record.outputTokens,
         cacheReadTokens: record.cacheReadTokens,
         costUsd: record.costUsd === null ? null : new Prisma.Decimal(record.costUsd),
-        request: record.request as unknown as Prisma.InputJsonValue,
-        output: record.output,
+        request: keep ? (record.request as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
+        output: keep ? record.output : null,
+        preview: keep ? requestPreview(record.request) : null,
+        replayable: keep && replayable(record.request),
         testRun: record.testRun,
         replayOfId: record.replayOf && /^[0-9a-f-]{36}$/i.test(record.replayOf) ? record.replayOf : null,
       },

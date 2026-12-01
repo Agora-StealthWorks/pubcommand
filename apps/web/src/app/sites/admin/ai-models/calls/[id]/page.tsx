@@ -21,12 +21,12 @@ function RequestView({ request }: { request: AiCallRequest }) {
   return (
     <div className="space-y-2 text-sm">
       <details>
-        <summary className="cursor-pointer text-xs font-medium text-accent">Instructions (system) ›</summary>
+        <summary className="cursor-pointer text-xs font-medium text-accent">Instructions to the AI ›</summary>
         <pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap rounded-md bg-canvas p-3 text-xs">{request.system}</pre>
       </details>
       {request.kind === "structured" ? (
         <details>
-          <summary className="cursor-pointer text-xs font-medium text-accent">Answer format (JSON schema) ›</summary>
+          <summary className="cursor-pointer text-xs font-medium text-accent">Answer format ›</summary>
           <pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap rounded-md bg-canvas p-3 text-xs">{JSON.stringify(request.schema, null, 2)}</pre>
         </details>
       ) : null}
@@ -72,13 +72,19 @@ export default async function AiCallPage({ params, searchParams }: { params: Pro
 
       <section className="rounded-xl border border-line bg-white p-4">
         <h2 className="text-sm font-semibold">
-          Request from {call.createdAt.toISOString().slice(0, 19).replace("T", " ")} UTC {call.lane === "background" ? "(background job)" : ""}
+          Request from {call.createdAt.toISOString().slice(0, 19).replace("T", " ")} UTC {call.lane === "background" ? "(automatic job)" : ""}
         </h2>
         <p className="mb-3 text-xs text-muted">
-          {call.overridden ? `Model set on this page (the code asked for ${call.requestedModel}). ` : ""}
+          {call.overridden ? `Model changed on AI Models (default: ${call.requestedModel}). ` : ""}
           {call.testRun ? "This is a test-bench run." : ""}
         </p>
-        {call.request ? <RequestView request={call.request} /> : <p className="text-sm text-muted">The request is no longer kept (requests are kept for 30 days).</p>}
+        {call.request ? (
+          <RequestView request={call.request} />
+        ) : (
+          <p className="text-sm text-muted">
+            {info.noCopy ? "Only the numbers are kept for this feature: its requests hold people's contact details." : "The request is no longer kept (requests are kept for 30 days)."}
+          </p>
+        )}
       </section>
 
       <section id="bench" className="space-y-3">
@@ -87,14 +93,15 @@ export default async function AiCallPage({ params, searchParams }: { params: Pro
           {call.canReplay && !call.testRun ? (
             <form action={runTestBench} className="mt-2 space-y-2">
               <p className="text-xs text-muted">
-                Send this exact request to up to {MAX_BENCH_MODELS} models and compare their answers, time and cost with the original. Nothing is saved to the app; the runs are
-                listed here and left out of the feature&apos;s numbers. Each run costs about what the original did.
+                Send this exact request to up to {MAX_BENCH_MODELS} models and compare answers, time and cost with the original. Nothing in the app changes. Each model
+                costs about what the original did.
               </p>
               <input type="hidden" name="callId" value={call.id} />
               <ModelOptions id="bench-models" extra={[call.model]} />
+              <p className="text-xs font-medium text-ink">Models to try</p>
               <div className="flex flex-wrap gap-2">
                 {defaults.map((model, i) => (
-                  <input key={i} name="model" defaultValue={model} list="bench-models" aria-label={`Model ${i + 1}`} className="w-56 rounded-md border border-line px-2 py-1 font-mono text-xs" />
+                  <input key={i} name="model" defaultValue={model} list="bench-models" aria-label={`Model ${i + 1}`} className="w-56 max-w-full rounded-md border border-line px-2 py-1 font-mono text-xs" />
                 ))}
               </div>
               <BenchSubmit />

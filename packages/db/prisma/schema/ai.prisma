@@ -47,6 +47,10 @@ model AiCall {
   request         Json?
   /// The answer (cut at 20,000 characters). Null once older than 30 days.
   output          String?
+  /// The start of the request's text (160 characters), for lists. Null when no copy is kept.
+  preview         String?
+  /// The request copy can be sent again (no files, nothing cut). False once the copy is cleared.
+  replayable      Boolean  @default(false)
   /// A test-bench run from the AI Models page (left out of the feature's numbers).
   testRun         Boolean  @default(false) @map("test_run")
   /// For a test-bench run: the recorded call it re-sent.

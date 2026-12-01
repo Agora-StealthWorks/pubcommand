@@ -19,6 +19,8 @@ CREATE TABLE "ai_calls" (
     "cost_usd" DECIMAL(12,6),
     "request" JSONB,
     "output" TEXT,
+    "preview" TEXT,
+    "replayable" BOOLEAN NOT NULL DEFAULT false,
     "test_run" BOOLEAN NOT NULL DEFAULT false,
     "replay_of_id" UUID,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,

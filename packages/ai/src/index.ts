@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { aiClient, aiKeyName, aiProvider, aiUnavailableReason, currentLane, providerExtras, providerModel, trackCost } from "./provider";
-import { chooseModel, currentFeature, logAiCall, snapshotInput } from "./telemetry";
+import { currentFeature, logAiCall, runWithModelChoice, snapshotInput } from "./telemetry";
 
 export { aiKeyName, aiProvider, currentLane, inBackgroundLane, providerModel, type AiLane, type AiProvider } from "./provider";
 
@@ -137,30 +137,33 @@ export async function runStructured<T>(request: AiStructuredRequest): Promise<Ai
   const unavailable = aiUnavailableReason();
   if (unavailable) return { status: "unavailable", reason: unavailable };
   const feature = currentFeature(request.feature);
-  const choice = chooseModel(feature, request.model, DEFAULT_MODEL);
-  const started = Date.now();
-  const result = await structuredWithFallback<T>({ ...request, model: choice.model });
-  logAiCall({
+  return runWithModelChoice(
     feature,
-    choice,
-    started,
-    provider: aiProvider(),
-    lane: currentLane(),
-    request: {
-      kind: "structured",
-      system: request.system,
-      input: snapshotInput(request.input),
-      schema: request.schema,
-      ...(request.effort ? { effort: request.effort } : {}),
-      ...(request.maxTokens ? { maxTokens: request.maxTokens } : {}),
-      ...(request.webSearch ? { webSearch: request.webSearch } : {}),
-    },
-    status: result.status === "ok" ? "ok" : "failed",
-    ...(result.status === "ok" ? {} : { error: result.reason }),
-    ...(result.status !== "unavailable" && result.usage ? { usage: result.usage } : {}),
-    output: result.status === "ok" ? JSON.stringify(result.data) : null,
-  });
-  return result;
+    request.model,
+    DEFAULT_MODEL,
+    (model) => structuredWithFallback<T>({ ...request, model }),
+    (choice, started, result) =>
+      logAiCall({
+        feature,
+        choice,
+        started,
+        provider: aiProvider(),
+        lane: currentLane(),
+        request: {
+          kind: "structured",
+          system: request.system,
+          input: snapshotInput(request.input),
+          schema: request.schema,
+          ...(request.effort ? { effort: request.effort } : {}),
+          ...(request.maxTokens ? { maxTokens: request.maxTokens } : {}),
+          ...(request.webSearch ? { webSearch: request.webSearch } : {}),
+        },
+        status: result.status === "ok" ? "ok" : "failed",
+        ...(result.status === "ok" ? {} : { error: result.reason }),
+        ...(result.status !== "unavailable" && result.usage ? { usage: result.usage } : {}),
+        output: result.status === "ok" ? JSON.stringify(result.data) : null,
+      }),
+  );
 }
 
 async function structuredWithFallback<T>(request: AiStructuredRequest): Promise<AiStructuredResult<T>> {
@@ -286,20 +289,23 @@ export async function runText(request: { system: string; prompt: string; effort?
   const unavailable = aiUnavailableReason();
   if (unavailable) return { status: "unavailable", reason: unavailable };
   const feature = currentFeature(request.feature);
-  const choice = chooseModel(feature, request.model, DEFAULT_MODEL);
-  const started = Date.now();
-  const result = await textCall({ ...request, model: choice.model });
-  logAiCall({
+  return runWithModelChoice(
     feature,
-    choice,
-    started,
-    provider: aiProvider(),
-    lane: currentLane(),
-    request: { kind: "text", system: request.system, prompt: request.prompt, ...(request.effort ? { effort: request.effort } : {}), ...(request.maxTokens ? { maxTokens: request.maxTokens } : {}) },
-    status: result.status === "ok" ? "ok" : "failed",
-    ...(result.status === "ok" ? { usage: result.usage, output: result.text } : { error: result.reason }),
-  });
-  return result;
+    request.model,
+    DEFAULT_MODEL,
+    (model) => textCall({ ...request, model }),
+    (choice, started, result) =>
+      logAiCall({
+        feature,
+        choice,
+        started,
+        provider: aiProvider(),
+        lane: currentLane(),
+        request: { kind: "text", system: request.system, prompt: request.prompt, ...(request.effort ? { effort: request.effort } : {}), ...(request.maxTokens ? { maxTokens: request.maxTokens } : {}) },
+        status: result.status === "ok" ? "ok" : "failed",
+        ...(result.status === "ok" ? { usage: result.usage, output: result.text } : { error: result.reason }),
+      }),
+  );
 }
 
 async function textCall(request: { system: string; prompt: string; effort?: AiEffort; maxTokens?: number; model: string }): Promise<AiTextResult> {

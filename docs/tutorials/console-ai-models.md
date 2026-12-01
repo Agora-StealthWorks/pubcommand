@@ -62,6 +62,9 @@ Tests don't change anything in the app and are left out of the feature's numbers
 | Question | Answer |
 | --- | --- |
 | Why can't I change the Promo Model readers? | They're **Locked**: the Promo Model is tuned to their model. Try other models in **Promos → Promo Model → Playground**. |
-| Why can't I test some requests? | Requests with a PDF or image, and requests older than 30 days, aren't kept in full, so they can't be sent again. |
+| Why can't I test some requests? | Requests with a PDF or image, very long requests, and requests older than 30 days aren't kept in full, so they can't be sent again. You can run up to 20 tests an hour. |
 | How long are requests kept? | What was sent and answered: 30 days. The numbers: 180 days. |
+| What if the new model doesn't work? | PubCommand quietly tries the default model again, so people aren't stuck. You'll see the failed tries in the feature's numbers. Click **Reset** to stop using it. |
+| Why is a model refused for some features? | Features that read PDFs or images or search the web only work with Claude models. |
+| Why can't I see the request for some features? | Testimonials, form results and Intel and iSpy emails hold people's contact details, so only the numbers are kept. |
 | Who can see this page? | Staff who can manage apps. Every change and test is in the audit log. |

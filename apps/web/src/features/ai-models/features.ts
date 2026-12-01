@@ -11,40 +11,44 @@ export type AiFeatureInfo = {
   codeModel: string;
   /** Locked: the model cannot be changed here (why, in plain words). */
   locked?: string;
+  /** Sends PDFs, images or uses web search: only Claude models are accepted. */
+  claudeOnly?: boolean;
+  /** Its requests hold people's contact details (emails, form answers, testimonials): only the numbers are kept, never the request or answer. */
+  noCopy?: boolean;
 };
 
 const OPUS = "claude-opus-5-5";
 const SONNET = "claude-sonnet-5-5";
 
 export const AI_FEATURES: AiFeatureInfo[] = [
-  { id: "promos.analyze", label: "Promo analysis", area: "Promo Analyzer", codeModel: OPUS },
+  { id: "promos.analyze", label: "Promo analysis", area: "Promo Analyzer", codeModel: OPUS, claudeOnly: true },
   { id: "promos.lessons", label: "Promo lessons", area: "Promo Analyzer", codeModel: OPUS },
-  { id: "packager.research", label: "Packager research (web search)", area: "Promo Packager", codeModel: OPUS },
-  { id: "packager.write", label: "Packager writing", area: "Promo Packager", codeModel: OPUS },
-  { id: "brain-chat.chat", label: "BrainChat answers", area: "BrainChat", codeModel: OPUS },
+  { id: "packager.research", label: "Packager research (web search)", area: "Promo Packager", codeModel: OPUS, claudeOnly: true },
+  { id: "packager.write", label: "Packager writing", area: "Promo Packager", codeModel: OPUS, claudeOnly: true },
+  { id: "brain-chat.chat", label: "BrainChat answers", area: "BrainChat", codeModel: OPUS, claudeOnly: true },
   { id: "brain-chat.learn", label: "BrainChat learning", area: "BrainChat (background)", codeModel: OPUS },
   { id: "master-brain.ask", label: "Ask the Master Brain", area: "Master Brain", codeModel: OPUS },
-  { id: "master-brain.book-details", label: "Book details", area: "Master Brain books", codeModel: OPUS },
-  { id: "master-brain.book-learn", label: "Book lessons", area: "Master Brain books", codeModel: OPUS },
-  { id: "master-brain.book-summary", label: "Book summary", area: "Master Brain books", codeModel: OPUS },
+  { id: "master-brain.book-details", label: "Book details", area: "Master Brain books", codeModel: OPUS, claudeOnly: true },
+  { id: "master-brain.book-learn", label: "Book lessons", area: "Master Brain books", codeModel: OPUS, claudeOnly: true },
+  { id: "master-brain.book-summary", label: "Book summary", area: "Master Brain books", codeModel: OPUS, claudeOnly: true },
   { id: "brain-conflicts.check", label: "Conflict check", area: "Master Brain conflicts", codeModel: OPUS },
   { id: "brain-conflicts.merge", label: "Conflict merge", area: "Master Brain conflicts", codeModel: OPUS },
   { id: "knowledge.ask", label: "Knowledge Ask", area: "Knowledge", codeModel: OPUS },
   { id: "editorial.whats-working", label: "What's working", area: "Editorial", codeModel: OPUS },
   { id: "editorial.writing-assist", label: "Writing assist", area: "Editorial calendar", codeModel: OPUS },
-  { id: "forms.summary", label: "Form results summary", area: "Forms", codeModel: OPUS },
-  { id: "testimonials.review", label: "Testimonial review", area: "Testimonials", codeModel: OPUS },
-  { id: "research.extract", label: "Research reading", area: "Research", codeModel: OPUS },
+  { id: "forms.summary", label: "Form results summary", area: "Forms", codeModel: OPUS, noCopy: true },
+  { id: "testimonials.review", label: "Testimonial review", area: "Testimonials", codeModel: OPUS, noCopy: true },
+  { id: "research.extract", label: "Research reading", area: "Research", codeModel: OPUS, claudeOnly: true },
   { id: "research.group", label: "Research grouping", area: "Research", codeModel: OPUS },
   { id: "research.condense", label: "Research condensing", area: "Research", codeModel: OPUS },
-  { id: "intel.email-read", label: "Intel email reading", area: "Intel", codeModel: OPUS },
+  { id: "intel.email-read", label: "Intel email reading", area: "Intel", codeModel: OPUS, noCopy: true },
   { id: "intel.radar", label: "Radar narrative", area: "Intel", codeModel: OPUS },
-  { id: "intel.video-read", label: "Video reading", area: "VidRipper", codeModel: OPUS },
-  { id: "intel.video-headline", label: "Video headline", area: "VidRipper", codeModel: OPUS },
-  { id: "ispy.brain", label: "iSpy email reading", area: "iSpy (background)", codeModel: OPUS },
-  { id: "ispy.deep-analyze", label: "iSpy deep analysis", area: "iSpy", codeModel: OPUS },
+  { id: "intel.video-read", label: "Video reading", area: "VidRipper", codeModel: OPUS, claudeOnly: true },
+  { id: "intel.video-headline", label: "Video headline", area: "VidRipper", codeModel: OPUS, claudeOnly: true },
+  { id: "ispy.brain", label: "iSpy email reading", area: "iSpy (background)", codeModel: OPUS, noCopy: true },
+  { id: "ispy.deep-analyze", label: "iSpy deep analysis", area: "iSpy", codeModel: OPUS, noCopy: true },
   { id: "ispy.trends", label: "iSpy trends", area: "iSpy (background)", codeModel: OPUS },
-  { id: "track-record.backup-read", label: "Track record backup reading", area: "Track Record", codeModel: OPUS },
+  { id: "track-record.backup-read", label: "Track record backup reading", area: "Track Record", codeModel: OPUS, claudeOnly: true },
   { id: "usage.insights", label: "Usage insights", area: "Operations Brain (background)", codeModel: OPUS },
   {
     id: "promo-model.reader",
@@ -62,6 +66,14 @@ const byId = new Map(AI_FEATURES.map((feature) => [feature.id, feature]));
 
 export function featureInfo(id: string): AiFeatureInfo {
   return byId.get(id) ?? { id, label: id === "other" ? "Other (unlabeled calls)" : id, area: "—", codeModel: OPUS };
+}
+
+export function isKnownFeature(id: string): boolean {
+  return byId.has(id);
+}
+
+export function keepsNoCopy(id: string): boolean {
+  return Boolean(byId.get(id)?.noCopy);
 }
 
 export function isLocked(id: string): boolean {

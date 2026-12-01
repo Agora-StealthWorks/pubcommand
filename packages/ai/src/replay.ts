@@ -41,7 +41,7 @@ export async function replayAiCall(feature: string, request: AiCallRequest, mode
         const r = await streamText({ ...common, system: request.system, ...(request.context ? { context: request.context } : {}), input });
         return r.status === "unavailable" ? done({ status: "unavailable", reason: r.reason }) : done({ status: r.status, text: r.text, ...(r.status === "ok" ? {} : { reason: r.reason }), ...(r.usage ? { usage: r.usage } : {}) });
       }
-      const r = await runChat({ ...common, system: request.system, history: request.history, input, tools: [] });
+      const r = await runChat({ ...common, system: request.system, history: request.history, input, tools: [], ...(request.speed === "fast" ? { speed: "fast" as const } : {}) });
       return r.status === "unavailable" ? done({ status: "unavailable", reason: r.reason }) : done({ status: r.status, text: r.text, ...(r.status === "ok" ? {} : { reason: r.reason }), ...(r.usage ? { usage: r.usage } : {}) });
     },
     replayOf,
