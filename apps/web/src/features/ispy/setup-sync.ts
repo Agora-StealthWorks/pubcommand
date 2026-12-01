@@ -1,4 +1,4 @@
-import { appendOrgAudit, appendPlatformAudit } from "@pubcommand/db";
+import { appendOrgAudit, appendPlatformAudit, Prisma } from "@pubcommand/db";
 import { clearRegistryCache, loadRegistryIndex, normalizeName, normalizePubCode, readRegistryIndex, registryForOrg, type RegistryIndex } from "../promo-model/registry-links";
 import { normalizeGuruRole } from "../publications/guru-roles";
 import { slugify, uniqueSlug } from "../../../../../modules/pubsetup/fields";
@@ -46,7 +46,9 @@ export type SyncWarningKind =
   /** A publication of an organization's publisher that cannot get its Publication Setup record (ensureSetupRecordInTx). */
   | "setup_no_brand"
   | "setup_no_code"
-  | "setup_record_taken";
+  | "setup_record_taken"
+  /** The registry publication is linked to another organization than its publisher's: never moved. */
+  | "setup_org_mismatch";
 export type SyncWarning = { kind: SyncWarningKind; message: string };
 
 /** Publication Setup's code format (modules/pubsetup/fields.ts). */
@@ -257,9 +259,12 @@ const skipped = (kind: SyncWarningKind, message: string): SetupRecordResult => (
  *
  * - Its brand: the registry brand's linked PubCommand brand, else the publisher's linked brand, else the organization's
  *   only brand. None of those: skipped (setup_no_brand).
+ * - The publication's own organization link wins: one already linked to another organization than its publisher's
+ *   (or to a brand outside that organization) is skipped (setup_org_mismatch) and never moved.
  * - A live record of that brand with the same pub code, or the same name (or alias), is linked instead of making a
  *   second one (one record per real thing). One that another registry publication already holds: skipped
- *   (setup_record_taken: use Merge).
+ *   (setup_record_taken: use Merge). A same-name record with a different pub code is not surely the same publication:
+ *   skipped (code_mismatch), so a later push never overwrites that record's code.
  * - Otherwise a record is made with the name (first 120 characters), the pub code and the funnel as its tier. Publication
  *   Setup needs a code: none (or one that does not fit its format) is skipped (setup_no_code). A code an archived record
  *   of the brand holds is skipped (calendar_code_clash: restore that record instead).
@@ -279,6 +284,8 @@ export async function ensureSetupRecordInTx(tx: IspyTx, ispyPublicationId: strin
       brandId: true,
       publisherId: true,
       linkedCalendarPublicationId: true,
+      linkedOrganizationId: true,
+      linkedBrandId: true,
       brand: { select: { linkedBrandId: true, deletedAt: true } },
       publisher: { select: { linkedOrganizationId: true, linkedBrandId: true, deletedAt: true } },
     },
@@ -289,7 +296,11 @@ export async function ensureSetupRecordInTx(tx: IspyTx, ispyPublicationId: strin
   const org = await tx.organization.findFirst({ where: { id: organizationId, deletedAt: null }, select: { name: true, brands: { select: { id: true } } } });
   if (!org) return NO_RECORD;
   const orgBrands = new Set(org.brands.map((b) => b.id));
-  const candidates = [pub.brand && !pub.brand.deletedAt ? pub.brand.linkedBrandId : null, pub.publisher.linkedBrandId, org.brands.length === 1 ? org.brands[0]!.id : null];
+  // The publication's own links are never moved to another organization (or a brand outside it).
+  if ((pub.linkedOrganizationId && pub.linkedOrganizationId !== organizationId) || (pub.linkedBrandId && !orgBrands.has(pub.linkedBrandId))) {
+    return skipped("setup_org_mismatch", `${pub.name} is linked to another organization than its publisher's (${org.name}), so it was not added to ${org.name}'s wiki: fix its organization link first.`);
+  }
+  const candidates = [pub.linkedBrandId, pub.brand && !pub.brand.deletedAt ? pub.brand.linkedBrandId : null, pub.publisher.linkedBrandId, org.brands.length === 1 ? org.brands[0]!.id : null];
   const brandId = candidates.find((id): id is string => Boolean(id && orgBrands.has(id))) ?? null;
   if (!brandId) return skipped("setup_no_brand", `${pub.name} is not in ${org.name}'s wiki yet: give it a brand linked to one of ${org.name}'s brands.`);
 
@@ -298,12 +309,17 @@ export async function ensureSetupRecordInTx(tx: IspyTx, ispyPublicationId: strin
   const names = new Set([pub.name, ...pub.aliases].map(normalizeName));
   const live = records.filter((r) => !r.deletedAt);
   const match = live.find((r) => code !== null && r.code === code) ?? live.find((r) => names.has(normalizeName(r.name)));
+  // A same-name record with another code: not linked (a push would overwrite that record's code).
+  if (match && code !== null && match.code && normalizePubCode(match.code) !== code) {
+    return skipped("code_mismatch", `${match.name} in ${org.name}'s Publication Setup has the pub code ${match.code}, not ${code}, so ${pub.name} was not linked to it: fix the code on one side, or use Merge.`);
+  }
   const link = async (calendarPublicationId: string) => {
     // Its registry brand, when it has none: the publisher's registry brand linked to that PubCommand brand.
     const ispyBrand = pub.brandId ? null : await tx.ispyBrand.findFirst({ where: { publisherId: pub.publisherId, linkedBrandId: brandId, deletedAt: null }, select: { id: true } });
     await tx.ispyPublication.update({
       where: { id: pub.id },
-      data: { linkedCalendarPublicationId: calendarPublicationId, linkedBrandId: brandId, linkedOrganizationId: organizationId, ...(ispyBrand ? { brandId: ispyBrand.id } : {}) },
+      // Its own organization and brand links are only filled, never changed (checked above).
+      data: { linkedCalendarPublicationId: calendarPublicationId, ...(pub.linkedBrandId ? {} : { linkedBrandId: brandId }), ...(pub.linkedOrganizationId ? {} : { linkedOrganizationId: organizationId }), ...(ispyBrand ? { brandId: ispyBrand.id } : {}) },
     });
   };
   if (match) {
@@ -324,18 +340,28 @@ export async function ensureSetupRecordInTx(tx: IspyTx, ispyPublicationId: strin
   return { action: "created", organizationId, brandId, calendarPublicationId: created.id };
 }
 
+const isUniqueViolation = (error: unknown) => error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
+const SETUP_RECORD_FAILED = { action: "skipped", warning: { kind: "failed", message: "Publication Setup record not made; save again to retry." } } as const satisfies SetupRecordResult;
+
 /**
  * ensureSetupRecordInTx in its own transaction, then the audit (the record on its organization, the registry side on
- * the platform), the registry cache, the record's Brain note and the brand's websites. Never throws.
+ * the platform), the registry cache, the record's Brain note and the brand's websites. A unique violation (a
+ * concurrent save or the nightly job made the record first) re-runs the match once, which links the record now there;
+ * any other failure, or a second violation, returns a "failed" warning (audited). Never throws.
  */
 export async function ensureSetupRecord(ispyPublicationId: string, actorId: string | null, reason = "registry_saved"): Promise<SetupRecordResult> {
-  let r: SetupRecordResult;
-  try {
-    r = await ispyDb((tx) => ensureSetupRecordInTx(tx, ispyPublicationId, actorId), { timeout: 60_000 });
-  } catch (error) {
-    console.error("[setup-sync] setup record failed", ispyPublicationId, error);
-    return NO_RECORD;
+  let r: SetupRecordResult | null = null;
+  for (let attempt = 0; attempt < 2 && !r; attempt++) {
+    try {
+      r = await ispyDb((tx) => ensureSetupRecordInTx(tx, ispyPublicationId, actorId), { timeout: 60_000 });
+    } catch (error) {
+      if (attempt === 0 && isUniqueViolation(error)) continue;
+      console.error("[setup-sync] setup record failed", ispyPublicationId, error);
+      await auditWarnings("ispy_publication", ispyPublicationId, [SETUP_RECORD_FAILED.warning], actorId, reason);
+      return SETUP_RECORD_FAILED;
+    }
   }
+  if (!r) return SETUP_RECORD_FAILED;
   if (r.action !== "created" && r.action !== "linked") return r;
   clearRegistryCache();
   await appendOrgAudit(r.organizationId, {
@@ -365,11 +391,14 @@ export function setupRecordNotice(r: SetupRecordResult | undefined): string | nu
 
 /**
  * Console → Publications saved a registry publication ("push"), or a merge moved its link ("fill"): its record takes
- * the name, code and (empty) tier; the Brain and the brand's websites are refreshed when the record changed. On a push,
- * a publication of an organization's publisher that has no record first gets one (ensureSetupRecord).
+ * the name, code and (empty) tier; the Brain and the brand's websites are refreshed when the record changed. On a push
+ * a person made, a publication of an organization's publisher that has no record first gets one (ensureSetupRecord).
+ * Automatic pushes (the auto-map job) pass `createSetupRecord: false`: they only update a record that exists, so an
+ * old publication left out of Publication Setup on purpose is not given one (only the nightly 14-day catch-up does).
  */
-export async function pushRegistryToSetup(ispyPublicationId: string, actorId: string | null, mode: SyncMode = "push"): Promise<SyncReport> {
-  const setupRecord = mode === "push" ? await ensureSetupRecord(ispyPublicationId, actorId) : NO_RECORD;
+export async function pushRegistryToSetup(ispyPublicationId: string, actorId: string | null, mode: SyncMode = "push", options: { createSetupRecord?: boolean } = {}): Promise<SyncReport> {
+  const create = mode === "push" && (options.createSetupRecord ?? true);
+  const setupRecord = create ? await ensureSetupRecord(ispyPublicationId, actorId) : NO_RECORD;
   const recordWarnings = setupRecord.action === "skipped" ? [setupRecord.warning] : [];
   try {
     const r = await ispyDb((tx) => syncPair(tx, { ispyPublicationId }, mode, mode === "push" ? "registry" : "both"), { timeout: 60_000 });
@@ -538,12 +567,17 @@ export type ReconcileCounts = {
   /** Recent registry publications of an organization's publisher that got (or were linked to) their Publication Setup record. */
   setupRecordsCreated: number;
   setupRecordsLinked: number;
+  /** Recent registry publications that could not get their record (each in `skips`, with its warning kind). */
+  setupRecordsSkipped: number;
 };
 
 /** The reconcile job gives a record only to registry publications made in the last this many days (a safety net for saves). */
 const SETUP_RECORD_RECENT_DAYS = 14;
 
-export type ReconcileResult = ReconcileCounts & { names: { calendarPublicationId: string; calendarName: string; registryName: string }[] };
+export type ReconcileResult = ReconcileCounts & {
+  names: { calendarPublicationId: string; calendarName: string; registryName: string }[];
+  skips: { ispyPublicationId: string; name: string; kind: SyncWarningKind }[];
+};
 
 /**
  * Records whose Publication Setup → registry push failed (platform audit ispy.publication.setup_push_failed) after their
@@ -598,7 +632,9 @@ export async function reconcilePublicationSetup(input: { actorId?: string | null
     guruPublicationsAdded: 0,
     setupRecordsCreated: 0,
     setupRecordsLinked: 0,
+    setupRecordsSkipped: 0,
     names: [],
+    skips: [],
   };
   // Recent publications of an organization's publisher with no Publication Setup record (a save whose follow-up failed,
   // or rows made another way) get one. Only recent ones, so an old publication left out on purpose is not given one.
@@ -607,16 +643,23 @@ export async function reconcilePublicationSetup(input: { actorId?: string | null
     (
       await tx.ispyPublication.findMany({
         where: { deletedAt: null, linkedCalendarPublicationId: null, createdAt: { gte: since }, publisher: { deletedAt: null, linkedOrganizationId: { not: null } } },
-        select: { id: true },
+        select: { id: true, name: true },
         orderBy: { id: "asc" },
         take: 500,
       })
-    ).map((p) => p.id),
+    ),
   );
-  for (const id of unrecorded) {
+  for (const { id, name } of unrecorded) {
     const made = await ensureSetupRecord(id, actorId, "reconcile");
     if (made.action === "created") result.setupRecordsCreated++;
     else if (made.action === "linked") result.setupRecordsLinked++;
+    else if (made.action === "skipped") {
+      result.setupRecordsSkipped++;
+      result.skips.push({ ispyPublicationId: id, name, kind: made.warning.kind });
+      console.warn("[setup-sync] reconcile skipped setup record", id, made.warning.kind);
+      // Nobody sees a notice here: the kind is kept on the platform audit ("failed" is audited by ensureSetupRecord).
+      if (made.warning.kind !== "failed") await auditWarnings("ispy_publication", id, [made.warning], actorId, "reconcile");
+    }
   }
   const pubIds = await ispyDb(async (tx) => (await tx.ispyPublication.findMany({ where: { deletedAt: null, linkedCalendarPublicationId: { not: null } }, select: { id: true }, orderBy: { id: "asc" } })).map((p) => p.id));
   const failedPushes = await ispyDb((tx) => failedPushRecords(tx), { timeout: 60_000 });
@@ -663,7 +706,7 @@ export async function reconcilePublicationSetup(input: { actorId?: string | null
     await auditEditorLink(id, r, actorId, "reconcile");
   }
   clearRegistryCache();
-  const { names: _names, ...counts } = result;
+  const { names: _names, skips: _skips, ...counts } = result;
   await appendPlatformAudit({ actorId, action: "ispy.publication_setup.reconciled", targetType: "job", targetId: "ispy.sync-publication-setup", metadata: counts });
   return result;
 }

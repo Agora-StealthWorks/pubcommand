@@ -124,8 +124,8 @@ identical both ways:
   the platform audit (`ispy.publication_setup.sync_warning`, with the warning kinds).
 - **A registry publication of an organization's publisher gets its Publication Setup record.** The organization's
   wiki, VidRipper's Publication list and every other reader of Publication Setup only see publications that have a
-  record. So when a person saves a registry publication (Manage, quick add, the profile's edit; any "push") whose
-  publisher is linked to an organization and which has no record, one is made in that organization
+  record. So when a person saves a registry publication (Manage, quick add, the profile's edit) whose publisher is
+  linked to an organization and which has no record, one is made in that organization
   (`ensureSetupRecord` in `features/ispy/setup-sync.ts`): its brand is the registry brand's linked PubCommand brand,
   else the publisher's linked brand, else the organization's only brand; it takes the name (first 120 characters), the
   pub code and the funnel as its tier, and the registry publication is linked to it (`linked_calendar_publication_id`,
@@ -133,12 +133,21 @@ identical both ways:
   is linked instead (never a duplicate). Skipped with a typed warning shown in the save's notice: no brand
   (`setup_no_brand`), no pub code or one Publication Setup cannot hold (`setup_no_code`), a matching record another
   registry publication already holds (`setup_record_taken`: Merge), a code an archived record holds
-  (`calendar_code_clash`). A publication already pointing at a record (even an archived one) is never touched, so an
-  archived record is not brought back. Audited `pubsetup.publication.created` / `pubsetup.publication.registry_linked`
+  (`calendar_code_clash`), a same-name record with a different pub code (`code_mismatch`: not linked, so its code is
+  never overwritten), a publication already linked to another organization than its publisher's, or to a brand outside
+  that organization (`setup_org_mismatch`: its own organization and brand links are never moved; they are only filled
+  when empty). A publication already pointing at a record (even an archived one) is never touched, so an archived
+  record is not brought back. Two saves at once (or a save and the nightly job): the second hits the unique pub code
+  and re-runs the match once, linking the record the first made; any other failure is a `failed` warning (audited
+  `ispy.publication_setup.sync_warning`). Automatic pushes never make a record: the `publications.auto-map` job's
+  Reporting codes update a linked record only (`pushRegistryToSetup(…, { createSetupRecord: false })`), so an old
+  publication left out of Publication Setup on purpose is not given one. Audited `pubsetup.publication.created` / `pubsetup.publication.registry_linked`
   (`calendar_publication`, metadata `via: publications_registry`) on the organization and
   `ispy.publication.setup_record_created` / `_linked` (`ispy_publication`) on the platform; the record's Brain note and
   the brand's websites are refreshed. The nightly job below does the same for registry publications made in the last
-  14 days (a save whose follow-up failed).
+  14 days (a save whose follow-up failed); older ones get a record only when a person saves them. The job reports
+  `setupRecordsCreated`, `setupRecordsLinked` and `setupRecordsSkipped`, logs each skip with its warning kind and keeps
+  the kinds on the platform audit (`ispy.publication_setup.sync_warning`, target `ispy_publication`).
 - **Names**: the registry allows 200 characters, Publication Setup 120. They are compared on the first 120 characters;
   a longer registry name is written to Publication Setup cut, and the cut name is never pushed back.
 - **A registry publication that is renamed keeps its old name as an alias**, so promo text naming it still matches.
@@ -259,7 +268,8 @@ filter by search (name, alias, code), feed, publisher, type and "linked to an or
 under its name, not its aliases (aliases are on the profile and still match the search). The Publications directory's
 **Editor** column is the publication's main editor, read from the guru record by id: the guru its Publication Setup
 record names as lead editor (`pubsetup_publication_editors.role = lead`, via `pubsetup_editors.ispy_guru_id`), else an
-editor-role guru (by name), else the first linked guru (by name); "—" when none (`mainEditorId` in
+editor-role guru (by name); contributors never count (not even a lead linked as contributor), so "—" when no
+editor-role guru is linked (`mainEditorId` in
 `features/publications/records-core.ts`). A profile shows the
 record, its relations (publisher → brands → publications → lists; gurus), the linked organization, the Publication
 Setup (wiki) details, the newest 20 emails iSpy captured and the newest 20 promos (with the Promo Model's results tier

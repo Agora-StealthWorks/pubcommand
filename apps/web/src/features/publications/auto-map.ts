@@ -192,8 +192,9 @@ export async function runAutoMap(opts: { dryRun?: boolean; actorId?: string | nu
       targetId: c.publicationId,
       metadata: { code: c.code, reason: c.source === "reporting" ? "reporting_product" : "single_list_code", ...(c.salesRows !== undefined ? { salesRows: c.salesRows } : {}), job: AUTO_MAP_JOB },
     });
-    // A Publication Setup record caches the code: it follows (a clash there is left, with a warning in the audit).
-    if (c.source === "reporting") await pushRegistryToSetup(c.publicationId, actorId).catch((error: unknown) => console.error("[publications] auto-map setup push failed", c.publicationId, error));
+    // A Publication Setup record caches the code: it follows (a clash there is left, with a warning in the audit). An
+    // automatic push never makes a record: an old publication left out of Publication Setup stays out.
+    if (c.source === "reporting") await pushRegistryToSetup(c.publicationId, actorId, "push", { createSetupRecord: false }).catch((error: unknown) => console.error("[publications] auto-map setup push failed", c.publicationId, error));
     touch("publication", c.publicationId);
   }
 

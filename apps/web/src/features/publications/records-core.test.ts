@@ -7,12 +7,15 @@ const row = (over: Partial<PublisherRow>): PublisherRow => ({
 });
 
 describe("publication records (pure)", () => {
-  it("picks a publication's main editor: the Setup lead, else an editor, else the first guru, else none", () => {
+  it("picks a publication's main editor: the Setup lead, else an editor, never a contributor", () => {
     const zoe = { guruId: "z", name: "Zoe", role: "editor" as const };
     const amy = { guruId: "a", name: "Amy", role: "contributor" as const };
     const bob = { guruId: "b", name: "Bob", role: "editor" as const };
     expect(mainEditorId([])).toBeNull();
-    expect(mainEditorId([amy])).toBe("a");
+    // Contributors never count as gurus: only contributors → none ("—"), even when named lead.
+    expect(mainEditorId([amy])).toBeNull();
+    expect(mainEditorId([amy], ["a"])).toBeNull();
+    expect(mainEditorId([amy, zoe], ["a"])).toBe("z");
     expect(mainEditorId([zoe, amy, bob])).toBe("b");
     expect(mainEditorId([zoe, amy, bob], ["z"])).toBe("z");
     // A lead who is not linked to the publication is ignored.

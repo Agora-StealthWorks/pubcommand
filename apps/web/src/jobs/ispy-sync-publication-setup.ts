@@ -15,7 +15,8 @@ export const ispySyncPublicationSetup = defineJob({
   timeoutMs: 20 * 60_000,
   async run(ctx) {
     const result = await reconcilePublicationSetup();
-    ctx.log(`${result.setupRecordsCreated} Publication Setup records made and ${result.setupRecordsLinked} linked for new registry publications.`);
+    ctx.log(`${result.setupRecordsCreated} Publication Setup records made, ${result.setupRecordsLinked} linked and ${result.setupRecordsSkipped} skipped for new registry publications.`);
+    for (const k of result.skips) ctx.log(`Skipped Publication Setup record (${k.kind}): "${k.name}" (${k.ispyPublicationId}).`);
     ctx.log(`${result.pairs} linked publications: ${result.registryCodesFilled} registry codes and ${result.tiersFilled} tiers filled, ${result.issuesRepointed} issues re-pointed; ${result.nameMismatches} name differences, ${result.codeMismatches} code differences, ${result.codeClashes} code clashes left alone. ${result.editorsLinked} of ${result.editors} editors newly linked to gurus; ${result.guruPublicationsAdded} guru ↔ publication links added.`);
     for (const n of result.names) ctx.log(`Name differs: Publication Setup "${n.calendarName}" vs Publications "${n.registryName}" (${n.calendarPublicationId}).`);
     return result;

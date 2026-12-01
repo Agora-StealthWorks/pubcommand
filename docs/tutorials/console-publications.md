@@ -4,7 +4,7 @@ app: console
 category: Platform staff
 audience: platform-admin
 order: 22
-summary: "Publications (console sidebar) is the one list of publishers, brands, publications and gurus every app uses. Each has its own page you can edit, and a new publication of ours goes straight into its organization's wiki. Add one with + Add, tick several to remove them (with Undo) or merge duplicates with Merge, and see what still needs a publisher or pub code in Needs mapping. Only editors count as gurus."
+summary: "Publications (console sidebar) is the one list of publishers, brands, publications and gurus every app uses. Each has its own page, and a new publication of ours goes straight into its organization's wiki. Add with + Add, remove several at once (with Undo), merge duplicates with Merge, and see what needs a publisher or pub code in Needs mapping."
 ---
 
 # Publications: publishers, brands, publications and gurus (staff)
@@ -53,7 +53,7 @@ You can add a record straight from its list, without going into **Manage**.
    - **Guru**: their name, their **Publisher** (required: a guru has one publisher) and the publications they are **Editor of** (optional).
 4. Click **Add publisher** (or **Add brand**, **Add publication**, **Add guru**).
 
-You land on the new record's page. A new publication of **one of our publishers** (one linked to a PubCommand organization) also gets its own **Publication Setup** record in that organization straight away, so it shows up in the organization's **Wiki** and in **VidRipper**'s Publication list. For that it needs a **Pub code** and a brand (its own brand, the publisher's linked brand, or the organization's only brand). The green message says **Added to the organization's Publication Setup and wiki.** If something is missing it tells you what to add (for example "Add a pub code ..."); add it and save again. If the organization already has a Publication Setup record with the same pub code or name, the two are linked instead of making a second one.
+You land on the new record's page. A new publication of **one of our publishers** (one linked to a PubCommand organization) also gets its own **Publication Setup** record in that organization straight away, so it shows up in the organization's **Wiki** and in **VidRipper**'s Publication list. For that it needs a **Pub code** and a brand (its own brand, the publisher's linked brand, or the organization's only brand). The green message says **Added to the organization's Publication Setup and wiki.** If something is missing it tells you what to add (for example "Add a pub code ..."); add it and save again. If the organization already has a Publication Setup record with the same pub code or name, the two are linked instead of making a second one. If that record has the same name but a **different** pub code, nothing is linked and the message says so: fix the code on one side (or use **Merge**) and save again.
 
 If a record with the same name, or another name it goes by, already exists, nothing is added: you see **Already exists:** with a link to it. A pub code that another publication of the same publisher already has is refused too.
 
@@ -159,7 +159,7 @@ Where you see them:
 - A publication's page lists its **Editors**. Its contributors sit folded under one line, **Email-only contributors (N)**: click it to see them.
 - The **Gurus** list and its total show editors only. Click **Show email-only contributors** to see the people who are only ever contributors.
 - A guru's page lists the publications they are **Editor of**, and folds the rest under **Email-only contributor on (N)**.
-- The **Publications** list has an **Editor** column: the publication's main editor (the lead editor in Publication Setup, else an editor, else the first guru linked to it). It shows a dash when no guru is linked.
+- The **Publications** list has an **Editor** column: the publication's main editor (the lead editor in Publication Setup, else another editor). Contributors never count, so it shows a dash when no editor is linked.
 - The guru numbers on the Publishers and Brands lists count editors only.
 
 To change a role:

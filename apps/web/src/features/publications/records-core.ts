@@ -44,15 +44,16 @@ export type PublicationRow = Filterable & {
 
 /**
  * A publication's main editor among its linked gurus (ispy_guru_publications): the guru its Publication Setup record
- * names as lead editor, else an editor (by name), else the first linked guru (by name). Null when none is linked.
+ * names as lead editor, else an editor-role guru (by name). Contributors never count as gurus (not even a lead linked
+ * to the publication as contributor), so a publication with only contributors has none (null, shown as "—").
  */
 export function mainEditorId(links: readonly { guruId: string; name: string; role: "editor" | "contributor" }[], leadGuruIds: readonly string[] = []): string | null {
-  if (!links.length) return null;
-  const linked = new Set(links.map((l) => l.guruId));
+  const editors = links.filter((l) => l.role === "editor");
+  if (!editors.length) return null;
+  const linked = new Set(editors.map((l) => l.guruId));
   const lead = leadGuruIds.find((id) => linked.has(id));
   if (lead) return lead;
-  const byName = [...links].sort((a, b) => a.name.localeCompare(b.name) || a.guruId.localeCompare(b.guruId));
-  return (byName.find((l) => l.role === "editor") ?? byName[0]!).guruId;
+  return [...editors].sort((a, b) => a.name.localeCompare(b.name) || a.guruId.localeCompare(b.guruId))[0]!.guruId;
 }
 export type GuruRow = Filterable & {
   kind: "guru";
