@@ -1,6 +1,7 @@
 import { appendOrgAudit, appendPlatformAudit } from "@pubcommand/db";
 import { canonListName, pickSurvivor } from "../../../../../modules/ispy/index";
 import { ispyDb, type IspyTx } from "./db";
+import { pushRegistryToSetup } from "./setup-sync";
 import { markCopiesStale, placeListUnder } from "./structure";
 import { deleteMachineMailInbox, listMachineMailMessages, machineMailConfig } from "./providers/machinemail";
 
@@ -253,6 +254,8 @@ export async function mergePublications(fromId: string, intoId: string, actorId:
   }, { timeout: 120_000 });
   if (done.error) return { error: done.error };
   await appendPlatformAudit({ actorId, action: "ispy.publication.merged", targetType: "ispy_publication", targetId: intoId, metadata: { fromId, why: "staff" } });
+  // The survivor may now hold the Publication Setup link: fill what is missing on either side (names are never overwritten here).
+  await pushRegistryToSetup(intoId, actorId, "fill").catch((error: unknown) => console.error("[ispy] setup sync after merge failed", error));
   const inboxes = await deleteDuplicateInboxes().catch(() => ({ deleted: 0, kept: 0 }));
   return { ok: true, inboxesDeleted: inboxes.deleted };
 }

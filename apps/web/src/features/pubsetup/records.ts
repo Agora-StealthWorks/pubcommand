@@ -4,6 +4,7 @@ import { EDITOR_FIELDS, EDITOR_ROLES, PUBLICATION_FIELDS, firstError, parseField
 import { notifyBrandSites } from "../websites/api";
 import { refreshEditor, refreshPublication } from "./teach";
 import { provisionIspyPublication } from "../ispy/provision";
+import { linkEditorToGuru, pushSetupToRegistry } from "../ispy/setup-sync";
 
 /**
  * Saving publications and editors (gurus): the rules Settings → Publication Setup and AI agents
@@ -12,7 +13,7 @@ import { provisionIspyPublication } from "../ispy/provision";
  */
 
 export type PubsetupScope = { organizationId: string; brandId: string; actorId: string };
-export type SaveResult = { ok: true; id: string; name: string; created: boolean } | { ok: false; error: string };
+export type SaveResult = { ok: true; id: string; name: string; created: boolean; warnings?: string[] } | { ok: false; error: string };
 
 type ImageColumns = Record<string, string | boolean | Uint8Array | null>;
 type RecordForm = FormLike & { get(name: string): unknown };
@@ -33,6 +34,8 @@ function audit(scope: PubsetupScope, action: string, targetType: string, targetI
 /** After the response: re-teach the Brain and refresh the brand's separately hosted websites. */
 export function scheduleRefresh(scope: PubsetupScope, publicationIds: string[], editorIds: string[]) {
   after(async () => {
+    // Editors link to the registry guru they are (and the guru to these publications) before the Brain is taught.
+    for (const editorId of editorIds) await linkEditorToGuru(editorId, scope.actorId);
     for (const publicationId of publicationIds) await refreshPublication({ ...scope, publicationId });
     for (const editorId of editorIds) await refreshEditor({ ...scope, editorId });
     await notifyBrandSites(scope.organizationId, scope.brandId);
@@ -143,6 +146,7 @@ export async function savePublicationRecord(scope: PubsetupScope, formData: Reco
   };
 
   let publicationId: string;
+  let warnings: string[] = [];
   if (existing) {
     await db.calendarPublication.updateMany({ where: { id: existing.id }, data: { ...data, ...images } });
     if (existing.code !== code) {
@@ -151,16 +155,22 @@ export async function savePublicationRecord(scope: PubsetupScope, formData: Reco
     }
     await audit(scope, "pubsetup.publication.updated", "calendar_publication", existing.id, existing.code !== code ? { from: existing.code, to: code } : undefined);
     publicationId = existing.id;
+    // Name and code are shared with the Publications registry record: it takes them (a clashing code is left there).
+    warnings = (await pushSetupToRegistry(existing.id, scope.actorId))?.warnings ?? [];
   } else {
     const created = await db.calendarPublication.create({ data: { organizationId: scope.organizationId, brandId: scope.brandId, ...data, ...images, createdById: scope.actorId }, select: { id: true } });
     publicationId = created.id;
     await audit(scope, "pubsetup.publication.created", "calendar_publication", created.id, { code });
     // An org with iSpy gets the new publication in the shared registry with its own inbox.
     const name = data.name;
-    after(() => provisionIspyPublication({ organizationId: scope.organizationId, brandId: scope.brandId, calendarPublicationId: created.id, name, actorId: scope.actorId }));
+    // Then the registry publication takes the record's code when it has none.
+    after(async () => {
+      await provisionIspyPublication({ organizationId: scope.organizationId, brandId: scope.brandId, calendarPublicationId: created.id, name, actorId: scope.actorId });
+      await pushSetupToRegistry(created.id, scope.actorId, "fill");
+    });
   }
   scheduleRefresh(scope, [publicationId], await linkedEditorIds(scope.organizationId, publicationId));
-  return { ok: true, id: publicationId, name: data.name, created: !existing };
+  return { ok: true, id: publicationId, name: data.name, created: !existing, ...(warnings.length ? { warnings } : {}) };
 }
 
 // ── Editors (gurus) ─────────────────────────────────────────────────────────

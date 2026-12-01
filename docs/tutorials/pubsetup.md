@@ -39,6 +39,22 @@ Tip: the more you fill in (audience, positioning, prices), the better the AI in 
 1. Open the **Editors** tab to add an editor and their photo.
 2. Open the publication and link the editor, with a role such as **Lead editor** or **Co-editor**.
 
+## Name and code are shared with Publications
+
+Your publication's **Name** and **Code** are the same everywhere: in Publication Setup and in the console's
+**Publications** list that the Promo Model and iSpy use.
+
+- When you change the name or code here and click **Save publication**, the publication record everywhere updates too.
+  The edit form reminds you: "Name and Code: shared with Publications (console)".
+- If the platform team changes them in **Publications**, you see the new name and code here. Calendar issues stay
+  attached to the publication when its code changes.
+- If the new code is already used by another publication, it is not changed there, and you see a short message
+  after saving.
+
+Editors are matched to the expert (guru) with the same name in Publications. Open an editor to see
+**Registry guru:** and the name it was matched to. If it says "not matched yet", ask the platform team to add or
+fix the guru in Publications; nothing is created from the editor's name.
+
 ## Control the order on your website
 
 Use the **Categories** tab. Websites list publications by category.
@@ -59,3 +75,5 @@ Archive it. It leaves every picker, but old issues and stats keep it. You can re
 | --- | --- |
 | A publication is missing from the Calendar or Wiki | Check it's **Current**, not archived. |
 | A Track Record or send stats don't match | Check the **Code** and **Dedicated list code** are exactly right. |
+| After saving you see "already has the pub code" | Another publication in Publications uses that code. Pick another code or ask the platform team. |
+| An editor shows "Registry guru: not matched yet" | The name matches no guru (or more than one) in Publications. Ask the platform team. |
