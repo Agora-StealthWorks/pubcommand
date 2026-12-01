@@ -50,7 +50,8 @@ WHERE c.id = p.linked_calendar_publication_id AND p.funnel IS NULL
     OR lower(trim(COALESCE(c.tier, ''))) IN ('free', 'free / lead gen', 'front-end', 'mid-tier', 'back-end', 'high-ticket', 'lifetime'));
 
 -- Funnel backfill 2: the majority Reporting pub_type (Front-End / Back-End) of sales whose creative codes start with
--- the publication's code. A tie leaves it empty.
+-- the publication's code. A tie leaves it empty. Codes shorter than 3 characters are skipped (too broad). A code
+-- that two publishers share counts the same sales for both.
 WITH sales AS (
   SELECT regexp_replace(upper(creative_code), '[^A-Z0-9]', '', 'g') AS code_key,
     CASE WHEN lower(regexp_replace(pub_type, '[^A-Za-z]', '', 'g')) = 'frontend' THEN 'front_end' ELSE 'back_end' END AS funnel,
@@ -60,7 +61,7 @@ WITH sales AS (
   GROUP BY 1, 2
 ), votes AS (
   SELECT p.id, s.funnel, sum(s.n) AS n
-  FROM ispy_publications p JOIN sales s ON s.code_key LIKE p.code || '%'
+  FROM ispy_publications p JOIN sales s ON length(p.code) >= 3 AND left(s.code_key, length(p.code)) = p.code
   WHERE p.funnel IS NULL AND p.code IS NOT NULL AND p.deleted_at IS NULL
   GROUP BY 1, 2
 ), winners AS (
@@ -93,8 +94,8 @@ WITH marks AS (
   SELECT DISTINCT ON (a.target_id) a.target_id,
     CASE WHEN a.action = 'promo.bucket_set' THEN 'jev' ELSE 'staff' END AS source
   FROM audit_logs a
-  WHERE (a.action = 'promo.bucket_set' AND a.metadata->>'source' = 'jev')
-     OR (a.action = 'promo.model_fields.updated' AND a.metadata->'fields' ? 'bucket')
+  WHERE a.target_type = 'promo' AND ((a.action = 'promo.bucket_set' AND a.metadata->>'source' = 'jev')
+     OR (a.action = 'promo.model_fields.updated' AND a.metadata->'fields' ? 'bucket'))
   ORDER BY a.target_id, a.created_at DESC
 )
 UPDATE promos p SET bucket_source = m.source FROM marks m
