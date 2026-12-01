@@ -20,7 +20,11 @@ export function StrengthSegments({ level, label }: { level: number; label: strin
 function StatusTag({ factor }: { factor: CopyFactor }) {
   // Counted traits carry their book as the tag, the way writers know them.
   if (factor.group === "traits" && factor.source && factor.status === "unproven") return <Badge>{factor.source}</Badge>;
-  return <Badge tone={STATUS_TONE[factor.status]}>{STATUS_LABEL[factor.status]}</Badge>;
+  return (
+    <Badge tone={STATUS_TONE[factor.status]} title={factor.status === "unproven" ? "Counts toward the prediction through the model; not yet tested on its own as a rule." : undefined}>
+      {STATUS_LABEL[factor.status]}
+    </Badge>
+  );
 }
 
 function FactorRow({ factor }: { factor: CopyFactor }) {
@@ -93,7 +97,7 @@ export function CopyFactors({ factors, filter, filterHref, versionLabel, product
         </div>
       )}
       <p className="text-xs text-muted">
-        &quot;Held&quot; means it held on promos the readers had not studied. &quot;Unproven&quot; and &quot;no effect&quot; factors are shown for writers but carry no weight in the prediction. &quot;Gap&quot; marks a held
+        Every factor here is part of the analysis and counts toward the prediction through the model. &quot;Held&quot; means it was also tested on its own and held on promos the readers had not studied; &quot;in the score&quot; means it counts, but has not been tested on its own yet. Formatting counts (bullets, ellipses, capitals) are hidden: our promos are videos, so they only describe how the transcript was typed. &quot;Gap&quot; marks a held
         factor where this version is below its product&apos;s top-third promos: the to-do list for the next draft.
       </p>
     </div>

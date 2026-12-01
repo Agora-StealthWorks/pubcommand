@@ -38,3 +38,10 @@ describe("copy factors", () => {
     expect(f.find((x) => x.key === "r2.x_teach_method")).toMatchObject({ status: "back_end_rule", direction: -1, gap: true });
   });
 });
+
+describe("formatting traits", () => {
+  it("are hidden from the copy factors (promos are video transcripts)", () => {
+    const f = buildFactors({ answers: {}, traits: { B_bullets: 4, B_ellipses: 9, B_allcaps: 3, H_you_rate: 12 }, bucket: "front_end" });
+    expect(f.map((x) => x.key)).toEqual(["traits.H_you_rate"]);
+  });
+});

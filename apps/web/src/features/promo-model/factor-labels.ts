@@ -202,6 +202,17 @@ export function isGap(rule: FactorRule, level: number | null, top: number | unde
 }
 
 /**
+ * Counted traits that only measure typography and layout (bullets, ellipses, ALL CAPS, subheads, parentheses,
+ * exclamation marks, commas, paragraph shape). Our promos are videos, read as transcripts, so these say how the
+ * transcript was typed, not how the promo was written. They are hidden from the copy factors writers see. The v1
+ * model still uses them as fitted (changing that is a refit, tested on the testbed, not an edit here).
+ */
+export const FORMATTING_TRAITS: ReadonlySet<string> = new Set([
+  "traits.B_allcaps", "traits.B_bullets", "traits.B_ellipses", "traits.B_subheads", "traits.B_parens", "traits.B_exclaims",
+  "traits.B_commas_per_sent", "traits.H_one_line_paras", "traits.H_para_len", "traits.M_bullet_fascinations",
+]);
+
+/**
  * Every factor of one version: averaged reader answers per part (`r1`, `r2`, `opening`) and the counted traits.
  * `topThird` holds the median level of the product's top-third training promos per factor key (or {}).
  */
@@ -227,6 +238,7 @@ export function buildFactors(input: {
     if (!answers) continue;
     for (const q of QUESTIONS[part]) push(`${part}.${q.key}`, answers[q.key]);
   }
-  for (const [k, v] of Object.entries(input.traits ?? {})) if (!TRAIT_SKIP.has(k) && k !== "log_words") push(`traits.${k}`, v);
+  for (const [k, v] of Object.entries(input.traits ?? {})) if (!TRAIT_SKIP.has(k) && k !== "log_words" && !FORMATTING_TRAITS.has(`traits.${k}`)) push(`traits.${k}`, v);
   return out;
 }
+

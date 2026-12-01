@@ -85,7 +85,7 @@ export const STATUS_LABEL: Record<RuleStatus, string> = {
   held: "held",
   not_held: "not held",
   reversed: "reversed",
-  unproven: "unproven",
+  unproven: "in the score",
   retired: "retired",
   no_effect_in_product: "no effect in product",
   back_end_rule: "back-end rule",
