@@ -80,7 +80,8 @@ export async function ensureIspyBrand(tx: IspyTx, publisherId: string, pubcomman
     // (one with a Publication Setup record of this brand takes it again when it moves here with its record).
     const left = await tx.ispyPublication.findMany({ where: { brandId: elsewhere.id, publisherId: { not: publisherId } }, select: { id: true } });
     if (left.length) {
-      await tx.ispyPublication.updateMany({ where: { id: { in: left.map((p) => p.id) } }, data: { brandId: null } });
+      await tx.ispyPublication.updateMany({ where: { id: { in: left.map((p) => p.id) } }, data: { brandId: null, linkedBrandId: null, linkedOrganizationId: null } });
+      for (const p of left) await appendPlatformAudit({ actorId: null, action: "ispy.publication.brand_cleared", targetType: "ispy_publication", targetId: p.id, metadata: { ispyBrandId: elsewhere.id, reason: "brand_moved_publisher" } });
       for (const p of left) await markCopiesStale(tx, { publicationId: p.id });
     }
     return elsewhere.id;

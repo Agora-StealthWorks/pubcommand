@@ -32,6 +32,8 @@ export async function loadMarketPromoView(
   options: { platform?: boolean; viewerOrgId?: string | null } = {},
 ): Promise<MarketPromoView | null> {
   if (!/^[0-9a-f-]{36}$/i.test(promoId)) return null;
+  // An organization view must say who is looking (hidden publishers stay hidden); only the console sees everything.
+  if (!options.platform && !options.viewerOrgId) return null;
   const promo = await platformTx((tx) =>
     tx.promo.findFirst({ where: { id: promoId, ...MARKET_WHERE, ...(options.platform ? {} : { AND: [MARKET_VISIBLE] }) }, select: { organizationId: true, brandId: true, title: true, ...DISPLAY_SELECT } }),
   );

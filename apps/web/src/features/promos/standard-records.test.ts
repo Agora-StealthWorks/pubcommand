@@ -21,9 +21,9 @@ describe("standard records view (pure)", () => {
     ],
     publications: [],
     gurus: [
-      { id: "e1", name: "Alex Green", aliases: [], publisherId: "p1", secondaryPublisherIds: [], publicationIds: ["x"] },
-      { id: "e2", name: "Pat Lee", aliases: [], publisherId: null, secondaryPublisherIds: [], publicationIds: [] },
-      { id: "c1", name: "Support Sam", aliases: [], publisherId: "p1", secondaryPublisherIds: [], publicationIds: [], contributorOnly: true },
+      { id: "e1", name: "Alex Green", aliases: [], publisherId: "p1", publicationIds: ["x"] },
+      { id: "e2", name: "Pat Lee", aliases: [], publisherId: null, publicationIds: [] },
+      { id: "c1", name: "Support Sam", aliases: [], publisherId: "p1", publicationIds: [], contributorOnly: true },
     ],
   });
 

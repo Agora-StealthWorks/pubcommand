@@ -10,7 +10,7 @@
  */
 import { appendOrgAudit, appendPlatformAudit, platformTx, type Prisma } from "@pubcommand/db";
 import {
-  autoLinksFromPublication, buildRegistryIndex, handoffLinks, normalizeName, publicationFromCreativeCode, registryForOrg, resolveGurus, resolvePromoType, resolvePublication, resolvePublisher,
+  autoLinksFromPublication, buildRegistryIndex, guruPublisherIds, handoffLinks, normalizeName, publicationFromCreativeCode, registryForOrg, resolveGurus, resolvePromoType, resolvePublication, resolvePublisher,
   type BucketSource, type Candidate, type RegistryIndex, type Resolution,
 } from "./registry-core";
 import { readBreakdown } from "./review-parse";
@@ -368,9 +368,21 @@ export async function relinkHandoffPromo(promoId: string, input: { publisherId: 
   const publicationId = await registryPublicationForSetup(input.calendarPublicationId);
   const index = await loadRegistryIndex({ fresh: true });
   const stored = await platformTx(async (tx) => {
-    const promo = await tx.promo.findFirst({ where: { id: promoId, deletedAt: null }, select: { guruLinks: { select: { guruId: true } } } });
+    const promo = await tx.promo.findFirst({ where: { id: promoId, deletedAt: null }, select: { organizationId: true, guruLinks: { select: { guruId: true } } } });
     if (!promo) return null;
-    return setPromoLinks(tx, index, promoId, { publisherId: input.publisherId, publicationId, guruIds: promo.guruLinks.map((g) => g.guruId) }, actorId);
+    // Only gurus of the new publisher stay (a capture moved to another publisher must not keep the old one's gurus);
+    // with none left, the publication's own guru comes in (handoffLinks).
+    const view = orgRegistry(index, promo.organizationId);
+    const kept = input.publisherId
+      ? promo.guruLinks.map((g) => g.guruId).filter((id) => {
+          const guru = view.guruById.get(id);
+          return guru ? guruPublisherIds(view, guru).has(input.publisherId!) : false;
+        })
+      : [];
+    const guruIds = kept.length ? kept : handoffLinks(view, { publisherId: input.publisherId, publicationId }).guruIds;
+    // Cleared to nothing: hand the promo back to automatic linking instead of pinning "no links" as staff-set.
+    const empty = !input.publisherId && !publicationId && !guruIds.length;
+    return setPromoLinks(tx, index, promoId, { publisherId: input.publisherId, publicationId, guruIds }, actorId, { source: empty ? null : "staff" });
   });
   clearRegistryCache();
   return stored;
@@ -386,7 +398,7 @@ export type ManualLinks = { publisherId: string | null; publicationId: string | 
  * it has exactly one and none was picked. Marks the promo's links as set by staff, so the job leaves them alone.
  * Returns what was stored.
  */
-export async function setPromoLinks(tx: Tx, fullIndex: RegistryIndex, promoId: string, links: ManualLinks, actorId: string | null): Promise<ManualLinks | null> {
+export async function setPromoLinks(tx: Tx, fullIndex: RegistryIndex, promoId: string, links: ManualLinks, actorId: string | null, options: { source?: "staff" | null } = {}): Promise<ManualLinks | null> {
   const promo = await tx.promo.findFirst({ where: { id: promoId, deletedAt: null }, select: { id: true, organizationId: true } });
   if (!promo) return null;
   // Ids outside what the promo's organization may see are dropped.
@@ -396,7 +408,7 @@ export async function setPromoLinks(tx: Tx, fullIndex: RegistryIndex, promoId: s
   const publisherId = auto?.publisherId ?? (links.publisherId && index.publisherById.has(links.publisherId) ? links.publisherId : null);
   let guruIds = [...new Set(links.guruIds.filter((id) => index.guruById.has(id)))];
   if (!guruIds.length && auto?.guruIds.length) guruIds = auto.guruIds;
-  await tx.promo.update({ where: { id: promo.id }, data: { publisherRefId: publisherId, publicationRefId: publicationId, registryLinkSource: "staff" } });
+  await tx.promo.update({ where: { id: promo.id }, data: { publisherRefId: publisherId, publicationRefId: publicationId, registryLinkSource: options.source === undefined ? "staff" : options.source } });
   await tx.promoGuru.deleteMany({ where: { promoId: promo.id, guruId: { notIn: guruIds } } });
   if (guruIds.length) {
     await tx.promoGuru.createMany({ data: guruIds.map((guruId) => ({ organizationId: promo.organizationId, promoId: promo.id, guruId, source: "staff" })), skipDuplicates: true });

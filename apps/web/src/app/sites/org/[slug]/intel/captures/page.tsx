@@ -23,15 +23,22 @@ export default async function IntelInboxPage({
   const access = await intelAccess("read", slug);
   if (!access.ok) return <Denied title={access.error} />;
   const { scope } = access;
-  const filters = readFilters(search);
-  const [inbox, counts, publishers, experts, lists, topics] = await Promise.all([
-    listInbox(scope.organizationId, scope.brand.id, filters),
+  const asked = readFilters(search);
+  const [counts, publishers, experts, lists, topics] = await Promise.all([
     inboxCounts(scope.organizationId, scope.brand.id),
     emailPublisherOptions(scope.organizationId, scope.brand.id),
     registryOptions(scope.organizationId, scope.brand.id, "expert"),
     registryOptions(scope.organizationId, scope.brand.id, "list"),
     topicOptions(scope.organizationId, scope.brand.id),
   ]);
+  // An old link can name a guru or list that is no longer one (Intel's retired experts and lists): drop that filter
+  // instead of showing an empty inbox.
+  const filters = {
+    ...asked,
+    expert: asked.expert && experts.some((o) => o.id === asked.expert) ? asked.expert : "",
+    list: asked.list && lists.some((o) => o.id === asked.list) ? asked.list : "",
+  };
+  const inbox = await listInbox(scope.organizationId, scope.brand.id, filters);
   const registryFilters = [
     { key: "list" as const, label: "List", options: lists, value: filters.list },
     { key: "expert" as const, label: "Guru", options: experts, value: filters.expert },

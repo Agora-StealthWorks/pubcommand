@@ -1,4 +1,4 @@
-import { tenantDb } from "@pubcommand/db";
+import { tenantDb, type Prisma } from "@pubcommand/db";
 import { promoBrainNote } from "../../../../../modules/editorial/brain";
 import { fromDay, toDay } from "../../../../../modules/editorial/dates";
 import { planLaunchEvent, resolvePromoLinks, type ActivityEntry, type PromoLinks } from "../../../../../modules/editorial/promos";
@@ -141,8 +141,9 @@ export async function getPromoPickerOptions(organizationId: string, brandId: str
  * Make a promo's editor links exactly `editorIds`, in that order. The caller checks the ids
  * belong to the promo's brand (the pickers). Returns whether anything changed.
  */
-export async function setPromoEditors(organizationId: string, promoId: string, editorIds: string[]): Promise<boolean> {
-  const db = tenantDb(organizationId);
+export async function setPromoEditors(organizationId: string, promoId: string, editorIds: string[], tx?: Prisma.TransactionClient): Promise<boolean> {
+  // In the promo's own save transaction when given one, so a promo is never saved without its editors.
+  const db = tx ?? (tenantDb(organizationId) as unknown as Prisma.TransactionClient);
   const wanted = [...new Set(editorIds)];
   const current = await db.calendarPromoEditor.findMany({ where: { calendarPromoId: promoId }, select: { editorId: true, sortOrder: true } });
   const removed = current.filter((c) => !wanted.includes(c.editorId)).map((c) => c.editorId);

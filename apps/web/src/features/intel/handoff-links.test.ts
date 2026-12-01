@@ -78,12 +78,13 @@ describe("Intel email → Promo Analyzer", () => {
     expect(audit).toMatchObject({ targetType: "promo" });
   });
 
-  it("a changed publisher moves the promo's links (set by staff), keeping its gurus and writing no text", async () => {
+  it("a changed publisher moves the promo's links (set by staff), dropping the old publisher's gurus and writing no text", async () => {
     const links = await relinkHandoffPromo(promoId, { publisherId: ids.rival, calendarPublicationId: null }, null);
     expect(links).toMatchObject({ publisherId: ids.rival, publicationId: null });
     const promo = await promoOf(promoId);
     expect(promo).toMatchObject({ publisherRefId: ids.rival, publicationRefId: null, registryLinkSource: "staff", publisher: null, product: null });
-    expect(promo.guruLinks.map((g) => g.guruId)).toEqual([ids.editor]);
+    // Jane Editor belongs to the old publisher, so she does not follow the promo to the rival.
+    expect(promo.guruLinks.map((g) => g.guruId)).not.toContain(ids.editor);
   });
 });
 

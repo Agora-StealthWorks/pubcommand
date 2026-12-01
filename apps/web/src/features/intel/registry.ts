@@ -1,4 +1,5 @@
-import { appendOrgAudit, platformTx, Prisma, tenantDb } from "@pubcommand/db";
+import { appendOrgAudit, platformTx, Prisma, rawPrisma, tenantDb, withOrgContext } from "@pubcommand/db";
+import { cache } from "react";
 import {
   planMerge,
   planRefMove,
@@ -28,19 +29,30 @@ function isUniqueViolation(error: unknown): boolean {
 
 export type IntelRegistry = { index: RegistryIndex; lists: IntelRegistryList[] };
 
+// Kept for a minute on globalThis (pages and jobs are bundled separately), so an extraction run does not read every
+// list once per email; `fresh` (Rebuild links) reads them again.
+const LISTS = Symbol.for("pubcommand.intel.registryLists");
+type ListCache = { at: number; rows: IntelRegistryList[] };
+const LIST_TTL_MS = 60_000;
+
 /** Live, not ignored registry lists (ispy_lists) of live publishers. */
-async function loadRegistryLists(): Promise<IntelRegistryList[]> {
-  return platformTx((tx) =>
+async function loadRegistryLists(options: { fresh?: boolean } = {}): Promise<IntelRegistryList[]> {
+  const store = globalThis as unknown as Record<symbol, ListCache | undefined>;
+  const hit = store[LISTS];
+  if (!options.fresh && hit && Date.now() - hit.at < LIST_TTL_MS) return hit.rows;
+  const rows = await platformTx((tx) =>
     tx.ispyList.findMany({
       where: { deletedAt: null, isIgnored: false, publisher: { deletedAt: null } },
       select: { id: true, publisherId: true, publicationId: true, name: true, synonyms: true },
     }),
   );
+  store[LISTS] = { at: Date.now(), rows };
+  return rows;
 }
 
 /** The registry this organization may see (hidden publishers of other organizations left out) and its lists. */
 export async function loadIntelRegistry(organizationId: string, options: { fresh?: boolean } = {}): Promise<IntelRegistry> {
-  const [index, lists] = await Promise.all([loadRegistryIndex(options), loadRegistryLists()]);
+  const [index, lists] = await Promise.all([loadRegistryIndex(options), loadRegistryLists(options)]);
   const view = orgRegistry(index, organizationId);
   return { index: view, lists: lists.filter((list) => view.publisherById.has(list.publisherId)) };
 }
@@ -168,21 +180,29 @@ export type RegistryUse = { id: string; name: string; publisher: string | null; 
  * The registry gurus (`expert`) or lists (`list`) this brand's live emails and videos are linked to, with how many
  * name each, most used first. Names come from the registry.
  */
-export async function registryUses(organizationId: string, brandId: string, kind: "expert" | "list"): Promise<RegistryUse[]> {
-  const db = tenantDb(organizationId);
+// Counted in the database (one row per guru or list), once per request (React cache: the inbox and the tabs ask twice).
+export const registryUses = cache(registryUsesUncached);
+
+async function registryUsesUncached(organizationId: string, brandId: string, kind: "expert" | "list"): Promise<RegistryUse[]> {
   const counts = new Map<string, number>();
-  const add = (id: string | null) => {
-    if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
-  };
   if (kind === "expert") {
-    const [emails, videos] = await Promise.all([
-      db.intelEmail.findMany({ where: { brandId, deletedAt: null, NOT: { ispyGuruIds: { isEmpty: true } } }, select: { ispyGuruIds: true }, take: 20_000 }),
-      db.intelVideo.findMany({ where: { brandId, deletedAt: null, NOT: { ispyGuruIds: { isEmpty: true } } }, select: { ispyGuruIds: true }, take: 5_000 }),
-    ]);
-    for (const row of [...emails, ...videos]) for (const id of row.ispyGuruIds) add(id);
+    const rows = await withOrgContext(rawPrisma(), organizationId, (tx) =>
+      tx.$queryRaw<{ id: string; n: bigint }[]>`
+        SELECT id::text AS id, count(*) AS n FROM (
+          SELECT unnest(ispy_guru_ids) AS id FROM intel_emails WHERE organization_id = ${organizationId}::uuid AND brand_id = ${brandId}::uuid AND deleted_at IS NULL
+          UNION ALL
+          SELECT unnest(ispy_guru_ids) AS id FROM intel_videos WHERE organization_id = ${organizationId}::uuid AND brand_id = ${brandId}::uuid AND deleted_at IS NULL
+        ) ids GROUP BY 1`,
+    );
+    for (const row of rows) counts.set(row.id, Number(row.n));
   } else {
-    const emails = await db.intelEmail.findMany({ where: { brandId, deletedAt: null, ispyListId: { not: null } }, select: { ispyListId: true }, take: 20_000 });
-    for (const row of emails) add(row.ispyListId);
+    const rows = await withOrgContext(rawPrisma(), organizationId, (tx) =>
+      tx.$queryRaw<{ id: string; n: bigint }[]>`
+        SELECT ispy_list_id::text AS id, count(*) AS n FROM intel_emails
+        WHERE organization_id = ${organizationId}::uuid AND brand_id = ${brandId}::uuid AND deleted_at IS NULL AND ispy_list_id IS NOT NULL
+        GROUP BY 1`,
+    );
+    for (const row of rows) counts.set(row.id, Number(row.n));
   }
   if (!counts.size) return [];
   const { index } = await loadIntelRegistry(organizationId);

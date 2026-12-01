@@ -264,7 +264,7 @@ export function checkNewPromoLinks(
  * Analyzer), from ids the source already knows. `index` is the registry the promo's organization may see; ids outside
  * it are dropped. A publication under another publisher than the known one is a conflict and is left out (never a
  * silent cross-link); a publication alone brings its publisher. Experts link only by exact name or alias among that
- * publisher's own gurus (its primary or secondary publisher, or one of its publications); with no publisher, none link.
+ * publisher's own gurus (its publisher, or the publisher of one of its publications); with no publisher, none link.
  * When no expert links, a publication with one guru (or one editor) brings it. Never a new registry record.
  */
 export function handoffLinks(
@@ -299,7 +299,8 @@ export type RegistryOptions = {
   gurus: RegistryOption[];
 };
 
-const guruPublisherIds = (index: RegistryIndex, g: RegistryGuru) =>
+/** The publishers a guru belongs to: its own and its publications' publishers. */
+export const guruPublisherIds = (index: RegistryIndex, g: RegistryGuru) =>
   new Set([g.publisherId, ...g.publicationIds.map((id) => index.publicationById.get(id)?.publisherId)].filter((x): x is string => Boolean(x)));
 
 export const publicationLabel = (p: Pick<RegistryPublication, "name" | "code">) => (p.code ? `${p.name} (${p.code})` : p.name);

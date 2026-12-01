@@ -1,6 +1,6 @@
 "use server";
 
-import { appendOrgAudit, tenantDb } from "@pubcommand/db";
+import { appendOrgAudit, rawPrisma, tenantDb, withOrgContext } from "@pubcommand/db";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { fromDay, isDay } from "../../../../../modules/editorial/dates";
@@ -73,11 +73,14 @@ export async function createPromoAction(formData: FormData) {
   const options = await loadOptions(ctx.resolved.id, ctx.brand.id);
   const data = await promoInput(ctx, formData, options, null);
   if (!data.name) redirect(withMessage(back, "error", "Give the promo a name."));
-  const promo = await tenantDb(ctx.resolved.id).calendarPromo.create({
-    data: { organizationId: ctx.resolved.id, brandId: ctx.brand.id, ...promoRow(data), createdById: ctx.actorId, updatedById: ctx.actorId },
-    select: { id: true },
+  const promo = await withOrgContext(rawPrisma(), ctx.resolved.id, async (tx) => {
+    const made = await tx.calendarPromo.create({
+      data: { organizationId: ctx.resolved.id, brandId: ctx.brand.id, ...promoRow(data), createdById: ctx.actorId, updatedById: ctx.actorId },
+      select: { id: true },
+    });
+    await setPromoEditors(ctx.resolved.id, made.id, data.editorIds, tx);
+    return made;
   });
-  await setPromoEditors(ctx.resolved.id, promo.id, data.editorIds);
   await logPromoActivity(ctx.resolved.id, promo.id, ctx.actorId, [{ kind: "created", toValue: data.stage }]);
   await appendOrgAudit(ctx.resolved.id, {
     actorId: ctx.actorId,
@@ -104,11 +107,10 @@ export async function updatePromoAction(formData: FormData) {
   const options = await loadOptions(ctx.resolved.id, ctx.brand.id);
   const data = await promoInput(ctx, formData, options, before);
   if (!data.name) redirect(withMessage(back, "error", "Give the promo a name."));
-  await tenantDb(ctx.resolved.id).calendarPromo.updateMany({
-    where: { id: before.id },
-    data: { ...promoRow(data), updatedById: ctx.actorId },
+  await withOrgContext(rawPrisma(), ctx.resolved.id, async (tx) => {
+    await tx.calendarPromo.updateMany({ where: { id: before.id }, data: { ...promoRow(data), updatedById: ctx.actorId } });
+    await setPromoEditors(ctx.resolved.id, before.id, data.editorIds, tx);
   });
-  await setPromoEditors(ctx.resolved.id, before.id, data.editorIds);
   const changes = promoChanges(snapshot(before), snapshot(data));
   await logPromoActivity(ctx.resolved.id, before.id, ctx.actorId, changes);
   await appendOrgAudit(ctx.resolved.id, {

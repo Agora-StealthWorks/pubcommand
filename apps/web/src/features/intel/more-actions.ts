@@ -316,7 +316,7 @@ export async function rebuildLinks(formData: FormData) {
   const back = kind === "list" ? "/ispy/lists" : kind === "topic" ? TOPICS : "/ispy/experts";
   const scope = await writeScope(back);
   const count = await relinkAll(scope.organizationId, scope.brand.id);
-  await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "intel.registry.relinked", targetType: "intel_email", targetId: String(count) });
+  await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "intel.registry.relinked", targetType: "brand", targetId: scope.brand.id, metadata: { relinked: count } });
   go(back, { notice: `Re-linked ${count} emails and videos to gurus, lists and topics.` });
 }
 

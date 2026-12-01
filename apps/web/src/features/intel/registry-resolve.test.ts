@@ -8,7 +8,7 @@ import { registryGuruNamesOf, resolveIntelExperts, resolveIntelList, type IntelR
  * name links only by exact name or alias, editors only; anything else stays text and nothing is created.
  */
 const publisher = (id: string, extra: Partial<RegistryPublisher> = {}): RegistryPublisher => ({ id, name: `Pub ${id}`, type: "COMPETITOR", domains: [], linkedOrganizationId: null, ...extra });
-const guru = (id: string, name: string, extra: Partial<RegistryGuru> = {}): RegistryGuru => ({ id, name, aliases: [], publisherId: "p1", secondaryPublisherIds: [], publicationIds: ["pub1"], ...extra });
+const guru = (id: string, name: string, extra: Partial<RegistryGuru> = {}): RegistryGuru => ({ id, name, aliases: [], publisherId: "p1", publicationIds: ["pub1"], ...extra });
 
 const index = buildRegistryIndex({
   publishers: [publisher("p1"), publisher("p2"), publisher("hidden", { hideFromOtherOrgs: true, linkedOrganizationId: "org-other" })],

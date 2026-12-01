@@ -86,13 +86,13 @@ afterAll(async () => {
 
 describe("loadMarketPromoView", () => {
   it("loads an external promo read-only and refuses internal, merged and deleted ones", async () => {
-    const market = await loadMarketPromoView(promo.external);
+    const market = await loadMarketPromoView(promo.external, null, { viewerOrgId: ids.reader });
     expect(market).toMatchObject({ title: `${tag} Project AI Clone`, publisher: "Paradigm", gurus: ["Altucher"] });
     expect(market!.view).toMatchObject({ promoId: promo.external, bucket: "back_end", canScore: false });
     expect(market!.view.prediction).toMatchObject({ band: "high" });
     // Linked: the registry names, never the old text.
     expect(await loadMarketPromoView(promo.linked, null, { viewerOrgId: ids.reader })).toMatchObject({ publisher: `Registry House ${suffix}`, gurus: [`Registry Guru ${suffix}`] });
-    for (const id of [promo.internal, promo.merged, promo.deleted, promo.winner, "not-a-uuid"]) expect(await loadMarketPromoView(id)).toBeNull();
+    for (const id of [promo.internal, promo.merged, promo.deleted, promo.winner, "not-a-uuid"]) expect(await loadMarketPromoView(id, null, { viewerOrgId: ids.reader })).toBeNull();
   });
 });
 
@@ -102,5 +102,11 @@ describe("organization lists leave merged promos out", () => {
     expect(listed).toEqual([promo.winner]);
     const { promos } = await brandPromoData(ids.reader, ids.readerBrand);
     expect(promos.map((p) => p.id)).toEqual([promo.winner]);
+  });
+});
+
+describe("loadMarketPromoView without a viewer", () => {
+  it("returns nothing for an organization view that does not say who is looking", async () => {
+    expect(await loadMarketPromoView("00000000-0000-4000-8000-000000000000")).toBeNull();
   });
 });
