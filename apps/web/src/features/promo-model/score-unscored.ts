@@ -38,6 +38,8 @@ export const SCORE_UNSCORED_STATE = "promo_model.score_unscored_run";
 export const DEFAULT_CAP_USD = 150;
 export const MAX_CAP_USD = 1000;
 export const DEFAULT_BATCH_SIZE = 10;
+/** Promos scored at the same time by the backlog (below MAX_CONCURRENT_SCORING, which people's Score now shares). */
+export const BACKLOG_WORKERS = Math.max(1, MAX_CONCURRENT_SCORING - 1);
 export const MAX_BATCH_SIZE = 50;
 /** A batch stops starting new promos after this long (the job's timeout is longer). */
 const BATCH_BUDGET_MS = 25 * 60_000;
@@ -358,7 +360,9 @@ async function runBatch(start: RunState, options: RunOptions, scope: { organizat
       await save();
     }
   };
-  await Promise.all(Array.from({ length: MAX_CONCURRENT_SCORING }, () => worker()));
+  // One promo at a time: the backlog never takes both scoring slots, so people's own Score now still has room and the
+  // provider is not flooded (its rate limits are shared across the account).
+  await Promise.all(Array.from({ length: BACKLOG_WORKERS }, () => worker()));
 
   state.batches += 1;
   state.remaining = (await findUnscored({ ...scope, exclude: state.excluded })).length;
