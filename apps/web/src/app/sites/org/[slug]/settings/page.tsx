@@ -8,7 +8,8 @@ import { orgBrandingSummary } from "@/features/org-branding/server";
 import { Denied, Flash, PageHeader } from "@/components/ui";
 import { getOrgContext } from "@/lib/org";
 import { saveOrganizationBranding, updateSettings, updateSlug } from "@/server/org-actions";
-import { SENT_RULE, readPlatformSharing } from "@/features/promo-model/sharing";
+import { readPlatformSharing } from "@/features/promo-model/sharing";
+import { VISIBILITY_RULE } from "@/features/promo-model/visibility";
 import { saveOrgPromoSharing } from "@/features/promo-model/sharing-actions";
 
 export default async function SettingsPage({
@@ -66,10 +67,10 @@ export default async function SettingsPage({
           <label className="flex min-h-11 items-start gap-3 text-sm">
             <input type="checkbox" name="shareSentPromos" defaultChecked={settings?.shareSentPromos ?? true} className="mt-1 h-4 w-4" />
             <span>
-              <span className="font-semibold">Share our sent promos with other organizations</span>
+              <span className="font-semibold">Share our promos with other organizations</span>
               <span className="mt-0.5 block text-muted">
-                Other organizations see your promos that have already been sent (title, publisher, publication, guru, mail date, grades
-                and results tier), read-only. Never your revenue or other money. {SENT_RULE}
+                Other organizations see your promos that are shown to all organizations (title, publisher, publication, guru, mail date,
+                grades and results tier), read-only. Never your revenue or other money. {VISIBILITY_RULE}
               </span>
             </span>
           </label>

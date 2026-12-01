@@ -3,6 +3,7 @@ import { Denied } from "@/components/ui";
 import { loadMarketPromoView } from "@/features/promo-model/market";
 import { PromoRecord, resolveRecordTab } from "@/features/promo-model/ui/promo-record";
 import { promoPage } from "@/features/promos/guard";
+import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
 
 /** Market promos are read-only here: the record's forms are never shown, so these never post. */
 async function readOnly(): Promise<void> {
@@ -21,7 +22,8 @@ export default async function MarketPromoPage({
   const query = await searchParams;
   const access = await promoPage(slug, "promo.read");
   if ("denied" in access) return access.denied === "notfound" ? notFound() : <Denied title={access.denied} />;
-  const market = await loadMarketPromoView(promoId, query.version);
+  // The console reads every market promo; organizations only those shown to all organizations.
+  const market = await loadMarketPromoView(promoId, query.version, { platform: access.ctx.resolved.slug === CONSOLE_ORG_SLUG });
   if (!market) notFound();
   const { tab } = resolveRecordTab(query.tab);
   const actions = { addDraft: readOnly, scoreNow: readOnly, updateBreakdown: readOnly, setPromoModelFields: readOnly };

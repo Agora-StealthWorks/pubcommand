@@ -36,6 +36,9 @@ import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
 import { normalizeCode } from "../../../../../../../../../modules/promo-studio/performance";
 import { readStaff } from "@/lib/auth";
 import { siteUrl } from "@/lib/request";
+import { OWNER_VISIBLE, readPromoVisibility } from "@/features/promo-model/visibility";
+import { VisibilitySelect } from "@/features/promo-model/ui/visibility-select";
+import { MissingLinksNotice, missingPromoLinks } from "@/features/promo-model/ui/missing-links";
 
 /** Where a merged promo's link goes: the winner on this site, or on its organization's site when the viewer may open it. */
 async function mergedPromoHref(
@@ -97,11 +100,13 @@ export default async function PromoPage({
     return <Denied title={access.denied} />;
   }
   const { ctx, writable } = access;
-  const loaded = await loadPromo(ctx.resolved.id, ctx.brand.id, promoId);
+  const inConsole = ctx.resolved.slug === CONSOLE_ORG_SLUG;
+  // An organization never opens a "Platform admins only" promo, its own included; the console opens every promo.
+  const loaded = await loadPromo(ctx.resolved.id, ctx.brand.id, promoId, { console: inConsole });
   if (!loaded) {
     // A promo of another brand of this organization (Our promos lists every brand): switch to its brand and open it.
-    if (ctx.resolved.slug !== CONSOLE_ORG_SLUG && /^[0-9a-f-]{36}$/i.test(promoId)) {
-      const otherBrand = await tenantDb(ctx.resolved.id).promo.findFirst({ where: { id: promoId, deletedAt: null, mergedIntoId: null }, select: { brandId: true } });
+    if (!inConsole && /^[0-9a-f-]{36}$/i.test(promoId)) {
+      const otherBrand = await tenantDb(ctx.resolved.id).promo.findFirst({ where: { id: promoId, deletedAt: null, mergedIntoId: null, AND: [OWNER_VISIBLE] }, select: { brandId: true } });
       const limited = "membershipBrandId" in ctx.subject ? ctx.subject.membershipBrandId : null;
       if (otherBrand && otherBrand.brandId !== ctx.brand.id && (!limited || limited === otherBrand.brandId)) redirect(`/promo-studio/${promoId}/brand`);
     }
@@ -124,6 +129,8 @@ export default async function PromoPage({
   const baseSections: readonly (readonly [string, string])[] = busy ? [["live", "Analysis (live)"]] : v2 ? SECTION_TABS : legacy ? LEGACY_TABS : [];
   const reviewSections: readonly (readonly [string, string])[] = !busy && hasOldCub ? [...baseSections, CUB_TAB] : baseSections;
   const section = reviewSections.some(([key]) => key === askedSection) ? askedSection! : (reviewSections[0]?.[0] ?? null);
+  // The console, for platform admins: the Visibility dropdown.
+  const visibility = inConsole && hasFullPlatformAccess((await readStaff(ctx.auth.user.id))?.role) ? await readPromoVisibility(promo.id) : null;
   const [packages, insights, pickerOptions, view] = await Promise.all([
     tab === "more" ? listPackages(ctx.resolved.id, promo.id) : Promise.resolve([]),
     promoInsights(ctx.resolved.id, ctx.brand.id, promo.id),
@@ -285,7 +292,18 @@ export default async function PromoPage({
           {promo.promoStatus ? <Badge>{promo.promoStatus}</Badge> : null}
         </>
       }
-      notices={<Flash error={query.error} notice={query.notice} />}
+      notices={
+        <>
+          <Flash error={query.error} notice={query.notice} />
+          {visibility ? (
+            <div className="rounded-lg border border-line bg-white px-4 py-3">
+              <VisibilitySelect promoId={promo.id} state={visibility} returnTo={`/promo-studio/${promo.id}`} />
+              <p className="mt-1 text-xs text-muted">Who sees this promo. Platform admins only; saved as soon as you choose.</p>
+            </div>
+          ) : null}
+          {view && missingPromoLinks(view.registry) ? <MissingLinksNotice promoId={promo.id} writable={writable} /> : null}
+        </>
+      }
       panels={{
         review,
         package: <PackageTab promoId={promo.id} packages={packages} writable={writable} analyzed={Boolean(current)} />,

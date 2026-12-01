@@ -1,12 +1,13 @@
 /**
- * Sharing sent promos between organizations (docs/PROMO-MODEL.md, "Promos other organizations have sent").
+ * Sharing promos between organizations (docs/PROMO-MODEL.md, "Who sees a promo").
  *
  * An organization sees another organization's promo (read-only, no money) only when all of these hold:
- * - the platform setting "Organizations can see promos other organizations have already sent" is on
- *   (platform_settings key `promo_model.share_sent_promos`, console → Promo Model → Sharing; default on);
- * - the owning organization shares its sent promos (org_settings.share_sent_promos, Settings → General; default on);
- * - the promo is SENT (SENT_RULE below), live and not merged, internal or affiliate (market promos are the Market tab),
- *   and not in the console workspace;
+ * - the promo's visibility is "All organizations" (visibility.ts: a platform admin's choice, else the default rule;
+ *   this replaced the old "sent" rule on 1 December 2026);
+ * - the platform setting "Organizations can see other organizations' promos" is on (platform_settings key
+ *   `promo_model.share_sent_promos`, console → Promo Model → Sharing; default on);
+ * - the owning organization shares its promos (org_settings.share_sent_promos, Settings → General; default on);
+ * - the promo is live and not merged, internal or affiliate (market promos are the Market tab);
  * - its registry publisher is not hidden from the viewer (iSpy "hide from other organizations").
  * The copy (versions, breakdown, copy factors) is shown only when the owner also shares the copy
  * (org_settings.share_sent_promo_copy; default on). Reads go through platformTx with these filters written out; RLS is
@@ -16,9 +17,6 @@ import { appendOrgAudit, appendPlatformAudit, platformTx, rawPrisma, tenantDb } 
 
 export const PROMO_SHARING_SETTING = "promo_model.share_sent_promos";
 
-/** The one rule for "sent", in plain words (shown in the settings and the docs). */
-export const SENT_RULE =
-  "A promo counts as sent when Reporting (not the testbed) has a first sale for its creative code, or its mail month is before the current month.";
 
 /** The platform switch (default on when never set). */
 export async function readPlatformSharing(): Promise<boolean> {

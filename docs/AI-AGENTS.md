@@ -259,7 +259,11 @@ with a `pca_` key.
   - iSpy: the same `ispy_*` read tools over both feeds, plus `ispy_routing` (routing rules, with hits), the source of each email in `ispy_email` (inbox, provider), `ispy_unsorted` (emails no rule
     placed, and candidate lists' mail) and `ispy_list_candidates` (new lists waiting for
     approval). Behind **Can make admin changes**: `ispy_send_to_analyzer` (a promo or copy into
-    the console workspace's Promo Analyzer, audited). Approving lists, merges and rule edits stay
+    the console workspace's Promo Analyzer, audited). Like every new promo it needs its registry publisher and at
+    least one guru: `publisher_id` and `guru_ids` are required (`publication_id` optional, it brings its publisher), and
+    without them it refuses before creating anything (`docs/PROMO-MODEL.md`, "Publisher and guru are required").
+    Promo reads by organization agents (`promo_search`, `promo_get`, `promo_results`, `promo_best_performers`,
+    `promo_model_get`) leave out promos set to **Platform admins only**; platform agents read them. Approving lists, merges and rule edits stay
     with people in Admin → iSpy.
   - Admin changes, only when the agent's **Can make admin changes** is on (default on, can be
     switched off per agent): `suspend_organization` (and resume), `change_organization_plan`,

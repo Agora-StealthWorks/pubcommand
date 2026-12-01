@@ -2,6 +2,9 @@
  * The market promo library (plan §5.1): promos with ownership "external" (Paradigm, Banyan, Stansberry… captured by
  * PubCommand staff in the console workspace) that every organization may read as a shared swipe library.
  *
+ * Visibility (visibility.ts): an external promo's default is "All organizations"; a platform admin can make one
+ * "Organization only" or "Platform admins only", and then only the console reads it.
+ *
  * Server-only, read-only. Reads cross organizations, so they go through platformTx (bypass RLS) and are always
  * filtered to external promos that are not deleted and not merged into another promo. Never returns money
  * (revenue, orders, price): the list carries the prediction band and the pull rank only.
@@ -10,6 +13,7 @@ import { platformTx, type Prisma } from "@pubcommand/db";
 import { normalizeCode } from "../../../../../modules/promo-studio/performance";
 import { bucketOf } from "./pipeline";
 import { loadPromoModelView } from "./view";
+import { MARKET_VISIBLE } from "./visibility";
 import type { PromoBand, PromoBucket, PromoModelView } from "./view-types";
 
 export type MarketPromoFilters = {
@@ -22,6 +26,8 @@ export type MarketPromoFilters = {
   hasCopy?: boolean;
   limit?: number;
   offset?: number;
+  /** The console reads every market promo; organizations only those whose visibility is "All organizations". */
+  platform?: boolean;
 };
 
 export type MarketPromoListItem = {
@@ -63,6 +69,7 @@ export async function listMarketPromos(filters: MarketPromoFilters = {}): Promis
 
   return platformTx(async (tx) => {
     const and: Prisma.PromoWhereInput[] = [MARKET_WHERE];
+    if (!filters.platform) and.push(MARKET_VISIBLE);
     if (query) {
       and.push({
         OR: [
@@ -139,12 +146,13 @@ export type MarketPromoView = { view: PromoModelView; title: string; publisher: 
 
 /**
  * One market promo's record, read-only: the owner's Promo Model view (loaded with the owner organization and brand),
- * with scoring turned off. Null unless the promo is external, not deleted and not merged.
+ * with scoring turned off. Null unless the promo is external, not deleted and not merged, and (for an organization,
+ * `platform` false) its visibility is "All organizations".
  */
-export async function loadMarketPromoView(promoId: string, versionId?: string | null): Promise<MarketPromoView | null> {
+export async function loadMarketPromoView(promoId: string, versionId?: string | null, options: { platform?: boolean } = {}): Promise<MarketPromoView | null> {
   if (!/^[0-9a-f-]{36}$/i.test(promoId)) return null;
   const promo = await platformTx((tx) =>
-    tx.promo.findFirst({ where: { id: promoId, ...MARKET_WHERE }, select: { organizationId: true, brandId: true, title: true, publisher: true, gurus: true } }),
+    tx.promo.findFirst({ where: { id: promoId, ...MARKET_WHERE, ...(options.platform ? {} : { AND: [MARKET_VISIBLE] }) }, select: { organizationId: true, brandId: true, title: true, publisher: true, gurus: true } }),
   );
   if (!promo) return null;
   const view = await loadPromoModelView(promo.organizationId, promo.brandId, promoId, versionId);

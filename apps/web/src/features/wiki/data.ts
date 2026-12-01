@@ -2,6 +2,7 @@ import { rawPrisma, tenantDb } from "@pubcommand/db";
 import { getBranding, getEditor, getEditors, getPublication, getPublications, type Editor, type Publication } from "../pubsetup/read";
 import { approvedCounts, approvedForEditor, approvedForPublication, latestApproved } from "../testimonials/read";
 import { matchPublication } from "../../../../../modules/pubsetup/brain";
+import { OWNER_VISIBLE } from "../promo-model/visibility";
 
 /**
  * The wiki's loaders. Publications, editors and branding come only from the
@@ -49,7 +50,7 @@ export async function wikiPublication(organizationId: string, brandId: string, r
         })
       : Promise.resolve([]),
     options.promos
-      ? db.promo.findMany({ where: { brandId, deletedAt: null, mergedIntoId: null, product: { not: null } }, orderBy: { createdAt: "desc" }, take: 500, select: { id: true, title: true, product: true, promoType: true, promoStatus: true } })
+      ? db.promo.findMany({ where: { brandId, deletedAt: null, mergedIntoId: null, product: { not: null }, AND: [OWNER_VISIBLE] }, orderBy: { createdAt: "desc" }, take: 500, select: { id: true, title: true, product: true, promoType: true, promoStatus: true } })
       : Promise.resolve([]),
     options.promos ? getPublications(organizationId, brandId) : Promise.resolve([]),
   ]);

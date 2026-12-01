@@ -34,7 +34,7 @@ One promo in, one streamed written review out (watched live), then a blind **Pro
 
 ## The analysis pipeline
 
-1. **Upload** (`features/promos/actions.ts#createPromo`): a .docx, .pdf, .txt or pasted copy, plus optional: approximate run start date, promo / creative code (saved as the promo's one `creative` row in `promo_codes`; its first three characters are the product), front-end or back-end (`promos.bucket`), planned mail month (`promos.mail_month`) and the details (publication/product, type…). The text is extracted (`extractSource`); the original file is kept in `promo_files`. The promo goes to `QUEUED` and the run starts with `after()`, so the request returns at once.
+1. **Upload** (`features/promos/actions.ts#createPromo`): a .docx, .pdf, .txt or pasted copy, the promo's **publisher and at least one guru** from the Publications registry (required: the form's cascading pickers, `features/promo-model/ui/new-promo-registry.tsx`; a publication fills its publisher and its only editor; the server action refuses without them before saving anything and saves them as set by staff), plus optional: approximate run start date, promo / creative code (saved as the promo's one `creative` row in `promo_codes`; its first three characters are the product), front-end or back-end (`promos.bucket`), planned mail month (`promos.mail_month`) and the details (publication/product, type…). The text is extracted (`extractSource`); the original file is kept in `promo_files`. The promo goes to `QUEUED` and the run starts with `after()`, so the request returns at once.
 2. **Context** (`features/promos/server.ts#gatherContext`), all sent as a second system block after the cached instructions:
    - the brand and its reader (`brandPromptContext`), never a hardcoded avatar;
    - the brand's publications and editors from Publication Setup;
@@ -182,16 +182,33 @@ the filtered length, no per-row queries), with the pure parts in `directory-core
 - Six tabs (`?tab=`): `breakdown` (spec list, edit form at `&edit=1`, the copy-factor heat strip and the held rules that moved it), `factors` (`&filter=held|gaps`), `review` (the existing review sections without CUB, `&section=`), `versions` (list + scoring details form), `results`, and `more`: sections Documents (`#files`), Package (`#package`), Copy (`#copy`), Details (`#details`), Training read-only (`#training`) and History (`#history`). Old keys (`?tab=summary`, `headline`…) open Review at that section; old `?tab=files|package|copy|details|training|history` links redirect to `?tab=more#<section>` keeping the other parameters (`legacyTabHref` in `ui/format.ts`).
 - Data comes from `loadPromoModelView` through the one adapter file `features/promo-model/ui/data.ts` (contract: `features/promo-model/view-types.ts`). Draft upload, scoring, breakdown edits and scoring details post to the server actions `addDraft`, `scoreNow`, `updateBreakdown`, `setPromoModelFields` through the same file; the form field names are listed there.
 
-### Promos sent by other organizations (read-only)
+### Promos shown to other organizations (read-only)
 
 `/promo-studio/shared/<id>` (org sites and the console mirror; `features/promo-model/shared.ts#loadSharedPromo`): an
 **At a glance** box (publisher, publication, guru, creative code, type, mail date, result grade and tier, predicted
 grade) and, when the owner shares its copy, the promo record with `writable=false` (Breakdown, Copy factors, Versions;
-no review, results, files, drafts or scoring). An organization opens only promos the sharing rules allow (platform
-switch "Organizations can see promos other organizations have already sent", the owner's **Settings → General →
-Promo sharing**, the sent rule, not external, not the console workspace, publisher not hidden from it); anything else
-is a 404. The console opens any promo and shows its organization and brand (platform admins get **Open in …**).
-Rule and settings: `docs/PROMO-MODEL.md`, "Promos other organizations have sent".
+no review, results, files, drafts or scoring). An organization opens only promos whose visibility is **All organizations** and that the sharing rules allow (platform
+switch "Organizations can see other organizations' promos", the owner's **Settings → General → Promo sharing**, not
+external, publisher not hidden from it); anything else is a 404. The console opens any promo and shows its organization
+and brand (platform admins get **Open in …** and the **Visibility** dropdown). Rules: `docs/PROMO-MODEL.md`, "Who sees
+a promo".
+
+### Visibility (console, platform admins)
+
+Each promo is **Organization only**, **All organizations** or **Platform admins only** (`features/promo-model/visibility.ts`).
+The default is computed at read time (SQL `promo_default_visibility`): a creative code, or a publisher that is not on
+PubCommand, means All organizations; a PubCommand organization's publication without a creative code means
+Organization only; a console promo with no links means Platform admins only. Platform admins change it with the
+**Visibility** dropdown (console Promo Directory column, and the top of the console's promo page), which saves at once,
+shows "(default)" next to a computed value and offers "Reset to default"; audited `promo.visibility_set` on the
+platform and the organization. "Platform admins only" hides a promo from its own organization too (directory, page,
+Word export, the Analyzer list, the wiki's promos box, organization agents). Organizations see no new control.
+
+### Add publisher and guru
+
+A promo with no registry publisher, or no guru, shows **Add publisher and guru** at the top of its page (writers get a
+button that opens the registry pickers on the Breakdown tab). It can still be viewed and edited. In the console it is
+flagged **Needs publisher and guru** in the Promo Directory, with the filter **Missing publisher or guru**.
 
 ### Copy needed
 

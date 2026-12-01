@@ -33,7 +33,7 @@ The **Promo Directory** is the first page you see when you open **Promos**. It i
    *You'll see:* **Promo Directory** at the top and a filter bar right above the table.
 2. In the filter bar, pick one of the three tabs:
    - **Our promos**: every promo of your organization, from all its brands (for example both Monument Traders Alliance and The Oxford Club). If you can only work in one brand, you only see that brand.
-   - **Sent by other organizations**: promos other organizations on PubCommand have already sent, read-only (see below).
+   - **Sent by other organizations**: promos other organizations on PubCommand share with everyone, read-only (see below).
    - **Market**: other publishers' promos the PubCommand team collected, read-only.
 3. Type in the search box to find a title, publisher, guru or code.
 4. Narrow the list with the drop-downs: **All brands** (when your organization has more than one), **All publishers**, **All publications**, **All gurus**, **Any type** (Front-end or Back-end), **Any tier**, **Any prediction**, **Copy: any** (**Has copy** or **Missing copy**), and the **Mailed … to …** months. Choose how to sort (**Newest mail date**, **Oldest mail date**, **Title A–Z**, **Best tier first**). Click **Apply**.
@@ -63,15 +63,22 @@ Tips:
 2. Add the promo one of two ways:
    - **Promo file**: a Word (.docx) or PDF file up to 50 MB. Scanned PDFs work too.
    - **…or paste the copy** into the box.
-3. Optional but helpful:
+3. Fill in **Publisher and guru (required)**. Every new promo needs both:
+   - Pick the **Publication** if you know it: its **Publisher** is filled in for you, and so is its editor when it has
+     only one.
+   - Or pick the **Publisher** first, then tick at least one guru under **Gurus** (use **Search gurus** to find one).
+   - Missing a publisher or guru in the lists? Ask a PubCommand admin to add it under **Publications**.
+   *You'll see:* a message if you click **Upload and analyze** without a publisher or a guru. Nothing is saved until
+   both are chosen, and your file and pasted copy stay in the form.
+4. Optional but helpful:
    - **Title**.
    - **Approx. date it started running**, so the AI knows when it ran.
    - **Promo / creative code**, to link it to its sales and its product.
    - **Front-end or back-end**, and the **Planned mail month**. The prediction needs front-end or back-end (or the promo type), and uses the mail month to judge timing.
    - **Details**: publisher, guru(s), product, price, promo type and status. Leave blanks and the AI fills them in.
-4. Click **Upload and analyze**.
+5. Click **Upload and analyze**.
    *You'll see:* the review being written live: headline and the 4 U's, outline, the 16-Word Sales Letter, offer, tease and promo facts.
-5. When the review is done, the **prediction** starts by itself if you filled in the **Planned mail month**. It takes a few minutes. Without a planned month, or for an older promo, click **Score now** on the promo page when you want one.
+6. When the review is done, the **prediction** starts by itself if you filled in the **Planned mail month**. It takes a few minutes. Without a planned month, or for an older promo, click **Score now** on the promo page when you want one.
 
 You can close the tab. The review and the prediction finish anyway and appear in the **Promo Directory**.
 
@@ -148,14 +155,24 @@ Next to the type at the top of the promo you see where it came from:
 
 To override it, open **Versions & drafts**, pick **Front-end** or **Back-end** under **Front-end or back-end** and click **Save scoring details**. Pick **Automatic** to go back to the publication's choice.
 
+### Add publisher and guru (older promos)
+
+Older promos may have no publisher or guru yet. Their page shows a yellow **Add publisher and guru** box. You can still
+open and edit the promo as usual.
+
+1. Click **Add publisher and guru** in the yellow box.
+   *You'll see:* the **Publisher, publication and gurus** pickers on the **Breakdown** tab.
+2. Pick the publication (or the publisher), tick the guru(s) and click **Save links**.
+   *You'll see:* **Publisher, publication and gurus saved.** and the yellow box is gone.
+
 ### Fix the breakdown
 
 On **Breakdown**, click **Edit**, correct the fields and click **Save breakdown**. Your corrections are kept; the review won't overwrite them.
 
-## See promos other organizations have sent
+## See other organizations' promos
 
-Other organizations on PubCommand can share the promos they have **already sent**, so you can learn from them. You
-only see what they chose to share, and never their revenue, orders or any other money.
+Other organizations on PubCommand share some of their promos with everyone, so you can learn from them. You only see
+promos shown to all organizations, and never their revenue, orders or any other money.
 
 1. In the left menu, click **Promos** → **Promo Directory**.
 2. In the filter bar, click **Sent by other organizations**.
@@ -166,10 +183,10 @@ only see what they chose to share, and never their revenue, orders or any other 
    the headline, the **Breakdown**, **Copy factors** and **Versions & drafts**. If not, it says so.
 
 Good to know:
-- A promo counts as **sent** when Reporting has a real first sale for its creative code, or its mail month is before this month. Promos that have not been sent yet never show here.
+- Which promos show here: by default, promos with a creative code and promos of publishers that are not on PubCommand. A promo of a PubCommand organization's publication without a creative code stays with its organization. PubCommand's platform admins can change this for any promo.
 - You can't edit, add drafts to or score another organization's promo.
 - If you don't see the **Sent by other organizations** tab, PubCommand has sharing turned off for now.
-- Your organization admin decides whether your own sent promos are shared: **Settings → General → Promo sharing**.
+- Your organization admin decides whether your own promos are shared at all: **Settings → General → Promo sharing**.
 
 ## Add the copy to a promo that has results but no copy
 

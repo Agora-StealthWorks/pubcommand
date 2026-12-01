@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  autoLinksFromPublication, buildRegistryIndex, cascadeOptions, normalizeName, normalizePubCode, pickerOptions, publicationFromCreativeCode, registryForOrg, resolveGurus, resolvePromoType,
+  autoLinksFromPublication, buildRegistryIndex, cascadeOptions, checkNewPromoLinks, NEW_PROMO_LINK_ERRORS, normalizeName, normalizePubCode, pickerOptions, publicationFromCreativeCode, registryForOrg, resolveGurus, resolvePromoType,
   resolvePublication, resolvePublisher, type RegistryIndex,
 } from "./registry-core";
 
@@ -89,6 +89,32 @@ describe("auto-links from a publication", () => {
     expect(autoLinksFromPublication(index, "pc-awn")).toEqual({ publisherId: "pub-oxford", guruIds: [], suggestedGuruIds: ["g-alex", "g-karim"] });
     expect(autoLinksFromPublication(index, "pc-sov")).toEqual({ publisherId: "pub-banyan", guruIds: [], suggestedGuruIds: [] });
     expect(autoLinksFromPublication(index, "missing")).toEqual({ publisherId: null, guruIds: [], suggestedGuruIds: [] });
+  });
+
+  it("brings the only editor of a publication with several gurus", () => {
+    const withEditor = buildRegistryIndex({
+      publishers: index.publishers,
+      publications: index.publications.map((p) => (p.id === "pc-awn" ? { ...p, editorIds: ["g-karim"] } : p)),
+      gurus: index.gurus,
+    });
+    expect(autoLinksFromPublication(withEditor, "pc-awn")).toEqual({ publisherId: "pub-oxford", guruIds: ["g-karim"], suggestedGuruIds: ["g-alex"] });
+  });
+});
+
+describe("a new promo needs a publisher and a guru (checkNewPromoLinks)", () => {
+  it("refuses without a publisher, or without a guru", () => {
+    expect(checkNewPromoLinks(index, {})).toEqual({ ok: false, error: NEW_PROMO_LINK_ERRORS.publisher });
+    expect(checkNewPromoLinks(index, { publisherId: "unknown", guruIds: ["g-alex"] })).toEqual({ ok: false, error: NEW_PROMO_LINK_ERRORS.publisher });
+    expect(checkNewPromoLinks(index, { publisherId: "pub-oxford" })).toEqual({ ok: false, error: NEW_PROMO_LINK_ERRORS.guru });
+    expect(checkNewPromoLinks(index, { publisherId: "pub-oxford", guruIds: ["not-a-guru"] })).toEqual({ ok: false, error: NEW_PROMO_LINK_ERRORS.guru });
+    // Several gurus and no editor: a person picks.
+    expect(checkNewPromoLinks(index, { publicationId: "pc-awn" })).toEqual({ ok: false, error: NEW_PROMO_LINK_ERRORS.guru });
+  });
+
+  it("a publication brings its publisher and its only guru; chosen gurus win", () => {
+    expect(checkNewPromoLinks(index, { publicationId: "pc-tpu" })).toEqual({ ok: true, links: { publisherId: "pub-oxford", publicationId: "pc-tpu", guruIds: ["g-alex"] } });
+    expect(checkNewPromoLinks(index, { publisherId: "pub-banyan", publicationId: "pc-tpu", guruIds: ["g-ted", "g-ted"] })).toEqual({ ok: true, links: { publisherId: "pub-oxford", publicationId: "pc-tpu", guruIds: ["g-ted"] } });
+    expect(checkNewPromoLinks(index, { publisherId: "pub-banyan", guruIds: ["g-ted"] })).toEqual({ ok: true, links: { publisherId: "pub-banyan", publicationId: null, guruIds: ["g-ted"] } });
   });
 });
 

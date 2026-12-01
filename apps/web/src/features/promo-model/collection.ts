@@ -5,18 +5,21 @@
  * small indexes, so a collection of thousands of promos costs one promo query, one pull query and, only for codes that
  * still have no mail date, one Reporting query. Never returns money.
  *
- * Platform read (platformTx) with explicit filters: deleted and merged promos are never read; shared rows follow
- * sharing.ts (platform switch, owner opt-out, sent rule, not the console workspace, not external).
+ * Platform read (platformTx) with explicit filters: deleted and merged promos are never read; every organization read
+ * follows each promo's visibility (visibility.ts: the stored staff choice, else promo_default_visibility() in SQL):
+ * "platform" promos are never read for an organization (not even the owner), "organization" promos only by the owner,
+ * and shared and market rows only when "all" (shared rows also follow sharing.ts: platform switch, owner opt-out, not
+ * external).
  */
 import MAIL_MONTHS from "../../../../../modules/promo-studio/model/artifacts/mail-months.json";
 import { platformTx } from "@pubcommand/db";
 import { promoCodeKeys } from "../../../../../modules/promo-studio/performance";
-import { CONSOLE_SLUG } from "./dedupe";
 import { mailDateOf, tierOfRank, type DirectoryRow, type DirectoryScope } from "./directory-core";
 import { currentPullMap, pullFor } from "./directory-pulls";
 import { bucketOf, productOf } from "./pipeline";
 import { publicationLabel, type RegistryIndex } from "./registry-core";
 import type { PromoBand } from "./view-types";
+import { isVisibility, type PromoVisibility, type VisibilityState } from "./visibility";
 
 /** At most this many promos are read per view (well above the whole platform today). */
 export const MAX_COLLECTION = 10_000;
@@ -49,8 +52,12 @@ export type CollectionRow = {
   band: string | null;
   percentile: number | null;
   context: string | null;
-  /** The sent rule (sharing.ts SENT_RULE). */
-  sent: boolean;
+  /** The visibility in effect (visibility.ts), the staff choice or null, and the computed default. */
+  visibility: string;
+  staffVisibility: string | null;
+  defaultVisibility: string;
+  /** No registry publisher or no guru (role guru) yet: "Add publisher and guru". */
+  missingLinks: boolean;
   /** The owner shares sent promos / their copy (org_settings; default on). */
   shares: boolean;
   sharesCopy: boolean;
@@ -63,8 +70,13 @@ export type CollectionQuery = {
   brandIds?: string[] | null;
   /** Only external (market) promos. */
   marketOnly?: boolean;
-  /** Other organizations' shared, sent promos, for this viewer organization. */
+  /** Other organizations' shared promos (visibility "all"), for this viewer organization. */
   sharedFor?: string | null;
+  /**
+   * An organization (not the console) is reading: "platform" promos are left out of its own promos, and the market
+   * library shows only "all" promos. Implied by sharedFor.
+   */
+  orgView?: boolean;
   /** One promo only. */
   promoId?: string | null;
 };
@@ -76,6 +88,7 @@ export async function readCollection(q: CollectionQuery): Promise<CollectionRow[
   const market = q.marketOnly === true;
   const sharedFor = q.sharedFor ?? null;
   const promoId = q.promoId ?? null;
+  const orgView = q.orgView === true || sharedFor !== null;
   return platformTx((tx) =>
     tx.$queryRaw<CollectionRow[]>`
       SELECT p.id::text AS "id", p.organization_id::text AS "organizationId", o.name AS "organizationName", o.slug AS "organizationSlug",
@@ -86,8 +99,8 @@ export async function readCollection(q: CollectionQuery): Promise<CollectionRow[
         c.code AS "creativeCode", c.code_key AS "codeKey",
         (btrim(p.source_text) <> '' OR EXISTS (SELECT 1 FROM promo_versions v WHERE v.promo_id = p.id)) AS "hasCopy",
         pr.band AS "band", pr.percentile AS "percentile", pr.parts->>'context' AS "context",
-        (p.mail_month < date_trunc('month', now())::date
-          OR EXISTS (SELECT 1 FROM promo_codes sc JOIN promo_pulls sp ON sp.code_key = sc.code_key AND sp.source = 'reporting' WHERE sc.promo_id = p.id AND sc.kind = 'creative')) AS "sent",
+        vis.v AS "visibility", p.visibility AS "staffVisibility", vis.d AS "defaultVisibility",
+        (p.publisher_ref_id IS NULL OR NOT EXISTS (SELECT 1 FROM promo_gurus lg WHERE lg.promo_id = p.id AND lg.role = 'guru')) AS "missingLinks",
         COALESCE(s.share_sent_promos, true) AS "shares", COALESCE(s.share_sent_promo_copy, true) AS "sharesCopy"
       FROM promos p
       JOIN organizations o ON o.id = p.organization_id AND o.deleted_at IS NULL
@@ -99,22 +112,33 @@ export async function readCollection(q: CollectionQuery): Promise<CollectionRow[
       LEFT JOIN promo_predictions pr ON pr.id = p.current_prediction_id
         AND (${sharedFor}::uuid IS NULL OR NOT EXISTS (SELECT 1 FROM promo_versions dv WHERE dv.id = pr.version_id AND dv.status = 'draft'))
       LEFT JOIN org_settings s ON s.organization_id = p.organization_id
+      -- The visibility in effect: the staff choice, else the default (computed now, so it follows links and codes).
+      CROSS JOIN LATERAL (SELECT promo_default_visibility(p.id) AS d) dv
+      CROSS JOIN LATERAL (SELECT COALESCE(p.visibility, dv.d) AS v, dv.d AS d) vis
       WHERE p.deleted_at IS NULL AND p.merged_into_id IS NULL
         AND (${promoId}::uuid IS NULL OR p.id = ${promoId}::uuid)
         AND (${orgId}::uuid IS NULL OR p.organization_id = ${orgId}::uuid)
         AND (${brandIds}::uuid[] IS NULL OR p.brand_id = ANY(${brandIds}::uuid[]))
         AND (${market}::boolean = false OR p.ownership = 'external')
+        -- An organization never sees "platform" promos (its own included); market rows only when "all".
+        AND (${orgView}::boolean = false OR (vis.v <> 'platform' AND (${market}::boolean = false OR vis.v = 'all')))
         AND (${sharedFor}::uuid IS NULL OR (
           p.organization_id <> ${sharedFor}::uuid
           AND p.ownership <> 'external'
-          AND o.slug <> ${CONSOLE_SLUG}
           AND COALESCE(s.share_sent_promos, true)
-          AND (p.mail_month < date_trunc('month', now())::date
-            OR EXISTS (SELECT 1 FROM promo_codes sc JOIN promo_pulls sp ON sp.code_key = sc.code_key AND sp.source = 'reporting' WHERE sc.promo_id = p.id AND sc.kind = 'creative'))
+          AND vis.v = 'all'
         ))
       ORDER BY p.created_at DESC, p.id
       LIMIT ${MAX_COLLECTION}`,
   );
+}
+
+const asVisibility = (v: string | null): PromoVisibility => (isVisibility(v) ? v : "organization");
+
+/** The row's visibility state (the console's dropdown). */
+export function visibilityOf(r: Pick<CollectionRow, "visibility" | "staffVisibility" | "defaultVisibility">): VisibilityState {
+  const staff = isVisibility(r.staffVisibility);
+  return { value: staff ? asVisibility(r.staffVisibility) : asVisibility(r.defaultVisibility), source: staff ? "staff" : "default", defaultValue: asVisibility(r.defaultVisibility) };
 }
 
 const testbed = (MAIL_MONTHS as { months: Record<string, string> }).months;
@@ -176,7 +200,13 @@ export function toDirectoryRows(
   rows: readonly CollectionRow[],
   facts: Awaited<ReturnType<typeof loadRowFacts>>,
   index: RegistryIndex,
-  options: { scopeOf: (r: CollectionRow) => DirectoryScope; showOwner: (r: CollectionRow) => boolean; legacyName?: (r: CollectionRow, kind: "publisher" | "guru", name: string) => string },
+  options: {
+    scopeOf: (r: CollectionRow) => DirectoryScope;
+    showOwner: (r: CollectionRow) => boolean;
+    legacyName?: (r: CollectionRow, kind: "publisher" | "guru", name: string) => string;
+    /** The console: each row carries its visibility (the dropdown). */
+    withVisibility?: boolean;
+  },
 ): DirectoryRow[] {
   return rows.map((r) => {
     const codeKey = codeKeyOf(r);
@@ -224,6 +254,8 @@ export function toDirectoryRows(
       brandId: owner ? r.brandId : null,
       brandName: owner ? r.brandName : null,
       hasCopy: r.hasCopy,
+      missingLinks: owner ? r.missingLinks : undefined,
+      visibility: options.withVisibility ? visibilityOf(r) : undefined,
     };
   });
 }

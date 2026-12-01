@@ -2,12 +2,14 @@ import { hasFullPlatformAccess } from "@pubcommand/core";
 import { Badge } from "@pubcommand/ui";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { Denied } from "@/components/ui";
+import { Denied, Flash } from "@/components/ui";
 import { DIRECTORY_TIER_LABELS, DIRECTORY_TIER_TONE, formatMailDate } from "@/features/promo-model/directory-core";
 import { loadSharedPromo } from "@/features/promo-model/shared";
 import { predictedLabel, resultLabel } from "@/features/promo-model/ui/directory-view";
 import { PromoRecord, resolveRecordTab } from "@/features/promo-model/ui/promo-record";
 import { promoPage } from "@/features/promos/guard";
+import { MissingLinksNotice } from "@/features/promo-model/ui/missing-links";
+import { VisibilitySelect } from "@/features/promo-model/ui/visibility-select";
 import { readStaff } from "@/lib/auth";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
 import { siteUrl } from "@/lib/request";
@@ -29,7 +31,7 @@ export default async function SharedPromoPage({
   searchParams,
 }: {
   params: Promise<{ slug: string; promoId: string }>;
-  searchParams: Promise<{ tab?: string; version?: string; filter?: string }>;
+  searchParams: Promise<{ tab?: string; version?: string; filter?: string; error?: string; notice?: string }>;
 }) {
   const { slug, promoId } = await params;
   const query = await searchParams;
@@ -45,6 +47,8 @@ export default async function SharedPromoPage({
   const staff = inConsole ? await readStaff(ctx.auth.user.id) : null;
   const ownerHref = owner && hasFullPlatformAccess(staff?.role) ? await siteUrl({ kind: "org", slug: owner.organizationSlug }, `/promo-studio/${promoId}`) : null;
   const { tab } = resolveRecordTab(query.tab);
+  // The console, for platform admins: who sees this promo (the Visibility dropdown).
+  const visibility = inConsole && hasFullPlatformAccess(staff?.role) ? (row.visibility ?? null) : null;
 
   const facts: [string, React.ReactNode][] = [
     ["Publisher", row.publisher ?? "—"],
@@ -108,6 +112,14 @@ export default async function SharedPromoPage({
         {" · "}
         <Link href={inConsole ? "/promo-studio" : "/promo-studio?scope=shared"} className="text-accent hover:underline">Back to the directory</Link>
       </p>
+      {inConsole ? <Flash error={query.error} notice={query.notice} /> : null}
+      {visibility ? (
+        <div className="rounded-lg border border-line bg-white px-4 py-3">
+          <VisibilitySelect promoId={promoId} state={visibility} returnTo={`/promo-studio/shared/${promoId}`} />
+          <p className="mt-1 text-xs text-muted">Who sees this promo. Platform admins only; saved as soon as you choose.</p>
+        </div>
+      ) : null}
+      {inConsole && shared.missingLinks ? <MissingLinksNotice promoId={promoId} writable={false} /> : null}
       {view ? (
         <PromoRecord
           view={view}

@@ -44,7 +44,11 @@ The rule for coding agents is in `AGENTS.md` ("One record per real thing").
   (`publisher`, `product`, `gurus`) stay only as legacy input: they are shown greyed with "Link to Publications"
   until linked.
 - Linking a promo to a publication links its publisher too (a publication has one publisher), and its guru when the
-  publication has exactly one guru; with several, the picker suggests them.
+  publication has exactly one guru, or exactly one editor among several; otherwise the picker suggests them.
+- **Every new promo a person creates** (the Upload form, agents and MCP tools) must link a registry publisher and at
+  least one guru (`registry-core.ts#checkNewPromoLinks`); the server refuses without them. System jobs that create
+  records from data (copy import, results records, backfill, imports) are exempt and leave what they cannot link to
+  the review lists. Older promos without links show "Add publisher and guru" and can still be edited.
 - Pickers and filters cascade from the registry relations: a publisher limits publications and gurus to its own; a
   publication sets its publisher and limits gurus to those linked to it; a guru limits publications to its own.
 - A promo's **front-end / back-end** is resolved in this order: a person's override on the promo → its publication's
@@ -64,6 +68,10 @@ The rule for coding agents is in `AGENTS.md` ("One record per real thing").
   a code already on a promo (creative, alias, merged or in `promos.promo_code`) never gets a second one.
 - Another organization's promo is never copied to show it: "Sent by other organizations" and the console's complete
   Promo Directory read the owner's one record (`docs/PROMO-MODEL.md`).
+- **Who sees a promo** is a field of the promo itself, not a copy: `promos.visibility` (organization | all | platform)
+  with `visibility_source` (default | staff). The default is never stored: it is computed at read time from the
+  promo's own links and creative code and the registry publisher's organization link (SQL
+  `promo_default_visibility`), so it can never go stale (`docs/PROMO-MODEL.md`, "Who sees a promo").
 
 Code: `apps/web/src/features/promo-model/registry-core.ts` (matching, cascading options, type order) and
 `registry-links.ts` (database side, the job). Tables: `promo_gurus` (organization table, tenant row-level security) and

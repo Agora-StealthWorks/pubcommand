@@ -70,7 +70,12 @@ model Promo {
   registryLinkSource String?        @map("registry_link_source")
   /// Where `bucket` came from: staff | publication | promo_type | jev.
   bucketSource       String?        @map("bucket_source")
-  publisherRef       IspyPublisher?   @relation("PromoPublisherRef", fields: [publisherRefId], references: [id], onDelete: SetNull)
+  /// Who sees the promo: organization | all | platform, set by a platform admin. NULL: the default, computed at read
+  /// time by the SQL function promo_default_visibility() (docs/PROMO-MODEL.md "Who sees a promo").
+  visibility         String?
+  /// default (visibility NULL) | staff (a platform admin set it). CHECK constraint keeps the two in step.
+  visibilitySource   String         @default("default") @map("visibility_source")
+  publisherRef      IspyPublisher?   @relation("PromoPublisherRef", fields: [publisherRefId], references: [id], onDelete: SetNull)
   publicationRef     IspyPublication? @relation("PromoPublicationRef", fields: [publicationRefId], references: [id], onDelete: SetNull)
   guruLinks          PromoGuru[]
   linkReviews        RegistryLinkReview[]
