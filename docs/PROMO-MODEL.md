@@ -14,9 +14,11 @@ The promo model predicts how a long-form promo (a sales letter or video script) 
 
 **Same-list pull**: how a promo sold compared with other promos sent to the same lists, over each list's first 30 days. Front-end promos are judged on orders, back-end promos on sales. The result is shown as a rank from 0 to 1 within front-end or back-end (`pull_rank`). It is worked out every night from Reporting's sales by the job `promo-model.pull` (`docs/REPORTING.md`, Same-list pull). When a code's result is complete (30 days on at least 3 lists) it is frozen, and predictions made before the first sale get its rank. Re-runs (first sale more than 60 days after the mail month) are reported apart and never judged.
 
-## Tracking (console → Promo model)
+## Tracking (console → Promos → Promo Model)
 
-The **Promo model** page in the admin console (`/promo-model`) is for platform staff who can see Reporting (`platform.reporting.view`). Its **Tracking** tab shows, live:
+Organizations see a read-only summary of their own predictions under **Promos → Promo Model** (`/promo-studio/model`, `promo.read`; `features/promo-model/org-model.ts`): the model card in plain words, the rules that held, counts of pre-mail predictions and backtests, promos with 30-day results, and band averages once 30 pre-mail predictions are judged. Never revenue or orders.
+
+The **Promo Model** page in the admin console (`/promo-model`, sidebar **Promos → Promo Model**) is for platform staff who can see Reporting (`platform.reporting.view`). Its **Tracking** tab shows, live:
 
 - **Rolling correlation** over the latest 50 measured promos, with a bootstrap 95% range (2,000 resamples, seeded), overall and for front-end and back-end. Below 30 measured promos it says **Not enough yet (n of 30)**.
 - **Average result rank by predicted band** (Low, Middle, High), with counts. High should sit clearly above Low.

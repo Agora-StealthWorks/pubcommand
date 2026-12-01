@@ -2,7 +2,6 @@ import { Badge } from "@pubcommand/ui";
 import Link from "next/link";
 import { TableScroll } from "@/components/table-scroll";
 import { Flash } from "@/components/ui";
-import { InsightsNav } from "@/features/promos/insights-view";
 import {
   DIRECTORY_TIERS, DIRECTORY_TIER_LABELS, DIRECTORY_TIER_TONE, NO_FILTERS, directoryHref, formatMailDate,
   type DirectoryFilters, type DirectoryQuery, type DirectoryRow, type DirectorySort,
@@ -26,10 +25,20 @@ function typeLabel(row: DirectoryRow): string {
   return row.promoType || "—";
 }
 
+const rowHref = (row: DirectoryRow) => (row.scope === "market" ? `/promo-studio/market/${row.id}` : `/promo-studio/${row.id}`);
+
+/** The card's second line on phones: publisher, pub · code, type, mail date (only what is known). */
+function cardMeta(row: DirectoryRow): string[] {
+  const pub = [row.publication, row.creativeCode].filter(Boolean).join(" · ");
+  return [row.publisher, pub || null, typeLabel(row) === "—" ? null : typeLabel(row), row.mailDate ? formatMailDate(row.mailDate.value) : null].filter((part): part is string => Boolean(part));
+}
+
 const control = "pc-control min-h-11 text-sm";
+/** Phones: selects two per row; from 768px they sit in one wrapping row. */
+const select = `${control} w-full md:w-auto`;
 const BAND_FILTER = { high: "Predicted High", middle: "Predicted Middle", low: "Predicted Low", none: "Not predicted" } as const;
 
-/** The Promo Directory: header with Ours / Market and Upload, the Promo Analyzer tabs, filters, and the table. */
+/** The Promo Directory: header with Ours / Market and Upload, filters, and the table (cards on phones). */
 export function PromoDirectory({
   query,
   result,
@@ -95,13 +104,12 @@ export function PromoDirectory({
       </div>
 
       <div className="mt-4">
-        <InsightsNav active="" />
         <Flash error={error} notice={notice} />
       </div>
 
-      {/* The filter bar sits directly on top of the table: one row that wraps on small screens. */}
-      <form action="/promo-studio" className="flex flex-wrap items-center gap-2 rounded-t-xl border border-line bg-white p-3" aria-label="Search and filter promos">
-        <nav className="inline-flex shrink-0 rounded-lg border border-line bg-canvas p-1" aria-label="Whose promos">
+      {/* The filter bar sits directly on top of the table. Phones: full-width search, selects two per row, Apply full width. */}
+      <form action="/promo-studio" className="grid grid-cols-2 gap-2 rounded-t-xl border border-line bg-white p-3 md:flex md:flex-wrap md:items-center" aria-label="Search and filter promos">
+        <nav className="col-span-2 inline-flex shrink-0 justify-self-start rounded-lg border border-line bg-canvas p-1" aria-label="Whose promos">
           <Link href={directoryHref(query, { scope: "ours", filters: { publisher: "", publication: "" } })} className={segment(!market)} aria-current={!market ? "page" : undefined}>
             Ours
           </Link>
@@ -110,45 +118,45 @@ export function PromoDirectory({
           </Link>
         </nav>
         {market ? <input type="hidden" name="scope" value="market" /> : null}
-        <input name="q" defaultValue={f.q} placeholder="Search title, publisher, guru, code" aria-label="Search promos" className={`${control} w-full sm:w-64 sm:flex-1`} />
-        <select name="publisher" defaultValue={f.publisher} aria-label="Publisher" className={control}>
+        <input name="q" defaultValue={f.q} placeholder="Search title, publisher, guru, code" aria-label="Search promos" className={`${control} col-span-2 w-full md:w-64 md:min-w-[16rem] md:flex-1`} />
+        <select name="publisher" defaultValue={f.publisher} aria-label="Publisher" className={select}>
           <option value="">All publishers</option>
           {result.options.publishers.map((p) => <option key={p} value={p}>{p}</option>)}
         </select>
-        <select name="pub" defaultValue={f.publication} aria-label="Publication" className={control}>
+        <select name="pub" defaultValue={f.publication} aria-label="Publication" className={select}>
           <option value="">All publications</option>
           {result.options.publications.map((p) => <option key={p} value={p}>{p}</option>)}
         </select>
-        <select name="type" defaultValue={f.type} aria-label="Type" className={control}>
+        <select name="type" defaultValue={f.type} aria-label="Type" className={select}>
           <option value="">Any type</option>
           <option value="front_end">Front-end</option>
           <option value="back_end">Back-end</option>
         </select>
-        <select name="tier" defaultValue={f.tier} aria-label="Tier" className={control}>
+        <select name="tier" defaultValue={f.tier} aria-label="Tier" className={select}>
           <option value="">Any tier</option>
           {DIRECTORY_TIERS.map((t) => <option key={t} value={t}>{DIRECTORY_TIER_LABELS[t]}</option>)}
           <option value="none">No result yet</option>
         </select>
-        <select name="band" defaultValue={f.band} aria-label="Predicted" className={control}>
+        <select name="band" defaultValue={f.band} aria-label="Predicted" className={select}>
           <option value="">Any prediction</option>
           <option value="high">High</option>
           <option value="middle">Middle</option>
           <option value="low">Low</option>
           <option value="none">Not predicted</option>
         </select>
-        <span className="flex w-full items-center gap-1 text-xs text-muted sm:w-auto">
-          <label htmlFor="dir-from" className="shrink-0">Mailed</label>
-          <input id="dir-from" name="from" type="month" defaultValue={f.from} aria-label="Mail date from" className={`${control} min-w-0 flex-1 sm:w-40 sm:flex-none`} />
-          <label htmlFor="dir-to" className="shrink-0">to</label>
-          <input id="dir-to" name="to" type="month" defaultValue={f.to} aria-label="Mail date to" className={`${control} min-w-0 flex-1 sm:w-40 sm:flex-none`} />
-        </span>
-        <select name="sort" defaultValue={query.sort} aria-label="Sort" className={control}>
+        <select name="sort" defaultValue={query.sort} aria-label="Sort" className={select}>
           <option value="mail_desc">Newest mail date</option>
           <option value="mail_asc">Oldest mail date</option>
           <option value="title">Title A–Z</option>
           <option value="tier">Best tier first</option>
         </select>
-        <button type="submit" className="inline-flex min-h-11 items-center justify-center rounded-md border border-line bg-white px-4 text-sm font-semibold hover:bg-canvas">
+        <span className="col-span-2 flex w-full items-center gap-1 text-xs text-muted md:w-auto">
+          <label htmlFor="dir-from" className="shrink-0">Mailed</label>
+          <input id="dir-from" name="from" type="month" defaultValue={f.from} aria-label="Mail date from" className={`${control} min-w-0 flex-1 md:w-40 md:flex-none`} />
+          <label htmlFor="dir-to" className="shrink-0">to</label>
+          <input id="dir-to" name="to" type="month" defaultValue={f.to} aria-label="Mail date to" className={`${control} min-w-0 flex-1 md:w-40 md:flex-none`} />
+        </span>
+        <button type="submit" className="col-span-2 inline-flex min-h-11 w-full items-center justify-center rounded-md border border-line bg-white px-4 text-sm font-semibold hover:bg-canvas md:w-auto">
           Apply
         </button>
       </form>
@@ -174,7 +182,31 @@ export function PromoDirectory({
           {filtered ? "No promos match. Try a shorter search or clear the filters." : market ? "No market promos yet." : "No promos yet. Press + Upload promo to add your first one."}
         </div>
       ) : (
-        <div className="overflow-hidden rounded-b-xl border border-line bg-white">
+        <>
+        {/* Phones (below 768px): one tappable card per promo instead of the wide table. */}
+        <ul className="divide-y divide-line overflow-hidden rounded-b-xl border border-line bg-white md:hidden" aria-label="Promos">
+          {result.rows.map((row) => (
+            <li key={row.id}>
+              <Link href={rowHref(row)} className="flex items-start gap-3 px-3 py-3 hover:bg-canvas">
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold leading-snug text-ink [overflow-wrap:anywhere]">{row.title}</span>
+                  {row.gurus.length ? <span className="block truncate text-xs text-muted">{row.gurus.join(", ")}</span> : null}
+                  <span className="mt-1 block text-xs text-muted [overflow-wrap:anywhere]">{cardMeta(row).join(" · ")}</span>
+                </span>
+                <span className="flex shrink-0 flex-col items-end gap-1">
+                  {row.tier ? <Badge tone={DIRECTORY_TIER_TONE[row.tier]}>{DIRECTORY_TIER_LABELS[row.tier]}</Badge> : null}
+                  {row.prediction ? (
+                    <Badge tone={BAND_TONE[row.prediction.band]}>
+                      {BAND_LABEL[row.prediction.band]}
+                      {row.prediction.backtest ? " · backtest" : ""}
+                    </Badge>
+                  ) : null}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <div className="hidden overflow-hidden rounded-b-xl border border-line bg-white md:block">
           <TableScroll>
             <table className="w-full min-w-[60rem] text-sm">
               <thead className="border-b border-line bg-canvas text-left text-xs uppercase tracking-wide text-muted">
@@ -191,7 +223,7 @@ export function PromoDirectory({
               </thead>
               <tbody className="divide-y divide-line">
                 {result.rows.map((row) => {
-                  const href = row.scope === "market" ? `/promo-studio/market/${row.id}` : `/promo-studio/${row.id}`;
+                  const href = rowHref(row);
                   return (
                     <tr key={row.id} className="relative hover:bg-canvas">
                       <td className="max-w-[22rem] px-3 py-2.5">
@@ -240,6 +272,7 @@ export function PromoDirectory({
             </table>
           </TableScroll>
         </div>
+        </>
       )}
 
       {result.pages > 1 ? (

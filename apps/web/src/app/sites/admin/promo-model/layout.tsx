@@ -21,7 +21,7 @@ export default async function PromoModelLayout({ children }: { children: React.R
   return (
     <div className="min-w-0">
       <PageHeader
-        title="Promo model"
+        title="Promo Model"
         description="How well the promo model's predictions, frozen before mailing, match each promo's 30-day same-list result. Ranks only, never revenue."
         actions={
           canWriteBrain || canRunJobs ? (
