@@ -68,6 +68,11 @@ export type RunReadingOptions<P extends ReaderPart> = {
    * `buildBlindRequest` output and the answer goes through the same checks.
    */
   via?: "anthropic" | "openrouter";
+  /**
+   * OpenRouter only: which key (`background` for jobs; packages/ai openRouterKeyName) and the time after which no
+   * attempt or retry starts (the playground job's hard deadline).
+   */
+  openRouter?: { purpose?: "main" | "background"; deadline?: number };
   save?: (reading: SavedReading) => Promise<void> | void;
 };
 
@@ -89,7 +94,7 @@ export async function runReading<P extends ReaderPart>(opts: RunReadingOptions<P
   };
   const result =
     opts.via === "openrouter"
-      ? await runStructuredOpenRouter<unknown>({ ...call, model: opts.model ?? "", title: "PubCommand reader playground" })
+      ? await runStructuredOpenRouter<unknown>({ ...call, model: opts.model ?? "", title: "PubCommand reader playground" }, { ...(opts.openRouter?.purpose ? { purpose: opts.openRouter.purpose } : {}), ...(opts.openRouter?.deadline ? { deadline: opts.openRouter.deadline } : {}) })
       : await runStructured<unknown>({ ...call, ...(opts.model ? { model: opts.model } : {}) });
   const base = { rubricVersion: request.rubricVersion, run: opts.run };
   if (result.status !== "ok") return { status: result.status, reason: result.reason, ...("usage" in result && result.usage ? { usage: result.usage } : {}), ...base };

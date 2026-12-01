@@ -9,7 +9,7 @@ import { COPY_IMPORT_JOB, runCopyImport } from "@/features/promo-model/copy-impo
  */
 export const promoModelCopyImport = defineJob({
   name: COPY_IMPORT_JOB,
-  description: "Promo Model: import the bundled promo copy (catalog and testbed text) onto promos with results; no scoring, no LLM (manual only, dry run supported, idempotent).",
+  description: "Promo Model: import the bundled promo copy (today the 158 testbed scripts) onto promos with results; no scoring, no LLM (manual only, dry run supported, idempotent, one run at a time).",
   schedule: "0 0 1 1 *",
   acceptsDryRun: true,
   timeoutMs: 30 * 60_000,

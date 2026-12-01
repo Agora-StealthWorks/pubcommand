@@ -81,11 +81,11 @@ You need Master Brain access to see the buttons. Without it you can look but not
 
 ## See how the model works
 
-1. Open **Promos** → **Promo Model**. At the top of the **Tracking** tab is **How the model works** (click the heading to fold it away).
+1. Open **Promos** → **Promo Model**. At the top of the **Tracking** tab is **How the model works**. It is open the first time you visit and folded away after that: click the heading to open or close it. Tap an **ⓘ** to see the technical name behind a plain label.
 2. The **diagram** shows each step, from the promo's copy to its grade, and what happens after it mails. The yellow dashed box is the **blind zone**: the AI readers there only ever see the copy, never sales or results.
 3. **Latest results** shows each model version's score on the five-period test: the model is trained on older promos and tested on newer ones, five times. The small print under the table says where each number comes from.
 4. **Live so far** shows how the model is doing on promos scored before they mailed. Below 30 promos it says **Not enough yet**.
-5. **What it is made of** lists each part of the score, how much it counts, and how many answers or traits feed it.
+5. **What it is made of** lists each part of the score, how much it counts, and how many answers or traits feed it. Counts always name the model version, for example **58 counted traits (v1.2)**, and the diagram shows the same numbers.
 
 **What does +0.62 mean?** Rank the promos by the model's score and by how they really sold: the two lists mostly agree. 0 would be a coin toss and +1 perfect. At +0.62 the model picks the better seller of two promos about 7 times in 10.
 
@@ -93,14 +93,14 @@ You need Master Brain access to see the buttons. Without it you can look but not
 
 The **Playground** tab lets you try other AI models (Claude, Gemini, GPT, DeepSeek) as the model's readers and see whether the predictions would get better. It costs money (OpenRouter), so it works in two stages.
 
-1. Open **Promos** → **Promo Model** → **Playground**. The top says how many promos have copy and a result; that number grows as copy is added.
+1. Open **Promos** → **Promo Model** → **Playground**. Click **How it works ›** under the first line for the details (how many promos have copy and a result, the test, the cost).
 2. Under **Reader for each part**, pick a model for each reading, or **Keep the production readers' stored answers** to leave that part as it is (free).
 3. Leave **Screen first** ticked for a cheap first look: about 20 promos, one run. It only tells you how closely the new model answers like the current one. It does not say anything about sales: 20 promos are too few.
 4. To test for real, untick **Screen first**. The **full test** uses every promo, reads each one twice and runs the five-period test. Only this number counts.
 5. Check the **estimated cost** (both stages are shown next to the checkbox). Click **Review and run**, then **Run for about $…** to confirm.
-6. The run reads in the background. Come back later: the **Leaderboard** shows the result, the change against the current readers (**Δ**), how well the model agrees with itself between its two runs, the cost and the time per promo.
+6. The run reads in the background. Come back later: the **Leaderboard** shows the **match with real results**, the difference from the current readers (**vs production**), whether the model gives the **same answers twice**, the cost and the time per reading. On a phone each run is a card. Tap an **ⓘ** for what a column means.
 
-**Limits.** Each run may spend at most $50 and the whole Playground $50 a month. A platform admin can raise either (the cap box on the form, and **Monthly playground budget** at the bottom). One full pass of a top model over all 158 scripts is about 2M input tokens, about $30–35; two runs need about $70, so a full test of a top model needs an admin.
+**Limits.** Each run may spend at most $50 and the whole Playground $50 a month. A platform admin can raise either (the cap box on the form, and **Monthly playground budget** at the bottom). If a run would go over its cap, it stops before the next reading and shows **Stopped at the cap**. Under the form, **Key in use** names the OpenRouter key the readings are paid with (never the key itself). One full pass of a top model over all 158 scripts is about 2M input tokens, about $30–35; two runs need about $70, so a full test of a top model needs an admin.
 
 **Reading the results.** A difference under 0.05 is shown grey as **within noise**: it means nothing. A run is marked **beats production** only when it is more than 0.05 better and wins on at least 4 of the 5 periods. The page also counts how many reader combinations have been tried: the more you try, the more likely one looks good by luck.
 

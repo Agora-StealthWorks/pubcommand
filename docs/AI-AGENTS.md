@@ -141,7 +141,8 @@ every permitted tool is sent at medium effort. The Jev client is `packages/ai/sr
 Model providers: every AI feature, the agents and the Promo Model's production readers call Anthropic
 (`packages/ai`, `ANTHROPIC_API_KEY`). The one exception is the console's Promo Model → Playground, where staff
 test other models (Gemini, GPT, DeepSeek, other Claude models) as the promo readers through OpenRouter
-(`packages/ai/src/openrouter.ts`, `OPENROUTER_API_KEY`); it never changes which model production or the agents use
+(`packages/ai/src/openrouter.ts`: `OPENROUTER_API_KEY` for work a person starts, `OPENROUTER_API_BG_KEY` for the background
+jobs, `OPENROUTER_API_DEV_KEY` outside production; DEPLOY.md); it never changes which model production or the agents use
 (`docs/PROMO-MODEL.md`, Reader playground).
 
 The Brain tools see what a person of that brand sees: the brand's notes and other brands'

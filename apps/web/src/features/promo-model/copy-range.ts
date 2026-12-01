@@ -3,24 +3,33 @@
  * alone: its weakest case). Shown on the promo record instead of a bare percentile, so an "87th percentile" does not
  * look more certain than it is.
  *
- * Method (docs/PROMO-MODEL.md, "Copy-only predictions: the likely range"): copy-range.json holds, for every training
+ * Method (docs/PROMO-MODEL.md, "Copy-only predictions: the likely range"): copy-range-<version>.json holds, for every training
  * promo of the bucket, its OUT-OF-FOLD copy-only predicted percentile (10-fold, the split the model's reference
  * distributions use) and its actual same-list pull rank (tools/promo-model/export_copy_range.py). For a new prediction we
  * take the 20 training promos whose out-of-fold copy prediction was closest to this one and show the middle two-thirds of
  * where they actually landed (the 1/6 and 5/6 quantiles of their pull ranks). It is an honest error band: it can be
  * wide, and it need not be centred on the prediction.
  *
+ * Each model version has its own pairs (its own copy part: v1.2 leaves out the formatting traits), and a prediction
+ * uses the pairs of the version it was made with. A version with no pairs file shows no range.
+ *
  * Results-derived: staff display only. Never import this from the readers folder.
  */
-import data from "./copy-range.json";
+import v1 from "./copy-range-v1.json";
+import v12 from "./copy-range-v1.2.json";
 
 type Pairs = [number, number][];
 type RangeData = { modelVersion: string; neighbours: number; quantiles: [number, number]; fe: Pairs; be: Pairs };
 
-const DATA = data as unknown as RangeData;
+const BY_VERSION: Record<string, RangeData> = Object.fromEntries([v1, v12].map((d) => [(d as unknown as RangeData).modelVersion, d as unknown as RangeData]));
 
-/** The model version the pairs were computed for (later versions use them until regenerated). */
-export const COPY_RANGE_MODEL_VERSION = DATA.modelVersion;
+/** The model versions with range data. */
+export const COPY_RANGE_MODEL_VERSIONS = Object.keys(BY_VERSION);
+
+/** The range data for a model version (null when that version has none). */
+export function copyRangeData(modelVersion: string): RangeData | null {
+  return BY_VERSION[modelVersion] ?? null;
+}
 
 /** numpy.quantile (linear) of sorted values. */
 function quantile(sorted: number[], q: number): number {
@@ -33,10 +42,14 @@ function quantile(sorted: number[], q: number): number {
 
 /**
  * Where promos scored like this one actually landed: { low, high } pull ranks (0..1) and how many training promos it
- * rests on. `percentile` is the copy-only prediction's percentile (0..1) within its bucket.
+ * rests on. `percentile` is the copy-only prediction's percentile (0..1) within its bucket; `modelVersion` is the
+ * prediction's own model version. Null when that version has no range data.
  */
-export function copyOnlyRange(percentile: number, bucket: "front_end" | "back_end", pairs?: Pairs, k = DATA.neighbours): { low: number; high: number; n: number } | null {
-  const all = pairs ?? (bucket === "back_end" ? DATA.be : DATA.fe);
+export function copyOnlyRange(percentile: number, bucket: "front_end" | "back_end", modelVersion: string, pairs?: Pairs): { low: number; high: number; n: number } | null {
+  const data = copyRangeData(modelVersion) ?? (pairs ? BY_VERSION.v1! : null);
+  if (!data) return null;
+  const all = pairs ?? (bucket === "back_end" ? data.be : data.fe);
+  const k = data.neighbours;
   if (!Number.isFinite(percentile) || all.length === 0) return null;
   const p = percentile > 1 ? percentile / 100 : percentile;
   const nearest = all
@@ -45,6 +58,6 @@ export function copyOnlyRange(percentile: number, bucket: "front_end" | "back_en
     .slice(0, Math.min(k, all.length))
     .map((x) => x.pair[1])
     .sort((a, b) => a - b);
-  const [qLow, qHigh] = DATA.quantiles;
+  const [qLow, qHigh] = data.quantiles;
   return { low: quantile(nearest, qLow), high: quantile(nearest, qHigh), n: nearest.length };
 }

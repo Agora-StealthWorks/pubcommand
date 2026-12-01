@@ -4,6 +4,8 @@
  * production model is made of. Server component; plain HTML and CSS (no images), stacks on a phone.
  */
 import { TableScroll } from "@/components/table-scroll";
+import { InfoTip } from "../ui/info-tip";
+import { RememberOpen } from "../ui/remember-open";
 import { loadOverview, type Composition } from "./data";
 import { VALIDATION_PARTS, type Cell, type ValidationPart } from "./validation";
 
@@ -34,8 +36,13 @@ const Down = ({ label }: { label?: string }) => (
   </div>
 );
 
+/** "58 counted traits (v1.2)": the count always with its version, from the artifact. */
+export const traitsText = (c: Composition | null) => (c ? `${c.inputs.traits} counted traits (${c.version})` : "counted traits");
+/** "63 answers": the model inputs a reading gives (the same number in the diagram and the table, from the artifact). */
+const answersText = (n: number | undefined) => (n === undefined ? "answers" : `${n} answers`);
+const ANSWERS_TIP = "Answers the model reads from this reading, from the model file. A multiple-choice question counts as one answer per choice, so there are more answers than questions.";
+
 function Diagram({ c }: { c: Composition | null }) {
-  const traits = c?.inputs.traits ?? 74;
   const w = c?.weights ?? { a: 1, b: 1, c: 1, d: 1, productAverage: 2, ph: 2 };
   const times = (n: number) => (n === 1 ? "" : `${n} × `);
   return (
@@ -53,13 +60,13 @@ function Diagram({ c }: { c: Composition | null }) {
         </p>
         <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
           <Box tone="blind" title="Full reading">
-            {c?.questions.r1 ?? 50} questions on the whole promo (lead, idea, proof, offer, close).
+            {answersText(c?.inputs.full)} on the whole promo (lead, idea, proof, offer, close).
           </Box>
           <Box tone="blind" title="Second reading">
-            {c?.questions.r2 ?? 32} learned questions and timing, on the opening and close.
+            {answersText(c?.inputs.second)}: learned questions and timing, on the opening and close.
           </Box>
           <Box tone="blind" title="Opening reading">
-            {c?.questions.opening ?? 12} quick ratings of the first ~170 words.
+            {answersText(c?.inputs.opening)}: quick ratings of the first ~170 words.
           </Box>
           <Box tone="blind" title="Head-to-head judge">Ranks the promo against the same product's earlier promos.</Box>
         </div>
@@ -67,11 +74,15 @@ function Diagram({ c }: { c: Composition | null }) {
       <Down label="answers only; code takes over" />
       <div className="grid gap-2 lg:grid-cols-3">
         <Box tone="code" title="Copy score">
-          Full and second readings → ridge; opening reading and {traits} counted traits (no AI) → random forest. Each part becomes a rank; the ranks are added
-          ({c ? `${c.inputs.full} + ${c.inputs.second} + ${c.inputs.opening} + ${traits}` : "four parts of"} inputs).
+          The three readings and {traitsText(c)} (counted by code, no AI) each go through their own copy model and become a rank; the ranks are added.{" "}
+          <InfoTip
+            label="Copy score"
+            text={`Technically: the full and second readings use ridge regression, the opening reading and the counted traits random forests${c ? ` (${c.inputs.full} + ${c.inputs.second} + ${c.inputs.opening} + ${c.inputs.traits} inputs)` : ""}.`}
+          />
         </Box>
         <Box tone="code" title="Product average">
-          How the product&apos;s past promos sold, shrunk toward the overall average (k = {c?.productK ?? 3}). Fewer than {c?.copyOnlyBelow ?? 3} past promos: copy score only.
+          How the product&apos;s past promos sold, pulled toward the overall average when it has only a few. Fewer than {c?.copyOnlyBelow ?? 3} past promos: copy score only.{" "}
+          <InfoTip label="Product average" text={`Technically: shrinkage toward the overall average with k = ${c?.productK ?? 3}, so a product with ${c?.productK ?? 3} promos counts half its own average and half the overall one.`} />
         </Box>
         <Box tone="code" title="Head-to-head">Product average adjusted by where the judge ranked the promo in its group.</Box>
       </div>
@@ -87,7 +98,10 @@ function Diagram({ c }: { c: Composition | null }) {
       </div>
       <Down label="after mailing" />
       <div className="grid gap-2 sm:grid-cols-3">
-        <Box tone="result" title="Same-list pull">First 30 days on each list, compared with other promos on the same lists (shrinkage model).</Box>
+        <Box tone="result" title="Same-list pull">
+          First 30 days on each list, compared with other promos on the same lists.{" "}
+          <InfoTip label="Same-list pull" text="Technically: a shrinkage model, so lists with few promos count less." />
+        </Box>
         <Box tone="result" title="Compared with the prediction">Only predictions frozen before mailing count.</Box>
         <Box tone="result" title="Tracking and the Brain">Monthly report, rules, Brain notes. One way only: results never reach the readers.</Box>
       </div>
@@ -114,7 +128,7 @@ export async function ModelOverview({ live }: { live: LiveTracking }) {
   const { versions, composition: c, productionId } = await loadOverview();
   const th = "whitespace-nowrap px-3 py-2 text-left text-xs font-semibold text-muted";
   return (
-    <details open className="group rounded-xl border border-line bg-white">
+    <RememberOpen storageKey="promo-model.overview-seen" className="group rounded-xl border border-line bg-white">
       <summary className="cursor-pointer list-none px-4 py-3 text-sm font-semibold text-ink">
         How the model works <span className="font-normal text-muted">· latest results · what it is made of</span>
       </summary>
@@ -125,7 +139,8 @@ export async function ModelOverview({ live }: { live: LiveTracking }) {
           <h3 className="text-sm font-semibold text-ink">Latest results: the five-period test</h3>
           <p className="text-xs text-muted">
             For each of five dates (Jan 2025 to Apr 2026) the model is fitted on promos launched before the date and scores the ones after it; the number
-            is the average over the five. Spearman correlation with the actual result rank.
+            is the average over the five: how well the model&apos;s order matches how the promos really sold (+1 the same order, 0 a coin toss).{" "}
+            <InfoTip label="Five-period test" text="Technically: the Spearman rank correlation with the actual result rank, averaged over the five cut dates." />
           </p>
           <TableScroll>
             <table className="w-full min-w-[40rem] border-collapse text-sm">
@@ -202,17 +217,19 @@ export async function ModelOverview({ live }: { live: LiveTracking }) {
                 <table className="w-full border-collapse text-sm">
                   <thead className="border-b border-line bg-canvas">
                     <tr>
-                      <th scope="col" className={th}>Part</th>
+                      <th scope="col" className={th}>
+                        Part <InfoTip label="Parts" text="Technically: the full and second readings are ridge regressions; the opening reading and the counted traits are random forests." />
+                      </th>
                       <th scope="col" className={`${th} text-right`}>Weight</th>
                       <th scope="col" className={`${th} text-right`}>Inputs</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line">
                     {[
-                      ["Full reading (ridge)", c.weights.a, `${c.inputs.full} answers`],
-                      ["Second reading (ridge)", c.weights.b, `${c.inputs.second} answers`],
-                      ["Opening reading (forest)", c.weights.c, `${c.inputs.opening} answers`],
-                      ["Counted traits (forest)", c.weights.d, `${c.inputs.traits} traits`],
+                      ["Full reading", c.weights.a, answersText(c.inputs.full)],
+                      ["Second reading", c.weights.b, answersText(c.inputs.second)],
+                      ["Opening reading", c.weights.c, answersText(c.inputs.opening)],
+                      ["Counted traits", c.weights.d, traitsText(c)],
                       ["Product average", c.weights.productAverage, `past results of ${c.inputs.products} products`],
                       ["Head-to-head", c.weights.ph, "product average + judge's rank"],
                     ].map(([label, weight, inputs]) => (
@@ -228,10 +245,13 @@ export async function ModelOverview({ live }: { live: LiveTracking }) {
             ) : (
               <p className="text-sm text-muted">The model file could not be read.</p>
             )}
-            <p className="text-xs text-muted">The four copy parts are added as ranks (the copy score); the final score adds the other two at their weights.</p>
+            <p className="text-xs text-muted">
+              The four copy parts are added as ranks (the copy score); the final score adds the other two at their weights.{" "}
+              <InfoTip label="Answers" text={ANSWERS_TIP} />
+            </p>
           </div>
         </section>
       </div>
-    </details>
+    </RememberOpen>
   );
 }

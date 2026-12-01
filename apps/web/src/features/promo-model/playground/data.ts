@@ -19,7 +19,8 @@ export type PlaygroundPage = {
   budget: number;
   spent: number;
   watch: WatchState;
-  openRouterReady: boolean;
+  /** The key the Playground's readings use (background job): its plain label and variable name, never the value. */
+  openRouterKey: { name: string; label: string } | null;
 };
 
 /** Median of a list (null when empty). */
@@ -53,6 +54,6 @@ export async function loadPlaygroundPage(): Promise<PlaygroundPage> {
     budget,
     spent,
     watch,
-    openRouterReady: openRouterConfigured(),
+    openRouterKey: openRouterConfigured("background"),
   };
 }

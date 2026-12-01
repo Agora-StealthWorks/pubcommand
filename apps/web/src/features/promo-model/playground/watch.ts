@@ -48,7 +48,8 @@ export async function readWatchState(): Promise<WatchState> {
 }
 
 export async function runModelWatch(now = new Date(), options: { fetchImpl?: typeof fetch } = {}): Promise<{ found: number; total: number }> {
-  const models = await listOpenRouterModels({ fresh: true, ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) });
+  // A background job: when a key is sent, it is the background key (the list itself needs none).
+  const models = await listOpenRouterModels({ fresh: true, sendKey: true, purpose: "background", ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) });
   const { state, found } = nextWatchState(await readWatchState(), models, now);
   const value = state as unknown as Prisma.InputJsonValue;
   await rawPrisma().platformSetting.upsert({ where: { key: WATCH_SETTING }, create: { key: WATCH_SETTING, value }, update: { value } });

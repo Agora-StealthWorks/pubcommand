@@ -21,7 +21,11 @@ export const STAGE_DEFAULTS: Record<Stage, { runs: number; n: number | "all"; mi
   full: { runs: 2, n: "all", min: 60 },
 };
 
-export type ExperimentStatus = "queued" | "running" | "done" | "failed" | "stopped";
+/** capped: stopped because the next reading would have gone over the run's spending cap. */
+export type ExperimentStatus = "queued" | "running" | "done" | "failed" | "stopped" | "capped";
+
+/** A run fails for good after this many ticks end in an error (its saved answers are kept). */
+export const MAX_FAILED_TICKS = 3;
 
 export type ExperimentConfig = {
   kind: typeof EXPERIMENT_KIND;
@@ -35,6 +39,11 @@ export type ExperimentConfig = {
   capUsd: number;
   /** The production model version the promos are scored with (its weights and inputs; refitted per period). */
   modelVersion: string;
+  /**
+   * The picked models' OpenRouter list prices (US dollars per token) when the run was confirmed. Used to reserve each
+   * reading's estimated cost against the cap, and to price a reply that reports no cost.
+   */
+  prices?: Record<string, { prompt: number; completion: number }>;
 };
 
 export type ReadPart = Exclude<PlaygroundPart, "h2h">;
@@ -46,7 +55,11 @@ export type ExperimentMetrics = {
   calls: { done: number; total: number; failed: number };
   /** Seconds per successful reading (OpenRouter round trip), for the median latency. */
   latencies: number[];
+  /** The tick working on the run: until when, and which tick (a random id per claim). */
   leaseUntil?: string;
+  leaseHolder?: string;
+  /** Ticks that ended in an error; MAX_FAILED_TICKS fails the run. */
+  failedTicks?: number;
   startedAt?: string;
   finishedAt?: string;
   error?: string;

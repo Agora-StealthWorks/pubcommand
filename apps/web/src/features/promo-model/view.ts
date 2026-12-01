@@ -64,7 +64,7 @@ export function predictionView(row: PredictionRow, product: string | null, versi
       key: "copy",
       label: "Copy",
       percentile: pct(parts.copy?.percentile),
-      detail: `Blind readings of the copy (full, second and opening readings) plus ${COUNTED_TRAITS[row.modelVersion] ?? 74} counted traits.${parts.hasMailMonth === false ? " No mail month, so timing was left neutral." : ""}`,
+      detail: `Blind readings of the copy (full, second and opening readings) plus ${COUNTED_TRAITS[row.modelVersion] !== undefined ? `${COUNTED_TRAITS[row.modelVersion]} counted traits (${row.modelVersion})` : `counted traits (${row.modelVersion})`}.${parts.hasMailMonth === false ? " No mail month, so timing was left neutral." : ""}`,
     },
     {
       key: "product_average",
@@ -93,7 +93,7 @@ export function predictionView(row: PredictionRow, product: string | null, versi
     late: row.late,
     backtest: parts.context !== "pre_mail",
     versionLabel,
-    range: mode === "copy_only" ? copyOnlyRange(row.percentile, row.bucket === "back_end" ? "back_end" : "front_end") : null,
+    range: mode === "copy_only" ? copyOnlyRange(row.percentile, row.bucket === "back_end" ? "back_end" : "front_end", row.modelVersion) : null,
     llms: llmUses({ ...readerModelsOf(row.readerModels), ...extraModels }),
     result: row.pullRank !== null && row.pullMeasuredAt ? { pullRank: row.pullRank, measuredAt: row.pullMeasuredAt.toISOString(), landedInBand: bandOfRank(row.pullRank) === band(row.band), rerun } : null,
   };

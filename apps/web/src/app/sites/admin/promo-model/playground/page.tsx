@@ -9,6 +9,7 @@ import { PlaygroundForm } from "@/features/promo-model/playground/playground-for
 import type { ExperimentRow } from "@/features/promo-model/playground/run";
 import type { FullResults, PartDelta, ScreeningResults } from "@/features/promo-model/playground/score";
 import { loadTracking } from "@/features/promo-model/run-brain";
+import { InfoTip } from "@/features/promo-model/ui/info-tip";
 import { MIN_MEASURED } from "@/features/promo-model/tracking";
 import { readSession, readStaff } from "@/lib/auth";
 
@@ -26,7 +27,14 @@ function Delta({ d }: { d: PartDelta | undefined }) {
   return <span className={d.delta > 0 ? "font-semibold text-[#067647]" : "font-semibold text-[#912018]"}>{signed(d.delta)}</span>;
 }
 
-const STATUS: Record<string, string> = { queued: "Queued", running: "Reading", done: "Done", failed: "Failed", stopped: "Stopped" };
+const STATUS: Record<string, string> = { queued: "Queued", running: "Reading", done: "Done", failed: "Failed", stopped: "Stopped", capped: "Stopped at the cap" };
+
+const MATCH_TIP =
+  "How well the run's ranking of the promos matches how they really sold, from +1 (same order) through 0 (a coin toss). Technically: the Spearman rank correlation (ρ), averaged over the five-period time split. FE = front-end, BE = back-end.";
+const VS_TIP = "The run's number minus the production readers' number on the same promos. Differences under 0.05 are within noise and shown grey.";
+const SELF_TIP = "Whether the readers give the same answers when they read the same promo twice (run 1 against run 2, rank correlation ρ). Higher is steadier.";
+const AGREE_TIP =
+  "How closely the new readers' answers follow the production readers' stored answers: the average per-question rank correlation (ρ) and the share of identical answers. No sales numbers are used.";
 
 function StatusCell({ e }: { e: ExperimentRow }) {
   const m = e.metrics;
@@ -60,8 +68,8 @@ export default async function PromoModelPlaygroundPage({ searchParams }: { searc
   const { set } = page;
   const full = page.experiments.filter((e) => e.config.stage !== "screening");
   const screening = page.experiments.filter((e) => e.config.stage === "screening");
-  const disabled = !page.openRouterReady
-    ? "OpenRouter is not set up on this server: add OPENROUTER_API_KEY in Railway to run tests."
+  const disabled = !page.openRouterKey
+    ? "OpenRouter is not set up on this server: add OPENROUTER_API_BG_KEY (or OPENROUTER_API_KEY) in Railway to run tests."
     : !page.available
       ? "OpenRouter's model list could not be read just now; try again in a minute."
       : !set || set.problem
@@ -74,12 +82,15 @@ export default async function PromoModelPlaygroundPage({ searchParams }: { searc
     <div className="min-w-0 space-y-5">
       <Flash error={query.error} notice={query.notice} />
 
-      <section className="max-w-4xl space-y-2 text-sm text-ink">
-        <p>
-          Try other AI models as the <strong>readers</strong> and see whether the model would predict sales better with their answers. Each run re-reads promos
-          through the same blind reader pipeline as production (the readers never see results), then scores them with the production model&apos;s method.
-        </p>
-        <ul className="list-disc space-y-1 pl-5 text-muted">
+      <section className="max-w-4xl space-y-1 text-sm text-ink">
+        <p>Try other AI models as the promo <strong>readers</strong> and see whether the model would predict sales better with their answers.</p>
+        <details className="text-sm">
+          <summary className="cursor-pointer text-xs font-medium text-accent">How it works ›</summary>
+          <p className="mt-2">
+            Each run re-reads promos through the same blind reader pipeline as production (the readers never see results), then scores them with the production
+            model&apos;s method.
+          </p>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-muted">
           <li>
             <strong className="text-ink">{set ? set.poolSize : 0} promos have copy and a result</strong>
             {set ? ` (${set.bySource.testbed} from the model's testbed, ${set.bySource.production + set.bySource.productionWithoutBaseline} from production)` : ""}.{" "}
@@ -88,8 +99,8 @@ export default async function PromoModelPlaygroundPage({ searchParams }: { searc
           </li>
           <li>
             <strong className="text-ink">Full test = the only number that counts.</strong> The five-period time split: for each of five dates the model is refitted on
-            earlier promos and scores later ones, for the chosen readers and for the production readers&apos; stored answers on the same promos. Differences under 0.05
-            are noise and shown grey.
+            earlier promos and scores later ones, for the chosen readers and for the production readers&apos; stored answers on the same promos. The result is how
+            well the scores match real results. Differences under 0.05 are noise and shown grey.
           </li>
           <li>
             <strong className="text-ink">Cost.</strong> One full pass of a top model over all 158 full scripts is about 2M input tokens (about $30–35 at $16 per million);
@@ -100,7 +111,8 @@ export default async function PromoModelPlaygroundPage({ searchParams }: { searc
             <strong className="text-ink">{page.combinationsTried} reader combinations tried here</strong> (and about 71 model variants before the playground, on the
             same 158 promos). The more combinations are tried, the more likely one looks better by luck: treat a single win with care.
           </li>
-        </ul>
+          </ul>
+        </details>
       </section>
 
       <section className="rounded-xl border border-line bg-white p-4">
@@ -120,18 +132,60 @@ export default async function PromoModelPlaygroundPage({ searchParams }: { searc
         ) : (
           <p className="text-sm text-muted">{disabled}</p>
         )}
+        <p className="mt-3 text-xs text-muted">
+          Key in use: {page.openRouterKey ? `${page.openRouterKey.label} (${page.openRouterKey.name})` : "none (OpenRouter is not set up)"}
+        </p>
       </section>
 
       <section className="rounded-xl border border-line bg-white">
         <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">
-          Leaderboard: full tests <span className="font-normal text-muted">(five-period Spearman with the actual result; Δ against the production readers on the same promos)</span>
+          Leaderboard: full tests{" "}
+          <span className="font-normal text-muted">(how well the scores match real results, and the difference from the production readers on the same promos)</span>{" "}
+          <InfoTip label="Match with real results" text={MATCH_TIP} />
         </h2>
+        <ul className="divide-y divide-line sm:hidden">
+          {full.length ? (
+            full.map((e) => {
+              const r = e.metrics.results?.stage === "full" ? (e.metrics.results as FullResults) : null;
+              return (
+                <li key={e.id} className={`space-y-1 px-4 py-3 text-sm ${r?.winner ? "bg-[#ecfdf3]" : ""}`}>
+                  <div className="font-medium">
+                    {describeModels(e.config.models)}
+                    {r?.winner ? <span className="ml-1 rounded bg-[#067647] px-1.5 py-0.5 text-xs font-semibold text-white">beats production</span> : null}
+                  </div>
+                  <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
+                    <dt className="text-muted">Final result</dt>
+                    <dd className="tabular-nums font-semibold">{signed(r?.experiment.parts.final.mean)}</dd>
+                    <dt className="text-muted">vs production</dt>
+                    <dd className="tabular-nums"><Delta d={r?.delta.final} /></dd>
+                    <dt className="text-muted">Cost per promo</dt>
+                    <dd className="tabular-nums">{costPerPromo(e)}</dd>
+                    <dt className="text-muted">Runs</dt>
+                    <dd className="tabular-nums">{e.config.runsPerPromo} × {r ? r.n : e.config.sample.n} promos</dd>
+                  </dl>
+                  <div className="text-xs">{date(e.createdAt)} · <StatusCell e={e} /></div>
+                </li>
+              );
+            })
+          ) : (
+            <li className="px-4 py-3 text-sm text-muted">No full tests yet.</li>
+          )}
+        </ul>
+        <div className="hidden sm:block">
         <TableScroll>
           <table className="w-full min-w-[68rem] border-collapse text-sm">
             <thead className="border-b border-line bg-canvas">
               <tr>
-                {["Readers", "n", "Final ρ", "Δ final", "Copy ρ", "Δ copy", "Full · second · opening · head-to-head ρ", "Self-agreement (run 1 vs 2)", "Cost / promo", "Latency", "Date", "Status"].map((h) => (
-                  <th key={h} scope="col" className={th}>{h}</th>
+                {(
+                  [
+                    ["Readers"], ["Promos"], ["Match with real results", MATCH_TIP], ["vs production", VS_TIP], ["Copy score match", MATCH_TIP], ["Copy vs production", VS_TIP],
+                    ["Match by reading: full · second · opening · head-to-head", MATCH_TIP], ["Same answers twice", SELF_TIP], ["Cost / promo"], ["Time per reading"], ["Date"], ["Status"],
+                  ] as [string, string?][]
+                ).map(([h, tip]) => (
+                  <th key={h} scope="col" className={th}>
+                    {h}
+                    {tip ? <> <InfoTip label={h} text={tip} /></> : null}
+                  </th>
                 ))}
               </tr>
             </thead>
@@ -169,6 +223,7 @@ export default async function PromoModelPlaygroundPage({ searchParams }: { searc
             </tbody>
           </table>
         </TableScroll>
+        </div>
         <p className="border-t border-line px-4 py-2 text-xs text-muted">
           A run is marked &quot;beats production&quot; only when its final score is more than 0.05 better than the production readers&apos; on the same promos and it wins on
           at least 4 of the 5 periods. The production row for comparison is computed inside each run (same promos, stored answers). Cost and latency are what
@@ -178,14 +233,23 @@ export default async function PromoModelPlaygroundPage({ searchParams }: { searc
 
       <section className="rounded-xl border border-line bg-white">
         <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">
-          Screening runs <span className="font-normal text-muted">(agreement with the production readers&apos; answers; no sales correlation)</span>
+          Screening runs <span className="font-normal text-muted">(do the answers follow the production readers&apos; answers? No sales numbers)</span>
         </h2>
         <TableScroll>
           <table className="w-full min-w-[56rem] border-collapse text-sm">
             <thead className="border-b border-line bg-canvas">
               <tr>
-                {["Readers", "n", "Agreement with production (mean per-question ρ · exact match)", "Judge rank agreement", "Self-agreement", "Cost / promo", "Latency", "Date", "Status"].map((h) => (
-                  <th key={h} scope="col" className={th}>{h}</th>
+                {(
+                  [
+                    ["Readers"], ["Promos"], ["Answers like production (match · same answer)", AGREE_TIP],
+                    ["Judge ranks like production", "How closely the judge's ranking of each group follows the production judge's ranking (rank correlation ρ)."],
+                    ["Same answers twice", SELF_TIP], ["Cost / promo"], ["Time per reading"], ["Date"], ["Status"],
+                  ] as [string, string?][]
+                ).map(([h, tip]) => (
+                  <th key={h} scope="col" className={th}>
+                    {h}
+                    {tip ? <> <InfoTip label={h} text={tip} /></> : null}
+                  </th>
                 ))}
               </tr>
             </thead>
@@ -287,7 +351,7 @@ export default async function PromoModelPlaygroundPage({ searchParams }: { searc
             <input name="monthlyBudgetUsd" inputMode="numeric" defaultValue={page.budget} className="mt-1 block w-32 rounded-md border border-line px-2 py-1.5" />
           </label>
           <button type="submit" className="rounded-md border border-line bg-white px-3 py-1.5 font-medium hover:bg-canvas">Save budget</button>
-          <span className="text-xs text-muted">{formatUsd(page.spent)} used this month (runs still reading count at their estimate).</span>
+          <span className="text-xs text-muted">{formatUsd(page.spent)} used this month (spent this month, plus what queued and reading runs may still spend).</span>
         </form>
       ) : null}
     </div>

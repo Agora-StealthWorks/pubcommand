@@ -275,9 +275,13 @@ export { askJev, jevConfigured, JEV_DEFAULT_BASE_URL, JEV_DEFAULT_MODEL, type Je
 export {
   listOpenRouterModels,
   openRouterConfigured,
+  openRouterKeyName,
   parseOpenRouterModel,
+  OPENROUTER_ATTEMPT_TIMEOUT_MS,
   runStructuredOpenRouter,
   OPENROUTER_BASE_URL,
+  type OpenRouterKeyName,
+  type OpenRouterKeyPurpose,
   type OpenRouterModel,
   type OpenRouterUsage,
 } from "./openrouter";

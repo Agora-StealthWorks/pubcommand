@@ -9,7 +9,7 @@ vi.mock("./pipeline", async (importOriginal) => {
   return { ...actual, scorePromoVersion: vi.fn(), startScoring: vi.fn() };
 });
 
-import { loadCopyImport, runCopyImport, type CopyImportEntry } from "./copy-import";
+import { CopyImportBusyError, loadCopyImport, runCopyImport, type CopyImportEntry } from "./copy-import";
 import { cleanForModel, scorePromoVersion, shouldAutoScore, startScoring } from "./pipeline";
 import { copyHash } from "./readers/run";
 
@@ -41,7 +41,7 @@ const code = (letter: string) => `CI${letter}${S}-1`;
 const key = (letter: string) => `CI${letter}${S}1`;
 const entry = (letter: string, text: string, source: CopyImportEntry["source"] = "testbed_full"): CopyImportEntry => ({ code: code(letter), codeKey: key(letter), title: `Promo ${letter}`, publisher: null, source, text });
 
-const TEXT = { A: copy(1), B: copy(2), C: copy(3), Cold: copy(30), D: copy(4), E: copy(5), F: copy(6), G: copy(7) };
+const TEXT = { A: copy(1), B: copy(2), C: copy(3), Cold: copy(30), D: copy(4), E: copy(5), F: copy(6), G: copy(7), H: copy(8) };
 const ENTRIES = [
   entry("A", TEXT.A), // existing promo, no copy → version
   entry("B", TEXT.B), // merged promo → version on the winner
@@ -105,12 +105,12 @@ describe("promo-model.copy-import", () => {
     await version(p.D!, TEXT.D);
 
     const pull = (letter: string) => ({ codeKey: key(letter), creativeCode: code(letter), bucket: "front_end", pull: 0.1, pullRank: 0.5, lists: 3, firstSale: new Date("2024-03-05T00:00:00Z"), mailMonth: new Date("2024-03-01T00:00:00Z"), windowEnd: new Date("2024-04-04T00:00:00Z") });
-    await platformTx((tx) => tx.promoPull.createMany({ data: ["A", "E", "G"].map(pull) }));
+    await platformTx((tx) => tx.promoPull.createMany({ data: ["A", "E", "G", "H"].map(pull) }));
   });
 
   afterAll(async () => {
     // The platform audit log is append-only: its rows stay.
-    await platformTx((tx) => tx.promoPull.deleteMany({ where: { codeKey: { in: ["A", "E", "G"].map(key) } } }));
+    await platformTx((tx) => tx.promoPull.deleteMany({ where: { codeKey: { in: ["A", "E", "G", "H"].map(key) } } }));
     await rawPrisma().organization.deleteMany({ where: { id: { in: [ids.org, ids.console] } } });
     await rawPrisma().plan.deleteMany({ where: { id: ids.plan } });
   });
@@ -170,6 +170,19 @@ describe("promo-model.copy-import", () => {
     expect(audit[0]).toMatchObject({ targetType: "job", targetId: "promo-model.copy-import" });
     expect(audit[0]!.metadata).toMatchObject({ versionsAdded: 2, promosCreated: 1, skippedNoPull: 1 });
 
+    // Audited per row on the organization that owns the row: the new promo and its version, the added versions.
+    const audits = await platformTx((tx) => tx.auditLog.findMany({ where: { organizationId: { in: [ids.org, ids.console] }, action: { in: ["promo.created", "promo_version.created"] } } }));
+    const rows = audits.map((x) => [x.organizationId, x.action, x.targetType, x.targetId]);
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        [ids.console, "promo.created", "promo", made[0]!.id],
+        [ids.console, "promo_version.created", "promo_version", made[0]!.versions[0]!.id],
+        [ids.org, "promo_version.created", "promo_version", a.id],
+      ]),
+    );
+    expect(audits).toHaveLength(4); // + the merged winner's version
+    for (const x of audits) expect(x.metadata).toEqual({ source: "copy_import" });
+
     // Never scored.
     expect(scorePromoVersion).not.toHaveBeenCalled();
     expect(startScoring).not.toHaveBeenCalled();
@@ -185,5 +198,34 @@ describe("promo-model.copy-import", () => {
     expect(r).toMatchObject({ versionsAdded: 0, promosCreated: 0, matched: 5, skippedSameText: 4, skippedDifferentText: 1, skippedNoPull: 1, skippedDuplicateText: 1, errors: 0 });
     const after = await snapshot();
     expect({ ...after, audits: 0 }).toEqual({ ...before, audits: 0 });
+  });
+
+  it("a failure in the middle of creating a promo leaves nothing half-built", async () => {
+    for (const step of ["promo", "code", "version"] as const) {
+      const r = await runCopyImport({
+        dryRun: false, entries: [entry("H", TEXT.H)], consoleOrganizationId: ids.console, ownerOrganizationId: null,
+        onStep: (s) => {
+          if (s === step) throw new Error(`boom at ${s}`);
+        },
+      });
+      expect(r).toMatchObject({ promosCreated: 0, versionsAdded: 0, errors: 1, promoIds: [], versionIds: [] });
+      expect(r.errorMessages[0]).toContain(`boom at ${step}`);
+      expect(await platformTx((tx) => tx.promo.count({ where: { promoCode: code("H") } }))).toBe(0);
+      expect(await platformTx((tx) => tx.promoCode.count({ where: { codeKey: key("H") } }))).toBe(0);
+      expect(await platformTx((tx) => tx.promoVersion.count({ where: { text: TEXT.H } }))).toBe(0);
+    }
+  });
+
+  it("refuses a second run while one is running", async () => {
+    await rawPrisma().$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('promo-model.copy-import'))`;
+      await expect(runCopyImport({ dryRun: true, entries: ENTRIES, consoleOrganizationId: ids.console, ownerOrganizationId: null })).rejects.toBeInstanceOf(CopyImportBusyError);
+    });
+    // Two at once: one runs, the other is refused.
+    const both = await Promise.allSettled([run(true), run(true)]);
+    expect(both.filter((x) => x.status === "fulfilled").length).toBeGreaterThanOrEqual(1);
+    for (const x of both) if (x.status === "rejected") expect(x.reason).toBeInstanceOf(CopyImportBusyError);
+    // And the lock is released afterwards.
+    expect((await run(true)).dryRun).toBe(true);
   });
 });

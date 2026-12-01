@@ -49,6 +49,15 @@ describe("job runner", () => {
     await rawPrisma().jobRun.deleteMany({ where: { job: name } });
   });
 
+  it("refuses a dry run for a job that does not accept one, and runs nothing", async () => {
+    const before = await rawPrisma().jobRun.count({ where: { job: "promo-model.backfill" } });
+    for (const job of JOBS.filter((j) => !j.acceptsDryRun)) {
+      expect(await runJobNow(job.name, null, { dryRun: true })).toEqual({ ok: false, reason: "This job has no dry run." });
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(await rawPrisma().jobRun.count({ where: { job: "promo-model.backfill" } })).toBe(before);
+  });
+
   it("runs a slot once even when two servers tick together", async () => {
     const now = new Date("2026-11-17T15:06:00Z");
     const [a, b] = await Promise.all([tick(now, [job]), tick(now, [job])]);

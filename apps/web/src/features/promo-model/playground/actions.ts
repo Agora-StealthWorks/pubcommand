@@ -4,7 +4,8 @@
  * Console → Promo Model → Playground.
  * - Run: queue a reader comparison and start the job. Needs the page's permission (Reporting access). Refused when the
  *   estimate is over the run's cap or the monthly budget, when the person did not confirm the cost shown, or when a
- *   model is not on OpenRouter. Logged as `promo_model.experiment_started` on `promo_model_experiment`.
+ *   model is not on OpenRouter. The monthly budget is checked again with the insert, in one transaction under a lock,
+ *   so two quick submits cannot both pass. The picked models' prices are saved on the run. Logged as `promo_model.experiment_started` on `promo_model_experiment`.
  * - Monthly budget: platform admins only; logged as `promo_model.playground_budget_set` on `platform_setting`.
  */
 import { listOpenRouterModels, openRouterConfigured, type OpenRouterModel } from "@pubcommand/ai";
@@ -13,8 +14,8 @@ import { appendPlatformAudit } from "@pubcommand/db";
 import { redirect } from "next/navigation";
 import { readSession, readStaff, staffReady } from "@/lib/auth";
 import { BUDGET_SETTING, monthToDate, readMonthlyBudget, writeMonthlyBudget } from "./budget";
-import { prepareRun } from "./prepare";
-import { createExperiment, productionModelVersion } from "./run";
+import { prepareRun, pricingOf } from "./prepare";
+import { createExperiment, PlaygroundBudgetError, productionModelVersion } from "./run";
 import { loadPlaygroundSet } from "./sample";
 
 const PATH = "/promo-model/playground";
@@ -31,7 +32,8 @@ async function playgroundStaff() {
 
 export async function startPlaygroundRun(formData: FormData) {
   const staff = await playgroundStaff();
-  if (!openRouterConfigured()) fail("OpenRouter is not set up. Add OPENROUTER_API_KEY in Railway.");
+  // The readings run in the background job, on the background key (else the main key).
+  if (!openRouterConfigured("background")) fail("OpenRouter is not set up. Add OPENROUTER_API_BG_KEY or OPENROUTER_API_KEY in Railway.");
   let available: OpenRouterModel[] = [];
   try {
     available = await listOpenRouterModels({ fresh: true });
@@ -50,7 +52,15 @@ export async function startPlaygroundRun(formData: FormData) {
   if ("error" in prepared) return fail(prepared.error);
 
   const modelVersion = await productionModelVersion();
-  const id = await createExperiment({ hypothesis: prepared.hypothesis, config: { ...prepared.config, modelVersion }, actorId: staff.userId });
+  const allPrices = pricingOf(available);
+  const prices = Object.fromEntries([...new Set(Object.values(prepared.config.models))].filter((m) => allPrices[m]).map((m) => [m, allPrices[m]!]));
+  let id = "";
+  try {
+    id = await createExperiment({ hypothesis: prepared.hypothesis, config: { ...prepared.config, modelVersion, prices }, actorId: staff.userId, monthlyBudgetUsd: budget, isPlatformAdmin: isAdmin(staff.role) });
+  } catch (error) {
+    if (error instanceof PlaygroundBudgetError) fail(error.message);
+    throw error;
+  }
   const c = prepared.config;
   await appendPlatformAudit({
     actorId: staff.userId,

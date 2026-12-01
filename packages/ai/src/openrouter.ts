@@ -1,11 +1,19 @@
 /**
  * OpenRouter (openrouter.ai): one API in front of many model makers (Anthropic, Google, OpenAI…). Used only where
  * staff compare reader models (the console's Promo Model → Playground); every other feature calls Anthropic directly
- * (`runStructured`). The key is `OPENROUTER_API_KEY`; it is sent only in the Authorization header and never logged.
+ * (`runStructured`).
+ *
+ * Three keys (Railway variables; DEPLOY.md), picked by `openRouterKeyName(purpose)`:
+ * - `OPENROUTER_API_KEY` (main): work a person starts and waits for.
+ * - `OPENROUTER_API_BG_KEY`: background jobs (the Playground's readings, the new-model watch).
+ * - `OPENROUTER_API_DEV_KEY`: anywhere NODE_ENV is not "production" (local dev, tests), preferred there.
+ * In production: the purpose's key, else the main key. Elsewhere: the dev key, else the purpose's key, else the main
+ * key. A key is sent only in the Authorization header; its value is never returned to callers, shown or logged.
  *
  * - `listOpenRouterModels()`: the public model list with prices (no key needed), cached for an hour.
  * - `runStructuredOpenRouter()`: the same request shape and result as `runStructured`, plus the reported cost.
- *   Text input only (no PDFs or images), no web search. Retries rate limits and server errors a few times.
+ *   Text input only (no PDFs or images), no web search. Each attempt waits at most 3 minutes, and it retries rate
+ *   limits and server errors at most twice, so one call ends within about 10 minutes.
  */
 import { schemaProblem, extractJson, type AiStructuredRequest, type AiStructuredResult, type AiUsage } from "./index";
 
@@ -22,11 +30,42 @@ export type OpenRouterModel = {
   structured: boolean;
 };
 
-export function openRouterConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
-  return Boolean(env.OPENROUTER_API_KEY);
+export type OpenRouterKeyPurpose = "main" | "background";
+export type OpenRouterKeyName = "OPENROUTER_API_KEY" | "OPENROUTER_API_BG_KEY" | "OPENROUTER_API_DEV_KEY";
+
+const KEY_LABELS: Record<OpenRouterKeyName, string> = {
+  OPENROUTER_API_KEY: "main key",
+  OPENROUTER_API_BG_KEY: "background key",
+  OPENROUTER_API_DEV_KEY: "development key",
+};
+
+/** The variables a purpose may use, in order of preference (names only). */
+function keyNames(purpose: OpenRouterKeyPurpose, env: NodeJS.ProcessEnv): OpenRouterKeyName[] {
+  const own: OpenRouterKeyName[] = purpose === "background" ? ["OPENROUTER_API_BG_KEY", "OPENROUTER_API_KEY"] : ["OPENROUTER_API_KEY"];
+  return env.NODE_ENV === "production" ? own : ["OPENROUTER_API_DEV_KEY", ...own];
 }
 
-type Options = { env?: NodeJS.ProcessEnv; fetchImpl?: typeof fetch; sleep?: (ms: number) => Promise<void> };
+/** The name of the variable whose key a purpose uses here, or null when none is set. Never the value. */
+export function openRouterKeyName(purpose: OpenRouterKeyPurpose = "main", env: NodeJS.ProcessEnv = process.env): OpenRouterKeyName | null {
+  return keyNames(purpose, env).find((name) => Boolean(env[name]?.trim())) ?? null;
+}
+
+/** The key for a purpose. Private to this file: it goes only into the Authorization header, never logged or returned. */
+function openRouterKey(purpose: OpenRouterKeyPurpose, env: NodeJS.ProcessEnv): string | null {
+  const name = openRouterKeyName(purpose, env);
+  return name ? env[name]!.trim() : null;
+}
+
+/** Which key a purpose uses (its variable name and a plain label), or null when OpenRouter is not set up. Names only. */
+export function openRouterConfigured(purpose: OpenRouterKeyPurpose = "main", env: NodeJS.ProcessEnv = process.env): { name: OpenRouterKeyName; label: string } | null {
+  const name = openRouterKeyName(purpose, env);
+  return name ? { name, label: KEY_LABELS[name] } : null;
+}
+
+type Options = { env?: NodeJS.ProcessEnv; fetchImpl?: typeof fetch; sleep?: (ms: number) => Promise<void>; purpose?: OpenRouterKeyPurpose;
+  /** Epoch ms after which no attempt or retry starts; an attempt never runs past it. */
+  deadline?: number;
+};
 
 const LIST_TTL_MS = 60 * 60_000;
 let listCache: { at: number; models: OpenRouterModel[] } | null = null;
@@ -52,10 +91,17 @@ export function parseOpenRouterModel(raw: unknown): OpenRouterModel | null {
   };
 }
 
-/** OpenRouter's model list (public; no key). Cached for an hour unless `fresh`. Throws when it cannot be read. */
-export async function listOpenRouterModels(options: Options & { fresh?: boolean } = {}): Promise<OpenRouterModel[]> {
+/**
+ * OpenRouter's model list (public; no key needed). Cached for an hour unless `fresh`. Throws when it cannot be read.
+ * With `sendKey`, the purpose's key is sent too (the background jobs send the background key).
+ */
+export async function listOpenRouterModels(options: Options & { fresh?: boolean; sendKey?: boolean } = {}): Promise<OpenRouterModel[]> {
   if (!options.fresh && listCache && Date.now() - listCache.at < LIST_TTL_MS) return listCache.models;
-  const response = await (options.fetchImpl ?? fetch)(`${OPENROUTER_BASE_URL}/models`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(20_000) });
+  const key = options.sendKey ? openRouterKey(options.purpose ?? "main", options.env ?? process.env) : null;
+  const response = await (options.fetchImpl ?? fetch)(`${OPENROUTER_BASE_URL}/models`, {
+    headers: { accept: "application/json", ...(key ? { authorization: `Bearer ${key}` } : {}) },
+    signal: AbortSignal.timeout(20_000),
+  });
   if (!response.ok) throw new Error(`OpenRouter's model list answered ${response.status}.`);
   const body = (await response.json()) as { data?: unknown[] };
   const models = (body.data ?? []).map(parseOpenRouterModel).filter((m): m is OpenRouterModel => Boolean(m));
@@ -66,18 +112,23 @@ export async function listOpenRouterModels(options: Options & { fresh?: boolean 
 
 export type OpenRouterUsage = AiUsage & { costUsd: number | null };
 
-const RETRIES = 4;
+/** Attempts per call (the first and at most two retries) and how long one attempt may take. */
+const RETRIES = 3;
+export const OPENROUTER_ATTEMPT_TIMEOUT_MS = 3 * 60_000;
 const RETRY_STATUS = new Set([408, 409, 425, 429, 500, 502, 503, 504]);
 
 /**
  * Ask a model on OpenRouter for a JSON answer that matches `schema` (strict JSON schema mode, and the answer is checked
  * here too). `request.model` is an OpenRouter id such as `anthropic/claude-opus-5.5`. Never throws.
  * Anthropic models get the request's effort as `verbosity` (OpenRouter passes it on as Anthropic's effort).
+ * `options.purpose` picks the key ("main" by default; background jobs pass "background").
  */
 export async function runStructuredOpenRouter<T>(request: AiStructuredRequest & { model: string; title?: string }, options: Options = {}): Promise<AiStructuredResult<T> & { usage?: OpenRouterUsage }> {
   const env = options.env ?? process.env;
-  const key = env.OPENROUTER_API_KEY;
-  if (!key) return { status: "unavailable", reason: "OpenRouter is not set up. Add OPENROUTER_API_KEY in Railway." };
+  const purpose = options.purpose ?? "main";
+  const key = openRouterKey(purpose, env);
+  if (!key) return { status: "unavailable", reason: `OpenRouter is not set up. Add ${purpose === "background" ? "OPENROUTER_API_BG_KEY (or OPENROUTER_API_KEY)" : "OPENROUTER_API_KEY"} in Railway.` };
+  const keyName = openRouterKeyName(purpose, env)!;
   if (request.input.some((part) => part.type !== "text")) return { status: "failed", reason: "OpenRouter readings take text only." };
   if (request.webSearch) return { status: "failed", reason: "OpenRouter readings cannot search the web." };
   const body = {
@@ -93,24 +144,30 @@ export async function runStructuredOpenRouter<T>(request: AiStructuredRequest & 
     provider: { require_parameters: true },
     ...(request.model.startsWith("anthropic/") && request.effort ? { verbosity: request.effort } : {}),
   };
-  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const wait = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const timeLeft = () => (options.deadline ? options.deadline - Date.now() : Number.POSITIVE_INFINITY);
+  const sleep = (ms: number) => wait(Math.max(0, Math.min(ms, timeLeft())));
   let lastProblem = "OpenRouter did not answer.";
   for (let attempt = 0; attempt < RETRIES; attempt += 1) {
+    if (timeLeft() < 10_000) {
+      if (attempt === 0) lastProblem = "There was no time left to ask OpenRouter.";
+      break;
+    }
     let response: Response;
     try {
       response = await (options.fetchImpl ?? fetch)(`${OPENROUTER_BASE_URL}/chat/completions`, {
         method: "POST",
         headers: { authorization: `Bearer ${key}`, "content-type": "application/json", "x-title": request.title ?? "PubCommand" },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(15 * 60_000),
+        signal: AbortSignal.timeout(Math.min(OPENROUTER_ATTEMPT_TIMEOUT_MS, timeLeft())),
       });
     } catch (error) {
-      lastProblem = error instanceof Error ? error.message : "Network error.";
-      await sleep(3000 * (attempt + 1));
+      lastProblem = error instanceof Error && error.name === "TimeoutError" ? "OpenRouter took longer than 3 minutes to answer." : error instanceof Error ? error.message : "Network error.";
+      if (attempt < RETRIES - 1) await sleep(3000 * (attempt + 1));
       continue;
     }
     if (!response.ok) {
-      lastProblem = response.status === 401 || response.status === 403 ? "OpenRouter rejected the key. Check OPENROUTER_API_KEY." : response.status === 402 ? "The OpenRouter account is out of credit." : `OpenRouter error ${response.status}.`;
+      lastProblem = response.status === 401 || response.status === 403 ? `OpenRouter rejected the key. Check ${keyName}.` : response.status === 402 ? "The OpenRouter account is out of credit." : `OpenRouter error ${response.status}.`;
       if (RETRY_STATUS.has(response.status) && attempt < RETRIES - 1) {
         await sleep(response.status === 429 ? 20_000 : 5000 * (attempt + 1));
         continue;

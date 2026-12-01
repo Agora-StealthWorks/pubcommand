@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
-import { appendPlatformAudit, platformTx, tenantDb } from "@pubcommand/db";
+import { appendOrgAudit, appendPlatformAudit, platformTx, rawPrisma, withOrgContext } from "@pubcommand/db";
 import { normalizeCode, promoCodeKeys } from "../../../../../modules/promo-studio/performance";
 import { ensureConsoleOrganization } from "@/lib/console-workspace";
 import { CONSOLE_SLUG, NEAR_MIN, OWNER_SLUG, dedupeText, jaccard, normalizeTitle, shingles, sketchJaccard, sketchOf, textHash } from "./dedupe";
@@ -13,7 +13,7 @@ import { linkPromoRegistry } from "./registry-links";
  * Promo Model: the copy import (job promo-model.copy-import; docs/PROMO-MODEL.md, "Copy import").
  *
  * Loads plain-text promo copy from modules/promo-studio/model/artifacts/copy-import.json.gz (built by
- * tools/promo-model/export_copy_import.py from the testbed's full copies and the Promo Catalog notes) onto the
+ * tools/promo-model/export_copy_import.py; today the 158 testbed full scripts, `testbed_full`) onto the
  * universal promo record, so promos with measured results (promo_pulls) have copy to backtest on. Plain text only:
  * no LLM call, and never scoring (scoring old promos is a backtest, done later on purpose).
  *
@@ -27,6 +27,12 @@ import { linkPromoRegistry } from "./registry-links";
  *   for a person in promo_duplicate_flags, as dedupe does;
  * - no promo and no pull → skipped (no results to learn from).
  * Idempotent: a second run adds nothing. A dry run decides the same way and writes nothing.
+ *
+ * Safety: one run at a time (a transaction-level advisory lock held for the whole run; a second run is refused with
+ * "already running"). A new promo's promo, creative code, version and current-version link are written in ONE
+ * transaction, and so is a version added to an existing promo (with its current-version link): a failure leaves
+ * nothing half-built. Each created promo and version is audited on its organization (`promo.created`,
+ * `promo_version.created`, metadata `{ source: "copy_import" }`, never the text), plus one platform audit for the run.
  */
 
 export type CopyImportSource = "promo_catalog" | "testbed_full";
@@ -193,6 +199,44 @@ const list = (arr: string[], value: string) => {
   if (arr.length < MAX_LISTED) arr.push(value);
 };
 
+/** Another copy import holds the job lock. */
+export class CopyImportBusyError extends Error {}
+
+/**
+ * Run `fn` while holding the job's advisory lock: a transaction-level lock (pg_try_advisory_xact_lock) on a transaction
+ * kept open for the run, so it is released even if the server dies. Refuses at once when another run holds it.
+ */
+async function withJobLock<T>(fn: () => Promise<T>): Promise<T> {
+  let release!: () => void;
+  const finished = new Promise<void>((resolve) => (release = resolve));
+  let signal!: (got: boolean) => void;
+  const acquired = new Promise<boolean>((resolve) => (signal = resolve));
+  const holder = rawPrisma()
+    .$transaction(
+      async (tx) => {
+        const [row] = await tx.$queryRaw<{ ok: boolean }[]>`SELECT pg_try_advisory_xact_lock(hashtext(${COPY_IMPORT_JOB})) AS ok`;
+        signal(Boolean(row?.ok));
+        if (row?.ok) await finished;
+      },
+      { maxWait: 30_000, timeout: 3 * 60 * 60_000 },
+    )
+    .then(
+      () => null,
+      (error: unknown) => error,
+    );
+  const got = await Promise.race([acquired, holder.then((error) => (error ? Promise.reject(error) : false))]);
+  if (!got) {
+    await holder;
+    throw new CopyImportBusyError("The copy import is already running. Try again when it has finished.");
+  }
+  try {
+    return await fn();
+  } finally {
+    release();
+    await holder;
+  }
+}
+
 export type CopyImportOptions = {
   dryRun: boolean;
   /** The bundle (default: the artifact). */
@@ -201,10 +245,21 @@ export type CopyImportOptions = {
   consoleOrganizationId?: string;
   ownerOrganizationId?: string | null;
   actorId?: string | null;
+  /** Tests: called inside a creation transaction after each step (throwing rolls the whole promo back). */
+  onStep?: (step: "promo" | "code" | "version") => void | Promise<void>;
 };
 
-/** Run the copy import (or its dry run). Returns counts and ids only, never copy. */
+/** Run the copy import (or its dry run), one at a time. Returns counts and ids only, never copy. */
 export async function runCopyImport(options: CopyImportOptions): Promise<CopyImportResult> {
+  return withJobLock(() => importCopy(options));
+}
+
+const AUDIT_META = { source: "copy_import" } as const;
+const audit = (organizationId: string, actorId: string | null, action: string, targetType: string, targetId: string) =>
+  appendOrgAudit(organizationId, { actorId, action, targetType, targetId, metadata: AUDIT_META }).catch((error: unknown) => console.error("[promo-model] copy import: audit failed", error));
+
+async function importCopy(options: CopyImportOptions): Promise<CopyImportResult> {
+  const actorId = options.actorId ?? null;
   const dryRun = options.dryRun;
   const all = options.entries ?? loadCopyImport();
   // One entry per code key (the bundle already is; the first wins).
@@ -268,20 +323,32 @@ export async function runCopyImport(options: CopyImportOptions): Promise<CopyImp
             }
             continue;
           }
-          bump(entry.source, "versionsAdded");
-          result.versionsAdded++;
-          touched.set(promo.id, { hash, text: entry.text });
-          if (dryRun) continue;
-          const db = tenantDb(promo.organizationId);
+          // Counted only once written (or, in a dry run, once decided).
+          const counted = () => {
+            bump(entry.source, "versionsAdded");
+            result.versionsAdded++;
+            touched.set(promo.id, { hash, text: entry.text });
+          };
+          if (dryRun) {
+            counted();
+            continue;
+          }
           const primary = !promo.versions.some((v) => v.isPrimary);
-          const version = await db.promoVersion.create({
-            data: {
-              organizationId: promo.organizationId, brandId: promo.brandId, promoId: promo.id, label: primary ? "Primary copy" : "Imported copy", status: "live",
-              source: versionSource(entry.source), text: entry.text, copyHash: hash, wordCount: wordCount(entry.text), isPrimary: primary, mailMonth: promo.mailMonth,
-            },
-            select: { id: true },
+          // The version and its current-version link: one transaction.
+          const version = await withOrgContext(rawPrisma(), promo.organizationId, async (tx) => {
+            const v = await tx.promoVersion.create({
+              data: {
+                organizationId: promo.organizationId, brandId: promo.brandId, promoId: promo.id, label: primary ? "Primary copy" : "Imported copy", status: "live",
+                source: versionSource(entry.source), text: entry.text, copyHash: hash, wordCount: wordCount(entry.text), isPrimary: primary, mailMonth: promo.mailMonth,
+              },
+              select: { id: true },
+            });
+            await options.onStep?.("version");
+            if (!promo.currentVersionId) await tx.promo.updateMany({ where: { id: promo.id, organizationId: promo.organizationId, currentVersionId: null }, data: { currentVersionId: v.id } });
+            return v;
           });
-          if (!promo.currentVersionId) await db.promo.updateMany({ where: { id: promo.id, currentVersionId: null }, data: { currentVersionId: version.id } });
+          counted();
+          await audit(promo.organizationId, actorId, "promo_version.created", "promo_version", version.id);
           list(result.versionIds, version.id);
           continue;
         }
@@ -323,11 +390,15 @@ export async function runCopyImport(options: CopyImportOptions): Promise<CopyImp
           if (!rule && t.length >= 3 && t === normalizeTitle(other.title)) rule = "same_title";
           if (rule) flags.push({ otherId: other.id, otherOrgId: other.orgId, rule, score: score == null ? null : Math.round(score * 1000) / 1000 });
         }
-        bump(entry.source, "promosCreated");
-        result.promosCreated++;
-        result.flagsOpened += flags.length;
-        dup.codes.add(entry.codeKey);
+        const codes = dup.codes;
+        const counted = () => {
+          bump(entry.source, "promosCreated");
+          result.promosCreated++;
+          result.flagsOpened += flags.length;
+          codes.add(entry.codeKey);
+        };
         if (dryRun) {
+          counted();
           if (sameAs) dup.hashes.set(sameAs, `dry-run:${entry.codeKey}`);
           continue;
         }
@@ -335,23 +406,34 @@ export async function runCopyImport(options: CopyImportOptions): Promise<CopyImp
         if (!consoleOrgId) consoleOrgId = await ensureConsoleOrganization();
         brandId ??= await consoleBrandId();
         if (!brandId) throw new Error("The console workspace has no brand.");
-        const db = tenantDb(consoleOrgId);
-        const promo = await db.promo.create({
-          data: {
-            organizationId: consoleOrgId, brandId, title, inputType: "text", sourceText: entry.text, publisher: entry.publisher ?? null, promoCode: entry.code,
-            ownership: "internal", source: `import:${entry.source}`, mailMonth: pullMonth.get(entry.codeKey) ?? null,
-          },
-          select: { id: true, promoCode: true, filename: true, title: true },
+        const orgId: string = consoleOrgId;
+        const brand: string = brandId;
+        // Promo, creative code, version and current-version link: one transaction (all or nothing).
+        const { promo, version } = await withOrgContext(rawPrisma(), orgId, async (tx) => {
+          const created = await tx.promo.create({
+            data: {
+              organizationId: orgId, brandId: brand, title, inputType: "text", sourceText: entry.text, publisher: entry.publisher ?? null, promoCode: entry.code,
+              ownership: "internal", source: `import:${entry.source}`, mailMonth: pullMonth.get(entry.codeKey) ?? null,
+            },
+            select: { id: true, promoCode: true, filename: true, title: true },
+          });
+          await options.onStep?.("promo");
+          await tx.promoCode.create({ data: { organizationId: orgId, promoId: created.id, kind: "creative", code: entry.code.slice(0, 80), codeKey: entry.codeKey, source: "copy_import" } });
+          await options.onStep?.("code");
+          const v = await tx.promoVersion.create({
+            data: {
+              organizationId: orgId, brandId: brand, promoId: created.id, label: "Primary copy", status: "live", source: versionSource(entry.source), text: entry.text,
+              copyHash: copyHash(cleanForModel(entry.text, meta(created)) || entry.text), wordCount: wordCount(entry.text), isPrimary: true, mailMonth: pullMonth.get(entry.codeKey) ?? null,
+            },
+            select: { id: true },
+          });
+          await options.onStep?.("version");
+          await tx.promo.updateMany({ where: { id: created.id, organizationId: orgId }, data: { currentVersionId: v.id } });
+          return { promo: created, version: v };
         });
-        await db.promoCode.create({ data: { organizationId: consoleOrgId, promoId: promo.id, kind: "creative", code: entry.code.slice(0, 80), codeKey: entry.codeKey, source: "copy_import" } });
-        const version = await db.promoVersion.create({
-          data: {
-            organizationId: consoleOrgId, brandId, promoId: promo.id, label: "Primary copy", status: "live", source: versionSource(entry.source), text: entry.text,
-            copyHash: copyHash(cleanForModel(entry.text, meta(promo)) || entry.text), wordCount: wordCount(entry.text), isPrimary: true, mailMonth: pullMonth.get(entry.codeKey) ?? null,
-          },
-          select: { id: true },
-        });
-        await db.promo.updateMany({ where: { id: promo.id }, data: { currentVersionId: version.id } });
+        counted();
+        await audit(orgId, actorId, "promo.created", "promo", promo.id);
+        await audit(orgId, actorId, "promo_version.created", "promo_version", version.id);
         if (sameAs) dup.hashes.set(sameAs, promo.id);
         dup.near.push({ id: promo.id, orgId: consoleOrgId, title, sketch });
         for (const f of flags) {
@@ -374,7 +456,7 @@ export async function runCopyImport(options: CopyImportOptions): Promise<CopyImp
   if (!dryRun) {
     const { versionIds, promoIds, ...counts } = result;
     await appendPlatformAudit({
-      actorId: options.actorId ?? null, action: "promo_model.copy_import", targetType: "job", targetId: COPY_IMPORT_JOB,
+      actorId, action: "promo_model.copy_import", targetType: "job", targetId: COPY_IMPORT_JOB,
       metadata: { ...counts, versionIds, promoIds },
     });
   }

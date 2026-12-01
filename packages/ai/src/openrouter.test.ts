@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { listOpenRouterModels, parseOpenRouterModel, runStructuredOpenRouter } from "./openrouter";
+import { listOpenRouterModels, OPENROUTER_ATTEMPT_TIMEOUT_MS, openRouterConfigured, openRouterKeyName, parseOpenRouterModel, runStructuredOpenRouter } from "./openrouter";
 
 const schema = { type: "object", additionalProperties: false, required: ["score"], properties: { score: { type: "integer" } } };
 const request = { system: "Rate it.", input: [{ type: "text" as const, text: "<promo>Hi</promo>" }], schema, effort: "medium" as const, maxTokens: 500 };
@@ -54,5 +54,66 @@ describe("runStructuredOpenRouter", () => {
     const result = await runStructuredOpenRouter({ ...request, model: "google/gemini-4-carbon" }, { env: { OPENROUTER_API_KEY: "k" }, fetchImpl, sleep: async () => undefined });
     expect(calls).toBe(2);
     expect(result.status).toBe("failed");
+  });
+});
+
+describe("which OpenRouter key is used", () => {
+  const all = { OPENROUTER_API_KEY: "main", OPENROUTER_API_BG_KEY: "bg", OPENROUTER_API_DEV_KEY: "dev" };
+
+  it("in production: the purpose's key, else the main key; never the dev key", () => {
+    const prod = { ...all, NODE_ENV: "production" };
+    expect(openRouterKeyName("main", prod)).toBe("OPENROUTER_API_KEY");
+    expect(openRouterKeyName("background", prod)).toBe("OPENROUTER_API_BG_KEY");
+    expect(openRouterKeyName("background", { NODE_ENV: "production", OPENROUTER_API_KEY: "main" })).toBe("OPENROUTER_API_KEY");
+    expect(openRouterKeyName("main", { NODE_ENV: "production", OPENROUTER_API_BG_KEY: "bg", OPENROUTER_API_DEV_KEY: "dev" })).toBeNull();
+  });
+
+  it("outside production: the dev key first, else the purpose's key, else the main key", () => {
+    for (const NODE_ENV of ["development", "test", undefined]) {
+      expect(openRouterKeyName("main", { ...all, NODE_ENV })).toBe("OPENROUTER_API_DEV_KEY");
+      expect(openRouterKeyName("background", { ...all, NODE_ENV })).toBe("OPENROUTER_API_DEV_KEY");
+    }
+    expect(openRouterKeyName("background", { NODE_ENV: "development", OPENROUTER_API_BG_KEY: "bg", OPENROUTER_API_KEY: "main" })).toBe("OPENROUTER_API_BG_KEY");
+    expect(openRouterKeyName("background", { NODE_ENV: "development", OPENROUTER_API_KEY: "main" })).toBe("OPENROUTER_API_KEY");
+    expect(openRouterKeyName("main", { NODE_ENV: "development", OPENROUTER_API_BG_KEY: "bg" })).toBeNull();
+    expect(openRouterKeyName("main", { NODE_ENV: "development", OPENROUTER_API_KEY: "  " })).toBeNull();
+  });
+
+  it("reports the name and a label, never the value", () => {
+    const info = openRouterConfigured("background", { ...all, NODE_ENV: "production" });
+    expect(info).toEqual({ name: "OPENROUTER_API_BG_KEY", label: "background key" });
+    expect(JSON.stringify(info)).not.toContain('"bg"');
+    expect(openRouterConfigured("main", { NODE_ENV: "production" })).toBeNull();
+  });
+
+  it("sends the background key for background calls, and the main key by default", async () => {
+    const seen: string[] = [];
+    const fetchImpl = (async (_url: string, init: RequestInit) => {
+      seen.push((init.headers as Record<string, string>).authorization ?? "");
+      return reply('{"score": 3}');
+    }) as unknown as typeof fetch;
+    const env = { ...all, NODE_ENV: "production" };
+    await runStructuredOpenRouter({ ...request, model: "a/b" }, { env, fetchImpl, purpose: "background" });
+    await runStructuredOpenRouter({ ...request, model: "a/b" }, { env, fetchImpl });
+    const listFetch = (async (_url: string, init: RequestInit) => {
+      seen.push((init.headers as Record<string, string>).authorization ?? "none");
+      return new Response(JSON.stringify({ data: [{ id: "a/b" }] }), { status: 200 });
+    }) as unknown as typeof fetch;
+    await listOpenRouterModels({ env, fetchImpl: listFetch, fresh: true, sendKey: true, purpose: "background" });
+    await listOpenRouterModels({ env, fetchImpl: listFetch, fresh: true });
+    expect(seen).toEqual(["Bearer bg", "Bearer main", "Bearer bg", "none"]);
+  });
+
+  it("gives up after three attempts, each limited to 3 minutes", async () => {
+    let calls = 0;
+    const fetchImpl = (async (_url: string, init: RequestInit) => {
+      calls += 1;
+      expect(init.signal).toBeDefined();
+      return new Response("{}", { status: 503 });
+    }) as unknown as typeof fetch;
+    const result = await runStructuredOpenRouter({ ...request, model: "a/b" }, { env: { OPENROUTER_API_KEY: "k" }, fetchImpl, sleep: async () => undefined });
+    expect(calls).toBe(3);
+    expect(result.status).toBe("failed");
+    expect(OPENROUTER_ATTEMPT_TIMEOUT_MS).toBe(180_000);
   });
 });

@@ -142,14 +142,16 @@ describe("prepareRun", () => {
 });
 
 describe("monthly budget and the new-model watch", () => {
-  it("counts finished runs at their cost and running ones at their estimate, this month only", () => {
-    const now = new Date("2026-12-15T00:00:00Z");
+  it("counts this month's ledger plus what queued and running runs may still spend", () => {
     const rows = [
-      { createdAt: new Date("2026-12-02T00:00:00Z"), config: { estimateUsd: 30 }, metrics: { status: "done" as const, costUsd: 22 } },
-      { createdAt: new Date("2026-12-10T00:00:00Z"), config: { estimateUsd: 10 }, metrics: { status: "running" as const, costUsd: 3 } },
-      { createdAt: new Date("2026-11-30T00:00:00Z"), config: { estimateUsd: 40 }, metrics: { status: "done" as const, costUsd: 40 } },
+      { config: { estimateUsd: 30 }, metrics: { status: "done" as const, costUsd: 22 } },
+      { config: { estimateUsd: 10 }, metrics: { status: "running" as const, costUsd: 3 } },
+      { config: { estimateUsd: 5 }, metrics: { status: "queued" as const, costUsd: 0 } },
+      { config: { estimateUsd: 2 }, metrics: { status: "running" as const, costUsd: 4 } },
     ];
-    expect(committedSpend(rows, now)).toBe(32);
+    // 25 spent this month (ledger) + 7 still to spend on the running run + 5 on the queued one; over-estimate runs add 0.
+    expect(committedSpend(25, rows)).toBe(37);
+    expect(committedSpend(0, [])).toBe(0);
   });
 
   it("records the first check and lists models new since then from watched families or with a large context", () => {
