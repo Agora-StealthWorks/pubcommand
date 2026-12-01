@@ -1,6 +1,6 @@
 "use server";
 
-import { appendPlatformAudit } from "@pubcommand/db";
+import { appendOrgAudit, appendPlatformAudit } from "@pubcommand/db";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { FEEDS, LIST_CATEGORIES, PUBLISHER_TYPES, isOneOf } from "../../../../../modules/ispy/index";
@@ -133,13 +133,18 @@ export async function savePublicationAction(formData: FormData) {
     await tx.ispyRoutingRule.updateMany({ where: { publicationId: saved.id }, data: move });
     await tx.ispyEmail.updateMany({ where: { publicationId: saved.id }, data: move });
     // Promos linked to it: its publisher comes with it, and their front-end/back-end follows its funnel.
+    const moved = await tx.promo.findMany({ where: { publicationRefId: saved.id, NOT: { publisherRefId: publisherId! } }, select: { id: true, organizationId: true } });
     await tx.promo.updateMany({ where: { publicationRefId: saved.id }, data: { publisherRefId: publisherId! } });
     const linked = await tx.promo.findMany({ where: { publicationRefId: saved.id }, select: { id: true } });
     await refreshPromoTypes(tx, linked.map((p) => p.id), staff.userId);
-    return saved;
+    return { ...saved, moved };
   }, { timeout: 120_000 });
   clearRegistryCache();
-  await audit(staff.userId, id ? "ispy.publication.updated" : "ispy.publication.created", "ispy_publication", row.id, { recordId, code, funnel });
+  await audit(staff.userId, id ? "ispy.publication.updated" : "ispy.publication.created", "ispy_publication", row.id, { recordId, code, funnel, promosMoved: row.moved.length });
+  // Promos whose publisher changed with their publication: audited on each promo's organization.
+  for (const p of row.moved) {
+    await appendOrgAudit(p.organizationId, { actorId: staff.userId, action: "promo.registry_linked", targetType: "promo", targetId: p.id, metadata: { publisherId, publicationId: row.id, reason: "publication_moved" } }).catch(() => undefined);
+  }
   await syncListsToAssignments().catch(() => undefined);
   go(back, { notice: `${name} saved.` });
 }

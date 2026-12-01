@@ -2,7 +2,7 @@ import { execSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { platformTx, rawPrisma, tenantDb } from "@pubcommand/db";
-import { clearRegistryCache, loadRegistryIndex, refreshPromoTypes, runLinkRegistry, setPromoLinks } from "./registry-links";
+import { clearRegistryCache, loadRegistryIndex, refreshPromoTypes, runLinkRegistry, setOneLink, setPromoLinks } from "./registry-links";
 
 /**
  * Promos ↔ the Publications registry against the local database: the link job fills empty links from legacy text,
@@ -106,6 +106,13 @@ describe("promo registry links", () => {
     const multi = await platformTx((tx) => setPromoLinks(tx, index, promoIds.unknown!, { publisherId: null, publicationId: ids.multi, guruIds: [] }, null));
     expect(multi?.guruIds).toEqual([]);
     expect((await read(promoIds.unknown!)).guruLinks).toEqual([]);
+  });
+
+  it("the review list: a publisher that is not the linked publication's unlinks the publication", async () => {
+    const index = await loadRegistryIndex({ fresh: true });
+    await platformTx((tx) => setPromoLinks(tx, index, promoIds.unknown!, { publisherId: null, publicationId: ids.publication, guruIds: [] }, null));
+    expect(await platformTx((tx) => setOneLink(tx, index, promoIds.unknown!, "publisher", ids.other!, null))).toBe(true);
+    expect(await read(promoIds.unknown!)).toMatchObject({ publisherRefId: ids.other, publicationRefId: null });
   });
 
   it("the type follows the publication's funnel unless staff override it", async () => {

@@ -18,7 +18,7 @@ import {
 import { listMarketPromos } from "./market";
 import { bucketOf, productOf } from "./pipeline";
 import { cascadeOptions, publicationLabel, type RegistryOptions } from "./registry-core";
-import { loadPromoLinks, loadRegistryIndex } from "./registry-links";
+import { loadPromoLinks, loadRegistryIndex, orgRegistry } from "./registry-links";
 import type { PromoBand, PromoBucket } from "./view-types";
 
 export * from "./directory-core";
@@ -223,7 +223,8 @@ export async function listDirectory(input: {
   const base = input.scope === "market" ? await marketRows() : await ourRows(input.organizationId, input.brandId);
   const all = await enrichRows(base);
   // Registry filters cascade (a publication sets its publisher); options are the registry records on this scope's promos.
-  const index = await loadRegistryIndex();
+  // Only records this organization may see: another organization's hidden publishers never appear, even by ?pid=.
+  const index = orgRegistry(await loadRegistryIndex(), input.organizationId);
   const within = {
     publisherIds: new Set(all.map((r) => r.publisherId).filter((x): x is string => Boolean(x))),
     publicationIds: new Set(all.map((r) => r.publicationId).filter((x): x is string => Boolean(x))),

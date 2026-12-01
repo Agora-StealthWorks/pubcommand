@@ -52,6 +52,13 @@ The rule for coding agents is in `AGENTS.md` ("One record per real thing").
 - The job `promo-model.link-registry` (nightly, after each Promo Model backfill, and from Usage → Jobs) fills empty
   links on every promo, never overwrites a link and never touches links a person set; a promo is also linked right
   after its review finishes.
+- A creative code links its publication only through the **longest** pub code it starts with ("AWN1…" is AWN1, not
+  AWN), and only among the promo's known publisher or, when none is known, its organization's own publishers.
+- An organization only sees and links registry records it may see: a publisher marked "hide from other
+  organizations" in iSpy (and its publications and only-there gurus) is left out of that organization's pickers,
+  filters and automatic linking, unless the publisher is linked to that organization. The console sees everything.
+- When a publication moves to another publisher, its promos' publisher moves with it, audited on each promo's
+  organization.
 
 Code: `apps/web/src/features/promo-model/registry-core.ts` (matching, cascading options, type order) and
 `registry-links.ts` (database side, the job). Tables: `promo_gurus` (organization table, tenant row-level security) and

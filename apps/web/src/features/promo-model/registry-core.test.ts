@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  autoLinksFromPublication, buildRegistryIndex, cascadeOptions, normalizeName, normalizePubCode, pickerOptions, resolveGurus, resolvePromoType,
+  autoLinksFromPublication, buildRegistryIndex, cascadeOptions, normalizeName, normalizePubCode, pickerOptions, publicationFromCreativeCode, registryForOrg, resolveGurus, resolvePromoType,
   resolvePublication, resolvePublisher, type RegistryIndex,
 } from "./registry-core";
 
@@ -154,5 +154,52 @@ describe("promo type resolution order", () => {
     expect(resolvePromoType(promo("front_end", "publication"), null)).toEqual({ bucket: null, source: null });
     expect(resolvePromoType(promo("front_end", "publication", "Mega-Bundle"), null)).toEqual({ bucket: "back_end", source: "promo_type" });
     expect(resolvePromoType(promo("back_end", null), "front_end")).toEqual({ bucket: "back_end", source: "staff" });
+  });
+});
+
+describe("what an organization may see", () => {
+  const withHidden = buildRegistryIndex({
+    publishers: [...index.publishers.map((p) => (p.id === "pub-banyan" ? { ...p, hideFromOtherOrgs: true, linkedOrganizationId: "org-banyan" } : p))],
+    publications: index.publications,
+    gurus: index.gurus,
+  });
+
+  it("leaves out another organization's hidden publisher, its publications and its only-there gurus", () => {
+    const view = registryForOrg(withHidden, "org-oxford");
+    expect(view.publisherById.has("pub-banyan")).toBe(false);
+    expect(view.publicationById.has("pc-sov")).toBe(false);
+    expect(view.guruById.has("g-ted")).toBe(false);
+    expect(view.guruById.has("g-alex")).toBe(true);
+    expect(cascadeOptions(view, { publisherId: "pub-banyan" }).publishers.map((p) => p.id)).not.toContain("pub-banyan");
+    expect(resolvePublisher(view, "Banyan Hill").id).toBeNull();
+  });
+
+  it("the linked organization and the console still see it", () => {
+    expect(registryForOrg(withHidden, "org-banyan").publisherById.has("pub-banyan")).toBe(true);
+    expect(registryForOrg(withHidden, null).publisherById.has("pub-banyan")).toBe(true);
+  });
+});
+
+describe("publication from a creative code", () => {
+  const coded = buildRegistryIndex({
+    publishers: index.publishers,
+    publications: [
+      ...index.publications,
+      { id: "pc-awn1", publisherId: "pub-oxford", name: "Alpha Wealth Network Pro", aliases: [], code: "AWN1", funnel: "back_end", guruIds: [] },
+    ],
+    gurus: index.gurus,
+  });
+
+  it("takes the longest pub code the creative code starts with, within the given publishers only", () => {
+    expect(publicationFromCreativeCode(coded, "AWN1XA123", ["pub-oxford"])).toBe("pc-awn1");
+    expect(publicationFromCreativeCode(coded, "AWNXA123", ["pub-oxford"])).toBe("pc-awn");
+    expect(publicationFromCreativeCode(coded, "SOVXA1", ["pub-oxford"])).toBeNull();
+    expect(publicationFromCreativeCode(coded, "SOVXA1", [])).toBeNull();
+  });
+});
+
+describe("picker search", () => {
+  it("matches aliases too", () => {
+    expect(pickerOptions(index, {}, "prosperity update daily").publications.map((p) => p.id)).toEqual(["pc-tpu"]);
   });
 });

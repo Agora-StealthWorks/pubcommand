@@ -24,7 +24,7 @@ import { SECTION_KEYS, SECTION_LABELS } from "../../../../../../../../../modules
 import { analysisDigest, effectiveScorecard, isStoredV2 } from "../../../../../../../../../modules/promo-studio/stored";
 
 import { PromoRecord, resolveRecordTab } from "@/features/promo-model/ui/promo-record";
-import { addDraft, linkPromoRegistryAction, loadPromoModelView, loadRegistryIndex, scoreNow, setPromoModelFields, updateBreakdown } from "@/features/promo-model/ui/data";
+import { addDraft, linkPromoRegistryAction, loadPromoModelView, loadRegistryIndex, orgRegistry, scoreNow, setPromoModelFields, updateBreakdown } from "@/features/promo-model/ui/data";
 import { pickerOptions as registryPickerOptions } from "@/features/promo-model/registry-core";
 import { emptyView, legacyTabHref } from "@/features/promo-model/ui/format";
 import { resolveMergedPromo, type MergedPromo } from "@/features/promo-model/dedupe";
@@ -133,7 +133,8 @@ export default async function PromoPage({
         return { selection, q: (query.rq ?? "").slice(0, 100), guruIds };
       })()
     : null;
-  const pickerIndex = registryPicker ? await loadRegistryIndex() : null;
+  // Only registry records this organization may see (no other organization's hidden publishers).
+  const pickerIndex = registryPicker ? orgRegistry(await loadRegistryIndex(), ctx.resolved.id) : null;
   const perf = insights.performance.find((row) => row.tier) ?? insights.performance[0] ?? null;
   const similar = tab === "results" ? similarOutcomes({ id: promo.id, vector: scoreVector(digest?.scores), promoType: promo.promoType }, await trainingPairs(ctx.resolved.id, ctx.brand.id)) : null;
   const [calibration, gallery] = tab === "more" ? await Promise.all([calibrationPoints(ctx.resolved.id, ctx.brand.id), bestPerformers(ctx.resolved.id, ctx.brand.id)]) : [[], []];

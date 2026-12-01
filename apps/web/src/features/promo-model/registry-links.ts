@@ -9,9 +9,8 @@
  * runs across organizations.
  */
 import { appendOrgAudit, appendPlatformAudit, platformTx, type Prisma } from "@pubcommand/db";
-import { normalizeCode } from "../../../../../modules/promo-studio/performance";
 import {
-  autoLinksFromPublication, buildRegistryIndex, normalizeName, resolveGurus, resolvePromoType, resolvePublication, resolvePublisher,
+  autoLinksFromPublication, buildRegistryIndex, normalizeName, publicationFromCreativeCode, registryForOrg, resolveGurus, resolvePromoType, resolvePublication, resolvePublisher,
   type BucketSource, type Candidate, type RegistryIndex, type Resolution,
 } from "./registry-core";
 import { readBreakdown } from "./review-parse";
@@ -34,7 +33,7 @@ export function clearRegistryCache(): void {
 /** Publishers, publications and gurus that are not removed (or ignored), with their relations. */
 export async function readRegistryIndex(tx: Tx): Promise<RegistryIndex> {
   const [publishers, publications, gurus] = await Promise.all([
-    tx.ispyPublisher.findMany({ where: { deletedAt: null }, select: { id: true, name: true, type: true, domains: true, linkedOrganizationId: true } }),
+    tx.ispyPublisher.findMany({ where: { deletedAt: null }, select: { id: true, name: true, type: true, domains: true, linkedOrganizationId: true, hideFromOtherOrgs: true } }),
     tx.ispyPublication.findMany({
       where: { deletedAt: null, publisher: { deletedAt: null } },
       select: { id: true, publisherId: true, name: true, aliases: true, code: true, funnel: true, gurus: { select: { guruId: true } } },
@@ -53,6 +52,18 @@ export async function readRegistryIndex(tx: Tx): Promise<RegistryIndex> {
     })),
     gurus: gurus.map((g) => ({ id: g.id, name: g.name, aliases: g.aliases, publisherId: g.publisherId, secondaryPublisherIds: g.secondaryPublisherIds, publicationIds: g.publications.map((x) => x.publicationId) })),
   });
+}
+
+const orgViews = new WeakMap<RegistryIndex, Map<string, RegistryIndex>>();
+
+/** registryForOrg, memoized per index: what one organization's promos may see and link. */
+export function orgRegistry(index: RegistryIndex, orgId: string | null): RegistryIndex {
+  if (!orgId) return index;
+  let views = orgViews.get(index);
+  if (!views) orgViews.set(index, (views = new Map()));
+  let view = views.get(orgId);
+  if (!view) views.set(orgId, (view = registryForOrg(index, orgId)));
+  return view;
 }
 
 export async function loadRegistryIndex(options: { fresh?: boolean } = {}): Promise<RegistryIndex> {
@@ -155,21 +166,22 @@ export const emptyLinkCounts = (): LinkCounts => ({ promos: 0, publishersLinked:
 /** Extra text a finished review gives: the OFFER publisher, the product and the INTEL expert. */
 export type ReviewHints = { publisher?: string | null; product?: string | null; experts?: string[] };
 
-/** The pub code a creative code starts with ("TPUXA123" → "TPU"), or "". */
-const codePrefix = (codeKey: string | null | undefined) => (codeKey ? normalizeCode(codeKey).slice(0, 3) : "");
 
 /**
  * Fill the promo's empty links from its text, never overwriting a link and never touching a promo whose links a
  * person set (registry_link_source = staff). Unmatched or ambiguous text opens a review row.
  */
-export async function linkPromoFromText(tx: Tx, index: RegistryIndex, promo: LinkRow, hints: ReviewHints = {}): Promise<LinkCounts> {
+export async function linkPromoFromText(tx: Tx, fullIndex: RegistryIndex, promo: LinkRow, hints: ReviewHints = {}, options: { refreshTypes?: boolean } = {}): Promise<LinkCounts> {
   const counts = emptyLinkCounts();
   counts.promos = 1;
+  const refreshTypes = options.refreshTypes ?? true;
   if (promo.registryLinkSource === "staff") {
     counts.skippedStaff = 1;
-    counts.typesChanged += await refreshPromoTypes(tx, [promo.id]);
+    if (refreshTypes) counts.typesChanged += await refreshPromoTypes(tx, [promo.id]);
     return counts;
   }
+  // Only records this promo's organization may see (another organization's hidden publisher never links).
+  const index = orgRegistry(fullIndex, promo.organizationId);
   const breakdown = readBreakdown(promo.breakdown);
   let publisherId = promo.publisherRefId && index.publisherById.has(promo.publisherRefId) ? promo.publisherRefId : null;
   let publicationId = promo.publicationRefId && index.publicationById.has(promo.publicationRefId) ? promo.publicationRefId : null;
@@ -188,18 +200,21 @@ export async function linkPromoFromText(tx: Tx, index: RegistryIndex, promo: Lin
     }
   }
 
-  // Publication: the promo's product, the review's product, then the creative code's pub code.
+  // Publication: the promo's product, the review's product, then the creative code's pub code (the longest registry
+  // code it starts with, only under the known publisher or else the organization's own publishers).
   let publicationMiss: { text: string; r: Resolution } | null = null;
   if (!publicationId) {
-    const prefix = codePrefix(promo.codes[0]?.codeKey);
-    for (const text of [promo.product, hints.product, breakdown?.product, prefix]) {
+    for (const text of [promo.product, hints.product, breakdown?.product]) {
       const r = resolvePublication(index, text, publisherId);
       if (r.id) {
         publicationId = r.id;
         break;
       }
-      // A creative-code prefix that matches nothing is not worth a review row.
-      if (r.status !== "empty" && !publicationMiss && text !== prefix) publicationMiss = { text: text!, r };
+      if (r.status !== "empty" && !publicationMiss) publicationMiss = { text: text!, r };
+    }
+    if (!publicationId) {
+      const owners = publisherId ? [publisherId] : index.publishers.filter((p) => p.linkedOrganizationId === promo.organizationId).map((p) => p.id);
+      publicationId = publicationFromCreativeCode(index, promo.codes[0]?.codeKey, owners);
     }
   }
   const fromPublication = publicationId ? autoLinksFromPublication(index, publicationId) : null;
@@ -246,7 +261,7 @@ export async function linkPromoFromText(tx: Tx, index: RegistryIndex, promo: Lin
     if (done.length) await tx.registryLinkReview.updateMany({ where: { id: { in: done } }, data: { status: "linked", reviewedAt: new Date() } });
   }
   for (const r of reviews) if (await openReview(tx, { ...r, promoId: promo.id, orgId: promo.organizationId })) counts.reviewsOpened++;
-  counts.typesChanged += await refreshPromoTypes(tx, [promo.id]);
+  if (refreshTypes) counts.typesChanged += await refreshPromoTypes(tx, [promo.id]);
   return counts;
 }
 
@@ -284,7 +299,16 @@ export async function runLinkRegistry(input: { actorId?: string | null; promoIds
     );
     if (!page.length) break;
     await platformTx(async (tx) => {
-      for (const promo of page) addCounts(counts, await linkPromoFromText(tx, index, promo));
+      // Promos a person linked, or with publisher, publication and gurus all linked, have nothing to fill: only their
+      // type is re-checked (once for the page, in case a publication's funnel changed).
+      for (const promo of page) {
+        const done = promo.registryLinkSource === "staff" || (promo.publisherRefId && promo.publicationRefId && promo.guruLinks.length);
+        if (done) {
+          counts.promos++;
+          if (promo.registryLinkSource === "staff") counts.skippedStaff++;
+        } else addCounts(counts, await linkPromoFromText(tx, index, promo, {}, { refreshTypes: false }));
+      }
+      counts.typesChanged += await refreshPromoTypes(tx, page.map((p) => p.id));
     });
     cursor = page[page.length - 1]!.id;
     if (page.length < BATCH) break;
@@ -303,9 +327,11 @@ export type ManualLinks = { publisherId: string | null; publicationId: string | 
  * it has exactly one and none was picked. Marks the promo's links as set by staff, so the job leaves them alone.
  * Returns what was stored.
  */
-export async function setPromoLinks(tx: Tx, index: RegistryIndex, promoId: string, links: ManualLinks, actorId: string | null): Promise<ManualLinks | null> {
+export async function setPromoLinks(tx: Tx, fullIndex: RegistryIndex, promoId: string, links: ManualLinks, actorId: string | null): Promise<ManualLinks | null> {
   const promo = await tx.promo.findFirst({ where: { id: promoId, deletedAt: null }, select: { id: true, organizationId: true } });
   if (!promo) return null;
+  // Ids outside what the promo's organization may see are dropped.
+  const index = orgRegistry(fullIndex, promo.organizationId);
   const publicationId = links.publicationId && index.publicationById.has(links.publicationId) ? links.publicationId : null;
   const auto = publicationId ? autoLinksFromPublication(index, publicationId) : null;
   const publisherId = auto?.publisherId ?? (links.publisherId && index.publisherById.has(links.publisherId) ? links.publisherId : null);
@@ -322,12 +348,16 @@ export async function setPromoLinks(tx: Tx, index: RegistryIndex, promoId: strin
 }
 
 /** Set one link from the review list (the other links stay as they are; a guru is added). */
-export async function setOneLink(tx: Tx, index: RegistryIndex, promoId: string, entityType: EntityType, recordId: string, actorId: string | null): Promise<boolean> {
-  const promo = await tx.promo.findFirst({ where: { id: promoId }, select: { id: true, organizationId: true, publisherRefId: true } });
+export async function setOneLink(tx: Tx, fullIndex: RegistryIndex, promoId: string, entityType: EntityType, recordId: string, actorId: string | null): Promise<boolean> {
+  const promo = await tx.promo.findFirst({ where: { id: promoId }, select: { id: true, organizationId: true, publisherRefId: true, publicationRefId: true } });
   if (!promo) return false;
+  const index = orgRegistry(fullIndex, promo.organizationId);
   if (entityType === "publisher") {
     if (!index.publisherById.has(recordId)) return false;
-    await tx.promo.update({ where: { id: promo.id }, data: { publisherRefId: recordId } });
+    // A publication belongs to one publisher: a linked publication under another publisher is unlinked.
+    const pubPublisher = promo.publicationRefId ? index.publicationById.get(promo.publicationRefId)?.publisherId ?? null : null;
+    const clearPublication = Boolean(promo.publicationRefId) && pubPublisher !== recordId;
+    await tx.promo.update({ where: { id: promo.id }, data: { publisherRefId: recordId, ...(clearPublication ? { publicationRefId: null } : {}) } });
   } else if (entityType === "publication") {
     const auto = autoLinksFromPublication(index, recordId);
     if (!auto.publisherId) return false;

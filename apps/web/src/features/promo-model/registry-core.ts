@@ -17,6 +17,8 @@ export type RegistryPublisher = {
   type: string;
   domains: string[];
   linkedOrganizationId: string | null;
+  /** iSpy "hide from other organizations": only its linked organization (and the console) sees it. */
+  hideFromOtherOrgs?: boolean;
   /** The linked PubCommand organization's name: also a name the publisher goes by. */
   organizationName?: string | null;
 };
@@ -58,6 +60,52 @@ export function buildRegistryIndex(input: { publishers: RegistryPublisher[]; pub
     publicationById: new Map(input.publications.map((p) => [p.id, p])),
     guruById: new Map(input.gurus.map((g) => [g.id, g])),
   };
+}
+
+/**
+ * The registry as one organization sees it: publishers hidden from other organizations (iSpy hideFromOtherOrgs) are
+ * left out unless linked to this organization, with their publications; gurus lose links to them and drop out when
+ * they belong only to hidden publishers. Org pickers, filters and every org promo's text resolution use this view,
+ * so an organization never sees or links another organization's hidden publisher. Pass null for the console.
+ */
+export function registryForOrg(index: RegistryIndex, orgId: string | null): RegistryIndex {
+  if (!orgId) return index;
+  const hidden = new Set(index.publishers.filter((p) => p.hideFromOtherOrgs && p.linkedOrganizationId !== orgId).map((p) => p.id));
+  if (!hidden.size) return index;
+  const publications = index.publications.filter((p) => !hidden.has(p.publisherId));
+  const pubIds = new Set(publications.map((p) => p.id));
+  const gurus = index.gurus.flatMap((g) => {
+    const owners = [g.publisherId, ...g.secondaryPublisherIds].filter((x): x is string => Boolean(x));
+    if (owners.length && owners.every((id) => hidden.has(id))) return [];
+    return [{
+      ...g,
+      publisherId: g.publisherId && hidden.has(g.publisherId) ? null : g.publisherId,
+      secondaryPublisherIds: g.secondaryPublisherIds.filter((id) => !hidden.has(id)),
+      publicationIds: g.publicationIds.filter((id) => pubIds.has(id)),
+    }];
+  });
+  const guruIds = new Set(gurus.map((g) => g.id));
+  return buildRegistryIndex({
+    publishers: index.publishers.filter((p) => !hidden.has(p.id)),
+    publications: publications.map((p) => ({ ...p, guruIds: p.guruIds.filter((id) => guruIds.has(id)) })),
+    gurus,
+  });
+}
+
+/**
+ * The publication a creative code's pub code names: the longest registry pub code (2+ characters) the creative code
+ * starts with, among the given publishers' publications only ("AWN1XA123" → AWN1, not AWN). Two publications with
+ * that code length → none.
+ */
+export function publicationFromCreativeCode(index: RegistryIndex, codeKey: string | null | undefined, publisherIds: readonly string[]): string | null {
+  const key = (codeKey ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (!key || !publisherIds.length) return null;
+  const allowed = new Set(publisherIds);
+  const hits = index.publications.filter((p) => allowed.has(p.publisherId) && p.code && p.code.length >= 2 && key.startsWith(p.code));
+  if (!hits.length) return null;
+  const longest = Math.max(...hits.map((p) => p.code!.length));
+  const best = hits.filter((p) => p.code!.length === longest);
+  return best.length === 1 ? best[0]!.id : null;
 }
 
 /** "The Oxford Club" / "oxford club." / "Oxford-Club" → "oxford club"; "Stansberry & Associates" → "stansberry and associates". */
@@ -287,7 +335,8 @@ export function pickerOptions(index: RegistryIndex, selection: Partial<RegistryS
   const cascade = cascadeOptions(index, selection);
   const key = normalizeName(q);
   const keep = new Set([cascade.selection.publisherId, cascade.selection.publicationId, cascade.selection.guruId, ...(selection.guruIds ?? [])].filter(Boolean));
-  const match = (o: RegistryOption) => !key || keep.has(o.id) || normalizeName(o.label).includes(key);
+  const aliasesOf = (id: string) => index.publicationById.get(id)?.aliases ?? index.guruById.get(id)?.aliases ?? [];
+  const match = (o: RegistryOption) => !key || keep.has(o.id) || [o.label, ...aliasesOf(o.id)].some((n) => normalizeName(n).includes(key));
   let truncated = false;
   const cap = (list: RegistryOption[]) => {
     const hit = list.filter(match);

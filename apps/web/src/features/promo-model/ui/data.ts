@@ -18,4 +18,4 @@ export type PromoFormAction = (formData: FormData) => Promise<void>;
 
 export { loadPromoModelView } from "../view";
 export { addDraft, linkPromoRegistryAction, scoreNow, setPromoModelFields, updateBreakdown } from "../actions";
-export { loadPromoRegistry, loadRegistryIndex } from "../registry-links";
+export { loadPromoRegistry, loadRegistryIndex, orgRegistry } from "../registry-links";
