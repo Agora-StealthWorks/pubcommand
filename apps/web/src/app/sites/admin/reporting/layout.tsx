@@ -12,6 +12,7 @@ export default async function ReportingLayout({ children }: { children: React.Re
   const { pathname } = await currentRequest();
   const tabs = [
     { href: "/reporting", label: "Sales", show: true, active: pathname === "/reporting" },
+    { href: "/reporting/publications", label: "Publication size", show: true, active: pathname.startsWith("/reporting/publications") },
     { href: "/reporting/sources", label: "Sources", show: platformCan(staff.role, PLATFORM_PERMISSIONS.manageReporting), active: pathname.startsWith("/reporting/sources") },
   ].filter((tab) => tab.show);
   return (

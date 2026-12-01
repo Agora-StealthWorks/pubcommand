@@ -8,6 +8,7 @@ import { readSession, readStaff, staffReady } from "@/lib/auth";
 import { SALES_FIELDS, type SalesMapping } from "@/features/reporting/fields";
 import { GROUPS, parseView, salesBreakdown, type BreakdownRow, type Group } from "@/features/reporting/queries";
 import { captureDaily, checkSourceHeaders, clearHistory, DAILY_SOURCE, HISTORY_SOURCE, startHistoryImport, stepHistoryImport } from "@/features/reporting/sync";
+import { saveRegistryPublication } from "@/features/ispy/registry-save";
 import { parseSpreadsheetId } from "../../../../modules/promo-studio/sheets";
 
 /** Admin console → Reporting. Reading needs viewReporting; changing sources needs manageReporting. */
@@ -33,7 +34,7 @@ function back(flash: { error?: string; notice?: string }): never {
   redirect(`/reporting/sources?${params.toString()}`);
 }
 
-const SOURCE_IDS = new Set([DAILY_SOURCE, HISTORY_SOURCE]);
+const SOURCE_IDS = new Set([DAILY_SOURCE, HISTORY_SOURCE, "pub_sizes"]);
 
 function sourceId(formData: FormData): string {
   const id = String(formData.get("id") ?? "");
@@ -133,4 +134,25 @@ export async function stopHistory() {
   await platformTx((tx) => tx.reportSource.update({ where: { id: HISTORY_SOURCE }, data: { status: "IDLE", lastError: "Stopped by staff." } }));
   await appendPlatformAudit({ actorId, action: "reporting.history.stopped", targetType: "report_source", targetId: HISTORY_SOURCE });
   back({ notice: "History import stopped. Start it again to re-import from the top." });
+}
+
+/**
+ * Reporting → Publication size → Not in the registry: add a pub code from the list size sheet to the Publications
+ * registry (the one publication record), through the same save as Console → Publications.
+ */
+export async function addSizePublicationAction(formData: FormData) {
+  const actorId = await reportingStaff(PLATFORM_PERMISSIONS.manageReporting);
+  const to = (flash: { error?: string; notice?: string }): never => redirect(`/reporting/publications/missing?${new URLSearchParams(flash as Record<string, string>)}`);
+  if (!actorId) to({ error: "Only super admins can add publications here." });
+  const code = String(formData.get("code") ?? "").trim().slice(0, 20);
+  const name = String(formData.get("name") ?? "").trim().slice(0, 200);
+  const publisherId = String(formData.get("publisher") ?? "");
+  const brandId = String(formData.get("brand") ?? "") || null;
+  const funnelText = String(formData.get("funnel") ?? "");
+  const funnel = funnelText === "front_end" || funnelText === "back_end" ? funnelText : null;
+  if (!code || !name || !/^[0-9a-f-]{36}$/i.test(publisherId)) to({ error: "Give it a name and choose its publisher." });
+  if (brandId && !/^[0-9a-f-]{36}$/i.test(brandId)) to({ error: "Choose a brand from the list." });
+  const result = await saveRegistryPublication({ id: null, name, recordId: null, publisherId, brandId, aliases: [], code, funnel, via: "reporting_pub_sizes" }, actorId!);
+  if (!result.ok) to({ error: result.error });
+  to({ notice: `${name} (${code.toUpperCase()}) added to the Publications registry.` });
 }

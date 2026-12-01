@@ -47,6 +47,7 @@ export default async function ReportingSourcesPage({ searchParams }: { searchPar
   ]);
   const daily = sources.find((s) => s.id === DAILY_SOURCE);
   const history = sources.find((s) => s.id === HISTORY_SOURCE);
+  const pubSizes = sources.find((s) => s.id === "pub_sizes");
   const now = new Date();
   const lastDay = saved[0]?.last ? saved[0].last.toISOString().slice(0, 10) : null;
   const hourET = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(now));
@@ -195,6 +196,34 @@ export default async function ReportingSourcesPage({ searchParams }: { searchPar
           </section>
         );
       })}
+
+      {pubSizes ? (
+        <section className={card}>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-base font-semibold">{pubSizes.label}</h2>
+            <Status value={pubSizes.status} />
+          </div>
+          <p className="mt-1 text-sm text-muted">Today&apos;s list size of every pub code (Item Code, Active Unique Customers). Read every hour; the day&apos;s latest read is kept, so growth builds up day by day. Shown on Reporting → Publication size.</p>
+          {pubSizes.lastError ? <p className="mt-2 text-sm text-[#912018]">{pubSizes.lastError}</p> : null}
+          <form action={saveReportSource} className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] sm:items-end">
+            <input type="hidden" name="id" value="pub_sizes" />
+            <label className={label}>
+              Google Sheet link or id
+              <input name="sheet" className="pc-control" defaultValue={pubSizes.spreadsheetId ? sheetLink(pubSizes.spreadsheetId) : ""} placeholder="https://docs.google.com/spreadsheets/d/…" required />
+            </label>
+            <label className={label}>
+              Tab
+              <input name="tab" className="pc-control" defaultValue={pubSizes.tab} maxLength={100} placeholder="First tab" />
+            </label>
+            <label className="flex min-h-10 items-center gap-2 text-sm">
+              <input type="checkbox" name="enabled" defaultChecked={pubSizes.enabled} /> Read automatically
+            </label>
+            <div className="sm:col-span-3">
+              <button className={btn}>Save sheet</button>
+            </div>
+          </form>
+        </section>
+      ) : null}
 
       <section className={card}>
         <h2 className="text-base font-semibold">Read log</h2>

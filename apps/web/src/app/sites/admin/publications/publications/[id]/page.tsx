@@ -5,6 +5,7 @@ import { recordNoteId } from "@/features/publications/brain-notes";
 import { PublicationIdentityForm, RoleSwitch, SetupEditForm } from "@/features/publications/forms";
 import { guruRoleLabel } from "@/features/publications/guru-roles";
 import { funnelLabel, loadPublicationProfile, setupStatusLabel } from "@/features/publications/records";
+import { latestPubSize } from "@/features/reporting/pub-sizes";
 import { EmailList, Facts, ProfileHeader, PromoList, Section, btnSm, feedLabel, linkCls } from "@/features/publications/ui";
 import { recordLinks, recordPath } from "@/features/publications/urls";
 
@@ -19,6 +20,8 @@ export default async function PublicationProfilePage({ params, searchParams }: {
   if (!UUID.test(id)) notFound();
   const [p, links, noteId] = await Promise.all([loadPublicationProfile(id), recordLinks(), recordNoteId("publication", id)]);
   if (!p) notFound();
+  // Today's list size from Reporting → Publication size, by this publication's pub code.
+  const size = await latestPubSize(p.publication.code);
   const s = p.setup;
   // Editors (the main gurus) first, as records; contributors (support staff in its emails) as plain names.
   const editors = p.gurus.filter((g) => g.role === "editor");
@@ -46,6 +49,7 @@ export default async function PublicationProfilePage({ params, searchParams }: {
           items={[
             ["Pub code", p.publication.code ?? "—"],
             ["Publication type", funnelLabel(p.publication.funnel)],
+            ["List size", size ? <Link key="s" href="/reporting/publications" className={linkCls}>{`${size.size.toLocaleString("en-US")} active customers (${size.date})`}</Link> : "—"],
             ["Also called", p.publication.aliases.join(", ") || "—"],
             ["Organization", p.organization ? <Link key="o" href={`/orgs/${p.organization.id}`} className={linkCls}>{p.organization.name}</Link> : "—"],
             ["Notes", p.publication.notes],
