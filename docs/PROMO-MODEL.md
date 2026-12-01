@@ -171,8 +171,8 @@ promo keeps its row with `merged_into_id` set to the surviving promo.
 - **Who can read what.** An organization reads its own promos. **Market promos** (`external`, not deleted, not merged)
   are readable by every organization with Promo Analyzer access (`promo.read`) as a shared swipe library. Only the owner
   organization (and console staff, in the console workspace) can edit a promo, add drafts or score it.
-- **Where people see them.** Promo Analyzer's promo list has two chips, **Ours** and **Market** (`?scope=market`, with
-  the same search plus Front-end / Back-end). A market row opens `/promo-studio/market/<id>` (organization sites and the
+- **Where people see them.** The Promo Directory's filter bar has **Our promos** (the whole organization, every brand),
+  **Sent by other organizations** (below) and **Market** (`?scope=market`, with the same search and filters). A market row opens `/promo-studio/market/<id>` (organization sites and the
   console): the promo record, read-only, under the line "Market promo · captured by PubCommand staff · read-only". It
   shows the headline, the prediction, the breakdown, copy factors and versions; no review, results, files or actions.
 - **What a market read returns.** `features/promo-model/market.ts`: `listMarketPromos({ query, product, bucket, band,
@@ -183,6 +183,70 @@ promo keeps its row with `merged_into_id` set to the surviving promo.
 - **Merged promos are never listed.** Every promo list and count (the Promo Analyzer list, Directory, Lessons,
   Performance, best performers and real-world scores, the wiki's promos box, BrainChat's promo tools, the head-to-head
   groups, package examples) filters `merged_into_id IS NULL`. Opening a merged promo's own id still works.
+
+## The complete collection (console Promo Directory)
+
+The console's Promo Directory (`/promo-studio` in the console workspace) lists **every live, unmerged promo of every
+organization and brand, plus the market library**, with Organization and Brand filters and the usual ones (publisher,
+publication, guru, type, results tier, predicted grade, mail-date range, **Copy: has copy / missing copy**). An
+organization's **Our promos** covers all its brands (a member limited to one brand sees only that brand), with a Brand
+filter. Data: `features/promo-model/collection.ts` (one platform SQL read per view with explicit filters; pulls,
+mail dates and registry names in memory; no per-row queries), `directory.ts#listDirectory`.
+
+## Promos other organizations have sent
+
+An organization can see other organizations' promos once they are **sent**, read-only, in the directory's **Sent by
+other organizations** tab and on `/promo-studio/shared/<id>`.
+
+- **The sent rule (one rule):** a promo counts as sent when Reporting has a first sale for its creative code (a
+  `promo_pulls` row for its `promo_codes` creative code; every pull has a `first_sale`), or its mail month
+  (`promos.mail_month`) is before the current month. Unsent promos are never shared.
+- **Two switches, both default on; sharing happens only when both are on:**
+  - Platform: **"Organizations can see promos other organizations have already sent"**, console → Promo Model →
+    **Sharing** (`platform_settings` key `promo_model.share_sent_promos`, `{ enabled }`); platform admins (super admin,
+    admin) only; audited `promo_model.sharing_set`. Off: the tab is hidden and every shared read returns nothing.
+  - Per organization: **"Share our sent promos with other organizations"** (and **"Include the copy"**), organization
+    **Settings → General → Promo sharing** (`org_settings.share_sent_promos`, `share_sent_promo_copy`); org admins
+    (`settings.manage`); audited `org_settings.promo_sharing_set`. Opting out does not stop the organization seeing
+    others' shared promos.
+- **What is shared:** promos that are live, not merged, `internal` or `affiliate` (external promos are the Market tab),
+  not in the console workspace, and whose registry publisher is not hidden from the viewer (iSpy "hide from other
+  organizations"). The viewer sees title, publisher, publication, guru, creative code, type, mail date, the letter
+  grades and results tier, and the copy (breakdown, copy factors, versions) only when the owner includes it. Never
+  revenue, orders, price or any money, and never the owner's review, results panels, files or Brain notes. No editing,
+  drafts or scoring. The owner organization's name is not shown.
+- **How it is read:** platform reads (`platformTx`) with the rules written out in SQL (`collection.ts#readCollection`,
+  `sharedFor`), like `market.ts`; row-level security is never widened. `shared.ts#loadSharedPromo` returns null for
+  anything the list would not show. The console reads any promo.
+
+## A record for every promo with results (job `promo-model.results-records`)
+
+Reporting's same-list results (`promo_pulls`) cover creative codes that never got a promo record. The manual job
+`promo-model.results-records` (dry run supported: MCP `run_job` with `dryRun`; Usage → Jobs → Run now for the real
+run) creates **one promo per such creative code**:
+
+- **Match:** `promo_codes` kind creative by `code_key`, following `merged_into_id`; a code with a live record is
+  skipped, a code whose records are all merged into a deleted promo is skipped, and (dedupe's code rule) a code on
+  another live promo as an alias or in `promos.promo_code` is skipped for a person. Codes that are not creative codes
+  (`isCreativeCodeKey`) are skipped.
+- **Organization:** the code's pub code → the registry publication with the longest matching code
+  (`publicationFromCreativeCode`) → its `linked_organization_id`, else its publisher's.
+- **Brand:** the publication's Publication Setup brand (`linked_calendar_publication_id`), else its `linked_brand_id`,
+  else the brand its registry brand (`ispy_brands.linked_brand_id`) links to, else the organization's first brand.
+- **No organization:** the console workspace, `ownership` external for a COMPETITOR or AFFILIATE publisher (it joins the
+  market library), internal otherwise (unknown publishers are left for a person, as dedupe does).
+- **The promo:** title "<creative code> · <publication name>" (the code alone when no publication), a creative
+  `promo_codes` row, publisher and publication links and the publication's gurus (registry ids, `registry_link_source`
+  auto), the type from the pull's bucket as the promo type (resolved the usual way, so the publication's funnel wins),
+  `mail_month` from the pull's mail month, else the month of the first sale, `source` results_records, **no versions**
+  and no source text. "Copy needed" is computed (no version and no source text); there is no extra column. Its page
+  shows **Copy needed: upload or paste the copy** with the result and **+ Add new draft**; the copy import
+  (`promo-model.copy-import`) also fills these promos when it has their copy.
+- **Safety:** one transaction per promo (with a per-code advisory lock and a re-check that the code is still free), an
+  advisory lock for the whole run (a second concurrent run returns `busy`), idempotent (a second run creates nothing),
+  never scores and never calls an LLM. Same-title promos in the organization are flagged in `promo_duplicate_flags`
+  (never merged). Audited: `promo.created` on the owning organization (metadata `source: results_records`, code key,
+  ownership) and a platform summary `promo_model.results_records` with the counts and promo ids.
 
 ## Jev's role in the Promo Model
 
@@ -321,6 +385,7 @@ Nothing in the "Promo model" folder, and no result, lesson or Brain note, ever r
 ## Where things live
 
 - Code: `apps/web/src/features/promo-model` — `overview/` (How the model works), `playground/` (the reader playground), `pull.ts` and `run-pull.ts` (the result), `readers/` (blind readers and the firewall), `rules.ts` (the rules), `tracking.ts` (the report, pure), `brain-notes.ts` (note text), `run-brain.ts` (loading and writing notes), `actions.ts` (Update Brain notes), `artifacts.ts` (the model files and the production version), `versions.ts` (registering versions and experiments at boot).
-- Jobs: `promo-model.playground` (every minute; idle unless a playground run is queued), `promo-model.model-watch` (weekly), `promo-model.pull` (nightly, 11:13 PM Eastern), `promo-model.brain` (monthly, 1st at 6:47 AM Eastern), `promo-model.backfill` (manual only; `backfill.ts`; links the registry after), `promo-model.copy-import` (manual only, with a dry run; `copy-import.ts`), `promo-model.link-registry` (nightly; `registry-links.ts`).
-- Pages: `apps/web/src/app/sites/admin/promo-model` (Tracking with How the model works, Rules, Duplicates, Playground), in the console sidebar as **Promo model**.
+- Jobs: `promo-model.playground` (every minute; idle unless a playground run is queued), `promo-model.model-watch` (weekly), `promo-model.pull` (nightly, 11:13 PM Eastern), `promo-model.brain` (monthly, 1st at 6:47 AM Eastern), `promo-model.backfill` (manual only; `backfill.ts`; links the registry after), `promo-model.copy-import` (manual only, with a dry run; `copy-import.ts`), `promo-model.results-records` (manual only, with a dry run; `results-records.ts`), `promo-model.link-registry` (nightly; `registry-links.ts`).
+- The complete collection and sharing: `collection.ts` (the directory's one read), `sharing.ts` (the two switches, the sent rule), `shared.ts` (the read-only profile), `sharing-actions.ts`.
+- Pages: `apps/web/src/app/sites/admin/promo-model` (Tracking with How the model works, Rules, Duplicates, Playground, Sharing), in the console sidebar as **Promo model**; `/promo-studio/shared/<id>` (org sites and the console) for another organization's promo.
 - Tables: `promo_predictions`, `promo_pulls`, `promo_readings`, `promo_model_versions`, `promo_model_experiments` (platform tables, `docs/ARCHITECTURE.md`); notes in `main_brain_notes`.

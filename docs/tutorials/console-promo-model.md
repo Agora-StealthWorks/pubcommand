@@ -4,7 +4,7 @@ app: console
 category: Platform staff
 audience: platform-admin
 order: 21
-summary: "How to read the Promo Model page (console sidebar: Promos → Promo Model): how the model works, is its prediction matching real results, which alarms are on, which copy rules held up, how to review possible duplicate promos, and how to test other AI models in the Playground."
+summary: "How to read the Promo Model page (console sidebar: Promos → Promo Model): how the model works, is its prediction matching real results, which alarms are on, which copy rules held up, how to review possible duplicate promos, how to test other AI models in the Playground, whether organizations see each other's sent promos (Sharing), and the console's complete Promo Directory."
 ---
 
 # Promo Model: tracking and rules (staff)
@@ -54,6 +54,45 @@ The promo model reads each promo's copy, codes, front-end or back-end type and m
 2. It runs in the background. To see what it added, go to **Usage → Jobs** and open **promo-model.backfill**.
 
 It only adds things. It never moves, merges or deletes a promo, and it is safe to click again: a second run adds nothing.
+
+## The complete Promo Directory
+
+In the console, **Promos → Promo Directory** shows the complete collection: every live promo of every organization
+and brand, plus the market library.
+
+1. Click **Promos → Promo Directory**. **All promos** is selected.
+2. Use **All organizations** and **All brands** to narrow it to one organization or brand, plus the usual filters
+   (publisher, publication, guru, type, tier, prediction, **Copy: any**, mail months).
+3. Each row shows its **Organization · Brand**. Click a row: console promos open their own page; another
+   organization's promo opens read-only with its organization and brand on top, and **Open in …** takes a platform
+   admin to it on that organization's site.
+
+## Make a record for every promo with results
+
+Reporting has same-list results for many creative codes that never got a promo record. The job
+**promo-model.results-records** creates one promo for each of them, with no copy yet, so the collection is complete.
+
+1. First a dry run: ask a platform AI agent to run the job with **dryRun** (the MCP `run_job` tool). It lists how many
+   promos it would create for each organization and how many would go to the console.
+2. Then run it for real from **Usage → Jobs → promo-model.results-records → Run now**.
+
+Each new promo goes to the organization whose publication the code's first letters name (and to that publication's
+brand), or to the console when no organization is found (as a market promo for a competitor or affiliate publisher).
+Its title is the creative code and the publication. It has the results, the publisher, publication and gurus, the type
+and the mail month, but no copy: its page says **Copy needed: upload or paste the copy**. It is never scored. Running
+it again creates nothing new.
+
+## Turn sharing between organizations on or off
+
+The **Sharing** tab decides whether organizations can see promos other organizations have already sent (their
+directory's **Sent by other organizations** tab). It is on by default.
+
+1. Click **Promo Model → Sharing**.
+2. Tick or untick **Organizations can see promos other organizations have already sent** and click **Save**. Only
+   platform admins can change it; it is recorded in the audit log.
+
+Each organization can also opt out in its own **Settings → General → Promo sharing**, and choose whether to include
+the copy. A promo is shared only when both are on. Shared promos never show revenue or other money.
 
 ## One promo, one record
 

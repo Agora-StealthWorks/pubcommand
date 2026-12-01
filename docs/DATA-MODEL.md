@@ -59,6 +59,11 @@ The rule for coding agents is in `AGENTS.md` ("One record per real thing").
   filters and automatic linking, unless the publisher is linked to that organization. The console sees everything.
 - When a publication moves to another publisher, its promos' publisher moves with it, audited on each promo's
   organization.
+- A creative code with Reporting results (`promo_pulls`) and no promo gets exactly one promo record (job
+  `promo-model.results-records`), placed by its publication's organization and brand and linked to the registry by id;
+  a code already on a promo (creative, alias, merged or in `promos.promo_code`) never gets a second one.
+- Another organization's promo is never copied to show it: "Sent by other organizations" and the console's complete
+  Promo Directory read the owner's one record (`docs/PROMO-MODEL.md`).
 
 Code: `apps/web/src/features/promo-model/registry-core.ts` (matching, cascading options, type order) and
 `registry-links.ts` (database side, the job). Tables: `promo_gurus` (organization table, tenant row-level security) and

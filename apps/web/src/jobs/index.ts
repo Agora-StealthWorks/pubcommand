@@ -46,6 +46,7 @@ import { promoModelModelWatch } from "./promo-model-model-watch";
 import { promoModelPlayground } from "./promo-model-playground";
 import { promoModelPull } from "./promo-model-pull";
 import { publicationsAutoMap } from "./publications-auto-map";
+import { promoModelResultsRecords } from "./promo-model-results-records";
 import { publicationsBrainSync } from "./publications-brain-sync";
 import { reportingMailDateBackfill } from "./reporting-mail-date-backfill";
 import { reportingSalesCapture } from "./reporting-sales-capture";
@@ -111,6 +112,7 @@ export const JOBS: JobDefinition[] = [
   publicationsAutoMap,
   publicationsBrainSync,
   promoModelPull,
+  promoModelResultsRecords,
   promoSheetsSync,
   reportingMailDateBackfill,
   reportingSalesCapture,

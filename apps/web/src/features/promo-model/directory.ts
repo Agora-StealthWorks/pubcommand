@@ -1,31 +1,35 @@
 /**
- * The Promo Directory (the Promo Analyzer's landing page): one row per promo, for this brand (Ours) or the market
- * library (Market). Server-only, read-only.
+ * The Promo Directory (the Promo Analyzer's landing page): one row per promo, for the organization (Our promos), other
+ * organizations' sent promos (Sent by other organizations), the market library (Market) or, in the console, the
+ * complete collection. Server-only, read-only.
  *
- * Own promos are tenant reads (tenantDb, RLS). Pulls, predictions, sales_records mail dates and market promos are
- * platform tables or cross-organization reads, so they go through platformTx. Never returns money (revenue, orders,
- * price): each row carries the real-results tier and the prediction band only.
+ * listDirectory reads through collection.ts (platformTx with explicit filters: organization, brands, market, the
+ * sharing rules). brandDirectoryRows / enrichRows (AI agents, Publications) read one brand. Never returns money
+ * (revenue, orders, price): each row carries the real-results tier and the prediction band only.
  */
 import MAIL_MONTHS from "../../../../../modules/promo-studio/model/artifacts/mail-months.json";
 import { platformTx, tenantDb } from "@pubcommand/db";
 import { resolveName } from "../../../../../modules/promo-studio/entities";
-import { normalizeCode, promoCodeKeys } from "../../../../../modules/promo-studio/performance";
+import { promoCodeKeys } from "../../../../../modules/promo-studio/performance";
 import { loadOverrides } from "../promos/insights";
 import {
   filterRows, mailDateOf, optionsOf, pageRows, sortRows, tierOfRank,
-  type DirectoryFilters, type DirectoryPull, type DirectoryRow, type DirectoryScope, type DirectorySort,
+  type DirectoryFilters, type DirectoryRow, type DirectoryScope, type DirectorySort,
 } from "./directory-core";
-import { listMarketPromos } from "./market";
+import { loadRowFacts, readCollection, toDirectoryRows, type CollectionRow } from "./collection";
+import { currentPullMap, PULL_SELECT, pullFor, type PullRow } from "./directory-pulls";
+import { readPlatformSharing } from "./sharing";
 import { bucketOf, productOf } from "./pipeline";
-import { cascadeOptions, publicationLabel, type RegistryOptions } from "./registry-core";
+import { cascadeOptions, publicationLabel, type RegistryIndex, type RegistryOptions } from "./registry-core";
 import { loadPromoLinks, loadRegistryIndex, orgRegistry } from "./registry-links";
-import type { PromoBand, PromoBucket } from "./view-types";
+import type { EntityOverride } from "../../../../../modules/promo-studio/entities";
+import type { PromoBand } from "./view-types";
 
 export * from "./directory-core";
+export { currentPullMap, pullFor, type PullRow } from "./directory-pulls";
 
 /** At most this many promos are read per scope (more than any brand or the market library holds today). */
 const MAX_ROWS = 5000;
-const MARKET_BATCH = 200;
 
 export type DirectoryResult = {
   rows: DirectoryRow[];
@@ -33,8 +37,15 @@ export type DirectoryResult = {
   total: number;
   page: number;
   pages: number;
-  /** Filter options, from every row of the scope; `registry`: the cascaded registry pickers (publisher, publication, guru). */
-  options: { publishers: string[]; publications: string[]; registry?: RegistryOptions };
+  /** The scope actually shown (the console shows "all" for "ours"). */
+  scope?: DirectoryScope;
+  /** The platform sharing switch (shared scope only; false: the scope is empty). */
+  sharing?: boolean;
+  /**
+   * Filter options, from every row of the scope; `registry`: the cascaded registry pickers (publisher, publication, guru);
+   * `organizations` / `brands`: owner pickers (the console; brands for the organization's own promos).
+   */
+  options: { publishers: string[]; publications: string[]; registry?: RegistryOptions; organizations?: DirectoryOption[]; brands?: DirectoryOption[] };
 };
 
 /** A promo before enrichment: the fields the directory needs, plus the ids it looks up. */
@@ -47,28 +58,6 @@ type BaseRow = Omit<DirectoryRow, "mailDate" | "tier" | "prediction" | "pull"> &
 
 const testbed = (MAIL_MONTHS as { months: Record<string, string> }).months;
 const bandOf = (b: string): PromoBand => (b === "low" || b === "high" ? b : "middle");
-
-type PullRow = { codeKey: string; bucket: string; pullRank: number; lists: number; windowEnd: Date; source: string; mailMonth: Date | null };
-const PULL_SELECT = { codeKey: true, bucket: true, pullRank: true, lists: true, windowEnd: true, source: true, mailMonth: true } as const;
-
-/** The current pull of each code in each bucket, keyed "codeKey|bucket"; Reporting's pull wins over the testbed's. */
-export function currentPullMap(pulls: readonly PullRow[]): Map<string, PullRow> {
-  const out = new Map<string, PullRow>();
-  for (const p of pulls) {
-    const k = `${p.codeKey}|${p.bucket}`;
-    const had = out.get(k);
-    if (!had || (had.source !== "reporting" && p.source === "reporting")) out.set(k, p);
-  }
-  return out;
-}
-
-/** The pull of a code in the promo's bucket (no bucket: front-end, then back-end), as a DirectoryPull. */
-export function pullFor(map: ReadonlyMap<string, PullRow>, codeKey: string | null | undefined, bucket: PromoBucket | null | undefined): DirectoryPull | null {
-  if (!codeKey) return null;
-  const p = bucket ? map.get(`${codeKey}|${bucket}`) : (map.get(`${codeKey}|front_end`) ?? map.get(`${codeKey}|back_end`));
-  if (!p) return null;
-  return { rank: p.pullRank, bucket: p.bucket === "back_end" ? "back_end" : "front_end", lists: p.lists, measured: p.windowEnd.toISOString().slice(0, 10) };
-}
 
 /** The current same-list pulls of these code keys (platform read), for pullFor. */
 export async function loadCurrentPulls(keys: readonly string[]): Promise<Map<string, PullRow>> {
@@ -176,62 +165,77 @@ async function ourRows(organizationId: string, brandId: string): Promise<BaseRow
   });
 }
 
-/** The market library (listMarketPromos), with the prediction id and run start date it does not carry. */
-async function marketRows(): Promise<BaseRow[]> {
-  const items: Awaited<ReturnType<typeof listMarketPromos>>["items"] = [];
-  for (let offset = 0; offset < MAX_ROWS; offset += MARKET_BATCH) {
-    const batch = await listMarketPromos({ limit: MARKET_BATCH, offset });
-    items.push(...batch.items);
-    if (batch.items.length < MARKET_BATCH || items.length >= batch.total) break;
-  }
-  const ids = items.map((i) => i.id);
-  const extra = ids.length
-    ? await platformTx((tx) => tx.promo.findMany({ where: { id: { in: ids } }, select: { id: true, currentPredictionId: true, runStartDate: true, mailMonth: true, createdAt: true } }))
-    : [];
-  const byId = new Map(extra.map((e) => [e.id, e]));
-  return items.map((i) => {
-    const e = byId.get(i.id);
-    const codeKey = i.creativeCode ? normalizeCode(i.creativeCode) || null : null;
-    return {
-      id: i.id,
-      scope: "market" as const,
-      title: i.title,
-      gurus: i.gurus,
-      publisher: i.publisher,
-      publication: i.product,
-      creativeCode: i.creativeCode,
-      bucket: i.bucket as PromoBucket | null,
-      promoType: i.promoType,
-      createdAt: e?.createdAt.toISOString() ?? "",
-      codeKey,
-      predictionId: e?.currentPredictionId ?? null,
-      mailMonth: e?.mailMonth ?? null,
-      runStartDate: e?.runStartDate ?? null,
-    };
-  });
-}
+export type DirectoryOption = { id: string; label: string };
 
-/** One page of the directory for the scope, after search, filters and sort. */
+/**
+ * One page of the directory for the scope, after search, filters and sort.
+ * - ours: the whole organization (every brand, or only `brandIds` for a member limited to one brand);
+ * - market: external promos (the market library);
+ * - shared: other organizations' sent promos they share (sharing.ts), only while the platform switch is on;
+ * - all (the console, `console: true`): every live promo of every organization and brand, the market library included.
+ * In the console, "ours" means "all". One collection read and one pull read per view; names come from the cached
+ * registry index; counts are the filtered length (no per-row queries).
+ */
 export async function listDirectory(input: {
   organizationId: string;
-  brandId: string;
+  /** Kept for callers; "ours" covers every brand of the organization. */
+  brandId?: string;
+  /** A member limited to these brands sees only them in "ours". */
+  brandIds?: string[] | null;
+  /** The admin console (the console workspace's directory): the complete collection. */
+  console?: boolean;
   scope: DirectoryScope;
   filters: DirectoryFilters;
   sort: DirectorySort;
   page: number;
 }): Promise<DirectoryResult> {
-  const base = input.scope === "market" ? await marketRows() : await ourRows(input.organizationId, input.brandId);
-  const all = await enrichRows(base);
+  const scope: DirectoryScope = input.console ? (input.scope === "market" ? "market" : "all") : input.scope === "all" ? "ours" : input.scope;
+  const sharing = scope === "shared" ? await readPlatformSharing() : true;
+  const fullIndex = await loadRegistryIndex();
+  // What the viewer may see of the registry: the console sees everything; an organization never sees another
+  // organization's hidden publishers (and a shared promo published under one is left out).
+  const index = input.console ? fullIndex : orgRegistry(fullIndex, input.organizationId);
+  let rows: CollectionRow[] =
+    scope === "shared" && !sharing
+      ? []
+      : await readCollection({
+          organizationId: scope === "ours" ? input.organizationId : null,
+          brandIds: scope === "ours" ? (input.brandIds ?? null) : null,
+          marketOnly: scope === "market",
+          sharedFor: scope === "shared" ? input.organizationId : null,
+        });
+  if (scope === "shared") rows = rows.filter((r) => !r.publisherId || index.publisherById.has(r.publisherId));
+
+  // The owner's own corrections of legacy publisher and guru text (per brand), on its own rows only.
+  const overrides = new Map<string, EntityOverride[]>();
+  if (scope === "ours") {
+    const brands = [...new Set(rows.map((r) => r.brandId))];
+    await Promise.all(brands.map(async (b) => overrides.set(b, await loadOverrides(input.organizationId, b))));
+  }
+  const facts = await loadRowFacts(rows);
+  const all = toDirectoryRows(rows, facts, index, {
+    scopeOf: (r) => {
+      if (scope === "all") return r.organizationId === input.organizationId ? "ours" : r.ownership === "external" ? "market" : "shared";
+      return scope;
+    },
+    showOwner: () => scope === "ours" || scope === "all" || (scope === "market" && input.console === true),
+    legacyName: (r, kind, name) => (overrides.has(r.brandId) ? resolveName(kind, name, overrides.get(r.brandId)!) : name),
+  });
+
   // Registry filters cascade (a publication sets its publisher); options are the registry records on this scope's promos.
-  // Only records this organization may see: another organization's hidden publishers never appear, even by ?pid=.
-  const index = orgRegistry(await loadRegistryIndex(), input.organizationId);
   const within = {
     publisherIds: new Set(all.map((r) => r.publisherId).filter((x): x is string => Boolean(x))),
     publicationIds: new Set(all.map((r) => r.publicationId).filter((x): x is string => Boolean(x))),
     guruIds: new Set(all.flatMap((r) => r.guruIds ?? [])),
   };
   const registry = cascadeOptions(index, { publisherId: input.filters.publisherId, publicationId: input.filters.publicationId, guruId: input.filters.guruId }, within);
-  const filters = { ...input.filters, ...registry.selection };
+  // Organization and brand options: from the rows themselves (the console), brands only for the organization's own rows.
+  const organizations = scope === "all" || (scope === "market" && input.console) ? ownerOptions(rows, "org") : [];
+  const brandRows = input.filters.org ? rows.filter((r) => r.organizationId === input.filters.org) : rows;
+  const brands = scope === "ours" || scope === "all" || (scope === "market" && input.console) ? ownerOptions(brandRows, "brand", scope !== "ours") : [];
+  // A brand outside the chosen organization is dropped.
+  const brand = brands.some((b) => b.id === input.filters.brand) ? input.filters.brand : "";
+  const filters = { ...input.filters, ...registry.selection, brand, ...(scope === "shared" ? { org: "", brand: "" } : {}) };
   const matched = sortRows(filterRows(all, filters), input.sort);
   const { items, page, pages } = pageRows(matched, input.page);
   return {
@@ -239,6 +243,31 @@ export async function listDirectory(input: {
     total: matched.length,
     page,
     pages,
-    options: { publishers: optionsOf(all, (r) => r.publisher), publications: optionsOf(all, (r) => r.publication), registry },
+    scope,
+    sharing,
+    options: { publishers: optionsOf(all, (r) => r.publisher), publications: optionsOf(all, (r) => r.publication), registry, organizations, brands },
   };
 }
+
+/** Distinct organizations or brands of these rows, sorted by name ("Brand · Organization" when several organizations). */
+function ownerOptions(rows: readonly CollectionRow[], kind: "org" | "brand", withOrg = false): DirectoryOption[] {
+  const out = new Map<string, string>();
+  for (const r of rows) {
+    if (kind === "org") out.set(r.organizationId, r.organizationName);
+    else out.set(r.brandId, withOrg ? `${r.brandName} · ${r.organizationName}` : r.brandName);
+  }
+  return [...out].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label, "en", { sensitivity: "base" }));
+}
+
+/**
+ * One promo's directory row (the shared profile, the copy-needed banner). `sharedFor`: only when that organization may
+ * read it under the sharing rules (sent, shared, another organization's); null reads any live promo.
+ */
+export async function directoryRowOf(promoId: string, index: RegistryIndex, sharedFor: string | null = null): Promise<{ row: DirectoryRow; source: CollectionRow } | null> {
+  const [source] = await readCollection({ organizationId: null, promoId, sharedFor });
+  if (!source) return null;
+  const facts = await loadRowFacts([source]);
+  const [row] = toDirectoryRows([source], facts, index, { scopeOf: () => "shared", showOwner: () => false });
+  return row ? { row, source } : null;
+}
+
