@@ -20,6 +20,7 @@ export function AdminNav({ role, base }: { role: PlatformRole; base?: string }) 
   const visible = visibleAdminNav(role);
   return (
       <nav className="mt-4" aria-label="Platform console">
+        <p className="mb-1 px-3 text-xs font-medium text-muted">Admin Panel:</p>
         {visible.map((entry) =>
           isAdminNavGroup(entry) ? (
             <details key={entry.id} open={adminGroupActive(pathname, entry)} className="group">
