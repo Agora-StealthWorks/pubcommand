@@ -40,8 +40,13 @@ import { promoBulkReanalyze } from "./promo-bulk-reanalyze";
 import { promoSheetsSync } from "./promo-sheets-sync";
 import { promoModelBackfill } from "./promo-model-backfill";
 import { promoModelBrain } from "./promo-model-brain";
+import { promoModelCopyImport } from "./promo-model-copy-import";
 import { promoModelLinkRegistry } from "./promo-model-link-registry";
+import { promoModelModelWatch } from "./promo-model-model-watch";
+import { promoModelPlayground } from "./promo-model-playground";
 import { promoModelPull } from "./promo-model-pull";
+import { publicationsAutoMap } from "./publications-auto-map";
+import { promoModelResultsRecords } from "./promo-model-results-records";
 import { publicationsBrainSync } from "./publications-brain-sync";
 import { reportingMailDateBackfill } from "./reporting-mail-date-backfill";
 import { reportingSalesCapture } from "./reporting-sales-capture";
@@ -100,9 +105,14 @@ export const JOBS: JobDefinition[] = [
   promoBulkReanalyze,
   promoModelBackfill,
   promoModelBrain,
+  promoModelCopyImport,
   promoModelLinkRegistry,
+  promoModelModelWatch,
+  promoModelPlayground,
+  publicationsAutoMap,
   publicationsBrainSync,
   promoModelPull,
+  promoModelResultsRecords,
   promoSheetsSync,
   reportingMailDateBackfill,
   reportingSalesCapture,

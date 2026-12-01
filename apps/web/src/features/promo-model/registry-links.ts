@@ -387,6 +387,21 @@ export type PromoRegistryView = {
   linkedBy: "auto" | "staff" | null;
 };
 
+/**
+ * The promo's registry links as one viewing organization may see them (another organization's shared promo): names
+ * come from orgRegistry(viewer), so a publisher, publication or guru hidden from the viewer never appears.
+ */
+export async function loadPromoRegistryFor(promoId: string, viewerOrgId: string): Promise<PromoRegistryView | null> {
+  const [index, promo] = await Promise.all([
+    loadRegistryIndex(),
+    platformTx((tx) =>
+      tx.promo.findFirst({ where: { id: promoId }, select: { publisher: true, product: true, gurus: true, publisherRefId: true, publicationRefId: true, registryLinkSource: true, guruLinks: { select: { guruId: true, role: true } } } }),
+    ),
+  ]);
+  if (!promo) return null;
+  return registryViewOf(orgRegistry(index, viewerOrgId), promo);
+}
+
 /** The promo's registry links with names from the registry (platform read). */
 export async function loadPromoRegistry(promoId: string): Promise<PromoRegistryView | null> {
   const [index, promo] = await Promise.all([

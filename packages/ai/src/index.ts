@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { aiClient, aiKeyName, aiUnavailableReason, providerExtras, providerModel, trackCost } from "./provider";
 
-export { aiKeyName, aiProvider, currentLane, inBackgroundLane, openRouterKey, providerModel, type AiLane, type AiProvider } from "./provider";
+export { aiKeyName, aiProvider, currentLane, inBackgroundLane, providerModel, type AiLane, type AiProvider } from "./provider";
 
 /** The model every PubCommand feature uses unless a caller names another. */
 export const DEFAULT_MODEL = "claude-opus-5-5";
@@ -26,8 +26,8 @@ export type AiUsage = {
   inputTokens: number;
   outputTokens: number;
   cacheReadTokens: number;
-  /** Dollars, when the provider reports it (OpenRouter). */
-  costUsd?: number;
+  /** Dollars, when the provider reports it (OpenRouter); null or missing when it does not. */
+  costUsd?: number | null;
 };
 
 export type AiStructuredRequest = {
@@ -288,3 +288,16 @@ export { streamText, type AiStreamRequest, type AiStreamResult } from "./stream"
 export { runChat, historyMessages, type ChatTool, type ChatTurn, type ChatActivity, type ChatRequest, type ChatResult } from "./chat";
 export { strictSafeSchema } from "./strict-schema";
 export { askJev, jevConfigured, JEV_DEFAULT_BASE_URL, JEV_DEFAULT_MODEL, type JevAnswer, type JevQuestion, type JevResult } from "./jev";
+export {
+  listOpenRouterModels,
+  openRouterConfigured,
+  openRouterKeyName,
+  parseOpenRouterModel,
+  OPENROUTER_ATTEMPT_TIMEOUT_MS,
+  runStructuredOpenRouter,
+  OPENROUTER_BASE_URL,
+  type OpenRouterKeyName,
+  type OpenRouterKeyPurpose,
+  type OpenRouterModel,
+  type OpenRouterUsage,
+} from "./openrouter";

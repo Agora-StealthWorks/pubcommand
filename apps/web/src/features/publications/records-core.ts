@@ -39,7 +39,40 @@ export type PublicationRow = Filterable & {
   setupStatus: string | null;
   counts: RecordCounts;
 };
-export type GuruRow = Filterable & { kind: "guru"; publisher: Ref | null; publications: Ref[]; counts: RecordCounts };
+export type GuruRow = Filterable & {
+  kind: "guru";
+  publisher: Ref | null;
+  /** Its publications, with its role on each (editor or contributor). */
+  publications: (Ref & { role: "editor" | "contributor" })[];
+  /** Linked only as a contributor (support staff): hidden from the directory unless "Show contributors" is on. */
+  contributorOnly: boolean;
+  /** Who set the publisher: null, staff, auto or curated (auto / curated: "set by mapping: check"). */
+  publisherSource: string | null;
+  counts: RecordCounts;
+};
+
+/** The Gurus directory's extra filters: role, contributors shown, and the Needs mapping view. */
+export type GuruFilters = { role: "" | "editor" | "contributor"; contributors: boolean; unmapped: boolean };
+
+export function parseGuruFilters(params: Record<string, string | string[] | undefined>): GuruFilters {
+  const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
+  const role = one(params.role);
+  return { role: role === "editor" || role === "contributor" ? role : "", contributors: one(params.contributors) === "1", unmapped: one(params.unmapped) === "1" };
+}
+
+/**
+ * Gurus shown for these filters. Contributor-only gurus are left out unless "Show contributors" is on or the Role
+ * filter asks for contributors. Role "editor": editor on at least one publication; "contributor": contributor on at
+ * least one. `needsMapping` limits to those ids (the Needs mapping view; the same contributor rule applies).
+ */
+export function filterGurus<T extends GuruRow>(rows: readonly T[], f: GuruFilters, needsMapping?: ReadonlySet<string>): T[] {
+  return rows.filter((g) => {
+    if (needsMapping && !needsMapping.has(g.id)) return false;
+    if (g.contributorOnly && !f.contributors && f.role !== "contributor") return false;
+    if (f.role && !g.publications.some((p) => p.role === f.role)) return false;
+    return true;
+  });
+}
 
 export type RecordFilters = {
   /** Search: name, alias or code (case and punctuation ignored). */

@@ -30,7 +30,7 @@ predictions pre-mail vs backtest (first prediction per code), promos with 30-day
 predicted band for judged pre-mail predictions, shown only from 30 (`MIN_MEASURED`), "Not enough yet" below. Never
 revenue or orders.
 
-One promo in, one streamed written review out (watched live), then a blind **Promo Model v1** prediction of how it will pull (Low / Middle / High), computed in code. Multi-brand: the reader, niche and compliance rules come from the brand profile, and the directory is the brand's Publication Setup.
+One promo in, one streamed written review out (watched live), then a blind **Promo Model** prediction (version v1.2 for new scoring) of how it will pull (Low / Middle / High), computed in code. Multi-brand: the reader, niche and compliance rules come from the brand profile, and the directory is the brand's Publication Setup.
 
 ## The analysis pipeline
 
@@ -92,7 +92,7 @@ Each real promo is one row, owned by one organization (`promos.organization_id`,
 
 Exports: `/promo-studio/<id>/export` (Word; old reviews annotate the copy by CUB flag) and `?format=md` (Markdown).
 
-## Promo Model v1 (prediction)
+## Promo Model (prediction)
 
 The official prediction: how well a promo will sell against other promos sent to the same lists (its "same-list pull"), shown as a **Low / Middle / High band** and a percentile within front-end or back-end. It was tested fairly on promos it had never seen: about +0.62 rank correlation with real results, against +0.48 for the product's past average alone. It never sees sales when it predicts.
 
@@ -101,13 +101,13 @@ How a promo is scored (`apps/web/src/features/promo-model/pipeline.ts#scorePromo
 2. **Cleaning** (`model/clean.ts`): front matter, headers, file paths, HTML, URLs, and the promo's codes, file name and title words are removed (also from the product's earlier promos sent to the head-to-head judge, with each one's own codes). The cleaned text's hash (`copy_hash`) keys every reading.
 3. **Blind readings**, two runs each, stored once in `promo_readings` (immutable) and reused for the same copy hash, part, rubric version and reader model: the full reading (`RUBRIC.md`, ~50 questions), the second reading (`RUBRIC2.md`, with the launch month and offer type; its stored key also carries the month and offer type) and the opening reading (first ~170 words). Only a **pre-mail** run gets web search on the second reading (timeliness). With no mail month the timeliness answers are left neutral.
 4. **Head-to-head**: the AI judge ranks the promo against up to 14 of its product's earlier promos (the 158 training excerpts and this organization's own scored promos of the product, launched before it), twice in shuffled orders. Fewer than 2 earlier promos: no head-to-head.
-5. **Code computes the score** (`model/score.ts`): 74 counted book traits (`model/traits.ts`), the four copy parts as percentiles against the training promos of the bucket, plus 2 × product average and 2 × product-and-head-to-head. A product with fewer than 3 earlier measured promos gets the copy score only.
+5. **Code computes the score** (`model/score.ts`, with the production version's artifact): the counted traits (`model/traits.ts` counts 74; v1.2 reads 58 of them, v1 read all), the four copy parts as percentiles against the training promos of the bucket, plus 2 × product average and 2 × product-and-head-to-head. A product with fewer than 3 earlier measured promos gets the copy score only.
 6. **Frozen** in `promo_predictions` (a trigger refuses changes, except filling the result later): band, percentile, parts, reading ids, model and rubric versions, and `late` (scored after the creative code's first sale in Reporting: kept out of tracking). Re-scoring adds a row. `promos.current_prediction_id` points at the newest. Audited as `promo_prediction.created`.
 7. **Result**: the nightly `promo-model.pull` job measures same-list pull 30 days after the first sale and fills `pull_rank` on predictions that were not late.
 
 **Pre-mail or backtest** (`scoringContext`, stored as `parts.context` on the prediction, with `parts.trigger`): `pre_mail` only when the version or promo has a planned mail month that is this month or later, the code (if any) has no sales and no past Reporting mail month, the run start date is not past, and the promo did not come from iSpy, Intel or an import. Everything else is a `backtest`: it gets no web search, the record shows "backtest, not pre-mail", and tracking leaves it out. Older predictions without a context count as backtests.
 
-When it runs: **Score now** (`trigger: score_now`, the only run that may re-score the same copy), **+ Add new draft** with "Score it" (`draft`), and automatically after a review (`review`) only for a promo with no prediction yet that was created through the upload form (`promos.source = "upload"`) with a planned mail month, on its first review (`shouldAutoScore`). Re-analysis (one or bulk) and iSpy/Intel promos are never scored automatically. At most 2 runs score at once on a server (others wait in memory, `scoringSlots`). Before a prediction is written, a transaction-level advisory lock on promo + copy hash + model version stops a second prediction for the same copy and model (unless Score now). A scanned promo whose transcription failed is not transcribed again by automatic runs for an hour.
+When it runs: **Score now** (`trigger: score_now`, the only run that may re-score the same copy), **+ Add new draft** with "Score it" (`draft`), and automatically after a review (`review`) only for a promo with no prediction yet that was created through the upload form (`promos.source = "upload"`) with a planned mail month, on its first review (`shouldAutoScore`). Re-analysis (one or bulk) and iSpy/Intel promos are never scored automatically. At most 2 runs score at once on a server (others wait in memory, `scoringSlots`). Before a prediction is written, a transaction-level advisory lock on promo + copy hash stops a second prediction for the same copy from any model version (unless Score now), so a v1 prediction is never joined by a v1.2 one except by Score now. A scanned promo whose transcription failed is not transcribed again by automatic runs for an hour.
 
 Inputs it needs: **front-end or back-end** (`promos.bucket`, else the promo type), the **creative code** (product = its first three characters), and the **mail month** (Reporting's earliest mail date for the code, else the planned month entered on upload or on a draft).
 
@@ -119,8 +119,8 @@ Firewall (plan §7.2): reader and judge requests are built only by `buildBlindRe
 
 Where it lives:
 - `model/clean.ts`: copy cleaning before any reader sees it (front matter, catalog headers, file paths, HTML, image tags, URLs) and `leakTokens()` to catch a promo code, file name or title word left in the text.
-- `model/traits.ts`: the counted book traits. `model/score.ts`: `scorePromo(input, artifact)`, a pure function.
-- `model/artifacts/v1.json`: the fitted model (no per-promo results), the one production scores with. `model/artifacts/v1.1.json` is the same model (same settings and weights) refitted on the production reader's own answers: the exact API requests `buildBlindRequest` makes, answered by Claude Opus 5.5, two runs averaged. It can be loaded with `loadModelArtifact("v1.1")` (`features/promo-model/artifacts.ts`) but is not the default (`PRODUCTION_MODEL_VERSION`); the backtest and recommendation are in `tools/promo-model/reader-compare/RESULTS.md` Part 3. `model/artifacts/training-corpus.json` holds the 158 training promos' results and excerpts. It is a **results file**: never give it, or any `pullRank`, to a reader or judge; judges may only see the excerpt text.
+- `model/traits.ts`: the counted traits. `model/score.ts`: `scorePromo(input, artifact)`, a pure function.
+- `model/artifacts/v1.2.json`: the fitted model production scores new promos with (`PRODUCTION_MODEL_VERSION` in `features/promo-model/artifacts.ts`; no per-promo results). It is v1 refitted the same way without the 16 counted traits that measure how a transcript was typed (`droppedTraits`), and it carries its five-period test in `validation` (final +0.614 against v1's +0.618, within forest-seed noise). `model/artifacts/v1.json` is the first model: predictions made with it keep `v1` and stay frozen. `model/artifacts/v1.1.json` is v1 refitted on the production reader's own answers (the exact API requests `buildBlindRequest` makes, answered by Claude Opus 5.5, two runs averaged), tested and never shipped (`tools/promo-model/reader-compare/RESULTS.md` Part 3). Each loads with `loadModelArtifact(version)`. `scorePromo` reads each part's features by name, so every version is scored by the same code (docs/PROMO-MODEL.md, "Versions"). `model/artifacts/training-corpus.json` holds the 158 training promos' results and excerpts. It is a **results file**: never give it, or any `pullRank`, to a reader or judge; judges may only see the excerpt text.
 - `apps/web/src/features/promo-model/`: `readers/` (rubrics, firewall, runs), `pipeline.ts`, `h2h-group.ts`, `review-parse.ts`, `factor-labels.ts`, `view.ts`, `actions.ts`, `pull.ts` / `run-pull.ts` (results), `rules.ts` (what testing found about each factor).
 - `tools/promo-model/` (repository root): the offline Python that reproduces the test and fits the artifacts (`reproduce.py`, `export_v1.py`, `export_top_third.py`).
 
@@ -128,9 +128,21 @@ Where it lives:
 
 `/promo-studio` (org sites; the console mirror re-exports it) is the **Promo Directory**: a table with one row per
 promo ("profile"), 50 a page, server-rendered from query params. Data: `features/promo-model/directory.ts`
-(`listDirectory`) with the pure parts in `directory-core.ts`; view: `features/promo-model/ui/directory-view.tsx`.
-- **Ours / Market** in the filter bar (`?scope=market`): Ours = this brand's promos that are not deleted or merged
-  (tenant read); Market = `listMarketPromos` (`market.ts`). Pulls, predictions and Reporting mail dates are platform reads.
+(`listDirectory`), reading through `collection.ts` (one platform SQL read with explicit filters: organization, brands,
+market, the sharing rules; the creative code, registry ids, prediction band, sharing and "has copy" joined in Postgres;
+then one pull read and, for codes still undated, one Reporting read; registry names from the cached index; counts are
+the filtered length, no per-row queries), with the pure parts in `directory-core.ts`; view:
+`features/promo-model/ui/directory-view.tsx`.
+- **Scopes** in the filter bar (`?scope=`): **Our promos** (default) = every brand of the organization (a member limited
+  to one brand sees only that brand; `membershipBrandId`), with a **Brand** filter (`brand`) when it has more than one
+  and a Brand column; **Sent by other organizations** (`shared`) = other organizations' sent, shared promos (shown
+  only while the platform switch is on; `sharing.ts`); **Market** (`market`) = external promos.
+- **The console** (`pubcommand-console` workspace; the console mirror re-exports the page) shows the complete
+  collection: **All promos** (`all`, also for `ours`) = every live, unmerged promo of every organization and brand,
+  the market library included, with **Organization** (`org`) and **Brand** filters and an Organization · Brand column;
+  plus **Market**. A console row of another organization opens `/promo-studio/shared/<id>`.
+- **Copy** filter (`copy=has|missing`): has copy = a promo version or source text. Rows without copy show
+  "Copy needed".
 - Columns: Promo (title + gurus), Publisher, Pub, Creative code, Type, Mail date, Tier, Predicted. Publisher, Pub (the
   publication's pub code) and gurus come from the **Publications registry** links (`promos.publisher_ref_id`,
   `publication_ref_id`, `promo_gurus`); a promo not linked yet shows its legacy text greyed in italics (product, else
@@ -151,8 +163,10 @@ promo ("profile"), 50 a page, server-rendered from query params. Data: `features
   publisher and limits gurus to its own, a guru limits the rest; picking one re-submits the bar, and Apply does the
   same without JavaScript); old `publisher` / `pub` text links still filter, `type`, `tier` (or `none`), `band` (or `none`), `from`/`to` (mail months), `sort`
   (`mail_desc` default, `mail_asc`, `title`, `tier`), `page`. Active filters show as removable chips with **Clear filters**.
-- A row opens `/promo-studio/<id>` or `/promo-studio/market/<id>`. **+ Upload promo** opens the create form at
-  `/promo-studio/new`. Never shows money (revenue, orders, price).
+- A row opens `/promo-studio/<id>` (own promos; a promo of another brand of the organization goes through
+  `/promo-studio/<id>/brand`, which switches the brand cookie like the brand switcher, then opens it),
+  `/promo-studio/market/<id>` or `/promo-studio/shared/<id>`. **+ Upload promo** (Our promos / All promos only) opens
+  the create form at `/promo-studio/new`. Never shows money (revenue, orders, price).
 - The layout no longer has a promo-list sidebar: every tab renders full width. The Promo Directory has no tab bar (it
   is its own sidebar item); the tool tab bar (`InsightsNav`) starts with **Upload & score** (`/promo-studio/new`), and a
   promo profile shows "← Promo Directory". The publishers/gurus entity tab (`/promo-studio/directory`)
@@ -163,14 +177,31 @@ promo ("profile"), 50 a page, server-rendered from query params. Data: `features
 `/promo-studio/<id>` (and the console copy, which re-exports it) is the promo record (`apps/web/src/features/promo-model/ui/`):
 - Header: title, product, front-end/back-end with who decided it ("set by staff", "from publication", "from promo type", "Jev guess"), the registry publisher, publication (code) and gurus (legacy text greyed with **Link to Publications** while not linked), codes;
 - **Publisher, publication and gurus** card on the Breakdown tab: names from the Publications registry. Writers press **Change** (`?links=1`) for pickers: a registry search (`rq`), Publisher and Publication selects that cascade (server-side from the query; the selects re-submit on change) and the gurus of the chosen publication or publisher as checkboxes. **Save links** (`linkPromoRegistryAction`, audited `promo.registry_linked`) stores ids only; a publication brings its publisher and its only guru, and the link job leaves the promo alone from then on. A missing record is added by an admin under Publications. **+ Add new draft**, **Score now** (when nothing is scored or the newest version is not), **Download** (Word export). "Scoring not configured" shows once, in the Prediction card, when the AI is not set up.
-- The promo's own headline block (eyebrow, headline, subhead) beside the **Prediction card**: band, percentile within its bucket, a bar, the three parts with percentiles and details, "Blind · frozen <date> · model v1", backtest/late/copy-only labels, and the Result (pull rank, landed in band) once measured. While scoring it shows the step and refreshes itself; a failure shows its reason.
+- The promo's own headline block (eyebrow, headline, subhead) beside the **Prediction card**: band, percentile within its bucket, a bar, the three parts with percentiles and details, "Blind · frozen <date> · model <version>" (v1 for older predictions, v1.2 for new ones), backtest/late/copy-only labels, and the Result (pull rank, landed in band) once measured. While scoring it shows the step and refreshes itself; a failure shows its reason.
 - A lifecycle strip of all versions (oldest first); `?version=<id>` views one.
 - Six tabs (`?tab=`): `breakdown` (spec list, edit form at `&edit=1`, the copy-factor heat strip and the held rules that moved it), `factors` (`&filter=held|gaps`), `review` (the existing review sections without CUB, `&section=`), `versions` (list + scoring details form), `results`, and `more`: sections Documents (`#files`), Package (`#package`), Copy (`#copy`), Details (`#details`), Training read-only (`#training`) and History (`#history`). Old keys (`?tab=summary`, `headline`…) open Review at that section; old `?tab=files|package|copy|details|training|history` links redirect to `?tab=more#<section>` keeping the other parameters (`legacyTabHref` in `ui/format.ts`).
 - Data comes from `loadPromoModelView` through the one adapter file `features/promo-model/ui/data.ts` (contract: `features/promo-model/view-types.ts`). Draft upload, scoring, breakdown edits and scoring details post to the server actions `addDraft`, `scoreNow`, `updateBreakdown`, `setPromoModelFields` through the same file; the form field names are listed there.
 
+### Promos sent by other organizations (read-only)
+
+`/promo-studio/shared/<id>` (org sites and the console mirror; `features/promo-model/shared.ts#loadSharedPromo`): an
+**At a glance** box (publisher, publication, guru, creative code, type, mail date, result grade and tier, predicted
+grade) and, when the owner shares its copy, the promo record with `writable=false` (Breakdown, Copy factors, Versions;
+no review, results, files, drafts or scoring). An organization opens only promos the sharing rules allow (platform
+switch "Organizations can see promos other organizations have already sent", the owner's **Settings → General →
+Promo sharing**, the sent rule, not external, not the console workspace, publisher not hidden from it); anything else
+is a 404. The console opens any promo and shows its organization and brand (platform admins get **Open in …**).
+Rule and settings: `docs/PROMO-MODEL.md`, "Promos other organizations have sent".
+
+### Copy needed
+
+A promo with no copy (no version, no source text), such as one made by the job `promo-model.results-records`, shows a
+yellow **Copy needed: upload or paste the copy** box on its record page with its real result (grade and tier from the
+current pull) and **+ Add new draft** (the existing draft dialog; the header's button moves into the box).
+
 ### Market promos (read-only)
 
-The Promo Directory's filter bar has **Ours** and **Market**. **Market** (`?scope=market`) lists market promos:
+The Promo Directory's filter bar has **Our promos**, **Sent by other organizations** and **Market**. **Market** (`?scope=market`) lists market promos:
 promos with `ownership = external` (captured by PubCommand staff in the console workspace), not deleted and not merged,
 from every publisher, searchable and filterable by Front-end / Back-end. Each opens `/promo-studio/market/<id>` (org
 sites and the console mirror), the promo record with `writable=false`: no drafts, scoring, edits, review, results or

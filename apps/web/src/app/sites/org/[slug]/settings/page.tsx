@@ -8,6 +8,8 @@ import { orgBrandingSummary } from "@/features/org-branding/server";
 import { Denied, Flash, PageHeader } from "@/components/ui";
 import { getOrgContext } from "@/lib/org";
 import { saveOrganizationBranding, updateSettings, updateSlug } from "@/server/org-actions";
+import { SENT_RULE, readPlatformSharing } from "@/features/promo-model/sharing";
+import { saveOrgPromoSharing } from "@/features/promo-model/sharing-actions";
 
 export default async function SettingsPage({
   params,
@@ -21,9 +23,11 @@ export default async function SettingsPage({
   const ctx = await getOrgContext(slug);
   if (ctx.kind !== "ok") notFound();
   if (!can(ctx.subject, "settings.manage", ctx.scope)) return <Denied />;
-  const [settings, branding] = await Promise.all([
+  const hasPromos = ctx.subject.entitledModuleIds.includes("promo-studio");
+  const [settings, branding, platformSharing] = await Promise.all([
     tenantDb(ctx.resolved.id).orgSettings.findUnique({ where: { organizationId: ctx.resolved.id } }),
     orgBrandingSummary(ctx.resolved.id),
+    hasPromos ? readPlatformSharing() : Promise.resolve(false),
   ]);
   // Keep ?org= on a bare localhost host so the preview reaches this organization.
   const local = ctx.request.host.startsWith("localhost") || ctx.request.host.startsWith("127.");
@@ -56,6 +60,30 @@ export default async function SettingsPage({
           canEdit
         />
       </section>
+      {hasPromos ? (
+        <form id="promo-sharing" action={saveOrgPromoSharing} className="mt-6 space-y-3 rounded-lg border border-line bg-white p-5">
+          <h2 className="text-base font-semibold">Promo sharing</h2>
+          <label className="flex min-h-11 items-start gap-3 text-sm">
+            <input type="checkbox" name="shareSentPromos" defaultChecked={settings?.shareSentPromos ?? true} className="mt-1 h-4 w-4" />
+            <span>
+              <span className="font-semibold">Share our sent promos with other organizations</span>
+              <span className="mt-0.5 block text-muted">
+                Other organizations see your promos that have already been sent (title, publisher, publication, guru, mail date, grades
+                and results tier), read-only. Never your revenue or other money. {SENT_RULE}
+              </span>
+            </span>
+          </label>
+          <label className="flex min-h-11 items-start gap-3 text-sm">
+            <input type="checkbox" name="shareSentPromoCopy" defaultChecked={settings?.shareSentPromoCopy ?? true} className="mt-1 h-4 w-4" />
+            <span>
+              <span className="font-semibold">Include the copy</span>
+              <span className="mt-0.5 block text-muted">They can also read the copy of those promos (its versions, breakdown and copy factors).</span>
+            </span>
+          </label>
+          {platformSharing ? null : <p className="text-xs text-muted">PubCommand has sharing between organizations turned off right now, so nothing is shared.</p>}
+          <Button type="submit" className="w-full sm:w-auto">Save promo sharing</Button>
+        </form>
+      ) : null}
       <form action={updateSlug} className="mt-6 space-y-3 rounded-lg border border-line bg-white p-5">
         <SlugField current={ctx.resolved.slug} />
         <Button type="submit" variant="secondary" className="w-full sm:w-auto">Change web address</Button>

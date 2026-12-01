@@ -49,7 +49,8 @@ describe("publication records", () => {
       ids.otherPub = (await tx.ispyPublication.create({ data: { publisherId: ids.other, name: `Other Letter ${S}`, code: `OL${S.slice(0, 4)}` } })).id;
       ids.guru = (await tx.ispyGuru.create({ data: { name: `Records Guru ${S}`, aliases: [`RG ${S}`], publisherId: ids.other, feed: "HEALTH" } })).id;
       ids.list = (await tx.ispyList.create({ data: { publisherId: ids.other, publicationId: ids.otherPub, name: `Other List ${S}` } })).id;
-      await tx.ispyGuruPublication.create({ data: { guruId: ids.guru, publicationId: ids.otherPub } });
+      // An editor (a contributor-only guru has no Brain note).
+      await tx.ispyGuruPublication.create({ data: { guruId: ids.guru, publicationId: ids.otherPub, role: "editor" } });
       await tx.ispyGuruList.create({ data: { guruId: ids.guru, listId: ids.list } });
       const email = (key: string, data: Record<string, unknown>) =>
         tx.ispyEmail.create({ data: { dedupeKey: `pr-${suffix}-${key}`, subject: `Subject ${key} ${S}`, fromAddress: "sender@example.com", feed: "HEALTH", ...data } });

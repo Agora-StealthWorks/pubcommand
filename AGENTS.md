@@ -157,6 +157,7 @@ details in audit metadata.
 - Database tests must not depend on row order from text sorting: CI's Postgres collation differs from local. Sort in the test or compare as sets.
 - Database tests must not rely on seed data (plans, the console workspace): CI's database starts empty, so create what the test needs.
 - Layout, commands and local setup: `README.md`. Architecture: `docs/ARCHITECTURE.md`. Adding an app: `docs/BUILDING-APPS.md`.
+- Emailed one-time links must never be used up by a GET: email security scanners open every link. GET shows a confirm page; a same-origin POST uses the token (see `api/auth/magic-link/verify`).
 - The Brain should always be learning and evaluating.
 
 ## Session protocol

@@ -31,15 +31,19 @@ The **Promo Directory** is the first page you see when you open **Promos**. It i
 
 1. In the left menu, click **Promos** → **Promo Directory**.
    *You'll see:* **Promo Directory** at the top and a filter bar right above the table.
-2. In the filter bar, pick **Ours** (your brand's promos) or **Market** (other publishers' promos, read-only).
+2. In the filter bar, pick one of the three tabs:
+   - **Our promos**: every promo of your organization, from all its brands (for example both Monument Traders Alliance and The Oxford Club). If you can only work in one brand, you only see that brand.
+   - **Sent by other organizations**: promos other organizations on PubCommand have already sent, read-only (see below).
+   - **Market**: other publishers' promos the PubCommand team collected, read-only.
 3. Type in the search box to find a title, publisher, guru or code.
-4. Narrow the list with the drop-downs: **All publishers**, **All publications**, **All gurus**, **Any type** (Front-end or Back-end), **Any tier**, **Any prediction**, and the **Mailed … to …** months. Choose how to sort (**Newest mail date**, **Oldest mail date**, **Title A–Z**, **Best tier first**). Click **Apply**.
+4. Narrow the list with the drop-downs: **All brands** (when your organization has more than one), **All publishers**, **All publications**, **All gurus**, **Any type** (Front-end or Back-end), **Any tier**, **Any prediction**, **Copy: any** (**Has copy** or **Missing copy**), and the **Mailed … to …** months. Choose how to sort (**Newest mail date**, **Oldest mail date**, **Title A–Z**, **Best tier first**). Click **Apply**.
    The publisher, publication and guru lists work together: pick a publisher and the other two only show that publisher's publications and gurus. Pick a publication and its publisher is chosen for you, and only its gurus are left. Pick a guru and only that guru's publications are left.
 5. Each filter you use shows as a small chip under the bar. Click a chip's **×** to remove that filter, or **Clear filters** to remove them all.
-6. Click any row to open that promo's page with all its tabs.
+6. Click any row to open that promo's page with all its tabs. A promo of another of your brands opens in that brand (the brand switcher at the top changes to it).
 
 What the columns mean:
-- **Promo**: the title, with the guru(s) underneath.
+- **Promo**: the title, with the guru(s) underneath. **Copy needed** in orange means the promo has results but no copy yet.
+- **Brand**: which of your brands it belongs to (only when your organization has more than one).
 - **Publisher**, **Pub** (the publication code, like TPU) and **Creative code**. Publisher, publication and gurus come from the **Publications** list that PubCommand admins keep. Grey, slanted text means the promo is not linked to that list yet.
 - **Type**: Front-end or Back-end. It comes from the promo's publication. Hover over it to see where it came from.
 - **Mail date**: the month it first mailed, like "Mar 2025". A grey date means no mail date is known yet and it shows the date the promo started running instead.
@@ -74,21 +78,27 @@ You can close the tab. The review and the prediction finish anyway and appear in
 ## Read the prediction
 
 The **Prediction** card shows:
-- a **letter grade** (A+ to D) on the left: the easy way to read it. A means the top third, B the middle third, C or D the bottom third;
-- the band: **Low**, **Middle** or **High**, and the percentile within front-end or back-end;
+- a **letter grade** (A+ to D) on the left: the easy way to read it. A means the top third, B the middle third, C or D the bottom third. The card repeats this under **Grades**;
+- the band: **Low**, **Middle** or **High**, and the percentile within front-end or within back-end promos;
 - its three parts: **Copy** (blind AI readings of the copy plus counted traits), **Product average** (how this product's earlier promos pulled) and **Head-to-head** (the AI judge ranking it against the product's earlier promos);
 - when it was scored, and whether it was scored before mailing. A promo scored after its first sale is marked **late** and is not used to check the model.
 - **backtest, not pre-mail**: the promo was scored after it mailed, from old copy, or without a future mail month. You still see its prediction, but it is not used to check the model. Only pre-mail predictions use a web search to judge how timely the promo is.
 
-About 30 days after the promo mails, the card adds the **Result**: how it really pulled and whether it landed in its band.
+About 30 days after the promo mails, the card adds the **Actual result**, read the same way as the prediction: a grade and a percentile, like **B · 55th percentile**. Point at it to see the raw pull rank. It also says whether the promo landed in its band. A promo that first sold more than 60 days after its mail month is marked **Re-run**: re-runs pull worse for reasons the copy can't fix.
 
 The prediction never sees sales, titles or codes. A new product, or one with fewer than 3 earlier promos, gets a prediction from the copy only.
+
+**Low confidence (copy only).** When a promo is scored on its copy alone, the card shows a yellow **Low confidence** note and a range instead of one number, for example **likely 62nd–97th percentile** (the single number is still shown as the "point estimate"). The range says where test promos that the copy scored about the same actually landed: two in three of them fell inside it. Copy alone is the model's weakest case, so read the range, not the single number.
+
+**How this was analyzed.** At the bottom of the card a small box names the **Promo Analyzer model** that made the prediction (for example **Promo Model v1**) and the **LLMs** (AI models) used for each part, for example "Claude Opus 5.5 (readers, head-to-head judge), Claude Opus 5.5 (vision transcription)". The **Review** tab has the same box for the written copy review.
+
+If you can edit promos and the AI is not set up, the card says so in one short line.
 
 ## The promo page
 
 Open any promo to see its record page.
 
-- **Top:** the promo's own eyebrow, headline and subhead, next to the **Predicted pull** card: the band (Low, Middle or High), its percentile among front-end or back-end promos, and three parts (Copy, Product avg, Head-to-head). "Blind · frozen" means it was scored before mailing and never changes. After about 30 days the card adds the **actual result** as a letter grade too, with its pull rank and whether it landed in its band. The Promo Directory shows both grades (Results and Predicted columns).
+- **Top:** the promo's own eyebrow, headline and subhead, next to the **Predicted pull** card: the grade, the band (Low, Middle or High), its percentile among front-end or back-end promos, and three parts (Copy, Product avg, Head-to-head). "Blind · frozen" means it was scored before mailing and never changes. After about 30 days the card adds the **actual result** as a grade and percentile too, and whether it landed in its band. The Promo Directory shows both grades (Results and Predicted columns). The Promo Model's prediction is the only grade at the top of the page; older spreadsheet results (like "Middle 35%") are under **Results → Real-world results**.
 - **The strip under it** shows every draft and version, oldest to newest. Click one to see its factors.
 - **Tabs:** **Breakdown** (what the promo is: big idea, mechanism, expert, offer, guarantee, tease), **Copy factors**, **Review** (the written copy review), **Versions & drafts**, **Results** and **More**.
 - **More** holds the rest, one section under the other: **Documents** (the original file and supporting files), **Package**, **Copy**, **Details**, **Training (read-only)** and **History**. Click a section name at the top of More to jump to it. Old links to those tabs still work.
@@ -105,8 +115,12 @@ Scoring takes about 3 minutes. The card shows progress ("Reading the copy… 2 o
 
 ### Copy factors
 
-**Copy factors** lists every answer from the blind readings and the counted traits, grouped (Opening, Lead, Idea and belief, Construction, Timing, Proof/offer/close, Counted traits).
-Each factor shows its strength (three bars), yes/no or a count, and what testing found: **held**, **reversed**, **no effect in product**, **unproven** or **back-end rule**. Use **Held rules only** to see what matters, and **Gaps vs top third** for the to-do list of your next draft.
+**Copy factors** first shows only the factors that **held** in testing: more of them went with better pull (▲) or worse pull (▼) within the same product, on promos the model had not seen. That is a pattern, not a promise: only a split test shows that changing a script raises pull. Front-end promos show 15 of these, back-end promos 20 (5 more rules hold only on back-end promos).
+
+1. Read the held factors. Each shows its strength (three bars), yes/no or a count.
+2. Tap or point at **ⓘ** next to any factor. It says what the AI reader is asked about it, and the evidence, for example "Held: +0.33 within the same product", or "Counts toward the score; not tested on its own."
+3. Click **Show all inputs (N)** to open every other answer and count the model reads (about 160 in all). They all count toward the score, but none of them held on its own. Offer, guarantee, call to action, testimonials and track record are here: in testing they did not separate stronger from weaker promos of the same product. (One exception stays in the held list on back-end promos: a guarantee that promises a number of winning trades went with worse pull.)
+4. Click **Gaps vs top third** for the to-do list of your next draft: held factors where this version is below its product's best third of promos. This button only appears when the product has enough earlier promos to compare with.
 
 ### Set the publisher, publication and gurus
 
@@ -138,13 +152,42 @@ To override it, open **Versions & drafts**, pick **Front-end** or **Back-end** u
 
 On **Breakdown**, click **Edit**, correct the fields and click **Save breakdown**. Your corrections are kept; the review won't overwrite them.
 
+## See promos other organizations have sent
+
+Other organizations on PubCommand can share the promos they have **already sent**, so you can learn from them. You
+only see what they chose to share, and never their revenue, orders or any other money.
+
+1. In the left menu, click **Promos** → **Promo Directory**.
+2. In the filter bar, click **Sent by other organizations**.
+3. Search and filter the same way as **Our promos**.
+4. Click a promo to open its read-only page. The top says **Sent by another organization · read-only**.
+   *You'll see:* an **At a glance** box with the publisher, publication, guru, creative code, type, mail date, the real
+   **Result** (grade and tier) and the **Predicted** grade. If the other organization shares its copy, the page also shows
+   the headline, the **Breakdown**, **Copy factors** and **Versions & drafts**. If not, it says so.
+
+Good to know:
+- A promo counts as **sent** when Reporting has a real first sale for its creative code, or its mail month is before this month. Promos that have not been sent yet never show here.
+- You can't edit, add drafts to or score another organization's promo.
+- If you don't see the **Sent by other organizations** tab, PubCommand has sharing turned off for now.
+- Your organization admin decides whether your own sent promos are shared: **Settings → General → Promo sharing**.
+
+## Add the copy to a promo that has results but no copy
+
+Some promos have real results from Reporting but nobody has uploaded their copy yet. Their page shows a yellow box:
+**Copy needed: upload or paste the copy**, with the promo's real result when there is one.
+
+1. Open the promo (in the Promo Directory, pick **Missing copy** under **Copy: any** to list them all).
+2. In the yellow box, click **+ Add new draft**.
+3. Upload the Word or PDF file, or click **Paste** and paste the copy.
+4. Choose what happens next (**Just save the draft** is fine) and save. The yellow box goes away.
+
 ## Browse market promos
 
 Market promos are promos from other publishers (for example Paradigm, Banyan or Stansberry) that the PubCommand team
 collected. Every organization can read them, like a shared swipe file. You can't change them.
 
 1. In the left menu, click **Promos** → **Promo Directory**.
-2. In the filter bar, click **Market**. (Click **Ours** to go back to your own promos.)
+2. In the filter bar, click **Market**. (Click **Our promos** to go back to your own promos.)
 3. Type in the search box to find a title, publisher, guru or code. Pick **Front-end** or **Back-end** under **Any type** to show only that kind, then click **Apply**.
 4. Click a promo to open it. The top says **Market promo · captured by PubCommand staff · read-only**.
 5. Read its headline, the predicted pull, the **Breakdown**, **Copy factors** and **Versions & drafts**.
@@ -190,6 +233,8 @@ Everything you teach also goes into your brand's **Brain**.
 
 The page is read-only and never shows revenue or orders.
 
+**Why does one prediction say "model v1" and a newer one "model v1.2"?** Since 1 December 2026 new promos are scored with model **v1.2**. Most promos are videos, read as transcripts, so v1.2 no longer looks at things that only show how the transcript was typed (capital letters, bullets, "…", line breaks, sentence length). It tested just as well. Predictions made earlier keep **v1** and never change. **Score now** adds a new v1.2 prediction next to the old one.
+
 ## Other tabs
 
 These are tabs at the top of **Promo Analyzer**:
@@ -217,4 +262,5 @@ These are tabs at the top of **Promo Analyzer**:
 | The review is still running | Long promos take a few minutes. You can leave and come back. |
 | There is no prediction | Link the promo's publication, or set **Front-end or back-end**, and click **Score now**. The AI key must be set. |
 | The publisher or guru is grey and slanted | The promo is not linked to the Publications list yet. Click **Link to Publications** and pick it. |
-| The prediction says "copy only" | The product has fewer than 3 earlier promos, or the promo has no creative code. Add the creative code if you have one. |
+| The prediction says "copy only" | The product has fewer than 3 earlier promos, or the promo has no creative code. Add the creative code if you have one. Read the range it shows, not the single number. |
+| There is no "Gaps vs top third" button | The product has too few earlier promos to compare with, so there is no fair top third yet. |

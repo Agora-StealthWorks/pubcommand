@@ -7,7 +7,8 @@ import { AddDraftDialog } from "./add-draft-dialog";
 import { BreakdownCard } from "./breakdown-card";
 import { CopyFactors, FactorsAtAGlance } from "./copy-factors";
 import type { PromoFormAction } from "./data";
-import { BAND_LABEL, BAND_TONE, BUCKET_LABEL, MORE_SECTIONS, letterGrade, rankGrade, RECORD_TABS, monthLabel, needsScore, ordinal, parseFactorFilter, percentileLine, pullRankLabel, shortDate, toPercentile, viewedVersion, type FactorFilter, type MoreSection, type RecordTab } from "./format";
+import { BAND_LABEL, BAND_TONE, BUCKET_LABEL, GRADE_LEGEND, RERUN_NOTE, MORE_SECTIONS, letterGrade, RECORD_TABS, monthLabel, needsScore, ordinal, parseFactorFilter, percentileLine, pullRankLabel, rangeLine, resultLine, shortDate, toPercentile, viewedVersion, type FactorFilter, type MoreSection, type RecordTab } from "./format";
+import { llmLine, promoModelName } from "../provenance";
 
 export { MORE_SECTIONS, RECORD_TABS, resolveRecordTab, type MoreSection, type RecordTab } from "./format";
 import { LifecycleStrip, VersionsList } from "./versions-list";
@@ -39,6 +40,11 @@ export type PromoRecordProps = {
   copyLabHref: string | null;
   /** The registry pickers' options while editing the links (?links=1), else null. */
   registryPicker?: RegistryPicker | null;
+  /**
+   * The promo has no copy yet (no version, no source text), e.g. a record made from Reporting results: a "Copy needed"
+   * call to action with Add draft, and the real result when there is one.
+   */
+  copyNeeded?: { result: ReactNode | null } | null;
 };
 
 const linkButton = "inline-flex min-h-11 items-center rounded-md border border-line bg-white px-3.5 text-sm font-semibold hover:bg-canvas";
@@ -59,6 +65,7 @@ export function PromoRecord(props: PromoRecordProps) {
   const addDraft = writable ? (
     <AddDraftDialog promoId={view.promoId} promoTitle={title} action={actions.addDraft} canScore={view.canScore} copyLabHref={props.copyLabHref} />
   ) : null;
+  const copyNeeded = props.copyNeeded ?? null;
 
   return (
     <div className="space-y-4">
@@ -96,7 +103,7 @@ export function PromoRecord(props: PromoRecordProps) {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {addDraft}
+          {copyNeeded ? null : addDraft}
           {showScore ? (
             <form action={actions.scoreNow}>
               <input type="hidden" name="promoId" value={view.promoId} />
@@ -114,9 +121,22 @@ export function PromoRecord(props: PromoRecordProps) {
         </div>
       </header>
 
+      {copyNeeded ? (
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#fedf89] bg-[#fffaeb] p-4" aria-label="Copy needed">
+          <div className="min-w-0">
+            <h2 className="font-semibold text-[#93370d]">Copy needed: upload or paste the copy</h2>
+            <p className="mt-0.5 text-sm text-[#93370d]">
+              This promo has results but no copy yet. Add the copy so the model can read it and learn from how it did.
+            </p>
+            {copyNeeded.result ? <p className="mt-1 text-sm">{copyNeeded.result}</p> : null}
+          </div>
+          {addDraft}
+        </section>
+      ) : null}
+
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <HeadlineBlock view={view} versionLabel={viewed?.label ?? null} />
-        <PredictionCard prediction={view.prediction} scoring={view.scoring} canScore={view.canScore} />
+        <PredictionCard prediction={view.prediction} scoring={view.scoring} canScore={view.canScore} canFix={writable} />
       </div>
 
       <LifecycleStrip versions={view.versions} viewedId={viewed?.id ?? null} scoring={view.scoring} versionHref={(id) => href({ version: id, tab: tab === "breakdown" ? undefined : tab })} />
@@ -156,6 +176,7 @@ export function PromoRecord(props: PromoRecordProps) {
           filter={filter}
           filterHref={(f: FactorFilter) => href({ tab: "factors", filter: f === "all" ? undefined : f })}
           versionLabel={viewed?.label ?? null}
+          baseline={view.gapBaseline?.product ?? null}
           product={view.product}
         />
       ) : null}
@@ -242,13 +263,37 @@ function ScoringLine({ scoring }: { scoring: ScoringState }) {
   return null;
 }
 
-/** The one place the page says scoring is not set up (the AI is not configured). */
+/** The one place the page says scoring is not set up (the AI is not configured): one line, only for people who can act on it. */
 function NotConfigured() {
-  return <p className="rounded-md border border-dashed border-line px-3 py-2 text-sm text-muted">Scoring not configured: the AI is not set up for scoring here yet.</p>;
+  return <p className="text-xs text-muted">Scoring is off here: the AI is not set up for scoring yet.</p>;
+}
+
+/** Which models made this analysis: the Promo Analyzer model (the prediction's model version) and the LLMs per part. */
+export function ProvenanceBox({ modelVersion, llms, review }: { modelVersion?: string | null; llms?: PromoPredictionView["llms"]; review?: string | null }) {
+  return (
+    <div className="rounded-md border border-line bg-canvas px-3 py-2 text-xs text-muted">
+      <p className="font-semibold text-ink">How this was analyzed</p>
+      {modelVersion !== undefined ? (
+        <p className="mt-0.5">
+          Promo Analyzer model: <span className="text-ink">{promoModelName(modelVersion)}</span>
+        </p>
+      ) : null}
+      {llms?.length ? (
+        <p className="mt-0.5">
+          LLMs: <span className="text-ink">{llmLine(llms)}</span>
+        </p>
+      ) : null}
+      {review ? (
+        <p className="mt-0.5">
+          Written copy review (Promo Analyzer), LLM: <span className="text-ink">{review}</span>
+        </p>
+      ) : null}
+    </div>
+  );
 }
 
 /** The Prediction card: band, percentile, the three parts, the frozen line and the result. */
-export function PredictionCard({ prediction: p, scoring, canScore }: { prediction: PromoPredictionView | null; scoring: ScoringState; canScore: boolean }) {
+export function PredictionCard({ prediction: p, scoring, canScore, canFix = false }: { prediction: PromoPredictionView | null; scoring: ScoringState; canScore: boolean; canFix?: boolean }) {
   if (!p) {
     return (
       <section className="space-y-3 rounded-lg border border-line bg-white p-4 sm:p-5">
@@ -257,18 +302,19 @@ export function PredictionCard({ prediction: p, scoring, canScore }: { predictio
         {canScore && (scoring.state === "none" || scoring.state === "done") ? (
           <p className="text-sm text-muted">Not scored yet. Score it to get a blind prediction, frozen before mailing.</p>
         ) : null}
-        {!canScore ? <NotConfigured /> : null}
+        {!canScore && canFix ? <NotConfigured /> : null}
       </section>
     );
   }
   const pct = toPercentile(p.percentile);
   const tone = BAND_TONE[p.band];
+  const range = p.mode === "copy_only" ? (p.range ?? null) : null;
   return (
     <section className="space-y-3 rounded-lg border border-line bg-white p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-semibold">Predicted pull</h2>
         <span className="rounded-full bg-canvas px-2 py-0.5 text-xs font-semibold text-muted">
-          Blind · frozen {shortDate(p.scoredAt)} · model {p.modelVersion}
+          Blind · frozen {shortDate(p.scoredAt)}
         </span>
       </div>
       <div className={`flex items-stretch gap-3 rounded-lg px-3 py-2.5 ${tone.box}`}>
@@ -279,18 +325,37 @@ export function PredictionCard({ prediction: p, scoring, canScore }: { predictio
         <div className="w-px shrink-0 self-stretch bg-current opacity-15" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <p className={`text-3xl font-bold leading-none ${tone.text}`}>{BAND_LABEL[p.band]}</p>
-          <p className="mt-1 text-sm text-muted">{percentileLine(p.percentile, p.bucket)}</p>
-          <div className="mt-2 h-2 rounded-full bg-white" role="img" aria-label={`${pct} of 100`}>
-            <div className="h-2 rounded-full bg-accent" style={{ width: `${pct}%` }} />
-          </div>
+          {range ? (
+            <p className="mt-1 text-sm text-muted">
+              {rangeLine(range)} · {BUCKET_LABEL[p.bucket]} <span className="text-xs">(point estimate {ordinal(pct)})</span>
+            </p>
+          ) : (
+            <p className="mt-1 text-sm text-muted">{percentileLine(p.percentile, p.bucket)}</p>
+          )}
+          {range ? (
+            <div className="relative mt-2 h-2 rounded-full bg-white" role="img" aria-label={`Likely between ${toPercentile(range.low)} and ${toPercentile(range.high)} of 100; point estimate ${pct}`}>
+              <div className="absolute inset-y-0 rounded-full bg-accent opacity-40" style={{ left: `${toPercentile(range.low)}%`, width: `${Math.max(2, toPercentile(range.high) - toPercentile(range.low))}%` }} />
+              <div className="absolute inset-y-0 w-1 rounded-full bg-accent" style={{ left: `calc(${pct}% - 2px)` }} />
+            </div>
+          ) : (
+            <div className="mt-2 h-2 rounded-full bg-white" role="img" aria-label={`${pct} of 100`}>
+              <div className="h-2 rounded-full bg-accent" style={{ width: `${pct}%` }} />
+            </div>
+          )}
         </div>
       </div>
       <div className="flex flex-wrap gap-1.5">
         {p.versionLabel ? <Badge>{p.versionLabel}</Badge> : null}
-        {p.mode === "copy_only" ? <Badge title="No product history: copy only">copy only</Badge> : null}
+        {p.mode === "copy_only" ? <Badge tone="warn" title="No product history: scored on the copy alone">low confidence · copy only</Badge> : null}
         {p.backtest ? <Badge tone="warn" title="Scored after mailing, from old copy or without a future mail month: shown, but not used to track the model">backtest, not pre-mail</Badge> : null}
         {p.late ? <Badge tone="warn" title="Scored after the code's first sale">late: not tracked</Badge> : null}
       </div>
+      {p.mode === "copy_only" ? (
+        <p className="rounded-md border border-[#fedf89] bg-[#fffaeb] px-3 py-2 text-xs text-[#93370d]">
+          Low confidence: scored on the copy alone, with no product history. This is the model&apos;s weakest case.
+          {range ? ` Of the ${range.n} test promos the copy scored most like this one, two in three landed between the ${ordinal(toPercentile(range.low))} and ${ordinal(toPercentile(range.high))} percentile.` : ""}
+        </p>
+      ) : null}
       <ul className="grid grid-cols-3 gap-2">
         {p.parts.map((part) => (
           <li key={part.key} className="min-w-0 rounded-md border border-line px-2 py-2">
@@ -301,19 +366,24 @@ export function PredictionCard({ prediction: p, scoring, canScore }: { predictio
         ))}
       </ul>
       <ScoringLine scoring={scoring} />
-      {!canScore ? <NotConfigured /> : null}
+      {!canScore && canFix ? <NotConfigured /> : null}
       {p.result ? (
         <div className="border-t border-line pt-3">
-          <p className="text-xs text-muted">Actual pull rank · measured {shortDate(p.result.measuredAt)}</p>
+          <p className="text-xs text-muted">Actual result · measured {shortDate(p.result.measuredAt)}</p>
           <p className="flex flex-wrap items-center gap-2">
-            <span className="text-2xl font-bold" title="Letter grade of the actual result (A = top third, B = middle, C/D = bottom third)">{rankGrade(p.result.pullRank)}</span>
-            <span className="text-sm text-muted">pull rank {pullRankLabel(p.result.pullRank)}</span>
+            <span className="text-2xl font-bold" title={`Same-list pull rank ${pullRankLabel(p.result.pullRank)} within ${BUCKET_LABEL[p.bucket]} promos (A = top third, B = middle, C/D = bottom third)`}>
+              {resultLine(p.result.pullRank)}
+            </span>
             <Badge tone={p.result.landedInBand ? "ok" : "danger"}>{p.result.landedInBand ? "landed in its band" : "missed its band"}</Badge>
+            {p.result.rerun ? <Badge tone="warn" title={RERUN_NOTE}>re-run</Badge> : null}
           </p>
+          {p.result.rerun ? <p className="mt-1 text-xs text-[#93370d]">{RERUN_NOTE}</p> : null}
         </div>
       ) : (
         <p className="text-xs text-muted">Result: due about 30 days after first sale (pull rank on 3 or more lists).</p>
       )}
+      <p className="text-xs text-muted">Grades: {GRADE_LEGEND}</p>
+      <ProvenanceBox modelVersion={p.modelVersion} llms={p.llms} />
     </section>
   );
 }
@@ -324,8 +394,13 @@ function ResultSummary({ prediction: p }: { prediction: PromoPredictionView }) {
     <section className="rounded-lg border border-line bg-white p-4 text-sm sm:p-5">
       <h2 className="font-semibold">Prediction vs result</h2>
       <p className="mt-1">
-        Predicted <strong>{letterGrade(p.band, p.percentile)} · {BAND_LABEL[p.band]}</strong> ({percentileLine(p.percentile, p.bucket)}). Actual <strong>{rankGrade(r.pullRank)}</strong>, pull rank <strong>{pullRankLabel(r.pullRank)}</strong> within {BUCKET_LABEL[p.bucket]} promos, measured{" "}
+        Predicted <strong>{letterGrade(p.band, p.percentile)} · {BAND_LABEL[p.band]}</strong> ({p.mode === "copy_only" && p.range ? `${rangeLine(p.range)}, copy only` : percentileLine(p.percentile, p.bucket)}). Actual{" "}
+        <strong title={`Same-list pull rank ${pullRankLabel(r.pullRank)}`}>{resultLine(r.pullRank)}</strong> within {BUCKET_LABEL[p.bucket]} promos, measured{" "}
         {shortDate(r.measuredAt)}: {r.landedInBand ? "it landed in its band." : "it missed its band."}
+        {r.rerun ? ` ${RERUN_NOTE}` : ""}
+      </p>
+      <p className="mt-1 text-xs text-muted">
+        Grades: {GRADE_LEGEND}
       </p>
     </section>
   );
@@ -338,11 +413,11 @@ function ModelFieldsForm({ view, mailMonth, action }: { view: PromoModelView; ma
       <input type="hidden" name="promoId" value={view.promoId} />
       <div>
         <h2 className="font-semibold">Scoring details</h2>
-        <p className="mt-1 text-sm text-muted">The prediction compares this promo with others in the same bucket and product. Front-end or back-end comes from the promo&apos;s publication; pick one here only to override it.</p>
+        <p className="mt-1 text-sm text-muted">The prediction compares this promo with others in the same bucket and product. The publication type (front-end or back-end) comes from the promo&apos;s publication in Publications; pick one here only to override it.</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-4">
         <div>
-          <Label htmlFor="pm-bucket">Front-end or back-end</Label>
+          <Label htmlFor="pm-bucket">Publication type</Label>
           <select id="pm-bucket" name="bucket" className="pc-control" defaultValue={view.typeSource === "staff" ? (view.bucket ?? "") : ""}>
             <option value="">{view.bucket && view.typeSource !== "staff" ? `Automatic: ${view.bucket === "front_end" ? "front-end" : "back-end"} (${BUCKET_SOURCE_LABEL[view.typeSource ?? "promo_type"]})` : "Automatic (from its publication)"}</option>
             <option value="front_end">Front-end</option>

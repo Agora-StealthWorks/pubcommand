@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { requireIspyStaff } from "../ispy/console-auth";
 import { uuidOrNull } from "../ispy/console-form";
 import { scheduleRecordNotes } from "./brain-notes";
-import { editBrand, editGuru, editGuruBio, editPublicationIdentity, editPublicationSetup, editPublisher, type EditResult } from "./edit";
+import { confirmGuruPublisher, editBrand, editGuru, editGuruBio, editPublicationIdentity, editPublicationSetup, editPublisher, setGuruPublicationRole, type EditResult } from "./edit";
 import { recordPath } from "./urls";
 
 /** Profile edits (console → Publications → a record). platform.ispy.manage; the edits and their audits are in edit.ts. */
@@ -47,6 +47,24 @@ export async function editPublicationSetupAction(formData: FormData) {
 
 export async function editGuruAction(formData: FormData) {
   await run(formData, "ispy_guru", recordPath.guru, editGuru);
+}
+
+/** Editor ↔ Contributor on a guru ↔ publication link; back to the guru's or the publication's profile (`back`). */
+export async function setGuruRoleAction(formData: FormData) {
+  const staff = await requireIspyStaff();
+  const guruId = uuidOrNull(formData.get("guruId"));
+  const publicationId = uuidOrNull(formData.get("publicationId"));
+  if (!guruId || !publicationId) redirect("/publications/gurus");
+  const result = await setGuruPublicationRole(staff.userId, guruId, publicationId, String(formData.get("role") ?? ""));
+  if (result.ok) {
+    scheduleRecordNotes("ispy_guru", guruId);
+    scheduleRecordNotes("ispy_publication", publicationId);
+  }
+  done(formData.get("back") === "publication" ? recordPath.publication(publicationId) : recordPath.guru(guruId), result);
+}
+
+export async function confirmGuruPublisherAction(formData: FormData) {
+  await run(formData, "ispy_guru", recordPath.guru, (actorId, id) => confirmGuruPublisher(actorId, id));
 }
 
 export async function editGuruBioAction(formData: FormData) {

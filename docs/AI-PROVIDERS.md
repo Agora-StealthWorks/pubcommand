@@ -22,6 +22,8 @@ Keys are split by risk, not by feature. The model is chosen per feature in code.
 | `OPENROUTER_API_BG_KEY` | Calls made by scheduled jobs (iSpy extraction and trends, Intel, nightly Brain learning). The job runner (`apps/web/src/lib/jobs/runner.ts`) runs every job inside `inBackgroundLane()`, so a runaway job hits this key's spending cap, not the app's. Unset: jobs use the main key. |
 | `OPENROUTER_API_DEV_KEY` | Local machines and anything else where `NODE_ENV` is not production. Ignored in production. |
 
+The Promo Model Playground (`docs/PROMO-MODEL.md`) has its own OpenRouter path, `runStructuredOpenRouter` in `packages/ai/src/openrouter.ts`, which calls OpenRouter's chat completions API to compare many models. Both paths pick keys with the same `openRouterKeyName()` rule.
+
 ## What is measured
 
 Every answer reports its model, input and output tokens, cached tokens and, on OpenRouter, the dollar cost (`usage.costUsd`, read from the last stream event because the SDK drops it).

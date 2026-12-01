@@ -8,9 +8,9 @@ describe("copy factors", () => {
     expect(f.find((x) => x.key === "opening.hook")).toMatchObject({ label: "Hook in the opening", group: "opening", value: { kind: "scale", level: 2.5, max: 3 }, status: "unproven", direction: 0, gap: false });
     expect(f.find((x) => x.key === "opening.type")!.value).toEqual({ kind: "category", label: "R" });
     expect(f.find((x) => x.key === "r2.t_known")!.value).toEqual({ kind: "yes_no", yes: true });
-    expect(f.find((x) => x.key === "traits.H_you_rate")).toMatchObject({ group: "traits", source: "Halbert", value: { kind: "count", value: 12.35 } });
+    expect(f.find((x) => x.key === "traits.H_you_rate")).toMatchObject({ group: "traits", label: "\"You\" per 1,000 words", theme: "Readability", value: { kind: "count", value: 12.35 } });
     expect(f.some((x) => x.key === "traits.is_backend")).toBe(false);
-    expect(factorLabel("traits.Ci_scarcity")).toMatchObject({ label: "Scarcity", source: "Cialdini" });
+    expect(factorLabel("traits.Ci_scarcity")).toMatchObject({ label: "Scarcity", theme: "Persuasion" });
   });
 
   it("marks a gap on held factors below the product's top third", async () => {

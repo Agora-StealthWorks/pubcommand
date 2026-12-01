@@ -2,6 +2,7 @@ import { DIRECTORY_TIER_LABELS, tierOfRank, type DirectoryPull } from "../promo-
 import { letterGrade, rankGrade } from "../promo-model/grades";
 import type { CopyFactor, PromoPredictionView } from "../promo-model/view-types";
 import type { PromoRegistryView } from "../promo-model/registry-links";
+import { promoModelName } from "../promo-model/provenance";
 
 /**
  * Promo Model v1 data as AI agents see it, shared by the Promo Analyzer insight tools (promo_search, promo_get,
@@ -23,7 +24,11 @@ export function pullJson(pull: DirectoryPull | null | undefined) {
   return { same_list_pull_rank: pct100(pull.rank), grade: rankGrade(pull.rank), tier: tierLabelOfRank(pull.rank), bucket: pull.bucket, lists: pull.lists, measured: pull.measured };
 }
 
-/** A stored prediction for agents: band, percentile, parts with details, pre_mail or backtest, late, model version. */
+/**
+ * A stored prediction for agents: band, percentile, parts with details, pre_mail or backtest, late, the Promo Analyzer
+ * model (`model_version`, `model_name`) and the LLMs per reading part (`llms`). Copy-only predictions carry
+ * `likely_range` (where test promos the copy scored like this landed) and `confidence: "low"`.
+ */
 export function predictionJson(p: PromoPredictionView) {
   return {
     band: p.band,
@@ -35,10 +40,14 @@ export function predictionJson(p: PromoPredictionView) {
     context: p.backtest ? ("backtest" as const) : ("pre_mail" as const),
     late: p.late,
     model_version: p.modelVersion,
+    model_name: promoModelName(p.modelVersion),
+    llms: (p.llms ?? []).map((u) => ({ model: u.model, name: u.name, parts: u.parts, roles: u.roles })),
+    confidence: p.mode === "copy_only" ? ("low" as const) : ("normal" as const),
+    likely_range: p.mode === "copy_only" && p.range ? { low_pct: pct100(p.range.low), high_pct: pct100(p.range.high), test_promos: p.range.n } : null,
     scored_at: p.scoredAt,
     version: p.versionLabel,
     parts: p.parts.map((part) => ({ part: part.key, label: part.label, percentile: pct100(part.percentile), detail: part.detail })),
-    result: p.result ? { pull_rank_pct: pct100(p.result.pullRank), grade: rankGrade(p.result.pullRank), measured_at: p.result.measuredAt, landed_in_band: p.result.landedInBand } : null,
+    result: p.result ? { pull_rank_pct: pct100(p.result.pullRank), grade: rankGrade(p.result.pullRank), measured_at: p.result.measuredAt, landed_in_band: p.result.landedInBand, rerun: p.result.rerun ?? false } : null,
   };
 }
 

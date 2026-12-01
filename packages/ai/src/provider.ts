@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import Anthropic from "@anthropic-ai/sdk";
+import { openRouterKeyName } from "./openrouter";
 
 /**
  * Where PubCommand's AI calls go. Every feature talks the Claude Messages API through the
@@ -37,16 +38,14 @@ export function aiProvider(env: NodeJS.ProcessEnv = process.env): AiProvider {
 }
 
 /**
- * The OpenRouter key for a lane. Outside production the dev key wins (local machines, previews).
- * Background calls use the background key, or the main key when there is none.
+ * The OpenRouter key for a lane, chosen by the same rule as the Promo Model's OpenRouter calls
+ * (`openRouterKeyName` in ./openrouter): outside production the dev key wins; background calls use
+ * the background key, or the main key when there is none. Private to the package: it only goes into
+ * the client's Authorization header.
  */
 export function openRouterKey(which: AiLane, env: NodeJS.ProcessEnv = process.env): string | undefined {
-  const pick = (...names: string[]) => names.map((name) => env[name]?.trim()).find(Boolean);
-  if (env.NODE_ENV !== "production") {
-    const dev = pick("OPENROUTER_API_DEV_KEY");
-    if (dev) return dev;
-  }
-  return which === "background" ? pick("OPENROUTER_API_BG_KEY", "OPENROUTER_API_KEY") : pick("OPENROUTER_API_KEY");
+  const name = openRouterKeyName(which === "background" ? "background" : "main", env);
+  return name ? env[name]!.trim() : undefined;
 }
 
 /** The variable to name when the key is missing or rejected. */
@@ -54,7 +53,8 @@ export function aiKeyName(env: NodeJS.ProcessEnv = process.env): string {
   const provider = aiProvider(env);
   if (provider === "anthropic") return "ANTHROPIC_API_KEY";
   if (provider === "bedrock") return "AWS credentials for Bedrock";
-  return currentLane() === "background" ? "OPENROUTER_API_BG_KEY" : "OPENROUTER_API_KEY";
+  const lane = currentLane() === "background" ? "background" : "main";
+  return openRouterKeyName(lane, env) ?? (lane === "background" ? "OPENROUTER_API_BG_KEY" : "OPENROUTER_API_KEY");
 }
 
 /** Null when calls can go out; otherwise the reason shown to people. */

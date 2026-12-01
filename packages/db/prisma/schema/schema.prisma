@@ -213,7 +213,7 @@ model MagicLink {
   tokenHash  String    @unique @map("token_hash")
   expiresAt  DateTime  @map("expires_at")
   consumedAt DateTime? @map("consumed_at")
-  /// "login" (sign-in and invite links) or "password_reset". A token only works for its own purpose.
+  /// "login" (Email me a link, 20 min), "invite" (7 days) or "password_reset" (30 min). Sign-in takes login and invite; a reset token only resets.
   purpose    String    @default("login")
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -315,6 +315,11 @@ model OrgSettings {
   supportEmail   String?      @map("support_email")
   /// Public sign-up page at <org>.<root>/register. New people join as a basic User.
   registrationEnabled Boolean @default(false) @map("registration_enabled")
+  /// Promo Analyzer: other organizations may see this organization's promos once they are sent (Settings → General,
+  /// "Share our sent promos with other organizations"). Only when the platform setting is on too (docs/PROMO-MODEL.md).
+  shareSentPromos    Boolean      @default(true) @map("share_sent_promos")
+  /// With shareSentPromos: other organizations may also read the copy (versions) of those promos.
+  shareSentPromoCopy Boolean      @default(true) @map("share_sent_promo_copy")
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@map("org_settings")

@@ -4,6 +4,9 @@
  * rate, subheads, fear and gain words, named sources, guarantee length, influence-principle word
  * lists, the ten reader questions and their order. Keep in step with the Python; the parity test
  * (traits.test.ts) checks it on Python's own output.
+ *
+ * All 74 are always counted. Which ones a model version reads is its artifact's part d `features`: v1 reads all 74,
+ * v1.2 reads 58 (it was fitted without the 16 formatting traits in its `droppedTraits`). Nothing here filters them.
  */
 import { count, cpLen, cpSlice, py, pySplit, PY_SPACE } from "./pyregex";
 

@@ -20,6 +20,7 @@ import { mergePublications, mergePublishers, removePublication } from "./merge";
 import { ispyDb } from "./db";
 import { syncRegistryNotes } from "./registry-note";
 import { scheduleRecordNotes } from "../publications/brain-notes";
+import { isGuruRole } from "../publications/guru-roles";
 import { afterIngest } from "./pipeline";
 import { blockPromo, mergePromos } from "./promos";
 import { ISPY_GMAIL_STATE_SLUG, syncIspyGmail } from "./providers/gmail";
@@ -338,8 +339,12 @@ export async function saveGuru(formData: FormData) {
   const data = { name, feed, aliases: list(formData, "aliases"), publisherId: uuidOrNull(formData.get("publisherId")), notes: optional(formData, "notes", 4000), isIgnored: checked(formData, "isIgnored"), isSecondaryVoice: checked(formData, "isSecondaryVoice") };
   const clash = await ispyDb((tx) => tx.ispyGuru.findFirst({ where: { feed, name, ...(id ? { NOT: { id } } : {}) }, select: { id: true } }));
   if (clash) go(back, { error: `${name} is already a guru in this feed.` });
-  const row = id ? await ispyDb((tx) => tx.ispyGuru.update({ where: { id }, data, select: { id: true } })) : await ispyDb((tx) => tx.ispyGuru.create({ data, select: { id: true } }));
-  await audit(staff.userId, id ? "ispy.guru.updated" : "ispy.guru.created", "ispy_guru", row.id);
+  // A publisher a person picks (or clears) is theirs: the publications.auto-map job never changes it.
+  const before = id ? await ispyDb((tx) => tx.ispyGuru.findUnique({ where: { id }, select: { publisherId: true } })) : null;
+  const publisherChanged = id ? before?.publisherId !== data.publisherId : Boolean(data.publisherId);
+  const saved = { ...data, ...(publisherChanged ? { publisherSource: "staff" } : {}) };
+  const row = id ? await ispyDb((tx) => tx.ispyGuru.update({ where: { id }, data: saved, select: { id: true } })) : await ispyDb((tx) => tx.ispyGuru.create({ data: saved, select: { id: true } }));
+  await audit(staff.userId, id ? "ispy.guru.updated" : "ispy.guru.created", "ispy_guru", row.id, publisherChanged ? { publisherId: data.publisherId, publisherSource: "staff" } : undefined);
   go(back, { notice: `${name} saved.` });
 }
 
@@ -348,11 +353,13 @@ export async function linkGuruPublication(formData: FormData) {
   const back = backPath(formData, "/publications/manage/gurus");
   const guruId = uuidOrNull(formData.get("guruId"));
   const publicationId = uuidOrNull(formData.get("publicationId"));
-  const role = text(formData, "role") || "lead";
+  const role = text(formData, "role") || "editor";
   if (!guruId || !publicationId) go(back, { error: "Pick a guru and a publication." });
-  if (!["lead", "co-editor", "contributor", "analyst", "guest"].includes(role)) go(back, { error: "Pick a role." });
-  await ispyDb((tx) => tx.ispyGuruPublication.upsert({ where: { guruId_publicationId: { guruId, publicationId } }, create: { guruId, publicationId, role }, update: { role } }));
-  await audit(staff.userId, "ispy.guru.linked", "ispy_guru", guruId, { publicationId, role });
+  if (!isGuruRole(role)) go(back, { error: "Pick Editor or Contributor." });
+  // A person set this link: the publications.auto-map job never changes it (source staff).
+  const before = await ispyDb((tx) => tx.ispyGuruPublication.findUnique({ where: { guruId_publicationId: { guruId, publicationId } }, select: { role: true } }));
+  await ispyDb((tx) => tx.ispyGuruPublication.upsert({ where: { guruId_publicationId: { guruId, publicationId } }, create: { guruId, publicationId, role, source: "staff" }, update: { role, source: "staff" } }));
+  await audit(staff.userId, "ispy.guru.linked", "ispy_guru", guruId, { publicationId, role, ...(before ? { from: before.role } : {}) });
   go(back, { notice: "Guru linked." });
 }
 

@@ -1,0 +1,97 @@
+/**
+ * One promo of another organization, read-only: the profile behind "Sent by other organizations" and the console's
+ * complete collection (docs/PROMO-MODEL.md, "Promos other organizations have sent").
+ *
+ * - An organization reads it only under the sharing rules (sharing.ts): platform switch on, the owner shares its sent
+ *   promos, the promo is sent, not external, not in the console workspace, and its publisher is not hidden from the
+ *   viewer. The copy (versions, breakdown, copy factors) only when the owner also shares the copy.
+ * - The console (platform staff) reads any live promo of any organization.
+ * Never returns money: the row is the directory's row (tier, grades, mail date), and the record view has scoring off.
+ * Another organization never sees draft versions (nor a draft's factors or prediction), nor registry records hidden from it.
+ */
+import { platformTx } from "@pubcommand/db";
+import { hiddenFromViewer } from "./collection";
+import { directoryRowOf, type DirectoryRow } from "./directory";
+import { loadPromoRegistryFor, loadRegistryIndex, orgRegistry } from "./registry-links";
+import { readPlatformSharing } from "./sharing";
+import { loadPromoModelView } from "./view";
+import type { PromoModelView } from "./view-types";
+
+export type SharedPromo = {
+  row: DirectoryRow;
+  /** The promo's copy may be shown (versions, breakdown, factors): `view` is set. */
+  copyShared: boolean;
+  view: PromoModelView | null;
+  /** The console only: who owns it. */
+  owner: { organizationId: string; organizationName: string; organizationSlug: string; brandName: string } | null;
+};
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The version an organization may read: the asked one when it is not a draft, else the current, the primary or the
+ * newest non-draft version; null when the promo has only drafts. `drafts`: the ids of its draft versions.
+ */
+async function sharedVersion(promoId: string, asked: string | null | undefined): Promise<{ versionId: string | null; drafts: Set<string> }> {
+  const { versions, currentVersionId } = await platformTx(async (tx) => {
+    const promo = await tx.promo.findUnique({ where: { id: promoId }, select: { currentVersionId: true } });
+    const versions = await tx.promoVersion.findMany({ where: { promoId }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], select: { id: true, status: true, isPrimary: true } });
+    return { versions, currentVersionId: promo?.currentVersionId ?? null };
+  });
+  const drafts = new Set(versions.filter((v) => v.status === "draft").map((v) => v.id));
+  const open = versions.filter((v) => !drafts.has(v.id));
+  const chosen = open.find((v) => v.id === asked) ?? open.find((v) => v.id === currentVersionId) ?? open.find((v) => v.isPrimary) ?? open[0] ?? null;
+  return { versionId: chosen?.id ?? null, drafts };
+}
+
+/**
+ * The owner's record view as another organization may see it: draft versions are left out (and a draft's version id
+ * is ignored), no factors or prediction from a draft, the registry names as the viewer may see them, scoring off.
+ */
+async function viewForOrganization(organizationId: string, brandId: string, promoId: string, viewerOrgId: string, asked: string | null | undefined): Promise<PromoModelView | null> {
+  const { versionId, drafts } = await sharedVersion(promoId, asked);
+  const [view, registry] = await Promise.all([
+    loadPromoModelView(organizationId, brandId, promoId, versionId),
+    loadPromoRegistryFor(promoId, viewerOrgId),
+  ]);
+  if (!view) return null;
+  let prediction = view.prediction;
+  if (prediction) {
+    const row = await platformTx((tx) => tx.promoPrediction.findUnique({ where: { id: prediction!.id }, select: { versionId: true } }));
+    if (row?.versionId && drafts.has(row.versionId)) prediction = null;
+  }
+  return {
+    ...view,
+    canScore: false,
+    registry,
+    prediction,
+    versions: view.versions.filter((v) => v.status !== "draft" && !drafts.has(v.id)),
+    // With only drafts, the factors would be a draft's.
+    factors: versionId ? view.factors : [],
+  };
+}
+
+/** The promo for this viewer, or null when the viewer may not read it (or it is gone, merged or the viewer's own). */
+export async function loadSharedPromo(viewer: { organizationId: string; console: boolean }, promoId: string, versionId?: string | null): Promise<SharedPromo | null> {
+  if (!UUID.test(promoId)) return null;
+  if (!viewer.console && !(await readPlatformSharing())) return null;
+  const full = await loadRegistryIndex();
+  const index = viewer.console ? full : orgRegistry(full, viewer.organizationId);
+  const found = await directoryRowOf(promoId, index, viewer.console ? null : viewer.organizationId);
+  if (!found) return null;
+  const { row, source } = found;
+  // Never shared when it names a publisher, publication or guru hidden from the viewer.
+  if (!viewer.console && hiddenFromViewer(source, full, index)) return null;
+  const copyShared = viewer.console || source.sharesCopy;
+  const view = !copyShared
+    ? null
+    : viewer.console
+      ? await loadPromoModelView(source.organizationId, source.brandId, promoId, versionId).then((v) => (v ? { ...v, canScore: false } : null))
+      : await viewForOrganization(source.organizationId, source.brandId, promoId, viewer.organizationId, versionId);
+  return {
+    row,
+    copyShared,
+    view,
+    owner: viewer.console ? { organizationId: source.organizationId, organizationName: source.organizationName, organizationSlug: source.organizationSlug, brandName: source.brandName } : null,
+  };
+}

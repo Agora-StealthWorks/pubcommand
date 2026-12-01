@@ -5,7 +5,7 @@ import { startPromoModelBackfill, updatePromoModelBrainNotes } from "@/features/
 import { readSession, readStaff } from "@/lib/auth";
 import { currentRequest } from "@/lib/request";
 
-/** Promo model: Tracking (the monthly report, live), Rules (what held up) and Duplicates (possible duplicates to review). Staff who can see Reporting. */
+/** Promo model: Tracking (how the model works and the monthly report, live), Rules (what held up), Duplicates (possible duplicates to review), Playground (try other reader models) and Sharing (organizations seeing each other's sent promos). Staff who can see Reporting. */
 export default async function PromoModelLayout({ children }: { children: React.ReactNode }) {
   const auth = await readSession();
   const staff = auth.user ? await readStaff(auth.user.id) : null;
@@ -17,6 +17,8 @@ export default async function PromoModelLayout({ children }: { children: React.R
     { href: "/promo-model", label: "Tracking", active: pathname === "/promo-model" },
     { href: "/promo-model/rules", label: "Rules", active: pathname.startsWith("/promo-model/rules") },
     { href: "/promo-model/duplicates", label: "Duplicates", active: pathname.startsWith("/promo-model/duplicates") },
+    { href: "/promo-model/playground", label: "Playground", active: pathname.startsWith("/promo-model/playground") },
+    { href: "/promo-model/sharing", label: "Sharing", active: pathname.startsWith("/promo-model/sharing") },
   ];
   return (
     <div className="min-w-0">

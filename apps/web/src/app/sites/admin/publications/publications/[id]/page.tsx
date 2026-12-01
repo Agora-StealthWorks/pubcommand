@@ -2,9 +2,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Flash } from "@/components/ui";
 import { recordNoteId } from "@/features/publications/brain-notes";
-import { PublicationIdentityForm, SetupEditForm } from "@/features/publications/forms";
+import { PublicationIdentityForm, RoleSwitch, SetupEditForm } from "@/features/publications/forms";
+import { guruRoleLabel } from "@/features/publications/guru-roles";
 import { funnelLabel, loadPublicationProfile, setupStatusLabel } from "@/features/publications/records";
-import { EmailList, Facts, ProfileHeader, PromoList, RefChips, Section, btnSm, feedLabel, linkCls } from "@/features/publications/ui";
+import { EmailList, Facts, ProfileHeader, PromoList, Section, btnSm, feedLabel, linkCls } from "@/features/publications/ui";
 import { recordLinks, recordPath } from "@/features/publications/urls";
 
 export const metadata = { title: "Publications · Publication" };
@@ -19,6 +20,9 @@ export default async function PublicationProfilePage({ params, searchParams }: {
   const [p, links, noteId] = await Promise.all([loadPublicationProfile(id), recordLinks(), recordNoteId("publication", id)]);
   if (!p) notFound();
   const s = p.setup;
+  // Editors (the main gurus) first, as records; contributors (support staff in its emails) as plain names.
+  const editors = p.gurus.filter((g) => g.role === "editor");
+  const contributors = p.gurus.filter((g) => g.role !== "editor");
   const wiki = s?.organization ? links.orgUrl(s.organization.slug, `/wiki/publications/${encodeURIComponent(s.slug ?? s.id)}`) : null;
   return (
     <div className="flex flex-col gap-4">
@@ -41,7 +45,7 @@ export default async function PublicationProfilePage({ params, searchParams }: {
         <Facts
           items={[
             ["Pub code", p.publication.code ?? "—"],
-            ["Funnel", funnelLabel(p.publication.funnel)],
+            ["Publication type", funnelLabel(p.publication.funnel)],
             ["Also called", p.publication.aliases.join(", ") || "—"],
             ["Organization", p.organization ? <Link key="o" href={`/orgs/${p.organization.id}`} className={linkCls}>{p.organization.name}</Link> : "—"],
             ["Notes", p.publication.notes],
@@ -66,7 +70,7 @@ export default async function PublicationProfilePage({ params, searchParams }: {
                 ["Website", s.websiteUrl ? <a key="w" href={s.websiteUrl} target="_blank" rel="noreferrer" className={linkCls}>{s.websiteUrl}</a> : null],
                 ["Sign-up page", s.signupUrl ? <a key="su" href={s.signupUrl} target="_blank" rel="noreferrer" className={linkCls}>{s.signupUrl}</a> : null],
                 ["Offers", s.offers.length ? s.offers.map((o) => [o.label, o.price, o.term].filter(Boolean).join(" ")).join("; ") : null],
-                ["Editors", s.editors.length ? s.editors.map((e) => `${e.name} (${e.role})`).join(", ") : null],
+                ["Editors", s.editors.length ? s.editors.map((e) => `${e.name} (${guruRoleLabel(e.role)})`).join(", ") : null],
               ]}
             />
             {!s.deleted ? <SetupEditForm publicationId={p.publication.id} setup={s} /> : null}
@@ -93,9 +97,33 @@ export default async function PublicationProfilePage({ params, searchParams }: {
         )}
       </Section>
 
-      <Section title="Gurus" count={p.gurus.length}>
-        <RefChips items={p.gurus.map((g) => ({ id: g.id, name: g.name, extra: g.role }))} href={recordPath.guru} />
+      <Section title="Editors" count={editors.length} note="The publication's main gurus. Switch a guru to Contributor (or back) here; each change is logged.">
+        {editors.length ? (
+          <ul className="flex flex-col divide-y divide-line text-sm">
+            {editors.map((g) => (
+              <li key={g.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <Link href={recordPath.guru(g.id)} className={linkCls}>{g.name}</Link>
+                <RoleSwitch guruId={g.id} publicationId={p.publication.id} role="editor" back="publication" />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted">No editor yet. Make one of its contributors the editor, or link a guru in Manage gurus.</p>
+        )}
       </Section>
+
+      {contributors.length ? (
+        <Section title="Contributors" count={contributors.length} note="Support staff who sometimes appear in its emails. They have no profile or bio.">
+          <ul className="flex flex-col divide-y divide-line text-sm">
+            {contributors.map((g) => (
+              <li key={g.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span>{g.name}</span>
+                <RoleSwitch guruId={g.id} publicationId={p.publication.id} role="contributor" back="publication" />
+              </li>
+            ))}
+          </ul>
+        </Section>
+      ) : null}
 
       <EmailList emails={p.emails.recent} count={p.emails.count} />
       <PromoList promos={p.promos.recent} count={p.promos.count} links={links} />

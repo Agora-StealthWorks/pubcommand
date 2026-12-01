@@ -38,7 +38,7 @@ pages.
 | --- | --- |
 | `calendar_publications` (model `CalendarPublication`) | Publications. The Calendar's table, moved here unchanged and extended with Publication Setup columns. |
 | `pubsetup_editors` (`PubEditor`) | Editors / experts, photo as bytes. `ispy_guru_id` links the registry guru the editor is (found by name or alias; never created from the name). |
-| `pubsetup_publication_editors` (`PubPublicationEditor`) | Who writes which publication, with a role (`lead`, `co-editor`, `contributor`, `analyst`, `guest`). Cascades with either side. |
+| `pubsetup_publication_editors` (`PubPublicationEditor`) | Who writes which publication, with a role (`lead`, `co-editor`, `contributor`, `analyst`, `guest`). In the Publications registry these become two roles: lead and co-editor are **Editor**, the rest **Contributor** (`docs/DATA-MODEL.md`). Cascades with either side. |
 | `pubsetup_brand_branding` (`PubBrandBranding`) | One row per brand: branding defaults publications inherit. |
 | `pubsetup_categories` (`PubCategory`) | A brand's publication categories (name, order). `calendar_publications.category_id` points at one (`ON DELETE SET NULL`). |
 

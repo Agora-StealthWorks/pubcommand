@@ -122,6 +122,8 @@ Impersonation is a signed cookie plus a banner. It uses the target member's perm
 
 Lucia sessions. Magic link and optional password. SSO is an interface (`SsoHooks`) with no provider. The seeded super admin has no password.
 
+Emailed links (`magic_links`, stored hashed, single use) each have a purpose: `login` ("Email me a link", 20 minutes), `invite` (organization, console and staff invites, 7 days; a newer invite voids that person's older unused one) and `password_reset` (30 minutes). `/api/auth/magic-link/verify` accepts `login` and `invite`, never `password_reset`. Opening the link (GET) only checks it and shows a **Continue** page; the click (POST, same-origin only) uses it up and signs the person in. This is so company email scanners, which open every link before the person sees the email, cannot use up the link. Someone signing in by link with no password yet goes to Your account to set one.
+
 Sessions end after a period without activity: 12 hours by default, set per person in the console (Users → a person → Sign-ins and usage, `users.idle_timeout_minutes`). `readSession()` checks `sessions.last_active_at` and ends an idle session; every request counts as activity (written at most once a minute), and the in-app heartbeat counts only when the person touched the page. The 30-day Lucia expiry still caps a session. See `docs/USAGE.md`.
 
 ## AI
@@ -141,6 +143,8 @@ Objects, when a later phase uploads them, use:
 Modules declare jobs and events. The worker lists jobs, probes Redis when `REDIS_URL` is set, and does not attach a queue.
 
 Scheduled jobs run inside the web app's job runner (`lib/jobs/runner.ts`). `JOBS_INCLUDE` / `JOBS_EXCLUDE` (comma-separated name prefixes) choose which jobs a server runs: the `ispy` Railway service runs the same app with `JOBS_INCLUDE=ispy.` so iSpy's mail polling, landing-page fetching and imports never run on the web server, and the web service sets `JOBS_EXCLUDE=ispy.`. Slot claims in `job_runs` stop two servers from running the same slot either way.
+
+A job can declare `acceptsDryRun`: a manual run (`runJobNow(name, actorId, { dryRun: true })`, from the platform MCP tool `run_job`) then gets `ctx.dryRun` and must write nothing; the run's details say `dryRun: true`. A dry run of any other job is refused, so it can never run for real by mistake. Admin → Jobs → Run now always runs for real.
 
 ## Phase 6, not built
 

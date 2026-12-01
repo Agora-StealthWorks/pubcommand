@@ -1,6 +1,8 @@
 import { platformCan, PLATFORM_PERMISSIONS } from "@pubcommand/core";
 import { Denied, Flash } from "@/components/ui";
 import { TableScroll } from "@/components/table-scroll";
+import { ModelOverview } from "@/features/promo-model/overview/model-overview";
+import { InfoTip } from "@/features/promo-model/ui/info-tip";
 import { loadTracking } from "@/features/promo-model/run-brain";
 import { MIN_MEASURED, type Alarm, type Correlation, type Miss } from "@/features/promo-model/tracking";
 import { readSession, readStaff } from "@/lib/auth";
@@ -86,13 +88,14 @@ export default async function PromoModelTrackingPage({ searchParams }: { searchP
   return (
     <div className="min-w-0 space-y-4">
       <Flash error={query.error} notice={query.notice} />
+      <ModelOverview live={{ ...rolling.all, minimum: MIN_MEASURED }} />
       <p className="text-sm text-muted">
         {production ? `Production model ${production.id}` : "No production model promoted yet"} · predictions frozen before mailing · results at 30 days · {monthLabel(report.month)} report
         {lastBrainUpdate ? ` · Brain notes updated ${lastBrainUpdate.toISOString().slice(0, 10)}` : ""}
       </p>
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <Card title="Rolling correlation, latest 50 measured" n={rolling.all.n}>
+        <Card title="Match with real results, latest 50 measured" n={rolling.all.n}>
           {rolling.all.status === "ok" ? (
             <div className="text-3xl font-semibold tabular-nums tracking-tight">{signed(rolling.all.r)}</div>
           ) : (
@@ -100,7 +103,7 @@ export default async function PromoModelTrackingPage({ searchParams }: { searchP
           )}
           <p className="mt-1 text-sm text-muted">
             {rolling.all.status === "ok"
-              ? `95% range ${signed(rolling.all.low)} to ${signed(rolling.all.high)}. Spearman with the 30-day result rank.`
+              ? `95% range ${signed(rolling.all.low)} to ${signed(rolling.all.high)}. How well the predicted order matches the 30-day results (+1 same order, 0 a coin toss).`
               : `${rolling.all.n} of ${MIN_MEASURED} promos measured. The first honest number comes at ${MIN_MEASURED}.`}
           </p>
           <dl className="mt-3 space-y-1 text-sm">
@@ -148,6 +151,61 @@ export default async function PromoModelTrackingPage({ searchParams }: { searchP
           </dl>
         </Card>
       </div>
+
+      <section className="rounded-xl border border-line bg-white">
+        <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">
+          By model version <span className="font-normal text-muted">(each prediction counts for the version that made it)</span>
+        </h2>
+        <TableScroll>
+          <table className="w-full min-w-[40rem] border-collapse text-sm">
+            <thead className="border-b border-line bg-canvas">
+              <tr>
+                <th scope="col" className={th}>Version</th>
+                <th scope="col" className={th}>Live, latest 50</th>
+                <th scope="col" className={th}>Front-end</th>
+                <th scope="col" className={th}>Back-end</th>
+                <th scope="col" className={th}>Backtest baseline</th>
+                <th scope="col" className={`${th} text-right`}>Measured</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {report.byVersion.map((v) => (
+                <tr key={v.version}>
+                  <td className={`${td} font-medium`}>
+                    {v.version} <span className="font-normal text-muted">{v.status === "production" ? "· new scoring" : v.status === "retired" ? "· frozen" : v.status ? `· ${v.status}` : ""}</span>
+                  </td>
+                  <td className={td}><CorrelationValue c={v.rolling.all} /></td>
+                  <td className={td}><CorrelationValue c={v.rolling.frontEnd} /></td>
+                  <td className={td}><CorrelationValue c={v.rolling.backEnd} /></td>
+                  <td className={`${td} tabular-nums`}>
+                    {v.baseline ? (
+                      <>
+                        <span className="font-semibold">{signed(v.baseline.final)}</span>
+                        <span className="text-muted">
+                          {" "}· FE {v.baseline.frontEnd === null ? "—" : signed(v.baseline.frontEnd)} · BE {v.baseline.backEnd === null ? "—" : signed(v.baseline.backEnd)}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-muted">—</span>
+                    )}
+                  </td>
+                  <td className={`${td} text-right tabular-nums`}>{v.measured} of {v.predictions}</td>
+                </tr>
+              ))}
+              {report.byVersion.length ? null : (
+                <tr>
+                  <td colSpan={6} className="px-3 py-2 text-sm text-muted">No predictions yet.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </TableScroll>
+        <p className="border-t border-line px-4 py-2 text-xs text-muted">
+          Baseline: the version&apos;s own five-period test (how well its scores matched real results, averaged over five dates).{" "}
+          <InfoTip label="Baseline" text="Technically: the Spearman rank correlation with the result rank, the mean over five cut dates of the time-split backtest." /> A live
+          number well below its baseline after 50 promos is worth a look.
+        </p>
+      </section>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Alarms">

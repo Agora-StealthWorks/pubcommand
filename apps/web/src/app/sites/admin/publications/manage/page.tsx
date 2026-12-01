@@ -503,7 +503,7 @@ function PublicationSettings({ ctx, publication, publisher, brandId }: { ctx: Ct
           <input name="code" defaultValue={pub?.code ?? ""} placeholder="e.g. TPU" maxLength={20} className={`${input} uppercase`} />
         </label>
         <label className={label}>
-          Front-end or back-end
+          Publication type
           <select name="funnel" defaultValue={pub?.funnel ?? ""} className={input}>
             <option value="">Not set</option>
             <option value="front_end">Front-end</option>

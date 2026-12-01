@@ -71,8 +71,8 @@ export default async function BrandProfilePage({ params, searchParams }: { param
         )}
       </Section>
 
-      <Section title="Gurus" count={b.gurus.length}>
-        <RefChips items={b.gurus} href={recordPath.guru} />
+      <Section title="Editors" count={b.gurus.filter((g) => !g.contributorOnly).length} note="Gurus who edit a publication. Contributors are listed on each publication.">
+        <RefChips items={b.gurus.filter((g) => !g.contributorOnly)} href={recordPath.guru} />
       </Section>
 
       <EmailList emails={b.emails.recent} count={b.emails.count} />

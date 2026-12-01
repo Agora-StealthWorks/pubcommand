@@ -77,12 +77,29 @@ Turning an app off hides it but **keeps its data**.
 
 ## The other tabs
 
-- **General**: the organization's name (**Display name**: changing it renames the organization everywhere, including the menus), timezone, support email, your **Organization logo**, and your web address (subdomain).
+- **General**: the organization's name (**Display name**: changing it renames the organization everywhere, including the menus), timezone, support email, your **Organization logo**, **Promo sharing** (see below) and your web address (subdomain).
 - **Brands**: add a brand and set its defaults, such as its logo.
 - **Publications**: Publication Setup (see its own guide).
 - **Domains**: connect your own web address to a website or funnel.
 - **Email**: your organization's email settings. Click **Sent emails** there to see every email sent for your organization: who it went to, the subject, whether it was delivered, and how many times it was opened and clicked. Search by subject or a full email address. Emails sent through your own Resend account show their opens and clicks in Resend instead.
 - **Activity**: who changed what, and when.
+
+## Share your sent promos with other organizations
+
+Other organizations on PubCommand can see the promos your organization has **already sent** (in their Promo Directory,
+under **Sent by other organizations**). This is on unless you turn it off.
+
+1. Open **Settings → General**.
+2. Under **Promo sharing**:
+   - **Share our sent promos with other organizations**: untick it to stop sharing.
+   - **Include the copy**: untick it to share the promo's details and grades but not its copy.
+3. Click **Save promo sharing**.
+
+What other organizations see: the title, publisher, publication, guru, mail date, the grades and results tier, and the
+copy if you include it (never your drafts). They never see your revenue, orders or other money, and they can't change anything. A promo
+counts as **sent** when Reporting has a real first sale for its creative code, or its mail month is before this month.
+Promos that haven't been sent are never shared. If PubCommand has sharing turned off for everyone, nothing is shared
+whatever you choose. Every change shows in **Settings → Activity**.
 
 ## Add your organization's logo
 

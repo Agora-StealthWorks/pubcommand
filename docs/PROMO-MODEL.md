@@ -10,6 +10,27 @@ The promo model predicts how a long-form promo (a sales letter or video script) 
 - Every prediction records its **context** (`parts.context`): **pre_mail** when it was made before the promo mailed (a planned mail month this month or later, no sales on its code, no past run start, not an iSpy, Intel or imported promo), otherwise **backtest** (older rows without a context count as backtests). Only pre-mail predictions get web search for timeliness and count in tracking; backtests are shown on the promo with a "backtest, not pre-mail" label and counted apart. A review starts scoring by itself only for a new upload with a planned mail month (its first review); everything else is scored with Score now, so a bulk re-analysis never re-scores old promos.
 - Tested on promos it never saw: **+0.62** (Spearman correlation with the result rank, 158 promos). About 40 variants were tried on the same promos, so copy alone is treated as +0.50 to +0.55. Scoring the same promos twice on two halves of their lists agrees at about 0.85: that is the ceiling for any predictor.
 
+## Versions
+
+New promos are scored with the **production version** (`PRODUCTION_MODEL_VERSION` in `features/promo-model/artifacts.ts`, today **v1.2**). Every prediction stores the version that made it (`promo_predictions.model_version`) and is never re-scored by another version: predictions made with v1 keep `v1` and stay frozen. A Score now on an old promo adds a new row with the production version beside the old one; the first row stays the prediction of record.
+
+| Version | What it is | Five-period test: final (front-end, back-end) | Copy | Product average | Status |
+| --- | --- | --- | --- | --- | --- |
+| **v1** | The first model: three blind readings, 74 counted traits, product average and head-to-head, fitted on the 158 testbed promos. | +0.618 (+0.558, +0.435) | +0.539 | +0.479 | Retired: its predictions stay frozen as v1. |
+| v1.1 | v1 refitted on the production API reader's own answers instead of the stored testbed readings (`tools/promo-model/reader-compare/RESULTS.md` Part 3). | +0.610 | | | Tested, never shipped. The name stays with that test. |
+| **v1.2** | v1 refitted the same way **without 16 formatting traits** (below). | +0.614 (+0.549, +0.446) | +0.543 | +0.479 | Production for new scoring since December 2026. |
+
+**Why v1.2 drops 16 traits.** Our promos are mostly videos, read as transcripts. Sixteen of the counted traits measure how the transcript was typed, not what the promo says, so they follow the transcriber's habits: `B_allcaps`, `B_bullets`, `B_ellipses`, `B_subheads`, `B_parens`, `B_exclaims`, `B_commas_per_sent`, `H_one_line_paras`, `H_para_len`, `M_bullet_fascinations`, the three sentence-length traits `H_sent_len`, `H_long_sent_share`, `H_short_sent_share`, and `B_transitions`, `B_questions`, `E_questions_answered`. v1.2 is v1 refitted with the same procedure (same readings, fits, settings and weights) without them; nothing was tuned by hand. Approved by Stephen on 1 December 2026.
+
+**Its numbers.** The five-period test (`tools/promo-model/reproduce.py`): fit on the promos launched before each of five cut dates and measure the Spearman correlation with the result rank on the rest, then average. With the forests' seed as shipped (0), v1.2 scores +0.614 against v1's +0.618; over five forest seeds the means are +0.616 and +0.615 (v1.2 minus v1 per seed: −0.004 to +0.005). So the difference is noise: **no loss**. The counted-traits part alone improves (+0.48 against +0.45 at seed 0; +0.49 against +0.43 over seeds), copy goes from +0.539 to +0.543, front-end final from +0.558 to +0.549 and back-end final from +0.435 to +0.446. The full numbers are in the artifact's `validation` block.
+
+**How a version is shipped.**
+- `tools/promo-model/common.py` `MODEL_VERSIONS` says how each version is built (its readings and dropped traits); `reproduce.py` and `export_v1.py` both read it. `export_v1.py --version v1.2` writes `modules/promo-studio/model/artifacts/v1.2.json` with the weights, distributions and bands, `droppedTraits`, and `validation` (the five-period test of the exported model, v1 beside it, and five forest seeds).
+- The scorer (`modules/promo-studio/model/score.ts`) reads each part's features by name from the artifact, so a version without some traits needs no special case; all 74 traits are still counted.
+- On every boot, `ensureModelVersions()` (`features/promo-model/versions.ts`) registers v1 and v1.2 in `promo_model_versions` when missing (v1.2 with its five-period numbers in `metrics`), makes the production version the `production` row (the one before it becomes `retired`), and records each adopted change once in `promo_model_experiments` with its hypothesis, numbers and "adopted". Each change is in the platform audit log (`promo_model.version_registered`, `promo_model.version_promoted`, `promo_model.experiment_recorded`). A second boot changes nothing.
+- Scoring never adds a second prediction for the same promo and copy from any version, except by Score now; the database refuses any change to a prediction except filling in its result once.
+- The promo record's copy factors hide the same 16 traits, and the Copy part says how many counted traits its version read (74 for v1, 58 for v1.2).
+
 ## The result it predicts
 
 **Same-list pull**: how a promo sold compared with other promos sent to the same lists, over each list's first 30 days. Front-end promos are judged on orders, back-end promos on sales. The result is shown as a rank from 0 to 1 within front-end or back-end (`pull_rank`). It is worked out every night from Reporting's sales by the job `promo-model.pull` (`docs/REPORTING.md`, Same-list pull). When a code's result is complete (30 days on at least 3 lists) it is frozen, and predictions made before the first sale get its rank. Re-runs (first sale more than 60 days after the mail month) are reported apart and never judged.
@@ -22,6 +43,64 @@ middle → B, low → C or D, so a grade always agrees with its band. The percen
 high A+ (95th+), A (85th+), A-; middle B+ (56th+), B (45th+), B-; low C+ (22nd+), C (11th+), D. An actual result is graded
 the same way from its same-list pull rank, banded by thirds. Agents get `grade` next to `band` and in `result`.
 
+Wherever a grade shows (the Predicted pull card, the actual result, the Promo Directory) the page carries the legend
+"A = top third, B = middle third, C/D = bottom third. Percentiles are within front-end or within back-end promos."
+(`ui/format.ts` `GRADE_LEGEND`). The actual result reads like the prediction, "B · 55th percentile" (grade, then the
+pull rank as a percentile; the raw rank is in the tooltip). A **re-run** (first sale more than 60 days after the mail
+month: `promo_pulls.is_rerun`, else computed from the pull's first sale and the mail month with the mail-months
+fallback, `pull.ts#isRerun`) is marked on the result line: re-runs pull worse for reasons the copy can't fix. Agents get
+`result.rerun`.
+
+## The promo record page
+
+The page header shows one grade: the Promo Model prediction. The old Performance-sheet tier ("Middle 35%", a
+percentile band of imported revenue or orders within the promo type, `modules/promo-studio/performance.ts`) used to sit
+as a chip next to the title and contradicted the prediction; it now shows only under Results → Real-world results.
+
+**Copy factors** (`factor-labels.ts`, `factor-help.ts`, `ui/copy-factors.tsx`):
+- By default only the factors that **held** (rules.ts status held; the back-end rules count on back-end promos, as
+  `back_end_rule`). The 17 held rules read 15 answers on a front-end promo (hook, feels new and one idea are asked in the
+  full and the opening reading) and 20 on a back-end promo. Everything else (about 160 answers and counted traits) is
+  under a collapsed **Show all inputs (N)**. Offer, guarantee, call to action, testimonials and track record are all
+  there: none held within product. The one guarantee rule that held (a win-count guarantee hurts back-end promos) stays
+  in the held list on back-end promos.
+- "Held" is worded as a pattern, never a promise: more of it goes with better (or worse) pull within the same product,
+  on promos the model had not seen. Only a split test shows that changing a script raises pull.
+- Every factor has an **ⓘ** (a button that opens on hover, focus or tap): what the reader is asked (the rubric
+  question, from `readers/rubric-text.ts` and the opening rubric) or what a trait counts, then the evidence: "Held:
+  +0.33 within the same product", "Did not hold", or "Counts toward the score; not tested on its own." It never shows
+  a weight or an importance number: the inputs overlap, so one input's weight is not its importance. The text is
+  display only; no reader file imports it (the firewall test and `factor-help.test.ts` check).
+- Counted traits have plain labels and a generic theme (Readability, Emotion, Persuasion, Proof and credibility,
+  Opening, Reader questions, Offer and close). No book or author names anywhere on the page, in agent JSON or Brain notes.
+- **Gaps vs top third** compare with the product's own top-third training promos only (`productTopThird`): hidden when
+  the product has no top-third row, fewer than `minProductPromos` (3) training promos, or the prediction is copy only
+  (the same "fewer than 3 earlier promos" rule). Never the bucket-wide levels under the product's name.
+
+### Copy-only predictions: the likely range
+
+A copy-only prediction (fewer than 3 earlier measured promos of the product) is the model's weakest case, so the card
+shows "Low confidence: scored on the copy alone" and a **likely range** instead of a bare percentile, with the point
+estimate beside it (`copy-range.ts`). The range is computed from out-of-fold evidence:
+`tools/promo-model/export_copy_range.py --version <v>` refits the version's four copy parts (v1.2's without the
+formatting traits) with the same 10-fold split its reference distributions use (it checks the copy distribution equals
+the version's artifact) and stores, per bucket, each training promo's out-of-fold copy-only percentile and its actual
+pull rank (`features/promo-model/copy-range-v1.json`, `copy-range-v1.2.json`; results-derived, no keys). For a new
+prediction we take the 20 training promos whose out-of-fold copy prediction was closest and show the middle two-thirds
+of where they landed (their 1/6 and 5/6 pull-rank quantiles): "two in three landed between …". The range can be wide
+and need not be centred on the point estimate (back-end training promos pulled high overall). Each prediction uses the
+pairs of its own model version (a v1 prediction v1's, a v1.2 prediction v1.2's); a version with no pairs file shows no
+range, so a new version needs its file generated before it ships. Agents get `confidence: "low"` and
+`likely_range`.
+
+### How this was analyzed (provenance)
+
+The Predicted pull card ends with a small box: the **Promo Analyzer model** (`Promo Model <modelVersion>`, read from
+the prediction, never assumed) and the **LLMs** per part, from `promo_predictions.reader_models` (r1, r2, opening,
+h2h) and the version's transcription reading (`promo_readings` part `transcript`), with friendly names from one helper
+(`provenance.ts#modelDisplayName`, e.g. "Claude Opus 5.5 (readers, head-to-head judge)"). The Review tab shows the
+written review's LLM (`promo_analyses.model`). Agents get `model_version`, `model_name` and `llms`.
+
 ## Tracking (console → Promos → Promo Model)
 
 Organizations see a read-only summary of their own predictions under **Promos → Promo Model** (`/promo-studio/model`, `promo.read`; `features/promo-model/org-model.ts`): the model card in plain words, the rules that held, counts of pre-mail predictions and backtests, promos with 30-day results, and band averages once 30 pre-mail predictions are judged. Never revenue or orders.
@@ -29,6 +108,7 @@ Organizations see a read-only summary of their own predictions under **Promos �
 The **Promo Model** page in the admin console (`/promo-model`, sidebar **Promos → Promo Model**) is for platform staff who can see Reporting (`platform.reporting.view`). Its **Tracking** tab shows, live:
 
 - **Rolling correlation** over the latest 50 measured promos, with a bootstrap 95% range (2,000 resamples, seeded), overall and for front-end and back-end. Below 30 measured promos it says **Not enough yet (n of 30)**.
+- **By model version**: each version's own rolling correlation (overall, front-end, back-end) next to its five-period baseline from `promo_model_versions.metrics`, and how many of its predictions are measured. A prediction counts for the version that made it (the prediction of record), so v1 and v1.2 results are never mixed. The monthly tracking note has the same table.
 - **Average result rank by predicted band** (Low, Middle, High), with counts. High should sit clearly above Low.
 - **Within product**: the correlation after removing each product's average (products with at least 3 measured promos).
 - **Each part on its own**: copy score, product average, head-to-head, and copy plus product average.
@@ -37,6 +117,32 @@ The **Promo Model** page in the admin console (`/promo-model`, sidebar **Promos 
 - **Alarms**: rolling correlation below +0.35 on 50 or more promos, or its range includes zero; copy adds nothing over product average two months running; High band not above Low; more than 20% of the month's promos scored late; reader drift (the 20-promo monthly re-read, shown as "not checked" until it is built).
 
 Every number shows the count behind it. Ranks and correlations only: never revenue.
+
+## How the model works (top of the Tracking tab)
+
+The Tracking tab opens with **How the model works** (`features/promo-model/overview/`), built at runtime from `promo_model_versions` and the model artifacts. It starts open on a person's first visit and closed on later ones (remembered in the browser; it stays open if the browser blocks storage). Visible labels are plain words ("match with real results", "copy model", "pulled toward the overall average"); the technical names (Spearman ρ, ridge regression, random forest, shrinkage with k = 3) are in the ⓘ popovers. Counts come from the production artifact and always name the version, the same number in the diagram and the table (e.g. "63 answers" for the full reading, "58 counted traits (v1.2)").
+
+- **A diagram** of the flow: promo copy (PDF, Word, screenshots) → vision transcription when there is no text → clean text (codes, file name and title stripped) → the **blind zone** (full reading, second reading of learned questions and timing, opening reading of the first ~170 words, head-to-head judge; readers get only the cleaned copy, launch month and offer type) → the counted traits (code, no AI; the number comes from the production artifact) → the copy score (ridge for the two readings, random forest for the opening reading and the traits, added as ranks) → product average and head-to-head → **final = copy + 2 × product average + 2 × head-to-head** (weights from the artifact) → percentile within front-end or back-end → band (thirds) → letter grade → after mailing, the same-list pull (first 30 days) compared with the frozen prediction, feeding tracking and the Brain, one way only.
+- **Latest results**: each model version's five-period test (Spearman, final score and each part, with front-end and back-end), read from the artifact's `validation` block or the version's `metrics` (any of the usual shapes). Parts v1 does not store come from the documents (`overview/validation.ts` `V1_DOC_VALIDATION`: RESULTS.md Part 2 and reproduce.py), and the page says where each number comes from. Below it: the live number so far (pre-mail predictions against the 30-day result, with n, and "not enough yet" under 30) and a one-line meaning of Spearman +0.62 (the better seller of two promos is picked about 7 times in 10).
+- **What it is made of**: each part's weight and number of inputs, from the production artifact.
+
+## Reader playground (Promo Model → Playground)
+
+The **Playground** tab (`/promo-model/playground`, same permission as the page: `platform.reporting.view`) lets staff try other AI models as the readers and see whether the model would predict sales better with their answers. Promo analysis only. Code: `apps/web/src/features/promo-model/playground/`.
+
+- **Pool.** Every promo with copy and a measured same-list pull, one per creative code (`sample.ts`): the 158 testbed training promos (full copy from `tools/promo-model/testbed/inputs/promo_copy_full`, shipped in the image; baseline answers from `artifacts/training-readings.json`; the testbed's head-to-head groups) plus live, unmerged production promos whose current or primary version has text and whose creative code has a frozen 30-day pull (not re-runs, not training codes). A production promo is usable once it has the production reader's stored readings (r1, r2, opening); the page shows the pool size ("N promos have copy and a result") and how many can be used now. Production promos have no stored head-to-head group, so that part is 0 for them on both sides.
+- **Picks.** A reader per part (full reading, second reading, opening reading, head-to-head judge): an OpenRouter model id from a list of current Claude (Opus 5.5, Sonnet 5.5, Fable 5.2, Haiku 5.5), Gemini (4 Carbon, 4 Neon, 4 Hydrogen), GPT (6.2 Astra, 6.2 Sol, 5.5) and DeepSeek (V4 Pro, V4.1 Flash) models plus any new ones the watch found, or **Keep the production readers' stored answers** (no cost). Default: the production reader (`anthropic/claude-opus-5.5`, the model production calls as `claude-opus-5-5`). When a run starts every id is checked against OpenRouter's live model list (exists, takes a strict JSON schema, has room for the part's largest request).
+- **Two stages.** **Screening** (a checkbox, on by default): about 20 promos, one run; reports only agreement with the production readers' answers (mean per-question rank correlation and exact-match rate; the judge: rank agreement with the stored ranking). It never reports a sales correlation: 20 promos are far too few. **Full test**: the whole pool by default, two runs per promo, at least 60 promos (fewer shows a warning), the five-period time split. Only the full test counts.
+- **The five-period test** (`fit.ts`, a TypeScript port of `tools/promo-model/common.py` and `reproduce.py`): for each date (2025-01, 2025-07, 2025-10, 2026-01, 2026-04) every part is refitted on the promos launched before it (StandardScaler + RidgeCV with the exact leave-one-out choice of alpha; random forests of 500 trees, at least 4 promos per leaf, a third of the features per split; product average with k = 3; ph by least squares on the leave-one-out product mean and the head-to-head score), the later promos are scored (copy = sum of the four part ranks, final = copy + 2 × rank(product average) + 2 × rank(ph); weights and inputs from the production artifact, so a version that drops traits drops them here too), and Spearman with the actual pull is averaged over the five dates, with front-end and back-end (subsets of at least 12). The same is done with the production readers' stored answers on the same promos (the baseline). On the testbed's stored readings the port gives final +0.610 against Python's +0.618 (copy +0.538 and product average +0.479 match; the forests differ only by random seed), checked in `fit.test.ts`. The page shows the test promos per period.
+- **Noise and winners.** A difference under 0.05 from the baseline is shown grey as "within noise" (the reader-compare rule). A run is marked **beats production** only when its final score is more than 0.05 better and it wins on at least 4 of the 5 periods. The page shows how many reader combinations have been tried (plus about 71 variants before the playground) as a multiple-comparison warning, and each run's self-agreement (run 1 against run 2: median per-question rank correlation; the judge: rank agreement).
+- **Leaderboard.** Full tests: readers, promos, match with real results (the five-period Spearman ρ, front-end and back-end), the difference from production, the copy score's match and difference, each reading's match, "same answers twice" (self-agreement), actual cost per promo and median seconds per reading, date and status. The technical names are in the ⓘ popovers. On a phone each run is a card (readers, final result, difference from production with "within noise" grey, cost per promo, runs) instead of the table. Screening runs have their own table. The page intro is one line with a **How it works ›** disclosure, so the run form is on the first screen.
+- **Cost.** The page shows the estimate for both stages before a run. Each request is built with the real `buildBlindRequest`, so its size is exact; characters become tokens at 2.6 per token (measured on Opus 5.5's readings of these promos; other tokenizers count fewer) and each answer counts a generous fixed size (full reading 1,500, second 1,200, opening 300, judge 2,500 tokens), priced at the model's live OpenRouter price, times the runs. Rule of thumb on the page: one full pass of a top model over all 158 full scripts is about 2M input tokens (about $30–35 at $16 per million) and two full runs need about $70, so a full test of a top model needs a platform admin to raise the cap. A confirm click names the cost; the server recomputes it and refuses the run if it changed.
+- **Spending limits.** A cap per run ($50; a platform admin, role super admin or admin, can raise it for one run, up to $500) and a **monthly budget** (platform setting `promo_model.playground`, default $50, set by platform admins on the page, audited as `promo_model.playground_budget_set`). Spend is counted by the month it was spent: every save of a run's progress adds what its readings cost to a monthly ledger (platform setting `promo_model.playground_spend`, `{ "YYYY-MM": dollars }`, in the same transaction). Month-to-date = this month's ledger + what queued and reading runs may still spend (estimate minus spent). Starting a run checks the budget and inserts the run in one transaction under an advisory lock, so two quick submits cannot both pass. While reading, each reading's estimated cost (its request size × the model's list price, saved on the run when it was confirmed) is reserved against the cap before it starts, counting readings in flight; when the next one would go over, the run stops with status **capped** (it is scored if enough promos were read). A reply that reports no cost is priced from its token counts at those saved prices.
+- **The job.** A run is a `promo_model_experiments` row (config: kind `reader_playground`, stage, picks, sample keys, pool size, groups, runs, estimate, cap, model version; metrics: status queued, running, done, failed, stopped or capped, actual cost, latencies, the answers and the results, the lease, failed ticks; `n` = promos scored; `tried_count` = distinct reader combinations tried so far). The job `promo-model.playground` (every minute, idle when nothing is queued) claims one run with a 15-minute lease (`leaseUntil` and a random `leaseHolder`), reads through `runReading` with `via: "openrouter"` on the **background key** (the same `buildBlindRequest`, answer checks and head-to-head shuffling as production; at most 4 requests at once, one start every 3.5 seconds), and scores the run when all readings are in. It never pays twice for a reading: one OpenRouter attempt waits at most 3 minutes with at most 2 retries and never runs past the tick's 14-minute timeout; the tick stops starting readings about 4 minutes before its lease or timeout ends; it saves after every reading, and each save renews the lease, locks the row, checks the tick still holds the lease and merges what changed (cost, answers, counts) into what is stored. A tick that lost its lease stops without saving. A saved answer is never asked again. A tick that throws (reading, saving or scoring) still saves its progress and releases the lease; after 3 failed ticks the run is marked failed with a plain reason. Starting a run is audited as `promo_model.experiment_started` on `promo_model_experiment`. Prompts are never stored or logged; only answers are kept, and readers never see results (the firewall test still covers `readers/`).
+- **OpenRouter keys.** Three Railway variables (DEPLOY.md): `OPENROUTER_API_KEY` (main: work a person starts and waits for), `OPENROUTER_API_BG_KEY` (background jobs: the Playground's readings and the model watch) and `OPENROUTER_API_DEV_KEY` (used, and preferred, wherever `NODE_ENV` is not production). `openRouterKeyName(purpose)` in `packages/ai/src/openrouter.ts` picks one: in production the purpose's key, else the main key; elsewhere the dev key, else the purpose's key, else the main key. The page shows which one is in use by name only ("Key in use: background key (OPENROUTER_API_BG_KEY)"); values are never shown or logged.
+- **New-model watch.** The weekly job `promo-model.model-watch` (Mondays) reads OpenRouter's public model list (no key needed; when a key is sent it is the background key) and remembers what it has seen (platform setting `promo_model.model_watch`). Models new since the last check from Anthropic, Google, OpenAI and DeepSeek, or from any maker with a context of 200,000 tokens or more, that take a strict JSON schema, appear under **New models to try** with prices for 90 days, and are audited as `promo_model.new_models_found`. It never starts a paid test.
+- **Holdout and switching.** The time split is the unseen test. Newly mailed promos are a second one: the page shows the production readers' live number (pre-mail predictions with 30-day results). When a run beats production the page shows a proposal note only; switching production readers is a separate, explicit, audited admin change to the scoring pipeline, never done from the Playground.
+- **Why refit per period.** The testbed promos are the ones the shipped model was fitted on. Scoring them with the shipped weights would be in-sample and could favour a noisier reader that happens to fit them, so the playground uses the same time-split test as every other Promo Model number.
 
 ## Rules
 
@@ -65,8 +171,8 @@ promo keeps its row with `merged_into_id` set to the surviving promo.
 - **Who can read what.** An organization reads its own promos. **Market promos** (`external`, not deleted, not merged)
   are readable by every organization with Promo Analyzer access (`promo.read`) as a shared swipe library. Only the owner
   organization (and console staff, in the console workspace) can edit a promo, add drafts or score it.
-- **Where people see them.** Promo Analyzer's promo list has two chips, **Ours** and **Market** (`?scope=market`, with
-  the same search plus Front-end / Back-end). A market row opens `/promo-studio/market/<id>` (organization sites and the
+- **Where people see them.** The Promo Directory's filter bar has **Our promos** (the whole organization, every brand),
+  **Sent by other organizations** (below) and **Market** (`?scope=market`, with the same search and filters). A market row opens `/promo-studio/market/<id>` (organization sites and the
   console): the promo record, read-only, under the line "Market promo · captured by PubCommand staff · read-only". It
   shows the headline, the prediction, the breakdown, copy factors and versions; no review, results, files or actions.
 - **What a market read returns.** `features/promo-model/market.ts`: `listMarketPromos({ query, product, bucket, band,
@@ -77,6 +183,73 @@ promo keeps its row with `merged_into_id` set to the surviving promo.
 - **Merged promos are never listed.** Every promo list and count (the Promo Analyzer list, Directory, Lessons,
   Performance, best performers and real-world scores, the wiki's promos box, BrainChat's promo tools, the head-to-head
   groups, package examples) filters `merged_into_id IS NULL`. Opening a merged promo's own id still works.
+
+## The complete collection (console Promo Directory)
+
+The console's Promo Directory (`/promo-studio` in the console workspace) lists **every live, unmerged promo of every
+organization and brand, plus the market library**, with Organization and Brand filters and the usual ones (publisher,
+publication, guru, type, results tier, predicted grade, mail-date range, **Copy: has copy / missing copy**). An
+organization's **Our promos** covers all its brands (a member limited to one brand sees only that brand), with a Brand
+filter. Data: `features/promo-model/collection.ts` (one platform SQL read per view with explicit filters; pulls,
+mail dates and registry names in memory; no per-row queries), `directory.ts#listDirectory`.
+
+## Promos other organizations have sent
+
+An organization can see other organizations' promos once they are **sent**, read-only, in the directory's **Sent by
+other organizations** tab and on `/promo-studio/shared/<id>`.
+
+- **The sent rule (one rule):** a promo counts as sent when Reporting has a first sale for its creative code (a
+  `promo_pulls` row with `source = 'reporting'` for its `promo_codes` creative code, never a testbed row; every pull has a
+  `first_sale`), or its mail month
+  (`promos.mail_month`) is before the current month. Unsent promos are never shared.
+- **Two switches, both default on; sharing happens only when both are on:**
+  - Platform: **"Organizations can see promos other organizations have already sent"**, console → Promo Model →
+    **Sharing** (`platform_settings` key `promo_model.share_sent_promos`, `{ enabled }`); platform admins (super admin,
+    admin) only; audited `promo_model.sharing_set`. Off: the tab is hidden and every shared read returns nothing.
+  - Per organization: **"Share our sent promos with other organizations"** (and **"Include the copy"**), organization
+    **Settings → General → Promo sharing** (`org_settings.share_sent_promos`, `share_sent_promo_copy`); org admins
+    (`settings.manage`); audited `org_settings.promo_sharing_set`. Opting out does not stop the organization seeing
+    others' shared promos.
+- **What is shared:** promos that are live, not merged, `internal` or `affiliate` (external promos are the Market tab),
+  not in the console workspace, and that name no registry publisher, publication or guru hidden from the viewer (iSpy
+  "hide from other organizations"; the profile's registry names come from the viewer's view of the registry,
+  `loadPromoRegistryFor`). Draft versions are never shown to another organization: a draft's version id is ignored
+  (the primary live version is shown), and no factors or prediction of a draft. The viewer sees title, publisher, publication, guru, creative code, type, mail date, the letter
+  grades and results tier, and the copy (breakdown, copy factors, versions) only when the owner includes it. Never
+  revenue, orders, price or any money, and never the owner's review, results panels, files or Brain notes. No editing,
+  drafts or scoring. The owner organization's name is not shown.
+- **How it is read:** platform reads (`platformTx`) with the rules written out in SQL (`collection.ts#readCollection`,
+  `sharedFor`), like `market.ts`; row-level security is never widened. `shared.ts#loadSharedPromo` returns null for
+  anything the list would not show. The console reads any promo.
+
+## A record for every promo with results (job `promo-model.results-records`)
+
+Reporting's same-list results (`promo_pulls`) cover creative codes that never got a promo record. The manual job
+`promo-model.results-records` (dry run supported: MCP `run_job` with `dryRun`; Usage → Jobs → Run now for the real
+run) creates **one promo per such creative code**:
+
+- **Match:** `promo_codes` kind creative by `code_key`, following `merged_into_id`; a code with a live record is
+  skipped, a code whose records are all merged into a deleted promo is skipped, and (dedupe's code rule) a code on
+  another live promo as an alias or in `promos.promo_code` is skipped for a person. Codes that are not creative codes
+  (`isCreativeCodeKey`) are skipped.
+- **Organization:** the code's pub code → the registry publication with the longest matching code
+  (`publicationFromCreativeCode`) → its `linked_organization_id`, else its publisher's.
+- **Brand:** the publication's Publication Setup brand (`linked_calendar_publication_id`), else its `linked_brand_id`,
+  else the brand its registry brand (`ispy_brands.linked_brand_id`) links to, else the organization's first brand.
+- **No organization:** the console workspace, `ownership` external for a COMPETITOR or AFFILIATE publisher (it joins the
+  market library), internal otherwise (unknown publishers are left for a person, as dedupe does).
+- **The promo:** title = the creative code only (the page reads the publication name from the link; never a copied name), a creative
+  `promo_codes` row, publisher and publication links and the publication's gurus (registry ids, `registry_link_source`
+  auto), the type from the pull's bucket as the promo type (resolved the usual way, so the publication's funnel wins),
+  `mail_month` from the pull's mail month, else the month of the first sale, `source` results_records, **no versions**
+  and no source text. "Copy needed" is computed (no version and no source text); there is no extra column. Its page
+  shows **Copy needed: upload or paste the copy** with the result and **+ Add new draft**; the copy import
+  (`promo-model.copy-import`) also fills these promos when it has their copy.
+- **Safety:** one transaction per promo (with a per-code advisory lock and a re-check that the code is still free), an
+  advisory lock for the whole run (a second concurrent run returns `busy`), idempotent (a second run creates nothing),
+  never scores and never calls an LLM. Same-title promos in the organization are flagged in `promo_duplicate_flags`
+  (never merged). Audited: `promo.created` on the owning organization (metadata `source: results_records`, code key,
+  ownership) and a platform summary `promo_model.results_records` with the counts and promo ids.
 
 ## Jev's role in the Promo Model
 
@@ -137,14 +310,44 @@ The plan is one record per real-world promo that every app reads and writes. Tod
 - **Codes** (`promo_codes`, organization table): exactly one `creative` code per promo (the first code in the promo's Promo code field) and `alias` codes for the rest, plus aliases from the IRIS performance rows linked to the promo. Codes are never invented.
 - **Bucket and mail month** on `promos`: front-end or back-end from the Analyzer type (Front-end → front_end; Backend / Mega-Bundle → back_end), and the mail month from Reporting's earliest mail date of the creative code. Only filled where empty.
 - **Readings** (`promo_readings`, platform table): every AI reading, keyed by copy hash. The 158 training promos' stored testbed readings are here as platform rows with no organization or promo (`reader_model` `claude-testbed`; parts r1, r2 and opening with rubric versions `r1-v1`, `r2-v1`, `opening-v1`; `code_key` is the training creative key). Their copy hash is of the cleaned full training text; `answers._source` names the testbed file and how the hash was made. Readings are linked to promos by code, not by setting anything on a promo.
-- **Model version** `v1` in `promo_model_versions`: production, with the artifact hash, the artifact's configuration and the backtest metrics (final +0.618, copy v3 +0.566, product average +0.479).
+- **Model versions** in `promo_model_versions`: `v1` (retired; its predictions stay frozen) and `v1.2` (production for new scoring), each with the artifact hash, the artifact's configuration and its five-period numbers (v1: final +0.618, copy +0.539, copy v3 +0.566, product average +0.479). See **Versions** above.
 
 **How it was filled: job `promo-model.backfill`.** Manual only (the console **Promo model** page → **Fill promo record**, which needs Reporting access and the right to run jobs and is logged as `promo_model.backfill_started` on `job`; or Usage → Jobs → Run now). It goes through every organization, the console workspace included, and is additive and idempotent: a second run creates nothing. It never moves, merges or deletes a promo, analysis, file or note and never changes a promo's organization or brand. Console copies of promos (made by the Past data job) get no versions or codes; they are counted as skipped. Deleted promos and promos with no text are skipped. Each organization that gained rows gets one `promo_model.backfill` audit entry with counts. The job returns counts only, including how many organization promos share a creative code with a training promo. The training readings come from `modules/promo-studio/model/artifacts/training-readings.json`, written offline by `tools/promo-model/export_training_readings.ts` (it reads only the promo number, key, product, bucket and launch date from the results key map, so the file holds no results).
 
 **Still to come (planned, not built)**
 
-- Importing the Oxford Club catalog (387 promos) and the 158 training promos as versions with codes.
+- The rest of the Oxford Club catalog (387 promos): the copy import below covers the catalog promos that were matched to a creative code.
 - Campaign and list codes from Reporting and files in the bucket.
+
+## Copy import (job `promo-model.copy-import`)
+
+Many creative codes have measured results (`promo_pulls`) but no copy on their promo. The copy import loads plain-text copy that already exists onto the universal promo record, so those promos can be read and backtested later. It is plain text only: no LLM call, and it never scores anything (scoring these old promos would be a backtest, and is done later, on purpose).
+
+**The bundle.** `modules/promo-studio/model/artifacts/copy-import.json.gz` (gzip, 3.1 MB; read from disk at run time, and shipped in the image because the Dockerfile copies the whole repository). **Today it holds only the 158 `testbed_full` scripts**: the full copies in `tools/promo-model/testbed/inputs/promo_copy_full/`, each file number turned into its creative code through `results_only/promo_key_map.csv` (reading only the file number and key columns). It is written offline by `tools/promo-model/export_copy_import.py` (`python3 -I`). Each entry has the code as written in the source, its `codeKey` (`normalizeCode`: upper case, letters and digits only, so "MWL HALF - 1" is `MWLHALF1`, as `promo_codes` and `promo_pulls` store it), the title and publisher text (free text, resolved by the registry, never a record of its own), the source and the text. HTML residue is stripped. The bundle holds no results, scores or labels.
+
+**The Promo Catalog copy is not included.** The importer also understands a second source, `promo_catalog`: the codes in `testbed/inputs/matched.json` that have no full copy, with the text of their Promo Catalog note (the longest "Full text" section) or analysed promo's Source Copy note, from the MTA knowledge vault (`Promo Analysis/`). That text is not in this repository. Adding it takes three steps by someone allowed to copy that text into the repository:
+
+1. Run `python3 -I tools/promo-model/export_copy_import.py --vault "/path/to/vault root"` (the folder that holds `Promo Analysis/`; or set `PROMO_HANDOFF` to the promo-analyzer hand-off folder). Notes without copy (a missing legal final) and texts under 300 words are left out; when a code has both, the full copy wins.
+2. Check the printed counts (full copies and catalog copies) and commit the rewritten `copy-import.json.gz`.
+3. After the deploy, run the import again (dry run first): only the new catalog codes are added; everything already imported is skipped as the same copy.
+
+**The rules, per code.**
+
+1. **The promo with that creative code** (`promo_codes` kind `creative`), following `merged_into_id` to the surviving promo (a console copy defers to its original):
+   - no copy yet (no version with text and no uploaded text): a `promo_versions` row is added, status `live`, `source` `catalog_import` or `testbed_import`, primary (and the promo's current version) when it has none, with the word count and the readers' `copyHash` of the cleaned text, as a draft gets;
+   - the same copy (same copy hash, or the same cleaned text by the dedupe rule): skipped;
+   - different copy: skipped and listed by code. Copy is never overwritten.
+   - A code that is the creative code of two live promos is skipped (`skippedAmbiguous`); one whose promo was merged into a promo that is gone, or deleted, is skipped (`skippedMerged`).
+2. **No promo, but the code has a `promo_pulls` row**: one new promo in the console workspace (`pubcommand-console`, its first brand, where imported OxfordHub promos land): ownership `internal`, the title and publisher text from the source, the promo code, `source` `import:<source>` (so any later scoring counts as a backtest), the mail month from the pull, a `creative` `promo_codes` row (source `copy_import`), the primary live version, and registry links (`linkPromoRegistry`). Before creating, the same checks as the clean-up (`dedupe.ts`) run against every live promo: if the code is already on another promo (an alias, or the Promo code field) or a live promo has the same cleaned copy, nothing is created and the code is listed. Near duplicates in the console brand or The Oxford Group (60%+ text similarity, or the same title) are created and flagged in `promo_duplicate_flags` for a person, exactly as the clean-up flags them. A promo whose publisher is The Oxford Club or Monument Traders Alliance then moves to The Oxford Group with the next clean-up, like any console promo.
+3. **No promo and no pull**: skipped (no results to learn from).
+
+A second run adds nothing. Imported promos are never analyzed or scored by the import (`analysis_status` stays `NONE` and `shouldAutoScore` never fires for them).
+
+**Safety.** One run at a time: the run (dry runs too) holds a transaction-level advisory lock on `promo-model.copy-import` for its whole length, and a second run started meanwhile is refused with "already running". A new promo's four writes (the promo, its creative `promo_codes` row, the version and the current-version link) are one transaction, and so is a version added to an existing promo with its current-version link: a failure part-way leaves nothing half-built and counts as an error (nothing is counted as added). Duplicate flags and registry links follow the transaction.
+
+**Audit.** Every promo and version the import creates is audited on the organization that owns it (the console workspace for new promos; the promo's organization for a version added to an existing promo): `promo.created` (target type `promo`) and `promo_version.created` (target type `promo_version`), metadata `{ source: "copy_import" }`, never the text. The run also writes one platform audit entry (below).
+
+**Running it.** Manual only (the schedule slot is a no-op). First a dry run through the platform MCP tool `run_job` with `job: "promo-model.copy-import"` and `dryRun: true`: it decides everything and writes nothing. Read the counts with `list_job_runs` and the job name. Then the same call without `dryRun` (or console Usage → Jobs → Run now, which always runs for real). The real run writes one platform audit entry `promo_model.copy_import` on target `job` (`promo-model.copy-import`) with the counts (matched, through a merge, versions added, promos created, flags opened, skipped: same text, different text, no pull, merged, ambiguous, code on another promo, duplicate text; errors), the listed codes and the ids of every version and promo it made, so it can be reversed by hand. Code: `apps/web/src/features/promo-model/copy-import.ts`.
 
 ## One promo, one row
 
@@ -184,7 +387,8 @@ Nothing in the "Promo model" folder, and no result, lesson or Brain note, ever r
 
 ## Where things live
 
-- Code: `apps/web/src/features/promo-model` — `pull.ts` and `run-pull.ts` (the result), `readers/` (blind readers and the firewall), `rules.ts` (the rules), `tracking.ts` (the report, pure), `brain-notes.ts` (note text), `run-brain.ts` (loading and writing notes), `actions.ts` (Update Brain notes).
-- Jobs: `promo-model.pull` (nightly, 11:13 PM Eastern), `promo-model.brain` (monthly, 1st at 6:47 AM Eastern), `promo-model.backfill` (manual only; `backfill.ts`; links the registry after), `promo-model.link-registry` (nightly; `registry-links.ts`).
-- Pages: `apps/web/src/app/sites/admin/promo-model` (Tracking, Rules, Duplicates), in the console sidebar as **Promo model**.
-- Tables: `promo_predictions`, `promo_pulls`, `promo_readings`, `promo_model_versions` (platform tables, `docs/ARCHITECTURE.md`); notes in `main_brain_notes`.
+- Code: `apps/web/src/features/promo-model` — `overview/` (How the model works), `playground/` (the reader playground), `pull.ts` and `run-pull.ts` (the result), `readers/` (blind readers and the firewall), `rules.ts` (the rules), `tracking.ts` (the report, pure), `brain-notes.ts` (note text), `run-brain.ts` (loading and writing notes), `actions.ts` (Update Brain notes), `artifacts.ts` (the model files and the production version), `versions.ts` (registering versions and experiments at boot).
+- Jobs: `promo-model.playground` (every minute; idle unless a playground run is queued), `promo-model.model-watch` (weekly), `promo-model.pull` (nightly, 11:13 PM Eastern), `promo-model.brain` (monthly, 1st at 6:47 AM Eastern), `promo-model.backfill` (manual only; `backfill.ts`; links the registry after), `promo-model.copy-import` (manual only, with a dry run; `copy-import.ts`), `promo-model.results-records` (manual only, with a dry run; `results-records.ts`), `promo-model.link-registry` (nightly; `registry-links.ts`).
+- The complete collection and sharing: `collection.ts` (the directory's one read), `sharing.ts` (the two switches, the sent rule), `shared.ts` (the read-only profile), `sharing-actions.ts`.
+- Pages: `apps/web/src/app/sites/admin/promo-model` (Tracking with How the model works, Rules, Duplicates, Playground, Sharing), in the console sidebar as **Promo model**; `/promo-studio/shared/<id>` (org sites and the console) for another organization's promo.
+- Tables: `promo_predictions`, `promo_pulls`, `promo_readings`, `promo_model_versions`, `promo_model_experiments` (platform tables, `docs/ARCHITECTURE.md`); notes in `main_brain_notes`.
