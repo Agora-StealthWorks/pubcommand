@@ -40,8 +40,26 @@ vi.mock("@/lib/auth", () => ({
   staffReady: () => true,
 }));
 
+// The packager's own context (lib/org): the console workspace or the other organization, with every permission.
+vi.mock("@/lib/request", () => ({ currentRequest: async () => ({ site: { kind: "admin" }, pathname: "/" }) }));
+vi.mock("@/lib/org", () => ({
+  requestOrgSlug: () => "pubcommand-console",
+  getOrgContext: async () => {
+    const ctx =
+      actor.kind === "console"
+        ? { resolved: { id: CONSOLE_ID, slug: "pubcommand-console" }, brand: brandRow(randomUUID(), CONSOLE_ID) }
+        : { resolved: { id: ids.other, slug: `other-${suffix}` }, brand: brandRow(ids.otherBrand, ids.other) };
+    return { kind: "ok", ...ctx, auth: { user: { id: ids.user } }, subject: { entitledModuleIds: ["promo-studio"] }, scope: {} };
+  },
+}));
+vi.mock("@pubcommand/core", async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), can: () => true }));
+
 const { scoreNow, addDraft, linkPromoRegistryAction, setPromoModelFields, updateBreakdown } = await import("./actions");
 const { savePromoVisibility } = await import("./visibility-actions");
+const { deletePromo, addPromoFile } = await import("../promos/actions");
+const { createPackage } = await import("../packager/actions");
+const { promoScope } = await import("../promos/record-scope");
+const { logAiUsage } = await import("../ai/usage");
 
 const db = rawPrisma();
 const DRAFT = `Dear Reader,\n\n${"The grid is being rebuilt and one small firm could win the most from it. ".repeat(40)}`;
@@ -170,6 +188,34 @@ describe("console: full controls on another organization's promo", () => {
     await expectBothAudits("promo.visibility_set", "promo", ids.promo);
   });
 
+  it("adds a document to the owner's promo", async () => {
+    const f = form({ promoId: ids.promo, category: "Email" });
+    f.set("file", new File(["hello"], "console-note.txt", { type: "text/plain" }));
+    expect(await redirected(addPromoFile(f))).toMatch(/notice=File added/);
+    const file = await platformTx((tx) => tx.promoFile.findFirstOrThrow({ where: { promoId: ids.promo, filename: "console-note.txt" } }));
+    expect(file.organizationId).toBe(ids.owner);
+    await expectBothAudits("promo_file.created", "promo_file", file.id);
+  });
+
+  it("starts a copy package on the owner's promo", async () => {
+    const to = await redirected(createPackage(form({ promoId: ids.promo, title: `Console package ${suffix}`, "c_alternative-headlines": "on" })));
+    expect(to).toMatch(new RegExp(`/promo-studio/${ids.promo}/package/`));
+    const pkg = await platformTx((tx) => tx.promoPackage.findFirstOrThrow({ where: { promoId: ids.promo, title: `Console package ${suffix}` } }));
+    expect([pkg.organizationId, pkg.brandId]).toEqual([ids.owner, ids.ownerBrand]);
+    expect(pending.length).toBeGreaterThan(0);
+    await expectBothAudits("package.created", "promo_package", pkg.id);
+  });
+
+  it("charges AI spend to the console workspace, with the owner and promo in the metadata", async () => {
+    const scope = await promoScope({ resolved: { id: CONSOLE_ID, slug: "pubcommand-console" }, brand: brandRow(randomUUID(), CONSOLE_ID), auth: { user: { id: ids.user } } }, ids.promo);
+    expect(scope?.chargeTo).toEqual({ organizationId: CONSOLE_ID, promoId: ids.promo });
+    // The other organization stands in for the console workspace here (it must be a real organization row).
+    await logAiUsage({ organizationId: ids.owner, moduleId: "promo-studio", feature: "promo.analyze", actorId: ids.user, usage: { model: "m", inputTokens: 1, outputTokens: 1 }, chargeTo: { organizationId: ids.other, promoId: ids.promo } });
+    const rows = await platformTx((tx) => tx.aiUsageLog.findMany({ where: { organizationId: { in: [ids.owner, ids.other] }, feature: "promo.analyze" } }));
+    expect(rows.map((r) => [r.organizationId, r.metadata])).toEqual([[ids.other, { ownerOrganizationId: ids.owner, promoId: ids.promo, via: "console" }]]);
+    await platformTx((tx) => tx.aiUsageLog.deleteMany({ where: { id: { in: rows.map((r) => r.id) } } }));
+  });
+
   it("writes nothing into another organization", async () => {
     const leaked = await platformTx(async (tx) => ({
       versions: await tx.promoVersion.count({ where: { organizationId: { in: [ids.other, CONSOLE_ID] } } }),
@@ -177,6 +223,22 @@ describe("console: full controls on another organization's promo", () => {
       audits: await tx.auditLog.count({ where: { organizationId: ids.other } }),
     }));
     expect(leaked).toEqual({ versions: 0, codes: 0, audits: 0 });
+  });
+});
+
+describe("console delete", () => {
+  it("needs the owner confirmed, then deletes in the owning organization with both audits", async () => {
+    const victim = await platformTx((tx) =>
+      tx.promo.create({ data: { organizationId: ids.owner, brandId: ids.ownerBrand, title: `Delete me ${suffix}`, inputType: "text", sourceText: "Copy.", analysisStatus: "DONE" } }),
+    );
+    const refused = decodeURIComponent(await redirected(deletePromo(form({ promoId: victim.id }))));
+    expect(refused).toContain(`This promo belongs to Owner ${suffix}`);
+    expect((await platformTx((tx) => tx.promo.findUniqueOrThrow({ where: { id: victim.id } }))).deletedAt).toBeNull();
+    expect(await redirected(deletePromo(form({ promoId: victim.id, confirmOwner: "on" })))).toMatch(/notice=Promo deleted/);
+    const after = await platformTx((tx) => tx.promo.findUniqueOrThrow({ where: { id: victim.id } }));
+    expect(after.deletedAt).not.toBeNull();
+    expect(after.organizationId).toBe(ids.owner);
+    await expectBothAudits("promo.deleted", "promo", victim.id);
   });
 });
 
@@ -207,7 +269,7 @@ describe("who cannot", () => {
       () => updateBreakdown(form({ promoId: ids.promo, about: "Support edit" })),
       () => setPromoModelFields(form({ promoId: ids.promo, creativeCode: "SUP - 1" })),
     ]) {
-      expect(await redirected(action())).toMatch(/error=You do not have permission/);
+      expect(await redirected(action())).toMatch(/error=.*do%20not%20have%20permission|error=.*do not have permission/);
     }
     expect(await redirected(savePromoVisibility(form({ promoId: ids.promo, visibility: "organization", returnTo: "/promo-studio" })))).toMatch(/error=/);
     expect(pending).toHaveLength(0);

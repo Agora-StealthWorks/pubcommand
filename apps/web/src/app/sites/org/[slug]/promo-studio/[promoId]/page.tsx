@@ -32,7 +32,7 @@ import { resolveMergedPromo, type MergedPromo } from "@/features/promo-model/ded
 import { loadCurrentPulls, pullFor, tierOfRank } from "@/features/promo-model/directory";
 import { resultLabel } from "@/features/promo-model/ui/directory-view";
 import { platformTx, tenantDb } from "@pubcommand/db";
-import { promoScope } from "@/features/promos/record-scope";
+import { ownerDeleteWarning, promoScope } from "@/features/promos/record-scope";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
 import { normalizeCode } from "../../../../../../../../../modules/promo-studio/performance";
 import { readStaff } from "@/lib/auth";
@@ -146,6 +146,8 @@ export default async function PromoPage({
   const owner = inConsole && orgId !== ctx.resolved.id
     ? await platformTx((tx) => tx.organization.findUnique({ where: { id: orgId }, select: { name: true } }))
     : null;
+  // The console deleting a promo it does not own (another organization's, or a market promo) confirms the owner first.
+  const deleteWarning = ownerDeleteWarning({ console: inConsole, ownerName: owner?.name ?? null, market: promo.ownership === "external" });
   const [packages, insights, pickerOptions, view] = await Promise.all([
     tab === "more" ? listPackages(orgId, promo.id) : Promise.resolve([]),
     promoInsights(orgId, brand.id, promo.id, { console: inConsole }),
@@ -561,6 +563,12 @@ export default async function PromoPage({
             {writable ? (
               <form action={deletePromo} className="border-t border-line pt-4">
                 <input type="hidden" name="promoId" value={promo.id} />
+                {deleteWarning ? (
+                  <label className="mb-3 flex items-start gap-2 text-sm">
+                    <input type="checkbox" name="confirmOwner" required className="mt-1" />
+                    <span>{deleteWarning}</span>
+                  </label>
+                ) : null}
                 <Button type="submit" variant="danger">Delete promo</Button>
               </form>
             ) : null}

@@ -14,6 +14,7 @@ import { PLATFORM_PERMISSIONS, platformCan } from "@pubcommand/core";
 import { appendOrgAudit, appendPlatformAudit, platformTx, type Prisma } from "@pubcommand/db";
 import { readStaff } from "@/lib/auth";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
+import type { AiChargeTo } from "../ai/usage";
 
 /** The console's platform permission for promos and the Promo Model (it opens the console workspace: lib/org.ts). */
 export const CONSOLE_PROMO_PERMISSION = PLATFORM_PERMISSIONS.manageBrain;
@@ -31,6 +32,11 @@ export type PromoScope = {
   brand: ScopeBrand;
   /** True when the console acts on the promo (any organization's). */
   console: boolean;
+  /**
+   * AI spend from the console on another organization's promo is logged on the console workspace (the platform started
+   * it), with the owner and promo in the usage row's metadata (ai/usage.ts). Null otherwise.
+   */
+  chargeTo: AiChargeTo | null;
   actorId: string;
 };
 
@@ -49,7 +55,7 @@ export async function consolePromoAllowed(userId: string): Promise<boolean> {
  */
 export async function promoScope(ctx: ScopeContext, promoId: string): Promise<PromoScope | null> {
   // Read-only routes may pass a context without a signed-in user (the actor only matters for audits).
-  if (!isConsoleContext(ctx)) return { organizationId: ctx.resolved.id, brandId: ctx.brand.id, brand: ctx.brand, console: false, actorId: ctx.auth?.user?.id ?? "" };
+  if (!isConsoleContext(ctx)) return { organizationId: ctx.resolved.id, brandId: ctx.brand.id, brand: ctx.brand, console: false, chargeTo: null, actorId: ctx.auth?.user?.id ?? "" };
   if (!/^[0-9a-f-]{36}$/i.test(promoId)) return null;
   const userId = ctx.auth?.user?.id;
   if (!userId || !(await consolePromoAllowed(userId))) return null;
@@ -62,9 +68,30 @@ export async function promoScope(ctx: ScopeContext, promoId: string): Promise<Pr
   if (!found) return null;
   // The console's own promos keep the console context's brand object (the same row).
   if (found.promo.organizationId === ctx.resolved.id && found.promo.brandId === ctx.brand.id) {
-    return { organizationId: ctx.resolved.id, brandId: ctx.brand.id, brand: ctx.brand, console: true, actorId: userId };
+    return { organizationId: ctx.resolved.id, brandId: ctx.brand.id, brand: ctx.brand, console: true, chargeTo: null, actorId: userId };
   }
-  return { organizationId: found.promo.organizationId, brandId: found.promo.brandId, brand: found.brand, console: true, actorId: userId };
+  return { organizationId: found.promo.organizationId, brandId: found.promo.brandId, brand: found.brand, console: true, chargeTo: { organizationId: ctx.resolved.id, promoId }, actorId: userId };
+}
+
+/**
+ * The console's delete confirmation for a promo it does not own: another organization's promo, or a market promo
+ * (shared with every organization). Null when no extra confirmation is needed (an organization's own promo, or a console
+ * workspace promo that is not a market promo). Shown next to the Delete button and required by deletePromo.
+ */
+export function ownerDeleteWarning(input: { console: boolean; ownerName: string | null; market: boolean }): string | null {
+  if (!input.console) return null;
+  if (input.ownerName) {
+    return `This promo belongs to ${input.ownerName}. Deleting it here deletes it for ${input.ownerName} too.`;
+  }
+  if (input.market) return "This is a market promo that every organization can see. Deleting it removes it for everyone.";
+  return null;
+}
+
+/** The owner organization's name when the scope is another organization's (the console), else null. */
+export async function ownerNameOf(scope: Pick<PromoScope, "organizationId" | "chargeTo">): Promise<string | null> {
+  if (!scope.chargeTo) return null;
+  const org = await platformTx((tx) => tx.organization.findUnique({ where: { id: scope.organizationId }, select: { name: true } }));
+  return org?.name ?? null;
 }
 
 /**

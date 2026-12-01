@@ -5,7 +5,7 @@ import { brandProfile, brandPromptContext } from "@pubcommand/core";
 import { rawPrisma, tenantDb, type Prisma } from "@pubcommand/db";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
 import { mainBrain } from "../main-brain/db";
-import { logAiUsage } from "../ai/usage";
+import { logAiUsage, type AiChargeTo } from "../ai/usage";
 import { teachBrain } from "../brain/teach";
 import { publicationPromptBlock } from "../pubsetup/read";
 import { currentAnalysisRow } from "../promos/current";
@@ -130,7 +130,7 @@ export type GenerationRequest = { componentId: string; feedback?: string | null 
  * and must give a source link for every finding; findings without one are
  * dropped. Nothing found is a fact until an editor ticks it as checked.
  */
-export async function runPackageResearch(input: { organizationId: string; packageId: string; brand: BrandFields; actorId: string | null }): Promise<void> {
+export async function runPackageResearch(input: { organizationId: string; packageId: string; brand: BrandFields; actorId: string | null; chargeTo?: AiChargeTo | null }): Promise<void> {
   const db = tenantDb(input.organizationId);
   const pkg = await db.promoPackage.findFirst({ where: { id: input.packageId, deletedAt: null } });
   if (!pkg) return;
@@ -166,7 +166,7 @@ export async function runPackageResearch(input: { organizationId: string; packag
       webSearch: { maxUses: 5 },
     });
     if ("usage" in answer && answer.usage) {
-      await logAiUsage({ organizationId: input.organizationId, moduleId: "promo-studio", feature: "packager.research", actorId: input.actorId, usage: answer.usage });
+      await logAiUsage({ organizationId: input.organizationId, moduleId: "promo-studio", feature: "packager.research", actorId: input.actorId, chargeTo: input.chargeTo, usage: answer.usage });
     }
     if (answer.status !== "ok") return void (await fail(answer.reason));
     const findings = normalizeFindings(answer.data, parseFindings(pkg.research));
@@ -189,6 +189,8 @@ export async function runPackageGeneration(input: {
   brand: BrandFields;
   actorId: string | null;
   requests: GenerationRequest[];
+  /** The console working on another organization's promo: AI usage is logged on the console workspace (ai/usage.ts). */
+  chargeTo?: AiChargeTo | null;
 }): Promise<void> {
   const db = tenantDb(input.organizationId);
   const pkg = await db.promoPackage.findFirst({ where: { id: input.packageId, deletedAt: null } });
@@ -234,7 +236,7 @@ export async function runPackageGeneration(input: {
     // Components that use timely hooks need the package's web research first (once).
     const kinds = await db.promoPackageComponent.findMany({ where: { packageId: pkg.id }, select: { id: true, kind: true } });
     const wantsResearch = kinds.some((c) => ids.includes(c.id) && componentSpec(c.kind)?.research);
-    if (wantsResearch && pkg.researchStatus === "NONE") await runPackageResearch({ organizationId: input.organizationId, packageId: pkg.id, brand: input.brand, actorId: input.actorId });
+    if (wantsResearch && pkg.researchStatus === "NONE") await runPackageResearch({ organizationId: input.organizationId, packageId: pkg.id, brand: input.brand, actorId: input.actorId, chargeTo: input.chargeTo });
     const fresh = wantsResearch ? await db.promoPackage.findFirst({ where: { id: pkg.id }, select: { research: true } }) : null;
     const findings: Finding[] = parseFindings(fresh?.research ?? pkg.research);
     const library = await libraryFor(input.organizationId, promo.brandId);
@@ -277,12 +279,12 @@ export async function runPackageGeneration(input: {
         });
         if (answer.status !== "ok") {
           if ("usage" in answer && answer.usage) {
-            await logAiUsage({ organizationId: input.organizationId, moduleId: "promo-studio", feature: "packager.generate", actorId: input.actorId, usage: answer.usage });
+            await logAiUsage({ organizationId: input.organizationId, moduleId: "promo-studio", feature: "packager.generate", actorId: input.actorId, chargeTo: input.chargeTo, usage: answer.usage });
           }
           await db.promoPackageComponent.updateMany({ where: { id: component.id }, data: { genStatus: "FAILED", genError: answer.reason } });
           return;
         }
-        await logAiUsage({ organizationId: input.organizationId, moduleId: "promo-studio", feature: "packager.generate", actorId: input.actorId, usage: answer.usage });
+        await logAiUsage({ organizationId: input.organizationId, moduleId: "promo-studio", feature: "packager.generate", actorId: input.actorId, chargeTo: input.chargeTo, usage: answer.usage });
         // Research-backed internal pieces carry the source links from the research itself.
         const content = spec.research === "internal" ? withSources(componentMarkdown(spec, answer.data), findings) : componentMarkdown(spec, answer.data);
         await saveVersion(db, {

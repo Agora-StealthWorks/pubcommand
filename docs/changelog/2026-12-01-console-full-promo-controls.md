@@ -18,4 +18,8 @@ apps: [promo-studio, console]
   too (`promo_file.created`, `promo_file.removed`).
 - Score now still runs the normal pipeline (one run per promo, the concurrency limit, the main AI key rules) and keeps
   predictions frozen. The console still sees all Reporting money.
+- AI usage from console runs on another organization's promo (scoring, analysis, the auto-score after review, packager
+  research and writing) is logged on the console workspace with `{ ownerOrganizationId, promoId, via: "console" }` in
+  the new `ai_usage_logs.metadata` column (migration `20261201250000_ai_usage_metadata`).
+- Deleting another organization's promo, or a market promo, from the console needs a confirmation box that names the owner.
 - Tests: `apps/web/src/features/promo-model/console-promo-actions.test.ts`.

@@ -11,7 +11,7 @@ import { isUuid, loadPackage } from "./data";
 import { parseFindings } from "../../../../../modules/promo-studio/timely";
 import { allowedText, latestAnalysis, reopenIfApproved, runPackageGeneration, runPackageResearch, saveVersion, teachApprovedPackage, type GenerationRequest } from "./server";
 import { learnFromComponent } from "./training";
-import { auditPromoWrite, consolePromoAllowed, isConsoleContext, promoScope } from "../promos/record-scope";
+import { auditPromoWrite, isConsoleContext, promoScope } from "../promos/record-scope";
 
 type Permission = "promo.write" | "promo.approve";
 
@@ -41,9 +41,8 @@ async function packagerContext(permission: Permission, back: string) {
  */
 async function scopedContext(permission: Permission, back: string, promoId: string) {
   const ctx = await packagerContext(permission, back);
-  if (isConsoleContext(ctx) && !(await consolePromoAllowed(ctx.auth.user.id))) redirect(`${back}${back.includes("?") ? "&" : "?"}error=${enc("You do not have permission.")}`);
   const scope = await promoScope(ctx, promoId);
-  if (!scope) redirect("/promo-studio?error=That promo no longer exists.");
+  if (!scope) redirect(isConsoleContext(ctx) ? "/promo-studio?error=That promo no longer exists, or you do not have permission." : "/promo-studio?error=That promo no longer exists.");
   return { ...ctx, resolved: { ...ctx.resolved, id: scope.organizationId }, brand: scope.brand, scope };
 }
 
@@ -72,6 +71,7 @@ function startGeneration(ctx: Ctx, packageId: string, requests: GenerationReques
       brand: ctx.brand,
       actorId: ctx.auth.user.id,
       requests,
+      chargeTo: ctx.scope.chargeTo,
     }),
   );
 }
@@ -318,7 +318,7 @@ export async function refreshResearch(formData: FormData) {
   const { ctx, loaded, back } = await target(formData, "promo.write");
   await tenantDb(ctx.resolved.id).promoPackage.updateMany({ where: { id: loaded.pkg.id }, data: { researchStatus: "QUEUED", researchError: null } });
   await auditPromoWrite(ctx.scope, { action: "package.research.run", targetType: "promo_package", targetId: loaded.pkg.id });
-  after(() => runPackageResearch({ organizationId: ctx.resolved.id, packageId: loaded.pkg.id, brand: ctx.brand, actorId: ctx.auth.user.id }));
+  after(() => runPackageResearch({ organizationId: ctx.resolved.id, packageId: loaded.pkg.id, brand: ctx.brand, actorId: ctx.auth.user.id, chargeTo: ctx.scope.chargeTo }));
   redirect(`${back}?notice=${enc("Searching the web for timely hooks…")}#research`);
 }
 

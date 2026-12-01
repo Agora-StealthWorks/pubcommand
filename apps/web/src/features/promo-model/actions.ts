@@ -12,7 +12,7 @@ import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { extractSource } from "../promos/server";
 import { promoAction, type PromoActionContext } from "../promos/guard";
-import { auditPromoWrite, consolePromoAllowed, isConsoleContext, promoScope } from "../promos/record-scope";
+import { auditPromoWrite, isConsoleContext, promoScope, type PromoScope } from "../promos/record-scope";
 import { retier } from "../promos/insights";
 import { copyLabNewHref } from "./copy-lab-href";
 import { parseBucket, parseMonth, setCreativeCode } from "./codes";
@@ -35,9 +35,8 @@ const enc = encodeURIComponent;
  * every promo.
  */
 async function ownPromo(ctx: PromoActionContext, promoId: string) {
-  if (isConsoleContext(ctx) && !(await consolePromoAllowed(ctx.auth.user.id))) redirect("/promo-studio?error=You do not have permission.");
   const scope = await promoScope(ctx, promoId);
-  if (!scope) redirect("/promo-studio?error=That promo no longer exists.");
+  if (!scope) redirect(isConsoleContext(ctx) ? "/promo-studio?error=That promo no longer exists, or you do not have permission." : "/promo-studio?error=That promo no longer exists.");
   const visible = scope.console ? {} : await ownerWhere(scope.organizationId);
   const promo = await tenantDb(scope.organizationId).promo.findFirst({ where: { id: promoId, brandId: scope.brandId, deletedAt: null, ...visible } });
   if (!promo) redirect("/promo-studio?error=That promo no longer exists.");
@@ -46,7 +45,7 @@ async function ownPromo(ctx: PromoActionContext, promoId: string) {
 
 
 /** Score in the background. Whether it counts as a pre-mail prediction (and may search the web) is decided by the pipeline. */
-function startScore(input: { organizationId: string; brandId: string; promoId: string; versionId: string | null; actorId: string; plannedMailMonth?: string | null; trigger: ScoreTrigger }) {
+function startScore(input: { organizationId: string; brandId: string; promoId: string; versionId: string | null; actorId: string; plannedMailMonth?: string | null; trigger: ScoreTrigger; chargeTo: PromoScope["chargeTo"] }) {
   after(() => scorePromoVersion(input).then(() => undefined));
 }
 
@@ -108,7 +107,7 @@ export async function addDraft(formData: FormData) {
   const next = field(formData, "next", 20);
   const score = next === "score";
   if (score) {
-    startScore({ organizationId: scope.organizationId, brandId: promo.brandId, promoId: promo.id, versionId: version.id, actorId: ctx.auth.user.id, plannedMailMonth: plannedMonth?.toISOString().slice(0, 7) ?? null, trigger: "draft" });
+    startScore({ organizationId: scope.organizationId, brandId: promo.brandId, promoId: promo.id, versionId: version.id, actorId: ctx.auth.user.id, plannedMailMonth: plannedMonth?.toISOString().slice(0, 7) ?? null, trigger: "draft", chargeTo: scope.chargeTo });
   }
   if (next === "lab") redirect(copyLabNewHref(promo.id, version.id));
   redirect(back(`version=${version.id}&notice=${enc(score ? "Draft saved. Scoring it now: this takes a few minutes." : "Draft saved.")}`));
@@ -124,7 +123,7 @@ export async function scoreNow(formData: FormData) {
   }
   if (isScoring(promo.id)) redirect(page(promo.id, `${versionId ? `version=${versionId}&` : ""}notice=${enc("Already scoring this promo.")}`));
   await auditPromoWrite(scope, { action: "promo_prediction.requested", targetType: "promo", targetId: promo.id, metadata: { versionId } });
-  startScore({ organizationId: scope.organizationId, brandId: promo.brandId, promoId: promo.id, versionId, actorId: ctx.auth.user.id, trigger: "score_now" });
+  startScore({ organizationId: scope.organizationId, brandId: promo.brandId, promoId: promo.id, versionId, actorId: ctx.auth.user.id, trigger: "score_now", chargeTo: scope.chargeTo });
   redirect(page(promo.id, `${versionId ? `version=${versionId}&` : ""}notice=${enc("Scoring started: this takes a few minutes.")}`));
 }
 

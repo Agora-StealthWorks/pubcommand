@@ -266,6 +266,18 @@ platform audit log, with the same `action`, `targetType` and `targetId` as the o
 `promo_file.removed` on `promo_file`, `package.*` on `promo_package`), plus `via: "console"` (and the owner's
 `organizationId` on the platform entry). Visibility changes carry `via: "console"` too.
 
+**AI spend from the console.** The platform started it, so AI usage from the console on another organization's promo
+is logged (`logAiUsage`, `ai_usage_logs`) on the **console workspace**, not on the owner: Score now and a draft's score
+(`promo.model.*`), Analyze / Re-analyze (`promo.analyze`), the automatic score after that review, and the packager's
+research and writing (`packager.research`, `packager.generate`). The row's `metadata` holds
+`{ ownerOrganizationId, promoId, via: "console" }` (`PromoScope.chargeTo`, `ai/usage.ts#AiChargeTo`). The owner's own
+runs, and the console workspace's own promos, log as before with no metadata.
+
+**Deleting from the console.** Deleting another organization's promo, or a market promo, asks first: a required box
+next to **Delete promo** says "This promo belongs to <organization>. Deleting it here deletes it for <organization>
+too." (market promos: "every organization can see it"). `deletePromo` refuses without the box ticked
+(`record-scope.ts#ownerDeleteWarning`); the audit entries carry `ownerConfirmed: true`.
+
 **Rules that still hold.** Score now runs the normal pipeline (`scorePromoVersion`: one run per promo, the server-wide
 concurrency limit, the main OpenRouter/Anthropic key rules) in the owner organization; predictions stay frozen (a new
 score adds a prediction, older ones never change; a post-mail score is a backtest).

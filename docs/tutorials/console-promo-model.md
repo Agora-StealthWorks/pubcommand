@@ -87,7 +87,9 @@ Tips:
 - Every change is recorded twice: in the platform audit log and in the organization's **Activity**, marked as made
   from the console.
 - **Score now** works exactly as it does for the organization: it takes a few minutes, and older predictions are kept
-  as they were.
+  as they were. The AI cost is counted on the console, not on the organization.
+- To delete another organization's promo (or a market promo), tick the box that names the owner, then click
+  **Delete promo**. It is deleted for them too.
 - You need Master Brain access to open the Promo Directory and change promos. Support staff cannot.
 
 ## Choose who sees a promo (Visibility)

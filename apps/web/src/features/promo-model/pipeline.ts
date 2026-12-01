@@ -26,7 +26,7 @@ import { DEFAULT_MODEL, jevConfigured } from "@pubcommand/ai";
 import { readS3Config } from "@pubcommand/core";
 import { appendOrgAudit, platformTx, tenantDb, type Prisma } from "@pubcommand/db";
 import { s3Get } from "@/lib/s3";
-import { logAiUsage } from "../ai/usage";
+import { logAiUsage, type AiChargeTo } from "../ai/usage";
 import { averageRuns, bookTraits, cleanCopy, metadataTokens, percentile, scorePromo, stripTokens, type Answer, type OpeningReading } from "../../../../../modules/promo-studio/model";
 import { normalizeCode, promoCodeKeys } from "../../../../../modules/promo-studio/performance";
 import type { SectionKey } from "../../../../../modules/promo-studio/sections";
@@ -264,7 +264,7 @@ async function transcribeInput(db: Db, promoId: string, versionId: string | null
   return bytes ? { pdf: { base64: Buffer.from(bytes).toString("base64") } } : null;
 }
 
-type Ctx = { organizationId: string; promoId: string; actorId: string | null; versionId: string | null; codeKey: string | null; readingIds: string[] };
+type Ctx = { organizationId: string; promoId: string; actorId: string | null; versionId: string | null; codeKey: string | null; readingIds: string[]; chargeTo: AiChargeTo | null };
 
 /** Save one successful run as an immutable promo_readings row (and log its tokens). */
 function saver(ctx: Ctx, overrideHash?: string) {
@@ -281,7 +281,7 @@ function saver(ctx: Ctx, overrideHash?: string) {
       }),
     );
     ctx.readingIds.push(row.id);
-    await logAiUsage({ organizationId: ctx.organizationId, moduleId: "promo-studio", feature: `promo.model.${r.part}`, actorId: ctx.actorId, usage: { model: r.readerModel, inputTokens: r.inputTokens, outputTokens: r.outputTokens } });
+    await logAiUsage({ organizationId: ctx.organizationId, moduleId: "promo-studio", feature: `promo.model.${r.part}`, actorId: ctx.actorId, chargeTo: ctx.chargeTo, usage: { model: r.readerModel, inputTokens: r.inputTokens, outputTokens: r.outputTokens } });
   };
 }
 
@@ -433,6 +433,8 @@ export type ScorePromoInput = {
   trigger: ScoreTrigger;
   /** "YYYY-MM": the planned mail month when the promo has none yet. */
   plannedMailMonth?: string | null;
+  /** The console scoring another organization's promo: AI usage is logged on the console workspace (ai/usage.ts). */
+  chargeTo?: AiChargeTo | null;
 };
 
 export type ScoreOutcome = { status: "ok"; predictionId: string } | { status: "skipped" | "failed"; reason: string };
@@ -483,7 +485,7 @@ async function score(input: ScorePromoInput, startedAt: string): Promise<ScoreOu
   // Without a bucket only Jev can decide it, from the version being scored: stop before any reading when Jev is off.
   if (!bucket && !jevConfigured()) return { status: "failed", reason: noBucket };
   const code = await creativeCodeOf(db, promo);
-  const ctx: Ctx = { organizationId: input.organizationId, promoId: promo.id, actorId: input.actorId, versionId: input.versionId ?? null, codeKey: code.codeKey, readingIds: [] };
+  const ctx: Ctx = { organizationId: input.organizationId, promoId: promo.id, actorId: input.actorId, versionId: input.versionId ?? null, codeKey: code.codeKey, readingIds: [], chargeTo: input.chargeTo ?? null };
 
   const version = await versionToScore(db, ctx, promo, input.versionId, startedAt, input.trigger);
   if ("error" in version) return { status: "failed", reason: version.error };
@@ -610,7 +612,7 @@ async function score(input: ScorePromoInput, startedAt: string): Promise<ScoreOu
  * shouldAutoScore allows it, start the blind prediction in the background. The review's text never reaches the
  * readers. Returns the scoring run's promise, or null when none was started.
  */
-export async function afterReview(input: { organizationId: string; brandId: string; promoId: string; sections: Partial<Record<SectionKey, string>>; actorId: string | null }): Promise<{ scoring: Promise<ScoreOutcome> | null }> {
+export async function afterReview(input: { organizationId: string; brandId: string; promoId: string; sections: Partial<Record<SectionKey, string>>; actorId: string | null; chargeTo?: AiChargeTo | null }): Promise<{ scoring: Promise<ScoreOutcome> | null }> {
   const db = tenantDb(input.organizationId);
   const promo = await db.promo.findFirst({ where: { id: input.promoId, deletedAt: null }, select: { breakdown: true, source: true, mailMonth: true, currentPredictionId: true } });
   if (!promo) return { scoring: null };
@@ -629,5 +631,5 @@ export async function afterReview(input: { organizationId: string; brandId: stri
     platformTx((tx) => tx.promoPrediction.count({ where: { promoId: input.promoId } })),
   ]);
   if (!shouldAutoScore(promo, { analyses, predictions })) return { scoring: null };
-  return { scoring: startScoring({ organizationId: input.organizationId, brandId: input.brandId, promoId: input.promoId, actorId: input.actorId, trigger: "review" }) };
+  return { scoring: startScoring({ organizationId: input.organizationId, brandId: input.brandId, promoId: input.promoId, actorId: input.actorId, trigger: "review", chargeTo: input.chargeTo ?? null }) };
 }

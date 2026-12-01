@@ -1,7 +1,7 @@
 "use server";
 
 import { appendOrgAudit, platformTx, tenantDb } from "@pubcommand/db";
-import { auditPromoWrite, consolePromoAllowed, isConsoleContext, promoScope } from "./record-scope";
+import { auditPromoWrite, isConsoleContext, ownerDeleteWarning, ownerNameOf, promoScope, type PromoScope } from "./record-scope";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
@@ -48,13 +48,14 @@ function details(formData: FormData) {
 }
 
 /** Analyze in the background, in the promo's own organization and brand (the owner's, from the console). */
-function startAnalysis(scope: { organizationId: string; brand: Parameters<typeof runPromoAnalysis>[0]["brand"]; actorId: string }, promoId: string) {
+function startAnalysis(scope: { organizationId: string; brand: Parameters<typeof runPromoAnalysis>[0]["brand"]; actorId: string; chargeTo?: PromoScope["chargeTo"] }, promoId: string) {
   after(() =>
     runPromoAnalysis({
       organizationId: scope.organizationId,
       promoId,
       brand: scope.brand,
       actorId: scope.actorId,
+      chargeTo: scope.chargeTo ?? null,
     }),
   );
 }
@@ -149,9 +150,8 @@ export async function suggestReportingCodes(publicationId: string): Promise<stri
  * promo is hidden from its organization), or, in the console, any organization's live promo in its owning organization.
  */
 async function ownPromo(ctx: Awaited<ReturnType<typeof promoContext>>, promoId: string) {
-  if (isConsoleContext(ctx) && !(await consolePromoAllowed(ctx.auth.user.id))) redirect("/promo-studio?error=You do not have permission.");
   const scope = await promoScope(ctx, promoId);
-  if (!scope) redirect("/promo-studio?error=That promo no longer exists.");
+  if (!scope) redirect(isConsoleContext(ctx) ? "/promo-studio?error=That promo no longer exists, or you do not have permission." : "/promo-studio?error=That promo no longer exists.");
   const promo = await tenantDb(scope.organizationId).promo.findFirst({ where: { id: promoId, brandId: scope.console ? scope.brandId : undefined, deletedAt: null, ...(scope.console ? {} : { AND: [OWNER_VISIBLE] }) } });
   if (!promo) redirect("/promo-studio?error=That promo no longer exists.");
   return { scope, promo };
@@ -182,9 +182,14 @@ export async function updatePromoDetails(formData: FormData) {
 export async function deletePromo(formData: FormData) {
   const ctx = await promoContext("promo.write");
   const { scope, promo } = await ownPromo(ctx, text(formData, "promoId", 40));
+  // The console deleting another organization's promo, or a market promo, must confirm the owner first.
+  const warning = ownerDeleteWarning({ console: scope.console, ownerName: await ownerNameOf(scope), market: promo.ownership === "external" });
+  if (warning && formData.get("confirmOwner") !== "on") {
+    redirect(`/promo-studio/${promo.id}?tab=more&error=${encodeURIComponent(`${warning} Tick the box to confirm.`)}#history`);
+  }
   await tenantDb(scope.organizationId).promo.updateMany({ where: { id: promo.id }, data: { deletedAt: new Date() } });
   await retier(scope.organizationId, promo.brandId);
-  await auditPromoWrite(scope, { action: "promo.deleted", targetType: "promo", targetId: promo.id });
+  await auditPromoWrite(scope, { action: "promo.deleted", targetType: "promo", targetId: promo.id, ...(warning ? { metadata: { ownerConfirmed: true } } : {}) });
   redirect("/promo-studio?notice=Promo deleted.");
 }
 
