@@ -28,6 +28,11 @@ export type OpenRouterModel = {
   contextLength: number;
   /** The model takes a strict JSON schema (`structured_outputs`). */
   structured: boolean;
+  /** What it reads ("text", "image", "file", "audio", "video") and whether it answers in text. */
+  inputs?: string[];
+  textOut?: boolean;
+  /** Unix seconds when OpenRouter added it (newest first in pickers). */
+  created?: number;
 };
 
 export type OpenRouterKeyPurpose = "main" | "background";
@@ -78,7 +83,15 @@ const price = (value: unknown) => {
 /** One row of OpenRouter's /models reply in our shape, or null when it has no id. */
 export function parseOpenRouterModel(raw: unknown): OpenRouterModel | null {
   if (!raw || typeof raw !== "object") return null;
-  const m = raw as { id?: unknown; name?: unknown; pricing?: { prompt?: unknown; completion?: unknown }; context_length?: unknown; supported_parameters?: unknown };
+  const m = raw as {
+    id?: unknown;
+    name?: unknown;
+    pricing?: { prompt?: unknown; completion?: unknown };
+    context_length?: unknown;
+    supported_parameters?: unknown;
+    created?: unknown;
+    architecture?: { input_modalities?: unknown; output_modalities?: unknown };
+  };
   if (typeof m.id !== "string" || !m.id) return null;
   const params = Array.isArray(m.supported_parameters) ? (m.supported_parameters as unknown[]) : [];
   return {
@@ -88,6 +101,9 @@ export function parseOpenRouterModel(raw: unknown): OpenRouterModel | null {
     completionPrice: price(m.pricing?.completion),
     contextLength: Number(m.context_length) || 0,
     structured: params.includes("structured_outputs"),
+    ...(Array.isArray(m.architecture?.input_modalities) ? { inputs: (m.architecture!.input_modalities as unknown[]).filter((x): x is string => typeof x === "string") } : {}),
+    ...(Array.isArray(m.architecture?.output_modalities) ? { textOut: (m.architecture!.output_modalities as unknown[]).includes("text") } : {}),
+    ...(typeof m.created === "number" ? { created: m.created } : {}),
   };
 }
 

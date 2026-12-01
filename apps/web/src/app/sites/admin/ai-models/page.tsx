@@ -5,7 +5,7 @@ import { TableScroll } from "@/components/table-scroll";
 import { loadDaily, loadFeatureStats, loadRecentCalls } from "@/features/ai-models/data";
 import { featureInfo } from "@/features/ai-models/features";
 import { failRate, formatCount, formatMs, formatUsd, pickDays } from "@/features/ai-models/format";
-import { ModelForm, ModelOptions } from "@/features/ai-models/model-form";
+import { loadCatalog, shortModelId } from "@/features/ai-models/catalog";
 import { StatTile } from "@/features/usage/parts";
 
 export const dynamic = "force-dynamic";
@@ -23,8 +23,8 @@ export default async function AiModelsPage({ searchParams }: { searchParams: Pro
   );
   const slowest = rows.filter((row) => row.calls >= 3 && row.p95Ms !== null).sort((a, b) => (b.p95Ms ?? 0) - (a.p95Ms ?? 0))[0];
   const maxDay = Math.max(1, ...daily.map((d) => d.costUsd));
-  const back = `/ai-models${days === 7 ? "" : `?days=${days}`}`;
-  const models = [...new Set(rows.flatMap((row) => [row.lastModel, row.adminModel]).filter((m): m is string => Boolean(m)))];
+  const catalog = await loadCatalog();
+  const modelName = (id: string) => catalog.find((m) => m.id === shortModelId(id))?.name ?? id;
 
   return (
     <div className="min-w-0 space-y-5">
@@ -75,9 +75,8 @@ export default async function AiModelsPage({ searchParams }: { searchParams: Pro
       <section className="rounded-xl border border-line bg-white">
         <div className="flex flex-wrap items-baseline justify-between gap-2 px-4 pt-4">
           <h2 className="text-sm font-semibold">Features</h2>
-          <p className="text-xs text-muted">Typical: half of requests finish faster. A new model applies to later requests within a minute.</p>
+          <p className="text-xs text-muted">Typical: half of requests finish faster. Open a feature to compare models (price, speed and answers) and change its model.</p>
         </div>
-        <ModelOptions id="ai-model-options" extra={models} />
         <TableScroll>
           <table className="mt-2 w-full text-sm">
             <thead className="border-b border-line">
@@ -88,7 +87,11 @@ export default async function AiModelsPage({ searchParams }: { searchParams: Pro
                 <th className={th}>95% within</th>
                 <th className={th}>Failed</th>
                 <th className={th}>Cost</th>
+                <th className={th}>Per request</th>
                 <th className={th}>Model</th>
+                <th className={th}>
+                  <span className="sr-only">Actions</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -105,9 +108,18 @@ export default async function AiModelsPage({ searchParams }: { searchParams: Pro
                   <td className={`${td} tabular-nums`}>{formatMs(row.p95Ms)}</td>
                   <td className={`${td} tabular-nums ${row.failed ? "font-semibold text-[#912018]" : ""}`}>{failRate(row.calls, row.failed)}</td>
                   <td className={`${td} tabular-nums`}>{row.calls ? formatUsd(row.costUsd) : "—"}</td>
+                  <td className={`${td} tabular-nums`}>{row.costed ? formatUsd(row.costUsd / row.costed) : "—"}</td>
                   <td className={td}>
-                    <ModelForm feature={row.feature.id} current={row.lastModel ?? row.feature.codeModel} adminModel={row.adminModel} back={back} locked={row.feature.locked} listId="ai-model-options" />
-                    {row.adminModel ? <span className="mt-0.5 block text-xs text-muted">Changed here. Default: {row.feature.codeModel}</span> : null}
+                    <span className="font-medium">{modelName(row.adminModel ?? row.lastModel ?? row.feature.codeModel)}</span>
+                    {row.adminModel ? <span className="ml-1.5 rounded bg-[#eef2ff] px-1.5 py-0.5 text-xs text-[#1e3a8a]">changed</span> : null}
+                    {row.feature.locked ? <span className="block text-xs text-muted">Locked: tuned for this model</span> : null}
+                  </td>
+                  <td className={td}>
+                    {row.feature.locked ? null : (
+                      <Link href={`/ai-models/${encodeURIComponent(row.feature.id)}${days === 7 ? "" : `?days=${days}`}#compare`} className="inline-flex min-h-9 items-center rounded-md border border-line bg-white px-3 text-xs font-medium hover:bg-canvas">
+                        Compare &amp; change
+                      </Link>
+                    )}
                   </td>
                 </tr>
               ))}

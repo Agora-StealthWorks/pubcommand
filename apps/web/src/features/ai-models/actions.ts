@@ -7,7 +7,11 @@
  *   on `ai_model_setting`. Reset removes it (`ai_models.model_reset`). Locked features cannot be changed.
  * - Test bench: send a recorded request again to one to three models, side by side. The runs are saved as test
  *   runs of that call (left out of the feature's numbers). Logged as `ai_models.test_run` on `ai_call`.
+ * - Compare models (a feature's page): re-send its 1, 3 or 5 latest requests to up to three models at once, grouped
+ *   as one comparison (`bench_id`). Logged as `ai_models.comparison_run` on `ai_call` (the newest request).
+ * Both count toward 20 runs per person per hour.
  */
+import { randomUUID } from "node:crypto";
 import { aiProvider, listOpenRouterModels, providerModel, replayAiCall, type AiCallRequest } from "@pubcommand/ai";
 import { PLATFORM_PERMISSIONS, platformCan } from "@pubcommand/core";
 import { appendPlatformAudit, getPrisma, platformTx } from "@pubcommand/db";
@@ -26,6 +30,13 @@ const backTo = (formData: FormData) => {
   return path.startsWith("/ai-models") && !path.includes("//") ? path : "/ai-models";
 };
 
+async function checkRate(userId: string, path: string): Promise<void> {
+  const recent = await getPrisma().platformAuditLog.count({
+    where: { actorId: userId, action: { in: ["ai_models.test_run", "ai_models.comparison_run"] }, createdAt: { gte: new Date(Date.now() - 3_600_000) } },
+  });
+  if (recent >= BENCH_RUNS_PER_HOUR) fail(path, `You can run ${BENCH_RUNS_PER_HOUR} tests an hour. Try again later.`);
+}
+
 async function aiModelsStaff(): Promise<{ userId: string }> {
   const auth = await readSession();
   if (!auth.user || !auth.session) redirect("/login");
@@ -40,7 +51,7 @@ async function modelProblem(model: string, feature?: string): Promise<string | n
   const claude = /^(anthropic\/)?claude-/i.test(model);
   if (feature && featureInfo(feature).claudeOnly && !claude) return `${featureInfo(feature).label} sends files or searches the web, which only Claude models can do. Pick a Claude model.`;
   if (aiProvider() !== "openrouter" && !/^claude-[a-z]+-\d+(-\d+)?$/.test(model)) return "While the AI provider is Anthropic, only Claude model names (like claude-sonnet-5-5) work.";
-  if (aiProvider() !== "openrouter") return model.includes("/") ? "Only Claude models work while the AI provider is Anthropic." : null;
+  if (aiProvider() !== "openrouter") return null;
   try {
     const ids = new Set((await listOpenRouterModels()).map((m) => m.id));
     return ids.has(providerModel(model)) ? null : `OpenRouter has no model called ${providerModel(model)}.`;
@@ -95,9 +106,9 @@ export async function runTestBench(formData: FormData) {
   const call = await platformTx((tx) => tx.aiCall.findUnique({ where: { id: callId }, select: { feature: true, request: true, testRun: true, replayable: true } }));
   if (!call?.request || !call.replayable) fail(path, "This request cannot be sent again (it had a file, was cut, or is older than 30 days).");
   if (call!.testRun) fail(path, "This is already a test run. Open the original request to test it.");
-  const recent = await getPrisma().platformAuditLog.count({ where: { actorId: staff.userId, action: "ai_models.test_run", createdAt: { gte: new Date(Date.now() - 3_600_000) } } });
-  if (recent >= BENCH_RUNS_PER_HOUR) fail(path, `You can run ${BENCH_RUNS_PER_HOUR} tests an hour. Try again later.`);
-  const results = await Promise.all(models.map((model) => replayAiCall(call!.feature, call!.request as unknown as AiCallRequest, model, callId)));
+  await checkRate(staff.userId, path);
+  const benchId = randomUUID();
+  const results = await Promise.all(models.map((model) => replayAiCall(call!.feature, call!.request as unknown as AiCallRequest, model, callId, benchId)));
   await appendPlatformAudit({
     actorId: staff.userId,
     action: "ai_models.test_run",
@@ -109,4 +120,49 @@ export async function runTestBench(formData: FormData) {
   await new Promise((resolve) => setTimeout(resolve, 300));
   const failed = results.filter((r) => r.status !== "ok");
   redirect(`${path}?notice=${encodeURIComponent(`Ran on ${results.length} model${results.length === 1 ? "" : "s"}${failed.length ? ` (${failed.length} failed)` : ""}.`)}#bench`);
+}
+
+const COMPARE_SIZES = [1, 3, 5];
+
+export async function runComparison(formData: FormData) {
+  const staff = await aiModelsStaff();
+  const feature = text(formData, "feature", 120);
+  const path = `/ai-models/${encodeURIComponent(feature)}`;
+  if (!isKnownFeature(feature)) fail("/ai-models", "Pick a feature from the list.");
+  const models = [...new Set(formData.getAll("model").map((m) => String(m).trim()).filter(Boolean))].slice(0, MAX_BENCH_MODELS);
+  if (!models.length) fail(path, "Pick at least one model to compare.");
+  for (const model of models) {
+    const problem = await modelProblem(model, feature);
+    if (problem) fail(path, problem);
+  }
+  const size = COMPARE_SIZES.includes(Number(text(formData, "requests", 2))) ? Number(text(formData, "requests", 2)) : 3;
+  const calls = await platformTx((tx) =>
+    tx.aiCall.findMany({ where: { feature, testRun: false, replayable: true }, orderBy: { createdAt: "desc" }, take: size, select: { id: true, request: true } }),
+  );
+  if (!calls.length) fail(path, "No recent request of this feature can be re-sent yet. Use the feature once (without a file attached), then compare.");
+  await checkRate(staff.userId, path);
+  const benchId = randomUUID();
+  const results = await Promise.all(
+    calls.flatMap((call) => models.map((model) => replayAiCall(feature, call.request as unknown as AiCallRequest, model, call.id, benchId))),
+  );
+  await appendPlatformAudit({
+    actorId: staff.userId,
+    action: "ai_models.comparison_run",
+    targetType: "ai_call",
+    targetId: calls[0]!.id,
+    metadata: {
+      feature,
+      benchId,
+      models,
+      requests: calls.length,
+      results: models.map((model) => {
+        const mine = results.filter((r) => r.model === model);
+        return { model, ok: mine.filter((r) => r.status === "ok").length, costUsd: mine.reduce((sum, r) => sum + (r.usage?.costUsd ?? 0), 0) };
+      }),
+    },
+  });
+  // Records are written in the background; give them a moment so the page shows them.
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  const failed = results.filter((r) => r.status !== "ok").length;
+  redirect(`${path}?notice=${encodeURIComponent(`Compared ${models.length} model${models.length === 1 ? "" : "s"} on ${calls.length} request${calls.length === 1 ? "" : "s"}${failed ? ` (${failed} answers failed)` : ""}.`)}#compare`);
 }

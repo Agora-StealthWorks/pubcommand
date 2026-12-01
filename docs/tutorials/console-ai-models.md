@@ -35,21 +35,27 @@ Every time PubCommand asks an AI something (analyzing a promo, answering in Brai
 3. Look at the tiles (total requests, cost, failures, the slowest feature) and the **Cost per day** bars (red bars had many failures).
 4. Click a feature's name to see its own numbers and its recent requests.
 
-## Test another model on a real request
+## Compare models for a feature
 
-1. Click a feature, then click the time of one of its **Recent requests**.
-2. You see what was sent and what the AI answered.
-3. Under **Test bench**, type up to three models (or pick from the list), for example `claude-sonnet-5-5`.
-4. Click **Run test** and wait: the button says **Waiting for the models…** until they answer.
-5. Compare the answers, the time and the cost side by side with the **Original**.
+1. On **AI Models**, click **Compare & change** next to a feature (or click the feature's name).
+2. In **Compare models**, pick up to three models. Click a box, type to search (for example `gemini` or `gpt`), and pick one. Every model shows its price.
+3. The table shows right away what each model would cost **per request** and **per month** for this feature, and how that compares with the model it uses now (**vs now**).
+4. Choose how many real requests to test on (**1**, **3** or **5**) and click **Run comparison**. Wait until the button stops saying **Waiting for the models…**.
+5. Under **Latest comparisons**, see for each model how many requests it answered, how long it took, and what it really cost. **fastest** and **cheapest** are marked.
+6. Click **Read the answers side by side** to compare the answers with the original.
 
-Tests don't change anything in the app and are left out of the feature's numbers. Each one costs about what the original request did.
+Comparisons don't change anything in the app and are left out of the feature's numbers. Each one costs about what the original requests did, per model.
 
 ## Change a feature's model
 
-1. On **AI Models** (or a feature's page), type the model in the feature's **Model** box.
-2. Click **Save**. Every later request of that feature uses the new model within a minute.
-3. To go back to the model PubCommand picked, click **Reset**.
+1. Open the feature (**Compare & change**).
+2. Under **Model this feature uses**, click the box, search, and pick a model.
+3. Click **Save**. Every later request of that feature uses the new model within a minute.
+4. To go back to the model PubCommand picked, click **Reset to default**.
+
+## Test one request
+
+Click the time of a request under **Recent requests** to see exactly what was sent and answered, and send just that request to up to three models.
 
 ## Tips
 
@@ -62,6 +68,7 @@ Tests don't change anything in the app and are left out of the feature's numbers
 | Question | Answer |
 | --- | --- |
 | Why can't I change the Promo Model readers? | They're **Locked**: the Promo Model is tuned to their model. Try other models in **Promos → Promo Model → Playground**. |
+| Why can't I compare on some features? | Features whose requests have a PDF or image, or that keep only the numbers, have no requests that can be sent again. The price estimates still work. |
 | Why can't I test some requests? | Requests with a PDF or image, very long requests, and requests older than 30 days aren't kept in full, so they can't be sent again. You can run up to 20 tests an hour. |
 | How long are requests kept? | What was sent and answered: 30 days. The numbers: 180 days. |
 | What if the new model doesn't work? | PubCommand quietly tries the default model again, so people aren't stuck. You'll see the failed tries in the feature's numbers. Click **Reset** to stop using it. |
