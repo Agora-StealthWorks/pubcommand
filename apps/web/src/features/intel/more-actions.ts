@@ -5,20 +5,17 @@ import { appendOrgAudit, tenantDb } from "@pubcommand/db";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 import {
-  ENTITY_LABELS,
   encryptToken,
-  isEntityKind,
   isSlackWebhookUrl,
   nameConflict,
   normalizeEntityInput,
   parseDigestEmails,
-  type EntityKind,
   cleanCreativeCode,
 } from "../../../../../modules/intel/index";
 import { intelAccess, promoAnalyzerRefusal, VIDRIPPER_PATH, type IntelScope } from "./context";
 import { authSecret } from "./gmail";
 import { captureEmailLanding } from "./landing";
-import { loadRegistry, mergeEntities, relinkAll } from "./registry";
+import { linkEmail, linkVideo, loadTopics, mergeEntities, relinkAll } from "./registry";
 import { lastCompleteWeek, sendBrandDigest } from "./scheduled";
 import { drainExtractions, rematchEmailPublishers } from "./server";
 import { readSettings, writeSettings } from "./settings";
@@ -128,7 +125,9 @@ export async function assignVideoPublisher(formData: FormData) {
   if (!resolved.ok) go(`/vidripper/${video.id}`, { error: resolved.error });
   const value = resolved.value;
   const db = tenantDb(scope.organizationId);
-  await db.intelVideo.updateMany({ where: { id: video.id }, data: { ...value, competitorId: null, matchedBy: null } });
+  await db.intelVideo.updateMany({ where: { id: video.id }, data: value });
+  // Its experts are matched within its publisher: re-link them to the registry gurus.
+  await linkVideo(scope.organizationId, scope.brand.id, video.id).catch(() => undefined);
   // Its Promo Analyzer promo follows, by registry id, so the publication's wiki lists it.
   const row = await db.intelVideo.findFirst({ where: { id: video.id }, select: { analyzerPromoId: true } });
   if (row?.analyzerPromoId) await relinkAnalyzerPromo(scope, row.analyzerPromoId, value);
@@ -181,6 +180,8 @@ export async function assignEmailPublisher(formData: FormData) {
   if (!resolved.ok) go(`/ispy/emails/${email.id}`, { error: resolved.error });
   const value = resolved.value;
   await db.intelEmail.updateMany({ where: { id: email.id }, data: value });
+  // Its experts and list are matched within its publisher: re-link them to the registry.
+  await linkEmail(scope.organizationId, scope.brand.id, email.id).catch(() => undefined);
   if (email.analyzerPromoId) await relinkAnalyzerPromo(scope, email.analyzerPromoId, value);
   await appendOrgAudit(scope.organizationId, {
     actorId: scope.actorId,
@@ -239,59 +240,49 @@ export async function fetchEmailLanding(formData: FormData) {
   go(`/ispy/emails/${emailId}`, { notice: "Landing page fetched." });
 }
 
-// ── Registries ──────────────────────────────────────────────────────────────
+// ── Topics, and re-linking to the Publications registry ──────────────────────
+// Experts are registry gurus and lists are registry lists: they are added and edited in Console → Publications, not
+// here. Only topics are Intel's own.
 
-function kindOf(formData: FormData): EntityKind {
-  const kind = text(formData, "kind", 20);
-  if (!isEntityKind(kind)) go("/ispy/experts");
-  return kind;
-}
+const TOPICS = "/ispy/topics";
 
-async function ownEntity(scope: IntelScope, entityId: string, back: string) {
-  if (!UUID.test(entityId)) go(back, { error: "That entry no longer exists." });
-  const entity = await tenantDb(scope.organizationId).intelEntity.findFirst({ where: { id: entityId, brandId: scope.brand.id, deletedAt: null } });
-  if (!entity) go(back, { error: "That entry no longer exists." });
+async function ownTopic(scope: IntelScope, entityId: string) {
+  if (!UUID.test(entityId)) go(TOPICS, { error: "That topic no longer exists." });
+  const entity = await tenantDb(scope.organizationId).intelEntity.findFirst({ where: { id: entityId, brandId: scope.brand.id, kind: "topic", deletedAt: null } });
+  if (!entity) go(TOPICS, { error: "That topic no longer exists." });
   return entity;
 }
 
 export async function createEntity(formData: FormData) {
-  const kind = kindOf(formData);
-  const back = ENTITY_LABELS[kind].route;
-  const scope = await writeScope(back);
-  const fields = normalizeEntityInput(kind, { name: text(formData, "name", 200), aliases: text(formData, "aliases", 4000), category: text(formData, "category", 20), notes: "" });
-  if (!fields.name) go(back, { error: "Give it a name." });
-  const conflict = nameConflict(await loadRegistry(scope.organizationId, scope.brand.id), { id: "", kind, name: fields.name, aliases: fields.aliases });
-  if (conflict) go(back, { error: conflict });
+  const scope = await writeScope(TOPICS);
+  const fields = normalizeEntityInput("topic", { name: text(formData, "name", 200), aliases: text(formData, "aliases", 4000), category: "", notes: "" });
+  if (!fields.name) go(TOPICS, { error: "Give it a name." });
+  const conflict = nameConflict(await loadTopics(scope.organizationId, scope.brand.id), { id: "", kind: "topic", name: fields.name, aliases: fields.aliases });
+  if (conflict) go(TOPICS, { error: conflict });
   const row = await tenantDb(scope.organizationId).intelEntity.create({
-    data: { organizationId: scope.organizationId, brandId: scope.brand.id, kind, ...fields, autoCreated: false },
+    data: { organizationId: scope.organizationId, brandId: scope.brand.id, kind: "topic", ...fields, autoCreated: false },
     select: { id: true },
   });
   await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "intel.registry.created", targetType: "intel_entity", targetId: row.id });
-  go(`/ispy/registry/${row.id}`, { notice: `${ENTITY_LABELS[kind].one} added. Use "Rebuild links" on the list page to link existing emails to it.` });
+  go(`/ispy/registry/${row.id}`, { notice: 'Topic added. Use "Rebuild links" on the Topics page to link existing emails to it.' });
 }
 
 export async function updateEntity(formData: FormData) {
-  const scope = await writeScope("/ispy/experts");
-  const entity = await ownEntity(scope, text(formData, "entityId", 40), "/ispy/experts");
-  const kind = entity.kind as EntityKind;
+  const scope = await writeScope(TOPICS);
+  const entity = await ownTopic(scope, text(formData, "entityId", 40));
   const back = `/ispy/registry/${entity.id}`;
-  const fields = normalizeEntityInput(kind, { name: text(formData, "name", 200), aliases: text(formData, "aliases", 4000), category: text(formData, "category", 20), notes: text(formData, "notes", 4000) });
+  const fields = normalizeEntityInput("topic", { name: text(formData, "name", 200), aliases: text(formData, "aliases", 4000), category: "", notes: text(formData, "notes", 4000) });
   if (!fields.name) go(back, { error: "Give it a name." });
-  const conflict = nameConflict(await loadRegistry(scope.organizationId, scope.brand.id), { id: entity.id, kind, name: fields.name, aliases: fields.aliases });
+  const conflict = nameConflict(await loadTopics(scope.organizationId, scope.brand.id), { id: entity.id, kind: "topic", name: fields.name, aliases: fields.aliases });
   if (conflict) go(back, { error: conflict });
-  const db = tenantDb(scope.organizationId);
-  const competitorId = kind === "topic" ? "" : text(formData, "competitorId", 40);
-  if (competitorId && !(await db.intelCompetitor.findFirst({ where: { id: competitorId, brandId: scope.brand.id, deletedAt: null }, select: { id: true } }))) {
-    go(back, { error: "Pick a publication from the list." });
-  }
-  await db.intelEntity.updateMany({ where: { id: entity.id }, data: { ...fields, competitorId: competitorId || null, autoCreated: false } });
+  await tenantDb(scope.organizationId).intelEntity.updateMany({ where: { id: entity.id }, data: { ...fields, autoCreated: false } });
   await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "intel.registry.updated", targetType: "intel_entity", targetId: entity.id });
   go(back, { notice: "Saved." });
 }
 
 export async function toggleEntityIgnored(formData: FormData) {
-  const scope = await writeScope("/ispy/experts");
-  const entity = await ownEntity(scope, text(formData, "entityId", 40), "/ispy/experts");
+  const scope = await writeScope(TOPICS);
+  const entity = await ownTopic(scope, text(formData, "entityId", 40));
   await tenantDb(scope.organizationId).intelEntity.updateMany({ where: { id: entity.id }, data: { ignored: !entity.ignored } });
   await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: entity.ignored ? "intel.registry.restored" : "intel.registry.ignored", targetType: "intel_entity", targetId: entity.id });
   const back = text(formData, "back", 300);
@@ -301,8 +292,8 @@ export async function toggleEntityIgnored(formData: FormData) {
 }
 
 export async function mergeEntityAction(formData: FormData) {
-  const scope = await writeScope("/ispy/experts");
-  const source = await ownEntity(scope, text(formData, "entityId", 40), "/ispy/experts");
+  const scope = await writeScope(TOPICS);
+  const source = await ownTopic(scope, text(formData, "entityId", 40));
   const targetId = text(formData, "targetId", 40);
   const result = await mergeEntities({ organizationId: scope.organizationId, brandId: scope.brand.id, sourceId: source.id, targetId, actorId: scope.actorId });
   if ("error" in result) go(`/ispy/registry/${source.id}`, { error: result.error });
@@ -310,23 +301,23 @@ export async function mergeEntityAction(formData: FormData) {
 }
 
 export async function deleteEntity(formData: FormData) {
-  const scope = await writeScope("/ispy/experts");
-  const entity = await ownEntity(scope, text(formData, "entityId", 40), "/ispy/experts");
+  const scope = await writeScope(TOPICS);
+  const entity = await ownTopic(scope, text(formData, "entityId", 40));
   const db = tenantDb(scope.organizationId);
   await db.intelEntityRef.deleteMany({ where: { entityId: entity.id } });
   await db.intelEntity.updateMany({ where: { id: entity.id }, data: { deletedAt: new Date() } });
   await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "intel.registry.deleted", targetType: "intel_entity", targetId: entity.id });
-  const kind = entity.kind as EntityKind;
-  go(ENTITY_LABELS[kind]?.route ?? "/ispy/experts", { notice: `${entity.name} deleted. It comes back if an email names it again; ignore it to stop that.` });
+  go(TOPICS, { notice: `${entity.name} deleted. It comes back if an email names it again; ignore it to stop that.` });
 }
 
+/** Re-link every email and video to registry gurus and lists and to topics (after Publications changes). */
 export async function rebuildLinks(formData: FormData) {
-  const kind = kindOf(formData);
-  const back = ENTITY_LABELS[kind].route;
+  const kind = text(formData, "kind", 20);
+  const back = kind === "list" ? "/ispy/lists" : kind === "topic" ? TOPICS : "/ispy/experts";
   const scope = await writeScope(back);
   const count = await relinkAll(scope.organizationId, scope.brand.id);
-  await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "intel.registry.relinked", targetType: "intel_entity", targetId: String(count) });
-  go(back, { notice: `Re-linked ${count} email${count === 1 ? "" : "s"} and videos to experts, lists and topics.` });
+  await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "intel.registry.relinked", targetType: "intel_email", targetId: String(count) });
+  go(back, { notice: `Re-linked ${count} emails and videos to gurus, lists and topics.` });
 }
 
 // ── Settings ────────────────────────────────────────────────────────────────

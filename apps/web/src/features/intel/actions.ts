@@ -8,8 +8,6 @@ import { currentRequest } from "@/lib/request";
 import {
   buildAuthUrl,
   decryptToken,
-  normalizeCompetitorInput,
-  normalizeDomain,
   parseWeek,
   preparePaste,
   prepareUpload,
@@ -20,7 +18,7 @@ import {
 } from "../../../../../modules/intel/index";
 import { intelAccess, promoAnalyzerRefusal, type IntelScope } from "./context";
 import { authSecret, gmailEnv, gmailRedirectUri, syncGmailAccount } from "./gmail";
-import { buildRadarDigest, drainExtractions, rematchEmails, runRadarNarrative, sendToPromoAnalyzer, storeEmails } from "./server";
+import { buildRadarDigest, drainExtractions, runRadarNarrative, sendToPromoAnalyzer, storeEmails } from "./server";
 
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -46,74 +44,6 @@ function text(formData: FormData, key: string, max = 300): string {
 function startExtraction(scope: IntelScope) {
   if (!aiConfigured()) return;
   after(() => drainExtractions({ organizationId: scope.organizationId, brand: scope.brand, actorId: scope.actorId }));
-}
-
-// ── Competitors ─────────────────────────────────────────────────────────────
-
-function competitorFields(formData: FormData) {
-  return normalizeCompetitorInput({
-    name: text(formData, "name", 200),
-    products: text(formData, "products", 4000),
-    websites: text(formData, "websites", 4000),
-    senders: text(formData, "senders", 8000),
-    notes: text(formData, "notes", 4000),
-    tags: text(formData, "tags", 1000),
-  });
-}
-
-export async function createCompetitor(formData: FormData) {
-  const scope = await writeScope("/ispy/competitors");
-  const fields = competitorFields(formData);
-  if (!fields.name) go("/ispy/competitors", { error: "Give the publication a name." });
-  const db = tenantDb(scope.organizationId);
-  const row = await db.intelCompetitor.create({
-    data: { organizationId: scope.organizationId, brandId: scope.brand.id, createdById: scope.actorId, ...fields },
-    select: { id: true },
-  });
-  await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "intel.competitor.created", targetType: "intel_competitor", targetId: row.id });
-  const matched = await rematchEmails(scope.organizationId, scope.brand.id);
-  go(`/ispy/competitors/${row.id}`, { notice: `Publication added.${matched ? ` ${matched} email${matched === 1 ? "" : "s"} matched.` : ""}` });
-}
-
-/** One click from an unmatched sender domain on the competitors page. */
-export async function addCompetitorFromDomain(formData: FormData) {
-  const scope = await writeScope("/ispy/competitors");
-  const domain = normalizeDomain(text(formData, "domain", 200));
-  if (!domain) go("/ispy/competitors", { error: "That is not a domain." });
-  const name = text(formData, "name", 160) || domain;
-  const row = await tenantDb(scope.organizationId).intelCompetitor.create({
-    data: { organizationId: scope.organizationId, brandId: scope.brand.id, createdById: scope.actorId, name, senderDomains: [domain], websites: [`https://${domain}`] },
-    select: { id: true },
-  });
-  await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "intel.competitor.created", targetType: "intel_competitor", targetId: row.id });
-  const matched = await rematchEmails(scope.organizationId, scope.brand.id);
-  go(`/ispy/competitors/${row.id}`, { notice: `Publication added from ${domain}. ${matched} email${matched === 1 ? "" : "s"} matched. Rename it and add its brands.` });
-}
-
-export async function updateCompetitor(formData: FormData) {
-  const scope = await writeScope("/ispy/competitors");
-  const id = text(formData, "competitorId", 40);
-  const fields = competitorFields(formData);
-  if (!UUID.test(id)) go("/ispy/competitors", { error: "That publication no longer exists." });
-  if (!fields.name) go(`/ispy/competitors/${id}`, { error: "Give the publication a name." });
-  const db = tenantDb(scope.organizationId);
-  const updated = await db.intelCompetitor.updateMany({ where: { id, brandId: scope.brand.id, deletedAt: null }, data: fields });
-  if (!updated.count) go("/ispy/competitors", { error: "That publication no longer exists." });
-  await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "intel.competitor.updated", targetType: "intel_competitor", targetId: id });
-  const matched = await rematchEmails(scope.organizationId, scope.brand.id);
-  go(`/ispy/competitors/${id}`, { notice: `Saved.${matched ? ` ${matched} email${matched === 1 ? "" : "s"} re-matched.` : ""}` });
-}
-
-export async function deleteCompetitor(formData: FormData) {
-  const scope = await writeScope("/ispy/competitors");
-  const id = text(formData, "competitorId", 40);
-  if (!UUID.test(id)) go("/ispy/competitors");
-  const db = tenantDb(scope.organizationId);
-  await db.intelCompetitor.updateMany({ where: { id, brandId: scope.brand.id }, data: { deletedAt: new Date() } });
-  await db.intelEmail.updateMany({ where: { brandId: scope.brand.id, competitorId: id }, data: { competitorId: null, matchedBy: null } });
-  await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "intel.competitor.deleted", targetType: "intel_competitor", targetId: id });
-  await rematchEmails(scope.organizationId, scope.brand.id);
-  go("/ispy/competitors", { notice: "Publication removed. Its emails stay in the inbox." });
 }
 
 // ── Adding email ────────────────────────────────────────────────────────────
@@ -172,23 +102,6 @@ export async function pasteEmail(formData: FormData) {
 }
 
 // ── One email ───────────────────────────────────────────────────────────────
-
-export async function assignCompetitor(formData: FormData) {
-  const scope = await writeScope();
-  const emailId = text(formData, "emailId", 40);
-  const competitorId = text(formData, "competitorId", 40);
-  if (!UUID.test(emailId)) go("/ispy/captures");
-  const db = tenantDb(scope.organizationId);
-  if (competitorId && !(await db.intelCompetitor.findFirst({ where: { id: competitorId, brandId: scope.brand.id, deletedAt: null }, select: { id: true } }))) {
-    go(`/ispy/emails/${emailId}`, { error: "Pick a publication from the list." });
-  }
-  await db.intelEmail.updateMany({
-    where: { id: emailId, brandId: scope.brand.id },
-    data: competitorId ? { competitorId, matchedBy: "manual" } : { competitorId: null, matchedBy: null },
-  });
-  await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "intel.email.assigned", targetType: "intel_email", targetId: emailId });
-  go(`/ispy/emails/${emailId}`, { notice: competitorId ? "Publication set." : "Publication cleared." });
-}
 
 export async function extractEmail(formData: FormData) {
   const scope = await writeScope();

@@ -130,22 +130,22 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
           <div className="flex min-w-0 flex-wrap items-center gap-x-2">
             <dt className="text-muted">Publisher</dt>
             <dd className="min-w-0">
-              {video.publisherName ?? <span className="text-muted">Not set</span>}
-              {video.publisherName && video.publisherMatchedBy === "website" ? <span className="ml-1 text-xs text-muted">(matched by website)</span> : null}
+              {video.names.publisher ?? <span className="text-muted">Not set</span>}
+              {video.ispyPublisherId && video.publisherMatchedBy === "website" ? <span className="ml-1 text-xs text-muted">(matched by website)</span> : null}
             </dd>
           </div>
-          {video.assignedBrandName ? (
+          {video.names.brand ? (
             <div className="flex min-w-0 flex-wrap gap-x-2">
               <dt className="text-muted">Brand</dt>
-              <dd className="min-w-0">{video.assignedBrandName}</dd>
+              <dd className="min-w-0">{video.names.brand}</dd>
             </div>
           ) : null}
-          {video.assignedPublicationName ? (
+          {video.names.publicationName ? (
             <div className="flex min-w-0 flex-wrap gap-x-2">
               <dt className="text-muted">Publication</dt>
               <dd className="min-w-0">
-                {video.assignedPublicationCode ? <strong>{video.assignedPublicationCode}</strong> : null}
-                {video.assignedPublicationCode ? ` · ${video.assignedPublicationName}` : video.assignedPublicationName}
+                {video.names.publicationCode ? <strong>{video.names.publicationCode}</strong> : null}
+                {video.names.publicationCode ? ` · ${video.names.publicationName}` : video.names.publicationName}
               </dd>
             </div>
           ) : null}

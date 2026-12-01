@@ -227,8 +227,8 @@ export default async function IntelVideosPage({ params, searchParams }: { params
                         {video.where.brand ? ` · ${video.where.brand}` : ""}
                       </span>
                     ) : null}
-                    <span className="pc-break min-w-0">{video.publisherName ?? <span className="italic">No publisher set</span>}</span>
-                    {video.assignedPublicationCode || video.assignedPublicationName ? <Badge>{video.assignedPublicationCode ?? video.assignedPublicationName}</Badge> : null}
+                    <span className="pc-break min-w-0">{video.names.publisher ?? <span className="italic">No publisher set</span>}</span>
+                    {video.names.publicationCode || video.names.publicationName ? <Badge>{video.names.publicationCode ?? video.names.publicationName}</Badge> : null}
                     {video.creativeCode ? <span className="rounded bg-canvas px-1.5 font-mono text-xs text-ink">Code {video.creativeCode}</span> : null}
                   </p>
                   {video.status === "FAILED" && video.error ? <p className="mt-0.5 line-clamp-2 break-words text-xs text-[#912018]">{video.error}</p> : null}

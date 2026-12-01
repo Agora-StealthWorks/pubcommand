@@ -1,5 +1,6 @@
 import { tenantDb, type Prisma } from "@pubcommand/db";
 import type { EmailExtraction, EmailLink, RadarNarrative, RadarSummary } from "../../../../../modules/intel/index";
+import { loadNameMaps, withCaptureNames } from "./names";
 import { isStale } from "./server";
 
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -44,8 +45,12 @@ export function inboxWhere(brandId: string, filters: Omit<InboxFilters, "page">)
       { textBody: { contains: filters.q, mode: "insensitive" } },
     ];
   }
-  const entityIds = [filters.expert, filters.list, filters.topic].filter(Boolean);
-  if (entityIds.length) where.AND = entityIds.map((entityId) => ({ entityRefs: { some: { entityId } } }));
+  // Experts and lists are registry gurus and lists (by id); topics are Intel's own.
+  const and: Prisma.IntelEmailWhereInput[] = [];
+  if (filters.expert) and.push({ ispyGuruIds: { has: filters.expert } });
+  if (filters.list) and.push({ ispyListId: filters.list });
+  if (filters.topic) and.push({ entityRefs: { some: { entityId: filters.topic } } });
+  if (and.length) where.AND = and;
   return where;
 }
 
@@ -71,16 +76,17 @@ export async function listInbox(organizationId: string, brandId: string, filters
         updatedAt: true,
         source: true,
         placement: true,
+        ispyPublisherId: true,
         publisherName: true,
+        assignedPublicationId: true,
         assignedPublicationCode: true,
         assignedPublicationName: true,
-        competitor: { select: { id: true, name: true } },
       },
     }),
   ]);
   return {
     total,
-    rows: rows.map((row) => ({ ...row, extractionStatus: isStale(row.extractionStatus, row.updatedAt) ? "FAILED" : row.extractionStatus })),
+    rows: (await withCaptureNames(rows)).map((row) => ({ ...row, extractionStatus: isStale(row.extractionStatus, row.updatedAt) ? "FAILED" : row.extractionStatus })),
   };
 }
 
@@ -95,60 +101,17 @@ export async function inboxCounts(organizationId: string, brandId: string) {
   return { emails, queued, running, unmatched };
 }
 
-/** The iSpy publishers this brand's emails are set to, for the inbox filter. */
+/** The registry publishers this brand's emails are set to, for the inbox filter (named by the registry). */
 export async function emailPublisherOptions(organizationId: string, brandId: string): Promise<{ id: string; name: string }[]> {
   const rows = await tenantDb(organizationId).intelEmail.findMany({
     where: { brandId, deletedAt: null, ispyPublisherId: { not: null } },
     distinct: ["ispyPublisherId"],
     select: { ispyPublisherId: true, publisherName: true },
   });
-  return rows.map((row) => ({ id: row.ispyPublisherId!, name: row.publisherName ?? "Unnamed publisher" })).sort((a, b) => a.name.localeCompare(b.name));
-}
-
-export async function listCompetitors(organizationId: string, brandId: string) {
-  const db = tenantDb(organizationId);
-  const competitors = await db.intelCompetitor.findMany({ where: { brandId, deletedAt: null }, orderBy: { name: "asc" } });
-  const counts = await Promise.all(
-    competitors.map((competitor) =>
-      Promise.all([
-        db.intelEmail.count({ where: { brandId, competitorId: competitor.id, deletedAt: null } }),
-        db.intelEmail.findFirst({ where: { brandId, competitorId: competitor.id, deletedAt: null }, orderBy: { receivedAt: "desc" }, select: { receivedAt: true } }),
-      ]),
-    ),
-  );
-  return competitors.map((competitor, index) => ({ ...competitor, emailCount: counts[index]![0], lastEmailAt: counts[index]![1]?.receivedAt ?? null }));
-}
-
-export async function competitorOptions(organizationId: string, brandId: string) {
-  return tenantDb(organizationId).intelCompetitor.findMany({ where: { brandId, deletedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true } });
-}
-
-export async function loadCompetitor(organizationId: string, brandId: string, competitorId: string) {
-  if (!UUID.test(competitorId)) return null;
-  return tenantDb(organizationId).intelCompetitor.findFirst({ where: { id: competitorId, brandId, deletedAt: null } });
-}
-
-/** Sender domains in the inbox that no competitor claims yet, most frequent first. */
-export async function unmatchedSenders(organizationId: string, brandId: string) {
-  const rows = await tenantDb(organizationId).intelEmail.findMany({
-    where: { brandId, deletedAt: null, competitorId: null },
-    select: { fromAddress: true, fromName: true },
-    orderBy: { receivedAt: "desc" },
-    take: 2000,
-  });
-  const byDomain = new Map<string, { domain: string; count: number; names: Set<string> }>();
-  for (const row of rows) {
-    const domain = (row.fromAddress.split("@")[1] ?? "").toLowerCase();
-    if (!domain) continue;
-    const entry = byDomain.get(domain) ?? { domain, count: 0, names: new Set<string>() };
-    entry.count += 1;
-    if (row.fromName) entry.names.add(row.fromName);
-    byDomain.set(domain, entry);
-  }
-  return [...byDomain.values()]
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 12)
-    .map((entry) => ({ domain: entry.domain, count: entry.count, names: [...entry.names].slice(0, 3) }));
+  const maps = await loadNameMaps(rows);
+  return rows
+    .map((row) => ({ id: row.ispyPublisherId!, name: maps.publishers.get(row.ispyPublisherId!) ?? row.publisherName ?? "Unnamed publisher" }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export async function loadEmail(organizationId: string, brandId: string, emailId: string) {
@@ -178,7 +141,6 @@ export async function loadEmail(organizationId: string, brandId: string, emailId
       extractedAt: true,
       analyzerPromoId: true,
       landingPageId: true,
-      matchedBy: true,
       updatedAt: true,
       ispyPublisherId: true,
       publisherName: true,
@@ -188,8 +150,6 @@ export async function loadEmail(organizationId: string, brandId: string, emailId
       assignedPublicationId: true,
       assignedPublicationName: true,
       assignedPublicationCode: true,
-      competitorId: true,
-      competitor: { select: { id: true, name: true } },
       gmailAccount: { select: { email: true } },
     },
   });
@@ -198,8 +158,9 @@ export async function loadEmail(organizationId: string, brandId: string, emailId
   const promo = email.analyzerPromoId
     ? await db.promo.findFirst({ where: { id: email.analyzerPromoId, deletedAt: null }, select: { id: true, analysisStatus: true, effectivenessScore: true } })
     : null;
+  const [named] = await withCaptureNames([email]);
   return {
-    ...email,
+    ...named!,
     links: (email.links as unknown as EmailLink[]) ?? [],
     extraction: (email.extraction as unknown as EmailExtraction | null) ?? null,
     extractionStatus: stale ? "FAILED" : email.extractionStatus,

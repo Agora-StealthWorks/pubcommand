@@ -83,22 +83,22 @@ export default async function IntelEmailPage({
           <div className="flex min-w-0 flex-wrap items-center gap-x-2">
             <dt className="text-muted">Publisher</dt>
             <dd className="min-w-0">
-              {email.publisherName ?? <span className="text-muted">Not set</span>}
-              {email.publisherName && email.publisherMatchedBy && email.publisherMatchedBy !== "manual" ? <span className="ml-1 text-xs text-muted">(matched by sender {email.publisherMatchedBy})</span> : null}
+              {email.names.publisher ?? <span className="text-muted">Not set</span>}
+              {email.ispyPublisherId && email.publisherMatchedBy && email.publisherMatchedBy !== "manual" ? <span className="ml-1 text-xs text-muted">(matched by sender {email.publisherMatchedBy})</span> : null}
             </dd>
           </div>
-          {email.assignedBrandName ? (
+          {email.names.brand ? (
             <div className="flex min-w-0 flex-wrap gap-x-2">
               <dt className="text-muted">Brand</dt>
-              <dd className="min-w-0">{email.assignedBrandName}</dd>
+              <dd className="min-w-0">{email.names.brand}</dd>
             </div>
           ) : null}
-          {email.assignedPublicationName ? (
+          {email.names.publicationName ? (
             <div className="flex min-w-0 flex-wrap gap-x-2">
               <dt className="text-muted">Publication</dt>
               <dd className="min-w-0">
-                {email.assignedPublicationCode ? <strong>{email.assignedPublicationCode}</strong> : null}
-                {email.assignedPublicationCode ? ` · ${email.assignedPublicationName}` : email.assignedPublicationName}
+                {email.names.publicationCode ? <strong>{email.names.publicationCode}</strong> : null}
+                {email.names.publicationCode ? ` · ${email.names.publicationName}` : email.names.publicationName}
               </dd>
             </div>
           ) : null}

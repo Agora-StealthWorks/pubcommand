@@ -166,10 +166,20 @@ export function LandingCard({
   );
 }
 
-/** Experts, list and topics an email or video is linked to; each links to the inbox filtered by it. */
-export function EntityChips({ entities, base = "/ispy/captures" }: { entities: Record<EntityKind, { id: string; name: string }[]>; base?: string }) {
+/**
+ * The registry list and gurus (Publications) and the topics an email or video is linked to; each links to the inbox
+ * filtered by it. Expert names that match no registry guru are shown as plain text: nothing is created for them.
+ */
+export function EntityChips({
+  entities,
+  base = "/ispy/captures",
+}: {
+  entities: Record<EntityKind, { id: string; name: string }[]> & { unmatchedExperts?: string[] };
+  base?: string;
+}) {
   const kinds = (["list", "expert", "topic"] as const).filter((kind) => entities[kind].length);
-  if (!kinds.length) return null;
+  const unmatched = entities.unmatchedExperts ?? [];
+  if (!kinds.length && !unmatched.length) return null;
   return (
     <dl className="mt-3 grid gap-1 text-sm">
       {kinds.map((kind) => (
@@ -184,6 +194,14 @@ export function EntityChips({ entities, base = "/ispy/captures" }: { entities: R
           </dd>
         </div>
       ))}
+      {unmatched.length ? (
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <dt className="text-muted">Also named</dt>
+          <dd className="pc-break min-w-0 text-xs text-muted" title="Not a guru in Publications. Add the guru (or an alias) in the admin console under Publications, then Rebuild links.">
+            {unmatched.join(", ")}
+          </dd>
+        </div>
+      ) : null}
     </dl>
   );
 }
