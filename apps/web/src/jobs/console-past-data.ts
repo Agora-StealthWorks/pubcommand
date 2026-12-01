@@ -1,20 +1,19 @@
 import { defineJob } from "@/lib/jobs/types";
-import { copyPackagerIntoConsole, copyPromosIntoConsole, copyVideosIntoConsole } from "@/features/console/past-data";
+import { copyPackagerIntoConsole, copyVideosIntoConsole } from "@/features/console/past-data";
 
 /**
- * Keep the admin console's Promo Analyzer, Packager and VidRipper current with
- * every organization: new promos (with files and analyses), their packages and
- * training examples, and captured videos are copied in batches; analyses an
- * original gets later follow to its copy. Originals are never changed.
+ * Keep the admin console's Packager library and VidRipper current with every
+ * organization: training examples (not tied to a promo) and captured videos are
+ * copied in batches. Promos are never copied: the console reads the originals
+ * (one promo, one row, docs/PROMO-MODEL.md). Originals are never changed.
  */
 export const consolePastData = defineJob({
   name: "console.past-data",
-  description: "Copy promos, packages, training examples and videos from every organization into the admin console.",
+  description: "Copy Packager training examples and captured videos from every organization into the admin console (promos are not copied).",
   schedule: "40 * * * *",
   async run() {
-    const promos = await copyPromosIntoConsole({ limit: 60 });
     const packager = await copyPackagerIntoConsole();
     const videos = await copyVideosIntoConsole({ limit: 80 });
-    return { promos: promos.copied ?? 0, analyses: promos.analyses ?? 0, promosLeft: promos.remaining ?? 0, packages: packager.packages ?? 0, examples: packager.examples ?? 0, videos: videos.copied ?? 0, videosLeft: videos.remaining ?? 0 };
+    return { examples: packager.examples ?? 0, videos: videos.copied ?? 0, videosLeft: videos.remaining ?? 0 };
   },
 });

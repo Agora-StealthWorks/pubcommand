@@ -45,6 +45,39 @@ The job `promo-model.brain` writes these notes on the 1st of each month (reporti
 
 Notes are keyed (`promo-model:model-card`, `promo-model:rule:<id>`, `promo-model:corrections`, `promo-model:tracking:<YYYY-MM>`), so a rerun updates them in place. A note a staff member edited is never overwritten, and an archived note is not brought back. Notes never contain revenue figures (`assertNoMoney`). BrainChat can explain the model and its rules to staff from them.
 
+## Platform-wide record and the market library
+
+A promo is one record for the whole platform, with an **owner organization**. Each promo has an `ownership`:
+`internal` (the owner's own promo), `external` (a market promo: Paradigm, Banyan, Stansberry and other houses, captured
+by PubCommand staff in the console workspace, `pubcommand-console`) or `affiliate`. A duplicate folded into another
+promo keeps its row with `merged_into_id` set to the surviving promo.
+
+- **Who can read what.** An organization reads its own promos. **Market promos** (`external`, not deleted, not merged)
+  are readable by every organization with Promo Analyzer access (`promo.read`) as a shared swipe library. Only the owner
+  organization (and console staff, in the console workspace) can edit a promo, add drafts or score it.
+- **Where people see them.** Promo Analyzer's promo list has two chips, **Ours** and **Market** (`?scope=market`, with
+  the same search plus Front-end / Back-end). A market row opens `/promo-studio/market/<id>` (organization sites and the
+  console): the promo record, read-only, under the line "Market promo · captured by PubCommand staff · read-only". It
+  shows the headline, the prediction, the breakdown, copy factors and versions; no review, results, files or actions.
+- **What a market read returns.** `features/promo-model/market.ts`: `listMarketPromos({ query, product, bucket, band,
+  hasCopy, limit, offset })` returns title, publisher, experts, product, creative code, bucket, promo type, first mail
+  month, the current prediction's band and percentile, and the newest pull rank of the creative code, plus the total.
+  It never returns money (revenue, orders, price, sales). `loadMarketPromoView(id)` loads the owner's record view with
+  scoring turned off, and only for an external promo. Both read through `platformTx` and only read.
+- **Merged promos are never listed.** Every promo list and count (the Promo Analyzer list, Directory, Lessons,
+  Performance, best performers and real-world scores, the wiki's promos box, BrainChat's promo tools, the head-to-head
+  groups, package examples) filters `merged_into_id IS NULL`. Opening a merged promo's own id still works.
+
+## Jev decides the bucket when nothing else does
+
+Scoring needs front-end or back-end. It comes from the promo's own bucket, else its Analyzer type. When neither says,
+the pipeline asks **Jev** about the version being scored (`features/promo-model/classify.ts#classifyBucket`): Jev reads the opening ~2,000 words and the
+close ~800 words and picks front-end (an acquisition offer to new buyers, usually a low entry price) or back-end
+(monetization of existing subscribers: upgrades, premium services, mega-bundles, webinars selling high-ticket services).
+Only an answer with confidence 0.8 or more is used: it is stored on the promo's bucket and recorded in the prediction's
+parts as `bucketSource: "jev"` with `bucketConfidence`, and the change is written to the organization audit log (`promo.bucket_set`, target `promo`, with the previous value). With Jev not set up, scoring stops before any reading. When Jev is not set up, fails or is unsure, scoring stops with
+"Set front-end or back-end (or the promo type) first." as before. Jev never sees results.
+
 ## The universal promo record today
 
 The plan is one record per real-world promo that every app reads and writes. Today part of it exists, inside each organization's own promos, and the rest is still to come.
@@ -61,11 +94,27 @@ The plan is one record per real-world promo that every app reads and writes. Tod
 
 **Still to come (planned, not built)**
 
-- A platform-wide promo record (one row per real-world promo for the whole platform, with an owner organization), so the console and BrainChat see every promo without copies.
-- Folding the console copies into their originals.
-- Giving the 53 Oxford Club and MTA promos that live only in the console their proper owner.
+- A console page for reviewing flagged possible duplicates (today they are listed in `promo_duplicate_flags` and through the `promo_dedupe` tool).
 - Importing the Oxford Club catalog (387 promos) and the 158 training promos as versions with codes.
 - Campaign and list codes from Reporting, files in the bucket, and duplicate review.
+
+## One promo, one row
+
+One real promo is one row in `promos`. There are no copies: the admin console reads the originals in their own organizations, and nothing copies promos (or their analyses and files) into the console any more (the Past data job `console.past-data` copies only videos and Packager training examples not tied to a promo).
+
+- **Who owns a promo.** `promos.organization_id` is the owner. `promos.ownership` says what it is to the owner: `internal` (the owner's own promo), `external` (a market promo from another publisher, kept in the console workspace `pubcommand-console`, that every organization may read) or `affiliate`. The Oxford Club and Monument Traders Alliance promos belong to The Oxford Group (`oxford-group`), on the brand with the publisher's name.
+- **Merged duplicates.** A duplicate folded into the surviving promo keeps its row: `merged_into_id` points at the winner and `deleted_at` is set, so every list (they read live rows only) and the Master Brain sync skip it. Its old link `/promo-studio/<id>` redirects to the winner when the viewer can open the winner's organization (a member, or platform staff with full access; on another organization's site), and otherwise says "This promo was merged into another promo" (`resolveMergedPromo`).
+- **Possible duplicates** that code cannot decide go to `promo_duplicate_flags` (platform table) with the rule (`near_text`, `same_title`), a score and status `open` for a person to review. They are never merged automatically.
+
+**The cleanup** (`apps/web/src/features/promo-model/dedupe.ts`), run by the platform agent tool `promo_dedupe` (dry run, then apply with the plan's hash). The tool only plans the console workspace and The Oxford Group; customer organizations are never touched. Text rules only compare promos with at least ~150 words and 1,000 characters of cleaned copy.
+
+1. **Copies** (`copied_from_id` set) fold into their original. A copy whose original is gone is listed as `orphan_copy` and left `internal` in the console.
+2. **Console promos whose publisher is The Oxford Club or Monument Traders Alliance** (case, "the", punctuation and the alias MTA ignored) move to The Oxford Group onto the brand with that name, with every row that belongs to them (analyses, files, versions, codes, bulk jobs, training examples, packages with their components, performance rows). If any of those updates fails the whole move rolls back; only a performance row whose code the new brand already has stays behind (reported). Readings, predictions, calendar rows and iSpy sends keep their organization. If The Oxford Group already has the same promo (same cleaned text; the same file name with at least 90% text similarity; or the same creative code with at least 60% text similarity) the console row merges into it instead, and its promo code is copied onto the winner when the winner has none. A shared creative code with different copy is flagged (`same_code`), never merged. Only `promo_codes` creative codes with a real code shape count (5+ letters and digits, never a 3-letter pub code, TBD or NONE). A promo whose brand does not exist is listed (`no_brand`) and left where it is.
+3. **Exact duplicates inside one organization** (same cleaned text) fold into one: the promo with a creative code wins, then the one with most analyses, then the older.
+4. **Near duplicates** (same brand, 60%+ text similarity by 5-word shingles, or the same title ignoring "- Copy" and the extension) are flagged with the text similarity as the score. After an apply, Jev is asked about at most 50 new flags (each call with a timeout, within an overall time budget): "Are these two the same promo creative (same lead and offer), not just similar?" with the first ~2,500 words of each; its probability replaces the score. Jev is never called while planning, so the plan's hash does not depend on it.
+5. **Ownership**: console promos of known market publishers (Paradigm Press, Banyan Hill, Legacy Research, Stansberry Research, Brownstone Research, InvestorPlace, Money Map Press, Behind The Markets, Altimetry, TRADEMONSTER.ai, TrendLabs, Porter & Co., Manward Press, Stocks To Trade, Chaikin Analytics) become `external`. Any other or blank publisher stays `internal` and is listed as `unknown_publisher` for a person to place. The Oxford Group's promos are `internal`.
+
+When a duplicate folds into the winner, the loser's analyses the winner lacks move over (placed before the winner's own, so the winner's current review stays current), files whose content the winner lacks move (renamed "name (2).ext" when the winner already has that name), versions with a copy hash it lacks and codes it lacks move, and every other row that points at the loser (packages, performance rows, training examples, bulk jobs, calendar rows, iSpy sends) is repointed to the winner, except rows the winner cannot take (a unique key), which stay and are reported. Readings and predictions (`promo_readings`, `promo_predictions`) are immutable platform rows and keep their organization id and promo id. Master Brain notes are not changed; the result counts the notes of moved and merged promos as a follow-up. Each step is one short transaction and writes a platform audit entry (`promo.merged`, `promo.moved`, `promo.ownership_set`, `promo.duplicate_flagged`, target `promo`) with the from/to organization and brand ids, the winner, the rule, the previous ownership, every moved row id (`movedIds`: analyses, files, versions, codes and other tables), the analysis version renumbering (`versionMap`), renamed files and the promo code set on the winner, so it can be reversed by hand. A step already done is skipped: running the same plan twice changes nothing.
 
 ## The firewall
 

@@ -73,7 +73,7 @@ export async function listPerformance(organizationId: string, brandId: string) {
 export async function realWorldScores(organizationId: string, brandId: string) {
   const db = tenantDb(organizationId);
   const [promos, perf] = await Promise.all([
-    db.promo.findMany({ where: { brandId, deletedAt: null }, select: { id: true, performanceScore: true } }),
+    db.promo.findMany({ where: { brandId, deletedAt: null, mergedIntoId: null }, select: { id: true, performanceScore: true } }),
     db.promoPerformance.findMany({ where: { brandId, promoId: { not: null } }, select: { promoId: true, percentile: true, tier: true, tierOverride: true } }),
   ]);
   const byPromo = new Map<string, { score: number; source: "you" | "results" }>();
@@ -94,7 +94,7 @@ export async function realWorldScores(organizationId: string, brandId: string) {
 export async function brandPromoData(organizationId: string, brandId: string) {
   const db = tenantDb(organizationId);
   const promos = await db.promo.findMany({
-    where: { brandId, deletedAt: null },
+    where: { brandId, deletedAt: null, mergedIntoId: null },
     select: { id: true, title: true, publisher: true, gurus: true, product: true, promoType: true, promoCode: true, effectivenessScore: true, myScore: true, isBestPerformer: true, analysisStatus: true, createdAt: true, updatedAt: true },
     orderBy: { createdAt: "desc" },
     take: 1000,
@@ -145,7 +145,7 @@ export async function retier(organizationId: string, brandId: string): Promise<{
   const db = tenantDb(organizationId);
   const [rows, promos] = await Promise.all([
     db.promoPerformance.findMany({ where: { brandId }, select: { id: true, codeKey: true, promoId: true, linkedManually: true, tierOverride: true, computedTier: true, sheetType: true, orders: true, revenue: true, cohort: true, cohortSize: true, metric: true, metricValue: true, percentile: true, tierScheme: true, tier: true } }),
-    db.promo.findMany({ where: { brandId, deletedAt: null }, select: { id: true, promoCode: true, promoType: true } }),
+    db.promo.findMany({ where: { brandId, deletedAt: null, mergedIntoId: null }, select: { id: true, promoCode: true, promoType: true } }),
   ]);
   const promoById = new Map(promos.map((promo) => [promo.id, promo]));
   const promoByCode = new Map<string, { id: string; promoType: string | null }>();

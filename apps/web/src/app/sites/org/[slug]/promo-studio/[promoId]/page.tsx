@@ -1,4 +1,4 @@
-import { brandProfile } from "@pubcommand/core";
+import { brandProfile, hasFullPlatformAccess } from "@pubcommand/core";
 import { Badge, Button, Input, Label } from "@pubcommand/ui";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -27,6 +27,22 @@ import { analysisDigest, effectiveScorecard, isStoredV2 } from "../../../../../.
 import { PromoRecord, resolveRecordTab } from "@/features/promo-model/ui/promo-record";
 import { addDraft, loadPromoModelView, scoreNow, setPromoModelFields, updateBreakdown } from "@/features/promo-model/ui/data";
 import { emptyView, legacyTabHref } from "@/features/promo-model/ui/format";
+import { resolveMergedPromo, type MergedPromo } from "@/features/promo-model/dedupe";
+import { readStaff } from "@/lib/auth";
+import { siteUrl } from "@/lib/request";
+
+/** Where a merged promo's link goes: the winner on this site, or on its organization's site when the viewer may open it. */
+async function mergedPromoHref(
+  ctx: { resolved: { id: string }; brand: { id: string }; request: { site: { kind: string } }; memberships: { organizationId: string }[]; auth: { user?: { id: string } | null } },
+  merged: MergedPromo,
+): Promise<string | null> {
+  const path = `/promo-studio/${merged.winnerId}`;
+  if (merged.organizationId === ctx.resolved.id) return path;
+  const member = ctx.memberships.some((m) => m.organizationId === merged.organizationId);
+  const staff = ctx.auth.user ? await readStaff(ctx.auth.user.id) : null;
+  if (!member && !hasFullPlatformAccess(staff?.role)) return null;
+  return siteUrl({ kind: "org", slug: merged.organizationSlug }, path);
+}
 
 /** The copy review's sections (v2 analyses). CUB is no longer written; older reviews that have one still show it, read-only. */
 const SECTION_TABS = [
@@ -72,7 +88,14 @@ export default async function PromoPage({
   }
   const { ctx, writable } = access;
   const loaded = await loadPromo(ctx.resolved.id, ctx.brand.id, promoId);
-  if (!loaded) notFound();
+  if (!loaded) {
+    // A duplicate folded into another promo: its old links lead to the surviving promo.
+    const merged = await resolveMergedPromo(promoId);
+    if (!merged) notFound();
+    const href = await mergedPromoHref(ctx, merged);
+    if (href) redirect(href);
+    return <Denied title="This promo was merged into another promo" />;
+  }
   const { promo, current, history, files } = loaded;
   const busy = promo.analysisStatus === "QUEUED" || promo.analysisStatus === "RUNNING";
   const v2 = current && isStoredV2(current.result) ? current.result : null;

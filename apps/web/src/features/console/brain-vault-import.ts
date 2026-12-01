@@ -10,7 +10,7 @@ import { decodeText, exportDecision, MTA_EXPORT_RULES, planVaultImport, type Exi
 import { cleanPromoTitle, codeFromFileName, isOrderForm, parseVaultPromoPath, pptxText, promoFieldsFromVault } from "../../../../../modules/promo-studio/vault-promos";
 import { asNiche } from "../main-brain/import";
 import { reframeMainBrainNotes } from "../main-brain/lens";
-import { copyPackagerIntoConsole, copyPromosIntoConsole, copyVideosIntoConsole, syncPromosToMasterBrain } from "./past-data";
+import { copyPackagerIntoConsole, copyVideosIntoConsole, syncPromosToMasterBrain } from "./past-data";
 
 /**
  * Import the team's brain vault (an Obsidian folder) into PubCommand, the way
@@ -314,11 +314,6 @@ export async function importBrainVault(input: { dir: string; orgSlug?: string | 
   {
     log("Promo notes → Master Brain:", await syncPromosToMasterBrain());
     log("Industry lens:", await reframeMainBrainNotes());
-    for (let round = 0; round < 50; round += 1) {
-      const result = await copyPromosIntoConsole({ limit: 40 });
-      log("Console promos:", result);
-      if (!result.remaining) break;
-    }
     log("Console Packager:", await copyPackagerIntoConsole());
     for (let round = 0; round < 50; round += 1) {
       const result = await copyVideosIntoConsole({ limit: 60 });

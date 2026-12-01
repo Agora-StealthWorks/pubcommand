@@ -46,6 +46,10 @@ The promo page's Training section (under More) no longer asks for your score or 
 
 Analyses saved before November 2026 are one JSON object (`PromoAnalysisResult` in analysis.ts). They still render with their own tabs and export. Everything downstream reads `analysisDigest(result)` (stored.ts), which gives one shape for both versions: headline, big idea, offer, the 8 scores under the `SUB_SCORES` names (similar-promo matching), strengths and fixes (lesson clustering), cub count, detected publisher, editor, product and price.
 
+## One promo, one row
+
+Each real promo is one row, owned by one organization (`promos.organization_id`, with `ownership` internal / external / affiliate). Promos are no longer copied into the admin console: the console reads the originals, and the Past data job copies only videos and Packager training examples. Duplicates are folded into the surviving promo (`merged_into_id` set, the row soft-deleted, so lists skip it); opening a merged promo's old link `/promo-studio/<id>` redirects to the surviving promo when you can open its organization, else it says "This promo was merged into another promo". The cleanup that folds the old console copies, moves the console's Oxford Club and Monument Traders Alliance promos into The Oxford Group and flags possible duplicates for review is `features/promo-model/dedupe.ts`, run by the platform agent tool `promo_dedupe` (details in `docs/PROMO-MODEL.md`, "One promo, one row").
+
 ## Files
 
 | File | What |
@@ -100,6 +104,19 @@ Where it lives:
 - A lifecycle strip of all versions (oldest first); `?version=<id>` views one.
 - Six tabs (`?tab=`): `breakdown` (spec list, edit form at `&edit=1`, the copy-factor heat strip and the held rules that moved it), `factors` (`&filter=held|gaps`), `review` (the existing review sections without CUB, `&section=`), `versions` (list + scoring details form), `results`, and `more`: sections Documents (`#files`), Package (`#package`), Copy (`#copy`), Details (`#details`), Training read-only (`#training`) and History (`#history`). Old keys (`?tab=summary`, `headline`…) open Review at that section; old `?tab=files|package|copy|details|training|history` links redirect to `?tab=more#<section>` keeping the other parameters (`legacyTabHref` in `ui/format.ts`).
 - Data comes from `loadPromoModelView` through the one adapter file `features/promo-model/ui/data.ts` (contract: `features/promo-model/view-types.ts`). Draft upload, scoring, breakdown edits and scoring details post to the server actions `addDraft`, `scoreNow`, `updateBreakdown`, `setPromoModelFields` through the same file; the form field names are listed there.
+
+### Market promos (read-only)
+
+The promo list in the sidebar has **Ours** and **Market** chips. **Market** (`?scope=market`) lists market promos:
+promos with `ownership = external` (captured by PubCommand staff in the console workspace), not deleted and not merged,
+from every publisher, searchable and filterable by Front-end / Back-end. Each opens `/promo-studio/market/<id>` (org
+sites and the console mirror), the promo record with `writable=false`: no drafts, scoring, edits, review, results or
+files, and the line "Market promo · captured by PubCommand staff · read-only". Needs `promo.read`. Money (revenue,
+orders, price) is never shown for market promos. Data: `features/promo-model/market.ts`. Promos merged into another
+(`merged_into_id`) are left out of every list and count. Details: `docs/PROMO-MODEL.md`.
+
+When a promo has no bucket and its type does not say front-end or back-end, scoring asks Jev to decide from the opening
+and close of the copy (`classify.ts`, confidence 0.8 or more) and stores the answer; otherwise it asks you to set it.
 
 ### Copy lab
 

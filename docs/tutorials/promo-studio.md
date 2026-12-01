@@ -4,7 +4,7 @@ app: promo-studio
 category: Apps
 audience: platform-wide
 order: 40
-summary: Upload a sales letter, video script or webinar script, get a full written review, and see a blind prediction of how well it will pull (Low, Middle or High). Add new drafts and score them before you mail.
+summary: Upload a sales letter, video script or webinar script, get a full written review, and see a blind prediction of how well it will pull (Low, Middle or High). Add new drafts and score them before you mail, and browse other publishers' promos under Market.
 ---
 
 # Get a copy review of a promo with Promo Analyzer
@@ -79,7 +79,22 @@ Each factor shows its strength (three bars), yes/no or a count, and what testing
 
 On **Breakdown**, click **Edit**, correct the fields and click **Save breakdown**. Your corrections are kept; the review won't overwrite them.
 
-## Compare drafts in Copy lab
+## Browse market promos
+
+Market promos are promos from other publishers (for example Paradigm, Banyan or Stansberry) that the PubCommand team
+collected. Every organization can read them, like a shared swipe file. You can't change them.
+
+1. Open **Promo Analyzer**.
+2. Above the search box in the promo list, click **Market**. (Click **Ours** to go back to your own promos.)
+3. Type in the search box to find a title, publisher, expert or code. Click **Front-end** or **Back-end** to show only that kind. Click it again to show all.
+4. Click a promo to open it. The top says **Market promo · captured by PubCommand staff · read-only**.
+5. Read its headline, the predicted pull, the **Breakdown**, **Copy factors** and **Versions & drafts**.
+
+Tips:
+- Market promos never show sales, orders or revenue.
+- If the same promo was saved twice, the copies are combined and you only see one.
+
+
 
 Use **Copy lab** when you have two to five versions of the copy for the same product (different leads, headlines or whole drafts) and want to know which to split-test first.
 
@@ -124,6 +139,7 @@ Everything you teach also goes into your brand's **Brain**.
 
 | What's happening | What to do |
 | --- | --- |
+| "Set front-end or back-end (or the promo type) first." | PubCommand tries to tell from the copy first. When it can't tell for sure, open **Versions & drafts**, choose front-end or back-end, then click **Score now**. |
 | My file was refused | Use .docx or .pdf, up to 50 MB. Or paste the text. |
 | The review is still running | Long promos take a few minutes. You can leave and come back. |
 | There is no prediction | Set **Front-end or back-end** (or the promo type) and click **Score now**. The AI key must be set. |

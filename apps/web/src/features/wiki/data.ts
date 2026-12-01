@@ -49,7 +49,7 @@ export async function wikiPublication(organizationId: string, brandId: string, r
         })
       : Promise.resolve([]),
     options.promos
-      ? db.promo.findMany({ where: { brandId, deletedAt: null, product: { not: null } }, orderBy: { createdAt: "desc" }, take: 500, select: { id: true, title: true, product: true, promoType: true, promoStatus: true } })
+      ? db.promo.findMany({ where: { brandId, deletedAt: null, mergedIntoId: null, product: { not: null } }, orderBy: { createdAt: "desc" }, take: 500, select: { id: true, title: true, product: true, promoType: true, promoStatus: true } })
       : Promise.resolve([]),
     options.promos ? getPublications(organizationId, brandId) : Promise.resolve([]),
   ]);

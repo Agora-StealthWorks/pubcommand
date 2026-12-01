@@ -12,7 +12,14 @@ import { STORED_OPENING_ROWS, STORED_R1_LINES, STORED_R2_LINES } from "./readers
 process.env.DATABASE_URL ??= "postgresql://postgres:postgres@127.0.0.1:5432/pubcommand";
 
 const runStructured = vi.fn();
-vi.mock("@pubcommand/ai", async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), runStructured: (...a: unknown[]) => runStructured(...a), aiConfigured: () => true }));
+const askJev = vi.fn();
+vi.mock("@pubcommand/ai", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  runStructured: (...a: unknown[]) => runStructured(...a),
+  askJev: (...a: unknown[]) => askJev(...a),
+  aiConfigured: () => true,
+  jevConfigured: () => true,
+}));
 
 const { afterReview, bucketOf, cleanForModel, isLate, productOf, r2Key, scorePromoVersion, scoringContext, scoringSlots, scoringState, shouldAutoScore, UPLOAD_SOURCE } = await import("./pipeline");
 const { copyHash } = await import("./readers/run");
@@ -76,6 +83,8 @@ afterAll(async () => {
 });
 
 beforeEach(() => {
+  askJev.mockReset();
+  askJev.mockResolvedValue(null);
   runStructured.mockReset();
   runStructured.mockImplementation(async (request) => ({ status: "ok", data: answerFor(request), usage }));
 });
@@ -227,6 +236,30 @@ describe("scorePromoVersion", () => {
     expect(await scorePromoVersion({ organizationId: ids.org, brandId: ids.brand, promoId: promo.id, actorId: null, trigger: "score_now" })).toMatchObject({ status: "failed" });
     expect(scoringState(promo.id)).toMatchObject({ state: "failed" });
     expect(runStructured).not.toHaveBeenCalled();
+    expect(askJev).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks Jev for the bucket only when it is missing, and stores a confident answer", async () => {
+    askJev.mockResolvedValue({ model: "jev", answers: { bucket: { type: "choice", choice: "back_end", confidence: 0.91, probabilities: {} } }, usage: { input_tokens: 1, output_tokens: 1 }, ms: 1 });
+    const promo = await makePromo({ promoType: null, sourceText: freshCopy() });
+    const out = await scorePromoVersion({ organizationId: ids.org, brandId: ids.brand, promoId: promo.id, actorId: null, trigger: "score_now" });
+    expect(out.status).toBe("ok");
+    expect(askJev).toHaveBeenCalledTimes(1);
+    expect((await tenantDb(ids.org).promo.findUniqueOrThrow({ where: { id: promo.id } })).bucket).toBe("back_end");
+    const p = await platformTx((tx) => tx.promoPrediction.findUniqueOrThrow({ where: { id: (out as { predictionId: string }).predictionId } }));
+    expect(p.bucket).toBe("back_end");
+    expect(p.parts).toMatchObject({ bucketSource: "jev", bucketConfidence: 0.91 });
+    const [audit] = await tenantDb(ids.org).auditLog.findMany({ where: { action: "promo.bucket_set", targetId: promo.id } });
+    expect(audit).toMatchObject({ targetType: "promo", metadata: { bucket: "back_end", source: "jev", previous: null } });
+
+    // A promo with a type never asks Jev, and its parts carry no bucketSource.
+    askJev.mockClear();
+    const typed = await makePromo({ sourceText: freshCopy() });
+    const typedOut = await scorePromoVersion({ organizationId: ids.org, brandId: ids.brand, promoId: typed.id, actorId: null, trigger: "score_now" });
+    expect(typedOut.status).toBe("ok");
+    expect(askJev).not.toHaveBeenCalled();
+    const tp = await platformTx((tx) => tx.promoPrediction.findUniqueOrThrow({ where: { id: (typedOut as { predictionId: string }).predictionId } }));
+    expect((tp.parts as Record<string, unknown>).bucketSource).toBeUndefined();
   });
 
   it("loads the record page's view", async () => {

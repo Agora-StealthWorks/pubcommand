@@ -61,7 +61,7 @@ export default async function PerformancePage({
       take: 8,
       select: { id: true, filename: true, status: true, source: true, codeCount: true, matchedCount: true, createdAt: true, undoneAt: true, createdCodes: true },
     }),
-    db.promo.findMany({ where: { brandId: ctx.brand.id, deletedAt: null }, select: { id: true, title: true, promoCode: true }, orderBy: { title: "asc" } }),
+    db.promo.findMany({ where: { brandId: ctx.brand.id, deletedAt: null, mergedIntoId: null }, select: { id: true, title: true, promoCode: true }, orderBy: { title: "asc" } }),
     loadSheetSync(ctx.resolved.id, ctx.brand.id),
   ]);
   const titles = new Map(promoTitles.map((p) => [p.id, p.title]));
