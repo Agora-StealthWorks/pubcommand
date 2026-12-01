@@ -193,7 +193,8 @@ describe("planDedupe / applyDedupe", () => {
     expect(o1Analyses[1]!.createdAt.toISOString()).toBe("2026-01-02T00:00:00.000Z"); // the original's own review stays current
     expect((await db.promoVersion.findMany({ where: { promoId: p.O1! } })).map((v) => [v.label, v.organizationId, v.brandId])).toEqual([["Alt lead", ids.owner, ids.mta]]);
     // Same content stays behind; same name with different content moves under a new name.
-    expect((await db.promoFile.findMany({ where: { promoId: p.O1! }, orderBy: { filename: "asc" } })).map((f) => f.filename)).toEqual(["copy-only.pdf", "o1.pdf", "O1 (2).pdf"].sort());
+    // Compare as sets: database collation (CI vs local) orders "O1 (2).pdf" and "copy-only.pdf" differently.
+    expect((await db.promoFile.findMany({ where: { promoId: p.O1! } })).map((f) => f.filename).sort()).toEqual(["copy-only.pdf", "o1.pdf", "O1 (2).pdf"].sort());
     expect(await db.promoFile.count({ where: { promoId: p.C1! } })).toBe(1);
     expect(result.conflicts.some((c) => c.includes(p.C1!) && c.includes("o1.pdf"))).toBe(true);
     // Performance rows and packages follow the merge.
