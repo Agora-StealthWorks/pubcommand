@@ -22,6 +22,7 @@ import { ispyDb } from "./db";
 import { syncRegistryNotes } from "./registry-note";
 import { scheduleRecordNotes } from "../publications/brain-notes";
 import { isGuruRole } from "../publications/guru-roles";
+import { duplicateError } from "../publications/quick-add";
 import { afterIngest } from "./pipeline";
 import { blockPromo, mergePromos } from "./promos";
 import { ISPY_GMAIL_STATE_SLUG, syncIspyGmail } from "./providers/gmail";
@@ -60,6 +61,11 @@ export async function savePublisher(formData: FormData) {
   const feed = text(formData, "feed");
   if (!isOneOf(PUBLISHER_TYPES, type)) go(back, { error: "Pick a publisher type." });
   if (!isOneOf(FEEDS, feed)) go(back, { error: "Pick a feed." });
+  // A new publisher is refused when one with this name or alias exists, in any feed (the same check as Quick add).
+  if (!id) {
+    const duplicate = await duplicateError("publisher", [name]);
+    if (duplicate) go(back, { error: duplicate });
+  }
   const parentId = uuidOrNull(formData.get("parentId"));
   if (parentId && parentId === id) go(back, { error: "A publisher cannot be its own group." });
   const linkedOrganizationId = uuidOrNull(formData.get("linkedOrganizationId"));
@@ -342,6 +348,11 @@ export async function saveGuru(formData: FormData) {
   if (!name) go(back, { error: "Give the guru a name." });
   if (!isOneOf(FEEDS, feed)) go(back, { error: "Pick a feed." });
   const data = { name, feed, aliases: list(formData, "aliases"), publisherId: uuidOrNull(formData.get("publisherId")), notes: optional(formData, "notes", 4000), isIgnored: checked(formData, "isIgnored"), isSecondaryVoice: checked(formData, "isSecondaryVoice") };
+  // A new guru is refused when its name or an alias matches a guru of the feed, removed ones included (as Quick add).
+  if (!id) {
+    const duplicate = await duplicateError("guru", [name, ...data.aliases], { feed });
+    if (duplicate) go(back, { error: duplicate });
+  }
   const clash = await ispyDb((tx) => tx.ispyGuru.findFirst({ where: { feed, name, ...(id ? { NOT: { id } } : {}) }, select: { id: true } }));
   if (clash) go(back, { error: `${name} is already a guru in this feed.` });
   // A publisher a person picks (or clears) is theirs: the publications.auto-map job never changes it.

@@ -57,6 +57,8 @@ You land on the new record's page. A new publication of **one of our publishers*
 
 If a record with the same name, or another name it goes by, already exists, nothing is added: you see **Already exists:** with a link to it. A pub code that another publication of the same publisher already has is refused too.
 
+The same check runs when you add a new publisher, group, brand or guru from **Manage**: if one with that name (or one of the "also called" names you typed) already exists, nothing is added and a red message names the existing one, for example "The publisher Banyan Hill already exists. Open it instead of adding another." Open that record and edit it instead. Editing a record that already exists is not checked this way.
+
 ## Remove several records at once
 
 1. Open **Publications**, **Gurus**, **Publishers** or **Brands**.

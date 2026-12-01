@@ -70,6 +70,23 @@ export async function findExisting(kind: RecordKind, name: string, scope: { publ
   });
 }
 
+const KIND_LABEL: Record<RecordKind, string> = { publisher: "publisher", brand: "brand", publication: "publication", guru: "guru" };
+
+/**
+ * Manage's create forms (no id): the same duplicate check as Quick add, over the new record's name and aliases. Returns
+ * an error naming the existing record, or null when none matches. Edits of an existing record do not call this.
+ */
+export async function duplicateError(kind: RecordKind, names: readonly string[], scope: { publisherId?: string | null; feed?: string | null } = {}): Promise<string | null> {
+  for (const name of [...new Set(names.map((n) => n.trim()).filter(Boolean))]) {
+    const hit = await findExisting(kind, name, scope);
+    if (hit) {
+      const same = normalizeName(hit.name) === normalizeName(name) ? "" : ` (also called ${name})`;
+      return `The ${KIND_LABEL[kind]} ${hit.name}${same} already exists${hit.removed ? ", removed: restore it" : ""}. Open it instead of adding another.`;
+    }
+  }
+  return null;
+}
+
 export async function quickAddPublisher(input: { name: string; type: string; feed: string; organizationId: string | null }, actorId: string): Promise<QuickAddResult> {
   const name = input.name.trim().slice(0, 200);
   if (!name) return { ok: false, error: "Give the publisher a name." };

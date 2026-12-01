@@ -49,6 +49,10 @@ The rule for coding agents is in `AGENTS.md` ("One record per real thing").
   least one guru (`registry-core.ts#checkNewPromoLinks`); the server refuses without them. System jobs that create
   records from data (copy import, results records, backfill, imports) are exempt and leave what they cannot link to
   the review lists. Older promos without links show "Add publisher and guru" and can still be edited.
+- **Pages show the registry's names.** Wherever a promo's publisher or gurus are shown (the Promo Analyzer's Bulk
+  re-analyze list, a market promo's page, Console → Promo model → Duplicates), the name comes from the linked record
+  (`registry-links.ts#displayNamesOf` / `loadPromoDisplayNames`); the old text shows only when the promo has no link of
+  that kind. The wiki finds a publication's promos by `publication_ref_id` (text only for unlinked promos).
 - Pickers and filters cascade from the registry relations: a publisher limits publications and gurus to its own; a
   publication sets its publisher and limits gurus to those linked to it; a guru limits publications to its own.
 - A promo's **front-end / back-end** is resolved in this order: a person's override on the promo → its publication's
@@ -110,7 +114,9 @@ because the Editorial calendar, send stats and many readers join on `calendar_pu
 identical both ways:
 
 - **Console → Publications saves a publication** (or a merge moves the link): its record takes the name and code. When
-  the code changes, the record's calendar issues are re-pointed to the new code (as a Publication Setup save does). A
+  the code changes, the record's calendar issues, list mappings (`calendar_list_mappings.pub_code`) and calendar promos
+  (`calendar_promos.product`) are re-pointed to the new code in the same transaction (as a Publication Setup save
+  does; `repointPubCode`). A
   code that another record of the brand already uses, or that does not fit Publication Setup's code format, is left as
   it was and the save shows a warning. Clearing a publication's code here keeps it cleared (the record's code is not
   written back). A merge only fills what is missing (it never renames either side) and its notice shows any warning.
@@ -206,8 +212,9 @@ its lead and co-editor become editor when the Setup sync links the editor's guru
 - **One publisher per guru.** `ispy_gurus.publisher_id` is the guru's one publisher. `publisher_source` says who set it:
   null (set before this existed and never saved by a person), `staff`, `auto` or `curated`. The migration marked `staff` every guru a person saved before (an `ispy.guru.created` / `ispy.guru.updated` audit other than a profile rename), whether the publisher was set or cleared. A person who picks or clears the publisher in Manage
   gurus sets `staff`. `auto` / `curated` show **Publisher set by mapping: check** on the profile until a person confirms
-  it (`ispy.guru.publisher_confirmed`), which makes it `staff`. The old `secondary_publisher_ids` column is still read
-  but nothing writes it.
+  it (`ispy.guru.publisher_confirmed`), which makes it `staff`. The old `secondary_publisher_ids` column is a leftover:
+  nothing reads or writes it (not the registry index, the directories, guru menus, editor linking, merges or the
+  legacy import). The column stays (no destructive migration).
 
 **The job `publications.auto-map`** (manual only, from Usage → Jobs or MCP `run_job`; `dryRun` decides everything and
 writes nothing) maps what the data makes clear and lists the rest. Code: `features/publications/auto-map-core.ts`
@@ -282,7 +289,9 @@ fields (publisher: name, type, feed, linked organization; brand: name, publisher
 pub code, funnel, editor; guru: name, its one publisher, the publications it edits). Before creating, it looks for a
 record with the same name or alias (`normalizeName`): publishers in every feed, brands and publications within their
 publisher, gurus within their feed (removed ones included). A match is never duplicated: the page shows "Already
-exists" with a link. A publication is saved by `saveRegistryPublication` (`features/ispy/registry-save.ts`, the same
+exists" with a link. Manage's create forms (Manage publishers, the Publications group and publisher forms, brands,
+Manage gurus) run the same check (`quick-add.ts#duplicateError`, over the name and any aliases typed) and come back
+with an error naming the existing record; editing an existing record does not. A publication is saved by `saveRegistryPublication` (`features/ispy/registry-save.ts`, the same
 code as Manage: per-publisher pub code uniqueness, the Publication Setup sync); a publisher with an organization goes
 through Link to publisher; an editor link is a staff link, and a guru without a publisher takes the publication's.
 Audited (`ispy.<type>.created`, `ispy.guru.linked`, metadata `via: quick_add`), the registry cache cleared and the
@@ -321,7 +330,7 @@ publishers or of different PubCommand brands, publications or lists linked to di
 and any records of different feeds (FinPub, Health; a publication or list counts its publisher's feed; Manage's merges check feeds too). The rules run again inside each merge's transaction on the live rows, so a stale preview never merges. Publications under different publishers and lists of different publications need an explicit
 tick (their mail, lists and promos move to the keeper's publisher / publication). A guru's links move with editor over
 contributor on a conflict, its promo links and list links move (a link the keeper has is kept), Publication Setup
-editors linked to it link to the keeper, the keeper keeps its publisher (or takes the duplicate's) and gains the duplicate's secondary publishers, primary gurus and secondary-voice flag. A publication merged across publishers takes its mail's promo sightings and type fixes to the keeper's publisher. Never a hard
+editors linked to it link to the keeper, the keeper keeps its publisher (or takes the duplicate's) and gains the duplicate's primary gurus and secondary-voice flag. A publication merged across publishers takes its mail's promo sightings and type fixes to the keeper's publisher. Never a hard
 delete and no Undo: the duplicate is soft-deleted (a guru ignored). Each merged record is audited
 (`ispy.<type>.merged`, target the merged record, metadata `into` and what moved; Manage and the AI agent's publisher merge audit the same way), the caches are cleared and the Brain
 notes rewritten. Permission: platform.ispy.manage. Code: `features/publications/merge-records.ts`, the merges in

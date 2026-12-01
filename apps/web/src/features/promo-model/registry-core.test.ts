@@ -25,11 +25,11 @@ const index: RegistryIndex = buildRegistryIndex({
     { id: "pc-daily-bh", publisherId: "pub-banyan", name: "Daily Edge", aliases: [], code: "DEB", funnel: null, guruIds: [] },
   ],
   gurus: [
-    { id: "g-alex", name: "Alexander Green", aliases: ["Alex Green"], publisherId: "pub-oxford", secondaryPublisherIds: [], publicationIds: ["pc-tpu", "pc-awn"] },
-    { id: "g-karim", name: "Karim Rahemtulla", aliases: [], publisherId: "pub-oxford", secondaryPublisherIds: [], publicationIds: ["pc-awn"] },
-    { id: "g-ted", name: "Ted Bauman", aliases: [], publisherId: "pub-banyan", secondaryPublisherIds: [], publicationIds: [] },
-    { id: "g-jim-a", name: "Jim Smith", aliases: [], publisherId: "pub-oxford", secondaryPublisherIds: [], publicationIds: ["pc-tpu"] },
-    { id: "g-jim-b", name: "Jim Smith", aliases: [], publisherId: "pub-banyan", secondaryPublisherIds: [], publicationIds: [] },
+    { id: "g-alex", name: "Alexander Green", aliases: ["Alex Green"], publisherId: "pub-oxford", publicationIds: ["pc-tpu", "pc-awn"] },
+    { id: "g-karim", name: "Karim Rahemtulla", aliases: [], publisherId: "pub-oxford", publicationIds: ["pc-awn"] },
+    { id: "g-ted", name: "Ted Bauman", aliases: [], publisherId: "pub-banyan", publicationIds: [] },
+    { id: "g-jim-a", name: "Jim Smith", aliases: [], publisherId: "pub-oxford", publicationIds: ["pc-tpu"] },
+    { id: "g-jim-b", name: "Jim Smith", aliases: [], publisherId: "pub-banyan", publicationIds: [] },
   ],
 });
 
@@ -247,7 +247,7 @@ describe("guru context beats a namesake", () => {
     const g = buildRegistryIndex({
       publishers: index.publishers,
       publications: index.publications,
-      gurus: [...index.gurus, { id: "g-alexg", name: "Alex Green", aliases: [], publisherId: "pub-banyan", secondaryPublisherIds: [], publicationIds: [] }],
+      gurus: [...index.gurus, { id: "g-alexg", name: "Alex Green", aliases: [], publisherId: "pub-banyan", publicationIds: [] }],
     });
     expect(resolveGurus(g, ["Alex Green"], { publisherId: "pub-oxford" })[0]!.resolution.id).toBe("g-alex");
     expect(resolveGurus(g, ["Alex Green"])[0]!.resolution.id).toBe("g-alexg");
@@ -259,7 +259,7 @@ describe("contributors are not offered as gurus", () => {
     const withHelper = buildRegistryIndex({
       publishers: index.publishers,
       publications: index.publications,
-      gurus: [...index.gurus, { id: "g-helper", name: "Sam Helper", aliases: [], publisherId: "pub-oxford", secondaryPublisherIds: [], publicationIds: [], contributorOnly: true }],
+      gurus: [...index.gurus, { id: "g-helper", name: "Sam Helper", aliases: [], publisherId: "pub-oxford", publicationIds: [], contributorOnly: true }],
     });
     expect(cascadeOptions(withHelper, {}).gurus.map((g) => g.id)).not.toContain("g-helper");
     expect(cascadeOptions(withHelper, { publisherId: "pub-oxford" }).gurus.map((g) => g.id)).not.toContain("g-helper");
