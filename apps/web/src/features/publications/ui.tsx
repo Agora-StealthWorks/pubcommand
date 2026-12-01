@@ -29,7 +29,10 @@ export function RecordFilterBar({
   types,
   shown,
   total,
+  hidden = {},
 }: {
+  /** Extra query values the form keeps (a page's own filters: role, Needs mapping…). */
+  hidden?: Record<string, string>;
   base: string;
   filters: RecordFilters;
   noun: string;
@@ -51,6 +54,7 @@ export function RecordFilterBar({
   return (
     <>
       <form action={base} className="grid grid-cols-2 gap-2 rounded-t-xl border border-line bg-white p-3 md:flex md:flex-wrap md:items-center" aria-label={`Search and filter ${noun}`}>
+        {Object.entries(hidden).filter(([, v]) => v).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
         <input name="q" defaultValue={f.q} placeholder="Search name, alias or code" aria-label={`Search ${noun}`} className={`${control} col-span-2 w-full md:w-64 md:min-w-[16rem] md:flex-1`} />
         <select name="feed" defaultValue={f.feed} aria-label="Feed" className={select}>
           <option value="">All feeds</option>

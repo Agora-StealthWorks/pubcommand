@@ -5,6 +5,7 @@ import { ispyDb } from "../ispy/db";
 import { pushRegistryToSetup } from "../ispy/setup-sync";
 import { clearRegistryCache, normalizeName, normalizePubCode, refreshPromoTypes } from "../promo-model/registry-links";
 import { formFrom, saveEditorRecord, savePublicationRecord } from "../pubsetup/records";
+import { GURU_ROLE_LABELS, isGuruRole } from "./guru-roles";
 
 /**
  * Editing a record from its profile (console → Publications → a publisher, brand, publication or guru). Every edit
@@ -176,4 +177,38 @@ export async function editGuruBio(actorId: string, guruId: string, editorId: str
   if (!result.ok) return { ok: false, error: result.error };
   await appendPlatformAudit({ actorId, action: "pubsetup.editor.updated", targetType: "pubsetup_editor", targetId: stored.id, metadata: { via: "publications_profile", guruId, fields: Object.keys(sent) } });
   return { ok: true, notice: `${result.name}'s bio saved.` };
+}
+
+/**
+ * Switch a guru's role on a publication (Editor ↔ Contributor) from the guru's or the publication's profile. The link
+ * becomes the staff's (source staff), so the publications.auto-map job never changes it again. Audited on the guru.
+ */
+export async function setGuruPublicationRole(actorId: string, guruId: string, publicationId: string, role: string): Promise<EditResult> {
+  if (!isGuruRole(role)) return { ok: false, error: "Pick Editor or Contributor." };
+  const link = await ispyDb((tx) =>
+    tx.ispyGuruPublication.findUnique({
+      where: { guruId_publicationId: { guruId, publicationId } },
+      select: { role: true, source: true, guru: { select: { name: true, publisher: { select: { linkedOrganizationId: true } } } }, publication: { select: { name: true } } },
+    }),
+  );
+  if (!link) return { ok: false, error: "That guru is not on that publication any more." };
+  const label = GURU_ROLE_LABELS[role].toLowerCase();
+  if (link.role === role && link.source === "staff") return { ok: true, notice: `${link.guru.name} is already ${label} on ${link.publication.name}.` };
+  await ispyDb((tx) => tx.ispyGuruPublication.update({ where: { guruId_publicationId: { guruId, publicationId } }, data: { role, source: "staff" } }));
+  clearRegistryCache();
+  await audit(actorId, "ispy.guru.role_changed", "ispy_guru", guruId, link.guru.publisher?.linkedOrganizationId ?? null, { publicationId, from: link.role, to: role, via: "profile" });
+  return { ok: true, notice: `${link.guru.name} is now ${label} on ${link.publication.name}.` };
+}
+
+/** A person confirms a publisher the publications.auto-map job set (publisher_source auto or curated → staff). */
+export async function confirmGuruPublisher(actorId: string, guruId: string): Promise<EditResult> {
+  const g = await ispyDb((tx) =>
+    tx.ispyGuru.findUnique({ where: { id: guruId }, select: { name: true, publisherId: true, publisherSource: true, publisher: { select: { name: true, linkedOrganizationId: true } } } }),
+  );
+  if (!g) return { ok: false, error: "That guru no longer exists." };
+  if (!g.publisherId || !g.publisher) return { ok: false, error: "This guru has no publisher to confirm. Pick one in Manage gurus." };
+  if (g.publisherSource === "staff") return { ok: true, notice: `${g.publisher.name} was already confirmed.` };
+  await ispyDb((tx) => tx.ispyGuru.update({ where: { id: guruId }, data: { publisherSource: "staff" } }));
+  await audit(actorId, "ispy.guru.publisher_confirmed", "ispy_guru", guruId, g.publisher.linkedOrganizationId, { publisherId: g.publisherId, from: g.publisherSource });
+  return { ok: true, notice: `${g.publisher.name} confirmed as ${g.name}'s publisher.` };
 }

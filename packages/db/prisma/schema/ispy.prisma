@@ -229,6 +229,9 @@ model IspyGuru {
   feed             String                @default("FINPUB")
   aliases          String[]              @default([])
   publisherId      String?               @map("publisher_id") @db.Uuid
+  /// Who set publisherId: null (unknown, set before 2026-12), staff, auto (publications.auto-map from the guru's
+  /// links) or curated (that job's curated list). auto/curated show "Publisher set by mapping: check" until confirmed.
+  publisherSource  String?               @map("publisher_source")
   notes            String?
   isIgnored        Boolean               @default(false) @map("is_ignored")
   isSecondaryVoice Boolean               @default(false) @map("is_secondary_voice")
@@ -252,8 +255,11 @@ model IspyGuru {
 model IspyGuruPublication {
   guruId        String          @map("guru_id") @db.Uuid
   publicationId String          @map("publication_id") @db.Uuid
-  /// lead | co-editor | contributor | analyst | guest
-  role          String          @default("lead")
+  /// editor | contributor (CHECK constraint). Publication Setup's lead / co-editor map to editor.
+  role          String          @default("contributor")
+  /// auto (an import, mailing lists, Publication Setup, publications.auto-map) | staff (set by a person; never changed
+  /// by a job).
+  source        String          @default("auto")
   guru          IspyGuru        @relation(fields: [guruId], references: [id], onDelete: Cascade)
   publication   IspyPublication @relation(fields: [publicationId], references: [id], onDelete: Cascade)
 

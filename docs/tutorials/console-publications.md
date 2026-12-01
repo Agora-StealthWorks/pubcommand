@@ -4,7 +4,7 @@ app: console
 category: Platform staff
 audience: platform-admin
 order: 22
-summary: "Publications (console sidebar) is the one list of publishers, brands, publications and gurus that every app uses. Each one has its own page with its organization, wiki details, emails and promos, and you can edit it right there. Link an organization to its publisher from Organizations."
+summary: "Publications (console sidebar) is the one list of publishers, brands, publications and gurus that every app uses. Each one has its own page with its organization, wiki details, emails and promos, and you can edit it right there. Gurus are Editors or Contributors, and Needs mapping lists what still needs a publisher or pub code. Link an organization to its publisher from Organizations."
 ---
 
 # Publications: publishers, brands, publications and gurus (staff)
@@ -68,6 +68,51 @@ Its brands and all its Publication Setup publications appear under that publishe
 
 Every promo linked to that publication now shows that type ("from publication"), unless someone overrode it on the promo.
 
+## Editors and contributors
+
+Every guru on a publication is one of two things:
+
+- **Editor**: the publication's main guru, the person who writes it (for example Mark Skousen on *The Skousen Report*).
+- **Contributor**: support staff who sometimes appear in its emails. Contributors have no profile, bio or Brain note.
+
+Where you see them:
+
+- A publication's page lists its **Editors** first (click one to open their page), then its **Contributors** as plain names.
+- The **Gurus** list shows editors. Click **Show contributors** to see the people who are only ever contributors. Use **Editor** or **Contributor** at the top to filter by role.
+- A guru's page lists each publication with the guru's role there.
+
+To change a role:
+
+1. Open the guru's page (or the publication's page).
+2. Next to the publication (or the guru), click **Make editor** or **Make contributor**.
+
+The change is saved straight away and logged. PubCommand never changes a role you set. In **Manage gurus** you can also click **make editor** / **make contributor** next to each publication, or pick **Editor** or **Contributor** when you link a guru to a publication.
+
+## Needs mapping: gurus and publications to check
+
+PubCommand fills in what the data makes clear (a job staff run from **Usage → Jobs**: `publications.auto-map`, which can do a dry run first):
+
+- a guru with no publisher gets the publisher of the publications they are linked to. If they are on several publishers' publications, the one with the most links wins (editor links count double). A tie, or a winner with only one link, is left for you;
+- a guru gets a publisher from a short list of well-known editors (for example Joel Litman → Altimetry) when their own links don't say otherwise;
+- a contributor becomes the **Editor** of a publication when its Publication Setup record lists them as its editor, when their name is in its title ("The Skousen Report"), or when they are its only guru;
+- a publication with no pub code takes the one code its lists use, unless another publication of the same publisher already has it.
+
+It never changes something a person set. To see what is left:
+
+1. Click **Publications** → **Gurus** (or **Publications**).
+2. Click **Needs mapping**.
+3. Each row says **Why** it was left (a tie, too few links, no links, a suggestion its links contradict, or a code clash), the **Suggestion**, and the evidence: how many links the guru has to each publisher, and their lists (for a publication: the codes its lists use).
+4. Open the record and fix it: pick the guru's publisher in **Manage gurus**, or set the publication's code with **Edit name, pub code and funnel**.
+
+## Confirm a publisher set by mapping
+
+A guru whose publisher PubCommand filled in shows **Publisher set by mapping: check** on their page (and "(check)" in the Gurus list). These are also on **Needs mapping**.
+
+1. Open the guru's page.
+2. If the publisher is right, click **Confirm <publisher>**. If it is wrong, click **Link publications and lists** and pick the right one under **Main publisher**.
+
+Once confirmed (or changed by you), PubCommand never changes it again.
+
 ## Review unlinked promo fields
 
 Some promos were saved with typed names that don't match exactly one record here. They wait on **Unlinked promo fields**.
@@ -91,6 +136,10 @@ Some promos were saved with typed names that don't match exactly one record here
 ## Common questions
 
 **Why don't I see a publication?** Check **All feeds** is picked: Health publications are listed too. If it belongs to one of our organizations, link that organization to its publisher (above).
+
+**Why can't I find a guru in the Gurus list?** They may be a contributor only. Click **Show contributors**.
+
+**Can a guru have two publishers?** No. Each guru has one publisher. A guru who writes for several is mapped to the publisher with the most links.
 
 **Why does a promo still show the old text?** It is not linked yet. Link it on **Unlinked promo fields**, or open the promo and click **Link to Publications**.
 

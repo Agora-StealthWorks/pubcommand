@@ -2,9 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Flash } from "@/components/ui";
 import { recordNoteId } from "@/features/publications/brain-notes";
-import { GuruBioForm, GuruEditForm } from "@/features/publications/forms";
+import { ConfirmPublisherForm, GuruBioForm, GuruEditForm, RoleSwitch } from "@/features/publications/forms";
 import { GURU_NAME_DAYS, loadGuruProfile } from "@/features/publications/records";
-import { EmailList, Facts, ProfileHeader, PromoList, RefChips, Section, btnSm, feedLabel, linkCls } from "@/features/publications/ui";
+import { EmailList, Facts, ProfileHeader, PromoList, Section, btnSm, feedLabel, linkCls } from "@/features/publications/ui";
 import { recordLinks, recordPath } from "@/features/publications/urls";
 
 export const metadata = { title: "Publications · Guru" };
@@ -24,7 +24,7 @@ export default async function GuruProfilePage({ params, searchParams }: { params
       <ProfileHeader
         kind="Guru"
         title={g.guru.name}
-        sub={[g.publisher?.name, feedLabel(g.guru.feed), g.guru.isSecondaryVoice ? "secondary voice" : null, g.guru.isIgnored ? "ignored" : null].filter(Boolean).join(" · ")}
+        sub={[g.publisher?.name, feedLabel(g.guru.feed), g.contributorOnly ? "contributor only" : null, g.guru.isSecondaryVoice ? "secondary voice" : null, g.guru.isIgnored ? "ignored" : null].filter(Boolean).join(" · ")}
         actions={
           <>
             {noteId ? <Link href={`/brain/${noteId}`} className={btnSm}>Brain note</Link> : null}
@@ -32,7 +32,14 @@ export default async function GuruProfilePage({ params, searchParams }: { params
           </>
         }
       />
-      <GuruEditForm guru={g.guru} />
+      {g.publisher && (g.guru.publisherSource === "auto" || g.guru.publisherSource === "curated") ? <ConfirmPublisherForm guruId={g.guru.id} publisher={g.publisher.name} source={g.guru.publisherSource} /> : null}
+      {g.contributorOnly ? (
+        <p className="rounded-lg border border-line bg-white px-4 py-3 text-sm text-muted">
+          <strong className="text-ink">Contributor only.</strong> Contributors are support staff who sometimes appear in emails: they have no bio and no Brain note. Make this guru the editor of a publication below to give them a full profile.
+        </p>
+      ) : (
+        <GuruEditForm guru={g.guru} />
+      )}
 
       <Section title="Record">
         <Facts
@@ -45,6 +52,7 @@ export default async function GuruProfilePage({ params, searchParams }: { params
         />
       </Section>
 
+      {g.contributorOnly ? null : (
       <Section title="Bio (Publication Setup)" count={g.editors.length || undefined}>
         {g.editors.length ? (
           <div className="flex flex-col gap-4">
@@ -66,9 +74,24 @@ export default async function GuruProfilePage({ params, searchParams }: { params
           <p className="text-sm text-muted">No Publication Setup editor is linked to this guru. An organization&apos;s editor links here automatically when its name matches this guru.</p>
         )}
       </Section>
+      )}
 
-      <Section title="Publications" count={g.publications.length}>
-        <RefChips items={g.publications.map((p) => ({ id: p.id, name: p.name, extra: [p.code, p.role].filter(Boolean).join(" · ") }))} href={recordPath.publication} />
+      <Section title="Publications" count={g.publications.length} note="Editor: the publication's main guru. Contributor: support staff who sometimes appear in its emails.">
+        {g.publications.length ? (
+          <ul className="flex flex-col divide-y divide-line text-sm">
+            {g.publications.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span>
+                  <Link href={recordPath.publication(p.id)} className={linkCls}>{p.name}</Link>
+                  <span className="text-xs text-muted">{[p.code, p.publisher.name].filter(Boolean).map((x) => ` · ${x}`).join("")}</span>
+                </span>
+                <RoleSwitch guruId={g.guru.id} publicationId={p.id} role={p.role} back="guru" />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted">Not on any publication yet.</p>
+        )}
       </Section>
 
       <Section title="Lists" count={g.lists.length}>

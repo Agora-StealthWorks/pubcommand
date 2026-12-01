@@ -1,5 +1,6 @@
 import { appendOrgAudit, appendPlatformAudit } from "@pubcommand/db";
 import { clearRegistryCache, loadRegistryIndex, normalizeName, normalizePubCode, readRegistryIndex, registryForOrg, type RegistryIndex } from "../promo-model/registry-links";
+import { normalizeGuruRole } from "../publications/guru-roles";
 import { ispyDb, type IspyTx } from "./db";
 
 /**
@@ -42,7 +43,6 @@ const SETUP_CODE = /^[A-Z0-9][A-Z0-9_-]{0,19}$/;
 const NAME_MAX = 120;
 
 const TIER_OF_FUNNEL: Record<string, string> = { front_end: "Front-end", back_end: "Back-end" };
-const GURU_ROLES = new Set(["lead", "co-editor", "contributor", "analyst", "guest"]);
 
 export const FAILED_MESSAGE = "Publications record not updated; it will be retried tonight.";
 
@@ -324,8 +324,8 @@ export async function linkEditorInTx(tx: IspyTx, index: RegistryIndex, editorId:
     if (missing.length) {
       const made = await tx.ispyGuruPublication.createMany({
         data: missing.map((p) => {
-          const role = roleOf.get(p.linkedCalendarPublicationId!) ?? "lead";
-          return { guruId: guruId!, publicationId: p.id, role: GURU_ROLES.has(role) ? role : "lead" };
+          // Publication Setup's lead / co-editor are editors; contributor, analyst and guest contribute.
+          return { guruId: guruId!, publicationId: p.id, role: normalizeGuruRole(roleOf.get(p.linkedCalendarPublicationId!) ?? "lead"), source: "auto" };
         }),
         skipDuplicates: true,
       });

@@ -160,7 +160,7 @@ export async function importLegacyIspy(options: { dryRun: boolean; databaseUrl?:
         if (!g || !l) continue;
         await tx.ispyGuruList.upsert({ where: { guruId_listId: { guruId: g, listId: l } }, create: { guruId: g, listId: l, isPrimary: gl.isPrimary === true, isIgnored: gl.isIgnored === true }, update: {} });
         const list = await tx.ispyList.findUnique({ where: { id: l }, select: { publicationId: true } });
-        if (list?.publicationId && gl.isIgnored !== true) await tx.ispyGuruPublication.upsert({ where: { guruId_publicationId: { guruId: g, publicationId: list.publicationId } }, create: { guruId: g, publicationId: list.publicationId, role: gl.isPrimary === true ? "lead" : "contributor" }, update: {} });
+        if (list?.publicationId && gl.isIgnored !== true) await tx.ispyGuruPublication.upsert({ where: { guruId_publicationId: { guruId: g, publicationId: list.publicationId } }, create: { guruId: g, publicationId: list.publicationId, role: gl.isPrimary === true ? "editor" : "contributor", source: "auto" }, update: {} });
       }
     }, { timeout: 120_000 });
 

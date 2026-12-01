@@ -4,6 +4,7 @@ import { FEED_LABELS, PUBLISHER_TYPE_LABELS, type Feed, type PublisherType } fro
 import { ispyDb } from "../ispy/db";
 import { mainBrain } from "../main-brain/db";
 import { uniqueMainSlug } from "../main-brain/learn";
+import { guruRoleLabel, isContributorOnly } from "./guru-roles";
 import { funnelLabel, setupStatusLabel } from "./records-core";
 import { clearRecordDirectoryCache, loadBrandProfile, loadGuruProfile, loadPublicationProfile, loadPublisherProfile, type BrandProfile, type GuruProfile, type PublicationProfile, type PublisherProfile } from "./records";
 
@@ -60,7 +61,7 @@ export function publisherNote(p: PublisherProfile): Note {
     ...(p.publications.length ? p.publications.map((x) => `- ${x.name}${x.code ? ` [${x.code}]` : ""} (${idOf("publication", x.id)})${x.brand ? `, brand ${x.brand.name}` : ""}, ${funnelLabel(x.funnel)}, ${setupStatusLabel(x.setupStatus)}`) : ["- none"]),
     "",
     "## Gurus",
-    ...(p.gurus.length ? p.gurus.map((g) => `- ${g.name} (${idOf("guru", g.id)})`) : ["- none"]),
+    ...(p.gurus.some((g) => !g.contributorOnly) ? p.gurus.filter((g) => !g.contributorOnly).map((g) => `- ${g.name} (${idOf("guru", g.id)})`) : ["- none"]),
     "",
     "## Activity",
     line("Emails captured by iSpy", p.emails.count),
@@ -88,7 +89,7 @@ export function brandNote(b: BrandProfile): Note {
     ...(b.publications.length ? b.publications.map((x) => `- ${x.name}${x.code ? ` [${x.code}]` : ""} (${idOf("publication", x.id)}), ${funnelLabel(x.funnel)}`) : ["- none"]),
     "",
     "## Gurus",
-    ...(b.gurus.length ? b.gurus.map((g) => `- ${g.name} (${idOf("guru", g.id)})`) : ["- none"]),
+    ...(b.gurus.some((g) => !g.contributorOnly) ? b.gurus.filter((g) => !g.contributorOnly).map((g) => `- ${g.name} (${idOf("guru", g.id)})`) : ["- none"]),
     "",
     "## Activity",
     line("Emails captured by iSpy", b.emails.count),
@@ -101,6 +102,8 @@ export function brandNote(b: BrandProfile): Note {
 export function publicationNote(p: PublicationProfile): Note {
   const title = `Publication: ${p.publication.name}${p.publication.code ? ` (${p.publication.code})` : ""}`;
   const s = p.setup;
+  const editors = p.gurus.filter((g) => g.role === "editor");
+  const contributors = p.gurus.filter((g) => g.role !== "editor");
   const body = clean([
     `# ${title}`,
     "",
@@ -134,8 +137,10 @@ export function publicationNote(p: PublicationProfile): Note {
     "## Lists",
     ...(p.lists.length ? p.lists.map((l) => `- ${l.name} (${l.kind === "DEDICATED" ? "dedicated" : "editorial"})`) : ["- none"]),
     "",
-    "## Gurus",
-    ...(p.gurus.length ? p.gurus.map((g) => `- ${g.name}${g.role ? `, ${g.role}` : ""} (${idOf("guru", g.id)})`) : ["- none"]),
+    // Editors are records (with their note id); contributors are support staff, listed by name only.
+    "## Editors",
+    ...(editors.length ? editors.map((g) => `- ${g.name} (${idOf("guru", g.id)})`) : ["- none"]),
+    ...(contributors.length ? ["", "## Contributors", `- ${contributors.map((g) => g.name).join(", ")}`] : []),
     "",
     "## Activity",
     line("Emails captured by iSpy", p.emails.count),
@@ -151,7 +156,7 @@ export function guruNote(g: GuruProfile): Note {
   const body = clean([
     `# ${title}`,
     "",
-    `A guru (editor or voice) in the Publications registry (${idOf("guru", g.guru.id)}).`,
+    `A guru (a publication's editor) in the Publications registry (${idOf("guru", g.guru.id)}).`,
     "",
     "## Identity",
     line("Name", g.guru.name),
@@ -162,7 +167,7 @@ export function guruNote(g: GuruProfile): Note {
     g.guru.isSecondaryVoice ? "- A secondary voice." : null,
     "",
     "## Publications",
-    ...(g.publications.length ? g.publications.map((p) => `- ${p.name}${p.code ? ` [${p.code}]` : ""}, ${p.role} (${idOf("publication", p.id)})`) : ["- none"]),
+    ...(g.publications.length ? g.publications.map((p) => `- ${p.name}${p.code ? ` [${p.code}]` : ""}, ${guruRoleLabel(p.role).toLowerCase()} (${idOf("publication", p.id)})`) : ["- none"]),
     ...(ed
       ? ["", "## Bio (Publication Setup)", ...clean([line("Title", ed.title), line("Short bio", ed.shortBio), line("Long bio", ed.longBio), line("Specialties", ed.specialties.join(", ")), line("Organization", ed.organization.name)])]
       : []),
@@ -175,7 +180,7 @@ export function guruNote(g: GuruProfile): Note {
   return { title, body, niche: feedNiche(g.guru.feed) };
 }
 
-/** The note a record should have now, or null when the record is gone. */
+/** The note a record should have now, or null when the record is gone (or is a contributor-only guru). */
 export async function buildRecordNote(type: RecordType, id: string): Promise<Note | null> {
   if (type === "publisher") {
     const p = await loadPublisherProfile(id, COUNTS_ONLY);
@@ -190,7 +195,8 @@ export async function buildRecordNote(type: RecordType, id: string): Promise<Not
     return p ? publicationNote(p) : null;
   }
   const g = await loadGuruProfile(id, COUNTS_ONLY);
-  return g ? guruNote(g) : null;
+  // Contributors (support staff in emails) get no note; one that had a note loses it (and gets it back as an editor).
+  return g && !g.contributorOnly ? guruNote(g) : null;
 }
 
 const emptyCounts = (): Record<NoteSyncResult, number> => ({ created: 0, updated: 0, unchanged: 0, skipped_edited: 0, skipped_deleted: 0, removed: 0, missing: 0 });
@@ -312,13 +318,14 @@ export async function syncAllRecordNotes(): Promise<Record<NoteSyncResult, numbe
       tx.ispyPublisher.findMany({ where: { deletedAt: null }, select: { id: true } }),
       tx.ispyBrand.findMany({ where: { deletedAt: null, publisher: { deletedAt: null } }, select: { id: true } }),
       tx.ispyPublication.findMany({ where: { deletedAt: null, publisher: { deletedAt: null } }, select: { id: true } }),
-      tx.ispyGuru.findMany({ select: { id: true } }),
+      tx.ispyGuru.findMany({ select: { id: true, publications: { where: { publication: { deletedAt: null } }, select: { role: true } } } }),
     ]);
     return [
       ...publishers.map((r) => ({ type: "publisher" as const, id: r.id })),
       ...brands.map((r) => ({ type: "brand" as const, id: r.id })),
       ...publications.map((r) => ({ type: "publication" as const, id: r.id })),
-      ...gurus.map((r) => ({ type: "guru" as const, id: r.id })),
+      // Contributor-only gurus have no note (a note they had is removed below, as an orphan).
+      ...gurus.filter((r) => !isContributorOnly(r.publications.map((p) => p.role))).map((r) => ({ type: "guru" as const, id: r.id })),
     ];
   });
   const live = new Set(records.map((r) => recordNoteKey(r.type, r.id)));
