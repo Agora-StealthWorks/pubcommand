@@ -5,7 +5,15 @@
  */
 import type { PromoBand, PromoBucket } from "./view-types";
 
-export type DirectoryScope = "ours" | "market";
+/**
+ * ours: the viewer's organization (every brand it may see); market: the market library (external promos); shared:
+ * promos other organizations have already sent and share (sharing.ts); all: the console's complete collection (every
+ * live promo of every organization and brand, the market library included).
+ */
+export type DirectoryScope = "ours" | "market" | "shared" | "all";
+
+/** Copy filter: promos that have copy to read (a version or source text), or those still missing it. */
+export type DirectoryCopy = "has" | "missing";
 
 /** The real-results tier from the same-list pull rank (0–1]. */
 export type DirectoryTier = "top10" | "upper" | "middle" | "lower" | "bottom10";
@@ -114,6 +122,13 @@ export type DirectoryRow = {
   legacy?: { publisher: boolean; publication: boolean; gurus: boolean };
   /** Who decided the bucket (registry-core BucketSource). */
   typeSource?: string | null;
+  /** The owner organization and brand (console rows and the viewer's own rows; never set on shared rows). */
+  organizationId?: string | null;
+  organizationName?: string | null;
+  brandId?: string | null;
+  brandName?: string | null;
+  /** The promo has copy to read: a version or source text. False: "Copy needed". */
+  hasCopy?: boolean;
 };
 
 export type DirectoryPull = { rank: number; bucket: PromoBucket; lists: number; measured: string };
@@ -137,6 +152,10 @@ export type DirectoryFilters = {
   /** Mail date range, "YYYY-MM" (inclusive), or "". Rows with no mail date are left out when either is set. */
   from: string;
   to: string;
+  /** Owner organization and brand (ids), or "". */
+  org: string;
+  brand: string;
+  copy: DirectoryCopy | "";
 };
 
 export type DirectoryQuery = { scope: DirectoryScope; filters: DirectoryFilters; sort: DirectorySort; page: number };
@@ -162,7 +181,9 @@ const uuidParam = (value: string) => (UUID.test(value) ? value.toLowerCase() : "
 
 /** The page's query params → a valid query; anything unknown falls back to the default. */
 export function parseDirectoryParams(params: Params): DirectoryQuery {
-  const scope: DirectoryScope = read(params, "scope") === "market" ? "market" : "ours";
+  const asked = read(params, "scope");
+  const scope: DirectoryScope = asked === "market" || asked === "shared" || asked === "all" ? asked : "ours";
+  const copy = read(params, "copy");
   const type = read(params, "type");
   const tier = read(params, "tier");
   const band = read(params, "band");
@@ -182,6 +203,9 @@ export function parseDirectoryParams(params: Params): DirectoryQuery {
       band: band === "low" || band === "middle" || band === "high" || band === "none" ? band : "",
       from: monthParam(read(params, "from")),
       to: monthParam(read(params, "to")),
+      org: uuidParam(read(params, "org")),
+      brand: uuidParam(read(params, "brand")),
+      copy: copy === "has" || copy === "missing" ? copy : "",
     },
     sort: (DIRECTORY_SORTS as readonly string[]).includes(sort) ? (sort as DirectorySort) : "mail_desc",
     page: Number.isFinite(page) && page > 1 ? Math.min(page, 10_000) : 1,
@@ -194,7 +218,7 @@ export function directoryHref(query: DirectoryQuery, change: Partial<Omit<Direct
   // Changing anything but the page goes back to page 1.
   if (change.page === undefined) next.page = 1;
   const p = new URLSearchParams();
-  if (next.scope === "market") p.set("scope", "market");
+  if (next.scope !== "ours") p.set("scope", next.scope);
   if (next.filters.q) p.set("q", next.filters.q);
   if (next.filters.publisher) p.set("publisher", next.filters.publisher);
   if (next.filters.publication) p.set("pub", next.filters.publication);
@@ -206,6 +230,9 @@ export function directoryHref(query: DirectoryQuery, change: Partial<Omit<Direct
   if (next.filters.band) p.set("band", next.filters.band);
   if (next.filters.from) p.set("from", next.filters.from);
   if (next.filters.to) p.set("to", next.filters.to);
+  if (next.filters.org) p.set("org", next.filters.org);
+  if (next.filters.brand) p.set("brand", next.filters.brand);
+  if (next.filters.copy) p.set("copy", next.filters.copy);
   if (next.sort !== "mail_desc") p.set("sort", next.sort);
   if (next.page > 1) p.set("page", String(next.page));
   const qs = p.toString();
@@ -232,6 +259,9 @@ export function filterRows(rows: readonly DirectoryRow[], f: DirectoryFilters): 
     if (f.type && r.bucket !== f.type) return false;
     if (f.tier && (f.tier === "none" ? r.tier !== null : r.tier !== f.tier)) return false;
     if (f.band && (f.band === "none" ? r.prediction !== null : r.prediction?.band !== f.band)) return false;
+    if (f.org && r.organizationId !== f.org) return false;
+    if (f.brand && r.brandId !== f.brand) return false;
+    if (f.copy && (f.copy === "has") !== Boolean(r.hasCopy)) return false;
     if (f.from || f.to) {
       const month = r.mailDate?.value.slice(0, 7);
       if (!month || (f.from && month < f.from) || (f.to && month > f.to)) return false;
@@ -241,7 +271,7 @@ export function filterRows(rows: readonly DirectoryRow[], f: DirectoryFilters): 
 }
 
 /** Every filter cleared (search included). */
-export const NO_FILTERS: DirectoryFilters = { q: "", publisher: "", publication: "", publisherId: "", publicationId: "", guruId: "", type: "", tier: "", band: "", from: "", to: "" };
+export const NO_FILTERS: DirectoryFilters = { q: "", publisher: "", publication: "", publisherId: "", publicationId: "", guruId: "", type: "", tier: "", band: "", from: "", to: "", org: "", brand: "", copy: "" };
 
 /** Sort key of a mail date: run start dates count as their month. */
 const mailKey = (r: DirectoryRow) => r.mailDate?.value.slice(0, 7) ?? null;

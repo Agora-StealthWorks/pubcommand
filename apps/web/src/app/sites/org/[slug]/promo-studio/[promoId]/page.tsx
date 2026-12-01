@@ -29,6 +29,11 @@ import { addDraft, linkPromoRegistryAction, loadPromoModelView, loadRegistryInde
 import { pickerOptions as registryPickerOptions } from "@/features/promo-model/registry-core";
 import { emptyView, legacyTabHref } from "@/features/promo-model/ui/format";
 import { resolveMergedPromo, type MergedPromo } from "@/features/promo-model/dedupe";
+import { loadCurrentPulls, pullFor, tierOfRank } from "@/features/promo-model/directory";
+import { resultLabel } from "@/features/promo-model/ui/directory-view";
+import { tenantDb } from "@pubcommand/db";
+import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
+import { normalizeCode } from "../../../../../../../../../modules/promo-studio/performance";
 import { readStaff } from "@/lib/auth";
 import { siteUrl } from "@/lib/request";
 
@@ -94,6 +99,12 @@ export default async function PromoPage({
   const { ctx, writable } = access;
   const loaded = await loadPromo(ctx.resolved.id, ctx.brand.id, promoId);
   if (!loaded) {
+    // A promo of another brand of this organization (Our promos lists every brand): switch to its brand and open it.
+    if (ctx.resolved.slug !== CONSOLE_ORG_SLUG && /^[0-9a-f-]{36}$/i.test(promoId)) {
+      const otherBrand = await tenantDb(ctx.resolved.id).promo.findFirst({ where: { id: promoId, deletedAt: null, mergedIntoId: null }, select: { brandId: true } });
+      const limited = "membershipBrandId" in ctx.subject ? ctx.subject.membershipBrandId : null;
+      if (otherBrand && otherBrand.brandId !== ctx.brand.id && (!limited || limited === otherBrand.brandId)) redirect(`/promo-studio/${promoId}/brand`);
+    }
     // A duplicate folded into another promo: its old links lead to the surviving promo.
     const merged = await resolveMergedPromo(promoId);
     if (!merged) notFound();
@@ -238,8 +249,21 @@ export default async function PromoPage({
     </div>
   );
 
+  // No copy yet (a record made from Reporting results): "Copy needed", with the real result when there is one.
+  const copyNeeded = !promo.sourceText.trim() && !(view?.versions.length ?? 0)
+    ? await (async () => {
+        const key = view?.creativeCode ? normalizeCode(view.creativeCode) : null;
+        const pull = key ? pullFor(await loadCurrentPulls([key]), key, view?.bucket ?? null) : null;
+        const tier = tierOfRank(pull?.rank);
+        return {
+          result: pull && tier ? `Real result: ${resultLabel({ tier, rank: pull.rank })}, against promos sent to the same ${pull.lists} lists (measured ${pull.measured}).` : null,
+        };
+      })()
+    : null;
+
   return (
     <PromoRecord
+      copyNeeded={copyNeeded}
       view={view ?? emptyView(promo.id)}
       title={promo.title}
       basePath={`/promo-studio/${promo.id}`}

@@ -315,6 +315,11 @@ model OrgSettings {
   supportEmail   String?      @map("support_email")
   /// Public sign-up page at <org>.<root>/register. New people join as a basic User.
   registrationEnabled Boolean @default(false) @map("registration_enabled")
+  /// Promo Analyzer: other organizations may see this organization's promos once they are sent (Settings → General,
+  /// "Share our sent promos with other organizations"). Only when the platform setting is on too (docs/PROMO-MODEL.md).
+  shareSentPromos    Boolean      @default(true) @map("share_sent_promos")
+  /// With shareSentPromos: other organizations may also read the copy (versions) of those promos.
+  shareSentPromoCopy Boolean      @default(true) @map("share_sent_promo_copy")
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@map("org_settings")

@@ -52,10 +52,13 @@ describe("parseDirectoryParams", () => {
     const q = parseDirectoryParams(new URLSearchParams("scope=market&q= ai clone &publisher=Paradigm&pub=tpu&type=back_end&tier=top10&band=high&from=2025-01&to=2025-12-31&sort=tier&page=3"));
     expect(q).toEqual({
       scope: "market",
-      filters: { q: "ai clone", publisher: "Paradigm", publication: "TPU", publisherId: "", publicationId: "", guruId: "", type: "back_end", tier: "top10", band: "high", from: "2025-01", to: "2025-12" },
+      filters: { q: "ai clone", publisher: "Paradigm", publication: "TPU", publisherId: "", publicationId: "", guruId: "", type: "back_end", tier: "top10", band: "high", from: "2025-01", to: "2025-12", org: "", brand: "", copy: "" },
       sort: "tier",
       page: 3,
     });
+    const owner = parseDirectoryParams({ scope: "all", org: "0F0E7A43-1B2C-4D5E-8F90-A1B2C3D4E5F6", brand: "nope", copy: "missing" });
+    expect(owner).toMatchObject({ scope: "all", filters: { org: "0f0e7a43-1b2c-4d5e-8f90-a1b2c3d4e5f6", brand: "", copy: "missing" } });
+    expect(parseDirectoryParams({ scope: "shared" }).scope).toBe("shared");
     const bad = parseDirectoryParams({ scope: "x", type: "mid", tier: "best", band: "great", sort: "revenue", page: "-2", from: "2025-13" });
     expect(bad).toEqual({ scope: "ours", filters: NO_FILTERS, sort: "mail_desc", page: 1 });
   });
@@ -64,6 +67,22 @@ describe("parseDirectoryParams", () => {
     expect(directoryHref(q, { page: 3 })).toBe("/promo-studio?scope=market&tier=upper&page=3");
     expect(directoryHref(q, { filters: { tier: "" } })).toBe("/promo-studio?scope=market");
     expect(parseDirectoryParams(new URLSearchParams(directoryHref(q, { page: 2 }).split("?")[1]))).toEqual(q);
+    const shared = parseDirectoryParams({ scope: "shared", copy: "has" });
+    expect(directoryHref(shared)).toBe("/promo-studio?scope=shared&copy=has");
+  });
+});
+
+describe("owner and copy filters", () => {
+  const rows = [
+    row({ id: "a", organizationId: "o1", brandId: "b1", hasCopy: true }),
+    row({ id: "b", organizationId: "o1", brandId: "b2", hasCopy: false }),
+    row({ id: "c", organizationId: "o2", brandId: "b3", hasCopy: true }),
+  ];
+  it("filters by organization, brand and copy", () => {
+    expect(filterRows(rows, { ...NO_FILTERS, org: "o1" }).map((r) => r.id)).toEqual(["a", "b"]);
+    expect(filterRows(rows, { ...NO_FILTERS, brand: "b3" }).map((r) => r.id)).toEqual(["c"]);
+    expect(filterRows(rows, { ...NO_FILTERS, copy: "missing" }).map((r) => r.id)).toEqual(["b"]);
+    expect(filterRows(rows, { ...NO_FILTERS, copy: "has", org: "o1" }).map((r) => r.id)).toEqual(["a"]);
   });
 });
 

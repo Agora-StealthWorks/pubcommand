@@ -40,6 +40,11 @@ export type PromoRecordProps = {
   copyLabHref: string | null;
   /** The registry pickers' options while editing the links (?links=1), else null. */
   registryPicker?: RegistryPicker | null;
+  /**
+   * The promo has no copy yet (no version, no source text), e.g. a record made from Reporting results: a "Copy needed"
+   * call to action with Add draft, and the real result when there is one.
+   */
+  copyNeeded?: { result: ReactNode | null } | null;
 };
 
 const linkButton = "inline-flex min-h-11 items-center rounded-md border border-line bg-white px-3.5 text-sm font-semibold hover:bg-canvas";
@@ -60,6 +65,7 @@ export function PromoRecord(props: PromoRecordProps) {
   const addDraft = writable ? (
     <AddDraftDialog promoId={view.promoId} promoTitle={title} action={actions.addDraft} canScore={view.canScore} copyLabHref={props.copyLabHref} />
   ) : null;
+  const copyNeeded = props.copyNeeded ?? null;
 
   return (
     <div className="space-y-4">
@@ -97,7 +103,7 @@ export function PromoRecord(props: PromoRecordProps) {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {addDraft}
+          {copyNeeded ? null : addDraft}
           {showScore ? (
             <form action={actions.scoreNow}>
               <input type="hidden" name="promoId" value={view.promoId} />
@@ -114,6 +120,19 @@ export function PromoRecord(props: PromoRecordProps) {
           ) : null}
         </div>
       </header>
+
+      {copyNeeded ? (
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#fedf89] bg-[#fffaeb] p-4" aria-label="Copy needed">
+          <div className="min-w-0">
+            <h2 className="font-semibold text-[#93370d]">Copy needed: upload or paste the copy</h2>
+            <p className="mt-0.5 text-sm text-[#93370d]">
+              This promo has results but no copy yet. Add the copy so the model can read it and learn from how it did.
+            </p>
+            {copyNeeded.result ? <p className="mt-1 text-sm">{copyNeeded.result}</p> : null}
+          </div>
+          {addDraft}
+        </section>
+      ) : null}
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <HeadlineBlock view={view} versionLabel={viewed?.label ?? null} />
