@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { FREQUENCIES, PUBLICATION_STATUSES } from "../../../../../modules/pubsetup/fields";
 import { PUBLISHER_TYPES, PUBLISHER_TYPE_LABELS } from "../../../../../modules/ispy/index";
-import { editBrandAction, editGuruAction, editGuruBioAction, editPublicationAction, editPublicationSetupAction, editPublisherAction } from "./edit-actions";
+import { confirmGuruPublisherAction, editBrandAction, editGuruAction, editGuruBioAction, editPublicationAction, editPublicationSetupAction, editPublisherAction, setGuruRoleAction } from "./edit-actions";
+import { GURU_ROLE_LABELS, normalizeGuruRole } from "./guru-roles";
 import type { GuruEditor, Ref, SetupRecord } from "./records";
 
 /** The Edit boxes on record profiles. Each saves to the one owner record (edit.ts) and is audited. */
@@ -166,5 +167,39 @@ export function GuruBioForm({ guruId, editor }: { guruId: string; editor: GuruEd
         <div className="md:col-span-2"><button type="submit" className={save}>Save bio</button></div>
       </form>
     </EditBox>
+  );
+}
+
+const switchBtn = "inline-flex min-h-9 items-center rounded-md border border-line bg-white px-2 text-xs font-semibold hover:bg-canvas";
+
+/**
+ * One guru ↔ publication link with its role (Editor / Contributor) and a button to switch it. Switching is audited
+ * and makes the link the staff's, so the auto-map job never changes it. `back` picks the profile to return to.
+ */
+export function RoleSwitch({ guruId, publicationId, role, back }: { guruId: string; publicationId: string; role: string; back: "guru" | "publication" }) {
+  const current = normalizeGuruRole(role);
+  const next = current === "editor" ? "contributor" : "editor";
+  return (
+    <form action={setGuruRoleAction} className="inline-flex items-center gap-2">
+      <input type="hidden" name="guruId" value={guruId} />
+      <input type="hidden" name="publicationId" value={publicationId} />
+      <input type="hidden" name="role" value={next} />
+      <input type="hidden" name="back" value={back} />
+      <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${current === "editor" ? "bg-[#eef4ff] text-[#1e3a8a]" : "bg-canvas text-muted"}`}>{GURU_ROLE_LABELS[current]}</span>
+      <button type="submit" className={switchBtn}>Make {GURU_ROLE_LABELS[next].toLowerCase()}</button>
+    </form>
+  );
+}
+
+/** "Publisher set by mapping: check", with a Confirm button (the publisher becomes the staff's). */
+export function ConfirmPublisherForm({ guruId, publisher, source }: { guruId: string; publisher: string; source: string }) {
+  return (
+    <form action={confirmGuruPublisherAction} className="flex flex-wrap items-center gap-2 rounded-lg border border-[#fedf89] bg-[#fffaeb] px-4 py-3 text-sm">
+      <input type="hidden" name="id" value={guruId} />
+      <span>
+        <strong>Publisher set by mapping: check.</strong> {publisher} was set {source === "curated" ? "from the curated list of well-known editors" : "from the publications this guru is linked to"}. Confirm it, or pick another in Manage gurus.
+      </span>
+      <button type="submit" className={switchBtn}>Confirm {publisher}</button>
+    </form>
   );
 }

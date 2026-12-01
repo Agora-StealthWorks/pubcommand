@@ -5,6 +5,7 @@ import { ispyDb, type IspyTx } from "../ispy/db";
 import { enrichRows } from "../promo-model/directory";
 import { bucketOf } from "../promo-model/pipeline";
 import type { DirectoryRow } from "../promo-model/directory-core";
+import { editorsFirst, isContributorOnly, normalizeGuruRole, type GuruRole } from "./guru-roles";
 import {
   countMap, guruNames, sumOver,
   type BrandRow, type GuruRow, type OrgRef, type PublicationRow, type PublisherRow, type Ref,
@@ -86,8 +87,8 @@ export async function readRecordDirectory(): Promise<RecordDirectory> {
       tx.ispyPublisher.findMany({ where: { deletedAt: null }, select: { id: true, name: true, type: true, feed: true, domains: true, parentId: true, linkedOrganizationId: true } }),
       tx.ispyBrand.findMany({ where: { deletedAt: null }, select: { id: true, name: true, aliases: true, publisherId: true, linkedBrandId: true } }),
       tx.ispyPublication.findMany({ where: { deletedAt: null }, select: { id: true, name: true, aliases: true, code: true, funnel: true, publisherId: true, brandId: true, linkedOrganizationId: true, linkedCalendarPublicationId: true } }),
-      tx.ispyGuru.findMany({ select: { id: true, name: true, aliases: true, feed: true, publisherId: true, secondaryPublisherIds: true } }),
-      tx.ispyGuruPublication.findMany({ select: { guruId: true, publicationId: true } }),
+      tx.ispyGuru.findMany({ select: { id: true, name: true, aliases: true, feed: true, publisherId: true, publisherSource: true, secondaryPublisherIds: true } }),
+      tx.ispyGuruPublication.findMany({ select: { guruId: true, publicationId: true, role: true } }),
       tx.ispyGuruList.findMany({ where: { isIgnored: false }, select: { guruId: true, listId: true } }),
       orgIndex(tx),
     ]);
@@ -117,8 +118,10 @@ export async function readRecordDirectory(): Promise<RecordDirectory> {
     const calById = new Map(cals.map((c) => [c.id, c]));
     const gurusOfPub = new Map<string, Set<string>>();
     const pubsOfGuru = new Map<string, string[]>();
+    const roleOf = new Map<string, GuruRole>();
     for (const gp of guruPubs) {
       if (!pubById.has(gp.publicationId)) continue;
+      roleOf.set(`${gp.guruId}:${gp.publicationId}`, normalizeGuruRole(gp.role));
       (gurusOfPub.get(gp.publicationId) ?? gurusOfPub.set(gp.publicationId, new Set()).get(gp.publicationId)!).add(gp.guruId);
       (pubsOfGuru.get(gp.guruId) ?? pubsOfGuru.set(gp.guruId, []).get(gp.guruId)!).push(gp.publicationId);
     }
@@ -203,6 +206,7 @@ export async function readRecordDirectory(): Promise<RecordDirectory> {
       const pubs = pubIds.map((id) => pubById.get(id)!).filter(Boolean);
       const publisherIds = [...new Set([g.publisherId, ...g.secondaryPublisherIds, ...pubs.map((p) => p.publisherId)].filter((id): id is string => Boolean(id && publisherById.has(id))))];
       const main = g.publisherId ? publisherById.get(g.publisherId) : undefined;
+      const roles = pubs.map((p) => roleOf.get(`${g.id}:${p.id}`) ?? "contributor");
       return {
         kind: "guru",
         id: g.id,
@@ -214,7 +218,9 @@ export async function readRecordDirectory(): Promise<RecordDirectory> {
         publisherIds,
         org: main ? orgRef(main.linkedOrganizationId) : null,
         publisher: main ? ref(main) : null,
-        publications: pubs.map(ref),
+        publications: pubs.map((p, i) => ({ ...ref(p), role: roles[i]! })),
+        contributorOnly: isContributorOnly(roles),
+        publisherSource: g.publisherSource,
         counts: { publications: pubs.length, emails: sumOver(emailsByList, listsOfGuru.get(g.id) ?? []), promos: promosByGuru.get(g.id) ?? 0 },
       };
     });
@@ -314,7 +320,8 @@ async function recentPromos(where: Prisma.PromoWhereInput, take = RECENT): Promi
 
 // ── Profiles ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export type ProfileGuru = Ref & { aliases: string[]; role?: string };
+/** A guru on a profile: its role on the profile's publications, and whether it is a contributor everywhere. */
+export type ProfileGuru = Ref & { aliases: string[]; role?: GuruRole; contributorOnly: boolean };
 export type ProfilePublication = Ref & { code: string | null; funnel: string | null; brand: Ref | null; setupStatus: string | null; gurus: number };
 
 async function publicationList(tx: IspyTx, where: Prisma.IspyPublicationWhereInput): Promise<ProfilePublication[]> {
@@ -341,7 +348,7 @@ async function publicationList(tx: IspyTx, where: Prisma.IspyPublicationWhereInp
   });
 }
 
-/** Gurus of these publications (with their role there) plus extra guru ids (a publisher's own gurus), by name. */
+/** Gurus of these publications (with their role there) plus extra guru ids (a publisher's own gurus): editors first, then by name. */
 async function guruList(tx: IspyTx, publicationIds: string[], extraWhere?: Prisma.IspyGuruWhereInput): Promise<ProfileGuru[]> {
   const or: Prisma.IspyGuruWhereInput[] = [];
   if (publicationIds.length) or.push({ publications: { some: { publicationId: { in: publicationIds } } } });
@@ -351,9 +358,17 @@ async function guruList(tx: IspyTx, publicationIds: string[], extraWhere?: Prism
     where: { OR: or },
     orderBy: { name: "asc" },
     take: 500,
-    select: { id: true, name: true, aliases: true, publications: { where: { publicationId: { in: publicationIds } }, select: { role: true } } },
+    select: { id: true, name: true, aliases: true, publications: { where: { publication: { deletedAt: null } }, select: { publicationId: true, role: true } } },
   });
-  return gurus.map((g) => ({ id: g.id, name: g.name, aliases: g.aliases, ...(g.publications[0] ? { role: g.publications[0].role } : {}) }));
+  const wanted = new Set(publicationIds);
+  return editorsFirst(
+    gurus.map((g) => {
+      // Its role here: editor when it edits any of these publications.
+      const here = g.publications.filter((p) => wanted.has(p.publicationId)).map((p) => normalizeGuruRole(p.role));
+      const role = here.length ? (here.includes("editor") ? "editor" : "contributor") : undefined;
+      return { id: g.id, name: g.name, aliases: g.aliases, contributorOnly: isContributorOnly(g.publications.map((p) => p.role)), ...(role ? { role } : {}) };
+    }),
+  );
 }
 
 export type LinkedOrganization = OrgRef & { brands: Ref[]; setupRecords: number };
@@ -568,7 +583,9 @@ export async function loadPublicationProfile(id: string, opts: ProfileOptions = 
 export type GuruEditor = { id: string; name: string; slug: string; title: string | null; brandId: string; shortBio: string | null; longBio: string | null; specialties: string[]; organization: OrgRef };
 
 export type GuruProfile = {
-  guru: { id: string; name: string; aliases: string[]; feed: string; notes: string | null; isIgnored: boolean; isSecondaryVoice: boolean };
+  guru: { id: string; name: string; aliases: string[]; feed: string; notes: string | null; isIgnored: boolean; isSecondaryVoice: boolean; publisherSource: string | null };
+  /** Linked only as a contributor (support staff): no bio, no Brain note. */
+  contributorOnly: boolean;
   publisher: (Ref & { type: string }) | null;
   otherPublishers: Ref[];
   publications: (Ref & { code: string | null; role: string; publisher: Ref })[];
@@ -614,7 +631,7 @@ export async function loadGuruProfile(id: string, opts: ProfileOptions = {}): Pr
     const g = await tx.ispyGuru.findUnique({
       where: { id },
       select: {
-        id: true, name: true, aliases: true, feed: true, notes: true, isIgnored: true, isSecondaryVoice: true, publisherId: true, secondaryPublisherIds: true,
+        id: true, name: true, aliases: true, feed: true, notes: true, isIgnored: true, isSecondaryVoice: true, publisherId: true, publisherSource: true, secondaryPublisherIds: true,
         publications: { select: { role: true, publication: { select: { id: true, name: true, code: true, deletedAt: true, publisher: { select: { id: true, name: true } } } } } },
         lists: { select: { isPrimary: true, isIgnored: true, list: { select: { id: true, name: true, deletedAt: true } } } },
       },
@@ -637,11 +654,13 @@ export async function loadGuruProfile(id: string, opts: ProfileOptions = {}): Pr
       const organization = editorOrg.get(organizationId);
       return organization ? [{ ...e, organization }] : [];
     });
+    const livePublications = g.publications.filter((p) => !p.publication.deletedAt);
     return {
-      guru: { id: g.id, name: g.name, aliases: g.aliases, feed: g.feed, notes: g.notes, isIgnored: g.isIgnored, isSecondaryVoice: g.isSecondaryVoice },
+      guru: { id: g.id, name: g.name, aliases: g.aliases, feed: g.feed, notes: g.notes, isIgnored: g.isIgnored, isSecondaryVoice: g.isSecondaryVoice, publisherSource: g.publisherSource },
+      contributorOnly: isContributorOnly(livePublications.map((p) => p.role)),
       publisher: main,
       otherPublishers: publishers.filter((p) => p.id !== g.publisherId).map((p) => ({ id: p.id, name: p.name })),
-      publications: g.publications.filter((p) => !p.publication.deletedAt).map((p) => ({ id: p.publication.id, name: p.publication.name, code: p.publication.code, role: p.role, publisher: p.publication.publisher })).sort((a, b) => a.name.localeCompare(b.name)),
+      publications: editorsFirst(livePublications.map((p) => ({ id: p.publication.id, name: p.publication.name, code: p.publication.code, role: normalizeGuruRole(p.role), publisher: p.publication.publisher }))),
       lists: lists.sort((a, b) => a.name.localeCompare(b.name)),
       emails,
       editors,

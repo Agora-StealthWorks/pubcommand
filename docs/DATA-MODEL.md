@@ -117,6 +117,59 @@ The Brain notes Publication Setup writes for publications and editors carry the 
 
 Code: `apps/web/src/features/ispy/setup-sync.ts`.
 
+## Guru roles and auto-mapping
+
+**Two roles.** A guru's link to a publication (`ispy_guru_publications`) has a `role`: **editor** (the publication's
+main guru, who writes it) or **contributor** (support staff who sometimes appear in its emails). Nothing else is
+stored (a CHECK constraint); the default is contributor. Text roles are normalized: lead, co-editor, editor,
+editor-in-chief → editor; contributor, analyst, guest and anything else → contributor
+(`features/publications/guru-roles.ts`). Publication Setup keeps its own finer roles (`pubsetup_publication_editors.role`);
+its lead and co-editor become editor when the Setup sync links the editor's guru to the registry publication.
+
+- A guru with links and no editor link is **contributor-only**: it has no Brain note (a note it had is removed), no
+  bio box, and the Gurus directory hides it unless **Show contributors** is on. Publication profiles list editors first
+  (as records) and contributors as plain names; publication notes do the same.
+- Each link records who set it (`source`): `auto` (imports, mailing lists, Publication Setup, the auto-map job) or
+  `staff` (a person in the console: Manage gurus, or **Make editor / Make contributor** on a profile, audited
+  `ispy.guru.role_changed`). No job changes a `staff` link.
+- **One publisher per guru.** `ispy_gurus.publisher_id` is the guru's one publisher. `publisher_source` says who set it:
+  null (set before this existed), `staff`, `auto` or `curated`. A person who picks or clears the publisher in Manage
+  gurus sets `staff`. `auto` / `curated` show **Publisher set by mapping: check** on the profile until a person confirms
+  it (`ispy.guru.publisher_confirmed`), which makes it `staff`. The old `secondary_publisher_ids` column is still read
+  but nothing writes it.
+
+**The job `publications.auto-map`** (manual only, from Usage → Jobs or MCP `run_job`; `dryRun` decides everything and
+writes nothing) maps what the data makes clear and lists the rest. Code: `features/publications/auto-map-core.ts`
+(rules, pure) and `auto-map.ts` (database).
+
+1. **Roles first.** An `auto` contributor link becomes editor when: the publication's Publication Setup record lists
+   the guru (`pubsetup_editors.ispy_guru_id`) as lead or co-editor; the guru's full name (or a two-word alias) is in
+   the publication's name or an alias ("Ian King's Profits Reserve"), or its distinctive surname is the name's first
+   word or in the possessive ("The Skousen Report", not "Green Energy Report"; a surname that is a common word or
+   that another guru on the publication shares never counts alone); or it is the publication's only guru. Never
+   downgraded.
+2. **Guru publisher** (only when `publisher_id` is empty, the guru is not ignored, and `publisher_source` is not
+   `staff`): links to one publisher's publications → that publisher. Several → the publisher with the most links,
+   editor links counting double. A true tie at the top, or a top publisher with fewer than 2 links, goes to review.
+3. **Curated** (`features/publications/curated-gurus.json`: well-known editors and their one publisher): a guru still
+   without a publisher, found by name or alias in the same feed, takes the curated publisher when that publisher exists
+   in the registry (by name) and the guru's links are not a majority (more than half the weight) for another publisher.
+   When the links already decide, they win (counted as "curated overruled").
+4. **Pub code** (only when `code` is empty): the one distinct editorial pub code across the publication's lists
+   (normalized, upper-case letters and digits), when no other publication of the same publisher has it or would take
+   it in the same run. Publications linked to Publication Setup are left to the Setup sync (set the code there).
+
+Every write is conditional (still empty / still an `auto` contributor), so a person's change made meanwhile wins and a
+second run changes nothing. Each change is audited on the platform (`ispy.guru.publisher_mapped` and
+`ispy.guru.role_mapped` on `ispy_guru`, `ispy.publication.code_mapped` on `ispy_publication`, with the reason and
+evidence) plus a run summary (`publications.auto_map.run`). The first 40 changed records get their Brain notes
+rewritten right away; `publications.brain-sync` does the rest that night.
+
+**Needs mapping.** Console → Publications → Gurus / Publications → **Needs mapping** (`?unmapped=1`) runs the same rules
+on the live data and lists what they leave: gurus with a tie, too few links, no links, a contradicted or unknown curated
+suggestion (with the suggestion, the links per publisher and the guru's lists), gurus whose publisher was set by mapping
+and is not confirmed yet, and publications with no code (no list code, several, a clash, or in Publication Setup).
+
 ## Record profiles, Link to publisher and Brain notes
 
 **Profiles.** Console → Publications has a directory and a profile page for each kind of record: Publishers

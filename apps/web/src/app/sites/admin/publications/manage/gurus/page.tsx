@@ -3,10 +3,10 @@ import { FEED_LABELS, FEEDS, isOneOf, type Feed } from "../../../../../../../../
 import { linkGuruList, linkGuruPublication, saveGuru, unlinkGuruList, unlinkGuruPublication } from "@/features/ispy/console-actions";
 import { Back, btnPrimary, btnSm, card, input, label, Pill, SortTh, sortRows, td, th } from "@/features/ispy/console-ui";
 import { ispyDb } from "@/features/ispy/db";
+import { GURU_ROLES, GURU_ROLE_LABELS, guruRoleLabel, normalizeGuruRole } from "@/features/publications/guru-roles";
 
 export const metadata = { title: "iSpy · Gurus" };
 
-const ROLES = ["lead", "co-editor", "contributor", "analyst", "guest"];
 
 export default async function GurusPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const query = await searchParams;
@@ -40,7 +40,7 @@ export default async function GurusPage({ searchParams }: { searchParams: Promis
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">Gurus</h2>
-          <p className="max-w-3xl text-sm text-muted">Editors and voices, the publications they write for (with their role) and the lists they appear on. A byline on an affiliate send never makes a guru a member of the affiliate&apos;s list.</p>
+          <p className="max-w-3xl text-sm text-muted">Editors and contributors, the publications they write for (with their role: Editor is the main guru, Contributor is support staff seen in emails) and the lists they appear on. Linking an existing publication again changes the role. A byline on an affiliate send never makes a guru a member of the affiliate&apos;s list.</p>
         </div>
         <nav aria-label="Feed" className="inline-flex gap-1 rounded-lg border border-line bg-white p-1">
           {FEEDS.map((f) => (
@@ -99,15 +99,27 @@ export default async function GurusPage({ searchParams }: { searchParams: Promis
                   </td>
                   <td className={td}>{g.publisherId ? publisherName.get(g.publisherId) ?? "—" : "—"}</td>
                   <td className={td}>
-                    {g.publications.map((p) => (
-                      <form key={p.publicationId} action={unlinkGuruPublication} className="flex flex-wrap items-center gap-1">
-                        <Back to={back} />
-                        <input type="hidden" name="guruId" value={g.id} />
-                        <input type="hidden" name="publicationId" value={p.publicationId} />
-                        <span>{p.publication.name} <span className="text-muted">({p.role})</span></span>
-                        <button type="submit" className="text-xs text-[#912018] underline" aria-label={`Unlink ${p.publication.name}`}>remove</button>
-                      </form>
-                    ))}
+                    {g.publications.map((p) => {
+                      const next = normalizeGuruRole(p.role) === "editor" ? "contributor" : "editor";
+                      return (
+                        <div key={p.publicationId} className="flex flex-wrap items-center gap-1">
+                          <span>{p.publication.name} <span className="text-muted">({guruRoleLabel(p.role)})</span></span>
+                          <form action={linkGuruPublication} className="inline">
+                            <Back to={back} />
+                            <input type="hidden" name="guruId" value={g.id} />
+                            <input type="hidden" name="publicationId" value={p.publicationId} />
+                            <input type="hidden" name="role" value={next} />
+                            <button type="submit" className="text-xs underline" aria-label={`Make ${GURU_ROLE_LABELS[next].toLowerCase()} on ${p.publication.name}`}>make {GURU_ROLE_LABELS[next].toLowerCase()}</button>
+                          </form>
+                          <form action={unlinkGuruPublication} className="inline">
+                            <Back to={back} />
+                            <input type="hidden" name="guruId" value={g.id} />
+                            <input type="hidden" name="publicationId" value={p.publicationId} />
+                            <button type="submit" className="text-xs text-[#912018] underline" aria-label={`Unlink ${p.publication.name}`}>remove</button>
+                          </form>
+                        </div>
+                      );
+                    })}
                   </td>
                   <td className={td}>
                     {g.lists.map((l) => (
@@ -137,14 +149,14 @@ export default async function GurusPage({ searchParams }: { searchParams: Promis
                               </option>
                             ))}
                           </select>
-                          <select name="role" aria-label="Role" defaultValue="lead" className="pc-control">
-                            {ROLES.map((r) => (
+                          <select name="role" aria-label="Role" defaultValue="editor" className="pc-control">
+                            {GURU_ROLES.map((r) => (
                               <option key={r} value={r}>
-                                {r}
+                                {GURU_ROLE_LABELS[r]}
                               </option>
                             ))}
                           </select>
-                          <button className={btnSm} type="submit">Link publication</button>
+                          <button className={btnSm} type="submit">Link or change role</button>
                         </form>
                         <form action={linkGuruList} className="flex flex-wrap items-end gap-2">
                           <Back to={back} />
