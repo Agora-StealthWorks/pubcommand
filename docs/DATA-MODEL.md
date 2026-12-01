@@ -386,8 +386,13 @@ Both directions stay in step (`org-brand.ts`):
 - **Every link change** goes through `applyRegistryBrandLink`: the brand's publications carry the brand and
   organization; a link is refused while the brand's publications have Publication Setup records in another brand.
 - **Unlinks are remembered** (`ispy_settings` `brand-unlinked:<ispyBrandId>`, set by a staff unlink or a Settings
-  remove, cleared by a staff link): the automatic link leaves those brands alone.
+  remove, cleared by a staff link): neither automatic link (registry → organization, nor `ensureIspyBrand`'s
+  organization → registry name match) re-links those brands.
+- **The PubCommand brand must belong to the publisher's organization**; a brand moved to another organization's publisher
+  must be unlinked first (the save rolls back). A console rename renames the organization brand only when the registry
+  name changed (linking never renames it); Manage and Edit brand keep the old name as an alias.
 - **Removing** a registry brand linked to an organization brand is refused (bulk remove, Manage), like a linked publisher.
 - **A publisher form** (Manage, iSpy console) that changes the publisher's organization goes through
-  `linkOrganizationToPublisher` / `unlinkOrganizationPublisher` (`applyPublisherOrganization`), never a bare column write;
+  `linkOrganizationToPublisher` / `unlinkOrganizationPublisher` (`applyPublisherOrganization`), never a bare column write,
+  keeping the type picked in the form (`keepType`); an organization already linked to another publisher is refused;
   a publisher linked to an organization cannot be a group or an affiliate.

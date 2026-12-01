@@ -6,7 +6,7 @@ import { platformTx, rawPrisma } from "@pubcommand/db";
 // Outside a request: work scheduled for after the response is dropped (Brain notes).
 vi.mock("next/server", () => ({ after: () => undefined }));
 
-const { applyRegistryBrandLink, ensureOrgBrandForRegistryBrand, onOrgBrandCreated, onOrgBrandDeleting, onOrgBrandRenamed, renameOrgBrandOf, syncRegistryBrandsToOrganizations } = await import("./org-brand");
+const { applyRegistryBrandLink, ensureOrgBrandForRegistryBrand, onOrgBrandCreated, onOrgBrandDeleted, onOrgBrandRenamed, orgBrandRecordIds, renameOrgBrandOf, syncRegistryBrandsToOrganizations } = await import("./org-brand");
 const { bulkRemove } = await import("./bulk");
 const { quickAddBrand } = await import("./quick-add");
 
@@ -125,8 +125,9 @@ describe("registry brands reach their organization", () => {
     const made = await ensureOrgBrandForRegistryBrand(reg.id, ids.user);
     if (made.status !== "created") throw new Error("expected a new brand");
     const pub = await platformTx((tx) => tx.ispyPublication.create({ data: { publisherId: ids.linked, brandId: reg.id, name: `Doomed Letter ${S}`, linkedBrandId: made.brandId, linkedOrganizationId: ids.org }, select: { id: true } }));
-    await onOrgBrandDeleting(made.brandId, ids.user);
+    const records = await orgBrandRecordIds(made.brandId);
     await rawPrisma().brand.delete({ where: { id: made.brandId } });
+    await onOrgBrandDeleted(made.brandId, records, ids.user);
     const row = await platformTx((tx) => tx.ispyBrand.findUniqueOrThrow({ where: { id: reg.id }, select: { linkedBrandId: true } }));
     expect(row.linkedBrandId).toBeNull();
     expect((await platformTx((tx) => tx.ispyPublication.findUniqueOrThrow({ where: { id: pub.id }, select: { linkedBrandId: true } }))).linkedBrandId).toBeNull();
@@ -138,5 +139,49 @@ describe("registry brands reach their organization", () => {
     const result = await bulkRemove("brand", [reg.id], ids.user);
     expect(JSON.stringify(result)).toMatch(/unlink it first/);
     expect((await platformTx((tx) => tx.ispyBrand.findUniqueOrThrow({ where: { id: reg.id }, select: { deletedAt: true } }))).deletedAt).toBeNull();
+  });
+
+  it("a remembered unlink is not undone by the organization → registry link either", async () => {
+    const { ensureIspyBrand } = await import("../ispy/structure");
+    const brand = await rawPrisma().brand.create({ data: { organizationId: ids.org, name: `Kept Apart ${S}`, slug: `kept-${suffix}` } });
+    const reg = await platformTx((tx) => tx.ispyBrand.create({ data: { publisherId: ids.linked, name: `Kept Apart ${S}`, linkedBrandId: brand.id }, select: { id: true } }));
+    expect((await platformTx((tx) => applyRegistryBrandLink(tx, reg.id, null))).ok).toBe(true);
+    const got = await platformTx((tx) => ensureIspyBrand(tx, ids.linked, brand.id));
+    expect(got).not.toBe(reg.id);
+    expect((await platformTx((tx) => tx.ispyBrand.findUniqueOrThrow({ where: { id: reg.id }, select: { linkedBrandId: true } }))).linkedBrandId).toBeNull();
+  });
+
+  it("linking or an unchanged name never renames the organization's brand", async () => {
+    const brand = await rawPrisma().brand.create({ data: { organizationId: ids.org, name: `The Club ${S}`, slug: `club-${suffix}` } });
+    const reg = await platformTx((tx) => tx.ispyBrand.create({ data: { publisherId: ids.linked, name: `Club ${S}` }, select: { id: true } }));
+    expect((await platformTx((tx) => applyRegistryBrandLink(tx, reg.id, brand.id))).ok).toBe(true);
+    expect(await platformTx((tx) => renameOrgBrandOf(tx, reg.id, `Club ${S}`, `Club ${S}`))).toBeNull();
+    expect((await rawPrisma().brand.findUniqueOrThrow({ where: { id: brand.id } })).name).toBe(`The Club ${S}`);
+  });
+
+  it("refuses a PubCommand brand of another organization", async () => {
+    const db = rawPrisma();
+    const other = await db.organization.create({ data: { name: `Other House ${S}`, slug: `ob2-${suffix}`, planId: ids.plan, seatLimit: 5 } });
+    const foreign = await db.brand.create({ data: { organizationId: other.id, name: `Foreign ${S}`, slug: `foreign-${suffix}` } });
+    const reg = await platformTx((tx) => tx.ispyBrand.create({ data: { publisherId: ids.linked, name: `Wants Foreign ${S}` }, select: { id: true } }));
+    const result = await platformTx((tx) => applyRegistryBrandLink(tx, reg.id, foreign.id));
+    expect(result.ok).toBe(false);
+    await db.organization.delete({ where: { id: other.id } });
+  });
+
+  it("a publisher form link keeps the type staff picked", async () => {
+    const { linkOrganizationToPublisher } = await import("./link");
+    const db = rawPrisma();
+    const org2 = await db.organization.create({ data: { name: `Typed House ${S}`, slug: `ob3-${suffix}`, planId: ids.plan, seatLimit: 5 } });
+    await db.brand.create({ data: { organizationId: org2.id, name: `Typed Brand ${S}`, slug: `typed-${suffix}` } });
+    const pub = await platformTx((tx) => tx.ispyPublisher.create({ data: { name: `Typed Publishing ${S}`, type: "COMPETITOR" }, select: { id: true } }));
+    const linked = await linkOrganizationToPublisher({ organizationId: org2.id, publisherId: pub.id, actorId: ids.user, keepType: true });
+    expect(linked.ok).toBe(true);
+    expect((await platformTx((tx) => tx.ispyPublisher.findUniqueOrThrow({ where: { id: pub.id }, select: { type: true } }))).type).toBe("COMPETITOR");
+    await platformTx(async (tx) => {
+      await tx.ispyBrand.deleteMany({ where: { publisherId: pub.id } });
+      await tx.ispyPublisher.delete({ where: { id: pub.id } });
+    });
+    await db.organization.delete({ where: { id: org2.id } });
   });
 });

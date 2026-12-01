@@ -86,7 +86,7 @@ export async function editBrand(actorId: string, id: string, v: Values): Promise
     const linked = await applyRegistryBrandLink(tx, id, linkedBrandId);
     if (!linked.ok) return linked;
     await tx.ispyBrand.update({ where: { id }, data: { name, aliases } });
-    return { ok: true as const, renamed: await renameOrgBrandOf(tx, id, name) };
+    return { ok: true as const, renamed: await renameOrgBrandOf(tx, id, name, b.name) };
   });
   if (!step.ok) return step;
   clearRegistryCache();

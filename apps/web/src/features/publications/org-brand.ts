@@ -111,12 +111,16 @@ type Tx = Parameters<Parameters<typeof ispyDb>[0]>[0];
  * brand's publications have Publication Setup records in another PubCommand brand (they would be moved back).
  */
 export async function applyRegistryBrandLink(tx: Tx, ispyBrandId: string, linkedBrandId: string | null): Promise<{ ok: true } | { ok: false; error: string }> {
-  const current = await tx.ispyBrand.findUnique({ where: { id: ispyBrandId }, select: { linkedBrandId: true } });
+  const current = await tx.ispyBrand.findUnique({ where: { id: ispyBrandId }, select: { linkedBrandId: true, publisher: { select: { linkedOrganizationId: true } } } });
   if (!current) return { ok: false, error: "That brand no longer exists." };
+  // The PubCommand brand must be a brand of the publisher's organization (also after a move to another publisher).
+  const target = linkedBrandId ? await tx.brand.findUnique({ where: { id: linkedBrandId }, select: { organizationId: true } }) : null;
+  if (linkedBrandId && !target) return { ok: false, error: "That PubCommand brand no longer exists." };
+  if (target && target.organizationId !== current.publisher.linkedOrganizationId) {
+    return { ok: false, error: "That PubCommand brand belongs to another organization than this brand's publisher. Unlink it first (no PubCommand brand), or pick one of the publisher's organization's brands." };
+  }
   if (current.linkedBrandId === linkedBrandId) return { ok: true };
-  if (linkedBrandId) {
-    const target = await tx.brand.findUnique({ where: { id: linkedBrandId }, select: { organizationId: true } });
-    if (!target) return { ok: false, error: "That PubCommand brand no longer exists." };
+  if (linkedBrandId && target) {
     const records = await tx.ispyPublication.findMany({ where: { brandId: ispyBrandId, deletedAt: null, linkedCalendarPublicationId: { not: null } }, select: { linkedCalendarPublicationId: true } });
     const elsewhere = records.length
       ? await tx.calendarPublication.count({ where: { id: { in: records.map((r) => r.linkedCalendarPublicationId!) }, NOT: { brandId: linkedBrandId } } })
@@ -137,8 +141,13 @@ async function rememberBrandUnlinked(tx: Tx, ispyBrandId: string) {
   await tx.ispySetting.upsert({ where: { key: brandUnlinkedKey(ispyBrandId) }, create: { key: brandUnlinkedKey(ispyBrandId), value: { at: new Date().toISOString() } }, update: { value: { at: new Date().toISOString() } } });
 }
 
-/** A registry brand renamed in the console: its organization brand takes the name (Settings shows the same name). */
-export async function renameOrgBrandOf(tx: Tx, ispyBrandId: string, name: string): Promise<{ organizationId: string; brandId: string } | null> {
+/**
+ * A registry brand renamed in the console: its organization brand takes the name (Settings shows the same name).
+ * Callers pass `previous` (the registry name before the save): nothing happens unless it changed, so linking or an
+ * alias edit never renames the organization's brand.
+ */
+export async function renameOrgBrandOf(tx: Tx, ispyBrandId: string, name: string, previous: string | null = null): Promise<{ organizationId: string; brandId: string } | null> {
+  if (previous !== null && previous === name) return null;
   const row = await tx.ispyBrand.findUnique({ where: { id: ispyBrandId }, select: { linkedBrandId: true } });
   if (!row?.linkedBrandId) return null;
   const brand = await tx.brand.findUnique({ where: { id: row.linkedBrandId }, select: { id: true, name: true, organizationId: true } });
@@ -178,20 +187,28 @@ export async function onOrgBrandRenamed(brandId: string, name: string, actorId: 
       await tx.ispyBrand.update({ where: { id: r.id }, data: { name, aliases } });
     }
     return rows.filter((r) => r.name !== name).map((r) => r.id);
-  }).catch(() => [] as string[]);
+  }).catch((error: unknown) => {
+    console.error("[publications] org brand rename → registry failed", error);
+    return [] as string[];
+  });
   if (!changed.length) return;
   clearRegistryCache();
   for (const id of changed) await appendPlatformAudit({ actorId, action: "ispy.brand.updated", targetType: "ispy_brand", targetId: id, metadata: { via: "organization_settings", renamed: true } });
 }
 
-export async function onOrgBrandDeleting(brandId: string, actorId: string | null): Promise<void> {
+/** The Publication Setup records of an organization brand: collected before it is deleted (they are deleted with it). */
+export async function orgBrandRecordIds(brandId: string): Promise<string[]> {
+  return ispyDb(async (tx) => (await tx.calendarPublication.findMany({ where: { brandId }, select: { id: true } })).map((r) => r.id));
+}
+
+/** After an organization brand was deleted: clear registry links to it and to its (deleted) Publication Setup records. */
+export async function onOrgBrandDeleted(brandId: string, recordIds: readonly string[], actorId: string | null): Promise<void> {
   const cleared = await ispyDb(async (tx) => {
-    const records = (await tx.calendarPublication.findMany({ where: { brandId }, select: { id: true } })).map((r) => r.id);
     const brands = await tx.ispyBrand.findMany({ where: { linkedBrandId: brandId }, select: { id: true } });
     await tx.ispyBrand.updateMany({ where: { linkedBrandId: brandId }, data: { linkedBrandId: null } });
     for (const b of brands) await rememberBrandUnlinked(tx, b.id);
     await tx.ispyPublication.updateMany({ where: { linkedBrandId: brandId }, data: { linkedBrandId: null } });
-    if (records.length) await tx.ispyPublication.updateMany({ where: { linkedCalendarPublicationId: { in: records } }, data: { linkedCalendarPublicationId: null } });
+    if (recordIds.length) await tx.ispyPublication.updateMany({ where: { linkedCalendarPublicationId: { in: [...recordIds] } }, data: { linkedCalendarPublicationId: null } });
     return brands.map((b) => b.id);
   }).catch((error: unknown) => {
     console.error("[publications] org brand delete → registry failed", error);
@@ -205,17 +222,17 @@ export async function onOrgBrandDeleting(brandId: string, actorId: string | null
 /**
  * A publisher form (Manage, iSpy console) changed the publisher's organization: it goes through Link to publisher or
  * Unlink, never a bare column write, so the organization's brands and Publication Setup records come in and an unlink
- * is remembered. An unchanged link still gets the publisher's registry brands made organization brands. Returns a
- * sentence to add to the form's notice ("" when nothing to say).
+ * is remembered. The type staff picked in the form is kept. An unchanged link still gets the publisher's registry
+ * brands made organization brands. Returns a sentence to add to the form's notice ("" when nothing to say).
  */
 export async function applyPublisherOrganization(publisherId: string, before: string | null, after: string | null, actorId: string): Promise<string> {
   const { linkOrganizationToPublisher, unlinkOrganizationPublisher } = await import("./link");
   if (before === after) {
-    if (after) await syncRegistryBrandsToOrganizations(actorId, { publisherId }).catch(() => null);
+    if (after) await syncRegistryBrandsToOrganizations(actorId, { publisherId }).catch((error: unknown) => console.error("[publications] brand sync failed", error));
     return "";
   }
   if (before) await unlinkOrganizationPublisher({ organizationId: before, actorId }).catch((error: unknown) => console.error("[publications] unlink failed", error));
   if (!after) return " Unlinked from its organization.";
-  const linked = await linkOrganizationToPublisher({ organizationId: after, publisherId, actorId });
+  const linked = await linkOrganizationToPublisher({ organizationId: after, publisherId, actorId, keepType: true });
   return linked.ok ? " Linked to its organization: its brands and Publication Setup publications are in." : ` Linking the organization failed: ${linked.error}`;
 }

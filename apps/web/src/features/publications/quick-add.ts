@@ -116,7 +116,10 @@ export async function quickAddBrand(input: { name: string; publisherId: string |
   clearRegistryCache();
   await audit(actorId, "ispy.brand.created", "ispy_brand", made.id, { linked: false, ...VIA });
   // A brand of a publisher linked to an organization is a brand of that organization too.
-  const org = await ensureOrgBrandForRegistryBrand(made.id, actorId).catch(() => null);
+  const org = await ensureOrgBrandForRegistryBrand(made.id, actorId).catch((error: unknown) => {
+    console.error("[publications] quick add brand → organization failed", error);
+    return null;
+  });
   const notice = org?.status === "created" ? `${name} added, and added to its organization's brands.` : org?.status === "linked" ? `${name} added and linked to its organization's brand.` : `${name} added.`;
   return { ok: true, id: made.id, href: recordPath.brand(made.id), notice };
 }
