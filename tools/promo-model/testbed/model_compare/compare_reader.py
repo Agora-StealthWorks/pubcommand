@@ -8,7 +8,8 @@ promo text to the other model, with no access to results.
 
 Prints: (1) how closely the model's answers agree with Claude's, question by question;
 (2) the five-cut backtest for Claude alone, the other model alone, and the two averaged.
-Tested offline by feeding Claude's own answers back in. The API-calling side (run_reader_openrouter.py) is NOT tested.
+Tested offline by feeding Claude's own answers back in. The API callers (run_reader_openrouter.py, run_reader_jev.py) were tested 2026-11-30.
+--base <answers.jsonl> compares against another answer file instead of Claude's (repeat-run agreement: run 2 vs run 1).
 """
 import sys, json, argparse, numpy as np, pandas as pd
 from scipy import stats
@@ -16,10 +17,10 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.linear_model import RidgeCV
 
-ap = argparse.ArgumentParser(); ap.add_argument('answers'); ap.add_argument('--rubric', type=int, default=1); ap.add_argument('--pack', default='..')
+ap = argparse.ArgumentParser(); ap.add_argument('answers'); ap.add_argument('--rubric', type=int, default=1); ap.add_argument('--pack', default='..'); ap.add_argument('--base', default='', help='answers to compare against instead of Claude (e.g. run 1 of the same model, for repeat-run agreement)')
 a = ap.parse_args()
 K = pd.read_csv(f'{a.pack}/results_only/promo_key_map.csv').set_index('promo_file_number')
-base = f"{a.pack}/{'full_blind_reading_raw.jsonl' if a.rubric == 1 else 'round2_reading_raw.jsonl'}"
+base = a.base or f"{a.pack}/{'full_blind_reading_raw.jsonl' if a.rubric == 1 else 'round2_reading_raw.jsonl'}"
 CAT = ['kind', 'format', 'lead_type', 'emotion']; SKIP = ['n', 'recognised', 'strongest', 'weakest', 't_known']
 
 def load(path):
@@ -33,7 +34,7 @@ def load(path):
 C = load(base); O = load(a.answers); ns = sorted(set(C.index) & set(O.index) & set(K.index))
 print(f'promos answered by both: {len(ns)} of {len(K)}')
 C, O, k = C.loc[ns], O.loc[ns], K.loc[ns]
-num = [c for c in C.columns if c not in CAT + SKIP and c in O.columns]
+num = [c for c in C.columns if c not in CAT + SKIP and c in O.columns and not str(c).startswith('_')]   # '_' keys: run metadata, not answers
 Cn = C[num].apply(pd.to_numeric, errors='coerce'); On = O[num].apply(pd.to_numeric, errors='coerce')
 Cn = Cn.fillna(Cn.median()); On = On.fillna(On.median()).fillna(0)
 
