@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { activeSubHref, underPath as under, type OrgSubNavItem } from "@/features/navigation/org-nav-items";
 import { SidebarApp } from "./sidebar-app";
 
 /**
@@ -10,23 +11,12 @@ import { SidebarApp } from "./sidebar-app";
  * read from the browser (usePathname), not from the layout's request.
  */
 
-export type OrgNavApp = { moduleId: string; name: string; icon: string; href: string; subnav: { label: string; href: string }[] };
+export type OrgNavApp = { moduleId: string; name: string; icon: string; href: string; subnav: OrgSubNavItem[] };
 export type OrgNavGroup = { category: string; apps: OrgNavApp[] };
-
-function under(pathname: string, href: string): boolean {
-  return pathname === href || pathname.startsWith(`${href}/`);
-}
 
 function currentApp(groups: readonly OrgNavGroup[], pathname: string): OrgNavApp | null {
   for (const group of groups) for (const app of group.apps) if (under(pathname, app.href)) return app;
   return null;
-}
-
-/** The sub-menu item for this path: the longest href that matches (so /websites/posts/new beats /websites/posts). */
-function activeSubHref(items: { href: string }[], pathname: string): string | null {
-  let best: string | null = null;
-  for (const item of items) if (under(pathname, item.href) && (!best || item.href.length > best.length)) best = item.href;
-  return best;
 }
 
 export function orgNavClass(active: boolean) {

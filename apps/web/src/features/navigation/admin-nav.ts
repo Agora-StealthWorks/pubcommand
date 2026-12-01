@@ -14,6 +14,8 @@ export type AdminNavLink = {
   superAdminOnly?: boolean;
   /** Extra paths that count as this page (e.g. the old /audit under Usage). */
   alsoActive?: (pathname: string) => boolean;
+  /** Paths under this link's href that belong to another page (e.g. /promo-studio/new is not the Promo Directory). */
+  notActive?: (pathname: string) => boolean;
   /** One line for landing pages (Platform Settings). */
   description?: string;
 };
@@ -21,6 +23,19 @@ export type AdminNavLink = {
 export type AdminNavGroup = { id: string; label: string; children: AdminNavLink[] };
 
 export type AdminNavEntry = AdminNavLink | AdminNavGroup;
+
+const under = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
+
+/** The Promo Analyzer's pages (upload and its tool tabs); every other /promo-studio page is the Promo Directory (promo profiles). */
+const PROMO_ANALYZER_PATHS = [
+  "/promo-studio/new",
+  "/promo-studio/copy-lab",
+  "/promo-studio/performance",
+  "/promo-studio/lessons",
+  "/promo-studio/directory",
+  "/promo-studio/bulk",
+  "/promo-studio/training",
+];
 
 export const ADMIN_NAV: AdminNavEntry[] = [
   // Admin Settings first (above Organizations), as Stephen asked.
@@ -92,7 +107,32 @@ export const ADMIN_NAV: AdminNavEntry[] = [
       { href: "/brain/chat", label: "BrainChat", permissions: [PLATFORM_PERMISSIONS.manageBrain] },
     ],
   },
-  { href: "/promo-studio", label: "Promo Analyzer", permissions: [PLATFORM_PERMISSIONS.manageBrain] },
+  // Promos: the console's Promo Directory and Promo Analyzer (its tool tabs count as the Analyzer), and the Promo
+  // Model's tracking and rules (the same staff as Reporting: its results come from Reporting's sales).
+  {
+    id: "promos",
+    label: "Promos",
+    children: [
+      {
+        href: "/promo-studio",
+        label: "Promo Directory",
+        permissions: [PLATFORM_PERMISSIONS.manageBrain],
+        notActive: (pathname) => PROMO_ANALYZER_PATHS.some((path) => under(pathname, path)) || under(pathname, "/promo-studio/model"),
+      },
+      {
+        href: "/promo-studio/new",
+        label: "Promo Analyzer",
+        permissions: [PLATFORM_PERMISSIONS.manageBrain],
+        alsoActive: (pathname) => PROMO_ANALYZER_PATHS.some((path) => under(pathname, path)),
+      },
+      {
+        href: "/promo-model",
+        label: "Promo Model",
+        permissions: [PLATFORM_PERMISSIONS.viewReporting],
+        alsoActive: (pathname) => under(pathname, "/promo-studio/model"),
+      },
+    ],
+  },
   {
     href: "/intel/videos",
     label: "VidRipper",
@@ -102,8 +142,6 @@ export const ADMIN_NAV: AdminNavEntry[] = [
   { href: "/ispy", label: "iSpy", permissions: [PLATFORM_PERMISSIONS.manageIspy] },
   { href: "/track-record", label: "Track Record", permissions: [PLATFORM_PERMISSIONS.viewOrgs] },
   { href: "/reporting", label: "Reporting", permissions: [PLATFORM_PERMISSIONS.viewReporting] },
-  // Promo model tracking and rules: the same staff as Reporting (its results come from Reporting's sales).
-  { href: "/promo-model", label: "Promo model", permissions: [PLATFORM_PERMISSIONS.viewReporting] },
 ];
 
 export function isAdminNavGroup(entry: AdminNavEntry): entry is AdminNavGroup {
@@ -131,6 +169,7 @@ export function visibleAdminNav(role: PlatformRole, entries: AdminNavEntry[] = A
 /** Is this link the current page? The deepest matching link wins, so /brain/chat is BrainChat, not Brain. */
 export function adminLinkActive(pathname: string, link: AdminNavLink, siblings: AdminNavLink[] = []): boolean {
   if (link.alsoActive?.(pathname)) return true;
+  if (link.notActive?.(pathname)) return false;
   if (link.href === "/") return pathname === "/";
   const matches = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
   if (!matches(link.href)) return false;

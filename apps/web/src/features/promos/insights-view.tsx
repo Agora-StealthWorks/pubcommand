@@ -3,8 +3,9 @@ import Link from "next/link";
 import { TIER_LABELS, TIER_TONE, type TierKey } from "../../../../../modules/promo-studio/performance";
 import { calibrationStats, type CalibrationPoint } from "../../../../../modules/promo-studio/similar";
 
+/** The Promo Analyzer's tool tabs (sidebar: Promos → Promo Analyzer). The Promo Directory has its own sidebar item. */
 export const INSIGHT_VIEWS = [
-  ["", "Promo Directory"],
+  ["new", "Upload & score"],
   ["copy-lab", "Copy lab"],
   ["performance", "Performance"],
   ["lessons", "Lessons"],
@@ -19,7 +20,7 @@ export function InsightsNav({ active }: { active: string }) {
       {INSIGHT_VIEWS.map(([key, label]) => (
         <Link
           key={key}
-          href={key ? `/promo-studio/${key}` : "/promo-studio"}
+          href={`/promo-studio/${key}`}
           className={`inline-flex min-h-11 shrink-0 items-center border-b-2 px-3 text-sm font-medium ${active === key ? "border-accent text-accent" : "border-transparent text-muted hover:text-ink"}`}
         >
           {label}
