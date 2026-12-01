@@ -81,7 +81,8 @@ Every promo has a **Visibility**. Platform admins (super admin and admin) can ch
 When nobody has chosen, PubCommand picks a **default**: a promo with a creative code, or from a publisher that is not
 on PubCommand (for example Brownstone or another competitor), is **All organizations**; a promo of a PubCommand
 organization's publication without a creative code is **Organization only**. Promos kept in the console follow the
-same rule. The default updates by itself when the promo's links or codes change.
+same rule (they are no longer **Platform admins only** by default); set one to **Platform admins only** yourself if
+it should stay in the console. The default updates by itself when the promo's links or codes change.
 
 Visibility is one of the promo's own settings, not a column in the Promo Directory.
 

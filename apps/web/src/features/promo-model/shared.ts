@@ -101,7 +101,8 @@ export async function loadSharedPromo(viewer: { organizationId: string; console:
     view,
     owner: { organizationId: source.organizationId, organizationName: source.organizationName, organizationSlug: viewer.console ? source.organizationSlug : "", brandName: source.brandName },
     // Real results from Reporting: grades, lists, dates; never money for anyone but the owner (this is never the owner).
-    reporting: await loadPromoReporting(source.organizationId, promoId, { includeMoney: false }),
+    // The console sees all of Reporting: orders and revenue over every sales row of the codes, with the details.
+    reporting: await loadPromoReporting(source.organizationId, promoId, viewer.console ? { moneyFor: null, moneyAll: true } : { moneyFor: null, detail: false }),
     missingLinks: viewer.console && source.missingLinks,
   };
 }

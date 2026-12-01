@@ -8,7 +8,7 @@
  *   (normalizeCode), so "TPU UNICORN - 1" matches "TPUUNICORN1". A promo's codes are its promo_codes creative and alias
  *   rows plus the codes in promos.promo_code.
  * - Everything is read at query time from sales_records (no cached copy to keep in step), through the expression index
- *   `sales_records_code_key_idx` (migration 20261201220000): every query filters on exactly
+ *   `sales_records_code_key_idx` (migration 20261201230000): every query filters on exactly
  *   `regexp_replace(upper(creative_code), '[^A-Z0-9]', '', 'g') = ANY(keys)`. SQL is inline with plain parameters
  *   (AGENTS.md: no Prisma.sql fragments).
  * - Money (first-30-day orders and revenue) is returned only when the caller says the viewer is the promo's owner
@@ -65,39 +65,56 @@ export function mailMonthsOf(keys: readonly string[], mailDates: ReadonlyMap<str
 export type PromoReportingResult = {
   /** The creative codes as Reporting writes them. */
   codes: string[];
-  rows: number;
-  firstSale: string;
-  lastSale: string;
+  /** Sales rows, first and last sale: the owner organization's view only (null on another organization's view). */
+  rows: number | null;
+  firstSale: string | null;
+  lastSale: string | null;
   /** Distinct mail months (YYYY-MM), ascending: the first is the Mail date, the rest are re-mailings. */
   mailMonths: string[];
   /** Distinct lists (vendors) with sales. */
   lists: number;
   /** The same-list pull (promo_pulls, current), as the Predicted pull card shows it. Null until measured. */
   pull: { rank: number; grade: string | null; tier: DirectoryTier; lists: number; measured: string; bucket: PromoBucket; rerun: boolean } | null;
-  /** First 30 days from the first sale, USD. Only for the owner organization; null for everyone else. */
+  /**
+   * First 30 days from the first sale, USD, summed ONLY over sales rows whose item code is a pub code of a registry
+   * publication of the viewer's organization (a publisher or publication linked to it). Null when no row qualifies or
+   * no viewer was given: typing another organization's creative code never reveals its money.
+   */
   money: { orders: number; revenue: number } | null;
 };
 
 /**
  * The Reporting results of these code keys together (one promo), or null when Reporting has no sales row for any of
- * them. `includeMoney`: the viewer is the promo's owner organization (the caller decides).
+ * them. `moneyFor`: the viewing organization whose own sales may be summed (null: never any money).
  */
-export async function loadReportingResult(codeKeys: Iterable<string | null | undefined>, options: { bucket?: PromoBucket | null; includeMoney: boolean }): Promise<PromoReportingResult | null> {
+export async function loadReportingResult(codeKeys: Iterable<string | null | undefined>, options: { bucket?: PromoBucket | null; moneyFor: string | null; moneyAll?: boolean; detail?: boolean }): Promise<PromoReportingResult | null> {
   const keys = keysOf(codeKeys);
   if (!keys.length) return null;
+  const moneyFor = options.moneyFor ?? null;
+  // The console (platform staff, who see all of Reporting anyway): money over every sales row of the codes.
+  const moneyAll = options.moneyAll === true;
   const { summary, pulls } = await platformTx(async (tx) => {
     const [summary, pulls] = await Promise.all([
-      tx.$queryRaw<{ rows: number; firstSale: Date; lastSale: Date; mailDates: Date[]; lists: number; orders30: number; revenue30Cents: number; codes: string[] }[]>`
-        WITH s AS (
-          SELECT creative_code, sale_date, mail_date, vendor, orders, revenue_cents
-          FROM sales_records
-          WHERE regexp_replace(upper(creative_code), '[^A-Z0-9]', '', 'g') = ANY(${keys}::text[])
-        ), f AS (SELECT min(sale_date) AS first FROM s)
+      tx.$queryRaw<{ rows: number; firstSale: Date; lastSale: Date; mailDates: Date[]; lists: number; ownRows: number; orders30: number; revenue30Cents: number; codes: string[] }[]>`
+        WITH own_codes AS (
+          -- The viewer's pub codes: publications of a publisher (or publication) linked to the viewer's organization,
+          -- the same join as orgReportsThroughReporting. Empty when there is no viewer.
+          SELECT DISTINCT pub.code FROM ispy_publications pub
+          JOIN ispy_publishers pp ON pp.id = pub.publisher_id AND pp.deleted_at IS NULL
+          WHERE ${moneyFor}::uuid IS NOT NULL AND pub.deleted_at IS NULL AND pub.code IS NOT NULL AND pub.code <> ''
+            AND (pub.linked_organization_id = ${moneyFor}::uuid OR pp.linked_organization_id = ${moneyFor}::uuid)
+        ), s AS (
+          SELECT r.creative_code, r.sale_date, r.mail_date, r.vendor, r.orders, r.revenue_cents,
+            (${moneyAll}::boolean OR EXISTS (SELECT 1 FROM own_codes oc WHERE oc.code = r.item_code)) AS own
+          FROM sales_records r
+          WHERE regexp_replace(upper(r.creative_code), '[^A-Z0-9]', '', 'g') = ANY(${keys}::text[])
+        ), f AS (SELECT min(sale_date) FILTER (WHERE own) AS first FROM s)
         SELECT count(*)::int AS rows, min(s.sale_date) AS "firstSale", max(s.sale_date) AS "lastSale",
           COALESCE(array_agg(DISTINCT s.mail_date ORDER BY s.mail_date) FILTER (WHERE s.mail_date IS NOT NULL), ARRAY[]::date[]) AS "mailDates",
           count(DISTINCT NULLIF(btrim(s.vendor), ''))::int AS lists,
-          COALESCE(sum(s.orders) FILTER (WHERE s.sale_date < f.first + 30), 0)::float8 AS orders30,
-          COALESCE(sum(s.revenue_cents) FILTER (WHERE s.sale_date < f.first + 30), 0)::float8 AS "revenue30Cents",
+          (count(*) FILTER (WHERE s.own))::int AS "ownRows",
+          COALESCE(sum(s.orders) FILTER (WHERE s.own AND s.sale_date < f.first + 30), 0)::float8 AS orders30,
+          COALESCE(sum(s.revenue_cents) FILTER (WHERE s.own AND s.sale_date < f.first + 30), 0)::float8 AS "revenue30Cents",
           array_agg(DISTINCT s.creative_code ORDER BY s.creative_code) AS codes
         FROM s CROSS JOIN f
         GROUP BY f.first`,
@@ -121,25 +138,29 @@ export async function loadReportingResult(codeKeys: Iterable<string | null | und
   }
   return {
     codes: summary.codes,
-    rows: summary.rows,
-    firstSale: iso(summary.firstSale),
-    lastSale: iso(summary.lastSale),
+    // Another organization's view (detail false): only the grade, lists and mail dates.
+    rows: options.detail === false ? null : summary.rows,
+    firstSale: options.detail === false ? null : iso(summary.firstSale),
+    lastSale: options.detail === false ? null : iso(summary.lastSale),
     mailMonths,
     lists: summary.lists,
     pull,
-    money: options.includeMoney ? { orders: Number(summary.orders30), revenue: Number(summary.revenue30Cents) / 100 } : null,
+    money: (moneyAll || moneyFor) && summary.ownRows > 0 ? { orders: Number(summary.orders30), revenue: Number(summary.revenue30Cents) / 100 } : null,
   };
 }
 
-/** One promo's Reporting result (its codes from promo_codes and promos.promo_code). `includeMoney`: the viewer owns it. */
-export async function loadPromoReporting(organizationId: string, promoId: string, options: { includeMoney: boolean }): Promise<PromoReportingResult | null> {
+/**
+ * One promo's Reporting result (its codes from promo_codes and promos.promo_code). `moneyFor`: the viewing organization;
+ * money only from sales of that organization's own publications (null: no money).
+ */
+export async function loadPromoReporting(organizationId: string, promoId: string, options: { moneyFor: string | null; moneyAll?: boolean; detail?: boolean }): Promise<PromoReportingResult | null> {
   const promo = await tenantDb(organizationId).promo.findFirst({
     where: { id: promoId },
     select: { promoCode: true, bucket: true, promoType: true, codes: { where: { kind: { in: ["creative", "alias"] } }, select: { codeKey: true } } },
   });
   if (!promo) return null;
   const bucket = promo.bucket === "front_end" || promo.bucket === "back_end" ? promo.bucket : null;
-  return loadReportingResult(promoKeys(promo), { bucket, includeMoney: options.includeMoney });
+  return loadReportingResult(promoKeys(promo), { bucket, moneyFor: options.moneyFor, moneyAll: options.moneyAll, detail: options.detail });
 }
 
 /**

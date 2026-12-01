@@ -94,7 +94,7 @@ export default async function SharedPromoPage({
       {row.tier ? <p className="mt-3 text-xs text-muted">Tier: {DIRECTORY_TIER_LABELS[row.tier]} of promos sent to the same lists. Revenue stays private to the owner.</p> : null}
     </section>
     {/* Results from Reporting without orders or revenue (those stay with the owner organization). */}
-    {shared.reporting ? <ReportingResults result={shared.reporting} showMoney={false} /> : null}
+    {shared.reporting ? <ReportingResults result={shared.reporting} showMoney={inConsole} /> : null}
     </>
   );
 

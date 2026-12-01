@@ -1,4 +1,4 @@
-import { ownerWhere } from "../promo-model/visibility";
+import { isConsoleOrganization, ownerWhere } from "../promo-model/visibility";
 import { runStructured } from "@pubcommand/ai";
 import { brandProfile, brandPromptContext } from "@pubcommand/core";
 import { tenantDb, type Prisma } from "@pubcommand/db";
@@ -476,15 +476,17 @@ export async function bestPerformers(organizationId: string, brandId: string, li
 }
 
 /**
- * Results and display overrides for one promo page (the owner organization's own page, so first-30-day money is
- * included). `reporting`: the promo's results from Reporting; when there is one, `performance` (the Performance import's
+ * Results and display overrides for one promo page (the owner organization's own page). First-30-day money counts only
+ * sales of this organization's own publications (reporting-results.ts), so another organization's code never shows money;
+ * `reporting`: the promo's results from Reporting; when there is one, `performance` (the Performance import's
  * rows, the Google Sheet fallback) is empty.
  */
 export async function promoInsights(organizationId: string, brandId: string, promoId: string) {
   const [performance, overrides, reporting] = await Promise.all([
     tenantDb(organizationId).promoPerformance.findMany({ where: { brandId, promoId }, orderBy: { updatedAt: "desc" } }),
     loadOverrides(organizationId, brandId),
-    loadPromoReporting(organizationId, promoId, { includeMoney: true }),
+    // The console workspace (platform staff) sees all of Reporting: money over every sales row of the codes.
+    isConsoleOrganization(organizationId).then((console) => loadPromoReporting(organizationId, promoId, { moneyFor: organizationId, moneyAll: console })),
   ]);
   return { performance: reporting ? [] : performance, reporting, overrides };
 }

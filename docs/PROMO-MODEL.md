@@ -56,7 +56,8 @@ fallback, `pull.ts#isRerun`) is marked on the result line: re-runs pull worse fo
 **Real-world results come from Reporting** (`reporting-results.ts`, docs/REPORTING.md "Promo results from
 Reporting"). For a promo whose creative codes have rows in Reporting's `sales_records`, the Results tab shows the
 same-list pull grade and percentile, first-30-day orders and revenue (owner organization only), lists, the Mail date
-and any re-mailings, and the first and last sale. The Performance import (an organization's Google Sheet or upload)
+and any re-mailings, and the first and last sale. Money counts only sales of the organization's own registry
+publications (by pub code), so another organization's code typed onto a promo shows no money. The Performance import (an organization's Google Sheet or upload)
 is only the fallback for promos with no Reporting rows. The tier, the real-world score, the similar-promo training
 pairs, calibration and best performers (`promos/insights.ts`) follow the same rule.
 

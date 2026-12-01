@@ -90,6 +90,11 @@ export async function readCollection(q: CollectionQuery): Promise<CollectionRow[
   const sharedFor = q.sharedFor ?? null;
   const promoId = q.promoId ?? null;
   const orgView = q.orgView === true || sharedFor !== null;
+  // The computed default is needed only where it decides something: the console (the Visibility column), another
+  // organization's shared promos and the market library, and then only for promos with no staff choice. An
+  // organization's own promos never need it: the default is never "platform", so the stored column decides
+  // (OWNER_VISIBLE), and the function is not run once per promo of the platform on every directory view.
+  const needDefault = !orgView || sharedFor !== null || market;
   return platformTx((tx) =>
     tx.$queryRaw<CollectionRow[]>`
       SELECT p.id::text AS "id", p.organization_id::text AS "organizationId", o.name AS "organizationName", o.slug AS "organizationSlug",
@@ -114,9 +119,13 @@ export async function readCollection(q: CollectionQuery): Promise<CollectionRow[
         AND (${sharedFor}::uuid IS NULL OR NOT EXISTS (SELECT 1 FROM promo_versions dv WHERE dv.id = pr.version_id AND dv.status = 'draft'))
       LEFT JOIN org_settings s ON s.organization_id = p.organization_id
       -- The visibility in effect: the staff choice, else the default (computed now, so it follows links and codes).
-      -- OFFSET 0 keeps the subquery from being inlined, so the function runs once per row.
-      CROSS JOIN LATERAL (SELECT promo_default_visibility(p.id) AS d OFFSET 0) dv
-      CROSS JOIN LATERAL (SELECT COALESCE(p.visibility, dv.d) AS v, dv.d AS d) vis
+      -- OFFSET 0 keeps the subquery from being inlined, so the function runs at most once per row, and the CASE runs it
+      -- only when it is needed (see needDefault) on rows that already passed the cheap filters below. An own-promo
+      -- read with no staff choice counts as "organization" (never "platform").
+      CROSS JOIN LATERAL (
+        SELECT CASE WHEN ${needDefault}::boolean AND (p.visibility IS NULL OR NOT ${orgView}::boolean) THEN promo_default_visibility(p.id) END AS d OFFSET 0
+      ) dv
+      CROSS JOIN LATERAL (SELECT COALESCE(p.visibility, dv.d, 'organization') AS v, COALESCE(dv.d, p.visibility, 'organization') AS d) vis
       WHERE p.deleted_at IS NULL AND p.merged_into_id IS NULL
         AND (${promoId}::uuid IS NULL OR p.id = ${promoId}::uuid)
         AND (${orgId}::uuid IS NULL OR p.organization_id = ${orgId}::uuid)
@@ -127,6 +136,7 @@ export async function readCollection(q: CollectionQuery): Promise<CollectionRow[
         AND (${sharedFor}::uuid IS NULL OR (
           p.organization_id <> ${sharedFor}::uuid
           AND p.ownership <> 'external'
+          AND (p.visibility IS NULL OR p.visibility = 'all')
           AND COALESCE(s.share_sent_promos, true)
           AND vis.v = 'all'
         ))
