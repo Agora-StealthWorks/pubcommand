@@ -14,11 +14,20 @@
 - With the wrapper: 8 MB after 200 ms and 20 MB multipart after 500 ms both arrived byte-exact.
 - Server actions: 5, 8 and 20 MB slow multipart uploads all byte-exact. Next's `handleAction` pipes `req.body` into busboy before any I/O. Promo files, vault zips, Book Library, funnel images use server actions: no change needed.
 
+## Also shipped this session
+
+- [Agora-StealthWorks/pubcommand#107](https://github.com/Agora-StealthWorks/pubcommand/pull/107): the upload fix above (merged, deployed).
+- [Agora-StealthWorks/pubcommand#108](https://github.com/Agora-StealthWorks/pubcommand/pull/108): Console publications get a Publication Setup record on save, so new ones (IMC) reach VidRipper's picker and the org Wiki. There is also a nightly 14-day catch-up. The Editor column replaces the Gurus count, and "also …" aliases are gone from the list.
+- [Agora-StealthWorks/pubcommand#111](https://github.com/Agora-StealthWorks/pubcommand/pull/111): the VidRipper video page reads Reporting stats (codes matched ignoring case and spaces: "IMCBLACK26 - 1"). The Promo Analyzer notice says why and where to fix it. Reporting shows a ◆ promo mark per creative code. The console VidRipper list shows every organization's videos.
+
 ## Still open
 
-- The publications work requested mid-session (IMC missing from VidRipper/wiki, Editor column, dropping the "also …" names) was meant for another chat and was **not** shipped here. It is kept unpushed on local branch `backup/kind-pascal-with-pubs` (commit `5870797`). QA notes for it: the Editor column falls back to a contributor; a name-only match can re-code a Setup record; auto-map bypasses the 14-day guard.
+- Banyan Hill has Promo Analyzer (`promo-studio`) **Blocked** in Console → Organizations → Apps, set 2026-11-30 by Stephen's account. Stephen must set it to Allowed for VidRipper → Promo Analyzer to work there.
+- The nightly `copyVideosIntoConsole` job still makes console copies of videos. The console list now hides them, so the job could be retired (one record per real thing).
+- Three registry publications have no pub code, so they get no Setup record: Oxford Club Live, Oxford Club Special Opportunities, Monument Traders Alliance Alerts.
 
 ## Lesson
 
 - To call a server action by raw HTTP for a test, encode with React's `encodeReply`: a `FormData` argument becomes field `0` = `["$K1"]` plus fields prefixed `_1_`. The file parts must come **before** field `0`, or the action receives an empty FormData.
 - Never `git add -A` while an agent worktree sits under `.claude/worktrees/`: it gets committed as an embedded repo. That folder is now in `.gitignore`.
+- Messages for several topics can arrive in one chat by mistake. Keep each topic on its own branch and PR from the start (agents in worktrees), so dropping or shipping one doesn't need history surgery.
