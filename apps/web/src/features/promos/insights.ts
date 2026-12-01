@@ -7,7 +7,6 @@ import { teachBrain } from "../brain/teach";
 import { PROMO_TYPES } from "../../../../../modules/promo-studio/analysis";
 import { currentByPromo } from "./current";
 import { analysisDigest, type AnalysisDigest } from "../../../../../modules/promo-studio/stored";
-import { ENTITY_KINDS, resolveName, type EntityKind, type EntityOverride } from "../../../../../modules/promo-studio/entities";
 import {
   LESSON_SCHEMA,
   LESSON_SYSTEM,
@@ -33,6 +32,7 @@ import {
 import { effectiveTier, overridePercentile, planUndo, parseSnapshots, restoreData, snapshotRow, type RowSnapshot } from "../../../../../modules/promo-studio/imports";
 import { scoreVector, type CalibrationPoint, type TrainingPair } from "../../../../../modules/promo-studio/similar";
 import { loadPromoReporting, reportingPerformance } from "../promo-model/reporting-results";
+import { loadRegistryIndex, orgRegistry, type RegistryIndex } from "../promo-model/registry-links";
 import type { ClaimedJob } from "./bulk-queue";
 import { runPromoAnalysis } from "./server";
 
@@ -55,13 +55,6 @@ export async function latestResults(organizationId: string, promoIds: string[]):
     if (digest) out.set(promoId, digest);
   }
   return out;
-}
-
-export async function loadOverrides(organizationId: string, brandId: string): Promise<EntityOverride[]> {
-  const rows = await tenantDb(organizationId).promoEntityOverride.findMany({ where: { brandId }, orderBy: { createdAt: "asc" } });
-  return rows
-    .filter((row) => (ENTITY_KINDS as readonly string[]).includes(row.kind))
-    .map((row) => ({ kind: row.kind as EntityKind, fromKey: row.fromKey, fromName: row.fromName, toName: row.toName, hidden: row.hidden }));
 }
 
 export type PerformanceRecord = Awaited<ReturnType<typeof listPerformance>>[number];
@@ -106,9 +99,9 @@ export async function realWorldScores(organizationId: string, brandId: string) {
 export async function brandPromoData(organizationId: string, brandId: string) {
   const db = tenantDb(organizationId);
   const promos = await db.promo.findMany({
-    // "Platform admins only" promos are hidden from their organization (Publishers & gurus, lessons, gallery, training).
+    // "Platform admins only" promos are hidden from their organization (lessons, gallery, training).
     where: { brandId, deletedAt: null, mergedIntoId: null, ...(await ownerWhere(organizationId)) },
-    select: { id: true, title: true, publisher: true, gurus: true, product: true, promoType: true, promoCode: true, effectivenessScore: true, myScore: true, isBestPerformer: true, analysisStatus: true, createdAt: true, updatedAt: true, bucket: true, codes: REPORTING_CODES.codes },
+    select: { id: true, title: true, publisher: true, publisherRefId: true, gurus: true, product: true, promoType: true, promoCode: true, effectivenessScore: true, myScore: true, isBestPerformer: true, analysisStatus: true, createdAt: true, updatedAt: true, bucket: true, codes: REPORTING_CODES.codes },
     orderBy: { createdAt: "desc" },
     take: 1000,
   });
@@ -459,7 +452,8 @@ export async function linkPerformanceRow(input: { organizationId: string; brandI
 
 /** Starred promos first, then promos in the top band of their type. */
 export async function bestPerformers(organizationId: string, brandId: string, limit = 12) {
-  const [{ promos, results, perfByPromo }, overrides] = await Promise.all([brandPromoData(organizationId, brandId), loadOverrides(organizationId, brandId)]);
+  const [{ promos, results, perfByPromo }, index] = await Promise.all([brandPromoData(organizationId, brandId), loadRegistryIndex()]);
+  const registry = orgRegistry(index, organizationId);
   const top = new Set(["top10", "top25"]);
   return promos
     .filter((p) => p.isBestPerformer || top.has(perfByPromo.get(p.id)?.tier ?? ""))
@@ -472,23 +466,30 @@ export async function bestPerformers(organizationId: string, brandId: string, li
       headline: results.get(p.id)?.headline.headline ?? "",
       tier: perfByPromo.get(p.id)?.tier ?? null,
       starred: p.isBestPerformer,
-      publisher: p.publisher ? resolveName("publisher", p.publisher, overrides) : null,
+      // The registry publisher's name; the promo's own text only when it has no registry link.
+      publisher: publisherNameOf(registry, p),
     }));
 }
 
+/** A promo's publisher name: from the Publications registry by id, else its legacy text (no link yet). */
+export function publisherNameOf(index: RegistryIndex, promo: { publisherRefId: string | null; publisher: string | null }): string | null {
+  const linked = promo.publisherRefId ? index.publisherById.get(promo.publisherRefId) : undefined;
+  if (promo.publisherRefId) return linked?.name ?? null;
+  return promo.publisher?.trim() || null;
+}
+
 /**
- * Results and display overrides for one promo page (the owner organization's own page). First-30-day money counts only
+ * Results for one promo page (the owner organization's own page). First-30-day money counts only
  * sales of this organization's own publications (reporting-results.ts), so another organization's code never shows money;
  * `reporting`: the promo's results from Reporting; when there is one, `performance` (the Performance import's
  * rows, the Google Sheet fallback) is empty.
  */
 export async function promoInsights(organizationId: string, brandId: string, promoId: string, options: { console?: boolean } = {}) {
-  const [performance, overrides, reporting] = await Promise.all([
+  const [performance, reporting] = await Promise.all([
     tenantDb(organizationId).promoPerformance.findMany({ where: { brandId, promoId }, orderBy: { updatedAt: "desc" } }),
-    loadOverrides(organizationId, brandId),
     // The console (platform staff, `console`: on any organization's promo, or the console workspace's own) sees all of
     // Reporting: money over every sales row of the codes.
     (options.console ? Promise.resolve(true) : isConsoleOrganization(organizationId)).then((console) => loadPromoReporting(organizationId, promoId, { moneyFor: organizationId, moneyAll: console })),
   ]);
-  return { performance: reporting ? [] : performance, reporting, overrides };
+  return { performance: reporting ? [] : performance, reporting };
 }

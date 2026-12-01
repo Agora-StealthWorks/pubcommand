@@ -264,7 +264,8 @@ model PromoLessonRun {
   @@map("promo_lesson_runs")
 }
 
-/// A correction to the Directory: rename/merge/alias (toName set) or hide (hidden). Promos keep their detected values.
+/// Retired (2026-12-01): old per-brand renames of free-text publisher/guru names. Nothing reads or writes it; names come
+/// from the Publications registry. Kept (not dropped) so no data is destroyed.
 model PromoEntityOverride {
   id             String   @id @default(uuid()) @db.Uuid
   organizationId String   @map("organization_id") @db.Uuid

@@ -4,7 +4,6 @@ import { appendOrgAudit, tenantDb, type Prisma } from "@pubcommand/db";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { teachBrain } from "../brain/teach";
-import { ENTITY_KINDS, entityKey, planMerge, type EntityKind } from "../../../../../modules/promo-studio/entities";
 import { LESSON_CATEGORIES } from "../../../../../modules/promo-studio/lessons";
 import { PERFORMANCE_FIELDS, parseSheet, type ColumnMapping } from "../../../../../modules/promo-studio/performance";
 import { BULK_MAX } from "../../../../../modules/promo-studio/queue";
@@ -12,13 +11,12 @@ import { promoAction } from "./guard";
 import { overrideProblem, mappingToHeaders, parseTierOverride } from "../../../../../modules/promo-studio/imports";
 import { SYNC_INTERVALS, cleanRange, encryptSecret, parseServiceAccount, parseSpreadsheetId } from "../../../../../modules/promo-studio/sheets";
 import { cancelQueued, drainBulkQueue, enqueueBulk } from "./bulk-queue";
-import { linkPerformanceRow, loadOverrides, retier, runBulkJob, runLessonClustering, runPerformanceImport, setTierOverride, teachLessons, teachPerformance, undoImport } from "./insights";
+import { linkPerformanceRow, retier, runBulkJob, runLessonClustering, runPerformanceImport, setTierOverride, teachLessons, teachPerformance, undoImport } from "./insights";
 import { loadSheetSync, previewSheetHeaders, runSheetSync } from "./sheets";
 
 const MAX_SHEET_BYTES = 10 * 1024 * 1024;
 const PERF = "/promo-studio/performance";
 const LESSONS = "/promo-studio/lessons";
-const DIRECTORY = "/promo-studio/directory";
 
 const field = (formData: FormData, key: string, max = 300) => String(formData.get(key) ?? "").trim().slice(0, max);
 function go(path: string, kind: "notice" | "error", message: string, extra = ""): never {
@@ -180,58 +178,6 @@ export async function shareLesson(formData: FormData) {
   await tenantDb(ctx.resolved.id).promoLesson.updateMany({ where: { id: lesson.id }, data: { sharedAt: new Date() } });
   await appendOrgAudit(ctx.resolved.id, { actorId: ctx.auth.user.id, action: "promo.lesson.shared", targetType: "promo_lesson", targetId: lesson.id });
   go(LESSONS, "notice", "Suggested as a best practice.");
-}
-
-// ---------------------------------------------------------------------------
-// Directory
-
-function kindOf(formData: FormData): EntityKind {
-  const kind = field(formData, "kind", 20);
-  return (ENTITY_KINDS as readonly string[]).includes(kind) ? (kind as EntityKind) : "publisher";
-}
-
-/** Rename, merge into another entry, or add an alias: all point one name at another. */
-export async function mergeEntity(formData: FormData) {
-  const ctx = await promoAction("promo.write", DIRECTORY);
-  const kind = kindOf(formData);
-  const back = `&kind=${kind}`;
-  const from = field(formData, "from", 200);
-  const into = field(formData, "into", 200);
-  const overrides = await loadOverrides(ctx.resolved.id, ctx.brand.id);
-  // Alias: the new spelling points at this entry (from = alias, into = entry).
-  const plan = formData.get("mode") === "alias" ? planMerge(kind, into, from, overrides) : planMerge(kind, from, into, overrides);
-  if (plan.error) go(DIRECTORY, "error", plan.error, back);
-  const db = tenantDb(ctx.resolved.id);
-  for (const change of plan.upsert) {
-    const existing = await db.promoEntityOverride.findFirst({ where: { brandId: ctx.brand.id, kind, fromKey: change.fromKey } });
-    if (existing) await db.promoEntityOverride.updateMany({ where: { id: existing.id }, data: { toName: change.toName } });
-    else await db.promoEntityOverride.create({ data: { organizationId: ctx.resolved.id, brandId: ctx.brand.id, kind, fromKey: change.fromKey, fromName: change.fromName, toName: change.toName, createdById: ctx.auth.user.id } });
-  }
-  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.auth.user.id, action: "promo.entity.merged", targetType: "promo_entity", targetId: `${kind}:${entityKey(from)}` });
-  go(DIRECTORY, "notice", "Saved. Promos show the new name; their detected values are kept.", back);
-}
-
-export async function toggleEntityHidden(formData: FormData) {
-  const ctx = await promoAction("promo.write", DIRECTORY);
-  const kind = kindOf(formData);
-  const name = field(formData, "name", 200);
-  const key = entityKey(name);
-  if (!key) go(DIRECTORY, "error", "Missing name.", `&kind=${kind}`);
-  const db = tenantDb(ctx.resolved.id);
-  const existing = await db.promoEntityOverride.findFirst({ where: { brandId: ctx.brand.id, kind, fromKey: key } });
-  if (existing) await db.promoEntityOverride.updateMany({ where: { id: existing.id }, data: { hidden: !existing.hidden } });
-  else await db.promoEntityOverride.create({ data: { organizationId: ctx.resolved.id, brandId: ctx.brand.id, kind, fromKey: key, fromName: name, hidden: true, createdById: ctx.auth.user.id } });
-  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.auth.user.id, action: "promo.entity.hidden.toggled", targetType: "promo_entity", targetId: `${kind}:${key}` });
-  redirect(`${DIRECTORY}?kind=${kind}`);
-}
-
-export async function removeEntityOverride(formData: FormData) {
-  const ctx = await promoAction("promo.write", DIRECTORY);
-  const kind = kindOf(formData);
-  const id = field(formData, "overrideId", 40);
-  await tenantDb(ctx.resolved.id).promoEntityOverride.deleteMany({ where: { id, brandId: ctx.brand.id } });
-  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.auth.user.id, action: "promo.entity.override.removed", targetType: "promo_entity_override", targetId: id });
-  go(DIRECTORY, "notice", "Correction undone.", `&kind=${kind}`);
 }
 
 // ---------------------------------------------------------------------------

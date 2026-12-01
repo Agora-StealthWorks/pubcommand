@@ -1,10 +1,6 @@
-import OrgPage from "@/app/sites/org/[slug]/promo-studio/directory/page";
-import { consoleProps } from "@/lib/console-params";
+import { redirect } from "next/navigation";
 
-/** The admin console's copy of this org page; it runs in the console workspace. */
-export const dynamic = "force-dynamic";
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export default function ConsolePage(props: any) {
-  return OrgPage(consoleProps(props));
+/** The old "Publishers & gurus" page was replaced by the read-only standard records view (/promo-studio/publishers). */
+export default function OldConsoleDirectoryPage(): never {
+  redirect("/promo-studio/publishers");
 }

@@ -1,7 +1,6 @@
 import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { SUB_SCORES } from "./analysis";
-import { buildDirectory, displayEntities, planMerge, resolveName, type EntityOverride } from "./entities";
 import { applyClusters, buildLessonItems, lessonPrompt, type LessonSourcePromo } from "./lessons";
 import {
   computeTiers,
@@ -277,60 +276,6 @@ describe("lesson clustering input", () => {
     expect(first.fromResults).toBe(true);
     expect(first.suggestedShared).toBe(false);
     expect(themes[1]).toMatchObject({ title: "Enemy", category: "other", evidenceCount: 1, promoIds: ["a"] });
-  });
-});
-
-describe("directory overrides", () => {
-  const promos = [
-    { id: "1", title: "One", publisher: "Acme Press", gurus: ["Alex Green", "Pat Lee"], product: "Gold Letter", score: 8, realScore: 7 },
-    { id: "2", title: "Two", publisher: "ACME press", gurus: ["alex green"], product: "Gold Letter", score: 6, realScore: null },
-    { id: "3", title: "Three", publisher: "Acme Publishing", gurus: ["A. Green"], product: null, score: null, realScore: null },
-  ];
-  const ov = (fromName: string, toName: string | null, hidden = false, kind: EntityOverride["kind"] = "guru"): EntityOverride => ({
-    kind,
-    fromKey: fromName.toLowerCase().replace(/[^a-z0-9']+/g, " ").trim(),
-    fromName,
-    toName,
-    hidden,
-  });
-
-  it("groups by normalized name with counts and averages", () => {
-    const publishers = buildDirectory("publisher", promos, []);
-    expect(publishers[0]).toMatchObject({ name: "Acme Press", promoCount: 2, averageScore: 7, averageReal: 7, aliases: [] });
-    expect(publishers).toHaveLength(2);
-  });
-
-  it("merges, keeps aliases, and never rewrites the promo's own value", () => {
-    const plan = planMerge("guru", "A. Green", "Alex Green", []);
-    expect(plan.upsert).toEqual([{ fromKey: "a green", fromName: "A. Green", toName: "Alex Green" }]);
-    const overrides = plan.upsert.map((u) => ({ kind: "guru" as const, ...u, hidden: false }));
-    const gurus = buildDirectory("guru", promos, overrides);
-    expect(gurus[0]).toMatchObject({ name: "Alex Green", promoCount: 3, aliases: ["A. Green"] });
-    expect(promos[2]!.gurus).toEqual(["A. Green"]);
-    expect(displayEntities(promos[2]!, overrides).gurus).toEqual([{ name: "Alex Green", original: "A. Green" }]);
-  });
-
-  it("re-points older merges instead of chaining, and refuses loops", () => {
-    const existing = [ov("A. Green", "Alex Green")];
-    const plan = planMerge("guru", "Alex Green", "Alexander Green", existing);
-    expect(plan.upsert).toEqual([
-      { fromKey: "alex green", fromName: "Alex Green", toName: "Alexander Green" },
-      { fromKey: "a green", fromName: "A. Green", toName: "Alexander Green" },
-    ]);
-    expect(planMerge("guru", "Alex Green", "A. Green", existing).error).toBeTruthy();
-    expect(planMerge("guru", "x", "", existing).error).toBeTruthy();
-  });
-
-  it("resolves chains safely and supports a respelling", () => {
-    const loop = [ov("A", "B"), ov("B", "A")];
-    expect(["A", "B"]).toContain(resolveName("guru", "A", loop));
-    const respell = planMerge("guru", "alex green", "Alex Green", []);
-    expect(respell.upsert[0]).toMatchObject({ fromKey: "alex green", toName: "Alex Green" });
-  });
-
-  it("flags hidden entries rather than dropping them", () => {
-    const entries = buildDirectory("product", promos, [ov("Gold Letter", null, true, "product")]);
-    expect(entries[0]).toMatchObject({ name: "Gold Letter", hidden: true, promoCount: 2 });
   });
 });
 

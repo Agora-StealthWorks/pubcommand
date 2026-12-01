@@ -57,7 +57,7 @@ describe("platform console sidebar", () => {
     for (const path of ["/promo-studio", "/promo-studio/9b1c2d3e-0000-4000-8000-000000000000", "/promo-studio/abc/package/new", "/promo-studio/market/abc"]) {
       expect(active(path), path).toEqual(["Promo Directory"]);
     }
-    for (const path of ["/promo-studio/new", "/promo-studio/copy-lab", "/promo-studio/copy-lab/x", "/promo-studio/performance", "/promo-studio/lessons", "/promo-studio/directory", "/promo-studio/bulk", "/promo-studio/training"]) {
+    for (const path of ["/promo-studio/new", "/promo-studio/copy-lab", "/promo-studio/copy-lab/x", "/promo-studio/performance", "/promo-studio/lessons", "/promo-studio/publishers", "/promo-studio/bulk", "/promo-studio/training"]) {
       expect(active(path), path).toEqual(["Promo Analyzer"]);
     }
     for (const path of ["/promo-model", "/promo-model/rules", "/promo-model/duplicates", "/promo-studio/model"]) {
