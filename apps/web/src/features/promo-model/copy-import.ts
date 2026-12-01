@@ -444,11 +444,12 @@ async function importCopy(options: CopyImportOptions): Promise<CopyImportResult>
         const publisherRefId = place.publisherId && visible.publisherById.has(place.publisherId) ? place.publisherId : null;
         // Promo, creative code, version and current-version link: one transaction (all or nothing). A system job: exempt
         // from "every new promo needs a publisher and a guru" (checkNewPromoLinks); it links what the data gives and leaves
-        // the rest to Needs mapping and Unlinked promo fields.
+        // the rest to Needs mapping and Unlinked promo fields. The entry's publisher text is never stored on the promo: it
+        // is only a hint to linkPromoRegistry below.
         const { promo, version } = await withOrgContext(rawPrisma(), orgId, async (tx) => {
           const created = await tx.promo.create({
             data: {
-              organizationId: orgId, brandId: brand, title, inputType: "text", sourceText: entry.text, publisher: entry.publisher ?? null, promoCode: entry.code,
+              organizationId: orgId, brandId: brand, title, inputType: "text", sourceText: entry.text, promoCode: entry.code,
               ownership, source: `import:${entry.source}`, mailMonth: pullMonth.get(entry.codeKey) ?? null,
               publisherRefId, publicationRefId, registryLinkSource: publisherRefId || publicationRefId ? "auto" : null,
             },

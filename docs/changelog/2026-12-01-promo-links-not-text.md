@@ -29,3 +29,15 @@ written by these paths (readers still fall back to them for old promos when a li
   `publisherId`.
 - Tests: `features/intel/handoff-links.test.ts` (database), `promo-model/registry-core.test.ts` (handoffLinks),
   `promo-model/review-hints.test.ts`.
+- **Imports** (`console/oxfordhub-import.ts`, `console/brain-vault-import.ts#createVaultPromo`,
+  `promo-model/copy-import.ts`): no longer write `promos.publisher`, `product` or `gurus`. The OxfordHub review's
+  publisher, product and gurus (`oxfordhubLinkHints`), the vault's organization and brand names and folder pub code, and
+  the copy import's publisher text go to `linkPromoRegistry` as hints only (unmatched text opens a
+  `registry_link_reviews` row; never a new registry record). OxfordHub-imported promos are now audited `promo.created`.
+- **Brain notes** (`promos/server.ts#teachAnalysis`): the registry links are filled (`afterReview`) before the review,
+  facts and copy notes are written, and the notes' Publisher / Editor / Product lines come from the links
+  (`registry-links.ts#loadPromoBrainMeta` / `promoBrainMetaOf`), plus a "Publications registry:" line with the linked ids
+  as `registry:<type>:<id>` (the keys of the registry's own Master Brain notes). Detected text is used only for a kind
+  with no link.
+- Tests: `console/import-registry-links.test.ts` (database), `promo-model/copy-import.test.ts` (publisher linked, text
+  not written), `promo-model/promo-brain-meta.test.ts`.

@@ -214,7 +214,8 @@ export function analysisMarkdown(input: {
   brandName: string;
   stored: StoredAnalysisV2;
   fk: { ease: number; grade: number } | null;
-  meta: { publisher?: string | null; gurus?: readonly string[]; product?: string | null; promoCode?: string | null; analyzedAt?: Date };
+  /** registry: the promo's Publications registry ids (`registry:<type>:<id>`), when it is linked. */
+  meta: { publisher?: string | null; gurus?: readonly string[]; product?: string | null; promoCode?: string | null; registry?: string | null; analyzedAt?: Date };
 }): string {
   const p = parseAnalysis(input.stored.sections);
   const card = effectiveScorecard(input.stored);
@@ -228,6 +229,7 @@ export function analysisMarkdown(input: {
   if (input.meta.gurus?.length) lines.push(`- Editor: ${input.meta.gurus.join(", ")}`);
   if (input.meta.product) lines.push(`- Product: ${input.meta.product}`);
   if (input.meta.promoCode) lines.push(`- Promo code: ${input.meta.promoCode}`);
+  if (input.meta.registry) lines.push(`- Publications registry: ${input.meta.registry}`);
   if (input.stored.truncated) lines.push("- Note: the AI ran out of room before finishing; some sections are missing.");
   lines.push("", "## Headline");
   if (h.eyebrow) lines.push(`Eyebrow: ${h.eyebrow}`);
