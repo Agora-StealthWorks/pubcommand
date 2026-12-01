@@ -42,7 +42,15 @@ export type PromoPredictionView = {
   /** Backtest scores of older promos (not scored before mailing). */
   backtest: boolean;
   versionLabel: string | null;
-  result: { pullRank: number; measuredAt: string; landedInBand: boolean } | null;
+  /** `rerun`: first sale more than 60 days after the mail month (pull.ts isRerun): pulls worse for reasons the copy cannot fix. */
+  result: { pullRank: number; measuredAt: string; landedInBand: boolean; rerun?: boolean } | null;
+  /**
+   * Copy-only predictions: where the training promos the copy part scored most like this one actually landed
+   * (middle two-thirds of their pull ranks, 0..1; copy-range.ts). Null for full predictions.
+   */
+  range?: { low: number; high: number; n: number } | null;
+  /** The LLMs behind this analysis, one entry per model (provenance.ts). */
+  llms?: { model: string; name: string; parts: string[]; roles: string }[];
 };
 
 export type RuleStatus = "held" | "not_held" | "reversed" | "unproven" | "retired" | "no_effect_in_product" | "back_end_rule";
@@ -59,7 +67,10 @@ export type CopyFactor = {
   direction: -1 | 0 | 1;
   /** Below the product's top-third promos on a held factor: the "gaps" filter. */
   gap: boolean;
-  source?: string;
+  /** The ⓘ text: what the factor is and how it is weighted (factor-help.ts). */
+  help: string;
+  /** Counted traits only: a generic theme (Readability, Emotion, Persuasion…). */
+  theme?: string;
 };
 
 export type PromoVersionView = {
@@ -102,4 +113,9 @@ export type PromoModelView = {
   scoring: ScoringState;
   /** True when the model can score (AI configured). */
   canScore: boolean;
+  /**
+   * The product whose top-third promos the "gaps" compare against, or null when there is no fair baseline (no
+   * top-third row for the product, or fewer earlier measured promos than the model needs). Null hides the gaps.
+   */
+  gapBaseline?: { product: string; n: number } | null;
 };

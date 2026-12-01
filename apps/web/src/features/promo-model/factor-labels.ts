@@ -1,11 +1,14 @@
 /**
  * Copy factors for the promo record page: every blind-reader answer (full reading, second reading, opening
- * reading) and every counted book trait, labelled and grouped, with what testing found about it.
+ * reading) and every counted trait, labelled and grouped, with what testing found about it and its ⓘ explanation
+ * (factor-help.ts).
  *
  * What testing found ("held", "reversed", "unproven"...) comes from ONE function, `factorRule`, which reads the
  * rules list (rules.ts `ruleForAnswerKey`). Tests can pass their own `rule` to `buildFactors`. The rules and the
  * top-third levels are results-derived: they are only shown to staff and never reach a reader or judge.
  */
+import type { TopThird } from "./artifacts";
+import { factorHelp, HIDDEN_TRAITS, IN_THE_SCORE, TRAIT_HELP } from "./factor-help";
 import { QUESTIONS, type Question } from "./readers/rubrics";
 import { ruleForAnswerKey } from "./rules";
 import type { CopyFactor, RuleStatus } from "./view-types";
@@ -119,8 +122,6 @@ const LABELS: Record<string, [string, Group]> = {
   "r2.overall2": ["Overall, second reading (1-10)", "other"],
 };
 
-const TRAIT_AUTHORS: Record<string, string> = { H: "Halbert", B: "Bond Halbert", M: "Makepeace", C: "Carlton", Ci: "Cialdini", P: "Pre-Suasion", E: "Albuquerque" };
-const TRAIT_SKIP = new Set(["is_backend"]);
 
 function humanize(key: string): string {
   const s = key.replace(/_/g, " ").trim();
@@ -128,14 +129,15 @@ function humanize(key: string): string {
 }
 
 /** Label and group of a factor key (`<part>.<answer key>`). */
-export function factorLabel(key: string): { label: string; group: Group; source?: string } {
+export function factorLabel(key: string): { label: string; group: Group; theme?: string } {
   const known = LABELS[key];
   if (known) return { label: known[0], group: known[1] };
   const [part, ...rest] = key.split(".");
   const name = rest.join(".");
   if (part === "traits") {
-    const m = /^([A-Z][a-z]?)_(.+)$/.exec(name);
-    return { label: humanize(m ? m[2]! : name), group: "traits", source: m ? TRAIT_AUTHORS[m[1]!] : undefined };
+    const help = TRAIT_HELP[name];
+    if (help) return { label: help.label, group: "traits", theme: help.theme };
+    return { label: humanize(name.replace(/^[A-Z][a-z]?_/, "")), group: "traits" };
   }
   return { label: humanize(name), group: "other" };
 }
@@ -230,15 +232,29 @@ export function buildFactors(input: {
     const value = factorValue(key, raw);
     if (!value) return;
     const r = rule(key, input.bucket);
-    const { label, group, source } = factorLabel(key);
-    out.push({ key, label, group, value, status: r.status, direction: r.direction, gap: isGap(r, numericLevel(value), input.topThird?.[key]), ...(source ? { source } : {}) });
+    const { label, group, theme } = factorLabel(key);
+    const help = factorHelp(key, input.bucket) ?? IN_THE_SCORE;
+    out.push({ key, label, group, value, status: r.status, direction: r.direction, gap: isGap(r, numericLevel(value), input.topThird?.[key]), help, ...(theme ? { theme } : {}) });
   };
   for (const part of ["opening", "r1", "r2"] as const) {
     const answers = input.answers[part];
     if (!answers) continue;
     for (const q of QUESTIONS[part]) push(`${part}.${q.key}`, answers[q.key]);
   }
-  for (const [k, v] of Object.entries(input.traits ?? {})) if (!TRAIT_SKIP.has(k) && k !== "log_words" && !FORMATTING_TRAITS.has(`traits.${k}`)) push(`traits.${k}`, v);
+  for (const [k, v] of Object.entries(input.traits ?? {})) if (!HIDDEN_TRAITS.has(k) && !FORMATTING_TRAITS.has(`traits.${k}`)) push(`traits.${k}`, v);
   return out;
 }
 
+
+/**
+ * The product's own top-third levels for the "gaps" comparison, or null when there is no fair baseline: the product has
+ * no top-third row in the training promos, or it has fewer earlier measured promos than the model needs to use its
+ * history (`minProductPromos`, the same 3 that makes a prediction "copy only" and shows "too few earlier promos").
+ * Never the bucket-wide levels: a gap must be against the named product's own top third.
+ */
+export function productTopThird(t: TopThird, product: string | null, bucket: "fe" | "be" | null, predictionMode: "full" | "copy_only" | null): { levels: Record<string, number>; n: number } | null {
+  if (!product || !bucket || predictionMode === "copy_only") return null;
+  const row = t.byProduct[`${product}:${bucket}`];
+  if (!row || row.n < t.minProductPromos || Object.keys(row.levels).length === 0) return null;
+  return { levels: row.levels, n: row.n };
+}

@@ -74,21 +74,27 @@ You can close the tab. The review and the prediction finish anyway and appear in
 ## Read the prediction
 
 The **Prediction** card shows:
-- a **letter grade** (A+ to D) on the left: the easy way to read it. A means the top third, B the middle third, C or D the bottom third;
-- the band: **Low**, **Middle** or **High**, and the percentile within front-end or back-end;
+- a **letter grade** (A+ to D) on the left: the easy way to read it. A means the top third, B the middle third, C or D the bottom third. The card repeats this under **Grades**;
+- the band: **Low**, **Middle** or **High**, and the percentile within front-end or within back-end promos;
 - its three parts: **Copy** (blind AI readings of the copy plus counted traits), **Product average** (how this product's earlier promos pulled) and **Head-to-head** (the AI judge ranking it against the product's earlier promos);
 - when it was scored, and whether it was scored before mailing. A promo scored after its first sale is marked **late** and is not used to check the model.
 - **backtest, not pre-mail**: the promo was scored after it mailed, from old copy, or without a future mail month. You still see its prediction, but it is not used to check the model. Only pre-mail predictions use a web search to judge how timely the promo is.
 
-About 30 days after the promo mails, the card adds the **Result**: how it really pulled and whether it landed in its band.
+About 30 days after the promo mails, the card adds the **Actual result**, read the same way as the prediction: a grade and a percentile, like **B · 55th percentile**. Point at it to see the raw pull rank. It also says whether the promo landed in its band. A promo that first sold more than 60 days after its mail month is marked **Re-run**: re-runs pull worse for reasons the copy can't fix.
 
 The prediction never sees sales, titles or codes. A new product, or one with fewer than 3 earlier promos, gets a prediction from the copy only.
+
+**Low confidence (copy only).** When a promo is scored on its copy alone, the card shows a yellow **Low confidence** note and a range instead of one number, for example **likely 62nd–97th percentile** (the single number is still shown as the "point estimate"). The range says where test promos that the copy scored about the same actually landed: two in three of them fell inside it. Copy alone is the model's weakest case, so read the range, not the single number.
+
+**How this was analyzed.** At the bottom of the card a small box names the **Promo Analyzer model** that made the prediction (for example **Promo Model v1**) and the **LLMs** (AI models) used for each part, for example "Claude Opus 5.5 (readers, head-to-head judge), Claude Opus 5.5 (vision transcription)". The **Review** tab has the same box for the written copy review.
+
+If you can edit promos and the AI is not set up, the card says so in one short line.
 
 ## The promo page
 
 Open any promo to see its record page.
 
-- **Top:** the promo's own eyebrow, headline and subhead, next to the **Predicted pull** card: the band (Low, Middle or High), its percentile among front-end or back-end promos, and three parts (Copy, Product avg, Head-to-head). "Blind · frozen" means it was scored before mailing and never changes. After about 30 days the card adds the **actual result** as a letter grade too, with its pull rank and whether it landed in its band. The Promo Directory shows both grades (Results and Predicted columns).
+- **Top:** the promo's own eyebrow, headline and subhead, next to the **Predicted pull** card: the grade, the band (Low, Middle or High), its percentile among front-end or back-end promos, and three parts (Copy, Product avg, Head-to-head). "Blind · frozen" means it was scored before mailing and never changes. After about 30 days the card adds the **actual result** as a grade and percentile too, and whether it landed in its band. The Promo Directory shows both grades (Results and Predicted columns). The Promo Model's prediction is the only grade at the top of the page; older spreadsheet results (like "Middle 35%") are under **Results → Real-world results**.
 - **The strip under it** shows every draft and version, oldest to newest. Click one to see its factors.
 - **Tabs:** **Breakdown** (what the promo is: big idea, mechanism, expert, offer, guarantee, tease), **Copy factors**, **Review** (the written copy review), **Versions & drafts**, **Results** and **More**.
 - **More** holds the rest, one section under the other: **Documents** (the original file and supporting files), **Package**, **Copy**, **Details**, **Training (read-only)** and **History**. Click a section name at the top of More to jump to it. Old links to those tabs still work.
@@ -105,8 +111,12 @@ Scoring takes about 3 minutes. The card shows progress ("Reading the copy… 2 o
 
 ### Copy factors
 
-**Copy factors** lists every answer from the blind readings and the counted traits, grouped (Opening, Lead, Idea and belief, Construction, Timing, Proof/offer/close, Counted traits).
-Each factor shows its strength (three bars), yes/no or a count, and what testing found: **held**, **reversed**, **no effect in product**, **unproven** or **back-end rule**. Use **Held rules only** to see what matters, and **Gaps vs top third** for the to-do list of your next draft.
+**Copy factors** first shows only the factors that **held** in testing: more of them went with better pull (▲) or worse pull (▼) within the same product, on promos the model had not seen. That is a pattern, not a promise: only a split test shows that changing a script raises pull. Front-end promos show 15 of these, back-end promos 20 (5 more rules hold only on back-end promos).
+
+1. Read the held factors. Each shows its strength (three bars), yes/no or a count.
+2. Tap or point at **ⓘ** next to any factor. It says what the AI reader is asked about it, and the evidence, for example "Held: +0.33 within the same product", or "Counts toward the score; not tested on its own."
+3. Click **Show all inputs (N)** to open every other answer and count the model reads (about 160 in all). They all count toward the score, but none of them held on its own. Offer, guarantee, call to action, testimonials and track record are here: in testing they did not separate stronger from weaker promos of the same product. (One exception stays in the held list on back-end promos: a guarantee that promises a number of winning trades went with worse pull.)
+4. Click **Gaps vs top third** for the to-do list of your next draft: held factors where this version is below its product's best third of promos. This button only appears when the product has enough earlier promos to compare with.
 
 ### Set the publisher, publication and gurus
 
@@ -217,4 +227,5 @@ These are tabs at the top of **Promo Analyzer**:
 | The review is still running | Long promos take a few minutes. You can leave and come back. |
 | There is no prediction | Link the promo's publication, or set **Front-end or back-end**, and click **Score now**. The AI key must be set. |
 | The publisher or guru is grey and slanted | The promo is not linked to the Publications list yet. Click **Link to Publications** and pick it. |
-| The prediction says "copy only" | The product has fewer than 3 earlier promos, or the promo has no creative code. Add the creative code if you have one. |
+| The prediction says "copy only" | The product has fewer than 3 earlier promos, or the promo has no creative code. Add the creative code if you have one. Read the range it shows, not the single number. |
+| There is no "Gaps vs top third" button | The product has too few earlier promos to compare with, so there is no fair top third yet. |

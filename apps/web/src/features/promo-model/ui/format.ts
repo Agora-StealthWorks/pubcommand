@@ -21,6 +21,7 @@ export function toPercentile(value: number): number {
 }
 
 export { letterGrade, rankGrade } from "../grades";
+import { rankGrade as rankGradeOf } from "../grades";
 
 /** 81 → "81st", 12 → "12th", 22 → "22nd". */
 export function ordinal(n: number): string {
@@ -51,9 +52,26 @@ export function monthLabel(value: string | null): string | null {
   return `${MONTHS[Number(match[2]) - 1] ?? match[2]} ${match[1]}`;
 }
 
-/** Pull rank (0..1 within its bucket) shown as "0.93". */
+/** Pull rank (0..1 within its bucket) shown as "0.93" (the raw value, for tooltips). */
 export function pullRankLabel(rank: number): string {
   return rank.toFixed(2);
+}
+
+/** An actual result the way a prediction reads: "B · 55th percentile" (grade, then the pull rank as a percentile). */
+export function resultLine(rank: number): string {
+  const grade = rankGradeOf(rank);
+  return `${grade ? `${grade} · ` : ""}${ordinal(toPercentile(rank))} percentile`;
+}
+
+/** What the letter grades mean, shown wherever a grade shows. */
+export const GRADE_LEGEND = "A = top third, B = middle third, C/D = bottom third. Percentiles are within front-end or within back-end promos.";
+
+/** The note on a re-run's actual result. */
+export const RERUN_NOTE = "Re-run: first sold more than 60 days after its mail month. Re-runs pull worse for reasons the copy can't fix.";
+
+/** A copy-only prediction's likely range: "likely 62nd–97th percentile". */
+export function rangeLine(range: { low: number; high: number }): string {
+  return `likely ${ordinal(toPercentile(range.low))}–${ordinal(toPercentile(range.high))} percentile`;
 }
 
 export const GROUP_ORDER: CopyFactor["group"][] = ["opening", "lead", "idea", "construction", "timing", "proof_offer_close", "traits", "other"];
@@ -65,7 +83,7 @@ export const GROUP_LABEL: Record<CopyFactor["group"], string> = {
   construction: "Construction",
   timing: "Timing (as of mail month)",
   proof_offer_close: "Proof, offer and close",
-  traits: "Counted traits (from the books)",
+  traits: "Counted traits (word counts)",
   other: "Other",
 };
 
@@ -102,10 +120,25 @@ export const STATUS_TONE: Record<RuleStatus, StatusTone> = {
   back_end_rule: "accent",
 };
 
-export type FactorFilter = "all" | "held" | "gaps";
+/** "all": the held factors, with every other input under "Show all inputs"; "gaps": held factors below the top third. */
+export type FactorFilter = "all" | "gaps";
 
+/** ?filter=: "gaps", else the default view (the old "held" filter is the default view now). */
 export function parseFactorFilter(value: string | undefined | null): FactorFilter {
-  return value === "held" || value === "gaps" ? value : "all";
+  return value === "gaps" ? "gaps" : "all";
+}
+
+/**
+ * Factors that held when tested on their own (rules.ts status held; back-end rules count on back-end promos, where
+ * factorRule marks them "back_end_rule"). The record shows these first; everything else is "all inputs".
+ */
+export function isHeldFactor(factor: CopyFactor): boolean {
+  return factor.status === "held" || factor.status === "back_end_rule";
+}
+
+/** The copy factors tab's split: held factors shown, every other input collapsed under "Show all inputs (N)". */
+export function splitFactors(factors: CopyFactor[]): { held: CopyFactor[]; rest: CopyFactor[] } {
+  return { held: factors.filter(isHeldFactor), rest: factors.filter((f) => !isHeldFactor(f)) };
 }
 
 /** Rules that carry weight in the explanation: held, reversed and back-end rules. */
@@ -114,7 +147,6 @@ export function isRule(status: RuleStatus): boolean {
 }
 
 export function filterFactors(factors: CopyFactor[], filter: FactorFilter): CopyFactor[] {
-  if (filter === "held") return factors.filter((f) => isRule(f.status));
   if (filter === "gaps") return factors.filter((f) => f.gap);
   return factors;
 }

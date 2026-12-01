@@ -22,6 +22,62 @@ middle → B, low → C or D, so a grade always agrees with its band. The percen
 high A+ (95th+), A (85th+), A-; middle B+ (56th+), B (45th+), B-; low C+ (22nd+), C (11th+), D. An actual result is graded
 the same way from its same-list pull rank, banded by thirds. Agents get `grade` next to `band` and in `result`.
 
+Wherever a grade shows (the Predicted pull card, the actual result, the Promo Directory) the page carries the legend
+"A = top third, B = middle third, C/D = bottom third. Percentiles are within front-end or within back-end promos."
+(`ui/format.ts` `GRADE_LEGEND`). The actual result reads like the prediction, "B · 55th percentile" (grade, then the
+pull rank as a percentile; the raw rank is in the tooltip). A **re-run** (first sale more than 60 days after the mail
+month: `promo_pulls.is_rerun`, else computed from the pull's first sale and the mail month with the mail-months
+fallback, `pull.ts#isRerun`) is marked on the result line: re-runs pull worse for reasons the copy can't fix. Agents get
+`result.rerun`.
+
+## The promo record page
+
+The page header shows one grade: the Promo Model prediction. The old Performance-sheet tier ("Middle 35%", a
+percentile band of imported revenue or orders within the promo type, `modules/promo-studio/performance.ts`) used to sit
+as a chip next to the title and contradicted the prediction; it now shows only under Results → Real-world results.
+
+**Copy factors** (`factor-labels.ts`, `factor-help.ts`, `ui/copy-factors.tsx`):
+- By default only the factors that **held** (rules.ts status held; the back-end rules count on back-end promos, as
+  `back_end_rule`). The 17 held rules read 15 answers on a front-end promo (hook, feels new and one idea are asked in the
+  full and the opening reading) and 20 on a back-end promo. Everything else (about 160 answers and counted traits) is
+  under a collapsed **Show all inputs (N)**. Offer, guarantee, call to action, testimonials and track record are all
+  there: none held within product. The one guarantee rule that held (a win-count guarantee hurts back-end promos) stays
+  in the held list on back-end promos.
+- "Held" is worded as a pattern, never a promise: more of it goes with better (or worse) pull within the same product,
+  on promos the model had not seen. Only a split test shows that changing a script raises pull.
+- Every factor has an **ⓘ** (a button that opens on hover, focus or tap): what the reader is asked (the rubric
+  question, from `readers/rubric-text.ts` and the opening rubric) or what a trait counts, then the evidence: "Held:
+  +0.33 within the same product", "Did not hold", or "Counts toward the score; not tested on its own." It never shows
+  a weight or an importance number: the inputs overlap, so one input's weight is not its importance. The text is
+  display only; no reader file imports it (the firewall test and `factor-help.test.ts` check).
+- Counted traits have plain labels and a generic theme (Readability, Emotion, Persuasion, Proof and credibility,
+  Opening, Reader questions, Offer and close). No book or author names anywhere on the page, in agent JSON or Brain notes.
+- **Gaps vs top third** compare with the product's own top-third training promos only (`productTopThird`): hidden when
+  the product has no top-third row, fewer than `minProductPromos` (3) training promos, or the prediction is copy only
+  (the same "fewer than 3 earlier promos" rule). Never the bucket-wide levels under the product's name.
+
+### Copy-only predictions: the likely range
+
+A copy-only prediction (fewer than 3 earlier measured promos of the product) is the model's weakest case, so the card
+shows "Low confidence: scored on the copy alone" and a **likely range** instead of a bare percentile, with the point
+estimate beside it (`copy-range.ts`). The range is computed from out-of-fold evidence:
+`tools/promo-model/export_copy_range.py` refits the four copy parts with the same 10-fold split the v1 reference
+distributions use (it checks the copy distribution equals `v1.json`'s) and stores, per bucket, each training promo's
+out-of-fold copy-only percentile and its actual pull rank (`features/promo-model/copy-range.json`, results-derived, no
+keys). For a new prediction we take the 20 training promos whose out-of-fold copy prediction was closest and show the
+middle two-thirds of where they landed (their 1/6 and 5/6 pull-rank quantiles): "two in three landed between …". The
+range can be wide and need not be centred on the point estimate (back-end training promos pulled high overall). It was
+computed for v1's copy part and is used for later versions until regenerated. Agents get `confidence: "low"` and
+`likely_range`.
+
+### How this was analyzed (provenance)
+
+The Predicted pull card ends with a small box: the **Promo Analyzer model** (`Promo Model <modelVersion>`, read from
+the prediction, never assumed) and the **LLMs** per part, from `promo_predictions.reader_models` (r1, r2, opening,
+h2h) and the version's transcription reading (`promo_readings` part `transcript`), with friendly names from one helper
+(`provenance.ts#modelDisplayName`, e.g. "Claude Opus 5.5 (readers, head-to-head judge)"). The Review tab shows the
+written review's LLM (`promo_analyses.model`). Agents get `model_version`, `model_name` and `llms`.
+
 ## Tracking (console → Promos → Promo Model)
 
 Organizations see a read-only summary of their own predictions under **Promos → Promo Model** (`/promo-studio/model`, `promo.read`; `features/promo-model/org-model.ts`): the model card in plain words, the rules that held, counts of pre-mail predictions and backtests, promos with 30-day results, and band averages once 30 pre-mail predictions are judged. Never revenue or orders.
