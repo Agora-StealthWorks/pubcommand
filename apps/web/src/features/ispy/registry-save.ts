@@ -1,0 +1,102 @@
+import { appendOrgAudit, appendPlatformAudit } from "@pubcommand/db";
+import { clearRegistryCache, normalizeName, normalizePubCode, refreshPromoTypes } from "../promo-model/registry-links";
+import { scheduleRecordNotes } from "../publications/brain-notes";
+import { ispyDb } from "./db";
+import { syncListsToAssignments } from "./merge";
+import { pushRegistryToSetup, type SyncWarning } from "./setup-sync";
+import { ensureIspyBrand, ensurePublisherForOrg, markCopiesStale, placeListUnder } from "./structure";
+
+/**
+ * Saving a registry publication (create or update): the one code path behind Manage's publication form
+ * (registry-actions.ts savePublicationAction) and the directories' quick add (features/publications/quick-add.ts),
+ * so both keep the same rules: the Publication Setup record link, its brand, the per-publisher pub code uniqueness,
+ * a renamed publication keeping its old name as an alias, lists, mail and promos following it, the Publication Setup
+ * sync, the audit, the registry cache and the Brain notes.
+ */
+
+export type PublicationSaveInput = {
+  id: string | null;
+  name: string;
+  /** A Publication Setup record to link (gives the publisher and brand). */
+  recordId: string | null;
+  publisherId: string | null;
+  brandId: string | null;
+  aliases: string[];
+  /** undefined: leave as is (update) / none (create). null: clear. */
+  code?: string | null;
+  funnel?: "front_end" | "back_end" | null;
+  /** Extra audit metadata (e.g. { via: "quick_add" }). */
+  via?: string;
+};
+
+export type PublicationSaveResult = { ok: true; id: string; warnings: SyncWarning[] } | { ok: false; error: string };
+
+export async function saveRegistryPublication(input: PublicationSaveInput, actorId: string): Promise<PublicationSaveResult> {
+  const { id, name, recordId } = input;
+  let publisherId = input.publisherId;
+  if (!name) return { ok: false, error: "Give the publication a name." };
+  let link: { linkedCalendarPublicationId: string | null; linkedBrandId: string | null; linkedOrganizationId: string | null } = { linkedCalendarPublicationId: null, linkedBrandId: null, linkedOrganizationId: null };
+  if (recordId) {
+    const record = await ispyDb((tx) => tx.calendarPublication.findUnique({ where: { id: recordId }, select: { brandId: true, organizationId: true, name: true } }));
+    if (!record) return { ok: false, error: "That Publication Setup record no longer exists." };
+    const taken = await ispyDb((tx) => tx.ispyPublication.findFirst({ where: { linkedCalendarPublicationId: recordId, deletedAt: null, ...(id ? { NOT: { id } } : {}) }, select: { name: true } }));
+    if (taken) return { ok: false, error: `${record.name} is already the publication ${taken.name}. Use Merge to make them one.` };
+    // A removed publication may still hold the record (so set-up does not bring it back): release it.
+    await ispyDb((tx) => tx.ispyPublication.updateMany({ where: { linkedCalendarPublicationId: recordId, deletedAt: { not: null } }, data: { linkedCalendarPublicationId: null } }));
+    link = { linkedCalendarPublicationId: recordId, linkedBrandId: record.brandId, linkedOrganizationId: record.organizationId };
+    publisherId = await ispyDb((tx) => ensurePublisherForOrg(tx, record.organizationId));
+  }
+  if (!publisherId) return { ok: false, error: "Pick its Publication Setup record (or add it under a publisher)." };
+  const owner = publisherId;
+  if (!(await ispyDb((tx) => tx.ispyPublisher.findFirst({ where: { id: owner, deletedAt: null }, select: { id: true } })))) return { ok: false, error: "That publisher no longer exists." };
+  // Its brand: the record's brand when it has a record, else the brand picked (one of the publisher's).
+  let brandId = input.brandId;
+  if (link.linkedBrandId) brandId = await ispyDb((tx) => ensureIspyBrand(tx, owner, link.linkedBrandId!));
+  else if (brandId && !(await ispyDb((tx) => tx.ispyBrand.findFirst({ where: { id: brandId!, publisherId: owner, deletedAt: null }, select: { id: true } })))) brandId = null;
+  // Pub code (upper case, unique per publisher) and funnel: promos linked to the publication read both from here.
+  const code = input.code === undefined ? undefined : normalizePubCode(input.code ?? "") || null;
+  const funnel = input.funnel;
+  if (code) {
+    const clash = await ispyDb((tx) => tx.ispyPublication.findFirst({ where: { publisherId: owner, code, deletedAt: null, ...(id ? { NOT: { id } } : {}) }, select: { name: true } }));
+    if (clash) return { ok: false, error: `${clash.name} already has the pub code ${code} under this publisher.` };
+  }
+  // A renamed publication keeps its old name as an alias, so promo text naming it still matches.
+  const before = id ? await ispyDb((tx) => tx.ispyPublication.findUnique({ where: { id }, select: { name: true } })) : null;
+  let aliases = input.aliases;
+  if (before && normalizeName(before.name) !== normalizeName(name) && !aliases.some((a) => normalizeName(a) === normalizeName(before.name))) aliases = [...aliases, before.name];
+  const data = { name, aliases, publisherId: owner, brandId, ...link, ...(code !== undefined ? { code } : {}), ...(funnel !== undefined ? { funnel } : {}) };
+  const row = await ispyDb(async (tx) => {
+    const saved = id ? await tx.ispyPublication.update({ where: { id }, data, select: { id: true } }) : await tx.ispyPublication.create({ data, select: { id: true } });
+    // Its lists take its record; lists, mail, inboxes and rules follow it to its publisher.
+    for (const l of await tx.ispyList.findMany({ where: { publicationId: saved.id, deletedAt: null }, select: { id: true } })) await placeListUnder(tx, l.id, saved.id);
+    await markCopiesStale(tx, { publicationId: saved.id });
+    const move = { publisherId: owner };
+    await tx.ispyInbox.updateMany({ where: { publicationId: saved.id }, data: move });
+    await tx.ispyRoutingRule.updateMany({ where: { publicationId: saved.id }, data: move });
+    await tx.ispyEmail.updateMany({ where: { publicationId: saved.id }, data: move });
+    // Promos linked to it: its publisher comes with it, and their front-end/back-end follows its funnel.
+    const moved = await tx.promo.findMany({ where: { publicationRefId: saved.id, NOT: { publisherRefId: owner } }, select: { id: true, organizationId: true } });
+    await tx.promo.updateMany({ where: { publicationRefId: saved.id }, data: { publisherRefId: owner } });
+    const linked = await tx.promo.findMany({ where: { publicationRefId: saved.id }, select: { id: true } });
+    await refreshPromoTypes(tx, linked.map((p) => p.id), actorId);
+    return { ...saved, moved };
+  }, { timeout: 120_000 });
+  clearRegistryCache();
+  scheduleRecordNotes("ispy_publication", row.id);
+  await appendPlatformAudit({
+    actorId,
+    action: id ? "ispy.publication.updated" : "ispy.publication.created",
+    targetType: "ispy_publication",
+    targetId: row.id,
+    metadata: { recordId, code: code ?? null, funnel: funnel ?? null, promosMoved: row.moved.length, ...(input.via ? { via: input.via } : {}) },
+  });
+  // Promos whose publisher changed with their publication: audited on each promo's organization.
+  for (const p of row.moved) {
+    await appendOrgAudit(p.organizationId, { actorId, action: "promo.registry_linked", targetType: "promo", targetId: p.id, metadata: { publisherId: owner, publicationId: row.id, reason: "publication_moved" } }).catch(() => undefined);
+  }
+  // Its Publication Setup record caches the name and code: they follow (a clashing code is left, with a warning), and
+  // the Brain and the brand's websites are refreshed. A failure says so; the nightly job repairs it.
+  const synced = await pushRegistryToSetup(row.id, actorId);
+  await syncListsToAssignments().catch(() => undefined);
+  return { ok: true, id: row.id, warnings: synced.warnings };
+}

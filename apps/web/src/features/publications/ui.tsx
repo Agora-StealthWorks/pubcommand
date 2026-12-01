@@ -112,15 +112,28 @@ export type ListItem = {
   badge?: ReactNode;
 };
 
-/** A directory: a table from 768px, one tappable card per record on phones. */
-export function RecordList({ label, headers, items, empty }: { label: string; headers: { title: string; right?: boolean }[]; items: ListItem[]; empty: string }) {
+/** A row's tick box for bulk actions (BulkBar keeps the phone and table copies of a row in step). */
+function RowCheck({ form, item }: { form: string; item: ListItem }) {
+  return (
+    <label className="relative z-10 -my-2 inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
+      <input type="checkbox" name="ids" value={item.id} form={form} data-bulk={form} aria-label={`Select ${item.title}`} className="h-4 w-4" />
+    </label>
+  );
+}
+
+/**
+ * A directory: a table from 768px, one tappable card per record on phones. With `select` (a bulk form's id), each row
+ * gets a tick box submitted with that form, and the table header a "select all on this page" box.
+ */
+export function RecordList({ label, headers, items, empty, select }: { label: string; headers: { title: string; right?: boolean }[]; items: ListItem[]; empty: string; select?: string }) {
   if (!items.length) return <div className="rounded-b-xl border border-line bg-white p-6 text-sm text-muted">{empty}</div>;
   return (
     <>
       <ul className="divide-y divide-line overflow-hidden rounded-b-xl border border-line bg-white md:hidden" aria-label={label}>
         {items.map((item) => (
-          <li key={item.id}>
-            <Link href={item.href} className="flex items-start gap-3 px-3 py-3 hover:bg-canvas">
+          <li key={item.id} className="flex items-start">
+            {select ? <span className="pl-1 pt-1"><RowCheck form={select} item={item} /></span> : null}
+            <Link href={item.href} className="flex min-w-0 flex-1 items-start gap-3 px-3 py-3 hover:bg-canvas">
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold leading-snug text-ink [overflow-wrap:anywhere]">{item.title}</span>
                 {item.sub ? <span className="block truncate text-xs text-muted">{item.sub}</span> : null}
@@ -136,6 +149,13 @@ export function RecordList({ label, headers, items, empty }: { label: string; he
           <table className="w-full min-w-[56rem] text-sm">
             <thead className="border-b border-line bg-canvas text-left text-xs uppercase tracking-wide text-muted">
               <tr>
+                {select ? (
+                  <th scope="col" className="w-12 py-2 pl-2">
+                    <label className="inline-flex min-h-8 min-w-8 cursor-pointer items-center justify-center">
+                      <input type="checkbox" data-bulk-all={select} aria-label="Select all on this page" className="h-4 w-4" />
+                    </label>
+                  </th>
+                ) : null}
                 {headers.map((h, i) => (
                   <th key={h.title} scope="col" className={`${i === 0 ? "px-3" : "px-2"} py-2 font-semibold ${h.right ? "text-right" : ""}`}>{h.title}</th>
                 ))}
@@ -144,6 +164,7 @@ export function RecordList({ label, headers, items, empty }: { label: string; he
             <tbody className="divide-y divide-line">
               {items.map((item) => (
                 <tr key={item.id} className="relative hover:bg-canvas">
+                  {select ? <td className="w-12 py-2.5 pl-2"><RowCheck form={select} item={item} /></td> : null}
                   <td className="max-w-[22rem] px-3 py-2.5">
                     {/* The name link covers the whole row: a click anywhere opens the profile. */}
                     <Link href={item.href} className="block truncate font-semibold text-ink after:absolute after:inset-0 after:content-[''] hover:text-accent">

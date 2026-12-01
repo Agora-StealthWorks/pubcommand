@@ -4,7 +4,7 @@ app: console
 category: Platform staff
 audience: platform-admin
 order: 22
-summary: "Publications (console sidebar) is the one list of publishers, brands, publications and gurus that every app uses. Each one has its own page with its organization, wiki details, emails and promos, and you can edit it right there. Gurus are Editors or Contributors, and Needs mapping lists what still needs a publisher or pub code. Link an organization to its publisher from Organizations."
+summary: "Publications (console sidebar) is the one list of publishers, brands, publications and gurus that every app uses. Each one has its own page with its organization, wiki details, emails and promos, and you can edit it right there. Add a new one with + Add, remove several at once (with Undo), and see what still needs a publisher or pub code in Needs mapping. Only editors count as gurus."
 ---
 
 # Publications: publishers, brands, publications and gurus (staff)
@@ -39,6 +39,39 @@ Each page shows:
 - for a publication, its **Publication Setup (wiki)** details (tagline, description, frequency, offers, status, editors) and **Open in … wiki**;
 - for a guru, the **Bio** from Publication Setup;
 - the newest 20 **Emails** iSpy captured (click one to read it) and the newest 20 **Promos**, with how each did and its prediction.
+
+## Add a publisher, brand, publication or guru
+
+You can add a record straight from its list, without going into **Manage**.
+
+1. Click **Publications** → **Publishers** (or **Brands**, **Publications**, **Gurus**).
+2. Click **+ Add publisher** (or **+ Add brand**, **+ Add publication**, **+ Add guru**) at the top right.
+3. Fill in the few boxes:
+   - **Publisher**: its name, **Type** (ours, competitor, affiliate…), **Feed** and, if it is one of ours, its **Linked organization**.
+   - **Brand**: its name and its **Publisher**.
+   - **Publication**: its name, its **Publisher** (required), its **Brand** (optional), its **Pub code**, **Publication type** (front-end or back-end) and its **Editor** (optional; only editors are listed).
+   - **Guru**: their name, their **Publisher** (required: a guru has one publisher) and the publications they are **Editor of** (optional).
+4. Click **Add publisher** (or **Add brand**, **Add publication**, **Add guru**).
+
+You land on the new record's page. If a record with the same name, or another name it goes by, already exists, nothing is added: you see **Already exists:** with a link to it. A pub code that another publication of the same publisher already has is refused too.
+
+## Remove several records at once
+
+1. Open **Publications**, **Gurus**, **Publishers** or **Brands**.
+2. Tick the box next to each one you want to remove, or tick **Select all on this page** (it picks every row you can see, so use the search and filters first).
+3. A bar appears at the bottom of the screen. Click **Remove N selected**.
+4. Read what will happen, then click **Yes, remove N …** (or **Cancel**).
+
+What removing does:
+
+- **Publications** and **publishers** are taken out of the lists and pickers. **Gurus** are marked ignored. **Brands** are taken out and their publications stay, without a brand.
+- Nothing is erased for good, and nothing else is removed with them.
+- Promos linked to a removed publication, publisher or guru stay, but lose that link. They show up again in **Unlinked promo fields**, so you can link them to the right record.
+- A publisher linked to a PubCommand organization is skipped: unlink it first.
+
+**Undo:** right after removing, the green message has an **Undo** link. Click it to bring the same records back, with their promo links. It works for 12 hours, for the person who removed them, once.
+
+To bring back a guru later, open **Manage gurus**, find them and untick **Ignored**.
 
 ## Edit a record
 
@@ -75,13 +108,14 @@ Every promo linked to that publication now shows that type ("from publication"),
 Every guru on a publication is one of two things:
 
 - **Editor**: the publication's main guru, the person who writes it (for example Mark Skousen on *The Skousen Report*).
-- **Contributor**: support staff who sometimes appear in its emails. Contributors have no profile, bio or Brain note.
+- **Contributor**: support staff who sometimes appear in its emails. They are only used to work out who an email is from. **Contributors do not count as gurus**: they are left out of every guru count and list, and they have no profile, bio or Brain note.
 
 Where you see them:
 
-- A publication's page lists its **Editors** first (click one to open their page), then its **Contributors** as plain names.
-- The **Gurus** list shows editors. Click **Show contributors** to see the people who are only ever contributors. Use **Editor** or **Contributor** at the top to filter by role.
-- A guru's page lists each publication with the guru's role there.
+- A publication's page lists its **Editors**. Its contributors sit folded under one line, **Email-only contributors (N)**: click it to see them.
+- The **Gurus** list and its total show editors only. Click **Show email-only contributors** to see the people who are only ever contributors.
+- A guru's page lists the publications they are **Editor of**, and folds the rest under **Email-only contributor on (N)**.
+- The guru numbers on the Publishers, Brands and Publications lists count editors only.
 
 To change a role:
 
@@ -146,7 +180,9 @@ Some promos were saved with typed names that don't match exactly one record here
 
 **Why don't I see a publication?** Check **All feeds** is picked: Health publications are listed too. If it belongs to one of our organizations, link that organization to its publisher (above).
 
-**Why can't I find a guru in the Gurus list?** They may be a contributor only. Click **Show contributors**.
+**Why can't I find a guru in the Gurus list?** They may be a contributor only (click **Show email-only contributors**), or they were removed (find them in **Manage gurus**).
+
+**I removed the wrong records. Can I get them back?** Yes: click **Undo** in the green message right after (within 12 hours). Later, a guru comes back from **Manage gurus** (untick **Ignored**); a publication, publisher or brand is kept in the database and the audit log, so the platform team can restore it.
 
 **Can a guru have two publishers?** No. Each guru has one publisher. A guru who writes for several is mapped to the publisher with the most links.
 
