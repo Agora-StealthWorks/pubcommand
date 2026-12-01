@@ -1,4 +1,5 @@
 import { appendOrgAudit, appendPlatformAudit } from "@pubcommand/db";
+import { syncRegistryBrandsToOrganizations } from "./org-brand";
 import { ispyDb } from "../ispy/db";
 import { pushSetupToRegistry } from "../ispy/setup-sync";
 import { ensureIspyBrand, ensurePublicationForRecord, orgUnlinkedKey } from "../ispy/structure";
@@ -102,6 +103,8 @@ export async function linkOrganizationToPublisher(input: { organizationId: strin
     return rows;
   }, { timeout: 120_000 });
   clearRegistryCache();
+  // The publisher's registry brands that the organization does not have yet become its brands (audited there).
+  await syncRegistryBrandsToOrganizations(input.actorId, { publisherId: step.publisherId }).catch((error: unknown) => console.error("[publications] link: brands failed", error));
 
   const metadata = {
     publisherId: step.publisherId,

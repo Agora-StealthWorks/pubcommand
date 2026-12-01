@@ -1,6 +1,7 @@
 "use server";
 
 import { appendPlatformAudit } from "@pubcommand/db";
+import { ensureOrgBrandForRegistryBrand } from "../publications/org-brand";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { FEEDS, LIST_CATEGORIES, PUBLISHER_TYPES, isOneOf } from "../../../../../modules/ispy/index";
@@ -208,7 +209,9 @@ export async function saveBrandAction(formData: FormData) {
     return saved;
   });
   await audit(staff.userId, id ? "ispy.brand.updated" : "ispy.brand.created", "ispy_brand", row.id, { linked: Boolean(linkedBrandId) });
-  go(back, { notice: `${name} saved.` });
+  // No PubCommand brand picked: under a publisher linked to an organization, it gets (or makes) that organization's brand.
+  const org = linkedBrandId ? null : await ensureOrgBrandForRegistryBrand(row.id, staff.userId).catch(() => null);
+  go(back, { notice: org?.status === "created" ? `${name} saved, and added to its organization's brands.` : org?.status === "linked" ? `${name} saved and linked to its organization's brand.` : `${name} saved.` });
 }
 
 export async function deleteBrandAction(formData: FormData) {

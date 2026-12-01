@@ -363,3 +363,15 @@ gone. Notes carry counts only (no recent lists are read). A note staff edited or
 rewritten or brought back (counted as skipped). The profile's **Brain note** button opens it. The per-feed map note
 (`ispy:registry:<feed>`) stays. Code: `features/publications/brain-notes.ts`.
 
+
+### Registry brands reach their organization (`features/publications/org-brand.ts`)
+
+Linking a publisher copies the organization's brands into the registry (`ensureIspyBrand`). The other direction: a
+registry brand under a publisher linked to an organization (not a group or affiliate) is a brand of that organization.
+`ensureOrgBrandForRegistryBrand` links the organization's brand with the same name or alias (never a second brand; left
+alone when another registry brand already holds it), otherwise makes one with its General workspace (niche of the
+organization's other brands, else from the publisher's feed), sets `ispy_brands.linked_brand_id` and gives the brand's
+publications the brand and organization. Audited on the organization (`brand.created`, via `registry`) and the platform
+(`ispy.brand.linked`). It runs on quick add, Manage → save brand, saving a publisher with an organization, Link to
+publisher, and nightly in `ispy.sync-publication-setup` (`syncRegistryBrandsToOrganizations`), which picks up brands added
+before. Idempotent.

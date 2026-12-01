@@ -1,6 +1,7 @@
 "use server";
 
 import { buildSiteUrl } from "@pubcommand/core";
+import { syncRegistryBrandsToOrganizations } from "../publications/org-brand";
 import { appendPlatformAudit, type Prisma } from "@pubcommand/db";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
@@ -87,6 +88,8 @@ export async function savePublisher(formData: FormData) {
     ? await ispyDb((tx) => tx.ispyPublisher.update({ where: { id }, data, select: { id: true } }))
     : await ispyDb((tx) => tx.ispyPublisher.create({ data, select: { id: true } }));
   await audit(staff.userId, id ? "ispy.publisher.updated" : "ispy.publisher.created", "ispy_publisher", row.id, { type, feed, linked: Boolean(linkedOrganizationId) });
+  // Linked to an organization: its registry brands become that organization's brands.
+  if (linkedOrganizationId) await syncRegistryBrandsToOrganizations(staff.userId, { publisherId: row.id }).catch(() => null);
   if (!id && checked(formData, "catchAll")) {
     const made = await createInbox({ level: "PUBLISHER_CATCHALL", publisherId: row.id, name, feed });
     if ("error" in made) go(back, { notice: `${name} saved.`, error: made.error });

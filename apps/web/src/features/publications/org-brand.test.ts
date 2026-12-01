@@ -1,0 +1,90 @@
+import { execSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { platformTx, rawPrisma } from "@pubcommand/db";
+
+// Outside a request: work scheduled for after the response is dropped (Brain notes).
+vi.mock("next/server", () => ({ after: () => undefined }));
+
+const { ensureOrgBrandForRegistryBrand, syncRegistryBrandsToOrganizations } = await import("./org-brand");
+const { quickAddBrand } = await import("./quick-add");
+
+/**
+ * A brand added in the console (Publications registry) under a publisher linked to an organization becomes a brand of
+ * that organization: an existing same-named brand is linked, otherwise one is made with its General workspace; nothing
+ * happens for unlinked publishers or brands that are already linked. Creates everything it needs; no seed data.
+ */
+process.env.DATABASE_URL ??= "postgresql://postgres:postgres@127.0.0.1:5432/pubcommand";
+
+const suffix = randomBytes(4).toString("hex");
+const S = suffix.toUpperCase();
+const ids = { plan: "", org: "", existing: "", user: "", linked: "", loose: "" };
+
+describe("registry brands reach their organization", () => {
+  beforeAll(async () => {
+    execSync("pnpm exec prisma migrate deploy --schema prisma/schema", { cwd: new URL("../../../../../packages/db", import.meta.url).pathname, env: process.env, stdio: "ignore" });
+    const db = rawPrisma();
+    const plan = await db.plan.create({ data: { key: `ob-${suffix}`, name: "Org brand test", seatLimit: 5, monthlyPriceCents: 0 } });
+    const org = await db.organization.create({ data: { name: `Brand House ${S}`, slug: `ob-${suffix}`, planId: plan.id, seatLimit: 5 } });
+    const existing = await db.brand.create({ data: { organizationId: org.id, name: `Existing Brand ${S}`, slug: `existing-${suffix}`, niche: "health" } });
+    const user = await db.user.create({ data: { email: `ob-${suffix}@example.com`, name: "Brand staff" } });
+    Object.assign(ids, { plan: plan.id, org: org.id, existing: existing.id, user: user.id });
+    await platformTx(async (tx) => {
+      ids.linked = (await tx.ispyPublisher.create({ data: { name: `Linked Publishing ${S}`, type: "INTERNAL", feed: "FINPUB", linkedOrganizationId: org.id } })).id;
+      ids.loose = (await tx.ispyPublisher.create({ data: { name: `Loose Publishing ${S}`, type: "COMPETITOR" } })).id;
+    });
+  });
+
+  afterAll(async () => {
+    await platformTx(async (tx) => {
+      await tx.ispyPublisher.deleteMany({ where: { id: { in: [ids.linked, ids.loose] } } });
+    });
+    const db = rawPrisma();
+    await db.organization.deleteMany({ where: { id: ids.org } });
+    await db.plan.deleteMany({ where: { id: ids.plan } });
+    await db.user.deleteMany({ where: { id: ids.user } });
+  });
+
+  it("quick add makes the organization's brand, with its General workspace, and links the registry brand to it", async () => {
+    const added = await quickAddBrand({ name: `Money Letters ${S}`, publisherId: ids.linked }, ids.user);
+    expect(added.ok).toBe(true);
+    if (!added.ok) return;
+    expect(added.notice).toMatch(/organization's brands/);
+    const row = await platformTx((tx) => tx.ispyBrand.findUniqueOrThrow({ where: { id: added.id }, select: { linkedBrandId: true } }));
+    const brand = await platformTx((tx) => tx.brand.findUniqueOrThrow({ where: { id: row.linkedBrandId! }, select: { organizationId: true, name: true, niche: true, workspaces: { select: { slug: true } } } }));
+    expect(brand.organizationId).toBe(ids.org);
+    expect(brand.name).toBe(`Money Letters ${S}`);
+    // The organization's other brands set the niche.
+    expect(brand.niche).toBe("health");
+    expect(brand.workspaces.map((w) => w.slug)).toEqual(["general"]);
+    const audit = await platformTx((tx) => tx.auditLog.findFirst({ where: { organizationId: ids.org, action: "brand.created", targetId: row.linkedBrandId! }, select: { targetType: true } }));
+    expect(audit?.targetType).toBe("brand");
+  });
+
+  it("links an existing organization brand with the same name instead of making a second one", async () => {
+    const made = await platformTx((tx) => tx.ispyBrand.create({ data: { publisherId: ids.linked, name: `existing brand ${S}` }, select: { id: true } }));
+    const result = await ensureOrgBrandForRegistryBrand(made.id, ids.user);
+    expect(result).toMatchObject({ status: "linked", brandId: ids.existing });
+    expect(await platformTx((tx) => tx.brand.count({ where: { organizationId: ids.org, name: { contains: "xisting" } } }))).toBe(1);
+    // Another registry brand with the same name does not take the organization's brand from it.
+    const twin = await platformTx((tx) => tx.ispyBrand.create({ data: { publisherId: ids.linked, name: `Existing Brand ${S}` }, select: { id: true } }));
+    expect((await ensureOrgBrandForRegistryBrand(twin.id, ids.user)).status).toBe("skipped");
+  });
+
+  it("leaves brands of a publisher with no organization alone, and is idempotent", async () => {
+    const loose = await platformTx((tx) => tx.ispyBrand.create({ data: { publisherId: ids.loose, name: `Loose Brand ${S}` }, select: { id: true } }));
+    expect((await ensureOrgBrandForRegistryBrand(loose.id, ids.user)).status).toBe("skipped");
+    const before = await platformTx((tx) => tx.brand.count({ where: { organizationId: ids.org } }));
+    const sweep = await syncRegistryBrandsToOrganizations(ids.user, { publisherId: ids.linked });
+    expect(sweep.created + sweep.linked).toBe(0);
+    expect(await platformTx((tx) => tx.brand.count({ where: { organizationId: ids.org } }))).toBe(before);
+  });
+
+  it("the sweep picks up a brand added before the fix", async () => {
+    const old = await platformTx((tx) => tx.ispyBrand.create({ data: { publisherId: ids.linked, name: `Old Brand ${S}` }, select: { id: true } }));
+    const sweep = await syncRegistryBrandsToOrganizations(null, { publisherId: ids.linked });
+    expect(sweep.created).toBe(1);
+    const row = await platformTx((tx) => tx.ispyBrand.findUniqueOrThrow({ where: { id: old.id }, select: { linkedBrandId: true } }));
+    expect(row.linkedBrandId).toBeTruthy();
+  });
+});
