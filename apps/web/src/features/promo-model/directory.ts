@@ -16,7 +16,7 @@ import {
   filterRows, mailDateOf, optionsOf, pageRows, sortRows, tierOfRank,
   type DirectoryFilters, type DirectoryRow, type DirectoryScope, type DirectorySort,
 } from "./directory-core";
-import { loadRowFacts, readCollection, toDirectoryRows, type CollectionRow } from "./collection";
+import { hiddenFromViewer, loadRowFacts, readCollection, toDirectoryRows, type CollectionRow } from "./collection";
 import { currentPullMap, PULL_SELECT, pullFor, type PullRow } from "./directory-pulls";
 import { readPlatformSharing } from "./sharing";
 import { bucketOf, productOf } from "./pipeline";
@@ -204,7 +204,7 @@ export async function listDirectory(input: {
           marketOnly: scope === "market",
           sharedFor: scope === "shared" ? input.organizationId : null,
         });
-  if (scope === "shared") rows = rows.filter((r) => !r.publisherId || index.publisherById.has(r.publisherId));
+  if (scope === "shared") rows = rows.filter((r) => !hiddenFromViewer(r, fullIndex, index));
 
   // The owner's own corrections of legacy publisher and guru text (per brand), on its own rows only.
   const overrides = new Map<string, EntityOverride[]>();

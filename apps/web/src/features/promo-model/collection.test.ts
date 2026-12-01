@@ -14,6 +14,7 @@ process.env.DATABASE_URL ??= "postgresql://postgres:postgres@127.0.0.1:5432/pubc
 const { listDirectory, NO_FILTERS } = await import("./directory");
 const { loadSharedPromo } = await import("./shared");
 const { PROMO_SHARING_SETTING, readOrgSharing, setOrgSharing, setPlatformSharing } = await import("./sharing");
+const { clearRegistryCache } = await import("./registry-links");
 
 const suffix = randomBytes(4).toString("hex");
 const tag = `Col${suffix}`;
@@ -23,6 +24,11 @@ const promo = { sentByPull: "", sentByMonth: "", unsent: "", external: "", opted
 const code = `CQ${suffix.toUpperCase()}`;
 const MONEY = /revenue|orders|price|sales|amount|money/i;
 let platformBefore: unknown = null;
+/** Extra promos under their own search tag (so the lists above stay exact). */
+const tag2 = `Hid${suffix}`;
+const extra = { hiddenPub: "", hiddenGuru: "", visible: "", drafty: "", testbedOnly: "" };
+const reg = { hidden: "", visible: "", hiddenPub: "", visiblePub: "", hiddenGuru: "", draftVersion: "", liveVersion: "", draftPrediction: "" };
+const code2 = `CT${suffix.toUpperCase()}`;
 
 async function make(org: string, brand: string, data: Record<string, unknown>) {
   return (await tenantDb(org).promo.create({ data: { organizationId: org, brandId: brand, title: `${tag} promo`, sourceText: "Dear Reader, the copy.", ...data } })).id;
@@ -64,10 +70,55 @@ beforeAll(async () => {
     }),
   );
   await setPlatformSharing(true, null);
+
+  // Registry: a publisher hidden from other organizations (with a publication and a guru only there) and a visible one.
+  await platformTx(async (tx) => {
+    const hidden = await tx.ispyPublisher.create({ data: { name: `Hidden ${suffix}`, type: "INTERNAL", linkedOrganizationId: owner.id, hideFromOtherOrgs: true } });
+    const visible = await tx.ispyPublisher.create({ data: { name: `Visible ${suffix}`, type: "INTERNAL", linkedOrganizationId: owner.id } });
+    const hiddenPub = await tx.ispyPublication.create({ data: { publisherId: hidden.id, name: `Hidden letter ${suffix}`, code: `HH${suffix.toUpperCase()}` } });
+    const visiblePub = await tx.ispyPublication.create({ data: { publisherId: visible.id, name: `Visible letter ${suffix}`, code: `VV${suffix.toUpperCase()}` } });
+    const hiddenGuru = await tx.ispyGuru.create({ data: { name: `Hidden guru ${suffix}`, publisherId: hidden.id } });
+    Object.assign(reg, { hidden: hidden.id, visible: visible.id, hiddenPub: hiddenPub.id, visiblePub: visiblePub.id, hiddenGuru: hiddenGuru.id });
+  });
+  clearRegistryCache();
+  const sent = { mailMonth: new Date("2025-01-01T00:00:00Z") };
+  extra.hiddenPub = await make(owner.id, ownerA.id, { title: `${tag2} hidden publication`, publicationRefId: reg.hiddenPub, ...sent });
+  extra.hiddenGuru = await make(owner.id, ownerA.id, { title: `${tag2} hidden guru`, publisherRefId: reg.visible, ...sent });
+  await platformTx((tx) => tx.promoGuru.create({ data: { organizationId: owner.id, promoId: extra.hiddenGuru, guruId: reg.hiddenGuru } }));
+  extra.visible = await make(owner.id, ownerA.id, { title: `${tag2} visible`, publisherRefId: reg.visible, publicationRefId: reg.visiblePub, ...sent });
+  // A sent promo with a live version and a newer draft that was scored (its prediction is the current one).
+  extra.drafty = await make(owner.id, ownerA.id, { title: `${tag2} with a draft`, ...sent });
+  const odb = tenantDb(owner.id);
+  const live = await odb.promoVersion.create({ data: { organizationId: owner.id, brandId: ownerA.id, promoId: extra.drafty, label: "Primary copy", status: "live", source: "pasted", text: "Live copy.", copyHash: `l-${suffix}`, isPrimary: true } });
+  const draft = await odb.promoVersion.create({ data: { organizationId: owner.id, brandId: ownerA.id, promoId: extra.drafty, label: "Secret draft", status: "draft", source: "pasted", text: "Draft copy.", copyHash: `d-${suffix}` } });
+  const prediction = await platformTx((tx) =>
+    tx.promoPrediction.create({
+      data: {
+        orgId: owner.id, promoId: extra.drafty, versionId: draft.id, product: "CQ", bucket: "front_end", copyHash: `d-${suffix}`, modelVersion: "v1", rubricVersions: {}, readerModels: {},
+        scoreFinal: 1, scoreCopy: 1, scoreProductAvg: 1, scoreH2h: 1, percentile: 0.9, band: "high", parts: {},
+      },
+    }),
+  );
+  await odb.promo.updateMany({ where: { id: extra.drafty }, data: { currentVersionId: live.id, currentPredictionId: prediction.id } });
+  Object.assign(reg, { liveVersion: live.id, draftVersion: draft.id, draftPrediction: prediction.id });
+  // Only a testbed pull and no mail month: not sent.
+  extra.testbedOnly = await make(owner.id, ownerA.id, { title: `${tag2} testbed only` });
+  await odb.promoCode.create({ data: { organizationId: owner.id, promoId: extra.testbedOnly, kind: "creative", code: `${code2}-1`, codeKey: `${code2}1` } });
+  await platformTx((tx) =>
+    tx.promoPull.create({
+      data: { codeKey: `${code2}1`, creativeCode: `${code2}-1`, bucket: "front_end", pull: 0.5, pullRank: 0.5, lists: 2, firstSale: new Date("2024-05-05"), windowEnd: new Date("2024-06-05"), kind: "current", source: "testbed" },
+    }),
+  );
 });
 
 afterAll(async () => {
-  await platformTx((tx) => tx.promoPull.deleteMany({ where: { codeKey: `${code}1` } }));
+  await platformTx(async (tx) => {
+    await tx.promoPull.deleteMany({ where: { codeKey: { in: [`${code}1`, `${code2}1`] } } });
+    await tx.promoPrediction.deleteMany({ where: { id: reg.draftPrediction } });
+    await tx.ispyGuru.deleteMany({ where: { id: reg.hiddenGuru } });
+    await tx.ispyPublisher.deleteMany({ where: { id: { in: [reg.hidden, reg.visible] } } });
+  });
+  clearRegistryCache();
   if (platformBefore === null) await db.platformSetting.deleteMany({ where: { key: PROMO_SHARING_SETTING } });
   else await db.platformSetting.update({ where: { key: PROMO_SHARING_SETTING }, data: { value: platformBefore as object } });
   await db.organization.deleteMany({ where: { id: { in: [ids.owner, ids.viewer, ids.optOut] } } });
@@ -168,5 +219,43 @@ describe("the read-only profile", () => {
   it("the console opens any promo, with its owner", async () => {
     const any = await loadSharedPromo({ organizationId: ids.viewer, console: true }, promo.unsent);
     expect(any).toMatchObject({ copyShared: true, owner: { organizationId: ids.owner, brandName: "Alpha" } });
+  });
+});
+
+describe("what another organization never sees", () => {
+  const viewer = () => ({ organizationId: ids.viewer, console: false });
+  const shared2 = () => listDirectory({ organizationId: ids.viewer, scope: "shared", filters: { ...NO_FILTERS, q: tag2 }, sort: "title", page: 1 });
+
+  it("leaves out promos naming a hidden publisher's publication or guru, in the list and the profile", async () => {
+    const listed = idsOf((await shared2()).rows);
+    expect(listed).toContain(extra.visible);
+    expect(listed).not.toContain(extra.hiddenPub);
+    expect(listed).not.toContain(extra.hiddenGuru);
+    expect(await loadSharedPromo(viewer(), extra.hiddenPub)).toBeNull();
+    expect(await loadSharedPromo(viewer(), extra.hiddenGuru)).toBeNull();
+    // The console still sees them.
+    expect(await loadSharedPromo({ organizationId: ids.viewer, console: true }, extra.hiddenPub)).not.toBeNull();
+  });
+
+  it("builds the profile's registry names from the viewer's view of the registry", async () => {
+    const shown = await loadSharedPromo(viewer(), extra.visible);
+    expect(shown!.view!.registry).toMatchObject({ publisher: { id: reg.visible }, publication: { id: reg.visiblePub } });
+  });
+
+  it("never shows draft versions, a draft's version id or a draft's prediction", async () => {
+    const asked = await loadSharedPromo(viewer(), extra.drafty, reg.draftVersion);
+    expect(asked!.view!.versions.map((v) => v.id)).toEqual([reg.liveVersion]);
+    expect(asked!.view!.prediction).toBeNull();
+    expect(asked!.row.prediction).toBeNull();
+    const listed = (await shared2()).rows.find((r) => r.id === extra.drafty)!;
+    expect(listed.prediction).toBeNull();
+    // The owner and the console see the draft.
+    const staffView = await loadSharedPromo({ organizationId: ids.viewer, console: true }, extra.drafty, reg.draftVersion);
+    expect(staffView!.view!.versions.map((v) => v.id).sort()).toEqual([reg.liveVersion, reg.draftVersion].sort());
+  });
+
+  it("a testbed pull alone does not make a promo sent", async () => {
+    expect(idsOf((await shared2()).rows)).not.toContain(extra.testbedOnly);
+    expect(await loadSharedPromo(viewer(), extra.testbedOnly)).toBeNull();
   });
 });

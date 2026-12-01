@@ -78,7 +78,7 @@ Reporting has same-list results for many creative codes that never got a promo r
 
 Each new promo goes to the organization whose publication the code's first letters name (and to that publication's
 brand), or to the console when no organization is found (as a market promo for a competitor or affiliate publisher).
-Its title is the creative code and the publication. It has the results, the publisher, publication and gurus, the type
+Its title is the creative code (the page shows the publication from its link). It has the results, the publisher, publication and gurus, the type
 and the mail month, but no copy: its page says **Copy needed: upload or paste the copy**. It is never scored. Running
 it again creates nothing new.
 

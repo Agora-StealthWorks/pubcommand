@@ -96,8 +96,8 @@ under **Sent by other organizations**). This is on unless you turn it off.
 3. Click **Save promo sharing**.
 
 What other organizations see: the title, publisher, publication, guru, mail date, the grades and results tier, and the
-copy if you include it. They never see your revenue, orders or other money, and they can't change anything. A promo
-counts as **sent** when its creative code has a first sale in Reporting, or its mail month is before this month.
+copy if you include it (never your drafts). They never see your revenue, orders or other money, and they can't change anything. A promo
+counts as **sent** when Reporting has a real first sale for its creative code, or its mail month is before this month.
 Promos that haven't been sent are never shared. If PubCommand has sharing turned off for everyone, nothing is shared
 whatever you choose. Every change shows in **Settings → Activity**.
 

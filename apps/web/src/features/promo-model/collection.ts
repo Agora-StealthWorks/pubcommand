@@ -87,7 +87,7 @@ export async function readCollection(q: CollectionQuery): Promise<CollectionRow[
         (btrim(p.source_text) <> '' OR EXISTS (SELECT 1 FROM promo_versions v WHERE v.promo_id = p.id)) AS "hasCopy",
         pr.band AS "band", pr.percentile AS "percentile", pr.parts->>'context' AS "context",
         (p.mail_month < date_trunc('month', now())::date
-          OR EXISTS (SELECT 1 FROM promo_codes sc JOIN promo_pulls sp ON sp.code_key = sc.code_key WHERE sc.promo_id = p.id AND sc.kind = 'creative')) AS "sent",
+          OR EXISTS (SELECT 1 FROM promo_codes sc JOIN promo_pulls sp ON sp.code_key = sc.code_key AND sp.source = 'reporting' WHERE sc.promo_id = p.id AND sc.kind = 'creative')) AS "sent",
         COALESCE(s.share_sent_promos, true) AS "shares", COALESCE(s.share_sent_promo_copy, true) AS "sharesCopy"
       FROM promos p
       JOIN organizations o ON o.id = p.organization_id AND o.deleted_at IS NULL
@@ -95,7 +95,9 @@ export async function readCollection(q: CollectionQuery): Promise<CollectionRow[
       LEFT JOIN LATERAL (
         SELECT pc.code, pc.code_key FROM promo_codes pc WHERE pc.promo_id = p.id AND pc.kind = 'creative' ORDER BY pc.created_at ASC LIMIT 1
       ) c ON true
+      -- Another organization never sees a prediction of a draft version.
       LEFT JOIN promo_predictions pr ON pr.id = p.current_prediction_id
+        AND (${sharedFor}::uuid IS NULL OR NOT EXISTS (SELECT 1 FROM promo_versions dv WHERE dv.id = pr.version_id AND dv.status = 'draft'))
       LEFT JOIN org_settings s ON s.organization_id = p.organization_id
       WHERE p.deleted_at IS NULL AND p.merged_into_id IS NULL
         AND (${promoId}::uuid IS NULL OR p.id = ${promoId}::uuid)
@@ -108,7 +110,7 @@ export async function readCollection(q: CollectionQuery): Promise<CollectionRow[
           AND o.slug <> ${CONSOLE_SLUG}
           AND COALESCE(s.share_sent_promos, true)
           AND (p.mail_month < date_trunc('month', now())::date
-            OR EXISTS (SELECT 1 FROM promo_codes sc JOIN promo_pulls sp ON sp.code_key = sc.code_key WHERE sc.promo_id = p.id AND sc.kind = 'creative'))
+            OR EXISTS (SELECT 1 FROM promo_codes sc JOIN promo_pulls sp ON sp.code_key = sc.code_key AND sp.source = 'reporting' WHERE sc.promo_id = p.id AND sc.kind = 'creative'))
         ))
       ORDER BY p.created_at DESC, p.id
       LIMIT ${MAX_COLLECTION}`,
@@ -117,6 +119,17 @@ export async function readCollection(q: CollectionQuery): Promise<CollectionRow[
 
 const testbed = (MAIL_MONTHS as { months: Record<string, string> }).months;
 const bandOf = (b: string): PromoBand => (b === "low" || b === "high" ? b : "middle");
+
+/**
+ * True when the row names a registry record the viewer may not see: its publisher, its publication (a publication of a
+ * hidden publisher) or one of its gurus (a guru only of hidden publishers). `full` is the whole registry, `viewer` the
+ * registry as the viewing organization sees it (orgRegistry). Such rows are never shared with that organization.
+ */
+export function hiddenFromViewer(r: Pick<CollectionRow, "publisherId" | "publicationId" | "guruIds">, full: RegistryIndex, viewer: RegistryIndex): boolean {
+  if (r.publisherId && full.publisherById.has(r.publisherId) && !viewer.publisherById.has(r.publisherId)) return true;
+  if (r.publicationId && full.publicationById.has(r.publicationId) && !viewer.publicationById.has(r.publicationId)) return true;
+  return r.guruIds.some((id) => full.guruById.has(id) && !viewer.guruById.has(id));
+}
 
 /** The creative code key of a row: its promo_codes creative row, else the first code in promos.promo_code. */
 export function codeKeyOf(r: Pick<CollectionRow, "codeKey" | "promoCode">): string | null {
