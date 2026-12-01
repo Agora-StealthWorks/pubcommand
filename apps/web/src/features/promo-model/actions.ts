@@ -5,7 +5,7 @@
  * set the model's fields (front-end/back-end, creative code, planned mail month). All need promo.write in the
  * brand and are audited.
  */
-import { appendOrgAudit, tenantDb, type Prisma } from "@pubcommand/db";
+import { appendOrgAudit, platformTx, tenantDb, type Prisma } from "@pubcommand/db";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { extractSource } from "../promos/server";
@@ -16,6 +16,7 @@ import { parseBucket, parseMonth, setCreativeCode } from "./codes";
 import { cleanForModel, isScoring, scorePromoVersion, wordCount, type ScoreTrigger } from "./pipeline";
 import { copyHash } from "./readers/run";
 import { readBreakdown } from "./review-parse";
+import { clearRegistryCache, loadRegistryIndex, refreshPromoTypes, setPromoLinks } from "./registry-links";
 import type { PromoBreakdown } from "./view-types";
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
@@ -152,9 +153,15 @@ export async function setPromoModelFields(formData: FormData) {
   const promo = await ownPromo(ctx.resolved.id, ctx.brand.id, field(formData, "promoId", 40));
   const db = tenantDb(ctx.resolved.id);
   const data: Prisma.PromoUpdateManyMutationInput = {};
-  if (formData.has("bucket")) data.bucket = parseBucket(formData.get("bucket"));
+  if (formData.has("bucket")) {
+    // A person's choice overrides the publication's funnel; "Not set" clears the override (the type resolves again).
+    const bucket = parseBucket(formData.get("bucket"));
+    data.bucket = bucket;
+    data.bucketSource = bucket ? "staff" : null;
+  }
   if (formData.has("mailMonth")) data.mailMonth = parseMonth(field(formData, "mailMonth", 7));
   if (Object.keys(data).length) await db.promo.updateMany({ where: { id: promo.id }, data });
+  if (formData.has("bucket") && !data.bucket) await platformTx((tx) => refreshPromoTypes(tx, [promo.id], ctx.auth.user.id));
   if (formData.has("creativeCode")) {
     await setCreativeCode(ctx.resolved.id, promo.id, field(formData, "creativeCode", 80) || null);
     // A new code changes which results match the promo.
@@ -165,4 +172,30 @@ export async function setPromoModelFields(formData: FormData) {
     metadata: { fields: ["bucket", "mailMonth", "creativeCode"].filter((k) => formData.has(k)) },
   });
   redirect(page(promo.id, `tab=versions&notice=${enc("Scoring details saved.")}`));
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const uuidOf = (value: FormDataEntryValue | null) => (typeof value === "string" && UUID.test(value.trim()) ? value.trim() : null);
+
+/**
+ * The promo's publisher, publication and gurus from the Publications registry (the record's pickers). Ids only: the
+ * names live in the registry. A publication brings its publisher, and its guru when it has exactly one. Marks the
+ * links as set by staff (the link-registry job leaves them alone from then on). Audited as promo.registry_linked.
+ */
+export async function linkPromoRegistryAction(formData: FormData) {
+  const ctx = await promoAction("promo.write");
+  const promo = await ownPromo(ctx.resolved.id, ctx.brand.id, field(formData, "promoId", 40));
+  const links = {
+    publisherId: uuidOf(formData.get("publisherId")),
+    publicationId: uuidOf(formData.get("publicationId")),
+    guruIds: formData.getAll("guruId").map(uuidOf).filter((id): id is string => Boolean(id)).slice(0, 20),
+  };
+  const index = await loadRegistryIndex({ fresh: true });
+  const stored = await platformTx((tx) => setPromoLinks(tx, index, promo.id, links, ctx.auth.user.id));
+  clearRegistryCache();
+  await appendOrgAudit(ctx.resolved.id, {
+    actorId: ctx.auth.user.id, action: "promo.registry_linked", targetType: "promo", targetId: promo.id,
+    metadata: { publisherId: stored?.publisherId ?? null, publicationId: stored?.publicationId ?? null, gurus: stored?.guruIds.length ?? 0 },
+  });
+  redirect(page(promo.id, `notice=${enc("Publisher, publication and gurus saved.")}`));
 }

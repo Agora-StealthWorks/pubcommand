@@ -10,6 +10,8 @@ import { currentAnalysisRow } from "../promos/current";
 import { loadTopThird, topThirdLevels } from "./artifacts";
 import { buildFactors } from "./factor-labels";
 import { bucketOf, cleanForModel, modelBucket, monthKey } from "./pipeline";
+import type { BucketSource } from "./registry-core";
+import { loadPromoRegistry } from "./registry-links";
 import { scoringState } from "./pipeline";
 import { breakdownFromSections, headlineFromSections, readBreakdown } from "./review-parse";
 import type { CopyFactor, PredictionPart, PromoBand, PromoBucket, PromoModelView, PromoPredictionView, PromoVersionView } from "./view-types";
@@ -114,6 +116,7 @@ export async function loadPromoModelView(organizationId: string, brandId: string
   const creativeCode = allCodes.find((c) => c.kind === "creative")?.code ?? null;
   const product = creativeCode ? creativeCode.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 3) || null : null;
   const bucket = bucketOf(promo);
+  const registry = await loadPromoRegistry(promoId).catch(() => null);
 
   // Headline and breakdown from the written review.
   const v2 = analysis && isStoredV2(analysis.result) ? analysis.result : null;
@@ -184,6 +187,8 @@ export async function loadPromoModelView(organizationId: string, brandId: string
     promoId,
     headline,
     bucket: bucket as PromoBucket | null,
+    typeSource: bucket ? ((promo.bucketSource as BucketSource | null) ?? (promo.bucket ? "staff" : "promo_type")) : null,
+    registry,
     product,
     creativeCode,
     mailMonth: monthKey(promo.mailMonth),

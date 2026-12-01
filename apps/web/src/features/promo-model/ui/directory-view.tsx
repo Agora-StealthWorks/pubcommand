@@ -1,4 +1,5 @@
 import { Badge } from "@pubcommand/ui";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { TableScroll } from "@/components/table-scroll";
 import { Flash } from "@/components/ui";
@@ -6,6 +7,8 @@ import {
   DIRECTORY_TIERS, DIRECTORY_TIER_LABELS, DIRECTORY_TIER_TONE, NO_FILTERS, directoryHref, formatMailDate,
   type DirectoryFilters, type DirectoryQuery, type DirectoryRow, type DirectorySort,
 } from "../directory-core";
+import { BUCKET_SOURCE_LABEL, type BucketSource, type RegistryOptions } from "../registry-core";
+import { CascadeSelect } from "./cascade-select";
 
 /** What PromoDirectory shows: the same shape listDirectory returns. */
 export type DirectoryViewResult = {
@@ -13,7 +16,7 @@ export type DirectoryViewResult = {
   total: number;
   page: number;
   pages: number;
-  options: { publishers: string[]; publications: string[] };
+  options: { publishers: string[]; publications: string[]; registry?: RegistryOptions };
 };
 
 const BAND_TONE = { high: "ok", middle: "neutral", low: "warn" } as const;
@@ -58,10 +61,16 @@ export function PromoDirectory({
   const f = query.filters;
   // Active filters, each a chip that removes itself.
   const chip = (key: keyof DirectoryFilters, label: string) => ({ key, label, href: directoryHref(query, { filters: { [key]: "" } }) });
+  const reg = result.options.registry;
+  const sel = reg?.selection ?? { publisherId: f.publisherId, publicationId: f.publicationId, guruId: f.guruId };
+  const labelOf = (list: { id: string; label: string }[] | undefined, id: string) => list?.find((o) => o.id === id)?.label ?? "…";
   const chips = [
     f.q ? chip("q", `“${f.q}”`) : null,
     f.publisher ? chip("publisher", f.publisher) : null,
     f.publication ? chip("publication", `Pub ${f.publication}`) : null,
+    sel.publisherId ? { key: "publisherId" as const, label: labelOf(reg?.publishers, sel.publisherId), href: directoryHref(query, { filters: { publisherId: "", publicationId: "" } }) } : null,
+    sel.publicationId ? chip("publicationId", labelOf(reg?.publications, sel.publicationId)) : null,
+    sel.guruId ? chip("guruId", `Guru: ${labelOf(reg?.gurus, sel.guruId)}`) : null,
     f.type ? chip("type", f.type === "front_end" ? "Front-end" : "Back-end") : null,
     f.tier ? chip("tier", f.tier === "none" ? "No result yet" : `Tier: ${DIRECTORY_TIER_LABELS[f.tier]}`) : null,
     f.band ? chip("band", BAND_FILTER[f.band]) : null,
@@ -110,23 +119,31 @@ export function PromoDirectory({
       {/* The filter bar sits directly on top of the table. Phones: full-width search, selects two per row, Apply full width. */}
       <form action="/promo-studio" className="grid grid-cols-2 gap-2 rounded-t-xl border border-line bg-white p-3 md:flex md:flex-wrap md:items-center" aria-label="Search and filter promos">
         <nav className="col-span-2 inline-flex shrink-0 justify-self-start rounded-lg border border-line bg-canvas p-1" aria-label="Whose promos">
-          <Link href={directoryHref(query, { scope: "ours", filters: { publisher: "", publication: "" } })} className={segment(!market)} aria-current={!market ? "page" : undefined}>
+          <Link href={directoryHref(query, { scope: "ours", filters: { publisher: "", publication: "", publisherId: "", publicationId: "", guruId: "" } })} className={segment(!market)} aria-current={!market ? "page" : undefined}>
             Ours
           </Link>
-          <Link href={directoryHref(query, { scope: "market", filters: { publisher: "", publication: "" } })} className={segment(market)} aria-current={market ? "page" : undefined}>
+          <Link href={directoryHref(query, { scope: "market", filters: { publisher: "", publication: "", publisherId: "", publicationId: "", guruId: "" } })} className={segment(market)} aria-current={market ? "page" : undefined}>
             Market
           </Link>
         </nav>
         {market ? <input type="hidden" name="scope" value="market" /> : null}
         <input name="q" defaultValue={f.q} placeholder="Search title, publisher, guru, code" aria-label="Search promos" className={`${control} col-span-2 w-full md:w-64 md:min-w-[16rem] md:flex-1`} />
-        <select name="publisher" defaultValue={f.publisher} aria-label="Publisher" className={select}>
+        {/* Publisher, publication and guru come from the Publications registry and cascade: a publisher limits the
+            publications and gurus, a publication sets its publisher and limits the gurus, a guru limits the rest. */}
+        {f.publisher ? <input type="hidden" name="publisher" value={f.publisher} /> : null}
+        {f.publication ? <input type="hidden" name="pub" value={f.publication} /> : null}
+        <CascadeSelect name="pid" defaultValue={sel.publisherId} clears={["pubid"]} aria-label="Publisher" className={select}>
           <option value="">All publishers</option>
-          {result.options.publishers.map((p) => <option key={p} value={p}>{p}</option>)}
-        </select>
-        <select name="pub" defaultValue={f.publication} aria-label="Publication" className={select}>
+          {(reg?.publishers ?? []).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+        </CascadeSelect>
+        <CascadeSelect name="pubid" defaultValue={sel.publicationId} aria-label="Publication" className={select}>
           <option value="">All publications</option>
-          {result.options.publications.map((p) => <option key={p} value={p}>{p}</option>)}
-        </select>
+          {(reg?.publications ?? []).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+        </CascadeSelect>
+        <CascadeSelect name="guru" defaultValue={sel.guruId} aria-label="Guru" className={select}>
+          <option value="">All gurus</option>
+          {(reg?.gurus ?? []).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+        </CascadeSelect>
         <select name="type" defaultValue={f.type} aria-label="Type" className={select}>
           <option value="">Any type</option>
           <option value="front_end">Front-end</option>
@@ -231,12 +248,12 @@ export function PromoDirectory({
                         <Link href={href} className="block truncate font-semibold text-ink after:absolute after:inset-0 after:content-[''] hover:text-accent">
                           {row.title}
                         </Link>
-                        {row.gurus.length ? <span className="block truncate text-xs text-muted">{row.gurus.join(", ")}</span> : null}
+                        {row.gurus.length ? <span className={`block truncate text-xs text-muted ${row.legacy?.gurus ? "italic" : ""}`}>{row.gurus.join(", ")}</span> : null}
                       </td>
-                      <td className="px-2 py-2.5">{row.publisher ?? <span className="text-muted">—</span>}</td>
-                      <td className="px-2 py-2.5 font-mono text-xs">{row.publication ?? <span className="text-muted">—</span>}</td>
+                      <td className="px-2 py-2.5">{row.publisher ? <Legacy on={row.legacy?.publisher}>{row.publisher}</Legacy> : <span className="text-muted">—</span>}</td>
+                      <td className="px-2 py-2.5 font-mono text-xs">{row.publication ? <Legacy on={row.legacy?.publication}>{row.publication}</Legacy> : <span className="text-muted">—</span>}</td>
                       <td className="px-2 py-2.5 font-mono text-xs">{row.creativeCode ?? <span className="text-muted">—</span>}</td>
-                      <td className="whitespace-nowrap px-2 py-2.5">{typeLabel(row)}</td>
+                      <td className="whitespace-nowrap px-2 py-2.5" title={row.typeSource ? BUCKET_SOURCE_LABEL[row.typeSource as BucketSource] : undefined}>{typeLabel(row)}</td>
                       <td className="whitespace-nowrap px-2 py-2.5">
                         {row.mailDate ? (
                           row.mailDate.source === "run_start" ? (
@@ -287,5 +304,16 @@ export function PromoDirectory({
         </nav>
       ) : null}
     </div>
+  );
+}
+
+/** Legacy promo text (not linked to the Publications registry yet): shown greyed and in italics. */
+function Legacy({ on, children }: { on: boolean | undefined; children: ReactNode }) {
+  return on ? (
+    <span className="italic text-muted" title="Not linked to the Publications registry yet">
+      {children}
+    </span>
+  ) : (
+    <>{children}</>
   );
 }

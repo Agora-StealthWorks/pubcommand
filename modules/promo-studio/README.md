@@ -131,8 +131,11 @@ promo ("profile"), 50 a page, server-rendered from query params. Data: `features
 (`listDirectory`) with the pure parts in `directory-core.ts`; view: `features/promo-model/ui/directory-view.tsx`.
 - **Ours / Market** in the filter bar (`?scope=market`): Ours = this brand's promos that are not deleted or merged
   (tenant read); Market = `listMarketPromos` (`market.ts`). Pulls, predictions and Reporting mail dates are platform reads.
-- Columns: Promo (title + gurus), Publisher, Pub (product, else the first three letters of the creative code), Creative
-  code, Type (`bucket`, else from `promoType`), Mail date, Tier, Predicted.
+- Columns: Promo (title + gurus), Publisher, Pub, Creative code, Type, Mail date, Tier, Predicted. Publisher, Pub (the
+  publication's pub code) and gurus come from the **Publications registry** links (`promos.publisher_ref_id`,
+  `publication_ref_id`, `promo_gurus`); a promo not linked yet shows its legacy text greyed in italics (product, else
+  the creative code's first three letters). Type is the resolved bucket (staff override → publication funnel → promo
+  type → Jev), its source in the tooltip.
 - **Mail date**: `promos.mail_month`, else Reporting's earliest mail date for the creative code (`sales_records`, else
   the pull's mail month), else the testbed mail month (`model/artifacts/mail-months.json`), else the run start date (greyed).
 - **Tier**: the current same-list pull (`promo_pulls`, `kind = current`, the promo's bucket; Reporting wins over the
@@ -143,7 +146,10 @@ promo ("profile"), 50 a page, server-rendered from query params. Data: `features
   predicted badges on the right) instead of the table, and the filter bar is a two-column grid (search, Ours/Market,
   the mail-month range and Apply full width; selects two per row). No sideways scroll at 390px. From 768px: the table.
 - Filter bar directly above the table, one row that wraps on narrower desktops: search (`q`: title, publisher, guru, publication,
-  code), `publisher`, `pub`, `type`, `tier` (or `none`), `band` (or `none`), `from`/`to` (mail months), `sort`
+  code), **Publisher** (`pid`), **Publication** (`pubid`) and **Guru** (`guru`): registry ids, options from the
+  registry records on the scope's promos, cascading (a publisher limits publications and gurus, a publication sets its
+  publisher and limits gurus to its own, a guru limits the rest; picking one re-submits the bar, and Apply does the
+  same without JavaScript); old `publisher` / `pub` text links still filter, `type`, `tier` (or `none`), `band` (or `none`), `from`/`to` (mail months), `sort`
   (`mail_desc` default, `mail_asc`, `title`, `tier`), `page`. Active filters show as removable chips with **Clear filters**.
 - A row opens `/promo-studio/<id>` or `/promo-studio/market/<id>`. **+ Upload promo** opens the create form at
   `/promo-studio/new`. Never shows money (revenue, orders, price).
@@ -155,7 +161,8 @@ promo ("profile"), 50 a page, server-rendered from query params. Data: `features
 ### The promo record page
 
 `/promo-studio/<id>` (and the console copy, which re-exports it) is the promo record (`apps/web/src/features/promo-model/ui/`):
-- Header: title, product, front-end/back-end, codes; **+ Add new draft**, **Score now** (when nothing is scored or the newest version is not), **Download** (Word export). "Scoring not configured" shows once, in the Prediction card, when the AI is not set up.
+- Header: title, product, front-end/back-end with who decided it ("set by staff", "from publication", "from promo type", "Jev guess"), the registry publisher, publication (code) and gurus (legacy text greyed with **Link to Publications** while not linked), codes;
+- **Publisher, publication and gurus** card on the Breakdown tab: names from the Publications registry. Writers press **Change** (`?links=1`) for pickers: a registry search (`rq`), Publisher and Publication selects that cascade (server-side from the query; the selects re-submit on change) and the gurus of the chosen publication or publisher as checkboxes. **Save links** (`linkPromoRegistryAction`, audited `promo.registry_linked`) stores ids only; a publication brings its publisher and its only guru, and the link job leaves the promo alone from then on. A missing record is added by an admin under Publications. **+ Add new draft**, **Score now** (when nothing is scored or the newest version is not), **Download** (Word export). "Scoring not configured" shows once, in the Prediction card, when the AI is not set up.
 - The promo's own headline block (eyebrow, headline, subhead) beside the **Prediction card**: band, percentile within its bucket, a bar, the three parts with percentiles and details, "Blind · frozen <date> · model v1", backtest/late/copy-only labels, and the Result (pull rank, landed in band) once measured. While scoring it shows the step and refreshes itself; a failure shows its reason.
 - A lifecycle strip of all versions (oldest first); `?version=<id>` views one.
 - Six tabs (`?tab=`): `breakdown` (spec list, edit form at `&edit=1`, the copy-factor heat strip and the held rules that moved it), `factors` (`&filter=held|gaps`), `review` (the existing review sections without CUB, `&section=`), `versions` (list + scoring details form), `results`, and `more`: sections Documents (`#files`), Package (`#package`), Copy (`#copy`), Details (`#details`), Training read-only (`#training`) and History (`#history`). Old keys (`?tab=summary`, `headline`…) open Review at that section; old `?tab=files|package|copy|details|training|history` links redirect to `?tab=more#<section>` keeping the other parameters (`legacyTabHref` in `ui/format.ts`).

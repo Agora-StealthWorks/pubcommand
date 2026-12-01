@@ -139,6 +139,16 @@ export const ADMIN_NAV: AdminNavEntry[] = [
     permissions: [PLATFORM_PERMISSIONS.manageBrain],
     alsoActive: (pathname) => pathname.startsWith("/intel"),
   },
+  // Publications: the one registry of publishers, brands, publications, lists and gurus (AGENTS.md "One record per
+  // real thing"). Every app links to it; admins edit it here. Same permission as the iSpy pages it came from.
+  {
+    id: "publications",
+    label: "Publications",
+    children: [
+      { href: "/publications", label: "Publishers & publications", description: "Publishers, brands, publications (pub codes, front-end or back-end) and lists: the one record every app uses.", permissions: [PLATFORM_PERMISSIONS.manageIspy] },
+      { href: "/publications/gurus", label: "Gurus", description: "Gurus and the publications they write for.", permissions: [PLATFORM_PERMISSIONS.manageIspy] },
+    ],
+  },
   { href: "/ispy", label: "iSpy", permissions: [PLATFORM_PERMISSIONS.manageIspy] },
   { href: "/track-record", label: "Track Record", permissions: [PLATFORM_PERMISSIONS.viewOrgs] },
   { href: "/reporting", label: "Reporting", permissions: [PLATFORM_PERMISSIONS.viewReporting] },
@@ -191,4 +201,18 @@ export function adminPaletteItems(entries: AdminNavEntry[]): { label: string; hr
         }))
       : [{ label: entry.label, href: entry.href, group: "Platform console" }],
   );
+}
+
+/** Console pages that moved: old path → new path (query kept by the caller). */
+export const MOVED_ADMIN_PATHS: Record<string, string> = {
+  "/ispy/publications": "/publications",
+  "/ispy/gurus": "/publications/gurus",
+};
+
+/** Where an old console link goes now (with its query string), or null when it did not move. */
+export function movedAdminPath(pathname: string, search = ""): string | null {
+  const to = MOVED_ADMIN_PATHS[pathname.replace(/\/+$/, "")];
+  if (!to) return null;
+  const qs = search.replace(/^\?/, "");
+  return qs ? `${to}?${qs}` : to;
 }

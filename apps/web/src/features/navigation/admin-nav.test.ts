@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ADMIN_NAV, adminGroupActive, adminLinkActive, adminPaletteItems, isAdminNavGroup, visibleAdminNav, type AdminNavGroup } from "./admin-nav";
+import { ADMIN_NAV, adminGroupActive, adminLinkActive, adminPaletteItems, isAdminNavGroup, movedAdminPath, visibleAdminNav, type AdminNavGroup } from "./admin-nav";
 
 const group = (id: string) => ADMIN_NAV.find((entry): entry is AdminNavGroup => isAdminNavGroup(entry) && entry.id === id)!;
 
@@ -61,6 +61,34 @@ describe("platform console sidebar", () => {
     expect(adminGroupActive("/reporting", promos)).toBe(false);
     // The Promos group needs manageBrain or viewReporting: Billing sees none of it.
     expect(visibleAdminNav("BILLING").some((entry) => isAdminNavGroup(entry) && entry.id === "promos")).toBe(false);
+  });
+
+  it("has a top-level Publications group (the registry) with the iSpy registry pages' permission", () => {
+    const pubs = group("publications");
+    expect(pubs.label).toBe("Publications");
+    expect(pubs.children.map((child) => [child.label, child.href])).toEqual([
+      ["Publishers & publications", "/publications"],
+      ["Gurus", "/publications/gurus"],
+    ]);
+    const active = (pathname: string) => pubs.children.filter((child) => adminLinkActive(pathname, child, pubs.children)).map((child) => child.label);
+    expect(active("/publications")).toEqual(["Publishers & publications"]);
+    expect(active("/publications/unlinked")).toEqual(["Publishers & publications"]);
+    expect(active("/publications/gurus")).toEqual(["Gurus"]);
+    expect(adminGroupActive("/ispy/inboxes", pubs)).toBe(false);
+    const hrefs = (role: "SUPER_ADMIN" | "BILLING") => adminPaletteItems(visibleAdminNav(role)).map((item) => item.href);
+    expect(hrefs("SUPER_ADMIN")).toEqual(expect.arrayContaining(["/publications", "/publications/gurus", "/ispy"]));
+    // Same permission as iSpy: whoever sees iSpy sees Publications.
+    for (const role of ["SUPER_ADMIN", "OPS", "SUPPORT", "BILLING"] as const) {
+      const visible = adminPaletteItems(visibleAdminNav(role)).map((item) => item.href);
+      expect(visible.includes("/publications"), role).toBe(visible.includes("/ispy"));
+    }
+  });
+
+  it("sends the old iSpy registry pages to Publications, keeping the query", () => {
+    expect(movedAdminPath("/ispy/publications")).toBe("/publications");
+    expect(movedAdminPath("/ispy/publications/", "?feed=HEALTH&q=x")).toBe("/publications?feed=HEALTH&q=x");
+    expect(movedAdminPath("/ispy/gurus", "feed=FINPUB")).toBe("/publications/gurus?feed=FINPUB");
+    expect(movedAdminPath("/ispy/inboxes")).toBeNull();
   });
 
   it("drops a group whose sub-items are all hidden", () => {

@@ -11,9 +11,11 @@
  *   `premiums` (one per line), `guarantee`, `urgency`, `teasedWhat`, `teasedGuess`, `teasedConfidence` ("high" | "medium" | "low" | "").
  * - setPromoModelFields: `bucket` ("front_end" | "back_end" | ""), `creativeCode`, `mailMonth` (YYYY-MM). The product
  *   is derived from the creative code and shown read-only.
+ * - linkPromoRegistryAction: `publisherId`, `publicationId`, `guruId` (repeated): registry ids (Publications registry).
  * Each redirects back to `/promo-studio/<promoId>?…` with `notice` or `error` (the same path on org and admin hosts).
  */
 export type PromoFormAction = (formData: FormData) => Promise<void>;
 
 export { loadPromoModelView } from "../view";
-export { addDraft, scoreNow, setPromoModelFields, updateBreakdown } from "../actions";
+export { addDraft, linkPromoRegistryAction, scoreNow, setPromoModelFields, updateBreakdown } from "../actions";
+export { loadPromoRegistry, loadRegistryIndex } from "../registry-links";

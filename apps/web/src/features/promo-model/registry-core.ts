@@ -1,0 +1,299 @@
+/**
+ * The Publications registry (ispy_publishers / ispy_publications / ispy_gurus) as the promo record sees it: one
+ * canonical record per publisher, publication and guru (AGENTS.md "One record per real thing", docs/DATA-MODEL.md).
+ * Pure: matching free text to registry records, the cascading option lists of every picker and filter, auto-links
+ * from a publication, and the promo type (front-end / back-end) resolution order. The database side is
+ * registry-links.ts.
+ *
+ * Matching is exact or alias only, after normalizing case, a leading "the", punctuation and "&" vs "and". Ambiguous
+ * or unmatched text resolves to nothing (the caller records it for review); it never creates a registry record.
+ */
+import type { PromoBucket } from "./view-types";
+
+export type RegistryPublisher = {
+  id: string;
+  name: string;
+  /** INTERNAL | COMPETITOR | AFFILIATE | UNKNOWN | GROUP */
+  type: string;
+  domains: string[];
+  linkedOrganizationId: string | null;
+  /** The linked PubCommand organization's name: also a name the publisher goes by. */
+  organizationName?: string | null;
+};
+
+export type RegistryPublication = {
+  id: string;
+  publisherId: string;
+  name: string;
+  aliases: string[];
+  code: string | null;
+  funnel: PromoBucket | null;
+  /** Gurus linked to it (ispy_guru_publications). */
+  guruIds: string[];
+};
+
+export type RegistryGuru = {
+  id: string;
+  name: string;
+  aliases: string[];
+  publisherId: string | null;
+  secondaryPublisherIds: string[];
+  /** Publications it is linked to (ispy_guru_publications). */
+  publicationIds: string[];
+};
+
+export type RegistryIndex = {
+  publishers: RegistryPublisher[];
+  publications: RegistryPublication[];
+  gurus: RegistryGuru[];
+  publisherById: Map<string, RegistryPublisher>;
+  publicationById: Map<string, RegistryPublication>;
+  guruById: Map<string, RegistryGuru>;
+};
+
+export function buildRegistryIndex(input: { publishers: RegistryPublisher[]; publications: RegistryPublication[]; gurus: RegistryGuru[] }): RegistryIndex {
+  return {
+    ...input,
+    publisherById: new Map(input.publishers.map((p) => [p.id, p])),
+    publicationById: new Map(input.publications.map((p) => [p.id, p])),
+    guruById: new Map(input.gurus.map((g) => [g.id, g])),
+  };
+}
+
+/** "The Oxford Club" / "oxford club." / "Oxford-Club" → "oxford club"; "Stansberry & Associates" → "stansberry and associates". */
+export function normalizeName(value: string | null | undefined): string {
+  return (value ?? "")
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replace(/^the\s+/, "")
+    .replace(/\s+/g, " ");
+}
+
+/** A pub code as stored: upper case letters and digits ("tpu " → "TPU"). Empty when nothing is left. */
+export function normalizePubCode(value: string | null | undefined): string {
+  return (value ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20);
+}
+
+/** Text that looks like a pub code (2–8 letters/digits, no spaces): "TPU", "xai", "AWN1". */
+const looksLikeCode = (value: string) => /^[A-Za-z0-9]{2,8}$/.test(value.trim());
+
+export type Candidate = { id: string; name: string; code?: string | null };
+export type Resolution = { status: "linked" | "ambiguous" | "unmatched" | "empty"; id: string | null; candidates: Candidate[] };
+
+const EMPTY: Resolution = { status: "empty", id: null, candidates: [] };
+
+function decide<T extends { id: string; name: string; code?: string | null }>(matches: T[], narrowers: ((m: T) => boolean)[]): Resolution {
+  let pool = matches;
+  if (pool.length === 0) return { status: "unmatched", id: null, candidates: [] };
+  for (const narrow of narrowers) {
+    if (pool.length === 1) break;
+    const narrowed = pool.filter(narrow);
+    if (narrowed.length) pool = narrowed;
+  }
+  if (pool.length === 1) return { status: "linked", id: pool[0]!.id, candidates: [] };
+  return { status: "ambiguous", id: null, candidates: pool.map((m) => ({ id: m.id, name: m.name, ...(m.code !== undefined ? { code: m.code } : {}) })) };
+}
+
+/** Names a publisher goes by: its name and its linked organization's name. */
+const publisherNames = (p: RegistryPublisher) => [p.name, p.organizationName ?? ""].map(normalizeName).filter(Boolean);
+
+/**
+ * The registry publisher this text names (exact name or linked organization name; a domain matches its domains).
+ * Several matches are narrowed by the promo's organization (linked organization), then by sending domains;
+ * a group only wins when nothing else matches.
+ */
+export function resolvePublisher(index: RegistryIndex, text: string | null | undefined, hints: { orgId?: string | null; domains?: string[] } = {}): Resolution {
+  const raw = (text ?? "").trim();
+  const key = normalizeName(raw);
+  if (!key) return EMPTY;
+  const domain = raw.toLowerCase().replace(/^@/, "");
+  const matches = index.publishers.filter((p) => publisherNames(p).includes(key) || (domain.includes(".") && p.domains.includes(domain)));
+  const domains = new Set((hints.domains ?? []).map((d) => d.toLowerCase().replace(/^@/, "")));
+  return decide(matches, [
+    (p) => p.type !== "GROUP",
+    (p) => Boolean(hints.orgId) && p.linkedOrganizationId === hints.orgId,
+    (p) => p.domains.some((d) => domains.has(d)),
+  ]);
+}
+
+/**
+ * The registry publication this text names: its pub code (when the text looks like one) or its name or an alias.
+ * With a publisher, only that publisher's publications count; a match under another publisher is a conflict
+ * (ambiguous), never a silent cross-link.
+ */
+export function resolvePublication(index: RegistryIndex, text: string | null | undefined, publisherId?: string | null): Resolution {
+  const raw = (text ?? "").trim();
+  const key = normalizeName(raw);
+  if (!key) return EMPTY;
+  const code = looksLikeCode(raw) ? normalizePubCode(raw) : "";
+  const matches = index.publications.filter((p) => (code && p.code === code) || [p.name, ...p.aliases].some((n) => normalizeName(n) === key));
+  if (publisherId) {
+    const mine = matches.filter((p) => p.publisherId === publisherId);
+    if (mine.length || !matches.length) return decide(mine, []);
+    return { status: "ambiguous", id: null, candidates: matches.map((m) => ({ id: m.id, name: m.name, code: m.code })) };
+  }
+  // A code match beats a name match ("TPU" is a code before it is anyone's alias).
+  return decide(matches, [(p) => Boolean(code) && p.code === code]);
+}
+
+/** Each name → the registry guru it names (name or alias), narrowed by the promo's publication, then publisher. */
+export function resolveGurus(index: RegistryIndex, names: readonly string[], context: { publisherId?: string | null; publicationId?: string | null } = {}): { name: string; resolution: Resolution }[] {
+  const seen = new Set<string>();
+  const out: { name: string; resolution: Resolution }[] = [];
+  for (const name of names) {
+    const key = normalizeName(name);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    const matches = index.gurus.filter((g) => [g.name, ...g.aliases].some((n) => normalizeName(n) === key));
+    out.push({
+      name: name.trim(),
+      resolution: decide(matches, [
+        (g) => Boolean(context.publicationId) && g.publicationIds.includes(context.publicationId!),
+        (g) => Boolean(context.publisherId) && (g.publisherId === context.publisherId || g.secondaryPublisherIds.includes(context.publisherId!)),
+      ]),
+    });
+  }
+  return out;
+}
+
+/**
+ * Linking a promo to a publication: its publisher always comes with it (a publication has one publisher), and its
+ * guru when the publication has exactly one; with several, they are suggested in the picker instead.
+ */
+export function autoLinksFromPublication(index: RegistryIndex, publicationId: string): { publisherId: string | null; guruIds: string[]; suggestedGuruIds: string[] } {
+  const pub = index.publicationById.get(publicationId);
+  if (!pub) return { publisherId: null, guruIds: [], suggestedGuruIds: [] };
+  const gurus = pub.guruIds.filter((id) => index.guruById.has(id));
+  return { publisherId: pub.publisherId, guruIds: gurus.length === 1 ? gurus : [], suggestedGuruIds: gurus.length > 1 ? gurus : [] };
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Cascading options: every publisher / publication / guru picker and filter.
+
+export type RegistrySelection = { publisherId: string; publicationId: string; guruId: string };
+export type RegistryOption = { id: string; label: string };
+export type RegistryOptions = {
+  /** The selection after the cascade: a publication sets its publisher. */
+  selection: RegistrySelection;
+  publishers: RegistryOption[];
+  publications: RegistryOption[];
+  gurus: RegistryOption[];
+};
+
+const guruPublisherIds = (index: RegistryIndex, g: RegistryGuru) =>
+  new Set([g.publisherId, ...g.secondaryPublisherIds, ...g.publicationIds.map((id) => index.publicationById.get(id)?.publisherId)].filter((x): x is string => Boolean(x)));
+
+export const publicationLabel = (p: Pick<RegistryPublication, "name" | "code">) => (p.code ? `${p.name} (${p.code})` : p.name);
+const byLabel = (a: RegistryOption, b: RegistryOption) => a.label.localeCompare(b.label, "en", { sensitivity: "base" });
+
+/**
+ * The options of the three pickers for a selection, from the registry relations only:
+ * - a publisher limits publications and gurus to its own;
+ * - a publication sets its publisher and limits gurus to those linked to it;
+ * - a guru limits publications to its own and publishers to its publishers.
+ * `within` (optional) keeps only records that appear somewhere (e.g. on a promo in the directory's scope). A
+ * selected record always stays in its own list so the picker can show it.
+ */
+export function cascadeOptions(
+  index: RegistryIndex,
+  input: Partial<RegistrySelection>,
+  within?: { publisherIds?: ReadonlySet<string>; publicationIds?: ReadonlySet<string>; guruIds?: ReadonlySet<string> },
+): RegistryOptions {
+  const publication = input.publicationId ? index.publicationById.get(input.publicationId) : undefined;
+  const guru = input.guruId ? index.guruById.get(input.guruId) : undefined;
+  const publisherId = publication?.publisherId ?? (input.publisherId && index.publisherById.has(input.publisherId) ? input.publisherId : "");
+  const selection: RegistrySelection = { publisherId, publicationId: publication?.id ?? "", guruId: guru?.id ?? "" };
+
+  const guruPublishers = guru ? guruPublisherIds(index, guru) : null;
+  const publishers = index.publishers.filter(
+    (p) => p.id === publisherId || (p.type !== "GROUP" && (!guruPublishers || guruPublishers.has(p.id)) && (!within?.publisherIds || within.publisherIds.has(p.id))),
+  );
+  const publications = index.publications.filter(
+    (p) =>
+      p.id === selection.publicationId ||
+      ((!publisherId || p.publisherId === publisherId) && (!guru || guru.publicationIds.includes(p.id)) && (!within?.publicationIds || within.publicationIds.has(p.id))),
+  );
+  const publisherPubIds = publisherId ? new Set(index.publications.filter((p) => p.publisherId === publisherId).map((p) => p.id)) : null;
+  const gurus = index.gurus.filter((g) => {
+    if (g.id === selection.guruId) return true;
+    if (within?.guruIds && !within.guruIds.has(g.id)) return false;
+    if (publication) return publication.guruIds.includes(g.id);
+    if (publisherId) return g.publisherId === publisherId || g.secondaryPublisherIds.includes(publisherId) || g.publicationIds.some((id) => publisherPubIds!.has(id));
+    return true;
+  });
+  return {
+    selection,
+    publishers: publishers.map((p) => ({ id: p.id, label: p.name })).sort(byLabel),
+    publications: publications.map((p) => ({ id: p.id, label: publicationLabel(p) })).sort(byLabel),
+    gurus: gurus.map((g) => ({ id: g.id, label: g.name })).sort(byLabel),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Promo type (front-end / back-end): who decides.
+
+export type BucketSource = "staff" | "publication" | "promo_type" | "jev";
+export const BUCKET_SOURCES: readonly BucketSource[] = ["staff", "publication", "promo_type", "jev"];
+export const BUCKET_SOURCE_LABEL: Record<BucketSource, string> = {
+  staff: "set by staff",
+  publication: "from publication",
+  promo_type: "from promo type",
+  jev: "Jev guess",
+};
+
+/** The Analyzer's promo type as a bucket ("Front-end" / "Backend" / "Mega-Bundle"), or null. */
+export function bucketOfPromoType(promoType: string | null | undefined): PromoBucket | null {
+  const t = (promoType ?? "").toLowerCase().replace(/[^a-z]/g, "");
+  if (t.startsWith("frontend")) return "front_end";
+  if (t.startsWith("backend") || t.includes("mega")) return "back_end";
+  return null;
+}
+
+const asBucket = (v: string | null | undefined): PromoBucket | null => (v === "front_end" || v === "back_end" ? v : null);
+const asSource = (v: string | null | undefined): BucketSource | null => (BUCKET_SOURCES as readonly string[]).includes(v ?? "") ? (v as BucketSource) : null;
+
+/**
+ * The promo's type, in this order: a person's explicit override on the promo → its publication's funnel → the
+ * Analyzer promo type → Jev's stored guess (last resort) → unknown. A stored bucket with no source counts as a
+ * person's (it predates the source column).
+ */
+export function resolvePromoType(
+  promo: { bucket: string | null; bucketSource: string | null; promoType: string | null },
+  publicationFunnel: string | null | undefined,
+): { bucket: PromoBucket | null; source: BucketSource | null } {
+  const stored = asBucket(promo.bucket);
+  const source = asSource(promo.bucketSource);
+  if (stored && (source === "staff" || source === null)) return { bucket: stored, source: "staff" };
+  const funnel = asBucket(publicationFunnel);
+  if (funnel) return { bucket: funnel, source: "publication" };
+  const typed = bucketOfPromoType(promo.promoType);
+  if (typed) return { bucket: typed, source: "promo_type" };
+  if (stored && source === "jev") return { bucket: stored, source: "jev" };
+  return { bucket: null, source: null };
+}
+
+/** At most this many options per picker; a search narrows them. */
+export const PICKER_LIMIT = 200;
+
+/**
+ * The record pickers' options: cascadeOptions, narrowed by a search (name, alias or pub code) and capped. Selected
+ * records always stay. `truncated` says a list was cut.
+ */
+export function pickerOptions(index: RegistryIndex, selection: Partial<RegistrySelection> & { guruIds?: string[] }, q = "", limit = PICKER_LIMIT): RegistryOptions & { truncated: boolean } {
+  const cascade = cascadeOptions(index, selection);
+  const key = normalizeName(q);
+  const keep = new Set([cascade.selection.publisherId, cascade.selection.publicationId, cascade.selection.guruId, ...(selection.guruIds ?? [])].filter(Boolean));
+  const match = (o: RegistryOption) => !key || keep.has(o.id) || normalizeName(o.label).includes(key);
+  let truncated = false;
+  const cap = (list: RegistryOption[]) => {
+    const hit = list.filter(match);
+    if (hit.length <= limit) return hit;
+    truncated = true;
+    return [...hit.filter((o) => keep.has(o.id)), ...hit.filter((o) => !keep.has(o.id)).slice(0, limit)];
+  };
+  return { selection: cascade.selection, publishers: cap(cascade.publishers), publications: cap(cascade.publications), gurus: cap(cascade.gurus), truncated };
+}

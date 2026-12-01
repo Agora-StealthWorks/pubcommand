@@ -64,6 +64,30 @@ and resolves any conflicts.
 - `docs/`: platform docs, synced into the Master Brain. `DEPLOY.md`: the Railway map.
 - `docs/agent-log/`: session notes from coding agents (not synced into the Brain).
 
+## One record per real thing (no duplicate fields)
+
+Every real-world thing has **exactly one canonical record** and **one place admins edit it**. Everything else links to it.
+
+- Apps reference the record **by id** and read its name (and code, aliases, front-end/back-end…) from it at read time.
+- **No copied identity fields**: never store a second copy of a name, code or alias in another table or in a Brain
+  note. A cache of a resolved value is allowed only when the owner's id is stored next to it and it is recomputed
+  when the owner changes (e.g. `promos.bucket` with `bucket_source`).
+- **Free text is input, not a record.** Text people type or the AI extracts is resolved to the canonical record
+  (exact name, alias or code). Unmatched or ambiguous text goes to a review list, **never** a new duplicate record.
+- A new feature that needs one of these things **links to the owner** (a foreign key or id column). If the owner is
+  missing a field the feature needs, add the field to the owner, not to the feature.
+- Full linking rules: `docs/DATA-MODEL.md`.
+
+| Real thing | Owner (the one record) | Where admins edit it |
+| --- | --- | --- |
+| Publishing group, publisher, brand/franchise, publication (pub code, front-end/back-end), list, guru | Publications registry: `ispy_publishers`, `ispy_brands`, `ispy_publications`, `ispy_lists`, `ispy_gurus` (+ `ispy_guru_publications`) | Console → **Publications** |
+| Promo | the universal promo record: `promos` (+ `promo_codes`, `promo_versions`) | the promo record page (Promos) |
+| Organization, brand (tenancy) | `organizations`, `brands`; registry publishers/brands link to them (`linked_organization_id`, `linked_brand_id`) | Console → Organizations; organization Settings |
+| Publication Setup details (descriptions, offers, logos) | `calendar_publications`, linked from `ispy_publications.linked_calendar_publication_id` | Publication Setup |
+| Sales | Reporting `sales_records` | Reporting |
+| Promo results | `promo_pulls` | computed (Promo Model) |
+| Staff and users | `users` (+ `platform_staff`, memberships) | Console → Users; organization Settings |
+
 ## Keep the Brain's knowledge of the app current (required)
 
 The admin console's **Master Brain → Operations → How PubCommand works** is built from this

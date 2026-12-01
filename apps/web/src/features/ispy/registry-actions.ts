@@ -7,6 +7,7 @@ import { FEEDS, LIST_CATEGORIES, PUBLISHER_TYPES, isOneOf } from "../../../../..
 import { requireIspyStaff } from "./console-auth";
 import { backPath, list, optional, text, uuidOrNull } from "./console-form";
 import { ispyDb } from "./db";
+import { clearRegistryCache, normalizePubCode, refreshPromoTypes } from "../promo-model/registry-links";
 import { syncRegistryNotes } from "./registry-note";
 import { foldPublisherIntoBrand, makeListOf, syncListsToAssignments } from "./merge";
 import { addPublicationToSetup } from "./setup-record";
@@ -36,7 +37,7 @@ const audit = (actorId: string, action: string, targetType: string, targetId: st
 
 export async function saveGroupAction(formData: FormData) {
   const staff = await requireIspyStaff();
-  const back = backPath(formData, "/ispy/publications");
+  const back = backPath(formData, "/publications");
   const id = uuidOrNull(formData.get("id"));
   const name = text(formData, "name", 200);
   const feed = text(formData, "feed");
@@ -51,7 +52,7 @@ export async function saveGroupAction(formData: FormData) {
 
 export async function savePublisherAction(formData: FormData) {
   const staff = await requireIspyStaff();
-  const back = backPath(formData, "/ispy/publications");
+  const back = backPath(formData, "/publications");
   const id = uuidOrNull(formData.get("id"));
   const name = text(formData, "name", 200);
   const feed = text(formData, "feed");
@@ -91,7 +92,7 @@ export async function savePublisherAction(formData: FormData) {
  */
 export async function savePublicationAction(formData: FormData) {
   const staff = await requireIspyStaff();
-  const back = backPath(formData, "/ispy/publications");
+  const back = backPath(formData, "/publications");
   const id = uuidOrNull(formData.get("id"));
   const name = text(formData, "name", 200);
   const recordId = uuidOrNull(formData.get("recordId"));
@@ -113,7 +114,15 @@ export async function savePublicationAction(formData: FormData) {
   let brandId = uuidOrNull(formData.get("brandId"));
   if (link.linkedBrandId) brandId = await ispyDb((tx) => ensureIspyBrand(tx, publisherId!, link.linkedBrandId!));
   else if (brandId && !(await ispyDb((tx) => tx.ispyBrand.findFirst({ where: { id: brandId!, publisherId: publisherId!, deletedAt: null }, select: { id: true } })))) brandId = null;
-  const data = { name, aliases: list(formData, "aliases"), publisherId, brandId, ...link };
+  // Pub code (upper case, unique per publisher) and funnel: promos linked to the publication read both from here.
+  const code = normalizePubCode(text(formData, "code", 40)) || null;
+  const funnelRaw = text(formData, "funnel");
+  const funnel = funnelRaw === "front_end" || funnelRaw === "back_end" ? funnelRaw : null;
+  if (code) {
+    const clash = await ispyDb((tx) => tx.ispyPublication.findFirst({ where: { publisherId: publisherId!, code, deletedAt: null, ...(id ? { NOT: { id } } : {}) }, select: { name: true } }));
+    if (clash) go(back, { error: `${clash.name} already has the pub code ${code} under this publisher.` });
+  }
+  const data = { name, aliases: list(formData, "aliases"), publisherId, brandId, ...link, ...(formData.has("code") ? { code } : {}), ...(formData.has("funnel") ? { funnel } : {}) };
   const row = await ispyDb(async (tx) => {
     const saved = id ? await tx.ispyPublication.update({ where: { id }, data, select: { id: true } }) : await tx.ispyPublication.create({ data, select: { id: true } });
     // Its lists take its record; lists, mail, inboxes and rules follow it to its publisher.
@@ -123,9 +132,14 @@ export async function savePublicationAction(formData: FormData) {
     await tx.ispyInbox.updateMany({ where: { publicationId: saved.id }, data: move });
     await tx.ispyRoutingRule.updateMany({ where: { publicationId: saved.id }, data: move });
     await tx.ispyEmail.updateMany({ where: { publicationId: saved.id }, data: move });
+    // Promos linked to it: its publisher comes with it, and their front-end/back-end follows its funnel.
+    await tx.promo.updateMany({ where: { publicationRefId: saved.id }, data: { publisherRefId: publisherId! } });
+    const linked = await tx.promo.findMany({ where: { publicationRefId: saved.id }, select: { id: true } });
+    await refreshPromoTypes(tx, linked.map((p) => p.id), staff.userId);
     return saved;
   }, { timeout: 120_000 });
-  await audit(staff.userId, id ? "ispy.publication.updated" : "ispy.publication.created", "ispy_publication", row.id, { recordId });
+  clearRegistryCache();
+  await audit(staff.userId, id ? "ispy.publication.updated" : "ispy.publication.created", "ispy_publication", row.id, { recordId, code, funnel });
   await syncListsToAssignments().catch(() => undefined);
   go(back, { notice: `${name} saved.` });
 }
@@ -133,7 +147,7 @@ export async function savePublicationAction(formData: FormData) {
 /** Lists of a publication: editorial or dedicated (which of its record's codes it carries) and a type. */
 export async function saveListAction(formData: FormData) {
   const staff = await requireIspyStaff();
-  const back = backPath(formData, "/ispy/publications");
+  const back = backPath(formData, "/publications");
   const id = uuidOrNull(formData.get("id"));
   const publicationId = uuidOrNull(formData.get("publicationId"));
   const name = text(formData, "name", 200);
@@ -157,7 +171,7 @@ export async function saveListAction(formData: FormData) {
 /** Move a list under another publication (any publisher). */
 export async function moveListAction(formData: FormData) {
   const staff = await requireIspyStaff();
-  const back = backPath(formData, "/ispy/publications");
+  const back = backPath(formData, "/publications");
   const listId = uuidOrNull(formData.get("listId"));
   const publicationId = uuidOrNull(formData.get("publicationId"));
   if (!listId || !publicationId) go(back, { error: "Pick the publication to move it to." });
@@ -176,7 +190,7 @@ export async function moveListAction(formData: FormData) {
 /** A "publication" that is really one list of another publication. */
 export async function makeListOfAction(formData: FormData) {
   const staff = await requireIspyStaff();
-  const back = backPath(formData, "/ispy/publications");
+  const back = backPath(formData, "/publications");
   const fromId = uuidOrNull(formData.get("publicationId"));
   const intoId = uuidOrNull(formData.get("intoId"));
   if (!fromId || !intoId) go(back, { error: "Pick the publication it is a list of." });
@@ -188,7 +202,7 @@ export async function makeListOfAction(formData: FormData) {
 /** Add a publication to Publication Setup (a free publication of the brand picked) and link it. */
 export async function addToSetupAction(formData: FormData) {
   const staff = await requireIspyStaff();
-  const back = backPath(formData, "/ispy/publications");
+  const back = backPath(formData, "/publications");
   const publicationId = uuidOrNull(formData.get("publicationId"));
   const brandId = uuidOrNull(formData.get("brandId"));
   if (!publicationId || !brandId) go(back, { error: "Pick the brand to add it to." });
@@ -200,7 +214,7 @@ export async function addToSetupAction(formData: FormData) {
 /** A brand / franchise of a publisher, optionally a PubCommand brand. */
 export async function saveBrandAction(formData: FormData) {
   const staff = await requireIspyStaff();
-  const back = backPath(formData, "/ispy/publications");
+  const back = backPath(formData, "/publications");
   const id = uuidOrNull(formData.get("id"));
   const publisherId = uuidOrNull(formData.get("publisherId"));
   const name = text(formData, "name", 200);
@@ -227,7 +241,7 @@ export async function saveBrandAction(formData: FormData) {
 
 export async function deleteBrandAction(formData: FormData) {
   const staff = await requireIspyStaff();
-  const back = backPath(formData, "/ispy/publications");
+  const back = backPath(formData, "/publications");
   const id = uuidOrNull(formData.get("id"));
   if (!id) go(back, { error: "Unknown brand." });
   await ispyDb(async (tx) => {
@@ -241,7 +255,7 @@ export async function deleteBrandAction(formData: FormData) {
 /** A publisher that is really a brand of another publisher (MTA → a brand of The Oxford Group). */
 export async function makeBrandOfAction(formData: FormData) {
   const staff = await requireIspyStaff();
-  const back = backPath(formData, "/ispy/publications");
+  const back = backPath(formData, "/publications");
   const fromId = uuidOrNull(formData.get("publisherId"));
   const intoId = uuidOrNull(formData.get("intoId"));
   if (!fromId || !intoId || fromId === intoId) go(back, { error: "Pick the publisher it is a brand of." });
@@ -257,7 +271,7 @@ export async function makeBrandOfAction(formData: FormData) {
  */
 export async function groupToPublisherAction(formData: FormData) {
   const staff = await requireIspyStaff();
-  const back = backPath(formData, "/ispy/publications");
+  const back = backPath(formData, "/publications");
   const id = uuidOrNull(formData.get("id"));
   const parentId = uuidOrNull(formData.get("parentId"));
   const type = text(formData, "type");

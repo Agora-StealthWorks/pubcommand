@@ -80,13 +80,42 @@ Jev (TypeSafe's decision model) is used for **decisions**, not for the predictio
 
 Jev does **not** score copy for the prediction. It was tested as a reader on the 158 model promos (Dec 2026): it was the most repeatable reader and matched Claude alone, but averaged with Claude it added +0.01 (noise), and it cannot read a full promo (60,000-character limit). The earlier plan to put Jev in the Promo Analyzer as a second scorer of the old 8 dimensions, a predicted tier and weight fitting is replaced by Promo Model v1 (the old 8 dimensions are retired). Results: `tools/promo-model/reader-compare/RESULTS.md`. Jev is re-tested whenever the model is refitted, through the same comparison.
 
+## Front-end or back-end: who decides
+
+Scoring needs front-end or back-end (the bucket). It is resolved in this order (`registry-core.ts#resolvePromoType`):
+1. **Set by staff**: a person's override on the promo (Versions → Scoring details).
+2. **From publication**: the funnel of the promo's linked publication in the Publications registry (`ispy_publications.funnel`).
+3. **From promo type**: the Analyzer promo type (Front-end, Backend, Mega-Bundle).
+4. **Jev guess**: last resort (below).
+5. Unknown.
+
+`promos.bucket` stores the resolved value and `promos.bucket_source` (`staff` | `publication` | `promo_type` | `jev`)
+says who decided; the promo record shows it next to the type, and the Promo Directory's Type column and filter use it.
+It is recomputed when the promo's publication link or the publication's funnel changes, and before scoring; a changed
+bucket is audited (`promo.bucket_set` with its source). Choosing "Automatic" in Scoring details clears a staff override.
+
+## Publisher, publication and gurus come from the Publications registry
+
+A promo links to its publisher (`promos.publisher_ref_id`), publication (`promos.publication_ref_id`) and gurus
+(`promo_gurus`, role guru or copywriter) in the Publications registry; names, pub codes and the funnel are read from
+there (`docs/DATA-MODEL.md`). The old text fields (`publisher`, `product`, `gurus`) are legacy input only, shown greyed
+until linked.
+- **Job `promo-model.link-registry`** (nightly, after each `promo-model.backfill`, and Usage → Jobs → Run now): for every
+  live, unmerged promo of every organization, fills empty links from the legacy text (publisher by name or its
+  organization's name; publication by pub code, name or alias, then the creative code's first three letters; gurus by
+  name or alias). A publication brings its publisher, and its guru when it has exactly one. Exact or alias matches
+  only: unmatched or ambiguous text opens a `registry_link_reviews` row (console → Publications → Unlinked promo
+  fields). Idempotent, never overwrites a link, never touches a promo whose links a person set
+  (`registry_link_source = staff`). Audited with its counts (`promo_model.registry_linked`).
+- **After a review** finishes, the review's OFFER publisher and product and its INTEL expert fill empty links the same way.
+- **On the promo record** writers change the links with registry pickers (`promo.registry_linked`, organization audit).
+
 ## Jev decides the bucket when nothing else does
 
-Scoring needs front-end or back-end. It comes from the promo's own bucket, else its Analyzer type. When neither says,
-the pipeline asks **Jev** about the version being scored (`features/promo-model/classify.ts#classifyBucket`): Jev reads the opening ~2,000 words and the
+When nothing above decides front-end or back-end, the pipeline asks **Jev** about the version being scored (`features/promo-model/classify.ts#classifyBucket`): Jev reads the opening ~2,000 words and the
 close ~800 words and picks front-end (an acquisition offer to new buyers, usually a low entry price) or back-end
 (monetization of existing subscribers: upgrades, premium services, mega-bundles, webinars selling high-ticket services).
-Only an answer with confidence 0.8 or more is used: it is stored on the promo's bucket and recorded in the prediction's
+Only an answer with confidence 0.8 or more is used: it is stored on the promo's bucket (`bucket_source = jev`) and recorded in the prediction's
 parts as `bucketSource: "jev"` with `bucketConfidence`, and the change is written to the organization audit log (`promo.bucket_set`, target `promo`, with the previous value). With Jev not set up, scoring stops before any reading. When Jev is not set up, fails or is unsure, scoring stops with
 "Set front-end or back-end (or the promo type) first." as before. Jev never sees results.
 
@@ -148,6 +177,6 @@ Nothing in the "Promo model" folder, and no result, lesson or Brain note, ever r
 ## Where things live
 
 - Code: `apps/web/src/features/promo-model` — `pull.ts` and `run-pull.ts` (the result), `readers/` (blind readers and the firewall), `rules.ts` (the rules), `tracking.ts` (the report, pure), `brain-notes.ts` (note text), `run-brain.ts` (loading and writing notes), `actions.ts` (Update Brain notes).
-- Jobs: `promo-model.pull` (nightly, 11:13 PM Eastern), `promo-model.brain` (monthly, 1st at 6:47 AM Eastern), `promo-model.backfill` (manual only; `backfill.ts`).
+- Jobs: `promo-model.pull` (nightly, 11:13 PM Eastern), `promo-model.brain` (monthly, 1st at 6:47 AM Eastern), `promo-model.backfill` (manual only; `backfill.ts`; links the registry after), `promo-model.link-registry` (nightly; `registry-links.ts`).
 - Pages: `apps/web/src/app/sites/admin/promo-model` (Tracking, Rules, Duplicates), in the console sidebar as **Promo model**.
 - Tables: `promo_predictions`, `promo_pulls`, `promo_readings`, `promo_model_versions` (platform tables, `docs/ARCHITECTURE.md`); notes in `main_brain_notes`.

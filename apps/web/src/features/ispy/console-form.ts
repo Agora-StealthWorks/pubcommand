@@ -56,5 +56,6 @@ export function readConditionRows(formData: FormData | URLSearchParams, prefix =
 /** A safe console path to return to (only /ispy…). */
 export function backPath(formData: FormData, fallback = "/ispy"): string {
   const back = String(formData.get("back") ?? "");
-  return back.startsWith("/ispy") && !back.startsWith("//") ? back : fallback;
+  // iSpy's console pages and the Publications registry pages (/publications, moved out of iSpy).
+  return (back.startsWith("/ispy") || back.startsWith("/publications")) && !back.startsWith("//") ? back : fallback;
 }

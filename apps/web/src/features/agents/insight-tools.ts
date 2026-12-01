@@ -12,7 +12,7 @@ import { latestResults, listPerformance } from "../promos/insights";
 import { FILTER_KEYS, GROUPS, PUB_TYPES, parseView, salesBreakdown, salesReport, type Group } from "../reporting/queries";
 import { brandServices, statInput, tradesFor, trackedEntries } from "../trackrecord/record/data";
 import { agentCan, pickBrand, type AgentContext } from "./context";
-import { movingFactors, pct100, predictionJson, pullJson, tierLabelOfRank } from "./promo-model-json";
+import { movingFactors, pct100, predictionJson, pullJson, registryJson, tierLabelOfRank } from "./promo-model-json";
 import { ToolError, UUID, date, limit, oneOf, str, type Tool } from "./tool-kit";
 
 /**
@@ -271,11 +271,10 @@ const PROMO_TOOLS: Tool[] = [
         data: {
           id: promo.id,
           title: promo.title,
-          publisher: promo.publisher,
-          product: promo.product,
-          gurus: promo.gurus,
+          ...registryJson(view.registry, { publisher: promo.publisher, product: promo.product, gurus: promo.gurus }),
           headline: view.headline.headline,
           bucket: view.bucket,
+          bucket_source: view.typeSource ?? null,
           creative_code: view.creativeCode,
           mail_month: view.mailMonth ?? null,
           codes: view.codes,

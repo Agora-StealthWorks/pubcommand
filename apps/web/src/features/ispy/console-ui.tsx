@@ -16,9 +16,8 @@ export const td = "px-3 py-2 align-top text-sm";
 
 const NAV: { href: string; label: string }[] = [
   { href: "/ispy", label: "Overview" },
-  { href: "/ispy/publications", label: "Publications" },
+  // Publishers, publications and gurus are the Publications registry now (console menu → Publications).
   { href: "/ispy/affiliates", label: "Affiliate Lists" },
-  { href: "/ispy/gurus", label: "Gurus" },
   { href: "/ispy/inboxes", label: "Inboxes & routing" },
   { href: "/ispy/mail", label: "Mail log" },
   { href: "/ispy/approvals", label: "New lists" },

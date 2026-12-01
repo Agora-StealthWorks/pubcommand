@@ -1,0 +1,158 @@
+import { describe, expect, it } from "vitest";
+import {
+  autoLinksFromPublication, buildRegistryIndex, cascadeOptions, normalizeName, normalizePubCode, pickerOptions, resolveGurus, resolvePromoType,
+  resolvePublication, resolvePublisher, type RegistryIndex,
+} from "./registry-core";
+
+/** The Publications registry as the promo record sees it: matching, cascading options, auto-links and type order. */
+
+const index: RegistryIndex = buildRegistryIndex({
+  publishers: [
+    { id: "pub-oxford", name: "The Oxford Club", type: "INTERNAL", domains: ["oxfordclub.com"], linkedOrganizationId: "org-oxford", organizationName: "Oxford Club LLC" },
+    { id: "pub-banyan", name: "Banyan Hill", type: "COMPETITOR", domains: ["banyanhill.com"], linkedOrganizationId: null },
+    { id: "pub-stans", name: "Stansberry & Associates", type: "COMPETITOR", domains: [], linkedOrganizationId: null },
+    // Two publishers share a name: only the organization or a domain can tell them apart.
+    { id: "pub-twin-a", name: "Twin Research", type: "COMPETITOR", domains: ["twin-a.com"], linkedOrganizationId: "org-a" },
+    { id: "pub-twin-b", name: "Twin Research", type: "COMPETITOR", domains: ["twin-b.com"], linkedOrganizationId: null },
+    { id: "grp-agora", name: "Agora", type: "GROUP", domains: [], linkedOrganizationId: null },
+  ],
+  publications: [
+    { id: "pc-tpu", publisherId: "pub-oxford", name: "The Prosperity Update", aliases: ["Prosperity Update Daily"], code: "TPU", funnel: "front_end", guruIds: ["g-alex"] },
+    { id: "pc-awn", publisherId: "pub-oxford", name: "Alpha Wealth Network", aliases: [], code: "AWN", funnel: "back_end", guruIds: ["g-alex", "g-karim"] },
+    { id: "pc-sov", publisherId: "pub-banyan", name: "Sovereign Investor", aliases: [], code: "SOV", funnel: null, guruIds: [] },
+    // The same name at two publishers.
+    { id: "pc-daily-ox", publisherId: "pub-oxford", name: "Daily Edge", aliases: [], code: null, funnel: null, guruIds: [] },
+    { id: "pc-daily-bh", publisherId: "pub-banyan", name: "Daily Edge", aliases: [], code: "DEB", funnel: null, guruIds: [] },
+  ],
+  gurus: [
+    { id: "g-alex", name: "Alexander Green", aliases: ["Alex Green"], publisherId: "pub-oxford", secondaryPublisherIds: [], publicationIds: ["pc-tpu", "pc-awn"] },
+    { id: "g-karim", name: "Karim Rahemtulla", aliases: [], publisherId: "pub-oxford", secondaryPublisherIds: [], publicationIds: ["pc-awn"] },
+    { id: "g-ted", name: "Ted Bauman", aliases: [], publisherId: "pub-banyan", secondaryPublisherIds: [], publicationIds: [] },
+    { id: "g-jim-a", name: "Jim Smith", aliases: [], publisherId: "pub-oxford", secondaryPublisherIds: [], publicationIds: ["pc-tpu"] },
+    { id: "g-jim-b", name: "Jim Smith", aliases: [], publisherId: "pub-banyan", secondaryPublisherIds: [], publicationIds: [] },
+  ],
+});
+
+describe("normalizing names and codes", () => {
+  it("ignores case, a leading 'the', punctuation and & vs and", () => {
+    expect(normalizeName("The Oxford Club")).toBe("oxford club");
+    expect(normalizeName("  oxford-club. ")).toBe("oxford club");
+    expect(normalizeName("Stansberry & Associates")).toBe(normalizeName("stansberry and associates"));
+    expect(normalizeName("Café")).toBe("cafe");
+    expect(normalizePubCode(" tpu-1 ")).toBe("TPU1");
+  });
+});
+
+describe("resolving promo text to the registry", () => {
+  it("matches a publisher by name or its organization's name, never by a partial name", () => {
+    expect(resolvePublisher(index, "oxford club")).toMatchObject({ status: "linked", id: "pub-oxford" });
+    expect(resolvePublisher(index, "Oxford Club, LLC")).toMatchObject({ status: "linked", id: "pub-oxford" });
+    expect(resolvePublisher(index, "stansberry and associates").id).toBe("pub-stans");
+    expect(resolvePublisher(index, "Oxford")).toMatchObject({ status: "unmatched", id: null });
+    expect(resolvePublisher(index, "  ")).toMatchObject({ status: "empty", id: null });
+  });
+
+  it("leaves an ambiguous publisher unlinked, unless the organization or a domain tells", () => {
+    const r = resolvePublisher(index, "Twin Research");
+    expect(r).toMatchObject({ status: "ambiguous", id: null });
+    expect(r.candidates.map((c) => c.id).sort()).toEqual(["pub-twin-a", "pub-twin-b"]);
+    expect(resolvePublisher(index, "Twin Research", { orgId: "org-a" }).id).toBe("pub-twin-a");
+    expect(resolvePublisher(index, "Twin Research", { domains: ["twin-b.com"] }).id).toBe("pub-twin-b");
+    expect(resolvePublisher(index, "banyanhill.com").id).toBe("pub-banyan");
+  });
+
+  it("matches a publication by pub code, name or alias, inside the publisher when known", () => {
+    expect(resolvePublication(index, "tpu").id).toBe("pc-tpu");
+    expect(resolvePublication(index, "Prosperity Update Daily").id).toBe("pc-tpu");
+    expect(resolvePublication(index, "the prosperity update").id).toBe("pc-tpu");
+    expect(resolvePublication(index, "Daily Edge")).toMatchObject({ status: "ambiguous", id: null });
+    expect(resolvePublication(index, "Daily Edge", "pub-banyan").id).toBe("pc-daily-bh");
+    // A match under another publisher is a conflict, never a cross-link.
+    expect(resolvePublication(index, "SOV", "pub-oxford")).toMatchObject({ status: "ambiguous", id: null });
+    expect(resolvePublication(index, "Nothing Like It")).toMatchObject({ status: "unmatched", id: null });
+  });
+
+  it("matches gurus by name or alias and narrows a shared name by publication, then publisher", () => {
+    const [alex, jim, nobody] = resolveGurus(index, ["alex green", "Jim Smith", "Somebody Else", "Alex Green"]);
+    expect(alex!.resolution.id).toBe("g-alex");
+    expect(jim!.resolution).toMatchObject({ status: "ambiguous", id: null });
+    expect(nobody!.resolution.status).toBe("unmatched");
+    expect(resolveGurus(index, ["Alex Green", "alex green"])).toHaveLength(1);
+    expect(resolveGurus(index, ["Jim Smith"], { publicationId: "pc-tpu" })[0]!.resolution.id).toBe("g-jim-a");
+    expect(resolveGurus(index, ["Jim Smith"], { publisherId: "pub-banyan" })[0]!.resolution.id).toBe("g-jim-b");
+  });
+});
+
+describe("auto-links from a publication", () => {
+  it("brings the publisher, and the guru only when the publication has exactly one", () => {
+    expect(autoLinksFromPublication(index, "pc-tpu")).toEqual({ publisherId: "pub-oxford", guruIds: ["g-alex"], suggestedGuruIds: [] });
+    expect(autoLinksFromPublication(index, "pc-awn")).toEqual({ publisherId: "pub-oxford", guruIds: [], suggestedGuruIds: ["g-alex", "g-karim"] });
+    expect(autoLinksFromPublication(index, "pc-sov")).toEqual({ publisherId: "pub-banyan", guruIds: [], suggestedGuruIds: [] });
+    expect(autoLinksFromPublication(index, "missing")).toEqual({ publisherId: null, guruIds: [], suggestedGuruIds: [] });
+  });
+});
+
+describe("cascading options", () => {
+  const ids = (list: { id: string }[]) => list.map((o) => o.id).sort();
+
+  it("offers every publisher (not groups), publication and guru with nothing chosen", () => {
+    const o = cascadeOptions(index, {});
+    expect(ids(o.publishers)).not.toContain("grp-agora");
+    expect(o.publications).toHaveLength(5);
+    expect(o.gurus).toHaveLength(5);
+    expect(o.publications.find((p) => p.id === "pc-tpu")!.label).toBe("The Prosperity Update (TPU)");
+  });
+
+  it("a publisher limits publications and gurus to its own", () => {
+    const o = cascadeOptions(index, { publisherId: "pub-banyan" });
+    expect(ids(o.publications)).toEqual(["pc-daily-bh", "pc-sov"]);
+    expect(ids(o.gurus)).toEqual(["g-jim-b", "g-ted"]);
+  });
+
+  it("a publication sets its publisher and limits gurus to those linked to it", () => {
+    const o = cascadeOptions(index, { publisherId: "pub-banyan", publicationId: "pc-awn" });
+    expect(o.selection).toEqual({ publisherId: "pub-oxford", publicationId: "pc-awn", guruId: "" });
+    expect(ids(o.gurus)).toEqual(["g-alex", "g-karim"]);
+    expect(ids(o.publications)).toEqual(["pc-awn", "pc-daily-ox", "pc-tpu"]);
+  });
+
+  it("a guru limits publications to its own and publishers to its publishers", () => {
+    const o = cascadeOptions(index, { guruId: "g-karim" });
+    expect(ids(o.publications)).toEqual(["pc-awn"]);
+    expect(ids(o.publishers)).toEqual(["pub-oxford"]);
+  });
+
+  it("keeps only records in scope, but always the selected one; unknown ids are dropped", () => {
+    const o = cascadeOptions(index, { publicationId: "pc-sov" }, { publisherIds: new Set(["pub-oxford"]), publicationIds: new Set(["pc-tpu"]), guruIds: new Set(["g-alex"]) });
+    expect(ids(o.publishers)).toEqual(["pub-banyan", "pub-oxford"]);
+    expect(ids(o.publications)).toEqual(["pc-sov"]);
+    expect(cascadeOptions(index, { publisherId: "nope", publicationId: "nope", guruId: "nope" }).selection).toEqual({ publisherId: "", publicationId: "", guruId: "" });
+  });
+
+  it("the record pickers search names and codes, and keep what is selected", () => {
+    const o = pickerOptions(index, { publisherId: "pub-oxford", guruIds: ["g-karim"] }, "alex");
+    expect(ids(o.gurus)).toEqual(["g-alex", "g-karim"]);
+    expect(ids(pickerOptions(index, {}, "awn").publications)).toEqual(["pc-awn"]);
+    const capped = pickerOptions(index, {}, "", 2);
+    expect(capped.truncated).toBe(true);
+    expect(capped.gurus).toHaveLength(2);
+  });
+});
+
+describe("promo type resolution order", () => {
+  const promo = (bucket: string | null, bucketSource: string | null, promoType: string | null = null) => ({ bucket, bucketSource, promoType });
+
+  it("staff override → publication funnel → promo type → Jev → unknown", () => {
+    expect(resolvePromoType(promo("back_end", "staff", "Front-end"), "front_end")).toEqual({ bucket: "back_end", source: "staff" });
+    expect(resolvePromoType(promo("back_end", "jev", "Backend"), "front_end")).toEqual({ bucket: "front_end", source: "publication" });
+    expect(resolvePromoType(promo(null, null, "Backend VSL"), null)).toEqual({ bucket: "back_end", source: "promo_type" });
+    expect(resolvePromoType(promo("front_end", "jev"), null)).toEqual({ bucket: "front_end", source: "jev" });
+    expect(resolvePromoType(promo(null, null), null)).toEqual({ bucket: null, source: null });
+  });
+
+  it("re-resolves what the publication decided once its funnel goes, and treats an unsourced bucket as a person's", () => {
+    expect(resolvePromoType(promo("front_end", "publication"), null)).toEqual({ bucket: null, source: null });
+    expect(resolvePromoType(promo("front_end", "publication", "Mega-Bundle"), null)).toEqual({ bucket: "back_end", source: "promo_type" });
+    expect(resolvePromoType(promo("back_end", null), "front_end")).toEqual({ bucket: "back_end", source: "staff" });
+  });
+});

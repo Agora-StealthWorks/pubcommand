@@ -52,7 +52,7 @@ describe("parseDirectoryParams", () => {
     const q = parseDirectoryParams(new URLSearchParams("scope=market&q= ai clone &publisher=Paradigm&pub=tpu&type=back_end&tier=top10&band=high&from=2025-01&to=2025-12-31&sort=tier&page=3"));
     expect(q).toEqual({
       scope: "market",
-      filters: { q: "ai clone", publisher: "Paradigm", publication: "TPU", type: "back_end", tier: "top10", band: "high", from: "2025-01", to: "2025-12" },
+      filters: { q: "ai clone", publisher: "Paradigm", publication: "TPU", publisherId: "", publicationId: "", guruId: "", type: "back_end", tier: "top10", band: "high", from: "2025-01", to: "2025-12" },
       sort: "tier",
       page: 3,
     });
@@ -98,5 +98,34 @@ describe("filter, sort and page", () => {
     expect(pageRows(many, 3).items).toHaveLength(20);
     expect(pageRows(many, 9).page).toBe(3);
     expect(pageRows([], 1)).toEqual({ items: [], page: 1, pages: 1 });
+  });
+});
+
+describe("Publications registry filters", () => {
+  const P1 = "11111111-1111-4111-8111-111111111111";
+  const PC = "22222222-2222-4222-8222-222222222222";
+  const G1 = "33333333-3333-4333-8333-333333333333";
+  const rows = [
+    row({ id: "a", publisherId: P1, publicationId: PC, guruIds: [G1], publisher: "Oxford Club", publication: "TPU" }),
+    row({ id: "b", publisherId: P1, publicationId: null, guruIds: [] }),
+    row({ id: "c", publisher: "Oxford Club", legacy: { publisher: true, publication: false, gurus: false } }),
+  ];
+
+  it("reads registry ids from pid, pubid and guru, and drops anything that is not an id", () => {
+    const q = parseDirectoryParams(new URLSearchParams(`pid=${P1}&pubid=${PC.toUpperCase()}&guru=not-an-id`));
+    expect(q.filters).toMatchObject({ publisherId: P1, publicationId: PC, guruId: "" });
+    expect(directoryHref(q)).toBe(`/promo-studio?pid=${P1}&pubid=${PC}`);
+  });
+
+  it("filters by registry id, not by the text shown (a legacy name does not match the registry filter)", () => {
+    expect(filterRows(rows, { ...NO_FILTERS, publisherId: P1 }).map((r) => r.id)).toEqual(["a", "b"]);
+    expect(filterRows(rows, { ...NO_FILTERS, publicationId: PC }).map((r) => r.id)).toEqual(["a"]);
+    expect(filterRows(rows, { ...NO_FILTERS, guruId: G1 }).map((r) => r.id)).toEqual(["a"]);
+    expect(filterRows(rows, { ...NO_FILTERS, publisherId: P1, guruId: G1 }).map((r) => r.id)).toEqual(["a"]);
+  });
+
+  it("carries no money fields on a row", () => {
+    const keys = Object.keys(rows[0]!).join(" ");
+    expect(keys).not.toMatch(/revenue|orders|price|sales|amount/i);
   });
 });
