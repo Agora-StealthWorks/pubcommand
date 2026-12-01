@@ -16,7 +16,7 @@ export async function savePlatformPromoSharing(formData: FormData) {
   }
   const enabled = formData.get("enabled") === "on";
   await setPlatformSharing(enabled, auth.user.id);
-  redirect(`/promo-model/sharing?notice=${encodeURIComponent(enabled ? "Organizations can now see promos other organizations have already sent." : "Sharing between organizations is off.")}`);
+  redirect(`/promo-model/sharing?notice=${encodeURIComponent(enabled ? "Organizations can now see other organizations' promos shown to all organizations." : "Sharing between organizations is off.")}`);
 }
 
 /** Organization Settings → General → Promo sharing: the organization's opt-out. Org admins (settings.manage); audited. */

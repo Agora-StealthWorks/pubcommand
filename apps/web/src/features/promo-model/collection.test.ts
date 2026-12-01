@@ -5,7 +5,7 @@ import { platformTx, rawPrisma, tenantDb } from "@pubcommand/db";
 
 /**
  * The complete promo collection: the console sees every organization and brand (and the market library); an
- * organization's "Our promos" covers all its brands; "Sent by other organizations" follows each promo's visibility
+ * organization's "Our promos" covers all its brands; "Shared by other organizations" follows each promo's visibility
  * (visibility.ts; the "sent" rule is gone) and the sharing rules (platform switch, owner opt-out, no external promos)
  * and never carries money; the read-only profile refuses what the list would not show. Creates its own organizations, brands, promos and pulls (no seed data).
  */
@@ -166,7 +166,7 @@ describe("an organization's own promos", () => {
   });
 });
 
-describe("Sent by other organizations", () => {
+describe("Shared by other organizations", () => {
   it("shows only other organizations' promos shown to all organizations (not market ones), without money or the owner", async () => {
     const result = await list(ids.viewer, "shared");
     expect(idsOf(result.rows)).toEqual([promo.sentByPull, promo.sentByMonth, promo.noCopy].sort());

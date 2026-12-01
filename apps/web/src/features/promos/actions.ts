@@ -76,26 +76,31 @@ export async function createPromo(formData: FormData) {
   if ("error" in source) redirect(`/promo-studio/new?error=${encodeURIComponent(source.error)}`);
   const title = text(formData, "title", 200) || upload?.name.replace(/\.(docx|pdf|txt|md)$/i, "") || "Untitled promo";
   const db = tenantDb(ctx.resolved.id);
-  const promo = await db.promo.create({
-    data: {
-      organizationId: ctx.resolved.id,
-      brandId: ctx.brand.id,
-      title,
-      filename: source.file?.filename ?? null,
-      inputType: source.inputType,
-      sourceText: source.text,
-      analysisStatus: "QUEUED",
-      uploadedById: ctx.auth.user.id,
-      ...details(formData),
-      // Promo Model: front-end or back-end, and the planned mail month (Reporting's mail date replaces it later).
-      bucket: parseBucket(formData.get("bucket")),
-      mailMonth: parseMonth(text(formData, "mailMonth", 7)),
-      // Marks the upload form: its first review may start a pre-mail prediction by itself (shouldAutoScore).
-      source: UPLOAD_SOURCE,
-    },
+  // The promo and its publisher, publication and gurus (set by staff: the link job leaves them alone) are saved in one
+  // transaction: a promo never exists without the links the person chose.
+  const { promo, links } = await platformTx(async (tx) => {
+    const promo = await tx.promo.create({
+      data: {
+        organizationId: ctx.resolved.id,
+        brandId: ctx.brand.id,
+        title,
+        filename: source.file?.filename ?? null,
+        inputType: source.inputType,
+        sourceText: source.text,
+        analysisStatus: "QUEUED",
+        uploadedById: ctx.auth.user.id,
+        ...details(formData),
+        // Promo Model: front-end or back-end, and the planned mail month (Reporting's mail date replaces it later).
+        bucket: parseBucket(formData.get("bucket")),
+        mailMonth: parseMonth(text(formData, "mailMonth", 7)),
+        // Marks the upload form: its first review may start a pre-mail prediction by itself (shouldAutoScore).
+        source: UPLOAD_SOURCE,
+      },
+    });
+    const links = await setPromoLinks(tx, index, promo.id, checked.links, ctx.auth.user.id);
+    if (!links) throw new Error("The promo's links could not be saved.");
+    return { promo, links };
   });
-  // The publisher, publication and gurus the person chose (set by staff: the link job leaves them alone).
-  const links = await platformTx((tx) => setPromoLinks(tx, index, promo.id, checked.links, ctx.auth.user.id));
   clearRegistryCache();
   // The creative code becomes the promo's one creative promo_codes row (the model's product and results key).
   if (promo.promoCode) await setCreativeCode(ctx.resolved.id, promo.id, promo.promoCode.split(/[,;\n]+/)[0]!.trim() || null);
@@ -117,7 +122,7 @@ export async function createPromo(formData: FormData) {
     action: "promo.created",
     targetType: "promo",
     targetId: promo.id,
-    metadata: { publisherId: links?.publisherId ?? null, publicationId: links?.publicationId ?? null, gurus: links?.guruIds.length ?? 0 },
+    metadata: { publisherId: links.publisherId, publicationId: links.publicationId, gurus: links.guruIds.length },
   });
   startAnalysis(ctx, promo.id);
   redirect(`/promo-studio/${promo.id}`);

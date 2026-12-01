@@ -81,7 +81,7 @@ export function PromoDirectory({
   notice?: string;
   /** The admin console: the complete collection (All promos / Market), with Organization and Brand columns. */
   console?: boolean;
-  /** The platform sharing switch: shows the "Sent by other organizations" tab. */
+  /** The platform sharing switch: shows the "Shared by other organizations" tab. */
   sharingOn?: boolean;
   /** The console, for platform admins: each row's Visibility dropdown. */
   visibilityEditable?: boolean;
@@ -144,7 +144,7 @@ export function PromoDirectory({
             {market
               ? "Market promos captured by PubCommand staff. Read-only: open one to read its review and prediction."
               : shared
-                ? "Promos other organizations have already sent and chose to share. Read-only: grades and results, never revenue."
+                ? "Promos other organizations share with all organizations. Read-only: grades and results, never revenue."
                 : inConsole
                   ? "The complete collection: every promo of every organization and brand, and the market library."
                   : `Every promo of ${brandName}, all brands. Open one to see its review, prediction and results.`}
@@ -169,7 +169,7 @@ export function PromoDirectory({
           </Link>
           {!inConsole && sharingOn ? (
             <Link href={directoryHref(query, { scope: "shared", filters: CLEAR_SCOPE_FILTERS })} className={segment(shared)} aria-current={shared ? "page" : undefined}>
-              Sent by other organizations
+              Shared by other organizations
             </Link>
           ) : null}
           <Link href={directoryHref(query, { scope: "market", filters: CLEAR_SCOPE_FILTERS })} className={segment(market)} aria-current={market ? "page" : undefined}>
@@ -276,7 +276,7 @@ export function PromoDirectory({
               : shared
                 ? result.sharing === false
                   ? "Sharing between organizations is turned off."
-                  : "No other organization has shared a sent promo yet."
+                  : "No other organization has shared a promo yet."
                 : "No promos yet. Press + Upload promo to add your first one."}
         </div>
       ) : (

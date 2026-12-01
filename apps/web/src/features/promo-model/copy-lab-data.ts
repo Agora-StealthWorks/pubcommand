@@ -2,6 +2,7 @@
  * Copy lab page data: the brand's comparisons, one comparison with its status, and the pre-filled variants for
  * "Open in Copy lab" from a promo record.
  */
+import { ownerWhere } from "./visibility";
 import { tenantDb } from "@pubcommand/db";
 import { promoCodeKeys } from "../../../../../modules/promo-studio/performance";
 import { copyLabState, type CopyLabState, type LabSettings, type StoredRun, type StoredVariant } from "./copy-lab-run";
@@ -62,7 +63,7 @@ export type Prefill = { sourcePromoId: string; title: string; product: string; b
 /** "Open in Copy lab": the promo's current version and the given draft, with the promo's product, bucket and month. */
 export async function prefillFromPromo(organizationId: string, brandId: string, promoId: string, versionId: string | null): Promise<Prefill | null> {
   const db = tenantDb(organizationId);
-  const promo = await db.promo.findFirst({ where: { id: promoId, brandId, deletedAt: null } });
+  const promo = await db.promo.findFirst({ where: { id: promoId, brandId, deletedAt: null, ...(await ownerWhere(organizationId)) } });
   if (!promo) return null;
   const versions = await db.promoVersion.findMany({ where: { promoId }, orderBy: { createdAt: "asc" }, select: { id: true, label: true, isPrimary: true, wordCount: true, mailMonth: true } });
   const current = versions.find((v) => v.id === promo.currentVersionId) ?? versions.find((v) => v.isPrimary) ?? null;

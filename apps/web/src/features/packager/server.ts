@@ -1,3 +1,4 @@
+import { ownerWhere } from "../promo-model/visibility";
 import { brandScope, scopeWhere } from "../../../../../modules/knowledge/visibility";
 import { runStructured, type AiInput } from "@pubcommand/ai";
 import { brandProfile, brandPromptContext } from "@pubcommand/core";
@@ -51,9 +52,9 @@ export async function latestAnalysis(db: Db, promoId: string): Promise<AnalysisD
   return row ? analysisDigest(row.result) : null;
 }
 
-async function bestPerformers(db: Db, brandId: string, promoId: string): Promise<BestPerformer[]> {
+async function bestPerformers(db: Db, brandId: string, promoId: string, organizationId: string): Promise<BestPerformer[]> {
   const promos = await db.promo.findMany({
-    where: { brandId, deletedAt: null, mergedIntoId: null, isBestPerformer: true, id: { not: promoId } },
+    where: { brandId, deletedAt: null, mergedIntoId: null, isBestPerformer: true, id: { not: promoId }, ...(await ownerWhere(organizationId)) },
     select: { id: true, title: true, sourceText: true },
     orderBy: [{ performanceScore: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }],
     take: 3,
@@ -202,7 +203,7 @@ export async function runPackageGeneration(input: {
     const brandContext = [brandPromptContext(profile), publicationBlock].filter(Boolean).join("\n\n");
     const direction = parseDirection(pkg.direction);
     const analysis = await latestAnalysis(db, promo.id);
-    const [performers, notes] = await Promise.all([bestPerformers(db, promo.brandId, promo.id), brainNotes(db, promo.brandId, promo.id, pkg.id, input.organizationId)]);
+    const [performers, notes] = await Promise.all([bestPerformers(db, promo.brandId, promo.id, input.organizationId), brainNotes(db, promo.brandId, promo.id, pkg.id, input.organizationId)]);
     const pdf: AiInput[] = [];
     if (promo.inputType === "scanned-pdf") {
       const source = await db.promoFile.findFirst({ where: { promoId: promo.id, kind: "source" } });

@@ -7,7 +7,7 @@ import type { PromoBand, PromoBucket } from "./view-types";
 
 /**
  * ours: the viewer's organization (every brand it may see); market: the market library (external promos); shared:
- * promos other organizations have already sent and share (sharing.ts); all: the console's complete collection (every
+ * promos other organizations share with all organizations (visibility.ts, sharing.ts); all: the console's complete collection (every
  * live promo of every organization and brand, the market library included).
  */
 export type DirectoryScope = "ours" | "market" | "shared" | "all";

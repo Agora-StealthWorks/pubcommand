@@ -187,13 +187,15 @@ async function legacyFields(organizationId: string, ids: string[]) {
 }
 
 /** Imported IRIS results (Promo Analyzer → Results), minus rows linked to merged promos. Shown as before. */
-async function irisResults(organizationId: string, brandId: string, type: string | undefined) {
+async function irisResults(organizationId: string, brandId: string, type: string | undefined, platform: boolean) {
   const db = tenantDb(organizationId);
-  const [rows, merged] = await Promise.all([
+  const [rows, merged, hidden] = await Promise.all([
     listPerformance(organizationId, brandId),
     db.promo.findMany({ where: { brandId, NOT: { mergedIntoId: null } }, select: { id: true } }),
+    // An organization agent never sees rows of "Platform admins only" promos.
+    platform ? Promise.resolve([]) : db.promo.findMany({ where: { brandId, visibility: "platform" }, select: { id: true } }),
   ]);
-  const mergedIds = new Set(merged.map((m) => m.id));
+  const mergedIds = new Set([...merged, ...hidden].map((m) => m.id));
   return rows.filter((r) => (!type || (r.sheetType ?? "").toLowerCase().includes(type)) && !(r.promoId && mergedIds.has(r.promoId)));
 }
 
@@ -330,7 +332,7 @@ const PROMO_TOOLS: Tool[] = [
         out.note = "Same-list results: pull rank is how the promo sold against other promos mailed to the same lists (0-100 within its bucket).";
       }
       if (source !== "pull") {
-        const rows = await irisResults(t.organizationId, t.brandId, str(args, "type", 60)?.trim().toLowerCase());
+        const rows = await irisResults(t.organizationId, t.brandId, str(args, "type", 60)?.trim().toLowerCase(), ctx.scope === "platform");
         const digests = await latestResults(t.organizationId, [...new Set(rows.flatMap((r) => (r.promoId ? [r.promoId] : [])))]);
         out.iris_matching = rows.length;
         out.iris_results = rows.slice(0, n).map((r) => ({

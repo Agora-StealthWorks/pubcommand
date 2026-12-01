@@ -8,9 +8,11 @@
  * `promos.visibility` is NULL until a platform admin sets it (`visibility_source` = 'staff'). While NULL the value is
  * the default, computed at read time in SQL by `promo_default_visibility(promo_id)` (migration
  * 20261201200000_promo_visibility), so it follows every change of links, creative codes and registry organization
- * links with no cache to recompute. The rule, in order: a market promo (external) → all; a creative code → all; no
- * publication and no publisher → platform in the console workspace, organization elsewhere; its publication (else its
- * publisher) linked to a PubCommand organization → organization; otherwise (not on PubCommand) → all.
+ * links with no cache to recompute. The rule, in order: a market promo (external) → all; any other console-workspace
+ * promo → platform (only a staff "all" shares it); a creative code → all; no publication and no publisher →
+ * organization; a linked publication or publisher the reader cannot see (RLS) or that is deleted → organization (fail
+ * closed); its publication (else its publisher) linked to a PubCommand organization → organization; otherwise (not on
+ * PubCommand) → all.
  */
 import { appendOrgAudit, appendPlatformAudit, platformTx, type Prisma } from "@pubcommand/db";
 
@@ -28,7 +30,28 @@ export const OWNER_VISIBLE: Prisma.PromoWhereInput = { OR: [{ visibility: null }
 /** Market reads by organizations: an external promo's default is always "all", so only a staff choice can hide it. */
 export const MARKET_VISIBLE: Prisma.PromoWhereInput = { OR: [{ visibility: null }, { visibility: "all" }] };
 
-const asVisibility = (v: string | null | undefined): PromoVisibility => (isVisibility(v) ? v : "organization");
+const CONSOLE_SLUG = "pubcommand-console";
+const consoleById = new Map<string, boolean>();
+
+/** True for the admin console's workspace organization (it reads every promo, "platform" ones included). Cached. */
+export async function isConsoleOrganization(organizationId: string): Promise<boolean> {
+  const known = consoleById.get(organizationId);
+  if (known !== undefined) return known;
+  const org = await platformTx((tx) => tx.organization.findUnique({ where: { id: organizationId }, select: { slug: true } }));
+  const value = org?.slug === CONSOLE_SLUG;
+  consoleById.set(organizationId, value);
+  return value;
+}
+
+/**
+ * The promo filter for an organization reading its own promos: OWNER_VISIBLE ("Platform admins only" promos left
+ * out), or nothing for the console workspace. Spread it into a where: `{ ...(await ownerWhere(orgId)) }`.
+ */
+export async function ownerWhere(organizationId: string): Promise<Prisma.PromoWhereInput> {
+  return (await isConsoleOrganization(organizationId)) ? {} : { AND: [OWNER_VISIBLE] };
+}
+
+const asVisibility =(v: string | null | undefined): PromoVisibility => (isVisibility(v) ? v : "organization");
 
 /** A promo's visibility now, or null when there is no such promo (platform read). */
 export async function readPromoVisibility(promoId: string): Promise<VisibilityState | null> {

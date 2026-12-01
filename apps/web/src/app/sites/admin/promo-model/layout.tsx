@@ -5,7 +5,7 @@ import { startPromoModelBackfill, updatePromoModelBrainNotes } from "@/features/
 import { readSession, readStaff } from "@/lib/auth";
 import { currentRequest } from "@/lib/request";
 
-/** Promo model: Tracking (how the model works and the monthly report, live), Rules (what held up), Duplicates (possible duplicates to review), Playground (try other reader models) and Sharing (organizations seeing each other's sent promos). Staff who can see Reporting. */
+/** Promo model: Tracking (how the model works and the monthly report, live), Rules (what held up), Duplicates (possible duplicates to review), Playground (try other reader models) and Sharing (organizations seeing each other's promos shown to all organizations). Staff who can see Reporting. */
 export default async function PromoModelLayout({ children }: { children: React.ReactNode }) {
   const auth = await readSession();
   const staff = auth.user ? await readStaff(auth.user.id) : null;

@@ -26,7 +26,7 @@ export default async function PromoSharingPage({ searchParams }: { searchParams:
           <span>
             <span className="font-semibold">Organizations can see other organizations&apos; promos</span>
             <span className="mt-0.5 block text-muted">
-              Adds &ldquo;Sent by other organizations&rdquo; to every organization&apos;s Promo Directory, with the promos whose visibility is
+              Adds &ldquo;Shared by other organizations&rdquo; to every organization&apos;s Promo Directory, with the promos whose visibility is
               &ldquo;All organizations&rdquo;: title, publisher, publication, guru,
               mail date, grades and results tier, and the copy when the owner shares it. Never revenue or other money, and read-only.
               An organization can opt out in its Settings → General.

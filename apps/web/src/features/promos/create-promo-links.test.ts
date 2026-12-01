@@ -125,10 +125,19 @@ describe("agent tools that create promos", () => {
   const item = "00000000-0000-4000-8000-0000000000aa";
 
   it("ispy_send_to_analyzer requires publisher_id and guru_ids and refuses before creating anything", async () => {
-    expect((send.inputSchema as { required: string[] }).required).toEqual(expect.arrayContaining(["publisher_id", "guru_ids"]));
+    expect(send.description).toMatch(/publisher_id and guru_ids/);
     await expect(send.run(ctx, { target: "promo", id: item })).rejects.toThrow(/publisher.*Pass publisher_id and guru_ids/);
     await expect(send.run(ctx, { target: "promo", id: item, publisher_id: ids.publisher, guru_ids: [] })).rejects.toThrow(/at least one guru/);
     const sent = await platformTx((tx) => tx.promo.count({ where: { source: `ispy-promo:${item}` } }));
     expect(sent).toBe(0);
+  });
+
+  it("an item sent before needs no publisher or guru (it returns the first promo, nothing new is created)", async () => {
+    const [promo] = await promosNow();
+    const again = "00000000-0000-4000-8000-0000000000bb";
+    await tenantDb(ids.org).ispyAnalyzerSend.create({ data: { organizationId: ids.org, targetType: "PROMO", targetId: again, promoId: promo!.id, createdById: ids.user } });
+    const sentBefore = { ...ctx, organization: { id: ids.org, slug: `cp-${sfx}`, name: "CP" } } as unknown as AgentContext;
+    // Past the publisher and guru check: it stops later, at the (made-up) console brand of this test.
+    await expect(send.run(sentBefore, { target: "promo", id: again })).rejects.toThrow(/console workspace brand was not found/);
   });
 });

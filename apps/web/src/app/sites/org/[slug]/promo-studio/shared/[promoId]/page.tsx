@@ -22,7 +22,7 @@ async function readOnly(): Promise<void> {
 const BAND_TONE = { high: "ok", middle: "neutral", low: "warn" } as const;
 
 /**
- * Another organization's promo, read-only: one an organization shared after sending it (Sent by other organizations),
+ * Another organization's promo, read-only: one shown to all organizations (Shared by other organizations),
  * or, in the admin console, any promo of the complete collection. Grades, results tier and mail date; the copy only
  * when the owner shares it. Never revenue, never editing, drafts or scoring.
  */
@@ -107,7 +107,7 @@ export default async function SharedPromoPage({
             ) : null}
           </>
         ) : (
-          "Sent by another organization · read-only"
+          "Shared by another organization · read-only"
         )}
         {" · "}
         <Link href={inConsole ? "/promo-studio" : "/promo-studio?scope=shared"} className="text-accent hover:underline">Back to the directory</Link>

@@ -67,7 +67,7 @@ The rule for coding agents is in `AGENTS.md` ("One record per real thing").
   `promo-model.results-records`), placed by its organization and brand and linked to the registry by id: first by its
   Reporting sales rows (below), then by its pub-code prefix; a code already on a promo (creative, alias, merged or in
   `promos.promo_code`) never gets a second one.
-- Another organization's promo is never copied to show it: "Sent by other organizations" and the console's complete
+- Another organization's promo is never copied to show it: "Shared by other organizations" and the console's complete
   Promo Directory read the owner's one record (`docs/PROMO-MODEL.md`).
 - **Who sees a promo** is a field of the promo itself, not a copy: `promos.visibility` (organization | all | platform)
   with `visibility_source` (default | staff). The default is never stored: it is computed at read time from the

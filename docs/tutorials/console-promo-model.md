@@ -80,8 +80,8 @@ Every promo has a **Visibility**. Platform admins (super admin and admin) can ch
 
 When nobody has chosen, PubCommand picks a **default**: a promo with a creative code, or from a publisher that is not
 on PubCommand (for example Brownstone or another competitor), is **All organizations**; a promo of a PubCommand
-organization's publication without a creative code is **Organization only**; a console promo with no publisher or
-publication is **Platform admins only**. The default updates by itself when the promo's links or codes change.
+organization's publication without a creative code is **Organization only**; a promo kept in the console (other
+than a market promo) is **Platform admins only**, so it is shared only if you set it to **All organizations**. The default updates by itself when the promo's links or codes change.
 
 1. Open **Promos → Promo Directory** (or a promo's page in the console).
    *You'll see:* a **Visibility** column (on the promo's page: a **Visibility** box at the top).
@@ -112,7 +112,7 @@ it again creates nothing new.
 ## Turn sharing between organizations on or off
 
 The **Sharing** tab decides whether organizations can see other organizations' promos that are set to **All
-organizations** (their directory's **Sent by other organizations** tab). It is on by default.
+organizations** (their directory's **Shared by other organizations** tab). It is on by default.
 
 1. Click **Promo Model → Sharing**.
 2. Tick or untick **Organizations can see other organizations' promos** and click **Save**. Only platform admins can
