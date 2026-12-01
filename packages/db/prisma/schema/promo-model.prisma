@@ -209,3 +209,25 @@ model CopyLabComparison {
   @@index([organizationId, brandId, createdAt])
   @@map("copy_lab_comparisons")
 }
+
+/// Possible duplicate promos for the admin review tab. Platform table: a pair can span organizations.
+model PromoDuplicateFlag {
+  id           String    @id @default(uuid()) @db.Uuid
+  leftPromoId  String    @map("left_promo_id") @db.Uuid
+  rightPromoId String    @map("right_promo_id") @db.Uuid
+  leftOrgId    String?   @map("left_org_id") @db.Uuid
+  rightOrgId   String?   @map("right_org_id") @db.Uuid
+  /// The dedup rule that fired (e.g. "same_text", "same_filename", "jev_same_creative").
+  rule         String
+  score        Float?
+  /// open | merged | not_duplicate | variant
+  status       String    @default("open")
+  reason       String?
+  reviewedById String?   @map("reviewed_by_id") @db.Uuid
+  reviewedAt   DateTime? @map("reviewed_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  @@unique([leftPromoId, rightPromoId])
+  @@index([status, createdAt])
+  @@map("promo_duplicate_flags")
+}

@@ -58,12 +58,20 @@ model Promo {
   currentPredictionId String?       @map("current_prediction_id") @db.Uuid
   /// Month of the earliest Monthly mail date of the promo's creative code.
   mailMonth          DateTime?      @map("mail_month") @db.Date
+  /// internal (the owner's promo) | external (market promo every organization may read) | affiliate.
+  ownership          String         @default("internal")
+  /// Set on a duplicate folded into the surviving promo (soft merge: the row stays and resolves to the winner).
+  mergedIntoId       String?        @map("merged_into_id") @db.Uuid
+  mergedInto         Promo?         @relation("PromoMerge", fields: [mergedIntoId], references: [id], onDelete: SetNull)
+  mergedFrom         Promo[]        @relation("PromoMerge")
   currentVersion     PromoVersion?  @relation("PromoCurrentVersion", fields: [currentVersionId], references: [id], onDelete: SetNull)
   versions           PromoVersion[] @relation("PromoVersions")
   codes              PromoCode[]
 
   @@index([organizationId, brandId, createdAt])
   @@index([copiedFromId])
+  @@index([ownership])
+  @@index([mergedIntoId])
   @@map("promos")
 }
 
