@@ -254,7 +254,7 @@ Every promo has one **visibility** (`features/promo-model/visibility.ts`). It re
    Organization only;
 6. otherwise (Brownstone, competitors and other houses that are not on PubCommand) → All organizations.
 
-Console-workspace promos follow the same rule (migration `20261201220100_console_promo_default_visibility`, Stephen,
+Console-workspace promos follow the same rule (migration `20261201230100_console_promo_default_visibility`, Stephen,
 1 Dec 2026: "it doesn't need to be siloed unless those permissions are set that way"). The earlier special default
 that made every console promo "Platform admins only" is gone; a platform admin can still set any promo with the
 dropdown, and a stored staff choice is kept.
