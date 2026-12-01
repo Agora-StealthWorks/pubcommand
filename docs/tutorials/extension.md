@@ -39,7 +39,7 @@ Use the extension when pasting a link into VidRipper doesn't work, for example p
 
 1. Open the promo page in Chrome.
 2. Click the PubCommand button.
-3. Pick the organization and brand.
+3. Pick the organization and brand. If you type a creative code, you can skip this: the capture goes to that promo's organization and brand automatically, using Reporting.
 4. Click **Capture this page's video**.
    *You'll see:* the capture appear in **VidRipper** (left menu), where it moves from **Queued** to **Capturing** to **Done**.
 

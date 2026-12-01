@@ -77,3 +77,26 @@ export function workspaceUrl(workspace: Pick<ExtensionWorkspace, "slug" | "conso
 export function appOrigin(requestHost: string): string {
   return buildSiteUrl({ rootDomain: rootDomain(), requestHost, site: { kind: "app" }, pathname: "/" }).replace(/\/(\?.*)?$/, "");
 }
+
+/**
+ * Where a creative code's promo belongs, from Reporting: its sales rows name the product (pub code) and seller, which
+ * map to a registry publication and publisher, and from there to a PubCommand organization and brand
+ * (promo-model/code-placement.ts, the same rule the promo collection uses). Returns that workspace when this person may
+ * use the feature there: as a member with access, or as platform staff (who have the console workspace and may
+ * capture into any organization). Null when Reporting does not place the code or the person may not.
+ */
+export async function workspaceForCreativeCode(userId: string, creativeCode: string, feature: ExtensionFeature): Promise<{ workspace: ExtensionWorkspace; organizationId: string; brandId: string } | null> {
+  const codeKey = creativeCode.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (codeKey.length < 4) return null;
+  const [{ loadRegistryIndex }, { loadPlacementContext, placeCode }] = await Promise.all([import("@/features/promo-model/registry-links"), import("@/features/promo-model/code-placement")]);
+  const index = await loadRegistryIndex();
+  const place = placeCode(codeKey, await loadPlacementContext(index, [codeKey]));
+  if (!place.organizationId || !place.brandId) return null;
+  const own = await canUseFeature(userId, place.organizationId, place.brandId, feature);
+  if (own) return { workspace: own, organizationId: place.organizationId, brandId: place.brandId };
+  // Platform staff: the console workspace means they may work in any organization.
+  if (!(await consoleWorkspace(userId).catch(() => null))) return null;
+  const org = await rawPrisma().organization.findUnique({ where: { id: place.organizationId }, select: { id: true, name: true, slug: true } });
+  if (!org) return null;
+  return { workspace: { organizationId: org.id, organizationName: org.name, slug: org.slug, console: false, brands: [{ id: place.brandId, name: "", features: [feature] }] }, organizationId: org.id, brandId: place.brandId };
+}

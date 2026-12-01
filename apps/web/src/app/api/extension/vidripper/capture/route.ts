@@ -1,6 +1,6 @@
 import { after } from "next/server";
 import { identifyExtensionToken } from "@/features/extension/tokens";
-import { canUseFeature, workspaceUrl } from "@/features/extension/workspaces";
+import { canUseFeature, extensionWorkspaces, workspaceForCreativeCode, workspaceUrl } from "@/features/extension/workspaces";
 import { drainVideoQueue, queueVideo } from "@/features/intel/video";
 import { MAX_EXTENSION_SCREENSHOT, parseExtensionCapture } from "../../../../../../../../modules/intel/index";
 import { EXTENSION_CORS, extensionReply, SIGNED_OUT } from "../../cors";
@@ -25,10 +25,29 @@ export async function POST(request: Request) {
   if (!who) return extensionReply(401, SIGNED_OUT);
   if (Number(request.headers.get("content-length") ?? 0) > MAX_EXTENSION_SCREENSHOT * 1.5 + 64 * 1024) return extensionReply(413, { error: "The capture is too large." });
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-  const organizationId = typeof body?.organizationId === "string" ? body.organizationId : "";
-  const brandId = typeof body?.brandId === "string" ? body.brandId : "";
-  if (!UUID.test(organizationId) || !UUID.test(brandId)) return extensionReply(400, { error: "Pick the organization and brand in the extension." });
-  const workspace = await canUseFeature(who.userId, organizationId, brandId, "vidripper");
+  let organizationId = typeof body?.organizationId === "string" && UUID.test(body.organizationId) ? body.organizationId : "";
+  let brandId = typeof body?.brandId === "string" && UUID.test(body.brandId) ? body.brandId : "";
+  const creativeCode = typeof body?.creativeCode === "string" ? body.creativeCode.trim() : "";
+  // A creative code places the capture by itself: Reporting's sales rows name its publication, publisher and so its
+  // organization and brand. That wins over the popup's pick; the pick is only the fallback.
+  const byCode = creativeCode ? await workspaceForCreativeCode(who.userId, creativeCode, "vidripper") : null;
+  let workspace = byCode?.workspace ?? null;
+  if (byCode) {
+    organizationId = byCode.organizationId;
+    brandId = byCode.brandId;
+  } else if (organizationId && brandId) {
+    workspace = await canUseFeature(who.userId, organizationId, brandId, "vidripper");
+  } else {
+    // Nothing picked and no code to place it: the person's first workspace with VidRipper (the console for staff).
+    const all = await extensionWorkspaces(who.userId);
+    const first = all.find((w) => w.console) ?? all.find((w) => w.brands.some((b) => b.features.includes("vidripper")));
+    const brand = first?.brands.find((b) => b.features.includes("vidripper"));
+    if (first && brand) {
+      workspace = first;
+      organizationId = first.organizationId;
+      brandId = brand.id;
+    }
+  }
   if (!workspace) return extensionReply(403, { error: "You cannot capture videos in that organization and brand (VidRipper needs the VidRipper or iSpy app turned on and permission to capture)." });
   const parsed = parseExtensionCapture(body);
   if (!parsed.ok) return extensionReply(400, { error: parsed.error });
