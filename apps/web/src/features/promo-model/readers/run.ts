@@ -7,7 +7,7 @@
  * effort and the two runs are averaged (plan §3.2). `runTwice` reports how far they agree.
  */
 import { createHash } from "node:crypto";
-import { runStructured, type AiUsage } from "@pubcommand/ai";
+import { runStructured, runStructuredOpenRouter, type AiUsage } from "@pubcommand/ai";
 import { buildBlindRequest, type BlindInput, type BlindRequest } from "./firewall";
 import { QUESTIONS, validateAnswers, validateH2h, type Answers, type ReaderPart } from "./rubrics";
 
@@ -62,6 +62,12 @@ export type RunReadingOptions<P extends ReaderPart> = {
   run: number;
   /** A promo being scored now (not a past promo): lets the second reading search the web for timeliness. */
   current?: boolean;
+  /**
+   * Where the request goes: Anthropic's API (production, the default) or OpenRouter (the console's reader playground;
+   * `model` is then an OpenRouter id such as `google/gemini-4-carbon`). Either way the request is the same
+   * `buildBlindRequest` output and the answer goes through the same checks.
+   */
+  via?: "anthropic" | "openrouter";
   save?: (reading: SavedReading) => Promise<void> | void;
 };
 
@@ -73,15 +79,18 @@ export async function runReading<P extends ReaderPart>(opts: RunReadingOptions<P
     input = { items: h.items, shuffleSeed: h.shuffleSeed ?? opts.run } as BlindInput[P];
   }
   const request = buildBlindRequest(opts.part, input);
-  const result = await runStructured<unknown>({
+  const call = {
     system: request.system,
     input: request.input,
     schema: request.schema,
     effort: request.effort,
     maxTokens: request.maxTokens,
-    ...(opts.model ? { model: opts.model } : {}),
     ...(request.webSearch ? { webSearch: request.webSearch } : {}),
-  });
+  };
+  const result =
+    opts.via === "openrouter"
+      ? await runStructuredOpenRouter<unknown>({ ...call, model: opts.model ?? "", title: "PubCommand reader playground" })
+      : await runStructured<unknown>({ ...call, ...(opts.model ? { model: opts.model } : {}) });
   const base = { rubricVersion: request.rubricVersion, run: opts.run };
   if (result.status !== "ok") return { status: result.status, reason: result.reason, ...("usage" in result && result.usage ? { usage: result.usage } : {}), ...base };
 

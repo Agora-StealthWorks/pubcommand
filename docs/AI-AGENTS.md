@@ -138,6 +138,12 @@ or more). The Brain tools, `list_organizations` and `ticker_lookup` are always s
 first activity line ("Planned the answer: …"). Without `JEV_API_KEY`, or when Jev is slow or fails,
 every permitted tool is sent at medium effort. The Jev client is `packages/ai/src/jev.ts` (`askJev`).
 
+Model providers: every AI feature, the agents and the Promo Model's production readers call Anthropic
+(`packages/ai`, `ANTHROPIC_API_KEY`). The one exception is the console's Promo Model → Playground, where staff
+test other models (Gemini, GPT, DeepSeek, other Claude models) as the promo readers through OpenRouter
+(`packages/ai/src/openrouter.ts`, `OPENROUTER_API_KEY`); it never changes which model production or the agents use
+(`docs/PROMO-MODEL.md`, Reader playground).
+
 The Brain tools see what a person of that brand sees: the brand's notes and other brands'
 SHARED notes (`modules/knowledge/visibility.ts`). They need `knowledge.read`, and `save_brain_note`
 also needs `knowledge.write`. Saved notes are private to the brand, carry source `ai-agent`, and

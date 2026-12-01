@@ -101,6 +101,15 @@ BrainChat asks TypeSafe's Jev decision model which tools and how much effort eac
 | `BRAINCHAT_FAST` | optional. `on` turns on Claude's fast mode for BrainChat: faster answers at a premium price. Off by default. |
 | `JEV_MODEL` | optional, default `jev-latest` (`GET /v1/models` lists the others, e.g. `jev-preview`) |
 
+## OpenRouter (Promo Model reader playground)
+
+Console → Promo Model → Playground tests other AI models as the promo model's readers through OpenRouter (`packages/ai/src/openrouter.ts`). Optional: without the key the Playground shows its numbers but cannot start a run. Production scoring never uses it (it calls Anthropic with `ANTHROPIC_API_KEY`).
+
+| Variable | Value |
+| --- | --- |
+| `OPENROUTER_API_KEY` | an OpenRouter API key (openrouter.ai). Set on the **pubcommand** web service. Spending is limited by the Playground's per-run cap ($50) and monthly budget ($50, platform setting); set a credit limit on the key as well. |
+| `PROMO_MODEL_DATA` | optional: the testbed pack folder, default `tools/promo-model/testbed` found from the working directory (it ships in the image). |
+
 ## VidRipper (video capture)
 
 Video capture (iSpy → Videos, and VidRipper in the admin console) runs on the **pubcommand** web service: the `intel.video-capture` job plus an immediate start when someone pastes a link. yt-dlp and ffmpeg are in the Docker image.
