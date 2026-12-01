@@ -25,7 +25,10 @@ async function mailCount(tx: IspyTx, publisherIds: string[]): Promise<Map<string
   return new Map(rows.map((r) => [r.publisherId!, r._count._all]));
 }
 
-/** The organization's iSpy publisher: the linked one with the most mail, an unlinked one with its name, or a new one. */
+/** ispy_settings key set when staff unlink an organization from its publisher (console → Organizations → Publisher). */
+export const orgUnlinkedKey = (organizationId: string) => `org-unlinked:${organizationId}`;
+
+/** The organization's iSpy publisher: the linked one with the most mail, an unlinked one with its name, or a new one (neither once staff unlinked it). */
 export async function ensurePublisherForOrg(tx: IspyTx, organizationId: string, options: { create?: boolean; feed?: string } = {}): Promise<string | null> {
   const org = await tx.organization.findUnique({ where: { id: organizationId }, select: { name: true, brands: { select: { name: true, niche: true } } } });
   if (!org) return null;
@@ -34,6 +37,8 @@ export async function ensurePublisherForOrg(tx: IspyTx, organizationId: string, 
     const mail = await mailCount(tx, linked.map((l) => l.id));
     return [...linked].sort((a, b) => (mail.get(b.id) ?? 0) - (mail.get(a.id) ?? 0) || a.createdAt.getTime() - b.createdAt.getTime())[0]!.id;
   }
+  // Staff unlinked this organization from its publisher on purpose: no automatic re-link, no new publisher.
+  if (await tx.ispySetting.findUnique({ where: { key: orgUnlinkedKey(organizationId) }, select: { key: true } })) return null;
   const unlinked = await tx.ispyPublisher.findMany({ where: { deletedAt: null, linkedOrganizationId: null, type: { notIn: ["AFFILIATE", "GROUP"] } }, select: { id: true, name: true, type: true } });
   const hit = unlinked.find((p) => sameRegistryName(p.name, org.name));
   if (hit) {

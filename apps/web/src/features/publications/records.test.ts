@@ -11,6 +11,10 @@ const { linkOrganizationToPublisher, unlinkOrganizationPublisher, loadOrganizati
 const { recordNoteKey, syncRecordNote, syncRelatedNotes } = await import("./brain-notes");
 const { editPublicationIdentity, editPublicationSetup, editPublisher } = await import("./edit");
 const { clearRegistryCache } = await import("../promo-model/registry-links");
+const { syncRecordsToPublications } = await import("../ispy/structure");
+const { provisionFromPublicationSetup } = await import("../ispy/admin");
+const { savePublicationRecord, formFrom } = await import("../pubsetup/records");
+const { PUBLICATION_FIELDS } = await import("../../../../../modules/pubsetup/fields");
 
 /**
  * Publication records against the local database: directory counts, profiles (recent emails and promos, the guru
@@ -66,6 +70,7 @@ describe("publication records", () => {
       await tx.ispyGuru.deleteMany({ where: { id: ids.guru } });
       await tx.ispyPublisher.deleteMany({ where: { OR: [{ id: { in: [ids.old, ids.target, ids.other] } }, { name: { contains: S } }] } });
       await tx.mainBrainNote.deleteMany({ where: { key: { startsWith: "registry:" }, title: { contains: S } } });
+      await tx.ispySetting.deleteMany({ where: { key: `org-unlinked:${ids.org}` } });
     });
     await rawPrisma().organization.deleteMany({ where: { id: ids.org } });
     await rawPrisma().plan.deleteMany({ where: { id: ids.plan } });
@@ -124,6 +129,13 @@ describe("publication records", () => {
     expect(taken.ok).toBe(true);
     const back = await linkOrganizationToPublisher({ organizationId: ids.org, publisherId: ids.target, actorId: ids.user });
     expect(back).toMatchObject({ ok: true, publications: { moved: 2 } });
+    // A promo of one of its publications whose publisher is wrong (a run cut short, a manual edit) is put right on the
+    // next run, and a further run changes nothing.
+    const targetPub = await platformTx((tx) => tx.ispyPublication.findFirstOrThrow({ where: { linkedCalendarPublicationId: ids.cal1 }, select: { id: true } }));
+    const stray = await tenantDb(ids.org).promo.create({ data: { organizationId: ids.org, brandId: ids.brand, title: `Stray promo ${S}`, publisherRefId: ids.other, publicationRefId: targetPub.id } });
+    expect(await linkOrganizationToPublisher({ organizationId: ids.org, publisherId: ids.target, actorId: ids.user })).toMatchObject({ ok: true, promosMoved: 1 });
+    expect((await platformTx((tx) => tx.promo.findUniqueOrThrow({ where: { id: stray.id }, select: { publisherRefId: true } }))).publisherRefId).toBe(ids.target);
+    expect(await linkOrganizationToPublisher({ organizationId: ids.org, publisherId: ids.target, actorId: ids.user })).toMatchObject({ ok: true, promosMoved: 0 });
     const view = await loadOrganizationPublisherLink(ids.org);
     expect(view.publisher?.id).toBe(ids.target);
     expect(view.counts).toMatchObject({ brands: 1, registryBrands: 1, setupRecords: 2, setupInRegistry: 2 });
@@ -173,6 +185,12 @@ describe("publication records", () => {
     const updated = await platformTx((tx) => tx.mainBrainNote.findUniqueOrThrow({ where: { key }, select: { title: true, body: true } }));
     expect(updated.title).toBe(`Publication: Records Weekly Plus ${S} (R2${S.slice(0, 4)})`);
     expect(updated.body).toContain("Front-end");
+    // A note staff deleted in the Master Brain stays deleted.
+    const pubNoteKey = recordNoteKey("publisher", ids.target);
+    await platformTx((tx) => tx.mainBrainNote.update({ where: { key: pubNoteKey }, data: { deletedAt: new Date() } }));
+    expect(await syncRecordNote("publisher", ids.target)).toBe("skipped_deleted");
+    expect((await platformTx((tx) => tx.mainBrainNote.findUniqueOrThrow({ where: { key: pubNoteKey }, select: { deletedAt: true } }))).deletedAt).not.toBeNull();
+    await platformTx((tx) => tx.mainBrainNote.update({ where: { key: pubNoteKey }, data: { deletedAt: null } }));
     const publisherNote = await platformTx((tx) => tx.mainBrainNote.findUniqueOrThrow({ where: { key: recordNoteKey("publisher", ids.target) }, select: { body: true } }));
     expect(publisherNote.body).toContain(`Records Weekly Plus ${S}`);
 
@@ -189,9 +207,41 @@ describe("publication records", () => {
     expect(await syncRecordNote("guru", ids.guru)).toBe("created");
   });
 
-  it("unlinks, audited", async () => {
+  it("unlinks, audited, and an unlink sticks: syncs and Setup saves neither re-link nor create a publisher", async () => {
+    // An unlinked publisher with the organization's own name: automatic linking would pick it.
+    const namesake = await platformTx((tx) => tx.ispyPublisher.create({ data: { name: `Records House ${S}`, type: "COMPETITOR" } }));
     const { unlinked } = await unlinkOrganizationPublisher({ organizationId: ids.org, actorId: ids.user });
     expect(unlinked).toEqual([ids.target]);
     expect((await loadOrganizationPublisherLink(ids.org)).publisher).toBeNull();
+    expect(await platformTx((tx) => tx.platformAuditLog.count({ where: { action: "ispy.publisher.unlinked", targetId: ids.target } }))).toBeGreaterThanOrEqual(1);
+
+    const t = tenantDb(ids.org);
+    const cal3 = await t.calendarPublication.create({ data: { organizationId: ids.org, brandId: ids.brand, code: `R3${S.slice(0, 4)}`, name: `Records Monthly ${S}`, slug: `records-monthly-${suffix}` } });
+    const stored = await t.calendarPublication.findUniqueOrThrow({ where: { id: ids.cal1 } });
+    const saved = await savePublicationRecord({ organizationId: ids.org, brandId: ids.brand, actorId: ids.user }, formFrom(PUBLICATION_FIELDS, stored as unknown as Record<string, unknown>, { tagline: "Saved after unlink" }), ids.cal1);
+    expect(saved.ok).toBe(true);
+    await provisionFromPublicationSetup({ organizationId: ids.org, brandId: ids.brand, calendarPublicationId: cal3.id, name: cal3.name, niche: "finance" });
+    await syncRecordsToPublications([ids.org]);
+    const after = await platformTx(async (tx) => ({
+      linked: await tx.ispyPublisher.count({ where: { linkedOrganizationId: ids.org } }),
+      named: await tx.ispyPublisher.count({ where: { name: `Records House ${S}`, deletedAt: null } }),
+      namesake: await tx.ispyPublisher.findUniqueOrThrow({ where: { id: namesake.id }, select: { linkedOrganizationId: true } }),
+      cal3: await tx.ispyPublication.count({ where: { linkedCalendarPublicationId: cal3.id } }),
+    }));
+    expect(after).toEqual({ linked: 0, named: 1, namesake: { linkedOrganizationId: null }, cal3: 0 });
+
+    // Linking again (here: a new publisher) lifts it, and is audited as a publisher creation.
+    const made = await linkOrganizationToPublisher({ organizationId: ids.org, publisherId: "new", actorId: ids.user });
+    expect(made).toMatchObject({ ok: true, createdPublisher: true });
+    if (!made.ok) return;
+    expect(await platformTx((tx) => tx.platformAuditLog.count({ where: { action: "ispy.publisher.created", targetId: made.publisherId } }))).toBe(1);
+    expect(await platformTx((tx) => tx.ispySetting.count({ where: { key: `org-unlinked:${ids.org}` } }))).toBe(0);
+    expect(await platformTx((tx) => tx.ispyPublication.count({ where: { linkedCalendarPublicationId: cal3.id, publisherId: made.publisherId } }))).toBe(1);
+  });
+
+  it("does not let a linked publisher become a group or an affiliate", async () => {
+    const linked = await platformTx((tx) => tx.ispyPublisher.findFirstOrThrow({ where: { linkedOrganizationId: ids.org }, select: { id: true, name: true } }));
+    expect(await editPublisher(ids.user, linked.id, { name: linked.name, type: "GROUP", domains: "", notes: "" })).toMatchObject({ ok: false });
+    expect(await editPublisher(ids.user, linked.id, { name: linked.name, type: "AFFILIATE", domains: "", notes: "" })).toMatchObject({ ok: false });
   });
 });

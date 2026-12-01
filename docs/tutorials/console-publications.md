@@ -48,7 +48,7 @@ Each page shows:
 
 For a publication, **Edit Publication Setup details** changes the tagline, descriptions, frequency, status, links and offers. For a guru, **Edit bio** changes the title, bios and specialties. These are the organization's own wiki records, not copies: saving here updates its wiki too. The page says so next to the boxes.
 
-Moving a publication to another publisher, merging two records and lists are done on **Manage** (the **Edit in Manage** button takes you there).
+Moving a publication to another publisher, merging two records and lists are done on **Manage** (the **Advanced: Manage** link takes you there).
 
 ## Link an organization to its publisher
 
@@ -57,7 +57,7 @@ Moving a publication to another publisher, merging two records and lists are don
 3. Pick the publisher in **Link to publisher**, or pick **Create a new publisher with this organization's name**.
 4. Click **Link to publisher**.
 
-Its brands and all its Publication Setup publications appear under that publisher straight away. The publisher's page shows the organization, and the organization's page shows the publisher. An organization has one publisher: linking another one replaces it. Click **Link and sync** again any time to bring in new publications; **Unlink** removes the link but keeps the publications.
+Its brands and all its Publication Setup publications appear under that publisher straight away. The publisher's page shows the organization, and the organization's page shows the publisher. An organization has one publisher: linking another one replaces it. Click **Link and sync** again any time to bring in new publications; **Unlink** removes the link but keeps the publications, and PubCommand will not link it again by itself until you do.
 
 ## Set a publication's pub code and front-end or back-end
 

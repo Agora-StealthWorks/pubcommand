@@ -125,7 +125,8 @@ Code: `apps/web/src/features/ispy/setup-sync.ts`.
 filter by search (name, alias, code), feed, publisher, type and "linked to an organization". A profile shows the
 record, its relations (publisher → brands → publications → lists; gurus), the linked organization, the Publication
 Setup (wiki) details, the newest 20 emails iSpy captured and the newest 20 promos (with the Promo Model's results tier
-and prediction band, never money), with counts. A guru's emails are the mail on its lists (`ispy_guru_lists`) plus mail
+and prediction band, never money), with counts. The directories' counts are cached for five minutes and dropped on
+every registry write. A guru's emails are the mail on its lists (`ispy_guru_lists`) plus mail
 of the last 90 days whose `ispy_emails.gurus` names it (name or alias), counted up to 10,000.
 
 **Edits on a profile write to the owner.** Identity (name, aliases, pub code, funnel, publisher type, sending
@@ -145,16 +146,22 @@ away, whatever its niche and whether or not it has iSpy: every brand becomes a r
 every Publication Setup record (except deleted ones and ones staff removed from the registry) becomes a registry
 publication linked to it, found or made with the registry's usual matching (no duplicates). Publications already
 under another publisher move across, with their promos' publisher. Linking again re-syncs and changes nothing else.
-Audited as `organization.publisher_linked` / `organization.publisher_unlinked` (`organization`) on the platform and the
-organization. The publisher's profile shows the linked organization, and the organization's page its publisher.
+Promos of the publisher's publications are given that publisher on every run (so a run cut short is repaired by the
+next). Audited as `organization.publisher_linked` / `organization.publisher_unlinked` (`organization`) on the platform
+and the organization, plus `ispy.publisher.created` for a publisher it creates and `ispy.publisher.unlinked` for each
+publisher it lets go. A linked publisher cannot be retyped as a group or an affiliate. **Unlink sticks**: it is
+remembered (`ispy_settings` key `org-unlinked:<orgId>`), so syncs and Publication Setup saves neither re-link the
+organization to a publisher with its name nor create one, until staff link it again. The publisher's profile shows the linked organization, and the organization's page its publisher.
 Code: `features/publications/link.ts`.
 
 **Brain notes.** Every registry record has one Master Brain note, keyed by its id: `registry:<type>:<id>` (type
 `publisher`, `brand`, `publication` or `guru`; folder `Publications/<type>s`; also its `originSourceRef`). It holds the
 identity, the relations with their registry ids, the Publication Setup details or editor bio, and counts of emails
-and promos; never email addresses, social links or staff notes. It is rewritten after every audited registry change
-to the record or a relation (the registry save actions, profile edits, merges, Link to publisher) and nightly by the
-job `publications.brain-sync`, which also removes notes of records that are gone. A note staff edited in the Master
-Brain is never overwritten (counted as skipped). The profile's **Brain note** button opens it. The per-feed map note
+and promos; never email addresses, social links or staff notes. After every audited registry change (the registry save actions, profile
+edits, merges, Link to publisher) the record's note and its direct parents' (a publication's publisher and brand, a
+brand's or guru's publisher, a publisher's group) are rewritten; wider changes reach the other notes through the
+nightly job `publications.brain-sync`, which rewrites every note that changed and removes notes of records that are
+gone. Notes carry counts only (no recent lists are read). A note staff edited or deleted in the Master Brain is never
+rewritten or brought back (counted as skipped). The profile's **Brain note** button opens it. The per-feed map note
 (`ispy:registry:<feed>`) stays. Code: `features/publications/brain-notes.ts`.
 

@@ -149,7 +149,7 @@ export const ADMIN_NAV: AdminNavEntry[] = [
       { href: "/publications/brands", label: "Brands", description: "Brands (franchises) of publishers, with their publications.", permissions: [PLATFORM_PERMISSIONS.manageIspy] },
       { href: "/publications/publications", label: "Publications", description: "Every publication (pub code, front-end or back-end) with its Publication Setup details, emails and promos.", permissions: [PLATFORM_PERMISSIONS.manageIspy] },
       { href: "/publications/gurus", label: "Gurus", description: "Gurus, their bios, publications, emails and promos.", permissions: [PLATFORM_PERMISSIONS.manageIspy] },
-      { href: "/publications/unlinked", label: "Unlinked", description: "Promo text that still needs a publisher, publication or guru.", permissions: [PLATFORM_PERMISSIONS.manageIspy] },
+      { href: "/publications/unlinked", label: "Unlinked promo fields", description: "Promo text that still needs a publisher, publication or guru.", permissions: [PLATFORM_PERMISSIONS.manageIspy] },
       { href: "/publications/manage", label: "Manage", description: "The full editor: groups, publishers, brands, publications, lists, inboxes and merging.", permissions: [PLATFORM_PERMISSIONS.manageIspy] },
     ],
   },

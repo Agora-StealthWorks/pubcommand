@@ -329,7 +329,7 @@ export async function assignCandidatePublisher(formData: FormData) {
 
 export async function saveGuru(formData: FormData) {
   const staff = await requireIspyStaff();
-  const back = backPath(formData, "/publications/gurus");
+  const back = backPath(formData, "/publications/manage/gurus");
   const id = uuidOrNull(formData.get("id"));
   const name = text(formData, "name", 120);
   const feed = text(formData, "feed");
@@ -345,7 +345,7 @@ export async function saveGuru(formData: FormData) {
 
 export async function linkGuruPublication(formData: FormData) {
   const staff = await requireIspyStaff();
-  const back = backPath(formData, "/publications/gurus");
+  const back = backPath(formData, "/publications/manage/gurus");
   const guruId = uuidOrNull(formData.get("guruId"));
   const publicationId = uuidOrNull(formData.get("publicationId"));
   const role = text(formData, "role") || "lead";
@@ -358,7 +358,7 @@ export async function linkGuruPublication(formData: FormData) {
 
 export async function unlinkGuruPublication(formData: FormData) {
   const staff = await requireIspyStaff();
-  const back = backPath(formData, "/publications/gurus");
+  const back = backPath(formData, "/publications/manage/gurus");
   const guruId = uuidOrNull(formData.get("guruId"));
   const publicationId = uuidOrNull(formData.get("publicationId"));
   if (!guruId || !publicationId) go(back, { error: "Unknown link." });
@@ -369,7 +369,7 @@ export async function unlinkGuruPublication(formData: FormData) {
 
 export async function linkGuruList(formData: FormData) {
   const staff = await requireIspyStaff();
-  const back = backPath(formData, "/publications/gurus");
+  const back = backPath(formData, "/publications/manage/gurus");
   const guruId = uuidOrNull(formData.get("guruId"));
   const listId = uuidOrNull(formData.get("listId"));
   if (!guruId || !listId) go(back, { error: "Pick a guru and a list." });
@@ -382,7 +382,7 @@ export async function linkGuruList(formData: FormData) {
 
 export async function unlinkGuruList(formData: FormData) {
   const staff = await requireIspyStaff();
-  const back = backPath(formData, "/publications/gurus");
+  const back = backPath(formData, "/publications/manage/gurus");
   const guruId = uuidOrNull(formData.get("guruId"));
   const listId = uuidOrNull(formData.get("listId"));
   if (!guruId || !listId) go(back, { error: "Unknown link." });

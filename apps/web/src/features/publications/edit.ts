@@ -42,6 +42,8 @@ export async function editPublisher(actorId: string, id: string, v: Values): Pro
   const type = str(v, "type");
   const before = await ispyDb((tx) => tx.ispyPublisher.findFirst({ where: { id, deletedAt: null }, select: { name: true, type: true, linkedOrganizationId: true } }));
   if (!before) return { ok: false, error: "That publisher no longer exists." };
+  // A publisher that is a PubCommand organization stays a publisher: never a group or an affiliate.
+  if (before.linkedOrganizationId && (type === "GROUP" || type === "AFFILIATE")) return { ok: false, error: "This publisher is linked to a PubCommand organization, so it cannot be a group or an affiliate. Unlink it first (Organizations → the organization → Publisher)." };
   const data = {
     name,
     type: isOneOf(PUBLISHER_TYPES, type) ? type : before.type,

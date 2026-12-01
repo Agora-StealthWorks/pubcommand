@@ -71,13 +71,13 @@ describe("platform console sidebar", () => {
       ["Brands", "/publications/brands"],
       ["Publications", "/publications/publications"],
       ["Gurus", "/publications/gurus"],
-      ["Unlinked", "/publications/unlinked"],
+      ["Unlinked promo fields", "/publications/unlinked"],
       ["Manage", "/publications/manage"],
     ]);
     const active = (pathname: string) => pubs.children.filter((child) => adminLinkActive(pathname, child, pubs.children)).map((child) => child.label);
     expect(active("/publications")).toEqual(["Publishers"]);
     expect(active("/publications/publishers/x")).toEqual(["Publishers"]);
-    expect(active("/publications/unlinked")).toEqual(["Unlinked"]);
+    expect(active("/publications/unlinked")).toEqual(["Unlinked promo fields"]);
     expect(active("/publications/gurus")).toEqual(["Gurus"]);
     expect(active("/publications/gurus/x")).toEqual(["Gurus"]);
     expect(active("/publications/publications/x")).toEqual(["Publications"]);

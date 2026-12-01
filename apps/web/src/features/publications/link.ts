@@ -1,7 +1,7 @@
 import { appendOrgAudit, appendPlatformAudit } from "@pubcommand/db";
 import { ispyDb } from "../ispy/db";
 import { pushSetupToRegistry } from "../ispy/setup-sync";
-import { ensureIspyBrand, ensurePublicationForRecord } from "../ispy/structure";
+import { ensureIspyBrand, ensurePublicationForRecord, orgUnlinkedKey } from "../ispy/structure";
 import { clearRegistryCache } from "../promo-model/registry-links";
 
 /**
@@ -48,6 +48,8 @@ export async function linkOrganizationToPublisher(input: { organizationId: strin
       publisherId = p.id;
       await tx.ispyPublisher.update({ where: { id: p.id }, data: { linkedOrganizationId: org.id, ...(p.type === "COMPETITOR" || p.type === "UNKNOWN" ? { type: "INTERNAL" } : {}) } });
     }
+    // Linked again: automatic linking (structure.ts ensurePublisherForOrg) may work for it again.
+    await tx.ispySetting.deleteMany({ where: { key: orgUnlinkedKey(org.id) } });
     // One publisher per organization: any other publisher linked to it lets go.
     const previous = await tx.ispyPublisher.findMany({ where: { linkedOrganizationId: org.id, NOT: { id: publisherId } }, select: { id: true } });
     if (previous.length) await tx.ispyPublisher.updateMany({ where: { id: { in: previous.map((p) => p.id) } }, data: { linkedOrganizationId: null } });
@@ -68,7 +70,6 @@ export async function linkOrganizationToPublisher(input: { organizationId: strin
   );
   const live = new Set((await ispyDb((tx) => tx.ispyPublication.findMany({ where: { deletedAt: null, linkedCalendarPublicationId: { in: records.map((r) => r.id) } }, select: { linkedCalendarPublicationId: true } }))).map((r) => r.linkedCalendarPublicationId!));
   const publications = { created: 0, linked: 0, moved: 0 };
-  const movedPublicationIds: string[] = [];
   for (const record of records) {
     if (removed.has(record.id) && !live.has(record.id)) continue;
     const done = await ispyDb(async (tx) => {
@@ -86,18 +87,20 @@ export async function linkOrganizationToPublisher(input: { organizationId: strin
     else publications.linked += 1;
     if (done.movedFrom) {
       publications.moved += 1;
-      movedPublicationIds.push(done.publicationId);
     }
   }
 
-  // Promos of publications that moved here: their publisher comes with them (audited on each promo's organization).
-  const moved = movedPublicationIds.length
-    ? await ispyDb(async (tx) => {
-        const rows = await tx.promo.findMany({ where: { publicationRefId: { in: movedPublicationIds }, NOT: { publisherRefId: step.publisherId } }, select: { id: true, organizationId: true, publicationRefId: true } });
-        if (rows.length) await tx.promo.updateMany({ where: { id: { in: rows.map((r) => r.id) } }, data: { publisherRefId: step.publisherId } });
-        return rows;
-      })
-    : [];
+  // Promos of this publisher's publications carry this publisher (a publication has one publisher). Checked on every
+  // run, not only for publications that moved now, so a run cut short is repaired by the next one. Audited on each
+  // promo's organization.
+  const moved = await ispyDb(async (tx) => {
+    const rows = await tx.promo.findMany({
+      where: { publicationRef: { publisherId: step.publisherId, deletedAt: null }, OR: [{ publisherRefId: null }, { NOT: { publisherRefId: step.publisherId } }] },
+      select: { id: true, organizationId: true, publicationRefId: true },
+    });
+    if (rows.length) await tx.promo.updateMany({ where: { id: { in: rows.map((r) => r.id) } }, data: { publisherRefId: step.publisherId } });
+    return rows;
+  }, { timeout: 120_000 });
   clearRegistryCache();
 
   const metadata = {
@@ -110,6 +113,12 @@ export async function linkOrganizationToPublisher(input: { organizationId: strin
     publicationsMoved: publications.moved,
     promosMoved: moved.length,
   };
+  if (step.createdPublisher) {
+    await appendPlatformAudit({ actorId: input.actorId, action: "ispy.publisher.created", targetType: "ispy_publisher", targetId: step.publisherId, metadata: { via: "organization_link", organizationId: input.organizationId } });
+  }
+  for (const id of step.unlinked) {
+    await appendPlatformAudit({ actorId: input.actorId, action: "ispy.publisher.unlinked", targetType: "ispy_publisher", targetId: id, metadata: { organizationId: input.organizationId, replacedBy: step.publisherId } });
+  }
   await appendPlatformAudit({ actorId: input.actorId, action: "organization.publisher_linked", targetType: "organization", targetId: input.organizationId, metadata });
   await appendOrgAudit(input.organizationId, { actorId: input.actorId, action: "organization.publisher_linked", targetType: "organization", targetId: input.organizationId, metadata });
   for (const p of moved) {
@@ -119,17 +128,24 @@ export async function linkOrganizationToPublisher(input: { organizationId: strin
 }
 
 /**
- * Unlink: the organization is no longer any publisher. Registry records stay where they are (nothing is deleted);
- * the next link (or the registry's own sync) moves them. Audited like a link.
+ * Unlink: the organization is no longer any publisher. Registry records stay where they are (nothing is deleted).
+ * It is remembered (ispy_settings `org-unlinked:<orgId>`): until staff link it again, syncs and Publication Setup
+ * saves neither re-link it by name nor make a new publisher for it. Audited like a link.
  */
 export async function unlinkOrganizationPublisher(input: { organizationId: string; actorId: string | null }): Promise<{ unlinked: string[] }> {
   const unlinked = await ispyDb(async (tx) => {
     const rows = await tx.ispyPublisher.findMany({ where: { linkedOrganizationId: input.organizationId }, select: { id: true } });
     if (rows.length) await tx.ispyPublisher.updateMany({ where: { id: { in: rows.map((r) => r.id) } }, data: { linkedOrganizationId: null } });
+    // Remember it, so syncs and Publication Setup saves do not link it again by name or make a new publisher.
+    const value = { unlinkedAt: new Date().toISOString(), actorId: input.actorId };
+    await tx.ispySetting.upsert({ where: { key: orgUnlinkedKey(input.organizationId) }, create: { key: orgUnlinkedKey(input.organizationId), value }, update: { value } });
     return rows.map((r) => r.id);
   });
   if (!unlinked.length) return { unlinked };
   clearRegistryCache();
+  for (const id of unlinked) {
+    await appendPlatformAudit({ actorId: input.actorId, action: "ispy.publisher.unlinked", targetType: "ispy_publisher", targetId: id, metadata: { organizationId: input.organizationId } });
+  }
   const metadata = { unlinkedPublisherIds: unlinked };
   await appendPlatformAudit({ actorId: input.actorId, action: "organization.publisher_unlinked", targetType: "organization", targetId: input.organizationId, metadata });
   await appendOrgAudit(input.organizationId, { actorId: input.actorId, action: "organization.publisher_unlinked", targetType: "organization", targetId: input.organizationId, metadata });

@@ -29,7 +29,7 @@ export default async function BrandProfilePage({ params, searchParams }: { param
         actions={
           <>
             {noteId ? <Link href={`/brain/${noteId}`} className={btnSm}>Brain note</Link> : null}
-            <Link href={`/publications/manage?feed=${b.publisher.feed}&q=${encodeURIComponent(b.publisher.name)}`} className={btnSm}>Edit in Manage</Link>
+            <Link href={`/publications/manage?feed=${b.publisher.feed}&q=${encodeURIComponent(b.publisher.name)}`} className="inline-flex min-h-11 items-center px-1 text-xs font-semibold text-muted underline hover:text-ink">Advanced: Manage</Link>
           </>
         }
       />
@@ -39,7 +39,6 @@ export default async function BrandProfilePage({ params, searchParams }: { param
         <Facts
           items={[
             ["Also called", b.brand.aliases.join(", ") || "—"],
-            ["Publisher", <Link key="p" href={recordPath.publisher(b.publisher.id)} className={linkCls}>{b.publisher.name}</Link>],
             ["PubCommand brand", b.linkedBrand ? `${b.linkedBrand.name}${b.linkedBrand.organization ? ` (${b.linkedBrand.organization.name})` : ""}` : "Not linked"],
             [
               "Organization",

@@ -5,7 +5,7 @@ import { ispyDb } from "../ispy/db";
 import { mainBrain } from "../main-brain/db";
 import { uniqueMainSlug } from "../main-brain/learn";
 import { funnelLabel, setupStatusLabel } from "./records-core";
-import { loadBrandProfile, loadGuruProfile, loadPublicationProfile, loadPublisherProfile, type BrandProfile, type GuruProfile, type PublicationProfile, type PublisherProfile } from "./records";
+import { clearRecordDirectoryCache, loadBrandProfile, loadGuruProfile, loadPublicationProfile, loadPublisherProfile, type BrandProfile, type GuruProfile, type PublicationProfile, type PublisherProfile } from "./records";
 
 /**
  * One Master Brain note per registry record (publisher, brand, publication, guru), keyed by the record's id
@@ -25,7 +25,8 @@ export type RecordType = (typeof RECORD_TYPES)[number];
 
 export const recordNoteKey = (type: RecordType, id: string) => `registry:${type}:${id}`;
 
-export type NoteSyncResult = "created" | "updated" | "unchanged" | "skipped_edited" | "removed" | "missing";
+/** skipped_edited: staff edited the note; skipped_deleted: staff deleted it (neither is ever rewritten). */
+export type NoteSyncResult = "created" | "updated" | "unchanged" | "skipped_edited" | "skipped_deleted" | "removed" | "missing";
 
 const feedNiche = (feed: string) => (feed === "HEALTH" ? "health" : "finance");
 const feedName = (feed: string) => FEED_LABELS[feed as Feed] ?? feed;
@@ -177,39 +178,53 @@ export function guruNote(g: GuruProfile): Note {
 /** The note a record should have now, or null when the record is gone. */
 export async function buildRecordNote(type: RecordType, id: string): Promise<Note | null> {
   if (type === "publisher") {
-    const p = await loadPublisherProfile(id);
+    const p = await loadPublisherProfile(id, COUNTS_ONLY);
     return p ? publisherNote(p) : null;
   }
   if (type === "brand") {
-    const b = await loadBrandProfile(id);
+    const b = await loadBrandProfile(id, COUNTS_ONLY);
     return b ? brandNote(b) : null;
   }
   if (type === "publication") {
-    const p = await loadPublicationProfile(id);
+    const p = await loadPublicationProfile(id, COUNTS_ONLY);
     return p ? publicationNote(p) : null;
   }
-  const g = await loadGuruProfile(id);
+  const g = await loadGuruProfile(id, COUNTS_ONLY);
   return g ? guruNote(g) : null;
 }
 
+const emptyCounts = (): Record<NoteSyncResult, number> => ({ created: 0, updated: 0, unchanged: 0, skipped_edited: 0, skipped_deleted: 0, removed: 0, missing: 0 });
+
+/** originMeta on a note this sync removed itself (its record is gone): only such a note may come back. */
+const REMOVED_BY_SYNC = { removedBy: "publications.brain-sync" };
+const removedBySync = (meta: unknown) => Boolean(meta && typeof meta === "object" && (meta as { removedBy?: unknown }).removedBy === REMOVED_BY_SYNC.removedBy);
+
+/** Notes carry counts only: no recent emails or promos are read for them. */
+const COUNTS_ONLY = { recent: 0 };
+
 const FOLDER: Record<RecordType, string> = { publisher: "Publications/Publishers", brand: "Publications/Brands", publication: "Publications/Publications", guru: "Publications/Gurus" };
 
-/** Write one record's note (create, update, or remove when the record is gone). A staff-edited note is left alone. */
+/**
+ * Write one record's note (create, update, or remove when the record is gone). A note staff edited or deleted in the
+ * Master Brain is left alone (skipped), like books and the registry map note; only a note this sync removed itself
+ * (its record was gone) comes back when the record does.
+ */
 export async function syncRecordNote(type: RecordType, id: string): Promise<NoteSyncResult> {
   const note = await buildRecordNote(type, id);
   const key = recordNoteKey(type, id);
   return mainBrain(async (tx) => {
-    const existing = await tx.mainBrainNote.findUnique({ where: { key }, select: { id: true, editedAt: true, deletedAt: true, body: true, title: true } });
+    const existing = await tx.mainBrainNote.findUnique({ where: { key }, select: { id: true, editedAt: true, deletedAt: true, body: true, title: true, originMeta: true } });
     if (existing?.editedAt) return "skipped_edited";
+    if (existing?.deletedAt && !removedBySync(existing.originMeta)) return "skipped_deleted";
     if (!note) {
       if (!existing || existing.deletedAt) return "missing";
-      await tx.mainBrainNote.update({ where: { id: existing.id }, data: { deletedAt: new Date() } });
+      await tx.mainBrainNote.update({ where: { id: existing.id }, data: { deletedAt: new Date(), originMeta: REMOVED_BY_SYNC } });
       return "removed";
     }
     const full = withNicheFrontmatter(note.body, note.niche as "finance" | "health");
     if (existing) {
       if (existing.body === full && existing.title === note.title && !existing.deletedAt) return "unchanged";
-      await tx.mainBrainNote.update({ where: { id: existing.id }, data: { title: note.title, body: full, folder: FOLDER[type], niche: note.niche, deletedAt: null, learnedAt: new Date() } });
+      await tx.mainBrainNote.update({ where: { id: existing.id }, data: { title: note.title, body: full, folder: FOLDER[type], niche: note.niche, deletedAt: null, originMeta: {}, learnedAt: new Date() } });
       return "updated";
     }
     await tx.mainBrainNote.create({
@@ -219,48 +234,36 @@ export async function syncRecordNote(type: RecordType, id: string): Promise<Note
   });
 }
 
-/** The record and its relations whose notes mention it (publisher ↔ brands ↔ publications ↔ gurus). */
-export async function relatedRecords(type: RecordType, id: string): Promise<{ type: RecordType; id: string }[]> {
+/**
+ * The record and its direct parents (a publication's publisher and brand, a brand's publisher, a guru's main
+ * publisher, a publisher's group): the notes a save must refresh right away. Wider fan-out (every publication of a
+ * renamed publisher…) is left to the nightly job.
+ */
+export async function parentRecords(type: RecordType, id: string): Promise<{ type: RecordType; id: string }[]> {
   const out: { type: RecordType; id: string }[] = [{ type, id }];
-  const add = (t: RecordType, ids: (string | null | undefined)[]) => {
-    for (const x of ids) if (x && !out.some((o) => o.type === t && o.id === x)) out.push({ type: t, id: x });
+  const add = (t: RecordType, x: string | null | undefined) => {
+    if (x && !out.some((o) => o.type === t && o.id === x)) out.push({ type: t, id: x });
   };
   await ispyDb(async (tx) => {
     if (type === "publication") {
-      const p = await tx.ispyPublication.findUnique({ where: { id }, select: { publisherId: true, brandId: true, gurus: { select: { guruId: true } } } });
-      if (p) {
-        add("publisher", [p.publisherId]);
-        add("brand", [p.brandId]);
-        add("guru", p.gurus.map((g) => g.guruId));
-      }
+      const p = await tx.ispyPublication.findUnique({ where: { id }, select: { publisherId: true, brandId: true } });
+      add("publisher", p?.publisherId);
+      add("brand", p?.brandId);
     } else if (type === "brand") {
-      const b = await tx.ispyBrand.findUnique({ where: { id }, select: { publisherId: true, publications: { where: { deletedAt: null }, select: { id: true } } } });
-      if (b) {
-        add("publisher", [b.publisherId]);
-        add("publication", b.publications.map((p) => p.id));
-      }
+      add("publisher", (await tx.ispyBrand.findUnique({ where: { id }, select: { publisherId: true } }))?.publisherId);
     } else if (type === "guru") {
-      const g = await tx.ispyGuru.findUnique({ where: { id }, select: { publisherId: true, publications: { select: { publicationId: true } } } });
-      if (g) {
-        add("publisher", [g.publisherId]);
-        add("publication", g.publications.map((p) => p.publicationId));
-      }
+      add("publisher", (await tx.ispyGuru.findUnique({ where: { id }, select: { publisherId: true } }))?.publisherId);
     } else {
-      const [brands, pubs] = await Promise.all([
-        tx.ispyBrand.findMany({ where: { publisherId: id, deletedAt: null }, select: { id: true } }),
-        tx.ispyPublication.findMany({ where: { publisherId: id, deletedAt: null }, select: { id: true }, take: 300 }),
-      ]);
-      add("brand", brands.map((b) => b.id));
-      add("publication", pubs.map((p) => p.id));
+      add("publisher", (await tx.ispyPublisher.findUnique({ where: { id }, select: { parentId: true } }))?.parentId);
     }
   });
   return out;
 }
 
-/** Rewrite the notes of a record and its relations. Soft-fails per note. */
+/** Rewrite the notes of a record and its direct parents. Soft-fails per note. */
 export async function syncRelatedNotes(type: RecordType, id: string): Promise<Record<NoteSyncResult, number>> {
-  const counts: Record<NoteSyncResult, number> = { created: 0, updated: 0, unchanged: 0, skipped_edited: 0, removed: 0, missing: 0 };
-  for (const r of await relatedRecords(type, id)) {
+  const counts: Record<NoteSyncResult, number> = emptyCounts();
+  for (const r of await parentRecords(type, id)) {
     const result = await syncRecordNote(r.type, r.id).catch((error: unknown) => {
       console.error("[publications] record note failed", r.type, r.id, error);
       return null;
@@ -274,11 +277,13 @@ export async function syncRelatedNotes(type: RecordType, id: string): Promise<Re
 const TARGET_TYPES: Record<string, RecordType> = { ispy_publisher: "publisher", ispy_brand: "brand", ispy_publication: "publication", ispy_guru: "guru" };
 
 /**
- * After the response: rewrite the notes of the record an audited registry change touched, and its relations.
+ * After the response: rewrite the notes of the record an audited registry change touched, and its direct parents.
  * The registry save actions call this from their audit helper with the audit's targetType / targetId; other target
  * types (lists, inboxes…) are ignored, except a list, which refreshes its publication.
  */
 export function scheduleRecordNotes(targetType: string, targetId: string | null | undefined): void {
+  // Any audited registry write: the directories' cached counts are dropped too.
+  if (targetType.startsWith("ispy_")) clearRecordDirectoryCache();
   if (!targetId) return;
   const run = async () => {
     let type = TARGET_TYPES[targetType];
@@ -301,7 +306,7 @@ export function scheduleRecordNotes(targetType: string, targetId: string | null 
 
 /** Nightly catch-up: every live record's note is rewritten when it changed; notes of removed records are removed. */
 export async function syncAllRecordNotes(): Promise<Record<NoteSyncResult, number>> {
-  const counts: Record<NoteSyncResult, number> = { created: 0, updated: 0, unchanged: 0, skipped_edited: 0, removed: 0, missing: 0 };
+  const counts: Record<NoteSyncResult, number> = emptyCounts();
   const records = await ispyDb(async (tx) => {
     const [publishers, brands, publications, gurus] = await Promise.all([
       tx.ispyPublisher.findMany({ where: { deletedAt: null }, select: { id: true } }),

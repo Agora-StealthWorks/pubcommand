@@ -1,4 +1,5 @@
 import type { Prisma } from "@pubcommand/db";
+import { revalidateTag, unstable_cache } from "next/cache";
 import { promoCodeKeys } from "../../../../../modules/promo-studio/performance";
 import { ispyDb, type IspyTx } from "../ispy/db";
 import { enrichRows } from "../promo-model/directory";
@@ -50,8 +51,36 @@ export type RecordDirectory = {
   types: string[];
 };
 
-/** Every live registry record with its counts: the four directories filter this in memory (a few hundred rows). */
+/** Cache tag of the directories' data: cleared on every registry write (clearRecordDirectoryCache). */
+export const RECORD_DIRECTORY_TAG = "publication-records";
+/** The directories' counts are cached this long (seconds); a registry write clears them sooner. */
+export const RECORD_DIRECTORY_TTL = 300;
+
+const cachedDirectory = unstable_cache(() => readRecordDirectory(), ["publication-records-directory"], { revalidate: RECORD_DIRECTORY_TTL, tags: [RECORD_DIRECTORY_TAG] });
+
+/**
+ * The directories' data, cached for RECORD_DIRECTORY_TTL seconds (counts scan the emails and promos). Outside a
+ * Next.js request (jobs, tests) it reads directly.
+ */
 export async function loadRecordDirectory(): Promise<RecordDirectory> {
+  try {
+    return await cachedDirectory();
+  } catch {
+    return readRecordDirectory();
+  }
+}
+
+/** Drop the cached directories (after a registry write). Safe outside a request. */
+export function clearRecordDirectoryCache(): void {
+  try {
+    revalidateTag(RECORD_DIRECTORY_TAG);
+  } catch {
+    // Outside a request: nothing is cached.
+  }
+}
+
+/** Every live registry record with its counts: the four directories filter this in memory (a few hundred rows). */
+export async function readRecordDirectory(): Promise<RecordDirectory> {
   return ispyDb(async (tx) => {
     const [publishers, brands, publications, gurus, guruPubs, guruLists, orgs] = await Promise.all([
       tx.ispyPublisher.findMany({ where: { deletedAt: null }, select: { id: true, name: true, type: true, feed: true, domains: true, parentId: true, linkedOrganizationId: true } }),
@@ -206,10 +235,13 @@ export async function loadRecordDirectory(): Promise<RecordDirectory> {
 
 export type RecentEmail = { id: string; subject: string; receivedAt: Date; emailType: string; fromName: string | null; list: Ref | null; publication: Ref | null };
 
-async function recentEmails(tx: IspyTx, where: Prisma.IspyEmailWhereInput): Promise<{ count: number; recent: RecentEmail[] }> {
+/** Profile options: `recent` is how many recent emails and promos to list (0: counts only, as Brain notes need). */
+export type ProfileOptions = { recent?: number };
+
+async function recentEmails(tx: IspyTx, where: Prisma.IspyEmailWhereInput, take = RECENT): Promise<{ count: number; recent: RecentEmail[] }> {
   const [count, rows] = await Promise.all([
     tx.ispyEmail.count({ where }),
-    tx.ispyEmail.findMany({ where, orderBy: { receivedAt: "desc" }, take: RECENT, select: { id: true, subject: true, receivedAt: true, emailType: true, fromName: true, listId: true, publicationId: true } }),
+    take ? tx.ispyEmail.findMany({ where, orderBy: { receivedAt: "desc" }, take, select: { id: true, subject: true, receivedAt: true, emailType: true, fromName: true, listId: true, publicationId: true } }) : [],
   ]);
   return { count, recent: await emailRefs(tx, rows) };
 }
@@ -246,10 +278,10 @@ const PROMO_SELECT = {
 } as const;
 
 /** The promos matching `where` (live ones only): how many, and the newest RECENT, enriched like the Promo Directory. */
-async function recentPromos(where: Prisma.PromoWhereInput): Promise<{ count: number; recent: ProfilePromo[] }> {
+async function recentPromos(where: Prisma.PromoWhereInput, take = RECENT): Promise<{ count: number; recent: ProfilePromo[] }> {
   const full = { ...where, ...LIVE_PROMO };
   const { count, rows, orgs } = await ispyDb(async (tx) => {
-    const [count, rows] = await Promise.all([tx.promo.count({ where: full }), tx.promo.findMany({ where: full, orderBy: { createdAt: "desc" }, take: RECENT, select: PROMO_SELECT })]);
+    const [count, rows] = await Promise.all([tx.promo.count({ where: full }), take ? tx.promo.findMany({ where: full, orderBy: { createdAt: "desc" }, take, select: PROMO_SELECT }) : []]);
     const orgIds = [...new Set(rows.map((r) => r.organizationId))];
     const orgs = orgIds.length ? await tx.organization.findMany({ where: { id: { in: orgIds } }, select: { id: true, name: true, slug: true } }) : [];
     return { count, rows, orgs };
@@ -347,7 +379,7 @@ export type PublisherProfile = {
   promos: { count: number; recent: ProfilePromo[] };
 };
 
-export async function loadPublisherProfile(id: string): Promise<PublisherProfile | null> {
+export async function loadPublisherProfile(id: string, opts: ProfileOptions = {}): Promise<PublisherProfile | null> {
   const data = await ispyDb(async (tx) => {
     const p = await tx.ispyPublisher.findFirst({
       where: { id, deletedAt: null },
@@ -361,7 +393,7 @@ export async function loadPublisherProfile(id: string): Promise<PublisherProfile
       publicationList(tx, { publisherId: p.id }),
       tx.ispyList.count({ where: { publisherId: p.id, deletedAt: null } }),
       linkedOrganization(tx, p.linkedOrganizationId),
-      recentEmails(tx, { publisherId: p.id }),
+      recentEmails(tx, { publisherId: p.id }, opts.recent),
     ]);
     const gurus = await guruList(tx, publications.map((x) => x.id), { publisherId: p.id });
     const pcBrandIds = brands.map((b) => b.linkedBrandId).filter((x): x is string => Boolean(x));
@@ -381,7 +413,7 @@ export async function loadPublisherProfile(id: string): Promise<PublisherProfile
     };
   });
   if (!data) return null;
-  return { ...data, promos: await recentPromos({ publisherRefId: id }) };
+  return { ...data, promos: await recentPromos({ publisherRefId: id }, opts.recent) };
 }
 
 export type BrandProfile = {
@@ -395,7 +427,7 @@ export type BrandProfile = {
   promos: { count: number; recent: ProfilePromo[] };
 };
 
-export async function loadBrandProfile(id: string): Promise<BrandProfile | null> {
+export async function loadBrandProfile(id: string, opts: ProfileOptions = {}): Promise<BrandProfile | null> {
   const data = await ispyDb(async (tx) => {
     const b = await tx.ispyBrand.findFirst({ where: { id, deletedAt: null, publisher: { deletedAt: null } }, select: { id: true, name: true, aliases: true, linkedBrandId: true, publisher: { select: { id: true, name: true, type: true, feed: true, linkedOrganizationId: true } } } });
     if (!b) return null;
@@ -405,7 +437,7 @@ export async function loadBrandProfile(id: string): Promise<BrandProfile | null>
     const pcOrg = pc?.organization && !pc.organization.deletedAt ? { id: pc.organization.id, name: pc.organization.name, slug: pc.organization.slug } : null;
     const [gurus, emails, organization] = await Promise.all([
       guruList(tx, pubIds),
-      pubIds.length ? recentEmails(tx, { publicationId: { in: pubIds } }) : { count: 0, recent: [] },
+      pubIds.length ? recentEmails(tx, { publicationId: { in: pubIds } }, opts.recent) : { count: 0, recent: [] },
       linkedOrganization(tx, pcOrg?.id ?? b.publisher.linkedOrganizationId),
     ]);
     const { linkedOrganizationId: _org, ...publisher } = b.publisher;
@@ -422,7 +454,7 @@ export async function loadBrandProfile(id: string): Promise<BrandProfile | null>
   });
   if (!data) return null;
   const { pubIds, ...rest } = data;
-  return { ...rest, promos: pubIds.length ? await recentPromos({ publicationRefId: { in: pubIds } }) : { count: 0, recent: [] } };
+  return { ...rest, promos: pubIds.length ? await recentPromos({ publicationRefId: { in: pubIds } }, opts.recent) : { count: 0, recent: [] } };
 }
 
 export type SetupOffer = { label: string; price: string; term: string };
@@ -472,7 +504,7 @@ export type PublicationProfile = {
   promos: { count: number; recent: ProfilePromo[] };
 };
 
-export async function loadPublicationProfile(id: string): Promise<PublicationProfile | null> {
+export async function loadPublicationProfile(id: string, opts: ProfileOptions = {}): Promise<PublicationProfile | null> {
   const data = await ispyDb(async (tx) => {
     const p = await tx.ispyPublication.findFirst({
       where: { id, deletedAt: null, publisher: { deletedAt: null } },
@@ -495,7 +527,7 @@ export async function loadPublicationProfile(id: string): Promise<PublicationPro
         : null,
       tx.ispyList.findMany({ where: { publicationId: p.id, deletedAt: null }, orderBy: { name: "asc" }, take: 200, select: { id: true, name: true, category: true, kind: true, editorialPubCode: true, dedicatedPubCode: true, isIgnored: true } }),
       guruList(tx, [p.id]),
-      recentEmails(tx, { publicationId: p.id }),
+      recentEmails(tx, { publicationId: p.id }, opts.recent),
     ]);
     const orgId = cal?.organizationId ?? p.linkedOrganizationId ?? p.publisher.linkedOrganizationId;
     const [org, calBrand] = await Promise.all([
@@ -530,7 +562,7 @@ export async function loadPublicationProfile(id: string): Promise<PublicationPro
     return { publication, publisher: pub, brand: brand && !brand.deletedAt ? { id: brand.id, name: brand.name } : null, organization: org, setup, lists, gurus, emails };
   });
   if (!data) return null;
-  return { ...data, promos: await recentPromos({ publicationRefId: id }) };
+  return { ...data, promos: await recentPromos({ publicationRefId: id }, opts.recent) };
 }
 
 export type GuruEditor = { id: string; name: string; slug: string; title: string | null; brandId: string; shortBio: string | null; longBio: string | null; specialties: string[]; organization: OrgRef };
@@ -553,7 +585,7 @@ export type GuruProfile = {
  * (ispy_guru_lists, not ignored), or when its gurus column names the guru (name or alias) and it arrived in the last
  * GURU_NAME_DAYS days in the guru's feed (that part uses the feed + date index). Counts stop at GURU_EMAIL_CAP.
  */
-async function guruEmails(tx: IspyTx, guru: { name: string; aliases: string[]; feed: string }, listIds: string[]): Promise<GuruProfile["emails"]> {
+async function guruEmails(tx: IspyTx, guru: { name: string; aliases: string[]; feed: string }, listIds: string[], take = RECENT): Promise<GuruProfile["emails"]> {
   const names = guruNames(guru);
   const since = new Date(Date.now() - GURU_NAME_DAYS * 86_400_000);
   const cap = GURU_EMAIL_CAP + 1;
@@ -564,7 +596,7 @@ async function guruEmails(tx: IspyTx, guru: { name: string; aliases: string[]; f
       WHERE list_id = ANY(${listIds}::uuid[])
          OR (feed = ${guru.feed} AND received_at >= ${since} AND gurus && ${names}::text[])
       ORDER BY received_at DESC
-      LIMIT ${RECENT}`,
+      LIMIT ${take}`,
     tx.$queryRaw<{ n: number }[]>`
       SELECT count(*)::int AS n FROM (
         SELECT 1 FROM ispy_emails
@@ -577,7 +609,7 @@ async function guruEmails(tx: IspyTx, guru: { name: string; aliases: string[]; f
   return { count: Math.min(n, GURU_EMAIL_CAP), capped: n > GURU_EMAIL_CAP, recent: await emailRefs(tx, rows) };
 }
 
-export async function loadGuruProfile(id: string): Promise<GuruProfile | null> {
+export async function loadGuruProfile(id: string, opts: ProfileOptions = {}): Promise<GuruProfile | null> {
   const data = await ispyDb(async (tx) => {
     const g = await tx.ispyGuru.findUnique({
       where: { id },
@@ -592,7 +624,7 @@ export async function loadGuruProfile(id: string): Promise<GuruProfile | null> {
     const publishers = publisherIds.length ? await tx.ispyPublisher.findMany({ where: { id: { in: publisherIds }, deletedAt: null }, select: { id: true, name: true, type: true } }) : [];
     const main = publishers.find((p) => p.id === g.publisherId) ?? null;
     const lists = g.lists.filter((l) => !l.list.deletedAt).map((l) => ({ id: l.list.id, name: l.list.name, isPrimary: l.isPrimary, isIgnored: l.isIgnored }));
-    const emails = await guruEmails(tx, g, lists.filter((l) => !l.isIgnored).map((l) => l.id));
+    const emails = await guruEmails(tx, g, lists.filter((l) => !l.isIgnored).map((l) => l.id), opts.recent);
     const editorRows = await tx.pubEditor.findMany({
       where: { ispyGuruId: g.id, deletedAt: null },
       orderBy: { name: "asc" },
@@ -616,5 +648,5 @@ export async function loadGuruProfile(id: string): Promise<GuruProfile | null> {
     };
   });
   if (!data) return null;
-  return { ...data, promos: await recentPromos({ guruLinks: { some: { guruId: id } } }) };
+  return { ...data, promos: await recentPromos({ guruLinks: { some: { guruId: id } } }, opts.recent) };
 }

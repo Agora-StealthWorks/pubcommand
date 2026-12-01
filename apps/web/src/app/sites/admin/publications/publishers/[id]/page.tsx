@@ -30,7 +30,7 @@ export default async function PublisherProfilePage({ params, searchParams }: { p
         actions={
           <>
             {noteId ? <Link href={`/brain/${noteId}`} className={btnSm}>Brain note</Link> : null}
-            <Link href={`/publications/manage?feed=${p.publisher.feed}&q=${encodeURIComponent(p.publisher.name)}`} className={btnSm}>Edit in Manage</Link>
+            <Link href={`/publications/manage?feed=${p.publisher.feed}&q=${encodeURIComponent(p.publisher.name)}`} className="inline-flex min-h-11 items-center px-1 text-xs font-semibold text-muted underline hover:text-ink">Advanced: Manage</Link>
           </>
         }
       />

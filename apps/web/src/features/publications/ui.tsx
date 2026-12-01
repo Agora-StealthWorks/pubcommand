@@ -231,6 +231,7 @@ const day = (d: Date) => d.toLocaleDateString("en-US", { year: "numeric", month:
 
 /** Recent emails (newest first), each opening its iSpy email page. */
 export function EmailList({ emails, count, capped, note }: { emails: RecentEmail[]; count: number; capped?: boolean; note?: ReactNode }) {
+  if (!count) return <p id="emails" className="rounded-lg border border-line bg-white px-4 py-3 text-sm text-muted"><strong className="text-ink">Emails:</strong> none captured yet.</p>;
   return (
     <Section id="emails" title="Emails" count={`${count.toLocaleString("en-US")}${capped ? "+" : ""}`} note={note ?? (count > emails.length ? `The newest ${emails.length}.` : undefined)}>
       {emails.length ? (

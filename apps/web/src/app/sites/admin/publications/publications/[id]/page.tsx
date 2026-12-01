@@ -31,7 +31,7 @@ export default async function PublicationProfilePage({ params, searchParams }: {
           <>
             {wiki ? <a href={wiki} target="_blank" rel="noreferrer" className={btnSm}>Open in {s!.organization!.name} wiki</a> : null}
             {noteId ? <Link href={`/brain/${noteId}`} className={btnSm}>Brain note</Link> : null}
-            <Link href={`/publications/manage?feed=${p.publisher.feed}&q=${encodeURIComponent(p.publication.name)}`} className={btnSm}>Edit in Manage</Link>
+            <Link href={`/publications/manage?feed=${p.publisher.feed}&q=${encodeURIComponent(p.publication.name)}`} className="inline-flex min-h-11 items-center px-1 text-xs font-semibold text-muted underline hover:text-ink">Advanced: Manage</Link>
           </>
         }
       />
@@ -43,16 +43,15 @@ export default async function PublicationProfilePage({ params, searchParams }: {
             ["Pub code", p.publication.code ?? "—"],
             ["Funnel", funnelLabel(p.publication.funnel)],
             ["Also called", p.publication.aliases.join(", ") || "—"],
-            ["Publisher", <Link key="p" href={recordPath.publisher(p.publisher.id)} className={linkCls}>{p.publisher.name}</Link>],
-            ["Brand", p.brand ? <Link key="b" href={recordPath.brand(p.brand.id)} className={linkCls}>{p.brand.name}</Link> : "—"],
             ["Organization", p.organization ? <Link key="o" href={`/orgs/${p.organization.id}`} className={linkCls}>{p.organization.name}</Link> : "—"],
             ["Notes", p.publication.notes],
           ]}
         />
       </Section>
 
+      {s ? (
       <Section id="setup" title="Publication Setup (wiki)" note={s ? <>From {s.organization?.name ?? "its organization"}&apos;s Publication Setup record{s.brand ? ` (${s.brand.name})` : ""}. Edits here also update that wiki.</> : undefined}>
-        {s ? (
+        {(
           <div className="flex flex-col gap-3">
             <Facts
               items={[
@@ -72,10 +71,13 @@ export default async function PublicationProfilePage({ params, searchParams }: {
             />
             {!s.deleted ? <SetupEditForm publicationId={p.publication.id} setup={s} /> : null}
           </div>
-        ) : (
-          <p className="text-sm text-muted">No Publication Setup record. Competitors&apos; publications have none. For one of ours, link its organization to the publisher, or pick the record in Manage.</p>
         )}
       </Section>
+      ) : (
+        <p id="setup" className="rounded-lg border border-line bg-white px-4 py-3 text-sm text-muted">
+          <strong className="text-ink">Publication Setup:</strong> no record. Competitors&apos; publications have none. For one of ours, link its organization to the publisher, or pick the record in Manage.
+        </p>
+      )}
 
       <Section title="Lists" count={p.lists.length}>
         {p.lists.length ? (
