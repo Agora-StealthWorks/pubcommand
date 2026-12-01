@@ -14,3 +14,5 @@ An invite to a corporate address landed on "That sign-in link is invalid or expi
 ## Lesson
 - A link that does something on GET will be used up by email security scanners. Any one-time emailed link must confirm with a POST.
 - If a page sets `no-referrer`, its POSTs send `Origin: null`. Use `Referrer-Policy: same-origin` so a strict Origin check still works.
+## Lesson (CI)
+- A Next.js route file may only export route handlers and config. Exporting a helper (`sameOriginPost`) passes typecheck and tests but fails `next build`. Run the web build before pushing route changes.

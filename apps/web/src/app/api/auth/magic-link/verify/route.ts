@@ -40,7 +40,7 @@ function escapeHtml(value: string): string {
  * in to a stranger's account. Browsers always send Origin on a form POST; a missing, "null" or
  * unparseable Origin is refused.
  */
-export function sameOriginPost(request: Request, host: string): boolean {
+function sameOriginPost(request: Request, host: string): boolean {
   const fetchSite = request.headers.get("sec-fetch-site");
   if (fetchSite && fetchSite !== "same-origin") return false;
   const sentFrom = request.headers.get("origin");
