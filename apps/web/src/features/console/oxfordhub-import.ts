@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { tenantDb, type Prisma } from "@pubcommand/db";
+import { platformTx, tenantDb, type Prisma } from "@pubcommand/db";
 import { componentSpec } from "../../../../../modules/promo-studio/packager";
 import { promoCodeKeys } from "../../../../../modules/promo-studio/performance";
 import { componentContent, kindForOldCategory, kindForOldSlug, lessonFromOld, matchPackagePromo, performanceFromOld, rawFromOldSections } from "../../../../../modules/promo-studio/oxfordhub";
@@ -71,7 +71,8 @@ export async function importOxfordHub(input: { dir: string; apply: boolean; onLi
   const brand = await db.brand.findFirst({ orderBy: { createdAt: "asc" }, select: { id: true, niche: true } });
   if (!brand) throw new Error("The console workspace has no brand.");
 
-  const existing = new Map((await db.promo.findMany({ where: { source: { startsWith: "oxfordhub:" } }, select: { id: true, source: true } })).map((p) => [p.source!.slice("oxfordhub:".length), p.id]));
+  // Every organization: promos imported here may since have moved to their owner organization (one promo, one row).
+  const existing = new Map((await platformTx((tx) => tx.promo.findMany({ where: { source: { startsWith: "oxfordhub:" } }, select: { id: true, source: true } }))).map((p) => [p.source!.slice("oxfordhub:".length), p.id]));
   const fresh = reviews.filter((r) => !existing.has(r.id));
   log(`Promos: ${fresh.length} new, ${reviews.length - fresh.length} already imported.`);
   if (!input.apply) {

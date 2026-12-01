@@ -46,6 +46,10 @@ The promo page's Training section (under More) no longer asks for your score or 
 
 Analyses saved before November 2026 are one JSON object (`PromoAnalysisResult` in analysis.ts). They still render with their own tabs and export. Everything downstream reads `analysisDigest(result)` (stored.ts), which gives one shape for both versions: headline, big idea, offer, the 8 scores under the `SUB_SCORES` names (similar-promo matching), strengths and fixes (lesson clustering), cub count, detected publisher, editor, product and price.
 
+## One promo, one row
+
+Each real promo is one row, owned by one organization (`promos.organization_id`, with `ownership` internal / external / affiliate). Promos are no longer copied into the admin console: the console reads the originals, and the Past data job copies only videos and Packager training examples. Duplicates are folded into the surviving promo (`merged_into_id` set, the row soft-deleted, so lists skip it); opening a merged promo's old link `/promo-studio/<id>` redirects to the surviving promo when you can open its organization, else it says "This promo was merged into another promo". The cleanup that folds the old console copies, moves the console's Oxford Club and Monument Traders Alliance promos into The Oxford Group and flags possible duplicates for review is `features/promo-model/dedupe.ts`, run by the platform agent tool `promo_dedupe` (details in `docs/PROMO-MODEL.md`, "One promo, one row").
+
 ## Files
 
 | File | What |
