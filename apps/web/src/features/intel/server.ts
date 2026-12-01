@@ -341,7 +341,7 @@ export async function buildRadarDigest(input: { organizationId: string; brand: I
   const status = aiConfigured() && summary.totals.promos > 0 ? "QUEUED" : "NONE";
   const existing = await db.intelRadarDigest.findFirst({ where: { brandId: input.brand.id, weekStart: input.weekStart }, select: { id: true } });
   let id = existing?.id;
-  const data = { summary: summary as unknown as Prisma.InputJsonValue, status, error: aiConfigured() ? null : "The AI key is not set, so the radar has no written read. Add ANTHROPIC_API_KEY." };
+  const data = { summary: summary as unknown as Prisma.InputJsonValue, status, error: aiConfigured() ? null : "The AI key is not set, so the radar has no written read. Add OPENROUTER_API_KEY." };
   if (id) {
     await db.intelRadarDigest.updateMany({ where: { id }, data });
   } else {

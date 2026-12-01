@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { aiInputBlock, schemaProblem, type AiEffort, type AiInput, type AiUsage } from "./index";
+import { aiClient, aiKeyName, aiUnavailableReason, providerExtras, providerModel, trackCost } from "./provider";
 import { strictSafeSchema } from "./strict-schema";
 
 /**
@@ -58,7 +59,7 @@ const DEFAULT_CHAT_MODEL = "claude-opus-5-5";
 const TOOL_RESULT_MAX = 60_000;
 
 function readable(error: unknown): string {
-  if (error instanceof Anthropic.AuthenticationError) return "The AI key was rejected. Check ANTHROPIC_API_KEY in Railway.";
+  if (error instanceof Anthropic.AuthenticationError) return `The AI key was rejected. Check ${aiKeyName()} in Railway.`;
   if (error instanceof Anthropic.RateLimitError) return "The AI is busy (rate limited). Try again in a minute.";
   if (error instanceof Anthropic.BadRequestError) return `The AI rejected the request: ${error.message}`;
   if (error instanceof Anthropic.APIError) return `AI error ${error.status ?? ""}: ${error.message}`.replace(/\s+/g, " ").trim();
@@ -88,9 +89,8 @@ export function historyMessages(history: readonly ChatTurn[]): Anthropic.Beta.Be
 }
 
 export async function runChat(request: ChatRequest): Promise<ChatResult> {
-  if (!process.env.ANTHROPIC_API_KEY) {
-    return { status: "unavailable", reason: "The AI key is not set. Add ANTHROPIC_API_KEY in Railway." };
-  }
+  const unavailable = aiUnavailableReason();
+  if (unavailable) return { status: "unavailable", reason: unavailable };
   const activity: ChatActivity[] = [];
   const usage: AiUsage = { model: request.model ?? DEFAULT_CHAT_MODEL, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 };
   let text = "";
@@ -133,10 +133,9 @@ export async function runChat(request: ChatRequest): Promise<ChatResult> {
     for (let step = 0; step < (request.maxSteps ?? 12); step += 1) {
       const params: Anthropic.Beta.MessageCreateParamsStreaming = {
         stream: true,
-        model: request.model ?? DEFAULT_CHAT_MODEL,
+        model: providerModel(request.model ?? DEFAULT_CHAT_MODEL),
         max_tokens: request.maxTokens ?? 32000,
-        betas: ["server-side-fallback-2026-07-01"],
-        fallbacks: "default",
+        ...providerExtras(),
         system: [{ type: "text", text: request.system, cache_control: { type: "ephemeral" } }],
         output_config: { effort: request.effort ?? "medium" },
         // Cache the conversation so far for the next tool round and the next turn.
@@ -147,8 +146,10 @@ export async function runChat(request: ChatRequest): Promise<ChatResult> {
       };
       const before = text;
       let message: Anthropic.Beta.BetaMessage;
+      let stepCost: number | undefined;
       try {
-        const stream = new Anthropic().beta.messages.stream(params);
+        const stream = aiClient().beta.messages.stream(params);
+        const cost = trackCost(stream);
         for await (const event of stream) {
           if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
             text += event.delta.text;
@@ -156,6 +157,7 @@ export async function runChat(request: ChatRequest): Promise<ChatResult> {
           }
         }
         message = await stream.finalMessage();
+        stepCost = cost();
       } catch (error) {
         // Fast mode has its own rate limit: carry on at standard speed (only if nothing was written yet).
         if (fast && error instanceof Anthropic.RateLimitError && text === before) {
@@ -169,6 +171,7 @@ export async function runChat(request: ChatRequest): Promise<ChatResult> {
       usage.inputTokens += message.usage.input_tokens;
       usage.outputTokens += message.usage.output_tokens;
       usage.cacheReadTokens += message.usage.cache_read_input_tokens ?? 0;
+      if (stepCost !== undefined) usage.costUsd = (usage.costUsd ?? 0) + stepCost;
       if (message.stop_reason === "refusal") return { status: "failed", reason: "The AI declined this request.", text, usage, activity };
       if (message.stop_reason === "max_tokens") return { status: "failed", reason: "The answer ran out of room. Ask for a shorter answer or split the question.", text, usage, activity };
       messages.push({ role: "assistant", content: message.content });

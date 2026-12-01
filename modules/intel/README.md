@@ -42,4 +42,4 @@ The `intel` module is shown as **iSpy**: its main screens are the shared iSpy fe
 - The AI never supplies facts. Prices are as the email, page or transcript states them; the landing page must be one of the parsed links.
 - Everything fetched for a user (landing pages, video pages, media) passes the URL guard first; the HTTP client re-checks the address it actually connects to. yt-dlp gets only guarded URLs (its own follow-up requests to the platform CDN are outside our guard).
 - Commercial emails teach the brand Brain (`intel-email:<id>`), videos (`intel-video:<id>`), the radar (`intel-radar:<brandId>:<week>`).
-- Without `ANTHROPIC_API_KEY`, emails and videos are still stored, matched and linked, and the UI says why there is no extraction.
+- Without an AI key (`OPENROUTER_API_KEY`), emails and videos are still stored, matched and linked, and the UI says why there is no extraction.

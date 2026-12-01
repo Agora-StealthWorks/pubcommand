@@ -244,7 +244,7 @@ export default async function FormResultsPage({
         </div>
         {!aiConfigured() ? (
           <p className="mt-3 rounded-md border border-[#fedf89] bg-[#fffaeb] px-3 py-2 text-sm text-[#93370d]">
-            The AI key is not set, so summaries cannot run yet. Add <code>ANTHROPIC_API_KEY</code> in Railway.
+            The AI key is not set, so summaries cannot run yet. Add <code>OPENROUTER_API_KEY</code> in Railway.
           </p>
         ) : null}
         {stats.complete < MIN_RESPONSES_FOR_SUMMARY ? <p className="mt-3 text-sm text-muted">A summary needs at least {MIN_RESPONSES_FOR_SUMMARY} complete responses.</p> : null}

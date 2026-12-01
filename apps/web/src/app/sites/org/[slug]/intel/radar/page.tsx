@@ -77,7 +77,7 @@ export default async function IntelRadarPage({
       {stored?.status === "FAILED" ? <p className="mb-4 rounded-md border border-[#fecdca] bg-[#fef3f2] px-3 py-2 text-sm text-[#912018]">The AI read failed: {stored.error}</p> : null}
       {stored && stored.status === "NONE" && !aiConfigured() && summary.totals.promos > 0 ? (
         <p className="mb-4 rounded-md border border-[#fedf89] bg-[#fffaeb] px-3 py-2 text-sm text-[#93370d]">
-          The AI key is not set, so the radar has no written read; the grouping below comes straight from the emails. Add <code>ANTHROPIC_API_KEY</code>, then rebuild.
+          The AI key is not set, so the radar has no written read; the grouping below comes straight from the emails. Add <code>OPENROUTER_API_KEY</code>, then rebuild.
         </p>
       ) : null}
 

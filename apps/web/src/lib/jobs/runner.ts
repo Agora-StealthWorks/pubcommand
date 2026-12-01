@@ -1,3 +1,4 @@
+import { inBackgroundLane } from "@pubcommand/ai";
 import { Prisma, rawPrisma } from "@pubcommand/db";
 import { JOBS } from "@/jobs";
 import { lastSlot, slotIsDue } from "./schedule";
@@ -29,7 +30,8 @@ async function execute(job: JobDefinition, runId: string, scheduledFor: Date, tr
   try {
     const timeout = job.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     const result = await Promise.race([
-      job.run({ scheduledFor, trigger, log: (message) => lines.length < 50 && lines.push(message.slice(0, 500)) }),
+      // AI calls made by jobs use the background OpenRouter key (its own spending cap).
+      inBackgroundLane(() => job.run({ scheduledFor, trigger, log: (message) => lines.length < 50 && lines.push(message.slice(0, 500)) })),
       new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`Timed out after ${Math.round(timeout / 1000)}s`)), timeout)),
     ]);
     await rawPrisma().jobRun.update({

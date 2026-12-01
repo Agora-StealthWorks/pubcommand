@@ -11,6 +11,7 @@ import { appUsage, recentActivities, topUsers, usageOverview, userUsage } from "
 
 process.env.DATABASE_URL ??= "postgresql://postgres:postgres@127.0.0.1:5432/pubcommand";
 delete process.env.ANTHROPIC_API_KEY;
+for (const name of ["OPENROUTER_API_KEY", "OPENROUTER_API_BG_KEY", "OPENROUTER_API_DEV_KEY", "AI_PROVIDER"]) delete process.env[name];
 
 const db = rawPrisma();
 const suffix = randomBytes(4).toString("hex");

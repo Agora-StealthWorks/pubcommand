@@ -39,7 +39,7 @@ export default async function NewPromoPage({
           <Flash error={query.error} notice={query.notice} />
           {!aiConfigured() ? (
             <p className="mb-4 rounded-md border border-[#fedf89] bg-[#fffaeb] px-3 py-2 text-sm text-[#93370d]">
-              The AI key is not set yet, so uploads are saved but not analyzed. Add <code>ANTHROPIC_API_KEY</code> in Railway,
+              The AI key is not set yet, so uploads are saved but not analyzed. Add <code>OPENROUTER_API_KEY</code> in Railway,
               then press Re-analyze on each promo.
             </p>
           ) : null}
