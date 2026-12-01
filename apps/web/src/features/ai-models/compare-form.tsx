@@ -2,16 +2,11 @@
 
 import { useState } from "react";
 import { useFormStatus } from "react-dom";
-import type { CatalogModel } from "./catalog";
+import { estimateCost as estimate, type CatalogModel } from "./pricing";
 import { ModelPicker } from "./model-picker";
 
 const usd = (v: number | null) => (v === null ? "—" : v === 0 ? "$0" : v < 0.01 ? `$${v.toFixed(4)}` : v < 100 ? `$${v.toFixed(2)}` : `$${Math.round(v).toLocaleString("en-US")}`);
 const perM = (v: number) => (v < 1 ? `$${v.toFixed(2)}` : `$${v.toFixed(v < 10 ? 2 : 0)}`);
-
-function estimate(model: CatalogModel | undefined, avgIn: number, avgOut: number): number | null {
-  if (!model || (!avgIn && !avgOut)) return null;
-  return (avgIn * model.inPerM + avgOut * model.outPerM) / 1_000_000;
-}
 
 function RunButton({ disabled }: { disabled: boolean }) {
   const { pending } = useFormStatus();

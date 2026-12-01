@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import type { CatalogModel } from "./catalog";
+import type { CatalogModel } from "./pricing";
 
 const money = (perM: number) => (perM === 0 ? "free" : perM < 1 ? `$${perM.toFixed(2)}` : `$${perM.toFixed(perM < 10 ? 2 : 0)}`);
 

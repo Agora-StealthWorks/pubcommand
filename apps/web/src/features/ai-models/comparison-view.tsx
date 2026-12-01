@@ -1,4 +1,4 @@
-import type { CatalogModel } from "./catalog";
+import type { CatalogModel } from "./pricing";
 import { shortModelId } from "./catalog";
 import type { Comparison } from "./data";
 import { formatMs, formatUsd } from "./format";

@@ -38,8 +38,9 @@ export default async function AiFeaturePage({ params, searchParams }: { params: 
   if (!row) return <p className="text-sm text-muted">No AI feature called {feature}.</p>;
   // Sizes and prices from the last 30 days (steadier than the chosen period).
   const m30 = month.rows.find((r) => r.feature.id === feature) ?? row;
-  const avgIn = m30.calls ? (m30.inputTokens + m30.cacheReadTokens) / m30.calls : 0;
-  const avgOut = m30.calls ? m30.outputTokens / m30.calls : 0;
+  // Recorded calls use the Messages API, where input_tokens leaves out cache reads: both count toward the request size.
+  const avgIn = m30.withTokens ? (m30.inputTokens + m30.cacheReadTokens) / m30.withTokens : 0;
+  const avgOut = m30.withTokens ? m30.outputTokens / m30.withTokens : 0;
   const actualPerRequest = m30.costed ? m30.costUsd / m30.costed : null;
   const requestsPerMonth = m30.calls;
   const current = shortModelId(row.adminModel ?? row.lastModel ?? row.feature.codeModel);
@@ -99,7 +100,7 @@ export default async function AiFeaturePage({ params, searchParams }: { params: 
         </dl>
         <div className="mt-5 border-t border-line pt-4">
           <p className="mb-2 text-sm font-semibold">Model this feature uses</p>
-          <ModelForm feature={row.feature.id} label={row.feature.label} current={current} adminModel={row.adminModel ? shortModelId(row.adminModel) : null} back={back} locked={row.feature.locked} claudeOnly={row.feature.claudeOnly} models={catalog} />
+          <ModelForm feature={row.feature.id} label={row.feature.label} current={row.adminModel ? current : shortModelId(row.feature.codeModel)} adminModel={row.adminModel ? shortModelId(row.adminModel) : null} back={back} locked={row.feature.locked} claudeOnly={row.feature.claudeOnly} models={catalog} />
           {row.feature.locked ? null : (
             <p className="mt-1 text-xs text-muted">
               {row.adminModel ? `Changed here. Default: ${row.feature.codeModel}.` : `Default: ${row.feature.codeModel}.`} Compare models below before you change it.

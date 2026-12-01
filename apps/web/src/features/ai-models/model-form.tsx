@@ -1,5 +1,5 @@
 import { resetFeatureModel, setFeatureModel } from "./actions";
-import type { CatalogModel } from "./catalog";
+import type { CatalogModel } from "./pricing";
 import { ModelPicker } from "./model-picker";
 
 /** Change or reset one feature's model: pick from every model on OpenRouter, then Save. */

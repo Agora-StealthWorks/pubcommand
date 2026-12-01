@@ -69,7 +69,7 @@ Click the time of a request under **Recent requests** to see exactly what was se
 | --- | --- |
 | Why can't I change the Promo Model readers? | They're **Locked**: the Promo Model is tuned to their model. Try other models in **Promos → Promo Model → Playground**. |
 | Why can't I compare on some features? | Features whose requests have a PDF or image, or that keep only the numbers, have no requests that can be sent again. The price estimates still work. |
-| Why can't I test some requests? | Requests with a PDF or image, very long requests, and requests older than 30 days aren't kept in full, so they can't be sent again. You can run up to 20 tests an hour. |
+| Why can't I test some requests? | Requests with a PDF or image, very long requests, and requests older than 30 days aren't kept in full, so they can't be sent again. You can run up to 60 model calls an hour (one model on one request is one call), and one test may cost at most about $5. |
 | How long are requests kept? | What was sent and answered: 30 days. The numbers: 180 days. |
 | What if the new model doesn't work? | PubCommand quietly tries the default model again, so people aren't stuck. You'll see the failed tries in the feature's numbers. Click **Reset** to stop using it. |
 | Why is a model refused for some features? | Features that read PDFs or images or search the web only work with Claude models. |

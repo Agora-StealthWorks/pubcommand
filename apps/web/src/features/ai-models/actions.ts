@@ -9,7 +9,8 @@
  *   runs of that call (left out of the feature's numbers). Logged as `ai_models.test_run` on `ai_call`.
  * - Compare models (a feature's page): re-send its 1, 3 or 5 latest requests to up to three models at once, grouped
  *   as one comparison (`bench_id`). Logged as `ai_models.comparison_run` on `ai_call` (the newest request).
- * Both count toward 20 runs per person per hour.
+ * Both are logged before any model call starts and count toward 60 model calls per person per hour; one run may cost
+ * at most about $5 (estimated from list prices and the feature's average request).
  */
 import { randomUUID } from "node:crypto";
 import { aiProvider, listOpenRouterModels, providerModel, replayAiCall, type AiCallRequest } from "@pubcommand/ai";
@@ -17,11 +18,15 @@ import { PLATFORM_PERMISSIONS, platformCan } from "@pubcommand/core";
 import { appendPlatformAudit, getPrisma, platformTx } from "@pubcommand/db";
 import { redirect } from "next/navigation";
 import { readSession, readStaff, staffReady } from "@/lib/auth";
+import { estimateCost, loadCatalog } from "./catalog";
+import { loadFeatureStats } from "./data";
 import { featureInfo, isKnownFeature, isLocked, MAX_BENCH_MODELS, validModelId } from "./features";
 import { reloadModelSettings } from "./telemetry";
 
-/** Test-bench runs one person may start per hour (each can cost what the original request did, times three). */
-const BENCH_RUNS_PER_HOUR = 20;
+/** Model calls one person may start per hour from the test bench and comparisons (one model on one request = one call). */
+const CALLS_PER_HOUR = 60;
+/** Largest estimated cost of one test or comparison, in dollars. */
+const COST_CAP_USD = 5;
 const fail = (path: string, message: string): never => redirect(`${path}${path.includes("?") ? "&" : "?"}error=${encodeURIComponent(message)}`);
 const text = (formData: FormData, key: string, max = 200) => String(formData.get(key) ?? "").trim().slice(0, max);
 /** Only redirect back to a console page under /ai-models. */
@@ -30,11 +35,29 @@ const backTo = (formData: FormData) => {
   return path.startsWith("/ai-models") && !path.includes("//") ? path : "/ai-models";
 };
 
-async function checkRate(userId: string, path: string): Promise<void> {
-  const recent = await getPrisma().platformAuditLog.count({
+/**
+ * Reserves `calls` model calls for this person, logged before any call starts (so two tabs cannot both slip
+ * through). Refuses when the last hour's reservations plus these pass CALLS_PER_HOUR.
+ */
+async function reserveCalls(userId: string, path: string, calls: number, entry: { action: string; targetId: string; metadata: Record<string, unknown> }): Promise<void> {
+  const recent = await getPrisma().platformAuditLog.findMany({
     where: { actorId: userId, action: { in: ["ai_models.test_run", "ai_models.comparison_run"] }, createdAt: { gte: new Date(Date.now() - 3_600_000) } },
+    select: { metadata: true },
   });
-  if (recent >= BENCH_RUNS_PER_HOUR) fail(path, `You can run ${BENCH_RUNS_PER_HOUR} tests an hour. Try again later.`);
+  const used = recent.reduce((sum, row) => sum + (Number((row.metadata as { calls?: unknown } | null)?.calls) || 1), 0);
+  if (used + calls > CALLS_PER_HOUR) fail(path, `That would be ${calls} model calls; you have ${Math.max(0, CALLS_PER_HOUR - used)} of ${CALLS_PER_HOUR} left this hour. Pick fewer models or requests, or try later.`);
+  await appendPlatformAudit({ actorId: userId, action: entry.action, targetType: "ai_call", targetId: entry.targetId, metadata: { ...entry.metadata, calls } as never });
+}
+
+/** Refuses a run whose estimated cost (list prices x this feature's average request) is over COST_CAP_USD. */
+async function checkCost(feature: string, path: string, models: string[], requests: number): Promise<void> {
+  const [catalog, stats] = await Promise.all([loadCatalog(), loadFeatureStats(30)]);
+  const row = stats.rows.find((r) => r.feature.id === feature);
+  if (!row?.withTokens) return;
+  const avgIn = (row.inputTokens + row.cacheReadTokens) / row.withTokens;
+  const avgOut = row.outputTokens / row.withTokens;
+  const total = models.reduce((sum, model) => sum + (estimateCost(catalog.find((m) => m.id === model), avgIn, avgOut) ?? 0) * requests, 0);
+  if (total > COST_CAP_USD) fail(path, `This run would cost about $${total.toFixed(2)}, over the $${COST_CAP_USD} limit for one test. Pick cheaper models or fewer requests.`);
 }
 
 async function aiModelsStaff(): Promise<{ userId: string }> {
@@ -99,23 +122,17 @@ export async function runTestBench(formData: FormData) {
   if (!/^[0-9a-f-]{36}$/i.test(callId)) fail("/ai-models", "Pick a request to test.");
   const models = [...new Set(formData.getAll("model").map((m) => String(m).trim()).filter(Boolean))].slice(0, MAX_BENCH_MODELS);
   if (!models.length) fail(path, "Pick at least one model.");
-  for (const model of models) {
-    const problem = await modelProblem(model);
-    if (problem) fail(path, problem);
-  }
   const call = await platformTx((tx) => tx.aiCall.findUnique({ where: { id: callId }, select: { feature: true, request: true, testRun: true, replayable: true } }));
   if (!call?.request || !call.replayable) fail(path, "This request cannot be sent again (it had a file, was cut, or is older than 30 days).");
   if (call!.testRun) fail(path, "This is already a test run. Open the original request to test it.");
-  await checkRate(staff.userId, path);
+  for (const model of models) {
+    const problem = await modelProblem(model, call!.feature);
+    if (problem) fail(path, problem);
+  }
+  await checkCost(call!.feature, path, models, 1);
   const benchId = randomUUID();
+  await reserveCalls(staff.userId, path, models.length, { action: "ai_models.test_run", targetId: callId, metadata: { feature: call!.feature, models, benchId } });
   const results = await Promise.all(models.map((model) => replayAiCall(call!.feature, call!.request as unknown as AiCallRequest, model, callId, benchId)));
-  await appendPlatformAudit({
-    actorId: staff.userId,
-    action: "ai_models.test_run",
-    targetType: "ai_call",
-    targetId: callId,
-    metadata: { feature: call!.feature, models, results: results.map((r) => ({ model: r.model, status: r.status, latencyMs: r.latencyMs, costUsd: r.usage?.costUsd ?? null })) },
-  });
   // Records are written in the background; give them a moment so the page shows them.
   await new Promise((resolve) => setTimeout(resolve, 300));
   const failed = results.filter((r) => r.status !== "ok");
@@ -140,27 +157,12 @@ export async function runComparison(formData: FormData) {
     tx.aiCall.findMany({ where: { feature, testRun: false, replayable: true }, orderBy: { createdAt: "desc" }, take: size, select: { id: true, request: true } }),
   );
   if (!calls.length) fail(path, "No recent request of this feature can be re-sent yet. Use the feature once (without a file attached), then compare.");
-  await checkRate(staff.userId, path);
+  await checkCost(feature, path, models, calls.length);
   const benchId = randomUUID();
+  await reserveCalls(staff.userId, path, calls.length * models.length, { action: "ai_models.comparison_run", targetId: calls[0]!.id, metadata: { feature, benchId, models, requests: calls.length } });
   const results = await Promise.all(
     calls.flatMap((call) => models.map((model) => replayAiCall(feature, call.request as unknown as AiCallRequest, model, call.id, benchId))),
   );
-  await appendPlatformAudit({
-    actorId: staff.userId,
-    action: "ai_models.comparison_run",
-    targetType: "ai_call",
-    targetId: calls[0]!.id,
-    metadata: {
-      feature,
-      benchId,
-      models,
-      requests: calls.length,
-      results: models.map((model) => {
-        const mine = results.filter((r) => r.model === model);
-        return { model, ok: mine.filter((r) => r.status === "ok").length, costUsd: mine.reduce((sum, r) => sum + (r.usage?.costUsd ?? 0), 0) };
-      }),
-    },
-  });
   // Records are written in the background; give them a moment so the page shows them.
   await new Promise((resolve) => setTimeout(resolve, 500));
   const failed = results.filter((r) => r.status !== "ok").length;
