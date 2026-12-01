@@ -161,7 +161,7 @@ export async function runAutoMap(opts: { dryRun?: boolean; actorId?: string | nu
     clearRegistryCache();
     clearRecordDirectoryCache();
   }
-  await appendPlatformAudit({ actorId, action: "publications.auto_map.run", targetType: "job_run", targetId: null, metadata: { ...result, job: AUTO_MAP_JOB } as unknown as Prisma.InputJsonValue });
+  await appendPlatformAudit({ actorId, action: "publications.auto_map.run", targetType: "job", targetId: AUTO_MAP_JOB, metadata: { ...result, job: AUTO_MAP_JOB } as unknown as Prisma.InputJsonValue });
   // Bounded fan-out: the first records changed now, the rest tonight (publications.brain-sync).
   for (const t of touched.slice(0, AUTO_MAP_NOTE_LIMIT)) {
     await syncRelatedNotes(t.type, t.id).catch((error: unknown) => console.error("[publications] auto-map note failed", t.type, t.id, error));

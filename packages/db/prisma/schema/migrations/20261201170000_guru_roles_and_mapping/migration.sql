@@ -33,3 +33,15 @@ ALTER TABLE "ispy_guru_publications" ADD CONSTRAINT "ispy_guru_publications_role
 ALTER TABLE "ispy_gurus" ADD COLUMN IF NOT EXISTS "publisher_source" TEXT;
 ALTER TABLE "ispy_gurus" DROP CONSTRAINT IF EXISTS "ispy_gurus_publisher_source_check";
 ALTER TABLE "ispy_gurus" ADD CONSTRAINT "ispy_gurus_publisher_source_check" CHECK ("publisher_source" IS NULL OR "publisher_source" IN ('auto', 'curated', 'staff'));
+
+-- A guru a person saved before this (Manage gurus' form always saves the publisher, set or cleared; a guru created
+-- from the promo review list takes the publisher a person linked) keeps that choice: 'staff', so the auto-map job
+-- leaves it alone. Profile edits (metadata via = 'profile') change only the name and aliases, so they do not count.
+UPDATE "ispy_gurus" g SET "publisher_source" = 'staff'
+WHERE g."publisher_source" IS NULL
+  AND EXISTS (
+    SELECT 1 FROM "platform_audit_logs" a
+    WHERE a."action" IN ('ispy.guru.created', 'ispy.guru.updated') AND a."target_type" = 'ispy_guru'
+      AND a."target_id" = g."id"::text
+      AND COALESCE(a."metadata"->>'via', '') <> 'profile'
+  );

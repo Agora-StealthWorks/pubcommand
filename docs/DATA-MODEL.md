@@ -138,7 +138,7 @@ its lead and co-editor become editor when the Setup sync links the editor's guru
   `staff` (a person in the console: Manage gurus, or **Make editor / Make contributor** on a profile, audited
   `ispy.guru.role_changed`). No job changes a `staff` link.
 - **One publisher per guru.** `ispy_gurus.publisher_id` is the guru's one publisher. `publisher_source` says who set it:
-  null (set before this existed), `staff`, `auto` or `curated`. A person who picks or clears the publisher in Manage
+  null (set before this existed and never saved by a person), `staff`, `auto` or `curated`. The migration marked `staff` every guru a person saved before (an `ispy.guru.created` / `ispy.guru.updated` audit other than a profile rename), whether the publisher was set or cleared. A person who picks or clears the publisher in Manage
   gurus sets `staff`. `auto` / `curated` show **Publisher set by mapping: check** on the profile until a person confirms
   it (`ispy.guru.publisher_confirmed`), which makes it `staff`. The old `secondary_publisher_ids` column is still read
   but nothing writes it.
@@ -154,8 +154,11 @@ writes nothing) maps what the data makes clear and lists the rest. Code: `featur
    that another guru on the publication shares never counts alone); or it is the publication's only guru. Never
    downgraded.
 2. **Guru publisher** (only when `publisher_id` is empty, the guru is not ignored, and `publisher_source` is not
-   `staff`): links to one publisher's publications → that publisher. Several → the publisher with the most links,
-   editor links counting double. A true tie at the top, or a top publisher with fewer than 2 links, goes to review.
+   `staff`): one publisher per guru, always. Links to one publisher's publications → that publisher (even a single
+   link). Several → the publisher with the most links, an editor link counting as 2 and a contributor link as 1; no
+   majority is needed (weights 3 / 2 / 2 → the 3). It goes to review only on a true tie at the top (equal weights) or
+   when the leader has fewer than 2 links (one editor link that outweighs one contributor link elsewhere is not
+   enough). `decidePublisher` in `auto-map-core.ts`.
 3. **Curated** (`features/publications/curated-gurus.json`: well-known editors and their one publisher): a guru still
    without a publisher, found by name or alias in the same feed, takes the curated publisher when that publisher exists
    in the registry (by name) and the guru's links are not a majority (more than half the weight) for another publisher.
@@ -167,7 +170,7 @@ writes nothing) maps what the data makes clear and lists the rest. Code: `featur
 Every write is conditional (still empty / still an `auto` contributor), so a person's change made meanwhile wins and a
 second run changes nothing. Each change is audited on the platform (`ispy.guru.publisher_mapped` and
 `ispy.guru.role_mapped` on `ispy_guru`, `ispy.publication.code_mapped` on `ispy_publication`, with the reason and
-evidence) plus a run summary (`publications.auto_map.run`). The first 40 changed records get their Brain notes
+evidence) plus a run summary (`publications.auto_map.run`, target `job` / `publications.auto-map`). The first 40 changed records get their Brain notes
 rewritten right away; `publications.brain-sync` does the rest that night.
 
 **Needs mapping.** Console → Publications → Gurus / Publications → **Needs mapping** (`?unmapped=1`) runs the same rules

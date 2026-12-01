@@ -57,6 +57,12 @@ describe("publisher rule: most links, editor links double", () => {
     expect(decidePublisher(e)).toEqual({ publisherId: "ox", reason: "most_links" });
   });
 
+  it("3 / 2 / 2 → the top one (no majority needed)", () => {
+    const e = ev(["o1", "o2", "o3", "p1", "p2"].map((publicationId) => ({ publicationId, role: "contributor" })).concat([{ publicationId: "n1", role: "editor" }]));
+    expect(e.map((x) => [x.publisherId, x.weight])).toEqual([["ox", 3], ["pa", 2], ["nx", 2]]);
+    expect(decidePublisher(e)).toEqual({ publisherId: "ox", reason: "most_links" });
+  });
+
   it("a true tie goes to review; an editor link breaks it (counts double)", () => {
     const tie = ev([{ publicationId: "o1", role: "contributor" }, { publicationId: "o2", role: "contributor" }, { publicationId: "p1", role: "contributor" }, { publicationId: "p2", role: "contributor" }]);
     expect(decidePublisher(tie)).toEqual({ reason: "tie" });

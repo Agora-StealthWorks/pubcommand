@@ -1,5 +1,6 @@
 import { execSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { platformTx, rawPrisma, tenantDb } from "@pubcommand/db";
 
@@ -157,9 +158,37 @@ describe("publications.auto-map", () => {
     expect(audits.find((a) => a.action === "ispy.guru.publisher_mapped" && (a.metadata as { source?: string }).source === "curated")).toBeTruthy();
   });
 
-  it("is idempotent: a second run changes nothing", async () => {
+  it("is idempotent: a second run changes nothing; the run summary is audited on the job", async () => {
     const r = await runAutoMap({ scope: scope(), curated: curated() });
     expect(r).toMatchObject({ rolesUpgraded: 0, publishersSet: 0, codesSet: 0, skippedChanged: 0 });
+    const summary = await platformTx((tx) => tx.platformAuditLog.findFirst({ where: { action: "publications.auto_map.run" }, orderBy: { createdAt: "desc" }, select: { targetType: true, targetId: true } }));
+    expect(summary).toEqual({ targetType: "job", targetId: "publications.auto-map" });
+  });
+
+  it("the migration marks publishers a person saved before it as the staff's", async () => {
+    const [saved, cleared, profileOnly] = await platformTx(async (tx) => {
+      const g = (name: string, publisherId: string | null) => tx.ispyGuru.create({ data: { name: `${name} ${S}`, publisherId } }).then((r) => r.id);
+      return [await g("Saved Before", ids.ox), await g("Cleared Before", null), await g("Profile Only", null)];
+    });
+    await platformTx(async (tx) => {
+      await tx.platformAuditLog.create({ data: { action: "ispy.guru.updated", targetType: "ispy_guru", targetId: saved } });
+      await tx.platformAuditLog.create({ data: { action: "ispy.guru.created", targetType: "ispy_guru", targetId: cleared } });
+      await tx.platformAuditLog.create({ data: { action: "ispy.guru.updated", targetType: "ispy_guru", targetId: profileOnly, metadata: { via: "profile" } } });
+    });
+    // Re-run the migration (it is idempotent), statement by statement.
+    const sql = readFileSync(new URL("../../../../../packages/db/prisma/schema/migrations/20261201170000_guru_roles_and_mapping/migration.sql", import.meta.url), "utf8");
+    const statements = sql.split("\n").filter((l) => !l.trim().startsWith("--")).join("\n").split(/;\s*\n/).map((s) => s.trim()).filter(Boolean);
+    await platformTx(async (tx) => {
+      for (const statement of statements) await tx.$executeRawUnsafe(statement);
+    });
+    expect((await guruRow(saved)).publisherSource).toBe("staff");
+    expect(await guruRow(cleared)).toEqual({ publisherId: null, publisherSource: "staff" });
+    expect((await guruRow(profileOnly)).publisherSource).toBeNull();
+    // The job leaves the cleared one alone even with a clear link.
+    await platformTx((tx) => tx.ispyGuruPublication.create({ data: { guruId: cleared, publicationId: ids.o3 } }));
+    const r = await runAutoMap({ dryRun: true, scope: { publisherIds: scope().publisherIds, guruIds: [cleared, profileOnly] } });
+    expect(r.plan.publishers).toEqual([]);
+    await platformTx((tx) => tx.ispyGuru.deleteMany({ where: { id: { in: [saved, cleared, profileOnly] } } }));
   });
 
   it("a role a person switches is theirs; confirming a mapped publisher clears the check", async () => {
