@@ -36,6 +36,26 @@ export type TrackedPrediction = {
   isRerun: boolean;
   /** Scored in the pre-mail context (parts.context === "pre_mail"). False: a backtest, never judged or covered. */
   preMail: boolean;
+  /** The model version that made the prediction (promo_predictions.model_version). */
+  modelVersion: string;
+};
+
+/** A version's five-period test (promo_model_versions.metrics): what its live results should be compared with. */
+export type VersionBaseline = { final: number; frontEnd: number | null; backEnd: number | null };
+
+/** A registered model version, for grouping the live results. */
+export type TrackedVersion = { id: string; status: string; baseline: VersionBaseline | null };
+
+/** One version's live results next to its own five-period baseline. */
+export type VersionTracking = {
+  version: string;
+  status: string | null;
+  baseline: VersionBaseline | null;
+  /** Judged predictions of record made with this version. */
+  measured: number;
+  /** Pre-mail predictions of record made with this version (measured or not). */
+  predictions: number;
+  rolling: { all: Correlation; frontEnd: Correlation; backEnd: Correlation };
 };
 
 /** The scoring context stored in a prediction's parts: only "pre_mail" counts; anything else is a backtest. */
@@ -226,6 +246,8 @@ export type TrackingReport = {
   misses: { above: Miss[]; below: Miss[]; from: "month" | "latest" };
   coverage: Coverage;
   alarms: Alarm[];
+  /** Live results by model version (the version of each prediction of record), production first. */
+  byVersion: VersionTracking[];
 };
 
 const monthOf = (date: Date) => date.toISOString().slice(0, 7);
@@ -278,6 +300,8 @@ export type TrackingInput = {
   /** Last month's report, for "copy adds nothing two months running". */
   previous?: Pick<TrackingReport, "copyAddsNothing"> | null;
   drift?: DriftInput;
+  /** Registered versions with their baselines (promo_model_versions), production first. */
+  versions?: readonly TrackedVersion[];
   seed?: number;
   samples?: number;
 };
@@ -383,6 +407,8 @@ export function buildTrackingReport(input: TrackingInput): TrackingReport {
         : { id: "drift", label: "Reader drift", state: "ok", detail: `Largest move ${drift.maxMove.toFixed(1)} (checked ${drift.checkedAt}).` },
   );
 
+  const byVersion = versionTracking(all, judged, input.versions ?? [], corr);
+
   return {
     month: input.month,
     generatedAt: now.toISOString(),
@@ -396,7 +422,43 @@ export function buildTrackingReport(input: TrackingInput): TrackingReport {
     misses: { above, below, from: thisMonth.length ? "month" : "latest" },
     coverage,
     alarms,
+    byVersion,
   };
+}
+
+/**
+ * The rolling correlations of each model version's own predictions of record (the latest 50 measured), next to the
+ * version's five-period baseline. A prediction counts for the version that made it: a v1 prediction re-scored with a
+ * later version still counts for v1 (the first prediction is the prediction of record).
+ */
+function versionTracking<T extends TrackedPrediction & { pullRank: number }>(
+  all: readonly TrackedPrediction[],
+  judged: readonly T[],
+  versions: readonly TrackedVersion[],
+  corr: (rows: T[], score: (row: TrackedPrediction) => number) => Correlation,
+): VersionTracking[] {
+  const ids = [...versions.map((v) => v.id)];
+  for (const row of all) if (!ids.includes(row.modelVersion)) ids.push(row.modelVersion);
+  return ids
+    .map((id) => {
+      const known = versions.find((v) => v.id === id) ?? null;
+      const mine = judged.filter((row) => row.modelVersion === id);
+      const latest = (rows: T[]) => rows.slice(0, ROLLING_WINDOW);
+      const final = (row: TrackedPrediction) => row.scoreFinal;
+      return {
+        version: id,
+        status: known?.status ?? null,
+        baseline: known?.baseline ?? null,
+        measured: mine.length,
+        predictions: all.filter((row) => row.modelVersion === id).length,
+        rolling: {
+          all: corr(latest(mine), final),
+          frontEnd: corr(latest(mine.filter((row) => row.bucket === "front_end")), final),
+          backEnd: corr(latest(mine.filter((row) => row.bucket === "back_end")), final),
+        },
+      };
+    })
+    .filter((v) => v.predictions > 0 || v.status === "production");
 }
 
 // ── Live evidence on the rules ──────────────────────────────────────────────

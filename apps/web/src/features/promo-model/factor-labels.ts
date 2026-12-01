@@ -206,12 +206,15 @@ export function isGap(rule: FactorRule, level: number | null, top: number | unde
 /**
  * Counted traits that only measure typography and layout (bullets, ellipses, ALL CAPS, subheads, parentheses,
  * exclamation marks, commas, paragraph shape). Our promos are videos, read as transcripts, so these say how the
- * transcript was typed, not how the promo was written. They are hidden from the copy factors writers see. The v1
- * model still uses them as fitted (changing that is a refit, tested on the testbed, not an edit here).
+ * transcript was typed, not how the promo was written (with sentence length, transitions and questions, which follow
+ * where the transcriber put full stops and question marks). They are hidden from the copy factors writers see. Model
+ * v1.2 was refitted without these 16 (its artifact's droppedTraits); v1 predictions were made with them and stay frozen.
  */
 export const FORMATTING_TRAITS: ReadonlySet<string> = new Set([
   "traits.B_allcaps", "traits.B_bullets", "traits.B_ellipses", "traits.B_subheads", "traits.B_parens", "traits.B_exclaims",
   "traits.B_commas_per_sent", "traits.H_one_line_paras", "traits.H_para_len", "traits.M_bullet_fascinations",
+  "traits.H_sent_len", "traits.H_long_sent_share", "traits.H_short_sent_share", "traits.B_transitions", "traits.B_questions",
+  "traits.E_questions_answered",
 ]);
 
 /**

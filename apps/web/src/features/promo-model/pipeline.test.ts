@@ -165,7 +165,7 @@ describe("scorePromoVersion", () => {
     expect(sent).toContain("LAUNCH MONTH: February 2027");
 
     const prediction = await platformTx((tx) => tx.promoPrediction.findUniqueOrThrow({ where: { id: predictionId } }));
-    expect(prediction).toMatchObject({ orgId: ids.org, promoId: promo.id, product: "TPU", bucket: "front_end", late: false, modelVersion: "v1", codeKey: code("main").replace("-", "") });
+    expect(prediction).toMatchObject({ orgId: ids.org, promoId: promo.id, product: "TPU", bucket: "front_end", late: false, modelVersion: "v1.2", codeKey: code("main").replace("-", "") });
     expect(["low", "middle", "high"]).toContain(prediction.band);
     expect(prediction.percentile).toBeGreaterThanOrEqual(0);
     expect(prediction.readingIds).toHaveLength(8);
@@ -405,6 +405,30 @@ describe("guards", () => {
     // Score now may add a re-score.
     expect((await scorePromoVersion({ organizationId: ids.org, brandId: ids.brand, promoId: promo.id, actorId: null, trigger: "score_now" })).status).toBe("ok");
     expect(await platformTx((tx) => tx.promoPrediction.count({ where: { promoId: promo.id } }))).toBe(2);
+  });
+
+  it("keeps a v1 prediction frozen: an automatic run under the new model skips it, Score now adds a new row beside it", async () => {
+    const text = freshCopy();
+    const promo = await makePromo({ sourceText: text });
+    const hash = copyHash(cleanForModel(text, { promoCode: null, fileName: null, title: "Grid Power Letter", codes: [] }));
+    const old = await platformTx((tx) =>
+      tx.promoPrediction.create({
+        data: {
+          orgId: ids.org, promoId: promo.id, copyHash: hash, modelVersion: "v1", product: "", bucket: "front_end", rubricVersions: {}, readerModels: {},
+          scoreFinal: 1.234, scoreCopy: 1, scoreProductAvg: 0.5, scoreH2h: 0, percentile: 0.2, band: "low", parts: { context: "pre_mail" }, late: false, readingIds: [],
+        },
+      }),
+    );
+    runStructured.mockImplementation(async (request) => ({ status: "ok", data: answerFor(request), usage }));
+    for (const trigger of ["review", "draft"] as const) {
+      expect(await scorePromoVersion({ organizationId: ids.org, brandId: ids.brand, promoId: promo.id, actorId: null, trigger })).toMatchObject({ status: "skipped" });
+    }
+    expect(runStructured).not.toHaveBeenCalled();
+    expect((await scorePromoVersion({ organizationId: ids.org, brandId: ids.brand, promoId: promo.id, actorId: null, trigger: "score_now" })).status).toBe("ok");
+    const rows = await platformTx((tx) => tx.promoPrediction.findMany({ where: { promoId: promo.id }, orderBy: { scoredAt: "asc" } }));
+    expect(rows.map((row) => row.modelVersion)).toEqual(["v1", "v1.2"]);
+    expect(rows[0]).toMatchObject({ id: old.id, scoreFinal: 1.234, band: "low", percentile: 0.2 });
+    await expect(platformTx((tx) => tx.promoPrediction.update({ where: { id: old.id }, data: { modelVersion: "v1.2" } }))).rejects.toThrow();
   });
 
   it("does not retry a failed transcription on every automatic run for an hour; Score now does", async () => {

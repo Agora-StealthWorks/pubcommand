@@ -60,6 +60,11 @@ export function modelCardNote(production: ProductionVersion, report: TrackingRep
     "- Within the same product the head-to-head ranking correlates about +0.32 with results: a guide to which variant to test first, not a replacement for the split test.",
     "- These are backtests. The real proof is promos scored before mailing and measured 30 days later: see the monthly tracking notes.",
     "",
+    "## Versions",
+    "- **v1** is the design tested above. Every prediction made with it keeps the label v1 and stays frozen.",
+    "- **v1.2** (new scoring from December 2026) is v1 refitted the same way without 16 counted traits that measure how a transcript was typed, not what it says (capitals, bullets, ellipses, subheads, parentheses, exclamations, commas, sentence and paragraph lengths, transitions, questions). Promos are mostly videos read as transcripts. Same five-period test: +0.61 (v1 +0.62; the gap is within the noise between runs), front-end +0.55, back-end +0.45.",
+    "- v1.1 was v1 refitted on the production reader's own answers: tested, never used.",
+    "",
     "## Now",
     version,
     headline(report),
@@ -143,6 +148,7 @@ function corrLine(label: string, c: Correlation): string {
 }
 
 const pct = (value: number) => `${Math.round(value * 100)}`;
+const signedR = (r: number) => `${r < 0 ? "−" : "+"}${Math.abs(r).toFixed(2)}`;
 
 export function trackingNote(report: TrackingReport, links: { consoleUrl?: string } = {}): BrainNoteDraft {
   const alarmLines = report.alarms.map((alarm) => `- ${alarm.state === "alarm" ? "**ALARM**" : alarm.state === "ok" ? "OK" : alarm.state === "not_checked" ? "Not checked" : "Not enough yet"}: ${alarm.label}. ${alarm.detail}`);
@@ -167,6 +173,13 @@ export function trackingNote(report: TrackingReport, links: { consoleUrl?: strin
     corrLine("Within product", report.withinProduct),
     "",
     report.rolling.all.status === "ok" ? "" : "Below 30 measured promos no correlation is reported.",
+    "",
+    "## By model version",
+    "Each prediction counts for the version that made it. Baseline: the version's own five-period backtest.",
+    "",
+    "| Version | Status | Live final score r | Baseline (all, front-end, back-end) | Measured |",
+    "| --- | --- | --- | --- | --- |",
+    ...report.byVersion.map((v) => `| ${v.version} | ${v.status ?? "unregistered"} | ${formatCorrelation(v.rolling.all)} | ${v.baseline ? `${signedR(v.baseline.final)}, ${v.baseline.frontEnd === null ? "—" : signedR(v.baseline.frontEnd)}, ${v.baseline.backEnd === null ? "—" : signedR(v.baseline.backEnd)}` : "—"} | ${v.measured} of ${v.predictions} |`),
     "",
     "## Average result rank by predicted band",
     ...report.bands.map((band) => `- ${band.band[0]!.toUpperCase()}${band.band.slice(1)}: ${band.avgPullRank === null ? "—" : band.avgPullRank.toFixed(2)} (${band.n} promos)`),

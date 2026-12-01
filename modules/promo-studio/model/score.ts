@@ -9,6 +9,9 @@
  *
  * Each part becomes a percentile against the stored training predictions of the promo's bucket.
  * Fallback: a product with fewer than `copyOnlyBelowProductCount` past promos gets copy only.
+ *
+ * Every version (v1, v1.1, v1.2) is scored by this one function: each part reads only the features its artifact
+ * names, so a version fitted without some counted traits (v1.2's `droppedTraits`) ignores them with no special case.
  */
 import type { Bucket } from "./traits";
 
@@ -20,9 +23,33 @@ type Ridge = { type: "ridge"; features: string[]; mean: number[]; scale: number[
 type Tree = { f: number[]; t: number[]; l: number[]; r: number[]; v: number[] };
 type Forest = { type: "forest"; features: string[]; trees: Tree[] };
 
+/** Means over the five cuts (Spearman with pull_rank) of the final score, the copy score and each part. */
+export type BacktestMeans = Record<"final" | "copy" | "copyV3" | "productAverage" | "ph" | "a" | "b" | "c" | "d", number>;
+
+/** The five-period test of a version exactly as exported (tools/promo-model/export_v1.py, common.backtest). */
+export type ModelValidation = {
+  method: string;
+  cuts: string[];
+  testSizes: number[];
+  nTraits: number;
+  droppedTraits: string[];
+  mean: BacktestMeans;
+  frontEnd: BacktestMeans;
+  backEnd: BacktestMeans;
+  perCut: Record<keyof BacktestMeans, number[]>;
+  /** v1 on the same test, for comparison. */
+  baseline: { version: string; mean: BacktestMeans; frontEnd: BacktestMeans; backEnd: BacktestMeans };
+  /** The same test over several forest seeds, to show what is noise. */
+  seeds: { n: number; finalDiffBySeed: number[]; [key: string]: unknown };
+};
+
 export type PromoModelArtifact = {
   model: string;
   version: string;
+  /** Counted traits (4d) this version was fitted without. Part d's `features` does not name them, so they are ignored. */
+  droppedTraits?: string[];
+  droppedTraitsReason?: string;
+  validation?: ModelValidation;
   parts: {
     a: Ridge & { onehot: { name: string; field: string; level: string }[]; impute: Record<string, number> };
     b: Ridge & { impute: Record<string, number>; timelinessFields: string[]; timelinessMeans: Record<string, number> };
@@ -192,8 +219,12 @@ export function scorePromo(input: ScoreInput, art: PromoModelArtifact): ScoreRes
   r3.set("gut", op.gut).set("sum9", sum9);
   for (const t of "OPRSCT") r3.set(`type_${t}`, type === t ? 1 : 0);
   for (const t of "LVEX") r3.set(`fmt_${t}`, fmt === t ? 1 : 0);
-  // 4d traits
+  // 4d traits: bookTraits() counts every trait; only the ones the artifact's forest names are read (a version fitted
+  // without some traits, like v1.2 without the formatting traits, simply does not list them).
   const r4 = new Map(Object.entries(input.traits));
+  for (const dropped of art.droppedTraits ?? []) {
+    if (parts.d.features.includes(dropped)) throw new Error(`promo model ${art.version}: dropped trait ${dropped} is still a feature`);
+  }
 
   const both = new Map([...r1, ...r2]);
   const raw = {

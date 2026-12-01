@@ -1,14 +1,23 @@
-"""Fit the production Promo Model v1 on ALL 158 promos and export it for TypeScript scoring.
+"""Fit a Promo Model version on ALL 158 promos and export it for TypeScript scoring.
 
 Usage:  python3 -I tools/promo-model/export_v1.py                       (v1: the stored testbed readings)
+        python3 -I tools/promo-model/export_v1.py --version v1.2        (v1 without the formatting traits)
         python3 -I tools/promo-model/export_v1.py --version v1.1 \
             --r1 A.jsonl --r2 B.jsonl --opening C.jsonl --readers "..."  (same model refitted on other readings)
+
+How each version is built (its readings and the counted traits it leaves out) is common.MODEL_VERSIONS, which
+reproduce.py uses too. A version with dropped traits fits part 4d without them; the artifact lists them in
+`droppedTraits` and part d's `features` simply does not name them (score.ts reads features by name).
+
+Every version other than v1 also gets a `validation` block: the five-period test (common.backtest) of the version
+exactly as exported (forest seed 0), the same test for v1 next to it, and the spread over forest seeds 0..4. The app
+stores it with the version (promo_model_versions.metrics) and the tracking page shows it as the version's baseline.
 
 --r1/--r2/--opening replace the stored readings of that part with a JSONL of answers ({n, ...}; for API readings the
 two runs averaged as the pipeline does, from reader-compare/validate_prod_answers.ts). Traits, product average,
 head-to-head, weights and every fitting setting stay the same. A version other than v1 writes only
 artifacts/<version>.json and fixtures/score-parity-<version>.json (the corpus and traits fixture do not depend on
-the readings).
+the readings). v1 is never re-exported by default: v1.json is what production predictions were made with.
 
 Writes (paths relative to the repo root):
   modules/promo-studio/model/artifacts/v1.json               the fitted model (no per-promo results)
@@ -25,7 +34,7 @@ import argparse, json, os, sys, datetime
 import numpy as np, pandas as pd
 from sklearn.model_selection import KFold
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import load, ridge_model, rf_model, fit_ph, copy_text, path as dpath, TCOLS, ALPHAS  # noqa: E402
+from common import load, backtest, ridge_model, rf_model, fit_ph, copy_text, path as dpath, TCOLS, ALPHAS, CUTS, MODEL_VERSIONS  # noqa: E402
 from traits import lessons  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
@@ -71,14 +80,19 @@ def pct(sorted_dist, v):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--version', default='v1')
+    ap.add_argument('--version', default='v1', choices=list(MODEL_VERSIONS))
     ap.add_argument('--r1'); ap.add_argument('--r2'); ap.add_argument('--opening')
     ap.add_argument('--readers', default='stored testbed agent readings (full_blind_reading_raw.jsonl, round2_reading_raw.jsonl, blind_lead_reading_158.csv)')
+    ap.add_argument('--seeds', type=int, default=5, help='forest seeds for the validation spread (0 is the shipped fit)')
     args = ap.parse_args()
+    cfg = MODEL_VERSIONS[args.version]
     answers = {k: v for k, v in (('r1', args.r1), ('r2', args.r2), ('opening', args.opening)) if v}
-    if args.version != 'v1' and not answers:
-        sys.exit('a version other than v1 needs --r1/--r2/--opening answer files')
-    d = load('text', answers)
+    if cfg['readings'] == 'answers' and not answers:
+        sys.exit(f'{args.version} needs --r1/--r2/--opening answer files')
+    if cfg['readings'] == 'stored' and answers:
+        sys.exit(f'{args.version} is built from the stored testbed readings; --r1/--r2/--opening do not apply')
+    drop = list(cfg['drop_traits'])
+    d = load('text', answers, drop_traits=drop)
     K, y, isbe, prod, hc, h = d['K'], d['y'], d['isbe'], d['prod'], d['hc'], d['h']
     n = len(y); allidx = np.arange(n)
     X = dict(a=d['XF'], b=d['X2i'], v3=d['XI'], c=d['XR'], d=d['XL'])
@@ -144,6 +158,12 @@ def main():
         weights=WEIGHTS, copyOnlyBelowProductCount=3,
         distributions=dist, bands=bands,
     )
+    if drop:
+        art['droppedTraits'] = drop
+        art['droppedTraitsReason'] = ('Counted traits that measure how the text was typed, not what it says: promos are mostly videos '
+                                      'read as transcripts, so they follow the transcriber. Part d is fitted without them.')
+    if args.version != 'v1':
+        art['validation'] = validation(d, drop, args.seeds)
     os.makedirs(os.path.join(OUT, 'artifacts'), exist_ok=True)
     os.makedirs(os.path.join(OUT, 'fixtures'), exist_ok=True)
     with open(os.path.join(OUT, 'artifacts', f'{args.version}.json'), 'w') as fh:
@@ -165,6 +185,37 @@ def main():
           '| ph intercept/pm/hc', lin.intercept_, lin.coef_)
     for b in dist:
         print(b, 'bands final', bands[b]['final'], 'copy', bands[b]['copy'])
+    if 'validation' in art:
+        v = art['validation']
+        print('five-period (seed 0):', {k: v['mean'][k] for k in ('final', 'copy', 'productAverage', 'd')}, 'fe', v['frontEnd']['final'], 'be', v['backEnd']['final'])
+        print('v1 baseline:', {k: v['baseline']['mean'][k] for k in ('final', 'copy', 'productAverage', 'd')}, 'fe', v['baseline']['frontEnd']['final'], 'be', v['baseline']['backEnd']['final'])
+
+
+def validation(d, drop, seeds):
+    """The five-period test of this version exactly as exported (forest seed 0), v1 on the same test, and both over
+    forest seeds 0..seeds-1, so the tracking page can compare live results with the right baseline."""
+    base = load('text')
+    mine = [backtest(d, s) for s in range(seeds)]
+    v1 = [backtest(base, s) for s in range(seeds)]
+
+    def spread(runs):
+        out = {}
+        for key in ('mean', 'frontEnd', 'backEnd'):
+            out[key] = {p: dict(mean=round(float(np.mean([r[key][p] for r in runs])), 4),
+                                min=min(r[key][p] for r in runs), max=max(r[key][p] for r in runs))
+                        for p in ('final', 'copy', 'productAverage', 'd')}
+        return out
+    shipped = mine[0]
+    return dict(
+        method=('Five-period test (tools/promo-model/reproduce.py, common.backtest): fit on promos launched before each cut, '
+                'Spearman with pull_rank on the rest; means over the cuts. Front-end / back-end means use the cuts with 12+ '
+                'promos of that bucket. Forest seed 0, as exported.'),
+        cuts=CUTS, testSizes=shipped['testSizes'], nTraits=len(d['names_d']), droppedTraits=drop,
+        mean=shipped['mean'], frontEnd=shipped['frontEnd'], backEnd=shipped['backEnd'], perCut=shipped['perCut'],
+        baseline=dict(version='v1', mean=v1[0]['mean'], frontEnd=v1[0]['frontEnd'], backEnd=v1[0]['backEnd']),
+        seeds=dict(n=seeds, version=spread(mine), v1=spread(v1),
+                   finalDiffBySeed=[round(mine[i]['mean']['final'] - v1[i]['mean']['final'], 4) for i in range(seeds)]),
+    )
 
 
 def write_corpus_and_traits(K, d):
