@@ -49,7 +49,8 @@ describe("promo_dedupe", () => {
     expect(applyDedupe).not.toHaveBeenCalled();
     const out = (await tool.run(ctx(true), { mode: "apply", reason: "cleanup run", plan_hash: "ABC123" })).data as { done: unknown };
     expect(out.done).toEqual({ set_ownership: 1 });
-    expect(applyDedupe).toHaveBeenCalledWith(plan, { actorId: "u", reason: "cleanup run" });
+    expect(applyDedupe).toHaveBeenCalledWith(plan, expect.objectContaining({ actorId: "u", reason: "cleanup run" }));
+    expect(planDedupe).toHaveBeenCalledWith({ consoleAndOwnerOnly: true, judge: null });
     expect(appendPlatformAudit).toHaveBeenCalledWith(expect.objectContaining({ action: "promo.dedupe_applied" }));
   });
 });

@@ -1,5 +1,5 @@
 import { appendPlatformAudit } from "@pubcommand/db";
-import { applyDedupe, planDedupe, summarizePlan } from "../promo-model/dedupe";
+import { applyDedupe, jevSameCreative, planDedupe, summarizePlan } from "../promo-model/dedupe";
 import { ToolError, oneOf, str, type Tool } from "./tool-kit";
 
 /**
@@ -31,7 +31,8 @@ export const PROMO_DEDUPE_TOOLS: Tool[] = [
       if (!mode) throw new ToolError('mode is required: "dry_run" or "apply".');
       const reason = str(args, "reason", 500)?.trim();
       if (!reason || reason.length < 5) throw new ToolError("reason is required: say briefly why (it goes in the audit log).");
-      const plan = await planDedupe();
+      // Only the console workspace and The Oxford Group; no Jev while planning (the hash must not depend on it).
+      const plan = await planDedupe({ consoleAndOwnerOnly: true, judge: null });
       const audit = { agent: ctx.agent.name, owner: ctx.agent.ownerUserId, reason, planHash: plan.hash, counts: plan.counts };
       if (mode === "dry_run") {
         await appendPlatformAudit({ actorId: ctx.agent.userId, action: "promo.dedupe_planned", targetType: "promo", targetId: null, metadata: audit as never });
@@ -40,7 +41,7 @@ export const PROMO_DEDUPE_TOOLS: Tool[] = [
       const wanted = str(args, "plan_hash", 100)?.trim().toLowerCase();
       if (!wanted) throw new ToolError('plan_hash is required for apply: run mode "dry_run" first.');
       if (wanted !== plan.hash) throw new ToolError("The plan changed since the dry run (promos were added, changed or already cleaned up). Run dry_run again and check the new plan.");
-      const result = await applyDedupe(plan, { actorId: ctx.agent.userId, reason });
+      const result = await applyDedupe(plan, { actorId: ctx.agent.userId, reason, judge: jevSameCreative });
       await appendPlatformAudit({ actorId: ctx.agent.userId, action: "promo.dedupe_applied", targetType: "promo", targetId: null, metadata: { ...audit, done: result.done, skipped: result.skipped, failed: result.failed } as never });
       return { data: { plan_hash: plan.hash, ...result, errors: result.errors.slice(0, 20), conflicts: result.conflicts.slice(0, 50) }, targetType: "promo" };
     },

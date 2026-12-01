@@ -265,7 +265,7 @@ with a `pca_` key.
     wait). Needs a `reason`; written to the platform audit log as `promo_model.score_requested`
     (target the promo, with the organization and reason). Read the result later with `promo_model_get`.
   - Duplicate promos, behind **Can make admin changes** (never BrainChat): `promo_dedupe` with `mode`
-    `dry_run` or `apply` and a `reason`. The dry run returns the cleanup plan (counts, up to 300 lines and
+    `dry_run` or `apply` and a `reason`. It works only on the console workspace and The Oxford Group. The dry run returns the cleanup plan (counts, up to 300 lines and
     `plan_hash`; see `docs/PROMO-MODEL.md`, "One promo, one row"); `apply` needs that `plan_hash`, plans
     again and applies only when the plan is unchanged, and returns what was done. Audited as
     `promo.dedupe_planned` / `promo.dedupe_applied`, plus one entry per merged, moved or re-owned promo.

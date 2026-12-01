@@ -21,7 +21,7 @@
  * and the result shown later; none of them goes into a request.
  */
 import MAIL_MONTHS from "../../../../../modules/promo-studio/model/artifacts/mail-months.json";
-import { DEFAULT_MODEL } from "@pubcommand/ai";
+import { DEFAULT_MODEL, jevConfigured } from "@pubcommand/ai";
 import { readS3Config } from "@pubcommand/core";
 import { appendOrgAudit, platformTx, tenantDb, type Prisma } from "@pubcommand/db";
 import { s3Get } from "@/lib/s3";
@@ -470,19 +470,29 @@ async function score(input: ScorePromoInput, startedAt: string): Promise<ScoreOu
   const promo = await db.promo.findFirst({ where: { id: input.promoId, brandId: input.brandId, deletedAt: null } });
   if (!promo) return { status: "failed", reason: "That promo no longer exists." };
   let bucket = bucketOf(promo);
-  // No bucket and no telling promo type: ask Jev (classify.ts); a confident answer is stored on the promo.
-  const jevBucket = bucket ? null : await classifyBucket(promo.sourceText);
-  if (jevBucket) {
-    bucket = jevBucket.bucket;
-    await db.promo.updateMany({ where: { id: promo.id }, data: { bucket } });
-  }
-  if (!bucket) return { status: "failed", reason: "Set front-end or back-end (or the promo type) first." };
+  const noBucket = "Set front-end or back-end (or the promo type) first.";
+  // Without a bucket only Jev can decide it, from the version being scored: stop before any reading when Jev is off.
+  if (!bucket && !jevConfigured()) return { status: "failed", reason: noBucket };
   const code = await creativeCodeOf(db, promo);
   const ctx: Ctx = { organizationId: input.organizationId, promoId: promo.id, actorId: input.actorId, versionId: input.versionId ?? null, codeKey: code.codeKey, readingIds: [] };
 
   const version = await versionToScore(db, ctx, promo, input.versionId, startedAt, input.trigger);
   if ("error" in version) return { status: "failed", reason: version.error };
   ctx.versionId = version.id;
+  // No bucket and no telling promo type: ask Jev (classify.ts) about the copy being scored; a confident answer is stored on the promo.
+  const jevBucket = bucket ? null : await classifyBucket(version.text);
+  if (jevBucket) {
+    bucket = jevBucket.bucket;
+    await db.promo.updateMany({ where: { id: promo.id }, data: { bucket } });
+    await appendOrgAudit(input.organizationId, {
+      actorId: input.actorId,
+      action: "promo.bucket_set",
+      targetType: "promo",
+      targetId: promo.id,
+      metadata: { bucket, previous: promo.bucket ?? null, source: "jev", confidence: jevBucket.confidence, versionId: version.id },
+    });
+  }
+  if (!bucket) return { status: "failed", reason: noBucket };
   const clean = cleanForModel(version.text, { promoCode: promo.promoCode, fileName: promo.filename, title: promo.title, codes: code.all });
   if (clean.length < MIN_TEXT_CHARS) return { status: "failed", reason: "After cleaning there is too little copy to read." };
   const hash = copyHash(clean);

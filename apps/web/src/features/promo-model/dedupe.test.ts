@@ -2,13 +2,15 @@ import { execSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { platformTx, rawPrisma } from "@pubcommand/db";
-import { applyDedupe, jaccard, normalizeTitle, planDedupe, planHash, resolveMergedPromo, shingles, type DedupePlan } from "./dedupe";
+import { applyDedupe, isCreativeCodeKey, isMarketPublisher, jaccard, normalizeTitle, ownerPublisher, planDedupe, planHash, resolveMergedPromo, shingles, type DedupePlan } from "./dedupe";
 
 /**
  * One promo, one row, against the local database: console copies fold into their originals with their children,
  * an Oxford Club promo in the console moves into the owner organization with its analysis and files, a promo the owner
  * already has (same text) merges instead of moving, market promos become external, near duplicates are flagged (Jev
- * mocked) and never merged, exact duplicates inside one organization fold, and a second run changes nothing.
+ * mocked) and never merged, a shared creative code with different copy is flagged (not merged), copies whose original
+ * is gone and unknown publishers stay internal, performance rows and packages follow a merge, a failing core-table
+ * update rolls a move back, exact duplicates inside one organization fold, and a second run changes nothing.
  * Creates its own organizations, brands and promos.
  */
 process.env.DATABASE_URL ??= "postgresql://postgres:postgres@127.0.0.1:5432/pubcommand";
@@ -32,6 +34,15 @@ function copy(seed: number, n = 400): string {
 describe("dedupe helpers", () => {
   it("normalizes titles and measures similarity", () => {
     expect(normalizeTitle("War WHALE LEGAL FINAL - Copy.docx")).toBe(normalizeTitle("War WHALE LEGAL FINAL.docx"));
+    expect(ownerPublisher("Oxford Club.")).toBe(ownerPublisher("The Oxford Club"));
+    expect(ownerPublisher(" MTA ")).toBe(ownerPublisher("Monument Traders Alliance"));
+    expect(ownerPublisher("Paradigm Press")).toBeNull();
+    expect(isMarketPublisher("the Porter & Co.")).toBe(true);
+    expect(isMarketPublisher("Chaiken Analytics")).toBe(true);
+    expect(isMarketPublisher("Acme Weekly")).toBe(false);
+    expect(isCreativeCodeKey("TPU")).toBe(false);
+    expect(isCreativeCodeKey("TBD123")).toBe(false);
+    expect(isCreativeCodeKey("TPU1234")).toBe(true);
     const a = shingles(copy(1));
     expect(jaccard(a, shingles(copy(1)))).toBe(1);
     expect(jaccard(a, shingles(copy(2)))).toBeLessThan(0.05);
@@ -73,6 +84,9 @@ describe("planDedupe / applyDedupe", () => {
     await db.promoVersion.create({ data: { organizationId: consoleOrg.id, brandId: consoleBrand.id, promoId: p.C1!, label: "Alt lead", source: "pasted", text: "alt", copyHash: `alt-${suffix}` } });
     await file(consoleOrg.id, p.C1!, "copy-only.pdf", "copy bytes");
     await file(consoleOrg.id, p.C1!, "o1.pdf", "original bytes");
+    await file(consoleOrg.id, p.C1!, "O1.pdf", "different bytes, same name");
+    await db.promoPerformance.create({ data: { organizationId: consoleOrg.id, brandId: consoleBrand.id, codeKey: `PERF${suffix.toUpperCase()}`, promoCode: `PERF-${suffix}`, promoId: p.C1! } });
+    await db.promoPackage.create({ data: { organizationId: consoleOrg.id, brandId: consoleBrand.id, promoId: p.C1!, title: "Copy package" } });
 
     // 2. An Oxford Club promo that only the console has: it moves.
     await promo("M1", { ...inConsole, sourceText: copy(2), publisher: "  the oxford club ", createdAt: later(4) });
@@ -93,12 +107,32 @@ describe("planDedupe / applyDedupe", () => {
     await promo("N1", { ...inConsole, sourceText: base.join(" "), publisher: "Banyan Hill" });
     await promo("N2", { ...inConsole, sourceText: [...base.slice(0, 340), ...copy(66, 60).split(" ")].join(" "), publisher: "Banyan Hill" });
 
+    // 8. Same creative code, different copy: the console promo moves (alias "Oxford Club.") and the pair is flagged.
+    const code = `TPX${suffix.toUpperCase()}9`;
+    await promo("O5", { organizationId: owner.id, brandId: oxfordClub.id, sourceText: copy(8) });
+    await db.promoCode.create({ data: { organizationId: owner.id, promoId: p.O5!, kind: "creative", code, codeKey: code } });
+    await promo("M3", { ...inConsole, sourceText: copy(9), publisher: "Oxford Club.", promoCode: "TPU" });
+    await db.promoCode.create({ data: { organizationId: consoleOrg.id, promoId: p.M3!, kind: "creative", code, codeKey: code } });
+
+    // 9. A copy whose original is gone and 10. an unknown publisher: both stay internal, listed.
+    await promo("ORPH", { ...inConsole, sourceText: copy(11), publisher: "Paradigm Press", copiedFromId: "00000000-0000-4000-8000-000000000001" });
+    await promo("UNK", { ...inConsole, sourceText: copy(12), publisher: "Acme Weekly" });
+
+    // 11. A move whose file update fails: rolled back as a whole.
+    await promo("M4", { ...inConsole, sourceText: copy(10), publisher: " MTA " });
+    await db.promoAnalysis.create({ data: { organizationId: consoleOrg.id, promoId: p.M4!, version: 1, model: "m", result: {} } });
+    await file(consoleOrg.id, p.M4!, `boom-${suffix}.pdf`, "boom");
+    await db.$executeRawUnsafe(`CREATE OR REPLACE FUNCTION dd_boom_${suffix}() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN IF OLD.filename = 'boom-${suffix}.pdf' THEN RAISE EXCEPTION 'boom'; END IF; RETURN NEW; END; $f$`);
+    await db.$executeRawUnsafe(`CREATE TRIGGER dd_boom_${suffix} BEFORE UPDATE ON promo_files FOR EACH ROW EXECUTE FUNCTION dd_boom_${suffix}()`);
+
     // 7. Exact duplicates inside the owner: the newer folds into the older.
     await promo("O3", { ...inOwner, sourceText: copy(7), createdAt: later(7) });
     await promo("O4", { ...inOwner, sourceText: copy(7), createdAt: later(8) });
   });
 
   afterAll(async () => {
+    await db.$executeRawUnsafe(`DROP TRIGGER IF EXISTS dd_boom_${suffix} ON promo_files`);
+    await db.$executeRawUnsafe(`DROP FUNCTION IF EXISTS dd_boom_${suffix}()`);
     const all = Object.values(p);
     await platformTx((tx) => tx.promoDuplicateFlag.deleteMany({ where: { OR: [{ leftPromoId: { in: all } }, { rightPromoId: { in: all } }] } }));
     await db.promo.updateMany({ where: { id: { in: all } }, data: { mergedIntoId: null } });
@@ -117,11 +151,19 @@ describe("planDedupe / applyDedupe", () => {
     expect(line("fold_duplicate", "O4")).toMatchObject({ winnerId: p.O3, rule: "same_text" });
     expect(line("set_ownership", "E1")).toMatchObject({ ownership: "external" });
     expect(line("unknown_publisher", "B1")).toBeTruthy();
-    const flag = plan.lines.find((l) => l.action === "flag");
-    expect(flag).toMatchObject({ rule: "near_text", score: 0.83 });
-    expect([flag!.promoId, flag!.otherId].sort()).toEqual([p.N1, p.N2].sort());
-    expect(judge).toHaveBeenCalledTimes(1);
-    expect(plan.counts).toMatchObject({ fold_copy: 1, move: 1, merge: 1, fold_duplicate: 1, flag: 1, unknown_publisher: 1 });
+    expect(line("unknown_publisher", "UNK")).toBeTruthy();
+    expect(line("orphan_copy", "ORPH")).toBeTruthy();
+    expect(line("set_ownership", "ORPH")).toBeUndefined();
+    expect(line("move", "M3")).toMatchObject({ to: { orgId: ids.owner, brandId: ids.oxfordClub } });
+    expect(line("merge", "M3")).toBeUndefined();
+    expect(line("move", "M4")).toMatchObject({ to: { orgId: ids.owner, brandId: ids.mta } });
+    const near = plan.lines.find((l) => l.action === "flag" && l.rule === "near_text");
+    expect(near).toMatchObject({ score: 0.83 });
+    expect([near!.promoId, near!.otherId].sort()).toEqual([p.N1, p.N2].sort());
+    const sameCode = plan.lines.find((l) => l.action === "flag" && l.rule === "same_code");
+    expect([sameCode!.promoId, sameCode!.otherId].sort()).toEqual([p.M3, p.O5].sort());
+    expect(judge).toHaveBeenCalledTimes(2);
+    expect(plan.counts).toMatchObject({ fold_copy: 1, move: 3, merge: 1, fold_duplicate: 1, flag: 2, unknown_publisher: 2, orphan_copy: 1, set_ownership: 3 });
     expect(plan.hash).toBe(planHash(plan.lines));
     // Read-only.
     expect((await db.promo.findUniqueOrThrow({ where: { id: p.M1! } })).organizationId).toBe(ids.console);
@@ -129,8 +171,15 @@ describe("planDedupe / applyDedupe", () => {
 
   it("applies the plan", async () => {
     const result = await applyDedupe(plan, { actorId: null });
-    expect(result.failed).toBe(0);
-    expect(result.done).toMatchObject({ fold_copy: 1, move: 1, merge: 1, fold_duplicate: 1, flag: 1, set_ownership: plan.counts.set_ownership });
+    expect(result.failed).toBe(1);
+    expect(result.errors[0]).toMatch(/move .*boom/);
+    expect(result.done).toMatchObject({ fold_copy: 1, move: 2, merge: 1, fold_duplicate: 1, flag: 2, set_ownership: 3 });
+
+    // The failed move rolled back completely.
+    const m4 = await db.promo.findUniqueOrThrow({ where: { id: p.M4! } });
+    expect([m4.organizationId, m4.brandId, m4.ownership]).toEqual([ids.console, ids.consoleBrand, "internal"]);
+    expect((await db.promoAnalysis.findFirstOrThrow({ where: { promoId: p.M4! } })).organizationId).toBe(ids.console);
+    expect((await db.promoFile.findFirstOrThrow({ where: { promoId: p.M4! } })).organizationId).toBe(ids.console);
 
     // Copy folded: soft-deleted, its own analysis, version and file now on the original; the duplicate file stays behind.
     const c1 = await db.promo.findUniqueOrThrow({ where: { id: p.C1! } });
@@ -143,8 +192,22 @@ describe("planDedupe / applyDedupe", () => {
     ]);
     expect(o1Analyses[1]!.createdAt.toISOString()).toBe("2026-01-02T00:00:00.000Z"); // the original's own review stays current
     expect((await db.promoVersion.findMany({ where: { promoId: p.O1! } })).map((v) => [v.label, v.organizationId, v.brandId])).toEqual([["Alt lead", ids.owner, ids.mta]]);
-    expect((await db.promoFile.findMany({ where: { promoId: p.O1! }, orderBy: { filename: "asc" } })).map((f) => f.filename)).toEqual(["copy-only.pdf", "o1.pdf"]);
+    // Same content stays behind; same name with different content moves under a new name.
+    expect((await db.promoFile.findMany({ where: { promoId: p.O1! }, orderBy: { filename: "asc" } })).map((f) => f.filename)).toEqual(["copy-only.pdf", "o1.pdf", "O1 (2).pdf"].sort());
     expect(await db.promoFile.count({ where: { promoId: p.C1! } })).toBe(1);
+    expect(result.conflicts.some((c) => c.includes(p.C1!) && c.includes("o1.pdf"))).toBe(true);
+    // Performance rows and packages follow the merge.
+    expect(await db.promoPerformance.findFirstOrThrow({ where: { codeKey: `PERF${suffix.toUpperCase()}` } })).toMatchObject({ promoId: p.O1, organizationId: ids.owner, brandId: ids.mta });
+    expect(await db.promoPackage.findFirstOrThrow({ where: { title: "Copy package", promoId: p.O1! } })).toMatchObject({ organizationId: ids.owner, brandId: ids.mta });
+    const mergeAudit = await db.platformAuditLog.findFirstOrThrow({ where: { targetId: p.C1!, action: "promo.merged" } });
+    expect(mergeAudit.metadata).toMatchObject({ winnerId: p.O1, movedIds: { other: { promo_performance: expect.any(Array), promo_packages: expect.any(Array) } } });
+    expect(Object.keys((mergeAudit.metadata as { versionMap: object }).versionMap)).toHaveLength(2);
+
+    // Same creative code, different copy: moved, not merged.
+    const m3 = await db.promo.findUniqueOrThrow({ where: { id: p.M3! } });
+    expect([m3.organizationId, m3.brandId, m3.mergedIntoId, m3.deletedAt]).toEqual([ids.owner, ids.oxfordClub, null, null]);
+    expect((await db.promo.findUniqueOrThrow({ where: { id: p.ORPH! } })).ownership).toBe("internal");
+    expect((await db.promo.findUniqueOrThrow({ where: { id: p.UNK! } })).ownership).toBe("internal");
 
     // Moved with its analysis, files and training example; internal.
     const m1 = await db.promo.findUniqueOrThrow({ where: { id: p.M1! } });
@@ -163,7 +226,7 @@ describe("planDedupe / applyDedupe", () => {
     expect((await db.promo.findUniqueOrThrow({ where: { id: p.B1! } })).ownership).toBe("internal");
 
     // Near duplicates: a flag, both promos still live.
-    const flags = await platformTx((tx) => tx.promoDuplicateFlag.findMany({ where: { leftPromoId: { in: [p.N1!, p.N2!] } } }));
+    const flags = await platformTx((tx) => tx.promoDuplicateFlag.findMany({ where: { leftPromoId: { in: [p.N1!, p.N2!] }, rule: "near_text" } }));
     expect(flags).toHaveLength(1);
     expect(flags[0]).toMatchObject({ rule: "near_text", status: "open", score: 0.83 });
     expect(await db.promo.count({ where: { id: { in: [p.N1!, p.N2!] }, deletedAt: null, mergedIntoId: null } })).toBe(2);
@@ -174,11 +237,17 @@ describe("planDedupe / applyDedupe", () => {
   });
 
   it("is idempotent: the same plan again changes nothing, and a new plan has nothing left to do", async () => {
+    // With the failure gone, only the move that failed is still to do.
+    await db.$executeRawUnsafe(`DROP TRIGGER IF EXISTS dd_boom_${suffix} ON promo_files`);
+    const retry = await applyDedupe(plan, { actorId: null });
+    expect(retry.done).toEqual({ move: 1 });
+    expect(retry.failed).toBe(0);
+    expect((await db.promo.findUniqueOrThrow({ where: { id: p.M4! } })).organizationId).toBe(ids.owner);
     const again = await applyDedupe(plan, { actorId: null });
     expect(again.done).toEqual({});
     expect(again.failed).toBe(0);
     const next = await planDedupe(options());
-    expect(next.lines.map((l) => l.action)).toEqual(["unknown_publisher"]);
+    expect(next.lines.map((l) => l.action).sort()).toEqual(["orphan_copy", "unknown_publisher", "unknown_publisher"]);
   });
 
   it("resolves a merged promo's old link to the winner", async () => {

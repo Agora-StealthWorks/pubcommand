@@ -18,6 +18,7 @@ vi.mock("@pubcommand/ai", async (importOriginal) => ({
   runStructured: (...a: unknown[]) => runStructured(...a),
   askJev: (...a: unknown[]) => askJev(...a),
   aiConfigured: () => true,
+  jevConfigured: () => true,
 }));
 
 const { afterReview, bucketOf, cleanForModel, isLate, productOf, r2Key, scorePromoVersion, scoringContext, scoringSlots, scoringState, shouldAutoScore, UPLOAD_SOURCE } = await import("./pipeline");
@@ -248,6 +249,8 @@ describe("scorePromoVersion", () => {
     const p = await platformTx((tx) => tx.promoPrediction.findUniqueOrThrow({ where: { id: (out as { predictionId: string }).predictionId } }));
     expect(p.bucket).toBe("back_end");
     expect(p.parts).toMatchObject({ bucketSource: "jev", bucketConfidence: 0.91 });
+    const [audit] = await tenantDb(ids.org).auditLog.findMany({ where: { action: "promo.bucket_set", targetId: promo.id } });
+    expect(audit).toMatchObject({ targetType: "promo", metadata: { bucket: "back_end", source: "jev", previous: null } });
 
     // A promo with a type never asks Jev, and its parts carry no bucketSource.
     askJev.mockClear();
