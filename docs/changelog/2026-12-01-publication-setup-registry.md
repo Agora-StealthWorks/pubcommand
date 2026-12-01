@@ -32,8 +32,8 @@ apps: [pubsetup, ispy, console]
 - Publication Setup only writes to a registry publication whose publisher is linked to the record's organization
   (warning `not_owner` otherwise). Names are compared on the first 120 characters (a longer registry name is cut for
   Publication Setup and never pushed back). Clearing a registry code keeps it cleared. Archived records are skipped.
-- A failed update says so in the save notice; the nightly job pushes a record changed after its registry publication
-  (name or code differ) to the registry. Warnings are typed (`calendar_code_clash`, `calendar_code_invalid`,
+- A failed update says so in the save notice and writes `ispy.publication.setup_push_failed` (platform audit); the
+  nightly job pushes only those records (failure newer than their last successful sync) to the registry. Warnings are typed (`calendar_code_clash`, `calendar_code_invalid`,
   `registry_code_clash`, `code_mismatch`, `not_owner`, `failed`); those from create, import and the job go to the
   platform audit (`ispy.publication_setup.sync_warning`), merge warnings to the merge notice.
 - Records changed by a registry save, a merge or the job get their Brain note and the brand's websites refreshed.

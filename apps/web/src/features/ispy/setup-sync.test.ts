@@ -182,10 +182,16 @@ describe("publication setup ↔ registry sync", () => {
     expect(audit?.targetType).toBe("job");
   });
 
-  it("the reconcile job repairs a record saved after its registry publication (a push that failed)", async () => {
+  it("the reconcile job repairs only records whose push failed, not records merely saved last", async () => {
+    // Saved last in Publication Setup, but no failed push: listed, never pushed.
+    await setCalendar(ids.calB, { name: `Beta Edited ${S}` });
+    // A failed push (as pushSetupToRegistry records it).
     await setCalendar(ids.calA, { name: `Alpha Repaired ${S}` });
+    await platformTx((tx) => tx.platformAuditLog.create({ data: { action: "ispy.publication.setup_push_failed", targetType: "calendar_publication", targetId: ids.calA } }));
     const run = await reconcilePublicationSetup();
     expect(run.repaired).toBeGreaterThanOrEqual(1);
+    expect((await registry(ids.pubB)).name).not.toBe(`Beta Edited ${S}`);
+    expect(run.names.map((n) => n.calendarPublicationId)).toContain(ids.calB);
     const pub = await registry(ids.pubA);
     expect(pub.name).toBe(`Alpha Repaired ${S}`);
     expect(pub.aliases).toContain(`Alpha Setup ${S}`);

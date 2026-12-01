@@ -92,9 +92,10 @@ identical both ways:
   tier is empty. The tier (Free, Mid-tier, High-ticket…) and `pub_type` (Free newsletter, Alert service…) say more
   than the funnel, so they are never overwritten.
 - **The job `ispy.sync-publication-setup`** (nightly, and from Usage → Jobs) fills what is missing on every linked
-  pair (a registry publication with no code takes the record's; an empty tier takes the funnel). A record changed
-  after its registry publication whose name or code differs is pushed to the registry (a Publication Setup save whose
-  update failed), under the same rules. Other names that differ are listed in the job's log and never overwritten;
+  pair (a registry publication with no code takes the record's; an empty tier takes the funnel). A record whose
+  Publication Setup update failed (platform audit `ispy.publication.setup_push_failed`, newer than the record's last
+  successful sync) and whose name or code differs is pushed to the registry, under the same rules. Nothing else is
+  pushed: a name that differs for any other reason is fixed by a person. Other names that differ are listed in the job's log and never overwritten;
   codes that differ are counted. Archived records are skipped. It is idempotent and audited on the platform with the
   counts; records it changes get their Brain note and websites refreshed.
 - Every change to a record is audited on its organization (`pubsetup.publication.registry_synced`,
