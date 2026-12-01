@@ -1,0 +1,136 @@
+{
+ "type": "object",
+ "properties": {
+  "new": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "one": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "hook": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "spec": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "event": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "emo": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "cred": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "big": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "topic": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "type": {
+   "type": "string",
+   "enum": [
+    "O",
+    "P",
+    "R",
+    "S",
+    "C",
+    "T"
+   ]
+  },
+  "fmt": {
+   "type": "string",
+   "enum": [
+    "L",
+    "V",
+    "E",
+    "X"
+   ]
+  },
+  "gut": {
+   "type": "integer",
+   "enum": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  }
+ },
+ "required": [
+  "new",
+  "one",
+  "hook",
+  "spec",
+  "event",
+  "emo",
+  "cred",
+  "big",
+  "topic",
+  "type",
+  "fmt",
+  "gut"
+ ],
+ "additionalProperties": false
+}

@@ -1,6 +1,6 @@
 """Send each promo to a reader model through OpenRouter's chat completions API and save its rubric answers.
 
-Usage:  OPENROUTER_API_KEY=...  python3 -I run_reader_openrouter.py <model-id> --rubric 1|2 --out answers.jsonl [--only 1,2,3] [--workers 5]
+Usage:  OPENROUTER_API_KEY=...  python3 -I run_reader_openrouter.py <model-id> --rubric 1|2|opening --out answers.jsonl [--only 1,2,3] [--workers 5]
 
 Checked against OpenRouter's API on 2026-11-30: POST https://openrouter.ai/api/v1/chat/completions, OpenAI-shaped body,
 `response_format: {type: json_schema, json_schema: {strict: true, schema}}` for models that list `structured_outputs`,
@@ -18,32 +18,38 @@ import os, re, sys, json, glob, time, argparse, threading, urllib.request, urlli
 from concurrent.futures import ThreadPoolExecutor
 
 ap = argparse.ArgumentParser()
-ap.add_argument('model'); ap.add_argument('--rubric', type=int, default=2); ap.add_argument('--out', required=True)
+ap.add_argument('model'); ap.add_argument('--rubric', default='2', help='1 (full reading), 2 (second reading) or opening (MODEL_SPEC 4c)')
+ap.add_argument('--out', required=True)
 ap.add_argument('--pack', default='..'); ap.add_argument('--only', default=''); ap.add_argument('--workers', type=int, default=5)
 ap.add_argument('--max-tokens', type=int, default=16000)
+ap.add_argument('--no-seed', action='store_true', help='leave out the seed parameter (providers that reject it)')
 a = ap.parse_args()
 HERE = os.path.dirname(os.path.abspath(__file__))
 RC = os.path.join(HERE, '..', '..', 'reader-compare')
 URL = os.environ.get('CHAT_URL', 'https://openrouter.ai/api/v1/chat/completions')
+PART = {'1': 'r1', '2': 'r2', 'r1': 'r1', 'r2': 'r2', 'opening': 'opening'}[str(a.rubric)]
 
-if a.rubric == 2:
-    SYSTEM = open(os.path.join(RC, 'r2_system.txt')).read()
-    SCHEMA = json.load(open(os.path.join(RC, 'r2_schema.json')))
-    folder = f'{a.pack}/inputs/promo_copy_excerpts'
-else:
-    SYSTEM = ('You are a blind reader. Follow the instructions below, but instead of writing a file, reply with ONE JSON object '
-              'for the single promo you are given, with exactly the keys listed, and nothing else.\n\n' + open(f'{a.pack}/RUBRIC.md').read())
-    SCHEMA = None
-    folder = f'{a.pack}/inputs/promo_copy_full'
-KEYS = list(SCHEMA['properties']) if SCHEMA else None
-RANGES = {k: (min(v['enum']), max(v['enum'])) for k, v in SCHEMA['properties'].items()} if SCHEMA else {}
+# System prompt and schema: the app's API prompts (exported by export_prompts.ts). r1 = RUBRIC.md, r2 = RUBRIC2.md
+# question wording word for word; opening = the opening items of rubric-text/rubrics.ts.
+SYSTEM = open(os.path.join(RC, f'{PART}_system.txt')).read()
+SCHEMA = json.load(open(os.path.join(RC, f'{PART}_schema.json')))
+# Inputs: r2 reads the lead-and-close excerpts; r1 the full copy (already cut to first 9,000 + last 5,000 words when
+# over 14,000, with the app's omitted-middle marker); opening the first 170 words of the full copy (excerpts.ts openingText).
+folder = f'{a.pack}/inputs/promo_copy_excerpts' if PART == 'r2' else f'{a.pack}/inputs/promo_copy_full'
+KEYS = list(SCHEMA['properties'])
+
+
+def opening_text(copy, n=170):
+    t = re.sub(r'\s+', ' ', re.sub(r'[#*_>|`]+', ' ', copy)).strip()
+    return ' '.join(t.split()[:n])
 
 
 def call_model(system, user):
-    body = {'model': a.model, 'temperature': 0, 'seed': 0, 'max_tokens': a.max_tokens, 'usage': {'include': True},
+    body = {'model': a.model, 'temperature': 0, 'max_tokens': a.max_tokens, 'usage': {'include': True},
             'messages': [{'role': 'system', 'content': system}, {'role': 'user', 'content': user}]}
+    if not a.no_seed: body['seed'] = 0
     if SCHEMA:
-        body['response_format'] = {'type': 'json_schema', 'json_schema': {'name': f'rubric{a.rubric}_answers', 'strict': True, 'schema': SCHEMA}}
+        body['response_format'] = {'type': 'json_schema', 'json_schema': {'name': f'{PART}_answers', 'strict': True, 'schema': SCHEMA}}
     req = urllib.request.Request(URL, data=json.dumps(body).encode(), headers={
         'Authorization': 'Bearer ' + os.environ['OPENROUTER_API_KEY'], 'Content-Type': 'application/json',
         'X-Title': 'promo-model reader compare'})
@@ -53,16 +59,24 @@ def call_model(system, user):
 
 
 def parse(txt):
-    """One JSON object with exactly the rubric keys; numbers coerced, rounded and clipped as the app's validator does."""
+    """One JSON object with exactly the rubric keys; integers coerced, rounded and clipped, categories checked, as the
+    app's validator does."""
     s, e = txt.find('{'), txt.rfind('}')
     raw = json.loads(txt[s:e + 1])
-    if not KEYS: return raw
     missing = [k for k in KEYS if raw.get(k) is None]
     if missing: raise ValueError(f'missing keys {missing}')
     extra = set(raw) - set(KEYS) - {'n'}
     out = {}
     for k in KEYS:
-        lo, hi = RANGES[k]; out[k] = min(hi, max(lo, round(float(raw[k]))))
+        q = SCHEMA['properties'][k]
+        if q['type'] == 'integer':
+            out[k] = min(max(q['enum']), max(min(q['enum']), round(float(raw[k]))))
+        elif 'enum' in q:
+            v = str(raw[k]).strip()
+            if v not in q['enum']: raise ValueError(f'{k} has unexpected value {v[:40]!r}')
+            out[k] = v
+        else:
+            out[k] = str(raw[k]).strip()[:200]
     return out, sorted(extra)
 
 
@@ -81,7 +95,9 @@ print(f'{len(done)} already answered, {len(todo)} to go, model {a.model}', flush
 
 def one(item):
     n, path = item
-    user = '<promo>\n' + re.sub(r'</?promo\b[^>]*>', ' ', open(path).read(), flags=re.I) + '\n</promo>'
+    text = open(path).read()
+    if PART == 'opening': text = opening_text(text)
+    user = '<promo>\n' + re.sub(r'</?promo\b[^>]*>', ' ', text, flags=re.I) + '\n</promo>'
     for attempt in range(12):   # 429s (OpenRouter's per-minute limit) wait and retry; other errors also retry
         try:
             txt, usage, model, provider = call_model(SYSTEM, user)

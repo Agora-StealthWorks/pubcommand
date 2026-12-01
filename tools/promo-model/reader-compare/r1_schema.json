@@ -1,0 +1,557 @@
+{
+ "type": "object",
+ "properties": {
+  "kind": {
+   "type": "string",
+   "enum": [
+    "full",
+    "partial",
+    "upsell",
+    "not_promo"
+   ]
+  },
+  "format": {
+   "type": "string",
+   "enum": [
+    "letter",
+    "interview",
+    "event",
+    "other"
+   ]
+  },
+  "n_alt_leads": {
+   "type": "integer",
+   "enum": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20
+   ]
+  },
+  "recognised": {
+   "type": "integer",
+   "enum": [
+    0,
+    1
+   ]
+  },
+  "l_new": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "l_one": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "l_hook": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "l_specific": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "l_event": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "l_emotion": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "l_cred": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "l_big": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "l_topical": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "l_curiosity": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "l_fouru": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "lead_type": {
+   "type": "string",
+   "enum": [
+    "offer",
+    "promise",
+    "problem_solution",
+    "secret",
+    "proclamation",
+    "story"
+   ]
+  },
+  "emotion": {
+   "type": "string",
+   "enum": [
+    "greed",
+    "fear",
+    "anger",
+    "curiosity",
+    "hope",
+    "other"
+   ]
+  },
+  "awareness": {
+   "type": "integer",
+   "enum": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ]
+  },
+  "lead_fit": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "big_idea": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "one_belief": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "mechanism": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "different": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "new_opportunity": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "villain": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "promise_size": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "promise_believable": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "proof_amount": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "proof_variety": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "proof_adjacent": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "track_record": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "testimonials": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "story": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "voice": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "reader_focus": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "benefits_dimensional": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "objections": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "pull_through": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "confusing": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "unbelievable": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "boring": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "offer_clarity": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "offer_value": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "price_justified": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "guarantee": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "urgency_real": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "cta": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "free_reveal": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "hype": {
+   "type": "integer",
+   "enum": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "overall": {
+   "type": "integer",
+   "enum": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "overall_lead": {
+   "type": "integer",
+   "enum": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "strongest": {
+   "type": "string"
+  },
+  "weakest": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "kind",
+  "format",
+  "n_alt_leads",
+  "recognised",
+  "l_new",
+  "l_one",
+  "l_hook",
+  "l_specific",
+  "l_event",
+  "l_emotion",
+  "l_cred",
+  "l_big",
+  "l_topical",
+  "l_curiosity",
+  "l_fouru",
+  "lead_type",
+  "emotion",
+  "awareness",
+  "lead_fit",
+  "big_idea",
+  "one_belief",
+  "mechanism",
+  "different",
+  "new_opportunity",
+  "villain",
+  "promise_size",
+  "promise_believable",
+  "proof_amount",
+  "proof_variety",
+  "proof_adjacent",
+  "track_record",
+  "testimonials",
+  "story",
+  "voice",
+  "reader_focus",
+  "benefits_dimensional",
+  "objections",
+  "pull_through",
+  "confusing",
+  "unbelievable",
+  "boring",
+  "offer_clarity",
+  "offer_value",
+  "price_justified",
+  "guarantee",
+  "urgency_real",
+  "cta",
+  "free_reveal",
+  "hype",
+  "overall",
+  "overall_lead",
+  "strongest",
+  "weakest"
+ ],
+ "additionalProperties": false
+}
