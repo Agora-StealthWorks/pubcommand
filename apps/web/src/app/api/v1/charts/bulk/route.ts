@@ -4,6 +4,7 @@ import { botBulkRows, botSpec } from "../../../../../../../../modules/charts/bot
 import { apiError, apiJson, findTemplate, readJson, templatesFor, withApi } from "@/features/charts/api";
 import { todayIso } from "@/features/charts/market";
 import { runBulk } from "@/features/charts/server";
+import { withBufferedBody } from "@/lib/buffered-body";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +12,7 @@ export const dynamic = "force-dynamic";
  * Up to 100 charts in one call. Every row is validated first (one bad row rejects the batch, naming it),
  * then the batch runs after the response, 4 charts at a time. Poll GET /api/v1/charts/batches/<id>.
  */
-export const POST = withApi("charts.bulk", async (ctx, request) => {
+const handlePost = withApi("charts.bulk", async (ctx, request) => {
   const parsed = await readJson(request);
   if (!parsed.ok) return parsed.response;
   const bulk = botBulkRows(parsed.body);
@@ -64,3 +65,5 @@ export const POST = withApi("charts.bulk", async (ctx, request) => {
   after(() => runBulk(scope, batch.id));
   return apiJson(202, { batchId: batch.id, status: "QUEUED", total: specs.length, statusUrl: `${ctx.origin}/api/v1/charts/batches/${batch.id}` });
 });
+
+export const POST = withBufferedBody(handlePost);

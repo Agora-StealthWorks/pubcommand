@@ -1,11 +1,12 @@
 import { agentHostOrigin } from "@/features/agents/context";
 import { registerClient } from "@/features/agents/oauth";
 import { oauthJson, preflight } from "../shared";
+import { withBufferedBody } from "@/lib/buffered-body";
 
 export const dynamic = "force-dynamic";
 
 /** Dynamic client registration (RFC 7591) for MCP connectors. */
-export async function POST(request: Request) {
+async function handlePost(request: Request) {
   const origin = await agentHostOrigin();
   if (!origin) return oauthJson(404, { error: "not_found" });
   let body: unknown;
@@ -19,3 +20,5 @@ export async function POST(request: Request) {
 }
 
 export const OPTIONS = preflight;
+
+export const POST = withBufferedBody(handlePost);

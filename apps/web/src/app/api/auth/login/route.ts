@@ -3,8 +3,9 @@ import { safeNextUrl } from "@pubcommand/core";
 import { rawPrisma } from "@pubcommand/db";
 import { NextResponse } from "next/server";
 import { establishSession, loginDestination, rootDomain } from "@/lib/auth";
+import { withBufferedBody } from "@/lib/buffered-body";
 
-export async function POST(request: Request) {
+async function handlePost(request: Request) {
   const form = await request.formData();
   const email = normalizeEmail(String(form.get("email") ?? ""));
   const password = String(form.get("password") ?? "");
@@ -28,3 +29,5 @@ export async function POST(request: Request) {
   // `next` may be a path on this host ("/settings"): resolve it here, since redirects need a full URL.
   return NextResponse.redirect(new URL(loginDestination({ staff: Boolean(staff), next, requestHost: host }), origin), 303);
 }
+
+export const POST = withBufferedBody(handlePost);

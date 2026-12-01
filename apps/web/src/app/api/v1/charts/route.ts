@@ -6,6 +6,7 @@ import { TOKEN_HELP } from "../../../../../../../modules/charts/tokens";
 import { CHART_JSON_SELECT, apiError, apiJson, chartJson, findTemplate, readJson, templatesFor, withApi } from "@/features/charts/api";
 import { todayIso } from "@/features/charts/market";
 import { saveChart } from "@/features/charts/server";
+import { withBufferedBody } from "@/lib/buffered-body";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +45,7 @@ export const GET = withApi(null, async (ctx) =>
 );
 
 /** Make one chart: the server fetches the data, draws it, saves it with the exact bars, returns links. */
-export const POST = withApi("charts.render", async (ctx, request) => {
+const handlePost = withApi("charts.render", async (ctx, request) => {
   const parsed = await readJson(request);
   if (!parsed.ok) return parsed.response;
   const body = (parsed.body ?? {}) as Record<string, unknown>;
@@ -75,3 +76,5 @@ export const POST = withApi("charts.render", async (ctx, request) => {
   if (!row) return apiError(500, "The chart was not saved.");
   return apiJson(201, chartJson(ctx.origin, row));
 });
+
+export const POST = withBufferedBody(handlePost);

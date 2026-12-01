@@ -7,12 +7,13 @@ import { sendEmail } from "@/lib/email";
 import { exposeMagicLinkOnPage, passwordResetLinkOrigin, systemEmailFrom } from "@/lib/mail";
 import { loadSystemEmailOverrides } from "@/features/system-emails/store";
 import { allowResetRequest } from "@/lib/password-throttle";
+import { withBufferedBody } from "@/lib/buffered-body";
 
 /**
  * "Forgot your password?" for PubCommand users. Works whether or not email sign-in is on.
  * Always answers with the same message, so it never tells whether an account exists.
  */
-export async function POST(request: Request) {
+async function handlePost(request: Request) {
   const proto = request.headers.get("x-forwarded-proto") ?? "http";
   const host = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "localhost:3000").split(",")[0]!.trim();
   const origin = `${proto}://${host}`;
@@ -44,3 +45,5 @@ export async function POST(request: Request) {
   }
   return NextResponse.redirect(dest, 303);
 }
+
+export const POST = withBufferedBody(handlePost);

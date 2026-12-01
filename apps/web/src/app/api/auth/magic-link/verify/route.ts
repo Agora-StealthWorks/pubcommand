@@ -2,6 +2,7 @@ import { buildSiteUrl, resolveSite } from "@pubcommand/core";
 import { rawPrisma } from "@pubcommand/db";
 import { NextResponse } from "next/server";
 import { checkMagicLink, establishSession, loginDestination, rootDomain, staffTwoFactorRequired, verifyMagicLink } from "@/lib/auth";
+import { withBufferedBody } from "@/lib/buffered-body";
 
 /**
  * Someone who arrived by a link (an invite) and has no password yet goes to Your account to set one,
@@ -93,7 +94,7 @@ export async function GET(request: Request) {
 }
 
 /** The Continue click: uses the link up and signs the person in. */
-export async function POST(request: Request) {
+async function handlePost(request: Request) {
   const url = new URL(request.url);
   const { host, origin } = requestOrigin(request);
   if (!sameOriginPost(request, host)) return NextResponse.redirect(new URL(INVALID, origin), 303);
@@ -113,3 +114,5 @@ export async function POST(request: Request) {
   const setPassword = !account.passwordHash && !needsTwoFactor ? await setPasswordDestination(consumed.userId, host, origin, url.searchParams) : null;
   return NextResponse.redirect(new URL(setPassword ?? loginDestination({ staff: Boolean(staff), next, requestHost: host }), origin), 303);
 }
+
+export const POST = withBufferedBody(handlePost);

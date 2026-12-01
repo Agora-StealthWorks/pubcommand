@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { cleanHeartbeat, orgIdForSlug, recordHeartbeat } from "@/features/usage/record";
 import { readSession } from "@/lib/auth";
 import { currentRequest } from "@/lib/request";
+import { withBufferedBody } from "@/lib/buffered-body";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +12,7 @@ export const dynamic = "force-dynamic";
  * activity, so an idle tab still signs out after the person's idle timeout. 401 tells the
  * page the session ended so it can reload to the sign-in page.
  */
-export async function POST(request: NextRequest) {
+async function handlePost(request: NextRequest) {
   let body: unknown;
   try {
     body = JSON.parse(await request.text());
@@ -40,3 +41,5 @@ export async function POST(request: NextRequest) {
   }
   return new NextResponse(null, { status: 204 });
 }
+
+export const POST = withBufferedBody(handlePost);

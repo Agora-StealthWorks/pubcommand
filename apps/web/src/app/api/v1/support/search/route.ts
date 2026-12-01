@@ -2,6 +2,7 @@ import { agentJson, clip, withAgent } from "@/features/support/agent-api";
 import { searchKnowledge } from "@/features/support/search";
 import { effectiveScope } from "../../../../../../../../modules/support/scope";
 import { CATEGORIES, type Category } from "../../../../../../../../modules/support/taxonomy";
+import { withBufferedBody } from "@/lib/buffered-body";
 
 export const dynamic = "force-dynamic";
 
@@ -28,4 +29,4 @@ const handler = withAgent("search_knowledge", async (ctx, params) => {
 });
 
 export const GET = handler;
-export const POST = handler;
+export const POST = withBufferedBody(handler);

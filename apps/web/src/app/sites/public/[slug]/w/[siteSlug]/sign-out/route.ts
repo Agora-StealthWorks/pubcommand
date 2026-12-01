@@ -1,6 +1,9 @@
 import { handleSignOut } from "@/features/websites/public-routes";
+import { withBufferedBody } from "@/lib/buffered-body";
 
-export async function POST(request: Request, { params }: { params: Promise<{ slug: string; siteSlug: string }> }) {
+async function handlePost(request: Request, { params }: { params: Promise<{ slug: string; siteSlug: string }> }) {
   const { slug, siteSlug } = await params;
   return handleSignOut(request, slug, siteSlug);
 }
+
+export const POST = withBufferedBody(handlePost);

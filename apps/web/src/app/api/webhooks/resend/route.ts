@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { applyResendEvent } from "@/features/email-log/store";
 import { parseResendEvent, verifyResendWebhook } from "@/features/email-log/webhook";
+import { withBufferedBody } from "@/lib/buffered-body";
 
 /**
  * Resend's webhook (https://app.<root>/api/webhooks/resend): delivered, bounced, complained,
  * opened and clicked events for emails in the email log. Signed with RESEND_WEBHOOK_SECRET
  * (the webhook's signing secret in Resend); anything unsigned or stale is refused.
  */
-export async function POST(request: Request) {
+async function handlePost(request: Request) {
   const secret = process.env.RESEND_WEBHOOK_SECRET?.trim() ?? "";
   if (!secret) return NextResponse.json({ error: "Webhook is not set up." }, { status: 503 });
   if (Number(request.headers.get("content-length") ?? 0) > 256_000) return NextResponse.json({ error: "Too large." }, { status: 413 });
@@ -37,3 +38,5 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Could not record the event." }, { status: 500 });
   }
 }
+
+export const POST = withBufferedBody(handlePost);

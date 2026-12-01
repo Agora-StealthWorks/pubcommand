@@ -2,11 +2,12 @@ import { hostOrganization } from "@/features/agents/context";
 import { organizationOfGrant, revokeToken } from "@/features/agents/oauth";
 import { currentRequest } from "@/lib/request";
 import { oauthJson, preflight, readForm } from "../shared";
+import { withBufferedBody } from "@/lib/buffered-body";
 
 export const dynamic = "force-dynamic";
 
 /** Token revocation (RFC 7009). */
-export async function POST(request: Request) {
+async function handlePost(request: Request) {
   const form = await readForm(request);
   const appHost = (await currentRequest()).site.kind === "app";
   const host = appHost ? null : await hostOrganization();
@@ -16,3 +17,5 @@ export async function POST(request: Request) {
 }
 
 export const OPTIONS = preflight;
+
+export const POST = withBufferedBody(handlePost);

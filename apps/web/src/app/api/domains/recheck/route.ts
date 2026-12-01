@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { providersFromEnv } from "@/features/domains/access";
 import { organizationsWithDomains, recheckDue } from "@/features/domains/service";
+import { withBufferedBody } from "@/lib/buffered-body";
 
 /**
  * Background re-check of every custom domain that is due (see RECHECK_AFTER_MS).
@@ -9,7 +10,7 @@ import { organizationsWithDomains, recheckDue } from "@/features/domains/service
  * Without DOMAINS_CRON_SECRET the route is off; domains are still re-checked
  * whenever someone opens Settings → Domains.
  */
-export async function POST(request: Request) {
+async function handlePost(request: Request) {
   const secret = process.env.DOMAINS_CRON_SECRET?.trim() ?? "";
   if (secret.length < 16) return Response.json({ ok: false, error: "DOMAINS_CRON_SECRET is not set" }, { status: 503 });
   const given = Buffer.from((request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, ""));
@@ -23,3 +24,5 @@ export async function POST(request: Request) {
   }
   return Response.json({ ok: true, checked });
 }
+
+export const POST = withBufferedBody(handlePost);
