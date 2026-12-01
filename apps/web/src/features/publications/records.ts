@@ -544,15 +544,9 @@ export type GuruProfile = {
   /** Emails on the guru's lists (any date) plus emails naming the guru (GURU_NAME_DAYS days), newest first. */
   emails: { count: number; capped: boolean; recent: RecentEmail[] };
   promos: { count: number; recent: ProfilePromo[] };
-  /** Publication Setup editors linked to this guru (only once pubsetup_editors.ispy_guru_id exists). */
+  /** Publication Setup editors who are this guru (pubsetup_editors.ispy_guru_id). */
   editors: GuruEditor[];
 };
-
-/** Does pubsetup_editors have the ispy_guru_id link yet? (Added by the Publication Setup ↔ registry work.) */
-async function editorsLinkReady(tx: IspyTx): Promise<boolean> {
-  const rows = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM information_schema.columns WHERE table_name = 'pubsetup_editors' AND column_name = 'ispy_guru_id'`;
-  return (rows[0]?.n ?? 0) > 0;
-}
 
 /**
  * The guru-email rule (cheap and bounded): an email belongs to a guru when it arrived on one of the guru's lists
@@ -599,17 +593,18 @@ export async function loadGuruProfile(id: string): Promise<GuruProfile | null> {
     const main = publishers.find((p) => p.id === g.publisherId) ?? null;
     const lists = g.lists.filter((l) => !l.list.deletedAt).map((l) => ({ id: l.list.id, name: l.list.name, isPrimary: l.isPrimary, isIgnored: l.isIgnored }));
     const emails = await guruEmails(tx, g, lists.filter((l) => !l.isIgnored).map((l) => l.id));
-    let editors: GuruEditor[] = [];
-    if (await editorsLinkReady(tx)) {
-      const rows = await tx.$queryRaw<{ id: string; name: string; slug: string; title: string | null; brandId: string; shortBio: string | null; longBio: string | null; specialties: string[]; orgId: string; orgName: string; orgSlug: string }[]>`
-        SELECT e.id, e.name, e.slug, e.title, e.brand_id AS "brandId", e.short_bio AS "shortBio", e.long_bio AS "longBio", e.specialties,
-               o.id AS "orgId", o.name AS "orgName", o.slug AS "orgSlug"
-        FROM pubsetup_editors e JOIN organizations o ON o.id = e.organization_id
-        WHERE e.ispy_guru_id = ${g.id}::uuid AND e.deleted_at IS NULL AND o.deleted_at IS NULL
-        ORDER BY e.name
-        LIMIT 20`;
-      editors = rows.map(({ orgId, orgName, orgSlug, ...r }) => ({ ...r, organization: { id: orgId, name: orgName, slug: orgSlug } }));
-    }
+    const editorRows = await tx.pubEditor.findMany({
+      where: { ispyGuruId: g.id, deletedAt: null },
+      orderBy: { name: "asc" },
+      take: 20,
+      select: { id: true, name: true, slug: true, title: true, brandId: true, shortBio: true, longBio: true, specialties: true, organizationId: true },
+    });
+    const editorOrgs = editorRows.length ? await tx.organization.findMany({ where: { id: { in: editorRows.map((e) => e.organizationId) }, deletedAt: null }, select: { id: true, name: true, slug: true } }) : [];
+    const editorOrg = new Map(editorOrgs.map((o) => [o.id, o]));
+    const editors: GuruEditor[] = editorRows.flatMap(({ organizationId, ...e }) => {
+      const organization = editorOrg.get(organizationId);
+      return organization ? [{ ...e, organization }] : [];
+    });
     return {
       guru: { id: g.id, name: g.name, aliases: g.aliases, feed: g.feed, notes: g.notes, isIgnored: g.isIgnored, isSecondaryVoice: g.isSecondaryVoice },
       publisher: main,

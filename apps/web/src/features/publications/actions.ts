@@ -6,6 +6,7 @@ import { after } from "next/server";
 import { requireIspyStaff } from "../ispy/console-auth";
 import { uuidOrNull } from "../ispy/console-form";
 import { syncRegistryNotes } from "../ispy/registry-note";
+import { scheduleRecordNotes } from "./brain-notes";
 import { linkOrganizationToPublisher, unlinkOrganizationPublisher } from "./link";
 
 /**
@@ -13,10 +14,10 @@ import { linkOrganizationToPublisher, unlinkOrganizationPublisher } from "./link
  * Needs platform.ispy.manage (it edits the Publications registry) and platform.orgs.manage. Audited in link.ts.
  */
 
-const orgPage = (organizationId: string, flash: { error?: string; notice?: string }): never => {
+function orgPage(organizationId: string, flash: { error?: string; notice?: string }): never {
   const qs = new URLSearchParams(flash.error ? { error: flash.error } : flash.notice ? { notice: flash.notice } : {});
   redirect(`/orgs/${organizationId}?${qs.toString()}#publisher`);
-};
+}
 
 async function staffWhoMayLink() {
   const staff = await requireIspyStaff();
@@ -33,6 +34,8 @@ export async function linkOrganizationPublisherAction(formData: FormData) {
   if (!publisherId) orgPage(organizationId, { error: "Pick a publisher, or “Create a new publisher with this organization’s name”." });
   const result = await linkOrganizationToPublisher({ organizationId, publisherId, actorId: staff.userId });
   if (!result.ok) orgPage(organizationId, { error: result.error });
+  scheduleRecordNotes("ispy_publisher", result.publisherId);
+  for (const id of result.unlinked) scheduleRecordNotes("ispy_publisher", id);
   after(() => syncRegistryNotes().then(() => undefined, (error: unknown) => console.error("[publications] registry note failed", error)));
   const p = result.publications;
   orgPage(organizationId, {
@@ -45,5 +48,6 @@ export async function unlinkOrganizationPublisherAction(formData: FormData) {
   const organizationId = uuidOrNull(formData.get("organizationId"));
   if (!organizationId) redirect("/orgs");
   const { unlinked } = await unlinkOrganizationPublisher({ organizationId, actorId: staff.userId });
+  for (const id of unlinked) scheduleRecordNotes("ispy_publisher", id);
   orgPage(organizationId, { notice: unlinked.length ? "Unlinked from its publisher. Its publications stay in Publications." : "It was not linked to a publisher." });
 }

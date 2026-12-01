@@ -1,5 +1,6 @@
 import { appendOrgAudit, appendPlatformAudit } from "@pubcommand/db";
 import { ispyDb } from "../ispy/db";
+import { pushSetupToRegistry } from "../ispy/setup-sync";
 import { ensureIspyBrand, ensurePublicationForRecord } from "../ispy/structure";
 import { clearRegistryCache } from "../promo-model/registry-links";
 
@@ -79,6 +80,8 @@ export async function linkOrganizationToPublisher(input: { organizationId: strin
       return null;
     });
     if (!done) continue;
+    // A registry publication with no pub code takes the record's (never overwrites a value it has).
+    await pushSetupToRegistry(record.id, input.actorId, "fill").catch(() => null);
     if (done.created) publications.created += 1;
     else publications.linked += 1;
     if (done.movedFrom) {

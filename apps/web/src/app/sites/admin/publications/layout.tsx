@@ -5,9 +5,12 @@ import { ispyDb } from "@/features/ispy/db";
 import { currentRequest } from "@/lib/request";
 
 const TABS = [
-  { href: "/publications", label: "Publishers & publications" },
+  { href: "/publications", label: "Publishers" },
+  { href: "/publications/brands", label: "Brands" },
+  { href: "/publications/publications", label: "Publications" },
   { href: "/publications/gurus", label: "Gurus" },
   { href: "/publications/unlinked", label: "Unlinked promo fields" },
+  { href: "/publications/manage", label: "Manage" },
 ];
 
 /**
@@ -19,12 +22,14 @@ export default async function PublicationsLayout({ children }: { children: React
   const staff = await ispyStaff();
   if (!staff) return <Denied title="Publications needs the platform.ispy.manage permission" />;
   const [request, open] = await Promise.all([currentRequest(), ispyDb((tx) => tx.registryLinkReview.count({ where: { status: "open" } }))]);
-  const active = (href: string) => (href === "/publications" ? request.pathname === "/publications" : request.pathname.startsWith(href));
+  // Publishers is /publications and /publications/publishers/…; every other tab owns its path.
+  const under = (href: string) => request.pathname === href || request.pathname.startsWith(`${href}/`);
+  const active = (href: string) => (href === "/publications" ? request.pathname === "/publications" || under("/publications/publishers") : under(href));
   return (
     <div className="min-w-0">
       <div className="mb-3">
         <h1 className="text-2xl font-semibold tracking-tight">Publications</h1>
-        <p className="text-sm text-muted">One record per publisher, publication and guru. Every app reads names, pub codes and front-end or back-end from here: edit them once, here. Every change is audited.</p>
+        <p className="text-sm text-muted">One record per publisher, brand, publication and guru. Every app reads names, pub codes and front-end or back-end from here: edit them once, here. Every change is audited.</p>
       </div>
       <nav aria-label="Publications" className="mb-5 flex gap-1 overflow-x-auto rounded-lg border border-line bg-white p-1">
         {TABS.map((t) => (
