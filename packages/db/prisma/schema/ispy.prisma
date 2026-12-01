@@ -242,6 +242,8 @@ model IspyGuru {
   publications     IspyGuruPublication[]
   lists            IspyGuruList[]
   promos           PromoGuru[]
+  /// Publication Setup editors who are this guru (pubsetup_editors.ispy_guru_id).
+  editors          PubEditor[]
 
   @@unique([feed, name])
   @@map("ispy_gurus")

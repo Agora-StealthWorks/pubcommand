@@ -37,10 +37,21 @@ pages.
 | Table | What |
 | --- | --- |
 | `calendar_publications` (model `CalendarPublication`) | Publications. The Calendar's table, moved here unchanged and extended with Publication Setup columns. |
-| `pubsetup_editors` (`PubEditor`) | Editors / experts, photo as bytes. |
+| `pubsetup_editors` (`PubEditor`) | Editors / experts, photo as bytes. `ispy_guru_id` links the registry guru the editor is (found by name or alias; never created from the name). |
 | `pubsetup_publication_editors` (`PubPublicationEditor`) | Who writes which publication, with a role (`lead`, `co-editor`, `contributor`, `analyst`, `guest`). Cascades with either side. |
 | `pubsetup_brand_branding` (`PubBrandBranding`) | One row per brand: branding defaults publications inherit. |
 | `pubsetup_categories` (`PubCategory`) | A brand's publication categories (name, order). `calendar_publications.category_id` points at one (`ON DELETE SET NULL`). |
+
+## Shared with the Publications registry
+
+A publication's **Name** and **Code** are shared with its record in Console → Publications (`ispy_publications`, linked
+by `linked_calendar_publication_id`). Saving either side updates the other; a code already used elsewhere is left
+unchanged with a warning, and a renamed registry publication keeps its old name as an alias. The edit form says so
+("Name and Code: shared with Publications (console)…") when the record is linked. The registry funnel fills an empty
+**Tier**. Editors link to their registry guru automatically, and the guru to the registry publications the editor
+writes for; the editor page shows "Registry guru: <name>". The nightly job `ispy.sync-publication-setup` fills what is
+missing and lists name differences (never overwrites names). Full rules: `docs/DATA-MODEL.md` ("Publication Setup and
+the registry"); code: `apps/web/src/features/ispy/setup-sync.ts`.
 
 ## Categories (replace "Type")
 
@@ -113,6 +124,9 @@ Every save (publication, branding, editor, editor link, archive/restore, brand d
 }
 ```
 
+- `registry` (optional) holds the linked Publications registry id: `{ "publicationId": "<uuid>" }` for a publication,
+  `{ "guruId": "<uuid>" }` for an editor. The note body carries the same as a line ("Publications registry:
+  publication <id>"), so the Brain can join the note to the registry record. It is an id, never a copied name.
 - `fields` keys are the `fields.ts` keys (`PUBLICATION_FIELDS` / `EDITOR_FIELDS`), plus `editors` (publication), `publications` (editor) and `archived`. (Facts before 2026-11-17 also carried `senderName`/`senderEmail`; they are no longer written.)
 - Pricing (`retailPrice`, `lifetimePrice`, `salePrice`, `pricingNotes`) is plain text exactly as typed, e.g. "$7,500/yr". Nothing computes or parses it.
 - Values are a string or a list of strings. Only non-empty fields appear; layout-only fields (`sortOrder`) never do. An editor's `email` is never included.
