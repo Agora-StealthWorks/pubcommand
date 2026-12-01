@@ -20,6 +20,7 @@ const NAV: { href: string; label: string }[] = [
   { href: "/ispy/affiliates", label: "Affiliate Lists" },
   { href: "/ispy/inboxes", label: "Inboxes & routing" },
   { href: "/ispy/mail", label: "Mail log" },
+  { href: "/ispy/lists", label: "Lists" },
   { href: "/ispy/approvals", label: "New lists" },
   { href: "/ispy/reports", label: "Reports" },
   { href: "/ispy/promos", label: "Promos" },
