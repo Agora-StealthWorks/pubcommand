@@ -38,6 +38,7 @@ function prediction(overrides: Partial<TrackedPrediction> = {}): TrackedPredicti
     pullMeasuredAt: null,
     isRerun: false,
     preMail: true,
+    modelVersion: "v1",
     ...overrides,
   };
 }
@@ -243,5 +244,44 @@ describe("rule evidence", () => {
       { part: "h2h", answers: { confidence: 4 } },
     ]);
     expect(answers).toEqual({ l_hook: 2.5 });
+  });
+});
+
+describe("live results by model version", () => {
+  it("groups predictions of record by the version that made them, with each version's own baseline", () => {
+    const v1 = measured(40);
+    const v12 = measured(32, { flip: true }).map((row) => ({ ...row, modelVersion: "v1.2" }));
+    // A v1 promo re-scored with v1.2 later: the v1 prediction stays the prediction of record.
+    const rescored = { ...v1[0]!, id: "rescore", modelVersion: "v1.2", scoredAt: new Date("2026-11-20T00:00:00Z") };
+    const report = buildTrackingReport({
+      predictions: [...v1, ...v12, rescored],
+      month: "2026-11",
+      versions: [
+        { id: "v1.2", status: "production", baseline: { final: 0.614, frontEnd: 0.549, backEnd: 0.446 } },
+        { id: "v1", status: "retired", baseline: { final: 0.618, frontEnd: 0.558, backEnd: 0.435 } },
+        { id: "v1.1", status: "candidate", baseline: null },
+      ],
+      ...FAST,
+    });
+    expect(report.byVersion.map((v) => v.version)).toEqual(["v1.2", "v1"]);
+    const [prod, old] = report.byVersion;
+    expect(prod).toMatchObject({ status: "production", measured: 32, predictions: 32, baseline: { final: 0.614 } });
+    expect(old).toMatchObject({ status: "retired", measured: 40, predictions: 40, baseline: { final: 0.618 } });
+    expect(old!.rolling.all.status === "ok" && old!.rolling.all.r).toBeGreaterThan(0.5);
+    expect(prod!.rolling.all.status === "ok" && prod!.rolling.all.r).toBeLessThan(-0.5);
+    expect(report.measured).toBe(72);
+  });
+
+  it("lists the production version even before it has predictions, and versions nobody registered", () => {
+    const report = buildTrackingReport({
+      predictions: [prediction({ modelVersion: "v0" })],
+      month: "2026-11",
+      versions: [{ id: "v1.2", status: "production", baseline: { final: 0.614, frontEnd: null, backEnd: null } }],
+      ...FAST,
+    });
+    expect(report.byVersion).toEqual([
+      expect.objectContaining({ version: "v1.2", status: "production", measured: 0, predictions: 0, rolling: expect.objectContaining({ all: { status: "not_enough", n: 0 } }) }),
+      expect.objectContaining({ version: "v0", status: null, baseline: null, predictions: 1 }),
+    ]);
   });
 });

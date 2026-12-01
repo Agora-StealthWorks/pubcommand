@@ -190,6 +190,8 @@ Everything you teach also goes into your brand's **Brain**.
 
 The page is read-only and never shows revenue or orders.
 
+**Why does one prediction say "model v1" and a newer one "model v1.2"?** Since 1 December 2026 new promos are scored with model **v1.2**. Most promos are videos, read as transcripts, so v1.2 no longer looks at things that only show how the transcript was typed (capital letters, bullets, "…", line breaks, sentence length). It tested just as well. Predictions made earlier keep **v1** and never change. **Score now** adds a new v1.2 prediction next to the old one.
+
 ## Other tabs
 
 These are tabs at the top of **Promo Analyzer**:

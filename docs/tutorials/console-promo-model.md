@@ -25,10 +25,11 @@ The **Promo Model** page shows whether the promo model is working. The model pre
 1. In the console sidebar, click **Promos** → **Promo Model**. The **Tracking** tab opens.
 2. **Rolling correlation** is the main number. It goes from −1 to +1. Higher is better; above +0.35 is healthy. The range next to it shows how sure we are.
    - If it says **Not enough yet**, fewer than 30 promos have results. Wait for more.
-3. **Average result rank by predicted band** is the simplest check. Promos the model called **High** should do better on average than promos it called **Low**. The number in brackets is how many promos are in each band.
-4. **Coverage** shows how many promos mailed this month, how many were scored before mailing, how many were scored too late to count, and how many have results.
-5. **Alarms** shows a ✓ when all is well and a **!** when something needs a look.
-6. **Biggest misses** lists the promos that did much better or much worse than predicted. Read these by hand: they are where new ideas for the model come from.
+3. **By model version** shows each version of the model on its own. New promos are scored with **v1.2**; promos scored before 1 December 2026 keep **v1** and never change. For each version you see its live number, its **Backtest baseline** (how it did in testing) and how many of its promos have results. A live number well below its baseline, once 50 promos have results, is worth a look.
+4. **Average result rank by predicted band** is the simplest check. Promos the model called **High** should do better on average than promos it called **Low**. The number in brackets is how many promos are in each band.
+5. **Coverage** shows how many promos mailed this month, how many were scored before mailing, how many were scored too late to count, and how many have results.
+6. **Alarms** shows a ✓ when all is well and a **!** when something needs a look.
+7. **Biggest misses** lists the promos that did much better or much worse than predicted. Read these by hand: they are where new ideas for the model come from.
 
 ## Read the Rules tab
 

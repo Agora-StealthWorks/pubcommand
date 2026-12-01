@@ -15,8 +15,13 @@ export async function register() {
     // Platform Support tutorials and the changelog (docs/tutorials, docs/changelog). Never blocks boot.
     const { syncPlatformSupport } = await import("./features/platform-support/sync");
     void syncPlatformSupport().catch((error: unknown) => console.warn("[support] tutorial and changelog sync failed", error));
-    // Promo model Master Brain notes, written once if missing (the monthly promo-model.brain job keeps them current).
+    // Promo model versions (register the shipped ones, promote the production version, record adopted experiments),
+    // then the Master Brain notes, written once if missing (the monthly promo-model.brain job keeps them current).
+    const { ensureModelVersions } = await import("./features/promo-model/versions");
     const { ensurePromoModelNotes } = await import("./features/promo-model/run-brain");
-    void ensurePromoModelNotes().catch((error: unknown) => console.warn("[promo-model] brain notes failed", error));
+    void ensureModelVersions()
+      .catch((error: unknown) => console.warn("[promo-model] model versions failed", error))
+      .then(() => ensurePromoModelNotes())
+      .catch((error: unknown) => console.warn("[promo-model] brain notes failed", error));
   }
 }

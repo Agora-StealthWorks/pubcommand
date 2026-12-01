@@ -7,7 +7,7 @@ import { platformTx, tenantDb } from "@pubcommand/db";
 import { averageRuns, bookTraits, type Answer } from "../../../../../modules/promo-studio/model";
 import { analysisDigest, isStoredV2 } from "../../../../../modules/promo-studio/stored";
 import { currentAnalysisRow } from "../promos/current";
-import { loadTopThird, topThirdLevels } from "./artifacts";
+import { COUNTED_TRAITS, loadTopThird, topThirdLevels } from "./artifacts";
 import { buildFactors } from "./factor-labels";
 import { bucketOf, cleanForModel, modelBucket, monthKey } from "./pipeline";
 import type { BucketSource } from "./registry-core";
@@ -57,7 +57,7 @@ export function predictionView(row: PredictionRow, product: string | null, versi
       key: "copy",
       label: "Copy",
       percentile: pct(parts.copy?.percentile),
-      detail: `Blind readings of the copy (full, second and opening readings) plus 74 counted traits.${parts.hasMailMonth === false ? " No mail month, so timing was left neutral." : ""}`,
+      detail: `Blind readings of the copy (full, second and opening readings) plus ${COUNTED_TRAITS[row.modelVersion] ?? 74} counted traits.${parts.hasMailMonth === false ? " No mail month, so timing was left neutral." : ""}`,
     },
     {
       key: "product_average",

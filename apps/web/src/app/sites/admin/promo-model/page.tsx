@@ -149,6 +149,59 @@ export default async function PromoModelTrackingPage({ searchParams }: { searchP
         </Card>
       </div>
 
+      <section className="rounded-xl border border-line bg-white">
+        <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">
+          By model version <span className="font-normal text-muted">(each prediction counts for the version that made it)</span>
+        </h2>
+        <TableScroll>
+          <table className="w-full min-w-[40rem] border-collapse text-sm">
+            <thead className="border-b border-line bg-canvas">
+              <tr>
+                <th scope="col" className={th}>Version</th>
+                <th scope="col" className={th}>Live, latest 50</th>
+                <th scope="col" className={th}>Front-end</th>
+                <th scope="col" className={th}>Back-end</th>
+                <th scope="col" className={th}>Backtest baseline</th>
+                <th scope="col" className={`${th} text-right`}>Measured</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {report.byVersion.map((v) => (
+                <tr key={v.version}>
+                  <td className={`${td} font-medium`}>
+                    {v.version} <span className="font-normal text-muted">{v.status === "production" ? "· new scoring" : v.status === "retired" ? "· frozen" : v.status ? `· ${v.status}` : ""}</span>
+                  </td>
+                  <td className={td}><CorrelationValue c={v.rolling.all} /></td>
+                  <td className={td}><CorrelationValue c={v.rolling.frontEnd} /></td>
+                  <td className={td}><CorrelationValue c={v.rolling.backEnd} /></td>
+                  <td className={`${td} tabular-nums`}>
+                    {v.baseline ? (
+                      <>
+                        <span className="font-semibold">{signed(v.baseline.final)}</span>
+                        <span className="text-muted">
+                          {" "}· FE {v.baseline.frontEnd === null ? "—" : signed(v.baseline.frontEnd)} · BE {v.baseline.backEnd === null ? "—" : signed(v.baseline.backEnd)}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-muted">—</span>
+                    )}
+                  </td>
+                  <td className={`${td} text-right tabular-nums`}>{v.measured} of {v.predictions}</td>
+                </tr>
+              ))}
+              {report.byVersion.length ? null : (
+                <tr>
+                  <td colSpan={6} className="px-3 py-2 text-sm text-muted">No predictions yet.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </TableScroll>
+        <p className="border-t border-line px-4 py-2 text-xs text-muted">
+          Baseline: the version&apos;s own five-period backtest (Spearman with the result rank, means over five cut dates). A live number well below its baseline after 50 promos is worth a look.
+        </p>
+      </section>
+
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Alarms">
           <ul className="space-y-2 text-sm">

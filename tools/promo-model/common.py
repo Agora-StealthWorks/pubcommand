@@ -27,6 +27,26 @@ LEAD_TYPES = 'OPRSCT'
 LEAD_FMTS = 'LVEX'
 TCOLS = ['t_news', 't_rising', 't_saturated', 't_event_real', 't_mood_fit', 'timely']
 
+# Counted traits (4d) that measure how a promo's text was typed rather than what it says. Promos are mostly videos,
+# read as transcripts, so these follow the transcriber's habits (capitals, bullets, ellipses, line and sentence
+# breaks, punctuation). v1.2 drops them (approved 2026-12-01; docs/PROMO-MODEL.md, "Versions").
+FORMATTING_TRAITS = (
+    'B_allcaps', 'B_bullets', 'B_ellipses', 'B_subheads', 'B_parens', 'B_exclaims', 'B_commas_per_sent',
+    'H_one_line_paras', 'H_para_len', 'M_bullet_fascinations',
+    'H_sent_len', 'H_long_sent_share', 'H_short_sent_share',
+    'B_transitions', 'B_questions', 'E_questions_answered',
+)
+
+# Every exported model version and how it is built: the single source for reproduce.py and export_v1.py.
+#   readings: 'stored' = the testbed readings; 'answers' = needs --r1/--r2/--opening answer files.
+#   drop_traits: counted traits left out of part 4d (its forest is fitted without them).
+MODEL_VERSIONS = {
+    'v1': dict(readings='stored', drop_traits=()),
+    # v1 refitted on the production API reader's answers (reader-compare/RESULTS.md Part 3). Never shipped.
+    'v1.1': dict(readings='answers', drop_traits=()),
+    'v1.2': dict(readings='stored', drop_traits=FORMATTING_TRAITS),
+}
+
 
 def path(*p):
     return os.path.join(DATA, *p)
@@ -61,12 +81,14 @@ def opening_frame(rows_by_n, n_of, isbe):
     return pd.DataFrame(rows)
 
 
-def load(traits_source='text', answers=None):
+def load(traits_source='text', answers=None, drop_traits=()):
     """Return a dict with the key frame K (testbed row order), the target and every feature matrix.
 
     answers: optional {'r1' | 'r2' | 'opening': path} of JSONL files ({n, ...answers}, e.g. the averaged API readings
     written by reader-compare/validate_prod_answers.ts) that replace the stored testbed readings for that part. Traits,
     product average and head-to-head stay as stored.
+
+    drop_traits: counted traits (4d) to leave out (MODEL_VERSIONS[version]['drop_traits']); names_d and XL omit them.
 
     traits_source: 'text' computes lessons() on inputs/promo_copy_full except for the 13 promos whose
     middle was cut for the readers (their stored CSV values are used); 'csv' uses
@@ -144,6 +166,11 @@ def load(traits_source='text', answers=None):
             else:
                 rows.append(lessons(dict(text=t[:150000], bucket=r.bucket)))
         XL = pd.DataFrame(rows).replace([np.inf, -np.inf], np.nan).fillna(0)[names_d].values.astype(float)
+    unknown = set(drop_traits) - set(names_d)
+    assert not unknown, f'unknown traits to drop: {sorted(unknown)}'
+    keep = [j for j, c in enumerate(names_d) if c not in set(drop_traits)]
+    XL = XL[:, keep]
+    names_d = [names_d[j] for j in keep]
 
     # head-to-head: rank -> h in [0,1] within group -> hc = h - 0.5 (0 when no group)
     n2i = {n: i for i, n in enumerate(n_of)}
@@ -197,3 +224,45 @@ def loo_product_mean(y, prod, tr):
 def fit_ph(y, prod, hc, tr):
     gm = loo_product_mean(y, prod, tr)
     return LinearRegression().fit(np.c_[gm, hc[tr]], y[tr])
+
+
+# The five-period test: fit on the promos launched before each cut, test on the rest.
+BACKTEST_PARTS = ('final', 'copy', 'copyV3', 'productAverage', 'ph', 'a', 'b', 'c', 'd')
+
+
+def backtest(d, seed=0):
+    """The five-cut backtest of a model built by load() (the same features and fits the export uses; `seed` is the
+    forests' random_state, 0 as shipped). Spearman with pull_rank on the held-out promos of the final score, the copy
+    score (COPY v3b), COPY v3 and each part. Front-end / back-end means are over the cuts with 12+ promos of that bucket.
+    Returns {testSizes, perCut: {part: [r per cut]}, mean: {part: r}, frontEnd: {part: r}, backEnd: {part: r}}."""
+    y, dates, isbe, prod, hc = d['y'], d['dates'], d['isbe'], d['prod'], d['hc']
+    idx = np.arange(len(y)); isfe = isbe == 0
+    rk = stats.rankdata
+    per = {p: [] for p in BACKTEST_PARTS}
+    sub = {b: {p: [] for p in BACKTEST_PARTS} for b in ('fe', 'be')}
+    for cut in CUTS:
+        tr = idx[dates < cut]; te = idx[dates >= cut]
+        pa = ridge_model(d['XF'], y, tr).predict(d['XF'][te])
+        p2i = ridge_model(d['X2i'], y, tr).predict(d['X2i'][te])
+        pi = ridge_model(d['XI'], y, tr).predict(d['XI'][te])
+        pm = rf_model(d['XR'], y, tr, seed).predict(d['XR'][te])
+        pl = rf_model(d['XL'], y, tr, seed).predict(d['XL'][te])
+        pb = grp_mean(y, prod, tr, te)
+        ph = fit_ph(y, prod, hc, tr).predict(np.c_[pb, hc[te]])
+        copy = rk(pa) + rk(p2i) + rk(pm) + rk(pl)
+        out = dict(final=copy + 2 * rk(pb) + 2 * rk(ph), copy=copy, copyV3=rk(pi) + rk(pm) + rk(pl),
+                   productAverage=pb, ph=ph, a=pa, b=p2i, c=pm, d=pl)
+        for p, v in out.items():
+            v = np.asarray(v, float)
+            per[p].append(sp(v, y[te]))
+            for b, mk in (('fe', isfe[te]), ('be', ~isfe[te])):
+                if mk.sum() >= 12:
+                    sub[b][p].append(sp(v[mk], y[te][mk]))
+
+    def r4(x):
+        return round(float(x), 4)
+    return dict(testSizes=[int((dates >= c).sum()) for c in CUTS],
+                perCut={p: [r4(v) for v in per[p]] for p in BACKTEST_PARTS},
+                mean={p: r4(np.mean(per[p])) for p in BACKTEST_PARTS},
+                frontEnd={p: r4(np.mean(sub['fe'][p])) for p in BACKTEST_PARTS},
+                backEnd={p: r4(np.mean(sub['be'][p])) for p in BACKTEST_PARTS})
