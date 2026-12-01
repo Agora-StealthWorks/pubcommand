@@ -1,5 +1,6 @@
 import { tenantDb } from "@pubcommand/db";
-import { intelAccess } from "@/features/intel/context";
+import { intelAccess, isConsoleScope } from "@/features/intel/context";
+import { videoHome } from "@/features/intel/video-data";
 import { videoPromoText } from "../../../../../../../../../../../modules/intel/index";
 
 /** The transcript as a plain-text download. */
@@ -7,8 +8,11 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
   const { slug, videoId } = await params;
   const access = await intelAccess("read", slug, "vidripper");
   if (!access.ok || !/^[0-9a-f-]{36}$/i.test(videoId)) return new Response("Not found", { status: 404 });
-  const video = await tenantDb(access.scope.organizationId).intelVideo.findFirst({
-    where: { id: videoId, brandId: access.scope.brand.id, deletedAt: null },
+  // The admin console (platform staff) reads any organization's video where it lives; organizations only their own.
+  const home = await videoHome(access.scope, await isConsoleScope(access.scope), videoId);
+  if (!home) return new Response("Not found", { status: 404 });
+  const video = await tenantDb(home.organizationId).intelVideo.findFirst({
+    where: { id: videoId, brandId: home.brandId, deletedAt: null },
     select: { title: true, url: true, transcript: true, transcriptSource: true, eyebrow: true, headline: true, subhead: true, subhead2: true, publisherName: true, assignedPublicationName: true },
   });
   if (!video?.transcript) return new Response("Not found", { status: 404 });

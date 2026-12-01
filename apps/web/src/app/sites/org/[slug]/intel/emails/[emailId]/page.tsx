@@ -4,7 +4,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
 import { deleteEmail, extractEmail, sendEmailToPromoAnalyzer } from "@/features/intel/actions";
-import { canUsePromoAnalyzer, intelAccess } from "@/features/intel/context";
+import { intelAccess, promoAnalyzerBlock } from "@/features/intel/context";
+import { PromoAnalyzerBlockedNotice } from "@/features/intel/promo-analyzer-notice";
 import { loadEmail } from "@/features/intel/data";
 import { loadLanding } from "@/features/intel/landing";
 import { assignEmailPublisher, fetchEmailLanding } from "@/features/intel/more-actions";
@@ -31,9 +32,9 @@ export default async function IntelEmailPage({
   const { scope } = access;
   const email = await loadEmail(scope.organizationId, scope.brand.id, emailId);
   if (!email) notFound();
-  const [picker, promoAllowed, landing, entities] = await Promise.all([
+  const [picker, promoBlocked, landing, entities] = await Promise.all([
     scope.canWrite ? publisherPicker(scope) : Promise.resolve(null),
-    canUsePromoAnalyzer(slug),
+    promoAnalyzerBlock(slug),
     loadLanding(scope.organizationId, email.landingPageId),
     entitiesFor(scope.organizationId, { emailId: email.id }),
   ]);
@@ -232,7 +233,7 @@ export default async function IntelEmailPage({
                   {email.promo.effectivenessScore != null ? `, score ${email.promo.effectivenessScore.toFixed(1)}` : ""})
                 </span>
               </p>
-            ) : scope.canWrite && promoAllowed ? (
+            ) : scope.canWrite && !promoBlocked ? (
               <form action={sendEmailToPromoAnalyzer} className="space-y-2">
                 <input type="hidden" name="emailId" value={email.id} />
                 <p className="text-sm text-muted">Run the full copy analysis on this email: headline, structure, offer, score. It is saved as a promo in {scope.brand.name}.</p>
@@ -241,7 +242,7 @@ export default async function IntelEmailPage({
                 </Button>
               </form>
             ) : (
-              <p className="text-sm text-muted">Sending to Promo Analyzer needs Promo Analyzer turned on and promo.write.</p>
+              promoBlocked ? <PromoAnalyzerBlockedNotice block={promoBlocked} /> : <p className="text-sm text-muted">You can view this email but not change it, so it can&apos;t be sent to Promo Analyzer.</p>
             )}
           </div>
 

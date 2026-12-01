@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
-import { canUsePromoAnalyzer } from "@/features/intel/context";
+import { promoAnalyzerBlock } from "@/features/intel/context";
 import { analyzerPromoFor } from "@/features/ispy/analyzer";
 import { AnalyzerPanel, ReportPanel } from "@/features/ispy/org-blocks";
 import { deepAnalyzeIspyAction } from "@/features/ispy/org-actions";
@@ -34,8 +34,8 @@ export default async function IspyCopyPage({ params, searchParams }: { params: P
   const { copy, sends, promo, text } = data;
   const feedParam = search.feed;
   const back = `/ispy/copies/${copy.id}${qs({ feed: feedParam, tab: search.tab })}`;
-  const [allowed, existing, dupResults] = await Promise.all([
-    canUsePromoAnalyzer(slug),
+  const [blocked, existing, dupResults] = await Promise.all([
+    promoAnalyzerBlock(slug),
     analyzerPromoFor(scope.organizationId, "COPY", copy.id),
     search.dupq ? searchDuplicateTargets(viewer, "COPY", search.dupq, copy.id) : Promise.resolve([]),
   ]);
@@ -86,7 +86,7 @@ export default async function IspyCopyPage({ params, searchParams }: { params: P
               Open promo
             </Link>
           ) : null}
-          <AnalyzerPanel targetType="COPY" targetId={copy.id} feed={copy.feed} back={back} existingPromoId={existing} allowed={allowed} />
+          <AnalyzerPanel targetType="COPY" targetId={copy.id} feed={copy.feed} back={back} existingPromoId={existing} blocked={blocked} />
         </div>
       </header>
 

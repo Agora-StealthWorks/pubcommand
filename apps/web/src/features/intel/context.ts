@@ -1,5 +1,9 @@
-import { can } from "@pubcommand/core";
-import { getOrgContext, requestOrgSlug } from "@/lib/org";
+import { appAccessSummary, buildSiteUrl, can, PLATFORM_PERMISSIONS, platformCan } from "@pubcommand/core";
+import { loadEntitlementState, rawPrisma } from "@pubcommand/db";
+import { readStaff, rootDomain, staffReady } from "@/lib/auth";
+import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
+import { explainPromoAnalyzerBlock, type PromoAnalyzerBlock } from "./promo-analyzer-access";
+import { getOrgContext, isConsoleRequest, requestOrgSlug } from "@/lib/org";
 import { currentRequest } from "@/lib/request";
 
 export type IntelBrand = { id: string; name: string; niche?: string | null; audience?: string | null; complianceNotes?: string | null };
@@ -13,6 +17,14 @@ export type IntelScope = {
 };
 
 export type IntelAccess = { ok: true; scope: IntelScope } | { ok: false; error: string };
+
+/**
+ * True on the admin console's copy of the Intel/VidRipper pages: the console workspace, which only platform staff
+ * with platform.brain.manage reach (lib/org consoleContext). The console reads every organization's videos.
+ */
+export async function isConsoleScope(scope: { orgSlug: string }): Promise<boolean> {
+  return scope.orgSlug === CONSOLE_ORG_SLUG && isConsoleRequest(await currentRequest());
+}
 
 /** Where VidRipper lives on organization hosts (its pages are iSpy's video pages; see app/sites/org/[slug]/vidripper). */
 export const VIDRIPPER_PATH = "/vidripper";
@@ -55,11 +67,44 @@ export async function intelAccess(need: "read" | "write", slug?: string, app: "i
   };
 }
 
-/** Sending an email to Promo Analyzer creates a promo, so it also needs that app and promo.write. */
-export async function canUsePromoAnalyzer(slug?: string): Promise<boolean> {
+/**
+ * Sending an email or video to Promo Analyzer creates a promo in this organization, so it also needs that app (module
+ * id "promo-studio", entitled for the organization) and promo.write. Null when allowed; otherwise why not, in plain
+ * words, with a link to where it is turned on when the viewer can turn it on.
+ */
+export async function promoAnalyzerBlock(slug?: string): Promise<PromoAnalyzerBlock | null> {
   const request = await currentRequest();
   const orgSlug = slug ?? requestOrgSlug(request);
-  if (!orgSlug) return false;
+  if (!orgSlug) return { message: "Open Promo Analyzer from your organization.", fix: null };
   const ctx = await getOrgContext(orgSlug);
-  return ctx.kind === "ok" && ctx.subject.entitledModuleIds.includes("promo-studio") && can(ctx.subject, "promo.write", ctx.scope);
+  if (ctx.kind !== "ok") return { message: "You are not signed in to this organization.", fix: null };
+  const canWrite = can(ctx.subject, "promo.write", ctx.scope);
+  if (ctx.subject.entitledModuleIds.includes("promo-studio") && canWrite) return null;
+  const state = await loadEntitlementState(ctx.resolved.id);
+  if (!state) return { message: "This organization could not be loaded.", fix: null };
+  const staff = await readStaff(ctx.auth.user.id);
+  const staffCanFix = Boolean(staff && staffReady(staff, ctx.auth.session) && platformCan(staff.role, PLATFORM_PERMISSIONS.manageModules));
+  const admin = (pathname: string) => buildSiteUrl({ rootDomain: rootDomain(), requestHost: ctx.request.host, site: { kind: "admin" }, pathname });
+  const org = await rawPrisma().organization.findUnique({ where: { id: ctx.resolved.id }, select: { name: true } });
+  return explainPromoAnalyzerBlock({
+    organizationName: org?.name ?? orgSlug,
+    app: { ...appAccessSummary("promo-studio", state), orgSwitchedOff: state.toggles["promo-studio"] === false },
+    canWrite,
+    links: {
+      consoleApps: staffCanFix ? admin("/apps") : null,
+      consoleOrg: staffCanFix ? `${admin(`/orgs/${ctx.resolved.id}`)}#apps` : null,
+      settingsApps: can(ctx.subject, "settings.modules.manage", ctx.scope) ? "/settings/modules" : null,
+      settingsUsers: can(ctx.subject, "settings.users.manage", ctx.scope) ? "/settings/users" : null,
+    },
+  });
+}
+
+/** True when this viewer may send to Promo Analyzer here (promoAnalyzerBlock says why not). */
+export async function canUsePromoAnalyzer(slug?: string): Promise<boolean> {
+  return (await promoAnalyzerBlock(slug)) === null;
+}
+
+/** The flash message for an action that was refused: the plain reason (the page shows the link). */
+export async function promoAnalyzerRefusal(slug?: string): Promise<string | null> {
+  return (await promoAnalyzerBlock(slug))?.message ?? null;
 }

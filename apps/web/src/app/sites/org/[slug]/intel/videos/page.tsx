@@ -1,12 +1,12 @@
 import { Badge, Button, Input, Label } from "@pubcommand/ui";
 import Link from "next/link";
 import { Denied, Flash } from "@/components/ui";
-import { intelAccess } from "@/features/intel/context";
+import { intelAccess, isConsoleScope } from "@/features/intel/context";
 import { appOrigin } from "@/features/extension/workspaces";
 import { captureVideoAction } from "@/features/intel/more-actions";
 import { currentRequest } from "@/lib/request";
 import { TypeBadge, VideoStatusBadge, formatDay } from "@/features/intel/ui";
-import { listVideos, readVideoFilters, videoPublicationOptions, videoPublisherOptions, videoQueueCounts } from "@/features/intel/video-data";
+import { listVideos, orgVideoSource, readVideoFilters, videoOrganizationOptions, videoPublicationOptions, videoPublisherOptions, videoQueueCounts, type VideoSource } from "@/features/intel/video-data";
 import { toolStatus } from "@/features/intel/video-tools";
 import { AutoRefresh } from "@/features/promos/auto-refresh";
 import { formatDuration, hostOf, videoPromoName, sttConfig, sttFirst, sttLabel, videoLimits } from "../../../../../../../../../modules/intel/index";
@@ -18,20 +18,25 @@ export default async function IntelVideosPage({ params, searchParams }: { params
   if (!access.ok) return <Denied title={access.error} />;
   const { scope } = access;
   const filters = readVideoFilters(search);
-  const [videos, counts, publishers, publications, tools] = await Promise.all([
-    listVideos(scope.organizationId, scope.brand.id, filters),
-    videoQueueCounts(scope.organizationId, scope.brand.id),
-    videoPublisherOptions(scope.organizationId, scope.brand.id),
-    videoPublicationOptions(scope.organizationId, scope.brand.id),
+  // The admin console (platform staff) lists every organization's videos, with an Organization filter and column.
+  // Organization sites list their own brand's videos only.
+  const everywhere = await isConsoleScope(scope);
+  const source: VideoSource = everywhere ? { kind: "everywhere", organizationId: filters.org || null } : orgVideoSource(scope);
+  const [videos, counts, publishers, publications, organizations, tools] = await Promise.all([
+    listVideos(source, filters),
+    videoQueueCounts(source),
+    videoPublisherOptions(source),
+    videoPublicationOptions(source),
+    everywhere ? videoOrganizationOptions() : Promise.resolve([]),
     toolStatus(),
   ]);
   const extensionPage = `${appOrigin((await currentRequest()).host)}/extension`;
   const stt = sttConfig(process.env);
   const speechFirst = sttFirst(stt);
   const screenshots = videoLimits(process.env).frames;
-  const filtered = Boolean(filters.publisher || filters.publication || filters.type || filters.status || filters.q || filters.from || filters.to);
+  const filtered = Boolean((everywhere && filters.org) || filters.publisher || filters.publication || filters.type || filters.status || filters.q || filters.from || filters.to);
   const exportQuery = new URLSearchParams({ kind: "videos" });
-  for (const [key, value] of Object.entries(filters)) if (value) exportQuery.set(key, value);
+  for (const [key, value] of Object.entries(filters)) if (value && key !== "org") exportQuery.set(key, value);
   const toolsMissing = !tools.ytDlp || !tools.ffmpeg;
 
   return (
@@ -107,11 +112,24 @@ export default async function IntelVideosPage({ params, searchParams }: { params
         </section>
       ) : null}
 
-      <form action="/vidripper" className="mb-4 grid gap-3 rounded-xl border border-line bg-white p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_repeat(5,minmax(0,1fr))_auto]">
+      <form action="/vidripper" className={`mb-4 grid gap-3 rounded-xl border border-line bg-white p-4 sm:grid-cols-2 ${everywhere ? "lg:grid-cols-[minmax(0,1.4fr)_repeat(6,minmax(0,1fr))_auto]" : "lg:grid-cols-[minmax(0,1.4fr)_repeat(5,minmax(0,1fr))_auto]"}`}>
         <div className="min-w-0">
           <Label htmlFor="video-q">Search</Label>
           <Input id="video-q" name="q" defaultValue={filters.q} placeholder="Title, URL or transcript" className="mt-1" />
         </div>
+        {everywhere ? (
+          <div className="min-w-0">
+            <Label htmlFor="video-org-filter">Organization</Label>
+            <select id="video-org-filter" name="org" defaultValue={filters.org} className="pc-control mt-1 w-full">
+              <option value="">All</option>
+              {organizations.map((organization) => (
+                <option key={organization.id} value={organization.id}>
+                  {organization.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
         <div className="min-w-0">
           <Label htmlFor="video-publisher-filter">Publisher</Label>
           <select id="video-publisher-filter" name="publisher" defaultValue={filters.publisher} className="pc-control mt-1 w-full">
@@ -170,10 +188,14 @@ export default async function IntelVideosPage({ params, searchParams }: { params
           {videos.length} video{videos.length === 1 ? "" : "s"}
           {filtered ? " match" : ""}
           {videos.length === 100 ? " (latest 100)" : ""}
+          {everywhere ? " across every organization" : ""}
         </p>
-        <a href={`/ispy/export?${exportQuery.toString()}`} className="text-sm text-accent underline">
-          Export CSV
-        </a>
+        {/* The CSV export covers one organization's brand; the console's every-organization list has none. */}
+        {everywhere ? null : (
+          <a href={`/ispy/export?${exportQuery.toString()}`} className="text-sm text-accent underline">
+            Export CSV
+          </a>
+        )}
       </div>
 
       {videos.length === 0 ? (
@@ -199,6 +221,12 @@ export default async function IntelVideosPage({ params, searchParams }: { params
                     <span className="ml-auto shrink-0 text-xs text-muted">{formatDay(video.createdAt)}</span>
                   </div>
                   <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
+                    {video.where ? (
+                      <span className="pc-break min-w-0 font-medium text-ink" title="The organization and brand it was captured in">
+                        {video.where.organization}
+                        {video.where.brand ? ` · ${video.where.brand}` : ""}
+                      </span>
+                    ) : null}
                     <span className="pc-break min-w-0">{video.publisherName ?? <span className="italic">No publisher set</span>}</span>
                     {video.assignedPublicationCode || video.assignedPublicationName ? <Badge>{video.assignedPublicationCode ?? video.assignedPublicationName}</Badge> : null}
                     {video.creativeCode ? <span className="rounded bg-canvas px-1.5 font-mono text-xs text-ink">Code {video.creativeCode}</span> : null}

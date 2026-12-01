@@ -1,10 +1,12 @@
 import Link from "next/link";
+import type { PromoAnalyzerBlock } from "../intel/promo-analyzer-access";
+import { PromoAnalyzerBlockedNotice } from "../intel/promo-analyzer-notice";
 import { reportIspyAction, sendIspyToAnalyzerAction } from "./org-actions";
 
 const button = "inline-flex min-h-10 items-center justify-center rounded-md border px-3 text-sm font-semibold";
 
 /** Send to Promo Analyzer, or open the analysis made earlier (one per org per item). */
-export function AnalyzerPanel({ targetType, targetId, feed, back, existingPromoId, allowed }: { targetType: "PROMO" | "COPY"; targetId: string; feed: string; back: string; existingPromoId: string | null; allowed: boolean }) {
+export function AnalyzerPanel({ targetType, targetId, feed, back, existingPromoId, blocked }: { targetType: "PROMO" | "COPY"; targetId: string; feed: string; back: string; existingPromoId: string | null; blocked: PromoAnalyzerBlock | null }) {
   if (existingPromoId) {
     return (
       <Link href={`/promo-studio/${existingPromoId}`} className={`${button} border-line bg-white text-ink hover:bg-canvas`}>
@@ -12,7 +14,7 @@ export function AnalyzerPanel({ targetType, targetId, feed, back, existingPromoI
       </Link>
     );
   }
-  if (!allowed) return <span className="text-xs text-muted">Send to Promo Analyzer needs Promo Analyzer turned on and promo.write.</span>;
+  if (blocked) return <PromoAnalyzerBlockedNotice block={blocked} className="text-xs" />;
   return (
     <form action={sendIspyToAnalyzerAction}>
       <input type="hidden" name="targetType" value={targetType} />

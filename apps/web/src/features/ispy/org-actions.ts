@@ -3,7 +3,7 @@
 import { appendOrgAudit } from "@pubcommand/db";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
-import { canUsePromoAnalyzer } from "../intel/context";
+import { promoAnalyzerRefusal } from "../intel/context";
 import { drainVideoQueue, queueVideo } from "../intel/video";
 import { deepAnalyzeCopy } from "./brain";
 import { getCopy, getPromo } from "./read";
@@ -35,7 +35,8 @@ export async function sendIspyToAnalyzerAction(formData: FormData) {
   const found = await ispyOrgScope(undefined, text(formData, "feed", 10), "write").catch(() => null);
   if (!found || !found.ok) go(back, { error: found && !found.ok ? found.error : "You cannot do that." });
   const { scope, viewer } = found.value;
-  if (!(await canUsePromoAnalyzer())) go(back, { error: "Sending to Promo Analyzer needs Promo Analyzer turned on and promo.write." });
+  const refused = await promoAnalyzerRefusal();
+  if (refused) go(back, { error: refused });
   const result = await sendIspyToAnalyzer({ viewer, brand: scope.brand, targetType, targetId, actorId: scope.actorId });
   if ("error" in result) go(back, { error: result.error });
   after(result.start);
