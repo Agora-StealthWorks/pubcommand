@@ -69,6 +69,8 @@ export type PairSync = {
   /** Fields changed on the registry publication. */
   registry: Record<string, [string | null, string | null]>;
   issuesRepointed: number;
+  listMappingsRepointed: number;
+  calendarPromosRepointed: number;
   /** Set when a name differs and was left alone (fill / repair). */
   nameMismatch: { calendarName: string; registryName: string } | null;
   /** True when the nightly repair pushed the record to the registry. */
@@ -95,10 +97,19 @@ async function readPair(tx: IspyTx, where: { ispyPublicationId?: string; calenda
   return record ? { pub, record } : null;
 }
 
-/** Issues point at a publication by code: keep them attached when the code changes (as a Publication Setup save does). */
-export async function repointIssues(tx: IspyTx, brandId: string, from: string, to: string): Promise<number> {
-  if (from === to) return 0;
-  return (await tx.calendarIssue.updateMany({ where: { brandId, publicationCode: from }, data: { publicationCode: to } })).count;
+export type PubCodeRepoint = { issues: number; listMappings: number; calendarPromos: number };
+
+/**
+ * Issues, list mappings (calendar_list_mappings.pub_code) and calendar promos (calendar_promos.product) point at a
+ * publication by code: keep them attached when the code changes. A Publication Setup save and the registry sync both
+ * call this, inside the same transaction as the code change.
+ */
+export async function repointPubCode(tx: IspyTx, brandId: string, from: string, to: string): Promise<PubCodeRepoint> {
+  if (from === to) return { issues: 0, listMappings: 0, calendarPromos: 0 };
+  const issues = (await tx.calendarIssue.updateMany({ where: { brandId, publicationCode: from }, data: { publicationCode: to } })).count;
+  const listMappings = (await tx.calendarListMapping.updateMany({ where: { brandId, pubCode: from }, data: { pubCode: to } })).count;
+  const calendarPromos = (await tx.calendarPromo.updateMany({ where: { brandId, product: from }, data: { product: to } })).count;
+  return { issues, listMappings, calendarPromos };
 }
 
 function aliasesWith(aliases: string[], oldName: string, newName: string): string[] {
@@ -123,7 +134,7 @@ export async function syncPair(
   const pair = await readPair(tx, where);
   if (!pair) return null;
   const { pub, record } = pair;
-  const out: PairSync = { organizationId: record.organizationId, brandId: record.brandId, calendarPublicationId: record.id, ispyPublicationId: pub.id, setup: {}, registry: {}, issuesRepointed: 0, nameMismatch: null, repaired: false, warnings: [] };
+  const out: PairSync = { organizationId: record.organizationId, brandId: record.brandId, calendarPublicationId: record.id, ispyPublicationId: pub.id, setup: {}, registry: {}, issuesRepointed: 0, listMappingsRepointed: 0, calendarPromosRepointed: 0, nameMismatch: null, repaired: false, warnings: [] };
   const setupData: { name?: string; code?: string; tier?: string } = {};
   const registryData: { name?: string; aliases?: string[]; code?: string } = {};
 
@@ -184,7 +195,12 @@ export async function syncPair(
 
   if (Object.keys(setupData).length) {
     await tx.calendarPublication.update({ where: { id: record.id }, data: setupData });
-    if (setupData.code) out.issuesRepointed = await repointIssues(tx, record.brandId, record.code, setupData.code);
+    if (setupData.code) {
+      const moved = await repointPubCode(tx, record.brandId, record.code, setupData.code);
+      out.issuesRepointed = moved.issues;
+      out.listMappingsRepointed = moved.listMappings;
+      out.calendarPromosRepointed = moved.calendarPromos;
+    }
     if (setupData.name) out.setup.name = [record.name, setupData.name];
     if (setupData.code) out.setup.code = [record.code, setupData.code];
     if (setupData.tier) out.setup.tier = [record.tier, setupData.tier];
@@ -207,7 +223,7 @@ async function auditPair(r: PairSync, actorId: string | null, reason: string): P
       action: "pubsetup.publication.registry_synced",
       targetType: "calendar_publication",
       targetId: r.calendarPublicationId,
-      metadata: { reason, registryPublicationId: r.ispyPublicationId, changed: r.setup, issuesRepointed: r.issuesRepointed, warnings: r.warnings.map((w) => w.kind) },
+      metadata: { reason, registryPublicationId: r.ispyPublicationId, changed: r.setup, issuesRepointed: r.issuesRepointed, listMappingsRepointed: r.listMappingsRepointed, calendarPromosRepointed: r.calendarPromosRepointed, warnings: r.warnings.map((w) => w.kind) },
     }).catch((error: unknown) => console.error("[setup-sync] org audit failed", error));
   }
   if (Object.keys(r.registry).length) {
@@ -454,7 +470,7 @@ export function matchEditorGuru(index: RegistryIndex, name: string, context: { p
   const pubs = new Set(context.publicationIds);
   const publishers = new Set(context.publisherIds);
   const mine = (g: RegistryIndex["gurus"][number]) =>
-    g.publicationIds.some((id) => pubs.has(id)) || (g.publisherId !== null && publishers.has(g.publisherId)) || g.secondaryPublisherIds.some((id) => publishers.has(id));
+    g.publicationIds.some((id) => pubs.has(id)) || (g.publisherId !== null && publishers.has(g.publisherId));
   let pool = index.gurus.filter((g) => [g.name, ...g.aliases].some((n) => normalizeName(n) === key) && mine(g));
   if (pool.length > 1) {
     const onPubs = pool.filter((g) => g.publicationIds.some((id) => pubs.has(id)));

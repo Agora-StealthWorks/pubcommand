@@ -38,7 +38,7 @@ export async function readRegistryIndex(tx: Tx): Promise<RegistryIndex> {
       where: { deletedAt: null, publisher: { deletedAt: null } },
       select: { id: true, publisherId: true, name: true, aliases: true, code: true, funnel: true, gurus: { select: { guruId: true, role: true } } },
     }),
-    tx.ispyGuru.findMany({ where: { isIgnored: false }, select: { id: true, name: true, aliases: true, publisherId: true, secondaryPublisherIds: true, publications: { select: { publicationId: true, role: true } } } }),
+    tx.ispyGuru.findMany({ where: { isIgnored: false }, select: { id: true, name: true, aliases: true, publisherId: true, publications: { select: { publicationId: true, role: true } } } }),
   ]);
   const orgIds = [...new Set(publishers.map((p) => p.linkedOrganizationId).filter((x): x is string => Boolean(x)))];
   const orgs = orgIds.length ? await tx.organization.findMany({ where: { id: { in: orgIds } }, select: { id: true, name: true } }) : [];
@@ -52,7 +52,7 @@ export async function readRegistryIndex(tx: Tx): Promise<RegistryIndex> {
       guruIds: p.gurus.filter((g) => g.role === "editor").map((g) => g.guruId),
       editorIds: p.gurus.filter((g) => g.role === "editor").map((g) => g.guruId),
     })),
-    gurus: gurus.map((g) => ({ id: g.id, name: g.name, aliases: g.aliases, publisherId: g.publisherId, secondaryPublisherIds: g.secondaryPublisherIds, publicationIds: g.publications.filter((x) => x.role === "editor").map((x) => x.publicationId),
+    gurus: gurus.map((g) => ({ id: g.id, name: g.name, aliases: g.aliases, publisherId: g.publisherId, publicationIds: g.publications.filter((x) => x.role === "editor").map((x) => x.publicationId),
       contributorOnly: g.publications.length > 0 && !g.publications.some((x) => x.role === "editor") })),
   });
 }
@@ -502,4 +502,39 @@ export async function loadPromoLinks(promoIds: readonly string[]): Promise<Map<s
     tx.promo.findMany({ where: { id: { in: ids } }, select: { id: true, publisherRefId: true, publicationRefId: true, bucketSource: true, guruLinks: { select: { guruId: true } } } }),
   );
   return new Map(rows.map((r) => [r.id, { publisherId: r.publisherRefId, publicationId: r.publicationRefId, guruIds: r.guruLinks.map((g) => g.guruId), bucketSource: r.bucketSource }]));
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Names to show for a promo's publisher and gurus.
+
+export type PromoDisplayNames = { publisher: string | null; gurus: string[] };
+type DisplaySource = { publisher: string | null; gurus: string[]; publisherRefId: string | null; guruLinks: { guruId: string; role: string }[] };
+
+/**
+ * The publisher and guru names a page shows for a promo: read from the registry by id (promos.publisher_ref_id,
+ * promo_gurus with role guru). The old text columns are shown only when the promo has no link of that kind. A link
+ * the viewer's registry view does not hold (a hidden or removed record) shows nothing, never the old text.
+ */
+export function displayNamesOf(index: RegistryIndex, promo: DisplaySource): PromoDisplayNames {
+  const publisher = promo.publisherRefId ? (index.publisherById.get(promo.publisherRefId)?.name ?? null) : promo.publisher?.trim() || null;
+  const links = promo.guruLinks.filter((l) => l.role === "guru");
+  const gurus = promo.guruLinks.length
+    ? links.flatMap((l) => {
+        const g = index.guruById.get(l.guruId);
+        return g ? [g.name] : [];
+      })
+    : promo.gurus.map((g) => g.trim()).filter(Boolean);
+  return { publisher, gurus };
+}
+
+/** The promo columns displayNamesOf reads. */
+export const DISPLAY_SELECT = { publisher: true, gurus: true, publisherRefId: true, guruLinks: { select: { guruId: true, role: true } } } as const;
+
+/** displayNamesOf for many promos (platform read), as the viewer's organization sees the registry (null: the console). */
+export async function loadPromoDisplayNames(promoIds: readonly string[], viewerOrgId: string | null): Promise<Map<string, PromoDisplayNames>> {
+  const ids = [...new Set(promoIds)];
+  if (!ids.length) return new Map();
+  const [index, rows] = await Promise.all([loadRegistryIndex(), platformTx((tx) => tx.promo.findMany({ where: { id: { in: ids } }, select: { id: true, ...DISPLAY_SELECT } }))]);
+  const view = orgRegistry(index, viewerOrgId);
+  return new Map(rows.map((r) => [r.id, displayNamesOf(view, r)]));
 }

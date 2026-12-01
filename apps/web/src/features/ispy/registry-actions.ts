@@ -12,6 +12,7 @@ import { warningText } from "./setup-sync";
 import { saveRegistryPublication } from "./registry-save";
 import { syncRegistryNotes } from "./registry-note";
 import { scheduleRecordNotes } from "../publications/brain-notes";
+import { duplicateError } from "../publications/quick-add";
 import { foldPublisherIntoBrand, makeListOf, syncListsToAssignments } from "./merge";
 import { addPublicationToSetup } from "./setup-record";
 import { markCopiesStale, placeListUnder } from "./structure";
@@ -48,6 +49,11 @@ export async function saveGroupAction(formData: FormData) {
   const feed = text(formData, "feed");
   if (!name) go(back, { error: "Give the group a name." });
   if (!isOneOf(FEEDS, feed)) go(back, { error: "Pick a feed." });
+  // A new record is refused when one with this name or alias exists (the same check as Quick add).
+  if (!id) {
+    const duplicate = await duplicateError("publisher", [name]);
+    if (duplicate) go(back, { error: duplicate });
+  }
   const row = id
     ? await ispyDb((tx) => tx.ispyPublisher.update({ where: { id }, data: { name, feed }, select: { id: true } }))
     : await ispyDb((tx) => tx.ispyPublisher.create({ data: { name, feed, type: "GROUP", isConfirmed: true }, select: { id: true } }));
@@ -65,6 +71,10 @@ export async function savePublisherAction(formData: FormData) {
   if (!name) go(back, { error: "Give the publisher a name." });
   if (!isOneOf(FEEDS, feed)) go(back, { error: "Pick a feed." });
   if (!isOneOf(PUBLISHER_TYPES, type) || type === "GROUP") go(back, { error: "Pick a publisher type." });
+  if (!id) {
+    const duplicate = await duplicateError("publisher", [name]);
+    if (duplicate) go(back, { error: duplicate });
+  }
   const parentId = uuidOrNull(formData.get("parentId"));
   const linkedOrganizationId = uuidOrNull(formData.get("organizationId"));
   if (linkedOrganizationId && type === "AFFILIATE") go(back, { error: "A publisher linked to an organization cannot be an affiliate." });
@@ -205,6 +215,10 @@ export async function saveBrandAction(formData: FormData) {
   // A rename keeps the old name as an alias (as Edit brand and the other records do).
   const aliases = [...new Set([...list(formData, "aliases"), ...(previous && previous.name !== name ? [previous.name] : [])])].filter((a) => a.trim().toLowerCase() !== name.trim().toLowerCase());
   const data = { publisherId, name, aliases };
+  if (!id) {
+    const duplicate = await duplicateError("brand", [name, ...data.aliases], { publisherId });
+    if (duplicate) go(back, { error: duplicate });
+  }
   const row = await ispyDb(async (tx) => {
     const saved = id ? await tx.ispyBrand.update({ where: { id }, data, select: { id: true } }) : await tx.ispyBrand.create({ data, select: { id: true } });
     // Its publications carry the PubCommand brand too (what teaches that brand's Brain); a deliberate unlink is remembered.

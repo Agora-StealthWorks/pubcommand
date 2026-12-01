@@ -46,8 +46,10 @@ Your publication's **Name** and **Code** are the same everywhere: in Publication
 
 - When you change the name or code here and click **Save publication**, the publication record everywhere updates too.
   The edit form reminds you: "Name and Code: shared with Publications (console)".
-- If the platform team changes them in **Publications**, you see the new name and code here. Calendar issues stay
-  attached to the publication when its code changes.
+- If the platform team changes them in **Publications**, you see the new name and code here.
+- When a code changes (here or in **Publications**), everything that uses it moves with it: Calendar issues, the
+  Calendar's list mappings (which list belongs to which publication) and promos in the Calendar's promo pipeline. You
+  don't need to fix any of them by hand.
 - If the new code is already used by another publication, it is not changed there, and you see a short message
   after saving.
 

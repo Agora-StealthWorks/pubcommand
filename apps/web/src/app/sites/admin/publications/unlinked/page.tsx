@@ -45,7 +45,7 @@ export default async function UnlinkedPage({ searchParams }: { searchParams: Pro
       ? index.publishers.filter((p) => p.type !== "GROUP").map((p) => ({ id: p.id, label: p.name }))
       : entity === "publication"
         ? index.publications.filter((p) => !publisherId || p.publisherId === publisherId).map((p) => ({ id: p.id, label: publicationLabel(p) }))
-        : index.gurus.filter((g) => !publisherId || g.publisherId === publisherId || g.secondaryPublisherIds.includes(publisherId)).map((g) => ({ id: g.id, label: g.name }));
+        : index.gurus.filter((g) => !publisherId || g.publisherId === publisherId).map((g) => ({ id: g.id, label: g.name }));
 
   return (
     <div className="flex flex-col gap-4">

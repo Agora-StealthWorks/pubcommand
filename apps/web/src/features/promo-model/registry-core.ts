@@ -43,7 +43,6 @@ export type RegistryGuru = {
   name: string;
   aliases: string[];
   publisherId: string | null;
-  secondaryPublisherIds: string[];
   /** Publications it is the editor of (ispy_guru_publications with role editor). */
   publicationIds: string[];
   /**
@@ -84,12 +83,9 @@ export function registryForOrg(index: RegistryIndex, orgId: string | null): Regi
   const publications = index.publications.filter((p) => !hidden.has(p.publisherId));
   const pubIds = new Set(publications.map((p) => p.id));
   const gurus = index.gurus.flatMap((g) => {
-    const owners = [g.publisherId, ...g.secondaryPublisherIds].filter((x): x is string => Boolean(x));
-    if (owners.length && owners.every((id) => hidden.has(id))) return [];
+    if (g.publisherId && hidden.has(g.publisherId)) return [];
     return [{
       ...g,
-      publisherId: g.publisherId && hidden.has(g.publisherId) ? null : g.publisherId,
-      secondaryPublisherIds: g.secondaryPublisherIds.filter((id) => !hidden.has(id)),
       publicationIds: g.publicationIds.filter((id) => pubIds.has(id)),
     }];
   });
@@ -213,7 +209,7 @@ export function resolveGurus(index: RegistryIndex, names: readonly string[], con
       resolution: decide(matches, [
         // The promo's own publication and publisher first; then a guru's own name beats another's alias.
         (g) => Boolean(context.publicationId) && g.publicationIds.includes(context.publicationId!),
-        (g) => Boolean(context.publisherId) && (g.publisherId === context.publisherId || g.secondaryPublisherIds.includes(context.publisherId!)),
+        (g) => Boolean(context.publisherId) && g.publisherId === context.publisherId,
         (g) => normalizeName(g.name) === key,
       ]),
     });
@@ -304,7 +300,7 @@ export type RegistryOptions = {
 };
 
 const guruPublisherIds = (index: RegistryIndex, g: RegistryGuru) =>
-  new Set([g.publisherId, ...g.secondaryPublisherIds, ...g.publicationIds.map((id) => index.publicationById.get(id)?.publisherId)].filter((x): x is string => Boolean(x)));
+  new Set([g.publisherId, ...g.publicationIds.map((id) => index.publicationById.get(id)?.publisherId)].filter((x): x is string => Boolean(x)));
 
 export const publicationLabel = (p: Pick<RegistryPublication, "name" | "code">) => (p.code ? `${p.name} (${p.code})` : p.name);
 const byLabel = (a: RegistryOption, b: RegistryOption) => a.label.localeCompare(b.label, "en", { sensitivity: "base" });
@@ -343,7 +339,7 @@ export function cascadeOptions(
     if (g.contributorOnly) return false;
     if (within?.guruIds && !within.guruIds.has(g.id)) return false;
     if (publication) return publication.guruIds.includes(g.id);
-    if (publisherId) return g.publisherId === publisherId || g.secondaryPublisherIds.includes(publisherId) || g.publicationIds.some((id) => publisherPubIds!.has(id));
+    if (publisherId) return g.publisherId === publisherId || g.publicationIds.some((id) => publisherPubIds!.has(id));
     return true;
   });
   return {

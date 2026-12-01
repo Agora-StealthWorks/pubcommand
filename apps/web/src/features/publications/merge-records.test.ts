@@ -300,7 +300,7 @@ describe("merging publishers, brands, publications, gurus and lists", () => {
     expect((await platformTx((tx) => tx.ispyList.findUnique({ where: { id: y }, select: { deletedAt: true } })))?.deletedAt).toBeNull();
   });
 
-  it("gurus: the duplicate's secondary publishers, primary gurus and secondary-voice flag are kept", async () => {
+  it("gurus: the duplicate's primary gurus and secondary-voice flag are kept; the leftover secondary publishers are left alone", async () => {
     const [keep, dup, voice] = await platformTx(async (tx) => {
       const voice = (await tx.ispyGuru.create({ data: { name: `Lead Voice ${S}` } })).id;
       const keep = (await tx.ispyGuru.create({ data: { name: `Extras Keep ${S}`, secondaryPublisherIds: [ids.pubrThird!], primaryGuruIds: [] } })).id;
@@ -310,7 +310,7 @@ describe("merging publishers, brands, publications, gurus and lists", () => {
     const done = await mergeRecords("guru", [keep, dup], keep, ids.user!);
     expect(done.ok).toBe(true);
     const row = await platformTx((tx) => tx.ispyGuru.findUnique({ where: { id: keep }, select: { secondaryPublisherIds: true, primaryGuruIds: true, isSecondaryVoice: true } }));
-    expect(new Set(row?.secondaryPublisherIds)).toEqual(new Set([ids.pubrThird, ids.pubrKeep]));
+    expect(row?.secondaryPublisherIds).toEqual([ids.pubrThird]);
     expect(row?.primaryGuruIds).toEqual([voice]);
     expect(row?.isSecondaryVoice).toBe(true);
   });

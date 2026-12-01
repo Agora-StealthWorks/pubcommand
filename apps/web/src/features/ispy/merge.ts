@@ -540,8 +540,8 @@ export async function mergeGuruInto(
       aliases: [...into.aliases, ...added],
       ...(publisherTaken ? { publisherId: from.publisherId, publisherSource: from.publisherSource } : {}),
       notes: into.notes ?? from.notes,
-      // The duplicate's hand-set extras are kept: arrays united (never naming the keeper or the duplicate), the flag OR-ed.
-      secondaryPublisherIds: uniq([...into.secondaryPublisherIds, ...from.secondaryPublisherIds]).filter((x) => x !== (publisherTaken ? from.publisherId : into.publisherId)),
+      // The duplicate's hand-set extras are kept: primary gurus united (never naming the keeper or the duplicate), the
+      // flag OR-ed. secondary_publisher_ids is a leftover column: neither read nor written (one publisher per guru).
       primaryGuruIds: uniq([...into.primaryGuruIds, ...from.primaryGuruIds]).filter((x) => x !== intoId && x !== fromId),
       isSecondaryVoice: into.isSecondaryVoice || from.isSecondaryVoice,
     },

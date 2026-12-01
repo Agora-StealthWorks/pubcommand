@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
 import { AutoRefresh } from "@/features/promos/auto-refresh";
 import { listPromos } from "@/features/promos/data";
+import { loadPromoDisplayNames } from "@/features/promo-model/registry-links";
 import { promoPage } from "@/features/promos/guard";
 import { bulkQueueRows } from "@/features/promos/bulk-queue";
 import { bulkReanalyze, cancelBulkQueue } from "@/features/promos/insights-actions";
@@ -41,6 +42,8 @@ export default async function BulkPage({
   const running = counts.RUNNING;
   const queued = counts.QUEUED;
   const lastJob = new Map(queue.map((row) => [row.promoId, row]));
+  // The publisher's name comes from its registry record; the old text only for a promo with no publisher link.
+  const names = await loadPromoDisplayNames(promos.map((p) => p.id), ctx.resolved.id);
 
   return (
     <div className="space-y-5">
@@ -97,7 +100,7 @@ export default async function BulkPage({
                 ) : null}
                 <span className="min-w-0 flex-1">
                   <Link href={`/promo-studio/${promo.id}`} className="block truncate text-sm font-medium text-accent hover:underline">{promo.title}</Link>
-                  <span className="block truncate text-xs text-muted">{promo.createdAt.toISOString().slice(0, 10)}{promo.publisher ? ` · ${promo.publisher}` : ""}</span>
+                  <span className="block truncate text-xs text-muted">{promo.createdAt.toISOString().slice(0, 10)}{names.get(promo.id)?.publisher ? ` · ${names.get(promo.id)!.publisher}` : ""}</span>
                   {lastJob.get(promo.id)?.status === "FAILED" && lastJob.get(promo.id)?.error ? (
                     <span className="block truncate text-xs text-[#b42318]" title={lastJob.get(promo.id)!.error!}>Queue: {lastJob.get(promo.id)!.error}</span>
                   ) : null}
