@@ -15,7 +15,7 @@ export const SALES_FIELDS = [
   { key: "vendor", label: "Vendor", synonyms: ["vendor", "vendorname"] },
   { key: "channelCategory", label: "Channel category", synonyms: ["channelcategory"] },
   { key: "pubType", label: "Pub type", synonyms: ["pubtype", "publicationtype"] },
-  { key: "mailDate", label: "Monthly mail date", synonyms: ["monthlymaildate", "maildate", "mailingdate"] },
+  { key: "mailDate", label: "Monthly mail date", synonyms: ["monthpromomaildate", "monthlymaildate", "promomaildate", "maildate", "mailingdate"] },
   { key: "irisPage1", label: "IRIS Page 1", synonyms: ["irispage1", "irispage", "page1"] },
   { key: "irisLink", label: "IRIS link", synonyms: ["irislink", "irispromotionlink", "irisurl"] },
   { key: "orders", label: "Orders", synonyms: ["orders", "order", "ordercount", "numberoforders", "noorders", "units"] },
@@ -107,6 +107,31 @@ export function parseCount(value: unknown): number | null {
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /** A sale date as YYYY-MM-DD: a Sheets serial number, 2026-11-28, 11/28/2026, 11/28/26 or "Nov 28, 2026". */
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+/**
+ * The mail date: Agora's sheets give the month the promo code was created ("Dec 2021", "December 2021", "2021-12"),
+ * saved as the 1st of that month. A full date is kept as it is.
+ */
+export function parseMailDate(value: unknown): string | null {
+  if (typeof value === "string") {
+    const text = value.trim();
+    const named = /^([A-Za-z]{3,9})\.?,?\s+(\d{4})$/.exec(text);
+    if (named) {
+      const month = MONTHS.indexOf(named[1]!.slice(0, 3).toLowerCase());
+      return month < 0 ? null : `${named[2]}-${pad(month + 1)}-01`;
+    }
+    const yearMonth = /^(\d{4})-(\d{1,2})$/.exec(text);
+    const monthYear = /^(\d{1,2})\/(\d{4})$/.exec(text);
+    if (yearMonth || monthYear) {
+      const y = Number(yearMonth ? yearMonth[1] : monthYear![2]);
+      const m = Number(yearMonth ? yearMonth[2] : monthYear![1]);
+      return m >= 1 && m <= 12 ? `${y}-${pad(m)}-01` : null;
+    }
+  }
+  return parseSaleDate(value);
+}
+
 export function parseSaleDate(value: unknown): string | null {
   if (value == null || value === "") return null;
   if (typeof value === "number") {
@@ -188,7 +213,7 @@ export function normalizeSheet(values: unknown[][], mapping: SalesMapping, fallb
       if (value) (extra ??= {})[header] = value;
     });
     // An unreadable mail date is left empty; it does not reject the sale.
-    const mailDate = index.mailDate == null ? null : parseSaleDate(get("mailDate"));
+    const mailDate = index.mailDate == null ? null : parseMailDate(get("mailDate"));
     out.rows.push({ ...text, saleDate, mailDate, orders, revenueCents, currency, extra });
   }
   return out;

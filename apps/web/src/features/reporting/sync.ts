@@ -384,3 +384,40 @@ export async function stepHistoryImport(options: { budgetMs?: number; fetchImpl?
     }
   }
 }
+
+/** The unmapped sheet columns that hold the mail month on rows saved before it was read ("Dec 2021"). */
+const MAIL_MONTH_KEYS = ["Month(Promo Mail Date)", "Promo Mail Date", "Monthly mail date", "Monthly Mail Date"];
+
+/**
+ * Rows saved before the mail month was mapped kept it with their unmapped columns (extra). Copy it to mail_date as the
+ * 1st of that month, in batches, so a large table is never held in one long update. Only values like "Dec 2021" are
+ * read; anything else stays empty.
+ */
+export async function backfillMailDates(options: { budgetMs?: number; batch?: number } = {}): Promise<{ updated: number; batches: number }> {
+  const started = Date.now();
+  const batch = options.batch ?? 50_000;
+  let updated = 0;
+  let batches = 0;
+  for (const key of MAIL_MONTH_KEYS) {
+    for (;;) {
+      const count = await reportingTx((tx) =>
+        tx.$executeRawUnsafe(
+          `UPDATE sales_records SET mail_date = to_date(extra->>$1, 'Mon YYYY')
+           WHERE id IN (
+             SELECT id FROM sales_records
+             WHERE mail_date IS NULL AND extra ? $1
+               AND extra->>$1 ~* '^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec) [0-9]{4}$'
+             LIMIT $2
+           )`,
+          key,
+          batch,
+        ),
+      );
+      updated += count;
+      batches += 1;
+      if (count < batch || Date.now() - started > (options.budgetMs ?? 4 * 60_000)) break;
+    }
+    if (Date.now() - started > (options.budgetMs ?? 4 * 60_000)) break;
+  }
+  return { updated, batches };
+}

@@ -40,7 +40,7 @@ Amounts are saved in US dollars (cents). Rows with a currency other than USD are
 
 - **Filters** (dropdowns with a checkbox list and a search box): Date range (presets Yesterday, Last 7 days, Last 30 days, Month to date, Last month, Year to date, All time, or any dates), Affiliate, Item code, Creative code, Channel type, Channel, Vendor. The default is **yesterday**.
 - **Pub type** buttons: **All** (default), **Front-End**, **Back-End**, **Product**, from the sheet's Pub Type column (matched ignoring case, spaces and dashes).
-- **Group by Creative code** (default): columns Creative code, Mail date (the earliest **Monthly mail date** of that creative code's sales: when the promo code was created), Pub (pub code · publication name), Orders, Batch revenue, AOV. Opening a row shows a breakdown by IRIS Page 1, Vendor and IRIS link (clickable), with orders, revenue and AOV.
+- **Group by Creative code** (default): columns Creative code, Mail date (the earliest mail month of that creative code's sales, from the sheet's **Month(Promo Mail Date)** column, e.g. "Dec 2021": when the promo code was created; shown as a month), Pub (pub code · publication name), Orders, Batch revenue, AOV. Opening a row shows a breakdown by IRIS Page 1, Vendor and IRIS link (clickable), with orders, revenue and AOV.
 - **Group by Pub**: no Creative code column. Opening a row shows that pub's creative codes.
 - **Group by Affiliate**: one row per affiliate (no Pub column). Opening a row shows that affiliate's sales by pub.
 - Totals above the table: Orders, Batch revenue, Average order value, and how many creative codes or pubs.
@@ -66,6 +66,10 @@ The Promo Model's result for each promo is its **same-list pull**: how the promo
 - Platform (console-only, `platformTx`): `promo_pulls` (current and frozen 30-day pulls), `promo_predictions` (frozen scores; only the pull rank is filled in later, once), `promo_readings` (AI readings of copy, keyed by copy hash; never changed), `promo_model_versions` (at most one in production), `promo_model_experiments` (every experiment needs a hypothesis).
 - Organization (row-level security per organization): `promo_codes` (a promo's creative, campaign, list, order-form codes and aliases), `promo_versions` (versions of a promo's copy: the model reads a version), `copy_lab_comparisons` (copy variants ranked twice, with the split-test winner).
 - `promos` also has `bucket`, `breakdown`, `mail_month`, `current_version_id` and `current_prediction_id`; `promo_files` has `storage_key` and `page_number`.
+
+## Mail date
+
+The sheets give the month each promo code was created in **Month(Promo Mail Date)** ("Dec 2021"). It is saved as the 1st of that month (`sales_records.mail_date`) and shown as "Dec 2021". Rows saved before that column was read kept it with their other columns; the job `reporting.mail-date-backfill` (every 10 minutes, 50,000 rows at a time) copies it over, and does nothing once every row has one.
 
 ## AI agents
 
