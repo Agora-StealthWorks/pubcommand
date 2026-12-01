@@ -43,7 +43,7 @@ export default async function NewPackagePage({
       <Flash error={query.error} />
       {!aiConfigured() ? (
         <p className="rounded-md border border-[#fedf89] bg-[#fffaeb] px-3 py-2 text-sm text-[#93370d]">
-          The AI key is not set yet, so the package is saved but nothing is written. Add <code>ANTHROPIC_API_KEY</code> in
+          The AI key is not set yet, so the package is saved but nothing is written. Add <code>OPENROUTER_API_KEY</code> in
           Railway, then press &quot;Try again&quot; on the package.
         </p>
       ) : null}

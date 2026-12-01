@@ -267,7 +267,7 @@ and close of the copy (`classify.ts`, confidence 0.8 or more) and stores the ans
 
 ## Testing without an API key
 
-`pnpm test` covers the parsers (including malformed and missing sections, and old answers with CUB and SCORECARD), attribution, the firewall on the review's context and the stored shape; `apps/web/src/features/promo-model/*.test.ts` cover the scoring pipeline with the AI mocked; `packages/ai/src/stream.test.ts` covers `streamText` against a local SSE server (stream, refusal, max_tokens, no key). For the browser, run a fake Messages API that streams `SAMPLE_ANSWER` slowly and start the dev server with `ANTHROPIC_API_KEY=anything ANTHROPIC_BASE_URL=http://127.0.0.1:<port>`.
+`pnpm test` covers the parsers (including malformed and missing sections, and old answers with CUB and SCORECARD), attribution, the firewall on the review's context and the stored shape; `apps/web/src/features/promo-model/*.test.ts` cover the scoring pipeline with the AI mocked; `packages/ai/src/stream.test.ts` covers `streamText` against a local SSE server (stream, refusal, max_tokens, no key). For the browser, run a fake Messages API that streams `SAMPLE_ANSWER` slowly and start the dev server with `AI_PROVIDER=anthropic ANTHROPIC_API_KEY=anything ANTHROPIC_BASE_URL=http://127.0.0.1:<port>`.
 
 ## AI agents and BrainChat
 

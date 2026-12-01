@@ -109,7 +109,7 @@ export async function retryVideo(formData: FormData) {
 export async function extractVideoAction(formData: FormData) {
   const scope = await writeScope("/vidripper");
   const video = await ownVideo(scope, text(formData, "videoId", 40));
-  if (!aiConfigured()) go(`/vidripper/${video.id}`, { error: "The AI key is not set. Add ANTHROPIC_API_KEY in Railway, then run extraction." });
+  if (!aiConfigured()) go(`/vidripper/${video.id}`, { error: "The AI key is not set. Add OPENROUTER_API_KEY in Railway, then run extraction." });
   if (video.status !== "DONE") go(`/vidripper/${video.id}`, { error: "Wait for the capture to finish." });
   await tenantDb(scope.organizationId).intelVideo.updateMany({ where: { id: video.id }, data: { extractionStatus: "QUEUED", extractionError: null } });
   after(() => runVideoExtraction({ organizationId: scope.organizationId, brand: scope.brand, videoId: video.id, actorId: scope.actorId }));

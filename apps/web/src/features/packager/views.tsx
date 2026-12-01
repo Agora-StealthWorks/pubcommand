@@ -278,7 +278,7 @@ export function ResearchPanel({
         </p>
       ) : null}
       {status === "FAILED" && error ? <p className="[overflow-wrap:anywhere] rounded-md border border-[#fecdca] bg-[#fef3f2] px-3 py-2 text-sm text-[#912018]">{error}</p> : null}
-      {!aiReady && !findings.length ? <p className="text-sm text-muted">Web research needs the AI key (ANTHROPIC_API_KEY).</p> : null}
+      {!aiReady && !findings.length ? <p className="text-sm text-muted">Web research needs the AI key (OPENROUTER_API_KEY).</p> : null}
       {status === "DONE" && !findings.length ? <p className="text-sm text-muted">Nothing current and clearly related turned up. The copy uses evergreen angles.</p> : null}
       {findings.length ? (
         <>

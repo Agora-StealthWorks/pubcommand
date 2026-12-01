@@ -39,7 +39,7 @@ export default async function MainAskPage({ searchParams }: { searchParams: Prom
         <Flash error={query.error} notice={query.notice} />
         {!aiConfigured() ? (
           <p className="mb-4 rounded-md border border-[#fedf89] bg-[#fffaeb] px-3 py-2 text-sm text-[#93370d]">
-            The AI key is not set yet, so questions are saved and matched to notes but not answered. Add <code>ANTHROPIC_API_KEY</code>, then press Try again.
+            The AI key is not set yet, so questions are saved and matched to notes but not answered. Add <code>OPENROUTER_API_KEY</code>, then press Try again.
           </p>
         ) : null}
       </div>

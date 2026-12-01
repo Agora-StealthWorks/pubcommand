@@ -1,4 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { aiClient, aiKeyName, aiUnavailableReason, providerExtras, providerModel, trackCost } from "./provider";
+
+export { aiKeyName, aiProvider, currentLane, inBackgroundLane, providerModel, type AiLane, type AiProvider } from "./provider";
 
 /** The model every PubCommand feature uses unless a caller names another. */
 export const DEFAULT_MODEL = "claude-opus-5-5";
@@ -23,6 +26,8 @@ export type AiUsage = {
   inputTokens: number;
   outputTokens: number;
   cacheReadTokens: number;
+  /** Dollars, when the provider reports it (OpenRouter); null or missing when it does not. */
+  costUsd?: number | null;
 };
 
 export type AiStructuredRequest = {
@@ -44,7 +49,7 @@ export type AiStructuredResult<T> =
   | { status: "failed"; reason: string; usage?: AiUsage };
 
 export function aiConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
-  return Boolean(env.ANTHROPIC_API_KEY);
+  return aiUnavailableReason(env) === null;
 }
 
 /**
@@ -113,10 +118,8 @@ function schemaTooLarge(error: unknown): boolean {
 /** Schemas the API refused to compile, by their JSON text: skip straight to the fallback next time. */
 const unconstrainedSchemas = new Set<string>();
 
-let client: Anthropic | null = null;
 function anthropic(): Anthropic {
-  client ??= new Anthropic();
-  return client;
+  return aiClient();
 }
 
 function toContent(input: readonly AiInput[]): Anthropic.Beta.BetaContentBlockParam[] {
@@ -128,9 +131,8 @@ function toContent(input: readonly AiInput[]): Anthropic.Beta.BetaContentBlockPa
  * "unavailable" with no API key, and "failed" with a readable reason otherwise.
  */
 export async function runStructured<T>(request: AiStructuredRequest): Promise<AiStructuredResult<T>> {
-  if (!aiConfigured()) {
-    return { status: "unavailable", reason: "The AI key is not set. Add ANTHROPIC_API_KEY in Railway." };
-  }
+  const unavailable = aiUnavailableReason();
+  if (unavailable) return { status: "unavailable", reason: unavailable };
   const key = JSON.stringify(request.schema);
   try {
     if (!unconstrainedSchemas.has(key)) {
@@ -146,7 +148,7 @@ export async function runStructured<T>(request: AiStructuredRequest): Promise<Ai
     return await structuredCall<T>(request, false);
   } catch (error) {
     if (error instanceof Anthropic.AuthenticationError) {
-      return { status: "failed", reason: "The AI key was rejected. Check ANTHROPIC_API_KEY in Railway." };
+      return { status: "failed", reason: `The AI key was rejected. Check ${aiKeyName()} in Railway.` };
     }
     if (error instanceof Anthropic.RateLimitError) {
       return { status: "failed", reason: "The AI is busy (rate limited). Try again in a minute." };
@@ -163,7 +165,7 @@ export async function runStructured<T>(request: AiStructuredRequest): Promise<Ai
 
 /** One structured request. `constrained` uses the API's JSON schema mode; otherwise the schema rides in the instructions. Throws API errors. */
 async function structuredCall<T>(request: AiStructuredRequest, constrained: boolean): Promise<AiStructuredResult<T>> {
-  const model = request.model ?? DEFAULT_MODEL;
+  const model = providerModel(request.model ?? DEFAULT_MODEL);
   const tools: Anthropic.Beta.BetaToolUnion[] = request.webSearch
     ? [
         {
@@ -184,13 +186,13 @@ async function structuredCall<T>(request: AiStructuredRequest, constrained: bool
   }
   const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: toContent(request.input) }];
   let message: Anthropic.Beta.BetaMessage | null = null;
+  let costUsd: number | undefined;
   // Server tools can pause a long turn; continue it a few times.
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const stream = anthropic().beta.messages.stream({
       model,
       max_tokens: request.maxTokens ?? 32000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
+      ...providerExtras(),
       system,
       output_config: {
         effort: request.effort ?? "high",
@@ -199,7 +201,10 @@ async function structuredCall<T>(request: AiStructuredRequest, constrained: bool
       ...(tools.length ? { tools } : {}),
       messages,
     });
+    const cost = trackCost(stream);
     message = await stream.finalMessage();
+    const callCost = cost();
+    if (callCost !== undefined) costUsd = (costUsd ?? 0) + callCost;
     if (message.stop_reason !== "pause_turn") break;
     messages.push({ role: "assistant", content: message.content });
   }
@@ -209,6 +214,7 @@ async function structuredCall<T>(request: AiStructuredRequest, constrained: bool
     inputTokens: message.usage.input_tokens,
     outputTokens: message.usage.output_tokens,
     cacheReadTokens: message.usage.cache_read_input_tokens ?? 0,
+    ...(costUsd !== undefined ? { costUsd } : {}),
   };
   if (message.stop_reason === "refusal") {
     return { status: "failed", reason: "The AI declined to analyze this document.", usage };
@@ -216,14 +222,23 @@ async function structuredCall<T>(request: AiStructuredRequest, constrained: bool
   if (message.stop_reason === "max_tokens") {
     return { status: "failed", reason: "The analysis ran out of room before it finished. Try again.", usage };
   }
-  const text = message.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("");
+  const blocks = message.content.flatMap((block) => (block.type === "text" ? [block.text] : []));
+  const text = blocks.join("");
   let data: unknown;
+  // With web search some providers (OpenRouter) keep the model's words before a search as their own
+  // text block; the JSON answer is then the last block. Anything not parsed strictly is checked below.
+  let checked = constrained;
   try {
     data = constrained ? JSON.parse(text) : extractJson(text);
   } catch {
-    return { status: "failed", reason: "The AI answer was not valid JSON.", usage };
+    try {
+      data = extractJson(blocks[blocks.length - 1] ?? "");
+      checked = false;
+    } catch {
+      return { status: "failed", reason: "The AI answer was not valid JSON.", usage };
+    }
   }
-  if (!constrained) {
+  if (!checked) {
     const problem = schemaProblem(data, request.schema);
     if (problem) return { status: "failed", reason: `The AI answer was incomplete (${problem}). Try again.`, usage };
   }
@@ -237,20 +252,20 @@ export type AiTextResult =
 
 /** Ask Claude for plain prose (drafts, rewrites). Never throws. */
 export async function runText(request: { system: string; prompt: string; effort?: AiEffort; maxTokens?: number; model?: string }): Promise<AiTextResult> {
-  if (!aiConfigured()) {
-    return { status: "unavailable", reason: "The AI key is not set. Add ANTHROPIC_API_KEY in Railway." };
-  }
+  const unavailable = aiUnavailableReason();
+  if (unavailable) return { status: "unavailable", reason: unavailable };
   try {
     const stream = anthropic().beta.messages.stream({
-      model: request.model ?? DEFAULT_MODEL,
+      model: providerModel(request.model ?? DEFAULT_MODEL),
       max_tokens: request.maxTokens ?? 16000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
+      ...providerExtras(),
       system: [{ type: "text", text: request.system, cache_control: { type: "ephemeral" } }],
       output_config: { effort: request.effort ?? "medium" },
       messages: [{ role: "user", content: request.prompt }],
     });
+    const cost = trackCost(stream);
     const message = await stream.finalMessage();
+    const costUsd = cost();
     if (message.stop_reason === "refusal") return { status: "failed", reason: "The AI declined this request." };
     const text = message.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("").trim();
     return {
@@ -261,6 +276,7 @@ export async function runText(request: { system: string; prompt: string; effort?
         inputTokens: message.usage.input_tokens,
         outputTokens: message.usage.output_tokens,
         cacheReadTokens: message.usage.cache_read_input_tokens ?? 0,
+        ...(costUsd !== undefined ? { costUsd } : {}),
       },
     };
   } catch (error) {

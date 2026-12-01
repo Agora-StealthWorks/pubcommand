@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { aiInputBlock, type AiEffort, type AiInput, type AiUsage } from "./index";
+import { aiClient, aiKeyName, aiUnavailableReason, providerExtras, providerModel, trackCost } from "./provider";
 
 export type AiStreamRequest = {
   /** Stable instructions. Cached, so keep anything per-request out of it. */
@@ -32,7 +33,7 @@ function content(input: readonly AiInput[]): Anthropic.Beta.BetaContentBlockPara
 }
 
 function readable(error: unknown): string {
-  if (error instanceof Anthropic.AuthenticationError) return "The AI key was rejected. Check ANTHROPIC_API_KEY in Railway.";
+  if (error instanceof Anthropic.AuthenticationError) return `The AI key was rejected. Check ${aiKeyName()} in Railway.`;
   if (error instanceof Anthropic.RateLimitError) return "The AI is busy (rate limited). Try again in a minute.";
   if (error instanceof Anthropic.BadRequestError) return `The AI rejected the request: ${error.message}`;
   if (error instanceof Anthropic.APIError) return `AI error ${error.status ?? ""}: ${error.message}`.replace(/\s+/g, " ").trim();
@@ -41,13 +42,12 @@ function readable(error: unknown): string {
 
 /**
  * Stream a plain-text answer, reporting the text as it grows. Never throws:
- * "unavailable" without ANTHROPIC_API_KEY, "truncated" when the answer ran out
+ * "unavailable" without an AI key, "truncated" when the answer ran out
  * of room (with the partial text), "failed" on a refusal or an error.
  */
 export async function streamText(request: AiStreamRequest): Promise<AiStreamResult> {
-  if (!process.env.ANTHROPIC_API_KEY) {
-    return { status: "unavailable", reason: "The AI key is not set. Add ANTHROPIC_API_KEY in Railway." };
-  }
+  const unavailable = aiUnavailableReason();
+  if (unavailable) return { status: "unavailable", reason: unavailable };
   let text = "";
   let busy = false;
   let pending = false;
@@ -72,15 +72,15 @@ export async function streamText(request: AiStreamRequest): Promise<AiStreamResu
   try {
     const system: Anthropic.Beta.BetaTextBlockParam[] = [{ type: "text", text: request.system, cache_control: { type: "ephemeral" } }];
     if (request.context?.trim()) system.push({ type: "text", text: request.context });
-    const stream = new Anthropic().beta.messages.stream({
-      model: request.model ?? DEFAULT_STREAM_MODEL,
+    const stream = aiClient().beta.messages.stream({
+      model: providerModel(request.model ?? DEFAULT_STREAM_MODEL),
       max_tokens: request.maxTokens ?? 32000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
+      ...providerExtras(),
       system,
       output_config: { effort: request.effort ?? "high" },
       messages: [{ role: "user", content: content(request.input) }],
     });
+    const cost = trackCost(stream);
     for await (const event of stream) {
       if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
         text += event.delta.text;
@@ -88,11 +88,13 @@ export async function streamText(request: AiStreamRequest): Promise<AiStreamResu
       }
     }
     const message = await stream.finalMessage();
+    const costUsd = cost();
     const usage: AiUsage = {
       model: message.model,
       inputTokens: message.usage.input_tokens,
       outputTokens: message.usage.output_tokens,
       cacheReadTokens: message.usage.cache_read_input_tokens ?? 0,
+      ...(costUsd !== undefined ? { costUsd } : {}),
     };
     // The final text is the message's own text blocks (the same as the deltas).
     const final = message.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("") || text;

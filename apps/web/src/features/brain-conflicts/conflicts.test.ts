@@ -7,6 +7,7 @@ import { rawPrisma, tenantDb, tenantModelNames } from "@pubcommand/db";
 
 process.env.DATABASE_URL ??= "postgresql://postgres:postgres@127.0.0.1:5432/pubcommand";
 delete process.env.ANTHROPIC_API_KEY;
+for (const name of ["OPENROUTER_API_KEY", "OPENROUTER_API_BG_KEY", "OPENROUTER_API_DEV_KEY", "AI_PROVIDER"]) delete process.env[name];
 
 // Server-action plumbing: a signed-in staff member, redirects as throws, after() collected and awaited by the test.
 const pending: (() => Promise<unknown> | unknown)[] = [];

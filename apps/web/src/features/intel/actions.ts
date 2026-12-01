@@ -194,7 +194,7 @@ export async function extractEmail(formData: FormData) {
   const scope = await writeScope();
   const emailId = text(formData, "emailId", 40);
   if (!UUID.test(emailId)) go("/ispy/captures");
-  if (!aiConfigured()) go(`/ispy/emails/${emailId}`, { error: "The AI key is not set. Add ANTHROPIC_API_KEY in Railway, then run extraction." });
+  if (!aiConfigured()) go(`/ispy/emails/${emailId}`, { error: "The AI key is not set. Add OPENROUTER_API_KEY in Railway, then run extraction." });
   await tenantDb(scope.organizationId).intelEmail.updateMany({ where: { id: emailId, brandId: scope.brand.id }, data: { extractionStatus: "QUEUED", extractionError: null } });
   startExtraction(scope);
   go(`/ispy/emails/${emailId}`);
@@ -202,7 +202,7 @@ export async function extractEmail(formData: FormData) {
 
 export async function extractAllPending() {
   const scope = await writeScope();
-  if (!aiConfigured()) go("/ispy/captures", { error: "The AI key is not set. Add ANTHROPIC_API_KEY in Railway, then run extraction." });
+  if (!aiConfigured()) go("/ispy/captures", { error: "The AI key is not set. Add OPENROUTER_API_KEY in Railway, then run extraction." });
   const queued = await tenantDb(scope.organizationId).intelEmail.updateMany({
     where: { brandId: scope.brand.id, deletedAt: null, extractionStatus: { in: ["NONE", "FAILED"] } },
     data: { extractionStatus: "QUEUED", extractionError: null },

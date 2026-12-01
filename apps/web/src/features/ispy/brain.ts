@@ -39,7 +39,7 @@ export async function extractCopy(copyId: string): Promise<"DONE" | "NONE" | "FA
   const first = copy?.emails[0];
   if (!copy || !first) return "NONE";
   if (!aiConfigured()) {
-    await ispyDb((tx) => tx.ispyCopy.update({ where: { id: copyId }, data: { extractionStatus: "NONE", extractionError: "The AI key is not set. Add ANTHROPIC_API_KEY." } }));
+    await ispyDb((tx) => tx.ispyCopy.update({ where: { id: copyId }, data: { extractionStatus: "NONE", extractionError: "The AI key is not set. Add OPENROUTER_API_KEY." } }));
     return "NONE";
   }
   await ispyDb((tx) => tx.ispyCopy.update({ where: { id: copyId }, data: { extractionStatus: "RUNNING" } }));
@@ -288,7 +288,7 @@ const DEEP_SYSTEM = `You are a senior direct-response copy chief reviewing one p
 
 /** iSpy's second pass, now only on request ("Deep analyze"): one bigger AI call per copy. */
 export async function deepAnalyzeCopy(copyId: string): Promise<{ ok: true } | { error: string }> {
-  if (!aiConfigured()) return { error: "The AI key is not set. Add ANTHROPIC_API_KEY." };
+  if (!aiConfigured()) return { error: "The AI key is not set. Add OPENROUTER_API_KEY." };
   const copy = await ispyDb((tx) => tx.ispyCopy.findUnique({ where: { id: copyId }, select: { feed: true, emails: { take: 1, orderBy: { receivedAt: "asc" }, select: { subject: true, fromName: true, fromAddress: true, textBody: true } } } }));
   const first = copy?.emails[0];
   if (!copy || !first) return { error: "That copy no longer exists." };

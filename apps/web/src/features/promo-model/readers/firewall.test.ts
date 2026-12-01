@@ -30,6 +30,8 @@ const ALLOWED_PACKAGES: Record<string, string | null> = {
   "@pubcommand/ai": join(ROOT, "packages/ai/src/index.ts"),
   "@anthropic-ai/sdk": null,
   "node:crypto": null,
+  // @pubcommand/ai keeps which OpenRouter key a call uses (app or background job) in AsyncLocalStorage.
+  "node:async_hooks": null,
 };
 const ALLOWED_DIRS = [HERE, join(ROOT, "packages/ai/src")];
 const CLEAN = join(ROOT, "modules/promo-studio/model/clean.ts");

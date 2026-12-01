@@ -1,0 +1,34 @@
+# AI providers and keys
+
+Every AI feature in PubCommand (Promo Analyzer, Packager, BrainChat, Brain and Knowledge Ask, iSpy, Intel, Research, Forms summaries and the rest) goes through one shared package, `@pubcommand/ai` (`packages/ai`). It has four ways to ask the AI: `runStructured` (a JSON answer), `runText` (prose), `streamText` (a long answer shown as it is written) and `runChat` (BrainChat, with tools). Features never call a provider directly.
+
+## Which provider answers
+
+The package speaks the Claude Messages API through the Anthropic SDK and only changes the address, key and model names per provider (`packages/ai/src/provider.ts`):
+
+- **OpenRouter** (the default when `OPENROUTER_API_KEY` is set). Calls go to `https://openrouter.ai/api`. Claude model names are turned into OpenRouter ids (`claude-opus-5-5` becomes `anthropic/claude-opus-5.5`), and any other OpenRouter model id, such as `google/gemini-4-hydrogen`, can be used as is. OpenRouter moves a call between Claude's hosts (Anthropic, AWS, Google) on its own when one is down.
+- **Anthropic** (`AI_PROVIDER=anthropic`): calls go straight to Anthropic with `ANTHROPIC_API_KEY`, with Anthropic's server-side fallback model. This is the instant way back if OpenRouter has a problem.
+- **Amazon Bedrock** (`AI_PROVIDER=bedrock`): reserved. It is not set up yet, so AI features say so instead of answering. Adding it means a Bedrock client in `aiClient()`; no feature changes.
+
+`AI_PROVIDER` chooses. Unset, PubCommand uses OpenRouter when its key is set, otherwise Anthropic.
+
+## The three OpenRouter keys
+
+Keys are split by risk, not by feature. The model is chosen per feature in code.
+
+| Key | Used for |
+| --- | --- |
+| `OPENROUTER_API_KEY` | Calls people make in the app (analyze a promo, ask the Brain, BrainChat). |
+| `OPENROUTER_API_BG_KEY` | Calls made by scheduled jobs (iSpy extraction and trends, Intel, nightly Brain learning). The job runner (`apps/web/src/lib/jobs/runner.ts`) runs every job inside `inBackgroundLane()`, so a runaway job hits this key's spending cap, not the app's. Unset: jobs use the main key. |
+| `OPENROUTER_API_DEV_KEY` | Local machines and anything else where `NODE_ENV` is not production. Ignored in production. |
+
+The Promo Model Playground (`docs/PROMO-MODEL.md`) has its own OpenRouter path, `runStructuredOpenRouter` in `packages/ai/src/openrouter.ts`, which calls OpenRouter's chat completions API to compare many models. Both paths pick keys with the same `openRouterKeyName()` rule.
+
+## What is measured
+
+Every answer reports its model, input and output tokens, cached tokens and, on OpenRouter, the dollar cost (`usage.costUsd`, read from the last stream event because the SDK drops it).
+
+## Known limits
+
+- Claude Haiku 5.5 on OpenRouter does not keep to the JSON format after a web search; Sonnet 5.5 and Opus 5.5 do. Features that use web search (Packager research) use the default model, Opus 5.5.
+- Anthropic's `fallbacks: "default"` field is sent only to Anthropic; OpenRouter rejects it.
