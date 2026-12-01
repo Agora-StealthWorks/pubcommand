@@ -6,6 +6,7 @@ import { linkEditor, setEditorArchived, unlinkEditor } from "@/features/pubsetup
 import { pubsetupPage } from "@/features/pubsetup/guard";
 import { EDITOR_ROLES, EDITOR_ROLE_LABELS } from "@/features/pubsetup/module";
 import { getEditor, getPublications } from "@/features/pubsetup/read";
+import { registryGuruOf } from "@/features/ispy/setup-sync";
 import { Detail, SafeLink, StatusBadge, imageUrl } from "@/features/pubsetup/ui";
 
 export default async function EditorPage({ params, searchParams }: { params: Promise<{ slug: string; editorId: string }>; searchParams: Promise<{ error?: string; notice?: string }> }) {
@@ -17,7 +18,7 @@ export default async function EditorPage({ params, searchParams }: { params: Pro
   const { ctx } = access;
   const editor = await getEditor(ctx.resolved.id, ctx.brand.id, editorId);
   if (!editor || editor.id !== editorId) notFound();
-  const publications = await getPublications(ctx.resolved.id, ctx.brand.id);
+  const [publications, guru] = await Promise.all([getPublications(ctx.resolved.id, ctx.brand.id), registryGuruOf(editor.id).catch(() => null)]);
   const onPubs = new Set(editor.publications.map((p) => p.id));
   const available = publications.filter((p) => !onPubs.has(p.id));
 
@@ -42,6 +43,7 @@ export default async function EditorPage({ params, searchParams }: { params: Pro
           </div>
           {editor.title ? <p className="text-sm text-muted">{editor.title}</p> : null}
           <p className="mt-1 text-xs text-muted">URL name: {editor.slug}</p>
+          <p className="text-xs text-muted">Registry guru: {guru ? guru.name : "not matched yet (matched by name in Publications)"}</p>
         </div>
         <div className="flex w-full flex-wrap gap-2 sm:w-auto">
           <Link href={`/settings/publication-setup/editors/${editor.id}/edit`} className="inline-flex min-h-11 items-center rounded-md bg-accent px-3.5 text-sm font-semibold text-white">

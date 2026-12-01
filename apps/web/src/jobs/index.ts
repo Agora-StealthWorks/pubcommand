@@ -19,6 +19,7 @@ import { ispyGmailSync } from "./ispy-gmail-sync";
 import { ispyImportLegacy } from "./ispy-import-legacy";
 import { ispyInboxPoll } from "./ispy-inbox-poll";
 import { ispyPromoScan } from "./ispy-promo-scan";
+import { ispySyncPublicationSetup } from "./ispy-sync-publication-setup";
 import { ispyTrends } from "./ispy-trends";
 import { emailLogCleanup } from "./email-log-cleanup";
 import { jobRunsCleanup } from "./job-runs-cleanup";
@@ -78,6 +79,7 @@ export const JOBS: JobDefinition[] = [
   ispyImportLegacy,
   ispyInboxPoll,
   ispyPromoScan,
+  ispySyncPublicationSetup,
   ispyTrends,
   emailLogCleanup,
   jobRunsCleanup,

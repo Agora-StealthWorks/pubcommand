@@ -62,7 +62,7 @@ export async function savePublication(formData: FormData) {
   const images = { ...logos.data, ...(await imageColumns(formData, "cover", "cover", back, 5)) };
   const result = await savePublicationRecord(scopeOf(ctx), formData, id || null, images);
   if (!result.ok) redirect(withMessage(result.error === "That publication no longer exists." ? "/settings/publication-setup" : back, "error", result.error));
-  redirect(withMessage(`/settings/publication-setup/publications/${result.id}`, "notice", withNote(`${result.name} saved.`, logos.note)));
+  redirect(withMessage(`/settings/publication-setup/publications/${result.id}`, "notice", withNote([`${result.name} saved.`, ...(result.warnings ?? [])].join(" "), logos.note)));
 }
 
 export async function setPublicationArchived(formData: FormData) {

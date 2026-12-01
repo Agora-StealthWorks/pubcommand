@@ -6,7 +6,11 @@ import type { ResolvedBranding } from "./branding";
  * A later conflict checker compares these with what the Brain believes. Shape (v1):
  *
  *   { version: 1, kind: "publication" | "editor", ref: "pub:<id>" | "editor:<id>",
- *     brand: "<brand name>", updatedAt: "<ISO>", fields: { [field]: string | string[] } }
+ *     brand: "<brand name>", updatedAt: "<ISO>", fields: { [field]: string | string[] },
+ *     registry?: { publicationId?, guruId? } }
+ *
+ * `registry` holds the Publications registry ids (ispy_publications / ispy_gurus) the record is linked to, so the
+ * Brain can join a Publication Setup note to the registry record. It is an id, never a copy of a name.
  *
  * Only non-empty fields appear. Pair fields become "label: price term" strings.
  */
@@ -17,7 +21,16 @@ export type Facts = {
   brand: string;
   updatedAt: string;
   fields: Record<string, string | string[]>;
+  /** The linked Publications registry record (by id). */
+  registry?: { publicationId?: string; guruId?: string };
 };
+
+/** The line a note carries for its registry link (empty when none). */
+export function registryLine(facts: Facts): string {
+  if (facts.registry?.publicationId) return `Publications registry: publication ${facts.registry.publicationId}`;
+  if (facts.registry?.guruId) return `Publications registry: guru ${facts.registry.guruId}`;
+  return "";
+}
 
 export type FactRecord = Record<string, unknown>;
 
@@ -62,13 +75,15 @@ export function publicationFacts(input: {
   branding?: ResolvedBranding | null;
   archived?: boolean;
   now?: Date;
+  /** The linked registry publication's id. */
+  registryPublicationId?: string | null;
 }): Facts {
   const fields = collect(PUBLICATION_FIELDS, input.record);
   const category = input.record.category as { name?: unknown } | null | undefined;
   if (category && typeof category.name === "string" && category.name) fields.category = category.name;
   if (input.editors.length) fields.editors = input.editors.map((e) => `${e.name} (${EDITOR_ROLE_LABELS[e.role] ?? e.role})`);
   if (input.archived) fields.archived = "yes";
-  return { version: 1, kind: "publication", ref: `pub:${input.id}`, brand: input.brandName, updatedAt: (input.now ?? new Date()).toISOString(), fields };
+  return { version: 1, kind: "publication", ref: `pub:${input.id}`, brand: input.brandName, updatedAt: (input.now ?? new Date()).toISOString(), fields, ...(input.registryPublicationId ? { registry: { publicationId: input.registryPublicationId } } : {}) };
 }
 
 export function editorFacts(input: {
@@ -78,12 +93,14 @@ export function editorFacts(input: {
   publications: readonly { name: string; code: string; role: string }[];
   archived?: boolean;
   now?: Date;
+  /** The linked registry guru's id. */
+  registryGuruId?: string | null;
 }): Facts {
   const fields = collect(EDITOR_FIELDS, input.record);
   delete fields.email;
   if (input.publications.length) fields.publications = input.publications.map((p) => `${p.name} (${p.code}, ${EDITOR_ROLE_LABELS[p.role] ?? p.role})`);
   if (input.archived) fields.archived = "yes";
-  return { version: 1, kind: "editor", ref: `editor:${input.id}`, brand: input.brandName, updatedAt: (input.now ?? new Date()).toISOString(), fields };
+  return { version: 1, kind: "editor", ref: `editor:${input.id}`, brand: input.brandName, updatedAt: (input.now ?? new Date()).toISOString(), fields, ...(input.registryGuruId ? { registry: { guruId: input.registryGuruId } } : {}) };
 }
 
 function section(title: string, value: string | string[] | undefined): string[] {
@@ -127,6 +144,7 @@ export function publicationNote(facts: Facts): { title: string; body: string } {
     ...section("Sample issues", f.sampleIssues),
     ...section("Questions and answers", f.faq),
     "",
+    registryLine(facts),
     "Source: Publication Setup (entered by the publisher's admins). Treat these as the official facts about this publication.",
   ];
   return { title: `${name}${code}`, body: lines.filter((l, i, all) => l !== "" || (i > 0 && all[i - 1] !== "")).join("\n").trim() };
@@ -147,6 +165,7 @@ export function editorNote(facts: Facts): { title: string; body: string } {
     ...section("Voice and style", f.voiceNotes),
     ...section("Links", f.socialLinks),
     "",
+    registryLine(facts),
     "Source: Publication Setup (entered by the publisher's admins).",
   ];
   return { title: name, body: lines.filter((l, i, all) => l !== "" || (i > 0 && all[i - 1] !== "")).join("\n").trim() };
