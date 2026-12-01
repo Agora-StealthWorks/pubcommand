@@ -4,7 +4,6 @@ import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
 import { createPromo, suggestReportingCodes } from "@/features/promos/actions";
 import { PromoDetailsFields } from "@/features/promos/details-fields";
-import { getPickerOptions } from "@/features/pubsetup/read";
 import { promoPage } from "@/features/promos/guard";
 import { InsightsNav } from "@/features/promos/insights-view";
 import { loadRegistryIndex, newPromoPickerData, orgRegistry } from "@/features/promo-model/registry-links";
@@ -25,7 +24,6 @@ export default async function NewPromoPage({
     return <Denied title={access.denied} />;
   }
   const { ctx, writable } = access;
-  const picks = ctx.brand && writable ? { publishers: [ctx.brand.name], ...(await getPickerOptions(ctx.resolved.id, ctx.brand.id)) } : undefined;
   // Every new promo needs its publisher and a guru from the Publications registry (as this organization may see it).
   const registry = writable ? newPromoPickerData(orgRegistry(await loadRegistryIndex(), ctx.resolved.id)) : null;
 
@@ -91,7 +89,7 @@ export default async function NewPromoPage({
             <details>
               <summary className="cursor-pointer text-sm font-semibold text-accent">Details (optional — the AI fills blanks)</summary>
               <div className="mt-3">
-                <PromoDetailsFields options={picks} hideRunAndCode />
+                <PromoDetailsFields hideRunAndCode />
               </div>
             </details>
             <Button type="submit" className="w-full sm:w-auto">

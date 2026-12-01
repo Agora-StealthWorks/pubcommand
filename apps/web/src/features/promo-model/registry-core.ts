@@ -263,6 +263,33 @@ export function checkNewPromoLinks(
   return { ok: true, links: { publisherId, publicationId: publication?.id ?? null, guruIds } };
 }
 
+/**
+ * The links a promo made by a system hand-off starts with (Intel email or video → Promo Analyzer, iSpy Send to
+ * Analyzer), from ids the source already knows. `index` is the registry the promo's organization may see; ids outside
+ * it are dropped. A publication under another publisher than the known one is a conflict and is left out (never a
+ * silent cross-link); a publication alone brings its publisher. Experts link only by exact name or alias among that
+ * publisher's own gurus (its primary or secondary publisher, or one of its publications); with no publisher, none link.
+ * When no expert links, a publication with one guru (or one editor) brings it. Never a new registry record.
+ */
+export function handoffLinks(
+  index: RegistryIndex,
+  input: { publisherId?: string | null; publicationId?: string | null; experts?: readonly string[] },
+): { publisherId: string | null; publicationId: string | null; guruIds: string[] } {
+  let publisherId = input.publisherId && index.publisherById.has(input.publisherId) ? input.publisherId : null;
+  const publication = input.publicationId ? index.publicationById.get(input.publicationId) : undefined;
+  const publicationId = publication && (!publisherId || publication.publisherId === publisherId) ? publication.id : null;
+  if (!publisherId && publication && publicationId) publisherId = publication.publisherId;
+  const guruIds: string[] = [];
+  if (publisherId) {
+    const own = index.gurus.filter((g) => guruPublisherIds(index, g).has(publisherId!));
+    for (const { resolution } of resolveGurus({ ...index, gurus: own }, input.experts ?? [], { publisherId, publicationId })) {
+      if (resolution.id && !guruIds.includes(resolution.id)) guruIds.push(resolution.id);
+    }
+  }
+  if (!guruIds.length && publicationId) guruIds.push(...autoLinksFromPublication(index, publicationId).guruIds);
+  return { publisherId, publicationId, guruIds };
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // Cascading options: every publisher / publication / guru picker and filter.
 

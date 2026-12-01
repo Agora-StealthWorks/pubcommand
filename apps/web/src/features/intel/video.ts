@@ -1,4 +1,5 @@
 import { aiConfigured, runStructured } from "@pubcommand/ai";
+import { handoffPromoLinkData } from "../promo-model/registry-links";
 import { brandProfile, brandPromptContext } from "@pubcommand/core";
 import { appendOrgAudit, organizationHasModule, rawPrisma, tenantDb, type Prisma } from "@pubcommand/db";
 import { logAiUsage } from "../ai/usage";
@@ -394,6 +395,9 @@ export async function sendVideoToPromoAnalyzer(input: { organizationId: string; 
   ]
     .filter((line) => line !== null)
     .join("\n");
+  // Its publisher, publication and gurus are registry links by id (never text): the video's iSpy publisher, the
+  // registry publication of its Publication Setup record, and the extraction's experts among that publisher's gurus.
+  const links = await handoffPromoLinkData(input.organizationId, { publisherId: video.ispyPublisherId, calendarPublicationId: video.assignedPublicationId, experts: extraction?.experts ?? [] });
   const promo = await db.promo.create({
     data: {
       organizationId: input.organizationId,
@@ -403,10 +407,7 @@ export async function sendVideoToPromoAnalyzer(input: { organizationId: string; 
       promoCode: video.creativeCode,
       inputType: "text",
       sourceText: `${header}\n${videoPromoText(video)}`.slice(0, 400_000),
-      publisher: publisherName,
-      gurus: extraction?.experts ?? [],
-      // The assigned publication's name: the publication's wiki lists promos by product.
-      product: video.assignedPublicationCode ?? video.assignedPublicationName ?? extraction?.product ?? null,
+      ...links,
       source: `intel-video:${video.id}`,
       analysisStatus: "QUEUED",
       uploadedById: input.actorId,

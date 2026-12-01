@@ -620,12 +620,33 @@ async function score(input: ScorePromoInput, startedAt: string): Promise<ScoreOu
   return { status: "ok", predictionId: prediction.id };
 }
 
+/** What the analyzer detected (modules/promo-studio/stored.ts detectedFrom): a code match beats the AI's guess. */
+export type DetectedDetails = { publisher: string; publisherInferred: boolean; gurus: readonly string[]; product: string };
+
+/**
+ * The registry hints after a review: the detected (code-matched) publisher, product and gurus first, then the review's
+ * OFFER publisher, its product and its INTEL expert. An inferred publisher is never a hint. These only resolve to
+ * registry records; they are never written to the promo's legacy text columns.
+ */
+export function reviewLinkHints(
+  offer: { publisher: string; publisherInferred: boolean },
+  breakdown: { product?: string | null; expert?: string | null } | null,
+  detected?: DetectedDetails | null,
+): { publisher: string[]; product: string[]; experts: string[] } {
+  const uniq = (values: (string | null | undefined)[]) => [...new Set(values.map((v) => (v ?? "").trim()).filter(Boolean))];
+  return {
+    publisher: uniq([detected && !detected.publisherInferred ? detected.publisher : null, offer.publisherInferred ? null : offer.publisher]),
+    product: uniq([detected?.product, breakdown?.product]),
+    experts: uniq([...(detected?.gurus ?? []), breakdown?.expert]),
+  };
+}
+
 /**
  * After a written review finishes: write the promo breakdown from it (unless staff edited the breakdown) and, only when
  * shouldAutoScore allows it, start the blind prediction in the background. The review's text never reaches the
  * readers. Returns the scoring run's promise, or null when none was started.
  */
-export async function afterReview(input: { organizationId: string; brandId: string; promoId: string; sections: Partial<Record<SectionKey, string>>; actorId: string | null; chargeTo?: AiChargeTo | null }): Promise<{ scoring: Promise<ScoreOutcome> | null }> {
+export async function afterReview(input: { organizationId: string; brandId: string; promoId: string; sections: Partial<Record<SectionKey, string>>; actorId: string | null; chargeTo?: AiChargeTo | null; detected?: DetectedDetails | null }): Promise<{ scoring: Promise<ScoreOutcome> | null }> {
   const db = tenantDb(input.organizationId);
   const promo = await db.promo.findFirst({ where: { id: input.promoId, deletedAt: null }, select: { breakdown: true, source: true, mailMonth: true, currentPredictionId: true } });
   if (!promo) return { scoring: null };
@@ -633,10 +654,10 @@ export async function afterReview(input: { organizationId: string; brandId: stri
   if (next && !readBreakdown(promo.breakdown)?.editedByStaff) {
     await db.promo.updateMany({ where: { id: input.promoId }, data: { breakdown: next as unknown as Prisma.InputJsonValue } });
   }
-  // The review's OFFER publisher and product and its INTEL expert fill the promo's empty registry links (never a new
-  // registry record; what does not match goes to Publications → Unlinked promo fields).
+  // The detected details, the review's OFFER publisher and product and its INTEL expert fill the promo's empty registry
+  // links (never a new registry record; what does not match goes to Publications → Unlinked promo fields).
   const offer = parseOffer(input.sections.OFFER ?? "");
-  await linkPromoRegistry(input.promoId, { publisher: offer.publisherInferred ? null : offer.publisher || null, product: next?.product ?? null, experts: next?.expert ? [next.expert] : [] }).catch(
+  await linkPromoRegistry(input.promoId, reviewLinkHints(offer, next, input.detected)).catch(
     (error: unknown) => console.error("[promo-model] registry link failed", error),
   );
   const [analyses, predictions] = await Promise.all([

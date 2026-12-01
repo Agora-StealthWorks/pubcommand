@@ -1,5 +1,6 @@
 import { appendOrgAudit, tenantDb } from "@pubcommand/db";
 import { runPromoAnalysis } from "../promos/server";
+import { handoffPromoLinkData } from "../promo-model/registry-links";
 import type { IntelBrand } from "../intel/context";
 import { ispyDb } from "./db";
 import { getCopy, getPromo, type Viewer } from "./read";
@@ -22,7 +23,9 @@ export async function sendIspyToAnalyzer(input: { viewer: Viewer & { orgId: stri
   let sourceText: string;
   let publisher: string | null = null;
   let gurus: string[] = [];
-  let product: string | null = null;
+  // The registry ids the iSpy item already knows (ispy_publishers / ispy_publications).
+  let publisherId: string | null = null;
+  let publicationId: string | null = null;
   if (input.targetType === "PROMO") {
     const found = await getPromo(input.viewer, input.targetId);
     if (!found) return { error: "That promo is not in your feed." };
@@ -35,7 +38,8 @@ export async function sendIspyToAnalyzer(input: { viewer: Viewer & { orgId: stri
     const source = landing?.transcriptText ? `transcript (${landing.transcriptUrl})` : landing?.text ? "landing page text" : "email text";
     sourceText = [`iSpy promo from ${publisher}. Landing page: ${found.promo.landingUrl}. First seen ${found.promo.firstSeenOn.toISOString().slice(0, 10)}, ${found.promo.daysDetected} days, ${found.promo.sendCount} sends. Copy below is the ${source}.`, "", body].join("\n");
     gurus = firstCopy?.copy.extraction?.gurus ?? [];
-    product = firstCopy?.copy.extraction?.offer.product ?? null;
+    // The advertiser's publisher is the promo's publisher (the senders may be affiliates).
+    publisherId = found.promo.advertiser.publisherId ?? null;
   } else {
     const found = await getCopy(input.viewer, input.targetId);
     if (!found) return { error: "That email is not in your feed." };
@@ -44,8 +48,15 @@ export async function sendIspyToAnalyzer(input: { viewer: Viewer & { orgId: stri
     title = `${publisher ?? "iSpy"}: ${found.copy.title}`.slice(0, 200);
     sourceText = [`iSpy email copy${publisher ? ` from ${publisher}` : ""}, sent ${found.sends.length} time(s), first ${found.sends[0]!.receivedAt.toISOString().slice(0, 10)}.`, `Subject: ${found.sends[0]!.subject}`, "", found.text].join("\n");
     gurus = found.copy.extraction?.gurus ?? [];
-    product = found.copy.extraction?.offer.product ?? null;
+    // The promo's advertiser when the copy has one; else the first send that is not an affiliate's (its own publisher
+    // and publication).
+    const own = found.sends.find((s) => s.kind !== "AFFILIATE" && s.publisherId);
+    publisherId = found.promo?.advertiser.publisherId ?? own?.publisherId ?? null;
+    publicationId = own && own.publisherId === publisherId ? own.publicationId : null;
   }
+  // Registry links by id, never text (AGENTS.md "One record per real thing"); gurus only by exact name or alias among
+  // that publisher's gurus.
+  const links = await handoffPromoLinkData(input.viewer.orgId, { publisherId, publicationId, experts: gurus });
   const promo = await db.promo.create({
     data: {
       organizationId: input.viewer.orgId,
@@ -53,9 +64,7 @@ export async function sendIspyToAnalyzer(input: { viewer: Viewer & { orgId: stri
       title,
       inputType: "text",
       sourceText: sourceText.slice(0, 400_000),
-      publisher,
-      gurus,
-      product,
+      ...links,
       source: `ispy-${input.targetType.toLowerCase()}:${input.targetId}`,
       analysisStatus: "QUEUED",
       uploadedById: input.actorId,

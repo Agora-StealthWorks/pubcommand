@@ -1,14 +1,7 @@
 import { Input, Label } from "@pubcommand/ui";
 import { PROMO_STATUSES, PROMO_TYPES } from "../../../../../modules/promo-studio/analysis";
-import { NamePicker } from "../pubsetup/pickers";
-
-/** Picks from Publication Setup (features/pubsetup/read.ts getPickerOptions). Free text still works. */
-export type DetailsOptions = { publishers: string[]; publications: { code: string; name: string }[]; editors: string[] };
 
 type Values = {
-  publisher?: string | null;
-  gurus?: string[];
-  product?: string | null;
   promoType?: string | null;
   promoStatus?: string | null;
   promoCode?: string | null;
@@ -16,37 +9,14 @@ type Values = {
   pricePoint?: number | null;
 };
 
-/** Shared by the upload form and the Details tab. */
-export function PromoDetailsFields({ values = {}, options, hideRunAndCode = false }: { values?: Values; options?: DetailsOptions; /** The upload form asks for the creative code with the publication instead. */ hideRunAndCode?: boolean }) {
+/**
+ * Shared by the upload form and the Details tab. The publisher, publication and gurus are not here: they are links to
+ * the Publications registry, chosen with the registry pickers (upload form; the record page's "Publisher, publication
+ * and gurus" card), never typed as text (AGENTS.md "One record per real thing").
+ */
+export function PromoDetailsFields({ values = {}, hideRunAndCode = false }: { values?: Values; /** The upload form asks for the creative code with the publication instead. */ hideRunAndCode?: boolean }) {
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      {options ? (
-        <>
-          <datalist id="pubsetup-publishers">
-            {options.publishers.map((name) => (
-              <option key={name} value={name} />
-            ))}
-          </datalist>
-          <datalist id="pubsetup-products">
-            {options.publications.map((pub) => (
-              <option key={pub.code} value={pub.name} label={pub.code} />
-            ))}
-          </datalist>
-        </>
-      ) : null}
-      <div>
-        <Label htmlFor="publisher">Publisher</Label>
-        <Input id="publisher" name="publisher" defaultValue={values.publisher ?? ""} maxLength={200} list={options ? "pubsetup-publishers" : undefined} />
-      </div>
-      <div>
-        <Label htmlFor="gurus">Guru(s)</Label>
-        <Input id="gurus" name="gurus" defaultValue={values.gurus?.join(", ") ?? ""} placeholder="Comma separated" />
-        {options ? <NamePicker inputId="gurus" names={options.editors} label="Pick editors" /> : null}
-      </div>
-      <div>
-        <Label htmlFor="product">Product</Label>
-        <Input id="product" name="product" defaultValue={values.product ?? ""} maxLength={200} list={options ? "pubsetup-products" : undefined} />
-      </div>
       <div>
         <Label htmlFor="pricePoint">Price</Label>
         <Input id="pricePoint" name="pricePoint" defaultValue={values.pricePoint ?? ""} inputMode="decimal" placeholder="49" />

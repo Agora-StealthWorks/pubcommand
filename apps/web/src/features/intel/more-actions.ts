@@ -25,6 +25,7 @@ import { readSettings, writeSettings } from "./settings";
 import { drainVideoQueue, queueVideo, runVideoExtraction, sendVideoToPromoAnalyzer } from "./video";
 import { retier } from "../promos/insights";
 import { resolvePublisherAssignment, type PublisherAssignment } from "./video-publisher";
+import { relinkHandoffPromo } from "../promo-model/registry-links";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
@@ -128,15 +129,9 @@ export async function assignVideoPublisher(formData: FormData) {
   const value = resolved.value;
   const db = tenantDb(scope.organizationId);
   await db.intelVideo.updateMany({ where: { id: video.id }, data: { ...value, competitorId: null, matchedBy: null } });
-  // Its Promo Analyzer promo follows, so the publication's wiki lists it.
+  // Its Promo Analyzer promo follows, by registry id, so the publication's wiki lists it.
   const row = await db.intelVideo.findFirst({ where: { id: video.id }, select: { analyzerPromoId: true } });
-  if (row?.analyzerPromoId) {
-    await db.promo.updateMany({
-      where: { id: row.analyzerPromoId, deletedAt: null },
-      data: { publisher: value.publisherName, ...(value.assignedPublicationName ? { product: value.assignedPublicationCode ?? value.assignedPublicationName } : {}) },
-    });
-    await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "promo.updated", targetType: "promo", targetId: row.analyzerPromoId });
-  }
+  if (row?.analyzerPromoId) await relinkAnalyzerPromo(scope, row.analyzerPromoId, value);
   await appendOrgAudit(scope.organizationId, {
     actorId: scope.actorId,
     action: "intel.video.publisher_set",
@@ -145,6 +140,24 @@ export async function assignVideoPublisher(formData: FormData) {
     metadata: { publisher: value.publisherName, brand: value.assignedBrandName, publication: value.assignedPublicationName },
   });
   go(`/vidripper/${video.id}`, { notice: assignedNotice(value) });
+}
+
+/**
+ * The capture's Promo Analyzer promo takes its new publisher and publication as registry links (set by staff), never as
+ * text. Only this organization's own live promo; audited as promo.updated.
+ */
+async function relinkAnalyzerPromo(scope: IntelScope, promoId: string, value: PublisherAssignment) {
+  const own = await tenantDb(scope.organizationId).promo.findFirst({ where: { id: promoId, deletedAt: null }, select: { id: true } });
+  if (!own) return;
+  const links = await relinkHandoffPromo(own.id, { publisherId: value.ispyPublisherId, calendarPublicationId: value.assignedPublicationId }, scope.actorId);
+  if (!links) return;
+  await appendOrgAudit(scope.organizationId, {
+    actorId: scope.actorId,
+    action: "promo.updated",
+    targetType: "promo",
+    targetId: own.id,
+    metadata: { publisherId: links.publisherId, publicationId: links.publicationId, gurus: links.guruIds.length },
+  });
 }
 
 function assignedNotice(value: PublisherAssignment): string {
@@ -168,13 +181,7 @@ export async function assignEmailPublisher(formData: FormData) {
   if (!resolved.ok) go(`/ispy/emails/${email.id}`, { error: resolved.error });
   const value = resolved.value;
   await db.intelEmail.updateMany({ where: { id: email.id }, data: value });
-  if (email.analyzerPromoId) {
-    await db.promo.updateMany({
-      where: { id: email.analyzerPromoId, deletedAt: null },
-      data: { publisher: value.publisherName, ...(value.assignedPublicationName ? { product: value.assignedPublicationCode ?? value.assignedPublicationName } : {}) },
-    });
-    await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "promo.updated", targetType: "promo", targetId: email.analyzerPromoId });
-  }
+  if (email.analyzerPromoId) await relinkAnalyzerPromo(scope, email.analyzerPromoId, value);
   await appendOrgAudit(scope.organizationId, {
     actorId: scope.actorId,
     action: "intel.email.publisher_set",
