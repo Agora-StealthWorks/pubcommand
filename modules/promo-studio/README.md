@@ -192,8 +192,26 @@ index; counts are the filtered length, no per-row queries), with the pure parts 
   the create form at `/promo-studio/new`. Never shows money (revenue, orders, price).
 - The layout no longer has a promo-list sidebar: every tab renders full width. The Promo Directory has no tab bar (it
   is its own sidebar item); the tool tab bar (`InsightsNav`) starts with **Upload & score** (`/promo-studio/new`), and a
-  promo profile shows "← Promo Directory". The publishers/gurus entity tab (`/promo-studio/directory`)
-  is labelled **Publishers & gurus**.
+  promo profile shows "← Promo Directory".
+
+### Publishers & gurus (standard records, read-only)
+
+`/promo-studio/publishers` (tool tab **Publishers & gurus**; the console mirror re-exports it) lists the standard
+records: the Publications registry's publishers and gurus the organization may see (`orgRegistry`, so another
+organization's hidden publisher never shows; the console sees the whole registry). Gurus are the editors:
+contributor-only gurus (support staff) are left out, and publishing groups appear only when a promo links to one.
+Each record shows how many of the organization's live promos link to it **by id** (`promos.publisher_ref_id`,
+`promo_gurus`; deleted, merged and "Platform admins only" promos left out; a member limited to one brand counts only
+that brand; the console counts every organization) and links to the Promo Directory filtered by it
+(`/promo-studio?pid=<id>&org=ours` or `?guru=<id>&org=ours`). By default only records with promos are listed;
+**Show all** lists the rest. Nothing on the page can be edited: "Names are kept in one place: ask your platform admin to
+change them in Publications." Data: `features/promos/standard-records.ts` (`countRegistryLinks`, `standardRecordsView`
+pure; `loadStandardRecords`).
+
+The old per-brand page at `/promo-studio/directory` (rename, merge, alias or hide free-text publisher, guru and product
+names) is gone and redirects here. Its corrections (`promo_entity_overrides`) are no longer read or written anywhere:
+every promo name comes from the registry by id, and a promo's own text shows only when it has no registry link. The
+table is kept (not dropped) so no data is destroyed.
 
 ### The promo record page
 
@@ -313,4 +331,4 @@ Tiers are returned as their labels. See `docs/AI-AGENTS.md`.
 
 ## Other parts of this module
 
-`packager.ts` (copy package), `training.ts` (the Packager's example library), `lessons.ts` (lesson themes), `performance.ts`, `imports.ts`, `sheets.ts` (results), `similar.ts` (similar-promo outcomes), `entities.ts` (Directory overrides), `queue.ts` (bulk queue), `timely.ts` (timely hooks).
+`packager.ts` (copy package), `training.ts` (the Packager's example library), `lessons.ts` (lesson themes), `performance.ts`, `imports.ts`, `sheets.ts` (results), `similar.ts` (similar-promo outcomes), `queue.ts` (bulk queue), `timely.ts` (timely hooks).

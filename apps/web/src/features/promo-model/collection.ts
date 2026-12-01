@@ -222,7 +222,6 @@ export function toDirectoryRows(
     showOwner: (r: CollectionRow) => boolean;
     /** The "Add publisher and guru" flag (default: showOwner). */
     showLinks?: (r: CollectionRow) => boolean;
-    legacyName?: (r: CollectionRow, kind: "publisher" | "guru", name: string) => string;
     /** The console: each row carries its visibility (the dropdown). */
     withVisibility?: boolean;
   },
@@ -237,9 +236,9 @@ export function toDirectoryRows(
       const g = index.guruById.get(id);
       return g ? [g] : [];
     });
-    const legacy = options.legacyName ?? ((_r: CollectionRow, _k: "publisher" | "guru", name: string) => name);
-    const legacyPublisher = r.publisher ? legacy(r, "publisher", r.publisher) : null;
-    const legacyGurus = r.gurus.map((g) => legacy(r, "guru", g));
+    // Legacy text only when the promo has no registry link, never renamed (names are edited in Publications).
+    const legacyPublisher = r.publisher || null;
+    const legacyGurus = r.gurus;
     const legacyPublication = r.product?.trim() || productOf(codeKey) || null;
     const raw = r.creativeCode ?? ((r.promoCode ?? "").split(/[,;\n]+/).map((s) => s.trim()).find(Boolean) || null);
     const owner = options.showOwner(r);

@@ -9,7 +9,7 @@ export const INSIGHT_VIEWS = [
   ["copy-lab", "Copy lab"],
   ["performance", "Performance"],
   ["lessons", "Lessons"],
-  ["directory", "Publishers & gurus"],
+  ["publishers", "Publishers & gurus"],
   ["bulk", "Bulk re-analyze"],
   ["training", "Training library"],
 ] as const;
