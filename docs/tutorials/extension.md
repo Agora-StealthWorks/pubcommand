@@ -54,3 +54,4 @@ Download it again, replace the files in your folder, then click the reload arrow
 | No PubCommand button | Pin it (puzzle-piece icon → pin). |
 | The capture button is greyed out or refused | You need edit access to VidRipper in that brand. Ask your admin. |
 | I used a shared computer | Use **Sign out everywhere** on the Extension page to sign out every browser. |
+| "The capture arrived incomplete" | The page capture did not reach PubCommand in one piece. Click **Capture this page's video** again, or paste the page link instead. |

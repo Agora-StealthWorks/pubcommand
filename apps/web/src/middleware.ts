@@ -149,5 +149,9 @@ export const config = {
   // Prisma in-process with a small in-memory cache; Edge cannot reach the DB.
   runtime: "nodejs",
   // /brand/* is PubCommand's own logo and icons (apps/web/public/brand), served as static files on every host.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|brand/).*)"],
+  // /api/extension/* (the PubCommand Extension's Bearer-key API) skips middleware entirely: with Node.js
+  // middleware, Next 15.5 swaps the request body for its buffered copy without waiting for the upload to end
+  // (next-server.js calls body.finalize() unawaited), so a route that starts before a slow, large upload has
+  // finished (VidRipper's page screenshot) reads a cut-up body. Those routes need nothing middleware sets.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|brand/|api/extension/).*)"],
 };
