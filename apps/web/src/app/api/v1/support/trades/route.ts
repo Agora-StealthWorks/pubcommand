@@ -1,6 +1,7 @@
 import { agentJson, withAgent } from "@/features/support/agent-api";
 import { lookupTrades } from "@/features/support/trades";
 import { tradesAllowed } from "../../../../../../../../modules/support/scope";
+import { withBufferedBody } from "@/lib/buffered-body";
 
 export const dynamic = "force-dynamic";
 
@@ -20,4 +21,4 @@ const handler = withAgent("lookup_trades", async (ctx, params) => {
 });
 
 export const GET = handler;
-export const POST = handler;
+export const POST = withBufferedBody(handler);

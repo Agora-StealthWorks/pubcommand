@@ -4,6 +4,7 @@ import { recordGaps } from "@/features/support/gaps";
 import { authSecret } from "@/features/support/guard";
 import { findGaps, readPostCall } from "../../../../../../../../../modules/support/gaps";
 import { decryptSecret, verifyWebhookSignature } from "../../../../../../../../../modules/support/keys";
+import { withBufferedBody } from "@/lib/buffered-body";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +13,7 @@ export const dynamic = "force-dynamic";
  * The body must be signed with that agent's webhook secret (ElevenLabs-Signature header);
  * unsigned or stale calls are refused. Only the unanswered questions are stored, never the transcript.
  */
-export async function POST(request: Request) {
+async function handlePost(request: Request) {
   const org = await supportOrganization();
   if (!org) return agentJson(404, { error: "Not found." });
   const agentId = new URL(request.url).searchParams.get("agent") ?? "";
@@ -40,3 +41,5 @@ export async function POST(request: Request) {
   const result = gaps.length ? await recordGaps({ organizationId: org.id, brandId: profile.brandId, profileId: profile.id, source: "webhook", conversationId: call.conversationId, gaps }) : { added: 0, repeated: 0 };
   return agentJson(200, { ok: true, gaps: gaps.length, ...result });
 }
+
+export const POST = withBufferedBody(handlePost, { maxBytes: 5_000_000 });

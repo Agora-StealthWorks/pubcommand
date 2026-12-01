@@ -3,6 +3,7 @@ import { resolveInboxForAddress } from "@/features/ispy/inboxes";
 import { ingestMessage } from "@/features/ispy/ingest";
 import { getMachineMailMessage, machineMailConfig, messageMeta, providerExtras, rawMachineMailMessage, verifyWebhookSignature } from "@/features/ispy/providers/machinemail";
 import { openSecret, readIspySettings } from "@/features/ispy/settings";
+import { withBufferedBody } from "@/lib/buffered-body";
 
 /**
  * MachineMail webhook: `message.received*` events for every iSpy inbox. The signature is
@@ -10,7 +11,7 @@ import { openSecret, readIspySettings } from "@/features/ispy/settings";
  * object) and stored after the response, so MachineMail gets its 200 quickly. Promo
  * resolution and the AI extraction run in the iSpy service's jobs (ispy.inbox-poll).
  */
-export async function POST(request: Request) {
+async function handlePost(request: Request) {
   const config = machineMailConfig();
   if (!config) return new Response("MachineMail is not configured", { status: 503 });
   const body = await request.text();
@@ -41,3 +42,5 @@ export async function POST(request: Request) {
   });
   return Response.json({ accepted: true });
 }
+
+export const POST = withBufferedBody(handlePost);

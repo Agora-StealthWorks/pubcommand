@@ -2,6 +2,7 @@ import { tenantDb } from "@pubcommand/db";
 import { agentJson, supportOrganization } from "@/features/support/agent-api";
 import { importPages } from "@/features/support/website";
 import { hashKey, presentedKey } from "../../../../../../../../../modules/support/keys";
+import { withBufferedBody } from "@/lib/buffered-body";
 
 export const dynamic = "force-dynamic";
 
@@ -9,7 +10,7 @@ export const dynamic = "force-dynamic";
  * WordPress-style ingest for the website directory. Write-only: the psi_ key can add or
  * update pages for one brand and read nothing back. Body: one page, an array, or { pages: [...] }.
  */
-export async function POST(request: Request) {
+async function handlePost(request: Request) {
   const org = await supportOrganization();
   if (!org) return agentJson(404, { error: "Not found." });
   const key = presentedKey(request.headers, "ingest");
@@ -30,3 +31,5 @@ export async function POST(request: Request) {
   const result = await importPages({ organizationId: org.id, brandId: settings.brandId, actorId: null }, pages);
   return agentJson(200, { received: rows.length, created: result.created, updated: result.updated, unchanged: result.unchanged, locked: result.locked, invalid: result.invalid.slice(0, 50), hidden: result.hidden });
 }
+
+export const POST = withBufferedBody(handlePost, { maxBytes: 10_000_000 });

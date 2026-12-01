@@ -4,11 +4,12 @@ import { resolveSite } from "@pubcommand/core";
 import { rawPrisma, resetForgottenPassword } from "@pubcommand/db";
 import { NextResponse } from "next/server";
 import { checkPasswordReset, consumePasswordReset, establishSession, loginDestination, rootDomain, staffTwoFactorRequired } from "@/lib/auth";
+import { withBufferedBody } from "@/lib/buffered-body";
 
 const INVALID = "That reset link is invalid or has expired. Ask for a new one.";
 
 /** "Choose a new password": uses up the reset link, sets the password, signs out everywhere else, signs in here. */
-export async function POST(request: Request) {
+async function handlePost(request: Request) {
   const proto = request.headers.get("x-forwarded-proto") ?? "http";
   const host = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "localhost:3000").split(",")[0]!.trim();
   const origin = `${proto}://${host}`;
@@ -52,3 +53,5 @@ export async function POST(request: Request) {
   }
   return NextResponse.redirect(new URL(loginDestination({ staff: Boolean(staff), next: null, requestHost: host }), origin), 303);
 }
+
+export const POST = withBufferedBody(handlePost, { maxBytes: 64 * 1024 });

@@ -11,6 +11,7 @@ import { isFreePublication } from "@/features/websites/data";
 import { UUID_RE } from "@/features/websites/guard";
 import { logoFor } from "../../../../../../../../modules/pubsetup/logos";
 import { canRead, isLive, normalizeEmail, safeReturnPath, teaserHtml, viewerFor } from "../../../../../../../../modules/websites/content";
+import { withBufferedBody } from "@/lib/buffered-body";
 
 /**
  * Website API (v1) for a site that runs as its own app. Every call needs the site's
@@ -240,8 +241,10 @@ export async function GET(request: Request, { params }: Ctx) {
   return getHandler(request, api, (await params).path);
 }
 
-export async function POST(request: Request, { params }: Ctx) {
+async function handlePost(request: Request, { params }: Ctx) {
   const api = await authenticate(request);
   if (!api) return json({ error: "unauthorized" }, 401);
   return postHandler(request, api, (await params).path);
 }
+
+export const POST = withBufferedBody(handlePost);
