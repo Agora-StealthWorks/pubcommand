@@ -165,7 +165,7 @@ model PromoVersion {
   label          String
   /// draft | live | retired
   status         String       @default("draft")
-  /// docx | pdf_text | vision_transcript | video_transcript | pasted | page_capture
+  /// docx | pdf_text | vision_transcript | video_transcript | pasted | page_capture | catalog_import | testbed_import
   source         String
   /// The raw text as it came in.
   text           String

@@ -10,9 +10,9 @@
  *    offer type, and web search only in the `pre_mail` scoring context (scoringContext below); every other run is a
  *    `backtest`, stored in the prediction's parts.context.
  * 4. Head-to-head against the product's earlier promos (h2h-group.ts), judged twice with shuffled orders.
- * 5. bookTraits + scorePromo (pure code over the v1 artifact) → a `promo_predictions` row, written once. Under a
- *    transaction-level advisory lock, a second prediction for the same promo, copy and model version is only added
- *    by an explicit Score now.
+ * 5. bookTraits + scorePromo (pure code over the production artifact, PRODUCTION_MODEL_VERSION) → a `promo_predictions`
+ *    row, written once and frozen with its modelVersion. Under a transaction-level advisory lock, a second prediction
+ *    for the same promo and copy (from any model version) is only added by an explicit Score now.
  *
  * At most MAX_CONCURRENT_SCORING runs go at once on a server; the others wait in memory.
  *
@@ -575,10 +575,11 @@ async function score(input: ScorePromoInput, startedAt: string): Promise<ScoreOu
     reused: { r1: R1.reused, r2: R2.reused, opening: OP.reused, h2h: h2hRuns?.reused ?? null },
   };
   const prediction = await platformTx(async (tx) => {
-    // One prediction per promo, copy and model version, across servers, unless Score now asks for a re-score.
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`promo-prediction:${promo.id}:${hash}:${art.version}`}))`;
+    // One prediction per promo and copy, whatever model made it, across servers (also while servers on two model
+    // versions overlap during a deploy), unless Score now asks for a re-score. Earlier predictions are never changed.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`promo-prediction:${promo.id}:${hash}`}))`;
     if (!rescore) {
-      const dup = await tx.promoPrediction.findFirst({ where: { promoId: promo.id, copyHash: hash, modelVersion: art.version }, select: { id: true } });
+      const dup = await tx.promoPrediction.findFirst({ where: { promoId: promo.id, copyHash: hash }, select: { id: true } });
       if (dup) return null;
     }
     return tx.promoPrediction.create({
@@ -594,7 +595,7 @@ async function score(input: ScorePromoInput, startedAt: string): Promise<ScoreOu
       select: { id: true },
     });
   });
-  if (!prediction) return { status: "skipped", reason: "This copy already has a prediction from this model." };
+  if (!prediction) return { status: "skipped", reason: "This copy already has a prediction." };
   await db.promo.updateMany({ where: { id: promo.id }, data: { currentPredictionId: prediction.id } });
   await appendOrgAudit(input.organizationId, {
     actorId: input.actorId, action: "promo_prediction.created", targetType: "promo_prediction", targetId: prediction.id,

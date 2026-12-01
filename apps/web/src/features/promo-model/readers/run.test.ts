@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { STORED_R1_LINES, STORED_R2_LINES } from "./fixtures";
 
 const runStructured = vi.fn();
-vi.mock("@pubcommand/ai", () => ({ runStructured: (...a: unknown[]) => runStructured(...a) }));
+const runStructuredOpenRouter = vi.fn();
+vi.mock("@pubcommand/ai", () => ({ runStructured: (...a: unknown[]) => runStructured(...a), runStructuredOpenRouter: (...a: unknown[]) => runStructuredOpenRouter(...a) }));
 
 const { agreement, copyHash, inputHash, rankAgreement, runReading, runTwice, tooCloseToCall } = await import("./run");
 
@@ -14,7 +15,10 @@ const r2Answer = () => {
   return a;
 };
 
-beforeEach(() => runStructured.mockReset());
+beforeEach(() => {
+  runStructured.mockReset();
+  runStructuredOpenRouter.mockReset();
+});
 
 describe("runReading", () => {
   it("sends the blind request, validates and saves the answer", async () => {
@@ -30,6 +34,16 @@ describe("runReading", () => {
       part: "r2", rubricVersion: "r2-v1", readerModel: "claude-opus-5-5", run: 1,
       answers: { ...r2Answer(), x_effort: 3 }, inputTokens: 1200, outputTokens: 300, copyHash: copyHash(COPY),
     });
+  });
+
+  it("sends the same blind request to OpenRouter when asked (reader playground)", async () => {
+    runStructuredOpenRouter.mockResolvedValue({ status: "ok", data: r2Answer(), usage: { ...usage, model: "google/gemini-4-carbon", costUsd: 0.01 } });
+    const r = await runReading({ part: "r2", input: { copy: COPY, offerType: "front-end", launchMonth: "2025-11" }, run: 1, model: "google/gemini-4-carbon", via: "openrouter" });
+    expect(runStructured).not.toHaveBeenCalled();
+    const req = runStructuredOpenRouter.mock.calls[0]![0] as Record<string, unknown>;
+    expect(req.model).toBe("google/gemini-4-carbon");
+    expect(req.webSearch).toBeUndefined();
+    expect(r.status === "ok" && r.readerModel).toBe("google/gemini-4-carbon");
   });
 
   it("uses web search only when the promo is current", async () => {

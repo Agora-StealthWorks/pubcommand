@@ -4,7 +4,7 @@ app: console
 category: Platform staff
 audience: platform-admin
 order: 21
-summary: "How to read the Promo Model page (console sidebar: Promos → Promo Model): is the model's prediction matching real results, which alarms are on, which copy rules held up, and how to review possible duplicate promos."
+summary: "How to read the Promo Model page (console sidebar: Promos → Promo Model): how the model works, is its prediction matching real results, which alarms are on, which copy rules held up, how to review possible duplicate promos, how to test other AI models in the Playground, whether organizations see each other's sent promos (Sharing), and the console's complete Promo Directory."
 ---
 
 # Promo Model: tracking and rules (staff)
@@ -25,10 +25,11 @@ The **Promo Model** page shows whether the promo model is working. The model pre
 1. In the console sidebar, click **Promos** → **Promo Model**. The **Tracking** tab opens.
 2. **Rolling correlation** is the main number. It goes from −1 to +1. Higher is better; above +0.35 is healthy. The range next to it shows how sure we are.
    - If it says **Not enough yet**, fewer than 30 promos have results. Wait for more.
-3. **Average result rank by predicted band** is the simplest check. Promos the model called **High** should do better on average than promos it called **Low**. The number in brackets is how many promos are in each band.
-4. **Coverage** shows how many promos mailed this month, how many were scored before mailing, how many were scored too late to count, and how many have results.
-5. **Alarms** shows a ✓ when all is well and a **!** when something needs a look.
-6. **Biggest misses** lists the promos that did much better or much worse than predicted. Read these by hand: they are where new ideas for the model come from.
+3. **By model version** shows each version of the model on its own. New promos are scored with **v1.2**; promos scored before 1 December 2026 keep **v1** and never change. For each version you see its live number, its **Backtest baseline** (how it did in testing) and how many of its promos have results. A live number well below its baseline, once 50 promos have results, is worth a look.
+4. **Average result rank by predicted band** is the simplest check. Promos the model called **High** should do better on average than promos it called **Low**. The number in brackets is how many promos are in each band.
+5. **Coverage** shows how many promos mailed this month, how many were scored before mailing, how many were scored too late to count, and how many have results.
+6. **Alarms** shows a ✓ when all is well and a **!** when something needs a look.
+7. **Biggest misses** lists the promos that did much better or much worse than predicted. Read these by hand: they are where new ideas for the model come from.
 
 ## Read the Rules tab
 
@@ -54,6 +55,45 @@ The promo model reads each promo's copy, codes, front-end or back-end type and m
 
 It only adds things. It never moves, merges or deletes a promo, and it is safe to click again: a second run adds nothing.
 
+## The complete Promo Directory
+
+In the console, **Promos → Promo Directory** shows the complete collection: every live promo of every organization
+and brand, plus the market library.
+
+1. Click **Promos → Promo Directory**. **All promos** is selected.
+2. Use **All organizations** and **All brands** to narrow it to one organization or brand, plus the usual filters
+   (publisher, publication, guru, type, tier, prediction, **Copy: any**, mail months).
+3. Each row shows its **Organization · Brand**. Click a row: console promos open their own page; another
+   organization's promo opens read-only with its organization and brand on top, and **Open in …** takes a platform
+   admin to it on that organization's site.
+
+## Make a record for every promo with results
+
+Reporting has same-list results for many creative codes that never got a promo record. The job
+**promo-model.results-records** creates one promo for each of them, with no copy yet, so the collection is complete.
+
+1. First a dry run: ask a platform AI agent to run the job with **dryRun** (the MCP `run_job` tool). It lists how many
+   promos it would create for each organization and how many would go to the console.
+2. Then run it for real from **Usage → Jobs → promo-model.results-records → Run now**.
+
+Each new promo goes to the organization whose publication the code's first letters name (and to that publication's
+brand), or to the console when no organization is found (as a market promo for a competitor or affiliate publisher).
+Its title is the creative code (the page shows the publication from its link). It has the results, the publisher, publication and gurus, the type
+and the mail month, but no copy: its page says **Copy needed: upload or paste the copy**. It is never scored. Running
+it again creates nothing new.
+
+## Turn sharing between organizations on or off
+
+The **Sharing** tab decides whether organizations can see promos other organizations have already sent (their
+directory's **Sent by other organizations** tab). It is on by default.
+
+1. Click **Promo Model → Sharing**.
+2. Tick or untick **Organizations can see promos other organizations have already sent** and click **Save**. Only
+   platform admins can change it; it is recorded in the audit log.
+
+Each organization can also opt out in its own **Settings → General → Promo sharing**, and choose whether to include
+the copy. A promo is shared only when both are on. Shared promos never show revenue or other money.
+
 ## One promo, one record
 
 Each promo now exists once. The console no longer keeps its own copies of other organizations' promos: it reads the originals. Promos from other publishers (market promos) stay in the console. Oxford Club and Monument Traders Alliance promos belong to The Oxford Group.
@@ -78,6 +118,33 @@ Some promos look alike but the clean-up was not sure they are the same, so it se
 
 You need Master Brain access to see the buttons. Without it you can look but not decide.
 
+## See how the model works
+
+1. Open **Promos** → **Promo Model**. At the top of the **Tracking** tab is **How the model works**. It is open the first time you visit and folded away after that: click the heading to open or close it. Tap an **ⓘ** to see the technical name behind a plain label.
+2. The **diagram** shows each step, from the promo's copy to its grade, and what happens after it mails. The yellow dashed box is the **blind zone**: the AI readers there only ever see the copy, never sales or results.
+3. **Latest results** shows each model version's score on the five-period test: the model is trained on older promos and tested on newer ones, five times. The small print under the table says where each number comes from.
+4. **Live so far** shows how the model is doing on promos scored before they mailed. Below 30 promos it says **Not enough yet**.
+5. **What it is made of** lists each part of the score, how much it counts, and how many answers or traits feed it. Counts always name the model version, for example **58 counted traits (v1.2)**, and the diagram shows the same numbers.
+
+**What does +0.62 mean?** Rank the promos by the model's score and by how they really sold: the two lists mostly agree. 0 would be a coin toss and +1 perfect. At +0.62 the model picks the better seller of two promos about 7 times in 10.
+
+## Test other AI models (Playground)
+
+The **Playground** tab lets you try other AI models (Claude, Gemini, GPT, DeepSeek) as the model's readers and see whether the predictions would get better. It costs money (OpenRouter), so it works in two stages.
+
+1. Open **Promos** → **Promo Model** → **Playground**. Click **How it works ›** under the first line for the details (how many promos have copy and a result, the test, the cost).
+2. Under **Reader for each part**, pick a model for each reading, or **Keep the production readers' stored answers** to leave that part as it is (free).
+3. Leave **Screen first** ticked for a cheap first look: about 20 promos, one run. It only tells you how closely the new model answers like the current one. It does not say anything about sales: 20 promos are too few.
+4. To test for real, untick **Screen first**. The **full test** uses every promo, reads each one twice and runs the five-period test. Only this number counts.
+5. Check the **estimated cost** (both stages are shown next to the checkbox). Click **Review and run**, then **Run for about $…** to confirm.
+6. The run reads in the background. Come back later: the **Leaderboard** shows the **match with real results**, the difference from the current readers (**vs production**), whether the model gives the **same answers twice**, the cost and the time per reading. On a phone each run is a card. Tap an **ⓘ** for what a column means.
+
+**Limits.** Each run may spend at most $50 and the whole Playground $50 a month. A platform admin can raise either (the cap box on the form, and **Monthly playground budget** at the bottom). If a run would go over its cap, it stops before the next reading and shows **Stopped at the cap**. Under the form, **Key in use** names the OpenRouter key the readings are paid with (never the key itself). One full pass of a top model over all 158 scripts is about 2M input tokens, about $30–35; two runs need about $70, so a full test of a top model needs an admin.
+
+**Reading the results.** A difference under 0.05 is shown grey as **within noise**: it means nothing. A run is marked **beats production** only when it is more than 0.05 better and wins on at least 4 of the 5 periods. The page also counts how many reader combinations have been tried: the more you try, the more likely one looks good by luck.
+
+**New models to try** lists models that appeared on OpenRouter since last week, with prices. Click **Test it** to fill the form with that model. Nothing is ever tested or switched automatically: changing the readers the real predictions use is a separate admin decision.
+
 ## Tips
 
 - The page shows result ranks and correlations only, never revenue.
@@ -94,4 +161,8 @@ You need Master Brain access to see the buttons. Without it you can look but not
 
 **Can a merge be undone?** Not with a button. Every decision is in the audit log with everything that moved, so an admin can reverse it by hand.
 
-**Do the AI readers see these notes or rules?** No. The readers only ever see the promo's copy, its launch month and its offer type.
+**Do the AI readers see these notes or rules?** No. The readers only ever see the promo's copy, its launch month and its offer type. The same is true in the Playground.
+
+**Why does the Playground test on older promos only?** It trains the model on promos launched before each of five dates and tests it on the ones after, the same test every other model number uses. Testing on the promos the model was trained on would make a reader look better than it is.
+
+**Can I switch the real readers from the Playground?** No. The page only shows a proposal when a model clearly wins; switching is a separate admin change.

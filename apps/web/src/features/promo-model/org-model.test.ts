@@ -21,7 +21,7 @@ function row(i: number, over: Partial<TrackedPrediction> = {}): TrackedPredictio
   return {
     id: `p${i}`, codeKey: `C${i}`, creativeCode: `C-${i}`, product: "QZ", bucket: "front_end", scoredAt: new Date(Date.UTC(2026, 0, 1, 0, i)),
     mailMonth: null, scoreFinal: i, scoreCopy: i, scoreProductAvg: i, scoreH2h: i, percentile: 0.5, band: "middle", late: false,
-    pullRank: null, pullMeasuredAt: null, isRerun: false, preMail: true, ...over,
+    pullRank: null, pullMeasuredAt: null, isRerun: false, preMail: true, modelVersion: "v1", ...over,
   };
 }
 

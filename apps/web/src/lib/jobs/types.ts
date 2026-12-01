@@ -13,6 +13,8 @@
 export type JobContext = {
   scheduledFor: Date;
   trigger: "schedule" | "manual";
+  /** A manual run asked for a dry run (only jobs with `acceptsDryRun`): decide everything, write nothing. */
+  dryRun?: boolean;
   log: (message: string) => void;
 };
 
@@ -21,6 +23,8 @@ export type JobDefinition = {
   description: string;
   schedule: string;
   timeZone?: string;
+  /** The job honours `ctx.dryRun`. Run now refuses a dry run for any other job (it would run for real). */
+  acceptsDryRun?: boolean;
   /** Mark a run failed if it takes longer than this. Default 15 minutes. */
   timeoutMs?: number;
   run: (ctx: JobContext) => Promise<Record<string, unknown> | void>;

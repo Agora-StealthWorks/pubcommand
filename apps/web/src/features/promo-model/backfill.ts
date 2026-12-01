@@ -1,7 +1,6 @@
-import { createHash } from "node:crypto";
 import { appendOrgAudit, platformTx, rawPrisma, tenantDb, type Prisma } from "@pubcommand/db";
 import { normalizeCode } from "../../../../../modules/promo-studio/performance";
-import { loadModelArtifact } from "./artifacts";
+import { registerModelVersion, trainedThroughDate, V1_METRICS } from "./versions";
 import { bucketOf, cleanForModel, versionSourceOf, wordCount } from "./pipeline";
 import { copyHash } from "./readers/run";
 
@@ -20,16 +19,13 @@ import { copyHash } from "./readers/run";
  * Platform-wide (platformTx):
  * - the 158 testbed training readings (artifacts/training-readings.json, no results) as promo_readings rows with no
  *   organization or promo, keyed by the training creative code;
- * - promo_model_versions "v1" as production, if no row "v1" exists.
+ * - promo_model_versions "v1" (production only if no version is), if no row "v1" exists (versions.ts).
  *
  * Never moves, merges or deletes a promo, analysis, file or note, and never changes a promo's organization or brand.
  */
 
 export const TRAINING_READER_MODEL = "claude-testbed";
 const PAGE = 100;
-
-/** The v1 backtest means over the five cuts (MODEL_SPEC section 1). */
-export const V1_METRICS = { final: 0.618, copyV3: 0.566, productAverage: 0.479, cuts: 5, n: 158 };
 
 type TrainingPromo = {
   n: number;
@@ -235,24 +231,10 @@ async function backfillTraining(counts: BackfillCounts): Promise<void> {
     }
     if (rows.length) counts.trainingReadingsCreated += (await tx.promoReading.createMany({ data: rows })).count;
 
-    const v1 = await tx.promoModelVersion.findUnique({ where: { id: "v1" }, select: { id: true } });
-    if (!v1) {
-      const art = (await loadModelArtifact()) as unknown as Record<string, unknown>;
-      const hasProduction = await tx.promoModelVersion.findFirst({ where: { status: "production" }, select: { id: true } });
-      const trainedThrough = file.promos.map((p) => p.launchMonth).filter((m) => /^\d{4}-\d{2}$/.test(m)).sort().at(-1);
-      await tx.promoModelVersion.create({
-        data: {
-          id: "v1",
-          status: hasProduction ? "candidate" : "production",
-          config: { model: art.model, version: art.version, createdAt: art.createdAt, nTrain: art.nTrain, nTrainByBucket: art.nTrainByBucket, target: art.target, weights: art.weights, copyOnlyBelowProductCount: art.copyOnlyBelowProductCount } as Prisma.InputJsonValue,
-          metrics: V1_METRICS,
-          artifactHash: createHash("sha256").update(JSON.stringify(art)).digest("hex"),
-          trainedThrough: trainedThrough ? new Date(`${trainedThrough}-01T00:00:00Z`) : null,
-          promotedAt: hasProduction ? null : new Date(),
-        },
-      });
-      counts.modelVersionCreated = true;
-    }
+    // v1 is registered here as before (production only if nothing is); boot (versions.ts) does the same and promotes
+    // the current production version.
+    const trainedThrough = await trainedThroughDate(file.promos.map((p) => p.launchMonth));
+    if (await registerModelVersion(tx, "v1", { metrics: V1_METRICS, trainedThrough })) counts.modelVersionCreated = true;
   });
 }
 

@@ -138,6 +138,13 @@ or more). The Brain tools, `list_organizations` and `ticker_lookup` are always s
 first activity line ("Planned the answer: …"). Without `JEV_API_KEY`, or when Jev is slow or fails,
 every permitted tool is sent at medium effort. The Jev client is `packages/ai/src/jev.ts` (`askJev`).
 
+Model providers: every AI feature, the agents and the Promo Model's production readers call Anthropic
+(`packages/ai`, `ANTHROPIC_API_KEY`). The one exception is the console's Promo Model → Playground, where staff
+test other models (Gemini, GPT, DeepSeek, other Claude models) as the promo readers through OpenRouter
+(`packages/ai/src/openrouter.ts`: `OPENROUTER_API_KEY` for work a person starts, `OPENROUTER_API_BG_KEY` for the background
+jobs, `OPENROUTER_API_DEV_KEY` outside production; DEPLOY.md); it never changes which model production or the agents use
+(`docs/PROMO-MODEL.md`, Reader playground).
+
 The Brain tools see what a person of that brand sees: the brand's notes and other brands'
 SHARED notes (`modules/knowledge/visibility.ts`). They need `knowledge.read`, and `save_brain_note`
 also needs `knowledge.write`. Saved notes are private to the brand, carry source `ai-agent`, and
@@ -257,7 +264,10 @@ with a `pca_` key.
   - Admin changes, only when the agent's **Can make admin changes** is on (default on, can be
     switched off per agent): `suspend_organization` (and resume), `change_organization_plan`,
     `set_organization_app_access`, `add_organization_member` and `run_job`. Each one needs a
-    `reason` and is written to the platform audit log under the agent's name.
+    `reason` and is written to the platform audit log under the agent's name. `run_job` takes
+    `dryRun: true` for jobs that support it (`list_job_runs` marks them `accepts_dry_run`, e.g.
+    `promo-model.copy-import`): the job decides everything and writes nothing. Any other job
+    refuses a dry run. `list_job_runs` with a job name includes each run's result summary.
   - Restructuring (`features/agents/platform-org-tools.ts`, also behind **Can make admin
     changes**, each with a reason, in the platform audit log):
     - `rename_organization`: name and/or slug (the old slug keeps redirecting).

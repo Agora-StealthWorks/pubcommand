@@ -155,7 +155,8 @@ describe("publication setup ↔ registry sync", () => {
     const r = await linkEditorToGuru(ids.editor, null);
     expect(r).toMatchObject({ guruId: ids.guru, linked: true, guruPublicationsAdded: 1 });
     const links = await platformTx((tx) => tx.ispyGuruPublication.findMany({ where: { guruId: ids.guru }, select: { publicationId: true, role: true } }));
-    expect(links).toEqual([{ publicationId: ids.pubA, role: "co-editor" }]);
+    // Publication Setup's co-editor is an editor in the registry.
+    expect(links).toEqual([{ publicationId: ids.pubA, role: "editor" }]);
     const audit = await platformTx((tx) => tx.platformAuditLog.findFirst({ where: { action: "ispy.guru.publications_linked", targetId: ids.guru }, select: { targetType: true } }));
     expect(audit?.targetType).toBe("ispy_guru");
     // A namesake at another publisher, and a guru with no publisher, are not linked by name alone.

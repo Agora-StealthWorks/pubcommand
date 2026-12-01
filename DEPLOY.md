@@ -101,6 +101,26 @@ BrainChat asks TypeSafe's Jev decision model which tools and how much effort eac
 | `BRAINCHAT_FAST` | optional. `on` turns on Claude's fast mode for BrainChat: faster answers at a premium price. Off by default. |
 | `JEV_MODEL` | optional, default `jev-latest` (`GET /v1/models` lists the others, e.g. `jev-preview`) |
 
+## OpenRouter (Promo Model reader playground)
+
+Console → Promo Model → Playground tests other AI models as the promo model's readers through OpenRouter (`packages/ai/src/openrouter.ts`). Optional: without a key the Playground shows its numbers but cannot start a run. Production scoring never uses it (it calls Anthropic with `ANTHROPIC_API_KEY`).
+
+Three keys, so each kind of use has its own spending limit and its own usage line in OpenRouter. All are OpenRouter API keys (openrouter.ai), set on the **pubcommand** web service:
+
+| Variable | Used for |
+| --- | --- |
+| `OPENROUTER_API_KEY` | The **main** key: work a person starts and waits for (a Playground run's confirm, and Score now or promo analysis if they ever use OpenRouter). Also the fallback for the other two. |
+| `OPENROUTER_API_BG_KEY` | **Background jobs**: the Playground job's readings (`promo-model.playground`) and the weekly new-model watch (`promo-model.model-watch`). Falls back to the main key when not set. |
+| `OPENROUTER_API_DEV_KEY` | **Development**: used, and preferred over the others, wherever `NODE_ENV` is not `production` (local dev, tests). Never used in production. Set it locally, not on Railway. |
+
+Which key is used (`openRouterKeyName(purpose)`): in production, the purpose's key, else `OPENROUTER_API_KEY`; elsewhere `OPENROUTER_API_DEV_KEY`, else the purpose's key, else `OPENROUTER_API_KEY`. The Playground page shows the key in use by name only; values are never shown or logged.
+
+**Set a credit limit on each key in OpenRouter** (Settings → API keys → the key → credit limit), for example the Playground's monthly budget on the background key and a small amount on the dev key. The app also limits spending (a $50 cap per run and a $50 monthly budget, platform setting), but the key limit is the hard stop if something goes wrong.
+
+| Variable | Value |
+| --- | --- |
+| `PROMO_MODEL_DATA` | optional: the testbed pack folder, default `tools/promo-model/testbed` found from the working directory (it ships in the image). |
+
 ## VidRipper (video capture)
 
 Video capture (iSpy → Videos, and VidRipper in the admin console) runs on the **pubcommand** web service: the `intel.video-capture` job plus an immediate start when someone pastes a link. yt-dlp and ffmpeg are in the Docker image.

@@ -160,12 +160,12 @@ export function jaccard(a: Set<number>, b: Set<number>): number {
   return both / (a.size + b.size - both);
 }
 
-function sketchOf(set: Set<number>): number[] {
+export function sketchOf(set: Set<number>): number[] {
   return [...set].sort((x, y) => x - y).slice(0, SKETCH);
 }
 
 /** Bottom-k estimate of the Jaccard similarity (a cheap pre-filter before the exact one). */
-function sketchJaccard(a: number[], b: number[]): number {
+export function sketchJaccard(a: number[], b: number[]): number {
   if (!a.length || !b.length) return 0;
   const sa = new Set(a);
   const sb = new Set(b);

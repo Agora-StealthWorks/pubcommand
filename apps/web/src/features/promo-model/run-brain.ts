@@ -15,6 +15,7 @@ import {
   type ProductionVersion,
 } from "./brain-notes";
 import { RULES, ruleStatusNow, type RuleHistoryPoint } from "./rules";
+import { loadTrackedVersions } from "./versions";
 import {
   averageAnswers,
   buildTrackingReport,
@@ -67,6 +68,7 @@ export async function loadTrackedPredictions(tx: Prisma.TransactionClient, optio
       pullRank: true,
       pullMeasuredAt: true,
       readingIds: true,
+      modelVersion: true,
       parts: true,
     },
     orderBy: { scoredAt: "asc" },
@@ -113,18 +115,19 @@ export async function loadTracking(options: { month?: string; now?: Date } = {})
   const month = options.month ?? reportMonth(now);
   const data = await platformTx(async (tx) => {
     const predictions = await loadTrackedPredictions(tx);
-    const [mailed, answered, production] = await Promise.all([
+    const [mailed, answered, production, versions] = await Promise.all([
       mailedInMonth(tx, month),
       answeredPredictions(tx, predictions),
       tx.promoModelVersion.findFirst({ where: { status: "production" }, select: { id: true, trainedThrough: true, promotedAt: true }, orderBy: { promotedAt: "desc" } }),
+      loadTrackedVersions(tx),
     ]);
-    return { predictions, mailed, answered, production };
+    return { predictions, mailed, answered, production, versions };
   });
   const notes = await mainBrain((tx) =>
     tx.mainBrainNote.findMany({ where: { key: { in: [trackingKey(previousMonth(month)), MODEL_CARD_KEY] } }, select: { key: true, originMeta: true, updatedAt: true } }),
   );
   const previousMeta = notes.find((note) => note.key === trackingKey(previousMonth(month)))?.originMeta as { report?: { copyAddsNothing?: boolean | null } } | null;
-  const report = buildTrackingReport({ predictions: data.predictions, month, now, mailed: data.mailed, previous: previousMeta?.report ? { copyAddsNothing: previousMeta.report.copyAddsNothing ?? null } : null, drift: null });
+  const report = buildTrackingReport({ predictions: data.predictions, month, now, mailed: data.mailed, previous: previousMeta?.report ? { copyAddsNothing: previousMeta.report.copyAddsNothing ?? null } : null, drift: null, versions: data.versions });
   const evidence = new Map(RULES.map((rule) => [rule.id, ruleEvidence(rule, data.answered)]));
   return { report, evidence, production: data.production, lastBrainUpdate: notes.find((note) => note.key === MODEL_CARD_KEY)?.updatedAt ?? null };
 }

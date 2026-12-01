@@ -100,8 +100,8 @@ export default async function PublisherProfilePage({ params, searchParams }: { p
         )}
       </Section>
 
-      <Section title="Gurus" count={p.gurus.length}>
-        <RefChips items={p.gurus} href={recordPath.guru} />
+      <Section title="Editors" count={p.gurus.filter((g) => !g.contributorOnly).length} note="Gurus who edit a publication. Contributors are listed on each publication.">
+        <RefChips items={p.gurus.filter((g) => !g.contributorOnly)} href={recordPath.guru} />
       </Section>
 
       <EmailList emails={p.emails.recent} count={p.emails.count} />

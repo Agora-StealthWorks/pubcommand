@@ -4,7 +4,7 @@
  */
 import type { CopyFactor, PromoModelView } from "../view-types";
 
-const factor = (key: string, label: string, group: CopyFactor["group"], value: CopyFactor["value"], status: CopyFactor["status"], direction: CopyFactor["direction"] = 0, gap = false, source?: string): CopyFactor => ({
+const factor = (key: string, label: string, group: CopyFactor["group"], value: CopyFactor["value"], status: CopyFactor["status"], direction: CopyFactor["direction"] = 0, gap = false, theme?: string): CopyFactor => ({
   key,
   label,
   group,
@@ -12,7 +12,8 @@ const factor = (key: string, label: string, group: CopyFactor["group"], value: C
   status,
   direction,
   gap,
-  ...(source ? { source } : {}),
+  help: `Sample explanation for ${label}.`,
+  ...(theme ? { theme } : {}),
 });
 
 const scale = (level: number) => ({ kind: "scale" as const, level, max: 3 });
@@ -40,10 +41,10 @@ export const SAMPLE_FACTORS: CopyFactor[] = [
   factor("proof_amount", "Proof amount", "proof_offer_close", scale(2), "no_effect_in_product"),
   factor("offer_value", "Offer value / price justified", "proof_offer_close", scale(2), "no_effect_in_product"),
   factor("guarantee", "Guarantee", "proof_offer_close", scale(3), "no_effect_in_product"),
-  factor("you_rate", '"You" per 100 words', "traits", { kind: "count", value: 4.1 }, "unproven", 0, false, "Halbert"),
-  factor("sentence_length", "Avg sentence length", "traits", { kind: "count", value: 13, unit: "words" }, "unproven", 0, false, "Makepeace"),
-  factor("outside_sources", "Named outside sources", "traits", { kind: "count", value: 9 }, "unproven", 0, false, "Cialdini"),
-  factor("reader_questions", "10 reader questions answered, in order", "traits", { kind: "category", label: "8 of 10" }, "unproven", 0, false, "Albuquerque"),
+  factor("you_rate", '"You" per 100 words', "traits", { kind: "count", value: 4.1 }, "unproven", 0, false, "Readability"),
+  factor("sentence_length", "Avg sentence length", "traits", { kind: "count", value: 13, unit: "words" }, "unproven", 0, false, "Readability"),
+  factor("outside_sources", "Named outside sources", "traits", { kind: "count", value: 9 }, "unproven", 0, false, "Proof and credibility"),
+  factor("reader_questions", "10 reader questions answered, in order", "traits", { kind: "category", label: "8 of 10" }, "unproven", 0, false, "Reader questions"),
 ];
 
 export const SAMPLE_VIEW: PromoModelView = {
