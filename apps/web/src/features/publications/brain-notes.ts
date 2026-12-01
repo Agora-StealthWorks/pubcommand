@@ -113,7 +113,7 @@ export function publicationNote(p: PublicationProfile): Note {
     line("Name", p.publication.name),
     line("Pub code", p.publication.code),
     line("Also called", p.publication.aliases.join(", ")),
-    line("Funnel", funnelLabel(p.publication.funnel)),
+    line("Publication type", funnelLabel(p.publication.funnel)),
     line("Publisher", `${p.publisher.name} (${idOf("publisher", p.publisher.id)})`),
     line("Brand", p.brand ? `${p.brand.name} (${idOf("brand", p.brand.id)})` : null),
     line("PubCommand organization", p.organization?.name),

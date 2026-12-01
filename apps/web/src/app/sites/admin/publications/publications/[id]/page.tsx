@@ -45,7 +45,7 @@ export default async function PublicationProfilePage({ params, searchParams }: {
         <Facts
           items={[
             ["Pub code", p.publication.code ?? "—"],
-            ["Funnel", funnelLabel(p.publication.funnel)],
+            ["Publication type", funnelLabel(p.publication.funnel)],
             ["Also called", p.publication.aliases.join(", ") || "—"],
             ["Organization", p.organization ? <Link key="o" href={`/orgs/${p.organization.id}`} className={linkCls}>{p.organization.name}</Link> : "—"],
             ["Notes", p.publication.notes],

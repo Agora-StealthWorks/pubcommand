@@ -292,7 +292,7 @@ export type BucketSource = "staff" | "publication" | "promo_type" | "jev";
 export const BUCKET_SOURCES: readonly BucketSource[] = ["staff", "publication", "promo_type", "jev"];
 export const BUCKET_SOURCE_LABEL: Record<BucketSource, string> = {
   staff: "set by staff",
-  publication: "from publication",
+  publication: "from its publication",
   promo_type: "from promo type",
   jev: "Jev guess",
 };

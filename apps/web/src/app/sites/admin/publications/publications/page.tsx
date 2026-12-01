@@ -71,7 +71,7 @@ export default async function PublicationsDirectory({ searchParams }: { searchPa
         <RecordList
           label="Publications"
           empty="No publications match. Try a shorter search or clear the filters."
-          headers={[{ title: "Publication" }, { title: "Code" }, { title: "Publisher" }, { title: "Brand" }, { title: "Funnel" }, { title: "Setup" }, { title: "Gurus", right: true }, { title: "Emails", right: true }, { title: "Promos", right: true }]}
+          headers={[{ title: "Publication" }, { title: "Code" }, { title: "Publisher" }, { title: "Brand" }, { title: "Publication type" }, { title: "Setup" }, { title: "Gurus", right: true }, { title: "Emails", right: true }, { title: "Promos", right: true }]}
           items={rows.map((p) => ({
             id: p.id,
             href: recordPath.publication(p.id),

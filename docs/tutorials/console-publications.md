@@ -43,7 +43,7 @@ Each page shows:
 ## Edit a record
 
 1. Open the record's page.
-2. Click **Edit publisher** (or **Edit brand**, **Edit name, pub code and funnel**, **Edit guru**).
+2. Click **Edit publisher** (or **Edit brand**, **Edit name, pub code and publication type**, **Edit guru**).
 3. Change what you need and click **Save**.
 
 For a publication, **Edit Publication Setup details** changes the tagline, descriptions, frequency, status, links and offers. For a guru, **Edit bio** changes the title, bios and specialties. These are the organization's own wiki records, not copies: saving here updates its wiki too. The page says so next to the boxes.
@@ -62,7 +62,7 @@ Its brands and all its Publication Setup publications appear under that publishe
 ## Set a publication's pub code and front-end or back-end
 
 1. Open the publication's page (**Publications** → **Publications** → the publication).
-2. Click **Edit name, pub code and funnel**.
+2. Click **Edit name, pub code and publication type**.
 3. Fill in **Pub code** (for example TPU) and pick **Front-end** or **Back-end**.
 4. Click **Save publication**.
 
@@ -102,7 +102,7 @@ It never changes something a person set. To see what is left:
 1. Click **Publications** → **Gurus** (or **Publications**).
 2. Click **Needs mapping**.
 3. Each row says **Why** it was left (a tie, too few links, no links, a suggestion its links contradict, or a code clash), the **Suggestion**, and the evidence: how many links the guru has to each publisher, and their lists (for a publication: the codes its lists use).
-4. Open the record and fix it: pick the guru's publisher in **Manage gurus**, or set the publication's code with **Edit name, pub code and funnel**.
+4. Open the record and fix it: pick the guru's publisher in **Manage gurus**, or set the publication's code with **Edit name, pub code and publication type**.
 
 ## Confirm a publisher set by mapping
 

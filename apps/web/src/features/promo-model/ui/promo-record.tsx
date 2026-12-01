@@ -394,11 +394,11 @@ function ModelFieldsForm({ view, mailMonth, action }: { view: PromoModelView; ma
       <input type="hidden" name="promoId" value={view.promoId} />
       <div>
         <h2 className="font-semibold">Scoring details</h2>
-        <p className="mt-1 text-sm text-muted">The prediction compares this promo with others in the same bucket and product. Front-end or back-end comes from the promo&apos;s publication; pick one here only to override it.</p>
+        <p className="mt-1 text-sm text-muted">The prediction compares this promo with others in the same bucket and product. The publication type (front-end or back-end) comes from the promo&apos;s publication in Publications; pick one here only to override it.</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-4">
         <div>
-          <Label htmlFor="pm-bucket">Front-end or back-end</Label>
+          <Label htmlFor="pm-bucket">Publication type</Label>
           <select id="pm-bucket" name="bucket" className="pc-control" defaultValue={view.typeSource === "staff" ? (view.bucket ?? "") : ""}>
             <option value="">{view.bucket && view.typeSource !== "staff" ? `Automatic: ${view.bucket === "front_end" ? "front-end" : "back-end"} (${BUCKET_SOURCE_LABEL[view.typeSource ?? "promo_type"]})` : "Automatic (from its publication)"}</option>
             <option value="front_end">Front-end</option>

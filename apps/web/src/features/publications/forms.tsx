@@ -76,14 +76,14 @@ export function BrandEditForm({ brand, linkedBrandId, orgBrands }: { brand: { id
 
 export function PublicationIdentityForm({ publication }: { publication: { id: string; name: string; aliases: string[]; code: string | null; funnel: string | null } }) {
   return (
-    <EditBox title="Edit name, pub code and funnel" note="The name and pub code are shared with its Publication Setup record: saving here updates both. A new name keeps the old one as an alias.">
+    <EditBox title="Edit name, pub code and publication type" note="The name and pub code are shared with its Publication Setup record: saving here updates both. A new name keeps the old one as an alias.">
       <form action={editPublicationAction} className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <input type="hidden" name="id" value={publication.id} />
         <Field name="name" title="Name" value={publication.name} />
         <Field name="code" title="Pub code" value={publication.code} />
         <Field name="aliases" title="Also called (comma separated)" value={publication.aliases.join(", ")} />
         <label className={label}>
-          Funnel
+          Publication type
           <select name="funnel" defaultValue={publication.funnel ?? ""} className={input}>
             <option value="">(not set)</option>
             <option value="front_end">Front-end</option>

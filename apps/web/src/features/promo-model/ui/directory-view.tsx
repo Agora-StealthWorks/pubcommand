@@ -153,7 +153,7 @@ export function PromoDirectory({
           <option value="">All gurus</option>
           {(reg?.gurus ?? []).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
         </CascadeSelect>
-        <select name="type" defaultValue={f.type} aria-label="Type" className={select}>
+        <select name="type" defaultValue={f.type} aria-label="Publication type" className={select}>
           <option value="">Any type</option>
           <option value="front_end">Front-end</option>
           <option value="back_end">Back-end</option>
@@ -241,7 +241,7 @@ export function PromoDirectory({
                   <th scope="col" className="px-2 py-2 font-semibold">Publisher</th>
                   <th scope="col" className="px-2 py-2 font-semibold">Pub</th>
                   <th scope="col" className="px-2 py-2 font-semibold">Creative code</th>
-                  <th scope="col" className="px-2 py-2 font-semibold">Type</th>
+                  <th scope="col" className="px-2 py-2 font-semibold">Publication type</th>
                   <th scope="col" className="px-2 py-2 font-semibold">{sortLink("mail_desc", "Mail date")}</th>
                   <th scope="col" className="px-2 py-2 font-semibold">{sortLink("tier", "Tier")}</th>
                   <th scope="col" className="px-3 py-2 font-semibold">Predicted</th>
