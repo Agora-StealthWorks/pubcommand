@@ -55,6 +55,8 @@ export type AiCallRecord = {
   testRun: boolean;
   /** The recorded call a test-bench run re-sent. */
   replayOf?: string;
+  /** The comparison (one click of "Run comparison") a test-bench run belongs to. */
+  benchId?: string;
 };
 
 /** Longest answer kept with a record. */
@@ -62,20 +64,28 @@ export const OUTPUT_MAX = 20_000;
 /** Longest text part kept with a record; longer parts are cut (and the record is marked not replayable). */
 export const INPUT_TEXT_MAX = 200_000;
 
-type Scope = { feature?: string; testRun?: boolean; replayOf?: string };
-const scope = new AsyncLocalStorage<Scope>();
+type Scope = { feature?: string; testRun?: boolean; replayOf?: string; benchId?: string };
+type Recorder = (record: AiCallRecord) => void | Promise<void>;
+type Chooser = (feature: string) => string | undefined;
 
-let recorder: ((record: AiCallRecord) => void | Promise<void>) | null = null;
-let chooser: ((feature: string) => string | undefined) | null = null;
+/**
+ * Kept on globalThis, not in module variables: Next.js bundles instrumentation.ts (which registers the recorder on
+ * boot) separately from the pages and server actions, so each bundle gets its own copy of this module. Module
+ * variables set at boot would be invisible to the pages' AI calls.
+ */
+const STATE = Symbol.for("pubcommand.ai.telemetry");
+type State = { scope: AsyncLocalStorage<Scope>; recorder: Recorder | null; chooser: Chooser | null };
+const state: State = ((globalThis as unknown as Record<symbol, State>)[STATE] ??= { scope: new AsyncLocalStorage<Scope>(), recorder: null, chooser: null });
+const scope = state.scope;
 
 /** The web app's call recorder (one per process). Pass null to stop recording. */
-export function setAiCallRecorder(fn: typeof recorder): void {
-  recorder = fn;
+export function setAiCallRecorder(fn: Recorder | null): void {
+  state.recorder = fn;
 }
 
 /** The web app's per-feature model chooser: returns an admin's model for the feature, or undefined. Must be fast (cached). */
-export function setAiModelChooser(fn: typeof chooser): void {
-  chooser = fn;
+export function setAiModelChooser(fn: Chooser | null): void {
+  state.chooser = fn;
 }
 
 /** Runs `fn` with every AI call inside it counted under `feature` (unless the call names its own). */
@@ -84,8 +94,8 @@ export function withAiFeature<T>(feature: string, fn: () => Promise<T>): Promise
 }
 
 /** Runs `fn` as a test-bench run: calls use exactly the model they name and are marked as tests (of call `replayOf`). */
-export function withAiTestRun<T>(feature: string, fn: () => Promise<T>, replayOf?: string): Promise<T> {
-  return scope.run({ feature, testRun: true, ...(replayOf ? { replayOf } : {}) }, fn);
+export function withAiTestRun<T>(feature: string, fn: () => Promise<T>, replayOf?: string, benchId?: string): Promise<T> {
+  return scope.run({ feature, testRun: true, ...(replayOf ? { replayOf } : {}), ...(benchId ? { benchId } : {}) }, fn);
 }
 
 export function currentFeature(named?: string): string {
@@ -98,7 +108,7 @@ export function chooseModel(feature: string, requested: string | undefined, fall
   if (scope.getStore()?.testRun) return { model: requestedModel, requestedModel, overridden: false };
   let chosen: string | undefined;
   try {
-    chosen = chooser?.(feature)?.trim() || undefined;
+    chosen = state.chooser?.(feature)?.trim() || undefined;
   } catch {
     chosen = undefined;
   }
@@ -147,6 +157,7 @@ export function isTestRun(): boolean {
 
 /** Hands a record to the recorder without waiting; errors are logged, never thrown. */
 export function recordAiCall(record: AiCallRecord): void {
+  const recorder = state.recorder;
   if (!recorder) return;
   try {
     void Promise.resolve(recorder(record)).catch((error: unknown) => console.warn("[ai] could not record a call", error));
@@ -156,7 +167,7 @@ export function recordAiCall(record: AiCallRecord): void {
 }
 
 export function recorderSet(): boolean {
-  return recorder !== null;
+  return state.recorder !== null;
 }
 
 /** Input parts as kept with a record: text (cut at INPUT_TEXT_MAX), files as placeholders. */
@@ -217,7 +228,7 @@ export function logAiCall(args: {
   usage?: { model: string; inputTokens: number; outputTokens: number; cacheReadTokens: number; costUsd?: number | null };
   output?: string | null;
 }): void {
-  if (!recorder) return;
+  if (!state.recorder) return;
   recordAiCall({
     feature: args.feature,
     kind: args.request.kind,
@@ -237,5 +248,6 @@ export function logAiCall(args: {
     output: clipOutput(args.output),
     testRun: isTestRun(),
     ...(scope.getStore()?.replayOf ? { replayOf: scope.getStore()!.replayOf } : {}),
+    ...(scope.getStore()?.benchId ? { benchId: scope.getStore()!.benchId } : {}),
   });
 }

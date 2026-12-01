@@ -20,7 +20,9 @@ export type AiProvider = "openrouter" | "anthropic" | "bedrock";
 export type AiLane = "interactive" | "background";
 
 const OPENROUTER_BASE_URL = "https://openrouter.ai/api";
-const lane = new AsyncLocalStorage<AiLane>();
+// On globalThis: Next.js gives instrumentation (the job runner) and the pages separate copies of this module.
+const LANE = Symbol.for("pubcommand.ai.lane");
+const lane: AsyncLocalStorage<AiLane> = ((globalThis as unknown as Record<symbol, AsyncLocalStorage<AiLane>>)[LANE] ??= new AsyncLocalStorage<AiLane>());
 
 /** Runs `fn` with every AI call inside it billed to the background key (the job runner wraps each job). */
 export function inBackgroundLane<T>(fn: () => Promise<T>): Promise<T> {

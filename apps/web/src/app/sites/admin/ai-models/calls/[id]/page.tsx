@@ -5,8 +5,9 @@ import { runTestBench } from "@/features/ai-models/actions";
 import { BenchSubmit } from "@/features/ai-models/bench-submit";
 import { loadCall, type CallRow } from "@/features/ai-models/data";
 import { featureInfo, MAX_BENCH_MODELS, SUGGESTED_MODELS } from "@/features/ai-models/features";
+import { loadCatalog, shortModelId } from "@/features/ai-models/catalog";
+import { ModelPicker } from "@/features/ai-models/model-picker";
 import { formatCount, formatMs, formatUsd } from "@/features/ai-models/format";
-import { ModelOptions } from "@/features/ai-models/model-form";
 
 export const dynamic = "force-dynamic";
 
@@ -59,7 +60,8 @@ export default async function AiCallPage({ params, searchParams }: { params: Pro
   const call = await loadCall(id);
   if (!call) return <p className="text-sm text-muted">This request is not recorded (or was removed after 180 days).</p>;
   const info = featureInfo(call.feature);
-  const defaults = [...new Set([call.model.replace(/^anthropic\//, "").replace(/\.(\d+)$/, "-$1"), ...SUGGESTED_MODELS])].slice(0, MAX_BENCH_MODELS);
+  const catalog = await loadCatalog();
+  const defaults = [...new Set([shortModelId(call.model), ...SUGGESTED_MODELS])].slice(0, MAX_BENCH_MODELS);
 
   return (
     <div className="min-w-0 space-y-5">
@@ -97,11 +99,10 @@ export default async function AiCallPage({ params, searchParams }: { params: Pro
                 costs about what the original did.
               </p>
               <input type="hidden" name="callId" value={call.id} />
-              <ModelOptions id="bench-models" extra={[call.model]} />
               <p className="text-xs font-medium text-ink">Models to try</p>
               <div className="flex flex-wrap gap-2">
                 {defaults.map((model, i) => (
-                  <input key={i} name="model" defaultValue={model} list="bench-models" aria-label={`Model ${i + 1}`} className="w-56 max-w-full rounded-md border border-line px-2 py-1 font-mono text-xs" />
+                  <ModelPicker key={i} name="model" models={catalog} value={model} allowEmpty={i > 0} claudeOnly={info.claudeOnly} label={`Model ${i + 1}`} />
                 ))}
               </div>
               <BenchSubmit />

@@ -15,6 +15,9 @@ export type FeatureStats = {
   costed: number;
   inputTokens: number;
   outputTokens: number;
+  cacheReadTokens: number;
+  /** Calls that reported tokens (failed calls often have none): the base for average request sizes. */
+  withTokens: number;
   /** The model the latest call used. */
   lastModel: string | null;
   lastAt: Date | null;
@@ -32,6 +35,8 @@ type StatRow = {
   costed: bigint;
   input_tokens: bigint | null;
   output_tokens: bigint | null;
+  cache_read_tokens: bigint | null;
+  with_tokens: bigint;
   last_model: string | null;
   last_at: Date | null;
 };
@@ -49,6 +54,8 @@ export async function loadFeatureStats(days: number): Promise<{ rows: FeatureSta
              count(cost_usd) AS costed,
              sum(input_tokens) AS input_tokens,
              sum(output_tokens) AS output_tokens,
+             sum(cache_read_tokens) AS cache_read_tokens,
+             count(*) FILTER (WHERE input_tokens + output_tokens > 0) AS with_tokens,
              (array_agg(model ORDER BY created_at DESC))[1] AS last_model,
              max(created_at) AS last_at
         FROM ai_calls
@@ -71,6 +78,8 @@ export async function loadFeatureStats(days: number): Promise<{ rows: FeatureSta
       costed: Number(row?.costed ?? 0),
       inputTokens: Number(row?.input_tokens ?? 0),
       outputTokens: Number(row?.output_tokens ?? 0),
+      cacheReadTokens: Number(row?.cache_read_tokens ?? 0),
+      withTokens: Number(row?.with_tokens ?? 0),
       lastModel: row?.last_model ?? null,
       lastAt: row?.last_at ?? null,
       adminModel: admin.get(id) ?? null,
@@ -177,4 +186,66 @@ export async function loadDaily(days: number, feature?: string): Promise<{ day: 
            GROUP BY 1 ORDER BY 1`,
   );
   return rows.map((row) => ({ day: row.day.toISOString().slice(0, 10), calls: Number(row.calls), failed: Number(row.failed), costUsd: row.cost ? Number(row.cost) : 0, medianMs: row.median_ms }));
+}
+
+export type Comparison = {
+  benchId: string;
+  at: Date;
+  /** The requests that were re-sent (oldest first), with the original answer. */
+  requests: { id: string; preview: string; model: string; latencyMs: number; costUsd: number | null; status: string; output: string | null }[];
+  /** One entry per model tried: its runs keyed by the request they re-sent. */
+  models: { model: string; runs: Map<string, { status: string; error: string | null; latencyMs: number; costUsd: number | null; output: string | null }> }[];
+};
+
+/** The latest comparisons of a feature (test-bench runs grouped by bench id), newest first. */
+export async function loadComparisons(feature: string, limit = 3): Promise<Comparison[]> {
+  // The latest bench ids first (no answers loaded), then only their runs.
+  const benches = await platformTx((tx) =>
+    tx.aiCall.groupBy({ by: ["benchId"], where: { feature, testRun: true, benchId: { not: null } }, _max: { createdAt: true }, orderBy: { _max: { createdAt: "desc" } }, take: limit }),
+  );
+  const order = benches.flatMap((b) => (b.benchId ? [b.benchId] : []));
+  if (!order.length) return [];
+  const runs = await platformTx((tx) =>
+    tx.aiCall.findMany({
+      where: { benchId: { in: order } },
+      orderBy: { createdAt: "asc" },
+      // Grouped by the model that was picked (requestedModel): the provider may report another id, and a failed run reports none.
+      select: { benchId: true, replayOfId: true, requestedModel: true, status: true, error: true, latencyMs: true, costUsd: true, output: true, createdAt: true },
+    }),
+  );
+  const byBench = new Map<string, typeof runs>(order.map((id) => [id, []]));
+  for (const run of runs) byBench.get(run.benchId!)?.push(run);
+  const originalIds = [...new Set(runs.flatMap((run) => (run.replayOfId ? [run.replayOfId] : [])))];
+  const originals = originalIds.length
+    ? await platformTx((tx) =>
+        tx.aiCall.findMany({ where: { id: { in: originalIds } }, select: { id: true, preview: true, model: true, latencyMs: true, costUsd: true, status: true, output: true, createdAt: true } }),
+      )
+    : [];
+  const original = new Map(originals.map((o) => [o.id, o]));
+  const num = (d: { toString(): string } | null) => (d === null ? null : Number(d.toString()));
+  return order.map((benchId) => {
+    const group = byBench.get(benchId)!;
+    const requestIds = [...new Set(group.flatMap((run) => (run.replayOfId ? [run.replayOfId] : [])))];
+    const models = new Map<string, Comparison["models"][number]>();
+    for (const run of group) {
+      const key = run.requestedModel;
+      if (!models.has(key)) models.set(key, { model: key, runs: new Map() });
+      if (run.replayOfId) models.get(key)!.runs.set(run.replayOfId, { status: run.status, error: run.error, latencyMs: run.latencyMs, costUsd: num(run.costUsd), output: run.output });
+    }
+    return {
+      benchId,
+      at: group[group.length - 1]?.createdAt ?? new Date(0),
+      requests: requestIds
+        .map((id) => original.get(id))
+        .filter((o): o is NonNullable<typeof o> => Boolean(o))
+        .sort((x, y) => x.createdAt.getTime() - y.createdAt.getTime())
+        .map((o) => ({ id: o.id, preview: o.preview ?? "", model: o.model, latencyMs: o.latencyMs, costUsd: num(o.costUsd), status: o.status, output: o.output })),
+      models: [...models.values()],
+    };
+  });
+}
+
+/** How many recent requests of a feature can be re-sent (for the Compare panel). */
+export async function replayableCount(feature: string): Promise<number> {
+  return platformTx((tx) => tx.aiCall.count({ where: { feature, testRun: false, replayable: true } }));
 }

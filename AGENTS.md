@@ -159,6 +159,7 @@ details in audit metadata.
 - Layout, commands and local setup: `README.md`. Architecture: `docs/ARCHITECTURE.md`. Adding an app: `docs/BUILDING-APPS.md`.
 - Emailed one-time links must never be used up by a GET: email security scanners open every link. GET shows a confirm page; a same-origin POST uses the token (see `api/auth/magic-link/verify`).
 - Every AI call (`runStructured`, `runText`, `streamText`, `runChat`) passes a `feature` id listed in `AI_FEATURES` (`apps/web/src/features/ai-models/features.ts`), so Console → AI Models can measure it and an admin can change its model. A test fails otherwise.
+- Module-level state set from `instrumentation.ts` (boot) is not seen by pages or server actions: Next.js bundles them separately. Keep process-wide singletons (registries, caches, AsyncLocalStorage) on `globalThis` under a `Symbol.for(...)` key.
 - The Brain should always be learning and evaluating.
 
 ## Session protocol

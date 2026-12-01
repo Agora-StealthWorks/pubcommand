@@ -10,34 +10,36 @@ import { isLocked, keepsNoCopy } from "./features";
  */
 
 const REFRESH_MS = 60_000;
-let models = new Map<string, string>();
-let loadedAt = 0;
-let loading: Promise<void> | null = null;
+// Shared on globalThis: Next.js bundles instrumentation.ts (which registers the chooser) apart from the server
+// actions (which reload it after a change), so module variables would not be shared between them.
+const KEY = Symbol.for("pubcommand.ai-models.settings");
+type Cache = { models: Map<string, string>; loadedAt: number; loading: Promise<void> | null; started: boolean };
+const cache: Cache = ((globalThis as unknown as Record<symbol, Cache>)[KEY] ??= { models: new Map(), loadedAt: 0, loading: null, started: false });
 
 /** Reloads the admins' models now (after a change on the AI Models page). */
 export async function reloadModelSettings(): Promise<void> {
   const rows = await platformTx((tx) => tx.aiModelSetting.findMany({ select: { feature: true, model: true } }));
-  models = new Map(rows.filter((row) => !isLocked(row.feature)).map((row) => [row.feature, row.model]));
-  loadedAt = Date.now();
+  cache.models = new Map(rows.filter((row) => !isLocked(row.feature)).map((row) => [row.feature, row.model]));
+  cache.loadedAt = Date.now();
 }
 
 function refreshSoon(): void {
-  if (loading || Date.now() - loadedAt < REFRESH_MS) return;
-  loading = reloadModelSettings()
+  if (cache.loading || Date.now() - cache.loadedAt < REFRESH_MS) return;
+  cache.loading = reloadModelSettings()
     .catch((error: unknown) => {
       // Wait a full interval before trying again (no retry storm while the database is down).
-      loadedAt = Date.now();
+      cache.loadedAt = Date.now();
       console.warn("[ai-models] could not load model settings", error);
     })
     .finally(() => {
-      loading = null;
+      cache.loading = null;
     });
 }
 
 /** The admin's model for a feature (from memory; a stale cache refreshes in the background). */
 export function chosenModel(feature: string): string | undefined {
   refreshSoon();
-  return isLocked(feature) ? undefined : models.get(feature);
+  return isLocked(feature) ? undefined : cache.models.get(feature);
 }
 
 /** Postgres refuses NUL characters in text and JSON (they turn up in text read from PDFs and emails). */
@@ -81,6 +83,7 @@ export async function saveAiCall(raw: AiCallRecord): Promise<string> {
         replayable: keep && replayable(record.request),
         testRun: record.testRun,
         replayOfId: record.replayOf && /^[0-9a-f-]{36}$/i.test(record.replayOf) ? record.replayOf : null,
+        benchId: record.benchId && /^[0-9a-f-]{36}$/i.test(record.benchId) ? record.benchId : null,
       },
       select: { id: true },
     }),
@@ -88,10 +91,9 @@ export async function saveAiCall(raw: AiCallRecord): Promise<string> {
   return row.id;
 }
 
-let started = false;
 export function startAiTelemetry(): void {
-  if (started) return;
-  started = true;
+  if (cache.started) return;
+  cache.started = true;
   setAiModelChooser(chosenModel);
   setAiCallRecorder(async (record) => {
     await saveAiCall(record);

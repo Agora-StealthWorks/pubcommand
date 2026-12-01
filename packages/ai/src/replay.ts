@@ -12,7 +12,7 @@ const effortOf = (effort: string | undefined): AiEffort | undefined =>
  * Sends a recorded request again to `model` (the AI Models test bench). The run is marked as a test of `replayOf`
  * and always uses the model named. Chat turns are re-sent without their tools. Never throws.
  */
-export async function replayAiCall(feature: string, request: AiCallRequest, model: string, replayOf?: string): Promise<AiReplayResult> {
+export async function replayAiCall(feature: string, request: AiCallRequest, model: string, replayOf?: string, benchId?: string): Promise<AiReplayResult> {
   const started = Date.now();
   if (!replayable(request)) return { model, status: "failed", text: "", reason: "This request had a file or a very long text, so it cannot be sent again.", latencyMs: 0 };
   const input = (request.kind === "text" ? [] : request.input).flatMap((part): AiInput[] => (part.type === "text" ? [{ type: "text", text: part.text }] : []));
@@ -45,5 +45,6 @@ export async function replayAiCall(feature: string, request: AiCallRequest, mode
       return r.status === "unavailable" ? done({ status: "unavailable", reason: r.reason }) : done({ status: r.status, text: r.text, ...(r.status === "ok" ? {} : { reason: r.reason }), ...(r.usage ? { usage: r.usage } : {}) });
     },
     replayOf,
+    benchId,
   );
 }

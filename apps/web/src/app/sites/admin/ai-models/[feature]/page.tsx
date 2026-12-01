@@ -1,9 +1,13 @@
 import Link from "next/link";
 import { Flash } from "@/components/ui";
 import { TableScroll } from "@/components/table-scroll";
-import { loadDaily, loadFeatureStats, loadRecentCalls } from "@/features/ai-models/data";
+import { runComparison } from "@/features/ai-models/actions";
+import { loadCatalog, shortModelId } from "@/features/ai-models/catalog";
+import { CompareForm } from "@/features/ai-models/compare-form";
+import { ComparisonView } from "@/features/ai-models/comparison-view";
+import { loadComparisons, loadDaily, loadFeatureStats, loadRecentCalls, replayableCount } from "@/features/ai-models/data";
 import { failRate, formatCount, formatMs, formatUsd, pickDays } from "@/features/ai-models/format";
-import { ModelForm, ModelOptions } from "@/features/ai-models/model-form";
+import { ModelForm } from "@/features/ai-models/model-form";
 
 export const dynamic = "force-dynamic";
 
@@ -21,9 +25,27 @@ export default async function AiFeaturePage({ params, searchParams }: { params: 
   const query = await searchParams;
   const days = pickDays(query.days);
   const failedOnly = query.show === "failed";
-  const [{ rows }, daily, calls] = await Promise.all([loadFeatureStats(days), loadDaily(30, feature), loadRecentCalls({ feature, limit: 50, ...(failedOnly ? { status: "failed" as const } : {}) })]);
+  const [{ rows }, daily, calls, catalog, comparisons, canReplay, month] = await Promise.all([
+    loadFeatureStats(days),
+    loadDaily(30, feature),
+    loadRecentCalls({ feature, limit: 50, ...(failedOnly ? { status: "failed" as const } : {}) }),
+    loadCatalog(),
+    loadComparisons(feature),
+    replayableCount(feature),
+    loadFeatureStats(30),
+  ]);
   const row = rows.find((r) => r.feature.id === feature);
   if (!row) return <p className="text-sm text-muted">No AI feature called {feature}.</p>;
+  // Sizes and prices from the last 30 days (steadier than the chosen period).
+  const m30 = month.rows.find((r) => r.feature.id === feature) ?? row;
+  // Recorded calls use the Messages API, where input_tokens leaves out cache reads: both count toward the request size.
+  const avgIn = m30.withTokens ? (m30.inputTokens + m30.cacheReadTokens) / m30.withTokens : 0;
+  const avgOut = m30.withTokens ? m30.outputTokens / m30.withTokens : 0;
+  const actualPerRequest = m30.costed ? m30.costUsd / m30.costed : null;
+  const requestsPerMonth = m30.calls;
+  const current = shortModelId(row.adminModel ?? row.lastModel ?? row.feature.codeModel);
+  const newestGoogle = catalog.find((m) => m.vendor === "Google");
+  const defaults = [current === "claude-sonnet-5-5" ? "claude-haiku-5-5" : "claude-sonnet-5-5", !row.feature.claudeOnly && newestGoogle ? newestGoogle.id : "", ""];
   // The period travels with every link and back to the overview.
   const period = days === 7 ? "" : `days=${days}`;
   const base = `/ai-models/${encodeURIComponent(feature)}`;
@@ -76,13 +98,43 @@ export default async function AiFeaturePage({ params, searchParams }: { params: 
             <dd className="font-semibold tabular-nums">{formatUsd(row.costUsd)}</dd>
           </div>
         </dl>
-        <div className="mt-4">
-          <p className="mb-1 text-xs font-medium text-muted">Model</p>
-          <ModelOptions id="ai-model-options" extra={row.lastModel ? [row.lastModel] : []} />
-          <ModelForm feature={row.feature.id} current={row.lastModel ?? row.feature.codeModel} adminModel={row.adminModel} back={back} locked={row.feature.locked} listId="ai-model-options" />
-          <p className="mt-1 text-xs text-muted">{row.feature.locked ?? (row.adminModel ? `Changed here. Default: ${row.feature.codeModel}.` : `Default: ${row.feature.codeModel}. Try another model on a real request below before you change it.`)}</p>
+        <div className="mt-5 border-t border-line pt-4">
+          <p className="mb-2 text-sm font-semibold">Model this feature uses</p>
+          <ModelForm feature={row.feature.id} label={row.feature.label} current={row.adminModel ? current : shortModelId(row.feature.codeModel)} adminModel={row.adminModel ? shortModelId(row.adminModel) : null} back={back} locked={row.feature.locked} claudeOnly={row.feature.claudeOnly} models={catalog} />
+          {row.feature.locked ? null : (
+            <p className="mt-1 text-xs text-muted">
+              {row.adminModel ? `Changed here. Default: ${row.feature.codeModel}.` : `Default: ${row.feature.codeModel}.`} Compare models below before you change it.
+              {catalog.length ? "" : " (OpenRouter's model list could not be read just now; type a model id.)"}
+            </p>
+          )}
         </div>
       </section>
+
+      {row.feature.locked ? null : (
+        <section id="compare" className="scroll-mt-4 space-y-3">
+          <div className="rounded-xl border-2 border-[#c7d7fe] bg-white p-4">
+            <h2 className="text-base font-semibold">Compare models</h2>
+            <p className="mb-4 text-sm text-muted">Pick up to three models. You see their price for this feature right away; run them on real requests to compare answers, speed and real cost.</p>
+            <CompareForm
+              action={runComparison}
+              feature={row.feature.id}
+              models={catalog}
+              current={current}
+              claudeOnly={row.feature.claudeOnly}
+              avgIn={avgIn}
+              avgOut={avgOut}
+              actualPerRequest={actualPerRequest}
+              requestsPerMonth={requestsPerMonth}
+              replayable={canReplay}
+              defaults={defaults}
+            />
+          </div>
+          {comparisons.length ? <h3 className="pt-2 text-sm font-semibold">Latest comparisons</h3> : null}
+          {comparisons.map((comparison) => (
+            <ComparisonView key={comparison.benchId} comparison={comparison} models={catalog} requestsPerMonth={requestsPerMonth} />
+          ))}
+        </section>
+      )}
 
       {daily.length ? (
         <section className="rounded-xl border border-line bg-white p-4">
@@ -110,7 +162,7 @@ export default async function AiFeaturePage({ params, searchParams }: { params: 
             </Link>
           </nav>
         </div>
-        <p className="px-4 text-xs text-muted">Open a request to see what was sent and answered, and to send it again to other models.</p>
+        <p className="px-4 text-xs text-muted">Open a request to see exactly what was sent and answered.</p>
         <TableScroll>
           <table className="mt-2 w-full text-sm">
             <thead className="border-b border-line">

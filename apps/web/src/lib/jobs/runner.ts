@@ -7,7 +7,9 @@ import type { JobDefinition } from "./types";
 const TICK_MS = 60_000;
 const DEFAULT_TIMEOUT_MS = 15 * 60_000;
 let started = false;
-const inFlight = new Set<string>();
+// On globalThis: Next.js gives instrumentation.ts (the scheduler) and the console's actions (Run now) separate copies
+// of this module, so a module Set would not see jobs the other copy started.
+const inFlight: Set<string> = ((globalThis as unknown as Record<symbol, Set<string>>)[Symbol.for("pubcommand.jobs.inFlight")] ??= new Set<string>());
 
 function errorText(error: unknown): string {
   return (error instanceof Error ? error.message : String(error)).slice(0, 2000);

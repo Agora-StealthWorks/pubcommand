@@ -57,11 +57,14 @@ model AiCall {
   testRun         Boolean  @default(false) @map("test_run")
   /// For a test-bench run: the recorded call it re-sent.
   replayOfId      String?  @map("replay_of_id") @db.Uuid
+  /// For a test-bench run: the comparison it belongs to (one "Run comparison" or "Run test").
+  benchId         String?  @map("bench_id") @db.Uuid
   createdAt       DateTime @default(now()) @map("created_at")
 
   @@index([createdAt])
   @@index([feature, createdAt])
   @@index([replayOfId])
+  @@index([feature, benchId])
   @@map("ai_calls")
 }
 

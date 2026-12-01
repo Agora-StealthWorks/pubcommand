@@ -86,3 +86,39 @@ describe("AI Models helpers", () => {
     expect(group && isAdminNavGroup(group) ? group.children.map((c) => c.href) : []).toContain("/ai-models");
   });
 });
+
+describe("AI Models: model catalog and comparisons", async () => {
+  const { estimateCost, shortModelId, toCatalog } = await import("./catalog");
+
+  it("uses PubCommand's short names for Claude and keeps every other OpenRouter id", () => {
+    expect(shortModelId("anthropic/claude-opus-5.5")).toBe("claude-opus-5-5");
+    expect(shortModelId("anthropic/claude-opus-5")).toBe("claude-opus-5");
+    expect(shortModelId("google/gemini-4-neon")).toBe("google/gemini-4-neon");
+  });
+
+  it("lists text models with prices per million tokens, Anthropic first, without batch or router entries", () => {
+    const base = { structured: true, contextLength: 1000, textOut: true };
+    const catalog = toCatalog([
+      { ...base, id: "google/gemini-4-neon", name: "Google: Gemini 4 Neon", promptPrice: 0.000003, completionPrice: 0.000015, inputs: ["text", "image"], created: 2 },
+      { ...base, id: "anthropic/claude-sonnet-5.5", name: "Anthropic: Claude Sonnet 5.5", promptPrice: 0.000002, completionPrice: 0.00001, created: 1 },
+      { ...base, id: "anthropic/claude-sonnet-5.5:batch", name: "batch", promptPrice: 0, completionPrice: 0 },
+      { ...base, id: "openrouter/auto", name: "Auto", promptPrice: 0, completionPrice: 0 },
+      { ...base, id: "x/image-maker", name: "Image", promptPrice: 0, completionPrice: 0, textOut: false },
+    ]);
+    expect(catalog.map((m) => m.id)).toEqual(["claude-sonnet-5-5", "google/gemini-4-neon"]);
+    expect(catalog[0]).toMatchObject({ name: "Claude Sonnet 5.5", vendor: "Anthropic", inPerM: 2, outPerM: 10, claude: true });
+    expect(catalog[1]).toMatchObject({ vendor: "Google", files: true, claude: false });
+    expect(estimateCost(catalog[0], 10_000, 1_000)).toBeCloseTo(0.03, 6);
+    expect(estimateCost(catalog[0], 0, 0)).toBeNull();
+  });
+
+  it("keeps the AI telemetry state on globalThis so the boot code and the pages share it", async () => {
+    const telemetry = await import("@pubcommand/ai");
+    const seen: string[] = [];
+    telemetry.setAiModelChooser((feature) => (seen.push(feature), undefined));
+    const holder = (globalThis as unknown as Record<symbol, { chooser: unknown }>)[Symbol.for("pubcommand.ai.telemetry")];
+    expect(typeof holder?.chooser).toBe("function");
+    telemetry.setAiModelChooser(null);
+    expect(holder?.chooser).toBeNull();
+  });
+});

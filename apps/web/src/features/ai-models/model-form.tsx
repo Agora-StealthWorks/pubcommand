@@ -1,16 +1,17 @@
 import { resetFeatureModel, setFeatureModel } from "./actions";
-import { SUGGESTED_MODELS } from "./features";
+import type { CatalogModel } from "./pricing";
+import { ModelPicker } from "./model-picker";
 
-/** Change or reset one feature's model (server actions; works without JavaScript). */
-export function ModelForm({ feature, current, adminModel, back, locked, listId }: { feature: string; current: string; adminModel: string | null; back: string; locked?: string; listId: string }) {
-  if (locked) return <span className="text-xs text-muted" title={locked}>Locked</span>;
+/** Change or reset one feature's model: pick from every model on OpenRouter, then Save. */
+export function ModelForm({ feature, label, current, adminModel, back, locked, claudeOnly, models }: { feature: string; label: string; current: string; adminModel: string | null; back: string; locked?: string; claudeOnly?: boolean; models: CatalogModel[] }) {
+  if (locked) return <p className="text-sm text-muted">{locked}</p>;
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <form action={setFeatureModel} className="flex items-center gap-1.5">
+    <div className="flex flex-wrap items-center gap-2">
+      <form action={setFeatureModel} className="flex flex-wrap items-center gap-2">
         <input type="hidden" name="feature" value={feature} />
         <input type="hidden" name="back" value={back} />
-        <input name="model" required defaultValue={adminModel ?? current} list={listId} aria-label={`Model for ${feature}`} className="w-52 max-w-full rounded-md border border-line px-2 py-1 font-mono text-xs" />
-        <button type="submit" className="rounded-md border border-line bg-white px-2 py-1 text-xs font-medium hover:bg-canvas">
+        <ModelPicker name="model" models={models} value={adminModel ?? current} claudeOnly={claudeOnly} label={`Model for ${label}`} />
+        <button type="submit" className="min-h-10 rounded-md border border-line bg-white px-3 text-sm font-medium hover:bg-canvas">
           Save
         </button>
       </form>
@@ -18,21 +19,11 @@ export function ModelForm({ feature, current, adminModel, back, locked, listId }
         <form action={resetFeatureModel}>
           <input type="hidden" name="feature" value={feature} />
           <input type="hidden" name="back" value={back} />
-          <button type="submit" title="Go back to the default model" className="rounded-md px-2 py-1 text-xs text-muted hover:bg-canvas hover:text-ink">
-            Reset
+          <button type="submit" title="Go back to the default model" className="min-h-10 rounded-md px-3 text-sm text-muted hover:bg-canvas hover:text-ink">
+            Reset to default
           </button>
         </form>
       ) : null}
     </div>
-  );
-}
-
-export function ModelOptions({ id, extra = [] }: { id: string; extra?: string[] }) {
-  return (
-    <datalist id={id}>
-      {[...new Set([...SUGGESTED_MODELS, ...extra])].map((model) => (
-        <option key={model} value={model} />
-      ))}
-    </datalist>
   );
 }
