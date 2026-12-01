@@ -32,7 +32,7 @@ import {
 } from "@pubcommand/db";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { createLoginLink, normalizeEmail } from "@/lib/auth";
+import { createInviteLink, normalizeEmail } from "@/lib/auth";
 import { deliverMagicLink, exposeMagicLinkOnPage, magicLinkUrl } from "@/lib/mail";
 import { loadSystemEmailOverrides } from "@/features/system-emails/store";
 import { getOrgContext } from "@/lib/org";
@@ -128,7 +128,7 @@ export async function inviteUser(formData: FormData) {
   } else {
     await tenantDb(ctx.resolved.id).membership.create({ data: { organizationId: ctx.resolved.id, userId: user.id, roleId, status: "INVITED" } });
   }
-  const link = await createLoginLink(user.id);
+  const link = await createInviteLink(user.id);
   await audit(ctx, "user.invited", "user", user.id, { email });
   const request = await currentRequest();
   const magicUrl = magicLinkUrl(request.origin, link.token);

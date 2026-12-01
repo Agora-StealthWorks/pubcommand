@@ -18,6 +18,7 @@ export {
   issueMagicLink,
   MAGIC_LINK_TTL_MS,
   type MagicLinkPurpose,
+  type MagicLinkPurposes,
   type MagicLinkStore,
 } from "./magic-link";
 export { hashPassword, verifyPassword } from "./password";

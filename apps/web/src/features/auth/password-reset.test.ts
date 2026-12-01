@@ -2,10 +2,10 @@ import { execSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { rawPrisma } from "@pubcommand/db";
-import { GET as verifyMagicLinkRoute } from "@/app/api/auth/magic-link/verify/route";
+import { GET as verifyMagicLinkRoute, POST as continueMagicLinkRoute } from "@/app/api/auth/magic-link/verify/route";
 import { POST as confirmReset } from "@/app/api/auth/password-reset/confirm/route";
 import { POST as requestReset } from "@/app/api/auth/password-reset/route";
-import { checkPasswordReset, consumePasswordReset, createLoginLink, issuePasswordReset } from "@/lib/auth";
+import { checkPasswordReset, consumePasswordReset, createInviteLink, issuePasswordReset, sendMagicLink } from "@/lib/auth";
 
 /**
  * "Forgot your password?" against the real routes and database. The steps that would set a
@@ -48,9 +48,42 @@ describe("password reset tokens", () => {
     expect(await checkPasswordReset(issued.token)).toMatchObject({ userId: users.active });
   });
 
-  it("a sign-in link cannot reset a password", async () => {
-    const login = await createLoginLink(users.active);
+  it("opening an invite (as an email scanner does) does not use it up", async () => {
+    const invite = await createInviteLink(users.active);
+    expect(invite.expiresAt.getTime() - Date.now()).toBeGreaterThan(6 * 24 * 60 * 60_000);
+    const url = `http://app.localhost:3000/api/auth/magic-link/verify?token=${invite.token}`;
+    for (let i = 0; i < 2; i += 1) {
+      const opened = await verifyMagicLinkRoute(new Request(url, { headers: { host: "app.localhost:3000" } }));
+      expect(opened.status).toBe(200);
+      expect(opened.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+      expect(await opened.text()).toContain("Continue");
+    }
+    const row = await db.magicLink.findFirst({ where: { userId: users.active, purpose: "invite", consumedAt: null } });
+    expect(row?.id).toBeTruthy();
+    // A form on another site cannot use it.
+    const body = new FormData();
+    body.set("token", invite.token);
+    for (const headers of [{ origin: "https://evil.example" }, { origin: "null" }, {}, { origin: "not a url" }, { origin: "http://app.localhost:3000", "sec-fetch-site": "cross-site" }]) {
+      const crossSite = await continueMagicLinkRoute(new Request(url, { method: "POST", body, headers: { host: "app.localhost:3000", ...headers } }));
+      expect(crossSite.status).toBe(303);
+      expect(crossSite.headers.get("location")).toContain("/login?error=");
+    }
+    expect(await db.magicLink.count({ where: { id: row!.id, consumedAt: null } })).toBe(1);
+    // A newer invite voids the older one.
+    await createInviteLink(users.active);
+    expect(await db.magicLink.count({ where: { id: row!.id, consumedAt: null } })).toBe(0);
+  });
+
+  it("an Email-me-a-link token cannot reset a password", async () => {
+    const issued = (await sendMagicLink(email("active")))!;
+    expect(await checkPasswordReset(issued.token)).toBeNull();
+    expect(await consumePasswordReset(issued.token)).toBeNull();
+  });
+
+  it("an invite link cannot reset a password", async () => {
+    const login = await createInviteLink(users.active);
     expect(await checkPasswordReset(login.token)).toBeNull();
+    expect(await consumePasswordReset(login.token)).toBeNull();
     const response = await confirmReset(form("http://app.localhost:3000/api/auth/password-reset/confirm", { token: login.token, newPassword: "a-new-password", confirmPassword: "a-new-password" }));
     expect(new URL(response.headers.get("location") ?? "http://x").searchParams.get("error")).toContain("invalid or has expired");
     const row = await db.user.findUnique({ where: { id: users.active }, select: { passwordHash: true } });
