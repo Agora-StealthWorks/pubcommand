@@ -280,11 +280,11 @@ describe("read paths", () => {
 
   it("market promos are shown to all organizations until a platform admin hides one", async () => {
     expect(await idsOf(list(ids.viewer, "market"))).toContain(promo.external);
-    expect(await loadMarketPromoView(promo.external)).not.toBeNull();
+    expect(await loadMarketPromoView(promo.external, null, { viewerOrgId: ids.viewer })).not.toBeNull();
     await setPromoVisibility(promo.external, "platform", null);
     try {
       expect(await idsOf(list(ids.viewer, "market"))).not.toContain(promo.external);
-      expect(await loadMarketPromoView(promo.external)).toBeNull();
+      expect(await loadMarketPromoView(promo.external, null, { viewerOrgId: ids.viewer })).toBeNull();
       // The console still reads it.
       expect(await idsOf(list(ids.console, "market", { console: true }))).toContain(promo.external);
       expect(await loadMarketPromoView(promo.external, null, { platform: true })).not.toBeNull();
