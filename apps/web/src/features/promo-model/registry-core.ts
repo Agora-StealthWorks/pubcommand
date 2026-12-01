@@ -202,9 +202,10 @@ export function resolveGurus(index: RegistryIndex, names: readonly string[], con
     out.push({
       name: name.trim(),
       resolution: decide(matches, [
-        (g) => normalizeName(g.name) === key,
+        // The promo's own publication and publisher first; then a guru's own name beats another's alias.
         (g) => Boolean(context.publicationId) && g.publicationIds.includes(context.publicationId!),
         (g) => Boolean(context.publisherId) && (g.publisherId === context.publisherId || g.secondaryPublisherIds.includes(context.publisherId!)),
+        (g) => normalizeName(g.name) === key,
       ]),
     });
   }

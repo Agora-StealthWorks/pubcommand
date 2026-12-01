@@ -20,6 +20,8 @@ export function toPercentile(value: number): number {
   return Math.max(0, Math.min(100, Math.round(scaled)));
 }
 
+export { letterGrade, rankGrade } from "../grades";
+
 /** 81 → "81st", 12 → "12th", 22 → "22nd". */
 export function ordinal(n: number): string {
   const mod100 = n % 100;

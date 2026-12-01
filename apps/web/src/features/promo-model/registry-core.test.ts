@@ -215,3 +215,15 @@ describe("own name beats another publication's alias", () => {
     expect(resolvePublication(umbrella, "Alpha Wealth Network", "pub-oxford").id).toBe("pc-awn");
   });
 });
+
+describe("guru context beats a namesake", () => {
+  it("the promo's own guru matched by alias wins over another publisher's guru matched by name", () => {
+    const g = buildRegistryIndex({
+      publishers: index.publishers,
+      publications: index.publications,
+      gurus: [...index.gurus, { id: "g-alexg", name: "Alex Green", aliases: [], publisherId: "pub-banyan", secondaryPublisherIds: [], publicationIds: [] }],
+    });
+    expect(resolveGurus(g, ["Alex Green"], { publisherId: "pub-oxford" })[0]!.resolution.id).toBe("g-alex");
+    expect(resolveGurus(g, ["Alex Green"])[0]!.resolution.id).toBe("g-alexg");
+  });
+});

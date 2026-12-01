@@ -14,6 +14,14 @@ The promo model predicts how a long-form promo (a sales letter or video script) 
 
 **Same-list pull**: how a promo sold compared with other promos sent to the same lists, over each list's first 30 days. Front-end promos are judged on orders, back-end promos on sales. The result is shown as a rank from 0 to 1 within front-end or back-end (`pull_rank`). It is worked out every night from Reporting's sales by the job `promo-model.pull` (`docs/REPORTING.md`, Same-list pull). When a code's result is complete (30 days on at least 3 lists) it is frozen, and predictions made before the first sale get its rank. Re-runs (first sale more than 60 days after the mail month) are reported apart and never judged.
 
+## Letter grades
+
+The prediction and the actual result are also shown as a letter grade (A+ … D), only to make them easier to read;
+the model and the pull are unchanged (`apps/web/src/features/promo-model/grades.ts`). The band picks the letter: high → A,
+middle → B, low → C or D, so a grade always agrees with its band. The percentile within the bucket picks the step:
+high A+ (95th+), A (85th+), A-; middle B+ (56th+), B (45th+), B-; low C+ (22nd+), C (11th+), D. An actual result is graded
+the same way from its same-list pull rank, banded by thirds. Agents get `grade` next to `band` and in `result`.
+
 ## Tracking (console → Promos → Promo Model)
 
 Organizations see a read-only summary of their own predictions under **Promos → Promo Model** (`/promo-studio/model`, `promo.read`; `features/promo-model/org-model.ts`): the model card in plain words, the rules that held, counts of pre-mail predictions and backtests, promos with 30-day results, and band averages once 30 pre-mail predictions are judged. Never revenue or orders.
