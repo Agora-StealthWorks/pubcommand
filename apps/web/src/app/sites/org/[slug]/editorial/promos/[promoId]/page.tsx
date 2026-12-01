@@ -99,8 +99,8 @@ export default async function PromoPage({ params, searchParams }: { params: Prom
           {detail("Launch date", promo.launchDate ? `${fmtDayFull(promo.launchDate)}${promo.launchEstimated ? " (estimate)" : ""}` : null)}
           {detail("Targeted date", promo.targetedDate ? fmtDayFull(promo.targetedDate) : null)}
           {detail("Copywriters", promo.writers.join(", "))}
-          {detail("Editors", [...promo.editors.map((e) => e.name), ...promo.legacyGurus.map((g) => `${g} (not linked)`)].join(", "))}
-          {detail("Publication", promo.product ? `${promo.product}${pubName ? ` · ${pubName}` : promo.publicationLinked ? "" : " (not linked)"}` : null)}
+          {detail("Editors", [...promo.editors.map((e) => e.name), ...promo.legacyGurus.map((g) => `${g} (old text – pick from the list)`)].join(", "))}
+          {detail("Publication", promo.product ? `${promo.product}${pubName ? ` · ${pubName}` : promo.publicationLinked ? "" : " (old text – pick from the list)"}` : null)}
           {detail("Type", [promo.promoType, promo.format].filter(Boolean).join(" · "))}
         </dl>
         {promo.copyPlatformUrl || promo.hotlistPageUrl || promo.promoFileUrl ? (

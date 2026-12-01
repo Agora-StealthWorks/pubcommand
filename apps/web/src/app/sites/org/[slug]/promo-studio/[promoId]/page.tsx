@@ -445,7 +445,7 @@ export default async function PromoPage({
                 <Input id="title" name="title" defaultValue={promo.title} maxLength={200} />
               </div>
               <p className="text-xs text-muted">
-                The publisher, publication and gurus are links to Publications:{" "}
+                Publisher, publication and gurus:{" "}
                 <a href={`/promo-studio/${promo.id}?tab=breakdown&links=1#registry`} className="font-semibold text-accent hover:underline">
                   change them on the Breakdown tab
                 </a>

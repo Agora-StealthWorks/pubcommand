@@ -170,8 +170,8 @@ export default async function IntelInboxPage({
             <>
               <p className="font-semibold text-ink">No publication emails yet.</p>
               <p className="mt-1">
-                Add publishers in the admin console under Publications, then <Link href="/ispy/add" className="text-accent underline">upload .eml or .mbox files</Link>, paste an email, or{" "}
-                <Link href="/ispy/gmail" className="text-accent underline">connect a Gmail inbox</Link> that is subscribed to their lists.
+                <Link href="/ispy/add" className="text-accent underline">Upload .eml or .mbox files</Link>, paste an email, or{" "}
+                <Link href="/ispy/gmail" className="text-accent underline">connect a Gmail inbox</Link> that is subscribed to their lists. Your platform admin adds publishers.
               </p>
             </>
           )}

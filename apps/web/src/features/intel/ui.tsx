@@ -78,7 +78,7 @@ export function ExtractionView({ extraction, source = "email" }: { extraction: E
         <Row label="Price">{e.priceText ? <>{e.priceText} <span className="text-xs text-muted">(as stated in the {source === "video" ? "video or its page" : "email"})</span></> : null}</Row>
         <Row label="Discount">{e.discount}</Row>
         <Row label="Guarantee">{e.guarantee}</Row>
-        <Row label="Expert">{e.experts.length ? e.experts.join(", ") : null}</Row>
+        <Row label="Gurus (as written)">{e.experts.length ? e.experts.join(", ") : null}</Row>
         <Row label="Call to action">{e.cta}</Row>
         <Row label="Urgency">
           {e.urgency.level !== "none" || e.urgency.tactics.length ? (
@@ -196,9 +196,9 @@ export function EntityChips({
       ))}
       {unmatched.length ? (
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <dt className="text-muted">Also named</dt>
-          <dd className="pc-break min-w-0 text-xs text-muted" title="Not a guru in Publications. Add the guru (or an alias) in the admin console under Publications, then Rebuild links.">
-            {unmatched.join(", ")}
+          <dt className="text-muted">Not in Publications</dt>
+          <dd className="pc-break min-w-0 text-xs text-muted">
+            {unmatched.join(", ")} <span className="block">Add them as gurus in Publications to link them.</span>
           </dd>
         </div>
       ) : null}

@@ -40,17 +40,29 @@ export default async function PublishersPage({
       <header>
         <h1 className="text-2xl font-semibold tracking-tight">Publishers &amp; gurus</h1>
         <p className="mt-1 max-w-3xl text-sm text-muted">
-          The publishers and gurus your promos are linked to, from the Publications registry. Open one to see its promos in the Promo Directory.
+          The publishers and gurus your promos are linked to. Open one to see its promos.{" "}
+          {inConsole ? (
+            <>
+              Edit names in{" "}
+              <Link href="/publications" className="text-accent hover:underline">
+                Publications
+              </Link>
+              .
+            </>
+          ) : (
+            "Names are kept in one place: ask your platform admin to change them in Publications."
+          )}
         </p>
-        <p className="mt-1 max-w-3xl text-sm text-muted">Names are kept in one place: ask your platform admin to change them in Publications.</p>
       </header>
-      <p className="text-sm">
-        {showAll ? (
-          <Link href="/promo-studio/publishers" className="text-accent hover:underline">Show only those with promos</Link>
-        ) : hidden > 0 ? (
-          <Link href="/promo-studio/publishers?show=all" className="text-accent hover:underline">Show all ({hidden} more with no promos yet)</Link>
-        ) : null}
-      </p>
+      {showAll || hidden > 0 ? (
+        <p className="text-sm">
+          {showAll ? (
+            <Link href="/promo-studio/publishers" className="text-accent hover:underline">Show only those with promos</Link>
+          ) : (
+            <Link href="/promo-studio/publishers?show=all" className="text-accent hover:underline">Show all ({hidden} more with no promos yet)</Link>
+          )}
+        </p>
+      ) : null}
       <div className="grid gap-5 lg:grid-cols-2">
         <RecordList title="Publishers" empty="No promos are linked to a publisher yet." records={publishers} href={(id) => directory("pid", id)} />
         <RecordList title="Gurus" empty="No promos are linked to a guru yet." records={gurus} href={(id) => directory("guru", id)} />

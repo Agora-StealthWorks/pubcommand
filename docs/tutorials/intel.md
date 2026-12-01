@@ -51,7 +51,7 @@ For promo **videos**, use **VidRipper** (the **Videos** tab here opens it).
 2. To find emails, use the filters: **Publisher**, **Type**, dates, and under **List, guru and topic** the **List**,
    **Guru** or **Topic**.
 3. Open an email to see its **List**, its **Gurus** and its topics. Names the AI found that are not a guru in
-   Publications are shown under **Also named**.
+   Publications are shown under **Not in Publications**.
 4. Wrong or missing publisher? Use **Set publisher** on the email.
 
 ### Where publishers, gurus and lists come from
@@ -76,5 +76,5 @@ console, under **Publications**. iSpy never makes its own copy.
 | --- | --- |
 | No Send to Promo Analyzer button | Promo Analyzer must be on for your organization and you need permission. |
 | My publication's emails don't show as Internal | Its codes must be set in Publication Setup and linked in iSpy. Ask your admin. |
-| A guru I expected is under **Also named**, not **Gurus** | That name is not a guru (or an alias) in Publications, or it is only an email contributor there. Ask your admin to add it, then click **Rebuild links**. |
+| A guru I expected is under **Not in Publications**, not **Gurus** | That name is not a guru (or an alias) in Publications, or it is only an email contributor there. Ask your admin to add it, then click **Rebuild links**. |
 | I used to add competitors or experts here | That's gone: iSpy now uses the publishers, gurus and lists in Publications, so everyone sees the same ones. |

@@ -56,7 +56,7 @@ export function PromoForm({ action, promo, stages, publications, editors }: Prop
           <Field label="Publication" hint={publications.length ? undefined : "Add publications in Publication Setup."}>
             <select name="calendarPublicationId" className="pc-control w-full" defaultValue={p?.publication?.id ?? (legacyProduct ? KEEP_LEGACY_PUBLICATION : "")}>
               <option value="">None</option>
-              {legacyProduct ? <option value={KEEP_LEGACY_PUBLICATION}>{legacyProduct} (not linked to Publication Setup)</option> : null}
+              {legacyProduct ? <option value={KEEP_LEGACY_PUBLICATION}>{legacyProduct} (old text – pick from the list)</option> : null}
               {pubs.map((x) => (
                 <option key={x.id} value={x.id}>
                   {x.code} · {x.name}
@@ -78,10 +78,11 @@ export function PromoForm({ action, promo, stages, publications, editors }: Prop
                 </label>
               ))}
               {legacyGurus.map((name) => (
-                <label key={`legacy:${name}`} className="inline-flex min-h-11 items-center gap-2 text-sm text-muted" title="Not linked to a Publication Setup editor. Untick it and tick the editor instead.">
-                  <input type="checkbox" name="legacyGurus" value={name} defaultChecked /> {name} (not linked)
+                <label key={`legacy:${name}`} className="inline-flex min-h-11 items-center gap-2 text-sm text-muted">
+                  <input type="checkbox" name="legacyGurus" value={name} defaultChecked /> {name} (old text)
                 </label>
               ))}
+              {legacyGurus.length ? <p className="w-full text-xs text-muted">Untick old names and tick the editor instead.</p> : null}
             </div>
           ) : (
             <p className="mt-1 text-xs text-muted">No editors yet. Add them in Publication Setup.</p>

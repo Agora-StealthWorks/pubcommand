@@ -47,8 +47,8 @@ async function RegistryUsePage({ kind, scope, search }: { kind: "expert" | "list
       <RegistryTabs kind={kind} counts={counts} />
       <p className="mb-4 max-w-3xl text-sm text-muted">
         {kind === "expert"
-          ? "The gurus your captured emails and videos name, from the Publications registry: an expert the AI reads in a capture is linked when it matches a guru's name or alias exactly (editors only). Names that match no guru stay as text on the capture."
-          : "The mailing lists your captured emails come from, from the Publications registry (lists live under their publication): matched by the sender's name against a list's name or synonyms, within the email's publisher."}{" "}
+          ? "Gurus named in your emails and videos. A name links when it matches a guru in Publications."
+          : "The mailing lists your emails come from, matched by sender name."}{" "}
         Gurus and lists are added and edited in the admin console under <strong>Publications</strong>, so every app uses the same ones.
       </p>
       <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">

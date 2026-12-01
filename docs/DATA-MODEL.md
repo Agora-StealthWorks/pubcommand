@@ -93,7 +93,7 @@ their rows stay in the database unused. Topics (`intel_entities` of kind topic) 
   domain (emails) or page host (videos), or set by hand. Every filter, the Promo Radar and the digest group by it.
 - **Gurus**: `ispy_guru_ids` (emails and videos). Each expert name the AI reads is matched to a registry guru by exact
   name or alias (the usual normalizing), editors only (contributor-only gurus never match), narrowed by the capture's
-  publisher. A name that matches none, or several, stays only as the extracted text (shown as "Also named"); no guru is
+  publisher. A name that matches none, or several, stays only as the extracted text (shown as "Not in Publications"); no guru is
   ever created from it.
 - **List**: `intel_emails.ispy_list_id`. The registry list (lists live under their publication) whose name or synonym
   equals the sender's display name, among the email's publisher's lists; with no publisher, only a unique match. No

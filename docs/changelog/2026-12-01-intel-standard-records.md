@@ -21,7 +21,7 @@ Enforces AGENTS.md "One record per real thing" for iSpy captures (Intel, `featur
   redirect.
 - **Pages.** Registry → Gurus and Lists are read-only lists of the registry records in use with counts; Topics keep
   edit, ignore and merge. Inbox filters (`expert`, `list`) use the ids; the email and video pages show the linked
-  gurus and list plus "Also named" for unmatched names. Rebuild links re-links everything.
+  gurus and list plus "Not in Publications" for unmatched names. Rebuild links re-links everything.
 - **Counts.** The Promo Radar groups by registry publisher and lists each promo's registry gurus, so the weekly digest
   does too. iSpy Trends count only registry gurus (`registryGuruNamesOf`).
 - **Names through ids.** `features/intel/names.ts` reads publisher, brand and publication names (and pub code) from

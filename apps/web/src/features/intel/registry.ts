@@ -133,8 +133,19 @@ export async function backfillLinks(organizationId: string, brandId: string, lim
   ]);
   if (!emails.length && !videos.length) return 0;
   const context = { registry: await loadIntelRegistry(organizationId), topics: await loadTopics(organizationId, brandId) };
-  for (const row of emails) await linkEmail(organizationId, brandId, row.id, context);
-  for (const row of videos) await linkVideo(organizationId, brandId, row.id, context);
+  // One bad row must not stall the backfill: it is marked done (Rebuild links retries it) and the rest go on.
+  for (const row of emails) {
+    await linkEmail(organizationId, brandId, row.id, context).catch(async (error: unknown) => {
+      console.error("[intel] registry link failed", row.id, error);
+      await db.intelEmail.updateMany({ where: { id: row.id }, data: { registryLinkedAt: new Date() } }).catch(() => undefined);
+    });
+  }
+  for (const row of videos) {
+    await linkVideo(organizationId, brandId, row.id, context).catch(async (error: unknown) => {
+      console.error("[intel] registry link failed", row.id, error);
+      await db.intelVideo.updateMany({ where: { id: row.id }, data: { registryLinkedAt: new Date() } }).catch(() => undefined);
+    });
+  }
   return emails.length + videos.length;
 }
 

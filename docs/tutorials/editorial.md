@@ -47,7 +47,7 @@ Change the stages under **Setup → Field options**.
 
 - The publication and editors are linked to their Publication Setup records. If someone renames a publication or an editor there, your promo shows the new name by itself.
 - A publication or editor is missing from the list? Add it in **Publication Setup** first.
-- An older promo can show a publication or editor with **(not linked)**. That name was typed in before and matches nothing in Publication Setup. Open the promo, click **Edit**, pick the right publication or tick the right editor, untick the old name and click **Save**.
+- An older promo can show a publication or editor with **(old text – pick from the list)**. That name was typed in before and matches nothing in Publication Setup. Open the promo, click **Edit**, pick the right publication or tick the right editor, untick the old name and click **Save**.
 
 ## Repeat something
 
