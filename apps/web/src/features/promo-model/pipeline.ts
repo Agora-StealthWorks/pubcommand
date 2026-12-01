@@ -20,6 +20,7 @@
  * excerpts). Results (pulls, sales, the corpus's pullRank) are read only to decide `late`, the product average
  * and the result shown later; none of them goes into a request.
  */
+import MAIL_MONTHS from "../../../../../modules/promo-studio/model/artifacts/mail-months.json";
 import { DEFAULT_MODEL } from "@pubcommand/ai";
 import { readS3Config } from "@pubcommand/core";
 import { appendOrgAudit, platformTx, tenantDb, type Prisma } from "@pubcommand/db";
@@ -221,7 +222,9 @@ async function salesFacts(codeKey: string | null): Promise<{ firstSale: Date | n
       WHERE regexp_replace(upper(creative_code), '[^A-Z0-9]', '', 'g') = ${codeKey}`;
     const sale = rows[0]?.first_sale ?? null;
     const firstSale = [pull?.firstSale ?? null, sale].filter((d): d is Date => Boolean(d)).sort((a, b) => a.getTime() - b.getTime())[0] ?? null;
-    return { firstSale, mailMonth: monthKey(rows[0]?.mail ?? pull?.mailMonth ?? null) };
+    // Reporting's Mail date is still filling in; fall back to the testbed's earliest mail month per code (dates only).
+    const fallback = (MAIL_MONTHS as { months: Record<string, string> }).months[codeKey] ?? null;
+    return { firstSale, mailMonth: monthKey(rows[0]?.mail ?? pull?.mailMonth ?? null) ?? (fallback ? fallback.slice(0, 7) : null) };
   });
 }
 
