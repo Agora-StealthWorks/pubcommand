@@ -24,6 +24,10 @@ describe("pastSource", () => {
   it("groups promos.source into sources people recognise", () => {
     expect(pastSource("intel-video:abc")).toBe("video");
     expect(pastSource("intel-email:abc")).toBe("email");
+    expect(pastSource("ispy-promo:abc")).toBe("ispy");
+    expect(pastSource("past-data:abc")).toBe("import");
+    expect(pastSource("oxfordhub")).toBe("import");
+    expect(pastSource("imported")).toBe("import");
     expect(pastSource("results_records")).toBe("reporting");
     expect(pastSource("import:testbed_full")).toBe("import");
     expect(pastSource("oxfordhub:123")).toBe("import");
@@ -47,15 +51,17 @@ describe("buildPastResults", () => {
     expect(v!.notTrained.sources).toEqual([{ source: "import", label: expect.any(String), n: 12 }]);
   });
 
-  it("counts a code once per version: its latest scoring", () => {
+  it("counts a code once per version: its latest scoring, even when the bucket changed", () => {
     const rows = [
-      row({ codeKey: "SAME", percentile: 0.1, scoredAt: new Date("2026-11-01T00:00:00Z") }),
-      row({ codeKey: "SAME", percentile: 0.9, scoredAt: new Date("2026-12-01T00:00:00Z") }),
+      row({ codeKey: "SAME", band: "low", scoredAt: new Date("2026-11-01T00:00:00Z") }),
+      row({ codeKey: "SAME", band: "high", bucket: "back_end", scoredAt: new Date("2026-12-01T00:00:00Z") }),
       row({ codeKey: "SAME", modelVersion: "v1" }),
     ];
     const results = buildPastResults(rows, ["v1.2", "v1"]);
     expect(results.map((r) => r.version)).toEqual(["v1.2", "v1"]);
     expect(results[0]!.notTrained.n).toBe(1);
+    expect(results[0]!.notTrained.bands.find((b) => b.band === "high")!.n).toBe(1);
+    expect(results[0]!.notTrained.bands.find((b) => b.band === "low")!.n).toBe(0);
     expect(results[1]!.notTrained.n).toBe(1);
   });
 

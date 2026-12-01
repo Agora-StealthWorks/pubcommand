@@ -37,11 +37,12 @@ export type PastPrediction = {
   source: PastSource;
 };
 
-export type PastSource = "video" | "email" | "reporting" | "import" | "upload" | "other";
+export type PastSource = "video" | "email" | "ispy" | "reporting" | "import" | "upload" | "other";
 
 export const PAST_SOURCE_LABELS: Record<PastSource, string> = {
   video: "VidRipper / video captures",
-  email: "Promo emails",
+  email: "Promo emails (Intel)",
+  ispy: "iSpy captures",
   reporting: "Created from Reporting",
   import: "Copy imports (testbed, OxfordHub, vault)",
   upload: "Uploaded",
@@ -52,9 +53,11 @@ export const PAST_SOURCE_LABELS: Record<PastSource, string> = {
 export function pastSource(source: string | null | undefined): PastSource {
   const s = (source ?? "").toLowerCase();
   if (s.startsWith("intel-video:")) return "video";
-  if (s.startsWith("intel-email:") || s.startsWith("ispy")) return "email";
+  if (s.startsWith("intel-email:")) return "email";
+  if (s.startsWith("ispy")) return "ispy";
   if (s === "results_records") return "reporting";
-  if (s.startsWith("import:") || s.startsWith("oxfordhub:") || s.startsWith("vault:")) return "import";
+  // The same prefixes the pipeline treats as imports (pipeline.ts IMPORTED_SOURCE), plus the copy-import job's.
+  if (/^(import|oxfordhub|vault|past-data)/.test(s) || s === "imported") return "import";
   if (s === "upload") return "upload";
   return "other";
 }
@@ -68,6 +71,9 @@ export type PastGroup = {
   bands: BandAverage[];
   sources: { source: PastSource; label: string; n: number }[];
 };
+
+/** Below this many promos a number is shown as a small sample. */
+export const PAST_SMALL = 30;
 
 export type PastVersionResults = { version: string; notTrained: PastGroup; trained: PastGroup };
 
@@ -94,12 +100,13 @@ function group(rows: readonly PastPrediction[], seed: number): PastGroup {
 
 /**
  * One row per model version (`versions` order first, then any other version that scored past promos), each with the
- * not-trained and trained groups. A code scored more than once by the same version counts once: its latest scoring.
+ * not-trained and trained groups. A code scored more than once by the same version counts once: its latest scoring (whatever its bucket).
  */
 export function buildPastResults(rows: readonly PastPrediction[], versions: readonly string[] = []): PastVersionResults[] {
+  // One per version and code (the latest scoring), even if two scorings put the code in different buckets.
   const latest = new Map<string, PastPrediction>();
   for (const row of rows) {
-    const key = `${row.modelVersion}|${row.bucket}:${row.codeKey}`;
+    const key = `${row.modelVersion}|${row.codeKey}`;
     const seen = latest.get(key);
     if (!seen || row.scoredAt > seen.scoredAt || (row.scoredAt.getTime() === seen.scoredAt.getTime() && row.id > seen.id)) latest.set(key, row);
   }
