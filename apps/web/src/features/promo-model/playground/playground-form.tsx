@@ -44,8 +44,11 @@ export function PlaygroundForm(props: {
   };
   // Cheap arithmetic over at most a few hundred promos: recomputed on every change.
   const current = estimateFor(n, runs);
-  const screeningCost = estimateFor(Math.min(pool, 20), 1).usd;
-  const fullCost = estimateFor(pool, 2).usd;
+  // A model with no listed price would read as $0.00: say so instead.
+  const costText = (e: { usd: number; missingPrice: string[] }) => (e.missingPrice.length ? "price not listed" : formatUsd(e.usd));
+  const about = (e: { usd: number; missingPrice: string[] }) => (e.missingPrice.length ? "price not listed" : `about ${formatUsd(e.usd)}`);
+  const screeningCost = about(estimateFor(Math.min(pool, 20), 1));
+  const fullCost = about(estimateFor(pool, 2));
   const capUsd = props.isPlatformAdmin ? Math.min(MAX_CAP_USD, Math.max(1, Number(cap) || DEFAULT_CAP_USD)) : DEFAULT_CAP_USD;
   const overCap = current.usd > capUsd;
   const overBudget = current.usd > props.monthLeftUsd;
@@ -83,12 +86,12 @@ export function PlaygroundForm(props: {
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" checked={screen} onChange={(e) => (setScreen(e.target.checked), setConfirming(false), setRunsText(""), setNText(""))} className="mt-1" />
           <span>
-            <strong>Screen first</strong> (cheap): {Math.min(pool, 20)} promos, one run, about <strong>{formatUsd(screeningCost)}</strong>. Shows only how closely the
+            <strong>Screen first</strong> (cheap): {Math.min(pool, 20)} promos, one run, <strong>{screeningCost}</strong>. Shows only how closely the
             answers agree with the production readers; 20 promos are far too few for a sales correlation.
           </span>
         </label>
         <p className="text-sm text-muted">
-          Untick for the <strong>full test</strong>: all {pool} promos, two runs, the five-period time split: about <strong>{formatUsd(fullCost)}</strong>. Only
+          Untick for the <strong>full test</strong>: all {pool} promos, two runs, the five-period time split: <strong>{fullCost}</strong>. Only
           this number counts.
         </p>
         <input type="hidden" name="stage" value={stage} />
@@ -104,7 +107,7 @@ export function PlaygroundForm(props: {
           <input name="runs" inputMode="numeric" value={runsText} placeholder={String(STAGE_DEFAULTS[stage].runs)} onChange={(e) => (setRunsText(e.target.value.replace(/[^1-3]/g, "").slice(0, 1)), setConfirming(false))} className={field} />
         </label>
         <label className="block text-sm">
-          <span className="text-muted">Sample set (same number, same promos)</span>
+          <span className="text-muted">Sample set (same number = same promos)</span>
           <input name="seed" inputMode="numeric" value={seed} onChange={(e) => (setSeed(e.target.value.replace(/\D/g, "").slice(0, 5)), setConfirming(false))} className={field} />
         </label>
       </div>
@@ -125,7 +128,7 @@ export function PlaygroundForm(props: {
       <div className="rounded-lg border border-line bg-canvas p-3 text-sm">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <span>
-            Estimated cost of this {stage === "screening" ? "screening" : "full test"}: <strong className="text-base">{formatUsd(current.usd)}</strong>
+            Estimated cost of this {stage === "screening" ? "screening" : "full test"}: <strong className="text-base">{costText(current)}</strong>
           </span>
           <span className="text-xs text-muted">
             cap {formatUsd(capUsd)} per run · {formatUsd(Math.max(0, props.monthLeftUsd))} left this month · about {runMinutes(current)} min

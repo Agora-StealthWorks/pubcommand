@@ -77,7 +77,7 @@ export function predictionView(row: PredictionRow, product: string | null, versi
       label: "Head-to-head",
       percentile: h && mode === "full" ? pct(h.percentile) : null,
       detail: h && h.groupSize
-        ? `The judge ranked it ${Math.round((h.position ?? 0) + 1)} of ${h.groupSize} against ${product || "the product"}'s earlier promos${h.tooCloseToCall ? " (the two runs disagreed on the top pick)" : ""}. The percentile combines this ranking with the product average.`
+        ? `The judge ranked it ${Math.round((h.position ?? 0) + 1)} of ${h.groupSize} against ${product || "the product"}'s earlier promos${h.tooCloseToCall ? " (a close call)" : ""}, combined with the product average.`
         : "Not enough earlier promos of this product to compare.",
     },
   ];

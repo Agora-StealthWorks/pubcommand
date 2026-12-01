@@ -49,9 +49,9 @@ function Diagram({ c }: { c: Composition | null }) {
       <div className="rounded-xl border-2 border-dashed border-[#f59e0b] p-2">
         <p className="mb-2 text-xs font-semibold text-[#92400e]">
           Blind zone: readers get only the cleaned copy, the launch month and front-end/back-end. Never results, sales, codes, titles or Brain notes
-          (enforced in code by buildBlindRequest and a test).
+          (checked by an automated test).
         </p>
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
           <Box tone="blind" title="Full reading">
             {c?.questions.r1 ?? 50} questions on the whole promo (lead, idea, proof, offer, close).
           </Box>
@@ -100,10 +100,12 @@ function CellText({ cell }: { cell: Cell | undefined }) {
   return (
     <span className="tabular-nums">
       <span className="font-semibold">{signed(cell.all)}</span>
-      <span className="text-xs text-muted">
-        {" "}
-        (FE {signed(cell.fe)}, BE {signed(cell.be)})
-      </span>
+      {cell.fe === null && cell.be === null ? null : (
+        <span className="text-xs text-muted">
+          {" "}
+          (FE {signed(cell.fe)}, BE {signed(cell.be)})
+        </span>
+      )}
     </span>
   );
 }
@@ -154,7 +156,9 @@ export async function ModelOverview({ live }: { live: LiveTracking }) {
               </tbody>
             </table>
           </TableScroll>
-          <ul className="space-y-0.5 text-xs text-muted">
+          <details className="text-xs text-muted">
+            <summary className="cursor-pointer">Where these numbers come from</summary>
+            <ul className="mt-1 space-y-0.5">
             {versions.map((v) => (
               <li key={v.id}>
                 {v.id}:{" "}
@@ -163,7 +167,8 @@ export async function ModelOverview({ live }: { live: LiveTracking }) {
                   : "no five-period numbers recorded yet."}
               </li>
             ))}
-          </ul>
+            </ul>
+          </details>
           <p className="rounded-md bg-canvas px-3 py-2 text-xs text-ink">
             <strong>What +0.62 means:</strong> rank the promos by predicted score and by how they actually sold; the two orders mostly agree. 0 would be a coin
             toss and +1 a perfect match: at +0.62, the model picks the better seller of two promos about 7 times in 10.
@@ -194,7 +199,7 @@ export async function ModelOverview({ live }: { live: LiveTracking }) {
             <h3 className="text-sm font-semibold text-ink">What it is made of{c ? ` (${c.version})` : ""}</h3>
             {c ? (
               <TableScroll>
-                <table className="w-full min-w-[22rem] border-collapse text-sm">
+                <table className="w-full border-collapse text-sm">
                   <thead className="border-b border-line bg-canvas">
                     <tr>
                       <th scope="col" className={th}>Part</th>
