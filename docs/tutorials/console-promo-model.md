@@ -51,6 +51,14 @@ The promo model reads each promo's copy, codes, front-end or back-end type and m
 
 It only adds things. It never moves, merges or deletes a promo, and it is safe to click again: a second run adds nothing.
 
+## One promo, one record
+
+Each promo now exists once. The console no longer keeps its own copies of other organizations' promos: it reads the originals. Promos from other publishers (market promos) stay in the console. Oxford Club and Monument Traders Alliance promos belong to The Oxford Group.
+
+- Clean-up of old duplicates is done by a platform AI agent that can make admin changes, with the **promo_dedupe** tool: first a dry run (a list of what would change), then apply.
+- If you open an old link to a promo that was merged, you land on the promo that was kept. If you cannot open that organization, the page says **This promo was merged into another promo**.
+- Promos that only look alike are never merged on their own: they are set aside for a person to check.
+
 ## Tips
 
 - The page shows result ranks and correlations only, never revenue.

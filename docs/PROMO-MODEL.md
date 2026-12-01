@@ -62,10 +62,26 @@ The plan is one record per real-world promo that every app reads and writes. Tod
 **Still to come (planned, not built)**
 
 - A platform-wide promo record (one row per real-world promo for the whole platform, with an owner organization), so the console and BrainChat see every promo without copies.
-- Folding the console copies into their originals.
-- Giving the 53 Oxford Club and MTA promos that live only in the console their proper owner.
 - Importing the Oxford Club catalog (387 promos) and the 158 training promos as versions with codes.
 - Campaign and list codes from Reporting, files in the bucket, and duplicate review.
+
+## One promo, one row
+
+One real promo is one row in `promos`. There are no copies: the admin console reads the originals in their own organizations, and nothing copies promos (or their analyses and files) into the console any more (the Past data job `console.past-data` copies only videos and Packager training examples not tied to a promo).
+
+- **Who owns a promo.** `promos.organization_id` is the owner. `promos.ownership` says what it is to the owner: `internal` (the owner's own promo), `external` (a market promo from another publisher, kept in the console workspace `pubcommand-console`, that every organization may read) or `affiliate`. The Oxford Club and Monument Traders Alliance promos belong to The Oxford Group (`oxford-group`), on the brand with the publisher's name.
+- **Merged duplicates.** A duplicate folded into the surviving promo keeps its row: `merged_into_id` points at the winner and `deleted_at` is set, so every list (they read live rows only) and the Master Brain sync skip it. Its old link `/promo-studio/<id>` redirects to the winner when the viewer can open the winner's organization (a member, or platform staff with full access; on another organization's site), and otherwise says "This promo was merged into another promo" (`resolveMergedPromo`).
+- **Possible duplicates** that code cannot decide go to `promo_duplicate_flags` (platform table) with the rule (`near_text`, `same_title`), a score and status `open` for a person to review. They are never merged automatically.
+
+**The cleanup** (`apps/web/src/features/promo-model/dedupe.ts`), run by the platform agent tool `promo_dedupe` (dry run, then apply with the plan's hash):
+
+1. **Copies** (`copied_from_id` set) fold into their original.
+2. **Console promos whose publisher is The Oxford Club or Monument Traders Alliance** (any case, trimmed) move to The Oxford Group onto the brand with that name, with every row that belongs to them (analyses, files, versions, codes, bulk jobs, training examples, packages, performance rows). If The Oxford Group already has the same promo (same cleaned text; the same file name with at least 90% text similarity; or the same creative code) the console row merges into it instead, and its promo code is copied onto the winner when the winner has none. A promo whose brand does not exist is listed (`no_brand`) and left where it is.
+3. **Exact duplicates inside one organization** (same cleaned text) fold into one: the promo with a creative code wins, then the one with most analyses, then the older.
+4. **Near duplicates** (same brand, 60%+ text similarity by 5-word shingles, or the same title ignoring "- Copy" and the extension) are flagged. Jev is asked "Are these two the same promo creative (same lead and offer), not just similar?" with the first ~2,500 words of each; its probability is the flag's score (the text similarity when Jev is not set up or fails).
+5. **Ownership**: console promos that stay are `external`; console promos with no publisher stay `internal` and are listed as `unknown_publisher` for a person to place; The Oxford Group's promos are `internal`.
+
+When a duplicate folds into the winner, the loser's analyses the winner lacks move over (placed before the winner's own, so the winner's current review stays current), and so do files whose content or file name the winner lacks, versions with a copy hash it lacks and codes it lacks. Everything else stays on the soft-deleted loser. Readings and predictions (`promo_readings`, `promo_predictions`) are immutable platform rows: they keep their organization id and promo id when a promo moves or merges, and the organization's own activity records (calendar rows, iSpy analyzer sends) keep theirs too. Master Brain notes are not changed; the result counts the notes of moved and merged promos as a follow-up. Each step is one short transaction, writes a platform audit entry (`promo.merged`, `promo.moved`, `promo.ownership_set`, `promo.duplicate_flagged`, target `promo`, with the from/to organization and brand ids, winner and rule) so it can be reversed by hand, and is skipped when already done: running the same plan twice changes nothing.
 
 ## The firewall
 

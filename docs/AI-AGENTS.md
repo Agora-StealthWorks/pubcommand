@@ -264,6 +264,11 @@ with a `pca_` key.
     already being scored returns `started: false`, and at most two runs go at once per server (the rest
     wait). Needs a `reason`; written to the platform audit log as `promo_model.score_requested`
     (target the promo, with the organization and reason). Read the result later with `promo_model_get`.
+  - Duplicate promos, behind **Can make admin changes** (never BrainChat): `promo_dedupe` with `mode`
+    `dry_run` or `apply` and a `reason`. The dry run returns the cleanup plan (counts, up to 300 lines and
+    `plan_hash`; see `docs/PROMO-MODEL.md`, "One promo, one row"); `apply` needs that `plan_hash`, plans
+    again and applies only when the plan is unchanged, and returns what was done. Audited as
+    `promo.dedupe_planned` / `promo.dedupe_applied`, plus one entry per merged, moved or re-owned promo.
   - Deliberately left out: deleting or purging organizations and users, deleting a brand that
     has content, passwords, 2FA, impersonation, staff changes and domains.
   - Read anything (`features/agents/platform-audit-tools.ts`): `describe_data` lists every model and

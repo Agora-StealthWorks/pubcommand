@@ -44,7 +44,7 @@ export default async function PastDataPage({ searchParams }: { searchParams: Pro
       <h1 className="text-2xl font-semibold tracking-tight">Past promos &amp; videos</h1>
       <p className="mt-1 max-w-3xl text-sm text-muted">
         Everything Promo Analyzer and VidRipper produced, in any organization, belongs in the Master Brain. Bringing it over adds any missing analyses and copy to the Master Brain
-        (deleted organizations included) and copies the promos and captured videos into the console&apos;s own Promo Analyzer and VidRipper. Nothing is removed from the organizations, and running
+        (deleted organizations included) and copies captured videos into the console&apos;s own VidRipper. Promos are not copied: the console&apos;s Promo Analyzer reads the originals. Nothing is removed from the organizations, and running
         it again only fills what is missing.
       </p>
       <div className="mt-4">
@@ -60,7 +60,7 @@ export default async function PastDataPage({ searchParams }: { searchParams: Pro
         <div className="min-w-0 flex-1 text-sm">
           <p className="font-semibold">Bring past data over</p>
           <p className="text-muted">
-            In other organizations: {counts.otherOrgPromos} promos ({counts.copiedPromos} copied so far) and {counts.otherOrgVideos} videos ({counts.copiedVideos} copied so far).
+            In other organizations: {counts.otherOrgPromos} promos and {counts.otherOrgVideos} videos ({counts.copiedVideos} copied so far).
           </p>
         </div>
         <Button type="submit">Bring it over</Button>
