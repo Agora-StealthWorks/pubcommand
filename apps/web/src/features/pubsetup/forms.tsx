@@ -6,11 +6,12 @@ import type { Editor, Publication } from "./read";
 import { LogoSlotsField } from "./logo-field";
 import { FieldSections, ImageField, imageUrl, type CategoryOption } from "./ui";
 
-export function PublicationForm({ pub, categories }: { pub?: Publication | null; categories: readonly CategoryOption[] }) {
+export function PublicationForm({ pub, categories, shared = false }: { pub?: Publication | null; categories: readonly CategoryOption[]; shared?: boolean }) {
   const values = pub ?? { status: "active", color: "#7f77dd", sortOrder: 0 };
   return (
     <form action={savePublication} className="max-w-4xl space-y-5">
       {pub ? <input type="hidden" name="publicationId" value={pub.id} /> : null}
+      {shared ? <p className="text-xs text-muted">Name and Code: shared with Publications (console). Edits here update the publication record everywhere.</p> : null}
       <FieldSections defs={PUBLICATION_FIELDS} values={values} categories={categories} />
       <fieldset className="rounded-xl border border-line bg-white p-4">
         <legend className="px-1 text-sm font-semibold">Logos</legend>

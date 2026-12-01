@@ -9,6 +9,7 @@ import {
 } from "../directory-core";
 import { BUCKET_SOURCE_LABEL, type BucketSource, type RegistryOptions } from "../registry-core";
 import { CascadeSelect } from "./cascade-select";
+import { letterGrade, rankGrade } from "../grades";
 
 /** What PromoDirectory shows: the same shape listDirectory returns. */
 export type DirectoryViewResult = {
@@ -21,6 +22,13 @@ export type DirectoryViewResult = {
 
 const BAND_TONE = { high: "ok", middle: "neutral", low: "warn" } as const;
 const BAND_LABEL = { high: "High", middle: "Middle", low: "Low" } as const;
+/** "A- · High": the letter grade first, when the percentile is known. */
+export const predictedLabel = (p: { band: keyof typeof BAND_LABEL; percentile?: number }) => (typeof p.percentile === "number" ? `${letterGrade(p.band, p.percentile)} · ${BAND_LABEL[p.band]}` : BAND_LABEL[p.band]);
+/** "B+ · Upper": the result's letter grade first, when the pull rank is known. */
+export const resultLabel = (row: { tier: keyof typeof DIRECTORY_TIER_LABELS; rank: number | null | undefined }) => {
+  const grade = rankGrade(row.rank);
+  return grade ? `${grade} · ${DIRECTORY_TIER_LABELS[row.tier]}` : DIRECTORY_TIER_LABELS[row.tier];
+};
 
 function typeLabel(row: DirectoryRow): string {
   if (row.bucket === "front_end") return "Front-end";
@@ -211,10 +219,10 @@ export function PromoDirectory({
                   <span className="mt-1 block text-xs text-muted [overflow-wrap:anywhere]">{cardMeta(row).join(" · ")}</span>
                 </span>
                 <span className="flex shrink-0 flex-col items-end gap-1">
-                  {row.tier ? <Badge tone={DIRECTORY_TIER_TONE[row.tier]}>{DIRECTORY_TIER_LABELS[row.tier]}</Badge> : null}
+                  {row.tier ? <Badge tone={DIRECTORY_TIER_TONE[row.tier]}>{resultLabel({ tier: row.tier, rank: row.pull?.rank })}</Badge> : null}
                   {row.prediction ? (
                     <Badge tone={BAND_TONE[row.prediction.band]}>
-                      {BAND_LABEL[row.prediction.band]}
+                      {predictedLabel(row.prediction)}
                       {row.prediction.backtest ? " · backtest" : ""}
                     </Badge>
                   ) : null}
@@ -267,7 +275,7 @@ export function PromoDirectory({
                       </td>
                       <td className="whitespace-nowrap px-2 py-2.5">
                         {row.tier ? (
-                          <Badge tone={DIRECTORY_TIER_TONE[row.tier]} title="Real results: how it pulled against promos sent to the same lists">{DIRECTORY_TIER_LABELS[row.tier]}</Badge>
+                          <Badge tone={DIRECTORY_TIER_TONE[row.tier]} title="Real results: how it pulled against promos sent to the same lists">{resultLabel({ tier: row.tier, rank: row.pull?.rank })}</Badge>
                         ) : (
                           <span className="text-muted" title="No result yet">—</span>
                         )}
@@ -275,7 +283,7 @@ export function PromoDirectory({
                       <td className="whitespace-nowrap px-3 py-2.5">
                         {row.prediction ? (
                           <span className="inline-flex items-center gap-1.5">
-                            <Badge tone={BAND_TONE[row.prediction.band]}>{BAND_LABEL[row.prediction.band]}</Badge>
+                            <Badge tone={BAND_TONE[row.prediction.band]}>{predictedLabel(row.prediction)}</Badge>
                             {row.prediction.backtest ? <span className="text-xs text-muted" title="Scored after the promo mailed, so it is a backtest, not a forecast">backtest</span> : null}
                           </span>
                         ) : (

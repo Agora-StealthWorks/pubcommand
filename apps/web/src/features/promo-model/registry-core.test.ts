@@ -203,3 +203,27 @@ describe("picker search", () => {
     expect(pickerOptions(index, {}, "prosperity update daily").publications.map((p) => p.id)).toEqual(["pc-tpu"]);
   });
 });
+
+describe("own name beats another publication's alias", () => {
+  it("an umbrella product that lists what it includes as aliases does not block the real publication", () => {
+    const umbrella = buildRegistryIndex({
+      publishers: index.publishers,
+      publications: [...index.publications, { id: "pc-all", publisherId: "pub-oxford", name: "All Access", aliases: ["The Prosperity Update", "Alpha Wealth Network"], code: "ALL", funnel: "back_end", guruIds: [] }],
+      gurus: index.gurus,
+    });
+    expect(resolvePublication(umbrella, "The Prosperity Update").id).toBe("pc-tpu");
+    expect(resolvePublication(umbrella, "Alpha Wealth Network", "pub-oxford").id).toBe("pc-awn");
+  });
+});
+
+describe("guru context beats a namesake", () => {
+  it("the promo's own guru matched by alias wins over another publisher's guru matched by name", () => {
+    const g = buildRegistryIndex({
+      publishers: index.publishers,
+      publications: index.publications,
+      gurus: [...index.gurus, { id: "g-alexg", name: "Alex Green", aliases: [], publisherId: "pub-banyan", secondaryPublisherIds: [], publicationIds: [] }],
+    });
+    expect(resolveGurus(g, ["Alex Green"], { publisherId: "pub-oxford" })[0]!.resolution.id).toBe("g-alex");
+    expect(resolveGurus(g, ["Alex Green"])[0]!.resolution.id).toBe("g-alexg");
+  });
+});

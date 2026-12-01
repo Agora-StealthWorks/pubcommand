@@ -7,8 +7,10 @@ import { FEEDS, LIST_CATEGORIES, PUBLISHER_TYPES, isOneOf } from "../../../../..
 import { requireIspyStaff } from "./console-auth";
 import { backPath, list, optional, text, uuidOrNull } from "./console-form";
 import { ispyDb } from "./db";
-import { clearRegistryCache, normalizePubCode, refreshPromoTypes } from "../promo-model/registry-links";
+import { clearRegistryCache, normalizeName, normalizePubCode, refreshPromoTypes } from "../promo-model/registry-links";
+import { pushRegistryToSetup, warningText } from "./setup-sync";
 import { syncRegistryNotes } from "./registry-note";
+import { scheduleRecordNotes } from "../publications/brain-notes";
 import { foldPublisherIntoBrand, makeListOf, syncListsToAssignments } from "./merge";
 import { addPublicationToSetup } from "./setup-record";
 import { ensureIspyBrand, ensurePublisherForOrg, markCopiesStale, placeListUnder } from "./structure";
@@ -32,8 +34,10 @@ function go(path: string, flash: { error?: string; notice?: string }): never {
   redirect(search ? `${base}?${search}` : base!);
 }
 
-const audit = (actorId: string, action: string, targetType: string, targetId: string, metadata?: Record<string, string | number | boolean | null>) =>
-  appendPlatformAudit({ actorId, action, targetType, targetId, ...(metadata ? { metadata } : {}) });
+const audit = (actorId: string, action: string, targetType: string, targetId: string, metadata?: Record<string, string | number | boolean | null>) => {
+  scheduleRecordNotes(targetType, targetId); // The record's Brain note (and its relations') follow every audited change.
+  return appendPlatformAudit({ actorId, action, targetType, targetId, ...(metadata ? { metadata } : {}) });
+};
 
 export async function saveGroupAction(formData: FormData) {
   const staff = await requireIspyStaff();
@@ -122,7 +126,11 @@ export async function savePublicationAction(formData: FormData) {
     const clash = await ispyDb((tx) => tx.ispyPublication.findFirst({ where: { publisherId: publisherId!, code, deletedAt: null, ...(id ? { NOT: { id } } : {}) }, select: { name: true } }));
     if (clash) go(back, { error: `${clash.name} already has the pub code ${code} under this publisher.` });
   }
-  const data = { name, aliases: list(formData, "aliases"), publisherId, brandId, ...link, ...(formData.has("code") ? { code } : {}), ...(formData.has("funnel") ? { funnel } : {}) };
+  // A renamed publication keeps its old name as an alias, so promo text naming it still matches.
+  const before = id ? await ispyDb((tx) => tx.ispyPublication.findUnique({ where: { id: id! }, select: { name: true } })) : null;
+  let aliases = list(formData, "aliases");
+  if (before && normalizeName(before.name) !== normalizeName(name) && !aliases.some((a) => normalizeName(a) === normalizeName(before.name))) aliases = [...aliases, before.name];
+  const data = { name, aliases, publisherId, brandId, ...link, ...(formData.has("code") ? { code } : {}), ...(formData.has("funnel") ? { funnel } : {}) };
   const row = await ispyDb(async (tx) => {
     const saved = id ? await tx.ispyPublication.update({ where: { id }, data, select: { id: true } }) : await tx.ispyPublication.create({ data, select: { id: true } });
     // Its lists take its record; lists, mail, inboxes and rules follow it to its publisher.
@@ -145,8 +153,11 @@ export async function savePublicationAction(formData: FormData) {
   for (const p of row.moved) {
     await appendOrgAudit(p.organizationId, { actorId: staff.userId, action: "promo.registry_linked", targetType: "promo", targetId: p.id, metadata: { publisherId, publicationId: row.id, reason: "publication_moved" } }).catch(() => undefined);
   }
+  // Its Publication Setup record caches the name and code: they follow (a clashing code is left, with a warning), and
+  // the Brain and the brand's websites are refreshed. A failure says so; the nightly job repairs it.
+  const synced = await pushRegistryToSetup(row.id, staff.userId);
   await syncListsToAssignments().catch(() => undefined);
-  go(back, { notice: `${name} saved.` });
+  go(back, { notice: [`${name} saved.`, ...warningText(synced.warnings)].join(" ") });
 }
 
 /** Lists of a publication: editorial or dedicated (which of its record's codes it carries) and a type. */

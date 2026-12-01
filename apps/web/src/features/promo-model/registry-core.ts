@@ -179,13 +179,15 @@ export function resolvePublication(index: RegistryIndex, text: string | null | u
   if (!key) return EMPTY;
   const code = looksLikeCode(raw) ? normalizePubCode(raw) : "";
   const matches = index.publications.filter((p) => (code && p.code === code) || [p.name, ...p.aliases].some((n) => normalizeName(n) === key));
+  // A code match beats a name match ("TPU" is a code before it is anyone's alias), and a publication's own name beats
+  // another's alias (umbrella products such as an all-access bundle often carry the names of what they include).
+  const narrowers = [(p: RegistryPublication) => Boolean(code) && p.code === code, (p: RegistryPublication) => normalizeName(p.name) === key];
   if (publisherId) {
     const mine = matches.filter((p) => p.publisherId === publisherId);
-    if (mine.length || !matches.length) return decide(mine, []);
+    if (mine.length || !matches.length) return decide(mine, narrowers);
     return { status: "ambiguous", id: null, candidates: matches.map((m) => ({ id: m.id, name: m.name, code: m.code })) };
   }
-  // A code match beats a name match ("TPU" is a code before it is anyone's alias).
-  return decide(matches, [(p) => Boolean(code) && p.code === code]);
+  return decide(matches, narrowers);
 }
 
 /** Each name → the registry guru it names (name or alias), narrowed by the promo's publication, then publisher. */
@@ -200,8 +202,10 @@ export function resolveGurus(index: RegistryIndex, names: readonly string[], con
     out.push({
       name: name.trim(),
       resolution: decide(matches, [
+        // The promo's own publication and publisher first; then a guru's own name beats another's alias.
         (g) => Boolean(context.publicationId) && g.publicationIds.includes(context.publicationId!),
         (g) => Boolean(context.publisherId) && (g.publisherId === context.publisherId || g.secondaryPublisherIds.includes(context.publisherId!)),
+        (g) => normalizeName(g.name) === key,
       ]),
     });
   }

@@ -123,6 +123,9 @@ model PubEditor {
   photoMime        String?                @map("photo_mime")
   photoData        Bytes?                 @map("photo_data")
   facts            Json?
+  /// The Publications registry guru this editor is (resolved from the name; never created from it). Null = not matched.
+  ispyGuruId       String?                @map("ispy_guru_id") @db.Uuid
+  ispyGuru         IspyGuru?              @relation(fields: [ispyGuruId], references: [id], onDelete: SetNull)
   createdById      String?                @map("created_by_id") @db.Uuid
   updatedById      String?                @map("updated_by_id") @db.Uuid
   createdAt        DateTime               @default(now()) @map("created_at")
@@ -132,6 +135,7 @@ model PubEditor {
 
   @@unique([brandId, slug])
   @@index([organizationId, brandId])
+  @@index([ispyGuruId])
   @@map("pubsetup_editors")
 }
 

@@ -11,6 +11,7 @@ import { pubsetupAction, withMessage, type PubsetupCtx } from "./guard";
 import { refreshEditor, refreshPublication } from "./teach";
 import { notifyBrandSites } from "../websites/api";
 import { provisionIspyPublication } from "../ispy/provision";
+import { linkEditorToGuru, pushSetupToRegistry } from "../ispy/setup-sync";
 
 const BACK = "/settings/publication-setup/import";
 const MAX_FILE_BYTES = 40 * 1024 * 1024;
@@ -56,8 +57,8 @@ function logoCols(logos: ImportLogos, slots: { light: boolean; dark: boolean } |
 
 async function currentPlan(ctx: PubsetupCtx, file: ParsedImport): Promise<ImportPlan> {
   const db = tenantDb(ctx.resolved.id);
-  const pubSelect = Object.fromEntries([...PUBLICATION_FIELDS.map((d) => [d.key, true]), ["id", true], ["logoMime", true], ["logoOnDarkMime", true], ["pubType", true]]) as Prisma.CalendarPublicationSelect;
-  const editorSelect = Object.fromEntries([...EDITOR_FIELDS.map((d) => [d.key, true]), ["id", true], ["photoFilename", true]]) as Prisma.PubEditorSelect;
+  const pubSelect = Object.fromEntries([...PUBLICATION_FIELDS.map((d) => [d.key, true]), ["id", true], ["logoMime", true], ["logoOnDarkMime", true], ["pubType", true]]) as unknown as { id: true };
+  const editorSelect = Object.fromEntries([...EDITOR_FIELDS.map((d) => [d.key, true]), ["id", true], ["photoFilename", true]]) as unknown as { id: true };
   const [pubs, editors, links, branding, categories] = await Promise.all([
     db.calendarPublication.findMany({ where: { brandId: ctx.brand.id }, select: pubSelect }),
     db.pubEditor.findMany({ where: { brandId: ctx.brand.id }, select: editorSelect }),
@@ -67,8 +68,8 @@ async function currentPlan(ctx: PubsetupCtx, file: ParsedImport): Promise<Import
   ]);
   type Row = Record<string, unknown>;
   return planImport(file, {
-    publications: (pubs as Row[]).map((p) => ({ ...p, id: String(p.id), code: String(p.code), slug: (p.slug as string | null) ?? null, hasLogoLight: Boolean(p.logoMime), hasLogoDark: Boolean(p.logoOnDarkMime), categoryId: (p.categoryId as string | null) ?? null, pubType: (p.pubType as string | null) ?? null })),
-    editors: (editors as Row[]).map((e) => ({ ...e, id: String(e.id), slug: String(e.slug), name: String(e.name), hasPhoto: Boolean(e.photoFilename) })),
+    publications: (pubs as unknown as Row[]).map((p) => ({ ...p, id: String(p.id), code: String(p.code), slug: (p.slug as string | null) ?? null, hasLogoLight: Boolean(p.logoMime), hasLogoDark: Boolean(p.logoOnDarkMime), categoryId: (p.categoryId as string | null) ?? null, pubType: (p.pubType as string | null) ?? null })),
+    editors: (editors as unknown as Row[]).map((e) => ({ ...e, id: String(e.id), slug: String(e.slug), name: String(e.name), hasPhoto: Boolean(e.photoFilename) })),
     links: (links as unknown as { publication: { code: string }; editor: { slug: string } }[]).map((l) => ({ code: l.publication.code, editorSlug: l.editor.slug })),
     brandLogos: { light: Boolean(branding?.logoMime), dark: Boolean(branding?.logoOnDarkMime) },
     categories,
@@ -246,11 +247,17 @@ export async function commitImport(formData: FormData) {
   // Each saved publication and editor teaches the Brain, exactly as a form save does.
   const refresh = { ...base, actorId: ctx.actorId };
   after(async () => {
+    // New publications join iSpy too (reusing the one iSpy already knows), as a form save does.
+    for (const pub of createdPubs) {
+      await provisionIspyPublication({ organizationId: base.organizationId, brandId: base.brandId, calendarPublicationId: pub.id, name: pub.name, actorId: ctx.actorId });
+      // The registry publication takes the record's code when it has none (names and codes are shared).
+      await pushSetupToRegistry(pub.id, ctx.actorId, "fill", { auditWarnings: true });
+    }
+    // Editors link to the registry gurus they are (never a new guru).
+    for (const editorId of touchedEditors) await linkEditorToGuru(editorId, ctx.actorId);
     for (const publicationId of touchedPubs) await refreshPublication({ ...refresh, publicationId });
     for (const editorId of touchedEditors) await refreshEditor({ ...refresh, editorId });
     await notifyBrandSites(base.organizationId, base.brandId);
-    // New publications join iSpy too (reusing the one iSpy already knows), as a form save does.
-    for (const pub of createdPubs) await provisionIspyPublication({ organizationId: base.organizationId, brandId: base.brandId, calendarPublicationId: pub.id, name: pub.name, actorId: ctx.actorId });
   });
 
   const parts = [`${plan.counts.create} added`, `${plan.counts.fill} filled in`, `${linked} editor link${linked === 1 ? "" : "s"}`];

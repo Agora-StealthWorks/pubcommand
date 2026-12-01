@@ -74,6 +74,7 @@ You can close the tab. The review and the prediction finish anyway and appear in
 ## Read the prediction
 
 The **Prediction** card shows:
+- a **letter grade** (A+ to D) on the left: the easy way to read it. A means the top third, B the middle third, C or D the bottom third;
 - the band: **Low**, **Middle** or **High**, and the percentile within front-end or back-end;
 - its three parts: **Copy** (blind AI readings of the copy plus counted traits), **Product average** (how this product's earlier promos pulled) and **Head-to-head** (the AI judge ranking it against the product's earlier promos);
 - when it was scored, and whether it was scored before mailing. A promo scored after its first sale is marked **late** and is not used to check the model.
@@ -87,7 +88,7 @@ The prediction never sees sales, titles or codes. A new product, or one with few
 
 Open any promo to see its record page.
 
-- **Top:** the promo's own eyebrow, headline and subhead, next to the **Predicted pull** card: the band (Low, Middle or High), its percentile among front-end or back-end promos, and three parts (Copy, Product avg, Head-to-head). "Blind · frozen" means it was scored before mailing and never changes. After about 30 days the card adds the **actual pull rank** and whether it landed in its band.
+- **Top:** the promo's own eyebrow, headline and subhead, next to the **Predicted pull** card: the band (Low, Middle or High), its percentile among front-end or back-end promos, and three parts (Copy, Product avg, Head-to-head). "Blind · frozen" means it was scored before mailing and never changes. After about 30 days the card adds the **actual result** as a letter grade too, with its pull rank and whether it landed in its band. The Promo Directory shows both grades (Results and Predicted columns).
 - **The strip under it** shows every draft and version, oldest to newest. Click one to see its factors.
 - **Tabs:** **Breakdown** (what the promo is: big idea, mechanism, expert, offer, guarantee, tease), **Copy factors**, **Review** (the written copy review), **Versions & drafts**, **Results** and **More**.
 - **More** holds the rest, one section under the other: **Documents** (the original file and supporting files), **Package**, **Copy**, **Details**, **Training (read-only)** and **History**. Click a section name at the top of More to jump to it. Old links to those tabs still work.

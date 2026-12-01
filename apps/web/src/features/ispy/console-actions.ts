@@ -19,6 +19,7 @@ import { recordTypeFix, senderCopyIds, syncCorrectionsNote } from "./corrections
 import { mergePublications, mergePublishers, removePublication } from "./merge";
 import { ispyDb } from "./db";
 import { syncRegistryNotes } from "./registry-note";
+import { scheduleRecordNotes } from "../publications/brain-notes";
 import { afterIngest } from "./pipeline";
 import { blockPromo, mergePromos } from "./promos";
 import { ISPY_GMAIL_STATE_SLUG, syncIspyGmail } from "./providers/gmail";
@@ -41,6 +42,7 @@ function go(path: string, flash: { error?: string; notice?: string }): never {
 }
 
 async function audit(actorId: string, action: string, targetType: string, targetId: string | null, metadata?: Prisma.InputJsonValue) {
+  scheduleRecordNotes(targetType, targetId); // The record's Brain note (and its relations') follow every audited change.
   await appendPlatformAudit({ actorId, action, targetType, targetId, ...(metadata ? { metadata } : {}) });
 }
 
@@ -327,7 +329,7 @@ export async function assignCandidatePublisher(formData: FormData) {
 
 export async function saveGuru(formData: FormData) {
   const staff = await requireIspyStaff();
-  const back = backPath(formData, "/publications/gurus");
+  const back = backPath(formData, "/publications/manage/gurus");
   const id = uuidOrNull(formData.get("id"));
   const name = text(formData, "name", 120);
   const feed = text(formData, "feed");
@@ -343,7 +345,7 @@ export async function saveGuru(formData: FormData) {
 
 export async function linkGuruPublication(formData: FormData) {
   const staff = await requireIspyStaff();
-  const back = backPath(formData, "/publications/gurus");
+  const back = backPath(formData, "/publications/manage/gurus");
   const guruId = uuidOrNull(formData.get("guruId"));
   const publicationId = uuidOrNull(formData.get("publicationId"));
   const role = text(formData, "role") || "lead";
@@ -356,7 +358,7 @@ export async function linkGuruPublication(formData: FormData) {
 
 export async function unlinkGuruPublication(formData: FormData) {
   const staff = await requireIspyStaff();
-  const back = backPath(formData, "/publications/gurus");
+  const back = backPath(formData, "/publications/manage/gurus");
   const guruId = uuidOrNull(formData.get("guruId"));
   const publicationId = uuidOrNull(formData.get("publicationId"));
   if (!guruId || !publicationId) go(back, { error: "Unknown link." });
@@ -367,7 +369,7 @@ export async function unlinkGuruPublication(formData: FormData) {
 
 export async function linkGuruList(formData: FormData) {
   const staff = await requireIspyStaff();
-  const back = backPath(formData, "/publications/gurus");
+  const back = backPath(formData, "/publications/manage/gurus");
   const guruId = uuidOrNull(formData.get("guruId"));
   const listId = uuidOrNull(formData.get("listId"));
   if (!guruId || !listId) go(back, { error: "Pick a guru and a list." });
@@ -380,7 +382,7 @@ export async function linkGuruList(formData: FormData) {
 
 export async function unlinkGuruList(formData: FormData) {
   const staff = await requireIspyStaff();
-  const back = backPath(formData, "/publications/gurus");
+  const back = backPath(formData, "/publications/manage/gurus");
   const guruId = uuidOrNull(formData.get("guruId"));
   const listId = uuidOrNull(formData.get("listId"));
   if (!guruId || !listId) go(back, { error: "Unknown link." });
@@ -576,7 +578,8 @@ export async function mergePublicationAction(formData: FormData) {
   if (!fromId || !intoId) go(back, { error: "Pick the publication to merge into." });
   const result = await mergePublications(fromId, intoId, staff.userId);
   if ("error" in result) go(back, { error: result.error });
-  go(back, { notice: `Merged. Its lists, inboxes with mail and Publication Setup link moved across${result.inboxesDeleted ? `; ${result.inboxesDeleted} unused duplicate inbox${result.inboxesDeleted === 1 ? "" : "es"} deleted` : ""}.` });
+  for (const recordId of [intoId, fromId]) scheduleRecordNotes("ispy_publication", recordId);
+  go(back, { notice: `Merged. Its lists, inboxes with mail and Publication Setup link moved across${result.inboxesDeleted ? `; ${result.inboxesDeleted} unused duplicate inbox${result.inboxesDeleted === 1 ? "" : "es"} deleted` : ""}.${result.notes.length ? ` ${result.notes.join(" ")}` : ""}` });
 }
 
 export async function mergePublisherAction(formData: FormData) {
@@ -587,6 +590,7 @@ export async function mergePublisherAction(formData: FormData) {
   if (!fromId || !intoId) go(back, { error: "Pick the publisher to merge into." });
   const result = await mergePublishers(fromId, intoId, staff.userId);
   if ("error" in result) go(back, { error: result.error });
+  for (const recordId of [intoId, fromId]) scheduleRecordNotes("ispy_publisher", recordId);
   go(back, { notice: `Publishers merged${result.inboxesDeleted ? `; ${result.inboxesDeleted} unused duplicate inbox${result.inboxesDeleted === 1 ? "" : "es"} deleted` : ""}.` });
 }
 

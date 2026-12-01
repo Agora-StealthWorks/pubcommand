@@ -19,6 +19,7 @@ import { ispyGmailSync } from "./ispy-gmail-sync";
 import { ispyImportLegacy } from "./ispy-import-legacy";
 import { ispyInboxPoll } from "./ispy-inbox-poll";
 import { ispyPromoScan } from "./ispy-promo-scan";
+import { ispySyncPublicationSetup } from "./ispy-sync-publication-setup";
 import { ispyTrends } from "./ispy-trends";
 import { emailLogCleanup } from "./email-log-cleanup";
 import { jobRunsCleanup } from "./job-runs-cleanup";
@@ -41,6 +42,7 @@ import { promoModelBackfill } from "./promo-model-backfill";
 import { promoModelBrain } from "./promo-model-brain";
 import { promoModelLinkRegistry } from "./promo-model-link-registry";
 import { promoModelPull } from "./promo-model-pull";
+import { publicationsBrainSync } from "./publications-brain-sync";
 import { reportingMailDateBackfill } from "./reporting-mail-date-backfill";
 import { reportingSalesCapture } from "./reporting-sales-capture";
 import { reportingSalesHistory } from "./reporting-sales-history";
@@ -78,6 +80,7 @@ export const JOBS: JobDefinition[] = [
   ispyImportLegacy,
   ispyInboxPoll,
   ispyPromoScan,
+  ispySyncPublicationSetup,
   ispyTrends,
   emailLogCleanup,
   jobRunsCleanup,
@@ -98,6 +101,7 @@ export const JOBS: JobDefinition[] = [
   promoModelBackfill,
   promoModelBrain,
   promoModelLinkRegistry,
+  publicationsBrainSync,
   promoModelPull,
   promoSheetsSync,
   reportingMailDateBackfill,

@@ -1,0 +1,485 @@
+import { appendOrgAudit, appendPlatformAudit } from "@pubcommand/db";
+import { clearRegistryCache, loadRegistryIndex, normalizeName, normalizePubCode, readRegistryIndex, registryForOrg, type RegistryIndex } from "../promo-model/registry-links";
+import { ispyDb, type IspyTx } from "./db";
+
+/**
+ * Publication Setup ↔ the Publications registry (docs/DATA-MODEL.md, "Publication Setup and the registry").
+ *
+ * The registry publication (ispy_publications) owns a publication's name, pub code and funnel. A linked Publication
+ * Setup record (calendar_publications, via ispy_publications.linked_calendar_publication_id) keeps name and code as
+ * columns because the Editorial calendar, send stats and many readers join on calendar_publications.code: they are a
+ * cache of the registry record, with the owner's id beside it, kept identical both ways:
+ *
+ * - "push" (a person saved one side): the other side takes the new name and code. A code that would clash (another
+ *   record of the brand, or another publication of the publisher, already has it) is left as it was, with a warning.
+ *   A registry name that changes keeps the old one as an alias, so promo text naming it still matches. Publication
+ *   Setup only writes to a registry publication whose publisher is linked to the record's organization.
+ * - "fill" (merges, provisioning): only missing values are filled (a registry publication with no code takes the
+ *   record's code; a record with no tier takes the funnel). Names that differ are reported, never overwritten.
+ * - "repair" (the nightly job ispy.sync-publication-setup): "fill", except that a record whose Publication Setup push
+ *   failed (platform audit ispy.publication.setup_push_failed newer than its last successful sync) and whose name or
+ *   code differs is pushed to the registry. Nothing is decided by updatedAt.
+ *
+ * Names: the registry allows 200 characters, Publication Setup 120. They are compared on the first 120 characters: a
+ * longer registry name is written to Publication Setup cut, and the cut name is never pushed back.
+ *
+ * The funnel (front_end | back_end) is written to the record's tier ("Front-end" / "Back-end") only when the tier is
+ * empty: the tier is Publication Setup's richer funnel field (Free, Mid-tier, High-ticket...) and pub_type holds a
+ * kind of publication (Free newsletter, Alert service), not a funnel position, so neither is overwritten.
+ *
+ * Editors (pubsetup_editors) link to the registry guru they are (ispy_guru_id), resolved by name or alias among the
+ * gurus on the organization's linked publications or publishers. A guru is never created from editor text; no match
+ * (or several) leaves the editor unlinked.
+ */
+
+export type SyncMode = "push" | "fill" | "repair";
+
+export type SyncWarningKind = "calendar_code_clash" | "calendar_code_invalid" | "registry_code_clash" | "code_mismatch" | "not_owner" | "failed";
+export type SyncWarning = { kind: SyncWarningKind; message: string };
+
+/** Publication Setup's code format (modules/pubsetup/fields.ts). */
+const SETUP_CODE = /^[A-Z0-9][A-Z0-9_-]{0,19}$/;
+const NAME_MAX = 120;
+
+const TIER_OF_FUNNEL: Record<string, string> = { front_end: "Front-end", back_end: "Back-end" };
+const GURU_ROLES = new Set(["lead", "co-editor", "contributor", "analyst", "guest"]);
+
+export const FAILED_MESSAGE = "Publications record not updated; it will be retried tonight.";
+
+export type PairSync = {
+  organizationId: string;
+  brandId: string;
+  calendarPublicationId: string;
+  ispyPublicationId: string;
+  /** Fields changed on the Publication Setup record: field → [from, to]. */
+  setup: Record<string, [string | null, string | null]>;
+  /** Fields changed on the registry publication. */
+  registry: Record<string, [string | null, string | null]>;
+  issuesRepointed: number;
+  /** Set when a name differs and was left alone (fill / repair). */
+  nameMismatch: { calendarName: string; registryName: string } | null;
+  /** True when the nightly repair pushed the record to the registry. */
+  repaired: boolean;
+  warnings: SyncWarning[];
+};
+
+/** What a push returns: the pair (null when not linked) and the warnings to show. */
+export type SyncReport = { pair: PairSync | null; warnings: SyncWarning[] };
+
+type Pair = {
+  pub: { id: string; name: string; aliases: string[]; code: string | null; funnel: string | null; publisherId: string; updatedAt: Date; publisher: { linkedOrganizationId: string | null } };
+  record: { id: string; organizationId: string; brandId: string; name: string; code: string; tier: string | null; updatedAt: Date };
+};
+
+async function readPair(tx: IspyTx, where: { ispyPublicationId?: string; calendarPublicationId?: string }): Promise<Pair | null> {
+  const pub = await tx.ispyPublication.findFirst({
+    where: { deletedAt: null, ...(where.ispyPublicationId ? { id: where.ispyPublicationId } : { linkedCalendarPublicationId: where.calendarPublicationId }) },
+    select: { id: true, name: true, aliases: true, code: true, funnel: true, publisherId: true, updatedAt: true, linkedCalendarPublicationId: true, publisher: { select: { linkedOrganizationId: true } } },
+  });
+  if (!pub?.linkedCalendarPublicationId) return null;
+  // Archived (soft-deleted) records are left alone.
+  const record = await tx.calendarPublication.findFirst({ where: { id: pub.linkedCalendarPublicationId, deletedAt: null }, select: { id: true, organizationId: true, brandId: true, name: true, code: true, tier: true, updatedAt: true } });
+  return record ? { pub, record } : null;
+}
+
+/** Issues point at a publication by code: keep them attached when the code changes (as a Publication Setup save does). */
+export async function repointIssues(tx: IspyTx, brandId: string, from: string, to: string): Promise<number> {
+  if (from === to) return 0;
+  return (await tx.calendarIssue.updateMany({ where: { brandId, publicationCode: from }, data: { publicationCode: to } })).count;
+}
+
+function aliasesWith(aliases: string[], oldName: string, newName: string): string[] {
+  if (normalizeName(oldName) === normalizeName(newName) || aliases.some((a) => normalizeName(a) === normalizeName(oldName))) return aliases;
+  return [...aliases, oldName];
+}
+
+/** The registry name as Publication Setup can hold it (first 120 characters). */
+const setupNameOf = (name: string) => name.trim().slice(0, NAME_MAX).trim();
+
+/**
+ * One linked pair, inside an iSpy transaction. `from` is the side a person saved (push) or "both" (fill / repair).
+ * Returns null when the publication is not linked to a live record.
+ */
+export async function syncPair(
+  tx: IspyTx,
+  where: { ispyPublicationId?: string; calendarPublicationId?: string },
+  mode: SyncMode,
+  from: "registry" | "setup" | "both",
+  options: { failedPushes?: ReadonlySet<string> } = {},
+): Promise<PairSync | null> {
+  const pair = await readPair(tx, where);
+  if (!pair) return null;
+  const { pub, record } = pair;
+  const out: PairSync = { organizationId: record.organizationId, brandId: record.brandId, calendarPublicationId: record.id, ispyPublicationId: pub.id, setup: {}, registry: {}, issuesRepointed: 0, nameMismatch: null, repaired: false, warnings: [] };
+  const setupData: { name?: string; code?: string; tier?: string } = {};
+  const registryData: { name?: string; aliases?: string[]; code?: string } = {};
+
+  const registryName = pub.name.trim();
+  const setupName = record.name.trim();
+  const nameDiffers = Boolean(registryName) && setupNameOf(registryName) !== setupName;
+  const registryCode = pub.code ? normalizePubCode(pub.code) : null;
+  const setupCodeAsRegistry = normalizePubCode(record.code) || null;
+  const codeDiffers = Boolean(registryCode && setupCodeAsRegistry && registryCode !== setupCodeAsRegistry);
+
+  // Publication Setup only writes to a registry publication its organization owns.
+  const ownsRegistry = pub.publisher.linkedOrganizationId === record.organizationId;
+  // The nightly repair: a record whose push failed (and not synced since), and they differ → a push from setup.
+  let direction = from;
+  let pushing = mode === "push";
+  if (mode === "repair" && ownsRegistry && (nameDiffers || codeDiffers) && options.failedPushes?.has(record.id)) {
+    direction = "setup";
+    pushing = true;
+    out.repaired = true;
+  }
+  if (direction === "setup" && pushing && !ownsRegistry && (nameDiffers || codeDiffers || !registryCode)) {
+    out.warnings.push({ kind: "not_owner", message: `${pub.name} in Publications belongs to another organization's publisher, so it was not changed.` });
+  }
+
+  // Name.
+  if (nameDiffers) {
+    if (pushing && direction === "registry") setupData.name = setupNameOf(registryName);
+    else if (pushing && direction === "setup" && setupName) {
+      if (ownsRegistry) {
+        registryData.name = setupName;
+        registryData.aliases = aliasesWith(pub.aliases, pub.name, setupName);
+      } else out.nameMismatch = { calendarName: record.name, registryName: pub.name };
+    } else out.nameMismatch = { calendarName: record.name, registryName: pub.name };
+  }
+
+  // Code: registry → record.
+  if (pushing && direction === "registry" && registryCode && registryCode !== setupCodeAsRegistry) {
+    // The registry's code becomes the record's, unless it does not fit Publication Setup or another record has it.
+    const clash = await tx.calendarPublication.findFirst({ where: { brandId: record.brandId, code: registryCode, id: { not: record.id } }, select: { name: true } });
+    if (!SETUP_CODE.test(registryCode)) out.warnings.push({ kind: "calendar_code_invalid", message: `Code ${registryCode} does not fit Publication Setup, so ${record.name} keeps ${record.code}.` });
+    else if (clash) out.warnings.push({ kind: "calendar_code_clash", message: `Code ${registryCode} is already used by ${clash.name} in Publication Setup, so ${record.name} keeps ${record.code}.` });
+    else setupData.code = registryCode;
+  }
+  // Code: record → registry (a push from setup, or filling a registry publication with no code; never when staff
+  // saved the registry side, so staff can clear a code). Only into a publication the record's organization owns.
+  const pushSetupCode = pushing && direction === "setup" && setupCodeAsRegistry && setupCodeAsRegistry !== registryCode;
+  const fillRegistryCode = direction !== "registry" && !registryCode && setupCodeAsRegistry;
+  if ((pushSetupCode || fillRegistryCode) && ownsRegistry) {
+    const clash = await tx.ispyPublication.findFirst({ where: { publisherId: pub.publisherId, code: setupCodeAsRegistry, deletedAt: null, id: { not: pub.id } }, select: { name: true } });
+    if (clash) out.warnings.push({ kind: "registry_code_clash", message: `${clash.name} already has the pub code ${setupCodeAsRegistry} in Publications, so ${pub.name} keeps ${registryCode ?? "no code"} there.` });
+    else registryData.code = setupCodeAsRegistry!;
+  } else if (!pushing && codeDiffers) {
+    out.warnings.push({ kind: "code_mismatch", message: `${record.name} has code ${record.code} in Publication Setup and ${registryCode} in Publications.` });
+  }
+
+  // Funnel → tier, only into an empty tier.
+  if (pub.funnel && TIER_OF_FUNNEL[pub.funnel] && !(record.tier ?? "").trim()) setupData.tier = TIER_OF_FUNNEL[pub.funnel];
+
+  if (Object.keys(setupData).length) {
+    await tx.calendarPublication.update({ where: { id: record.id }, data: setupData });
+    if (setupData.code) out.issuesRepointed = await repointIssues(tx, record.brandId, record.code, setupData.code);
+    if (setupData.name) out.setup.name = [record.name, setupData.name];
+    if (setupData.code) out.setup.code = [record.code, setupData.code];
+    if (setupData.tier) out.setup.tier = [record.tier, setupData.tier];
+  }
+  if (Object.keys(registryData).length) {
+    await tx.ispyPublication.update({ where: { id: pub.id }, data: registryData });
+    if (registryData.name) out.registry.name = [pub.name, registryData.name];
+    if (registryData.code) out.registry.code = [pub.code, registryData.code];
+  }
+  return out;
+}
+
+const changed = (r: PairSync) => Object.keys(r.setup).length > 0 || Object.keys(r.registry).length > 0;
+
+/** Audit a pair's changes on the record's organization (calendar_publication), and the registry side on the platform. */
+async function auditPair(r: PairSync, actorId: string | null, reason: string): Promise<void> {
+  if (Object.keys(r.setup).length || r.warnings.length) {
+    await appendOrgAudit(r.organizationId, {
+      actorId,
+      action: "pubsetup.publication.registry_synced",
+      targetType: "calendar_publication",
+      targetId: r.calendarPublicationId,
+      metadata: { reason, registryPublicationId: r.ispyPublicationId, changed: r.setup, issuesRepointed: r.issuesRepointed, warnings: r.warnings.map((w) => w.kind) },
+    }).catch((error: unknown) => console.error("[setup-sync] org audit failed", error));
+  }
+  if (Object.keys(r.registry).length) {
+    await appendPlatformAudit({ actorId, action: "ispy.publication.setup_synced", targetType: "ispy_publication", targetId: r.ispyPublicationId, metadata: { reason, calendarPublicationId: r.calendarPublicationId, changed: r.registry } }).catch(
+      (error: unknown) => console.error("[setup-sync] platform audit failed", error),
+    );
+  }
+}
+
+/** Warnings nobody sees in a notice (creation and import follow-ups, the nightly job): kept on the platform audit. */
+async function auditWarnings(targetType: string, targetId: string, warnings: SyncWarning[], actorId: string | null, reason: string): Promise<void> {
+  if (!warnings.length) return;
+  await appendPlatformAudit({ actorId, action: "ispy.publication_setup.sync_warning", targetType, targetId, metadata: { reason, kinds: warnings.map((w) => w.kind) } }).catch((error: unknown) =>
+    console.error("[setup-sync] warning audit failed", error),
+  );
+}
+
+/** After a sync changed a record's name, code or tier: re-teach the Brain and refresh the brand's websites (as a Setup save does). */
+async function refreshSetupSide(r: PairSync, actorId: string | null): Promise<void> {
+  if (!Object.keys(r.setup).length) return;
+  try {
+    const [{ refreshPublication }, { notifyBrandSites }] = await Promise.all([import("../pubsetup/teach"), import("../websites/api")]);
+    await refreshPublication({ organizationId: r.organizationId, brandId: r.brandId, publicationId: r.calendarPublicationId, actorId });
+    await notifyBrandSites(r.organizationId, r.brandId);
+  } catch (error) {
+    console.error("[setup-sync] refresh after sync failed", r.calendarPublicationId, error);
+  }
+}
+
+/**
+ * Console → Publications saved a registry publication ("push"), or a merge moved its link ("fill"): its record takes
+ * the name, code and (empty) tier; the Brain and the brand's websites are refreshed when the record changed.
+ */
+export async function pushRegistryToSetup(ispyPublicationId: string, actorId: string | null, mode: SyncMode = "push"): Promise<SyncReport> {
+  try {
+    const r = await ispyDb((tx) => syncPair(tx, { ispyPublicationId }, mode, mode === "push" ? "registry" : "both"), { timeout: 60_000 });
+    if (!r) return { pair: null, warnings: [] };
+    if (Object.keys(r.registry).length) clearRegistryCache();
+    await auditPair(r, actorId, mode === "push" ? "registry_saved" : "registry_linked");
+    await refreshSetupSide(r, actorId);
+    return { pair: r, warnings: r.warnings };
+  } catch (error) {
+    console.error("[setup-sync] push to setup failed", ispyPublicationId, error);
+    await auditWarnings("ispy_publication", ispyPublicationId, [{ kind: "failed", message: "" }], actorId, "registry_saved");
+    return { pair: null, warnings: [{ kind: "failed", message: "Publication Setup record not updated; save again to retry." }] };
+  }
+}
+
+/**
+ * Publication Setup saved a record ("push"), or created / imported one ("fill"): its registry publication takes the
+ * name and code. A failure returns a "failed" warning; the nightly job repairs it. Never throws.
+ */
+export async function pushSetupToRegistry(calendarPublicationId: string, actorId: string | null, mode: SyncMode = "push", options: { auditWarnings?: boolean } = {}): Promise<SyncReport> {
+  try {
+    const r = await ispyDb((tx) => syncPair(tx, { calendarPublicationId }, mode, mode === "push" ? "setup" : "both"), { timeout: 60_000 });
+    if (!r) return { pair: null, warnings: [] };
+    if (Object.keys(r.registry).length) clearRegistryCache();
+    await auditPair(r, actorId, mode === "push" ? "setup_saved" : "setup_created");
+    if (options.auditWarnings) await auditWarnings("calendar_publication", calendarPublicationId, r.warnings, actorId, mode === "push" ? "setup_saved" : "setup_created");
+    return { pair: r, warnings: r.warnings };
+  } catch (error) {
+    console.error("[setup-sync] push to registry failed", calendarPublicationId, error);
+    // The nightly job repairs exactly the records with a failed push newer than their last successful sync.
+    await appendPlatformAudit({ actorId, action: "ispy.publication.setup_push_failed", targetType: "calendar_publication", targetId: calendarPublicationId, metadata: { mode } }).catch((e: unknown) =>
+      console.error("[setup-sync] failure audit failed", e),
+    );
+    return { pair: null, warnings: [{ kind: "failed", message: FAILED_MESSAGE }] };
+  }
+}
+
+/** The warning messages, for a notice. */
+export const warningText = (warnings: readonly SyncWarning[]): string[] => warnings.map((w) => w.message).filter(Boolean);
+
+// ── Editors → registry gurus ──────────────────────────────────────────────────────────────────────────────
+
+export type EditorLink = { guruId: string | null; linked: boolean; guruPublicationsAdded: number };
+
+/**
+ * The registry guru an editor's name names; null when none or several. Only gurus on one of the organization's linked
+ * registry publications or publishers count: a guru with no publisher, or a namesake at another publisher, is never
+ * linked by name alone.
+ */
+export function matchEditorGuru(index: RegistryIndex, name: string, context: { publisherIds: readonly string[]; publicationIds: readonly string[] }): string | null {
+  const key = normalizeName(name);
+  if (!key) return null;
+  const pubs = new Set(context.publicationIds);
+  const publishers = new Set(context.publisherIds);
+  const mine = (g: RegistryIndex["gurus"][number]) =>
+    g.publicationIds.some((id) => pubs.has(id)) || (g.publisherId !== null && publishers.has(g.publisherId)) || g.secondaryPublisherIds.some((id) => publishers.has(id));
+  let pool = index.gurus.filter((g) => [g.name, ...g.aliases].some((n) => normalizeName(n) === key) && mine(g));
+  if (pool.length > 1) {
+    const onPubs = pool.filter((g) => g.publicationIds.some((id) => pubs.has(id)));
+    if (onPubs.length) pool = onPubs;
+  }
+  return pool.length === 1 ? pool[0]!.id : null;
+}
+
+type EditorLinkInTx = EditorLink & { organizationId: string; publicationIds: string[] };
+
+/**
+ * Inside an iSpy transaction: resolve the editor's guru when it has none (never overwrites one), then make sure the
+ * guru is linked (ispy_guru_publications) to the registry publication of every linked record the editor writes for.
+ */
+export async function linkEditorInTx(tx: IspyTx, index: RegistryIndex, editorId: string): Promise<EditorLinkInTx | null> {
+  const editor = await tx.pubEditor.findUnique({ where: { id: editorId }, select: { id: true, organizationId: true, name: true, ispyGuruId: true, deletedAt: true, publicationLinks: { select: { publicationId: true, role: true } } } });
+  if (!editor) return null;
+  const recordIds = editor.publicationLinks.map((l) => l.publicationId);
+  const registryPubs = recordIds.length
+    ? await tx.ispyPublication.findMany({ where: { linkedCalendarPublicationId: { in: recordIds }, deletedAt: null }, select: { id: true, linkedCalendarPublicationId: true } })
+    : [];
+  let guruId = editor.ispyGuruId;
+  let linked = false;
+  if (!guruId && !editor.deletedAt) {
+    const publisherIds = (await tx.ispyPublisher.findMany({ where: { linkedOrganizationId: editor.organizationId, deletedAt: null }, select: { id: true } })).map((p) => p.id);
+    guruId = matchEditorGuru(registryForOrg(index, editor.organizationId), editor.name, { publisherIds, publicationIds: registryPubs.map((p) => p.id) });
+    if (guruId) {
+      await tx.pubEditor.update({ where: { id: editor.id }, data: { ispyGuruId: guruId } });
+      linked = true;
+    }
+  }
+  let guruPublicationsAdded = 0;
+  let publicationIds: string[] = [];
+  if (guruId && registryPubs.length) {
+    const have = new Set((await tx.ispyGuruPublication.findMany({ where: { guruId, publicationId: { in: registryPubs.map((p) => p.id) } }, select: { publicationId: true } })).map((l) => l.publicationId));
+    const missing = registryPubs.filter((p) => !have.has(p.id));
+    const roleOf = new Map(editor.publicationLinks.map((l) => [l.publicationId, l.role]));
+    if (missing.length) {
+      const made = await tx.ispyGuruPublication.createMany({
+        data: missing.map((p) => {
+          const role = roleOf.get(p.linkedCalendarPublicationId!) ?? "lead";
+          return { guruId: guruId!, publicationId: p.id, role: GURU_ROLES.has(role) ? role : "lead" };
+        }),
+        skipDuplicates: true,
+      });
+      guruPublicationsAdded = made.count;
+      publicationIds = missing.map((p) => p.id);
+    }
+  }
+  return { organizationId: editor.organizationId, guruId, linked, guruPublicationsAdded, publicationIds };
+}
+
+/** Audits one editor's link: on the organization (the editor) and, for new guru ↔ publication rows, on the platform. */
+async function auditEditorLink(editorId: string, r: EditorLinkInTx, actorId: string | null, reason: string): Promise<void> {
+  if (!r.linked && !r.guruPublicationsAdded) return;
+  await appendOrgAudit(r.organizationId, { actorId, action: "pubsetup.editor.guru_linked", targetType: "pubsetup_editor", targetId: editorId, metadata: { guruId: r.guruId, newLink: r.linked, guruPublicationsAdded: r.guruPublicationsAdded, reason } }).catch(
+    (error: unknown) => console.error("[setup-sync] editor audit failed", error),
+  );
+  if (r.guruPublicationsAdded && r.guruId) {
+    await appendPlatformAudit({ actorId, action: "ispy.guru.publications_linked", targetType: "ispy_guru", targetId: r.guruId, metadata: { reason, editorId, publicationIds: r.publicationIds } }).catch((error: unknown) =>
+      console.error("[setup-sync] guru audit failed", error),
+    );
+  }
+}
+
+/** After an editor is saved or linked to a publication. Audited when anything changed. Never throws. */
+export async function linkEditorToGuru(editorId: string, actorId: string | null): Promise<EditorLink | null> {
+  try {
+    const index = await loadRegistryIndex();
+    const r = await ispyDb((tx) => linkEditorInTx(tx, index, editorId), { timeout: 60_000 });
+    if (!r) return null;
+    if (r.linked || r.guruPublicationsAdded) clearRegistryCache();
+    await auditEditorLink(editorId, r, actorId, "editor_saved");
+    return { guruId: r.guruId, linked: r.linked, guruPublicationsAdded: r.guruPublicationsAdded };
+  } catch (error) {
+    console.error("[setup-sync] editor guru link failed", editorId, error);
+    return null;
+  }
+}
+
+/** The editor's registry guru, for the editor page (read-only). */
+export async function registryGuruOf(editorId: string): Promise<{ id: string; name: string } | null> {
+  return ispyDb(async (tx) => {
+    const editor = await tx.pubEditor.findUnique({ where: { id: editorId }, select: { ispyGuru: { select: { id: true, name: true } } } });
+    return editor?.ispyGuru ?? null;
+  });
+}
+
+/** The live registry publication a Publication Setup record is linked to (its name and code are shared), or null. */
+export async function registryPublicationIdOf(calendarPublicationId: string): Promise<string | null> {
+  return ispyDb(async (tx) => (await tx.ispyPublication.findFirst({ where: { linkedCalendarPublicationId: calendarPublicationId, deletedAt: null }, select: { id: true } }))?.id ?? null);
+}
+
+// ── The reconcile job ───────────────────────────────────────────────────────────────────────────────────
+
+export type ReconcileCounts = {
+  pairs: number;
+  registryCodesFilled: number;
+  tiersFilled: number;
+  repaired: number;
+  issuesRepointed: number;
+  nameMismatches: number;
+  codeMismatches: number;
+  codeClashes: number;
+  notOwner: number;
+  failed: number;
+  editors: number;
+  editorsLinked: number;
+  guruPublicationsAdded: number;
+};
+
+export type ReconcileResult = ReconcileCounts & { names: { calendarPublicationId: string; calendarName: string; registryName: string }[] };
+
+/**
+ * Records whose Publication Setup → registry push failed (platform audit ispy.publication.setup_push_failed) after their
+ * last successful sync (ispy.publication.setup_synced on the platform, or pubsetup.publication.registry_synced on the
+ * organization). Only these are pushed by the nightly repair; nothing is decided by updatedAt.
+ */
+export async function failedPushRecords(tx: IspyTx): Promise<Set<string>> {
+  const failures = await tx.platformAuditLog.findMany({ where: { action: "ispy.publication.setup_push_failed", targetType: "calendar_publication" }, select: { targetId: true, createdAt: true } });
+  const lastFailure = new Map<string, Date>();
+  for (const f of failures) if (f.targetId && (lastFailure.get(f.targetId) ?? new Date(0)) < f.createdAt) lastFailure.set(f.targetId, f.createdAt);
+  if (!lastFailure.size) return new Set();
+  const ids = [...lastFailure.keys()];
+  const since = new Date(Math.min(...[...lastFailure.values()].map((d) => d.getTime())));
+  const lastSuccess = new Map<string, Date>();
+  const note = (id: string | null | undefined, at: Date) => {
+    if (id && lastFailure.has(id) && (lastSuccess.get(id) ?? new Date(0)) < at) lastSuccess.set(id, at);
+  };
+  for (const s of await tx.auditLog.findMany({ where: { action: "pubsetup.publication.registry_synced", targetId: { in: ids }, createdAt: { gte: since } }, select: { targetId: true, createdAt: true, metadata: true } })) {
+    // A sync that only warned (a clash, not the owner) is not a success.
+    const m = s.metadata as { changed?: Record<string, unknown>; warnings?: string[] } | null;
+    if (!m?.warnings?.length) note(s.targetId, s.createdAt);
+  }
+  for (const s of await tx.platformAuditLog.findMany({ where: { action: "ispy.publication.setup_synced", createdAt: { gte: since } }, select: { createdAt: true, metadata: true } })) {
+    note((s.metadata as { calendarPublicationId?: string } | null)?.calendarPublicationId, s.createdAt);
+  }
+  return new Set(ids.filter((id) => !lastSuccess.has(id) || lastSuccess.get(id)! < lastFailure.get(id)!));
+}
+
+/**
+ * Job ispy.sync-publication-setup: every linked pair fills its missing values (a registry publication with no code
+ * takes the record's; an empty tier takes the funnel); a record whose Publication Setup push failed (and has not synced
+ * since) and whose name or code differs is pushed to the registry; other name differences are listed, never
+ * overwritten. Every editor without a guru is resolved and linked to its publications' registry records. Idempotent:
+ * a second run changes nothing. Audited on the platform with the counts (the name list is returned, not stored).
+ */
+export async function reconcilePublicationSetup(input: { actorId?: string | null } = {}): Promise<ReconcileResult> {
+  const actorId = input.actorId ?? null;
+  const result: ReconcileResult = { pairs: 0, registryCodesFilled: 0, tiersFilled: 0, repaired: 0, issuesRepointed: 0, nameMismatches: 0, codeMismatches: 0, codeClashes: 0, notOwner: 0, failed: 0, editors: 0, editorsLinked: 0, guruPublicationsAdded: 0, names: [] };
+  const pubIds = await ispyDb(async (tx) => (await tx.ispyPublication.findMany({ where: { deletedAt: null, linkedCalendarPublicationId: { not: null } }, select: { id: true }, orderBy: { id: "asc" } })).map((p) => p.id));
+  const failedPushes = await ispyDb((tx) => failedPushRecords(tx), { timeout: 60_000 });
+  let registryChanged = false;
+  for (const id of pubIds) {
+    const r = await ispyDb((tx) => syncPair(tx, { ispyPublicationId: id }, "repair", "both", { failedPushes }), { timeout: 60_000 }).catch((error: unknown) => {
+      console.error("[setup-sync] reconcile pair failed", id, error);
+      result.failed++;
+      return null;
+    });
+    if (!r) continue;
+    result.pairs++;
+    if (r.repaired) result.repaired++;
+    else if (r.registry.code) result.registryCodesFilled++;
+    if (Object.keys(r.registry).length) registryChanged = true;
+    if (r.setup.tier) result.tiersFilled++;
+    result.issuesRepointed += r.issuesRepointed;
+    if (r.nameMismatch) {
+      result.nameMismatches++;
+      result.names.push({ calendarPublicationId: r.calendarPublicationId, ...r.nameMismatch });
+    }
+    for (const w of r.warnings) {
+      if (w.kind === "code_mismatch") result.codeMismatches++;
+      else if (w.kind === "calendar_code_clash" || w.kind === "registry_code_clash" || w.kind === "calendar_code_invalid") result.codeClashes++;
+      else if (w.kind === "not_owner") result.notOwner++;
+    }
+    if (changed(r)) {
+      await auditPair(r, actorId, r.repaired ? "reconcile_repair" : "reconcile");
+      await refreshSetupSide(r, actorId);
+    }
+  }
+  if (registryChanged) clearRegistryCache();
+  const editorIds = await ispyDb(async (tx) => (await tx.pubEditor.findMany({ where: { deletedAt: null }, select: { id: true }, orderBy: { id: "asc" } })).map((e) => e.id));
+  const index = await ispyDb((tx) => readRegistryIndex(tx), { timeout: 60_000 });
+  for (const id of editorIds) {
+    const r = await ispyDb((tx) => linkEditorInTx(tx, index, id), { timeout: 60_000 }).catch((error: unknown) => {
+      console.error("[setup-sync] reconcile editor failed", id, error);
+      return null;
+    });
+    if (!r) continue;
+    result.editors++;
+    if (r.linked) result.editorsLinked++;
+    result.guruPublicationsAdded += r.guruPublicationsAdded;
+    await auditEditorLink(id, r, actorId, "reconcile");
+  }
+  clearRegistryCache();
+  const { names: _names, ...counts } = result;
+  await appendPlatformAudit({ actorId, action: "ispy.publication_setup.reconciled", targetType: "job", targetId: "ispy.sync-publication-setup", metadata: counts });
+  return result;
+}

@@ -1,0 +1,179 @@
+import { appendOrgAudit, appendPlatformAudit, type Prisma } from "@pubcommand/db";
+import { EDITOR_FIELDS, PUBLICATION_FIELDS, type FieldDef } from "../../../../../modules/pubsetup/fields";
+import { PUBLISHER_TYPES, isOneOf } from "../../../../../modules/ispy/index";
+import { ispyDb } from "../ispy/db";
+import { pushRegistryToSetup } from "../ispy/setup-sync";
+import { clearRegistryCache, normalizeName, normalizePubCode, refreshPromoTypes } from "../promo-model/registry-links";
+import { formFrom, saveEditorRecord, savePublicationRecord } from "../pubsetup/records";
+
+/**
+ * Editing a record from its profile (console → Publications → a publisher, brand, publication or guru). Every edit
+ * writes to the ONE owner record (docs/DATA-MODEL.md):
+ *
+ * - identity (name, aliases, pub code, funnel, type, domains, the linked PubCommand brand) → the registry tables
+ *   (ispy_publishers, ispy_brands, ispy_publications, ispy_gurus). A publication's new name and code then go to its
+ *   Publication Setup record through the registry ↔ Setup sync (features/ispy/setup-sync.ts);
+ * - descriptive Publication Setup fields (tagline, descriptions, offers…; a guru's bio) → calendar_publications and
+ *   pubsetup_editors through Publication Setup's own save code (features/pubsetup/records.ts), so its validation,
+ *   audit, Brain teaching, website refresh and the registry sync all run. That is the organization's wiki record.
+ *
+ * Every edit is audited on the platform (appendPlatformAudit) and, for a record an organization owns or is linked
+ * to, on that organization (appendOrgAudit). Callers rewrite the Brain notes (brain-notes.ts) afterwards.
+ */
+
+export type EditResult = { ok: true; notice: string } | { ok: false; error: string };
+
+type Values = Record<string, string | string[] | undefined>;
+const str = (v: Values, k: string, max = 500) => String(v[k] ?? "").trim().slice(0, max);
+const listOf = (v: Values, k: string) => {
+  const raw = v[k];
+  const items = (Array.isArray(raw) ? raw : String(raw ?? "").split(/[\n,]+/)).map((s) => s.trim()).filter(Boolean);
+  return [...new Set(items)].slice(0, 100);
+};
+
+async function audit(actorId: string, action: string, targetType: string, targetId: string, organizationId: string | null, metadata: Prisma.InputJsonValue) {
+  await appendPlatformAudit({ actorId, action, targetType, targetId, metadata });
+  if (organizationId) await appendOrgAudit(organizationId, { actorId, action, targetType, targetId, metadata }).catch(() => undefined);
+}
+
+export async function editPublisher(actorId: string, id: string, v: Values): Promise<EditResult> {
+  const name = str(v, "name", 200);
+  if (!name) return { ok: false, error: "Give the publisher a name." };
+  const type = str(v, "type");
+  const before = await ispyDb((tx) => tx.ispyPublisher.findFirst({ where: { id, deletedAt: null }, select: { name: true, type: true, linkedOrganizationId: true } }));
+  if (!before) return { ok: false, error: "That publisher no longer exists." };
+  // A publisher that is a PubCommand organization stays a publisher: never a group or an affiliate.
+  if (before.linkedOrganizationId && (type === "GROUP" || type === "AFFILIATE")) return { ok: false, error: "This publisher is linked to a PubCommand organization, so it cannot be a group or an affiliate. Unlink it first (Organizations → the organization → Publisher)." };
+  const data = {
+    name,
+    type: isOneOf(PUBLISHER_TYPES, type) ? type : before.type,
+    domains: [...new Set(listOf(v, "domains").map((d) => d.toLowerCase()))],
+    notes: str(v, "notes", 2000) || null,
+  };
+  await ispyDb((tx) => tx.ispyPublisher.update({ where: { id }, data }));
+  clearRegistryCache();
+  await audit(actorId, "ispy.publisher.updated", "ispy_publisher", id, before.linkedOrganizationId, { via: "profile", renamed: before.name !== name, type: data.type });
+  return { ok: true, notice: `${name} saved.` };
+}
+
+export async function editBrand(actorId: string, id: string, v: Values): Promise<EditResult> {
+  const name = str(v, "name", 200);
+  if (!name) return { ok: false, error: "Give the brand a name." };
+  const b = await ispyDb((tx) => tx.ispyBrand.findFirst({ where: { id, deletedAt: null }, select: { name: true, linkedBrandId: true, publisher: { select: { linkedOrganizationId: true } } } }));
+  if (!b) return { ok: false, error: "That brand no longer exists." };
+  // The linked PubCommand brand must be one of the publisher's organization's brands (or none).
+  const raw = str(v, "linkedBrandId");
+  let linkedBrandId: string | null = b.linkedBrandId;
+  if (v.linkedBrandId !== undefined) {
+    if (!raw) linkedBrandId = null;
+    else {
+      const ok = b.publisher.linkedOrganizationId ? await ispyDb((tx) => tx.brand.findFirst({ where: { id: raw, organizationId: b.publisher.linkedOrganizationId! }, select: { id: true } })) : null;
+      if (!ok) return { ok: false, error: "Pick one of the linked organization's brands." };
+      const taken = await ispyDb((tx) => tx.ispyBrand.findFirst({ where: { linkedBrandId: raw, deletedAt: null, NOT: { id } }, select: { name: true } }));
+      if (taken) return { ok: false, error: `That PubCommand brand is already the registry brand ${taken.name}.` };
+      linkedBrandId = raw;
+    }
+  }
+  await ispyDb((tx) => tx.ispyBrand.update({ where: { id }, data: { name, aliases: listOf(v, "aliases"), linkedBrandId } }));
+  clearRegistryCache();
+  await audit(actorId, "ispy.brand.updated", "ispy_brand", id, b.publisher.linkedOrganizationId, { via: "profile", linked: Boolean(linkedBrandId) });
+  return { ok: true, notice: `${name} saved.` };
+}
+
+/** A publication's identity: name (the old one stays as an alias), aliases, pub code (unique per publisher), funnel. */
+export async function editPublicationIdentity(actorId: string, id: string, v: Values): Promise<EditResult> {
+  const name = str(v, "name", 200);
+  if (!name) return { ok: false, error: "Give the publication a name." };
+  const p = await ispyDb((tx) => tx.ispyPublication.findFirst({ where: { id, deletedAt: null }, select: { name: true, code: true, funnel: true, publisherId: true, linkedOrganizationId: true, publisher: { select: { linkedOrganizationId: true } } } }));
+  if (!p) return { ok: false, error: "That publication no longer exists." };
+  const code = normalizePubCode(str(v, "code", 40)) || null;
+  const funnelRaw = str(v, "funnel");
+  const funnel = funnelRaw === "front_end" || funnelRaw === "back_end" ? funnelRaw : null;
+  if (code) {
+    const clash = await ispyDb((tx) => tx.ispyPublication.findFirst({ where: { publisherId: p.publisherId, code, deletedAt: null, NOT: { id } }, select: { name: true } }));
+    if (clash) return { ok: false, error: `${clash.name} already has the pub code ${code} under this publisher.` };
+  }
+  let aliases = listOf(v, "aliases");
+  if (normalizeName(p.name) !== normalizeName(name) && !aliases.some((a) => normalizeName(a) === normalizeName(p.name))) aliases = [...aliases, p.name];
+  await ispyDb(async (tx) => {
+    await tx.ispyPublication.update({ where: { id }, data: { name, aliases, code, funnel } });
+    // Promos linked to it take their front-end/back-end from its funnel.
+    if (funnel !== p.funnel) {
+      const linked = await tx.promo.findMany({ where: { publicationRefId: id }, select: { id: true } });
+      await refreshPromoTypes(tx, linked.map((x) => x.id), actorId);
+    }
+  }, { timeout: 120_000 });
+  clearRegistryCache();
+  // Its Publication Setup record caches the name and code: they follow (a clashing code is left, with a warning).
+  const synced = await pushRegistryToSetup(id, actorId).catch(() => null);
+  await audit(actorId, "ispy.publication.updated", "ispy_publication", id, p.linkedOrganizationId ?? p.publisher.linkedOrganizationId, { via: "profile", code, funnel, renamed: p.name !== name });
+  return { ok: true, notice: [`${name} saved.`, ...(synced?.warnings ?? [])].join(" ") };
+}
+
+/** The Publication Setup fields a profile edits (the rest of the record keeps its stored values). */
+export const SETUP_EDIT_KEYS = ["tagline", "frequency", "status", "description", "longDescription", "positioning", "audience", "websiteUrl", "signupUrl", "offers"] as const;
+export const EDITOR_EDIT_KEYS = ["title", "shortBio", "longBio", "specialties"] as const;
+
+const selectOf = (defs: readonly FieldDef[]) => Object.fromEntries(defs.map((d) => [d.key, true])) as Record<string, true>;
+
+/** Offers rows sent as offers.<i>.label / price / term. */
+export function offersFrom(v: Values): Record<string, string>[] {
+  const rows: Record<string, string>[] = [];
+  for (let i = 0; i < 12; i += 1) {
+    const row = { label: str(v, `offers.${i}.label`, 120), price: str(v, `offers.${i}.price`, 40), term: str(v, `offers.${i}.term`, 120) };
+    if (row.label || row.price || row.term) rows.push(row);
+  }
+  return rows;
+}
+
+/** A publication's Publication Setup (wiki) details, saved through Publication Setup's own save. */
+export async function editPublicationSetup(actorId: string, id: string, v: Values): Promise<EditResult> {
+  const p = await ispyDb((tx) => tx.ispyPublication.findFirst({ where: { id, deletedAt: null }, select: { linkedCalendarPublicationId: true } }));
+  if (!p?.linkedCalendarPublicationId) return { ok: false, error: "This publication is not in Publication Setup." };
+  const stored = await ispyDb((tx) =>
+    tx.calendarPublication.findFirst({ where: { id: p.linkedCalendarPublicationId!, deletedAt: null }, select: { ...selectOf(PUBLICATION_FIELDS), id: true, organizationId: true, brandId: true } as Prisma.CalendarPublicationSelect }),
+  ) as (Record<string, unknown> & { id: string; organizationId: string; brandId: string }) | null;
+  if (!stored) return { ok: false, error: "Its Publication Setup record no longer exists." };
+  const sent: Record<string, unknown> = {};
+  for (const key of SETUP_EDIT_KEYS) {
+    if (key === "offers") {
+      if (v["offers.sent"] !== undefined) sent.offers = offersFrom(v);
+    } else if (v[key] !== undefined) sent[key] = str(v, key, 8000);
+  }
+  const result = await savePublicationRecord({ organizationId: stored.organizationId, brandId: stored.brandId, actorId }, formFrom(PUBLICATION_FIELDS, stored, sent), stored.id);
+  if (!result.ok) return { ok: false, error: result.error };
+  await appendPlatformAudit({ actorId, action: "pubsetup.publication.updated", targetType: "calendar_publication", targetId: stored.id, metadata: { via: "publications_profile", ispyPublicationId: id, fields: Object.keys(sent) } });
+  return { ok: true, notice: ["Publication Setup details saved.", ...(result.warnings ?? [])].join(" ") };
+}
+
+export async function editGuru(actorId: string, id: string, v: Values): Promise<EditResult> {
+  const name = str(v, "name", 200);
+  if (!name) return { ok: false, error: "Give the guru a name." };
+  const g = await ispyDb((tx) => tx.ispyGuru.findUnique({ where: { id }, select: { name: true, feed: true, publisher: { select: { linkedOrganizationId: true } } } }));
+  if (!g) return { ok: false, error: "That guru no longer exists." };
+  const clash = await ispyDb((tx) => tx.ispyGuru.findFirst({ where: { feed: g.feed, name, NOT: { id } }, select: { id: true } }));
+  if (clash) return { ok: false, error: `Another guru is already called ${name}. Merge them in Manage gurus instead.` };
+  let aliases = listOf(v, "aliases");
+  if (normalizeName(g.name) !== normalizeName(name) && !aliases.some((a) => normalizeName(a) === normalizeName(g.name))) aliases = [...aliases, g.name];
+  await ispyDb((tx) => tx.ispyGuru.update({ where: { id }, data: { name, aliases } }));
+  clearRegistryCache();
+  await audit(actorId, "ispy.guru.updated", "ispy_guru", id, g.publisher?.linkedOrganizationId ?? null, { via: "profile", renamed: g.name !== name });
+  return { ok: true, notice: `${name} saved.` };
+}
+
+/** The bio of a Publication Setup editor who is this guru, saved through Publication Setup's own save. */
+export async function editGuruBio(actorId: string, guruId: string, editorId: string, v: Values): Promise<EditResult> {
+  const stored = await ispyDb((tx) =>
+    tx.pubEditor.findFirst({ where: { id: editorId, ispyGuruId: guruId, deletedAt: null }, select: { ...selectOf(EDITOR_FIELDS), id: true, organizationId: true, brandId: true } as Prisma.PubEditorSelect }),
+  ) as (Record<string, unknown> & { id: string; organizationId: string; brandId: string }) | null;
+  if (!stored) return { ok: false, error: "That editor is not linked to this guru any more." };
+  const sent: Record<string, unknown> = {};
+  for (const key of EDITOR_EDIT_KEYS) {
+    if (v[key] === undefined) continue;
+    sent[key] = key === "specialties" ? listOf(v, key) : str(v, key, 10_000);
+  }
+  const result = await saveEditorRecord({ organizationId: stored.organizationId, brandId: stored.brandId, actorId }, formFrom(EDITOR_FIELDS, stored, sent), stored.id);
+  if (!result.ok) return { ok: false, error: result.error };
+  await appendPlatformAudit({ actorId, action: "pubsetup.editor.updated", targetType: "pubsetup_editor", targetId: stored.id, metadata: { via: "publications_profile", guruId, fields: Object.keys(sent) } });
+  return { ok: true, notice: `${result.name}'s bio saved.` };
+}

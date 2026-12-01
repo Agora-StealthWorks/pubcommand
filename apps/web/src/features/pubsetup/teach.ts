@@ -1,6 +1,7 @@
 import { tenantDb, type Prisma } from "@pubcommand/db";
 import { teachBrain } from "@/features/brain/teach";
 import { editorFacts, editorNote, publicationFacts, publicationNote } from "../../../../../modules/pubsetup/brain";
+import { registryPublicationIdOf } from "../ispy/setup-sync";
 import { getBranding, getEditor, getPublication } from "./read";
 
 /**
@@ -16,7 +17,9 @@ export async function refreshPublication(input: { organizationId: string; brandI
       getBranding(input.organizationId, input.publicationId),
     ]);
     if (!pub || !brand) return;
-    const facts = publicationFacts({ id: pub.id, brandName: brand.name, record: pub, editors: pub.editors, branding, archived: pub.archived });
+    // The Brain joins the note to the Publications registry record by its id.
+    const registryPublicationId = await registryPublicationIdOf(pub.id).catch(() => null);
+    const facts = publicationFacts({ id: pub.id, brandName: brand.name, record: pub, editors: pub.editors, branding, archived: pub.archived, registryPublicationId });
     await db.calendarPublication.updateMany({ where: { id: pub.id }, data: { facts: facts as unknown as Prisma.InputJsonValue } });
     const note = publicationNote(facts);
     await teachBrain({
@@ -38,9 +41,13 @@ export async function refreshPublication(input: { organizationId: string; brandI
 export async function refreshEditor(input: { organizationId: string; brandId: string; editorId: string; actorId: string | null }): Promise<void> {
   try {
     const db = tenantDb(input.organizationId);
-    const [editor, brand] = await Promise.all([getEditor(input.organizationId, input.brandId, input.editorId), db.brand.findFirst({ where: { id: input.brandId }, select: { name: true } })]);
+    const [editor, brand, link] = await Promise.all([
+      getEditor(input.organizationId, input.brandId, input.editorId),
+      db.brand.findFirst({ where: { id: input.brandId }, select: { name: true } }),
+      db.pubEditor.findFirst({ where: { id: input.editorId }, select: { ispyGuruId: true } }),
+    ]);
     if (!editor || !brand) return;
-    const facts = editorFacts({ id: editor.id, brandName: brand.name, record: editor, publications: editor.publications, archived: editor.archived });
+    const facts = editorFacts({ id: editor.id, brandName: brand.name, record: editor, publications: editor.publications, archived: editor.archived, registryGuruId: link?.ispyGuruId ?? null });
     await db.pubEditor.updateMany({ where: { id: editor.id }, data: { facts: facts as unknown as Prisma.InputJsonValue } });
     const note = editorNote(facts);
     await teachBrain({

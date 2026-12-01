@@ -7,7 +7,7 @@ import { AddDraftDialog } from "./add-draft-dialog";
 import { BreakdownCard } from "./breakdown-card";
 import { CopyFactors, FactorsAtAGlance } from "./copy-factors";
 import type { PromoFormAction } from "./data";
-import { BAND_LABEL, BAND_TONE, BUCKET_LABEL, MORE_SECTIONS, RECORD_TABS, monthLabel, needsScore, ordinal, parseFactorFilter, percentileLine, pullRankLabel, shortDate, toPercentile, viewedVersion, type FactorFilter, type MoreSection, type RecordTab } from "./format";
+import { BAND_LABEL, BAND_TONE, BUCKET_LABEL, MORE_SECTIONS, letterGrade, rankGrade, RECORD_TABS, monthLabel, needsScore, ordinal, parseFactorFilter, percentileLine, pullRankLabel, shortDate, toPercentile, viewedVersion, type FactorFilter, type MoreSection, type RecordTab } from "./format";
 
 export { MORE_SECTIONS, RECORD_TABS, resolveRecordTab, type MoreSection, type RecordTab } from "./format";
 import { LifecycleStrip, VersionsList } from "./versions-list";
@@ -271,11 +271,18 @@ export function PredictionCard({ prediction: p, scoring, canScore }: { predictio
           Blind · frozen {shortDate(p.scoredAt)} · model {p.modelVersion}
         </span>
       </div>
-      <div className={`rounded-lg px-3 py-2.5 ${tone.box}`}>
-        <p className={`text-3xl font-bold leading-none ${tone.text}`}>{BAND_LABEL[p.band]}</p>
-        <p className="mt-1 text-sm text-muted">{percentileLine(p.percentile, p.bucket)}</p>
-        <div className="mt-2 h-2 rounded-full bg-white" role="img" aria-label={`${pct} of 100`}>
-          <div className="h-2 rounded-full bg-accent" style={{ width: `${pct}%` }} />
+      <div className={`flex items-stretch gap-3 rounded-lg px-3 py-2.5 ${tone.box}`}>
+        <div className="flex shrink-0 flex-col items-center justify-center pr-3" title="Letter grade: an easier way to read the same prediction (A = high, B = middle, C/D = low)">
+          <p className={`text-4xl font-bold leading-none ${tone.text}`} aria-label={`Grade ${letterGrade(p.band, p.percentile)}`}>{letterGrade(p.band, p.percentile)}</p>
+          <p className="mt-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Grade</p>
+        </div>
+        <div className="w-px shrink-0 self-stretch bg-current opacity-15" aria-hidden="true" />
+        <div className="min-w-0 flex-1">
+          <p className={`text-3xl font-bold leading-none ${tone.text}`}>{BAND_LABEL[p.band]}</p>
+          <p className="mt-1 text-sm text-muted">{percentileLine(p.percentile, p.bucket)}</p>
+          <div className="mt-2 h-2 rounded-full bg-white" role="img" aria-label={`${pct} of 100`}>
+            <div className="h-2 rounded-full bg-accent" style={{ width: `${pct}%` }} />
+          </div>
         </div>
       </div>
       <div className="flex flex-wrap gap-1.5">
@@ -299,7 +306,8 @@ export function PredictionCard({ prediction: p, scoring, canScore }: { predictio
         <div className="border-t border-line pt-3">
           <p className="text-xs text-muted">Actual pull rank · measured {shortDate(p.result.measuredAt)}</p>
           <p className="flex flex-wrap items-center gap-2">
-            <span className="text-2xl font-bold">{pullRankLabel(p.result.pullRank)}</span>
+            <span className="text-2xl font-bold" title="Letter grade of the actual result (A = top third, B = middle, C/D = bottom third)">{rankGrade(p.result.pullRank)}</span>
+            <span className="text-sm text-muted">pull rank {pullRankLabel(p.result.pullRank)}</span>
             <Badge tone={p.result.landedInBand ? "ok" : "danger"}>{p.result.landedInBand ? "landed in its band" : "missed its band"}</Badge>
           </p>
         </div>
@@ -316,7 +324,7 @@ function ResultSummary({ prediction: p }: { prediction: PromoPredictionView }) {
     <section className="rounded-lg border border-line bg-white p-4 text-sm sm:p-5">
       <h2 className="font-semibold">Prediction vs result</h2>
       <p className="mt-1">
-        Predicted <strong>{BAND_LABEL[p.band]}</strong> ({percentileLine(p.percentile, p.bucket)}). Actual pull rank <strong>{pullRankLabel(r.pullRank)}</strong> within {BUCKET_LABEL[p.bucket]} promos, measured{" "}
+        Predicted <strong>{letterGrade(p.band, p.percentile)} · {BAND_LABEL[p.band]}</strong> ({percentileLine(p.percentile, p.bucket)}). Actual <strong>{rankGrade(r.pullRank)}</strong>, pull rank <strong>{pullRankLabel(r.pullRank)}</strong> within {BUCKET_LABEL[p.bucket]} promos, measured{" "}
         {shortDate(r.measuredAt)}: {r.landedInBand ? "it landed in its band." : "it missed its band."}
       </p>
     </section>

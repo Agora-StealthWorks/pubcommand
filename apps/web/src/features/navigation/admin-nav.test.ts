@@ -67,13 +67,21 @@ describe("platform console sidebar", () => {
     const pubs = group("publications");
     expect(pubs.label).toBe("Publications");
     expect(pubs.children.map((child) => [child.label, child.href])).toEqual([
-      ["Publishers & publications", "/publications"],
+      ["Publishers", "/publications"],
+      ["Brands", "/publications/brands"],
+      ["Publications", "/publications/publications"],
       ["Gurus", "/publications/gurus"],
+      ["Unlinked promo fields", "/publications/unlinked"],
+      ["Manage", "/publications/manage"],
     ]);
     const active = (pathname: string) => pubs.children.filter((child) => adminLinkActive(pathname, child, pubs.children)).map((child) => child.label);
-    expect(active("/publications")).toEqual(["Publishers & publications"]);
-    expect(active("/publications/unlinked")).toEqual(["Publishers & publications"]);
+    expect(active("/publications")).toEqual(["Publishers"]);
+    expect(active("/publications/publishers/x")).toEqual(["Publishers"]);
+    expect(active("/publications/unlinked")).toEqual(["Unlinked promo fields"]);
     expect(active("/publications/gurus")).toEqual(["Gurus"]);
+    expect(active("/publications/gurus/x")).toEqual(["Gurus"]);
+    expect(active("/publications/publications/x")).toEqual(["Publications"]);
+    expect(active("/publications/manage/gurus")).toEqual(["Manage"]);
     expect(adminGroupActive("/ispy/inboxes", pubs)).toBe(false);
     const hrefs = (role: "SUPER_ADMIN" | "BILLING") => adminPaletteItems(visibleAdminNav(role)).map((item) => item.href);
     expect(hrefs("SUPER_ADMIN")).toEqual(expect.arrayContaining(["/publications", "/publications/gurus", "/ispy"]));

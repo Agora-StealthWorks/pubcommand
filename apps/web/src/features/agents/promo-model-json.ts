@@ -1,4 +1,5 @@
 import { DIRECTORY_TIER_LABELS, tierOfRank, type DirectoryPull } from "../promo-model/directory-core";
+import { letterGrade, rankGrade } from "../promo-model/grades";
 import type { CopyFactor, PromoPredictionView } from "../promo-model/view-types";
 import type { PromoRegistryView } from "../promo-model/registry-links";
 
@@ -19,13 +20,15 @@ export function tierLabelOfRank(rank: number | null | undefined): string | null 
 /** The same-list result of a promo (current promo_pulls row): rank, tier, lists and the last sale day counted. */
 export function pullJson(pull: DirectoryPull | null | undefined) {
   if (!pull) return null;
-  return { same_list_pull_rank: pct100(pull.rank), tier: tierLabelOfRank(pull.rank), bucket: pull.bucket, lists: pull.lists, measured: pull.measured };
+  return { same_list_pull_rank: pct100(pull.rank), grade: rankGrade(pull.rank), tier: tierLabelOfRank(pull.rank), bucket: pull.bucket, lists: pull.lists, measured: pull.measured };
 }
 
 /** A stored prediction for agents: band, percentile, parts with details, pre_mail or backtest, late, model version. */
 export function predictionJson(p: PromoPredictionView) {
   return {
     band: p.band,
+    /** Letter grade (A+ … D) of the same prediction: easier to read, the model is unchanged. */
+    grade: letterGrade(p.band, p.percentile),
     percentile: pct100(p.percentile),
     bucket: p.bucket,
     mode: p.mode,
@@ -35,7 +38,7 @@ export function predictionJson(p: PromoPredictionView) {
     scored_at: p.scoredAt,
     version: p.versionLabel,
     parts: p.parts.map((part) => ({ part: part.key, label: part.label, percentile: pct100(part.percentile), detail: part.detail })),
-    result: p.result ? { pull_rank_pct: pct100(p.result.pullRank), measured_at: p.result.measuredAt, landed_in_band: p.result.landedInBand } : null,
+    result: p.result ? { pull_rank_pct: pct100(p.result.pullRank), grade: rankGrade(p.result.pullRank), measured_at: p.result.measuredAt, landed_in_band: p.result.landedInBand } : null,
   };
 }
 

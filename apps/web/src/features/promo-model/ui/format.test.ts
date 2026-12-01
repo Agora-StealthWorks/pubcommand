@@ -21,6 +21,8 @@ import {
   shortDate,
   toPercentile,
   versionNote,
+  letterGrade,
+  rankGrade,
   viewedVersion,
 } from "./format";
 
@@ -151,5 +153,25 @@ describe("tabs", () => {
     expect(legacyTabHref("/promo-studio/p1", { tab: "more" })).toBeNull();
     expect(legacyTabHref("/promo-studio/p1", { tab: "summary" })).toBeNull();
     expect(legacyTabHref("/promo-studio/p1", {})).toBeNull();
+  });
+});
+
+describe("letterGrade", () => {
+  it("follows the band and steps by percentile", () => {
+    expect(letterGrade("high", 0.97)).toBe("A+");
+    expect(letterGrade("high", 0.9)).toBe("A");
+    expect(letterGrade("high", 0.7)).toBe("A-");
+    expect(letterGrade("middle", 0.6)).toBe("B+");
+    expect(letterGrade("middle", 0.5)).toBe("B");
+    expect(letterGrade("middle", 0.35)).toBe("B-");
+    expect(letterGrade("low", 0.3)).toBe("C+");
+    expect(letterGrade("low", 0.15)).toBe("C");
+    expect(letterGrade("low", 0.07)).toBe("D");
+  });
+  it("grades an actual result by thirds of its pull rank", () => {
+    expect(rankGrade(0.93)).toBe("A");
+    expect(rankGrade(0.5)).toBe("B");
+    expect(rankGrade(0.05)).toBe("D");
+    expect(rankGrade(null)).toBeNull();
   });
 });

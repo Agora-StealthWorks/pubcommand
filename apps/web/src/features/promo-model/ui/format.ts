@@ -20,6 +20,8 @@ export function toPercentile(value: number): number {
   return Math.max(0, Math.min(100, Math.round(scaled)));
 }
 
+export { letterGrade, rankGrade } from "../grades";
+
 /** 81 → "81st", 12 → "12th", 22 → "22nd". */
 export function ordinal(n: number): string {
   const mod100 = n % 100;
@@ -83,7 +85,7 @@ export const STATUS_LABEL: Record<RuleStatus, string> = {
   held: "held",
   not_held: "not held",
   reversed: "reversed",
-  unproven: "unproven",
+  unproven: "in the score",
   retired: "retired",
   no_effect_in_product: "no effect in product",
   back_end_rule: "back-end rule",
