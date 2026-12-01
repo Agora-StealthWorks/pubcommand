@@ -13,6 +13,7 @@ import { feedCounts, feedFacets, getCopy, getEmail, listFeed } from "./read";
 
 process.env.DATABASE_URL ??= "postgresql://postgres:postgres@127.0.0.1:5432/pubcommand";
 delete process.env.ANTHROPIC_API_KEY;
+for (const name of ["OPENROUTER_API_KEY", "OPENROUTER_API_BG_KEY", "OPENROUTER_API_DEV_KEY", "AI_PROVIDER"]) delete process.env[name];
 delete process.env.MACHINEMAIL_API_KEY;
 process.env.ISPY_INBOX_DOMAIN = "spy.test";
 

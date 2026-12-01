@@ -109,7 +109,7 @@ export default async function WhatsWorkingPage({ params }: { params: Promise<{ s
           {facts && !ai ? " The ranking below comes straight from your send data." : ""}
         </p>
       ) : null}
-      {!aiConfigured() ? <p className="text-xs text-muted">The AI key is not set, so only the data ranking is shown. Add ANTHROPIC_API_KEY to get the write-up.</p> : null}
+      {!aiConfigured() ? <p className="text-xs text-muted">The AI key is not set, so only the data ranking is shown. Add OPENROUTER_API_KEY to get the write-up.</p> : null}
 
       {ai ? (
         <Section title="Summary">

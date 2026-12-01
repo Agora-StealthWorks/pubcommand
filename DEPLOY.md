@@ -44,8 +44,13 @@ Set these on the **pubcommand** web service. Reference syntax is copied into the
 | `S3_ACCESS_KEY_ID` | same | `${{pubcommand-files.ACCESS_KEY_ID}}` |
 | `S3_SECRET_ACCESS_KEY` | same | `${{pubcommand-files.SECRET_ACCESS_KEY}}` |
 | `S3_REGION` | same | `${{pubcommand-files.REGION}}` |
+| `OPENROUTER_API_KEY` | for AI | OpenRouter key for AI calls people make in the app. When set, OpenRouter is the AI provider (`docs/AI-PROVIDERS.md`). |
+| `OPENROUTER_API_BG_KEY` | no | OpenRouter key for AI calls made by scheduled jobs, so they have their own spending cap. Unset: jobs use `OPENROUTER_API_KEY`. |
+| `OPENROUTER_API_DEV_KEY` | no | OpenRouter key used only when `NODE_ENV` is not production (local machines). Ignored in production. |
+| `AI_PROVIDER` | no | `openrouter`, `anthropic` or `bedrock`. Unset: OpenRouter when its key is set, else Anthropic. Set `anthropic` to switch back at once. |
+| `ANTHROPIC_API_KEY` | no | Only for `AI_PROVIDER=anthropic` (the fallback). |
 
-`APP_URL` is optional. Magic links use the request host. `AUTH_DEV_EXPOSE_LINKS` must stay unset in production; the login page never shows the link when `NODE_ENV` is production. Set `RESEND_API_KEY` so those links are emailed. `ANTHROPIC_API_KEY` is not required; the provider does not call Anthropic.
+`APP_URL` is optional. Magic links use the request host. `AUTH_DEV_EXPOSE_LINKS` must stay unset in production; the login page never shows the link when `NODE_ENV` is production. Set `RESEND_API_KEY` so those links are emailed. With no OpenRouter or Anthropic key, AI features say the key is not set and save their input without an answer.
 
 Worker service, when added:
 
@@ -75,7 +80,7 @@ iSpy's background work (MachineMail polling, legacy Gmail sync, following email 
 | `AUTH_SECRET` | `${{pubcommand.AUTH_SECRET}}` (must match the web service: it encrypts Gmail tokens and signs image URLs) |
 | `ROOT_DOMAIN` | `${{pubcommand.ROOT_DOMAIN}}` |
 | `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION` | the same references as the web service |
-| `ANTHROPIC_API_KEY` | `${{pubcommand.ANTHROPIC_API_KEY}}` (one small call per new email copy; one paragraph per feed per week) |
+| `OPENROUTER_API_BG_KEY` | `${{pubcommand.OPENROUTER_API_BG_KEY}}` (one small call per new email copy; one paragraph per feed per week; all iSpy calls are jobs) |
 | `MACHINEMAIL_API_KEY` | the MachineMail API key (`mm_live_…`) |
 | `MACHINEMAIL_DOMAIN` | `me.pubcommand.com`: new iSpy inboxes are created there (existing ones keep their address). Unset = `machinemail.dev` addresses |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | copied from the old iSpy service, so the imported Gmail tokens keep working |

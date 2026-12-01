@@ -31,7 +31,7 @@ export default async function ResearchHome({
       <Flash error={query.error} notice={query.notice} />
       {!aiConfigured() ? (
         <p className="mb-4 rounded-md border border-[#fedf89] bg-[#fffaeb] px-3 py-2 text-sm text-[#93370d]">
-          The AI key is not set, so sources are saved but no cards are extracted. Add <code>ANTHROPIC_API_KEY</code>, then press Extract again on each source. You can still add cards by hand.
+          The AI key is not set, so sources are saved but no cards are extracted. Add <code>OPENROUTER_API_KEY</code>, then press Extract again on each source. You can still add cards by hand.
         </p>
       ) : null}
 

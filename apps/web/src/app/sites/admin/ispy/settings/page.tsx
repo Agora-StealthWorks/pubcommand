@@ -32,7 +32,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         </div>
         <div className="flex flex-wrap items-center gap-2">Legacy Gmail {gmailEnv() ? <Pill tone="ok">Google client set</Pill> : <Pill tone="warn">GOOGLE_CLIENT_ID / SECRET not set</Pill>}</div>
         <div className="flex flex-wrap items-center gap-2">Generic inbound route {process.env.ISPY_INBOUND_SECRET ? <Pill tone="ok">ISPY_INBOUND_SECRET set</Pill> : <Pill>off</Pill>}</div>
-        <div className="flex flex-wrap items-center gap-2">AI (one small call per new copy) {aiConfigured() ? <Pill tone="ok">on</Pill> : <Pill tone="warn">ANTHROPIC_API_KEY not set: copies are stored without takeaways</Pill>}</div>
+        <div className="flex flex-wrap items-center gap-2">AI (one small call per new copy) {aiConfigured() ? <Pill tone="ok">on</Pill> : <Pill tone="warn">OPENROUTER_API_KEY not set: copies are stored without takeaways</Pill>}</div>
         <p className="text-xs text-muted">iSpy&apos;s jobs run on the server that sets JOBS_INCLUDE=ispy. (the iSpy Railway service). See Usage → Jobs for their runs.</p>
       </section>
       <section className={`${card} p-4`}>

@@ -106,7 +106,7 @@ export function ExtractionView({ extraction, source = "email" }: { extraction: E
 export function AiMissingNotice({ what }: { what: string }) {
   return (
     <p className="mb-4 rounded-md border border-[#fedf89] bg-[#fffaeb] px-3 py-2 text-sm text-[#93370d]">
-      The AI key is not set, so {what}. Add <code>ANTHROPIC_API_KEY</code> in Railway, then press Extract.
+      The AI key is not set, so {what}. Add <code>OPENROUTER_API_KEY</code> in Railway, then press Extract.
     </p>
   );
 }

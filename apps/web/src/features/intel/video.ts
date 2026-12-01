@@ -260,7 +260,7 @@ async function captureVideo(input: { organizationId: string; brand: IntelBrand; 
         subhead2: headline.block.subhead2,
         headlineSource: headline.source,
         extractionStatus: extract ? "QUEUED" : "NONE",
-        extractionError: aiConfigured() ? null : "The AI key is not set, so the video was not extracted. Add ANTHROPIC_API_KEY.",
+        extractionError: aiConfigured() ? null : "The AI key is not set, so the video was not extracted. Add OPENROUTER_API_KEY.",
       },
     });
     await appendOrgAudit(input.organizationId, { actorId: video.createdById, action: "intel.video.captured", targetType: "intel_video", targetId: video.id });
