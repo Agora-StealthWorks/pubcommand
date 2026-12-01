@@ -255,18 +255,26 @@ through Link to publisher; an editor link is a staff link, and a guru without a 
 Audited (`ispy.<type>.created`, `ispy.guru.linked`, metadata `via: quick_add`), the registry cache cleared and the
 Brain notes scheduled; the page then opens the new record. Code: `features/publications/quick-add.ts`.
 
-**Bulk remove.** Tick rows in a directory (or **Select all on this page**) and **Remove N selected**, then confirm. The
-same semantics as removing one record, never a hard delete or cascade: publications, brands and publishers are
-soft-deleted (`deleted_at`; a publication's inboxes are retired; a brand's publications lose the brand; a publisher
-linked to an organization is skipped), gurus are ignored (`is_ignored`). Promos linked to a removed publication,
-publisher or guru keep their row; the link clears (`publication_ref_id` / `publisher_ref_id` null, the `promo_gurus`
-row deleted), their type is recomputed, and the link job re-matches their text after the response (another record may
-fit; otherwise a review row opens in Unlinked promo fields). Each record is audited on the platform
-(`ispy.<type>.removed`, with the batch id and what was cleared), each affected promo on its organization
-(`promo.registry_unlinked`, up to 500 per batch); the caches are cleared and the Brain notes of the first 40 records
-are rewritten (removed records lose their note; the nightly sync does the rest). **Undo** (in the success notice)
-restores the same ids from the batch's audits (un-delete / un-ignore, the cleared links put back where still empty,
-retired inboxes reopened), audited `ispy.<type>.restored`: only by the person who removed them, within 12 hours, once.
+**Removing records (one or many).** Tick rows in a directory (or **Select all on this page**) and **Remove N
+selected**, then confirm; Manage's **Remove** on a publication runs the same code (`bulkRemove` with one id; the
+publication part is `removePublicationInTx` in `features/ispy/merge.ts`). Never a hard delete of a record or a
+cascade: publications, brands and publishers are soft-deleted (`deleted_at`; a publication's inboxes are retired and
+the ones that never received mail deleted; a brand's publications lose the brand), gurus are ignored (`is_ignored`).
+A publisher is removed only when nothing live is under it (brands, publications, lists, gurus, publishers in its
+group: "remove or move its publications first") and it is not linked to an organization; otherwise it is skipped
+with the reason. Promos linked to a removed publication, publisher or guru keep their row; the link clears
+(`publication_ref_id` / `publisher_ref_id` null, the `promo_gurus` row deleted) and so does `registry_link_source`,
+their type is recomputed, and the link job re-matches their text after the response (another record may fit;
+otherwise a review row opens in Unlinked promo fields). A removal that would clear more than 2,000 promo links on one
+record, or 5,000 in all, is refused ("remove fewer at a time"), so Undo is never incomplete. Each record is audited on
+the platform (`ispy.<type>.removed`, with the batch id and everything cleared), each affected promo on its
+organization (`promo.registry_unlinked`, up to 500 per batch); the caches are cleared and the Brain notes of the first
+40 records are rewritten (removed records lose their note; the nightly sync does the rest). **Undo** (in the success
+notice) restores the same ids from the batch's audits (un-delete / un-ignore, the cleared links and their link source
+put back where still empty, retired inboxes reopened), audited `ispy.<type>.restored`: only by the person who removed
+them, within 12 hours, once. A record whose pub code or name (or alias) a live record of the same publisher (a guru:
+feed; a publisher: anywhere) now has, or whose publisher was removed, is not restored: it is skipped with the reason
+("XAI now belongs to …", audited `ispy.<type>.restored_skipped`), so Undo never makes a duplicate or a code clash.
 Permission: platform.ispy.manage, as Manage. Code: `features/publications/bulk.ts`.
 
 **Edits on a profile write to the owner.** Identity (name, aliases, pub code, funnel, publisher type, sending

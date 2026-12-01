@@ -160,6 +160,7 @@ details in audit metadata.
 - Emailed one-time links must never be used up by a GET: email security scanners open every link. GET shows a confirm page; a same-origin POST uses the token (see `api/auth/magic-link/verify`).
 - Every AI call (`runStructured`, `runText`, `streamText`, `runChat`) passes a `feature` id listed in `AI_FEATURES` (`apps/web/src/features/ai-models/features.ts`), so Console → AI Models can measure it and an admin can change its model. A test fails otherwise.
 - Module-level state set from `instrumentation.ts` (boot) is not seen by pages or server actions: Next.js bundles them separately. Keep process-wide singletons (registries, caches, AsyncLocalStorage) on `globalThis` under a `Symbol.for(...)` key.
+- With middleware on the Node.js runtime (Next 15.5), a route that awaits anything (a token or DB check) before reading its request body can get a cut-off body on slow uploads: Next swaps in the buffered body without awaiting it. Read the body first, or keep the route out of the middleware matcher (as `/api/extension/*` is).
 - The Brain should always be learning and evaluating.
 
 ## Session protocol

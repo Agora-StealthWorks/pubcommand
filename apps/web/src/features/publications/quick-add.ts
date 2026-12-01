@@ -151,6 +151,7 @@ export async function quickAddPublication(
   if (!name) return { ok: false, error: "Give the publication a name." };
   if (!input.publisherId) return { ok: false, error: "Pick the publication's publisher." };
   const publisherId = input.publisherId;
+  if (!(await ispyDb((tx) => tx.ispyPublisher.findFirst({ where: { id: publisherId, deletedAt: null }, select: { id: true } })))) return { ok: false, error: "That publisher no longer exists." };
   const exists = await findExisting("publication", name, { publisherId });
   if (exists) return { ok: false, exists };
   if (input.brandId) {

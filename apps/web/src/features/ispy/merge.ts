@@ -344,17 +344,44 @@ export async function mergePublishers(
   return { ok: true, inboxesDeleted: inboxes.deleted, moved: done.moved };
 }
 
-/** Remove a publication from iSpy (staff). It keeps its Publication Setup link so it is not re-added. */
+/** What removing a publication changed (for the audit and Undo). */
+export type PublicationRemoval = {
+  name: string;
+  /** Promos whose publication link cleared, with their registry_link_source before. */
+  promos: { id: string; organizationId: string; src: string | null }[];
+  /** Inboxes retired, with their status before (unused ones are then deleted by deleteDuplicateInboxes). */
+  inboxes: { id: string; status: string; note: string | null }[];
+};
+
+/**
+ * Remove a publication (the ONE removal, used by Manage's Remove and by the directories' bulk remove,
+ * features/publications/bulk.ts): soft delete (it keeps its Publication Setup link so set-up does not re-add it), its
+ * promos keep their row but lose the publication link and their registry_link_source (so the link job matches them
+ * again and lists them under Unlinked promo fields), and its inboxes are retired (ones that never received mail are
+ * marked for deleteDuplicateInboxes, which the caller runs after the transaction). Null when it is already removed.
+ */
+export async function removePublicationInTx(tx: IspyTx, id: string): Promise<PublicationRemoval | null> {
+  const row = await tx.ispyPublication.findFirst({ where: { id, deletedAt: null }, select: { name: true } });
+  if (!row) return null;
+  const promos = await tx.promo.findMany({ where: { publicationRefId: id }, select: { id: true, organizationId: true, registryLinkSource: true } });
+  if (promos.length) await tx.promo.updateMany({ where: { publicationRefId: id }, data: { publicationRefId: null, registryLinkSource: null } });
+  await tx.ispyPublication.update({ where: { id }, data: { deletedAt: new Date() } });
+  const inboxes = await tx.ispyInbox.findMany({ where: { publicationId: id, status: { not: "RETIRED" } }, select: { id: true, status: true, statusNote: true, lastMessageAt: true } });
+  const withMail = await inboxesWithMail(tx, inboxes.map((i) => i.id));
+  for (const inbox of inboxes) {
+    const empty = !withMail.has(inbox.id) && !inbox.lastMessageAt;
+    await tx.ispyInbox.update({ where: { id: inbox.id }, data: { status: "RETIRED", statusNote: empty ? `${DUPLICATE_NOTE} a removed publication: never received mail.` : "Retired with its publication." } });
+  }
+  return {
+    name: row.name,
+    promos: promos.map((p) => ({ id: p.id, organizationId: p.organizationId, src: p.registryLinkSource })),
+    inboxes: inboxes.map((i) => ({ id: i.id, status: i.status, note: i.statusNote })),
+  };
+}
+
+/** removePublicationInTx in its own transaction, then the unused inboxes are deleted. */
 export async function removePublication(id: string): Promise<{ inboxesDeleted: number }> {
-  await ispyDb(async (tx) => {
-    await tx.ispyPublication.update({ where: { id }, data: { deletedAt: new Date() } });
-    const inboxes = await tx.ispyInbox.findMany({ where: { publicationId: id, status: { not: "RETIRED" } }, select: { id: true, lastMessageAt: true } });
-    const withMail = await inboxesWithMail(tx, inboxes.map((i) => i.id));
-    for (const inbox of inboxes) {
-      const empty = !withMail.has(inbox.id) && !inbox.lastMessageAt;
-      await tx.ispyInbox.update({ where: { id: inbox.id }, data: { status: "RETIRED", statusNote: empty ? `${DUPLICATE_NOTE} a removed publication: never received mail.` : "Retired with its publication." } });
-    }
-  });
+  await ispyDb((tx) => removePublicationInTx(tx, id));
   const inboxes = await deleteDuplicateInboxes().catch(() => ({ deleted: 0, kept: 0 }));
   return { inboxesDeleted: inboxes.deleted };
 }
