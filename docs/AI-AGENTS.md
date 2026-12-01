@@ -274,6 +274,10 @@ with a `pca_` key.
     `dryRun: true` for jobs that support it (`list_job_runs` marks them `accepts_dry_run`, e.g.
     `promo-model.copy-import`): the job decides everything and writes nothing. Any other job
     refuses a dry run. `list_job_runs` with a job name includes each run's result summary.
+    `promo-model.score-unscored` scores every promo with copy and no prediction, as backtests, in
+    batches up to its spend cap (default $150 a run): its dry run reports how many, by organization,
+    and the estimated cost; a real `run_job` starts the run and the job's schedule finishes it
+    (`docs/PROMO-MODEL.md`, "Scoring every promo that was never scored").
   - Restructuring (`features/agents/platform-org-tools.ts`, also behind **Can make admin
     changes**, each with a reason, in the platform audit log):
     - `rename_organization`: name and/or slug (the old slug keeps redirecting).
@@ -302,6 +306,17 @@ with a `pca_` key.
     `plan_hash`; see `docs/PROMO-MODEL.md`, "One promo, one row"); `apply` needs that `plan_hash`, plans
     again and applies only when the plan is unchanged, and returns what was done. Audited as
     `promo.dedupe_planned` / `promo.dedupe_applied`, plus one entry per merged, moved or re-owned promo.
+  - Publications registry, behind **Can make admin changes** (never BrainChat):
+    `registry_merge_publishers` (`features/agents/registry-merge-tool.ts`) folds a duplicate publisher
+    into the one to keep, the console's Merge (`features/ispy/merge.ts` `mergePublishers`). Name each side
+    by id (`from_publisher_id`, `into_publisher_id`) or by exact name or alias (`from_name`, `into_name`;
+    an ambiguous name is refused). Needs a `reason`. `dry_run` (default true) changes nothing and reports
+    what would move: brands (and how many fold into a same-named brand), publications, lists, gurus,
+    promos (`promos.publisher_ref_id`), mail, inboxes and the aliases the survivor gains. With
+    `dry_run: false` it merges: the loser is soft-deleted (never a hard delete or cascade), its name and
+    aliases become aliases of the survivor, everything above moves across (promos linked to a merged
+    publication follow too), the platform audit log records `ispy.publisher.merged` with the reason, the
+    agent and the counts, the registry cache is cleared and Brain notes are refreshed for both records.
   - Deliberately left out: deleting or purging organizations and users, deleting a brand that
     has content, passwords, 2FA, impersonation, staff changes and domains.
   - Read anything (`features/agents/platform-audit-tools.ts`): `describe_data` lists every model and

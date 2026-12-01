@@ -136,6 +136,21 @@ Its title is the creative code (the page shows the publication from its link). I
 and the mail month, but no copy: its page says **Copy needed: upload or paste the copy**. It is never scored. Running
 it again creates nothing new.
 
+## Score every promo that has copy but no prediction
+
+Many promos came in with their copy but were never scored. The job **promo-model.score-unscored** scores all of them,
+a few at a time, until none are left or it reaches its spending limit ($150 a run unless a platform admin changes it).
+
+1. First a dry run: ask a platform AI agent to run the job with **dryRun** (the MCP `run_job` tool). It tells you how
+   many promos it would score for each organization and what that should cost.
+2. Then start it from **Usage → Jobs → promo-model.score-unscored → Run now**. It scores the first 10 promos.
+3. It carries on by itself every 10 minutes, 10 promos at a time. Open the job on **Usage → Jobs** to see how many are
+   scored, which failed and why, how many are left and what it has cost so far.
+
+These promos have already mailed, so they are scored as **backtests**: they show the "backtest, not pre-mail" label and
+never count in Tracking. A promo that already has a prediction is never scored again. If it stops at the spending limit,
+click **Run now** again to start a new run with a fresh limit.
+
 ## Turn sharing between organizations on or off
 
 The **Sharing** tab decides whether organizations can see other organizations' promos that are set to **All
@@ -245,6 +260,9 @@ The **Playground** tab lets you try other AI models (Claude, Gemini, GPT, DeepSe
 **Why does an organization no longer see one of its own promos?** A platform admin set it to **Platform admins only**. Pick another visibility (or **Reset to default**) to show it again.
 
 **Is the old "sent" rule still used?** No. Whether a promo has mailed no longer decides who sees it; its visibility does.
+
+**Will scoring old promos change their existing predictions?** No. Predictions are frozen. The job only scores promos
+that have no prediction for their current copy.
 
 **Can a merge be undone?** Not with a button. Every decision is in the audit log with everything that moved, so an admin can reverse it by hand.
 

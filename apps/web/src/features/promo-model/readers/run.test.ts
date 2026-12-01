@@ -32,7 +32,7 @@ describe("runReading", () => {
     expect(req).not.toHaveProperty("temperature");
     expect(save).toHaveBeenCalledWith({
       part: "r2", rubricVersion: "r2-v1", readerModel: "claude-opus-5-5", run: 1,
-      answers: { ...r2Answer(), x_effort: 3 }, inputTokens: 1200, outputTokens: 300, copyHash: copyHash(COPY),
+      answers: { ...r2Answer(), x_effort: 3 }, inputTokens: 1200, outputTokens: 300, costUsd: null, copyHash: copyHash(COPY),
     });
   });
 

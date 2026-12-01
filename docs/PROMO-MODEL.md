@@ -531,6 +531,51 @@ A second run adds nothing. Imported promos are never analyzed or scored by the i
 
 **Running it.** Manual only (the schedule slot is a no-op). First a dry run through the platform MCP tool `run_job` with `job: "promo-model.copy-import"` and `dryRun: true`: it decides everything and writes nothing. Read the counts with `list_job_runs` and the job name. Then the same call without `dryRun` (or console Usage → Jobs → Run now, which always runs for real). The real run writes one platform audit entry `promo_model.copy_import` on target `job` (`promo-model.copy-import`) with the counts (matched, through a merge, versions added, promos created, flags opened, skipped: same text, different text, no pull, merged, ambiguous, code on another promo, duplicate text; errors), the listed codes and the ids of every version and promo it made, so it can be reversed by hand. Code: `apps/web/src/features/promo-model/copy-import.ts`.
 
+## Scoring every promo that was never scored (job `promo-model.score-unscored`)
+
+Promos with copy but no prediction (most came in through imports, so they were never scored automatically) are scored by
+the job `promo-model.score-unscored` (`apps/web/src/features/promo-model/score-unscored.ts`).
+
+**Who is scored.** A promo that is not deleted or merged, in an organization that is not deleted, whose version to score
+(its current version, else its primary version, else its uploaded text when it has no version yet) has at least 200
+characters of text, and that has **no prediction for that version** (no prediction at all when it has no version). A
+promo with a prediction for an older version but a newer current version is scored on the new version. Scanned copy
+with no text is left for Score now.
+
+**How.** Exactly the Score now pipeline (`scorePromoVersion`): the same blind readers and firewall, the same server-wide
+limit of two runs at once (`MAX_CONCURRENT_SCORING`), the same advisory lock and the production model version (v1.2).
+Two differences: the trigger is `backlog`, which never re-scores (the pipeline stops before any reading when the copy
+already has a prediction), and the context is forced to **backtest** (these promos already mailed: no web search, never
+counted in tracking; `parts.context` is `backtest`, `parts.trigger` is `backlog`). Each prediction is audited by the
+pipeline (`promo_prediction.created` on the owning organization).
+
+**Batches.** A manual run (console **Usage → Jobs → promo-model.score-unscored → Run now**, or MCP `run_job`) starts a
+run and scores the first batch; the job's schedule slot (every 10 minutes) scores the next batch while a run is going and
+does nothing otherwise. A batch scores up to 10 promos (two at a time) and stops starting new ones after 25 minutes. The
+run ends when none are left (`finished`) or at its spend cap (`stopped_cap`); after that, scheduled slots stay idle until
+someone starts a new run. The run's progress is kept in the platform setting `promo_model.score_unscored_run`, so a
+restart loses nothing; a lease on it keeps two servers from scoring at once. A promo that fails (or is skipped by the
+pipeline) is not retried in the same run; the next manual run retries it.
+
+**Spend cap.** Per run, from the platform setting `promo_model.score_unscored` (`{ "capUsd": 150, "batchSize": 10 }` by
+default; cap at most $1,000, batch at most 50). The run records actual cost: each new reading's cost as the provider
+reports it, else its tokens at the reader model's list price (Claude Opus 5.5: $4 input / $20 output per million
+tokens); reused readings cost nothing. A promo starts only when the spend so far, plus the estimate for each promo still
+running, plus its own estimate, stays within the cap. The readings' tokens are also logged as usual
+(`ai_usage_logs`, feature `promo.model.<part>`; `ai_calls`, feature `promo-model.reader`).
+
+**Dry run.** `run_job` with `job: "promo-model.score-unscored"` and `dryRun: true` writes nothing and reports how many
+promos would be scored, by organization, and the cost estimate: the average actual cost of the newest fresh scorings
+(up to 30 predictions whose readings were all new, their readings' tokens at list price) when there are at least three,
+else an estimate from each promo's copy size (characters ÷ 2.6 per token, two runs of each reading plus the
+head-to-head, generous answer sizes; it errs high). Both figures are in the report, with how many promos fit the cap.
+
+**Progress.** Each run's job details (Usage → Jobs, or `list_job_runs` with the job name) show the batch (scored,
+failed, skipped, cost, why it stopped) and the run so far: scored, failed with each promo's reason, skipped, remaining,
+cost so far against the cap, and the status. The platform audit log has `promo_model.score_unscored.started` and
+`promo_model.score_unscored.finished` (or `.stopped_cap`) on target `job` (`promo-model.score-unscored`), with the counts,
+cost and failures.
+
 ## One promo, one row
 
 One real promo is one row in `promos`. There are no copies: the admin console reads the originals in their own organizations, and nothing copies promos (or their analyses and files) into the console any more (the Past data job `console.past-data` copies only videos and Packager training examples not tied to a promo).
@@ -570,7 +615,7 @@ Nothing in the "Promo model" folder, and no result, lesson or Brain note, ever r
 ## Where things live
 
 - Code: `apps/web/src/features/promo-model` — `overview/` (How the model works), `playground/` (the reader playground), `pull.ts` and `run-pull.ts` (the result), `readers/` (blind readers and the firewall), `rules.ts` (the rules), `tracking.ts` (the report, pure), `brain-notes.ts` (note text), `run-brain.ts` (loading and writing notes), `actions.ts` (Update Brain notes), `artifacts.ts` (the model files and the production version), `versions.ts` (registering versions and experiments at boot).
-- Jobs: `promo-model.playground` (every minute; idle unless a playground run is queued), `promo-model.model-watch` (weekly), `promo-model.pull` (nightly, 11:13 PM Eastern), `promo-model.brain` (monthly, 1st at 6:47 AM Eastern), `promo-model.backfill` (manual only; `backfill.ts`; links the registry after), `promo-model.copy-import` (manual only, with a dry run; `copy-import.ts`), `promo-model.results-records` (manual only, with a dry run; `results-records.ts`), `promo-model.link-registry` (nightly; `registry-links.ts`).
+- Jobs: `promo-model.playground` (every minute; idle unless a playground run is queued), `promo-model.model-watch` (weekly), `promo-model.pull` (nightly, 11:13 PM Eastern), `promo-model.brain` (monthly, 1st at 6:47 AM Eastern), `promo-model.backfill` (manual only; `backfill.ts`; links the registry after), `promo-model.copy-import` (manual only, with a dry run; `copy-import.ts`), `promo-model.results-records` (manual only, with a dry run; `results-records.ts`), `promo-model.score-unscored` (every 10 minutes, idle unless a manual run started it; dry run; `score-unscored.ts`), `promo-model.link-registry` (nightly; `registry-links.ts`).
 - The complete collection and sharing: `collection.ts` (the directory's one read), `visibility.ts` (who sees a promo, the Visibility dropdown's save and audits; `visibility-actions.ts`), `sharing.ts` (the two switches), `shared.ts` (the read-only profile), `sharing-actions.ts`.
 - Pages: `apps/web/src/app/sites/admin/promo-model` (Tracking with How the model works, Rules, Duplicates, Playground, Sharing), in the console sidebar as **Promo model**; `/promo-studio/shared/<id>` (organization sites) for another organization's promo, read-only; the console opens every promo at `/promo-studio/<id>` with full controls (`features/promos/record-scope.ts`).
 - Tables: `promo_predictions`, `promo_pulls`, `promo_readings`, `promo_model_versions`, `promo_model_experiments` (platform tables, `docs/ARCHITECTURE.md`); notes in `main_brain_notes`.

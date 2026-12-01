@@ -47,6 +47,8 @@ export type SavedReading = {
   answers: Answers | H2hAnswers;
   inputTokens: number;
   outputTokens: number;
+  /** Dollars when the provider reports it (OpenRouter); null otherwise. Not stored on the reading. */
+  costUsd?: number | null;
   copyHash: string;
 };
 
@@ -117,7 +119,7 @@ export async function runReading<P extends ReaderPart>(opts: RunReadingOptions<P
   if (opts.save) {
     await opts.save({
       part: opts.part, rubricVersion: request.rubricVersion, readerModel, run: opts.run, answers,
-      inputTokens: result.usage.inputTokens, outputTokens: result.usage.outputTokens, copyHash: hash,
+      inputTokens: result.usage.inputTokens, outputTokens: result.usage.outputTokens, costUsd: result.usage.costUsd ?? null, copyHash: hash,
     });
   }
   return { status: "ok", answers, usage: result.usage, readerModel, copyHash: hash, inputNotes: request.inputNotes, ...base };

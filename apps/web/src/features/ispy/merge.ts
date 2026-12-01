@@ -1,5 +1,6 @@
 import { appendOrgAudit, appendPlatformAudit } from "@pubcommand/db";
 import { canonListName, pickSurvivor } from "../../../../../modules/ispy/index";
+import { clearRegistryCache } from "../promo-model/registry-links";
 import { ispyDb, type IspyTx } from "./db";
 import { pushRegistryToSetup, warningText } from "./setup-sync";
 import { markCopiesStale, placeListUnder } from "./structure";
@@ -77,6 +78,8 @@ export async function mergePublicationInto(tx: IspyTx, fromId: string, intoId: s
   await tx.ispyList.updateMany({ where: { publicationId: fromId, deletedAt: null }, data: target });
   await tx.ispyRoutingRule.updateMany({ where: { publicationId: fromId }, data: target });
   await tx.ispyListCandidate.updateMany({ where: { publicationId: fromId }, data: target });
+  // Promos link the registry by id: they follow the survivor (and its publisher).
+  await tx.promo.updateMany({ where: { publicationRefId: fromId }, data: { publicationRefId: intoId, publisherRefId: into.publisherId } });
   const emails = await tx.ispyEmail.updateMany({ where: { publicationId: fromId }, data: target });
   for (const g of await tx.ispyGuruPublication.findMany({ where: { publicationId: fromId } })) {
     const has = await tx.ispyGuruPublication.findUnique({ where: { guruId_publicationId: { guruId: g.guruId, publicationId: intoId } } });
@@ -102,15 +105,18 @@ export async function mergePublicationInto(tx: IspyTx, fromId: string, intoId: s
   return { inboxesKept: kept, inboxesRetired: retired, emails: emails.count };
 }
 
-export async function mergePublisherInto(tx: IspyTx, fromId: string, intoId: string): Promise<{ publications: number; emails: number }> {
-  if (fromId === intoId) return { publications: 0, emails: 0 };
+export async function mergePublisherInto(tx: IspyTx, fromId: string, intoId: string): Promise<{ publications: number; emails: number; promos: number; gurus: number }> {
+  if (fromId === intoId) return { publications: 0, emails: 0, promos: 0, gurus: 0 };
   const [from, into] = await Promise.all([tx.ispyPublisher.findUnique({ where: { id: fromId } }), tx.ispyPublisher.findUnique({ where: { id: intoId } })]);
-  if (!from || !into) return { publications: 0, emails: 0 };
+  if (!from || !into) return { publications: 0, emails: 0, promos: 0, gurus: 0 };
+  // Soft delete only: the loser stays as a removed row (its id may be linked from history), never a hard delete.
   await tx.ispyPublisher.update({ where: { id: fromId }, data: { deletedAt: new Date() } });
   const linked = into.linkedBrandId ?? from.linkedBrandId;
   await tx.ispyPublisher.update({
     where: { id: intoId },
     data: {
+      // The loser's name (and its aliases) stay findable as aliases of the survivor (Reporting and promo text match on them).
+      aliases: uniq([...into.aliases, ...from.aliases, from.name.trim().toLowerCase() !== into.name.trim().toLowerCase() ? from.name : null]).filter((a) => a.toLowerCase() !== into.name.trim().toLowerCase()),
       domains: uniq([...into.domains, ...from.domains]),
       fromAddresses: uniq([...into.fromAddresses, ...from.fromAddresses]),
       excludeBrands: uniq([...into.excludeBrands, ...from.excludeBrands]),
@@ -137,7 +143,9 @@ export async function mergePublisherInto(tx: IspyTx, fromId: string, intoId: str
   await tx.ispyList.updateMany({ where: { publisherId: fromId }, data: target });
   await tx.ispyRoutingRule.updateMany({ where: { publisherId: fromId }, data: target });
   await tx.ispyListCandidate.updateMany({ where: { publisherId: fromId }, data: target });
-  await tx.ispyGuru.updateMany({ where: { publisherId: fromId }, data: target });
+  const gurus = await tx.ispyGuru.updateMany({ where: { publisherId: fromId }, data: target });
+  // Promos link the registry by id (promos.publisher_ref_id): they follow the survivor.
+  const promos = await tx.promo.updateMany({ where: { publisherRefId: fromId }, data: { publisherRefId: intoId } });
   await tx.ispyAdvertiser.updateMany({ where: { publisherId: fromId }, data: target });
   await tx.ispyPromoSighting.updateMany({ where: { publisherId: fromId }, data: target });
   await tx.ispyTypeCorrection.updateMany({ where: { publisherId: fromId }, data: target });
@@ -153,7 +161,52 @@ export async function mergePublisherInto(tx: IspyTx, fromId: string, intoId: str
   await refreshAfterMerge(tx, { publisherId: intoId }, !!linked);
   // Publications that are now twins under the same publisher merge too.
   await mergeTwinPublications(tx, intoId);
-  return { publications: pubs.count, emails: emails.count };
+  return { publications: pubs.count, emails: emails.count, promos: promos.count, gurus: gurus.count };
+}
+
+export type PublisherMergePlan = {
+  from: { id: string; name: string; aliases: string[] };
+  into: { id: string; name: string; aliases: string[] };
+  aliasesAdded: string[];
+  brands: { moved: number; foldedIntoSameName: number; names: string[] };
+  publications: number;
+  lists: number;
+  gurus: number;
+  promos: number;
+  emails: number;
+  inboxes: number;
+  childPublishers: number;
+};
+
+/** What mergePublishers would move (read-only): the dry run of the console merge and the MCP tool. */
+export async function planPublisherMerge(fromId: string, intoId: string): Promise<PublisherMergePlan | { error: string }> {
+  if (fromId === intoId) return { error: "Pick a different publisher to merge into." };
+  return ispyDb(async (tx) => {
+    const [from, into] = await Promise.all([tx.ispyPublisher.findUnique({ where: { id: fromId } }), tx.ispyPublisher.findUnique({ where: { id: intoId } })]);
+    if (!from || from.deletedAt || !into || into.deletedAt) return { error: "One of those publishers no longer exists." };
+    const intoBrands = await tx.ispyBrand.findMany({ where: { publisherId: intoId, deletedAt: null }, select: { name: true, linkedBrandId: true } });
+    const fromBrands = await tx.ispyBrand.findMany({ where: { publisherId: fromId, deletedAt: null }, select: { name: true, linkedBrandId: true } });
+    const folded = fromBrands.filter((b) => intoBrands.some((x) => (b.linkedBrandId && x.linkedBrandId === b.linkedBrandId) || canonListName(x.name) === canonListName(b.name)));
+    const where = { publisherId: fromId };
+    const [publications, lists, gurus, promos, emails, inboxes, childPublishers] = await Promise.all([
+      tx.ispyPublication.count({ where: { ...where, deletedAt: null } }),
+      tx.ispyList.count({ where: { ...where, deletedAt: null } }),
+      tx.ispyGuru.count({ where }),
+      tx.promo.count({ where: { publisherRefId: fromId } }),
+      tx.ispyEmail.count({ where }),
+      tx.ispyInbox.count({ where }),
+      tx.ispyPublisher.count({ where: { parentId: fromId, deletedAt: null } }),
+    ]);
+    const lower = new Set([into.name, ...into.aliases].map((a) => a.trim().toLowerCase()));
+    const aliasesAdded = uniq([from.name, ...from.aliases]).filter((a) => !lower.has(a.toLowerCase()));
+    return {
+      from: { id: from.id, name: from.name, aliases: from.aliases },
+      into: { id: into.id, name: into.name, aliases: into.aliases },
+      aliasesAdded,
+      brands: { moved: fromBrands.length - folded.length, foldedIntoSameName: folded.length, names: fromBrands.map((b) => b.name) },
+      publications, lists, gurus, promos, emails, inboxes, childPublishers,
+    };
+  });
 }
 
 async function publicationMail(tx: IspyTx, ids: readonly string[]): Promise<Map<string, number>> {
@@ -263,19 +316,32 @@ export async function mergePublications(fromId: string, intoId: string, actorId:
   return { ok: true, inboxesDeleted: inboxes.deleted, notes };
 }
 
-/** Staff merge of two publishers (the survivor keeps its mail history and gains everything). */
-export async function mergePublishers(fromId: string, intoId: string, actorId: string | null): Promise<{ ok: true; inboxesDeleted: number } | { error: string }> {
+/**
+ * Staff merge of two publishers (the survivor keeps its mail history and gains everything): the loser is soft-deleted,
+ * its name becomes an alias of the survivor, and its brands, publications, lists, gurus and promos
+ * (promos.publisher_ref_id) move across. Audited; the registry cache is cleared. The caller schedules Brain notes.
+ */
+export async function mergePublishers(
+  fromId: string,
+  intoId: string,
+  actorId: string | null,
+  audit: { why?: string; reason?: string; agent?: string } = {},
+): Promise<{ ok: true; inboxesDeleted: number; moved: { publications: number; emails: number; promos: number; gurus: number } } | { error: string }> {
   if (fromId === intoId) return { error: "Pick a different publisher to merge into." };
   const done = await ispyDb(async (tx) => {
-    const [from, into] = await Promise.all([tx.ispyPublisher.findUnique({ where: { id: fromId }, select: { deletedAt: true } }), tx.ispyPublisher.findUnique({ where: { id: intoId }, select: { deletedAt: true } })]);
+    const [from, into] = await Promise.all([tx.ispyPublisher.findUnique({ where: { id: fromId }, select: { deletedAt: true, name: true } }), tx.ispyPublisher.findUnique({ where: { id: intoId }, select: { deletedAt: true } })]);
     if (!from || from.deletedAt || !into || into.deletedAt) return { error: "One of those publishers no longer exists." } as const;
-    await mergePublisherInto(tx, fromId, intoId);
-    return { ok: true } as const;
+    const moved = await mergePublisherInto(tx, fromId, intoId);
+    return { ok: true, moved, fromName: from.name } as const;
   }, { timeout: 120_000 });
   if (done.error) return { error: done.error };
-  await appendPlatformAudit({ actorId, action: "ispy.publisher.merged", targetType: "ispy_publisher", targetId: intoId, metadata: { fromId, why: "staff" } });
+  clearRegistryCache();
+  await appendPlatformAudit({
+    actorId, action: "ispy.publisher.merged", targetType: "ispy_publisher", targetId: intoId,
+    metadata: { fromId, fromName: done.fromName, why: audit.why ?? "staff", ...(audit.reason ? { reason: audit.reason } : {}), ...(audit.agent ? { agent: audit.agent } : {}), moved: done.moved },
+  });
   const inboxes = await deleteDuplicateInboxes().catch(() => ({ deleted: 0, kept: 0 }));
-  return { ok: true, inboxesDeleted: inboxes.deleted };
+  return { ok: true, inboxesDeleted: inboxes.deleted, moved: done.moved };
 }
 
 /** Remove a publication from iSpy (staff). It keeps its Publication Setup link so it is not re-added. */
