@@ -1,4 +1,5 @@
 import { aiConfigured, runStructured } from "@pubcommand/ai";
+import { handoffPromoLinkData } from "../promo-model/registry-links";
 import { brandProfile, brandPromptContext } from "@pubcommand/core";
 import { appendOrgAudit, Prisma, tenantDb } from "@pubcommand/db";
 import { logAiUsage } from "../ai/usage";
@@ -441,6 +442,9 @@ export async function sendToPromoAnalyzer(input: { organizationId: string; brand
   ]
     .filter((line) => line !== null)
     .join("\n");
+  // Its publisher, publication and gurus are registry links by id (never text): the email's iSpy publisher, the
+  // registry publication of its Publication Setup record, and the extraction's experts among that publisher's gurus.
+  const links = await handoffPromoLinkData(input.organizationId, { publisherId: email.ispyPublisherId, calendarPublicationId: email.assignedPublicationId, experts: extraction?.experts ?? [] });
   const promo = await db.promo.create({
     data: {
       organizationId: input.organizationId,
@@ -448,10 +452,7 @@ export async function sendToPromoAnalyzer(input: { organizationId: string; brand
       title: `${publisherName ?? email.fromAddress}: ${email.subject}`.slice(0, 200),
       inputType: "text",
       sourceText: `${header}\n${email.textBody}`.slice(0, 400_000),
-      publisher: publisherName,
-      gurus: extraction?.experts ?? [],
-      // The pub code (WAR): the publication's wiki lists promos by product.
-      product: email.assignedPublicationCode ?? email.assignedPublicationName ?? extraction?.product ?? null,
+      ...links,
       source: `intel-email:${email.id}`,
       analysisStatus: "QUEUED",
       uploadedById: input.actorId,

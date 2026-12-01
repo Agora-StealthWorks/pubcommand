@@ -37,6 +37,9 @@ summary: Read the emails publishers send, spot new promos and reused copy, follo
 
 1. Open the email or promo.
 2. Click **Send to Promo Analyzer**.
+   *You'll see:* the new promo already linked to its publisher (and publication, when the email has one) from the
+   **Publications** list, and to any guru the email names who is on that publisher's list. Anything missing can be
+   picked on the promo's **Breakdown** tab.
 
 ## Keep your own captures
 

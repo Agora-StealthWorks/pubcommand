@@ -10,7 +10,7 @@
  */
 import { appendOrgAudit, appendPlatformAudit, platformTx, type Prisma } from "@pubcommand/db";
 import {
-  autoLinksFromPublication, buildRegistryIndex, normalizeName, publicationFromCreativeCode, registryForOrg, resolveGurus, resolvePromoType, resolvePublication, resolvePublisher,
+  autoLinksFromPublication, buildRegistryIndex, handoffLinks, normalizeName, publicationFromCreativeCode, registryForOrg, resolveGurus, resolvePromoType, resolvePublication, resolvePublisher,
   type BucketSource, type Candidate, type RegistryIndex, type Resolution,
 } from "./registry-core";
 import { readBreakdown } from "./review-parse";
@@ -166,8 +166,12 @@ const LINK_SELECT = {
 export type LinkCounts = { promos: number; publishersLinked: number; publicationsLinked: number; gurusLinked: number; reviewsOpened: number; typesChanged: number; skippedStaff: number };
 export const emptyLinkCounts = (): LinkCounts => ({ promos: 0, publishersLinked: 0, publicationsLinked: 0, gurusLinked: 0, reviewsOpened: 0, typesChanged: 0, skippedStaff: 0 });
 
-/** Extra text a finished review gives: the OFFER publisher, the product and the INTEL expert. */
-export type ReviewHints = { publisher?: string | null; product?: string | null; experts?: string[] };
+/**
+ * Extra text a finished review gives (the code-matched publisher and product, the OFFER publisher, the product and the
+ * INTEL expert). Several publisher or product texts are tried in order. Hints are never stored as promo text.
+ */
+export type ReviewHints = { publisher?: string | null | readonly (string | null)[]; product?: string | null | readonly (string | null)[]; experts?: string[] };
+const hintList = (value: string | null | undefined | readonly (string | null)[]): (string | null)[] => (value == null ? [] : typeof value === "string" ? [value] : [...value]);
 
 
 /**
@@ -193,7 +197,7 @@ export async function linkPromoFromText(tx: Tx, fullIndex: RegistryIndex, promo:
   // Publisher text: the promo's own field, then the review's OFFER publisher.
   let publisherMiss: { text: string; r: Resolution } | null = null;
   if (!publisherId) {
-    for (const text of [promo.publisher, hints.publisher]) {
+    for (const text of [promo.publisher, ...hintList(hints.publisher)]) {
       const r = resolvePublisher(index, text, { orgId: promo.organizationId });
       if (r.id) {
         publisherId = r.id;
@@ -207,7 +211,7 @@ export async function linkPromoFromText(tx: Tx, fullIndex: RegistryIndex, promo:
   // code it starts with, only under the known publisher or else the organization's own publishers).
   let publicationMiss: { text: string; r: Resolution } | null = null;
   if (!publicationId) {
-    for (const text of [promo.product, hints.product, breakdown?.product]) {
+    for (const text of [promo.product, ...hintList(hints.product), breakdown?.product]) {
       const r = resolvePublication(index, text, publisherId);
       if (r.id) {
         publicationId = r.id;
@@ -318,6 +322,58 @@ export async function runLinkRegistry(input: { actorId?: string | null; promoIds
   }
   await appendPlatformAudit({ actorId: input.actorId ?? null, action: "promo_model.registry_linked", targetType: "job", targetId: "promo-model.link-registry", metadata: counts });
   return counts;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Promos made by a system hand-off (Intel email / video, iSpy Send to Analyzer).
+
+/**
+ * The live registry publication linked to a Publication Setup record (ispy_publications.linked_calendar_publication_id),
+ * when there is exactly one; else null.
+ */
+export async function registryPublicationForSetup(calendarPublicationId: string | null | undefined): Promise<string | null> {
+  if (!calendarPublicationId) return null;
+  const rows = await platformTx((tx) =>
+    tx.ispyPublication.findMany({ where: { linkedCalendarPublicationId: calendarPublicationId, deletedAt: null, publisher: { deletedAt: null } }, select: { id: true }, take: 2 }),
+  );
+  return rows.length === 1 ? rows[0]!.id : null;
+}
+
+/**
+ * The registry links a hand-off promo is created with (registry-core handoffLinks over what the organization may see):
+ * the promo create data (publisher_ref_id, publication_ref_id, registry_link_source "auto" and its promo_gurus). The
+ * legacy text columns are never written. The review's text fills what is still empty later (afterReview).
+ */
+export async function handoffPromoLinkData(
+  organizationId: string,
+  input: { publisherId?: string | null; publicationId?: string | null; calendarPublicationId?: string | null; experts?: readonly string[] },
+): Promise<{ publisherRefId: string | null; publicationRefId: string | null; registryLinkSource: "auto" | null; guruLinks?: { create: { organizationId: string; guruId: string; source: string }[] } }> {
+  const publicationId = input.publicationId ?? (await registryPublicationForSetup(input.calendarPublicationId));
+  const index = orgRegistry(await loadRegistryIndex(), organizationId);
+  const links = handoffLinks(index, { publisherId: input.publisherId, publicationId, experts: input.experts });
+  const any = Boolean(links.publisherId || links.publicationId || links.guruIds.length);
+  return {
+    publisherRefId: links.publisherId,
+    publicationRefId: links.publicationId,
+    registryLinkSource: any ? "auto" : null,
+    ...(links.guruIds.length ? { guruLinks: { create: links.guruIds.map((guruId) => ({ organizationId, guruId, source: "auto" })) } } : {}),
+  };
+}
+
+/**
+ * A person changed the source's publisher (Intel: Set publisher on a captured email or video): its Promo Analyzer
+ * promo follows, by id. The promo's gurus stay; its links are marked as set by staff. Returns what was stored.
+ */
+export async function relinkHandoffPromo(promoId: string, input: { publisherId: string | null; calendarPublicationId: string | null }, actorId: string | null): Promise<ManualLinks | null> {
+  const publicationId = await registryPublicationForSetup(input.calendarPublicationId);
+  const index = await loadRegistryIndex({ fresh: true });
+  const stored = await platformTx(async (tx) => {
+    const promo = await tx.promo.findFirst({ where: { id: promoId, deletedAt: null }, select: { guruLinks: { select: { guruId: true } } } });
+    if (!promo) return null;
+    return setPromoLinks(tx, index, promoId, { publisherId: input.publisherId, publicationId, guruIds: promo.guruLinks.map((g) => g.guruId) }, actorId);
+  });
+  clearRegistryCache();
+  return stored;
 }
 
 // ---------------------------------------------------------------------------------------------------------

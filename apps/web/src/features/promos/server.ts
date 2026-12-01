@@ -240,10 +240,8 @@ export async function runPromoAnalysis(input: {
         analysisLive: null,
         fkReadingEase: fk?.ease ?? null,
         fkGradeLevel: fk?.grade ?? null,
-        // Detected details fill blanks only; anything a person typed wins. A code match beats the AI's guess (see detectedFrom).
-        publisher: promo.publisher || digest.detected.publisher || null,
-        gurus: promo.gurus.length ? promo.gurus : digest.detected.gurus.filter(Boolean),
-        product: promo.product || digest.detected.product || null,
+        // Detected details fill blanks only; anything a person typed wins. The detected publisher, product and gurus are
+        // not written as text: they reach the registry links as hints (afterReview → linkPromoRegistry).
         promoType: promo.promoType || detectedType,
         pricePoint: promo.pricePoint ?? (price != null && Number.isFinite(price) ? price : null),
       },
@@ -254,7 +252,7 @@ export async function runPromoAnalysis(input: {
     const meta = { publisher: promo.publisher || digest.detected.publisher, gurus: promo.gurus.length ? promo.gurus : digest.detected.gurus, product: promo.product || digest.detected.product, promoCode: promo.promoCode, analyzedAt: new Date() };
     await teachAnalysis({ organizationId: input.organizationId, brand: input.brand, promo, stored, fk, meta, intel: parsed.intel, score, actorId: input.actorId });
     // The promo breakdown (unless staff edited it) and the blind prediction, in the background.
-    await afterReview({ organizationId: input.organizationId, brandId: promo.brandId, promoId: promo.id, sections: stored.sections, actorId: input.actorId, chargeTo: input.chargeTo }).catch(() => undefined);
+    await afterReview({ organizationId: input.organizationId, brandId: promo.brandId, promoId: promo.id, sections: stored.sections, actorId: input.actorId, chargeTo: input.chargeTo, detected: digest.detected }).catch(() => undefined);
   } catch (error) {
     await fail(error instanceof Error ? error.message : "The analysis failed.");
   } finally {

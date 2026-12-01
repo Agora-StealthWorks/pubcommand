@@ -29,15 +29,16 @@ function text(formData: FormData, key: string, max = 300): string {
   return String(formData.get(key) ?? "").trim().slice(0, max);
 }
 
+/**
+ * The Details fields. Never the publisher, product or gurus text: those are registry links (setPromoLinks), and the
+ * legacy text columns are only a fallback for old promos (AGENTS.md "One record per real thing").
+ */
 function details(formData: FormData) {
   const promoType = text(formData, "promoType");
   const promoStatus = text(formData, "promoStatus");
   const runStart = text(formData, "runStartDate");
   const price = Number(text(formData, "pricePoint").replace(/[$,]/g, ""));
   return {
-    publisher: text(formData, "publisher") || null,
-    gurus: text(formData, "gurus", 500).split(",").map((name) => name.trim()).filter(Boolean),
-    product: text(formData, "product") || null,
     promoType: (PROMO_TYPES as readonly string[]).includes(promoType) ? promoType : null,
     promoStatus: (PROMO_STATUSES as readonly string[]).includes(promoStatus) ? promoStatus : null,
     promoCode: text(formData, "promoCode", 80) || null,

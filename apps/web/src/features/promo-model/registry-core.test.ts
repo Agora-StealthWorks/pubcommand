@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  autoLinksFromPublication, buildRegistryIndex, cascadeOptions, checkNewPromoLinks, NEW_PROMO_LINK_ERRORS, normalizeName, normalizePubCode, pickerOptions, publicationFromCreativeCode, registryForOrg, resolveGurus, resolvePromoType,
+  autoLinksFromPublication, buildRegistryIndex, cascadeOptions, checkNewPromoLinks, handoffLinks, NEW_PROMO_LINK_ERRORS, normalizeName, normalizePubCode, pickerOptions, publicationFromCreativeCode, registryForOrg, resolveGurus, resolvePromoType,
   resolvePublication, resolvePublisher, type RegistryIndex,
 } from "./registry-core";
 
@@ -265,5 +265,22 @@ describe("contributors are not offered as gurus", () => {
     expect(cascadeOptions(withHelper, { publisherId: "pub-oxford" }).gurus.map((g) => g.id)).not.toContain("g-helper");
     expect(pickerOptions(withHelper, {}, "sam").gurus).toEqual([]);
     expect(resolveGurus(withHelper, ["Sam Helper"])[0]!.resolution.id).toBeNull();
+  });
+});
+
+describe("hand-off links (Intel and iSpy promos sent to the Analyzer)", () => {
+  it("keeps known ids, and links experts only among the publisher's own gurus", () => {
+    // "Jim Smith" is a guru at Oxford and at Banyan: Banyan's promo links Banyan's.
+    expect(handoffLinks(index, { publisherId: "pub-banyan", experts: ["Jim Smith", "Alex Green", "Nobody"] })).toEqual({ publisherId: "pub-banyan", publicationId: null, guruIds: ["g-jim-b"] });
+    expect(handoffLinks(index, { publisherId: "pub-oxford", publicationId: "pc-awn", experts: ["Alex Green"] })).toEqual({ publisherId: "pub-oxford", publicationId: "pc-awn", guruIds: ["g-alex"] });
+  });
+
+  it("a publication alone brings its publisher and its only guru; one under another publisher is dropped", () => {
+    expect(handoffLinks(index, { publicationId: "pc-tpu" })).toEqual({ publisherId: "pub-oxford", publicationId: "pc-tpu", guruIds: ["g-alex"] });
+    expect(handoffLinks(index, { publisherId: "pub-banyan", publicationId: "pc-tpu", experts: [] })).toEqual({ publisherId: "pub-banyan", publicationId: null, guruIds: [] });
+  });
+
+  it("links no guru without a publisher, and nothing from unknown ids", () => {
+    expect(handoffLinks(index, { publisherId: "nope", publicationId: "nope", experts: ["Alexander Green"] })).toEqual({ publisherId: null, publicationId: null, guruIds: [] });
   });
 });
