@@ -2,6 +2,7 @@ import { Badge, Button, Input, Label } from "@pubcommand/ui";
 import type { ReactNode } from "react";
 import { SubTabs } from "@/components/sub-tabs";
 import { AutoRefresh } from "@/features/promos/auto-refresh";
+import { InfoTip } from "./info-tip";
 import type { PromoModelView, PromoPredictionView, ScoringState } from "../view-types";
 import { AddDraftDialog } from "./add-draft-dialog";
 import { BreakdownCard } from "./breakdown-card";
@@ -147,10 +148,9 @@ export function PromoRecord(props: PromoRecordProps) {
         </section>
       ) : null}
 
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <HeadlineBlock view={view} versionLabel={viewed?.label ?? null} />
-        <PredictionCard prediction={view.prediction} scoring={view.scoring} canScore={view.canScore} canFix={writable} />
-      </div>
+      {/* Full width, one under the other: no empty column beside a tall card (the tabs start right below). */}
+      <HeadlineBlock view={view} versionLabel={viewed?.label ?? null} />
+      <PredictionCard prediction={view.prediction} scoring={view.scoring} canScore={view.canScore} canFix={writable} />
 
       <LifecycleStrip versions={view.versions} viewedId={viewed?.id ?? null} scoring={view.scoring} versionHref={(id) => href({ version: id, tab: tab === "breakdown" ? undefined : tab })} />
 
@@ -243,15 +243,16 @@ function HeadlineBlock({ view, versionLabel }: { view: PromoModelView; versionLa
   const { eyebrow, headline, subhead } = view.headline;
   const empty = !eyebrow && !headline && !subhead;
   return (
-    <section className="rounded-lg border border-line bg-white p-4 sm:p-5">
-      <p className="text-xs text-muted">Headline{versionLabel ? ` · ${versionLabel}` : ""}</p>
-      {empty ? (
-        <p className="mt-3 text-sm text-muted">Appears here once the copy has been read.</p>
-      ) : (
+    <section className="rounded-lg border border-line bg-white px-4 py-3 sm:px-5">
+      <p className="text-xs text-muted">
+        Headline{versionLabel ? ` · ${versionLabel}` : ""}
+        {empty ? <span> · appears here once the copy has been read.</span> : null}
+      </p>
+      {empty ? null : (
         <>
-          {eyebrow ? <p className="pc-break mt-2 text-sm font-semibold text-[#b42318]">{eyebrow}</p> : null}
-          {headline ? <p className="pc-break mt-1.5 text-2xl font-bold leading-tight tracking-tight sm:text-[28px]">{headline}</p> : null}
-          {subhead ? <p className="pc-break mt-3 text-base leading-relaxed text-muted">{subhead}</p> : null}
+          {eyebrow ? <p className="pc-break mt-1.5 text-sm font-semibold text-[#b42318]">{eyebrow}</p> : null}
+          {headline ? <p className="pc-break mt-1 text-xl font-bold leading-tight tracking-tight sm:text-2xl">{headline}</p> : null}
+          {subhead ? <p className="pc-break mt-2 text-base leading-snug text-muted">{subhead}</p> : null}
         </>
       )}
     </section>
@@ -305,11 +306,17 @@ export function ProvenanceBox({ modelVersion, llms, review }: { modelVersion?: s
   );
 }
 
-/** The Prediction card: band, percentile, the three parts, the frozen line and the result. */
+/** Short labels for the three parts in the strip (the full name is in the ⓘ). */
+const PART_SHORT: Record<string, string> = { product_average: "Product avg" };
+
+/**
+ * The prediction as one full-width strip: grade and band, the three parts as compact numbers (their explanations in
+ * ⓘ tips), the result, and the badges. The grade legend and "How this was analyzed" fold under Details.
+ */
 export function PredictionCard({ prediction: p, scoring, canScore, canFix = false }: { prediction: PromoPredictionView | null; scoring: ScoringState; canScore: boolean; canFix?: boolean }) {
   if (!p) {
     return (
-      <section className="space-y-3 rounded-lg border border-line bg-white p-4 sm:p-5">
+      <section className="space-y-2 rounded-lg border border-line bg-white px-4 py-3 sm:px-5">
         <h2 className="text-sm font-semibold">Predicted pull</h2>
         <ScoringLine scoring={scoring} />
         {canScore && (scoring.state === "none" || scoring.state === "done") ? (
@@ -322,81 +329,100 @@ export function PredictionCard({ prediction: p, scoring, canScore, canFix = fals
   const pct = toPercentile(p.percentile);
   const tone = BAND_TONE[p.band];
   const range = p.mode === "copy_only" ? (p.range ?? null) : null;
+  const lowConfidence = `Low confidence: scored on the copy alone, with no product history. This is the model's weakest case.${
+    range ? ` Of the ${range.n} test promos the copy scored most like this one, two in three landed between the ${ordinal(toPercentile(range.low))} and ${ordinal(toPercentile(range.high))} percentile.` : ""
+  }`;
   return (
-    <section className="space-y-3 rounded-lg border border-line bg-white p-4 sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold">Predicted pull</h2>
-        <span className="rounded-full bg-canvas px-2 py-0.5 text-xs font-semibold text-muted">
-          Blind · frozen {shortDate(p.scoredAt)}
-        </span>
-      </div>
-      <div className={`flex items-stretch gap-3 rounded-lg px-3 py-2.5 ${tone.box}`}>
-        <div className="flex shrink-0 flex-col items-center justify-center pr-3" title="Letter grade: an easier way to read the same prediction (A = high, B = middle, C/D = low)">
-          <p className={`text-4xl font-bold leading-none ${tone.text}`} aria-label={`Grade ${letterGrade(p.band, p.percentile)}`}>{letterGrade(p.band, p.percentile)}</p>
-          <p className="mt-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Grade</p>
-        </div>
-        <div className="w-px shrink-0 self-stretch bg-current opacity-15" aria-hidden="true" />
-        <div className="min-w-0 flex-1">
-          <p className={`text-3xl font-bold leading-none ${tone.text}`}>{BAND_LABEL[p.band]}</p>
-          {range ? (
-            <p className="mt-1 text-sm text-muted">
-              {rangeLine(range)} · {BUCKET_LABEL[p.bucket]} <span className="text-xs">(point estimate {ordinal(pct)})</span>
-            </p>
-          ) : (
-            <p className="mt-1 text-sm text-muted">{percentileLine(p.percentile, p.bucket)}</p>
-          )}
-          {range ? (
-            <div className="relative mt-2 h-2 rounded-full bg-white" role="img" aria-label={`Likely between ${toPercentile(range.low)} and ${toPercentile(range.high)} of 100; point estimate ${pct}`}>
-              <div className="absolute inset-y-0 rounded-full bg-accent opacity-40" style={{ left: `${toPercentile(range.low)}%`, width: `${Math.max(2, toPercentile(range.high) - toPercentile(range.low))}%` }} />
-              <div className="absolute inset-y-0 w-1 rounded-full bg-accent" style={{ left: `calc(${pct}% - 2px)` }} />
-            </div>
-          ) : (
-            <div className="mt-2 h-2 rounded-full bg-white" role="img" aria-label={`${pct} of 100`}>
-              <div className="h-2 rounded-full bg-accent" style={{ width: `${pct}%` }} />
-            </div>
-          )}
-        </div>
-      </div>
-      <div className="flex flex-wrap gap-1.5">
+    <section className="space-y-3 rounded-lg border border-line bg-white px-4 py-3 sm:px-5" aria-label="Predicted pull">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+        <h2 className="mr-1 text-sm font-semibold">Predicted pull</h2>
+        <span className="rounded-full bg-canvas px-2 py-0.5 text-xs font-semibold text-muted">Blind · frozen {shortDate(p.scoredAt)}</span>
         {p.versionLabel ? <Badge>{p.versionLabel}</Badge> : null}
-        {p.mode === "copy_only" ? <Badge tone="warn" title="No product history: scored on the copy alone">low confidence · copy only</Badge> : null}
+        {p.mode === "copy_only" ? (
+          <span className="inline-flex items-center">
+            <Badge tone="warn" title="No product history: scored on the copy alone">low confidence · copy only</Badge>
+            <InfoTip label="low confidence" text={lowConfidence} />
+          </span>
+        ) : null}
         {p.backtest ? <Badge tone="warn" title="Scored after mailing, from old copy or without a future mail month: shown, but not used to track the model">backtest, not pre-mail</Badge> : null}
         {p.late ? <Badge tone="warn" title="Scored after the code's first sale">late: not tracked</Badge> : null}
       </div>
-      {p.mode === "copy_only" ? (
-        <p className="rounded-md border border-[#fedf89] bg-[#fffaeb] px-3 py-2 text-xs text-[#93370d]">
-          Low confidence: scored on the copy alone, with no product history. This is the model&apos;s weakest case.
-          {range ? ` Of the ${range.n} test promos the copy scored most like this one, two in three landed between the ${ordinal(toPercentile(range.low))} and ${ordinal(toPercentile(range.high))} percentile.` : ""}
-        </p>
-      ) : null}
-      <ul className="grid grid-cols-3 gap-2">
-        {p.parts.map((part) => (
-          <li key={part.key} className="min-w-0 rounded-md border border-line px-2 py-2">
-            <p className="pc-break text-xs text-muted">{part.label}</p>
-            <p className="text-lg font-semibold leading-tight">{part.percentile == null ? "—" : ordinal(toPercentile(part.percentile))}</p>
-            <p className="pc-break text-[11px] leading-snug text-muted">{part.detail}</p>
-          </li>
-        ))}
-      </ul>
+      <div className="grid gap-3 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)_minmax(0,4fr)] md:items-stretch">
+        <div className={`flex min-w-0 items-center gap-3 rounded-lg px-3 py-2 ${tone.box}`}>
+          <div className="flex shrink-0 flex-col items-center justify-center pr-1" title="Letter grade: an easier way to read the same prediction (A = high, B = middle, C/D = low)">
+            <p className={`text-3xl font-bold leading-none ${tone.text}`} aria-label={`Grade ${letterGrade(p.band, p.percentile)}`}>{letterGrade(p.band, p.percentile)}</p>
+            <p className="mt-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Grade</p>
+          </div>
+          <div className="w-px shrink-0 self-stretch bg-current opacity-15" aria-hidden="true" />
+          <div className="min-w-0 flex-1">
+            <p className={`text-2xl font-bold leading-none ${tone.text}`}>{BAND_LABEL[p.band]}</p>
+            {range ? (
+              <p className="pc-break mt-1 text-xs text-muted">
+                {rangeLine(range)} · {BUCKET_LABEL[p.bucket]} (point estimate {ordinal(pct)})
+              </p>
+            ) : (
+              <p className="pc-break mt-1 text-xs text-muted">{percentileLine(p.percentile, p.bucket)}</p>
+            )}
+            {range ? (
+              <div className="relative mt-1.5 h-1.5 rounded-full bg-white" role="img" aria-label={`Likely between ${toPercentile(range.low)} and ${toPercentile(range.high)} of 100; point estimate ${pct}`}>
+                <div className="absolute inset-y-0 rounded-full bg-accent opacity-40" style={{ left: `${toPercentile(range.low)}%`, width: `${Math.max(2, toPercentile(range.high) - toPercentile(range.low))}%` }} />
+                <div className="absolute inset-y-0 w-1 rounded-full bg-accent" style={{ left: `calc(${pct}% - 2px)` }} />
+              </div>
+            ) : (
+              <div className="mt-1.5 h-1.5 rounded-full bg-white" role="img" aria-label={`${pct} of 100`}>
+                <div className="h-1.5 rounded-full bg-accent" style={{ width: `${pct}%` }} />
+              </div>
+            )}
+          </div>
+        </div>
+        <ul className="grid min-w-0 grid-cols-3 gap-2" aria-label="The three parts">
+          {p.parts.map((part) => (
+            <li key={part.key} className="flex min-w-0 flex-col justify-center rounded-md border border-line px-2.5 py-1.5">
+              <p className="flex items-center justify-between gap-0.5 text-xs leading-tight text-muted sm:justify-start">
+                <span className="min-w-0" title={part.label}>{PART_SHORT[part.key] ?? part.label}</span>
+                <InfoTip label={part.label} text={part.detail} />
+              </p>
+              <p className="text-xl font-semibold leading-tight">{part.percentile == null ? "—" : ordinal(toPercentile(part.percentile))}</p>
+            </li>
+          ))}
+        </ul>
+        <div className="flex min-w-0 flex-col justify-center rounded-md border border-line px-3 py-1.5">
+          {p.result ? (
+            <>
+              <p className="text-xs text-muted">Actual result · measured {shortDate(p.result.measuredAt)}</p>
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="text-lg font-bold" title={`Same-list pull rank ${pullRankLabel(p.result.pullRank)} within ${BUCKET_LABEL[p.bucket]} promos (A = top third, B = middle, C/D = bottom third)`}>
+                  {resultLine(p.result.pullRank)}
+                </span>
+                <Badge tone={p.result.landedInBand ? "ok" : "danger"}>{p.result.landedInBand ? "landed in its band" : "missed its band"}</Badge>
+                {p.result.rerun ? <Badge tone="warn" title={RERUN_NOTE}>re-run</Badge> : null}
+              </p>
+            </>
+          ) : (
+            <p className="text-xs text-muted">Result: due about 30 days after first sale (pull rank on 3 or more lists).</p>
+          )}
+        </div>
+      </div>
+      {p.result?.rerun ? <p className="text-xs text-[#93370d]">{RERUN_NOTE}</p> : null}
       <ScoringLine scoring={scoring} />
       {!canScore && canFix ? <NotConfigured /> : null}
-      {p.result ? (
-        <div className="border-t border-line pt-3">
-          <p className="text-xs text-muted">Actual result · measured {shortDate(p.result.measuredAt)}</p>
-          <p className="flex flex-wrap items-center gap-2">
-            <span className="text-2xl font-bold" title={`Same-list pull rank ${pullRankLabel(p.result.pullRank)} within ${BUCKET_LABEL[p.bucket]} promos (A = top third, B = middle, C/D = bottom third)`}>
-              {resultLine(p.result.pullRank)}
-            </span>
-            <Badge tone={p.result.landedInBand ? "ok" : "danger"}>{p.result.landedInBand ? "landed in its band" : "missed its band"}</Badge>
-            {p.result.rerun ? <Badge tone="warn" title={RERUN_NOTE}>re-run</Badge> : null}
-          </p>
-          {p.result.rerun ? <p className="mt-1 text-xs text-[#93370d]">{RERUN_NOTE}</p> : null}
+      <details className="group text-xs">
+        <summary className="cursor-pointer py-1.5 font-semibold text-muted hover:text-ink">Details: grades and how this was analyzed</summary>
+        <div className="mt-1 grid gap-2 md:grid-cols-2">
+          <div className="space-y-2">
+            {p.mode === "copy_only" ? <p className="rounded-md border border-[#fedf89] bg-[#fffaeb] px-3 py-2 text-[#93370d]">{lowConfidence}</p> : null}
+            <p className="text-muted">Grades: {GRADE_LEGEND}</p>
+            <ul className="space-y-1 text-muted">
+              {p.parts.map((part) => (
+                <li key={part.key}>
+                  <span className="font-semibold text-ink">{part.label}:</span> {part.detail}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <ProvenanceBox modelVersion={p.modelVersion} llms={p.llms} />
         </div>
-      ) : (
-        <p className="text-xs text-muted">Result: due about 30 days after first sale (pull rank on 3 or more lists).</p>
-      )}
-      <p className="text-xs text-muted">Grades: {GRADE_LEGEND}</p>
-      <ProvenanceBox modelVersion={p.modelVersion} llms={p.llms} />
+      </details>
     </section>
   );
 }
