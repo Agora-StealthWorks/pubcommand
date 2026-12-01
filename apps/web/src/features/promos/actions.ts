@@ -63,9 +63,9 @@ export async function createPromo(formData: FormData) {
   const ctx = await promoContext("promo.write");
   const file = formData.get("file");
   const upload = file instanceof File && file.size > 0 ? file : null;
-  if (upload && upload.size > MAX_FILE_BYTES) redirect("/promo-studio?error=That file is over 50 MB.");
+  if (upload && upload.size > MAX_FILE_BYTES) redirect("/promo-studio/new?error=That file is over 50 MB.");
   const source = await extractSource(upload, String(formData.get("pasted") ?? ""));
-  if ("error" in source) redirect(`/promo-studio?error=${encodeURIComponent(source.error)}`);
+  if ("error" in source) redirect(`/promo-studio/new?error=${encodeURIComponent(source.error)}`);
   const title = text(formData, "title", 200) || upload?.name.replace(/\.(docx|pdf|txt|md)$/i, "") || "Untitled promo";
   const db = tenantDb(ctx.resolved.id);
   const promo = await db.promo.create({

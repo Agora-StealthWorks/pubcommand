@@ -1,0 +1,197 @@
+# Per model and run
+
+## Gemini 4 Carbon (google/gemini-4-carbon): answers_gemini-4-carbon_r2_run1.jsonl (158 promos)
+```
+promos answered by both: 158 of 158
+
+AGREEMENT WITH CLAUDE (rank correlation per question)
+  median +0.85 | lowest five: t_saturated +0.54, t_mood_fit +0.58, x_scale_headline +0.70, x_close_on_idea +0.71, x_done_for_you +0.72
+
+FIVE-CUT BACKTEST (this rubric only, formula on the answers)
+                       25-01   25-07   25-10   26-01   26-04    mean
+Claude alone           +0.31   +0.44   +0.44   +0.38   +0.40   +0.39
+other model alone      +0.47   +0.53   +0.51   +0.47   +0.49   +0.49
+both averaged          +0.42   +0.49   +0.48   +0.45   +0.45   +0.46
+
+A gap under about 0.05 between models is noise on 158 promos. Prefer the model whose repeat runs agree with each other most.
+```
+
+## Gemini 4 Carbon (google/gemini-4-carbon): answers_gemini-4-carbon_r2_run2.jsonl (158 promos)
+```
+promos answered by both: 158 of 158
+
+AGREEMENT WITH CLAUDE (rank correlation per question)
+  median +0.85 | lowest five: t_saturated +0.44, t_mood_fit +0.55, x_close_on_idea +0.71, x_scale_headline +0.71, x_locked_out_now_open +0.72
+
+FIVE-CUT BACKTEST (this rubric only, formula on the answers)
+                       25-01   25-07   25-10   26-01   26-04    mean
+Claude alone           +0.31   +0.44   +0.44   +0.38   +0.40   +0.39
+other model alone      +0.43   +0.50   +0.47   +0.44   +0.45   +0.46
+both averaged          +0.39   +0.49   +0.46   +0.42   +0.41   +0.44
+
+A gap under about 0.05 between models is noise on 158 promos. Prefer the model whose repeat runs agree with each other most.
+```
+
+## Gemini 4 Carbon (google/gemini-4-carbon): repeat-run agreement (run 2 vs run 1)
+```
+promos answered by both: 158 of 158
+
+AGREEMENT WITH CLAUDE (rank correlation per question)
+  median +0.96 | lowest five: t_saturated +0.81, x_category_disguised +0.92, t_rising +0.93, overall2 +0.93, x_done_for_you +0.94
+
+FIVE-CUT BACKTEST (this rubric only, formula on the answers)
+                       25-01   25-07   25-10   26-01   26-04    mean
+Claude alone           +0.47   +0.53   +0.51   +0.47   +0.49   +0.49
+other model alone      +0.43   +0.50   +0.47   +0.44   +0.45   +0.46
+both averaged          +0.45   +0.51   +0.50   +0.46   +0.47   +0.48
+
+A gap under about 0.05 between models is noise on 158 promos. Prefer the model whose repeat runs agree with each other most.
+```
+
+## Jev (jev-latest = jev-1.14.0): answers_jev_r2_run1.jsonl (158 promos)
+```
+promos answered by both: 158 of 158
+
+AGREEMENT WITH CLAUDE (rank correlation per question)
+  median +0.73 | lowest five: overall2 +0.07, t_mood_fit +0.17, timely +0.18, t_saturated +0.28, x_done_for_you +0.41
+
+FIVE-CUT BACKTEST (this rubric only, formula on the answers)
+                       25-01   25-07   25-10   26-01   26-04    mean
+Claude alone           +0.31   +0.44   +0.44   +0.38   +0.40   +0.39
+other model alone      +0.44   +0.41   +0.38   +0.41   +0.44   +0.42
+both averaged          +0.40   +0.43   +0.41   +0.44   +0.43   +0.42
+
+A gap under about 0.05 between models is noise on 158 promos. Prefer the model whose repeat runs agree with each other most.
+```
+
+## Jev (jev-latest = jev-1.14.0): answers_jev_r2_run2.jsonl (158 promos)
+```
+promos answered by both: 158 of 158
+
+AGREEMENT WITH CLAUDE (rank correlation per question)
+  median +0.74 | lowest five: overall2 +0.07, t_mood_fit +0.15, timely +0.19, t_saturated +0.28, x_done_for_you +0.39
+
+FIVE-CUT BACKTEST (this rubric only, formula on the answers)
+                       25-01   25-07   25-10   26-01   26-04    mean
+Claude alone           +0.31   +0.44   +0.44   +0.38   +0.40   +0.39
+other model alone      +0.43   +0.38   +0.35   +0.39   +0.44   +0.40
+both averaged          +0.40   +0.43   +0.41   +0.43   +0.42   +0.42
+
+A gap under about 0.05 between models is noise on 158 promos. Prefer the model whose repeat runs agree with each other most.
+```
+
+## Jev (jev-latest = jev-1.14.0): repeat-run agreement (run 2 vs run 1)
+```
+promos answered by both: 158 of 158
+
+AGREEMENT WITH CLAUDE (rank correlation per question)
+  median +0.99 | lowest five: x_win_count_guarantee +0.97, x_teach_method +0.97, x_done_for_you +0.97, x_partisan +0.97, x_recent_enabler +0.97
+
+FIVE-CUT BACKTEST (this rubric only, formula on the answers)
+                       25-01   25-07   25-10   26-01   26-04    mean
+Claude alone           +0.44   +0.41   +0.38   +0.41   +0.44   +0.42
+other model alone      +0.43   +0.38   +0.35   +0.39   +0.44   +0.40
+both averaged          +0.44   +0.39   +0.36   +0.40   +0.44   +0.41
+
+A gap under about 0.05 between models is noise on 158 promos. Prefer the model whose repeat runs agree with each other most.
+```
+
+## Gemini 4 Carbon (google/gemini-4-carbon): mean of run 1 and run 2
+```
+promos answered by both: 158 of 158
+
+AGREEMENT WITH CLAUDE (rank correlation per question)
+  median +0.86 | lowest five: t_saturated +0.51, t_mood_fit +0.57, x_scale_headline +0.70, x_close_on_idea +0.72, x_done_for_you +0.73
+
+FIVE-CUT BACKTEST (this rubric only, formula on the answers)
+                       25-01   25-07   25-10   26-01   26-04    mean
+Claude alone           +0.31   +0.44   +0.44   +0.38   +0.40   +0.39
+other model alone      +0.46   +0.50   +0.49   +0.45   +0.48   +0.48
+both averaged          +0.41   +0.48   +0.47   +0.44   +0.43   +0.45
+
+A gap under about 0.05 between models is noise on 158 promos. Prefer the model whose repeat runs agree with each other most.
+```
+
+## Jev (jev-latest = jev-1.14.0): mean of run 1 and run 2
+```
+promos answered by both: 158 of 158
+
+AGREEMENT WITH CLAUDE (rank correlation per question)
+  median +0.73 | lowest five: overall2 +0.07, t_mood_fit +0.16, timely +0.18, t_saturated +0.28, x_done_for_you +0.40
+
+FIVE-CUT BACKTEST (this rubric only, formula on the answers)
+                       25-01   25-07   25-10   26-01   26-04    mean
+Claude alone           +0.31   +0.44   +0.44   +0.38   +0.40   +0.39
+other model alone      +0.44   +0.39   +0.36   +0.40   +0.43   +0.40
+both averaged          +0.40   +0.42   +0.41   +0.44   +0.42   +0.42
+
+A gap under about 0.05 between models is noise on 158 promos. Prefer the model whose repeat runs agree with each other most.
+```
+
+# Summary
+
+Gemini 4 Carbon (google/gemini-4-carbon) {"repeat": 0.96, "agree": [0.85, 0.85], "alone": [0.494, 0.458], "both": [0.458, 0.434], "alone_later": [0.5, 0.465], "both_later": [0.467, 0.445], "claude": 0.39399999999999996, "claude_later": 0.41500000000000004}
+   mean of 2 runs: alone +0.48 (later +0.48), averaged with Claude +0.45 (later +0.45)
+Jev (jev-latest = jev-1.14.0) {"repeat": 0.99, "agree": [0.73, 0.74], "alone": [0.416, 0.398], "both": [0.422, 0.418], "alone_later": [0.41, 0.39], "both_later": [0.428, 0.422], "claude": 0.39399999999999996, "claude_later": 0.41500000000000004}
+   mean of 2 runs: alone +0.40 (later +0.39), averaged with Claude +0.42 (later +0.42)
+
+# Hindsight check
+
+## Gemini 4 Carbon (google/gemini-4-carbon)
+mean t_known by launch quarter (1 = "within what I know"):
+month
+2022Q1    1.00
+2022Q2    1.00
+2022Q3    1.00
+2022Q4    1.00
+2023Q1    1.00
+2023Q2    1.00
+2023Q3    1.00
+2023Q4    1.00
+2024Q1    1.00
+2024Q2    1.00
+2024Q3    1.00
+2024Q4    1.00
+2025Q1    1.00
+2025Q2    0.14
+2025Q3    0.32
+2025Q4    0.55
+2026Q1    0.39
+2026Q2    0.00
+2026Q3    0.00
+2026Q4    0.00
+Freq: Q-DEC
+
+estimated knowledge cutoff from its own t_known answers: before 2025-04
+  own t_known cutoff: before n=78, after n=80 | gemini-4-carbon overall2: +0.25 before, +0.35 after | claude overall2: +0.25 before, +0.26 after | gemini-4-carbon timely: +0.17 before, +0.20 after | claude timely: +0.16 before, +0.16 after
+  fixed split 2025-07: before n=89, after n=69 | gemini-4-carbon overall2: +0.26 before, +0.32 after | claude overall2: +0.22 before, +0.29 after | gemini-4-carbon timely: +0.16 before, +0.22 after | claude timely: +0.11 before, +0.23 after
+
+## Jev (jev-latest = jev-1.14.0)
+mean t_known by launch quarter (1 = "within what I know"):
+month
+2022Q1    0.71
+2022Q2    0.72
+2022Q3    0.69
+2022Q4    0.69
+2023Q1    0.73
+2023Q2    0.71
+2023Q3    0.67
+2023Q4    0.67
+2024Q1    0.59
+2024Q2    0.50
+2024Q3    0.47
+2024Q4    0.38
+2025Q1    0.32
+2025Q2    0.26
+2025Q3    0.25
+2025Q4    0.24
+2026Q1    0.24
+2026Q2    0.21
+2026Q3    0.19
+2026Q4    0.19
+Freq: Q-DEC
+
+estimated knowledge cutoff from its own t_known answers: before 2024-07
+  own t_known cutoff: before n=61, after n=97 | jev overall2: +0.07 before, -0.07 after | claude overall2: +0.03 before, +0.35 after | jev timely: +0.10 before, -0.06 after | claude timely: -0.00 before, +0.24 after
+  fixed split 2025-07: before n=89, after n=69 | jev overall2: +0.02 before, -0.08 after | claude overall2: +0.22 before, +0.29 after | jev timely: +0.03 before, -0.07 after | claude timely: +0.11 before, +0.23 after
+

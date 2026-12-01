@@ -92,9 +92,33 @@ Firewall (plan §7.2): reader and judge requests are built only by `buildBlindRe
 Where it lives:
 - `model/clean.ts`: copy cleaning before any reader sees it (front matter, catalog headers, file paths, HTML, image tags, URLs) and `leakTokens()` to catch a promo code, file name or title word left in the text.
 - `model/traits.ts`: the counted book traits. `model/score.ts`: `scorePromo(input, artifact)`, a pure function.
-- `model/artifacts/v1.json`: the fitted model (no per-promo results). `model/artifacts/training-corpus.json` holds the 158 training promos' results and excerpts. It is a **results file**: never give it, or any `pullRank`, to a reader or judge; judges may only see the excerpt text.
+- `model/artifacts/v1.json`: the fitted model (no per-promo results), the one production scores with. `model/artifacts/v1.1.json` is the same model (same settings and weights) refitted on the production reader's own answers: the exact API requests `buildBlindRequest` makes, answered by Claude Opus 5.5, two runs averaged. It can be loaded with `loadModelArtifact("v1.1")` (`features/promo-model/artifacts.ts`) but is not the default (`PRODUCTION_MODEL_VERSION`); the backtest and recommendation are in `tools/promo-model/reader-compare/RESULTS.md` Part 3. `model/artifacts/training-corpus.json` holds the 158 training promos' results and excerpts. It is a **results file**: never give it, or any `pullRank`, to a reader or judge; judges may only see the excerpt text.
 - `apps/web/src/features/promo-model/`: `readers/` (rubrics, firewall, runs), `pipeline.ts`, `h2h-group.ts`, `review-parse.ts`, `factor-labels.ts`, `view.ts`, `actions.ts`, `pull.ts` / `run-pull.ts` (results), `rules.ts` (what testing found about each factor).
 - `tools/promo-model/` (repository root): the offline Python that reproduces the test and fits the artifacts (`reproduce.py`, `export_v1.py`, `export_top_third.py`).
+
+### The Promo Directory (landing page)
+
+`/promo-studio` (org sites; the console mirror re-exports it) is the **Promo Directory**: a table with one row per
+promo ("profile"), 50 a page, server-rendered from query params. Data: `features/promo-model/directory.ts`
+(`listDirectory`) with the pure parts in `directory-core.ts`; view: `features/promo-model/ui/directory-view.tsx`.
+- **Ours / Market** in the filter bar (`?scope=market`): Ours = this brand's promos that are not deleted or merged
+  (tenant read); Market = `listMarketPromos` (`market.ts`). Pulls, predictions and Reporting mail dates are platform reads.
+- Columns: Promo (title + gurus), Publisher, Pub (product, else the first three letters of the creative code), Creative
+  code, Type (`bucket`, else from `promoType`), Mail date, Tier, Predicted.
+- **Mail date**: `promos.mail_month`, else Reporting's earliest mail date for the creative code (`sales_records`, else
+  the pull's mail month), else the testbed mail month (`model/artifacts/mail-months.json`), else the run start date (greyed).
+- **Tier**: the current same-list pull (`promo_pulls`, `kind = current`, the promo's bucket; Reporting wins over the
+  testbed) → `pull_rank`: Top 10% ≥ 0.9, Upper 0.65–0.9, Middle 0.35–0.65, Lower 0.1–0.35, Bottom 10% < 0.1; "—"
+  with no result.
+- **Predicted**: the current prediction's band, with "backtest" unless its context is `pre_mail`.
+- Filter bar directly above the table, one row that wraps on mobile: search (`q`: title, publisher, guru, publication,
+  code), `publisher`, `pub`, `type`, `tier` (or `none`), `band` (or `none`), `from`/`to` (mail months), `sort`
+  (`mail_desc` default, `mail_asc`, `title`, `tier`), `page`. Active filters show as removable chips with **Clear filters**.
+- A row opens `/promo-studio/<id>` or `/promo-studio/market/<id>`. **+ Upload promo** opens the create form at
+  `/promo-studio/new`. Never shows money (revenue, orders, price).
+- The layout no longer has a promo-list sidebar: every tab renders full width, the tab bar (`InsightsNav`) starts with
+  **Promo Directory**, and a promo profile shows "← Promo Directory". The publishers/gurus entity tab (`/promo-studio/directory`)
+  is labelled **Publishers & gurus**.
 
 ### The promo record page
 
@@ -107,7 +131,7 @@ Where it lives:
 
 ### Market promos (read-only)
 
-The promo list in the sidebar has **Ours** and **Market** chips. **Market** (`?scope=market`) lists market promos:
+The Promo Directory's filter bar has **Ours** and **Market**. **Market** (`?scope=market`) lists market promos:
 promos with `ownership = external` (captured by PubCommand staff in the console workspace), not deleted and not merged,
 from every publisher, searchable and filterable by Front-end / Back-end. Each opens `/promo-studio/market/<id>` (org
 sites and the console mirror), the promo record with `writable=false`: no drafts, scoring, edits, review, results or

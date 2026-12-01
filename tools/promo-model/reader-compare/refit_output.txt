@@ -1,0 +1,25 @@
+Gemini runs: r1 2, r2 2, opening 2; Claude Opus 5.5 r2 re-reads 2
+
+variant                                                         25-01  25-07  25-10  26-01  26-04   mean  later    fe    be  within
+production (Claude r1, r2, opening)                             +0.62  +0.59  +0.63  +0.63  +0.63  +0.618 +0.619 +0.56 +0.44  +0.35
+   copy score only                                              +0.47  +0.54  +0.54  +0.53  +0.61  +0.539 +0.555 +0.50 +0.42  +0.25
+noise ref: Claude Opus 5.5 re-read of r2 in place of stored r2  +0.61  +0.57  +0.61  +0.61  +0.60  +0.602 +0.599 +0.52 +0.43  +0.32
+   copy score only                                              +0.47  +0.52  +0.51  +0.49  +0.59  +0.515 +0.526 +0.44 +0.42  +0.18
+Gemini r2 only (2 runs)                                         +0.64  +0.59  +0.63  +0.62  +0.62  +0.619 +0.615 +0.55 +0.47  +0.35
+   copy score only                                              +0.50  +0.54  +0.54  +0.54  +0.60  +0.544 +0.555 +0.47 +0.44  +0.23
+Gemini r1 only (2 runs)                                         +0.61  +0.56  +0.63  +0.62  +0.61  +0.604 +0.603 +0.51 +0.45  +0.29
+   copy score only                                              +0.44  +0.50  +0.48  +0.47  +0.59  +0.496 +0.510 +0.40 +0.43  +0.16
+Gemini opening only (2 runs)                                    +0.61  +0.57  +0.65  +0.63  +0.65  +0.623 +0.627 +0.55 +0.43  +0.33
+   copy score only                                              +0.46  +0.53  +0.54  +0.51  +0.61  +0.529 +0.548 +0.46 +0.40  +0.20
+Gemini for r1 + r2 + opening (2 runs each)                      +0.62  +0.55  +0.64  +0.61  +0.64  +0.613 +0.611 +0.51 +0.46  +0.27
+   copy score only                                              +0.44  +0.47  +0.47  +0.49  +0.64  +0.502 +0.518 +0.37 +0.43  +0.08
+Gemini for r1 + r2 + opening, run 1 only                        +0.64  +0.56  +0.64  +0.62  +0.63  +0.619 +0.614 +0.53 +0.43  +0.30
+   copy score only                                              +0.48  +0.52  +0.51  +0.50  +0.64  +0.532 +0.544 +0.44 +0.41  +0.17
+Gemini for r1 + r2 + opening, run 2 only                        +0.59  +0.55  +0.63  +0.61  +0.63  +0.601 +0.604 +0.50 +0.45  +0.25
+   copy score only                                              +0.39  +0.46  +0.47  +0.49  +0.63  +0.489 +0.513 +0.36 +0.43  +0.03
+Averaged Claude + Gemini, r1 + r2 + opening                     +0.63  +0.57  +0.63  +0.64  +0.65  +0.622 +0.621 +0.55 +0.46  +0.31
+   copy score only                                              +0.45  +0.52  +0.51  +0.53  +0.62  +0.527 +0.546 +0.45 +0.46  +0.17
+Averaged Claude + Gemini, r2 only                               +0.63  +0.58  +0.63  +0.62  +0.61  +0.615 +0.612 +0.56 +0.45  +0.34
+   copy score only                                              +0.49  +0.55  +0.53  +0.55  +0.59  +0.542 +0.555 +0.50 +0.43  +0.26
+
+within = per cut, prediction and pull_rank minus their product means among test promos of products with 3+ test promos; mean over cuts (n per cut [55, 39, 34, 28, 15]).

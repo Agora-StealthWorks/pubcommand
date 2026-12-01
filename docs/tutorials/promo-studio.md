@@ -4,7 +4,7 @@ app: promo-studio
 category: Apps
 audience: platform-wide
 order: 40
-summary: Upload a sales letter, video script or webinar script, get a full written review, and see a blind prediction of how well it will pull (Low, Middle or High). Add new drafts and score them before you mail, and browse other publishers' promos under Market.
+summary: Upload a sales letter, video script or webinar script, get a full written review, and see a blind prediction of how well it will pull (Low, Middle or High). Add new drafts and score them before you mail, find any promo in the Promo Directory, and browse other publishers' promos under Market.
 ---
 
 # Get a copy review of a promo with Promo Analyzer
@@ -19,10 +19,35 @@ summary: Upload a sales letter, video script or webinar script, get a full writt
 > - **Lessons**: notes about what worked and what didn't, kept for reference. They don't change reviews or predictions.
 > - **Pre-mail prediction**: a prediction made before the promo mails. Only these are used to check how good the model is. Anything else (an old promo, one already selling, one brought in from iSpy or Intel) is a **backtest**.
 
-## Analyze a promo
+## Find a promo in the Promo Directory
+
+The **Promo Directory** is the first page you see when you open **Promo Analyzer**. It is a table with one row per promo.
 
 1. Open **Promo Analyzer** in the left menu.
-   *You'll see:* **Analyze a promo** on the right and **Past reviews** on the left.
+   *You'll see:* **Promo Directory** at the top, the tabs (**Promo Directory**, **Copy lab**, **Performance**, **Lessons**, **Publishers & gurus**, **Bulk re-analyze**, **Training library**), and a filter bar right above the table.
+2. In the filter bar, pick **Ours** (your brand's promos) or **Market** (other publishers' promos, read-only).
+3. Type in the search box to find a title, publisher, guru or code.
+4. Narrow the list with the drop-downs: **All publishers**, **All publications**, **Any type** (Front-end or Back-end), **Any tier**, **Any prediction**, and the **Mailed … to …** months. Choose how to sort (**Newest mail date**, **Oldest mail date**, **Title A–Z**, **Best tier first**). Click **Apply**.
+5. Each filter you use shows as a small chip under the bar. Click a chip's **×** to remove that filter, or **Clear filters** to remove them all.
+6. Click any row to open that promo's page with all its tabs.
+
+What the columns mean:
+- **Promo**: the title, with the guru(s) underneath.
+- **Publisher**, **Pub** (the publication code, like TPU) and **Creative code**.
+- **Type**: Front-end or Back-end.
+- **Mail date**: the month it first mailed, like "Mar 2025". A grey date means no mail date is known yet and it shows the date the promo started running instead.
+- **Tier**: how the promo really sold compared with other promos sent to the same lists: **Top 10%**, **Upper**, **Middle**, **Lower** or **Bottom 10%**. A dash means there is no result yet.
+- **Predicted**: the Promo Model's band (**High**, **Middle** or **Low**). **backtest** next to it means it was scored after the promo mailed, so it is not a real forecast.
+
+Tips:
+- The table shows 50 promos a page. Use **Next →** and **← Previous** at the bottom.
+- Click the **Promo**, **Mail date** or **Tier** column heading to sort by it. Click **Mail date** again to flip the order.
+- The directory never shows revenue or orders.
+
+## Analyze a promo
+
+1. Open **Promo Analyzer** in the left menu and click **+ Upload promo** (top right of the Promo Directory).
+   *You'll see:* the **Analyze a promo** page.
 
 2. Add the promo one of two ways:
    - **Promo file**: a Word (.docx) or PDF file up to 50 MB. Scanned PDFs work too.
@@ -37,7 +62,7 @@ summary: Upload a sales letter, video script or webinar script, get a full writt
    *You'll see:* the review being written live: headline and the 4 U's, outline, the 16-Word Sales Letter, offer, tease and promo facts.
 5. When the review is done, the **prediction** starts by itself if you filled in the **Planned mail month**. It takes a few minutes. Without a planned month, or for an older promo, click **Score now** on the promo page when you want one.
 
-You can close the tab. The review and the prediction finish anyway and appear under **Past reviews**.
+You can close the tab. The review and the prediction finish anyway and appear in the **Promo Directory**.
 
 ## Read the prediction
 
@@ -85,8 +110,8 @@ Market promos are promos from other publishers (for example Paradigm, Banyan or 
 collected. Every organization can read them, like a shared swipe file. You can't change them.
 
 1. Open **Promo Analyzer**.
-2. Above the search box in the promo list, click **Market**. (Click **Ours** to go back to your own promos.)
-3. Type in the search box to find a title, publisher, expert or code. Click **Front-end** or **Back-end** to show only that kind. Click it again to show all.
+2. In the filter bar of the **Promo Directory**, click **Market**. (Click **Ours** to go back to your own promos.)
+3. Type in the search box to find a title, publisher, guru or code. Pick **Front-end** or **Back-end** under **Any type** to show only that kind, then click **Apply**.
 4. Click a promo to open it. The top says **Market promo · captured by PubCommand staff · read-only**.
 5. Read its headline, the predicted pull, the **Breakdown**, **Copy factors** and **Versions & drafts**.
 
@@ -126,7 +151,7 @@ Everything you teach also goes into your brand's **Brain**.
 - **Copy lab**: rank drafts for the same product before you split-test them.
 - **Performance**: how analyzed promos did.
 - **Lessons**: earlier lessons, kept as history and reference.
-- **Directory**: all promos in one list.
+- **Publishers & gurus**: every publisher, guru and product in your promos, where you can merge or hide names (this tab used to be called Directory).
 - **Bulk re-analyze**: run reviews again on many promos.
 - **Training library**: examples the analyzer learns from.
 

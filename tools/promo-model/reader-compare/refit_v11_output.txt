@@ -1,0 +1,44 @@
+one-hot levels, stored: [('kind', 'full'), ('kind', 'upsell'), ('format', 'letter'), ('format', 'event'), ('format', 'interview'), ('lead_type', 'promise'), ('lead_type', 'secret'), ('lead_type', 'offer'), ('lead_type', 'story'), ('lead_type', 'proclamation'), ('lead_type', 'problem_solution'), ('emotion', 'greed'), ('emotion', 'fear'), ('emotion', 'curiosity'), ('emotion', 'hope'), ('emotion', 'anger')] 
+               API   : [('kind', 'full'), ('kind', 'upsell'), ('format', 'letter'), ('format', 'event'), ('format', 'interview'), ('lead_type', 'promise'), ('lead_type', 'secret'), ('lead_type', 'offer'), ('lead_type', 'proclamation'), ('lead_type', 'story'), ('emotion', 'greed'), ('emotion', 'hope'), ('emotion', 'fear'), ('emotion', 'curiosity'), ('emotion', 'anger')]
+
+variant                                       25-01  25-07  25-10  26-01  26-04   mean  later    fe    be  within
+v1: stored readings (production v1)           +0.62  +0.59  +0.63  +0.63  +0.63  +0.618 +0.619 +0.56 +0.44  +0.35
+   copy score only                            +0.47  +0.54  +0.54  +0.53  +0.61  +0.539 +0.555 +0.50 +0.42  +0.25
+   4a full reading alone                      +0.49  +0.45  +0.45  +0.40  +0.40  +0.439 +0.428 +0.42 +0.23  +0.36
+   4b second reading alone                    +0.30  +0.43  +0.44  +0.38  +0.40  +0.388 +0.411 +0.24 +0.45  +0.17
+   4c opening alone                           +0.37  +0.36  +0.35  +0.37  +0.52  +0.394 +0.400 +0.36 +0.27  +0.13
+v1 on API readings, no refit                  +0.63  +0.59  +0.65  +0.64  +0.64  +0.630 +0.630 +0.58 +0.38  +0.35
+   copy score only                            +0.51  +0.54  +0.58  +0.56  +0.60  +0.557 +0.570 +0.50 +0.39  +0.21
+   4a full reading alone                      +0.48  +0.48  +0.47  +0.47  +0.49  +0.475 +0.474 +0.46 +0.23  +0.24
+   4b second reading alone                    +0.31  +0.41  +0.42  +0.35  +0.28  +0.352 +0.364 +0.13 +0.41  -0.00
+   4c opening alone                           +0.44  +0.41  +0.47  +0.44  +0.52  +0.455 +0.459 +0.39 +0.18  +0.23
+v1.1: refit on API readings                   +0.59  +0.54  +0.63  +0.63  +0.66  +0.610 +0.615 +0.52 +0.42  +0.28
+   copy score only                            +0.40  +0.47  +0.46  +0.52  +0.62  +0.494 +0.518 +0.34 +0.42  +0.06
+   4a full reading alone                      +0.34  +0.39  +0.37  +0.46  +0.52  +0.417 +0.436 +0.21 +0.26  +0.07
+   4b second reading alone                    +0.31  +0.36  +0.34  +0.30  +0.34  +0.328 +0.332 +0.09 +0.39  -0.02
+   4c opening alone                           +0.20  +0.25  +0.31  +0.29  +0.48  +0.305 +0.331 +0.28 +0.13  +0.07
+v1.1, run1 only                               +0.59  +0.55  +0.63  +0.63  +0.67  +0.613 +0.619 +0.51 +0.43  +0.26
+   copy score only                            +0.40  +0.47  +0.47  +0.52  +0.63  +0.497 +0.522 +0.32 +0.43  +0.02
+   4a full reading alone                      +0.34  +0.39  +0.40  +0.50  +0.52  +0.431 +0.454 +0.22 +0.24  +0.03
+   4b second reading alone                    +0.33  +0.37  +0.35  +0.31  +0.32  +0.336 +0.337 +0.06 +0.37  -0.09
+   4c opening alone                           +0.20  +0.22  +0.32  +0.31  +0.55  +0.318 +0.349 +0.28 +0.15  +0.06
+v1.1, run2 only                               +0.57  +0.53  +0.63  +0.63  +0.66  +0.603 +0.611 +0.52 +0.40  +0.27
+   copy score only                            +0.39  +0.44  +0.43  +0.48  +0.61  +0.471 +0.491 +0.32 +0.39  +0.03
+   4a full reading alone                      +0.33  +0.39  +0.37  +0.44  +0.50  +0.405 +0.425 +0.20 +0.28  +0.04
+   4b second reading alone                    +0.29  +0.31  +0.33  +0.31  +0.33  +0.315 +0.321 +0.11 +0.37  +0.02
+   4c opening alone                           +0.17  +0.16  +0.22  +0.22  +0.46  +0.245 +0.265 +0.20 +0.11  +0.01
+refit, API r1 only (stored others)            +0.63  +0.56  +0.64  +0.64  +0.66  +0.628 +0.628 +0.55 +0.44  +0.31
+   copy score only                            +0.45  +0.52  +0.51  +0.54  +0.62  +0.528 +0.548 +0.43 +0.43  +0.16
+   4a full reading alone                      +0.34  +0.39  +0.37  +0.46  +0.52  +0.417 +0.436 +0.21 +0.26  +0.07
+   4b second reading alone                    +0.30  +0.43  +0.44  +0.38  +0.40  +0.388 +0.411 +0.24 +0.45  +0.17
+   4c opening alone                           +0.37  +0.36  +0.35  +0.37  +0.52  +0.394 +0.400 +0.36 +0.27  +0.13
+refit, API r2 only (stored others)            +0.61  +0.57  +0.61  +0.61  +0.60  +0.602 +0.599 +0.52 +0.43  +0.32
+   copy score only                            +0.47  +0.52  +0.51  +0.49  +0.59  +0.515 +0.526 +0.44 +0.42  +0.18
+   4a full reading alone                      +0.49  +0.45  +0.45  +0.40  +0.40  +0.439 +0.428 +0.42 +0.23  +0.36
+   4b second reading alone                    +0.31  +0.36  +0.34  +0.30  +0.34  +0.328 +0.332 +0.09 +0.39  -0.02
+   4c opening alone                           +0.37  +0.36  +0.35  +0.37  +0.52  +0.394 +0.400 +0.36 +0.27  +0.13
+refit, API opening only (stored others)       +0.59  +0.58  +0.64  +0.63  +0.65  +0.619 +0.626 +0.56 +0.42  +0.36
+   copy score only                            +0.44  +0.52  +0.54  +0.54  +0.64  +0.537 +0.561 +0.49 +0.41  +0.24
+   4a full reading alone                      +0.49  +0.45  +0.45  +0.40  +0.40  +0.439 +0.428 +0.42 +0.23  +0.36
+   4b second reading alone                    +0.30  +0.43  +0.44  +0.38  +0.40  +0.388 +0.411 +0.24 +0.45  +0.17
+   4c opening alone                           +0.20  +0.25  +0.31  +0.29  +0.48  +0.305 +0.331 +0.28 +0.13  +0.07

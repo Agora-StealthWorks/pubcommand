@@ -4,10 +4,11 @@ import { TIER_LABELS, TIER_TONE, type TierKey } from "../../../../../modules/pro
 import { calibrationStats, type CalibrationPoint } from "../../../../../modules/promo-studio/similar";
 
 export const INSIGHT_VIEWS = [
+  ["", "Promo Directory"],
   ["copy-lab", "Copy lab"],
   ["performance", "Performance"],
   ["lessons", "Lessons"],
-  ["directory", "Directory"],
+  ["directory", "Publishers & gurus"],
   ["bulk", "Bulk re-analyze"],
   ["training", "Training library"],
 ] as const;
@@ -18,7 +19,7 @@ export function InsightsNav({ active }: { active: string }) {
       {INSIGHT_VIEWS.map(([key, label]) => (
         <Link
           key={key}
-          href={`/promo-studio/${key}`}
+          href={key ? `/promo-studio/${key}` : "/promo-studio"}
           className={`inline-flex min-h-11 shrink-0 items-center border-b-2 px-3 text-sm font-medium ${active === key ? "border-accent text-accent" : "border-transparent text-muted hover:text-ink"}`}
         >
           {label}
