@@ -1,6 +1,6 @@
 /**
  * The Promo Directory (the Promo Analyzer's landing page): one row per promo, for the organization (Our promos), other
- * organizations' sent promos (Sent by other organizations), the market library (Market) or, in the console, the
+ * organizations' shared promos (Shared by other organizations), the market library (Market) or, in the console, the
  * complete collection. Server-only, read-only.
  *
  * listDirectory reads through collection.ts (platformTx with explicit filters: organization, brands, market, the
@@ -176,7 +176,7 @@ export type DirectoryOption = { id: string; label: string };
  * One page of the directory for the scope, after search, filters and sort.
  * - ours: the whole organization (every brand, or only `brandIds` for a member limited to one brand);
  * - market: external promos (the market library);
- * - shared: other organizations' sent promos they share (sharing.ts), only while the platform switch is on;
+ * - shared: other organizations' promos shown to all organizations (visibility.ts, sharing.ts), only while the platform switch is on;
  * - all (the console, `console: true`): every live promo of every organization and brand, the market library included.
  * In the console, "ours" means "all". One collection read and one pull read per view; names come from the cached
  * registry index; counts are the filtered length (no per-row queries).

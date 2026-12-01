@@ -172,7 +172,7 @@ promo keeps its row with `merged_into_id` set to the surviving promo.
   are readable by every organization with Promo Analyzer access (`promo.read`) as a shared swipe library. Only the owner
   organization (and console staff, in the console workspace) can edit a promo, add drafts or score it.
 - **Where people see them.** The Promo Directory's filter bar has **Our promos** (the whole organization, every brand),
-  **Sent by other organizations** (promos shown to all organizations, below) and **Market** (`?scope=market`, with the same search and filters). A market row opens `/promo-studio/market/<id>` (organization sites and the
+  **Shared by other organizations** (promos shown to all organizations, below) and **Market** (`?scope=market`, with the same search and filters). A market row opens `/promo-studio/market/<id>` (organization sites and the
   console): the promo record, read-only, under the line "Market promo · captured by PubCommand staff · read-only". It
   shows the headline, the prediction, the breakdown, copy factors and versions; no review, results, files or actions.
 - **What a market read returns.** `features/promo-model/market.ts`: `listMarketPromos({ query, product, bucket, band,
@@ -203,16 +203,24 @@ Every promo has one **visibility** (`features/promo-model/visibility.ts`). It re
   organizations** tab and on `/promo-studio/shared/<id>` (market promos in the **Market** tab instead): no money, and
   the copy only when the owner shares it (**Include the copy**).
 - **Platform admins only** (`platform`): only the console sees it. It is hidden from every organization, **the owner
-  included**: its own directory, the promo's page (and its Word export), the Analyzer list, the wiki's promos box and
-  organization AI agents leave it out. Platform agents and the console read it.
+  included**: its own directory, the promo's page (and its Word export, files, live analysis and Package pages), the
+  Analyzer list, Publishers & gurus, lessons, the best-performers gallery, Copy lab, the head-to-head group, the wiki's
+  promos box and organization AI agents (including IRIS rows) leave it out (`visibility.ts#ownerWhere`; the console
+  workspace is exempt). Platform agents and the console read it.
 
 **The default** (when no platform admin has chosen), in this order:
 1. a market promo (`ownership` external) → All organizations;
-2. a promo with a creative code (a `promo_codes` creative row) → All organizations;
-3. no publication and no publisher → Organization only, or Platform admins only for a promo of the console workspace;
-4. its publication (else its publisher) is linked to a PubCommand organization (registry `linked_organization_id`) →
+2. any other promo of the **console workspace** → Platform admins only. Console promos are never shared by default:
+   only a platform admin's explicit **All organizations** (`visibility_source` = `staff`) shares one (Stephen has not
+   confirmed sharing them by default);
+3. a promo with a creative code (a `promo_codes` creative row) → All organizations;
+4. no publication and no publisher → Organization only;
+5. a linked publication or publisher the reader cannot see (row-level security, deleted, or the publication's
+   publisher missing) → Organization only: the rule fails closed, so a hidden or deleted registry row never makes a
+   promo All organizations. A deleted publication or publisher counts as not linked;
+6. its publication (else its publisher) is linked to a PubCommand organization (registry `linked_organization_id`) →
    Organization only;
-5. otherwise (Brownstone, competitors and other houses that are not on PubCommand) → All organizations.
+7. otherwise (Brownstone, competitors and other houses that are not on PubCommand) → All organizations.
 
 **How it is stored.** `promos.visibility` is NULL and `promos.visibility_source` is `default` until a platform admin
 chooses; then `visibility` holds the choice and `visibility_source` is `staff` (a CHECK constraint keeps the two in

@@ -58,7 +58,7 @@ export type CollectionRow = {
   defaultVisibility: string;
   /** No registry publisher or no guru (role guru) yet: "Add publisher and guru". */
   missingLinks: boolean;
-  /** The owner shares sent promos / their copy (org_settings; default on). */
+  /** The owner shares its promos / their copy (org_settings; default on). */
   shares: boolean;
   sharesCopy: boolean;
 };
@@ -113,7 +113,8 @@ export async function readCollection(q: CollectionQuery): Promise<CollectionRow[
         AND (${sharedFor}::uuid IS NULL OR NOT EXISTS (SELECT 1 FROM promo_versions dv WHERE dv.id = pr.version_id AND dv.status = 'draft'))
       LEFT JOIN org_settings s ON s.organization_id = p.organization_id
       -- The visibility in effect: the staff choice, else the default (computed now, so it follows links and codes).
-      CROSS JOIN LATERAL (SELECT promo_default_visibility(p.id) AS d) dv
+      -- OFFSET 0 keeps the subquery from being inlined, so the function runs once per row.
+      CROSS JOIN LATERAL (SELECT promo_default_visibility(p.id) AS d OFFSET 0) dv
       CROSS JOIN LATERAL (SELECT COALESCE(p.visibility, dv.d) AS v, dv.d AS d) vis
       WHERE p.deleted_at IS NULL AND p.merged_into_id IS NULL
         AND (${promoId}::uuid IS NULL OR p.id = ${promoId}::uuid)

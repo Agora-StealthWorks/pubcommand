@@ -71,6 +71,7 @@ beforeAll(async () => {
   promo.external = await make(consoleId, consoleBrand!.id, { title: `${tag} F market`, ownership: "external" });
   promo.consoleBare = await make(consoleId, consoleBrand!.id, { title: `${tag} G console, no links` });
   promo.consoleLinked = await make(consoleId, consoleBrand!.id, { title: `${tag} H console, outside publisher`, publisherRefId: ids.outsidePublisher });
+  await code(consoleId, promo.consoleLinked, "9");
   await setPlatformSharing(true, null);
 });
 
@@ -101,8 +102,27 @@ describe("the default rule", () => {
     expect((await valueOf(promo.outsidePubOnly)).value).toBe("all");
     expect((await valueOf(promo.bare)).value).toBe("organization");
     expect((await valueOf(promo.external)).value).toBe("all");
+    // Console-workspace promos (not market ones) stay with platform admins, even with a code and an outside publisher.
     expect((await valueOf(promo.consoleBare)).value).toBe("platform");
-    expect((await valueOf(promo.consoleLinked)).value).toBe("all");
+    expect((await valueOf(promo.consoleLinked)).value).toBe("platform");
+  });
+
+  it("fails closed: a deleted publication or publisher never makes a promo shown to all organizations", async () => {
+    await platformTx((tx) => tx.ispyPublication.update({ where: { id: ids.outsidePub }, data: { deletedAt: new Date() } }));
+    try {
+      expect((await valueOf(promo.outsidePubOnly)).value).toBe("organization");
+    } finally {
+      await platformTx((tx) => tx.ispyPublication.update({ where: { id: ids.outsidePub }, data: { deletedAt: null } }));
+    }
+    await platformTx((tx) => tx.ispyPublisher.update({ where: { id: ids.outsidePublisher }, data: { deletedAt: new Date() } }));
+    try {
+      // The promo's own publisher, and the publisher of its publication.
+      expect((await valueOf(promo.outside)).value).toBe("organization");
+      expect((await valueOf(promo.outsidePubOnly)).value).toBe("organization");
+    } finally {
+      await platformTx((tx) => tx.ispyPublisher.update({ where: { id: ids.outsidePublisher }, data: { deletedAt: null } }));
+    }
+    expect((await valueOf(promo.outsidePubOnly)).value).toBe("all");
   });
 
   it("follows a new creative code and a registry organization link at once (computed at read time)", async () => {
@@ -150,7 +170,8 @@ describe("a platform admin's choice", () => {
 describe("read paths", () => {
   it("other organizations see only promos shown to all organizations, in the list and the profile", async () => {
     const shared = await idsOf(list(ids.viewer, "shared"));
-    expect(shared).toEqual(expect.arrayContaining([promo.linkedWithCode, promo.outside, promo.outsidePubOnly, promo.consoleLinked]));
+    expect(shared).toEqual(expect.arrayContaining([promo.linkedWithCode, promo.outside, promo.outsidePubOnly]));
+    expect(shared).not.toContain(promo.consoleLinked);
     expect(shared).not.toContain(promo.linkedNoCode);
     expect(shared).not.toContain(promo.bare);
     expect(shared).not.toContain(promo.consoleBare);
@@ -186,10 +207,23 @@ describe("read paths", () => {
     try {
       const shared = await idsOf(list(ids.viewer, "shared"));
       expect(shared).not.toContain(promo.linkedWithCode);
-      expect(shared).toContain(promo.consoleLinked);
+      expect(shared).not.toContain(promo.outside);
     } finally {
       await tenantDb(ids.owner).orgSettings.deleteMany({ where: { organizationId: ids.owner } });
     }
+  });
+
+  it("a console promo is shared only when a platform admin sets it to All organizations", async () => {
+    const viewer = { organizationId: ids.viewer, console: false };
+    expect(await loadSharedPromo(viewer, promo.consoleLinked)).toBeNull();
+    await setPromoVisibility(promo.consoleLinked, "all", null);
+    try {
+      expect(await idsOf(list(ids.viewer, "shared"))).toContain(promo.consoleLinked);
+      expect(await loadSharedPromo(viewer, promo.consoleLinked)).not.toBeNull();
+    } finally {
+      await setPromoVisibility(promo.consoleLinked, null, null);
+    }
+    expect(await idsOf(list(ids.viewer, "shared"))).not.toContain(promo.consoleLinked);
   });
 
   it("\"Platform admins only\" hides a promo from its own organization, other organizations and organization agents", async () => {

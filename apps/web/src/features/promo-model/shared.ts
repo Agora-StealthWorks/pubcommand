@@ -1,5 +1,5 @@
 /**
- * One promo of another organization, read-only: the profile behind "Sent by other organizations" and the console's
+ * One promo of another organization, read-only: the profile behind "Shared by other organizations" and the console's
  * complete collection (docs/PROMO-MODEL.md, "Who sees a promo").
  *
  * - An organization reads it only when its visibility is "All organizations" (visibility.ts) and the sharing rules

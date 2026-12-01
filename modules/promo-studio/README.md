@@ -135,7 +135,7 @@ the filtered length, no per-row queries), with the pure parts in `directory-core
 `features/promo-model/ui/directory-view.tsx`.
 - **Scopes** in the filter bar (`?scope=`): **Our promos** (default) = every brand of the organization (a member limited
   to one brand sees only that brand; `membershipBrandId`), with a **Brand** filter (`brand`) when it has more than one
-  and a Brand column; **Sent by other organizations** (`shared`) = other organizations' sent, shared promos (shown
+  and a Brand column; **Shared by other organizations** (`shared`) = other organizations' promos shown to all organizations (shown
   only while the platform switch is on; `sharing.ts`); **Market** (`market`) = external promos.
 - **The console** (`pubcommand-console` workspace; the console mirror re-exports the page) shows the complete
   collection: **All promos** (`all`, also for `ours`) = every live, unmerged promo of every organization and brand,
@@ -198,7 +198,9 @@ a promo".
 Each promo is **Organization only**, **All organizations** or **Platform admins only** (`features/promo-model/visibility.ts`).
 The default is computed at read time (SQL `promo_default_visibility`): a creative code, or a publisher that is not on
 PubCommand, means All organizations; a PubCommand organization's publication without a creative code means
-Organization only; a console promo with no links means Platform admins only. Platform admins change it with the
+Organization only; a console-workspace promo (not a market promo) means Platform admins only, so console promos are
+shared only when a platform admin sets them to All organizations; a hidden or deleted registry link fails closed
+(Organization only). Platform admins change it with the
 **Visibility** dropdown (console Promo Directory column, and the top of the console's promo page), which saves at once,
 shows "(default)" next to a computed value and offers "Reset to default"; audited `promo.visibility_set` on the
 platform and the organization. "Platform admins only" hides a promo from its own organization too (directory, page,
@@ -218,7 +220,7 @@ current pull) and **+ Add new draft** (the existing draft dialog; the header's b
 
 ### Market promos (read-only)
 
-The Promo Directory's filter bar has **Our promos**, **Sent by other organizations** and **Market**. **Market** (`?scope=market`) lists market promos:
+The Promo Directory's filter bar has **Our promos**, **Shared by other organizations** and **Market**. **Market** (`?scope=market`) lists market promos:
 promos with `ownership = external` (captured by PubCommand staff in the console workspace), not deleted and not merged,
 from every publisher, searchable and filterable by Front-end / Back-end. Each opens `/promo-studio/market/<id>` (org
 sites and the console mirror), the promo record with `writable=false`: no drafts, scoring, edits, review, results or

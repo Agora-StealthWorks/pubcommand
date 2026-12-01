@@ -2,6 +2,7 @@ import { can } from "@pubcommand/core";
 import { tenantDb } from "@pubcommand/db";
 import { isStale } from "@/features/promos/server";
 import { getOrgContext } from "@/lib/org";
+import { ownerWhere } from "@/features/promo-model/visibility";
 
 /** The analysis answer so far, for the live view to poll while a run streams. */
 export async function GET(_request: Request, { params }: { params: Promise<{ slug: string; promoId: string }> }) {
@@ -12,7 +13,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
   }
   if (!/^[0-9a-f-]{36}$/i.test(promoId)) return Response.json({ error: "Not found" }, { status: 404 });
   const promo = await tenantDb(ctx.resolved.id).promo.findFirst({
-    where: { id: promoId, brandId: ctx.brand.id, deletedAt: null },
+    // "Platform admins only" promos are hidden from their organization (the console reads them).
+    where: { id: promoId, brandId: ctx.brand.id, deletedAt: null, ...(await ownerWhere(ctx.resolved.id)) },
     select: { analysisStatus: true, analysisError: true, analysisLive: true, analysisStartedAt: true, updatedAt: true },
   });
   if (!promo) return Response.json({ error: "Not found" }, { status: 404 });

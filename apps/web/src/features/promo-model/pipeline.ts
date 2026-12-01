@@ -20,6 +20,7 @@
  * excerpts). Results (pulls, sales, the corpus's pullRank) are read only to decide `late`, the product average
  * and the result shown later; none of them goes into a request.
  */
+import { ownerWhere } from "./visibility";
 import MAIL_MONTHS from "../../../../../modules/promo-studio/model/artifacts/mail-months.json";
 import { DEFAULT_MODEL, jevConfigured } from "@pubcommand/ai";
 import { readS3Config } from "@pubcommand/core";
@@ -386,7 +387,7 @@ async function versionToScore(db: Db, ctx: Ctx, promo: PromoRow, versionId: stri
 
 /** This organization's own scored promos of the product (for the head-to-head group). */
 async function ownProductPromos(db: Db, promo: PromoRow, product: string): Promise<OwnPromo[]> {
-  const others = await db.promo.findMany({ where: { id: { not: promo.id }, deletedAt: null, mergedIntoId: null, currentPredictionId: { not: null } }, select: { id: true, title: true, filename: true, promoCode: true, currentPredictionId: true } });
+  const others = await db.promo.findMany({ where: { id: { not: promo.id }, deletedAt: null, mergedIntoId: null, currentPredictionId: { not: null }, ...(await ownerWhere(promo.organizationId)) }, select: { id: true, title: true, filename: true, promoCode: true, currentPredictionId: true } });
   if (!others.length) return [];
   const predictions = await platformTx((tx) =>
     tx.promoPrediction.findMany({ where: { id: { in: others.map((o) => o.currentPredictionId!) }, product }, select: { promoId: true, versionId: true, codeKey: true, creativeCode: true, mailMonth: true, bucket: true } }),

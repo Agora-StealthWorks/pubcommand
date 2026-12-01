@@ -33,7 +33,7 @@ The **Promo Directory** is the first page you see when you open **Promos**. It i
    *You'll see:* **Promo Directory** at the top and a filter bar right above the table.
 2. In the filter bar, pick one of the three tabs:
    - **Our promos**: every promo of your organization, from all its brands (for example both Monument Traders Alliance and The Oxford Club). If you can only work in one brand, you only see that brand.
-   - **Sent by other organizations**: promos other organizations on PubCommand share with everyone, read-only (see below).
+   - **Shared by other organizations**: promos other organizations on PubCommand share with everyone, read-only (see below).
    - **Market**: other publishers' promos the PubCommand team collected, read-only.
 3. Type in the search box to find a title, publisher, guru or code.
 4. Narrow the list with the drop-downs: **All brands** (when your organization has more than one), **All publishers**, **All publications**, **All gurus**, **Any type** (Front-end or Back-end), **Any tier**, **Any prediction**, **Copy: any** (**Has copy** or **Missing copy**), and the **Mailed … to …** months. Choose how to sort (**Newest mail date**, **Oldest mail date**, **Title A–Z**, **Best tier first**). Click **Apply**.
@@ -175,9 +175,9 @@ Other organizations on PubCommand share some of their promos with everyone, so y
 promos shown to all organizations, and never their revenue, orders or any other money.
 
 1. In the left menu, click **Promos** → **Promo Directory**.
-2. In the filter bar, click **Sent by other organizations**.
+2. In the filter bar, click **Shared by other organizations**.
 3. Search and filter the same way as **Our promos**.
-4. Click a promo to open its read-only page. The top says **Sent by another organization · read-only**.
+4. Click a promo to open its read-only page. The top says **Shared by another organization · read-only**.
    *You'll see:* an **At a glance** box with the publisher, publication, guru, creative code, type, mail date, the real
    **Result** (grade and tier) and the **Predicted** grade. If the other organization shares its copy, the page also shows
    the headline, the **Breakdown**, **Copy factors** and **Versions & drafts**. If not, it says so.
@@ -185,7 +185,7 @@ promos shown to all organizations, and never their revenue, orders or any other 
 Good to know:
 - Which promos show here: by default, promos with a creative code and promos of publishers that are not on PubCommand. A promo of a PubCommand organization's publication without a creative code stays with its organization. PubCommand's platform admins can change this for any promo.
 - You can't edit, add drafts to or score another organization's promo.
-- If you don't see the **Sent by other organizations** tab, PubCommand has sharing turned off for now.
+- If you don't see the **Shared by other organizations** tab, PubCommand has sharing turned off for now.
 - Your organization admin decides whether your own promos are shared at all: **Settings → General → Promo sharing**.
 
 ## Add the copy to a promo that has results but no copy
