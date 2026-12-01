@@ -2,7 +2,7 @@ import { execSync } from "node:child_process";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Prisma, platformTx } from "@pubcommand/db";
 import { parseView, salesBreakdown, salesReport } from "./queries";
-import { captureDaily, clearHistory, DAILY_SOURCE, HISTORY_SOURCE, startHistoryImport, stepHistoryImport } from "./sync";
+import { backfillMailDates, captureDaily, clearHistory, DAILY_SOURCE, HISTORY_SOURCE, startHistoryImport, stepHistoryImport } from "./sync";
 
 /**
  * Reporting → Sales capture. The daily sheet is wiped each morning, so a day that drops off must stay saved; the
@@ -161,6 +161,25 @@ describe("captureDaily", () => {
     const result = await captureDaily({ fetchImpl: fakeFetch, now: NOW });
     expect(result.status).toBe("FAILED");
     expect(result.message).toContain("Creative code");
+  });
+});
+
+describe("mail date backfill", () => {
+  it("fills the mail month from rows saved before it was mapped, in batches", async () => {
+    await platformTx(async (tx) => {
+      const capture = await tx.salesCapture.create({ data: { sourceId: HISTORY_SOURCE, contentHash: "b", trigger: "import" } });
+      await tx.salesRecord.createMany({
+        data: [
+          { saleDate: new Date("2022-01-10T00:00:00Z"), creativeCode: "BF-1", extra: { "Month(Promo Mail Date)": "Dec 2021" }, captureId: capture.id },
+          { saleDate: new Date("2022-01-11T00:00:00Z"), creativeCode: "BF-1", extra: { "Month(Promo Mail Date)": "Nov 2021" }, captureId: capture.id },
+          { saleDate: new Date("2022-01-12T00:00:00Z"), creativeCode: "BF-2", extra: { "Month(Promo Mail Date)": "not a month" }, captureId: capture.id },
+        ],
+      });
+    });
+    expect(await backfillMailDates({ batch: 1 })).toMatchObject({ updated: 2 });
+    const report = await salesReport(parseView({ from: "2022-01-01", to: "2022-01-31" }));
+    expect(Object.fromEntries(report.rows.map((r) => [r.key, r.mailDate]))).toEqual({ "BF-1": "2021-11-01", "BF-2": null });
+    expect((await backfillMailDates()).updated).toBe(0);
   });
 });
 

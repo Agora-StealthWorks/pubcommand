@@ -9,8 +9,9 @@ const td = "px-3 py-2.5 align-top";
 const num = "px-3 py-2.5 text-right tabular-nums whitespace-nowrap";
 
 /** "2026-11-03" → "Nov 3, 2026"; "—" when there is none. */
+/** The mail month: "2021-12-01" → "Dec 2021"; "—" when there is none. */
 function mailDay(day: string | null): string {
-  return day ? new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : "—";
+  return day ? new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" }) : "—";
 }
 
 function Aov({ revenueCents, orders }: { revenueCents: number; orders: number }) {

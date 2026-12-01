@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanMapping, effectiveMapping, guessMapping, missingRequired, normalizeSheet, nyDate, parseCount, parseMoneyCents, parseSaleDate } from "./fields";
+import { cleanMapping, effectiveMapping, guessMapping, parseMailDate, missingRequired, normalizeSheet, nyDate, parseCount, parseMoneyCents, parseSaleDate } from "./fields";
 import { aovCents, formatUsd, pubLabel } from "./format";
 import { cutOff, overlaps, tabLabel, tabsFromHtmlview } from "./history-tabs";
 import { parseView, viewParams } from "./queries";
@@ -137,5 +137,18 @@ describe("history tabs", () => {
     ];
     expect(overlaps(tabs)).toEqual([{ a: "A", b: "B", from: "2022-03-31", to: "2022-03-31" }]);
     expect(cutOff(tabs)).toEqual(["A"]);
+  });
+});
+
+describe("mail month", () => {
+  it("reads Agora's Month(Promo Mail Date) as the 1st of the month", () => {
+    expect(guessMapping(["Month(Promo Mail Date)", "Orders"]).mailDate).toBe("Month(Promo Mail Date)");
+    expect(parseMailDate("Dec 2021")).toBe("2021-12-01");
+    expect(parseMailDate("September 2024")).toBe("2024-09-01");
+    expect(parseMailDate("2025-03")).toBe("2025-03-01");
+    expect(parseMailDate("3/2025")).toBe("2025-03-01");
+    expect(parseMailDate("11/28/2026")).toBe("2026-11-28");
+    expect(parseMailDate("Foo 2021")).toBeNull();
+    expect(parseMailDate("")).toBeNull();
   });
 });
