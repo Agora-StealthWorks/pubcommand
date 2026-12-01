@@ -472,3 +472,135 @@ export async function foldPublisherIntoBrand(tx: IspyTx, fromId: string, intoId:
   await mergePublisherInto(tx, fromId, intoId);
   return brandId;
 }
+
+// ── Merging brands, gurus and lists (console → Publications and iSpy → Lists: "Merge N…") ─────────────────────────
+// The in-transaction merges below fold one record (`fromId`, the duplicate) into another (`intoId`, the keeper).
+// Never a hard delete: the duplicate is soft-deleted (brand, list) or ignored (guru), so it can be recovered by hand.
+// The caller checks the rules (features/publications/merge-records.ts), audits and schedules the Brain notes.
+
+/** Names of the duplicate that the keeper does not already go by (its name and aliases), for the keeper's aliases. */
+export function aliasesToAdd(into: { name: string; aliases: readonly string[] }, from: { name: string; aliases: readonly string[] }): string[] {
+  const have = new Set([into.name, ...into.aliases].map((a) => a.trim().toLowerCase()));
+  return uniq([from.name, ...from.aliases]).filter((a) => !have.has(a.toLowerCase()));
+}
+
+/**
+ * A brand into another of the same publisher: its publications (and with them their lists) join the keeper, the
+ * duplicate's name and aliases become the keeper's aliases, the keeper keeps its PubCommand brand link (or takes the
+ * duplicate's when it has none), and the duplicate is soft-deleted.
+ */
+export async function mergeBrandInto(tx: IspyTx, fromId: string, intoId: string): Promise<{ publications: number; aliasesAdded: string[] }> {
+  if (fromId === intoId) return { publications: 0, aliasesAdded: [] };
+  const [from, into] = await Promise.all([tx.ispyBrand.findUnique({ where: { id: fromId } }), tx.ispyBrand.findUnique({ where: { id: intoId } })]);
+  if (!from || !into) return { publications: 0, aliasesAdded: [] };
+  const added = aliasesToAdd(into, from);
+  await tx.ispyBrand.update({ where: { id: fromId }, data: { deletedAt: new Date() } });
+  await tx.ispyBrand.update({ where: { id: intoId }, data: { aliases: [...into.aliases, ...added], linkedBrandId: into.linkedBrandId ?? from.linkedBrandId } });
+  const pubs = await tx.ispyPublication.updateMany({ where: { brandId: fromId }, data: { brandId: intoId } });
+  return { publications: pubs.count, aliasesAdded: added };
+}
+
+const ROLE_RANK: Record<string, number> = { editor: 2, contributor: 1 };
+
+/**
+ * A guru into another of the same feed: publication links move (when both have one, the higher role wins: editor over
+ * contributor), list links and promo links move (a link the keeper has already is kept as it is), Publication Setup
+ * editors linked to the duplicate link to the keeper, the duplicate's name and aliases become the keeper's aliases, the
+ * keeper keeps its publisher (or takes the duplicate's when it has none), and the duplicate is ignored.
+ */
+export async function mergeGuruInto(
+  tx: IspyTx,
+  fromId: string,
+  intoId: string,
+): Promise<{ publications: number; lists: number; promos: number; editors: number; aliasesAdded: string[]; publisherTaken: boolean }> {
+  const none = { publications: 0, lists: 0, promos: 0, editors: 0, aliasesAdded: [] as string[], publisherTaken: false };
+  if (fromId === intoId) return none;
+  const [from, into] = await Promise.all([tx.ispyGuru.findUnique({ where: { id: fromId } }), tx.ispyGuru.findUnique({ where: { id: intoId } })]);
+  if (!from || !into) return none;
+  const added = aliasesToAdd(into, from);
+  const publisherTaken = !into.publisherId && !!from.publisherId;
+  await tx.ispyGuru.update({ where: { id: fromId }, data: { isIgnored: true } });
+  await tx.ispyGuru.update({
+    where: { id: intoId },
+    data: {
+      aliases: [...into.aliases, ...added],
+      ...(publisherTaken ? { publisherId: from.publisherId, publisherSource: from.publisherSource } : {}),
+      notes: into.notes ?? from.notes,
+    },
+  });
+  let publications = 0;
+  for (const link of await tx.ispyGuruPublication.findMany({ where: { guruId: fromId } })) {
+    const key = { guruId: intoId, publicationId: link.publicationId };
+    const has = await tx.ispyGuruPublication.findUnique({ where: { guruId_publicationId: key } });
+    if (!has) await tx.ispyGuruPublication.create({ data: { ...key, role: link.role, source: link.source } });
+    else if ((ROLE_RANK[link.role] ?? 0) > (ROLE_RANK[has.role] ?? 0)) await tx.ispyGuruPublication.update({ where: { guruId_publicationId: key }, data: { role: link.role, source: link.source } });
+    await tx.ispyGuruPublication.delete({ where: { guruId_publicationId: { guruId: fromId, publicationId: link.publicationId } } });
+    publications++;
+  }
+  let lists = 0;
+  for (const link of await tx.ispyGuruList.findMany({ where: { guruId: fromId } })) {
+    const has = await tx.ispyGuruList.findUnique({ where: { guruId_listId: { guruId: intoId, listId: link.listId } } });
+    if (!has) await tx.ispyGuruList.create({ data: { ...link, guruId: intoId } });
+    await tx.ispyGuruList.delete({ where: { guruId_listId: { guruId: fromId, listId: link.listId } } });
+    lists++;
+  }
+  const promoLinks = await tx.promoGuru.findMany({ where: { guruId: fromId }, select: { organizationId: true, promoId: true, role: true, source: true } });
+  if (promoLinks.length) {
+    await tx.promoGuru.createMany({ data: promoLinks.map((l) => ({ ...l, guruId: intoId })), skipDuplicates: true });
+    await tx.promoGuru.deleteMany({ where: { guruId: fromId } });
+  }
+  const editors = await tx.pubEditor.updateMany({ where: { ispyGuruId: fromId }, data: { ispyGuruId: intoId } });
+  // Gurus that named the duplicate as their primary voice name the keeper.
+  for (const g of await tx.ispyGuru.findMany({ where: { primaryGuruIds: { has: fromId } }, select: { id: true, primaryGuruIds: true } })) {
+    await tx.ispyGuru.update({ where: { id: g.id }, data: { primaryGuruIds: uniq(g.primaryGuruIds.map((x) => (x === fromId ? intoId : x))).filter((x) => x !== g.id) } });
+  }
+  return { publications, lists, promos: promoLinks.length, editors: editors.count, aliasesAdded: added, publisherTaken };
+}
+
+/**
+ * A list into another: every reference moves to the keeper (emails, inboxes, routing rules, guru links, list
+ * candidates' results, promo sightings and type fixes), with the keeper's publication and publisher; the keeper fills
+ * its missing Publication Setup link and pub codes from the duplicate, the duplicate's name and synonyms become the
+ * keeper's synonyms, and the duplicate is soft-deleted.
+ */
+export async function mergeListInto(
+  tx: IspyTx,
+  fromId: string,
+  intoId: string,
+): Promise<{ emails: number; inboxes: number; rules: number; sightings: number; gurus: number; synonymsAdded: string[] }> {
+  const none = { emails: 0, inboxes: 0, rules: 0, sightings: 0, gurus: 0, synonymsAdded: [] as string[] };
+  if (fromId === intoId) return none;
+  const [from, into] = await Promise.all([tx.ispyList.findUnique({ where: { id: fromId } }), tx.ispyList.findUnique({ where: { id: intoId } })]);
+  if (!from || !into) return none;
+  const added = aliasesToAdd({ name: into.name, aliases: into.synonyms }, { name: from.name, aliases: from.synonyms });
+  await tx.ispyList.update({ where: { id: fromId }, data: { deletedAt: new Date() } });
+  await tx.ispyList.update({
+    where: { id: intoId },
+    data: {
+      synonyms: [...into.synonyms, ...added],
+      linkedCalendarPublicationId: into.linkedCalendarPublicationId ?? from.linkedCalendarPublicationId,
+      editorialPubCode: into.editorialPubCode ?? from.editorialPubCode,
+      dedicatedPubCode: into.dedicatedPubCode ?? from.dedicatedPubCode,
+      notes: into.notes ?? from.notes,
+    },
+  });
+  const target = { listId: intoId, publisherId: into.publisherId, publicationId: into.publicationId };
+  // Mail that changes publication: its copies' Brain notes are rewritten.
+  if (from.publicationId !== into.publicationId) await markCopiesStale(tx, { listId: fromId });
+  const emails = await tx.ispyEmail.updateMany({ where: { listId: fromId }, data: target });
+  const inboxes = await tx.ispyInbox.updateMany({ where: { listId: fromId }, data: target });
+  const rules = await tx.ispyRoutingRule.updateMany({ where: { listId: fromId }, data: target });
+  await tx.ispyListCandidate.updateMany({ where: { resultListId: fromId }, data: { resultListId: intoId } });
+  const sightings = await tx.ispyPromoSighting.updateMany({ where: { listId: fromId }, data: { listId: intoId, publisherId: into.publisherId } });
+  await tx.ispyTypeCorrection.updateMany({ where: { listId: fromId }, data: { listId: intoId, publisherId: into.publisherId } });
+  let gurus = 0;
+  for (const link of await tx.ispyGuruList.findMany({ where: { listId: fromId } })) {
+    const key = { guruId: link.guruId, listId: intoId };
+    const has = await tx.ispyGuruList.findUnique({ where: { guruId_listId: key } });
+    if (!has) await tx.ispyGuruList.create({ data: { ...link, listId: intoId } });
+    else if (link.isPrimary && !has.isPrimary) await tx.ispyGuruList.update({ where: { guruId_listId: key }, data: { isPrimary: true } });
+    await tx.ispyGuruList.delete({ where: { guruId_listId: { guruId: link.guruId, listId: fromId } } });
+    gurus++;
+  }
+  return { emails: emails.count, inboxes: inboxes.count, rules: rules.count, sightings: sightings.count, gurus, synonymsAdded: added };
+}
