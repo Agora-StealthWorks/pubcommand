@@ -5,7 +5,7 @@ import { analysisDigest } from "../../../../../modules/promo-studio/stored";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
 import { searchMainNotes } from "../main-brain/notes";
 import { normalizeCode } from "../../../../../modules/promo-studio/performance";
-import { NO_FILTERS, brandDirectoryRows, filterRows, loadCurrentPulls, pullFor, type DirectoryRow } from "../promo-model/directory";
+import { NO_FILTERS, brandDirectoryRows, mailDateJson, filterRows, loadCurrentPulls, pullFor, type DirectoryRow } from "../promo-model/directory";
 import { loadPromoModelView } from "../promo-model/view";
 import { OWNER_VISIBLE } from "../promo-model/visibility";
 import { currentAnalysisRow } from "../promos/current";
@@ -231,6 +231,7 @@ const PROMO_TOOLS: Tool[] = [
               creative_code: r.creativeCode,
               bucket: r.bucket,
               mail_month: mailMonthOf(r),
+              ...mailDateJson(r.mailDate),
               predicted: predictedJson(r),
               results_tier: tierLabelOfRank(r.pull?.rank),
               created: r.createdAt.slice(0, 10),
@@ -279,7 +280,8 @@ const PROMO_TOOLS: Tool[] = [
           bucket: view.bucket,
           bucket_source: view.typeSource ?? null,
           creative_code: view.creativeCode,
-          mail_month: view.mailMonth ?? null,
+          mail_month: view.mailDate?.value.slice(0, 7) ?? view.mailMonth ?? null,
+          ...mailDateJson(view.mailDate),
           codes: view.codes,
           breakdown: view.breakdown,
           prediction: view.prediction ? predictionJson(view.prediction) : null,
@@ -328,6 +330,7 @@ const PROMO_TOOLS: Tool[] = [
           lists: r.pull!.lists,
           measured: r.pull!.measured,
           mail_month: mailMonthOf(r),
+          ...mailDateJson(r.mailDate),
         }));
         out.note = "Same-list results: pull rank is how the promo sold against other promos mailed to the same lists (0-100 within its bucket).";
       }
@@ -387,6 +390,7 @@ const PROMO_TOOLS: Tool[] = [
             pull_rank: pct100(r.pull?.rank),
             predicted: predictedJson(r),
             mail_month: mailMonthOf(r),
+            ...mailDateJson(r.mailDate),
           })),
           legacy_starred: starred.map((r) => ({ id: r.id, title: r.title, headline: digests.get(r.id)?.headline.headline || null, results_tier: tierLabelOfRank(r.pull?.rank) })),
           note: "basis results: measured on the same lists (Top 10% or Upper). basis predicted: no result yet, the Promo Model predicts High. legacy_starred: promos starred as best performers in the old Analyzer (a person's pick, not a measure).",

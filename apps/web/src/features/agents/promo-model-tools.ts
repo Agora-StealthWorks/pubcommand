@@ -2,6 +2,7 @@ import { appendPlatformAudit, tenantDb } from "@pubcommand/db";
 import { after } from "next/server";
 import { scoringState, startScoring } from "../promo-model/pipeline";
 import { loadPromoModelView } from "../promo-model/view";
+import { mailDateJson } from "../promo-model/directory-core";
 import { OWNER_VISIBLE } from "../promo-model/visibility";
 import type { ScoringState } from "../promo-model/view-types";
 import { agentCan, type AgentContext } from "./context";
@@ -81,7 +82,8 @@ export const PROMO_MODEL_TOOLS: Tool[] = [
           bucket: view.bucket,
           product: view.product,
           creative_code: view.creativeCode,
-          mail_month: view.mailMonth ?? null,
+          mail_month: view.mailDate?.value.slice(0, 7) ?? view.mailMonth ?? null,
+          ...mailDateJson(view.mailDate),
           codes: view.codes,
           prediction: p ? predictionJson(p) : null,
           scoring: view.scoring,

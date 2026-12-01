@@ -3,7 +3,8 @@ import { Badge } from "@pubcommand/ui";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
-import { DIRECTORY_TIER_LABELS, DIRECTORY_TIER_TONE, formatMailDate } from "@/features/promo-model/directory-core";
+import { DIRECTORY_TIER_LABELS, DIRECTORY_TIER_TONE, formatMailDate, mailDateLabel, mailedAgainText } from "@/features/promo-model/directory-core";
+import { ReportingResults } from "@/features/promo-model/ui/reporting-results";
 import { loadSharedPromo } from "@/features/promo-model/shared";
 import { predictedLabel, resultLabel } from "@/features/promo-model/ui/directory-view";
 import { PromoRecord, resolveRecordTab } from "@/features/promo-model/ui/promo-record";
@@ -56,7 +57,7 @@ export default async function SharedPromoPage({
     ["Guru", row.gurus.length ? row.gurus.join(", ") : "—"],
     ["Creative code", row.creativeCode ?? "—"],
     ["Type", row.bucket === "front_end" ? "Front-end" : row.bucket === "back_end" ? "Back-end" : (row.promoType ?? "—")],
-    ["Mail date", row.mailDate ? formatMailDate(row.mailDate.value) : "—"],
+    [row.mailDate ? mailDateLabel(row.mailDate) : "Mail date", row.mailDate ? `${formatMailDate(row.mailDate.value)}${mailedAgainText(row.mailDate) ? ` (${mailedAgainText(row.mailDate)})` : ""}` : "—"],
     [
       "Result",
       row.tier ? (
@@ -80,6 +81,7 @@ export default async function SharedPromoPage({
     ],
   ];
   const summary = (
+    <>
     <section className="rounded-xl border border-line bg-white p-4" aria-label="At a glance">
       <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
         {facts.map(([label, value]) => (
@@ -91,6 +93,9 @@ export default async function SharedPromoPage({
       </dl>
       {row.tier ? <p className="mt-3 text-xs text-muted">Tier: {DIRECTORY_TIER_LABELS[row.tier]} of promos sent to the same lists. Revenue stays private to the owner.</p> : null}
     </section>
+    {/* Results from Reporting without orders or revenue (those stay with the owner organization). */}
+    {shared.reporting ? <ReportingResults result={shared.reporting} showMoney={false} /> : null}
+    </>
   );
 
   return (
@@ -110,7 +115,7 @@ export default async function SharedPromoPage({
           "Shared by another organization · read-only"
         )}
         {" · "}
-        <Link href={inConsole ? "/promo-studio" : "/promo-studio?scope=shared"} className="text-accent hover:underline">Back to the directory</Link>
+        <Link href={inConsole ? "/promo-studio" : "/promo-studio?org=others"} className="text-accent hover:underline">Back to the directory</Link>
       </p>
       {inConsole ? <Flash error={query.error} notice={query.notice} /> : null}
       {visibility ? (

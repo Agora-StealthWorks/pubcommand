@@ -45,14 +45,16 @@ export async function loadPullInputs(tx: Prisma.TransactionClient): Promise<{ pa
     )
     SELECT NULL AS code_key, max(sale_date) AS end_day, NULL::date AS mail_date FROM rows WHERE bucket IS NOT NULL AND code_key NOT IN ('', '0')
     UNION ALL
-    SELECT code_key, NULL, min(mail_date) FROM rows
-    WHERE bucket IS NOT NULL AND code_key NOT IN ('', '0') AND mail_date IS NOT NULL
-    GROUP BY code_key`;
+    SELECT regexp_replace(upper(creative_code), '[^A-Z0-9]', '', 'g'), NULL, min(mail_date) FROM sales_records
+    WHERE mail_date IS NOT NULL
+    GROUP BY 1
+    HAVING regexp_replace(upper(creative_code), '[^A-Z0-9]', '', 'g') NOT IN ('', '0')`;
   const endRow = meta.find((row) => row.code_key === null);
+  // The mail month of each code: the earliest sales_records.mail_date over ALL of the code's rows (the same Mail date
+  // the promo page and the directory show), so a code first sold more than 60 days after it is a re-run.
   const mailDates = new Map<string, string>();
   for (const row of meta) if (row.code_key && row.mail_date) mailDates.set(row.code_key, iso(row.mail_date));
-  // Reporting's Mail date fills in as sheets are re-read with that column; until then, fall back to the earliest
-  // mail month per creative code from the model testbed's daily files (dates only).
+  // Only for codes Reporting has no mail date for: the earliest mail month from the model testbed's daily files.
   for (const [key, month] of Object.entries((MAIL_MONTHS as { months: Record<string, string> }).months)) if (!mailDates.has(key)) mailDates.set(key, month);
   return {
     pairs: pairs.map((row) => ({

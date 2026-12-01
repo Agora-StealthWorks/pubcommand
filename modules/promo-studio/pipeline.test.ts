@@ -217,13 +217,13 @@ describe("prompt", () => {
       brainNotes: [],
       visual: false,
       title: "Morning Habit",
-      runStartDate: "2026-10-01",
+      mailDate: "Mail date: 2026-10",
       promoCode: "VGL123",
     });
     expect(ctx).toContain("Reader: Adults 45-75");
     expect(ctx).toContain("the Publisher is Gazette Daily");
     expect(ctx).toContain("words only");
-    expect(ctx).toContain("Started running around: 2026-10-01");
+    expect(ctx).toContain("Mail date: 2026-10");
     // The firewall: no real-world results, calibration or lessons in the review's context.
     expect(ctx).not.toMatch(/calibrat|Real-world performance|Proven winners|What this brand has learned|best performer/i);
   });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  directoryHref, filterRows, formatMailDate, mailDateOf, NO_FILTERS, pageRows, parseDirectoryParams, sortRows, tierOfRank,
+  directoryHref, filterRows, formatMailDate, mailDateJson, mailDateLabel, mailDateOf, mailedAgainText, NO_FILTERS, pageRows, parseDirectoryParams, sortRows, tierOfRank,
   type DirectoryRow,
 } from "./directory-core";
 
@@ -30,13 +30,22 @@ describe("tierOfRank", () => {
 
 describe("mailDateOf", () => {
   const d = (s: string) => new Date(`${s}T00:00:00Z`);
-  it("prefers the promo's mail month, then Reporting, then the testbed, then the run start date", () => {
+  it("prefers Reporting's mail date, then the planned month, then the testbed, then the run start date", () => {
     const all = { promoMonth: d("2025-03-01"), reportingMonth: d("2025-04-17"), testbedMonth: "2025-05-01", runStartDate: d("2025-06-02") };
-    expect(mailDateOf(all)).toEqual({ value: "2025-03", source: "promo" });
-    expect(mailDateOf({ ...all, promoMonth: null })).toEqual({ value: "2025-04", source: "reporting" });
+    expect(mailDateOf(all)).toEqual({ value: "2025-04", source: "reporting" });
+    expect(mailDateOf({ ...all, reportingMonth: null })).toEqual({ value: "2025-03", source: "promo" });
     expect(mailDateOf({ ...all, promoMonth: null, reportingMonth: null })).toEqual({ value: "2025-05", source: "testbed" });
     expect(mailDateOf({ runStartDate: d("2025-06-02") })).toEqual({ value: "2025-06-02", source: "run_start" });
     expect(mailDateOf({})).toBeNull();
+  });
+  it("takes the earliest Reporting month and lists the re-mailings", () => {
+    const date = mailDateOf({ reportingMonths: ["2025-09-01", "2025-05-01", "2025-09-01"], promoMonth: d("2025-03-01") });
+    expect(date).toEqual({ value: "2025-05", source: "reporting", later: ["2025-09"] });
+    expect(mailedAgainText(date)).toBe("Mailed again: Sep 2025");
+    expect(mailDateLabel(date!)).toBe("Mail date");
+    expect(mailDateLabel({ source: "promo" })).toBe("Planned mail date");
+    expect(mailDateLabel({ source: "run_start" })).toBe("Approx. mail date (no Reporting data)");
+    expect(mailDateJson(date)).toEqual({ mail_date: "2025-05", mail_date_source: "reporting", mailed_again: ["2025-09"] });
   });
   it("formats months and run dates", () => {
     expect(formatMailDate("2025-03")).toBe("Mar 2025");
@@ -58,7 +67,9 @@ describe("parseDirectoryParams", () => {
     });
     const owner = parseDirectoryParams({ scope: "all", org: "0F0E7A43-1B2C-4D5E-8F90-A1B2C3D4E5F6", brand: "nope", copy: "missing" });
     expect(owner).toMatchObject({ scope: "all", filters: { org: "0f0e7a43-1b2c-4d5e-8f90-a1b2c3d4e5f6", brand: "", copy: "missing" } });
-    expect(parseDirectoryParams({ scope: "shared" }).scope).toBe("shared");
+    // The old "Shared by other organizations" tab is now the one list with the Organization filter "others".
+    expect(parseDirectoryParams({ scope: "shared" })).toMatchObject({ scope: "ours", filters: { org: "others" } });
+    expect(parseDirectoryParams({ org: "ours" }).filters.org).toBe("ours");
     const bad = parseDirectoryParams({ scope: "x", type: "mid", tier: "best", band: "great", sort: "revenue", page: "-2", from: "2025-13" });
     expect(bad).toEqual({ scope: "ours", filters: NO_FILTERS, sort: "mail_desc", page: 1 });
   });
@@ -68,7 +79,7 @@ describe("parseDirectoryParams", () => {
     expect(directoryHref(q, { filters: { tier: "" } })).toBe("/promo-studio?scope=market");
     expect(parseDirectoryParams(new URLSearchParams(directoryHref(q, { page: 2 }).split("?")[1]))).toEqual(q);
     const shared = parseDirectoryParams({ scope: "shared", copy: "has" });
-    expect(directoryHref(shared)).toBe("/promo-studio?scope=shared&copy=has");
+    expect(directoryHref(shared)).toBe("/promo-studio?org=others&copy=has");
   });
 });
 
@@ -83,6 +94,11 @@ describe("owner and copy filters", () => {
     expect(filterRows(rows, { ...NO_FILTERS, brand: "b3" }).map((r) => r.id)).toEqual(["c"]);
     expect(filterRows(rows, { ...NO_FILTERS, copy: "missing" }).map((r) => r.id)).toEqual(["b"]);
     expect(filterRows(rows, { ...NO_FILTERS, copy: "has", org: "o1" }).map((r) => r.id)).toEqual(["a"]);
+  });
+  it("filters own and other organizations' rows by scope ('ours' / 'others')", () => {
+    const mixed = [row({ id: "own", scope: "ours" }), row({ id: "theirs", scope: "shared", organizationId: "o2" })];
+    expect(filterRows(mixed, { ...NO_FILTERS, org: "ours" }).map((r) => r.id)).toEqual(["own"]);
+    expect(filterRows(mixed, { ...NO_FILTERS, org: "others" }).map((r) => r.id)).toEqual(["theirs"]);
   });
 });
 

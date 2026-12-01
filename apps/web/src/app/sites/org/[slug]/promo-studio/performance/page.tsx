@@ -22,6 +22,7 @@ import {
   uploadPerformanceSheet,
 } from "@/features/promos/insights-actions";
 import { loadSheetSync } from "@/features/promos/sheets";
+import { orgReportsThroughReporting } from "@/features/promo-model/reporting-results";
 import { TIER_KEYS, mappingFromHeaders, parseHeaderMapping } from "../../../../../../../../../modules/promo-studio/imports";
 import { SYNC_INTERVALS } from "../../../../../../../../../modules/promo-studio/sheets";
 import { InsightsNav, TierBadge, fmtMoney, fmtNumber, fmtPercent } from "@/features/promos/insights-view";
@@ -52,7 +53,7 @@ export default async function PerformancePage({
   if ("denied" in access) return access.denied === "notfound" ? notFound() : <Denied title={access.denied} />;
   const { ctx, writable } = access;
   const db = tenantDb(ctx.resolved.id);
-  const [allRecords, upload, imports, promoTitles, sheet] = await Promise.all([
+  const [allRecords, upload, imports, promoTitles, sheet, viaReporting] = await Promise.all([
     listPerformance(ctx.resolved.id, ctx.brand.id),
     query.import && /^[0-9a-f-]{36}$/i.test(query.import) ? db.promoPerformanceImport.findFirst({ where: { id: query.import, brandId: ctx.brand.id } }) : null,
     db.promoPerformanceImport.findMany({
@@ -63,6 +64,8 @@ export default async function PerformancePage({
     }),
     db.promo.findMany({ where: { brandId: ctx.brand.id, deletedAt: null, mergedIntoId: null }, select: { id: true, title: true, promoCode: true }, orderBy: { title: "asc" } }),
     loadSheetSync(ctx.resolved.id, ctx.brand.id),
+    // This organization's publications report through Reporting: their promos' results come from there.
+    orgReportsThroughReporting(ctx.resolved.id),
   ]);
   const titles = new Map(promoTitles.map((p) => [p.id, p.title]));
   const optionText = (p: { id: string; title: string; promoCode: string | null }) => `${p.title}${p.promoCode ? ` (${p.promoCode})` : ""} · ${p.id}`;
@@ -120,6 +123,13 @@ export default async function PerformancePage({
         </p>
       </header>
       <Flash error={query.error} notice={query.notice} />
+      {viaReporting ? (
+        <p className="rounded-md border border-[#abefc6] bg-[#ecfdf3] px-3 py-2 text-sm text-[#067647]">
+          <strong>Not needed: results come from Reporting.</strong> Your publications report their sales through Reporting, so every promo
+          with a creative code there gets its results and Mail date automatically. Use this page only for promos Reporting does not cover;
+          a promo with Reporting sales never uses the numbers imported here.
+        </p>
+      ) : null}
 
       {upload?.status === "IMPORTING" ? (
         <div className="flex items-center gap-3 rounded-xl border border-[#c7d7fe] bg-[#eef4ff] px-4 py-3 text-sm text-[#1e3a8a]">
@@ -231,7 +241,7 @@ export default async function PerformancePage({
         <summary className="cursor-pointer font-semibold">
           Google Sheets sync{" "}
           <span className="text-sm font-normal text-muted">
-            {sheet ? (sheet.enabled ? `· on, every ${sheet.everyHours}h` : "· connected, scheduled sync off") : "· not connected"}
+            {viaReporting && !sheet ? "· Not needed: results come from Reporting" : sheet ? (sheet.enabled ? `· on, every ${sheet.everyHours}h` : "· connected, scheduled sync off") : "· not connected"}
             {sheet?.lastSyncAt ? ` · last ${sheet.lastSyncAt.toISOString().slice(0, 16).replace("T", " ")} UTC` : ""}
           </span>
         </summary>
@@ -252,6 +262,12 @@ export default async function PerformancePage({
           {sheet?.clientEmail ? (
             <p className="text-sm [overflow-wrap:anywhere]">
               Service account: <code className="rounded bg-canvas px-1">{sheet.clientEmail}</code>
+            </p>
+          ) : null}
+          {viaReporting && !sheet ? (
+            <p className="max-w-3xl text-sm">
+              Not needed for this organization: its promos&apos; results come from Reporting. Connect a sheet only for publications that do not
+              report through Reporting.
             </p>
           ) : null}
           {writable ? (

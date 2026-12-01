@@ -12,6 +12,7 @@ import { parseBucket, parseMonth, setCreativeCode } from "../promo-model/codes";
 import { UPLOAD_SOURCE } from "../promo-model/pipeline";
 import { checkNewPromoLinks, clearRegistryCache, loadRegistryIndex, orgRegistry, setPromoLinks } from "../promo-model/registry-links";
 import { OWNER_VISIBLE } from "../promo-model/visibility";
+import { suggestCreativeCodes } from "../promo-model/reporting-results";
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 
@@ -39,7 +40,8 @@ function details(formData: FormData) {
     promoType: (PROMO_TYPES as readonly string[]).includes(promoType) ? promoType : null,
     promoStatus: (PROMO_STATUSES as readonly string[]).includes(promoStatus) ? promoStatus : null,
     promoCode: text(formData, "promoCode", 80) || null,
-    runStartDate: /^\d{4}-\d{2}-\d{2}$/.test(runStart) ? new Date(`${runStart}T00:00:00Z`) : null,
+    // The approximate mail date (Details tab only; Reporting's mail date wins). Left as is when the form has no such field.
+    ...(formData.has("runStartDate") ? { runStartDate: /^\d{4}-\d{2}-\d{2}$/.test(runStart) ? new Date(`${runStart}T00:00:00Z`) : null } : {}),
     pricePoint: text(formData, "pricePoint") && Number.isFinite(price) && price >= 0 ? price : null,
   };
 }
@@ -126,6 +128,18 @@ export async function createPromo(formData: FormData) {
   });
   startAnalysis(ctx, promo.id);
   redirect(`/promo-studio/${promo.id}`);
+}
+
+/**
+ * The upload form's creative code suggestions: Reporting's creative codes for the chosen publication's pub code
+ * (reporting-results.ts suggestCreativeCodes). Codes only, never money; only a publication of a publisher linked to this
+ * organization (any publication in the console). Read-only, so not audited.
+ */
+export async function suggestReportingCodes(publicationId: string): Promise<string[]> {
+  const ctx = await promoContext("promo.write");
+  const id = uuidOf(publicationId);
+  if (!id) return [];
+  return suggestCreativeCodes({ publicationId: id, organizationId: ctx.resolved.id, console: ctx.resolved.slug === CONSOLE_ORG_SLUG });
 }
 
 async function ownPromo(ctx: Awaited<ReturnType<typeof promoContext>>, promoId: string) {

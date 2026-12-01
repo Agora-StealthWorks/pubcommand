@@ -6,7 +6,7 @@ Reporting is a tab in the admin console (`admin.<root>/reporting`) for PubComman
 
 - **Sales** (read the reports): super admins and Ops staff (`platform.reporting.view`).
 - **Sources** (which sheets feed Reporting, column mapping, history import): super admins only (`platform.reporting.manage`).
-- Organizations never see this data. The tables have no organization and row-level security only lets console code read them.
+- Organizations never see the sales rows or these pages. The tables have no organization and row-level security only lets console code read them. The Promo Analyzer shows organizations per-promo aggregates computed on the server (below, "Promo results from Reporting").
 
 ## Where the data comes from
 
@@ -54,10 +54,11 @@ The Promo Model's result for each promo is its **same-list pull**: how the promo
 - **What is counted.** One creative code on one vendor (list), summed over that pair's first 30 days from its first sale. Front-end promos are judged on **orders**, back-end promos on **sales** (Batch revenue, USD). The bucket comes from the Pub Type column (Front-End or Back-End, ignoring case, spaces and dashes); other pub types (Product…), Creative Code `0` (unattributed) and rows with no vendor are left out. Codes are matched the way Promo Analyzer matches them (upper case, letters and digits only).
 - **The model.** log(measure) = list effect + promo effect, fitted with shrinkage (k = 2). Lists need at least 8 promos and promos at least 3 lists; a pair counts only once its 30 days are over. **Pull** is the promo effect; **pull rank** is its percentile among promos of the same bucket. Splitting each promo's lists in two and scoring twice agrees at about 0.85 (the ceiling for any prediction).
 - **Complete and frozen.** A code's result is complete once it has 30 days of sales on at least 3 lists. The first time it is complete, a **frozen 30-day** copy is saved and never changed; the model is always judged against that copy. A **current** copy is recomputed every night.
-- **Re-runs.** A code whose first sale is more than 60 days after its mail month (the month of its earliest Monthly mail date) is flagged as a re-run and reported separately.
+- **Re-runs.** A code whose first sale is more than 60 days after its mail month (the month of its earliest Monthly mail date, over all of the code's rows) is flagged as a re-run and reported separately.
 - **Predictions.** When a code's frozen pull appears, every prediction made for that code before its first sale (not marked late) gets the pull rank and the date it was measured. Predictions are otherwise frozen: the database refuses any other change to them.
 - **Who sees it.** The pulls are console data like the sales, read on the admin console only.
-- **Mail month fallback.** Reporting's Mail date fills in as sheets are re-read with that column (on 30 Nov 2026 no saved sales row had one yet). Until then the pull job uses the earliest mail month per creative code from the model testbed's daily files (`modules/promo-studio/model/artifacts/mail-months.json`, dates only). The frozen 30-day rows saved by the first run (30 Nov 2026) were saved before this fallback, so their re-run flag is unset; the nightly current rows carry it.
+- **Mail month.** Each code's mail month is the earliest `sales_records.mail_date` over all of its rows (any list or pub type; the history was re-imported with the Mail date column, so about 98% of rows have one). Only for a code Reporting has no mail date for, the pull job falls back to the earliest mail month from the model testbed's daily files (`modules/promo-studio/model/artifacts/mail-months.json`, dates only).
+- **Frozen rows keep what they had.** A frozen 30-day row is never rewritten, so rows frozen before the mail dates arrived (the first runs, 30 Nov – 1 Dec 2026) keep an empty mail month or the testbed month, and their re-run flag as first saved. Every run rebuilds the current rows, so they carry the Reporting mail month and re-run flag; the promo page takes both from the current row when the frozen one lacks them (`view.ts`). Tracking keeps judging predictions against the frozen pull rank, which the mail month does not change.
 - **Not frozen during an import.** While the sales history import is running, nothing is frozen (a half-imported code would be frozen for good); the next run freezes it.
 - Code: `apps/web/src/features/promo-model/pull.ts` (the calculation, a port of the model testbed's `pull.py`, checked against it by `tools/promo-model-pull-check`), `run-pull.ts` (reads `sales_records` with the 30-day windows done in SQL and saves `promo_pulls`), job `apps/web/src/jobs/promo-model-pull.ts`.
 
@@ -67,9 +68,19 @@ The Promo Model's result for each promo is its **same-list pull**: how the promo
 - Organization (row-level security per organization): `promo_codes` (a promo's creative, campaign, list, order-form codes and aliases), `promo_versions` (versions of a promo's copy: the model reads a version; the copy import adds plain-text versions for codes with a pull, `docs/PROMO-MODEL.md`), `copy_lab_comparisons` (copy variants ranked twice, with the split-test winner).
 - `promos` also has `bucket`, `breakdown`, `mail_month`, `current_version_id` and `current_prediction_id`; `promo_files` has `storage_key` and `page_number`.
 
+## Promo results from Reporting
+
+The Promo Analyzer reads a promo's real results from these sales rows (`apps/web/src/features/promo-model/reporting-results.ts`), for every promo whose creative codes (its `promo_codes` creative and alias rows, plus the codes in `promos.promo_code`) have rows here; codes are matched the same way as above (`TPU UNICORN - 1` = `TPUUNICORN1`).
+
+- **What it shows** (promo page → Results, `ui/reporting-results.tsx`): the same-list pull grade and percentile (current `promo_pulls` row, as the Predicted pull card), first-30-day orders and revenue counted from the first sale, the number of lists (vendors), the mail dates (the earliest is the promo's Mail date; later ones are "Mailed again"), and the first and last sale.
+- **Who sees what.** Orders and revenue only on the owner organization's own promo page (the console workspace for its own promos). Another organization's read-only profile shows the same card without money; the directory never carries money. The rows themselves stay console-only.
+- **Instead of the Google Sheet.** A promo with Reporting rows never uses its organization's Performance import (Google Sheet sync or upload) for its tier, real-world score, training pairs, calibration or best performers; the import is the fallback for promos with no Reporting rows. An organization whose registry publications (of a publisher or publication linked to it) sell under their pub code here sees "Not needed: results come from Reporting" on the Performance page.
+- **Upload suggestions.** The upload form suggests creative codes sold under the chosen publication's pub code (`item_code`), newest first, one per code key: codes only, and only for the organization's own publications (any in the console).
+- **Speed.** Every read filters on the code-key expression `regexp_replace(upper(creative_code), '[^A-Z0-9]', '', 'g') = ANY(keys)`, served by the expression index `sales_records_code_key_idx` (with `sale_date`, `mail_date`; migration `20261201220000`). The directory's Mail date column is one grouped read per page view. Nothing is cached on the promo, so a re-import or a new mail date shows at once.
+
 ## Mail date
 
-The sheets give the month each promo code was created in **Month(Promo Mail Date)** ("Dec 2021"). It is saved as the 1st of that month (`sales_records.mail_date`) and shown as "Dec 2021". Rows saved before that column was read kept it with their other columns; the job `reporting.mail-date-backfill` (every 10 minutes, 50,000 rows at a time) copies it over, and does nothing once every row has one.
+The sheets give the month each promo code was created in **Month(Promo Mail Date)** ("Dec 2021"). It is saved as the 1st of that month (`sales_records.mail_date`) and shown as "Dec 2021". A promo's **Mail date** in the Promo Analyzer is the earliest of these across its creative codes; later distinct ones are shown as "Mailed again". Rows saved before that column was read kept it with their other columns; the job `reporting.mail-date-backfill` (every 10 minutes, 50,000 rows at a time) copies it over, and does nothing once every row has one.
 
 ## AI agents
 

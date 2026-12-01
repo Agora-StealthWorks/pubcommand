@@ -13,6 +13,9 @@ import { buildFactors, productTopThird } from "./factor-labels";
 import { llmUses } from "./provenance";
 import { isRerun } from "./pull";
 import MAIL_MONTHS from "../../../../../modules/promo-studio/model/artifacts/mail-months.json";
+import { normalizeCode } from "../../../../../modules/promo-studio/performance";
+import { mailDateOf } from "./directory-core";
+import { loadReportingMailDates } from "./reporting-results";
 import { bucketOf, cleanForModel, modelBucket, monthKey } from "./pipeline";
 import type { BucketSource } from "./registry-core";
 import { loadPromoRegistry } from "./registry-links";
@@ -135,6 +138,15 @@ export async function loadPromoModelView(organizationId: string, brandId: string
   const product = creativeCode ? creativeCode.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 3) || null : null;
   const bucket = bucketOf(promo);
   const registry = await loadPromoRegistry(promoId).catch(() => null);
+  // The Mail date: Reporting's earliest mail date across the promo's codes (and its re-mailings), else the planned month.
+  const codeKeys = [...new Set(allCodes.filter((c) => c.kind === "creative" || c.kind === "alias").map((c) => normalizeCode(c.code)).filter(Boolean))];
+  const reportingMail = await loadReportingMailDates(codeKeys);
+  const mailDate = mailDateOf({
+    reportingMonths: codeKeys.flatMap((k) => reportingMail.get(k) ?? []),
+    promoMonth: promo.mailMonth,
+    testbedMonth: codeKeys.map((k) => (MAIL_MONTHS as { months: Record<string, string> }).months[k]).find(Boolean) ?? null,
+    runStartDate: promo.runStartDate,
+  });
 
   // Headline and breakdown from the written review.
   const v2 = analysis && isStoredV2(analysis.result) ? analysis.result : null;
@@ -165,9 +177,12 @@ export async function loadPromoModelView(organizationId: string, brandId: string
     const pulls = await platformTx((tx) => tx.promoPull.findMany({ where: { codeKey, bucket: shown.bucket }, select: { kind: true, isRerun: true, firstSale: true, mailMonth: true } }));
     const pull = pulls.find((x) => x.kind === "frozen30") ?? pulls[0] ?? null;
     if (pull) {
+      // Frozen 30-day rows are never rewritten, so an early one may lack the mail month: the current row (refilled
+      // every night from Reporting's mail dates) supplies it, else the testbed list.
       const fallback = (MAIL_MONTHS as { months: Record<string, string> }).months[codeKey] ?? null;
-      const mailMonth = pull.mailMonth ? pull.mailMonth.toISOString().slice(0, 10) : fallback;
-      rerun = pull.isRerun || isRerun(pull.firstSale.toISOString().slice(0, 10), mailMonth);
+      const dated = pulls.find((x) => x.kind === "current" && x.mailMonth)?.mailMonth ?? pull.mailMonth;
+      const mailMonth = dated ? dated.toISOString().slice(0, 10) : fallback;
+      rerun = pull.isRerun || pulls.some((x) => x.kind === "current" && x.isRerun) || isRerun(pull.firstSale.toISOString().slice(0, 10), mailMonth);
     }
   }
   // The vision transcription is a reading of its own (part "transcript"), not in the prediction's reading ids.
@@ -232,6 +247,7 @@ export async function loadPromoModelView(organizationId: string, brandId: string
     product,
     creativeCode,
     mailMonth: monthKey(promo.mailMonth),
+    mailDate,
     codes: allCodes.map((c) => ({ kind: c.kind, code: c.code })),
     breakdown,
     prediction: shown ? predictionView(shown, product, shownVersion?.label ?? null, transcript ? { transcribe: transcript.readerModel } : {}, rerun) : null,

@@ -87,7 +87,7 @@ Turning an app off hides it but **keeps its data**.
 ## Share your promos with other organizations
 
 Other organizations on PubCommand can see your promos that are shown to **all organizations** (in their Promo
-Directory, under **Shared by other organizations**). This is on unless you turn it off.
+Directory, marked with your organization's name). This is on unless you turn it off.
 
 1. Open **Settings → General**.
 2. Under **Promo sharing**:
