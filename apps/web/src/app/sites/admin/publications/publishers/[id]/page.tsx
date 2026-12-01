@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Badge } from "@pubcommand/ui";
 import { Flash } from "@/components/ui";
+import { countsAsGuru } from "@/features/publications/guru-roles";
 import { recordNoteId } from "@/features/publications/brain-notes";
 import { PublisherEditForm } from "@/features/publications/forms";
 import { funnelLabel, loadPublisherProfile, setupStatusLabel } from "@/features/publications/records";
@@ -100,8 +101,8 @@ export default async function PublisherProfilePage({ params, searchParams }: { p
         )}
       </Section>
 
-      <Section title="Editors" count={p.gurus.filter((g) => !g.contributorOnly).length} note="Gurus who edit a publication. Contributors are listed on each publication.">
-        <RefChips items={p.gurus.filter((g) => !g.contributorOnly)} href={recordPath.guru} />
+      <Section title="Editors" count={p.gurus.filter(countsAsGuru).length} note="Gurus who edit a publication. Contributors (email attribution only) do not count as gurus.">
+        <RefChips items={p.gurus.filter(countsAsGuru)} href={recordPath.guru} />
       </Section>
 
       <EmailList emails={p.emails.recent} count={p.emails.count} />

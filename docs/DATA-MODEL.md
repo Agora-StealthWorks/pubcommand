@@ -163,9 +163,16 @@ editor-in-chief → editor; contributor, analyst, guest and anything else → co
 (`features/publications/guru-roles.ts`). Publication Setup keeps its own finer roles (`pubsetup_publication_editors.role`);
 its lead and co-editor become editor when the Setup sync links the editor's guru to the registry publication.
 
-- A guru with links and no editor link is **contributor-only**: it has no Brain note (a note it had is removed), no
-  bio box, and the Gurus directory hides it unless **Show contributors** is on. Publication profiles list editors first
-  (as records) and contributors as plain names; publication notes do the same.
+- **Contributors never count as gurus.** They are support staff kept only to attribute emails. A guru with links and
+  no editor link is **contributor-only**: it has no Brain note (a note it had is removed) and no bio box. Every count
+  and list in console → Publications counts editors only: the Gurus column of the Publishers, Brands and Publications
+  directories (a publisher also counts its own gurus that are not contributor-only), the Gurus directory and its
+  total (contributor-only gurus are shown only with **Show email-only contributors**), a guru's publication count
+  (publications it edits), and the Brain notes (publisher and brand notes list their editors; a publication note its
+  editors; a guru note the publications it edits). Profiles fold contributors under one line: **Email-only
+  contributors (N)** on a publication, **Email-only contributor on (N)** on a guru. The links are kept (nothing is
+  deleted); they still attribute emails and can be made editor. Removed (ignored) gurus are not counted or listed
+  either. Code: `countsAsGuru` in `features/publications/guru-roles.ts`, `records.ts`, `brain-notes.ts`.
 - Each link records who set it (`source`): `auto` (imports, mailing lists, Publication Setup, the auto-map job) or
   `staff` (a person in the console: Manage gurus, or **Make editor / Make contributor** on a profile, audited
   `ispy.guru.role_changed`). No job changes a `staff` link.
@@ -236,6 +243,31 @@ Setup (wiki) details, the newest 20 emails iSpy captured and the newest 20 promo
 and prediction band, never money), with counts. The directories' counts are cached for five minutes and dropped on
 every registry write. A guru's emails are the mail on its lists (`ispy_guru_lists`) plus mail
 of the last 90 days whose `ispy_emails.gurus` names it (name or alias), counted up to 10,000.
+
+**Quick add.** Each directory has **+ Add publisher / brand / publication / guru**: a small form with the essential
+fields (publisher: name, type, feed, linked organization; brand: name, publisher; publication: name, publisher, brand,
+pub code, funnel, editor; guru: name, its one publisher, the publications it edits). Before creating, it looks for a
+record with the same name or alias (`normalizeName`): publishers in every feed, brands and publications within their
+publisher, gurus within their feed (removed ones included). A match is never duplicated: the page shows "Already
+exists" with a link. A publication is saved by `saveRegistryPublication` (`features/ispy/registry-save.ts`, the same
+code as Manage: per-publisher pub code uniqueness, the Publication Setup sync); a publisher with an organization goes
+through Link to publisher; an editor link is a staff link, and a guru without a publisher takes the publication's.
+Audited (`ispy.<type>.created`, `ispy.guru.linked`, metadata `via: quick_add`), the registry cache cleared and the
+Brain notes scheduled; the page then opens the new record. Code: `features/publications/quick-add.ts`.
+
+**Bulk remove.** Tick rows in a directory (or **Select all on this page**) and **Remove N selected**, then confirm. The
+same semantics as removing one record, never a hard delete or cascade: publications, brands and publishers are
+soft-deleted (`deleted_at`; a publication's inboxes are retired; a brand's publications lose the brand; a publisher
+linked to an organization is skipped), gurus are ignored (`is_ignored`). Promos linked to a removed publication,
+publisher or guru keep their row; the link clears (`publication_ref_id` / `publisher_ref_id` null, the `promo_gurus`
+row deleted), their type is recomputed, and the link job re-matches their text after the response (another record may
+fit; otherwise a review row opens in Unlinked promo fields). Each record is audited on the platform
+(`ispy.<type>.removed`, with the batch id and what was cleared), each affected promo on its organization
+(`promo.registry_unlinked`, up to 500 per batch); the caches are cleared and the Brain notes of the first 40 records
+are rewritten (removed records lose their note; the nightly sync does the rest). **Undo** (in the success notice)
+restores the same ids from the batch's audits (un-delete / un-ignore, the cleared links put back where still empty,
+retired inboxes reopened), audited `ispy.<type>.restored`: only by the person who removed them, within 12 hours, once.
+Permission: platform.ispy.manage, as Manage. Code: `features/publications/bulk.ts`.
 
 **Edits on a profile write to the owner.** Identity (name, aliases, pub code, funnel, publisher type, sending
 domains, the linked PubCommand brand) is saved on the registry row. A publication's Publication Setup details

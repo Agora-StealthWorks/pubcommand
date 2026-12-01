@@ -139,9 +139,9 @@ describe("promo-model.score-unscored", () => {
     await db.platformSetting.create({ data: { key: SCORE_UNSCORED_SETTING, value: { capUsd: 150, batchSize: 2 } } });
     const first = (await runScoreUnscored({ trigger: "manual", organizationIds: scope(), actorId: null })) as { status: string; scored: number; remaining: number; costUsd: number; batch: { scored: number } };
     expect(first).toMatchObject({ status: "running", scored: 2, remaining: 1 });
-    // Every new reading at the $0.01 the provider reported.
+    // Every new reading (at least five a promo, two promos scored one at a time) at the $0.01 the provider reported.
     const readings = await platformTx((tx) => tx.promoReading.count({ where: { orgId: ids.org } }));
-    expect(readings).toBeGreaterThanOrEqual(12);
+    expect(readings).toBeGreaterThanOrEqual(10);
     expect(first.costUsd).toBeCloseTo(readings * 0.01);
     // Never a web search: these promos already mailed.
     for (const [request] of runStructured.mock.calls) expect((request as { webSearch?: unknown }).webSearch).toBeUndefined();

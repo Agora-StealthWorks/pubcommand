@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Badge } from "@pubcommand/ui";
 import { Flash } from "@/components/ui";
+import { countsAsGuru } from "@/features/publications/guru-roles";
 import { recordNoteId } from "@/features/publications/brain-notes";
 import { BrandEditForm } from "@/features/publications/forms";
 import { funnelLabel, loadBrandProfile, setupStatusLabel } from "@/features/publications/records";
@@ -71,8 +72,8 @@ export default async function BrandProfilePage({ params, searchParams }: { param
         )}
       </Section>
 
-      <Section title="Editors" count={b.gurus.filter((g) => !g.contributorOnly).length} note="Gurus who edit a publication. Contributors are listed on each publication.">
-        <RefChips items={b.gurus.filter((g) => !g.contributorOnly)} href={recordPath.guru} />
+      <Section title="Editors" count={b.gurus.filter(countsAsGuru).length} note="Gurus who edit a publication. Contributors (email attribution only) do not count as gurus.">
+        <RefChips items={b.gurus.filter(countsAsGuru)} href={recordPath.guru} />
       </Section>
 
       <EmailList emails={b.emails.recent} count={b.emails.count} />

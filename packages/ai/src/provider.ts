@@ -85,6 +85,9 @@ export function aiClient(env: NodeJS.ProcessEnv = process.env): Anthropic {
       apiKey: null,
       authToken: key,
       baseURL,
+      // A busy provider (429) or a short-lived error is retried with growing waits (the SDK honours Retry-After)
+      // before anyone sees "The AI is busy".
+      maxRetries: 5,
       // OpenRouter's app attribution (shows as PubCommand in its dashboard).
       defaultHeaders: { "HTTP-Referer": "https://pubcommand.app", "X-Title": "PubCommand" },
     });

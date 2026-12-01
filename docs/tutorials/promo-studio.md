@@ -83,28 +83,28 @@ You can close the tab. The review and the prediction finish anyway and appear in
 
 ## Read the prediction
 
-The **Prediction** card shows:
-- a **letter grade** (A+ to D) on the left: the easy way to read it. A means the top third, B the middle third, C or D the bottom third. The card repeats this under **Grades**;
+The **Predicted pull** strip, right under the promo's headline, shows:
+- a **letter grade** (A+ to D) on the left: the easy way to read it. A means the top third, B the middle third, C or D the bottom third. Click **Details** under the strip to see this again under **Grades**;
 - the band: **Low**, **Middle** or **High**, and the percentile within front-end or within back-end promos;
-- its three parts: **Copy** (blind AI readings of the copy plus counted traits), **Product average** (how this product's earlier promos pulled) and **Head-to-head** (the AI judge ranking it against the product's earlier promos);
+- its three parts as big numbers: **Copy** (blind AI readings of the copy plus counted traits), **Product avg** (how this product's earlier promos pulled) and **Head-to-head** (the AI judge ranking it against the product's earlier promos). Tap the ⓘ next to a part to read how it was worked out;
 - when it was scored, and whether it was scored before mailing. A promo scored after its first sale is marked **late** and is not used to check the model.
 - **backtest, not pre-mail**: the promo was scored after it mailed, from old copy, or without a future mail month. You still see its prediction, but it is not used to check the model. Only pre-mail predictions use a web search to judge how timely the promo is.
 
-About 30 days after the promo mails, the card adds the **Actual result**, read the same way as the prediction: a grade and a percentile, like **B · 55th percentile**. Point at it to see the raw pull rank. It also says whether the promo landed in its band. A promo that first sold more than 60 days after its mail month is marked **Re-run**: re-runs pull worse for reasons the copy can't fix.
+About 30 days after the promo mails, the strip adds the **Actual result**, read the same way as the prediction: a grade and a percentile, like **B · 55th percentile**. Point at it to see the raw pull rank. It also says whether the promo landed in its band. A promo that first sold more than 60 days after its mail month is marked **Re-run**: re-runs pull worse for reasons the copy can't fix.
 
 The prediction never sees sales, titles or codes. A new product, or one with fewer than 3 earlier promos, gets a prediction from the copy only.
 
-**Low confidence (copy only).** When a promo is scored on its copy alone, the card shows a yellow **Low confidence** note and a range instead of one number, for example **likely 62nd–97th percentile** (the single number is still shown as the "point estimate"). The range says where test promos that the copy scored about the same actually landed: two in three of them fell inside it. Copy alone is the model's weakest case, so read the range, not the single number.
+**Low confidence (copy only).** When a promo is scored on its copy alone, the strip shows a yellow **low confidence · copy only** label (tap its ⓘ for the full note) and a range instead of one number, for example **likely 62nd–97th percentile** (the single number is still shown as the "point estimate"). The range says where test promos that the copy scored about the same actually landed: two in three of them fell inside it. Copy alone is the model's weakest case, so read the range, not the single number.
 
-**How this was analyzed.** At the bottom of the card a small box names the **Promo Analyzer model** that made the prediction (for example **Promo Model v1**) and the **LLMs** (AI models) used for each part, for example "Claude Opus 5.5 (readers, head-to-head judge), Claude Opus 5.5 (vision transcription)". The **Review** tab has the same box for the written copy review.
+**How this was analyzed.** Click **Details: grades and how this was analyzed** under the strip. A small box names the **Promo Analyzer model** that made the prediction (for example **Promo Model v1**) and the **LLMs** (AI models) used for each part, for example "Claude Opus 5.5 (readers, head-to-head judge), Claude Opus 5.5 (vision transcription)". The **Review** tab has the same box for the written copy review.
 
-If you can edit promos and the AI is not set up, the card says so in one short line.
+If you can edit promos and the AI is not set up, the strip says so in one short line.
 
 ## The promo page
 
 Open any promo to see its record page.
 
-- **Top:** the promo's own eyebrow, headline and subhead, next to the **Predicted pull** card: the grade, the band (Low, Middle or High), its percentile among front-end or back-end promos, and three parts (Copy, Product avg, Head-to-head). "Blind · frozen" means it was scored before mailing and never changes. After about 30 days the card adds the **actual result** as a grade and percentile too, and whether it landed in its band. The Promo Directory shows both grades (Results and Predicted columns). The Promo Model's prediction is the only grade at the top of the page; older spreadsheet results (like "Middle 35%") are under **Results → Real-world results**.
+- **Top:** the promo's own eyebrow, headline and subhead, then the **Predicted pull** strip across the page: the grade, the band (Low, Middle or High), its percentile among front-end or back-end promos, and three parts (Copy, Product avg, Head-to-head). The longer explanations are behind the ⓘ buttons and under **Details**. "Blind · frozen" means it was scored before mailing and never changes. After about 30 days the strip adds the **actual result** as a grade and percentile too, and whether it landed in its band. The Promo Directory shows both grades (Results and Predicted columns). The Promo Model's prediction is the only grade at the top of the page; older spreadsheet results (like "Middle 35%") are under **Results → Real-world results**.
 - **The strip under it** shows every draft and version, oldest to newest. Click one to see its factors.
 - **Tabs:** **Breakdown** (what the promo is: big idea, mechanism, expert, offer, guarantee, tease), **Copy factors**, **Review** (the written copy review), **Versions & drafts**, **Results** and **More**.
 - **More** holds the rest, one section under the other: **Documents** (the original file and supporting files), **Package**, **Copy**, **Details**, **Training (read-only)** and **History**. Click a section name at the top of More to jump to it. Old links to those tabs still work.
