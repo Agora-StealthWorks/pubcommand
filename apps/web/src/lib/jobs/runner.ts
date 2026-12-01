@@ -22,14 +22,14 @@ async function claim(job: JobDefinition, scheduledFor: Date, trigger: "schedule"
   }
 }
 
-async function execute(job: JobDefinition, runId: string, scheduledFor: Date, trigger: "schedule" | "manual") {
+async function execute(job: JobDefinition, runId: string, scheduledFor: Date, trigger: "schedule" | "manual", dryRun = false) {
   const started = Date.now();
   const lines: string[] = [];
   inFlight.add(job.name);
   try {
     const timeout = job.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     const result = await Promise.race([
-      job.run({ scheduledFor, trigger, log: (message) => lines.length < 50 && lines.push(message.slice(0, 500)) }),
+      job.run({ scheduledFor, trigger, ...(dryRun ? { dryRun } : {}), log: (message) => lines.length < 50 && lines.push(message.slice(0, 500)) }),
       new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`Timed out after ${Math.round(timeout / 1000)}s`)), timeout)),
     ]);
     await rawPrisma().jobRun.update({
@@ -38,7 +38,7 @@ async function execute(job: JobDefinition, runId: string, scheduledFor: Date, tr
         status: "succeeded",
         finishedAt: new Date(),
         durationMs: Date.now() - started,
-        details: { ...(result ?? {}), ...(lines.length ? { log: lines } : {}) } as Prisma.InputJsonValue,
+        details: { ...(result ?? {}), ...(dryRun ? { dryRun: true } : {}), ...(lines.length ? { log: lines } : {}) } as Prisma.InputJsonValue,
       },
     });
   } catch (error) {
@@ -82,15 +82,16 @@ export async function tick(now = new Date(), jobs: JobDefinition[] = jobsForThis
   return ran;
 }
 
-/** Runs a job now (Admin → Jobs → Run now). */
-export async function runJobNow(name: string, actorId: string | null): Promise<{ ok: boolean; reason?: string }> {
+/** Runs a job now (Admin → Jobs → Run now, the MCP run_job tool). `dryRun` only for jobs with `acceptsDryRun`. */
+export async function runJobNow(name: string, actorId: string | null, options: { dryRun?: boolean } = {}): Promise<{ ok: boolean; reason?: string }> {
   const job = JOBS.find((item) => item.name === name);
   if (!job) return { ok: false, reason: "Unknown job." };
+  if (options.dryRun && !job.acceptsDryRun) return { ok: false, reason: "This job has no dry run." };
   if (inFlight.has(job.name)) return { ok: false, reason: "It is already running." };
   const now = new Date();
   const run = await claim(job, now, "manual", actorId);
   if (!run) return { ok: false, reason: "It is already running." };
-  void execute(job, run.id, now, "manual");
+  void execute(job, run.id, now, "manual", options.dryRun === true);
   return { ok: true };
 }
 

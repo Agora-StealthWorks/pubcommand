@@ -64,7 +64,7 @@ The Promo Model's result for each promo is its **same-list pull**: how the promo
 ## Promo Model tables
 
 - Platform (console-only, `platformTx`): `promo_pulls` (current and frozen 30-day pulls), `promo_predictions` (frozen scores; only the pull rank is filled in later, once), `promo_readings` (AI readings of copy, keyed by copy hash; never changed), `promo_model_versions` (at most one in production), `promo_model_experiments` (every experiment needs a hypothesis).
-- Organization (row-level security per organization): `promo_codes` (a promo's creative, campaign, list, order-form codes and aliases), `promo_versions` (versions of a promo's copy: the model reads a version), `copy_lab_comparisons` (copy variants ranked twice, with the split-test winner).
+- Organization (row-level security per organization): `promo_codes` (a promo's creative, campaign, list, order-form codes and aliases), `promo_versions` (versions of a promo's copy: the model reads a version; the copy import adds plain-text versions for codes with a pull, `docs/PROMO-MODEL.md`), `copy_lab_comparisons` (copy variants ranked twice, with the split-test winner).
 - `promos` also has `bucket`, `breakdown`, `mail_month`, `current_version_id` and `current_prediction_id`; `promo_files` has `storage_key` and `page_number`.
 
 ## Mail date

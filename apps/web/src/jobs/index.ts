@@ -40,6 +40,7 @@ import { promoBulkReanalyze } from "./promo-bulk-reanalyze";
 import { promoSheetsSync } from "./promo-sheets-sync";
 import { promoModelBackfill } from "./promo-model-backfill";
 import { promoModelBrain } from "./promo-model-brain";
+import { promoModelCopyImport } from "./promo-model-copy-import";
 import { promoModelLinkRegistry } from "./promo-model-link-registry";
 import { promoModelModelWatch } from "./promo-model-model-watch";
 import { promoModelPlayground } from "./promo-model-playground";
@@ -102,6 +103,7 @@ export const JOBS: JobDefinition[] = [
   promoBulkReanalyze,
   promoModelBackfill,
   promoModelBrain,
+  promoModelCopyImport,
   promoModelLinkRegistry,
   promoModelModelWatch,
   promoModelPlayground,

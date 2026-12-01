@@ -3,7 +3,8 @@ import { execSync } from "node:child_process";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { rawPrisma } from "@pubcommand/db";
 import { lastSlot, nextSlot, slotIsDue } from "@/lib/jobs/schedule";
-import { tick } from "@/lib/jobs/runner";
+import { runJobNow, tick } from "@/lib/jobs/runner";
+import { JOBS } from "@/jobs";
 import { defineJob } from "@/lib/jobs/types";
 
 describe("job schedules", () => {
@@ -25,6 +26,10 @@ describe("job schedules", () => {
   });
   it("refuses bad job names", () => {
     expect(() => defineJob({ name: "Bad Name", description: "", schedule: "* * * * *", run: async () => undefined })).toThrow();
+  });
+  it("refuses a dry run for a job that has none (it would run for real)", async () => {
+    expect(await runJobNow("promo-model.backfill", null, { dryRun: true })).toEqual({ ok: false, reason: "This job has no dry run." });
+    expect(JOBS.find((j) => j.name === "promo-model.copy-import")?.acceptsDryRun).toBe(true);
   });
 });
 

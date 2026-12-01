@@ -263,7 +263,10 @@ with a `pca_` key.
   - Admin changes, only when the agent's **Can make admin changes** is on (default on, can be
     switched off per agent): `suspend_organization` (and resume), `change_organization_plan`,
     `set_organization_app_access`, `add_organization_member` and `run_job`. Each one needs a
-    `reason` and is written to the platform audit log under the agent's name.
+    `reason` and is written to the platform audit log under the agent's name. `run_job` takes
+    `dryRun: true` for jobs that support it (`list_job_runs` marks them `accepts_dry_run`, e.g.
+    `promo-model.copy-import`): the job decides everything and writes nothing. Any other job
+    refuses a dry run. `list_job_runs` with a job name includes each run's result summary.
   - Restructuring (`features/agents/platform-org-tools.ts`, also behind **Can make admin
     changes**, each with a reason, in the platform audit log):
     - `rename_organization`: name and/or slug (the old slug keeps redirecting).

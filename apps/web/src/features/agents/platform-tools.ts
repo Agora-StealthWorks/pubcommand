@@ -62,6 +62,13 @@ const iso = (date: Date | null | undefined) => (date ? date.toISOString() : null
 const orgArgRequired = { organization: { type: "string", description: "Organization slug or id." } };
 const reasonArg = { reason: { type: "string", description: "Why (kept in the platform audit log)." } };
 
+/** A job run's result summary for list_job_runs (capped: some jobs return long lists). */
+function jobDetails(details: unknown): unknown {
+  if (details == null) return null;
+  const text = JSON.stringify(details);
+  return text.length <= 6000 ? details : { truncated: true, preview: text.slice(0, 6000) };
+}
+
 export const PLATFORM_TOOLS: Tool[] = [
   // ── Master Brain ──────────────────────────────────────────────────────────
   {
@@ -404,7 +411,7 @@ export const PLATFORM_TOOLS: Tool[] = [
   {
     name: "list_job_runs",
     title: "Background jobs",
-    description: "The scheduled background jobs and their recent runs. Filter by job name or status (running, done, failed, skipped).",
+    description: "The scheduled background jobs and their recent runs. Filter by job name or status (running, done, failed, skipped). With a job name, each run includes its result summary (details).",
     inputSchema: { type: "object", properties: { job: { type: "string" }, status: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 100 } }, additionalProperties: false },
     readOnly: true,
     available: platform,
@@ -414,8 +421,11 @@ export const PLATFORM_TOOLS: Tool[] = [
       const runs = await rawPrisma().jobRun.findMany({ where: { ...(job ? { job } : {}), ...(status ? { status } : {}) }, orderBy: { startedAt: "desc" }, take: limit(args, 30) });
       return {
         data: {
-          jobs: JOBS.map((item) => ({ name: item.name, description: item.description, schedule: item.schedule })),
-          runs: runs.map((run) => ({ job: run.job, status: run.status, trigger: run.trigger, started_at: iso(run.startedAt), duration_ms: run.durationMs, error: run.error?.slice(0, 500) ?? null })),
+          jobs: JOBS.map((item) => ({ name: item.name, description: item.description, schedule: item.schedule, ...(item.acceptsDryRun ? { accepts_dry_run: true } : {}) })),
+          runs: runs.map((run) => ({
+            job: run.job, status: run.status, trigger: run.trigger, started_at: iso(run.startedAt), duration_ms: run.durationMs, error: run.error?.slice(0, 500) ?? null,
+            ...(job ? { details: jobDetails(run.details) } : {}),
+          })),
         },
       };
     },
@@ -584,17 +594,24 @@ export const PLATFORM_TOOLS: Tool[] = [
   {
     name: "run_job",
     title: "Run a background job now",
-    description: "Start one scheduled background job now (see list_job_runs for names). Needs a reason.",
-    inputSchema: { type: "object", properties: { job: { type: "string" }, ...reasonArg }, required: ["job", "reason"], additionalProperties: false },
+    description: "Start one scheduled background job now (see list_job_runs for names). dryRun true runs a job that accepts_dry_run without writing anything (e.g. promo-model.copy-import); read its result with list_job_runs and the job name. Needs a reason.",
+    inputSchema: {
+      type: "object",
+      properties: { job: { type: "string" }, dryRun: { type: "boolean", description: "Decide everything and write nothing (only jobs with accepts_dry_run)." }, ...reasonArg },
+      required: ["job", "reason"],
+      additionalProperties: false,
+    },
     readOnly: false,
     available: admin,
     run: async (ctx, args) => {
       const job = str(args, "job", 100)?.trim() ?? "";
       const reason = reasonOf(args);
-      const result = await runJobNow(job, ctx.agent.userId);
+      if (args.dryRun !== undefined && typeof args.dryRun !== "boolean") throw new ToolError("dryRun must be true or false.");
+      const dryRun = args.dryRun === true;
+      const result = await runJobNow(job, ctx.agent.userId, { dryRun });
       if (!result.ok) throw new ToolError(result.reason ?? "Could not start it.");
-      await auditAdmin(ctx, "job.run", "job", job, { reason });
-      return { data: { job, message: "Started. Check list_job_runs for the result." }, targetType: "job", targetId: job };
+      await auditAdmin(ctx, "job.run", "job", job, { reason, ...(dryRun ? { dryRun } : {}) });
+      return { data: { job, dryRun, message: `Started${dryRun ? " (dry run: nothing is written)" : ""}. Check list_job_runs with this job name for the result.` }, targetType: "job", targetId: job };
     },
   },
 ];

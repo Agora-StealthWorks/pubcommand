@@ -246,8 +246,33 @@ The plan is one record per real-world promo that every app reads and writes. Tod
 
 **Still to come (planned, not built)**
 
-- Importing the Oxford Club catalog (387 promos) and the 158 training promos as versions with codes.
+- The rest of the Oxford Club catalog (387 promos): the copy import below covers the catalog promos that were matched to a creative code.
 - Campaign and list codes from Reporting and files in the bucket.
+
+## Copy import (job `promo-model.copy-import`)
+
+Many creative codes have measured results (`promo_pulls`) but no copy on their promo. The copy import loads plain-text copy that already exists onto the universal promo record, so those promos can be read and backtested later. It is plain text only: no LLM call, and it never scores anything (scoring these old promos would be a backtest, and is done later, on purpose).
+
+**The bundle.** `modules/promo-studio/model/artifacts/copy-import.json.gz` (gzip, about 4 MB; read from disk at run time, and shipped in the image because the Dockerfile copies the whole repository). It is written offline by `tools/promo-model/export_copy_import.py` (`python3 -I`, with `PROMO_HANDOFF` or `--vault` pointing at the knowledge vault that holds `Promo Analysis/`). Two sources:
+
+- `testbed_full`: the 158 full copies in `tools/promo-model/testbed/inputs/promo_copy_full/`. The file number becomes its creative code through `results_only/promo_key_map.csv`, reading only the file number and key columns.
+- `promo_catalog`: the codes in `testbed/inputs/matched.json` that have no full copy, with the text of their Promo Catalog note (the longest "Full text" section) or analysed promo's Source Copy note. Notes without copy (a missing legal final) and texts under 300 words are left out.
+
+When a code has both, the full copy wins. Each entry has the code as written in the source, its `codeKey` (`normalizeCode`: upper case, letters and digits only, so "MWL HALF - 1" is `MWLHALF1`, as `promo_codes` and `promo_pulls` store it), the title and publisher text from the note (free text, resolved by the registry, never a record of its own), the source and the text. HTML residue (Word highlights, underlines, images, tables) is stripped. The bundle holds no results, scores or labels. Today: 216 codes, 158 full copies and 58 catalog copies.
+
+**The rules, per code.**
+
+1. **The promo with that creative code** (`promo_codes` kind `creative`), following `merged_into_id` to the surviving promo (a console copy defers to its original):
+   - no copy yet (no version with text and no uploaded text): a `promo_versions` row is added, status `live`, `source` `catalog_import` or `testbed_import`, primary (and the promo's current version) when it has none, with the word count and the readers' `copyHash` of the cleaned text, as a draft gets;
+   - the same copy (same copy hash, or the same cleaned text by the dedupe rule): skipped;
+   - different copy: skipped and listed by code. Copy is never overwritten.
+   - A code that is the creative code of two live promos is skipped (`skippedAmbiguous`); one whose promo was merged into a promo that is gone, or deleted, is skipped (`skippedMerged`).
+2. **No promo, but the code has a `promo_pulls` row**: one new promo in the console workspace (`pubcommand-console`, its first brand, where imported OxfordHub promos land): ownership `internal`, the title and publisher text from the source, the promo code, `source` `import:<source>` (so any later scoring counts as a backtest), the mail month from the pull, a `creative` `promo_codes` row (source `copy_import`), the primary live version, and registry links (`linkPromoRegistry`). Before creating, the same checks as the clean-up (`dedupe.ts`) run against every live promo: if the code is already on another promo (an alias, or the Promo code field) or a live promo has the same cleaned copy, nothing is created and the code is listed. Near duplicates in the console brand or The Oxford Group (60%+ text similarity, or the same title) are created and flagged in `promo_duplicate_flags` for a person, exactly as the clean-up flags them. A promo whose publisher is The Oxford Club or Monument Traders Alliance then moves to The Oxford Group with the next clean-up, like any console promo.
+3. **No promo and no pull**: skipped (no results to learn from).
+
+A second run adds nothing. Imported promos are never analyzed or scored by the import (`analysis_status` stays `NONE` and `shouldAutoScore` never fires for them).
+
+**Running it.** Manual only (the schedule slot is a no-op). First a dry run through the platform MCP tool `run_job` with `job: "promo-model.copy-import"` and `dryRun: true`: it decides everything and writes nothing. Read the counts with `list_job_runs` and the job name. Then the same call without `dryRun` (or console Usage → Jobs → Run now, which always runs for real). The real run writes one platform audit entry `promo_model.copy_import` on target `job` (`promo-model.copy-import`) with the counts (matched, through a merge, versions added, promos created, flags opened, skipped: same text, different text, no pull, merged, ambiguous, code on another promo, duplicate text; errors), the listed codes and the ids of every version and promo it made, so it can be reversed by hand. Code: `apps/web/src/features/promo-model/copy-import.ts`.
 
 ## One promo, one row
 
@@ -288,6 +313,6 @@ Nothing in the "Promo model" folder, and no result, lesson or Brain note, ever r
 ## Where things live
 
 - Code: `apps/web/src/features/promo-model` — `overview/` (How the model works), `playground/` (the reader playground), `pull.ts` and `run-pull.ts` (the result), `readers/` (blind readers and the firewall), `rules.ts` (the rules), `tracking.ts` (the report, pure), `brain-notes.ts` (note text), `run-brain.ts` (loading and writing notes), `actions.ts` (Update Brain notes), `artifacts.ts` (the model files and the production version), `versions.ts` (registering versions and experiments at boot).
-- Jobs: `promo-model.playground` (every minute; idle unless a playground run is queued), `promo-model.model-watch` (weekly), `promo-model.pull` (nightly, 11:13 PM Eastern), `promo-model.brain` (monthly, 1st at 6:47 AM Eastern), `promo-model.backfill` (manual only; `backfill.ts`; links the registry after), `promo-model.link-registry` (nightly; `registry-links.ts`).
+- Jobs: `promo-model.playground` (every minute; idle unless a playground run is queued), `promo-model.model-watch` (weekly), `promo-model.pull` (nightly, 11:13 PM Eastern), `promo-model.brain` (monthly, 1st at 6:47 AM Eastern), `promo-model.backfill` (manual only; `backfill.ts`; links the registry after), `promo-model.copy-import` (manual only, with a dry run; `copy-import.ts`), `promo-model.link-registry` (nightly; `registry-links.ts`).
 - Pages: `apps/web/src/app/sites/admin/promo-model` (Tracking with How the model works, Rules, Duplicates, Playground), in the console sidebar as **Promo model**.
 - Tables: `promo_predictions`, `promo_pulls`, `promo_readings`, `promo_model_versions`, `promo_model_experiments` (platform tables, `docs/ARCHITECTURE.md`); notes in `main_brain_notes`.

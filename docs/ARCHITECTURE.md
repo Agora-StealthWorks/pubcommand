@@ -142,6 +142,8 @@ Modules declare jobs and events. The worker lists jobs, probes Redis when `REDIS
 
 Scheduled jobs run inside the web app's job runner (`lib/jobs/runner.ts`). `JOBS_INCLUDE` / `JOBS_EXCLUDE` (comma-separated name prefixes) choose which jobs a server runs: the `ispy` Railway service runs the same app with `JOBS_INCLUDE=ispy.` so iSpy's mail polling, landing-page fetching and imports never run on the web server, and the web service sets `JOBS_EXCLUDE=ispy.`. Slot claims in `job_runs` stop two servers from running the same slot either way.
 
+A job can declare `acceptsDryRun`: a manual run (`runJobNow(name, actorId, { dryRun: true })`, from the platform MCP tool `run_job`) then gets `ctx.dryRun` and must write nothing; the run's details say `dryRun: true`. A dry run of any other job is refused, so it can never run for real by mistake. Admin → Jobs → Run now always runs for real.
+
 ## Phase 6, not built
 
 Optional per-organization custom domains, for example `hub.agora.com`, added from inside the hub through the Railway API, with a DNS verification status screen. Phase 1 does not call the Railway API. New organization slugs work from the wildcard domain alone.
