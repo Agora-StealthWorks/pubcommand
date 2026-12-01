@@ -1,6 +1,7 @@
 import type { Prisma } from "@pubcommand/db";
 import { reportingTx } from "@/features/reporting/db";
 import { HISTORY_SOURCE } from "@/features/reporting/sync";
+import MAIL_MONTHS from "../../../../../modules/promo-studio/model/artifacts/mail-months.json";
 import { fitPulls, pullReliability, type PullBucket, type PullPair, type PullResult } from "./pull";
 
 /**
@@ -50,6 +51,9 @@ export async function loadPullInputs(tx: Prisma.TransactionClient): Promise<{ pa
   const endRow = meta.find((row) => row.code_key === null);
   const mailDates = new Map<string, string>();
   for (const row of meta) if (row.code_key && row.mail_date) mailDates.set(row.code_key, iso(row.mail_date));
+  // Reporting's Mail date fills in as sheets are re-read with that column; until then, fall back to the earliest
+  // mail month per creative code from the model testbed's daily files (dates only).
+  for (const [key, month] of Object.entries((MAIL_MONTHS as { months: Record<string, string> }).months)) if (!mailDates.has(key)) mailDates.set(key, month);
   return {
     pairs: pairs.map((row) => ({
       codeKey: row.code_key,

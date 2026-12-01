@@ -40,6 +40,7 @@ export const BRAINCHAT_AGENT_TOOLS = [
   "promo_results",
   "promo_best_performers",
   "promo_lessons",
+  "promo_model_get",
   "sales_report",
   "sales_breakdown",
   "support_tutorials_search",

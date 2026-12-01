@@ -57,6 +57,7 @@ The Promo Model's result for each promo is its **same-list pull**: how the promo
 - **Re-runs.** A code whose first sale is more than 60 days after its mail month (the month of its earliest Monthly mail date) is flagged as a re-run and reported separately.
 - **Predictions.** When a code's frozen pull appears, every prediction made for that code before its first sale (not marked late) gets the pull rank and the date it was measured. Predictions are otherwise frozen: the database refuses any other change to them.
 - **Who sees it.** The pulls are console data like the sales, read on the admin console only.
+- **Mail month fallback.** Reporting's Mail date fills in as sheets are re-read with that column (on 30 Nov 2026 no saved sales row had one yet). Until then the pull job uses the earliest mail month per creative code from the model testbed's daily files (`modules/promo-studio/model/artifacts/mail-months.json`, dates only). The frozen 30-day rows saved by the first run (30 Nov 2026) were saved before this fallback, so their re-run flag is unset; the nightly current rows carry it.
 - **Not frozen during an import.** While the sales history import is running, nothing is frozen (a half-imported code would be frozen for good); the next run freezes it.
 - Code: `apps/web/src/features/promo-model/pull.ts` (the calculation, a port of the model testbed's `pull.py`, checked against it by `tools/promo-model-pull-check`), `run-pull.ts` (reads `sales_records` with the 30-day windows done in SQL and saves `promo_pulls`), job `apps/web/src/jobs/promo-model-pull.ts`.
 

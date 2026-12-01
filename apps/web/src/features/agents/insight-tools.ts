@@ -25,17 +25,23 @@ const orgArgs = {
 
 type Target = { organizationId: string; organizationName: string; brandId: string; brandName: string };
 
+/** Platform callers: the organization named by `organization` (slug or id, or "pubcommand-console" for the console workspace). */
+export async function platformOrganization(args: Record<string, unknown>): Promise<{ id: string; name: string }> {
+  const wanted = (str(args, "organization", 100) ?? "").trim().toLowerCase();
+  if (!wanted) throw new ToolError("organization is required (slug or id). Call list_organizations.");
+  // The console workspace is readable by name only: it holds the OxfordHub analyzer promos and all promo results.
+  const consoleWanted = wanted === CONSOLE_ORG_SLUG || wanted === "console";
+  const org = await rawPrisma().organization.findFirst({
+    where: consoleWanted ? { deletedAt: null, slug: CONSOLE_ORG_SLUG } : { deletedAt: null, NOT: { slug: CONSOLE_ORG_SLUG }, OR: [{ slug: wanted }, ...(UUID.test(wanted) ? [{ id: wanted }] : [])] },
+    select: { id: true, name: true },
+  });
+  if (!org) throw new ToolError(`No organization "${wanted}". Call list_organizations.`);
+  return org;
+}
+
 async function target(ctx: AgentContext, args: Record<string, unknown>, permission: string): Promise<Target> {
   if (ctx.scope === "platform") {
-    const wanted = (str(args, "organization", 100) ?? "").trim().toLowerCase();
-    if (!wanted) throw new ToolError("organization is required (slug or id). Call list_organizations.");
-    // The console workspace is readable by name only: it holds the OxfordHub analyzer promos and all promo results.
-    const consoleWanted = wanted === CONSOLE_ORG_SLUG || wanted === "console";
-    const org = await rawPrisma().organization.findFirst({
-      where: consoleWanted ? { deletedAt: null, slug: CONSOLE_ORG_SLUG } : { deletedAt: null, NOT: { slug: CONSOLE_ORG_SLUG }, OR: [{ slug: wanted }, ...(UUID.test(wanted) ? [{ id: wanted }] : [])] },
-      select: { id: true, name: true },
-    });
-    if (!org) throw new ToolError(`No organization "${wanted}". Call list_organizations.`);
+    const org = await platformOrganization(args);
     const brands = await tenantDb(org.id).brand.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, slug: true } });
     const w = str(args, "brand", 100)?.trim().toLowerCase();
     const brand = w ? brands.find((b) => b.id === w || b.slug.toLowerCase() === w || b.name.toLowerCase() === w) : brands[0];
