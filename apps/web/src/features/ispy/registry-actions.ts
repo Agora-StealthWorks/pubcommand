@@ -113,7 +113,7 @@ export async function savePublicationAction(formData: FormData) {
     staff.userId,
   );
   if (!result.ok) go(back, { error: result.error });
-  go(back, { notice: [`${text(formData, "name", 200)} saved.`, ...warningText(result.warnings)].join(" ") });
+  go(back, { notice: [`${text(formData, "name", 200)} saved.`, ...result.notices, ...warningText(result.warnings)].join(" ") });
 }
 
 /** Lists of a publication: editorial or dedicated (which of its record's codes it carries) and a type. */

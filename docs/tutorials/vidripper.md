@@ -64,6 +64,7 @@ Use **Search**, **Publisher**, **Publication**, **Status** and the **From** / **
 | I don't see VidRipper | Your organization needs VidRipper turned on, and your role needs access. Ask your admin. |
 | I see videos but no Capture button | Your role is view-only. Ask for edit access. |
 | No Send button | Promo Analyzer must be turned on and you need permission to use it. |
+| A publication is missing from the **Publication** list | The list shows the chosen brand's publications from Publication Setup. Pick the right **Publisher** and **Brand** first. A publication staff add in the console (**Publications**) appears here as soon as it is saved with a pub code; if it still doesn't, ask staff to check it has a pub code and a brand. |
 
 ## Good to know
 
