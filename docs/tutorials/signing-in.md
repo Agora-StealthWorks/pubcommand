@@ -27,7 +27,7 @@ summary: Get into PubCommand, get back in if you forget your password, and make 
 4. Click **Open** on the organization you want to work in.
    *You'll see:* that organization's dashboard, with one card per app you can use.
 
-**First time here?** Your invite email has a sign-in link. Click it, and the first time you use it you choose your own password.
+**First time here?** Your invite email has a sign-in link. Click it, then click **Continue** on the page that opens. The first time, you choose your own password. An invite link stays good for **7 days** and works once.
 
 ## Forgot your password?
 
@@ -77,6 +77,7 @@ Changed your mind? Click **Back to log in**.
 | What's happening | What to do |
 | --- | --- |
 | The email never arrived | Check your spam or junk folder. Links expire, so if it's old, ask for a new one. |
+| "That sign-in link is invalid or expired" | The link was already used, is more than 7 days old (invites), or a newer invite replaced it. Ask your admin to send the invite again, or use **Forgot your password?** |
 | "You do not have access to any organization yet" | Your account exists but nobody has added you to an organization. Ask your organization admin to invite you. |
 | I was signed out on my own | For safety, PubCommand signs you out after **12 hours** without activity. Sign in again. |
 | I want to change my email address | You can't do this yourself yet. Ask PubCommand support. |

@@ -219,8 +219,13 @@ export async function logoutCurrent() {
   jar.set(IMPERSONATION_COOKIE, "", { ...authCookieBase(), maxAge: 0 });
 }
 
-export async function createLoginLink(userId: string) {
-  return issueMagicLink(magicLinks, userId);
+/** An invite link: 7 days, single use. Earlier unused invites of that person stop working, so only the newest email is good. */
+export async function createInviteLink(userId: string) {
+  const now = new Date();
+  return rawPrisma().$transaction(async (tx) => {
+    await tx.magicLink.updateMany({ where: { userId, purpose: "invite", consumedAt: null }, data: { consumedAt: now } });
+    return issueMagicLink({ ...magicLinks, save: async (record) => void (await tx.magicLink.create({ data: record })) }, userId, now, "invite");
+  });
 }
 
 export async function sendMagicLink(email: string) {
@@ -232,9 +237,16 @@ export async function sendMagicLink(email: string) {
   return issueMagicLink(magicLinks, user.id);
 }
 
-/** Sign-in and invite links only: a password reset token is refused here. */
+const SIGN_IN_PURPOSES = ["login", "invite"] as const;
+
+/** Whether a sign-in or invite link is still good, without using it up (link scanners only open it). */
+export async function checkMagicLink(token: string) {
+  return inspectMagicLink(magicLinks, token, new Date(), SIGN_IN_PURPOSES);
+}
+
+/** Uses up a sign-in or invite link. A password reset token is refused here. */
 export async function verifyMagicLink(token: string) {
-  return consumeMagicLink(magicLinks, token, new Date(), "login");
+  return consumeMagicLink(magicLinks, token, new Date(), SIGN_IN_PURPOSES);
 }
 
 // Password reset ---------------------------------------------------------------

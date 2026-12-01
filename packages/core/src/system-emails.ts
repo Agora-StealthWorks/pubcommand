@@ -105,7 +105,7 @@ export const SYSTEM_EMAILS: Record<SystemEmailKey, SystemEmailDefinition> = {
       body: [
         "You have been invited to {organization} on PubCommand.",
         "Use the button below to sign in. Then set a password under Your account so you can sign in with it next time.",
-        "The link works once and expires soon.",
+        "The link works once and stays good for 7 days.",
       ].join("\n\n"),
       buttonLabel: "Accept invite",
       footnote: "If you did not expect this invite, you can ignore this email.",
@@ -122,7 +122,7 @@ export const SYSTEM_EMAILS: Record<SystemEmailKey, SystemEmailDefinition> = {
       body: [
         "You have been invited to PubCommand.",
         "Use the button below to sign in. Then set a password under Your account so you can sign in with it next time.",
-        "The link works once and expires soon.",
+        "The link works once and stays good for 7 days.",
       ].join("\n\n"),
       buttonLabel: "Accept invite",
       footnote: "If you did not expect this invite, you can ignore this email.",

@@ -50,7 +50,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { clearCustomHostCache } from "@/features/domains/resolve";
 import { detachDomainsFromRailway } from "@/features/platform-admin/domains";
-import { createLoginLink, readSession, readStaff, rootDomain, secret, staffReady, staffTwoFactorRequired } from "@/lib/auth";
+import { createInviteLink, readSession, readStaff, rootDomain, secret, staffReady, staffTwoFactorRequired } from "@/lib/auth";
 import { deliverMagicLink, exposeMagicLinkOnPage, magicLinkUrl } from "@/lib/mail";
 import { loadSystemEmailOverrides } from "@/features/system-emails/store";
 import { currentRequest, siteUrl } from "@/lib/request";
@@ -108,7 +108,7 @@ function failureMessage(error: unknown, fallback: string): string {
 }
 
 async function inviteNotice(userId: string, email: string, lead: string, organizationId?: string | null) {
-  const link = await createLoginLink(userId);
+  const link = await createInviteLink(userId);
   const request = await currentRequest();
   const magicUrl = magicLinkUrl(request.origin, link.token);
   const organizationName = organizationId
@@ -311,7 +311,7 @@ export async function inviteStaff(formData: FormData) {
   } catch (error) {
     redirect(`/users?staff=1&error=${encodeURIComponent(failureMessage(error, "Could not save that staff member."))}`);
   }
-  const link = await createLoginLink(userId);
+  const link = await createInviteLink(userId);
   const request = await currentRequest();
   const magicUrl = magicLinkUrl(request.origin, link.token);
   const delivered = await deliverMagicLink({ to: email, url: magicUrl, kind: "invite", overrides: await loadSystemEmailOverrides() });

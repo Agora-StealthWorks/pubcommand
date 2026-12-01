@@ -86,6 +86,22 @@ describe("magic link", () => {
     expect(await consumeMagicLink(store, late.token, at(31), "password_reset")).toBeNull();
   });
 
+  it("gives an invite 7 days and the sign-in route accepts it, but never for a password reset", async () => {
+    const store = memoryStore();
+    const invite = await issueMagicLink(store, "user-3", t0, "invite");
+    expect(invite.expiresAt.getTime() - t0.getTime()).toBe(7 * 24 * 60 * 60_000);
+    const day = 24 * 60;
+    // A scanner opening it a day later only inspects; the person can still use it on day 6.
+    expect(await inspectMagicLink(store, invite.token, at(day), ["login", "invite"])).toEqual({ userId: "user-3" });
+    expect(await consumeMagicLink(store, invite.token, at(day), "login")).toBeNull();
+    expect(await consumeMagicLink(store, invite.token, at(day), "password_reset")).toBeNull();
+    expect(await consumeMagicLink(store, invite.token, at(6 * day), ["login", "invite"])).toEqual({ userId: "user-3" });
+    expect(await consumeMagicLink(store, invite.token, at(6 * day), ["login", "invite"])).toBeNull();
+
+    const late = await issueMagicLink(store, "user-3", t0, "invite");
+    expect(await inspectMagicLink(store, late.token, at(7 * day), ["login", "invite"])).toBeNull();
+  });
+
   it("lets only one of two racing consumers win", async () => {
     const store = memoryStore();
     const issued = await issueMagicLink(store, "user-1", t0, "password_reset");

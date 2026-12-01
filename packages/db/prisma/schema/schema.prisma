@@ -213,7 +213,7 @@ model MagicLink {
   tokenHash  String    @unique @map("token_hash")
   expiresAt  DateTime  @map("expires_at")
   consumedAt DateTime? @map("consumed_at")
-  /// "login" (sign-in and invite links) or "password_reset". A token only works for its own purpose.
+  /// "login" (Email me a link, 20 min), "invite" (7 days) or "password_reset" (30 min). Sign-in takes login and invite; a reset token only resets.
   purpose    String    @default("login")
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
