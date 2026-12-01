@@ -65,6 +65,7 @@ Use **Search**, **Publisher**, **Publication**, **Status** and the **From** / **
 | I see videos but no Capture button | Your role is view-only. Ask for edit access. |
 | No Send button | The box says why and where to fix it: Promo Analyzer blocked or not on the plan (PubCommand staff: **Console → Organizations →** your organization **→ Apps**), switched off in **Settings → Apps** (your admin), or you need edit access to Promo Analyzer (your admin, **Settings → Users**). If you can fix it, there's a link. |
 | "No sales in Reporting yet" | Reporting has no sales for that creative code yet. Check the code is right; results appear the day after sales come in. |
+| A publication is missing from the **Publication** list | The list shows the chosen brand's publications from Publication Setup. Pick the right **Publisher** and **Brand** first. A publication staff add in the console (**Publications**) appears here as soon as it is saved with a pub code; if it still doesn't, ask staff to check it has a pub code and a brand. |
 
 ## Good to know
 

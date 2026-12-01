@@ -53,7 +53,16 @@ writes to a registry publication whose publisher is linked to this organization.
 **Tier**. Editors link automatically to the registry guru with their name on this organization's registry publications
 or publishers, and the guru to the registry publications the editor
 writes for; the editor page shows "Registry guru: <name>". The nightly job `ispy.sync-publication-setup` fills what is
-missing and lists name differences (never overwrites names). Full rules: `docs/DATA-MODEL.md` ("Publication Setup and
+missing and lists name differences (never overwrites names).
+
+It works the other way too: a publication staff add (or save) in Console → Publications under the publisher linked to
+this organization, with a pub code and no Publication Setup record, gets one here straight away (name, code, the funnel
+as its tier; in the registry brand's linked brand, the publisher's linked brand or the organization's only brand), so
+it appears in the Wiki, VidRipper's Publication list and every app that reads Publication Setup. A record of the brand
+with the same code or name is linked instead of adding a second one. The nightly job does the same for registry
+publications added in the last 14 days. Audited `pubsetup.publication.created` (metadata `via: publications_registry`).
+
+Full rules: `docs/DATA-MODEL.md` ("Publication Setup and
 the registry"); code: `apps/web/src/features/ispy/setup-sync.ts`.
 
 ## Categories (replace "Type")

@@ -1,11 +1,11 @@
 import { execSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { platformTx } from "@pubcommand/db";
+import { platformTx, rawPrisma } from "@pubcommand/db";
 import { mainBrain } from "../main-brain/db";
 import { CORRECTIONS_KEY, MODEL_CARD_KEY, PROMO_MODEL_FOLDER, ruleKey, trackingKey } from "./brain-notes";
 import { RULES } from "./rules";
-import { ensurePromoModelNotes, loadTracking, runPromoModelBrain } from "./run-brain";
+import { ensurePromoModelNotes, loadPastResults, loadTracking, runPromoModelBrain } from "./run-brain";
 
 /**
  * The promo-model.brain job against the database: it writes the Promo model notes with stable keys, a rerun updates
@@ -118,5 +118,84 @@ describe("promo-model.brain", () => {
 
   it("on boot writes the notes only when the model card is missing", async () => {
     expect(await ensurePromoModelNotes()).toBeNull();
+  });
+});
+
+describe("Promo Backtest Data (loadPastResults)", () => {
+  const S = randomBytes(4).toString("hex").toUpperCase();
+  const PH = `past-results-test-${S}`;
+  const VERSION = `past-test-${S}`;
+  const key = (i: number) => `PR${S}X${i}`;
+  // A sibling of a training-corpus code (TPUINDICATO-1): same stem, so it counts as used to build the model.
+  const SIBLING = `TPUINDICATO9${String(Date.now()).slice(-7)}`;
+  const TESTBED_COPY = `${PH}-testbed`;
+  let promoId = "";
+  const made = { plan: "", org: "" };
+
+  type Seed = { code: string; parts: { context: string }; late: boolean; copyHash?: string; rerun?: boolean; rank: number; promo?: boolean };
+  const seeds: Seed[] = [
+    // 0-11: backtests with a 30-day result (the first from a VidRipper promo).
+    ...Array.from({ length: 12 }, (_, i): Seed => ({ code: key(i), parts: { context: "backtest" }, late: true, rank: i / 13, promo: i === 0 })),
+    { code: key(12), parts: { context: "backtest" }, late: true, rerun: true, rank: 0.5 },
+    // On-time pre-mail: judged by the live report, not here.
+    { code: key(13), parts: { context: "pre_mail" }, late: false, rank: 0.5 },
+    // Pre-mail but scored late: counted here.
+    { code: key(14), parts: { context: "pre_mail" }, late: true, rank: 0.9 },
+    { code: SIBLING, parts: { context: "backtest" }, late: true, rank: 0.2 },
+    // A testbed promo's copy under another code.
+    { code: key(15), parts: { context: "backtest" }, late: true, rank: 0.3, copyHash: TESTBED_COPY },
+  ];
+
+  beforeAll(async () => {
+    execSync("pnpm exec prisma migrate deploy --schema prisma/schema", { cwd: new URL("../../../../../packages/db", import.meta.url).pathname, env: process.env, stdio: "ignore" });
+    const db = rawPrisma();
+    const plan = await db.plan.create({ data: { key: `pr-${S}`, name: "Past results test", seatLimit: 5, monthlyPriceCents: 0 } });
+    const org = await db.organization.create({ data: { name: `PR ${S}`, slug: `pr-${S.toLowerCase()}`, planId: plan.id, seatLimit: 5 } });
+    const brand = await db.brand.create({ data: { organizationId: org.id, name: "Past Trader", slug: `pr-${S.toLowerCase()}`, niche: "finance" } });
+    Object.assign(made, { plan: plan.id, org: org.id });
+    await platformTx(async (tx) => {
+      promoId = (await tx.promo.create({ data: { organizationId: org.id, brandId: brand.id, title: `Past results test ${S}`, inputType: "text", source: `intel-video:${S}` }, select: { id: true } })).id;
+      await tx.promoReading.create({ data: { copyHash: TESTBED_COPY, part: "r1", rubricVersion: "r1-v1", readerModel: "claude-testbed", answers: {} } });
+      for (const [i, seed] of seeds.entries()) {
+        await tx.promoPull.create({
+          data: { codeKey: seed.code, creativeCode: seed.code, bucket: "front_end", pull: i, pullRank: seed.rank, lists: 1, firstSale: new Date("2026-01-05T00:00:00Z"), windowEnd: new Date("2026-02-04T00:00:00Z"), kind: "frozen30", source: "reporting", isRerun: Boolean(seed.rerun) },
+        });
+        await tx.promoPrediction.create({
+          data: {
+            codeKey: seed.code, creativeCode: seed.code, product: "PRT", bucket: "front_end", scoredAt: new Date("2026-11-02T00:00:00Z"), copyHash: seed.copyHash ?? `${PH}-${i}`, modelVersion: VERSION,
+            rubricVersions: {}, readerModels: {}, scoreFinal: seed.rank, scoreCopy: seed.rank, scoreProductAvg: 0.5, scoreH2h: 0, percentile: seed.rank, band: "middle",
+            parts: seed.parts, late: seed.late, ...(seed.promo ? { promoId } : {}),
+          },
+        });
+      }
+    });
+  });
+
+  afterAll(async () => {
+    await platformTx(async (tx) => {
+      await tx.promoPrediction.deleteMany({ where: { modelVersion: VERSION } });
+      await tx.promoPull.deleteMany({ where: { codeKey: { in: seeds.map((seed) => seed.code) } } });
+      await tx.promoReading.deleteMany({ where: { copyHash: TESTBED_COPY } });
+      await tx.promo.deleteMany({ where: { id: promoId } });
+    });
+    await rawPrisma().organization.deleteMany({ where: { id: made.org } });
+    await rawPrisma().plan.deleteMany({ where: { id: made.plan } });
+  });
+
+  it("compares backtests and late scorings with their 30-day results, leaving out re-runs and on-time pre-mail predictions", async () => {
+    const mine = (await loadPastResults()).find((v) => v.version === VERSION);
+    expect(mine?.notTrained.n).toBe(13);
+    expect(mine?.notTrained.all.status === "ok" && mine.notTrained.all.r).toBeCloseTo(1);
+  });
+
+  it("counts training codes, their siblings and testbed copies as used to build the model", async () => {
+    const mine = (await loadPastResults()).find((v) => v.version === VERSION);
+    expect(mine?.trained.n).toBe(2);
+  });
+
+  it("names where each promo came from", async () => {
+    const mine = (await loadPastResults()).find((v) => v.version === VERSION);
+    const video = mine?.notTrained.sources.find((s) => s.source === "video");
+    expect(video?.n).toBe(1);
   });
 });

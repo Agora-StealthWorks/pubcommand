@@ -84,23 +84,24 @@ export default async function PublicationsDirectory({ searchParams }: { searchPa
           label="Publications"
           select={bulkFormId("publication")}
           empty="No publications match. Try a shorter search or clear the filters."
-          headers={[{ title: "Publication" }, { title: "Code" }, { title: "Publisher" }, { title: "Brand" }, { title: "Publication type" }, { title: "Setup" }, { title: "Gurus", right: true }, { title: "Emails", right: true }, { title: "Promos", right: true }]}
+          headers={[{ title: "Publication" }, { title: "Code" }, { title: "Publisher" }, { title: "Brand" }, { title: "Publication type" }, { title: "Setup" }, { title: "Editor" }, { title: "Emails", right: true }, { title: "Promos", right: true }]}
           items={rows.map((p) => ({
             id: p.id,
             href: recordPath.publication(p.id),
             title: p.name,
-            sub: [feedLabel(p.feed), p.aliases.length ? `also ${p.aliases.join(", ")}` : null].filter(Boolean).join(" · "),
+            // Aliases are not listed here (they are edited on the publication itself); search still matches them.
+            sub: feedLabel(p.feed),
             cells: [
               p.code ?? <span className="text-muted">—</span>,
               p.publisher.name,
               p.brand?.name ?? <span className="text-muted">—</span>,
               funnelLabel(p.funnel),
               <span key="s" className={p.setupStatus ? "" : "text-muted"}>{setupStatusLabel(p.setupStatus)}</span>,
-              p.counts.gurus,
+              p.editor?.name ?? <span className="text-muted">—</span>,
               p.counts.emails.toLocaleString("en-US"),
               p.counts.promos,
             ],
-            meta: [p.publisher.name, p.brand?.name ?? "", funnelLabel(p.funnel) === "—" ? "" : funnelLabel(p.funnel), plural(p.counts.emails, "email"), plural(p.counts.promos, "promo")],
+            meta: [p.publisher.name, p.brand?.name ?? "", funnelLabel(p.funnel) === "—" ? "" : funnelLabel(p.funnel), p.editor ? `Editor ${p.editor.name}` : "", plural(p.counts.emails, "email"), plural(p.counts.promos, "promo")],
             badge: p.code ? <Badge tone="accent">{p.code}</Badge> : undefined,
           }))}
         />

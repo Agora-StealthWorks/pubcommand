@@ -3,7 +3,7 @@ import { clearRegistryCache, normalizeName, normalizePubCode, refreshPromoTypes 
 import { scheduleRecordNotes } from "../publications/brain-notes";
 import { ispyDb } from "./db";
 import { syncListsToAssignments } from "./merge";
-import { pushRegistryToSetup, type SyncWarning } from "./setup-sync";
+import { pushRegistryToSetup, setupRecordNotice, type SyncWarning } from "./setup-sync";
 import { ensureIspyBrand, ensurePublisherForOrg, markCopiesStale, placeListUnder } from "./structure";
 
 /**
@@ -29,7 +29,8 @@ export type PublicationSaveInput = {
   via?: string;
 };
 
-export type PublicationSaveResult = { ok: true; id: string; warnings: SyncWarning[] } | { ok: false; error: string };
+/** `notices`: what the save did besides the publication (e.g. "Added to the organization's Publication Setup and wiki."). */
+export type PublicationSaveResult = { ok: true; id: string; warnings: SyncWarning[]; notices: string[] } | { ok: false; error: string };
 
 export async function saveRegistryPublication(input: PublicationSaveInput, actorId: string): Promise<PublicationSaveResult> {
   const { id, name, recordId } = input;
@@ -98,5 +99,6 @@ export async function saveRegistryPublication(input: PublicationSaveInput, actor
   // the Brain and the brand's websites are refreshed. A failure says so; the nightly job repairs it.
   const synced = await pushRegistryToSetup(row.id, actorId);
   await syncListsToAssignments().catch(() => undefined);
-  return { ok: true, id: row.id, warnings: synced.warnings };
+  const notice = setupRecordNotice(synced.setupRecord);
+  return { ok: true, id: row.id, warnings: synced.warnings, notices: notice ? [notice] : [] };
 }

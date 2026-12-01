@@ -165,7 +165,7 @@ export async function quickAddPublication(
     actorId,
   );
   if (!saved.ok) return saved;
-  const notes = warningText(saved.warnings);
+  const notes = [...saved.notices, ...warningText(saved.warnings)];
   if (input.editorGuruId) {
     const problem = await linkEditor(actorId, input.editorGuruId, saved.id, publisherId);
     if (problem) notes.push(problem);
