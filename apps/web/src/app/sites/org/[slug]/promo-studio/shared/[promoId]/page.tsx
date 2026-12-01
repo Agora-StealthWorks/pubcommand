@@ -10,7 +10,7 @@ import { predictedLabel, resultLabel } from "@/features/promo-model/ui/directory
 import { PromoRecord, resolveRecordTab } from "@/features/promo-model/ui/promo-record";
 import { promoPage } from "@/features/promos/guard";
 import { MissingLinksNotice } from "@/features/promo-model/ui/missing-links";
-import { VisibilitySelect } from "@/features/promo-model/ui/visibility-select";
+import { VisibilityLine, VisibilitySetting } from "@/features/promo-model/ui/visibility-setting";
 import { readStaff } from "@/lib/auth";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
 import { siteUrl } from "@/lib/request";
@@ -118,12 +118,7 @@ export default async function SharedPromoPage({
         <Link href={inConsole ? "/promo-studio" : "/promo-studio?org=others"} className="text-accent hover:underline">Back to the directory</Link>
       </p>
       {inConsole ? <Flash error={query.error} notice={query.notice} /> : null}
-      {visibility ? (
-        <div className="rounded-lg border border-line bg-white px-4 py-3">
-          <VisibilitySelect promoId={promoId} state={visibility} returnTo={`/promo-studio/shared/${promoId}`} />
-          <p className="mt-1 text-xs text-muted">Who sees this promo. Platform admins only; saved as soon as you choose.</p>
-        </div>
-      ) : null}
+      {visibility ? <VisibilityLine state={visibility} changeHref="#settings" /> : null}
       {inConsole && shared.missingLinks ? <MissingLinksNotice promoId={promoId} writable={false} /> : null}
       {view ? (
         <PromoRecord
@@ -147,6 +142,13 @@ export default async function SharedPromoPage({
           <p className="text-sm text-muted">The organization that sent this promo does not share its copy.</p>
         </>
       )}
+      {/* The promo's settings (console, platform admins only). */}
+      {visibility ? (
+        <section id="settings" className="scroll-mt-4 space-y-3 pt-3">
+          <h2 className="font-semibold">Settings</h2>
+          <VisibilitySetting promoId={promoId} state={visibility} returnTo={`/promo-studio/shared/${promoId}#settings`} />
+        </section>
+      ) : null}
     </div>
   );
 }

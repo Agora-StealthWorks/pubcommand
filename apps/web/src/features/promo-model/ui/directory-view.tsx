@@ -11,7 +11,6 @@ import { BUCKET_SOURCE_LABEL, type BucketSource, type RegistryOptions } from "..
 import { CascadeSelect } from "./cascade-select";
 import { letterGrade, rankGrade } from "../grades";
 import { GRADE_LEGEND } from "./format";
-import { VisibilitySelect } from "./visibility-select";
 
 /** What PromoDirectory shows: the same shape listDirectory returns. */
 export type DirectoryViewResult = {
@@ -84,7 +83,6 @@ export function PromoDirectory({
   notice,
   console: inConsole = false,
   sharingOn = true,
-  visibilityEditable = false,
 }: {
   query: DirectoryQuery;
   result: DirectoryViewResult;
@@ -97,8 +95,6 @@ export function PromoDirectory({
   console?: boolean;
   /** The platform sharing switch: shows the "Shared by other organizations" tab. */
   sharingOn?: boolean;
-  /** The console, for platform admins: each row's Visibility dropdown. */
-  visibilityEditable?: boolean;
 }) {
   const scope: DirectoryScope = result.scope ?? query.scope;
   const market = scope === "market";
@@ -146,8 +142,6 @@ export function PromoDirectory({
       </Link>
     );
   };
-  const showVisibility = inConsole && visibilityEditable;
-  const returnTo = directoryHref(query, { page: result.page });
   const first = result.total === 0 ? 0 : (result.page - 1) * 50 + 1;
   const last = Math.min(result.page * 50, result.total);
 
@@ -319,11 +313,6 @@ export function PromoDirectory({
                   ) : null}
                 </span>
               </Link>
-              {showVisibility && row.visibility ? (
-                <div className="px-3 pb-3">
-                  <VisibilitySelect promoId={row.id} state={row.visibility} returnTo={returnTo} compact />
-                </div>
-              ) : null}
             </li>
           ))}
         </ul>
@@ -341,7 +330,6 @@ export function PromoDirectory({
                   <th scope="col" className="px-2 py-2 font-semibold">{sortLink("mail_desc", "Mail date")}</th>
                   <th scope="col" className="px-2 py-2 font-semibold">{sortLink("tier", "Tier")}</th>
                   <th scope="col" className="px-3 py-2 font-semibold">Predicted</th>
-                  {showVisibility ? <th scope="col" className="px-3 py-2 font-semibold">Visibility</th> : null}
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -389,9 +377,6 @@ export function PromoDirectory({
                           <span className="text-muted">—</span>
                         )}
                       </td>
-                      {showVisibility ? (
-                        <td className="whitespace-nowrap px-3 py-2">{row.visibility ? <VisibilitySelect promoId={row.id} state={row.visibility} returnTo={returnTo} compact /> : null}</td>
-                      ) : null}
                     </tr>
                   );
                 })}

@@ -1,7 +1,7 @@
 ---
 title: "Promo visibility, and every new promo needs a publisher and a guru"
 date: 2026-12-01
-summary: "Platform admins can now choose who sees each promo: only its organization, all organizations, or only platform admins, from an easy dropdown. New promos can no longer be uploaded without a publisher and a guru; older promos show an \"Add publisher and guru\" reminder."
+summary: "Platform admins can now choose who sees each promo: only its organization, all organizations, or only platform admins, from an easy dropdown in each promo's settings. New promos can no longer be uploaded without a publisher and a guru; older promos show an \"Add publisher and guru\" reminder."
 apps: [promo-studio, console]
 ---
 
@@ -37,4 +37,8 @@ apps: [promo-studio, console]
 - The tab is now **Shared by other organizations**.
 - **Older promos:** an "Add publisher and guru" box on the promo page, "Needs publisher and guru" in the console
   directory, and the console filter **Missing publisher or guru** (`?links=missing`).
+- **Visibility moved into each promo's settings.** The dropdown is no longer a column in the console Promo Directory
+  (table or phone cards). It is under **More → Details → Visibility** on the console's promo record and in a
+  **Settings** section on `/promo-studio/shared/<id>` (`ui/visibility-setting.tsx`); the header shows a read-only
+  "Visibility: … · Change in settings" line for platform admins. Same rules, "(default)", "Reset to default" and audits.
 - Settings and the Sharing page now say "Share our promos" / "Organizations can see other organizations' promos".

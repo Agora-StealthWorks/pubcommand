@@ -86,8 +86,8 @@ export function PlaygroundForm(props: {
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" checked={screen} onChange={(e) => (setScreen(e.target.checked), setConfirming(false), setRunsText(""), setNText(""))} className="mt-1" />
           <span>
-            <strong>Screen first</strong> (cheap): {Math.min(pool, 20)} promos, one run, <strong>{screeningCost}</strong>. Shows only how closely the
-            answers agree with the production readers; 20 promos are far too few for a sales correlation.
+            <strong>Screen first</strong> (cheap): {Math.min(pool, 20)} promos, one run, <strong>{screeningCost}</strong>. Shows how closely the
+            answers agree with the production readers, plus a rough check against real results (20 promos are too few to trust it).
           </span>
         </label>
         <p className="text-sm text-muted">

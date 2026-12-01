@@ -2,9 +2,9 @@ import { execSync } from "node:child_process";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { platformTx } from "@pubcommand/db";
 import type { ReadingResult } from "../readers/run";
-import type { FullResults, ScreeningResults } from "./score";
+import { trainingPullRanks, type FullResults, type ScreeningResults } from "./score";
 import { monthToDate } from "./budget";
-import { claimExperiment, createExperiment, emptyMetrics, EXPERIMENT_KIND, listExperiments, PlaygroundBudgetError, runPlaygroundTick, type Reader, type scoreExperiment } from "./run";
+import { claimExperiment, createExperiment, emptyMetrics, EXPERIMENT_KIND, listExperiments, PlaygroundBudgetError, realResultsFor, runPlaygroundTick, withRealResults, type Reader, type scoreExperiment } from "./run";
 import { buildPlaygroundSet, findTestbedDir, type PlaygroundSet } from "./sample";
 
 /**
@@ -73,6 +73,32 @@ describe.skipIf(!dir)("promo-model.playground job", () => {
     expect(r.agreement.r1).toEqual({ meanCorrelation: 1, exactMatch: 1 });
     expect(r.selfAgreement.r1).toBe(1);
     expect(r).not.toHaveProperty("experiment");
+    // No promo has a current same-list pull in this database yet: the rough check has no promos.
+    expect(r.realResults?.n ?? 0).toBe(0);
+
+    // "Matches real results" from the stored answers (no new reading): with current pulls for the sample, every promo
+    // counts, and the echoed answers equal the stored ones, so the run ties the yardstick. Under 15 promos: greyed out.
+    const ranks = await trainingPullRanks();
+    const sample = set.promos.filter((p) => keys.includes(p.key));
+    await platformTx((tx) =>
+      tx.promoPull.createMany({
+        data: sample.map((p) => ({ codeKey: p.codeKey, creativeCode: p.key, bucket: p.bucket === "be" ? "back_end" : "front_end", pull: 0, pullRank: ranks.get(p.key)!, lists: 1, firstSale: new Date("2025-01-01"), windowEnd: new Date("2025-01-31"), kind: "current", source: "testbed" })),
+      }),
+    );
+    try {
+      const real = await realResultsFor(saved!.config, saved!.metrics, set);
+      expect(real).toMatchObject({ n: 12, enough: false });
+      expect(real!.experiment).toEqual(real!.yardstick);
+      expect(real!.experiment.r).not.toBeNull();
+      // Older runs without the number get it on page load (in memory; nothing is saved).
+      const older = { ...saved!, metrics: { ...saved!.metrics, results: { ...r, realResults: undefined } } };
+      const [filled] = await withRealResults([older], set);
+      expect((filled!.metrics.results as ScreeningResults).realResults).toEqual(real);
+      const [stored] = (await listExperiments()).filter((e) => e.id === id);
+      expect((stored!.metrics.results as ScreeningResults).realResults?.n ?? 0).toBe(0);
+    } finally {
+      await platformTx((tx) => tx.promoPull.deleteMany({ where: { codeKey: { in: sample.map((p) => p.codeKey) }, kind: "current", source: "testbed" } }));
+    }
   });
 
   it("runs the full five-period test and ties the baseline when the answers are the same", { timeout: 120_000 }, async () => {

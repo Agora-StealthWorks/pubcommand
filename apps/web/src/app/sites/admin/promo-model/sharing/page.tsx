@@ -33,7 +33,7 @@ export default async function PromoSharingPage({ searchParams }: { searchParams:
             </span>
           </span>
         </label>
-        <p className="text-xs text-muted">{VISIBILITY_RULE} Change one promo with its Visibility dropdown (Promo Directory or the promo&apos;s page).</p>
+        <p className="text-xs text-muted">{VISIBILITY_RULE} Change one promo in its own settings: open the promo, then More → Details → Visibility.</p>
         {canEdit ? <Button type="submit">Save</Button> : <p className="text-sm text-muted">Only platform admins can change this.</p>}
       </form>
     </div>

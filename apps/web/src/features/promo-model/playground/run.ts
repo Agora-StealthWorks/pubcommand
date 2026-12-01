@@ -38,7 +38,11 @@ import { STORED } from "./models";
 import { pricingOf } from "./prepare";
 import { EXPERIMENT_KIND, MAX_ATTEMPTS, MAX_CONCURRENCY, MAX_FAILED_TICKS, MIN_GAP_MS, STAGE_DEFAULTS, type ExperimentConfig, type ExperimentMetrics, type ExperimentStatus, type ReadPart } from "./run-config";
 import { loadPlaygroundSet, offerTypeOf, type PlaygroundSet, type PoolPromo } from "./sample";
-import { answerAgreement, backtestRows, compareBacktests, loadStoredTraits, selfAgreement, trainingPullRanks, type FullResults, type ReadingSet, type ScoreablePromo, type ScreeningResults } from "./score";
+import { h2hPosition } from "../h2h-group";
+import {
+  answerAgreement, backtestRows, compareBacktests, loadStoredTraits, realResultsMatch, selfAgreement, trainingPullRanks,
+  type FullResults, type ReadingSet, type RealResultsMatch, type RealResultsPromo, type ScoreablePromo, type ScreeningResults,
+} from "./score";
 
 export { EXPERIMENT_KIND, type ExperimentConfig, type ExperimentMetrics, type ExperimentStatus } from "./run-config";
 /** A claim or a save holds the run this long. Longer than the job's 14-minute timeout, so a live tick keeps it. */
@@ -476,12 +480,69 @@ async function pullRanksFor(promos: readonly PoolPromo[]): Promise<Map<string, n
   return out;
 }
 
-/** Score a run whose readings are in: screening (agreement only) or the full five-period test against the baseline. */
-export async function scoreExperiment(config: ExperimentConfig, metrics: ExperimentMetrics, set: PlaygroundSet, options: { trees?: number } = {}): Promise<{ n: number; results: FullResults | ScreeningResults }> {
-  const version = isModelVersion(config.modelVersion) ? config.modelVersion : PRODUCTION_MODEL_VERSION;
+type Kept = { promo: PoolPromo; experiment: ReadingSet; baseline: ReadingSet; runs: Record<ReadPart, Answers[]> };
+
+/**
+ * The measured same-list pull rank of each promo from promo_pulls (kind `current`, source `reporting` or `testbed`;
+ * the matching bucket first, Reporting before the testbed). RESULTS: read only after the readings, never sent to a reader.
+ */
+export async function currentPullRanks(promos: readonly Pick<PoolPromo, "key" | "codeKey" | "bucket">[]): Promise<Map<string, number>> {
+  if (!promos.length) return new Map();
+  const rows = await platformTx((tx) =>
+    tx.promoPull.findMany({ where: { kind: "current", source: { in: ["reporting", "testbed"] }, codeKey: { in: [...new Set(promos.map((p) => p.codeKey))] } }, select: { codeKey: true, bucket: true, source: true, pullRank: true } }),
+  );
+  const order = (r: (typeof rows)[number], p: Pick<PoolPromo, "bucket">) => ((r.bucket === "back_end") === (p.bucket === "be") ? 0 : 2) + (r.source === "reporting" ? 0 : 1);
+  const out = new Map<string, number>();
+  for (const p of promos) {
+    const best = rows.filter((r) => r.codeKey === p.codeKey && Number.isFinite(r.pullRank)).sort((a, b) => order(a, p) - order(b, p))[0];
+    if (best) out.set(p.key, best.pullRank);
+  }
+  return out;
+}
+
+/**
+ * "Matches real results" for a screening run, from its stored answers (no new readings): the sample's promos with a
+ * measured same-list pull, scored with the run's model version's FIXED weights from the run's answers and from the
+ * production reader's stored answers. Null when the run has no scoreable promo.
+ */
+export async function realResultsFor(config: ExperimentConfig, metrics: ExperimentMetrics, set: PlaygroundSet, pulls?: Map<string, number>): Promise<RealResultsMatch | null> {
+  const keep = keptPromos(config, metrics, set);
+  if (!keep.length) return null;
+  const ranks = pulls ?? (await currentPullRanks(keep.map((k) => k.promo)));
+  const art = await loadModelArtifact(isModelVersion(config.modelVersion) ? config.modelVersion : PRODUCTION_MODEL_VERSION);
+  const storedTraits = set.testbedDir ? loadStoredTraits(set.testbedDir) : new Map<string, Record<string, number>>();
+  const promos: RealResultsPromo[] = keep
+    .filter((k) => ranks.has(k.promo.key))
+    .map(({ promo, experiment, baseline }) => ({
+      key: promo.key, product: promo.product, bucket: promo.bucket, hasMailMonth: Boolean(promo.launchMonth),
+      traits: storedTraits.get(promo.key) ?? bookTraits(promo.clean, promo.bucket),
+      pullRank: ranks.get(promo.key)!,
+      experiment: { r1: averageRuns(experiment.r1), r2: averageRuns(experiment.r2), opening: averageRuns(experiment.opening), h2h: h2hPosition(experiment.h2h, promo.key) },
+      yardstick: { r1: averageRuns(baseline.r1), r2: averageRuns(baseline.r2), opening: averageRuns(baseline.opening), h2h: h2hPosition(baseline.h2h, promo.key) },
+    }));
+  return realResultsMatch(promos, art);
+}
+
+/**
+ * The page's screening rows with "Matches real results" filled in for finished runs scored before it existed, from
+ * their stored answers (one pull query for all of them; nothing is saved, no reading is made). Rows that have it, or
+ * have no results, are returned as they are.
+ */
+export async function withRealResults(rows: readonly ExperimentRow[], set: PlaygroundSet | null): Promise<ExperimentRow[]> {
+  const missing = rows.filter((r) => r.metrics.results?.stage === "screening" && (r.metrics.results as ScreeningResults).realResults === undefined);
+  if (!set || set.problem || !missing.length) return [...rows];
+  const keys = new Set(missing.flatMap((r) => r.config.sample.keys));
+  const pulls = await currentPullRanks(set.promos.filter((p) => keys.has(p.key)));
+  const filled = new Map<string, RealResultsMatch | null>();
+  for (const r of missing) filled.set(r.id, await realResultsFor(r.config, r.metrics, set, pulls).catch(() => null));
+  return rows.map((r) => (filled.has(r.id) ? { ...r, metrics: { ...r.metrics, results: { ...(r.metrics.results as ScreeningResults), realResults: filled.get(r.id)! } } } : r));
+}
+
+/** The sample's promos that have every reading the run needs: the run's answers and the production readers' (baseline). */
+function keptPromos(config: ExperimentConfig, metrics: ExperimentMetrics, set: PlaygroundSet): Kept[] {
   const groupOf = new Map<string, (typeof set.groups)[number]>();
   for (const g of set.groups) for (const m of g.members) groupOf.set(m, g); // later groups win, as in common.py
-  const keep: { promo: PoolPromo; experiment: ReadingSet; baseline: ReadingSet; runs: Record<ReadPart, Answers[]> }[] = [];
+  const keep: Kept[] = [];
   for (const key of config.sample.keys) {
     const promo = set.promos.find((p) => p.key === key);
     if (!promo) continue;
@@ -493,6 +554,13 @@ export async function scoreExperiment(config: ExperimentConfig, metrics: Experim
     if (!runs.r1.length || !runs.r2.length || !runs.opening.length || (group && config.models.h2h !== STORED && !judged.length)) continue;
     keep.push({ promo, runs, experiment: { ...runs, h2h: judged }, baseline: { ...promo.base, h2h: stored } });
   }
+  return keep;
+}
+
+/** Score a run whose readings are in: screening (agreement, plus the rough real-results check) or the full five-period test against the baseline. */
+export async function scoreExperiment(config: ExperimentConfig, metrics: ExperimentMetrics, set: PlaygroundSet, options: { trees?: number } = {}): Promise<{ n: number; results: FullResults | ScreeningResults }> {
+  const version = isModelVersion(config.modelVersion) ? config.modelVersion : PRODUCTION_MODEL_VERSION;
+  const keep = keptPromos(config, metrics, set);
   const self = selfAgreement({
     r1: config.models.r1 === STORED ? [] : keep.map((k) => k.runs.r1),
     r2: config.models.r2 === STORED ? [] : keep.map((k) => k.runs.r2),
@@ -501,7 +569,11 @@ export async function scoreExperiment(config: ExperimentConfig, metrics: Experim
   });
 
   if (config.stage === "screening") {
-    // No sales correlation: agreement with the production readers' answers only.
+    // Agreement with the production readers' answers, and (after the readings, server-side) the rough real-results check.
+    const realResults = await realResultsFor(config, metrics, set).catch((error: unknown) => {
+      console.error("[promo-model] playground real-results check failed", error instanceof Error ? error.message : error);
+      return null;
+    });
     const agree = (part: ReadPart) =>
       config.models[part] === STORED ? null : answerAgreement(part, keep.map((k) => averageRuns(k.runs[part])), keep.map((k) => averageRuns(k.promo.base[part])));
     const judgedGroups = config.groups
@@ -510,7 +582,7 @@ export async function scoreExperiment(config: ExperimentConfig, metrics: Experim
     return {
       n: keep.length,
       results: {
-        stage: "screening", n: keep.length, modelVersion: version, selfAgreement: self,
+        stage: "screening", n: keep.length, modelVersion: version, selfAgreement: self, realResults,
         agreement: {
           r1: agree("r1"), r2: agree("r2"), opening: agree("opening"),
           h2h: config.models.h2h === STORED ? null : { rankAgreement: judgedGroups.length ? judgedGroups.reduce((s, x) => s + rankAgreement(x.ranking!, x.group!.ranking), 0) / judgedGroups.length : null },

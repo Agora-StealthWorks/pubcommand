@@ -71,6 +71,25 @@ export function versusYardstick(value: number | null | undefined, yardstick: num
 /** "+0.65" / "−0.12" / "—". */
 export const signed = (r: number | null | undefined) => (r === null || r === undefined ? "—" : `${r < 0 ? "−" : "+"}${Math.abs(r).toFixed(2)}`);
 
+/** The leaderboard's main number, named the same everywhere (full test rows and the leaderboard). */
+export const PREDICTS_LABEL = "Predicts real results (five-period test)";
+
+/** The screening column's caution, shown under the table and in its ⓘ. */
+export const REAL_RESULTS_NOTE =
+  "Rough: 20 promos is too few to trust, and these promos helped train the model, so numbers run high. Use it to spot a clearly worse reader, not to pick a winner. The Full test is the real measure.";
+
+const plain = (r: number) => `${r < 0 ? "−" : ""}${Math.abs(r).toFixed(2)}`;
+
+/** "0.41 (n=18)", or "—" when there is no number. */
+export function realResultsValue(r: number | null | undefined, n: number): string {
+  return r === null || r === undefined || !Number.isFinite(r) ? "—" : `${plain(r)} (n=${n})`;
+}
+
+/** "90% range 0.12 to 0.66" (the bootstrap interval), or "" when there is none. */
+export function realResultsRange(side: { low: number | null; high: number | null } | null | undefined): string {
+  return side && side.low !== null && side.high !== null ? `90% range ${plain(side.low)} to ${plain(side.high)}` : "";
+}
+
 /** "Full reading: High (0.65), 71% identical answers". */
 export function agreementSentence(part: PlaygroundPart, value: number | null, exact: number | null | undefined, yardstick?: number | null): string {
   const band = agreementBand(value, yardstick);

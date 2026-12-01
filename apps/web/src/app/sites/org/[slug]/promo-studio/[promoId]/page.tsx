@@ -37,7 +37,7 @@ import { normalizeCode } from "../../../../../../../../../modules/promo-studio/p
 import { readStaff } from "@/lib/auth";
 import { siteUrl } from "@/lib/request";
 import { OWNER_VISIBLE, readPromoVisibility } from "@/features/promo-model/visibility";
-import { VisibilitySelect } from "@/features/promo-model/ui/visibility-select";
+import { VisibilityLine, VisibilitySetting } from "@/features/promo-model/ui/visibility-setting";
 import { ReportingResults } from "@/features/promo-model/ui/reporting-results";
 import { MissingLinksNotice, missingPromoLinks } from "@/features/promo-model/ui/missing-links";
 
@@ -130,7 +130,7 @@ export default async function PromoPage({
   const baseSections: readonly (readonly [string, string])[] = busy ? [["live", "Analysis (live)"]] : v2 ? SECTION_TABS : legacy ? LEGACY_TABS : [];
   const reviewSections: readonly (readonly [string, string])[] = !busy && hasOldCub ? [...baseSections, CUB_TAB] : baseSections;
   const section = reviewSections.some(([key]) => key === askedSection) ? askedSection! : (reviewSections[0]?.[0] ?? null);
-  // The console, for platform admins: the Visibility dropdown.
+  // The console, for platform admins: the Visibility setting (More → Details) and a read-only line in the header.
   const visibility = inConsole && hasFullPlatformAccess((await readStaff(ctx.auth.user.id))?.role) ? await readPromoVisibility(promo.id) : null;
   const [packages, insights, pickerOptions, view] = await Promise.all([
     tab === "more" ? listPackages(ctx.resolved.id, promo.id) : Promise.resolve([]),
@@ -297,12 +297,7 @@ export default async function PromoPage({
       notices={
         <>
           <Flash error={query.error} notice={query.notice} />
-          {visibility ? (
-            <div className="rounded-lg border border-line bg-white px-4 py-3">
-              <VisibilitySelect promoId={promo.id} state={visibility} returnTo={`/promo-studio/${promo.id}`} />
-              <p className="mt-1 text-xs text-muted">Who sees this promo. Platform admins only; saved as soon as you choose.</p>
-            </div>
-          ) : null}
+          {visibility ? <VisibilityLine state={visibility} changeHref={`/promo-studio/${promo.id}?tab=more#visibility`} /> : null}
           {view && missingPromoLinks(view.registry) ? <MissingLinksNotice promoId={promo.id} writable={writable} /> : null}
         </>
       }
@@ -416,7 +411,9 @@ export default async function PromoPage({
           </section>
         ),
         details: (
-          writable ? (
+          <div className="space-y-4">
+          {visibility ? <VisibilitySetting promoId={promo.id} state={visibility} returnTo={`/promo-studio/${promo.id}?tab=more#visibility`} /> : null}
+          {writable ? (
             <form action={updatePromoDetails} className="max-w-3xl space-y-4 rounded-xl border border-line bg-white p-5">
               <input type="hidden" name="promoId" value={promo.id} />
               <div>
@@ -428,7 +425,8 @@ export default async function PromoPage({
             </form>
           ) : (
             <p className="text-sm text-muted">You can't edit details.</p>
-          )
+          )}
+          </div>
         ),
         files: (
           <section className="max-w-3xl space-y-4 rounded-xl border border-line bg-white p-5">

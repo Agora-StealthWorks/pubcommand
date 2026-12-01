@@ -212,7 +212,7 @@ grade) and, when the owner shares its copy, the promo record with `writable=fals
 no review, results, files, drafts or scoring). An organization opens only promos whose visibility is **All organizations** and that the sharing rules allow (platform
 switch "Organizations can see other organizations' promos", the owner's **Settings → General → Promo sharing**, not
 external, publisher not hidden from it); anything else is a 404. The console opens any promo and shows its organization
-and brand (platform admins get **Open in …** and the **Visibility** dropdown). Rules: `docs/PROMO-MODEL.md`, "Who sees
+and brand (platform admins get **Open in …** and, in a **Settings** section at the bottom, the **Visibility** dropdown). Rules: `docs/PROMO-MODEL.md`, "Who sees
 a promo".
 
 ### Visibility (console, platform admins)
@@ -222,7 +222,8 @@ The default is computed at read time (SQL `promo_default_visibility`): a creativ
 PubCommand, means All organizations; a PubCommand organization's publication without a creative code means
 Organization only; console-workspace promos follow the same rule (the old "Platform admins only" default for them was
 removed on 1 Dec 2026); a hidden or deleted registry link fails closed (Organization only). Platform admins change it with the
-**Visibility** dropdown (console Promo Directory column, and the top of the console's promo page), which saves at once,
+**Visibility** dropdown in the promo's own settings (the console record's **More → Details**, or **Settings** on a
+shared promo; not in the directory table; a read-only line in the header links there), which saves at once,
 shows "(default)" next to a computed value and offers "Reset to default"; audited `promo.visibility_set` on the
 platform and the organization. "Platform admins only" hides a promo from its own organization too (directory, page,
 Word export, the Analyzer list, the wiki's promos box, organization agents). Organizations see no new control.

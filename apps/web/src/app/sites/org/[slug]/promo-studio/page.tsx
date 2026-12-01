@@ -1,11 +1,9 @@
-import { hasFullPlatformAccess } from "@pubcommand/core";
 import { notFound } from "next/navigation";
 import { Denied } from "@/components/ui";
 import { listDirectory, parseDirectoryParams } from "@/features/promo-model/directory";
 import { readPlatformSharing } from "@/features/promo-model/sharing";
 import { PromoDirectory } from "@/features/promo-model/ui/directory-view";
 import { promoPage } from "@/features/promos/guard";
-import { readStaff } from "@/lib/auth";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
 
 /**
@@ -32,10 +30,9 @@ export default async function PromoDirectoryPage({
   const query = parseDirectoryParams(raw);
   // A member limited to one brand sees only that brand's promos in Our promos.
   const limitedTo = "membershipBrandId" in ctx.subject && ctx.subject.membershipBrandId ? [ctx.subject.membershipBrandId] : null;
-  const [result, sharingOn, staff] = await Promise.all([
+  const [result, sharingOn] = await Promise.all([
     listDirectory({ organizationId: ctx.resolved.id, brandId: ctx.brand.id, brandIds: limitedTo, console: inConsole, ...query }),
     inConsole ? Promise.resolve(false) : readPlatformSharing(),
-    inConsole ? readStaff(ctx.auth.user.id) : Promise.resolve(null),
   ]);
   const flash = (key: string) => (typeof raw[key] === "string" ? (raw[key] as string) : undefined);
 
@@ -47,8 +44,6 @@ export default async function PromoDirectoryPage({
       writable={writable}
       console={inConsole}
       sharingOn={sharingOn}
-      // Platform admins set each promo's visibility in the console.
-      visibilityEditable={inConsole && hasFullPlatformAccess(staff?.role)}
       error={flash("error")}
       notice={flash("notice")}
     />

@@ -14,7 +14,11 @@ import {
   PART_LEGEND,
   PART_NAMES,
   PART_SHORT,
+  PREDICTS_LABEL,
   readerName,
+  REAL_RESULTS_NOTE,
+  realResultsRange,
+  realResultsValue,
   signed,
   versusYardstick,
   type Band,
@@ -22,7 +26,7 @@ import {
 import { PLAYGROUND_PARTS, PRODUCTION_READER, STORED, type PlaygroundPart } from "@/features/promo-model/playground/models";
 import { PlaygroundForm } from "@/features/promo-model/playground/playground-form";
 import type { ExperimentRow } from "@/features/promo-model/playground/run";
-import type { FullResults, PartDelta, ScreeningResults } from "@/features/promo-model/playground/score";
+import { REAL_RESULTS_MIN_N, type FullResults, type PartDelta, type ScreeningResults } from "@/features/promo-model/playground/score";
 import { loadTracking } from "@/features/promo-model/run-brain";
 import { InfoTip } from "@/features/promo-model/ui/info-tip";
 import { RememberOpen } from "@/features/promo-model/ui/remember-open";
@@ -49,7 +53,8 @@ const STATUS: Record<string, string> = { queued: "Queued", running: "Reading", d
 
 const PREDICTS_TIP =
   "How well this run's scores put the promos in the order they really sold: +1 = exactly the same order, 0 = no better than a coin toss. Averaged over five tests where the model learns only from earlier promos and predicts later ones. FE = front-end promos, BE = back-end promos. (Technically: Spearman rank correlation.)";
-const CHANGE_TIP = "This run's \"Predicts sales\" minus the current reader's, on the same promos. Above zero is better. Differences under 0.05 are within noise (grey) and mean nothing.";
+const CHANGE_TIP = "This run's \"Predicts real results\" minus the current reader's, on the same promos. Above zero is better. Differences under 0.05 are within noise (grey) and mean nothing.";
+const REAL_TIP = `Screening only, and rough. The sample's promos that have a measured result (same-list pull from Reporting or the testbed) are scored with the production model's fixed weights from this run's answers, then compared with the order they really sold: +1 = the same order, 0 = a coin toss (Spearman). "Current reader" is the same check with our current reader's stored answers on the same promos. Greyed out below ${REAL_RESULTS_MIN_N} promos. ${REAL_RESULTS_NOTE}`;
 const COPY_TIP = "The same check using only the copy part of the score: the readings of the promo's words, without the product's average and the judge.";
 const BY_READING_TIP = `How well each reading on its own predicts sales. ${PART_LEGEND}`;
 const CONSISTENCY_TIP =
@@ -83,6 +88,27 @@ function AgreementBar({ part, value, exact, yardstick, yardstickRow }: { part: P
       </span>
       {exact !== null && exact !== undefined ? <span aria-hidden="true" className="text-xs text-muted">{Math.round(exact * 100)}% identical</span> : null}
       <span className="sr-only">{sentence}</span>
+    </span>
+  );
+}
+
+/** "Matches real results" for a screening row: the run's number, the current reader's under it, the 90% ranges in the ⓘ; grey below the minimum. */
+function RealResultsCell({ r }: { r: ScreeningResults | null }) {
+  const m = r?.realResults;
+  if (!m || !m.n) return <span className="text-xs text-muted" title="None of these promos has a measured result yet">—</span>;
+  const enough = m.n >= REAL_RESULTS_MIN_N;
+  const ranges = [
+    realResultsRange(m.experiment) ? `This run: ${realResultsRange(m.experiment)}.` : "",
+    realResultsRange(m.yardstick) ? `Current reader: ${realResultsRange(m.yardstick)}.` : "",
+    enough ? "" : `Only ${m.n} promos have a measured result (under ${REAL_RESULTS_MIN_N}): greyed out.`,
+    REAL_RESULTS_NOTE,
+  ].filter(Boolean).join(" ");
+  return (
+    <span className={`flex flex-col gap-0.5 ${enough ? "" : "text-muted opacity-60"}`}>
+      <span className={`tabular-nums ${enough ? "font-semibold text-ink" : ""}`}>
+        {realResultsValue(m.experiment.r, m.n)} <InfoTip label="Matches real results: ranges" text={ranges} />
+      </span>
+      <span className="text-xs tabular-nums text-muted">Current reader {realResultsValue(m.yardstick.r, m.n)}</span>
     </span>
   );
 }
@@ -216,7 +242,7 @@ export default async function PromoModelPlaygroundPage({ searchParams }: { searc
         <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">
           Leaderboard: full tests{" "}
           <span className="font-normal text-muted">(does this reader predict sales better than our current reader, on the same promos?)</span>{" "}
-          <InfoTip label="Predicts sales" text={PREDICTS_TIP} />
+          <InfoTip label={PREDICTS_LABEL} text={PREDICTS_TIP} />
         </h2>
         <ul className="divide-y divide-line sm:hidden">
           {full.length ? (
@@ -229,7 +255,7 @@ export default async function PromoModelPlaygroundPage({ searchParams }: { searc
                     {r?.winner ? <span className="ml-1 rounded bg-[#067647] px-1.5 py-0.5 text-xs font-semibold text-white">beats current reader</span> : null}
                   </div>
                   <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
-                    <dt className="text-muted">Predicts sales</dt>
+                    <dt className="text-muted">{PREDICTS_LABEL}</dt>
                     <dd className="tabular-nums font-semibold">{signed(r?.experiment.parts.final.mean)}</dd>
                     <dt className="text-muted">Change vs current</dt>
                     <dd className="tabular-nums"><Delta d={r?.delta.final} /></dd>
@@ -255,8 +281,8 @@ export default async function PromoModelPlaygroundPage({ searchParams }: { searc
               <tr>
                 {(
                   [
-                    ["Readers", READERS_TIP], ["Promos"], ["Predicts sales", PREDICTS_TIP], ["Change vs current", CHANGE_TIP], ["Copy only: predicts sales", COPY_TIP], ["Copy only: change", CHANGE_TIP],
-                    ["Predicts sales by reading: Full · Second · Opening · Judge", BY_READING_TIP], ["Consistency (2 runs)", CONSISTENCY_TIP], ["Cost / promo"], ["Seconds per reading"], ["Date"], ["Status"],
+                    ["Readers", READERS_TIP], ["Promos"], [PREDICTS_LABEL, PREDICTS_TIP], ["Change vs current", CHANGE_TIP], ["Copy only: predicts real results", COPY_TIP], ["Copy only: change", CHANGE_TIP],
+                    ["Predicts real results by reading: Full · Second · Opening · Judge", BY_READING_TIP], ["Consistency (2 runs)", CONSISTENCY_TIP], ["Cost / promo"], ["Seconds per reading"], ["Date"], ["Status"],
                   ] as [string, string?][]
                 ).map(([h, tip]) => (
                   <th key={h} scope="col" className={th}>
@@ -302,7 +328,7 @@ export default async function PromoModelPlaygroundPage({ searchParams }: { searc
         </TableScroll>
         </div>
         <p className="border-t border-line px-4 py-2 text-xs text-muted">
-          <strong className="text-ink">Predicts sales</strong> runs from 0 (a coin toss) to +1 (exactly the order they sold). <strong className="text-ink">Change vs current</strong>{" "}
+          <strong className="text-ink">{PREDICTS_LABEL}</strong> runs from 0 (a coin toss) to +1 (exactly the order they sold). <strong className="text-ink">Change vs current</strong>{" "}
           is this run minus the current reader on the same promos; under 0.05 it is grey (within noise). A run is marked &quot;beats current reader&quot; only when it
           is more than 0.05 better and wins on at least 4 of the 5 periods. Cost and time are what OpenRouter actually charged and took.
         </p>
@@ -310,14 +336,13 @@ export default async function PromoModelPlaygroundPage({ searchParams }: { searc
 
       <section className="rounded-xl border border-line bg-white">
         <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">
-          Screening runs <span className="font-normal text-muted">(does a model answer our questions like our current reader? No sales numbers)</span>
+          Screening runs <span className="font-normal text-muted">(does a model answer our questions like our current reader? Plus a rough check against real results)</span>
         </h2>
         <RememberOpen storageKey="pc.promo-model.playground.how-to-read" className="border-b border-line bg-[#f5f8ff] px-4 py-3 text-sm">
           <summary className="cursor-pointer font-medium text-ink">How to read this</summary>
           <ul className="mt-2 max-w-4xl list-disc space-y-1.5 pl-5 text-ink">
             <li>
-              Screening only checks whether a model answers our 50 questions the way our current reader (Claude Opus 5.5) does. It does <strong>not</strong> measure
-              whether it predicts sales.
+              Screening mainly checks whether a model answers our 50 questions the way our current reader (Claude Opus 5.5) does.
             </li>
             <li>
               Even our current reader, asked again, does not match its own earlier answers perfectly. Its own row, marked <strong>Current reader (yardstick)</strong>, shows
@@ -328,6 +353,11 @@ export default async function PromoModelPlaygroundPage({ searchParams }: { searc
             <li>
               A model near the yardstick (<strong className="text-[#067647]">High</strong>) could replace it. One well below it (<strong className="text-[#912018]">Low</strong>)
               {lowest ? <>, like {lowest.name} on the full reading at {lowest.v.toFixed(2)},</> : null} answers differently. That is not necessarily worse, but it is riskier.
+            </li>
+            <li>
+              <strong>Matches real results</strong> scores the screened promos that already have a measured result with the production model&apos;s fixed weights and
+              compares their order with how they really sold (the current reader&apos;s number on the same promos is under it). {REAL_RESULTS_NOTE} Below {REAL_RESULTS_MIN_N}{" "}
+              promos it is greyed out.
             </li>
             <li>
               Only the <strong>full test</strong> (all promos with results, read twice, the five-period test) says whether a model predicts sales better. For promising,
@@ -342,7 +372,7 @@ export default async function PromoModelPlaygroundPage({ searchParams }: { searc
               <tr>
                 {(
                   [
-                    ["Readers", READERS_TIP], ["Promos"], ["Agrees with our current reader", AGREE_TIP], ["Judge agrees with current", JUDGE_TIP],
+                    ["Readers", READERS_TIP], ["Promos"], ["Agrees with our current reader", AGREE_TIP], ["Judge agrees with current", JUDGE_TIP], ["Matches real results", REAL_TIP],
                     ["Consistency (2 runs)", CONSISTENCY_TIP], ["Cost / promo"], ["Seconds per reading"], ["Date"], ["Status"],
                   ] as [string, string?][]
                 ).map(([h, tip]) => (
@@ -391,6 +421,7 @@ export default async function PromoModelPlaygroundPage({ searchParams }: { searc
                           <span className="text-muted">—</span>
                         )}
                       </td>
+                      <td className={td}><RealResultsCell r={r} /></td>
                       <td className={`${td} text-xs text-muted`}>{selfText(r?.selfAgreement) === "—" ? "— (screening runs once)" : selfText(r?.selfAgreement)}</td>
                       <td className={`${td} tabular-nums`}>{costPerPromo(e)}</td>
                       <td className={`${td} tabular-nums`}>{seconds(e)}</td>
@@ -401,12 +432,15 @@ export default async function PromoModelPlaygroundPage({ searchParams }: { searc
                 })
               ) : (
                 <tr>
-                  <td colSpan={9} className="px-3 py-3 text-sm text-muted">No screening runs yet.</td>
+                  <td colSpan={10} className="px-3 py-3 text-sm text-muted">No screening runs yet.</td>
                 </tr>
               )}
             </tbody>
           </table>
         </TableScroll>
+        <p className="border-t border-line px-4 py-2 text-xs text-muted">
+          <strong className="text-ink">Matches real results:</strong> {REAL_RESULTS_NOTE}
+        </p>
       </section>
 
       <div className="grid gap-4 lg:grid-cols-2">
