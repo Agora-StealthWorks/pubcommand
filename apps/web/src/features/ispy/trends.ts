@@ -67,6 +67,7 @@ export async function buildTrendWeek(feed: Feed, weekStart: Date, options: { nar
   let model: string | null = null;
   if (options.narrate !== false && aiConfigured() && stats.emails > 0) {
     const answer = await runStructured<{ paragraph: string }>({
+      feature: "ispy.trends",
       system: TRENDS_SYSTEM,
       input: [{ type: "text", text: trendsPrompt(FEED_LABELS[feed], stats) }],
       schema: { type: "object", additionalProperties: false, required: ["paragraph"], properties: { paragraph: { type: "string" } } },

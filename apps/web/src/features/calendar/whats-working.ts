@@ -62,6 +62,7 @@ export async function runWhatsWorking(input: {
       return;
     }
     const answer = await runStructured<WhatsWorkingAi>({
+      feature: "editorial.whats-working",
       system: WHATS_WORKING_SYSTEM,
       input: [{ type: "text", text: whatsWorkingPrompt(facts, brandPromptContext(brandProfile(input.brand))) }],
       schema: WHATS_WORKING_SCHEMA as unknown as Record<string, unknown>,

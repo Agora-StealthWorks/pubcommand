@@ -138,6 +138,7 @@ export async function suggestRewrite(formData: FormData) {
   await mainBrain((tx) => tx.mainBrainConflict.update({ where: { id: row.id }, data: { suggestion: { status: "running", baseHash: base, at: new Date().toISOString() } } }));
   after(async () => {
     const result = await runStructured<{ body: string; summary: string }>({
+      feature: "brain-conflicts.merge",
       system: REWRITE_SYSTEM,
       input: [{ type: "text", text: rewritePrompt({ title: note.title, body: note.body, quote: row.quote, factLabel: factLabel(row.factKey), factValue: row.factValue, noteSays: row.noteSays }) }],
       schema: REWRITE_SCHEMA as unknown as Record<string, unknown>,

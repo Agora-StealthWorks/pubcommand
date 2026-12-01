@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { aiInputBlock, schemaProblem, type AiEffort, type AiInput, type AiUsage } from "./index";
-import { aiClient, aiKeyName, aiUnavailableReason, providerExtras, providerModel, trackCost } from "./provider";
+import { aiClient, aiKeyName, aiProvider, aiUnavailableReason, currentLane, providerExtras, providerModel, trackCost } from "./provider";
+import { currentFeature, logAiCall, runWithModelChoice, snapshotInput } from "./telemetry";
 import { strictSafeSchema } from "./strict-schema";
 
 /**
@@ -43,6 +44,8 @@ export type ChatRequest = {
   /** Most model calls in one turn (each tool round is one). */
   maxSteps?: number;
   model?: string;
+  /** Which feature is asking (for the console's AI Models page). */
+  feature?: string;
   /** The answer text so far. Calls never overlap; errors it throws are ignored. */
   onText?: (text: string) => void | Promise<void>;
   /** Called after each tool runs. */
@@ -91,6 +94,39 @@ export function historyMessages(history: readonly ChatTurn[]): Anthropic.Beta.Be
 export async function runChat(request: ChatRequest): Promise<ChatResult> {
   const unavailable = aiUnavailableReason();
   if (unavailable) return { status: "unavailable", reason: unavailable };
+  const feature = currentFeature(request.feature);
+  return runWithModelChoice(
+    feature,
+    request.model,
+    DEFAULT_CHAT_MODEL,
+    (model) => chatTurn({ ...request, model }),
+    (choice, started, result) =>
+      logAiCall({
+        feature,
+        choice,
+        started,
+        provider: aiProvider(),
+        lane: currentLane(),
+        request: {
+          kind: "chat",
+          system: request.system,
+          history: request.history.filter((turn) => turn.content.trim()).map((turn) => ({ role: turn.role, content: turn.content })),
+          input: snapshotInput(request.input),
+          ...(request.effort ? { effort: request.effort } : {}),
+          ...(request.maxTokens ? { maxTokens: request.maxTokens } : {}),
+          tools: request.tools.map((tool) => tool.name),
+          ...(request.speed === "fast" ? { speed: "fast" as const } : {}),
+        },
+        status: result.status === "ok" ? "ok" : result.status === "unavailable" ? "unavailable" : "failed",
+        ...(result.status === "ok" ? {} : { error: result.reason }),
+        ...(result.status !== "unavailable" && result.usage ? { usage: result.usage } : {}),
+        output: result.status === "unavailable" ? null : result.text,
+      }),
+    (result) => result.status !== "unavailable" && !result.text,
+  );
+}
+
+async function chatTurn(request: ChatRequest): Promise<ChatResult> {
   const activity: ChatActivity[] = [];
   const usage: AiUsage = { model: request.model ?? DEFAULT_CHAT_MODEL, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 };
   let text = "";
@@ -140,7 +176,8 @@ export async function runChat(request: ChatRequest): Promise<ChatResult> {
         output_config: { effort: request.effort ?? "medium" },
         // Cache the conversation so far for the next tool round and the next turn.
         cache_control: { type: "ephemeral" },
-        tools,
+        // No tools (a test-bench replay): leave the field out, some providers refuse an empty list.
+        ...(tools.length ? { tools } : {}),
         messages,
         ...(fast ? { speed: "fast" as const } : {}),
       };

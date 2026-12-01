@@ -68,7 +68,7 @@ export async function runExtraction(input: RunInput & { sourceId: string }): Pro
       }),
     });
 
-    const answer = await runStructured<ExtractionResult>({ system: EXTRACTION_SYSTEM, input: parts, schema: EXTRACTION_SCHEMA, effort: "medium", maxTokens: EXTRACT_MAX_TOKENS });
+    const answer = await runStructured<ExtractionResult>({ feature: "research.extract", system: EXTRACTION_SYSTEM, input: parts, schema: EXTRACTION_SCHEMA, effort: "medium", maxTokens: EXTRACT_MAX_TOKENS });
     if ("usage" in answer && answer.usage) {
       await logAiUsage({ organizationId: input.organizationId, moduleId: "research", feature: "research.extract", actorId: input.actorId, usage: answer.usage });
     }
@@ -142,6 +142,7 @@ export async function runGrouping(input: RunInput): Promise<void> {
       return;
     }
     const answer = await runStructured<GroupingResult>({
+      feature: "research.group",
       system: GROUPING_SYSTEM,
       input: [{ type: "text", text: groupingPrompt({ brandContext: brandPromptContext(brandProfile(input.brand)), projectName: project.name, cards }) }],
       schema: GROUPING_SCHEMA,
@@ -237,6 +238,7 @@ export async function runCondense(input: RunInput & { scope: string | null; targ
     }));
     const target = condenseTarget(cards.length, input.target);
     const answer = await runStructured<CondenseAnswer>({
+      feature: "research.condense",
       system: CONDENSE_SYSTEM,
       input: [{ type: "text", text: condensePrompt({ brandContext: brandPromptContext(brandProfile(input.brand)), projectName: project.name, cards, target }) }],
       schema: CONDENSE_SCHEMA,

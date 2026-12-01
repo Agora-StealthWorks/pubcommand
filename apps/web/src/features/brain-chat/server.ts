@@ -259,6 +259,7 @@ export async function runBrainChatTurn(input: { chatId: string; userMessageId: s
     let lastSave = 0;
     let saving: Promise<unknown> = Promise.resolve();
     const result = await runChat({
+      feature: "brain-chat.chat",
       system: BRAINCHAT_SYSTEM,
       history,
       input: [...input.pdfs, { type: "text", text: text || "(no message)" }],

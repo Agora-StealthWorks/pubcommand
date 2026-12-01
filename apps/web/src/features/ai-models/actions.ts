@@ -1,0 +1,112 @@
+"use server";
+
+/**
+ * Console → AI Models (platform staff who can manage apps).
+ * - Set a feature's model: checked against OpenRouter's model list (when OpenRouter is the provider); applies to
+ *   every later call of that feature within a minute (at once in this server). Logged as `ai_models.model_set`
+ *   on `ai_model_setting`. Reset removes it (`ai_models.model_reset`). Locked features cannot be changed.
+ * - Test bench: send a recorded request again to one to three models, side by side. The runs are saved as test
+ *   runs of that call (left out of the feature's numbers). Logged as `ai_models.test_run` on `ai_call`.
+ */
+import { aiProvider, listOpenRouterModels, providerModel, replayAiCall, type AiCallRequest } from "@pubcommand/ai";
+import { PLATFORM_PERMISSIONS, platformCan } from "@pubcommand/core";
+import { appendPlatformAudit, getPrisma, platformTx } from "@pubcommand/db";
+import { redirect } from "next/navigation";
+import { readSession, readStaff, staffReady } from "@/lib/auth";
+import { featureInfo, isKnownFeature, isLocked, MAX_BENCH_MODELS, validModelId } from "./features";
+import { reloadModelSettings } from "./telemetry";
+
+/** Test-bench runs one person may start per hour (each can cost what the original request did, times three). */
+const BENCH_RUNS_PER_HOUR = 20;
+const fail = (path: string, message: string): never => redirect(`${path}${path.includes("?") ? "&" : "?"}error=${encodeURIComponent(message)}`);
+const text = (formData: FormData, key: string, max = 200) => String(formData.get(key) ?? "").trim().slice(0, max);
+/** Only redirect back to a console page under /ai-models. */
+const backTo = (formData: FormData) => {
+  const path = text(formData, "back", 300);
+  return path.startsWith("/ai-models") && !path.includes("//") ? path : "/ai-models";
+};
+
+async function aiModelsStaff(): Promise<{ userId: string }> {
+  const auth = await readSession();
+  if (!auth.user || !auth.session) redirect("/login");
+  const staff = await readStaff(auth.user!.id);
+  if (!staff || !staffReady(staff, auth.session) || !platformCan(staff.role, PLATFORM_PERMISSIONS.manageModules)) fail("/ai-models", "You do not have permission to change AI models.");
+  return { userId: auth.user!.id };
+}
+
+/** Is this model one the provider has? Returns a reason when not, null when fine (or when the list cannot be read). */
+async function modelProblem(model: string, feature?: string): Promise<string | null> {
+  if (!validModelId(model)) return "That is not a model id. Use one like claude-sonnet-5-5 or google/gemini-4-hydrogen.";
+  const claude = /^(anthropic\/)?claude-/i.test(model);
+  if (feature && featureInfo(feature).claudeOnly && !claude) return `${featureInfo(feature).label} sends files or searches the web, which only Claude models can do. Pick a Claude model.`;
+  if (aiProvider() !== "openrouter" && !/^claude-[a-z]+-\d+(-\d+)?$/.test(model)) return "While the AI provider is Anthropic, only Claude model names (like claude-sonnet-5-5) work.";
+  if (aiProvider() !== "openrouter") return model.includes("/") ? "Only Claude models work while the AI provider is Anthropic." : null;
+  try {
+    const ids = new Set((await listOpenRouterModels()).map((m) => m.id));
+    return ids.has(providerModel(model)) ? null : `OpenRouter has no model called ${providerModel(model)}.`;
+  } catch {
+    // The list could not be read: Claude names are safe (and a failing model falls back to the default anyway).
+    return claude ? null : "OpenRouter's model list could not be read just now, so this model cannot be checked. Try again in a minute.";
+  }
+}
+
+export async function setFeatureModel(formData: FormData) {
+  const staff = await aiModelsStaff();
+  const back = backTo(formData);
+  const feature = text(formData, "feature", 120);
+  const model = text(formData, "model", 120);
+  if (!feature || !isKnownFeature(feature)) fail(back, "Pick a feature from the list.");
+  if (isLocked(feature)) fail(back, featureInfo(feature).locked ?? "This feature's model cannot be changed here.");
+  const problem = await modelProblem(model, feature);
+  if (problem) fail(back, problem);
+  const previous = await platformTx(async (tx) => {
+    const before = await tx.aiModelSetting.findUnique({ where: { feature }, select: { model: true } });
+    await tx.aiModelSetting.upsert({ where: { feature }, create: { feature, model, updatedById: staff.userId }, update: { model, updatedById: staff.userId } });
+    return before?.model ?? null;
+  });
+  await appendPlatformAudit({ actorId: staff.userId, action: "ai_models.model_set", targetType: "ai_model_setting", targetId: feature, metadata: { previous, model } });
+  await reloadModelSettings().catch(() => undefined);
+  redirect(`${back}${back.includes("?") ? "&" : "?"}notice=${encodeURIComponent(`${featureInfo(feature).label} now uses ${model}.`)}`);
+}
+
+export async function resetFeatureModel(formData: FormData) {
+  const staff = await aiModelsStaff();
+  const back = backTo(formData);
+  const feature = text(formData, "feature", 120);
+  const removed = await platformTx((tx) => tx.aiModelSetting.deleteMany({ where: { feature } }));
+  if (removed.count) await appendPlatformAudit({ actorId: staff.userId, action: "ai_models.model_reset", targetType: "ai_model_setting", targetId: feature });
+  await reloadModelSettings().catch(() => undefined);
+  redirect(`${back}${back.includes("?") ? "&" : "?"}notice=${encodeURIComponent(`${featureInfo(feature).label} is back on the model its code picks.`)}`);
+}
+
+
+
+export async function runTestBench(formData: FormData) {
+  const staff = await aiModelsStaff();
+  const callId = text(formData, "callId", 40);
+  const path = `/ai-models/calls/${callId}`;
+  if (!/^[0-9a-f-]{36}$/i.test(callId)) fail("/ai-models", "Pick a request to test.");
+  const models = [...new Set(formData.getAll("model").map((m) => String(m).trim()).filter(Boolean))].slice(0, MAX_BENCH_MODELS);
+  if (!models.length) fail(path, "Pick at least one model.");
+  for (const model of models) {
+    const problem = await modelProblem(model);
+    if (problem) fail(path, problem);
+  }
+  const call = await platformTx((tx) => tx.aiCall.findUnique({ where: { id: callId }, select: { feature: true, request: true, testRun: true, replayable: true } }));
+  if (!call?.request || !call.replayable) fail(path, "This request cannot be sent again (it had a file, was cut, or is older than 30 days).");
+  if (call!.testRun) fail(path, "This is already a test run. Open the original request to test it.");
+  const recent = await getPrisma().platformAuditLog.count({ where: { actorId: staff.userId, action: "ai_models.test_run", createdAt: { gte: new Date(Date.now() - 3_600_000) } } });
+  if (recent >= BENCH_RUNS_PER_HOUR) fail(path, `You can run ${BENCH_RUNS_PER_HOUR} tests an hour. Try again later.`);
+  const results = await Promise.all(models.map((model) => replayAiCall(call!.feature, call!.request as unknown as AiCallRequest, model, callId)));
+  await appendPlatformAudit({
+    actorId: staff.userId,
+    action: "ai_models.test_run",
+    targetType: "ai_call",
+    targetId: callId,
+    metadata: { feature: call!.feature, models, results: results.map((r) => ({ model: r.model, status: r.status, latencyMs: r.latencyMs, costUsd: r.usage?.costUsd ?? null })) },
+  });
+  // Records are written in the background; give them a moment so the page shows them.
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const failed = results.filter((r) => r.status !== "ok");
+  redirect(`${path}?notice=${encodeURIComponent(`Ran on ${results.length} model${results.length === 1 ? "" : "s"}${failed.length ? ` (${failed.length} failed)` : ""}.`)}#bench`);
+}

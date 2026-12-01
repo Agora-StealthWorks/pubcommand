@@ -201,7 +201,7 @@ async function writeNote(input: { key: string; kind: "daily" | "weekly"; fallbac
   let model: string | null = null;
   let ai: "ok" | "unavailable" | "failed" = "unavailable";
   if (aiConfigured()) {
-    const result = await runStructured<Insight>({ system: SYSTEM, input: [{ type: "text", text: input.prompt }], schema: INSIGHT_SCHEMA, effort: "medium", maxTokens: 12_000 });
+    const result = await runStructured<Insight>({ feature: "usage.insights", system: SYSTEM, input: [{ type: "text", text: input.prompt }], schema: INSIGHT_SCHEMA, effort: "medium", maxTokens: 12_000 });
     if (result.status === "ok") {
       ai = "ok";
       model = result.usage.model;

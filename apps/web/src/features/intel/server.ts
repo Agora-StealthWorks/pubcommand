@@ -223,6 +223,7 @@ export async function runEmailExtraction(input: { organizationId: string; brand:
     }
     const landingForPrompt = landing?.status === "OK" ? landing : null;
     const answer = await runStructured<Parameters<typeof normalizeExtraction>[0]>({
+      feature: "intel.email-read",
       system: EXTRACTION_SYSTEM,
       input: [
         {
@@ -384,6 +385,7 @@ export async function runRadarNarrative(input: { organizationId: string; brand: 
   const summary = digest.summary as unknown as RadarSummary;
   try {
     const answer = await runStructured<RadarNarrative>({
+      feature: "intel.radar",
       system: RADAR_SYSTEM,
       input: [{ type: "text", text: radarPrompt({ brandContext: brandPromptContext(brandProfile(input.brand)), summary }) }],
       schema: RADAR_SCHEMA as unknown as Record<string, unknown>,

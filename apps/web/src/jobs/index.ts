@@ -56,6 +56,7 @@ import { supportPubsetupSync } from "./support-pubsetup-sync";
 import { supportWebsiteSheet } from "./support-website-sheet";
 import { usageCapture } from "./usage-capture";
 import { usageCleanup } from "./usage-cleanup";
+import { aiCallsCleanup } from "./ai-calls-cleanup";
 import { usageInsights } from "./usage-insights";
 
 /**
@@ -122,5 +123,6 @@ export const JOBS: JobDefinition[] = [
   supportWebsiteSheet,
   usageCapture,
   usageCleanup,
+  aiCallsCleanup,
   usageInsights,
 ];

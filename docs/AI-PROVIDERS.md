@@ -28,6 +28,21 @@ The Promo Model Playground (`docs/PROMO-MODEL.md`) has its own OpenRouter path, 
 
 Every answer reports its model, input and output tokens, cached tokens and, on OpenRouter, the dollar cost (`usage.costUsd`, read from the last stream event because the SDK drops it).
 
+## Console → AI Models (every request recorded, models per feature)
+
+**Admin Settings → AI Models** (`admin.<root>/ai-models`, staff who can manage apps) shows how fast, how costly and how reliable each AI feature is, lets an admin change a feature's model, and has a test bench.
+
+- **Every request is recorded.** `runStructured`, `runText`, `streamText` and `runChat` hand a record to the recorder the web app registers on boot (`apps/web/src/features/ai-models/telemetry.ts`, `setAiCallRecorder`): feature, kind, provider, key lane, the model asked for and the model used, time taken, tokens, cost, status, error, a replayable copy of the request (text only; PDFs and images are kept as placeholders) and the answer (cut at 20,000 characters). Rows go to the platform table `ai_calls` (row-level security: platform only). Recording never slows or breaks a call.
+- **Features.** Every AI call passes `feature: "<area>.<what>"` (or runs inside `withAiFeature`). The list with plain names is `AI_FEATURES` in `apps/web/src/features/ai-models/features.ts`; a test fails when a call has no feature id or one not in the list. Unnamed calls show as "Other".
+- **Changing a model.** An admin's model for a feature (`ai_model_settings`) replaces the model the code asks for, in every later call of that feature (cached in memory, refreshed every minute and at once in the server that saved it). Models are checked against OpenRouter's model list; Claude short ids (`claude-sonnet-5-5`) and any OpenRouter id (`google/…`, `openai/…`) work. **Reset** goes back to the code's model. The Promo Model readers are **locked** (they are calibrated on their model; try others in Promo Model → Playground). Features that send PDFs or images or search the web accept only Claude models (`claudeOnly`). A non-Claude model is ignored while the provider is not OpenRouter. **Safety net:** when an admin's model fails before anything was shown, the call runs again once on the code's own model (both attempts are recorded), so one bad choice never takes a feature down.
+- **Test bench.** Open a recorded request and send it again to up to three models (`replayAiCall`, inside `withAiTestRun`): it always uses the model named, is saved as a test run of that request (`test_run`, `replay_of_id`) and is left out of the feature's numbers. Chat turns are re-sent without their tools (fast mode is kept). Test runs cannot be re-tested, and one person may start 20 test runs an hour.
+- **Size.** A request copy over 256,000 characters is cut down (long texts cut, the last 10 chat turns kept) and can then not be re-sent.
+- **Privacy.** `ai_calls` holds organizations' prompts and answers in a platform-only table (staff who can manage apps). Features whose requests hold people's contact details (testimonials, form results, Intel and iSpy emails: `noCopy`) keep only the numbers, never the request or answer. Deleting an organization does not remove the other copies early; they follow the retention below. NUL characters are stripped before saving.
+- **Retention.** The request copy and answer are cleared after 30 days and rows removed after 180 (`ai.calls-cleanup`, nightly).
+- **Audit.** `ai_models.model_set` and `ai_models.model_reset` on `ai_model_setting`; `ai_models.test_run` on `ai_call`.
+- Not recorded: the Promo Model Playground's own OpenRouter path (`runStructuredOpenRouter`), which tracks its runs on the Playground page.
+- `ai_usage_logs` (per organization and app, for the Usage page) is unchanged; `ai_calls` is the per-request technical record.
+
 ## Known limits
 
 - Claude Haiku 5.5 on OpenRouter does not keep to the JSON format after a web search; Sonnet 5.5 and Opus 5.5 do. Features that use web search (Packager research) use the default model, Opus 5.5.

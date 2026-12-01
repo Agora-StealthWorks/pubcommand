@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { aiClient, aiKeyName, aiUnavailableReason, providerExtras, providerModel, trackCost } from "./provider";
+import { aiClient, aiKeyName, aiProvider, aiUnavailableReason, currentLane, providerExtras, providerModel, trackCost } from "./provider";
+import { currentFeature, logAiCall, runWithModelChoice, snapshotInput } from "./telemetry";
 
 export { aiKeyName, aiProvider, currentLane, inBackgroundLane, providerModel, type AiLane, type AiProvider } from "./provider";
 
@@ -39,6 +40,8 @@ export type AiStructuredRequest = {
   effort?: AiEffort;
   maxTokens?: number;
   model?: string;
+  /** Which feature is asking (for the console's AI Models page, where an admin can pick its model). */
+  feature?: string;
   /** Let the model search the web (Anthropic's server-side web search). Facts it finds must be cited by the caller's prompt. */
   webSearch?: { maxUses?: number; allowedDomains?: string[] };
 };
@@ -133,6 +136,37 @@ function toContent(input: readonly AiInput[]): Anthropic.Beta.BetaContentBlockPa
 export async function runStructured<T>(request: AiStructuredRequest): Promise<AiStructuredResult<T>> {
   const unavailable = aiUnavailableReason();
   if (unavailable) return { status: "unavailable", reason: unavailable };
+  const feature = currentFeature(request.feature);
+  return runWithModelChoice(
+    feature,
+    request.model,
+    DEFAULT_MODEL,
+    (model) => structuredWithFallback<T>({ ...request, model }),
+    (choice, started, result) =>
+      logAiCall({
+        feature,
+        choice,
+        started,
+        provider: aiProvider(),
+        lane: currentLane(),
+        request: {
+          kind: "structured",
+          system: request.system,
+          input: snapshotInput(request.input),
+          schema: request.schema,
+          ...(request.effort ? { effort: request.effort } : {}),
+          ...(request.maxTokens ? { maxTokens: request.maxTokens } : {}),
+          ...(request.webSearch ? { webSearch: request.webSearch } : {}),
+        },
+        status: result.status === "ok" ? "ok" : "failed",
+        ...(result.status === "ok" ? {} : { error: result.reason }),
+        ...(result.status !== "unavailable" && result.usage ? { usage: result.usage } : {}),
+        output: result.status === "ok" ? JSON.stringify(result.data) : null,
+      }),
+  );
+}
+
+async function structuredWithFallback<T>(request: AiStructuredRequest): Promise<AiStructuredResult<T>> {
   const key = JSON.stringify(request.schema);
   try {
     if (!unconstrainedSchemas.has(key)) {
@@ -251,12 +285,33 @@ export type AiTextResult =
   | { status: "failed"; reason: string };
 
 /** Ask Claude for plain prose (drafts, rewrites). Never throws. */
-export async function runText(request: { system: string; prompt: string; effort?: AiEffort; maxTokens?: number; model?: string }): Promise<AiTextResult> {
+export async function runText(request: { system: string; prompt: string; effort?: AiEffort; maxTokens?: number; model?: string; feature?: string }): Promise<AiTextResult> {
   const unavailable = aiUnavailableReason();
   if (unavailable) return { status: "unavailable", reason: unavailable };
+  const feature = currentFeature(request.feature);
+  return runWithModelChoice(
+    feature,
+    request.model,
+    DEFAULT_MODEL,
+    (model) => textCall({ ...request, model }),
+    (choice, started, result) =>
+      logAiCall({
+        feature,
+        choice,
+        started,
+        provider: aiProvider(),
+        lane: currentLane(),
+        request: { kind: "text", system: request.system, prompt: request.prompt, ...(request.effort ? { effort: request.effort } : {}), ...(request.maxTokens ? { maxTokens: request.maxTokens } : {}) },
+        status: result.status === "ok" ? "ok" : "failed",
+        ...(result.status === "ok" ? { usage: result.usage, output: result.text } : { error: result.reason }),
+      }),
+  );
+}
+
+async function textCall(request: { system: string; prompt: string; effort?: AiEffort; maxTokens?: number; model: string }): Promise<AiTextResult> {
   try {
     const stream = anthropic().beta.messages.stream({
-      model: providerModel(request.model ?? DEFAULT_MODEL),
+      model: providerModel(request.model),
       max_tokens: request.maxTokens ?? 16000,
       ...providerExtras(),
       system: [{ type: "text", text: request.system, cache_control: { type: "ephemeral" } }],
@@ -287,6 +342,17 @@ export async function runText(request: { system: string; prompt: string; effort?
 export { streamText, type AiStreamRequest, type AiStreamResult } from "./stream";
 export { runChat, historyMessages, type ChatTool, type ChatTurn, type ChatActivity, type ChatRequest, type ChatResult } from "./chat";
 export { strictSafeSchema } from "./strict-schema";
+export { replayAiCall, type AiReplayResult } from "./replay";
+export {
+  replayable,
+  setAiCallRecorder,
+  setAiModelChooser,
+  withAiFeature,
+  withAiTestRun,
+  type AiCallInput,
+  type AiCallRecord,
+  type AiCallRequest,
+} from "./telemetry";
 export { askJev, jevConfigured, JEV_DEFAULT_BASE_URL, JEV_DEFAULT_MODEL, type JevAnswer, type JevQuestion, type JevResult } from "./jev";
 export {
   listOpenRouterModels,

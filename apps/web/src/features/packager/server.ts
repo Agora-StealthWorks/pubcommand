@@ -143,6 +143,7 @@ export async function runPackageResearch(input: { organizationId: string; packag
     const analysis = await latestAnalysis(db, promo.id);
     const direction = parseDirection(pkg.direction);
     const answer = await runStructured<ResearchAnswer>({
+      feature: "packager.research",
       system: researchSystem(profile.niche),
       input: [
         {
@@ -265,6 +266,7 @@ export async function runPackageGeneration(input: {
           research: spec.research ? findingsBlock(findings, spec.research) : "",
         });
         const answer = await runStructured<GeneratedComponent>({
+          feature: "packager.write",
           system,
           input: [...pdf, { type: "text", text }],
           schema: COMPONENT_SCHEMA,

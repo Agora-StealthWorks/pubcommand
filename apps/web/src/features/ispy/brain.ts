@@ -46,6 +46,7 @@ export async function extractCopy(copyId: string): Promise<"DONE" | "NONE" | "FA
   // Staff type fixes teach the call: the sender's own first, then the feed's newest.
   const fixes = pickPromptCorrections(await loadCorrections(copy.feed).catch(() => []), first.fromAddress);
   const answer = await runStructured<unknown>({
+    feature: "ispy.brain",
     system: COPY_EXTRACTION_SYSTEM + correctionsPromptBlock(fixes),
     input: [{ type: "text", text: copyExtractionPrompt({ feed: copy.feed, fromName: first.fromName, fromAddress: first.fromAddress, subject: first.subject, text: first.textBody, landingHeadline: first.promo?.headline ?? null }) }],
     schema: COPY_EXTRACTION_SCHEMA as unknown as Record<string, unknown>,
@@ -293,6 +294,7 @@ export async function deepAnalyzeCopy(copyId: string): Promise<{ ok: true } | { 
   const first = copy?.emails[0];
   if (!copy || !first) return { error: "That copy no longer exists." };
   const answer = await runStructured<Record<string, unknown>>({
+    feature: "ispy.deep-analyze",
     system: DEEP_SYSTEM,
     input: [{ type: "text", text: copyExtractionPrompt({ feed: copy.feed, fromName: first.fromName, fromAddress: first.fromAddress, subject: first.subject, text: first.textBody }) }],
     schema: DEEP_SCHEMA as unknown as Record<string, unknown>,

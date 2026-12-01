@@ -20,7 +20,7 @@ The menu starts with a small **Admin Panel:** label. **Admin Settings** is at th
 - **Organizations** (the console opens here), **Users**, **Domains**, **Apps**, **Roles & groups**
 - **Master Brain**: **Brain** and **BrainChat**
 - **Promo Analyzer**, **VidRipper**, **iSpy**, **Track Record**
-- **Admin Settings**: **Overview**, **Emails**, **Usage** (with Activity, Audit and Jobs), **AI Agents**, **Changelog**, **Platform Support**
+- **Admin Settings**: **Overview**, **Emails**, **Usage** (with Activity, Audit and Jobs), **AI Models**, **AI Agents**, **Changelog**, **Platform Support**
 
 Press **Ctrl + K** (**Cmd + K** on a Mac) and type a page name, such as "Emails", to jump there.
 
