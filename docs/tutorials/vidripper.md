@@ -43,7 +43,7 @@ Your captures are private to your brand. Other organizations never see them.
 
 1. Open the video.
 2. Type a **Promo name** and the **Creative code**, then click **Save**.
-   *You'll see:* with a creative code, the promo's results (sent, clicks, orders, revenue) under **Promo stats** once they're imported.
+   *You'll see:* with a creative code, the promo's **Real-world results** from Reporting (grade, lists, mail date, and orders and revenue for your own publications) as soon as Reporting has sales for that code. Spaces and dashes in the code don't matter: `IMCBLACK26-1` matches `IMCBLACK26 - 1`.
 3. Pick the **Publisher** (and brand or publication, if you know them), then click **Set publisher**.
 
 ## Send it to Promo Analyzer by hand
@@ -63,10 +63,12 @@ Use **Search**, **Publisher**, **Publication**, **Status** and the **From** / **
 | "Private and internal addresses are refused" | Only public pages can be captured from a link. |
 | I don't see VidRipper | Your organization needs VidRipper turned on, and your role needs access. Ask your admin. |
 | I see videos but no Capture button | Your role is view-only. Ask for edit access. |
-| No Send button | Promo Analyzer must be turned on and you need permission to use it. |
+| No Send button | The box says why and where to fix it: Promo Analyzer blocked or not on the plan (PubCommand staff: **Console → Organizations →** your organization **→ Apps**), switched off in **Settings → Apps** (your admin), or you need edit access to Promo Analyzer (your admin, **Settings → Users**). If you can fix it, there's a link. |
+| "No sales in Reporting yet" | Reporting has no sales for that creative code yet. Check the code is right; results appear the day after sales come in. |
 
 ## Good to know
 
 - The video file itself isn't kept. The transcript, screenshots and page are.
 - **Delete video** removes the capture for your brand.
 - VidRipper is also reachable from the **Videos** tab in iSpy.
+- **PubCommand staff:** the console's **VidRipper** (`admin.<root>/intel/videos`) lists every organization's videos. Use the **Organization** filter to see one organization's. Opening another organization's video shows it read-only, with a link to open it in that organization to change it.

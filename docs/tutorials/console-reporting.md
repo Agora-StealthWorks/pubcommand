@@ -22,6 +22,7 @@ summary: "How to read Agora's daily sales in the console, and how the daily shee
 1. In the console sidebar, click **Reporting**. The **Sales** tab opens on yesterday's sales.
 2. Click **Date** to pick a range: **Yesterday**, **Last 7 days**, **Month to date**, and so on, or type your own dates.
 3. Use the other dropdowns to narrow it down: **Affiliate**, **Item code**, **Creative code**, **Channel type**, **Channel**, **Vendor**. Each has a search box. Tick as many as you like.
+   - Grouped by creative code, a small green **◆** next to a code means it has been put through Promo Analyzer. Click it to open that promo. No mark means no promo has that code yet.
    - Grouped by creative code, **Mail date** is the earliest mail month of that creative code (when the promo code was created, e.g. Dec 2021). Click it to sort by it.
 4. Under **Group by**, choose **Creative code** (the default), **Pub** or **Affiliate**.
 5. Under **Pub type**, choose **All** (the default), **Front-End**, **Back-End** or **Product**.

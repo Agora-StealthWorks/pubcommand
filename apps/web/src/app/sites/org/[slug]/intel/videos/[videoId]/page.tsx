@@ -3,12 +3,17 @@ import { Badge, Button, Input, Label } from "@pubcommand/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
-import { canUsePromoAnalyzer, intelAccess } from "@/features/intel/context";
+import { buildSiteUrl } from "@pubcommand/core";
+import { rootDomain } from "@/lib/auth";
+import { currentRequest } from "@/lib/request";
+import { intelAccess, isConsoleScope, promoAnalyzerBlock } from "@/features/intel/context";
+import { PromoAnalyzerBlockedNotice } from "@/features/intel/promo-analyzer-notice";
+import { ReportingResults } from "@/features/promo-model/ui/reporting-results";
 import { assignVideoPublisher, updateVideoPromo, deleteVideo, extractVideoAction, retryVideo, sendVideoToAnalyzer } from "@/features/intel/more-actions";
 import { PublisherPickerForm } from "@/features/intel/publisher-picker";
 import { entitiesFor } from "@/features/intel/registry";
 import { AiMissingNotice, EntityChips, ExtractionState, ExtractionView, LandingCard, TypeBadge, VideoStatusBadge, formatDate } from "@/features/intel/ui";
-import { loadVideo } from "@/features/intel/video-data";
+import { loadVideo, videoHome } from "@/features/intel/video-data";
 import { publisherPicker } from "@/features/intel/video-publisher";
 import { AutoRefresh } from "@/features/promos/auto-refresh";
 import { VIDEO_STEPS, VIDEO_STEP_LABELS, formatDuration, isCommercial, videoPromoName, type VideoStep } from "../../../../../../../../../../modules/intel/index";
@@ -20,12 +25,24 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
   const search = await searchParams;
   const access = await intelAccess("read", slug, "vidripper");
   if (!access.ok) return <Denied title={access.error} />;
-  const { scope } = access;
-  const video = await loadVideo(scope.organizationId, scope.brand.id, videoId);
+  // The admin console (platform staff) opens any organization's video where it lives; another organization's video is
+  // read-only here (its changes are made in that organization). Organization sites open only their own brand's videos.
+  const inConsole = await isConsoleScope(access.scope);
+  const home = await videoHome(access.scope, inConsole, videoId);
+  if (!home) notFound();
+  const scope = home.own
+    ? access.scope
+    : { ...access.scope, organizationId: home.organizationId, canWrite: false, brand: { ...access.scope.brand, id: home.brandId, name: home.brandName ?? "its brand" } };
+  const video = await loadVideo(home.organizationId, home.brandId, videoId, { console: inConsole });
   if (!video) notFound();
-  const [picker, promoAllowed, entities] = await Promise.all([
+  const request = await currentRequest();
+  const ownerLink =
+    !home.own && home.organizationSlug
+      ? buildSiteUrl({ rootDomain: rootDomain(), requestHost: request.host, site: { kind: "org", slug: home.organizationSlug }, pathname: `/vidripper/${video.id}` })
+      : null;
+  const [picker, promoBlocked, entities] = await Promise.all([
     scope.canWrite ? publisherPicker(scope) : Promise.resolve(null),
-    canUsePromoAnalyzer(slug),
+    promoAnalyzerBlock(slug),
     entitiesFor(scope.organizationId, { videoId: video.id }),
   ]);
   const ai = aiConfigured();
@@ -42,6 +59,17 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
       <div className="mt-3">
         <Flash error={search.error} notice={search.notice} />
       </div>
+      {!home.own ? (
+        <p className="mb-4 rounded-md border border-line bg-[#eef2ff] px-3 py-2 text-sm text-[#1e3a8a]">
+          Captured in <strong>{home.organizationName}</strong>
+          {home.brandName ? ` · ${home.brandName}` : ""}. You are viewing it from the console, read-only.{" "}
+          {ownerLink ? (
+            <a href={ownerLink} className="font-semibold underline">
+              Open it in {home.organizationName} to change it
+            </a>
+          ) : null}
+        </p>
+      ) : null}
 
       <header className="mb-4 rounded-xl border border-line bg-white p-4">
         <div className="flex flex-wrap items-center gap-2">
@@ -260,32 +288,37 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
 
           <LandingCard landing={video.landing} />
 
-          <div className="rounded-xl border border-line bg-white p-4">
-            <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">Promo stats</h3>
-            {!video.creativeCode ? (
-              <p className="text-sm text-muted">Add the creative code above and this promo&apos;s stats link automatically (from Promo Analyzer → Insights imports).</p>
-            ) : video.stats.length ? (
-              <ul className="space-y-2 text-sm">
-                {video.stats.map((row) => (
-                  <li key={row.id} className="rounded-md bg-canvas p-2">
-                    <p className="font-mono text-xs text-muted">
-                      {row.promoCode}
-                      {row.startDate ? ` · ${formatDate(row.startDate)}` : ""}
-                      {row.tier ? ` · ${row.tier}` : ""}
-                    </p>
-                    <p className="mt-0.5 flex flex-wrap gap-x-3">
-                      {row.sent != null ? <span>Sent {Math.round(row.sent).toLocaleString("en-US")}</span> : null}
-                      {row.clicks != null ? <span>Clicks {Math.round(row.clicks).toLocaleString("en-US")}</span> : null}
-                      {row.orders != null ? <span>Orders {Math.round(row.orders).toLocaleString("en-US")}</span> : null}
-                      {row.revenue != null ? <span>Revenue ${Math.round(row.revenue).toLocaleString("en-US")}</span> : null}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-muted">No stats for {video.creativeCode} yet. They link as soon as Promo Analyzer → Insights imports this code.</p>
-            )}
-          </div>
+          {video.reporting ? <ReportingResults result={video.reporting} showMoney compact /> : null}
+          {!video.creativeCode || !video.reporting || video.stats.length ? (
+            <div className="rounded-xl border border-line bg-white p-4">
+              <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">{video.reporting ? "Performance import" : "Promo stats"}</h3>
+              {!video.creativeCode ? (
+                <p className="text-sm text-muted">Add the creative code above and this promo&apos;s results link automatically: Reporting&apos;s sales, and Promo Analyzer → Insights imports.</p>
+              ) : video.stats.length ? (
+                <ul className="space-y-2 text-sm">
+                  {video.stats.map((row) => (
+                    <li key={row.id} className="rounded-md bg-canvas p-2">
+                      <p className="font-mono text-xs text-muted">
+                        {row.promoCode}
+                        {row.startDate ? ` · ${formatDate(row.startDate)}` : ""}
+                        {row.tier ? ` · ${row.tier}` : ""}
+                      </p>
+                      <p className="mt-0.5 flex flex-wrap gap-x-3">
+                        {row.sent != null ? <span>Sent {Math.round(row.sent).toLocaleString("en-US")}</span> : null}
+                        {row.clicks != null ? <span>Clicks {Math.round(row.clicks).toLocaleString("en-US")}</span> : null}
+                        {row.orders != null ? <span>Orders {Math.round(row.orders).toLocaleString("en-US")}</span> : null}
+                        {row.revenue != null ? <span>Revenue ${Math.round(row.revenue).toLocaleString("en-US")}</span> : null}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted">
+                  No sales for {video.creativeCode} in Reporting yet, and no Promo Analyzer → Insights import for it. Results show here as soon as either has this code (spaces and dashes are ignored).
+                </p>
+              )}
+            </div>
+          ) : null}
 
           <div className="rounded-xl border border-line bg-white p-4">
             <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">Promo Analyzer</h3>
@@ -296,7 +329,7 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
                 </Link>{" "}
                 <span className="text-muted">({video.promo.analysisStatus.toLowerCase()})</span>
               </p>
-            ) : scope.canWrite && promoAllowed ? (
+            ) : scope.canWrite && !promoBlocked ? (
               video.transcript.length >= 200 ? (
                 <form action={sendVideoToAnalyzer} className="space-y-2">
                   <input type="hidden" name="videoId" value={video.id} />
@@ -311,7 +344,7 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
                 <p className="text-sm text-muted">Available once there is a transcript.</p>
               )
             ) : (
-              <p className="text-sm text-muted">Sending to Promo Analyzer needs Promo Analyzer turned on and promo.write.</p>
+              promoBlocked ? <PromoAnalyzerBlockedNotice block={promoBlocked} /> : <p className="text-sm text-muted">You can view this video but not change it, so it can&apos;t be sent to Promo Analyzer.</p>
             )}
           </div>
 

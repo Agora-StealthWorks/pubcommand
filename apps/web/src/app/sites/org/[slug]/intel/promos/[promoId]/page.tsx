@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
-import { canUsePromoAnalyzer } from "@/features/intel/context";
+import { promoAnalyzerBlock } from "@/features/intel/context";
 import { analyzerPromoFor } from "@/features/ispy/analyzer";
 import { ripPromoVideoAction } from "@/features/ispy/org-actions";
 import { AnalyzerPanel, ReportPanel } from "@/features/ispy/org-blocks";
@@ -31,8 +31,8 @@ export default async function IspyPromoPage({ params, searchParams }: { params: 
   const feedParam = search.feed;
   const tab = search.tab === "emails" || search.tab === "timeline" ? search.tab : "landing";
   const back = `/ispy/promos/${promo.id}${qs({ feed: feedParam, tab: search.tab })}`;
-  const [allowed, existing, dupResults] = await Promise.all([
-    canUsePromoAnalyzer(slug),
+  const [blocked, existing, dupResults] = await Promise.all([
+    promoAnalyzerBlock(slug),
     analyzerPromoFor(scope.organizationId, "PROMO", promo.id),
     search.dupq ? searchDuplicateTargets(viewer, "PROMO", search.dupq, promo.id) : Promise.resolve([]),
   ]);
@@ -74,7 +74,7 @@ export default async function IspyPromoPage({ params, searchParams }: { params: 
               </button>
             </form>
           ) : null}
-          <AnalyzerPanel targetType="PROMO" targetId={promo.id} feed={promo.feed} back={back} existingPromoId={existing} allowed={allowed} />
+          <AnalyzerPanel targetType="PROMO" targetId={promo.id} feed={promo.feed} back={back} existingPromoId={existing} blocked={blocked} />
         </div>
       </header>
 

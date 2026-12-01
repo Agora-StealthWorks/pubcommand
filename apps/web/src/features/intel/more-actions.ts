@@ -15,7 +15,7 @@ import {
   type EntityKind,
   cleanCreativeCode,
 } from "../../../../../modules/intel/index";
-import { canUsePromoAnalyzer, intelAccess, VIDRIPPER_PATH, type IntelScope } from "./context";
+import { intelAccess, promoAnalyzerRefusal, VIDRIPPER_PATH, type IntelScope } from "./context";
 import { authSecret } from "./gmail";
 import { captureEmailLanding } from "./landing";
 import { loadRegistry, mergeEntities, relinkAll } from "./registry";
@@ -206,7 +206,8 @@ export async function deleteVideo(formData: FormData) {
 export async function sendVideoToAnalyzer(formData: FormData) {
   const scope = await writeScope("/vidripper");
   const video = await ownVideo(scope, text(formData, "videoId", 40));
-  if (!(await canUsePromoAnalyzer())) go(`/vidripper/${video.id}`, { error: "Sending to Promo Analyzer needs Promo Analyzer turned on and promo.write." });
+  const refused = await promoAnalyzerRefusal();
+  if (refused) go(`/vidripper/${video.id}`, { error: refused });
   const result = await sendVideoToPromoAnalyzer({ organizationId: scope.organizationId, brand: scope.brand, videoId: video.id, actorId: scope.actorId });
   if ("error" in result) go(`/vidripper/${video.id}`, { error: result.error });
   after(result.start);

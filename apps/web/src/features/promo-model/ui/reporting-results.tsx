@@ -9,7 +9,7 @@ import { RERUN_NOTE, ordinal, shortDate } from "./format";
  * orders and revenue (owner organization only: `result.money` is null for anyone else), lists, mail dates and the first
  * and last sale. Server component; display only.
  */
-export function ReportingResults({ result, showMoney }: { result: PromoReportingResult; showMoney: boolean }) {
+export function ReportingResults({ result, showMoney, compact = false }: { result: PromoReportingResult; showMoney: boolean; compact?: boolean }) {
   const pull = result.pull;
   const [first, ...later] = result.mailMonths;
   const money = showMoney ? result.money : null;
@@ -31,7 +31,7 @@ export function ReportingResults({ result, showMoney }: { result: PromoReporting
       : []),
   ];
   return (
-    <section className="rounded-xl border border-line bg-white p-5" aria-label="Real-world results from Reporting">
+    <section className={`rounded-xl border border-line bg-white ${compact ? "p-4" : "p-5"}`} aria-label="Real-world results from Reporting">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold">Real-world results</h2>
         <span className="text-xs text-muted">From Reporting · {result.codes.join(", ")}</span>
@@ -51,7 +51,7 @@ export function ReportingResults({ result, showMoney }: { result: PromoReporting
         <p className="mt-2 text-sm text-muted">Same-list pull not measured yet: it needs 30 days of sales on at least 3 lists.</p>
       )}
       {pull?.rerun ? <p className="mt-1 text-xs text-[#93370d]">{RERUN_NOTE}</p> : null}
-      <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <dl className={`mt-4 grid grid-cols-2 gap-3 ${compact ? "" : "sm:grid-cols-3 lg:grid-cols-6"}`}>
         {stats.map(([label, value]) => (
           <div key={label} className="rounded-lg border border-line px-3 py-2">
             <dt className="text-[11px] text-muted">{label}</dt>

@@ -1,9 +1,27 @@
 "use client";
 
+import Link from "next/link";
 import { Fragment, useState } from "react";
 import { reportingBreakdown } from "@/server/reporting-actions";
 import { aovCents, formatUsd } from "./format";
+import type { CodePromoLink } from "./promo-links";
 import type { BreakdownRow, Group, SalesGroupRow } from "./queries";
+
+/** The small "in Promo Analyzer" mark next to a creative code: opens its promo record. */
+function PromoMark({ link }: { link: CodePromoLink }) {
+  const label = `In Promo Analyzer — open promo: ${link.title}`;
+  return (
+    <Link
+      href={`/promo-studio/${link.promoId}`}
+      aria-label={label}
+      title={label}
+      onClick={(e) => e.stopPropagation()}
+      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#dcfae6] text-[11px] text-[#067647] hover:bg-[#abefc6]"
+    >
+      <span aria-hidden>◆</span>
+    </Link>
+  );
+}
 
 const td = "px-3 py-2.5 align-top";
 const num = "px-3 py-2.5 text-right tabular-nums whitespace-nowrap";
@@ -105,7 +123,7 @@ function Breakdown({ rows, group }: { rows: BreakdownRow[]; group: Group }) {
 }
 
 /** The report's rows. A click opens the breakdown, loaded once per row. */
-export function SalesRows({ rows, group, query }: { rows: SalesGroupRow[]; group: Group; query: string }) {
+export function SalesRows({ rows, group, query, promoLinks = {} }: { rows: SalesGroupRow[]; group: Group; query: string; promoLinks?: Record<string, CodePromoLink> }) {
   const [open, setOpen] = useState<Record<string, BreakdownRow[] | "loading" | "error">>({});
   const creative = group === "creative";
   const columns = creative ? 6 : 4;
@@ -148,6 +166,11 @@ export function SalesRows({ rows, group, query }: { rows: SalesGroupRow[]; group
                     <span aria-hidden className={`inline-block w-3 text-muted transition-transform ${state ? "rotate-90" : ""}`}>▸</span>
                     {row.key || "(blank)"}
                   </button>
+                  {promoLinks[row.key] ? (
+                    <span className="ml-1.5 inline-flex align-middle">
+                      <PromoMark link={promoLinks[row.key]!} />
+                    </span>
+                  ) : null}
                 </td>
               ) : null}
               {creative ? <td className={`${td} whitespace-nowrap tabular-nums`}>{mailDay(row.mailDate)}</td> : null}

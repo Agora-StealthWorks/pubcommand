@@ -7,7 +7,9 @@ import { nyDate } from "@/features/reporting/fields";
 import { aovCents, formatUsd } from "@/features/reporting/format";
 import { captureStatus, FILTER_KEYS, GROUPS, filterOptions, PAGE_SIZE, parseView, salesReport, viewParams, type SalesView, type SortKey } from "@/features/reporting/queries";
 import { SalesFilterBar } from "@/features/reporting/filter-bar";
+import { promosForCreativeCodes, type CodePromoLink } from "@/features/reporting/promo-links";
 import { SalesRows } from "@/features/reporting/sales-rows";
+import { normalizeCode } from "../../../../../../../modules/promo-studio/performance";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +39,13 @@ export default async function ReportingSalesPage({ searchParams }: { searchParam
   const view = parseView(await searchParams);
   const [{ rows, totals }, options, status] = await Promise.all([salesReport(view), filterOptions(view.filters), captureStatus()]);
   const creative = view.group === "creative";
+  // Codes put through Promo Analyzer → their promo record, one query for the page. The console sees every organization's.
+  const linked = creative ? await promosForCreativeCodes(rows.map((row) => row.key), { organizationId: null }) : new Map<string, CodePromoLink>();
+  const promoLinks: Record<string, CodePromoLink> = {};
+  for (const row of rows) {
+    const link = linked.get(normalizeCode(row.key));
+    if (link) promoLinks[row.key] = link;
+  }
   const now = new Date();
   const yesterday = nyDate(now, -1);
   const hourET = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(now));
@@ -81,11 +90,11 @@ export default async function ReportingSalesPage({ searchParams }: { searchParam
                 <SortHead view={view} sortKey="aov" label="AOV" right />
               </tr>
             </thead>
-            <SalesRows key={viewParams(view).toString()} rows={rows} group={view.group} query={viewParams(view).toString()} />
+            <SalesRows key={viewParams(view).toString()} rows={rows} group={view.group} query={viewParams(view).toString()} promoLinks={promoLinks} />
           </table>
         </TableScroll>
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-3 py-2 text-xs text-muted">
-          <span>Click a row to see its breakdown. AOV = Batch revenue ÷ Orders.</span>
+          <span>Click a row to see its breakdown. AOV = Batch revenue ÷ Orders.{creative ? " ◆ next to a code: it is in Promo Analyzer (click to open the promo)." : ""}</span>
           {pages > 1 ? (
             <span className="flex items-center gap-2">
               {view.page > 1 ? <Link className="font-semibold text-accent" href={`/reporting?${viewParams(view, { page: view.page - 1 })}`}>← Previous</Link> : null}

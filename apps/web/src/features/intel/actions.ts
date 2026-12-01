@@ -18,7 +18,7 @@ import {
   weekStartOf,
   isoDay,
 } from "../../../../../modules/intel/index";
-import { canUsePromoAnalyzer, intelAccess, type IntelScope } from "./context";
+import { intelAccess, promoAnalyzerRefusal, type IntelScope } from "./context";
 import { authSecret, gmailEnv, gmailRedirectUri, syncGmailAccount } from "./gmail";
 import { buildRadarDigest, drainExtractions, rematchEmails, runRadarNarrative, sendToPromoAnalyzer, storeEmails } from "./server";
 
@@ -224,7 +224,8 @@ export async function sendEmailToPromoAnalyzer(formData: FormData) {
   const scope = await writeScope();
   const emailId = text(formData, "emailId", 40);
   if (!UUID.test(emailId)) go("/ispy/captures");
-  if (!(await canUsePromoAnalyzer())) go(`/ispy/emails/${emailId}`, { error: "Sending to Promo Analyzer needs Promo Analyzer turned on and promo.write." });
+  const refused = await promoAnalyzerRefusal();
+  if (refused) go(`/ispy/emails/${emailId}`, { error: refused });
   const result = await sendToPromoAnalyzer({ organizationId: scope.organizationId, brand: scope.brand, emailId, actorId: scope.actorId });
   if ("error" in result) go(`/ispy/emails/${emailId}`, { error: result.error });
   after(result.start);
