@@ -87,10 +87,12 @@ export type PromoReportingResult = {
  * The Reporting results of these code keys together (one promo), or null when Reporting has no sales row for any of
  * them. `moneyFor`: the viewing organization whose own sales may be summed (null: never any money).
  */
-export async function loadReportingResult(codeKeys: Iterable<string | null | undefined>, options: { bucket?: PromoBucket | null; moneyFor: string | null; detail?: boolean }): Promise<PromoReportingResult | null> {
+export async function loadReportingResult(codeKeys: Iterable<string | null | undefined>, options: { bucket?: PromoBucket | null; moneyFor: string | null; moneyAll?: boolean; detail?: boolean }): Promise<PromoReportingResult | null> {
   const keys = keysOf(codeKeys);
   if (!keys.length) return null;
   const moneyFor = options.moneyFor ?? null;
+  // The console (platform staff, who see all of Reporting anyway): money over every sales row of the codes.
+  const moneyAll = options.moneyAll === true;
   const { summary, pulls } = await platformTx(async (tx) => {
     const [summary, pulls] = await Promise.all([
       tx.$queryRaw<{ rows: number; firstSale: Date; lastSale: Date; mailDates: Date[]; lists: number; ownRows: number; orders30: number; revenue30Cents: number; codes: string[] }[]>`
@@ -103,7 +105,7 @@ export async function loadReportingResult(codeKeys: Iterable<string | null | und
             AND (pub.linked_organization_id = ${moneyFor}::uuid OR pp.linked_organization_id = ${moneyFor}::uuid)
         ), s AS (
           SELECT r.creative_code, r.sale_date, r.mail_date, r.vendor, r.orders, r.revenue_cents,
-            EXISTS (SELECT 1 FROM own_codes oc WHERE oc.code = r.item_code) AS own
+            (${moneyAll}::boolean OR EXISTS (SELECT 1 FROM own_codes oc WHERE oc.code = r.item_code)) AS own
           FROM sales_records r
           WHERE regexp_replace(upper(r.creative_code), '[^A-Z0-9]', '', 'g') = ANY(${keys}::text[])
         ), f AS (SELECT min(sale_date) FILTER (WHERE own) AS first FROM s)
@@ -143,7 +145,7 @@ export async function loadReportingResult(codeKeys: Iterable<string | null | und
     mailMonths,
     lists: summary.lists,
     pull,
-    money: moneyFor && summary.ownRows > 0 ? { orders: Number(summary.orders30), revenue: Number(summary.revenue30Cents) / 100 } : null,
+    money: (moneyAll || moneyFor) && summary.ownRows > 0 ? { orders: Number(summary.orders30), revenue: Number(summary.revenue30Cents) / 100 } : null,
   };
 }
 
@@ -151,14 +153,14 @@ export async function loadReportingResult(codeKeys: Iterable<string | null | und
  * One promo's Reporting result (its codes from promo_codes and promos.promo_code). `moneyFor`: the viewing organization;
  * money only from sales of that organization's own publications (null: no money).
  */
-export async function loadPromoReporting(organizationId: string, promoId: string, options: { moneyFor: string | null; detail?: boolean }): Promise<PromoReportingResult | null> {
+export async function loadPromoReporting(organizationId: string, promoId: string, options: { moneyFor: string | null; moneyAll?: boolean; detail?: boolean }): Promise<PromoReportingResult | null> {
   const promo = await tenantDb(organizationId).promo.findFirst({
     where: { id: promoId },
     select: { promoCode: true, bucket: true, promoType: true, codes: { where: { kind: { in: ["creative", "alias"] } }, select: { codeKey: true } } },
   });
   if (!promo) return null;
   const bucket = promo.bucket === "front_end" || promo.bucket === "back_end" ? promo.bucket : null;
-  return loadReportingResult(promoKeys(promo), { bucket, moneyFor: options.moneyFor, detail: options.detail });
+  return loadReportingResult(promoKeys(promo), { bucket, moneyFor: options.moneyFor, moneyAll: options.moneyAll, detail: options.detail });
 }
 
 /**

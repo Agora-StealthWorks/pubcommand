@@ -165,6 +165,25 @@ describe("money follows the sales, not the code someone typed", () => {
   });
 });
 
+describe("the console sees all of Reporting", () => {
+  it("a console viewer gets orders and revenue over every sales row, on its own promos and on the shared view", async () => {
+    const { ensureConsoleOrganization } = await import("@/lib/console-workspace");
+    const consoleId = await ensureConsoleOrganization();
+    const consoleBrand = await platformTx((tx) => tx.brand.findFirstOrThrow({ where: { organizationId: consoleId }, orderBy: { createdAt: "asc" }, select: { id: true } }));
+    const cdb = tenantDb(consoleId);
+    const mine = (await cdb.promo.create({ data: { organizationId: consoleId, brandId: consoleBrand.id, title: `${tag} Console copy`, sourceText: "Copy.", promoCode: CODE } })).id;
+    try {
+      await cdb.promoCode.create({ data: { organizationId: consoleId, promoId: mine, kind: "creative", code: CODE, codeKey: KEY } });
+      // No publication is linked to the console, yet it sees the money (all rows of the code, first 30 days).
+      expect((await promoInsights(consoleId, consoleBrand.id, mine)).reporting!.money).toEqual({ orders: 6, revenue: 294 });
+      const shared = await loadSharedPromo({ organizationId: consoleId, console: true }, promo.unicorn);
+      expect(shared!.reporting).toMatchObject({ money: { orders: 6, revenue: 294 }, rows: 4, firstSale: "2025-08-02" });
+    } finally {
+      await cdb.promo.deleteMany({ where: { id: mine } });
+    }
+  });
+});
+
 describe("the Google Sheet fallback", () => {
   it("a promo with no Reporting rows keeps the Performance import's results", async () => {
     const insights = await promoInsights(ids.owner, ids.ownerBrand, promo.sheetOnly);

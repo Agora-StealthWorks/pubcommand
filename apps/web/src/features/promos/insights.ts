@@ -1,4 +1,4 @@
-import { ownerWhere } from "../promo-model/visibility";
+import { isConsoleOrganization, ownerWhere } from "../promo-model/visibility";
 import { runStructured } from "@pubcommand/ai";
 import { brandProfile, brandPromptContext } from "@pubcommand/core";
 import { tenantDb, type Prisma } from "@pubcommand/db";
@@ -485,7 +485,8 @@ export async function promoInsights(organizationId: string, brandId: string, pro
   const [performance, overrides, reporting] = await Promise.all([
     tenantDb(organizationId).promoPerformance.findMany({ where: { brandId, promoId }, orderBy: { updatedAt: "desc" } }),
     loadOverrides(organizationId, brandId),
-    loadPromoReporting(organizationId, promoId, { moneyFor: organizationId }),
+    // The console workspace (platform staff) sees all of Reporting: money over every sales row of the codes.
+    isConsoleOrganization(organizationId).then((console) => loadPromoReporting(organizationId, promoId, { moneyFor: organizationId, moneyAll: console })),
   ]);
   return { performance: reporting ? [] : performance, reporting, overrides };
 }
