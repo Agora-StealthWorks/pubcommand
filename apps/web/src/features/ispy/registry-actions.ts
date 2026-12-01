@@ -8,8 +8,7 @@ import { requireIspyStaff } from "./console-auth";
 import { backPath, list, optional, text, uuidOrNull } from "./console-form";
 import { ispyDb } from "./db";
 import { clearRegistryCache, normalizeName, normalizePubCode, refreshPromoTypes } from "../promo-model/registry-links";
-import { refreshPublication } from "../pubsetup/teach";
-import { pushRegistryToSetup } from "./setup-sync";
+import { pushRegistryToSetup, warningText } from "./setup-sync";
 import { syncRegistryNotes } from "./registry-note";
 import { foldPublisherIntoBrand, makeListOf, syncListsToAssignments } from "./merge";
 import { addPublicationToSetup } from "./setup-record";
@@ -151,14 +150,11 @@ export async function savePublicationAction(formData: FormData) {
   for (const p of row.moved) {
     await appendOrgAudit(p.organizationId, { actorId: staff.userId, action: "promo.registry_linked", targetType: "promo", targetId: p.id, metadata: { publisherId, publicationId: row.id, reason: "publication_moved" } }).catch(() => undefined);
   }
-  // Its Publication Setup record caches the name and code: they follow (a clashing code is left, with a warning).
-  const synced = await pushRegistryToSetup(row.id, staff.userId).catch((error: unknown) => {
-    console.error("[ispy] publication setup sync failed", error);
-    return null;
-  });
-  if (synced && Object.keys(synced.setup).length) after(() => refreshPublication({ organizationId: synced.organizationId, brandId: synced.brandId, publicationId: synced.calendarPublicationId, actorId: staff.userId }));
+  // Its Publication Setup record caches the name and code: they follow (a clashing code is left, with a warning), and
+  // the Brain and the brand's websites are refreshed. A failure says so; the nightly job repairs it.
+  const synced = await pushRegistryToSetup(row.id, staff.userId);
   await syncListsToAssignments().catch(() => undefined);
-  go(back, { notice: [`${name} saved.`, ...(synced?.warnings ?? [])].join(" ") });
+  go(back, { notice: [`${name} saved.`, ...warningText(synced.warnings)].join(" ") });
 }
 
 /** Lists of a publication: editorial or dedicated (which of its record's codes it carries) and a type. */

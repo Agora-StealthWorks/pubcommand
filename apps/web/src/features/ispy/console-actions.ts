@@ -576,7 +576,7 @@ export async function mergePublicationAction(formData: FormData) {
   if (!fromId || !intoId) go(back, { error: "Pick the publication to merge into." });
   const result = await mergePublications(fromId, intoId, staff.userId);
   if ("error" in result) go(back, { error: result.error });
-  go(back, { notice: `Merged. Its lists, inboxes with mail and Publication Setup link moved across${result.inboxesDeleted ? `; ${result.inboxesDeleted} unused duplicate inbox${result.inboxesDeleted === 1 ? "" : "es"} deleted` : ""}.` });
+  go(back, { notice: `Merged. Its lists, inboxes with mail and Publication Setup link moved across${result.inboxesDeleted ? `; ${result.inboxesDeleted} unused duplicate inbox${result.inboxesDeleted === 1 ? "" : "es"} deleted` : ""}.${result.notes.length ? ` ${result.notes.join(" ")}` : ""}` });
 }
 
 export async function mergePublisherAction(formData: FormData) {

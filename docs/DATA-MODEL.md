@@ -75,29 +75,41 @@ identical both ways:
 - **Console → Publications saves a publication** (or a merge moves the link): its record takes the name and code. When
   the code changes, the record's calendar issues are re-pointed to the new code (as a Publication Setup save does). A
   code that another record of the brand already uses, or that does not fit Publication Setup's code format, is left as
-  it was and the save shows a warning. A merge only fills what is missing (it never renames either side).
+  it was and the save shows a warning. Clearing a publication's code here keeps it cleared (the record's code is not
+  written back). A merge only fills what is missing (it never renames either side) and its notice shows any warning.
+  When the record changes, the Brain note and the brand's websites are refreshed, as after a Publication Setup save.
 - **Publication Setup saves a record**: its registry publication takes the name and code (the code upper-cased, letters
-  and digits only). A code another publication of the same registry publisher already has is left as it was there,
-  with a warning. A new record is provisioned into the registry first, then the registry publication takes the
-  record's code if it has none.
+  and digits only), but only when that publication's publisher is linked to the record's organization; otherwise
+  nothing is written there and the save shows a warning. A code another publication of the same registry publisher
+  already has is left as it was there, with a warning. If the update fails, the save says "Publications record not
+  updated; it will be retried tonight". A new or imported record is provisioned into the registry first, then the
+  registry publication takes the record's code if it has none; warnings from that step (no one sees a notice) go to
+  the platform audit (`ispy.publication_setup.sync_warning`, with the warning kinds).
+- **Names**: the registry allows 200 characters, Publication Setup 120. They are compared on the first 120 characters;
+  a longer registry name is written to Publication Setup cut, and the cut name is never pushed back.
 - **A registry publication that is renamed keeps its old name as an alias**, so promo text naming it still matches.
 - **Funnel**: the registry's front-end / back-end fills the record's **Tier** ("Front-end" / "Back-end") only when the
   tier is empty. The tier (Free, Mid-tier, High-ticket…) and `pub_type` (Free newsletter, Alert service…) say more
   than the funnel, so they are never overwritten.
-- **The job `ispy.sync-publication-setup`** (nightly, and from Usage → Jobs) only fills what is missing on every linked
-  pair (a registry publication with no code takes the record's; an empty tier takes the funnel). Names that differ
-  are listed in the job's log and never overwritten in either direction; codes that differ are counted. It is
-  idempotent and audited on the platform with the counts.
+- **The job `ispy.sync-publication-setup`** (nightly, and from Usage → Jobs) fills what is missing on every linked
+  pair (a registry publication with no code takes the record's; an empty tier takes the funnel). A record changed
+  after its registry publication whose name or code differs is pushed to the registry (a Publication Setup save whose
+  update failed), under the same rules. Other names that differ are listed in the job's log and never overwritten;
+  codes that differ are counted. Archived records are skipped. It is idempotent and audited on the platform with the
+  counts; records it changes get their Brain note and websites refreshed.
 - Every change to a record is audited on its organization (`pubsetup.publication.registry_synced`,
   `calendar_publication`); a change to the registry publication on the platform (`ispy.publication.setup_synced`).
+  Warnings are typed: `calendar_code_clash`, `calendar_code_invalid`, `registry_code_clash`, `code_mismatch`,
+  `not_owner`, `failed`.
 
 **Editors are registry gurus.** A Publication Setup editor (`pubsetup_editors`) links to the registry guru it is
 (`pubsetup_editors.ispy_guru_id`). The link is found automatically, when an editor is saved or linked to a publication,
-on import and by the nightly job: the editor's name must match one guru's name or alias, among the gurus the
-organization may see, narrowed to the gurus of its publications and publishers. A guru tied only to another
-publisher (a namesake at a competitor) is not linked. An editor that matches none or several stays unlinked; a guru is
-never created from an editor's name. A linked editor's guru is also linked (`ispy_guru_publications`) to the registry
-publication of every publication the editor writes for. The editor's page shows "Registry guru: <name>".
+on import and by the nightly job: the editor's name must match the name or an alias of exactly one guru that is on one
+of the organization's linked registry publications or publishers. A guru with no publisher, or one tied only to another
+publisher (a namesake at a competitor), is never linked by name alone. An editor that matches none or several stays
+unlinked; a guru is never created from an editor's name. A linked editor's guru is also linked
+(`ispy_guru_publications`, platform audit `ispy.guru.publications_linked`) to the registry publication of every
+publication the editor writes for. The editor's page shows "Registry guru: <name>".
 
 The Brain notes Publication Setup writes for publications and editors carry the registry id they are linked to
 (`Publications registry: publication <id>` / `guru <id>`, and `registry` in the facts JSON), so the Brain can join them.
