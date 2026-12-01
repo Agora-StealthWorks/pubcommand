@@ -334,7 +334,8 @@ model CalendarFieldOption {
 }
 
 /// The calendar's own promos (independent of Promo Analyzer): the pipeline board, the promo
-/// picker on events and issues, and launch events. Publication and editors come from Publication Setup.
+/// picker on events and issues, and launch events. Publication and editors link to Publication
+/// Setup records by id (calendar_publication_id, calendar_promo_editors); names are read from them.
 model CalendarPromo {
   id                 String    @id @default(uuid()) @db.Uuid
   organizationId     String    @map("organization_id") @db.Uuid
@@ -345,10 +346,15 @@ model CalendarPromo {
   stage              String    @default("Idea")
   writers            String[]  @default([])
   format             String?
-  /// Publication code from Publication Setup.
+  /// The Publication Setup record (the one owner of the publication's name and code).
+  calendarPublicationId String?            @map("calendar_publication_id") @db.Uuid
+  publication        CalendarPublication? @relation(fields: [calendarPublicationId], references: [id], onDelete: SetNull)
+  /// Cache of the linked record's code (written on save; readers use the record's code when linked).
+  /// Without a link: the legacy pub code as people typed it.
   product            String?
-  /// Editor names from Publication Setup.
+  /// Legacy editor names that matched no Publication Setup editor. Linked editors are in editorLinks.
   gurus              String[]  @default([])
+  editorLinks        CalendarPromoEditor[]
   notes              String?
   targetedDate       DateTime? @map("targeted_date") @db.Date
   launchDate         DateTime? @map("launch_date") @db.Date
@@ -373,7 +379,24 @@ model CalendarPromo {
 
   @@index([organizationId, brandId, stage])
   @@index([brandId, launchDate])
+  @@index([calendarPublicationId])
   @@map("calendar_promos")
+}
+
+/// An editor (Publication Setup) on a calendar promo, by id. The name is read from the editor.
+model CalendarPromoEditor {
+  id              String        @id @default(uuid()) @db.Uuid
+  organizationId  String        @map("organization_id") @db.Uuid
+  calendarPromoId String        @map("calendar_promo_id") @db.Uuid
+  promo           CalendarPromo @relation(fields: [calendarPromoId], references: [id], onDelete: Cascade)
+  editorId        String        @map("editor_id") @db.Uuid
+  editor          PubEditor     @relation(fields: [editorId], references: [id], onDelete: Cascade)
+  sortOrder       Int           @default(0) @map("sort_order")
+  createdAt       DateTime      @default(now()) @map("created_at")
+
+  @@unique([calendarPromoId, editorId])
+  @@index([organizationId, editorId])
+  @@map("calendar_promo_editors")
 }
 
 /// History of a calendar promo: created, stage changes, date changes and other tracked fields.

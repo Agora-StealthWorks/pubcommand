@@ -102,3 +102,70 @@ export function promoChanges(before: PromoSnapshot, after: PromoSnapshot): Activ
 export function nameList(raw: string, max = 10): string[] {
   return [...new Set(raw.split(/[,\n]/).map((v) => v.replace(/\s+/g, " ").trim().slice(0, 120)).filter(Boolean))].slice(0, max);
 }
+
+/** A calendar promo's Publication Setup links, as loaded with the row. */
+export type PromoLinks = {
+  product: string | null;
+  gurus: string[];
+  publication: { id: string; code: string; name: string } | null;
+  editorLinks: { sortOrder: number; editor: { id: string; name: string } }[];
+};
+
+/**
+ * The publication code and editor names a promo shows, read through its links: the linked
+ * record's code and the linked editors' names (Publication Setup owns them), then any legacy
+ * text that matched no record (product when unlinked, the names left in gurus).
+ */
+export function resolvePromoLinks(p: PromoLinks): {
+  product: string | null;
+  publicationName: string | null;
+  publicationLinked: boolean;
+  editors: { id: string; name: string }[];
+  legacyGurus: string[];
+  gurus: string[];
+} {
+  const editors = [...p.editorLinks].sort((a, b) => a.sortOrder - b.sortOrder || a.editor.name.localeCompare(b.editor.name)).map((l) => ({ id: l.editor.id, name: l.editor.name }));
+  const legacyGurus = p.gurus.filter((g) => g.trim());
+  return {
+    product: p.publication ? p.publication.code : p.product?.trim() || null,
+    publicationName: p.publication?.name ?? null,
+    publicationLinked: Boolean(p.publication),
+    editors,
+    legacyGurus,
+    gurus: [...editors.map((e) => e.name), ...legacyGurus],
+  };
+}
+
+/** The form value that keeps a promo's unlinked (legacy) publication text. */
+export const KEEP_LEGACY_PUBLICATION = "legacy";
+
+/**
+ * What a promo form's publication and editor pickers save. Only ids from the brand's pickers
+ * (or ones the promo already has) are accepted; legacy text is kept only when it is ticked and
+ * the promo already had it. `product` is the cache of the linked record's code.
+ */
+export function pickPromoLinks(
+  input: { publication: string; editorIds: string[]; keepLegacyGurus: string[] },
+  picks: { publications: { id: string; code: string; name: string }[]; editors: { id: string; name: string }[] },
+  current: { publication: { id: string; code: string; name: string } | null; product: string | null; editors: { id: string; name: string }[]; legacyGurus: string[] } | null,
+): { calendarPublicationId: string | null; product: string | null; publicationName: string | null; editorIds: string[]; editorNames: string[]; legacyGurus: string[] } {
+  const choice = input.publication.trim();
+  const pubs = current?.publication ? [...picks.publications, current.publication] : picks.publications;
+  const pub = choice ? (pubs.find((p) => p.id === choice) ?? null) : null;
+  const keepLegacy = choice === KEEP_LEGACY_PUBLICATION && !current?.publication && current?.product ? current.product : null;
+  const editors = [...picks.editors, ...(current?.editors ?? [])];
+  const chosen: { id: string; name: string }[] = [];
+  for (const id of input.editorIds) {
+    const editor = editors.find((e) => e.id === id);
+    if (editor && !chosen.some((c) => c.id === id)) chosen.push(editor);
+  }
+  const legacy = [...new Set(input.keepLegacyGurus.filter((g) => current?.legacyGurus.includes(g)))];
+  return {
+    calendarPublicationId: pub?.id ?? null,
+    product: pub?.code ?? keepLegacy,
+    publicationName: pub?.name ?? null,
+    editorIds: chosen.slice(0, 20).map((e) => e.id),
+    editorNames: chosen.slice(0, 20).map((e) => e.name),
+    legacyGurus: legacy.slice(0, 20),
+  };
+}
