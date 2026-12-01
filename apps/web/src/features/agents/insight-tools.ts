@@ -4,16 +4,20 @@ import { TIER_LABELS, type TierKey } from "../../../../../modules/promo-studio/p
 import { analysisDigest } from "../../../../../modules/promo-studio/stored";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
 import { searchMainNotes } from "../main-brain/notes";
-import { bestPerformers, latestResults, listPerformance } from "../promos/insights";
-import { listPromos, loadPromo } from "../promos/data";
+import { normalizeCode } from "../../../../../modules/promo-studio/performance";
+import { NO_FILTERS, brandDirectoryRows, filterRows, loadCurrentPulls, pullFor, type DirectoryRow } from "../promo-model/directory";
+import { loadPromoModelView } from "../promo-model/view";
+import { currentAnalysisRow } from "../promos/current";
+import { latestResults, listPerformance } from "../promos/insights";
 import { FILTER_KEYS, GROUPS, PUB_TYPES, parseView, salesBreakdown, salesReport, type Group } from "../reporting/queries";
 import { brandServices, statInput, tradesFor, trackedEntries } from "../trackrecord/record/data";
 import { agentCan, pickBrand, type AgentContext } from "./context";
+import { movingFactors, pct100, predictionJson, pullJson, tierLabelOfRank } from "./promo-model-json";
 import { ToolError, UUID, date, limit, oneOf, str, type Tool } from "./tool-kit";
 
 /**
  * Read-only "insight" tools over the apps' data: Track Record (publication records), the Promo
- * Analyzer (promos, reviews, results) and, for platform callers only, Agora sales (Reporting).
+ * Analyzer (promos with their Promo Model v1 prediction and same-list results) and, for platform callers only, Agora sales (Reporting).
  * Organization agents read their own organization with their own permissions; platform callers
  * (platform agents, console BrainChat) name an organization.
  */
@@ -169,46 +173,120 @@ const TRACK_RECORD_TOOLS: Tool[] = [
   },
 ];
 
+/** Rows of a list, best result first: tier rank, then pull rank. */
+const byPullRank = (a: DirectoryRow, b: DirectoryRow) => (b.pull?.rank ?? -1) - (a.pull?.rank ?? -1);
+const mailMonthOf = (r: DirectoryRow) => r.mailDate?.value.slice(0, 7) ?? null;
+const predictedJson = (r: DirectoryRow) => (r.prediction ? { band: r.prediction.band, percentile: pct100(r.prediction.percentile), context: r.prediction.backtest ? "backtest" : "pre_mail" } : null);
+
+/** Legacy Promo Analyzer fields (the retired 1-10 score and the star), for the promos given. */
+async function legacyFields(organizationId: string, ids: string[]) {
+  if (!ids.length) return new Map<string, { score: number | null; star: boolean }>();
+  const rows = await tenantDb(organizationId).promo.findMany({ where: { id: { in: ids } }, select: { id: true, effectivenessScore: true, isBestPerformer: true } });
+  return new Map(rows.map((r) => [r.id, { score: r.effectivenessScore, star: r.isBestPerformer }]));
+}
+
+/** Imported IRIS results (Promo Analyzer → Results), minus rows linked to merged promos. Shown as before. */
+async function irisResults(organizationId: string, brandId: string, type: string | undefined) {
+  const db = tenantDb(organizationId);
+  const [rows, merged] = await Promise.all([
+    listPerformance(organizationId, brandId),
+    db.promo.findMany({ where: { brandId, NOT: { mergedIntoId: null } }, select: { id: true } }),
+  ]);
+  const mergedIds = new Set(merged.map((m) => m.id));
+  return rows.filter((r) => (!type || (r.sheetType ?? "").toLowerCase().includes(type)) && !(r.promoId && mergedIds.has(r.promoId)));
+}
+
+const LEGACY_NOTE = "Retired: the old Promo Analyzer 1-10 review (8 sub-scores). New analyses no longer produce it; use prediction and results instead.";
+
 const PROMO_TOOLS: Tool[] = [
   {
     name: "promo_search",
     title: "Promo Analyzer: find promos",
-    description: "A brand's promos in the Promo Analyzer, newest first, with their effectiveness score (1-10) and best-performer star. Search by title, publisher, product, promo code or guru.",
+    description:
+      "A brand's promos (merged duplicates left out), newest first. Each row: predicted (Promo Model v1 band low/middle/high, percentile 0-100 in its front-end or back-end bucket, context pre_mail or backtest; null if never scored), results_tier (the real-results tier from the same-list pull rank: Top 10%, Upper, Middle, Lower, Bottom 10%; null when no result yet), mail_month, bucket, creative code, publisher and gurus. legacy_score is the retired 1-10 score, only when an old analysis had one. Search by title, publisher, publication, creative code or guru. No sales or revenue.",
     inputSchema: { type: "object", properties: { ...orgArgs, query: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 100, description: "Default 25." } }, additionalProperties: false },
     readOnly: true,
     available: readableFor("promo.read"),
     run: async (ctx, args) => {
       const t = await target(ctx, args, "promo.read");
-      const rows = await listPromos(t.organizationId, t.brandId, str(args, "query", 200) ?? "");
-      return { data: { brand: t.brandName, promos: rows.slice(0, limit(args, 25)).map((p) => ({ id: p.id, title: p.title, score: p.score, best_performer: p.isBestPerformer, publisher: p.publisher, status: p.status, created: day(p.createdAt) })) } };
+      const q = str(args, "query", 200) ?? "";
+      const all = await brandDirectoryRows(t.organizationId, t.brandId);
+      const rows = filterRows(all, { ...NO_FILTERS, q }).slice(0, limit(args, 25));
+      const legacy = await legacyFields(t.organizationId, rows.map((r) => r.id));
+      return {
+        data: {
+          brand: t.brandName,
+          matching: filterRows(all, { ...NO_FILTERS, q }).length,
+          promos: rows.map((r) => {
+            const l = legacy.get(r.id);
+            return {
+              id: r.id,
+              title: r.title,
+              publisher: r.publisher,
+              gurus: r.gurus,
+              publication: r.publication,
+              creative_code: r.creativeCode,
+              bucket: r.bucket,
+              mail_month: mailMonthOf(r),
+              predicted: predictedJson(r),
+              results_tier: tierLabelOfRank(r.pull?.rank),
+              created: r.createdAt.slice(0, 10),
+              ...(l?.score != null ? { legacy_score: l.score } : {}),
+              ...(l?.star ? { legacy_best_performer: true } : {}),
+            };
+          }),
+          note: "results_tier is how the promo actually sold against other promos mailed to the same lists; predicted is the Promo Model's call. legacy_* fields come from the retired 1-10 review.",
+        },
+      };
     },
   },
   {
     name: "promo_get",
     title: "Promo Analyzer: one promo",
-    description: "One promo with its current review: headline, big idea, offer, the 8 sub-scores, strengths, fixes, the final score and its real-world results if imported.",
+    description:
+      "One promo with Promo Model v1 data: breakdown (big idea, mechanism, offer...), prediction (band, percentile, the copy / product-average / head-to-head parts with details, pre_mail or backtest, late, model version), results from the same-list pull (rank 0-100, tier, lists, measured), the top 8 held copy factors that moved the prediction (helps or hurts), versions and codes. iris_results are the imported IRIS result rows. legacy_review is the retired 1-10 review, only for old analyses that still have a scorecard. Merged duplicates point to the promo they were merged into.",
     inputSchema: { type: "object", properties: { ...orgArgs, promo_id: { type: "string" } }, required: ["promo_id"], additionalProperties: false },
     readOnly: true,
     available: readableFor("promo.read"),
     run: async (ctx, args) => {
       const t = await target(ctx, args, "promo.read");
-      const promoId = str(args, "promo_id", 60) ?? "";
-      const loaded = await loadPromo(t.organizationId, t.brandId, promoId);
-      if (!loaded) throw new ToolError("No promo with that id in this brand. Use promo_search.");
-      const performance = await tenantDb(t.organizationId).promoPerformance.findMany({ where: { brandId: t.brandId, promoId }, orderBy: { startDate: "desc" }, take: 5 });
-      const p = loaded.promo;
+      const promoId = (str(args, "promo_id", 60) ?? "").trim().toLowerCase();
+      if (!UUID.test(promoId)) throw new ToolError("promo_id must be a promo id from promo_search.");
+      const db = tenantDb(t.organizationId);
+      const promo = await db.promo.findFirst({ where: { id: promoId, brandId: t.brandId, deletedAt: null }, select: { id: true, title: true, publisher: true, product: true, gurus: true, mergedIntoId: true } });
+      if (!promo) throw new ToolError("No promo with that id in this brand. Use promo_search.");
+      if (promo.mergedIntoId) throw new ToolError(`This promo was merged into ${promo.mergedIntoId} (a duplicate). Read that one with promo_get.`);
+      const [view, analysis, performance] = await Promise.all([
+        loadPromoModelView(t.organizationId, t.brandId, promoId),
+        currentAnalysisRow(db, promoId),
+        db.promoPerformance.findMany({ where: { brandId: t.brandId, promoId }, orderBy: { startDate: "desc" }, take: 5 }),
+      ]);
+      if (!view) throw new ToolError("That promo no longer exists.");
+      const keys = [...new Set(view.codes.filter((c) => c.kind === "creative").map((c) => normalizeCode(c.code)).filter(Boolean))];
+      const pulls = await loadCurrentPulls(keys);
+      const pull = keys.map((k) => pullFor(pulls, k, view.bucket)).find(Boolean) ?? null;
+      const digest = analysis ? analysisDigest(analysis.result, t.brandName) : null;
+      const hasScorecard = Boolean(digest && (digest.final != null || digest.scores.length > 0));
       return {
         data: {
-          id: p.id,
-          title: p.title,
-          publisher: p.publisher,
-          product: p.product,
-          promo_code: p.promoCode,
-          gurus: p.gurus,
-          score: p.effectivenessScore,
-          best_performer: p.isBestPerformer,
-          review: loaded.current ? analysisDigest(loaded.current.result, t.brandName) : null,
-          results: performance.map((r) => ({ code: r.promoCode, type: r.sheetType, start: day(r.startDate), end: day(r.endDate), sent: r.sent, clicks: r.clicks, orders: r.orders, revenue: r.revenue, percentile: r.percentile, tier: tierLabel(r.tier) })),
+          id: promo.id,
+          title: promo.title,
+          publisher: promo.publisher,
+          product: promo.product,
+          gurus: promo.gurus,
+          headline: view.headline.headline,
+          bucket: view.bucket,
+          creative_code: view.creativeCode,
+          mail_month: view.mailMonth ?? null,
+          codes: view.codes,
+          breakdown: view.breakdown,
+          prediction: view.prediction ? predictionJson(view.prediction) : null,
+          results: pullJson(pull),
+          copy_factors: movingFactors(view.factors, 8),
+          versions: view.versions.map((v) => ({ id: v.id, label: v.label, status: v.status, primary: v.isPrimary, mail_month: v.mailMonth, band: v.predictionBand })),
+          iris_results: performance.map((r) => ({ code: r.promoCode, type: r.sheetType, start: day(r.startDate), end: day(r.endDate), sent: r.sent, clicks: r.clicks, orders: r.orders, revenue: r.revenue, percentile: r.percentile, tier: tierLabel(r.tier) })),
+          ...(hasScorecard && digest ? { legacy_review: { retired: true, note: LEGACY_NOTE, score: digest.final, ...digest } } : {}),
+          note: "Percentiles and pull ranks are 0-100 within the bucket. results come from the same-list pull (how it sold against other promos mailed to the same lists). For all copy factors use promo_model_get.",
         },
       };
     },
@@ -216,52 +294,102 @@ const PROMO_TOOLS: Tool[] = [
   {
     name: "promo_results",
     title: "Promo Analyzer: real-world results",
-    description: "Imported real-world promo results for a brand (sent, clicks, orders, revenue, percentile and tier), best first. Filter by type (sheet type).",
+    description:
+      "A brand's real-world promo results, best first. source \"pull\" (default): the same-list results of its promos (promo, creative code, bucket, pull rank 0-100, tier Top 10% … Bottom 10%, lists, measured), merged duplicates left out, no money. source \"iris\": the imported IRIS result rows (sent, clicks, orders, revenue, percentile, tier; filter by type). \"both\": both lists.",
     inputSchema: {
       type: "object",
-      properties: { ...orgArgs, type: { type: "string", description: "Sheet type, e.g. front-end or back-end." }, limit: { type: "integer", minimum: 1, maximum: 100, description: "Default 50." } },
+      properties: {
+        ...orgArgs,
+        source: { type: "string", enum: ["pull", "iris", "both"], description: "pull (default), iris or both." },
+        type: { type: "string", description: "IRIS rows only: sheet type, e.g. front-end or back-end." },
+        limit: { type: "integer", minimum: 1, maximum: 100, description: "Default 50 per list." },
+      },
       additionalProperties: false,
     },
     readOnly: true,
     available: readableFor("promo.read"),
     run: async (ctx, args) => {
       const t = await target(ctx, args, "promo.read");
-      const type = str(args, "type", 60)?.trim().toLowerCase();
-      const rows = (await listPerformance(t.organizationId, t.brandId)).filter((r) => !type || (r.sheetType ?? "").toLowerCase().includes(type));
-      const ids = rows.flatMap((r) => (r.promoId ? [r.promoId] : []));
-      const digests = await latestResults(t.organizationId, [...new Set(ids)]);
-      return {
-        data: {
-          brand: t.brandName,
-          matching: rows.length,
-          results: rows.slice(0, limit(args, 50)).map((r) => ({
-            code: r.promoCode,
-            label: r.label,
-            promo_id: r.promoId,
-            headline: r.promoId ? (digests.get(r.promoId)?.headline.headline ?? null) : null,
-            type: r.sheetType,
-            start: day(r.startDate),
-            sent: r.sent,
-            clicks: r.clicks,
-            orders: r.orders,
-            revenue: r.revenue,
-            percentile: r.percentile,
-            tier: r.tierLabel,
-          })),
-        },
-      };
+      const source = oneOf(args, "source", ["pull", "iris", "both"] as const) ?? "pull";
+      const n = limit(args, 50);
+      const out: Record<string, unknown> = { brand: t.brandName, source };
+      if (source !== "iris") {
+        const measured = (await brandDirectoryRows(t.organizationId, t.brandId)).filter((r) => r.pull).sort(byPullRank);
+        out.matching = measured.length;
+        out.results = measured.slice(0, n).map((r) => ({
+          promo_id: r.id,
+          promo: r.title,
+          code: r.creativeCode,
+          bucket: r.pull!.bucket,
+          pull_rank: pct100(r.pull!.rank),
+          tier: tierLabelOfRank(r.pull!.rank),
+          lists: r.pull!.lists,
+          measured: r.pull!.measured,
+          mail_month: mailMonthOf(r),
+        }));
+        out.note = "Same-list results: pull rank is how the promo sold against other promos mailed to the same lists (0-100 within its bucket).";
+      }
+      if (source !== "pull") {
+        const rows = await irisResults(t.organizationId, t.brandId, str(args, "type", 60)?.trim().toLowerCase());
+        const digests = await latestResults(t.organizationId, [...new Set(rows.flatMap((r) => (r.promoId ? [r.promoId] : [])))]);
+        out.iris_matching = rows.length;
+        out.iris_results = rows.slice(0, n).map((r) => ({
+          code: r.promoCode,
+          label: r.label,
+          promo_id: r.promoId,
+          headline: r.promoId ? (digests.get(r.promoId)?.headline.headline ?? null) : null,
+          type: r.sheetType,
+          start: day(r.startDate),
+          sent: r.sent,
+          clicks: r.clicks,
+          orders: r.orders,
+          revenue: r.revenue,
+          percentile: r.percentile,
+          tier: r.tierLabel,
+        }));
+      }
+      return { data: out };
     },
   },
   {
     name: "promo_best_performers",
     title: "Promo Analyzer: best performers",
-    description: "A brand's best promos: starred best performers first, then promos in the top band of their results, with headline, score and tier.",
+    description:
+      "A brand's best promos (merged duplicates left out): first those whose same-list results are Top 10% or Upper, by pull rank (basis \"results\"); then promos with no result yet that the Promo Model predicts High, by percentile (basis \"predicted\"). Each with headline, bucket, tier, prediction and mail month. Promos starred as best performers in the old Analyzer follow as a separate legacy_starred list. Never uses the retired 1-10 score.",
     inputSchema: { type: "object", properties: { ...orgArgs, limit: { type: "integer", minimum: 1, maximum: 50, description: "Default 12." } }, additionalProperties: false },
     readOnly: true,
     available: readableFor("promo.read"),
     run: async (ctx, args) => {
       const t = await target(ctx, args, "promo.read");
-      return { data: { brand: t.brandName, promos: (await bestPerformers(t.organizationId, t.brandId, limit(args, 12))).map((p) => ({ ...p, tier: tierLabel(p.tier) })) } };
+      const n = Math.min(50, limit(args, 12));
+      const rows = await brandDirectoryRows(t.organizationId, t.brandId);
+      const measured = rows.filter((r) => r.tier === "top10" || r.tier === "upper").sort(byPullRank);
+      const predicted = rows
+        .filter((r) => !r.pull && r.prediction?.band === "high")
+        .sort((a, b) => (b.prediction?.percentile ?? 0) - (a.prediction?.percentile ?? 0));
+      const picked = [...measured.map((r) => ({ r, basis: "results" as const })), ...predicted.map((r) => ({ r, basis: "predicted" as const }))].slice(0, n);
+      const legacy = await legacyFields(t.organizationId, rows.map((r) => r.id));
+      const starred = rows.filter((r) => legacy.get(r.id)?.star).slice(0, n);
+      const digests = await latestResults(t.organizationId, [...new Set([...picked.map((p) => p.r.id), ...starred.map((r) => r.id)])]);
+      return {
+        data: {
+          brand: t.brandName,
+          promos: picked.map(({ r, basis }) => ({
+            id: r.id,
+            title: r.title,
+            headline: digests.get(r.id)?.headline.headline || null,
+            publisher: r.publisher,
+            bucket: r.bucket,
+            basis,
+            results_tier: tierLabelOfRank(r.pull?.rank),
+            pull_rank: pct100(r.pull?.rank),
+            predicted: predictedJson(r),
+            mail_month: mailMonthOf(r),
+          })),
+          legacy_starred: starred.map((r) => ({ id: r.id, title: r.title, headline: digests.get(r.id)?.headline.headline || null, results_tier: tierLabelOfRank(r.pull?.rank) })),
+          note: "basis results: measured on the same lists (Top 10% or Upper). basis predicted: no result yet, the Promo Model predicts High. legacy_starred: promos starred as best performers in the old Analyzer (a person's pick, not a measure).",
+        },
+      };
     },
   },
   {

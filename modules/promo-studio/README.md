@@ -161,11 +161,13 @@ and close of the copy (`classify.ts`, confidence 0.8 or more) and stores the ans
 ## AI agents and BrainChat
 
 Read-only agent tools in `apps/web/src/features/agents/insight-tools.ts` need `promo.read` in the brand:
-- `promo_search` (`listPromos`);
-- `promo_get` (`loadPromo` plus `analysisDigest` and the promo's results);
-- `promo_results` (`listPerformance`);
-- `promo_best_performers` (`bestPerformers`);
+- `promo_search` (the Directory's rows, `brandDirectoryRows`: predicted band and percentile, real-results tier from the same-list pull, mail month; the retired score only as `legacy_score`);
+- `promo_get` (`loadPromoModelView`: breakdown, prediction, same-list results, the held copy factors that moved it, versions, codes; IRIS rows as `iris_results`; the retired review as `legacy_review` only when an old analysis has a scorecard);
+- `promo_results` (same-list results best first; `source: "iris"` for `listPerformance`, or `both`);
+- `promo_best_performers` (Top 10% and Upper results, then predicted High; old stars only as `legacy_starred`);
 - `promo_lessons` (visible lessons, pinned first).
+
+Merged duplicates are left out of every tool, and none returns Reporting sales money.
 
 Tiers are returned as their labels. See `docs/AI-AGENTS.md`.
 

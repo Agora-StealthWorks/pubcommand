@@ -90,9 +90,25 @@ own organization and need the app's read permission in the brand; platform agent
   by period: opened, closed, winners, win rate, average and weighted return, days held, benchmark,
   best trade; returns as percentages) and `track_record_trades` (one publication by pub code; filter
   by status, from/to dates and symbol; with a summary of the matching trades).
-- Promo Analyzer (`promo.read`): `promo_search`, `promo_get` (the current review digest: headline,
-  big idea, offer, the 8 sub-scores, strengths and fixes, plus imported results), `promo_results`
-  (imported real-world results, best first), `promo_best_performers` and `promo_lessons`.
+- Promo Analyzer (`promo.read`), on Promo Model v1 data (`docs/PROMO-MODEL.md`); merged duplicates are
+  always left out and no tool returns Reporting sales money (only the imported IRIS rows keep their own figures):
+  - `promo_search`: the brand's promos, newest first, each with `predicted` (band, percentile 0-100,
+    `pre_mail` or `backtest`), `results_tier` (Top 10%, Upper, Middle, Lower, Bottom 10% from the
+    same-list pull rank; null with no result yet), `mail_month`, bucket and creative code.
+    `legacy_score` / `legacy_best_performer` appear only when the retired review had them.
+  - `promo_get`: one promo's breakdown, prediction (band, percentile, parts with details, context,
+    late, model version), `results` from the current same-list pull (rank, tier, lists, measured), the
+    top 8 held copy factors that moved it (helps or hurts), versions and codes; the imported IRIS rows
+    as `iris_results`; `legacy_review` (the retired 1-10 review) only for old analyses with a scorecard.
+    A merged promo points to the one it was merged into.
+  - `promo_results`: `source` `pull` (default: the same-list results of the brand's promos, best first:
+    promo, code, bucket, pull rank, tier, lists, measured), `iris` (the imported IRIS rows, as before) or `both`.
+  - `promo_best_performers`: Top 10% and Upper same-list results by pull rank (`basis: "results"`),
+    then promos with no result yet predicted High (`basis: "predicted"`); never the retired score.
+    Promos starred in the old Analyzer follow as `legacy_starred`.
+  - `promo_lessons`: the brand's copy lessons.
+  Shared shaping (prediction, factors, tiers) is in `features/agents/promo-model-json.ts`; the rows come
+  from the Promo Directory's `brandDirectoryRows` (`features/promo-model/directory.ts`).
   Platform callers (BrainChat) can name `organization: "pubcommand-console"` to read the console
   workspace, which holds the 114 promos imported from the OxfordHub analyzer and all imported promo results.
 - Promo Model (`promo.read`, `features/agents/promo-model-tools.ts`): `promo_model_get` (one promo's

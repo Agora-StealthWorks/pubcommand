@@ -40,6 +40,7 @@ BrainChat is a chat in the console that knows the Master Brain and can look at l
 
 ## Tips
 
+- Asking about promos ("What are our best promos?", "How did this promo do?") uses the Promo Model: the real results tier (how a promo sold against others sent to the same lists) comes first, then the prediction (Low, Middle or High). The old 1-10 score is retired.
 - Asking about a stock ("Which editors recommended NVIDIA?") checks the track records, the editors' bios and promo claims all at once. Recorded trades come first; claims from promo copy are labelled as claims.
 
 - Short questions get short answers. Ask for "more detail" or "a table" when you want it.
