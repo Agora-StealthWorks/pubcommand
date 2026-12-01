@@ -1,4 +1,4 @@
-import { appendPlatformAudit, platformTx, rawPrisma, type Prisma } from "@pubcommand/db";
+import { appendPlatformAudit, createPrismaClient, platformTx, type Prisma } from "@pubcommand/db";
 import { promoCodeKeys } from "../../../../../modules/promo-studio/performance";
 import { ensureConsoleOrganization } from "@/lib/console-workspace";
 import { CONSOLE_SLUG, isCreativeCodeKey, normalizeTitle } from "./dedupe";
@@ -19,7 +19,7 @@ import { loadRegistryIndex, orgRegistry } from "./registry-links";
  *   (ispy_brands) links to, else the organization's first brand; always a brand of that organization.
  * - No organization: the console workspace, ownership "external" for a competitor or affiliate publisher (the market
  *   library), "internal" otherwise (unknown publishers are left for a person, as dedupe does).
- * - One promo per code, in one transaction: title "<code> · <publication>", a creative promo_codes row, publisher and
+ * - One promo per code, in one transaction: title = the creative code (never a copy of the publication's name), a creative promo_codes row, publisher and
  *   publication links (and the publication's gurus) from the registry, the type from the pull's bucket (resolved the
  *   usual way: the publication's funnel wins), the mail month from the pull, no versions (the promo shows
  *   "Copy needed"), an org audit row (promo.created, source results_records). Same-title promos in the organization are
@@ -102,16 +102,19 @@ async function creativeRecords(keys: string[]): Promise<Map<string, { live: bool
   if (!keys.length) return out;
   return platformTx(async (tx) => {
     const rows = await tx.promoCode.findMany({ where: { kind: "creative", codeKey: { in: keys } }, select: { codeKey: true, promoId: true } });
-    const cache = new Map<string, { id: string; mergedIntoId: string | null; deletedAt: Date | null } | null>();
-    const load = async (id: string) => {
-      if (!cache.has(id)) cache.set(id, await tx.promo.findUnique({ where: { id }, select: { id: true, mergedIntoId: true, deletedAt: true } }));
-      return cache.get(id) ?? null;
-    };
+    // The promos and every promo they were merged into, loaded in batches (one query per merge depth), followed in memory.
+    const byId = new Map<string, { id: string; mergedIntoId: string | null; deletedAt: Date | null }>();
+    let wanted = [...new Set(rows.map((r) => r.promoId))];
+    for (let depth = 0; depth < 20 && wanted.length; depth += 1) {
+      const found = await tx.promo.findMany({ where: { id: { in: wanted } }, select: { id: true, mergedIntoId: true, deletedAt: true } });
+      for (const p of found) byId.set(p.id, p);
+      wanted = [...new Set(found.map((p) => p.mergedIntoId).filter((id): id is string => Boolean(id) && !byId.has(id!)))];
+    }
     for (const r of rows) {
       const state = out.get(r.codeKey) ?? { live: false, merged: false, gone: false };
-      let promo = await load(r.promoId);
+      let promo = byId.get(r.promoId) ?? null;
       if (promo?.mergedIntoId) state.merged = true;
-      for (let i = 0; i < 20 && promo?.mergedIntoId; i += 1) promo = await load(promo.mergedIntoId);
+      for (let i = 0; i < 20 && promo?.mergedIntoId; i += 1) promo = byId.get(promo.mergedIntoId) ?? null;
       if (promo && !promo.deletedAt && !promo.mergedIntoId) state.live = true;
       else state.gone = true;
       out.set(r.codeKey, state);
@@ -221,15 +224,31 @@ const emptyResult = (dryRun: boolean): ResultsRecordsResult => ({
 });
 
 /** Run the job (or its dry run) under the advisory lock. Returns counts and ids only. */
+/** The database URL with a one-connection pool: the session advisory lock lives on that one connection. */
+function singleConnectionUrl(url = process.env.DATABASE_URL ?? ""): string | undefined {
+  if (!url) return undefined;
+  const u = new URL(url);
+  u.searchParams.set("connection_limit", "1");
+  return u.toString();
+}
+
+/**
+ * Run the job (or its dry run) under a session advisory lock held on one dedicated connection for the whole run (no
+ * long transaction); a second run while one holds it returns `busy`. The lock is released in finally.
+ */
 export async function runResultsRecords(options: ResultsRecordsOptions): Promise<ResultsRecordsResult> {
-  return rawPrisma().$transaction(
-    async (lockTx) => {
-      const [row] = await lockTx.$queryRaw<{ locked: boolean }[]>`SELECT pg_try_advisory_xact_lock(hashtext(${LOCK})) AS locked`;
-      if (!row?.locked) return { ...emptyResult(options.dryRun), busy: true };
-      return createRecords(options);
-    },
-    { maxWait: 10_000, timeout: 60 * 60_000 },
-  );
+  const lockClient = createPrismaClient(singleConnectionUrl());
+  try {
+    const [row] = await lockClient.$queryRaw<{ locked: boolean }[]>`SELECT pg_try_advisory_lock(hashtext(${LOCK})) AS locked`;
+    if (!row?.locked) return { ...emptyResult(options.dryRun), busy: true };
+    try {
+      return await createRecords(options);
+    } finally {
+      await lockClient.$queryRaw`SELECT pg_advisory_unlock(hashtext(${LOCK}))`.catch(() => undefined);
+    }
+  } finally {
+    await lockClient.$disconnect().catch(() => undefined);
+  }
 }
 
 async function createRecords(options: ResultsRecordsOptions): Promise<ResultsRecordsResult> {
@@ -284,8 +303,8 @@ async function createRecords(options: ResultsRecordsOptions): Promise<ResultsRec
   for (const f of todo) {
     try {
       const place = placeCode(f.codeKey, index, extra, orgs);
-      const publication = place.publicationId ? index.publicationById.get(place.publicationId) : undefined;
-      const title = (publication ? `${f.code} · ${publication.name}` : f.code).slice(0, 200);
+      // The creative code only: the page reads the publication's name from its link (one record per real thing).
+      const title = f.code.slice(0, 200);
       const bucket = f.buckets.size === 1 ? [...f.buckets][0]! : null;
       const promoType = bucket === "back_end" ? "Back-end" : bucket === "front_end" ? "Front-end" : null;
       const mailMonth = f.mailMonth ?? (f.firstSale ? firstOfMonth(f.firstSale) : null);

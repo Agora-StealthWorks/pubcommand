@@ -166,7 +166,7 @@ only see what they chose to share, and never their revenue, orders or any other 
    the headline, the **Breakdown**, **Copy factors** and **Versions & drafts**. If not, it says so.
 
 Good to know:
-- A promo counts as **sent** when its creative code has a first sale in Reporting, or its mail month is before this month. Promos that have not been sent yet never show here.
+- A promo counts as **sent** when Reporting has a real first sale for its creative code, or its mail month is before this month. Promos that have not been sent yet never show here.
 - You can't edit, add drafts to or score another organization's promo.
 - If you don't see the **Sent by other organizations** tab, PubCommand has sharing turned off for now.
 - Your organization admin decides whether your own sent promos are shared: **Settings → General → Promo sharing**.

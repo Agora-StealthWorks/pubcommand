@@ -1,7 +1,7 @@
 import { execSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { platformTx, rawPrisma, tenantDb } from "@pubcommand/db";
+import { createPrismaClient, platformTx, rawPrisma, tenantDb } from "@pubcommand/db";
 
 /**
  * Job promo-model.results-records: one promo record per creative code with results and no record, in the organization
@@ -20,10 +20,10 @@ const ids = { plan: "", org: "", first: "", linked: "", calendar: "", console: "
 const pub = { linked: `RL${sfx}`, plain: `RP${sfx}`, cal: `RC${sfx}`, competitor: `RX${sfx}`, unknown: `RU${sfx}` };
 const key = {
   linked: `${pub.linked}A1`, plain: `${pub.plain}B2`, cal: `${pub.cal}C3`, competitor: `${pub.competitor}D4`, unknown: `${pub.unknown}E5`, none: `RN${sfx}F6`,
-  existing: `${pub.plain}G7`, merged: `${pub.plain}H8`, elsewhere: `${pub.plain}J9`, notCreative: `RQZ${sfx.replace(/[0-9]/g, "Q")}`,
+  existing: `${pub.plain}G7`, merged: `${pub.plain}H8`, elsewhere: `${pub.plain}J9`, gone: `${pub.plain}K1`, notCreative: `RQZ${sfx.replace(/[0-9]/g, "Q")}`,
 };
 const keys = Object.values(key);
-const promo = { existing: "", mergedLoser: "", mergedWinner: "", elsewhere: "" };
+const promo = { existing: "", mergedLoser: "", mergedWinner: "", elsewhere: "", goneLoser: "", goneWinner: "" };
 
 beforeAll(async () => {
   execSync("pnpm exec prisma migrate deploy --schema prisma/schema", { cwd: new URL("../../../../../packages/db", import.meta.url).pathname, env: process.env, stdio: "ignore" });
@@ -72,6 +72,10 @@ beforeAll(async () => {
   promo.mergedWinner = await make({ title: `RR winner ${sfx}` });
   promo.mergedLoser = await make({ title: `RR loser ${sfx}`, mergedIntoId: promo.mergedWinner, deletedAt: new Date() });
   await tenantDb(org.id).promoCode.create({ data: { organizationId: org.id, promoId: promo.mergedLoser, kind: "creative", code: key.merged, codeKey: key.merged } });
+  // Merged into a promo that was deleted later: the code's record is gone, and the job leaves it for a person.
+  promo.goneWinner = await make({ title: `RR gone winner ${sfx}`, deletedAt: new Date() });
+  promo.goneLoser = await make({ title: `RR gone loser ${sfx}`, mergedIntoId: promo.goneWinner, deletedAt: new Date() });
+  await tenantDb(org.id).promoCode.create({ data: { organizationId: org.id, promoId: promo.goneLoser, kind: "creative", code: key.gone, codeKey: key.gone } });
   promo.elsewhere = await make({ title: `RR elsewhere ${sfx}`, promoCode: `X1, ${key.elsewhere}` });
 });
 
@@ -100,7 +104,7 @@ describe("promo-model.results-records", () => {
   it("a dry run decides everything and writes nothing", async () => {
     const r = await run(true);
     expect(r).toMatchObject({
-      dryRun: true, codes: keys.length, hasRecord: 2, followedMerges: 1, skippedCodeElsewhere: 1, skippedNotCreative: 1, created: 6,
+      dryRun: true, codes: keys.length, hasRecord: 2, followedMerges: 1, skippedMerged: 1, skippedCodeElsewhere: 1, skippedNotCreative: 1, created: 6,
       byOrganization: { [`Owner ${sfx}`]: 3 }, toConsole: { external: 1, internal: 2 }, errors: 0,
     });
     expect(r.promoIds).toEqual([]);
@@ -117,7 +121,7 @@ describe("promo-model.results-records", () => {
     expect(byKey.get(key.cal)).toMatchObject({ organizationId: ids.org, brandId: ids.calendar, ownership: "internal", publicationRefId: ids.pubCal, publisherRefId: ids.publisher });
     expect(byKey.get(key.linked)).toMatchObject({ organizationId: ids.org, brandId: ids.linked, bucket: "back_end", bucketSource: "publication" });
     const plain = byKey.get(key.plain)!;
-    expect(plain).toMatchObject({ organizationId: ids.org, brandId: ids.first, title: `${pub.plain}-B2 · Plain letter ${sfx}`, bucket: "front_end", bucketSource: "promo_type", promoType: "Front-end", sourceText: "" });
+    expect(plain).toMatchObject({ organizationId: ids.org, brandId: ids.first, title: `${pub.plain}-B2`, bucket: "front_end", bucketSource: "promo_type", promoType: "Front-end", sourceText: "" });
     // No pull mail month: the month of the first sale.
     expect(plain.mailMonth?.toISOString().slice(0, 10)).toBe("2025-04-01");
     expect(plain.guruLinks.map((g) => g.guruId)).toEqual([ids.guru]);
@@ -135,7 +139,9 @@ describe("promo-model.results-records", () => {
     const predictions = await platformTx((tx) => tx.promoPrediction.count({ where: { promoId: { in: made.map((p) => p.id) } } }));
     expect(predictions).toBe(0);
     // Codes with a record (directly or through a merge) and codes on another promo get no new promo.
-    for (const k of [key.existing, key.merged, key.elsewhere, key.notCreative]) expect(byKey.has(k)).toBe(false);
+    for (const k of [key.existing, key.merged, key.gone, key.elsewhere, key.notCreative]) expect(byKey.has(k)).toBe(false);
+    // The competitor's code: the console workspace, as a market promo; its title is the code only (no copied name).
+    expect(byKey.get(key.competitor)!.title).toBe(`${pub.competitor}-D4`);
   });
 
   it("audits each promo on its organization and the run on the platform", async () => {
@@ -153,7 +159,24 @@ describe("promo-model.results-records", () => {
 
   it("a second run creates nothing (idempotent)", async () => {
     const r = await run(false);
-    expect(r).toMatchObject({ created: 0, hasRecord: 8, errors: 0 });
+    expect(r).toMatchObject({ created: 0, hasRecord: 8, skippedMerged: 1, errors: 0 });
     expect(await createdPromos()).toHaveLength(6);
+  });
+});
+
+describe("the run lock", () => {
+  it("a second run while one holds the lock returns busy and writes nothing", async () => {
+    const holder = createPrismaClient(`${process.env.DATABASE_URL}${process.env.DATABASE_URL!.includes("?") ? "&" : "?"}connection_limit=1`);
+    try {
+      const [row] = await holder.$queryRaw<{ locked: boolean }[]>`SELECT pg_try_advisory_lock(hashtext('promo-model.results-records')) AS locked`;
+      expect(row!.locked).toBe(true);
+      const r = await run(false);
+      expect(r).toMatchObject({ busy: true, created: 0 });
+    } finally {
+      await holder.$queryRaw`SELECT pg_advisory_unlock(hashtext('promo-model.results-records'))`;
+      await holder.$disconnect();
+    }
+    // Released: the next run gets the lock.
+    expect((await run(true)).busy).toBeUndefined();
   });
 });

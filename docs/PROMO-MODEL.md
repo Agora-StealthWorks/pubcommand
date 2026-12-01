@@ -199,7 +199,8 @@ An organization can see other organizations' promos once they are **sent**, read
 other organizations** tab and on `/promo-studio/shared/<id>`.
 
 - **The sent rule (one rule):** a promo counts as sent when Reporting has a first sale for its creative code (a
-  `promo_pulls` row for its `promo_codes` creative code; every pull has a `first_sale`), or its mail month
+  `promo_pulls` row with `source = 'reporting'` for its `promo_codes` creative code, never a testbed row; every pull has a
+  `first_sale`), or its mail month
   (`promos.mail_month`) is before the current month. Unsent promos are never shared.
 - **Two switches, both default on; sharing happens only when both are on:**
   - Platform: **"Organizations can see promos other organizations have already sent"**, console → Promo Model →
@@ -210,8 +211,10 @@ other organizations** tab and on `/promo-studio/shared/<id>`.
     (`settings.manage`); audited `org_settings.promo_sharing_set`. Opting out does not stop the organization seeing
     others' shared promos.
 - **What is shared:** promos that are live, not merged, `internal` or `affiliate` (external promos are the Market tab),
-  not in the console workspace, and whose registry publisher is not hidden from the viewer (iSpy "hide from other
-  organizations"). The viewer sees title, publisher, publication, guru, creative code, type, mail date, the letter
+  not in the console workspace, and that name no registry publisher, publication or guru hidden from the viewer (iSpy
+  "hide from other organizations"; the profile's registry names come from the viewer's view of the registry,
+  `loadPromoRegistryFor`). Draft versions are never shown to another organization: a draft's version id is ignored
+  (the primary live version is shown), and no factors or prediction of a draft. The viewer sees title, publisher, publication, guru, creative code, type, mail date, the letter
   grades and results tier, and the copy (breakdown, copy factors, versions) only when the owner includes it. Never
   revenue, orders, price or any money, and never the owner's review, results panels, files or Brain notes. No editing,
   drafts or scoring. The owner organization's name is not shown.
@@ -235,7 +238,7 @@ run) creates **one promo per such creative code**:
   else the brand its registry brand (`ispy_brands.linked_brand_id`) links to, else the organization's first brand.
 - **No organization:** the console workspace, `ownership` external for a COMPETITOR or AFFILIATE publisher (it joins the
   market library), internal otherwise (unknown publishers are left for a person, as dedupe does).
-- **The promo:** title "<creative code> · <publication name>" (the code alone when no publication), a creative
+- **The promo:** title = the creative code only (the page reads the publication name from the link; never a copied name), a creative
   `promo_codes` row, publisher and publication links and the publication's gurus (registry ids, `registry_link_source`
   auto), the type from the pull's bucket as the promo type (resolved the usual way, so the publication's funnel wins),
   `mail_month` from the pull's mail month, else the month of the first sale, `source` results_records, **no versions**

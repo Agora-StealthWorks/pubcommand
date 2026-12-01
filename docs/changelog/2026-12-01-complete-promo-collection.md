@@ -25,7 +25,7 @@ apps: [promo-studio, settings, console]
   publishers hidden from the viewer are left out. Reads go through `platformTx` with the rules in SQL; RLS is unchanged.
 - **Job `promo-model.results-records`** (manual, dry run): one promo per creative code with a `promo_pulls` row and no
   record, in the organization and brand its pub code maps to (else the console workspace, external for a competitor or
-  affiliate publisher). Title "<code> · <publication>", creative code row, registry links and gurus, type from the
+  affiliate publisher). Title = the creative code only, creative code row, registry links and gurus, type from the
   pull, mail month from the pull or first sale, no versions, never scored. Advisory lock, idempotent, `promo.created`
   audits (source `results_records`) and a platform summary.
 - **Copy needed** box on a promo with no copy: the real result and **+ Add new draft**.

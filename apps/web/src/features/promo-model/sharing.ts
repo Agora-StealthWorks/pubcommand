@@ -18,7 +18,7 @@ export const PROMO_SHARING_SETTING = "promo_model.share_sent_promos";
 
 /** The one rule for "sent", in plain words (shown in the settings and the docs). */
 export const SENT_RULE =
-  "A promo counts as sent when Reporting has a first sale for its creative code, or its mail month is before the current month.";
+  "A promo counts as sent when Reporting (not the testbed) has a first sale for its creative code, or its mail month is before the current month.";
 
 /** The platform switch (default on when never set). */
 export async function readPlatformSharing(): Promise<boolean> {
@@ -59,7 +59,7 @@ export async function setOrgSharing(organizationId: string, next: OrgSharing, ac
   await appendOrgAudit(organizationId, {
     actorId,
     action: "org_settings.promo_sharing_set",
-    targetType: "org_settings",
+    targetType: "org_setting",
     targetId: organizationId,
     metadata: { ...next, previous: before },
   });
