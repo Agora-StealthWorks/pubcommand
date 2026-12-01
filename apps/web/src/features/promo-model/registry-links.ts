@@ -10,7 +10,7 @@
  */
 import { appendOrgAudit, appendPlatformAudit, platformTx, type Prisma } from "@pubcommand/db";
 import {
-  autoLinksFromPublication, buildRegistryIndex, handoffLinks, normalizeName, publicationFromCreativeCode, registryForOrg, resolveGurus, resolvePromoType, resolvePublication, resolvePublisher,
+  autoLinksFromPublication, buildRegistryIndex, publicationLabel, handoffLinks, normalizeName, publicationFromCreativeCode, registryForOrg, resolveGurus, resolvePromoType, resolvePublication, resolvePublisher,
   type BucketSource, type Candidate, type RegistryIndex, type Resolution,
 } from "./registry-core";
 import { readBreakdown } from "./review-parse";
@@ -537,4 +537,43 @@ export async function loadPromoDisplayNames(promoIds: readonly string[], viewerO
   const [index, rows] = await Promise.all([loadRegistryIndex(), platformTx((tx) => tx.promo.findMany({ where: { id: { in: ids } }, select: { id: true, ...DISPLAY_SELECT } }))]);
   const view = orgRegistry(index, viewerOrgId);
   return new Map(rows.map((r) => [r.id, displayNamesOf(view, r)]));
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// What a promo's Brain notes say about its publisher, publication and gurus.
+
+/** The publisher, gurus and product lines of a promo's Brain notes, and its registry ids (null: nothing linked). */
+export type PromoBrainMeta = { publisher: string | null; gurus: string[]; product: string | null; registry: string | null };
+type BrainMetaSource = DisplaySource & { product: string | null; publicationRefId: string | null };
+type BrainMetaFallback = { publisher?: string | null; gurus?: readonly string[]; product?: string | null };
+
+/**
+ * A promo's Brain note details from its registry links: the publisher, guru and publication names read from the
+ * registry by id, and the ids as the registry's own Brain notes key them (`registry:<type>:<id>`, the
+ * publications.brain-sync notes), so the Brain can join the promo to the record. A kind with no link falls back to the
+ * promo's legacy text, then to the given (typed or detected) text; a kind that is linked never shows text.
+ */
+export function promoBrainMetaOf(index: RegistryIndex, promo: BrainMetaSource, fallback: BrainMetaFallback = {}): PromoBrainMeta {
+  const names = displayNamesOf(index, promo);
+  const publisher = names.publisher ?? (promo.publisherRefId ? null : fallback.publisher?.trim() || null);
+  const gurus = names.gurus.length || promo.guruLinks.length ? names.gurus : [...(fallback.gurus ?? [])].map((g) => g.trim()).filter(Boolean);
+  const publication = promo.publicationRefId ? index.publicationById.get(promo.publicationRefId) : undefined;
+  const product = promo.publicationRefId ? (publication ? publicationLabel(publication) : null) : promo.product?.trim() || fallback.product?.trim() || null;
+  const key = (type: string, id: string) => `\`registry:${type}:${id}\``;
+  const ids = [
+    promo.publisherRefId && index.publisherById.has(promo.publisherRefId) ? `publisher ${key("publisher", promo.publisherRefId)}` : null,
+    publication ? `publication ${key("publication", publication.id)}` : null,
+    ...promo.guruLinks.filter((l) => l.role === "guru" && index.guruById.has(l.guruId)).map((l) => `guru ${key("guru", l.guruId)}`),
+  ].filter((x): x is string => Boolean(x));
+  return { publisher, gurus, product, registry: ids.length ? ids.join(", ") : null };
+}
+
+/** promoBrainMetaOf for one promo (platform read), as its own organization sees the registry. */
+export async function loadPromoBrainMeta(promoId: string, organizationId: string, fallback: BrainMetaFallback = {}): Promise<PromoBrainMeta> {
+  const [index, row] = await Promise.all([
+    loadRegistryIndex(),
+    platformTx((tx) => tx.promo.findFirst({ where: { id: promoId }, select: { ...DISPLAY_SELECT, product: true, publicationRefId: true } })),
+  ]);
+  const empty = { publisher: null, gurus: [], product: null, publicationRefId: null, publisherRefId: null, guruLinks: [] };
+  return promoBrainMetaOf(orgRegistry(index, organizationId), row ?? empty, fallback);
 }

@@ -472,6 +472,12 @@ until linked.
   fields). Idempotent, never overwrites a link, never touches a promo whose links a person set
   (`registry_link_source = staff`). Audited with its counts (`promo_model.registry_linked`).
 - **After a review** finishes, the review's OFFER publisher and product and its INTEL expert fill empty links the same way.
+  The review's Brain notes are written after this, and name the promo's publisher, publication and gurus from the links
+  with their registry ids (`registry:<type>:<id>`); detected text only for a kind with no link.
+- **Imports never write the text fields.** The copy import, the console's OxfordHub import (the old review's publisher,
+  product and gurus) and the Brain-vault import (the organization and brand names, the folder's pub code) pass their
+  text to `linkPromoRegistry` as hints only: a match links by id, the rest opens a review row. None creates a registry
+  record.
 - **On the promo record** writers change the links with registry pickers (`promo.registry_linked`, organization audit).
 
 ## Jev decides the bucket when nothing else does
@@ -521,7 +527,7 @@ Many creative codes have measured results (`promo_pulls`) but no copy on their p
    - the same copy (same copy hash, or the same cleaned text by the dedupe rule): skipped;
    - different copy: skipped and listed by code. Copy is never overwritten.
    - A code that is the creative code of two live promos is skipped (`skippedAmbiguous`); one whose promo was merged into a promo that is gone, or deleted, is skipped (`skippedMerged`).
-2. **No promo, but the code has a `promo_pulls` row**: one new promo, placed as in "Where a code's promo goes" (its sales rows, then its pub-code prefix; with no organization, the console workspace `pubcommand-console`, its first brand, ownership `affiliate`, `external` or `internal`), with the organization's publisher and publication links set, the title and publisher text from the source, the promo code, `source` `import:<source>` (so any later scoring counts as a backtest), the mail month from the pull, a `creative` `promo_codes` row (source `copy_import`), the primary live version, and registry links (`linkPromoRegistry`). Before creating, the same checks as the clean-up (`dedupe.ts`) run against every live promo: if the code is already on another promo (an alias, or the Promo code field) or a live promo has the same cleaned copy, nothing is created and the code is listed. Near duplicates in the console brand or The Oxford Group (60%+ text similarity, or the same title) are created and flagged in `promo_duplicate_flags` for a person, exactly as the clean-up flags them. A promo whose publisher is The Oxford Club or Monument Traders Alliance then moves to The Oxford Group with the next clean-up, like any console promo.
+2. **No promo, but the code has a `promo_pulls` row**: one new promo, placed as in "Where a code's promo goes" (its sales rows, then its pub-code prefix; with no organization, the console workspace `pubcommand-console`, its first brand, ownership `affiliate`, `external` or `internal`), with the organization's publisher and publication links set, the title from the source (its publisher text is only a hint for the registry links, never stored on the promo), the promo code, `source` `import:<source>` (so any later scoring counts as a backtest), the mail month from the pull, a `creative` `promo_codes` row (source `copy_import`), the primary live version, and registry links (`linkPromoRegistry`). Before creating, the same checks as the clean-up (`dedupe.ts`) run against every live promo: if the code is already on another promo (an alias, or the Promo code field) or a live promo has the same cleaned copy, nothing is created and the code is listed. Near duplicates in the console brand or The Oxford Group (60%+ text similarity, or the same title) are created and flagged in `promo_duplicate_flags` for a person, exactly as the clean-up flags them. A promo whose publisher is The Oxford Club or Monument Traders Alliance then moves to The Oxford Group with the next clean-up, like any console promo.
 3. **No promo and no pull**: skipped (no results to learn from).
 
 A second run adds nothing. Imported promos are never analyzed or scored by the import (`analysis_status` stays `NONE` and `shouldAutoScore` never fires for them).

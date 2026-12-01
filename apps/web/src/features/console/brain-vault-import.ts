@@ -7,8 +7,9 @@ import { classifyNote, compileRules, publicationsFromTable, type ClassifierRules
 import { frameNote } from "../../../../../modules/knowledge/industry-lens";
 import { frontmatterNiche, withNicheFrontmatter } from "../../../../../modules/knowledge/main-brain";
 import { decodeText, exportDecision, MTA_EXPORT_RULES, planVaultImport, type ExistingNote, type VaultDecision } from "../../../../../modules/knowledge/vault";
-import { cleanPromoTitle, codeFromFileName, isOrderForm, parseVaultPromoPath, pptxText, promoFieldsFromVault } from "../../../../../modules/promo-studio/vault-promos";
+import { cleanPromoTitle, codeFromFileName, isOrderForm, parseVaultPromoPath, pptxText, promoFieldsFromVault, type VaultPromoPath } from "../../../../../modules/promo-studio/vault-promos";
 import { asNiche } from "../main-brain/import";
+import { linkPromoRegistry } from "../promo-model/registry-links";
 import { reframeMainBrainNotes } from "../main-brain/lens";
 import { copyPackagerIntoConsole, copyVideosIntoConsole, syncPromosToMasterBrain } from "./past-data";
 
@@ -19,7 +20,8 @@ import { copyPackagerIntoConsole, copyVideosIntoConsole, syncPromosToMasterBrain
  *   - general know-how → Master Brain notes (industry lens), Word/PowerPoint guides included
  *   - the publisher's own notes → that organization's Brain (Brain app import rules)
  *   - Resources/Promos/{FE's,BE's} → promos in that organization's Promo Analyzer (their text;
- *     original files stay in the vault), results tier recorded, queued for analysis
+ *     original files stay in the vault), results tier recorded, queued for analysis, linked to the
+ *     Publications registry by id (publisher from the organization/brand, publication from the folder's pub code)
  *   - order forms → Packager training examples in that organization
  *   - then the console sync: promo notes into the Master Brain, industry lens, and copies
  *     into the admin console's Promo Analyzer, Packager and VidRipper
@@ -28,6 +30,52 @@ import { copyPackagerIntoConsole, copyVideosIntoConsole, syncPromosToMasterBrain
  * `vault:<path>`, examples by sourceRef. Run by scripts/import-brain-vault.mts
  * locally, and by the knowledge.vault-import job in production (vault zip in the bucket).
  */
+/**
+ * One vault promo in the organization's Promo Analyzer: its text, results tier and status, queued for analysis when it
+ * has readable text, and audited. Its publisher and publication are never stored as text: the organization and brand
+ * names and the folder's pub code are hints for the Publications registry links (exact name, alias or pub code; never a
+ * new registry record), and what does not match goes to Publications → Unlinked promo fields.
+ */
+export async function createVaultPromo(input: {
+  org: { id: string; name: string };
+  brand: { id: string; name: string };
+  key: string;
+  mainPath: string;
+  parsed: VaultPromoPath;
+  title: string;
+  sourceText: string;
+}): Promise<{ id: string; queued: boolean }> {
+  const { org, brand, parsed, sourceText } = input;
+  const db = tenantDb(org.id);
+  const fields = promoFieldsFromVault(parsed);
+  const analyzable = sourceText.trim().length >= 200;
+  const promo = await db.promo.create({
+    data: {
+      organizationId: org.id,
+      brandId: brand.id,
+      title: input.title.slice(0, 200),
+      filename: input.mainPath.split("/").pop() ?? null,
+      inputType: /\.docx$/i.test(input.mainPath) ? "docx" : "text",
+      sourceText,
+      promoType: fields.promoType,
+      promoStatus: fields.promoStatus,
+      isBestPerformer: fields.isBestPerformer,
+      performanceScore: fields.performanceScore,
+      trainingNotes: fields.trainingNotes,
+      source: `vault:${input.key}`,
+      analysisStatus: analyzable ? "QUEUED" : "NONE",
+      analysisError: analyzable ? null : "This file type has no readable text (an old .doc). Paste the copy and press Re-analyze.",
+    },
+    select: { id: true },
+  });
+  // The original Word/PowerPoint files are not stored: they would fill the database. The text is kept, and the
+  // vault path (source) and file name say where the original lives.
+  if (analyzable) await db.promoBulkJob.create({ data: { organizationId: org.id, brandId: brand.id, promoId: promo.id, actorId: null } });
+  await db.auditLog.create({ data: { organizationId: org.id, action: "promo.created", targetType: "promo", targetId: promo.id, metadata: { via: "import-brain-vault" } } });
+  await linkPromoRegistry(promo.id, { publisher: [brand.name, org.name], product: parsed.code }).catch((error: unknown) => console.error("[brain-vault] registry link failed", error));
+  return { id: promo.id, queued: analyzable };
+}
+
 export async function importBrainVault(input: { dir: string; orgSlug?: string | null; apply: boolean; onLine?: (line: string) => void }): Promise<{ applied: boolean; lines: string[] }> {
   const vault = input.dir;
   const apply = input.apply;
@@ -259,37 +307,9 @@ export async function importBrainVault(input: { dir: string; orgSlug?: string | 
         if (text) texts.push(files.length > 1 ? `===== ${file.path.split("/").pop()} =====\n${text}` : text);
       }
       const sourceText = texts.join("\n\n").slice(0, 400_000);
-      const fields = promoFieldsFromVault(parsed);
       const title = parsed.group ? cleanPromoTitle(parsed.group.split("/").pop() ?? main.path) : cleanPromoTitle(main.path.split("/").pop()!);
-      const analyzable = sourceText.trim().length >= 200;
-      const promo = await db.promo.create({
-        data: {
-          organizationId: org.id,
-          brandId: brand.id,
-          title: title.slice(0, 200),
-          filename: main.path.split("/").pop() ?? null,
-          inputType: /\.docx$/i.test(main.path) ? "docx" : "text",
-          sourceText,
-          publisher: brand.name,
-          product: parsed.code,
-          promoType: fields.promoType,
-          promoStatus: fields.promoStatus,
-          isBestPerformer: fields.isBestPerformer,
-          performanceScore: fields.performanceScore,
-          trainingNotes: fields.trainingNotes,
-          source: `vault:${group.key}`,
-          analysisStatus: analyzable ? "QUEUED" : "NONE",
-          analysisError: analyzable ? null : "This file type has no readable text (an old .doc). Paste the copy and press Re-analyze.",
-        },
-        select: { id: true },
-      });
-      // The original Word/PowerPoint files are not stored: they would fill the database. The text is kept, and the
-      // vault path (source) and file name say where the original lives.
-      if (analyzable) {
-        await db.promoBulkJob.create({ data: { organizationId: org.id, brandId: brand.id, promoId: promo.id, actorId: null } });
-        queued += 1;
-      }
-      await db.auditLog.create({ data: { organizationId: org.id, action: "promo.created", targetType: "promo", targetId: promo.id, metadata: { via: "import-brain-vault" } } });
+      const made = await createVaultPromo({ org, brand, key: group.key, mainPath: main.path, parsed, title, sourceText });
+      if (made.queued) queued += 1;
       created += 1;
     }
     log(`Promo Analyzer: ${created} promos created, ${queued} queued for analysis.`);

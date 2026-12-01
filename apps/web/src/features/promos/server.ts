@@ -12,6 +12,7 @@ import { parseAnalysis } from "../../../../../modules/promo-studio/parse";
 import { ANALYSIS_SYSTEM, analysisContext, analysisUserText, matchDirectory, type AnalysisContextInput } from "../../../../../modules/promo-studio/prompt";
 import { analysisDigest, brainNoteV2, buildStored, intelNote, sourceCopyNote, type StoredAnalysisV2 } from "../../../../../modules/promo-studio/stored";
 import { afterReview } from "../promo-model/pipeline";
+import { loadPromoBrainMeta } from "../promo-model/registry-links";
 import { mailDateLabel, mailDateOf } from "../promo-model/directory-core";
 import { loadReportingMailDates, promoKeys } from "../promo-model/reporting-results";
 
@@ -249,10 +250,15 @@ export async function runPromoAnalysis(input: {
     // The detected type may move the promo into another results cohort.
     if (!promo.promoType && detectedType) await import("./insights").then((m) => m.retier(input.organizationId, promo.brandId)).catch(() => undefined);
 
-    const meta = { publisher: promo.publisher || digest.detected.publisher, gurus: promo.gurus.length ? promo.gurus : digest.detected.gurus, product: promo.product || digest.detected.product, promoCode: promo.promoCode, analyzedAt: new Date() };
-    await teachAnalysis({ organizationId: input.organizationId, brand: input.brand, promo, stored, fk, meta, intel: parsed.intel, score, actorId: input.actorId });
-    // The promo breakdown (unless staff edited it) and the blind prediction, in the background.
+    // The promo breakdown (unless staff edited it), the registry links from the detected details, and the blind
+    // prediction in the background. Linking runs first so the Brain notes below name the linked records.
     await afterReview({ organizationId: input.organizationId, brandId: promo.brandId, promoId: promo.id, sections: stored.sections, actorId: input.actorId, chargeTo: input.chargeTo, detected: digest.detected }).catch(() => undefined);
+    // Publisher, publication and gurus in the Brain notes come from the promo's registry links (names and registry ids);
+    // the detected text is used only for a kind with no link.
+    const detected = { publisher: digest.detected.publisher, gurus: digest.detected.gurus, product: digest.detected.product };
+    const links = await loadPromoBrainMeta(promo.id, input.organizationId, detected).catch(() => ({ ...detected, registry: null }));
+    const meta = { ...links, promoCode: promo.promoCode, analyzedAt: new Date() };
+    await teachAnalysis({ organizationId: input.organizationId, brand: input.brand, promo, stored, fk, meta, intel: parsed.intel, score, actorId: input.actorId });
   } catch (error) {
     await fail(error instanceof Error ? error.message : "The analysis failed.");
   } finally {
@@ -267,7 +273,7 @@ async function teachAnalysis(input: {
   promo: PromoRow;
   stored: StoredAnalysisV2;
   fk: { ease: number; grade: number } | null;
-  meta: { publisher?: string | null; gurus?: readonly string[]; product?: string | null; promoCode?: string | null; analyzedAt: Date };
+  meta: { publisher?: string | null; gurus?: readonly string[]; product?: string | null; promoCode?: string | null; registry?: string | null; analyzedAt: Date };
   intel: ReturnType<typeof parseAnalysis>["intel"];
   score: number | null;
   actorId: string | null;
@@ -280,7 +286,7 @@ async function teachAnalysis(input: {
   const copy = sourceCopyNote({
     title: input.promo.title,
     text: input.promo.sourceText,
-    meta: [input.meta.publisher ? `Publisher: ${input.meta.publisher}` : "", input.meta.gurus?.length ? `Editor: ${input.meta.gurus.join(", ")}` : "", input.meta.promoCode ? `Promo code: ${input.meta.promoCode}` : "", input.score != null ? `Analyzer score: ${input.score.toFixed(1)}/10` : ""].filter(Boolean),
+    meta: [input.meta.publisher ? `Publisher: ${input.meta.publisher}` : "", input.meta.gurus?.length ? `Editor: ${input.meta.gurus.join(", ")}` : "", input.meta.promoCode ? `Promo code: ${input.meta.promoCode}` : "", input.meta.registry ? `Publications registry: ${input.meta.registry}` : "", input.score != null ? `Analyzer score: ${input.score.toFixed(1)}/10` : ""].filter(Boolean),
   });
   if (copy) await teachBrain({ ...base, sourceRef: `promo-copy:${input.promo.id}`, title: copy.title, body: copy.body, folder: "Promo copy" });
 }
