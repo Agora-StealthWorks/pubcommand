@@ -41,22 +41,31 @@ export function InfoTip({ label, text }: { label: string; text: string }) {
 
   useEffect(() => setMounted(true), []);
 
+  const shown = open || hover;
+
+  // Escape closes the tip however it was opened (click, focus or hover).
+  useEffect(() => {
+    if (!shown) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (leave.current) clearTimeout(leave.current);
+      setOpen(false);
+      setHover(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [shown]);
+
+  // A click outside closes a tip opened by click.
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && (setOpen(false), setHover(false));
     const onDown = (e: PointerEvent) => {
       const t = e.target as Node;
       if (!ref.current?.contains(t) && !tip.current?.contains(t)) setOpen(false);
     };
-    document.addEventListener("keydown", onKey);
     document.addEventListener("pointerdown", onDown);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.removeEventListener("pointerdown", onDown);
-    };
+    return () => document.removeEventListener("pointerdown", onDown);
   }, [open]);
-
-  const shown = open || hover;
   const place = useCallback(() => {
     if (!ref.current || !tip.current) return;
     const r = ref.current.getBoundingClientRect();

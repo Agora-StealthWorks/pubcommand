@@ -140,7 +140,8 @@ describe("a promo with Reporting sales", () => {
     const shared = await loadSharedPromo({ organizationId: ids.viewer, console: false }, promo.unicorn);
     expect(shared).not.toBeNull();
     expect(shared!.owner).toMatchObject({ organizationId: ids.owner, organizationName: `Oxford ${suffix}` });
-    expect(shared!.reporting).toMatchObject({ mailMonths: ["2025-05", "2025-09"], lists: 3, pull: { grade: "A-" }, money: null });
+    // Only the grade, lists and mail dates: no money, no row count, no first or last sale.
+    expect(shared!.reporting).toMatchObject({ mailMonths: ["2025-05", "2025-09"], lists: 3, pull: { grade: "A-" }, money: null, rows: null, firstSale: null, lastSale: null });
     const json = JSON.stringify(shared);
     expect(json).not.toMatch(/"orders"|"revenue"|294|123456|999/);
     // In the viewer's directory the promo is listed with its owner, and no money.
@@ -148,6 +149,19 @@ describe("a promo with Reporting sales", () => {
     const row = list.rows.find((r) => r.id === promo.unicorn)!;
     expect(row).toMatchObject({ scope: "shared", organizationName: `Oxford ${suffix}`, mailDate: { value: "2025-05" } });
     expect(JSON.stringify(list.rows)).not.toMatch(/294|123456|"orders"|"revenue"/);
+  });
+});
+
+describe("money follows the sales, not the code someone typed", () => {
+  it("another organization that adds the owner's creative code to its own promo never sees its orders or revenue", async () => {
+    const vdb = tenantDb(ids.viewer);
+    const copied = (await vdb.promo.create({ data: { organizationId: ids.viewer, brandId: ids.viewerBrand, title: `${tag} Copied code`, sourceText: "Copy.", promoCode: CODE } })).id;
+    await vdb.promoCode.create({ data: { organizationId: ids.viewer, promoId: copied, kind: "creative", code: CODE, codeKey: KEY } });
+    const theirs = await promoInsights(ids.viewer, ids.viewerBrand, copied);
+    // The code still matches Reporting (grade, lists, dates), but none of the rows are the viewer's publications' sales.
+    expect(theirs.reporting).toMatchObject({ lists: 3, money: null });
+    // The owner still sees its own.
+    expect((await promoInsights(ids.owner, ids.ownerBrand, promo.unicorn)).reporting!.money).toEqual({ orders: 6, revenue: 294 });
   });
 });
 

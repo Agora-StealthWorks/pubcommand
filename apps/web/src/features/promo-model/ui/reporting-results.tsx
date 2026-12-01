@@ -22,8 +22,13 @@ export function ReportingResults({ result, showMoney }: { result: PromoReporting
       : []),
     ["Lists", fmtNumber(result.lists)],
     ["Mail date", first ? formatMailDate(first) : "Not in Reporting"],
-    ["First sale", shortDate(result.firstSale)],
-    ["Last sale", shortDate(result.lastSale)],
+    // First and last sale only on the owner organization's own page.
+    ...(showMoney && result.firstSale && result.lastSale
+      ? ([
+          ["First sale", shortDate(result.firstSale)],
+          ["Last sale", shortDate(result.lastSale)],
+        ] as [string, string][])
+      : []),
   ];
   return (
     <section className="rounded-xl border border-line bg-white p-5" aria-label="Real-world results from Reporting">
@@ -56,8 +61,12 @@ export function ReportingResults({ result, showMoney }: { result: PromoReporting
       </dl>
       {later.length ? <p className="mt-2 text-sm">Mailed again: {later.map(formatMailDate).join(", ")}</p> : null}
       <p className="mt-2 text-xs text-muted">
-        From Reporting&apos;s sales ({fmtNumber(result.rows)} rows), matched by creative code with spaces and punctuation ignored.
-        {money ? " Orders and revenue count the 30 days from the first sale and are shown only to your organization." : " Never revenue or orders."}
+        From Reporting&apos;s sales{showMoney && result.rows != null ? ` (${fmtNumber(result.rows)} rows)` : ""}, matched by creative code with spaces and punctuation ignored.
+        {money
+          ? " Orders and revenue count your own publications' sales in the 30 days from the first sale and are shown only to your organization."
+          : showMoney
+            ? " Orders and revenue are shown only for your own publications' sales."
+            : " Never revenue or orders."}
       </p>
     </section>
   );

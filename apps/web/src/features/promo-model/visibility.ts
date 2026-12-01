@@ -8,7 +8,7 @@
  * `promos.visibility` is NULL until a platform admin sets it (`visibility_source` = 'staff'). While NULL the value is
  * the default, computed at read time in SQL by `promo_default_visibility(promo_id)` (migration
  * 20261201200000_promo_visibility), so it follows every change of links, creative codes and registry organization
- * links with no cache to recompute (migration 20261201220100 removed the console-workspace special case: console promos
+ * links with no cache to recompute (migration 20261201230100 removed the console-workspace special case: console promos
  * follow the same rule). The rule, in order: a market promo (external) → all;
  * a creative code → all; no publication and no publisher →
  * organization; a linked publication or publisher the reader cannot see (RLS) or that is deleted → organization (fail
