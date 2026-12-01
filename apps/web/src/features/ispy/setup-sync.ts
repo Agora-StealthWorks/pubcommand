@@ -551,6 +551,83 @@ export async function linkEditorToGuru(editorId: string, actorId: string | null)
   }
 }
 
+export type EditorRelease = { guruId: string | null; removed: string[]; downgraded: string[]; upgraded: string[] };
+
+/**
+ * After an editor's Publication Setup links change (unlinked from a record, lead <-> contributor, archived or restored):
+ * the editor's guru's `auto` links (ispy_guru_publications) to the registry publications of those records follow what
+ * Publication Setup now says. Only the given records are looked at, and only `auto` rows: a `staff` row is never
+ * touched. The wanted role on a record is the best role among the organization's live editors linked to the same guru
+ * (lead / co-editor -> editor, anything else -> contributor). No live editor there any more: the row is removed, or kept
+ * as a contributor when the guru has a list of that publication (its mail still names it). Missing rows are left to
+ * `linkEditorInTx` (it makes them). Audited on the platform (`ispy.guru.publications_released`) and on the organization
+ * (`pubsetup.editor.guru_links_updated`). Never throws.
+ */
+export async function releaseEditorGuruLinks(editorId: string, calendarPublicationIds: readonly string[], actorId: string | null): Promise<EditorRelease | null> {
+  if (!calendarPublicationIds.length) return null;
+  try {
+    const r = await ispyDb(
+      async (tx) => {
+        const editor = await tx.pubEditor.findUnique({ where: { id: editorId }, select: { organizationId: true, ispyGuruId: true } });
+        if (!editor?.ispyGuruId) return null;
+        const guruId = editor.ispyGuruId;
+        const done = { organizationId: editor.organizationId, guruId, removed: [] as string[], downgraded: [] as string[], upgraded: [] as string[] };
+        // Only this organization's records (a record belongs to one organization).
+        const records = (await tx.calendarPublication.findMany({ where: { id: { in: [...calendarPublicationIds] }, organizationId: editor.organizationId }, select: { id: true } })).map((c) => c.id);
+        if (!records.length) return done;
+        const pubs = await tx.ispyPublication.findMany({ where: { linkedCalendarPublicationId: { in: records } }, select: { id: true, linkedCalendarPublicationId: true } });
+        if (!pubs.length) return done;
+        const rows = await tx.ispyGuruPublication.findMany({ where: { guruId, publicationId: { in: pubs.map((p) => p.id) }, source: "auto" }, select: { publicationId: true, role: true } });
+        if (!rows.length) return done;
+        // What Publication Setup says now: every live editor of the organization that is this guru.
+        const links = await tx.pubPublicationEditor.findMany({
+          where: { organizationId: editor.organizationId, publicationId: { in: records }, editor: { ispyGuruId: guruId, deletedAt: null } },
+          select: { publicationId: true, role: true },
+        });
+        const wanted = new Map<string, "editor" | "contributor">();
+        for (const l of links) if (wanted.get(l.publicationId) !== "editor") wanted.set(l.publicationId, normalizeGuruRole(l.role));
+        const recordOf = new Map(pubs.map((p) => [p.id, p.linkedCalendarPublicationId!]));
+        const listed = new Set(
+          (
+            await tx.ispyGuruList.findMany({
+              where: { guruId, isIgnored: false, list: { publicationId: { in: rows.map((x) => x.publicationId) }, deletedAt: null } },
+              select: { list: { select: { publicationId: true } } },
+            })
+          ).map((g) => g.list.publicationId!),
+        );
+        for (const row of rows) {
+          const want = wanted.get(recordOf.get(row.publicationId)!) ?? (listed.has(row.publicationId) ? "contributor" : null);
+          // Conditional on source, so a person's change made meanwhile wins.
+          const where = { guruId, publicationId: row.publicationId, source: "auto" };
+          if (!want) {
+            if ((await tx.ispyGuruPublication.deleteMany({ where })).count) done.removed.push(row.publicationId);
+          } else if (want !== normalizeGuruRole(row.role)) {
+            if ((await tx.ispyGuruPublication.updateMany({ where, data: { role: want } })).count) (want === "editor" ? done.upgraded : done.downgraded).push(row.publicationId);
+          }
+        }
+        return done;
+      },
+      { timeout: 60_000 },
+    );
+    if (!r) return null;
+    const { organizationId, ...release } = r;
+    if (release.removed.length || release.downgraded.length || release.upgraded.length) {
+      clearRegistryCache();
+      const metadata = { editorId, removed: release.removed, downgraded: release.downgraded, upgraded: release.upgraded };
+      await appendPlatformAudit({ actorId, action: "ispy.guru.publications_released", targetType: "ispy_guru", targetId: release.guruId, metadata }).catch((error: unknown) =>
+        console.error("[setup-sync] guru release audit failed", error),
+      );
+      await appendOrgAudit(organizationId, { actorId, action: "pubsetup.editor.guru_links_updated", targetType: "pubsetup_editor", targetId: editorId, metadata: { guruId: release.guruId, ...metadata } }).catch(
+        (error: unknown) => console.error("[setup-sync] editor release audit failed", error),
+      );
+    }
+    return release;
+  } catch (error) {
+    console.error("[setup-sync] editor guru release failed", editorId, error);
+    return null;
+  }
+}
+
 /** The editor's registry guru, for the editor page (read-only). */
 export async function registryGuruOf(editorId: string): Promise<{ id: string; name: string } | null> {
   return ispyDb(async (tx) => {

@@ -148,6 +148,14 @@ describe("platform deletes, purge and app access", () => {
     const nonEmptyA = Object.entries(await countFor(a.id)).filter(([, n]) => n > 0).length;
     expect(nonEmptyA).toBeGreaterThanOrEqual(120);
     console.log(`purge test: ${nonEmptyA} of ${tables.length} organization_id tables hold rows for the purged org`);
+    // Publications registry rows linked to the organization, its brand and a Publication Setup record of it.
+    const record = await db.calendarPublication.findFirstOrThrow({ where: { organizationId: a.id }, select: { id: true } });
+    const regPublisher = await db.ispyPublisher.create({ data: { name: `Purge House ${suffix}`, type: "INTERNAL", linkedOrganizationId: a.id, linkedBrandId: a.brandId } });
+    const regBrand = await db.ispyBrand.create({ data: { publisherId: regPublisher.id, name: `Purge Brand ${suffix}`, linkedBrandId: a.brandId } });
+    const regPub = await db.ispyPublication.create({
+      data: { publisherId: regPublisher.id, brandId: regBrand.id, name: `Purge Letter ${suffix}`, linkedOrganizationId: a.id, linkedBrandId: a.brandId, linkedCalendarPublicationId: record.id },
+    });
+    const regList = await db.ispyList.create({ data: { publisherId: regPublisher.id, publicationId: regPub.id, name: `Purge List ${suffix}`, linkedCalendarPublicationId: record.id } });
 
     await expect(purgeOrganization({ organizationId: a.id, actorId: staffId, confirm: a.slug })).rejects.toThrow(/Delete the organization first/);
     await softDeleteOrganization({ organizationId: a.id, actorId: staffId, confirm: a.slug });
@@ -170,6 +178,20 @@ describe("platform deletes, purge and app access", () => {
     expect(await db.user.count({ where: { id: a.ownerId } })).toBe(1);
     const log = await db.platformAuditLog.findFirst({ where: { action: "org.purged", targetId: a.id } });
     expect(log).not.toBeNull();
+    // The registry keeps its records; their links to the purged rows are cleared.
+    expect(await db.ispyPublisher.findUnique({ where: { id: regPublisher.id }, select: { linkedOrganizationId: true, linkedBrandId: true, deletedAt: true } })).toEqual({ linkedOrganizationId: null, linkedBrandId: null, deletedAt: null });
+    expect(await db.ispyBrand.findUnique({ where: { id: regBrand.id }, select: { linkedBrandId: true } })).toEqual({ linkedBrandId: null });
+    expect(await db.ispyPublication.findUnique({ where: { id: regPub.id }, select: { linkedOrganizationId: true, linkedBrandId: true, linkedCalendarPublicationId: true } })).toEqual({
+      linkedOrganizationId: null,
+      linkedBrandId: null,
+      linkedCalendarPublicationId: null,
+    });
+    expect(await db.ispyList.findUnique({ where: { id: regList.id }, select: { linkedCalendarPublicationId: true } })).toEqual({ linkedCalendarPublicationId: null });
+    expect((log!.metadata as { registryLinksCleared?: Record<string, number> }).registryLinksCleared).toEqual({ publishers: 2, brands: 1, publications: 3, lists: 1 });
+    await db.ispyList.delete({ where: { id: regList.id } });
+    await db.ispyPublication.delete({ where: { id: regPub.id } });
+    await db.ispyBrand.delete({ where: { id: regBrand.id } });
+    await db.ispyPublisher.delete({ where: { id: regPublisher.id } });
   });
 });
 

@@ -137,6 +137,9 @@ export async function tablesWithOrganizationId(tx: Prisma.TransactionClient): Pr
  * 2. the organization row is deleted (FK cascades remove almost everything);
  * 3. any table with organization_id but no cascading FK is cleaned explicitly;
  * 4. every organization_id table is re-counted and the transaction rolls back if anything is left.
+ * Publications registry rows that link to the organization, its brands or its Publication Setup records
+ * (ispy_publishers / ispy_brands / ispy_publications / ispy_lists linked_* columns, plain ids without a foreign key)
+ * keep their row and lose the link in the same transaction, so nothing points at a purged row.
  */
 export async function purgeOrganization(input: {
   organizationId: string;
@@ -173,6 +176,7 @@ export async function purgeOrganization(input: {
     async (tx) => {
       await tx.$executeRaw`SELECT set_config('app.bypass_rls', 'on', true)`;
       const names = await tablesWithOrganizationId(tx);
+      const registryLinksCleared = await clearRegistryLinks(tx, organization.id);
       // memberships → roles is RESTRICT: remove members before their roles go.
       await tx.membership.deleteMany({ where: { organizationId: organization.id } });
       await tx.organization.delete({ where: { id: organization.id } });
@@ -200,6 +204,7 @@ export async function purgeOrganization(input: {
             tablesChecked: names.length,
             domains: detached.map((row) => ({ hostname: row.hostname, detached: row.ok, error: row.error ?? null })),
             registrationsKept: purchasedDomains,
+            registryLinksCleared,
           },
         },
       });
@@ -208,6 +213,30 @@ export async function purgeOrganization(input: {
     { timeout: 120_000, maxWait: 10_000 },
   );
   return { slug: organization.slug, tables, domains: detached, purchasedDomains };
+}
+
+/**
+ * The Publications registry keeps its records when an organization is purged; only their links to the organization, its
+ * brands and its Publication Setup records are cleared (they are plain id columns, so nothing else would clear them).
+ */
+async function clearRegistryLinks(tx: Prisma.TransactionClient, organizationId: string): Promise<Record<string, number>> {
+  const brandIds = (await tx.brand.findMany({ where: { organizationId }, select: { id: true } })).map((row) => row.id);
+  const recordIds = (await tx.calendarPublication.findMany({ where: { organizationId }, select: { id: true } })).map((row) => row.id);
+  const [publishersOrg, publishersBrand, brands, publicationsOrg, publicationsBrand, publicationsRecord, lists] = [
+    await tx.ispyPublisher.updateMany({ where: { linkedOrganizationId: organizationId }, data: { linkedOrganizationId: null } }),
+    brandIds.length ? await tx.ispyPublisher.updateMany({ where: { linkedBrandId: { in: brandIds } }, data: { linkedBrandId: null } }) : { count: 0 },
+    brandIds.length ? await tx.ispyBrand.updateMany({ where: { linkedBrandId: { in: brandIds } }, data: { linkedBrandId: null } }) : { count: 0 },
+    await tx.ispyPublication.updateMany({ where: { linkedOrganizationId: organizationId }, data: { linkedOrganizationId: null } }),
+    brandIds.length ? await tx.ispyPublication.updateMany({ where: { linkedBrandId: { in: brandIds } }, data: { linkedBrandId: null } }) : { count: 0 },
+    recordIds.length ? await tx.ispyPublication.updateMany({ where: { linkedCalendarPublicationId: { in: recordIds } }, data: { linkedCalendarPublicationId: null } }) : { count: 0 },
+    recordIds.length ? await tx.ispyList.updateMany({ where: { linkedCalendarPublicationId: { in: recordIds } }, data: { linkedCalendarPublicationId: null } }) : { count: 0 },
+  ];
+  return {
+    publishers: publishersOrg.count + publishersBrand.count,
+    brands: brands.count,
+    publications: publicationsOrg.count + publicationsBrand.count + publicationsRecord.count,
+    lists: lists.count,
+  };
 }
 
 /** Deleted organizations past their 30 days (for the scheduled purge job). */

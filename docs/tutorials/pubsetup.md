@@ -57,13 +57,18 @@ Editors are matched to the expert (guru) with the same name in Publications. Ope
 **Registry guru:** and the name it was matched to. If it says "not matched yet", ask the platform team to add or
 fix the guru in Publications; nothing is created from the editor's name.
 
+- When you remove an editor from a publication, archive the editor, or change their role from **Lead editor** or
+  **Co-editor** to another role, Publications is updated the same way. (Links the platform team set by hand stay.)
+- If the platform team renames the guru in Publications, the editor's name here changes to match.
+
 ## Control the order on your website
 
 Use the **Categories** tab. Websites list publications by category.
 
 ## Retire a publication
 
-Archive it. It leaves every picker, but old issues and stats keep it. You can restore it from **Archived**.
+Archive it. It leaves every picker, but old issues and stats keep it. You can restore it from **Archived**. When you
+restore it, it takes the name and code it has in Publications now, in case they changed while it was archived.
 
 ## Good to know
 

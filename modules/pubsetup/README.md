@@ -55,7 +55,13 @@ writes to a registry publication whose publisher is linked to this organization.
 ("Name and Code: shared with Publications (console)…") when the record is linked. The registry funnel fills an empty
 **Tier**. Editors link automatically to the registry guru with their name on this organization's registry publications
 or publishers, and the guru to the registry publications the editor
-writes for; the editor page shows "Registry guru: <name>". The nightly job `ispy.sync-publication-setup` fills what is
+writes for; the editor page shows "Registry guru: <name>". Those automatic guru links follow the editor: unlinking it
+from a publication removes the guru's link there, changing lead / co-editor to another role makes it a contributor
+(and back), archiving the editor removes or steps down its links and restoring brings them back. A link is kept as a
+contributor when the guru's mail is on that publication's lists, and staff links set in the console are never touched.
+When the guru is renamed in Console → Publications, its editors here take the new name; when the guru is removed,
+its editors are unlinked (the removal's Undo links them again). Restoring an archived publication takes the
+registry's current name and code. The nightly job `ispy.sync-publication-setup` fills what is
 missing and lists name differences (never overwrites names).
 
 It works the other way too: a publication staff add (or save) in Console → Publications under the publisher linked to
@@ -64,6 +70,10 @@ as its tier; in the registry brand's linked brand, the publisher's linked brand 
 it appears in the Wiki, VidRipper's Publication list and every app that reads Publication Setup. A record of the brand
 with the same code or name is linked instead of adding a second one. The nightly job does the same for registry
 publications added in the last 14 days. Audited `pubsetup.publication.created` (metadata `via: publications_registry`).
+
+A new or imported publication here is added to the Publications registry when the organization is linked to a
+registry publisher (Console → Organizations → **Publisher**), whatever its brands' niche, as well as for finance and
+health brands and organizations with the Intel app.
 
 Full rules: `docs/DATA-MODEL.md` ("Publication Setup and
 the registry"); code: `apps/web/src/features/ispy/setup-sync.ts`.
@@ -82,7 +92,7 @@ Why the calendar table: issues, send stats, Mini-Blog and the CUB/What's Working
 Rules:
 
 - `active` stays the calendar's "show in pickers" flag: it is `false` for `status = retired` and for archived rows.
-- Archive = `deleted_at` (soft delete). Archived publications drop out of pickers but old issues and stats keep them; restore puts them back. Nothing is hard-deleted.
+- Archive = `deleted_at` (soft delete). Archived publications drop out of pickers but old issues and stats keep them; restore puts them back and takes the registry publication's current name and code (`pushRegistryToSetup`; its warnings show in the notice). Nothing is hard-deleted.
 - Changing a code moves everything that holds it, in the same transaction as the save: `calendar_issues.publication_code`,
   `calendar_list_mappings.pub_code` (Calendar settings' list → publication mappings) and `calendar_promos.product`
   (the calendar's promo pipeline), all within the brand (`repointPubCode` in `features/ispy/setup-sync.ts`). The audit
