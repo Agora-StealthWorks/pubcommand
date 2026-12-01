@@ -1,0 +1,63 @@
+import { execSync } from "node:child_process";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { platformTx } from "@pubcommand/db";
+import { capturePubSizes, parseSizeSheet, pubSizeReport } from "./pub-sizes";
+
+/** Publication size: daily list sizes by pub code, named from the Publications registry. Empties pub_size_snapshots (CI's database is throwaway). */
+
+process.env.DATABASE_URL ??= "postgresql://postgres:postgres@127.0.0.1:5432/pubcommand";
+const HEAD = "Item/ List,Item Code,Publication Type,Publisher,Owning Org,Active Unique Customers";
+let csv = "";
+const fakeFetch = (async (input: RequestInfo | URL) => (String(input).includes("/export") ? new Response(csv, { status: 200 }) : new Response("no", { status: 404 }))) as typeof fetch;
+let saved: { spreadsheetId: string } | null = null;
+let publisherId = "";
+
+beforeAll(async () => {
+  execSync("pnpm exec prisma migrate deploy --schema prisma/schema", { cwd: new URL("../../../../../packages/db", import.meta.url).pathname, env: process.env, stdio: "ignore" });
+  saved = await platformTx((tx) => tx.reportSource.findUnique({ where: { id: "pub_sizes" }, select: { spreadsheetId: true } }));
+  await platformTx(async (tx) => {
+    await tx.pubSizeSnapshot.deleteMany({});
+    await tx.reportSource.update({ where: { id: "pub_sizes" }, data: { spreadsheetId: "pub-size-sheet", enabled: true } });
+    const publisher = await tx.ispyPublisher.create({ data: { name: `Size Test Publisher ${Date.now()}` } });
+    publisherId = publisher.id;
+    await tx.ispyPublication.create({ data: { publisherId, name: "Registry Name for XQ1", code: "XQ1", funnel: "front_end" } });
+  });
+});
+
+afterAll(async () => {
+  await platformTx(async (tx) => {
+    await tx.pubSizeSnapshot.deleteMany({});
+    await tx.ispyPublication.deleteMany({ where: { publisherId } });
+    await tx.ispyPublisher.deleteMany({ where: { id: publisherId } });
+    await tx.reportSource.update({ where: { id: "pub_sizes" }, data: { spreadsheetId: saved?.spreadsheetId ?? "" } });
+  });
+});
+
+describe("publication size", () => {
+  it("reads the sheet by header name", () => {
+    const { rows, missing } = parseSizeSheet([HEAD.split(","), ["XQ1 - Sheet Name", "xq1", "FRONTEND", "Pub", "300 - Org", "1,200"], ["", "", "", "", "", ""]]);
+    expect(missing).toEqual([]);
+    expect(rows).toEqual([{ code: "XQ1", size: 1200, sheet: { name: "XQ1 - Sheet Name", type: "FRONTEND", publisher: "Pub", owner: "300 - Org" } }]);
+    expect(parseSizeSheet([["Name"], ["x"]]).missing).toEqual(["Item Code", "Active Unique Customers"]);
+  });
+
+  it("saves one row per code per day and works out growth, named from the registry", async () => {
+    csv = [HEAD, "XQ1 - Sheet Name,XQ1,FRONTEND,Pub,300 - Org,1000", "ZZ9 - Not In Registry,ZZ9,BACKEND,Pub,300 - Org,50"].join("\n");
+    await capturePubSizes({ fetchImpl: fakeFetch, now: new Date("2026-11-01T15:00:00Z") });
+    csv = [HEAD, "XQ1 - Sheet Name,XQ1,FRONTEND,Pub,300 - Org,1100", "ZZ9 - Not In Registry,ZZ9,BACKEND,Pub,300 - Org,40"].join("\n");
+    await capturePubSizes({ fetchImpl: fakeFetch, now: new Date("2026-11-30T15:00:00Z") });
+    csv = [HEAD, "XQ1 - Sheet Name,XQ1,FRONTEND,Pub,300 - Org,1210", "ZZ9 - Not In Registry,ZZ9,BACKEND,Pub,300 - Org,40"].join("\n");
+    expect((await capturePubSizes({ fetchImpl: fakeFetch, now: new Date("2026-12-01T15:00:00Z") })).rows).toBe(2);
+    // Same day read again replaces the day.
+    expect((await capturePubSizes({ fetchImpl: fakeFetch, now: new Date("2026-12-01T20:00:00Z") })).rows).toBe(2);
+    const { date, rows } = await pubSizeReport();
+    expect(date).toBe("2026-12-01");
+    const xq1 = rows.find((r) => r.code === "XQ1")!;
+    expect(xq1.publication).toMatchObject({ name: "Registry Name for XQ1", funnel: "front_end" });
+    expect(xq1.size).toBe(1210);
+    expect(xq1.growth.d1).toEqual({ change: 110, pct: 10 });
+    expect(xq1.growth.d30).toEqual({ change: 210, pct: 21 });
+    expect(xq1.growth.d365).toBeNull();
+    expect(rows.find((r) => r.code === "ZZ9")!.publication).toBeNull();
+  });
+});

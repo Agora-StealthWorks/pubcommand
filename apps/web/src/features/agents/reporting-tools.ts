@@ -17,8 +17,8 @@ import { ToolError, limit, oneOf, str, type Tool } from "./tool-kit";
 
 const platform = (ctx: AgentContext) => ctx.scope === "platform";
 const admin = (ctx: AgentContext) => ctx.scope === "platform" && ctx.allowAdminActions;
-const SOURCES = ["daily", "history"] as const;
-const sourceId = (value: (typeof SOURCES)[number]) => (value === "daily" ? DAILY_SOURCE : HISTORY_SOURCE);
+const SOURCES = ["daily", "history", "pub_sizes"] as const;
+const sourceId = (value: (typeof SOURCES)[number]) => (value === "daily" ? DAILY_SOURCE : value === "history" ? HISTORY_SOURCE : "pub_sizes");
 const sheetLink = (id: string) => `https://docs.google.com/spreadsheets/d/${id}/edit`;
 const reasonArg = { reason: { type: "string", description: "Why (kept in the platform audit log)." } };
 const sourceArg = { source: { type: "string", enum: SOURCES, description: "daily (wiped each morning, holds yesterday) or history (several sheets, every tab)." } };
@@ -60,7 +60,7 @@ export const REPORTING_TOOLS: Tool[] = [
         data: {
           sales_saved: { from: saved.firstDate, to: saved.lastDate, last_daily_read: saved.lastCapturedAt?.toISOString() ?? null },
           sources: sources.map((s) => ({
-            source: s.id === DAILY_SOURCE ? "daily" : "history",
+            source: s.id === DAILY_SOURCE ? "daily" : s.id === HISTORY_SOURCE ? "history" : s.id,
             sheets: (s.sheets.length ? s.sheets : s.spreadsheetId ? [s.spreadsheetId] : []).map(sheetLink),
             tab: s.tab || null,
             enabled: s.enabled,
@@ -187,7 +187,7 @@ export const REPORTING_TOOLS: Tool[] = [
       const bad = (raw as string[]).filter((_, i) => !ids[i]);
       if (bad.length) throw new ToolError(`Not Google Sheets links: ${bad.slice(0, 3).join(", ")}`);
       const sheetIds = [...new Set(ids as string[])];
-      if (id === DAILY_SOURCE && sheetIds.length > 1) throw new ToolError("The daily source takes one link.");
+      if (id !== HISTORY_SOURCE && sheetIds.length > 1) throw new ToolError("The daily source takes one link.");
       const tab = str(args, "tab", 100)?.trim();
       if (tab && /[\u0000-\u001f]/.test(tab)) throw new ToolError("That tab name has characters Google does not allow.");
       const enabled = typeof args.enabled === "boolean" ? args.enabled : undefined;

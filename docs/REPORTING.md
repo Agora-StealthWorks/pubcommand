@@ -82,6 +82,14 @@ The Promo Analyzer reads a promo's real results from these sales rows (`apps/web
 
 The sheets give the month each promo code was created in **Month(Promo Mail Date)** ("Dec 2021"). It is saved as the 1st of that month (`sales_records.mail_date`) and shown as "Dec 2021". A promo's **Mail date** in the Promo Analyzer is the earliest of these across its creative codes; later distinct ones are shown as "Mailed again". Rows saved before that column was read kept it with their other columns; the job `reporting.mail-date-backfill` (every 10 minutes, 50,000 rows at a time) copies it over, and does nothing once every row has one.
 
+## Publication size
+
+**Reporting → Publication size** lists every pub code in the daily "Current List Sizes" sheet with its list size (Active Unique Customers) and growth over 1 day, 7 days, 30 days and 1 year, as a number and a percent. The sheet link is pasted on Sources (Publication size sheet); the job `reporting.pub-sizes` reads it every hour and saves today's sizes (`pub_size_snapshots`, one row per code per day; the day's latest read wins). Growth compares with the latest size saved on or before that many days ago, so it fills in as days are saved (there is no history before the first day).
+
+- **One record per publication.** A size is linked to the Publications registry by its pub code: the name, type (front-end/back-end), brand and publisher shown are the registry's. Nothing is copied into a new record; the sheet's own text is shown only for codes that are not in the registry.
+- **Not in the registry (N).** A button opens the codes no registry publication has. Each one can be added to the registry there (name, publisher and brand pre-picked from the sheet where they match, type from the sheet), through the same save as Console → Publications. Or give an existing registry publication the code in Console → Publications.
+- **On the publication profile.** Console → Publications → a publication shows its latest **List size** (with the date).
+
 ## AI agents
 
 A super admin's platform AI agent can do the same through PubCommand's MCP tools (`docs/AI-AGENTS.md`): read the setup and the sales (`reporting_status`, `reporting_sales`), and, when the agent may make admin changes, set the sheet links and mapping, read the daily sheet now, and start, stop or clear the history import. Each change needs a reason and is in the platform audit log.

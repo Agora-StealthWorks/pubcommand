@@ -32,6 +32,13 @@ summary: "How to read Agora's daily sales in the console, and how the daily shee
    - for an affiliate: by pub.
 8. **Clear filters** takes every dropdown back to "All".
 
+## See list sizes
+
+1. Open **Reporting → Publication size**.
+2. Each pub code shows its **List size** and its growth over **1 day**, **7 days**, **30 days** and **1 year** (number and percent). Growth appears once that many days have been saved.
+3. Click a column name to sort. Click a publication's name to open its record in Console → Publications, where its list size is shown too.
+4. Click **Not in the registry** to see pub codes PubCommand does not know yet. Check the name, publisher and brand, then click **Add to registry**.
+
 ## Set up the sheets (super admins)
 
 1. Open **Reporting → Sources**.

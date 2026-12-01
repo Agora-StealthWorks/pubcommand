@@ -92,3 +92,22 @@ model SalesRecord {
   @@index([captureId])
   @@map("sales_records")
 }
+
+/// Reporting → Publication size: one row per pub code per day from the daily "Current List Sizes" sheet. The pub
+/// code is the input; names, type and brand are read from the Publications registry (ispy_publications) by code.
+/// The sheet's own text is kept only to show codes that are not in the registry yet.
+model PubSizeSnapshot {
+  id             String   @id @default(uuid()) @db.Uuid
+  snapDate       DateTime @map("snap_date") @db.Date
+  /// Upper-case pub code as the sheet writes it ("Item Code").
+  itemCode       String   @map("item_code")
+  /// Active Unique Customers.
+  size           Int
+  /// The sheet's row ("Item/ List", "Publication Type", "Publisher", "Owning Org"): for the not-in-registry list only.
+  sheetRow       Json?    @map("sheet_row")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@unique([snapDate, itemCode])
+  @@index([itemCode, snapDate])
+  @@map("pub_size_snapshots")
+}
