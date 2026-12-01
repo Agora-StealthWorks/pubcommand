@@ -68,6 +68,16 @@ promo keeps its row with `merged_into_id` set to the surviving promo.
   Performance, best performers and real-world scores, the wiki's promos box, BrainChat's promo tools, the head-to-head
   groups, package examples) filters `merged_into_id IS NULL`. Opening a merged promo's own id still works.
 
+## Jev's role in the Promo Model
+
+Jev (TypeSafe's decision model) is used for **decisions**, not for the prediction:
+
+- **Same promo or not?** When two promos are similar but not identical, Jev gives the probability that they are one creative. The pair is flagged for review in Console → Promo model → Duplicates; nothing is merged automatically.
+- **Front-end or back-end?** When a promo has no type, Jev picks one (only when it is at least 80% sure; otherwise a person sets it). See below.
+- **BrainChat** uses Jev to route questions and to decide which chats are worth learning from.
+
+Jev does **not** score copy for the prediction. It was tested as a reader on the 158 model promos (Dec 2026): it was the most repeatable reader and matched Claude alone, but averaged with Claude it added +0.01 (noise), and it cannot read a full promo (60,000-character limit). The earlier plan to put Jev in the Promo Analyzer as a second scorer of the old 8 dimensions, a predicted tier and weight fitting is replaced by Promo Model v1 (the old 8 dimensions are retired). Results: `tools/promo-model/reader-compare/RESULTS.md`. Jev is re-tested whenever the model is refitted, through the same comparison.
+
 ## Jev decides the bucket when nothing else does
 
 Scoring needs front-end or back-end. It comes from the promo's own bucket, else its Analyzer type. When neither says,

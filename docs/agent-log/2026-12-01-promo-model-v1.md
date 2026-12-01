@@ -25,7 +25,7 @@ Gemini and Jev do not beat Claude in the full model (all within 0.02 of +0.62). 
 - Reporting's Mail date is empty on all sales rows; re-import the history with the Monthly mail date column (testbed mail months are the fallback until then).
 - Postgres has no automatic backup schedule; Stephen may want one.
 - Import the Oxford Club catalog (387) and the 158 model promos' copy as promo records; 750 pulled promos still lack copy.
-- Jev in another session was being built to score the old 8 dimensions; those are retired — point it at decision tasks.
+- Jev: the planned "Jev in the Promo Analyzer" (second scorer of the old 8 dimensions) was never built and is replaced; Jev's role is documented in docs/PROMO-MODEL.md (decisions: duplicates, bucket, BrainChat routing).
 - Brain notes for moved promos (2) to re-teach.
 
 ## Lesson
