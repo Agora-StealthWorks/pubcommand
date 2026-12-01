@@ -114,8 +114,10 @@ async function removeGuruRow(tx: IspyTx, id: string): Promise<Removed | string> 
 }
 
 async function removeBrandRow(tx: IspyTx, id: string): Promise<Removed | string> {
-  const row = await tx.ispyBrand.findFirst({ where: { id, deletedAt: null }, select: { name: true } });
+  const row = await tx.ispyBrand.findFirst({ where: { id, deletedAt: null }, select: { name: true, linkedBrandId: true } });
   if (!row) return ALREADY;
+  // Linked to an organization's brand: removing it here would only bring it back as a new record (as publishers).
+  if (row.linkedBrandId) return "linked to a PubCommand organization's brand: unlink it first";
   const pubs = await tx.ispyPublication.findMany({ where: { brandId: id }, select: { id: true } });
   if (pubs.length) await tx.ispyPublication.updateMany({ where: { brandId: id }, data: { brandId: null } });
   await tx.ispyBrand.update({ where: { id }, data: { deletedAt: new Date() } });

@@ -59,6 +59,8 @@ If a record with the same name, or another name it goes by, already exists, noth
 
 A new **brand** of one of our publishers becomes a brand of that organization too, so it shows in the organization's **Settings → Brands** and its apps. If the organization already has a brand with that name, the two are linked instead of making a second one. The green message says **added to its organization's brands** (or **linked to its organization's brand**). Brands added before this worked are picked up when you link or save the publisher, and every night.
 
+It works the other way too. A brand the organization adds in its **Settings → Brands** appears under its publisher here. Renaming a brand on either side renames the other, and the old name is kept as an alias. If the organization removes a brand, the brand here stays but is no longer linked, and PubCommand does not add it back. If you unlink a brand on purpose (**Edit brand** → no PubCommand brand), it stays unlinked until you link it again. A brand linked to an organization's brand can't be removed here: unlink it first. Changing a publisher's organization in **Manage** works like **Link and sync** and **Unlink**.
+
 ## Remove several records at once
 
 1. Open **Publications**, **Gurus**, **Publishers** or **Brands**.

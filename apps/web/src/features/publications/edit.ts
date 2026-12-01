@@ -6,6 +6,7 @@ import { pushRegistryToSetup, setupRecordNotice, warningText } from "../ispy/set
 import { clearRegistryCache, normalizeName, normalizePubCode, refreshPromoTypes } from "../promo-model/registry-links";
 import { formFrom, saveEditorRecord, savePublicationRecord } from "../pubsetup/records";
 import { GURU_ROLE_LABELS, isGuruRole } from "./guru-roles";
+import { applyRegistryBrandLink, renameOrgBrandOf } from "./org-brand";
 
 /**
  * Editing a record from its profile (console → Publications → a publisher, brand, publication or guru). Every edit
@@ -79,9 +80,18 @@ export async function editBrand(actorId: string, id: string, v: Values): Promise
       linkedBrandId = raw;
     }
   }
-  await ispyDb((tx) => tx.ispyBrand.update({ where: { id }, data: { name, aliases: listOf(v, "aliases"), linkedBrandId } }));
+  // The old name stays as an alias (as publishers and publications keep theirs).
+  const aliases = [...new Set([...listOf(v, "aliases"), ...(b.name !== name ? [b.name] : [])])].filter((a) => normalizeName(a) !== normalizeName(name));
+  const step = await ispyDb(async (tx) => {
+    const linked = await applyRegistryBrandLink(tx, id, linkedBrandId);
+    if (!linked.ok) return linked;
+    await tx.ispyBrand.update({ where: { id }, data: { name, aliases } });
+    return { ok: true as const, renamed: await renameOrgBrandOf(tx, id, name) };
+  });
+  if (!step.ok) return step;
   clearRegistryCache();
   await audit(actorId, "ispy.brand.updated", "ispy_brand", id, b.publisher.linkedOrganizationId, { via: "profile", linked: Boolean(linkedBrandId) });
+  if (step.renamed) await appendOrgAudit(step.renamed.organizationId, { actorId, action: "brand.updated", targetType: "brand", targetId: step.renamed.brandId, metadata: { via: "registry", name } });
   return { ok: true, notice: `${name} saved.` };
 }
 

@@ -375,3 +375,19 @@ publications the brand and organization. Audited on the organization (`brand.cre
 (`ispy.brand.linked`). It runs on quick add, Manage → save brand, saving a publisher with an organization, Link to
 publisher, and nightly in `ispy.sync-publication-setup` (`syncRegistryBrandsToOrganizations`), which picks up brands added
 before. Idempotent.
+
+Both directions stay in step (`org-brand.ts`):
+
+- **Settings → Brands → Add**: under the organization's publisher (never a new one) the brand gets its registry brand
+  (`onOrgBrandCreated` → `ensureIspyBrand`). **Rename**: the registry brand takes the name, the old one becomes an alias
+  (`onOrgBrandRenamed`); a console rename (Edit brand, Manage) renames the organization brand (`renameOrgBrandOf`), and
+  Edit brand keeps the old name as an alias. **Remove**: before the brand (and its Publication Setup records) is deleted,
+  registry links to them are cleared (`onOrgBrandDeleting`).
+- **Every link change** goes through `applyRegistryBrandLink`: the brand's publications carry the brand and
+  organization; a link is refused while the brand's publications have Publication Setup records in another brand.
+- **Unlinks are remembered** (`ispy_settings` `brand-unlinked:<ispyBrandId>`, set by a staff unlink or a Settings
+  remove, cleared by a staff link): the automatic link leaves those brands alone.
+- **Removing** a registry brand linked to an organization brand is refused (bulk remove, Manage), like a linked publisher.
+- **A publisher form** (Manage, iSpy console) that changes the publisher's organization goes through
+  `linkOrganizationToPublisher` / `unlinkOrganizationPublisher` (`applyPublisherOrganization`), never a bare column write;
+  a publisher linked to an organization cannot be a group or an affiliate.

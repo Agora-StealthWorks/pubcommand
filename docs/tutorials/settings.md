@@ -78,7 +78,7 @@ Turning an app off hides it but **keeps its data**.
 ## The other tabs
 
 - **General**: the organization's name (**Display name**: changing it renames the organization everywhere, including the menus), timezone, support email, your **Organization logo**, **Promo sharing** (see below) and your web address (subdomain).
-- **Brands**: add a brand and set its defaults, such as its logo.
+- **Brands**: add a brand and set its defaults, such as its logo. If your organization is linked to its publisher in the platform's Publications list, a brand you add, rename or remove here is added, renamed or unlinked there too, and a brand the platform team adds for your publisher appears here.
 - **Publications**: Publication Setup (see its own guide).
 - **Domains**: connect your own web address to a website or funnel.
 - **Email**: your organization's email settings. Click **Sent emails** there to see every email sent for your organization: who it went to, the subject, whether it was delivered, and how many times it was opened and clicked. Search by subject or a full email address. Emails sent through your own Resend account show their opens and clicks in Resend instead.
