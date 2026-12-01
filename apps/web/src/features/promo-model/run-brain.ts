@@ -16,6 +16,9 @@ import {
 } from "./brain-notes";
 import { RULES, ruleStatusNow, type RuleHistoryPoint } from "./rules";
 import { loadTrackedVersions } from "./versions";
+import { trainingGroupRows } from "./artifacts";
+import { buildPastResults, pastSource, type PastPrediction, type PastVersionResults } from "./past-results";
+import { normalizeCode } from "../../../../../modules/promo-studio/performance";
 import {
   averageAnswers,
   buildTrackingReport,
@@ -81,6 +84,49 @@ export async function loadTrackedPredictions(tx: Prisma.TransactionClient, optio
   return rows.map(({ parts, ...row }) => ({ ...row, preMail: isPreMail(parts), isRerun: Boolean(row.codeKey && rerun.has(`${row.bucket}:${row.codeKey}`)) }));
 }
 
+/**
+ * Promos scored after they ran (backtests and late scorings, not re-runs), each with its code's frozen 30-day result
+ * rank, for the console's "Promo Backtest Data" section. Read at display time; the prediction's own pull_rank stays
+ * reserved for pre-mail predictions. Console only: never shown to readers or organizations.
+ */
+export async function loadPastResults(tx: Prisma.TransactionClient, versions: readonly string[] = []): Promise<PastVersionResults[]> {
+  const rows = await tx.promoPrediction.findMany({
+    where: { codeKey: { not: null } },
+    select: { id: true, promoId: true, codeKey: true, bucket: true, modelVersion: true, scoredAt: true, percentile: true, scoreCopy: true, band: true, late: true, parts: true },
+  });
+  const past = rows.filter((row) => !isPreMail(row.parts) || row.late);
+  if (!past.length) return [];
+  const keys = [...new Set(past.map((row) => row.codeKey!))];
+  const promoIds = [...new Set(past.map((row) => row.promoId).filter((id): id is string => Boolean(id)))];
+  const [pulls, promos, training] = await Promise.all([
+    tx.promoPull.findMany({ where: { kind: "frozen30", source: "reporting", codeKey: { in: keys } }, select: { codeKey: true, bucket: true, pullRank: true, isRerun: true } }),
+    promoIds.length ? tx.promo.findMany({ where: { id: { in: promoIds } }, select: { id: true, source: true } }) : Promise.resolve([]),
+    trainingGroupRows(),
+  ]);
+  const result = new Map(pulls.map((pull) => [`${pull.bucket}:${pull.codeKey}`, pull]));
+  const sourceOf = new Map(promos.map((promo) => [promo.id, promo.source]));
+  const trained = new Set(training.map((row) => normalizeCode(row.key)));
+  const out: PastPrediction[] = [];
+  for (const row of past) {
+    const pull = result.get(`${row.bucket}:${row.codeKey}`);
+    if (!pull || pull.isRerun) continue;
+    out.push({
+      id: row.id,
+      codeKey: row.codeKey!,
+      bucket: row.bucket,
+      modelVersion: row.modelVersion,
+      scoredAt: row.scoredAt,
+      percentile: row.percentile,
+      scoreCopy: row.scoreCopy,
+      band: row.band,
+      resultRank: pull.pullRank,
+      trained: trained.has(row.codeKey!),
+      source: pastSource(row.promoId ? sourceOf.get(row.promoId) : null),
+    });
+  }
+  return buildPastResults(out, versions);
+}
+
 /** Distinct creative codes whose earliest mail date falls in the month (Reporting's sales_records). */
 export async function mailedInMonth(tx: Prisma.TransactionClient, month: string): Promise<number> {
   const [row] = await tx.$queryRaw<{ n: bigint }[]>`
@@ -107,7 +153,7 @@ async function answeredPredictions(tx: Prisma.TransactionClient, predictions: (T
   }));
 }
 
-export type TrackingView = { report: TrackingReport; evidence: Map<string, RuleEvidence>; production: ProductionVersion; lastBrainUpdate: Date | null };
+export type TrackingView = { report: TrackingReport; evidence: Map<string, RuleEvidence>; production: ProductionVersion; lastBrainUpdate: Date | null; past: PastVersionResults[] };
 
 /** The live tracking report for a month (default: the month a run today reports on) and each rule's evidence. */
 export async function loadTracking(options: { month?: string; now?: Date } = {}): Promise<TrackingView> {
@@ -121,7 +167,8 @@ export async function loadTracking(options: { month?: string; now?: Date } = {})
       tx.promoModelVersion.findFirst({ where: { status: "production" }, select: { id: true, trainedThrough: true, promotedAt: true }, orderBy: { promotedAt: "desc" } }),
       loadTrackedVersions(tx),
     ]);
-    return { predictions, mailed, answered, production, versions };
+    const past = await loadPastResults(tx, versions.map((version) => version.id));
+    return { predictions, mailed, answered, production, versions, past };
   });
   const notes = await mainBrain((tx) =>
     tx.mainBrainNote.findMany({ where: { key: { in: [trackingKey(previousMonth(month)), MODEL_CARD_KEY] } }, select: { key: true, originMeta: true, updatedAt: true } }),
@@ -129,7 +176,7 @@ export async function loadTracking(options: { month?: string; now?: Date } = {})
   const previousMeta = notes.find((note) => note.key === trackingKey(previousMonth(month)))?.originMeta as { report?: { copyAddsNothing?: boolean | null } } | null;
   const report = buildTrackingReport({ predictions: data.predictions, month, now, mailed: data.mailed, previous: previousMeta?.report ? { copyAddsNothing: previousMeta.report.copyAddsNothing ?? null } : null, drift: null, versions: data.versions });
   const evidence = new Map(RULES.map((rule) => [rule.id, ruleEvidence(rule, data.answered)]));
-  return { report, evidence, production: data.production, lastBrainUpdate: notes.find((note) => note.key === MODEL_CARD_KEY)?.updatedAt ?? null };
+  return { report, evidence, production: data.production, lastBrainUpdate: notes.find((note) => note.key === MODEL_CARD_KEY)?.updatedAt ?? null, past: data.past };
 }
 
 export type NoteWrite = "created" | "updated" | "unchanged" | "kept";

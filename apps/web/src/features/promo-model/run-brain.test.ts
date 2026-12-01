@@ -120,3 +120,43 @@ describe("promo-model.brain", () => {
     expect(await ensurePromoModelNotes()).toBeNull();
   });
 });
+
+describe("Promo Backtest Data (loadPastResults)", () => {
+  const S = randomBytes(4).toString("hex").toUpperCase();
+  const PH = `past-results-test-${S}`;
+  const key = (i: number) => `PR${S}${i}`;
+
+  beforeAll(async () => {
+    execSync("pnpm exec prisma migrate deploy --schema prisma/schema", { cwd: new URL("../../../../../packages/db", import.meta.url).pathname, env: process.env, stdio: "ignore" });
+    await platformTx(async (tx) => {
+      // 0-11: backtests with a 30-day result; 12: a re-run; 13: a pre-mail prediction (judged by the live report instead).
+      for (let i = 0; i < 14; i += 1) {
+        await tx.promoPull.create({
+          data: { codeKey: key(i), creativeCode: key(i), bucket: "front_end", pull: i, pullRank: i / 13, lists: 1, firstSale: new Date("2026-01-05T00:00:00Z"), windowEnd: new Date("2026-02-04T00:00:00Z"), kind: "frozen30", source: "reporting", isRerun: i === 12 },
+        });
+        await tx.promoPrediction.create({
+          data: {
+            codeKey: key(i), creativeCode: key(i), product: "PRT", bucket: "front_end", scoredAt: new Date("2026-11-02T00:00:00Z"), copyHash: PH, modelVersion: `past-test-${S}`,
+            rubricVersions: {}, readerModels: {}, scoreFinal: i, scoreCopy: i, scoreProductAvg: 0.5, scoreH2h: 0, percentile: i / 13, band: i < 5 ? "low" : i < 9 ? "middle" : "high",
+            parts: { context: i === 13 ? "pre_mail" : "backtest" }, late: i !== 13,
+          },
+        });
+      }
+    });
+  });
+
+  afterAll(async () => {
+    await platformTx(async (tx) => {
+      await tx.promoPrediction.deleteMany({ where: { copyHash: PH } });
+      await tx.promoPull.deleteMany({ where: { codeKey: { startsWith: `PR${S}` } } });
+    });
+  });
+
+  it("compares backtests with their 30-day results, leaving out re-runs and pre-mail predictions", async () => {
+    const view = await loadTracking({ now: NOW });
+    const mine = view.past.find((v) => v.version === `past-test-${S}`);
+    expect(mine?.notTrained.n).toBe(12);
+    expect(mine?.trained.n).toBe(0);
+    expect(mine?.notTrained.all.status === "ok" && mine.notTrained.all.r).toBeCloseTo(1);
+  });
+});
