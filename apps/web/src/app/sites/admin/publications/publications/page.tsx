@@ -2,6 +2,8 @@ import { Badge } from "@pubcommand/ui";
 import Link from "next/link";
 import { PUBLICATION_REVIEW_LABELS } from "@/features/publications/auto-map-core";
 import { loadMappingReview } from "@/features/publications/auto-map";
+import { BulkForm, DirectoryFlash, bulkFormId, directoryBack, quickAddOptions } from "@/features/publications/directory-tools";
+import { QuickAdd } from "@/features/publications/quick-add-form";
 import { filterRecords, funnelLabel, loadRecordDirectory, parseRecordFilters, setupStatusLabel } from "@/features/publications/records";
 import { recordPath } from "@/features/publications/urls";
 import { RecordFilterBar, RecordList, feedLabel, plural } from "@/features/publications/ui";
@@ -22,6 +24,8 @@ export default async function PublicationsDirectory({ searchParams }: { searchPa
   const filters = parseRecordFilters(params);
   const unmapped = params.unmapped === "1";
   const [data, review] = await Promise.all([loadRecordDirectory(), unmapped ? loadMappingReview() : null]);
+  const options = await quickAddOptions(data);
+  const back = directoryBack("/publications/publications", params);
   const reviewById = new Map((review?.publications ?? []).map((r) => [r.publicationId, r]));
   const all = filterRecords(data.publications, filters);
   const rows = review ? all.filter((p) => reviewById.has(p.id)) : all;
@@ -34,7 +38,11 @@ export default async function PublicationsDirectory({ searchParams }: { searchPa
   };
   return (
     <div>
-      <p className="mb-3 text-sm text-muted">Every publication (newsletter, product or service), signified by its pub code. &quot;Setup&quot; shows whether its organization describes it in Publication Setup (the wiki).</p>
+      <DirectoryFlash params={params} kind="publication" back={back} />
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+        <p className="max-w-3xl text-sm text-muted">Every publication (newsletter, product or service), signified by its pub code. &quot;Setup&quot; shows whether its organization describes it in Publication Setup (the wiki).</p>
+        <QuickAdd kind="publication" back={back} options={options} />
+      </div>
       <nav aria-label="Publication views" className="mb-3 flex flex-wrap gap-2">
         <Link href={base(false)} aria-current={!unmapped ? "page" : undefined} className={tab(!unmapped)}>All publications</Link>
         <Link href={base(true)} aria-current={unmapped ? "page" : undefined} className={tab(unmapped)}>Needs mapping</Link>
@@ -70,8 +78,11 @@ export default async function PublicationsDirectory({ searchParams }: { searchPa
           })}
         />
       ) : (
+        <>
+        <BulkForm kind="publication" back={back} />
         <RecordList
           label="Publications"
+          select={bulkFormId("publication")}
           empty="No publications match. Try a shorter search or clear the filters."
           headers={[{ title: "Publication" }, { title: "Code" }, { title: "Publisher" }, { title: "Brand" }, { title: "Publication type" }, { title: "Setup" }, { title: "Gurus", right: true }, { title: "Emails", right: true }, { title: "Promos", right: true }]}
           items={rows.map((p) => ({
@@ -93,6 +104,7 @@ export default async function PublicationsDirectory({ searchParams }: { searchPa
             badge: p.code ? <Badge tone="accent">{p.code}</Badge> : undefined,
           }))}
         />
+        </>
       )}
       {review ? (
         <>

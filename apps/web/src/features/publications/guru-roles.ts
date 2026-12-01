@@ -34,6 +34,15 @@ export function isContributorOnly(roles: readonly (string | null | undefined)[])
   return roles.length > 0 && roles.every((r) => normalizeGuruRole(r) !== "editor");
 }
 
+/**
+ * Does this guru count as a guru on a profile or in a Brain note? Contributors are support staff used only for email
+ * attribution: a contributor-only guru never counts, and neither does a guru whose role on the record's publications
+ * is contributor. A guru with no role there (a publisher's own guru, not linked to its publications) counts.
+ */
+export function countsAsGuru(g: { contributorOnly: boolean; role?: string | null }): boolean {
+  return !g.contributorOnly && (!g.role || normalizeGuruRole(g.role) === "editor");
+}
+
 /** Editors first, then by name. */
 export function editorsFirst<T extends { name: string; role?: string | null }>(rows: readonly T[]): T[] {
   const rank = (r: T) => (r.role && normalizeGuruRole(r.role) === "editor" ? 0 : 1);

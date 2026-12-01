@@ -113,16 +113,22 @@ export default async function PublicationProfilePage({ params, searchParams }: {
       </Section>
 
       {contributors.length ? (
-        <Section title="Contributors" count={contributors.length} note="Support staff who sometimes appear in its emails. They have no profile or bio.">
-          <ul className="flex flex-col divide-y divide-line text-sm">
-            {contributors.map((g) => (
-              <li key={g.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                <span>{g.name}</span>
-                <RoleSwitch guruId={g.id} publicationId={p.publication.id} role="contributor" back="publication" />
-              </li>
-            ))}
-          </ul>
-        </Section>
+        // Contributors are support staff used for email attribution only: they never count as gurus, so they sit
+        // collapsed under one line.
+        <details className="rounded-lg border border-line bg-white">
+          <summary className="flex min-h-11 cursor-pointer items-center px-4 text-sm text-muted">Email-only contributors ({contributors.length})</summary>
+          <div className="border-t border-line px-4 pb-2">
+            <p className="pt-2 text-xs text-muted">Support staff who sometimes appear in its emails, used to attribute emails. They are not counted as gurus and have no profile or bio.</p>
+            <ul className="flex flex-col divide-y divide-line text-sm">
+              {contributors.map((g) => (
+                <li key={g.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <span>{g.name}</span>
+                  <RoleSwitch guruId={g.id} publicationId={p.publication.id} role="contributor" back="publication" />
+                </li>
+              ))}
+            </ul>
+          </div>
+        </details>
       ) : null}
 
       <EmailList emails={p.emails.recent} count={p.emails.count} />

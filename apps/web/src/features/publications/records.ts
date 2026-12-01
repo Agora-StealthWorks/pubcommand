@@ -87,7 +87,8 @@ export async function readRecordDirectory(): Promise<RecordDirectory> {
       tx.ispyPublisher.findMany({ where: { deletedAt: null }, select: { id: true, name: true, aliases: true, type: true, feed: true, domains: true, parentId: true, linkedOrganizationId: true } }),
       tx.ispyBrand.findMany({ where: { deletedAt: null }, select: { id: true, name: true, aliases: true, publisherId: true, linkedBrandId: true } }),
       tx.ispyPublication.findMany({ where: { deletedAt: null }, select: { id: true, name: true, aliases: true, code: true, funnel: true, publisherId: true, brandId: true, linkedOrganizationId: true, linkedCalendarPublicationId: true } }),
-      tx.ispyGuru.findMany({ select: { id: true, name: true, aliases: true, feed: true, publisherId: true, publisherSource: true, secondaryPublisherIds: true } }),
+      // Removed (ignored) gurus are not in the directories; Manage gurus still lists them.
+      tx.ispyGuru.findMany({ where: { isIgnored: false }, select: { id: true, name: true, aliases: true, feed: true, publisherId: true, publisherSource: true, secondaryPublisherIds: true } }),
       tx.ispyGuruPublication.findMany({ select: { guruId: true, publicationId: true, role: true } }),
       tx.ispyGuruList.findMany({ where: { isIgnored: false }, select: { guruId: true, listId: true } }),
       orgIndex(tx),
@@ -116,18 +117,23 @@ export async function readRecordDirectory(): Promise<RecordDirectory> {
     const liveBrands = brands.filter((b) => publisherById.has(b.publisherId));
     const pubById = new Map(livePubs.map((p) => [p.id, p]));
     const calById = new Map(cals.map((c) => [c.id, c]));
-    const gurusOfPub = new Map<string, Set<string>>();
+    // Gurus counted on publishers, brands and publications: editors only. Contributors (support staff used for email
+    // attribution) and removed gurus never count as gurus.
+    const liveGuruIds = new Set(gurus.map((g) => g.id));
+    const editorsOfPub = new Map<string, Set<string>>();
     const pubsOfGuru = new Map<string, string[]>();
     const roleOf = new Map<string, GuruRole>();
     for (const gp of guruPubs) {
-      if (!pubById.has(gp.publicationId)) continue;
-      roleOf.set(`${gp.guruId}:${gp.publicationId}`, normalizeGuruRole(gp.role));
-      (gurusOfPub.get(gp.publicationId) ?? gurusOfPub.set(gp.publicationId, new Set()).get(gp.publicationId)!).add(gp.guruId);
+      if (!pubById.has(gp.publicationId) || !liveGuruIds.has(gp.guruId)) continue;
+      const role = normalizeGuruRole(gp.role);
+      roleOf.set(`${gp.guruId}:${gp.publicationId}`, role);
+      if (role === "editor") (editorsOfPub.get(gp.publicationId) ?? editorsOfPub.set(gp.publicationId, new Set()).get(gp.publicationId)!).add(gp.guruId);
       (pubsOfGuru.get(gp.guruId) ?? pubsOfGuru.set(gp.guruId, []).get(gp.guruId)!).push(gp.publicationId);
     }
+    const contributorOnly = new Set(gurus.filter((g) => isContributorOnly((pubsOfGuru.get(g.id) ?? []).map((pid) => roleOf.get(`${g.id}:${pid}`)))).map((g) => g.id));
     const listsOfGuru = new Map<string, string[]>();
     for (const gl of guruLists) (listsOfGuru.get(gl.guruId) ?? listsOfGuru.set(gl.guruId, []).get(gl.guruId)!).push(gl.listId);
-    const gurusOf = (pubIds: string[], extra: string[] = []) => new Set([...extra, ...pubIds.flatMap((id) => [...(gurusOfPub.get(id) ?? [])])]);
+    const gurusOf = (pubIds: string[], extra: string[] = []) => new Set([...extra.filter((id) => !contributorOnly.has(id)), ...pubIds.flatMap((id) => [...(editorsOfPub.get(id) ?? [])])]);
     const ref = (p: { id: string; name: string }): Ref => ({ id: p.id, name: p.name });
     const publisherOrg = (publisherId: string) => orgRef(publisherById.get(publisherId)?.linkedOrganizationId);
 
@@ -197,7 +203,7 @@ export async function readRecordDirectory(): Promise<RecordDirectory> {
         publisher: ref(publisher),
         brand: p.brandId && brandNameById.has(p.brandId) ? { id: p.brandId, name: brandNameById.get(p.brandId)! } : null,
         setupStatus: cal ? (cal.deletedAt ? "deleted" : cal.status) : null,
-        counts: { gurus: gurusOfPub.get(p.id)?.size ?? 0, emails: emailsByPublication.get(p.id) ?? 0, promos: promosByPublication.get(p.id) ?? 0 },
+        counts: { gurus: editorsOfPub.get(p.id)?.size ?? 0, emails: emailsByPublication.get(p.id) ?? 0, promos: promosByPublication.get(p.id) ?? 0 },
       };
     });
 
@@ -221,7 +227,8 @@ export async function readRecordDirectory(): Promise<RecordDirectory> {
         publications: pubs.map((p, i) => ({ ...ref(p), role: roles[i]! })),
         contributorOnly: isContributorOnly(roles),
         publisherSource: g.publisherSource,
-        counts: { publications: pubs.length, emails: sumOver(emailsByList, listsOfGuru.get(g.id) ?? []), promos: promosByGuru.get(g.id) ?? 0 },
+        // Publications it edits (its contributor links do not count).
+        counts: { publications: roles.filter((r) => r === "editor").length, emails: sumOver(emailsByList, listsOfGuru.get(g.id) ?? []), promos: promosByGuru.get(g.id) ?? 0 },
       };
     });
 
@@ -330,7 +337,7 @@ async function publicationList(tx: IspyTx, where: Prisma.IspyPublicationWhereInp
     where: { ...where, deletedAt: null },
     orderBy: { name: "asc" },
     take: 500,
-    select: { id: true, name: true, code: true, funnel: true, linkedCalendarPublicationId: true, brand: { select: { id: true, name: true, deletedAt: true } }, _count: { select: { gurus: true } } },
+    select: { id: true, name: true, code: true, funnel: true, linkedCalendarPublicationId: true, brand: { select: { id: true, name: true, deletedAt: true } }, _count: { select: { gurus: { where: { role: "editor", guru: { isIgnored: false } } } } } },
   });
   const calIds = pubs.map((p) => p.linkedCalendarPublicationId).filter((x): x is string => Boolean(x));
   const cals = calIds.length ? await tx.calendarPublication.findMany({ where: { id: { in: calIds } }, select: { id: true, status: true, deletedAt: true } }) : [];
@@ -356,7 +363,7 @@ async function guruList(tx: IspyTx, publicationIds: string[], extraWhere?: Prism
   if (extraWhere) or.push(extraWhere);
   if (!or.length) return [];
   const gurus = await tx.ispyGuru.findMany({
-    where: { OR: or },
+    where: { OR: or, isIgnored: false },
     orderBy: { name: "asc" },
     take: 500,
     select: { id: true, name: true, aliases: true, publications: { where: { publication: { deletedAt: null } }, select: { publicationId: true, role: true } } },

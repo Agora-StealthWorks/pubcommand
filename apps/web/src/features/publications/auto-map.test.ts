@@ -217,8 +217,9 @@ describe("publications.auto-map", () => {
     expect(note).toBeNull();
     expect(await syncRecordNote("publication", ids.o3)).toBe("created");
     const body = (await platformTx((tx) => tx.mainBrainNote.findUniqueOrThrow({ where: { key: recordNoteKey("publication", ids.o3) }, select: { body: true } }))).body;
-    expect(body).toContain("## Contributors");
-    expect(body).toContain(`Only Contributor ${S}`);
+    // Contributors (email attribution only) never count as gurus: not in the note at all.
+    expect(body).not.toContain("## Contributors");
+    expect(body).not.toContain(`Only Contributor ${S}`);
     expect(body).not.toContain(`registry:guru:${ids.contributor}`);
   });
 });
