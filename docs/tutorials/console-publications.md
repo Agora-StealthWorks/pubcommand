@@ -4,7 +4,7 @@ app: console
 category: Platform staff
 audience: platform-admin
 order: 22
-summary: "Publications (console sidebar) is the one list of publishers, brands, publications and gurus that every app uses. Each one has its own page with its organization, wiki details, emails and promos, and you can edit it right there. Add a new one with + Add, remove several at once (with Undo), and see what still needs a publisher or pub code in Needs mapping. Only editors count as gurus."
+summary: "Publications (console sidebar) is the one list of publishers, brands, publications and gurus every app uses. Each has its own page you can edit. Add one with + Add, tick several to remove them (with Undo) or merge duplicates with Merge, and see what still needs a publisher or pub code in Needs mapping."
 ---
 
 # Publications: publishers, brands, publications and gurus (staff)
@@ -75,6 +75,46 @@ What removing does:
 
 To bring back a guru later, open **Manage gurus**, find them and untick **Ignored**.
 
+## Merge duplicates
+
+When the same publisher, brand, publication or guru is in the list twice, merge them into one.
+
+1. Open **Publishers**, **Brands**, **Publications** or **Gurus** and search for the name.
+2. Tick the box next to each copy (two or more).
+3. In the bar at the bottom of the screen, click **Merge N…**. A popup opens.
+4. Under **Which one do you keep?**, pick the record to keep. PubCommand suggests one (marked "suggested"): the one linked to an organization, a PubCommand brand or a Publication Setup record, otherwise the one with the most promos and emails. Each row shows its key facts and what it has (publications, gurus, emails, promos).
+5. Read **These move into …**: how many publications, lists, gurus, emails and promos move across, and the other names the kept record will also go by.
+6. If a yellow box asks you to tick it (for example, publications under different publishers), read it and tick it.
+7. Click **Merge into …**.
+
+What merging does:
+
+- Everything linked to the others moves to the one you keep: publications, lists, gurus, emails, inboxes and promos.
+- The others' names are kept as **Also called** on the one you keep, so emails and promo text that use them still match.
+- The others are removed, not erased. **Merges can't be undone** from the page; if you merged the wrong ones, ask the platform team to recover them by hand.
+- They are merged one at a time. If one can't be merged, it stops there and the message says which one and why; the ones before it are already merged.
+
+The rules:
+
+- **Every type**: records of different feeds (FinPub and Health) can't be merged. The rules are checked again just before each one is merged, so if something changed after you opened the popup, it stops with the reason.
+- **Publishers**: publishers linked to two different organizations can't be merged. If one is linked to an organization, keep that one. A publishing group and a publisher can't be merged.
+- **Brands**: only brands of the same publisher can be merged, and never two brands linked to different PubCommand brands.
+- **Publications**: two publications linked to different Publication Setup records, different organizations or different PubCommand brands are two real publications and can't be merged. Publications under different publishers can be merged after you tick the box: their lists, mail and promos move to the kept one's publisher. The kept publication keeps its pub code (it takes another's only if it has none); the popup lists codes that are not kept.
+- **Gurus**: only gurus of the same feed (FinPub or Health). If both were on the same publication, the **Editor** role wins over Contributor. The kept guru keeps its publisher, or takes the other's if it has none. Publication Setup editors linked to the others are linked to the one you keep.
+
+Lists are merged in **iSpy → Lists** (below).
+
+## Merge duplicate lists (iSpy → Lists)
+
+1. Click **iSpy** → **Lists**.
+2. Search for the list (its name, publication, publisher or pub code) and click **Apply**.
+3. Tick the copies of the same list (two or more) and click **Merge N…**.
+4. Pick the list to keep. The popup shows each list's emails, inboxes, routing rules, promo sightings and gurus, and what moves into the one you keep.
+5. If the lists are in different publications, tick the box: their mail, inboxes and rules move to the kept list's publication.
+6. Click **Merge into …**.
+
+The kept list takes the others' names as **Other names (synonyms)**, and their Publication Setup link and pub codes when it has none. Lists linked to two different Publication Setup records can't be merged.
+
 ## Edit a record
 
 1. Open the record's page.
@@ -85,7 +125,7 @@ For a publisher, **Also called** lists the other names it goes by, for example t
 
 For a publication, **Edit Publication Setup details** changes the tagline, descriptions, frequency, status, links and offers. For a guru, **Edit bio** changes the title, bios and specialties. These are the organization's own wiki records, not copies: saving here updates its wiki too. The page says so next to the boxes.
 
-Moving a publication to another publisher, merging two records and lists are done on **Manage** (the **Advanced: Manage** link takes you there).
+Moving a publication to another publisher and editing lists are done on **Manage** (the **Advanced: Manage** link takes you there). Merging is done from the lists (above).
 
 ## Link an organization to its publisher
 
@@ -174,7 +214,7 @@ Some promos were saved with typed names that don't match exactly one record here
 
 - Every record has its own note in the Master Brain, kept up to date by itself. Click **Brain note** on the page to read it. If you edit that note by hand in the Master Brain, PubCommand stops updating it.
 - A new name keeps the old one as "also called", so emails and promos that use the old name still match.
-- Merging two publishers (on **Manage**, **Merge…**) keeps the duplicate's name as "also called" on the one you keep, and moves its brands, publications, lists, gurus, mail and promos across. The duplicate is removed, not erased. A platform AI agent can do the same merge for you: it shows what would move first.
+- Merging (tick the rows, **Merge N…**, or **Merge…** on **Manage**) keeps the duplicate's name as "also called" on the one you keep, and moves everything linked to it across. The duplicate is removed, not erased. A platform AI agent can merge two publishers for you too: it shows what would move first.
 - PubCommand never adds a publisher, publication or guru by itself from promo text. Only you can.
 - Every change here is recorded in the audit log.
 
@@ -190,4 +230,6 @@ Some promos were saved with typed names that don't match exactly one record here
 
 **Why does a promo still show the old text?** It is not linked yet. Link it on **Unlinked promo fields**, or open the promo and click **Link to Publications**.
 
-**Where did iSpy's Publications and Gurus tabs go?** They are this menu now (the old editor is **Manage**). iSpy keeps its mail tabs (inboxes, routing, mail log, approvals).
+**Where did iSpy's Publications and Gurus tabs go?** They are this menu now (the old editor is **Manage**). iSpy keeps its mail tabs (inboxes, routing, mail log, lists, approvals).
+
+**I merged the wrong records. Can I undo it?** Not from the page: merges can't be undone. The merged records are kept as removed records (gurus as ignored), so the platform team can recover them by hand.

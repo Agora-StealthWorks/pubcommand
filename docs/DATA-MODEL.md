@@ -277,13 +277,30 @@ feed; a publisher: anywhere) now has, or whose publisher was removed, is not res
 ("XAI now belongs to …", audited `ispy.<type>.restored_skipped`), so Undo never makes a duplicate or a code clash.
 Permission: platform.ispy.manage, as Manage. Code: `features/publications/bulk.ts`.
 
+**Merging duplicates.** Tick two or more rows in a directory (or in iSpy → **Lists** for lists) and **Merge N…**: a
+popup lists them with their facts and counts, suggests the one to keep (linked to an organization, a PubCommand brand
+or a Publication Setup record, then the most promos and emails), shows what moves and the names it gains, and merges
+the others into it one at a time, stopping at the first that fails. The duplicate's name and aliases become the
+keeper's aliases (a list's synonyms); a pub code is never an alias: the keeper keeps its code (or takes the first
+merged one's when it has none and it is free in its publisher) and the others are reported. Refused: publishers linked
+to different organizations (and a linked publisher must be the keeper), a group with a publisher, brands of different
+publishers or of different PubCommand brands, publications or lists linked to different Publication Setup records (publications also: different organizations or PubCommand brands),
+and any records of different feeds (FinPub, Health; a publication or list counts its publisher's feed; Manage's merges check feeds too). The rules run again inside each merge's transaction on the live rows, so a stale preview never merges. Publications under different publishers and lists of different publications need an explicit
+tick (their mail, lists and promos move to the keeper's publisher / publication). A guru's links move with editor over
+contributor on a conflict, its promo links and list links move (a link the keeper has is kept), Publication Setup
+editors linked to it link to the keeper, the keeper keeps its publisher (or takes the duplicate's) and gains the duplicate's secondary publishers, primary gurus and secondary-voice flag. A publication merged across publishers takes its mail's promo sightings and type fixes to the keeper's publisher. Never a hard
+delete and no Undo: the duplicate is soft-deleted (a guru ignored). Each merged record is audited
+(`ispy.<type>.merged`, target the merged record, metadata `into` and what moved; Manage and the AI agent's publisher merge audit the same way), the caches are cleared and the Brain
+notes rewritten. Permission: platform.ispy.manage. Code: `features/publications/merge-records.ts`, the merges in
+`features/ispy/merge.ts`.
+
 **Edits on a profile write to the owner.** Identity (name, aliases, pub code, funnel, publisher type, sending
 domains, the linked PubCommand brand) is saved on the registry row. A publication's Publication Setup details
 (tagline, descriptions, frequency, status, positioning, audience, website and sign-up links, offers) and a guru's
 editor bio (title, bios, specialties) are saved through Publication Setup's own save (`features/pubsetup/records.ts`),
 so the organization's wiki changes with them and the registry ↔ Setup sync runs; the page says "Edited here updates
 <organization>'s wiki too". Every edit is audited on the platform and on the record's organization. Moving a
-publication to another publisher, merging and lists stay on **Manage**. Code: `apps/web/src/features/publications/`
+publication to another publisher and editing lists stay on **Manage** (merging is also there, pairwise). Code: `apps/web/src/features/publications/`
 (`records.ts` reads, `edit.ts` edits).
 
 **Link to publisher.** Console → Organizations → an organization → **Publisher** links the organization to one
