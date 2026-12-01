@@ -1,4 +1,5 @@
 import { appendOrgAudit, appendPlatformAudit } from "@pubcommand/db";
+import { syncRegistryBrandsToOrganizations } from "./org-brand";
 import { ispyDb } from "../ispy/db";
 import { pushSetupToRegistry } from "../ispy/setup-sync";
 import { ensureIspyBrand, ensurePublicationForRecord, orgUnlinkedKey } from "../ispy/structure";
@@ -24,7 +25,7 @@ export type LinkResult =
 const feedForNiche = (niche: string | null | undefined) => ((niche ?? "").toLowerCase() === "health" ? "HEALTH" : "FINPUB");
 
 /** `publisherId: "new"` creates a publisher with the organization's name. */
-export async function linkOrganizationToPublisher(input: { organizationId: string; publisherId: string | "new"; actorId: string | null }): Promise<LinkResult> {
+export async function linkOrganizationToPublisher(input: { organizationId: string; publisherId: string | "new"; actorId: string | null; keepType?: boolean }): Promise<LinkResult> {
   const step = await ispyDb(async (tx) => {
     const org = await tx.organization.findFirst({ where: { id: input.organizationId, deletedAt: null }, select: { id: true, name: true, brands: { select: { id: true, niche: true } } } });
     if (!org) return { error: "That organization no longer exists." } as const;
@@ -46,7 +47,8 @@ export async function linkOrganizationToPublisher(input: { organizationId: strin
         if (other && !other.deletedAt) return { error: `${p.name} is already linked to ${other.name}. Unlink it there first.` } as const;
       }
       publisherId = p.id;
-      await tx.ispyPublisher.update({ where: { id: p.id }, data: { linkedOrganizationId: org.id, ...(p.type === "COMPETITOR" || p.type === "UNKNOWN" ? { type: "INTERNAL" } : {}) } });
+      // A publisher form keeps the type staff picked there (keepType); Link to publisher makes a competitor ours.
+      await tx.ispyPublisher.update({ where: { id: p.id }, data: { linkedOrganizationId: org.id, ...(!input.keepType && (p.type === "COMPETITOR" || p.type === "UNKNOWN") ? { type: "INTERNAL" } : {}) } });
     }
     // Linked again: automatic linking (structure.ts ensurePublisherForOrg) may work for it again.
     await tx.ispySetting.deleteMany({ where: { key: orgUnlinkedKey(org.id) } });
@@ -102,6 +104,8 @@ export async function linkOrganizationToPublisher(input: { organizationId: strin
     return rows;
   }, { timeout: 120_000 });
   clearRegistryCache();
+  // The publisher's registry brands that the organization does not have yet become its brands (audited there).
+  await syncRegistryBrandsToOrganizations(input.actorId, { publisherId: step.publisherId }).catch((error: unknown) => console.error("[publications] link: brands failed", error));
 
   const metadata = {
     publisherId: step.publisherId,

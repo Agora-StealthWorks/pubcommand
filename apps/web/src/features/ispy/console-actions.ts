@@ -1,6 +1,7 @@
 "use server";
 
 import { buildSiteUrl } from "@pubcommand/core";
+import { applyPublisherOrganization } from "../publications/org-brand";
 import { appendPlatformAudit, type Prisma } from "@pubcommand/db";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
@@ -63,6 +64,11 @@ export async function savePublisher(formData: FormData) {
   const parentId = uuidOrNull(formData.get("parentId"));
   if (parentId && parentId === id) go(back, { error: "A publisher cannot be its own group." });
   const linkedOrganizationId = uuidOrNull(formData.get("linkedOrganizationId"));
+  if (linkedOrganizationId && (type === "AFFILIATE" || type === "GROUP")) go(back, { error: "A publisher linked to an organization cannot be a group or an affiliate." });
+  if (linkedOrganizationId) {
+    const taken = await ispyDb((tx) => tx.ispyPublisher.findFirst({ where: { linkedOrganizationId, deletedAt: null, type: { notIn: ["AFFILIATE", "GROUP"] }, ...(id ? { NOT: { id } } : {}) }, select: { name: true } }));
+    if (taken) go(back, { error: `That organization is already linked to the publisher ${taken.name}. Unlink it there first, or merge the two publishers.` });
+  }
   let linkedBrandId = uuidOrNull(formData.get("linkedBrandId"));
   if (linkedBrandId && linkedOrganizationId) {
     const brand = await ispyDb((tx) => tx.brand.findUnique({ where: { id: linkedBrandId! }, select: { organizationId: true } }));
@@ -78,21 +84,24 @@ export async function savePublisher(formData: FormData) {
     website: optional(formData, "website", 300),
     notes: optional(formData, "notes", 4000),
     excludeBrands: list(formData, "excludeBrands", { lower: true }).map((b) => b.replace(/[^a-z0-9]/g, "")).filter(Boolean),
-    linkedOrganizationId,
     linkedBrandId,
     hideFromOtherOrgs: checked(formData, "hideFromOtherOrgs"),
     isConfirmed: true,
   };
+  const before = id ? await ispyDb((tx) => tx.ispyPublisher.findUnique({ where: { id }, select: { linkedOrganizationId: true } })) : null;
   const row = id
     ? await ispyDb((tx) => tx.ispyPublisher.update({ where: { id }, data, select: { id: true } }))
     : await ispyDb((tx) => tx.ispyPublisher.create({ data, select: { id: true } }));
   await audit(staff.userId, id ? "ispy.publisher.updated" : "ispy.publisher.created", "ispy_publisher", row.id, { type, feed, linked: Boolean(linkedOrganizationId) });
+  // A changed organization goes through Link / Unlink (brands, Publication Setup records, the unlink memory); a kept
+  // one still gets its registry brands made organization brands.
+  const linkNotice = await applyPublisherOrganization(row.id, before?.linkedOrganizationId ?? null, linkedOrganizationId, staff.userId);
   if (!id && checked(formData, "catchAll")) {
     const made = await createInbox({ level: "PUBLISHER_CATCHALL", publisherId: row.id, name, feed });
     if ("error" in made) go(back, { notice: `${name} saved.`, error: made.error });
     await audit(staff.userId, "ispy.inbox.created", "ispy_inbox", made.id, { level: "PUBLISHER_CATCHALL" });
   }
-  go(back, { notice: `${name} saved.` });
+  go(back, { notice: `${name} saved.${linkNotice}` });
 }
 
 export async function deletePublisher(formData: FormData) {

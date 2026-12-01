@@ -60,9 +60,16 @@ export async function ensureIspyBrand(tx: IspyTx, publisherId: string, pubcomman
   const mine = await tx.ispyBrand.findMany({ where: { publisherId, deletedAt: null }, select: { id: true, name: true, aliases: true, linkedBrandId: true } });
   const linked = mine.find((b) => b.linkedBrandId === pubcommandBrandId);
   if (linked) return linked.id;
-  const named = mine.find((b) => !b.linkedBrandId && [b.name, ...b.aliases].some((n) => canonListName(n) === canonListName(brand.name)));
+  // A registry brand staff unlinked on purpose (ispy_settings brand-unlinked:<id>, features/publications/org-brand.ts)
+  // is never re-linked by name.
+  const remembered = new Set(
+    (await tx.ispySetting.findMany({ where: { key: { in: mine.map((b) => `brand-unlinked:${b.id}`) } }, select: { key: true } })).map((s) => s.key.slice("brand-unlinked:".length)),
+  );
+  const named = mine.find((b) => !b.linkedBrandId && !remembered.has(b.id) && [b.name, ...b.aliases].some((n) => canonListName(n) === canonListName(brand.name)));
   if (named) {
     await tx.ispyBrand.update({ where: { id: named.id }, data: { linkedBrandId: pubcommandBrandId } });
+    const org = await tx.brand.findUnique({ where: { id: pubcommandBrandId }, select: { organizationId: true } });
+    await tx.ispyPublication.updateMany({ where: { brandId: named.id, deletedAt: null }, data: { linkedBrandId: pubcommandBrandId, linkedOrganizationId: org?.organizationId ?? null } });
     return named.id;
   }
   // Linked under another publisher (it moved organizations): bring it here.

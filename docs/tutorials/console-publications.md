@@ -57,6 +57,10 @@ You land on the new record's page. A new publication of **one of our publishers*
 
 If a record with the same name, or another name it goes by, already exists, nothing is added: you see **Already exists:** with a link to it. A pub code that another publication of the same publisher already has is refused too.
 
+A new **brand** of one of our publishers becomes a brand of that organization too, so it shows in the organization's **Settings → Brands** and its apps. If the organization already has a brand with that name, the two are linked instead of making a second one. The green message says **added to its organization's brands** (or **linked to its organization's brand**). Brands added before this worked are picked up when you link or save the publisher, and every night.
+
+It works the other way too. A brand the organization adds in its **Settings → Brands** appears under its publisher here. Renaming a brand on either side renames the other, and the old name is kept as an alias. If the organization removes a brand, the brand here stays but is no longer linked, and PubCommand does not add it back. If you unlink a brand on purpose (**Edit brand** → no PubCommand brand), it stays unlinked until you link it again. A brand linked to an organization's brand can't be removed here: unlink it first. Changing a publisher's organization in **Manage** works like **Link and sync** and **Unlink**.
+
 ## Remove several records at once
 
 1. Open **Publications**, **Gurus**, **Publishers** or **Brands**.
@@ -230,6 +234,8 @@ Some promos were saved with typed names that don't match exactly one record here
 **Why don't I see a publication?** Check **All feeds** is picked: Health publications are listed too. If it belongs to one of our organizations, link that organization to its publisher (above).
 
 **Why can't I find a guru in the Gurus list?** They may be a contributor only (click **Show email-only contributors**), or they were removed (find them in **Manage gurus**).
+
+**I added a brand but the organization doesn't have it.** Check that its publisher is linked to the organization (the publisher's page shows it). Saving the publisher, or **Link and sync** on the organization, adds any missing brands right away; it also happens every night.
 
 **I removed the wrong records. Can I get them back?** Yes: click **Undo** in the green message right after (within 12 hours). Later, a guru comes back from **Manage gurus** (untick **Ignored**); a publication, publisher or brand is kept in the database and the audit log, so the platform team can restore it.
 

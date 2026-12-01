@@ -36,6 +36,7 @@ import { createInviteLink, normalizeEmail } from "@/lib/auth";
 import { deliverMagicLink, exposeMagicLinkOnPage, magicLinkUrl } from "@/lib/mail";
 import { loadSystemEmailOverrides } from "@/features/system-emails/store";
 import { getOrgContext } from "@/lib/org";
+import { onOrgBrandCreated, onOrgBrandDeleted, onOrgBrandRenamed, orgBrandRecordIds } from "@/features/publications/org-brand";
 import { currentRequest } from "@/lib/request";
 import { roleAccessSections } from "@/lib/role-access";
 import { orgAudit, orgMutation } from "./org-mutation";
@@ -217,6 +218,8 @@ export async function createBrand(formData: FormData) {
   const brand = await db.brand.create({ data: { organizationId: ctx.resolved.id, name, slug, ...brandFields(formData) } });
   await db.workspace.create({ data: { organizationId: ctx.resolved.id, brandId: brand.id, name: "General", slug: "general" } });
   await audit(ctx, "brand.created", "brand", brand.id, { name });
+  // Under the organization's publisher it is a brand in console → Publications too.
+  await onOrgBrandCreated(ctx.resolved.id, brand.id, ctx.auth.user.id);
   redirect(`/settings/brands?notice=${encodeURIComponent(`${name} added.`)}`);
 }
 
@@ -226,9 +229,11 @@ export async function updateBrand(formData: FormData) {
   const name = String(formData.get("name") ?? "").trim();
   if (!name || name.length > 80) redirect("/settings/brands?error=Enter a brand name (up to 80 characters).");
   const fields = brandFields(formData);
+  const previous = await tenantDb(ctx.resolved.id).brand.findFirst({ where: { id: brandId }, select: { name: true } });
   const result = await tenantDb(ctx.resolved.id).brand.updateMany({ where: { id: brandId }, data: { name, ...fields } });
   if (result.count === 0) redirect("/settings/brands?error=Unknown brand.");
   await audit(ctx, "brand.updated", "brand", brandId, { name, niche: fields.niche });
+  if (previous && previous.name !== name) await onOrgBrandRenamed(brandId, name, ctx.auth.user.id);
   redirect(`/settings/brands?notice=${encodeURIComponent(`${name} saved.`)}`);
 }
 
@@ -255,8 +260,11 @@ export async function deleteBrand(formData: FormData) {
     redirect(`/settings/brands?error=${encodeURIComponent(`${what} limited to ${brand.name}. Change them in Settings → Users and Roles first.`)}`);
   }
   await db.exclusion.deleteMany({ where: { brandId } });
+  // Console → Publications: links to this brand and its Publication Setup records go with it (after the delete).
+  const recordIds = await orgBrandRecordIds(brandId);
   const removed = await db.brand.deleteMany({ where: { id: brandId } });
   if (removed.count === 0) redirect("/settings/brands?error=Could not remove the brand.");
+  await onOrgBrandDeleted(brandId, recordIds, ctx.auth.user.id);
   await audit(ctx, "brand.deleted", "brand", brandId, { name: brand.name });
   redirect(`/settings/brands?notice=${encodeURIComponent(`${brand.name} removed, with all of its app data.`)}`);
 }

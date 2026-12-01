@@ -7,6 +7,7 @@ import { clearRegistryCache, normalizeName } from "../promo-model/registry-links
 import { scheduleRecordNotes } from "./brain-notes";
 import { isContributorOnly } from "./guru-roles";
 import { linkOrganizationToPublisher } from "./link";
+import { ensureOrgBrandForRegistryBrand } from "./org-brand";
 import { recordPath } from "./urls";
 
 /**
@@ -114,7 +115,13 @@ export async function quickAddBrand(input: { name: string; publisherId: string |
   const made = await ispyDb((tx) => tx.ispyBrand.create({ data: { name, publisherId, aliases: [] }, select: { id: true } }));
   clearRegistryCache();
   await audit(actorId, "ispy.brand.created", "ispy_brand", made.id, { linked: false, ...VIA });
-  return { ok: true, id: made.id, href: recordPath.brand(made.id), notice: `${name} added.` };
+  // A brand of a publisher linked to an organization is a brand of that organization too.
+  const org = await ensureOrgBrandForRegistryBrand(made.id, actorId).catch((error: unknown) => {
+    console.error("[publications] quick add brand → organization failed", error);
+    return null;
+  });
+  const notice = org?.status === "created" ? `${name} added, and added to its organization's brands.` : org?.status === "linked" ? `${name} added and linked to its organization's brand.` : `${name} added.`;
+  return { ok: true, id: made.id, href: recordPath.brand(made.id), notice };
 }
 
 /** Gurus who count as gurus (editors): not removed and not contributor-only. Used by the editor pickers. */
