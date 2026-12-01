@@ -4,7 +4,7 @@ import { calendarPage } from "@/features/calendar/context";
 import { loadOptions } from "@/features/calendar/options";
 import { createPromoAction } from "@/features/calendar/promo-actions";
 import { PromoForm } from "@/features/calendar/promo-form";
-import { getPickerOptions } from "@/features/pubsetup/read";
+import { getPromoPickerOptions } from "@/features/calendar/promos";
 
 export default async function NewPromoPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ error?: string }> }) {
   const { slug } = await params;
@@ -12,7 +12,7 @@ export default async function NewPromoPage({ params, searchParams }: { params: P
   const ctx = await calendarPage(slug);
   if (!ctx) notFound();
   if (!ctx.canWrite) return <Denied />;
-  const [options, picks] = await Promise.all([loadOptions(ctx.resolved.id, ctx.brand.id), getPickerOptions(ctx.resolved.id, ctx.brand.id)]);
+  const [options, picks] = await Promise.all([loadOptions(ctx.resolved.id, ctx.brand.id), getPromoPickerOptions(ctx.resolved.id, ctx.brand.id)]);
   return (
     <div className="max-w-4xl space-y-4">
       <Flash error={query.error} />

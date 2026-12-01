@@ -40,7 +40,9 @@ export default async function PromoPage({ params, searchParams }: { params: Prom
   const actorIds = [...new Set(activity.map((a) => a.actorId).filter((id): id is string => Boolean(id)))];
   const actors = actorIds.length ? await db.membership.findMany({ where: { userId: { in: actorIds } }, select: { userId: true, user: { select: { name: true, email: true } } } }).catch(() => []) : [];
   const actorName = new Map(actors.map((a) => [a.userId, a.user.name || a.user.email]));
-  const pub = publications.find((p) => p.code === promo.product);
+  // Linked by id: the record's code and name. Unlinked (legacy text): only the code as typed.
+  const pub = promo.calendarPublicationId ? publications.find((p) => p.id === promo.calendarPublicationId) : undefined;
+  const pubName = promo.publicationName ?? pub?.name ?? null;
   const stages = options["promo.stage"];
   const detail = (label: string, value: React.ReactNode) => (
     <div className="min-w-0">
@@ -59,7 +61,7 @@ export default async function PromoPage({ params, searchParams }: { params: Prom
               Promos
             </Link>
             {promo.product ? <PubChip code={promo.product} color={pub?.color} /> : null}
-            {pub?.name ?? null}
+            {pubName}
           </p>
           <h2 className="mt-1 break-words [overflow-wrap:anywhere] text-2xl font-semibold tracking-tight">{promo.name}</h2>
           <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
@@ -97,8 +99,8 @@ export default async function PromoPage({ params, searchParams }: { params: Prom
           {detail("Launch date", promo.launchDate ? `${fmtDayFull(promo.launchDate)}${promo.launchEstimated ? " (estimate)" : ""}` : null)}
           {detail("Targeted date", promo.targetedDate ? fmtDayFull(promo.targetedDate) : null)}
           {detail("Copywriters", promo.writers.join(", "))}
-          {detail("Editors", promo.gurus.join(", "))}
-          {detail("Publication", promo.product ? `${promo.product}${pub ? ` · ${pub.name}` : ""}` : null)}
+          {detail("Editors", [...promo.editors.map((e) => e.name), ...promo.legacyGurus.map((g) => `${g} (not linked)`)].join(", "))}
+          {detail("Publication", promo.product ? `${promo.product}${pubName ? ` · ${pubName}` : promo.publicationLinked ? "" : " (not linked)"}` : null)}
           {detail("Type", [promo.promoType, promo.format].filter(Boolean).join(" · "))}
         </dl>
         {promo.copyPlatformUrl || promo.hotlistPageUrl || promo.promoFileUrl ? (

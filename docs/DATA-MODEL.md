@@ -181,6 +181,25 @@ The Brain notes Publication Setup writes for publications and editors carry the 
 
 Code: `apps/web/src/features/ispy/setup-sync.ts`.
 
+## Calendar promos link Publication Setup by id
+
+The Editorial calendar's own promos (`calendar_promos`, separate from the universal `promos` record) link their
+publication and editors to Publication Setup by id:
+
+- **Publication:** `calendar_promos.calendar_publication_id` → `calendar_publications` (ON DELETE SET NULL).
+  `calendar_promos.product` is a cache of the linked record's code (the id sits beside it; it is rewritten on save
+  and re-pointed when a pub code changes). Readers show the record's code and name, not the cache.
+- **Editors:** `calendar_promo_editors` (promo id, `pubsetup_editors` id, sort order; organization table with tenant
+  row-level security). Names are read from the editor records.
+- **Legacy text:** a promo with no publication link keeps its typed `product`; names in `calendar_promos.gurus` are
+  only the ones that matched no editor. Both are shown "(not linked)" and are input only: they are never turned
+  into records. The migration linked exact, unique matches (code in the same organization and brand, editor name
+  ignoring case) and left the rest as text.
+- The promo forms pick from the brand's Publication Setup records and editors; the server accepts only those ids.
+
+Code: `apps/web/src/features/calendar/promos.ts`, `modules/editorial/promos.ts` (`resolvePromoLinks`,
+`pickPromoLinks`), `modules/editorial/README.md`.
+
 ## Guru roles and auto-mapping
 
 **Two roles.** A guru's link to a publication (`ispy_guru_publications`) has a `role`: **editor** (the publication's

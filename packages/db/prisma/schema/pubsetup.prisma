@@ -87,6 +87,7 @@ model CalendarPublication {
   updatedById         String?                @map("updated_by_id") @db.Uuid
   deletedAt           DateTime?              @map("deleted_at")
   editorLinks         PubPublicationEditor[]
+  calendarPromos      CalendarPromo[]
   /// The brand's publication category (replaces Type in the UI; pub_type stays for the funnel rule).
   categoryId          String?                @map("category_id") @db.Uuid
   category            PubCategory?           @relation(fields: [categoryId], references: [id], onDelete: SetNull)
@@ -132,6 +133,7 @@ model PubEditor {
   updatedAt        DateTime               @updatedAt @map("updated_at")
   deletedAt        DateTime?              @map("deleted_at")
   publicationLinks PubPublicationEditor[]
+  calendarPromoLinks CalendarPromoEditor[]
 
   @@unique([brandId, slug])
   @@index([organizationId, brandId])

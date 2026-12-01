@@ -102,6 +102,8 @@ export function promoBrainNote(promo: {
   promoType: string | null;
   format: string | null;
   product: string | null;
+  /** The linked Publication Setup record's name, when linked. */
+  publicationName?: string | null;
   writers: string[];
   gurus: string[];
   launchDate: string | null;
@@ -114,7 +116,7 @@ export function promoBrainNote(promo: {
     "",
     line("Stage", promo.stage),
     line("Type", [promo.promoType, promo.format].filter(Boolean).join(" · ") || null),
-    line("Publication", promo.product),
+    line("Publication", [promo.product, promo.publicationName].filter(Boolean).join(" · ") || null),
     line("Editors", promo.gurus.join(", ") || null),
     line("Copywriters", promo.writers.join(", ") || null),
     line("Launch", promo.launchDate ? `${fmtDayFull(promo.launchDate)}${promo.launchEstimated ? " (estimate)" : ""}` : null),
