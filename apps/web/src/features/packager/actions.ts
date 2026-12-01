@@ -1,7 +1,7 @@
 "use server";
 
 import { brandProfile, can } from "@pubcommand/core";
-import { appendOrgAudit, tenantDb, type Prisma } from "@pubcommand/db";
+import { tenantDb, type Prisma } from "@pubcommand/db";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { getOrgContext, requestOrgSlug } from "@/lib/org";
@@ -11,6 +11,7 @@ import { isUuid, loadPackage } from "./data";
 import { parseFindings } from "../../../../../modules/promo-studio/timely";
 import { allowedText, latestAnalysis, reopenIfApproved, runPackageGeneration, runPackageResearch, saveVersion, teachApprovedPackage, type GenerationRequest } from "./server";
 import { learnFromComponent } from "./training";
+import { auditPromoWrite, isConsoleContext, promoScope } from "../promos/record-scope";
 
 type Permission = "promo.write" | "promo.approve";
 
@@ -33,7 +34,19 @@ async function packagerContext(permission: Permission, back: string) {
   return { ...ctx, brand: ctx.brand };
 }
 
-type Ctx = Awaited<ReturnType<typeof packagerContext>>;
+/**
+ * The context the promo's packages are changed in: the organization's own, or in the admin console the promo's owning
+ * organization and brand (any organization's promo; promos/record-scope.ts). `scope` audits on the owner (and the
+ * platform from the console).
+ */
+async function scopedContext(permission: Permission, back: string, promoId: string) {
+  const ctx = await packagerContext(permission, back);
+  const scope = await promoScope(ctx, promoId);
+  if (!scope) redirect(isConsoleContext(ctx) ? "/promo-studio?error=That promo no longer exists, or you do not have permission." : "/promo-studio?error=That promo no longer exists.");
+  return { ...ctx, resolved: { ...ctx.resolved, id: scope.organizationId }, brand: scope.brand, scope };
+}
+
+type Ctx = Awaited<ReturnType<typeof scopedContext>>;
 
 const packagePath = (promoId: string, packageId: string) => `/promo-studio/${promoId}/package/${packageId}`;
 
@@ -43,7 +56,7 @@ async function target(formData: FormData, permission: Permission) {
   const packageId = field(formData, "packageId", 40);
   if (!isUuid(promoId) || !isUuid(packageId)) redirect("/promo-studio?error=That package no longer exists.");
   const back = packagePath(promoId, packageId);
-  const ctx = await packagerContext(permission, back);
+  const ctx = await scopedContext(permission, back, promoId);
   const loaded = await loadPackage(ctx.resolved.id, ctx.brand.id, promoId, packageId);
   if (!loaded) redirect(`/promo-studio/${promoId}?tab=more&error=${enc("That package no longer exists.")}#package`);
   return { ctx, loaded, back };
@@ -58,6 +71,7 @@ function startGeneration(ctx: Ctx, packageId: string, requests: GenerationReques
       brand: ctx.brand,
       actorId: ctx.auth.user.id,
       requests,
+      chargeTo: ctx.scope.chargeTo,
     }),
   );
 }
@@ -66,7 +80,7 @@ export async function createPackage(formData: FormData) {
   const promoId = field(formData, "promoId", 40);
   if (!isUuid(promoId)) redirect("/promo-studio?error=That promo no longer exists.");
   const newPath = `/promo-studio/${promoId}/package/new`;
-  const ctx = await packagerContext("promo.write", newPath);
+  const ctx = await scopedContext("promo.write", newPath, promoId);
   const db = tenantDb(ctx.resolved.id);
   const promo = await db.promo.findFirst({ where: { id: promoId, brandId: ctx.brand.id, deletedAt: null }, select: { id: true, title: true } });
   if (!promo) redirect("/promo-studio?error=That promo no longer exists.");
@@ -108,7 +122,7 @@ export async function createPackage(formData: FormData) {
     });
     ids.push(component.id);
   }
-  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.auth.user.id, action: "package.created", targetType: "promo_package", targetId: pkg.id });
+  await auditPromoWrite(ctx.scope, { action: "package.created", targetType: "promo_package", targetId: pkg.id });
   startGeneration(ctx, pkg.id, ids.map((componentId) => ({ componentId })));
   redirect(packagePath(promo.id, pkg.id));
 }
@@ -127,7 +141,7 @@ export async function updatePackage(formData: FormData) {
     where: { id: loaded.pkg.id },
     data: { title: field(formData, "title", 200) || loaded.pkg.title, direction },
   });
-  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.auth.user.id, action: "package.updated", targetType: "promo_package", targetId: loaded.pkg.id });
+  await auditPromoWrite(ctx.scope, { action: "package.updated", targetType: "promo_package", targetId: loaded.pkg.id });
   redirect(`${back}?notice=${enc("Direction saved. It applies to components you write or rewrite from now on.")}`);
 }
 
@@ -148,7 +162,7 @@ export async function addComponents(formData: FormData) {
   }
   if (!added.length) redirect(`${back}?error=${enc("Pick a component to add.")}`);
   await reopenIfApproved(db, loaded.pkg.id);
-  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.auth.user.id, action: "package.components.added", targetType: "promo_package", targetId: loaded.pkg.id });
+  await auditPromoWrite(ctx.scope, { action: "package.components.added", targetType: "promo_package", targetId: loaded.pkg.id });
   startGeneration(ctx, loaded.pkg.id, added.map((componentId) => ({ componentId })));
   redirect(`${back}?notice=${enc(`Writing ${added.length} more.`)}`);
 }
@@ -173,7 +187,7 @@ export async function regenerateComponent(formData: FormData) {
   const spec = componentSpec(component.kind);
   const quantity = spec ? clampQuantity(spec, formData.get("quantity") ?? component.quantity) : component.quantity;
   await tenantDb(ctx.resolved.id).promoPackageComponent.updateMany({ where: { id: component.id }, data: { genStatus: "QUEUED", genError: null, quantity } });
-  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.auth.user.id, action: "package.component.regenerated", targetType: "promo_package_component", targetId: component.id });
+  await auditPromoWrite(ctx.scope, { action: "package.component.regenerated", targetType: "promo_package_component", targetId: component.id });
   // Feedback present (even empty) means "rewrite the current copy"; no copy yet means a fresh write.
   startGeneration(ctx, loaded.pkg.id, [{ componentId: component.id, feedback: component.content.trim() ? field(formData, "feedback", 2000) : null }]);
   redirect(`${back}/${component.id}`);
@@ -220,7 +234,7 @@ export async function saveComponent(formData: FormData) {
     await db.promoPackageComponent.updateMany({ where: { id: component.id }, data: { status: next } });
     if (next !== "APPROVED") await reopenIfApproved(db, loaded.pkg.id);
   }
-  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.auth.user.id, action: "package.component.saved", targetType: "promo_package_component", targetId: component.id });
+  await auditPromoWrite(ctx.scope, { action: "package.component.saved", targetType: "promo_package_component", targetId: component.id });
   // Approved copy becomes a training example for future packages.
   if (next === "APPROVED") {
     await learnFromComponent({ organizationId: ctx.resolved.id, brand: ctx.brand, actorId: ctx.auth.user.id, component: { id: component.id, kind: component.kind, content }, promo: loaded.promo }).catch(() => undefined);
@@ -246,7 +260,7 @@ export async function restoreVersion(formData: FormData) {
     flags: await claimsFor(ctx, loaded, version.content),
     status: "DRAFT",
   });
-  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.auth.user.id, action: "package.component.restored", targetType: "promo_package_component", targetId: component.id });
+  await auditPromoWrite(ctx.scope, { action: "package.component.restored", targetType: "promo_package_component", targetId: component.id });
   redirect(`${back}/${component.id}?notice=${enc(`Version ${version.version} restored as version ${n}.`)}`);
 }
 
@@ -255,7 +269,7 @@ export async function removeComponent(formData: FormData) {
   const component = componentOf(loaded, formData);
   if (!component) redirect(back);
   await tenantDb(ctx.resolved.id).promoPackageComponent.deleteMany({ where: { id: component.id, packageId: loaded.pkg.id } });
-  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.auth.user.id, action: "package.component.removed", targetType: "promo_package_component", targetId: component.id });
+  await auditPromoWrite(ctx.scope, { action: "package.component.removed", targetType: "promo_package_component", targetId: component.id });
   redirect(`${back}?notice=${enc(`${component.label} removed.`)}`);
 }
 
@@ -267,7 +281,7 @@ export async function approvePackage(formData: FormData) {
   }
   const db = tenantDb(ctx.resolved.id);
   await db.promoPackage.updateMany({ where: { id: loaded.pkg.id }, data: { status: "APPROVED", approvedAt: new Date(), approvedById: ctx.auth.user.id } });
-  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.auth.user.id, action: "package.approved", targetType: "promo_package", targetId: loaded.pkg.id });
+  await auditPromoWrite(ctx.scope, { action: "package.approved", targetType: "promo_package", targetId: loaded.pkg.id });
   for (const component of loaded.components) {
     await learnFromComponent({ organizationId: ctx.resolved.id, brand: ctx.brand, actorId: ctx.auth.user.id, component, promo: loaded.promo }).catch(() => undefined);
   }
@@ -286,14 +300,14 @@ export async function approvePackage(formData: FormData) {
 export async function reopenPackage(formData: FormData) {
   const { ctx, loaded, back } = await target(formData, "promo.approve");
   await reopenIfApproved(tenantDb(ctx.resolved.id), loaded.pkg.id);
-  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.auth.user.id, action: "package.reopened", targetType: "promo_package", targetId: loaded.pkg.id });
+  await auditPromoWrite(ctx.scope, { action: "package.reopened", targetType: "promo_package", targetId: loaded.pkg.id });
   redirect(`${back}?notice=Reopened.`);
 }
 
 export async function deletePackage(formData: FormData) {
   const { ctx, loaded } = await target(formData, "promo.write");
   await tenantDb(ctx.resolved.id).promoPackage.updateMany({ where: { id: loaded.pkg.id }, data: { deletedAt: new Date() } });
-  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.auth.user.id, action: "package.deleted", targetType: "promo_package", targetId: loaded.pkg.id });
+  await auditPromoWrite(ctx.scope, { action: "package.deleted", targetType: "promo_package", targetId: loaded.pkg.id });
   redirect(`/promo-studio/${loaded.promo.id}?tab=more&notice=${enc("Package deleted.")}#package`);
 }
 
@@ -303,8 +317,8 @@ export async function deletePackage(formData: FormData) {
 export async function refreshResearch(formData: FormData) {
   const { ctx, loaded, back } = await target(formData, "promo.write");
   await tenantDb(ctx.resolved.id).promoPackage.updateMany({ where: { id: loaded.pkg.id }, data: { researchStatus: "QUEUED", researchError: null } });
-  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.auth.user.id, action: "package.research.run", targetType: "promo_package", targetId: loaded.pkg.id });
-  after(() => runPackageResearch({ organizationId: ctx.resolved.id, packageId: loaded.pkg.id, brand: ctx.brand, actorId: ctx.auth.user.id }));
+  await auditPromoWrite(ctx.scope, { action: "package.research.run", targetType: "promo_package", targetId: loaded.pkg.id });
+  after(() => runPackageResearch({ organizationId: ctx.resolved.id, packageId: loaded.pkg.id, brand: ctx.brand, actorId: ctx.auth.user.id, chargeTo: ctx.scope.chargeTo }));
   redirect(`${back}?notice=${enc("Searching the web for timely hooks…")}#research`);
 }
 
@@ -319,6 +333,6 @@ export async function toggleFinding(formData: FormData) {
   if (!hit) redirect(`${back}#research`);
   const next = findings.map((f) => (f.id === id ? { ...f, checked: !f.checked } : f));
   await db.promoPackage.updateMany({ where: { id: loaded.pkg.id }, data: { research: next as unknown as Prisma.InputJsonValue } });
-  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.auth.user.id, action: hit.checked ? "package.research.unchecked" : "package.research.checked", targetType: "promo_package", targetId: loaded.pkg.id, metadata: { url: hit.sourceUrl } });
+  await auditPromoWrite(ctx.scope, { action: hit.checked ? "package.research.unchecked" : "package.research.checked", targetType: "promo_package", targetId: loaded.pkg.id, metadata: { url: hit.sourceUrl } });
   redirect(`${back}#research`);
 }

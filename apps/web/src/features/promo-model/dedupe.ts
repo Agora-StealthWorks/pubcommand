@@ -90,7 +90,9 @@ export const isMarketPublisher = (name: string | null | undefined) => MARKET_PUB
 
 /** A creative code worth matching on: 5+ letters and digits with both in it (never a 3-letter pub code, TBD or NONE). */
 export function isCreativeCodeKey(key: string): boolean {
-  return key.length >= 5 && /[A-Z]/.test(key) && /\d/.test(key) && !/^(TBD|NONE|NA|N\/A|TEST)/.test(key);
+  // Placeholders only ("TBD123", "NA1", "TEST01"): a real code that merely starts with those letters ("NAJMONSTER251",
+  // "TESLA1") is a creative code.
+  return key.length >= 5 && /[A-Z]/.test(key) && /\d/.test(key) && !/^(TBD|NONE|NA|TEST)\d*$/.test(key);
 }
 
 // ---------------------------------------------------------------------------------------------------------

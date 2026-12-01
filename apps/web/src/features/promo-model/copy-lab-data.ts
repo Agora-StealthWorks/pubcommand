@@ -60,10 +60,14 @@ export async function loadComparison(organizationId: string, brandId: string, id
 export type PrefillVariant = { label: string; promoId: string; versionId: string; words: number };
 export type Prefill = { sourcePromoId: string; title: string; product: string; bucket: PromoBucket | null; mailMonth: string | null; variants: PrefillVariant[] };
 
-/** "Open in Copy lab": the promo's current version and the given draft, with the promo's product, bucket and month. */
-export async function prefillFromPromo(organizationId: string, brandId: string, promoId: string, versionId: string | null): Promise<Prefill | null> {
+/**
+ * "Open in Copy lab": the promo's current version and the given draft, with the promo's product, bucket and month.
+ * `organizationId`/`brandId` are the promo's owner (the console passes any organization's, with `console`: every
+ * promo whatever its visibility).
+ */
+export async function prefillFromPromo(organizationId: string, brandId: string, promoId: string, versionId: string | null, options: { console?: boolean } = {}): Promise<Prefill | null> {
   const db = tenantDb(organizationId);
-  const promo = await db.promo.findFirst({ where: { id: promoId, brandId, deletedAt: null, ...(await ownerWhere(organizationId)) } });
+  const promo = await db.promo.findFirst({ where: { id: promoId, brandId, deletedAt: null, ...(options.console ? {} : await ownerWhere(organizationId)) } });
   if (!promo) return null;
   const versions = await db.promoVersion.findMany({ where: { promoId }, orderBy: { createdAt: "asc" }, select: { id: true, label: true, isPrimary: true, wordCount: true, mailMonth: true } });
   const current = versions.find((v) => v.id === promo.currentVersionId) ?? versions.find((v) => v.isPrimary) ?? null;

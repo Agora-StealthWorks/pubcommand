@@ -5,7 +5,7 @@ import { componentDocx, fileSafe } from "@/features/packager/export-docx";
 /** One component as its own Word file. */
 export async function GET(_request: Request, { params }: { params: Promise<{ slug: string; promoId: string; packageId: string; componentId: string }> }) {
   const { slug, promoId, packageId, componentId } = await params;
-  const access = await packagerAccess(slug);
+  const access = await packagerAccess(slug, promoId);
   if (access.kind !== "ok") return new Response("Not found", { status: 404 });
   const { ctx } = access;
   const loaded = await loadPackage(ctx.resolved.id, ctx.brand.id, promoId, packageId);

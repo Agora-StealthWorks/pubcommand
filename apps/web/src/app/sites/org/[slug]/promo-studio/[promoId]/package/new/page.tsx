@@ -19,13 +19,13 @@ export default async function NewPackagePage({
 }) {
   const { slug, promoId } = await params;
   const query = await searchParams;
-  const access = await packagerAccess(slug);
+  const access = await packagerAccess(slug, promoId);
   if (access.kind === "missing") notFound();
   if (access.kind === "denied") return <Denied title={access.title} />;
   if (!access.writable) return <Denied title="Starting a package needs promo.write" />;
   const { ctx } = access;
   if (!isUuid(promoId)) notFound();
-  const promo = await tenantDb(ctx.resolved.id).promo.findFirst({ where: { id: promoId, brandId: ctx.brand.id, deletedAt: null, ...(await ownerWhere(ctx.resolved.id)) }, select: { id: true, title: true, analysisStatus: true } });
+  const promo = await tenantDb(ctx.resolved.id).promo.findFirst({ where: { id: promoId, brandId: ctx.brand.id, deletedAt: null, ...(access.console ? {} : await ownerWhere(ctx.resolved.id)) }, select: { id: true, title: true, analysisStatus: true } });
   if (!promo) notFound();
 
   return (

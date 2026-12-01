@@ -1,7 +1,7 @@
 import { streamText, type AiInput } from "@pubcommand/ai";
 import { brandProfile, brandPromptContext } from "@pubcommand/core";
 import { tenantDb, type Prisma } from "@pubcommand/db";
-import { logAiUsage } from "../ai/usage";
+import { logAiUsage, type AiChargeTo } from "../ai/usage";
 import { currentAnalysisRow } from "./current";
 import { teachBrain } from "../brain/teach";
 import { getEditors, getPublications, publicationPromptBlock } from "../pubsetup/read";
@@ -145,6 +145,8 @@ export async function runPromoAnalysis(input: {
   promoId: string;
   brand: Brand;
   actorId: string | null;
+  /** The console analyzing another organization's promo: AI usage is logged on the console workspace (ai/usage.ts). */
+  chargeTo?: AiChargeTo | null;
 }): Promise<void> {
   const key = `${input.organizationId}:${input.promoId}`;
   if (running.has(key)) return;
@@ -193,7 +195,7 @@ export async function runPromoAnalysis(input: {
     });
     await saving;
     if (answer.status === "unavailable") return void (await fail(answer.reason));
-    await logAiUsage({ organizationId: input.organizationId, moduleId: "promo-studio", feature: "promo.analyze", actorId: input.actorId, usage: answer.status === "failed" ? (answer.usage ?? { model: "claude-opus-5-5", inputTokens: 0, outputTokens: 0 }) : answer.usage });
+    await logAiUsage({ organizationId: input.organizationId, moduleId: "promo-studio", feature: "promo.analyze", actorId: input.actorId, chargeTo: input.chargeTo, usage: answer.status === "failed" ? (answer.usage ?? { model: "claude-opus-5-5", inputTokens: 0, outputTokens: 0 }) : answer.usage });
     if (answer.status === "failed") return void (await fail(answer.reason));
 
     const stored = buildStored({ raw: answer.text, finished: answer.status === "ok", visual, matches: context.matches });
@@ -252,7 +254,7 @@ export async function runPromoAnalysis(input: {
     const meta = { publisher: promo.publisher || digest.detected.publisher, gurus: promo.gurus.length ? promo.gurus : digest.detected.gurus, product: promo.product || digest.detected.product, promoCode: promo.promoCode, analyzedAt: new Date() };
     await teachAnalysis({ organizationId: input.organizationId, brand: input.brand, promo, stored, fk, meta, intel: parsed.intel, score, actorId: input.actorId });
     // The promo breakdown (unless staff edited it) and the blind prediction, in the background.
-    await afterReview({ organizationId: input.organizationId, brandId: promo.brandId, promoId: promo.id, sections: stored.sections, actorId: input.actorId }).catch(() => undefined);
+    await afterReview({ organizationId: input.organizationId, brandId: promo.brandId, promoId: promo.id, sections: stored.sections, actorId: input.actorId, chargeTo: input.chargeTo }).catch(() => undefined);
   } catch (error) {
     await fail(error instanceof Error ? error.message : "The analysis failed.");
   } finally {

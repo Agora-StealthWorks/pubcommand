@@ -1,6 +1,7 @@
 "use server";
 
 import { appendOrgAudit, platformTx, tenantDb } from "@pubcommand/db";
+import { auditPromoWrite, isConsoleContext, ownerDeleteWarning, ownerNameOf, promoScope, type PromoScope } from "./record-scope";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
@@ -46,13 +47,15 @@ function details(formData: FormData) {
   };
 }
 
-function startAnalysis(ctx: Awaited<ReturnType<typeof promoContext>>, promoId: string) {
+/** Analyze in the background, in the promo's own organization and brand (the owner's, from the console). */
+function startAnalysis(scope: { organizationId: string; brand: Parameters<typeof runPromoAnalysis>[0]["brand"]; actorId: string; chargeTo?: PromoScope["chargeTo"] }, promoId: string) {
   after(() =>
     runPromoAnalysis({
-      organizationId: ctx.resolved.id,
+      organizationId: scope.organizationId,
       promoId,
-      brand: ctx.brand,
-      actorId: ctx.auth.user.id,
+      brand: scope.brand,
+      actorId: scope.actorId,
+      chargeTo: scope.chargeTo ?? null,
     }),
   );
 }
@@ -126,7 +129,7 @@ export async function createPromo(formData: FormData) {
     targetId: promo.id,
     metadata: { publisherId: links.publisherId, publicationId: links.publicationId, gurus: links.guruIds.length },
   });
-  startAnalysis(ctx, promo.id);
+  startAnalysis({ organizationId: ctx.resolved.id, brand: ctx.brand, actorId: ctx.auth.user.id }, promo.id);
   redirect(`/promo-studio/${promo.id}`);
 }
 
@@ -142,54 +145,63 @@ export async function suggestReportingCodes(publicationId: string): Promise<stri
   return suggestCreativeCodes({ publicationId: id, organizationId: ctx.resolved.id, console: ctx.resolved.slug === CONSOLE_ORG_SLUG });
 }
 
+/**
+ * The promo and the scope it is changed in (record-scope.ts): the organization's own promo (a "Platform admins only"
+ * promo is hidden from its organization), or, in the console, any organization's live promo in its owning organization.
+ */
 async function ownPromo(ctx: Awaited<ReturnType<typeof promoContext>>, promoId: string) {
-  // A "Platform admins only" promo is hidden from its organization (the console workspace opens every promo).
-  const inConsole = ctx.resolved.slug === CONSOLE_ORG_SLUG;
-  const promo = await tenantDb(ctx.resolved.id).promo.findFirst({ where: { id: promoId, deletedAt: null, ...(inConsole ? {} : { AND: [OWNER_VISIBLE] }) } });
+  const scope = await promoScope(ctx, promoId);
+  if (!scope) redirect(isConsoleContext(ctx) ? "/promo-studio?error=That promo no longer exists, or you do not have permission." : "/promo-studio?error=That promo no longer exists.");
+  const promo = await tenantDb(scope.organizationId).promo.findFirst({ where: { id: promoId, brandId: scope.console ? scope.brandId : undefined, deletedAt: null, ...(scope.console ? {} : { AND: [OWNER_VISIBLE] }) } });
   if (!promo) redirect("/promo-studio?error=That promo no longer exists.");
-  return promo;
+  return { scope, promo };
 }
 
 export async function reanalyzePromo(formData: FormData) {
   const ctx = await promoContext("promo.write");
-  const promo = await ownPromo(ctx, text(formData, "promoId", 40));
-  await tenantDb(ctx.resolved.id).promo.updateMany({ where: { id: promo.id }, data: { analysisStatus: "QUEUED", analysisError: null } });
-  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.auth.user.id, action: "promo.reanalyzed", targetType: "promo", targetId: promo.id });
-  startAnalysis(ctx, promo.id);
+  const { scope, promo } = await ownPromo(ctx, text(formData, "promoId", 40));
+  await tenantDb(scope.organizationId).promo.updateMany({ where: { id: promo.id }, data: { analysisStatus: "QUEUED", analysisError: null } });
+  await auditPromoWrite(scope, { action: "promo.reanalyzed", targetType: "promo", targetId: promo.id });
+  startAnalysis(scope, promo.id);
   redirect(`/promo-studio/${promo.id}`);
 }
 
 export async function updatePromoDetails(formData: FormData) {
   const ctx = await promoContext("promo.write");
-  const promo = await ownPromo(ctx, text(formData, "promoId", 40));
+  const { scope, promo } = await ownPromo(ctx, text(formData, "promoId", 40));
   const title = text(formData, "title", 200) || promo.title;
   const next = details(formData);
-  await tenantDb(ctx.resolved.id).promo.updateMany({ where: { id: promo.id }, data: { title, ...next } });
+  await tenantDb(scope.organizationId).promo.updateMany({ where: { id: promo.id }, data: { title, ...next } });
   // A new code or type changes which results match and which cohort the promo ranks in.
-  if (next.promoCode !== promo.promoCode) await setCreativeCode(ctx.resolved.id, promo.id, next.promoCode?.split(/[,;\n]+/)[0]!.trim() || null);
-  if (next.promoCode !== promo.promoCode || next.promoType !== promo.promoType) await retier(ctx.resolved.id, ctx.brand.id);
-  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.auth.user.id, action: "promo.updated", targetType: "promo", targetId: promo.id });
+  if (next.promoCode !== promo.promoCode) await setCreativeCode(scope.organizationId, promo.id, next.promoCode?.split(/[,;\n]+/)[0]!.trim() || null);
+  if (next.promoCode !== promo.promoCode || next.promoType !== promo.promoType) await retier(scope.organizationId, promo.brandId);
+  await auditPromoWrite(scope, { action: "promo.updated", targetType: "promo", targetId: promo.id });
   redirect(`/promo-studio/${promo.id}?tab=more&notice=Saved.#details`);
 }
 
 export async function deletePromo(formData: FormData) {
   const ctx = await promoContext("promo.write");
-  const promo = await ownPromo(ctx, text(formData, "promoId", 40));
-  await tenantDb(ctx.resolved.id).promo.updateMany({ where: { id: promo.id }, data: { deletedAt: new Date() } });
-  await retier(ctx.resolved.id, ctx.brand.id);
-  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.auth.user.id, action: "promo.deleted", targetType: "promo", targetId: promo.id });
+  const { scope, promo } = await ownPromo(ctx, text(formData, "promoId", 40));
+  // The console deleting another organization's promo, or a market promo, must confirm the owner first.
+  const warning = ownerDeleteWarning({ console: scope.console, ownerName: await ownerNameOf(scope), market: promo.ownership === "external" });
+  if (warning && formData.get("confirmOwner") !== "on") {
+    redirect(`/promo-studio/${promo.id}?tab=more&error=${encodeURIComponent(`${warning} Tick the box to confirm.`)}#history`);
+  }
+  await tenantDb(scope.organizationId).promo.updateMany({ where: { id: promo.id }, data: { deletedAt: new Date() } });
+  await retier(scope.organizationId, promo.brandId);
+  await auditPromoWrite(scope, { action: "promo.deleted", targetType: "promo", targetId: promo.id, ...(warning ? { metadata: { ownerConfirmed: true } } : {}) });
   redirect("/promo-studio?notice=Promo deleted.");
 }
 
 export async function addPromoFile(formData: FormData) {
   const ctx = await promoContext("promo.write");
-  const promo = await ownPromo(ctx, text(formData, "promoId", 40));
+  const { scope, promo } = await ownPromo(ctx, text(formData, "promoId", 40));
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) redirect(`/promo-studio/${promo.id}?tab=more&error=Choose a file.#files`);
   if (file.size > MAX_FILE_BYTES) redirect(`/promo-studio/${promo.id}?tab=more&error=That file is over 50 MB.#files`);
-  await tenantDb(ctx.resolved.id).promoFile.create({
+  const created = await tenantDb(scope.organizationId).promoFile.create({
     data: {
-      organizationId: ctx.resolved.id,
+      organizationId: scope.organizationId,
       promoId: promo.id,
       kind: "supplemental",
       category: text(formData, "category", 60) || null,
@@ -198,13 +210,17 @@ export async function addPromoFile(formData: FormData) {
       size: file.size,
       data: new Uint8Array(await file.arrayBuffer()),
     },
+    select: { id: true },
   });
+  await auditPromoWrite(scope, { action: "promo_file.created", targetType: "promo_file", targetId: created.id, metadata: { promoId: promo.id } });
   redirect(`/promo-studio/${promo.id}?tab=more&notice=File added.#files`);
 }
 
 export async function removePromoFile(formData: FormData) {
   const ctx = await promoContext("promo.write");
-  const promo = await ownPromo(ctx, text(formData, "promoId", 40));
-  await tenantDb(ctx.resolved.id).promoFile.deleteMany({ where: { id: text(formData, "fileId", 40), promoId: promo.id, kind: "supplemental" } });
+  const { scope, promo } = await ownPromo(ctx, text(formData, "promoId", 40));
+  const fileId = text(formData, "fileId", 40);
+  const removed = await tenantDb(scope.organizationId).promoFile.deleteMany({ where: { id: fileId, promoId: promo.id, kind: "supplemental" } });
+  if (removed.count) await auditPromoWrite(scope, { action: "promo_file.removed", targetType: "promo_file", targetId: fileId, metadata: { promoId: promo.id } });
   redirect(`/promo-studio/${promo.id}?tab=more&notice=File removed.#files`);
 }

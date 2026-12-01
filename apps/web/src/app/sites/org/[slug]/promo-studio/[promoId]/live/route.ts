@@ -3,6 +3,7 @@ import { tenantDb } from "@pubcommand/db";
 import { isStale } from "@/features/promos/server";
 import { getOrgContext } from "@/lib/org";
 import { ownerWhere } from "@/features/promo-model/visibility";
+import { promoScope } from "@/features/promos/record-scope";
 
 /** The analysis answer so far, for the live view to poll while a run streams. */
 export async function GET(_request: Request, { params }: { params: Promise<{ slug: string; promoId: string }> }) {
@@ -12,9 +13,12 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
     return Response.json({ error: "Not found" }, { status: 404 });
   }
   if (!/^[0-9a-f-]{36}$/i.test(promoId)) return Response.json({ error: "Not found" }, { status: 404 });
-  const promo = await tenantDb(ctx.resolved.id).promo.findFirst({
+  // The console reads any organization's promo (in its owning organization and brand).
+  const scope = await promoScope(ctx, promoId);
+  if (!scope) return Response.json({ error: "Not found" }, { status: 404 });
+  const promo = await tenantDb(scope.organizationId).promo.findFirst({
     // "Platform admins only" promos are hidden from their organization (the console reads them).
-    where: { id: promoId, brandId: ctx.brand.id, deletedAt: null, ...(await ownerWhere(ctx.resolved.id)) },
+    where: { id: promoId, brandId: scope.brandId, deletedAt: null, ...(scope.console ? {} : await ownerWhere(scope.organizationId)) },
     select: { analysisStatus: true, analysisError: true, analysisLive: true, analysisStartedAt: true, updatedAt: true },
   });
   if (!promo) return Response.json({ error: "Not found" }, { status: 404 });

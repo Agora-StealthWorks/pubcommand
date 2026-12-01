@@ -43,6 +43,12 @@ describe("dedupe helpers", () => {
     expect(isCreativeCodeKey("TPU")).toBe(false);
     expect(isCreativeCodeKey("TBD123")).toBe(false);
     expect(isCreativeCodeKey("TPU1234")).toBe(true);
+    // Real codes that only start with placeholder letters (Banyan Hill's NAJ, a random NA… code) are creative codes.
+    expect(isCreativeCodeKey("NAJMONSTER251")).toBe(true);
+    expect(isCreativeCodeKey("NA7031SALE1")).toBe(true);
+    expect(isCreativeCodeKey("TESTA1")).toBe(true);
+    expect(isCreativeCodeKey("NONE12")).toBe(false);
+    expect(isCreativeCodeKey("TEST01")).toBe(false);
     const a = shingles(copy(1));
     expect(jaccard(a, shingles(copy(1)))).toBe(1);
     expect(jaccard(a, shingles(copy(2)))).toBeLessThan(0.05);

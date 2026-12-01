@@ -9,6 +9,8 @@ model AiUsageLog {
   inputTokens    Int          @map("input_tokens")
   outputTokens   Int          @map("output_tokens")
   createdById    String?      @map("created_by_id") @db.Uuid
+  /// Context for spend made on another organization's record (the console: { ownerOrganizationId, promoId, via }).
+  metadata       Json?
   createdAt      DateTime     @default(now()) @map("created_at")
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 

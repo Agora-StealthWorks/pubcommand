@@ -5,6 +5,7 @@ import { promoPage } from "@/features/promos/guard";
 import { InsightsNav } from "@/features/promos/insights-view";
 import { createComparison } from "@/features/promo-model/copy-lab-actions";
 import { listComparisons, prefillFromPromo, topPickRecord } from "@/features/promo-model/copy-lab-data";
+import { promoScope } from "@/features/promos/record-scope";
 import { ComparisonList, HonestLine } from "@/features/promo-model/ui/copy-lab-view";
 import { CopyLabNewForm } from "@/features/promo-model/ui/copy-lab-new-form";
 
@@ -25,7 +26,10 @@ export default async function CopyLabPage({
   const [rows, record, prefill] = await Promise.all([
     listComparisons(ctx.resolved.id, ctx.brand.id),
     topPickRecord(ctx.resolved.id, ctx.brand.id),
-    showForm && query.promo ? prefillFromPromo(ctx.resolved.id, ctx.brand.id, query.promo, query.version ?? null) : Promise.resolve(null),
+    // In the console, a promo of any organization (its owner's rows); the comparison itself is saved in the console workspace.
+    showForm && query.promo
+      ? promoScope(ctx, query.promo).then((scope) => (scope ? prefillFromPromo(scope.organizationId, scope.brandId, query.promo!, query.version ?? null, { console: scope.console }) : null))
+      : Promise.resolve(null),
   ]);
   return (
     <div className="space-y-5">

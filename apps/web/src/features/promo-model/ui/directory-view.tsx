@@ -39,9 +39,12 @@ function typeLabel(row: DirectoryRow): string {
   return row.promoType || "—";
 }
 
-/** Own promos open their record; market and shared promos open the read-only profile. */
-const rowHref = (row: DirectoryRow) =>
-  row.scope === "market" ? `/promo-studio/market/${row.id}` : row.scope === "shared" ? `/promo-studio/shared/${row.id}` : `/promo-studio/${row.id}`;
+/**
+ * Own promos open their record; on an organization site market and shared promos open the read-only profile. In the
+ * console every row (any organization's, market promos included) opens the full record with every control.
+ */
+export const rowHref = (row: Pick<DirectoryRow, "id" | "scope">, inConsole = false) =>
+  inConsole ? `/promo-studio/${row.id}` : row.scope === "market" ? `/promo-studio/market/${row.id}` : row.scope === "shared" ? `/promo-studio/shared/${row.id}` : `/promo-studio/${row.id}`;
 
 /** "Monument Traders Alliance · The Oxford Group" (console, and other organizations' shared rows), or the brand only (own rows). */
 const ownerLine = (row: DirectoryRow, withOrg: boolean) =>
@@ -296,7 +299,7 @@ export function PromoDirectory({
         <ul className="divide-y divide-line overflow-hidden rounded-b-xl border border-line bg-white md:hidden" aria-label="Promos">
           {result.rows.map((row) => (
             <li key={row.id}>
-              <Link href={rowHref(row)} className="flex items-start gap-3 px-3 py-3 hover:bg-canvas">
+              <Link href={rowHref(row, inConsole)} className="flex items-start gap-3 px-3 py-3 hover:bg-canvas">
                 <span className="min-w-0 flex-1">
                   <span className="block font-semibold leading-snug text-ink [overflow-wrap:anywhere]">{row.title}</span>
                   {row.gurus.length ? <span className="block truncate text-xs text-muted">{row.gurus.join(", ")}</span> : null}
@@ -318,10 +321,10 @@ export function PromoDirectory({
         </ul>
         <div className="hidden overflow-hidden rounded-b-xl border border-line bg-white md:block">
           <TableScroll>
-            <table className="w-full min-w-[60rem] text-sm">
+            <table className="w-full min-w-[64rem] text-sm [overflow-wrap:normal]">
               <thead className="border-b border-line bg-canvas text-left text-xs uppercase tracking-wide text-muted">
                 <tr>
-                  <th scope="col" className="px-3 py-2 font-semibold">{sortLink("title", "Promo")}</th>
+                  <th scope="col" className="min-w-[14rem] px-3 py-2 font-semibold">{sortLink("title", "Promo")}</th>
                   {showOwner ? <th scope="col" className="px-2 py-2 font-semibold">{inConsole || othersShown ? "Organization · Brand" : "Brand"}</th> : null}
                   <th scope="col" className="px-2 py-2 font-semibold">Publisher</th>
                   <th scope="col" className="px-2 py-2 font-semibold">Pub</th>
@@ -334,12 +337,12 @@ export function PromoDirectory({
               </thead>
               <tbody className="divide-y divide-line">
                 {result.rows.map((row) => {
-                  const href = rowHref(row);
+                  const href = rowHref(row, inConsole);
                   return (
                     <tr key={row.id} className="relative hover:bg-canvas">
-                      <td className="max-w-[22rem] px-3 py-2.5">
+                      <td className="min-w-[14rem] max-w-[22rem] px-3 py-2.5">
                         {/* The title link covers the whole row, so a click anywhere opens the profile. */}
-                        <Link href={href} className="block truncate font-semibold text-ink after:absolute after:inset-0 after:content-[''] hover:text-accent">
+                        <Link href={href} className="line-clamp-2 font-semibold leading-snug text-ink after:absolute after:inset-0 after:content-[''] hover:text-accent">
                           {row.title}
                         </Link>
                         {row.gurus.length ? <span className={`block truncate text-xs text-muted ${row.legacy?.gurus ? "italic" : ""}`}>{row.gurus.join(", ")}</span> : null}
@@ -347,15 +350,15 @@ export function PromoDirectory({
                         {row.missingLinks && inConsole ? <span className="block text-xs font-medium text-[#b54708]" title="Open the promo to add its publisher and guru">Needs publisher and guru</span> : null}
                       </td>
                       {showOwner ? (
-                        <td className="max-w-[14rem] px-2 py-2.5 text-xs">
+                        <td className="min-w-[10rem] max-w-[14rem] px-2 py-2.5 text-xs">
                           {(inConsole || row.scope === "shared") && row.organizationName ? <span className="block truncate font-medium text-ink">{row.organizationName}</span> : null}
                           <span className="block truncate text-muted">{row.brandName ?? "—"}</span>
                           {row.scope === "shared" ? <span className="block text-[11px] text-muted">read-only</span> : null}
                         </td>
                       ) : null}
-                      <td className="px-2 py-2.5">{row.publisher ? <Legacy on={row.legacy?.publisher}>{row.publisher}</Legacy> : <span className="text-muted">—</span>}</td>
-                      <td className="px-2 py-2.5 font-mono text-xs">{row.publication ? <Legacy on={row.legacy?.publication}>{row.publication}</Legacy> : <span className="text-muted">—</span>}</td>
-                      <td className="px-2 py-2.5 font-mono text-xs">{row.creativeCode ?? <span className="text-muted">—</span>}</td>
+                      <td className="min-w-[7rem] px-2 py-2.5">{row.publisher ? <Legacy on={row.legacy?.publisher}>{row.publisher}</Legacy> : <span className="text-muted">—</span>}</td>
+                      <td className="whitespace-nowrap px-2 py-2.5 font-mono text-xs">{row.publication ? <Legacy on={row.legacy?.publication}>{row.publication}</Legacy> : <span className="text-muted">—</span>}</td>
+                      <td className="whitespace-nowrap px-2 py-2.5 font-mono text-xs">{row.creativeCode ?? <span className="text-muted">—</span>}</td>
                       <td className="whitespace-nowrap px-2 py-2.5" title={row.typeSource ? BUCKET_SOURCE_LABEL[row.typeSource as BucketSource] : undefined}>{typeLabel(row)}</td>
                       <td className="whitespace-nowrap px-2 py-2.5">
                         <MailDateCell date={row.mailDate} />

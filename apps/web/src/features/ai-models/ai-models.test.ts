@@ -18,7 +18,7 @@ function sources(dir: string): string[] {
 }
 
 describe("AI Models: every AI call names a listed feature", () => {
-  const CALL = /\b(runStructured|runText|streamText|runChat)(<[^()]*?>)?\(\{([\s\S]{0,200})/g;
+  const CALL = /\b(runStructured|runStructuredOpenRouter|runText|streamText|runChat)(<[^()]*?>)?\(\{([\s\S]{0,200})/g;
   const files = sources(SRC).filter((file) => readFileSync(file, "utf8").includes("@pubcommand/ai"));
 
   it("finds a feature id on each call and lists it on the AI Models page", () => {

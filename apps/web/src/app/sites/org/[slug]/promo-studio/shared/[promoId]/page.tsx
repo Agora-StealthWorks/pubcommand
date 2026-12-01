@@ -23,9 +23,9 @@ async function readOnly(): Promise<void> {
 const BAND_TONE = { high: "ok", middle: "neutral", low: "warn" } as const;
 
 /**
- * Another organization's promo, read-only: one shown to all organizations (Shared by other organizations),
- * or, in the admin console, any promo of the complete collection. Grades, results tier and mail date; the copy only
- * when the owner shares it. Never revenue, never editing, drafts or scoring.
+ * Another organization's promo, read-only: one shown to all organizations (Shared by other organizations). Grades,
+ * results tier and mail date; the copy only when the owner shares it. Never revenue, never editing, drafts or scoring.
+ * The admin console has no read-only limits: its old links here open the full promo record (every control).
  */
 export default async function SharedPromoPage({
   params,
@@ -40,6 +40,8 @@ export default async function SharedPromoPage({
   if ("denied" in access) return access.denied === "notfound" ? notFound() : <Denied title={access.denied} />;
   const { ctx } = access;
   const inConsole = ctx.resolved.slug === CONSOLE_ORG_SLUG;
+  // The console opens every promo with full controls on the promo record page.
+  if (inConsole) redirect(`/promo-studio/${encodeURIComponent(promoId)}${query.version ? `?version=${encodeURIComponent(query.version)}` : ""}`);
   const shared = await loadSharedPromo({ organizationId: ctx.resolved.id, console: inConsole }, promoId, query.version);
   if (!shared) notFound();
   // The viewer's own promo opens its own record.
