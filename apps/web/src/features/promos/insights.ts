@@ -291,6 +291,7 @@ export async function runLessonClustering(input: { organizationId: string; runId
       where: { brandId: input.brand.id, OR: [{ origin: "manual" }, { edited: true }, { pinned: true }, { hidden: true }, { sharedAt: { not: null } }] },
     });
     const answer = await runStructured<LessonAnswer>({
+      feature: "promos.lessons",
       system: LESSON_SYSTEM,
       input: [{ type: "text", text: lessonPrompt({ brandContext: brandPromptContext(brandProfile(input.brand)), items, existing: kept.map((k) => ({ title: k.title, body: k.body })) }) }],
       schema: LESSON_SCHEMA,

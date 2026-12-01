@@ -167,7 +167,7 @@ async function readMeta(book: BookRow, first: Section | undefined, save: (data: 
   const base: BookMeta = { id: book.id, title: book.title, author: book.author, category: book.category, niche: (["finance", "health", "general"] as const).find((n) => n === book.niche) ?? "general" };
   if (!first || book.title !== titleFromFilename(book.filename)) return base;
   const input: AiInput[] = first.type === "text" ? [{ type: "text", text: first.text.slice(0, 8000) }] : [first];
-  const result = await runStructured<{ title: string; author: string | null; category: string; niche: BookMeta["niche"] }>({ system: META_SYSTEM, input, schema: META_SCHEMA as unknown as Record<string, unknown>, effort: "low", maxTokens: 1000 });
+  const result = await runStructured<{ title: string; author: string | null; category: string; niche: BookMeta["niche"] }>({ feature: "master-brain.book-details", system: META_SYSTEM, input, schema: META_SCHEMA as unknown as Record<string, unknown>, effort: "low", maxTokens: 1000 });
   if (result.status !== "ok") return base;
   const meta: BookMeta = {
     id: book.id,
@@ -226,6 +226,7 @@ export async function learnNextBook(now = Date.now()): Promise<BookRunReport> {
         return { book: book.id, sectionsRead: read, notesWritten: written, status: "READING" };
       }
       const result = await runStructured<unknown>({
+        feature: "master-brain.book-learn",
         system: LESSON_SYSTEM,
         input: [{ type: "text", text: `Book: ${meta.title}${meta.author ? ` by ${meta.author}` : ""}. Section ${n + 1} of ${sections.count}.` }, await sections.get(n)],
         schema: LESSON_SCHEMA as unknown as Record<string, unknown>,
@@ -247,7 +248,7 @@ export async function learnNextBook(now = Date.now()): Promise<BookRunReport> {
     let extra = 0;
     if (lessons.length) {
       const joined = lessons.map((l) => `## ${l.title}\n\n${l.body.replace(/^---[\s\S]*?---\n/, "")}`).join("\n\n").slice(0, SUMMARY_INPUT_MAX);
-      const result = await runStructured<{ summary: string; frameworks: string }>({ system: SUMMARY_SYSTEM, input: [{ type: "text", text: `Book: ${meta.title}${meta.author ? ` by ${meta.author}` : ""}\n\n${joined}` }], schema: SUMMARY_SCHEMA as unknown as Record<string, unknown>, effort: "medium", maxTokens: 16000 });
+      const result = await runStructured<{ summary: string; frameworks: string }>({ feature: "master-brain.book-summary", system: SUMMARY_SYSTEM, input: [{ type: "text", text: `Book: ${meta.title}${meta.author ? ` by ${meta.author}` : ""}\n\n${joined}` }], schema: SUMMARY_SCHEMA as unknown as Record<string, unknown>, effort: "medium", maxTokens: 16000 });
       if (result.status !== "ok") throw new Error(`Summary: ${result.status === "failed" ? result.reason : "the AI is not set up"}`);
       if (result.data.summary?.trim() && (await upsertNote(summaryKey(book.id), summaryNote(meta, result.data.summary), meta, lease, { part: "summary" }))) extra += 1;
       if (result.data.frameworks?.trim() && (await upsertNote(frameworksKey(book.id), frameworksNote(meta, result.data.frameworks), meta, lease, { part: "frameworks" }))) extra += 1;

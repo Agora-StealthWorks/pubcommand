@@ -38,6 +38,7 @@ export async function runFormSummary(input: { organizationId: string; formId: st
       return void (await fail(`A summary needs at least ${MIN_RESPONSES_FOR_SUMMARY} complete responses. This form has ${stats.complete}.`));
     }
     const answer = await runStructured<FormSummaryResult>({
+      feature: "forms.summary",
       system: SUMMARY_SYSTEM,
       input: [{ type: "text", text: summaryPrompt({ brandContext: brandPromptContext(brandProfile(input.brand)), formTitle: form.title, stats }) }],
       schema: SUMMARY_SCHEMA as unknown as Record<string, unknown>,

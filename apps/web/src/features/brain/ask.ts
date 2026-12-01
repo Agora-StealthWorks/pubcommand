@@ -53,6 +53,7 @@ export async function runAsk(input: {
     });
 
     const result = await runStructured<AskAnswerRaw>({
+      feature: "knowledge.ask",
       system: ASK_SYSTEM,
       input: [{ type: "text", text: askPrompt({ question: row.question, scopeLabel: input.scopeLabel, brandContext: input.brandContext, sources }) }],
       schema: ASK_SCHEMA,

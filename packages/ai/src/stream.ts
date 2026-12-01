@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { aiInputBlock, type AiEffort, type AiInput, type AiUsage } from "./index";
-import { aiClient, aiKeyName, aiUnavailableReason, providerExtras, providerModel, trackCost } from "./provider";
+import { aiClient, aiKeyName, aiProvider, aiUnavailableReason, currentLane, providerExtras, providerModel, trackCost } from "./provider";
+import { chooseModel, currentFeature, logAiCall, snapshotInput } from "./telemetry";
 
 export type AiStreamRequest = {
   /** Stable instructions. Cached, so keep anything per-request out of it. */
@@ -11,6 +12,8 @@ export type AiStreamRequest = {
   effort?: AiEffort;
   maxTokens?: number;
   model?: string;
+  /** Which feature is asking (for the console's AI Models page). */
+  feature?: string;
   /**
    * Called with the text so far as it streams. May be async; calls never overlap
    * (a slow handler is skipped for the deltas that arrive meanwhile and catches
@@ -48,6 +51,33 @@ function readable(error: unknown): string {
 export async function streamText(request: AiStreamRequest): Promise<AiStreamResult> {
   const unavailable = aiUnavailableReason();
   if (unavailable) return { status: "unavailable", reason: unavailable };
+  const feature = currentFeature(request.feature);
+  const choice = chooseModel(feature, request.model, DEFAULT_STREAM_MODEL);
+  const started = Date.now();
+  const result = await streamCall({ ...request, model: choice.model });
+  logAiCall({
+    feature,
+    choice,
+    started,
+    provider: aiProvider(),
+    lane: currentLane(),
+    request: {
+      kind: "stream",
+      system: request.system,
+      ...(request.context ? { context: request.context } : {}),
+      input: snapshotInput(request.input),
+      ...(request.effort ? { effort: request.effort } : {}),
+      ...(request.maxTokens ? { maxTokens: request.maxTokens } : {}),
+    },
+    status: result.status === "ok" ? "ok" : result.status === "truncated" ? "truncated" : "failed",
+    ...(result.status === "ok" ? {} : { error: result.reason }),
+    ...(result.status !== "unavailable" && result.usage ? { usage: result.usage } : {}),
+    output: result.status === "unavailable" ? null : result.text,
+  });
+  return result;
+}
+
+async function streamCall(request: AiStreamRequest): Promise<AiStreamResult> {
   let text = "";
   let busy = false;
   let pending = false;

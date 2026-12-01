@@ -294,7 +294,7 @@ export async function issueAssistAction(_prev: AssistState, formData: FormData):
   const issue = await ownIssue(ctx, field(formData, "issueId", 40));
   const prompt = field(formData, "prompt", 4000);
   const context = [brandPromptContext(brandProfile(ctx.brand)), issue.body ? `Current draft:\n${issue.body.slice(0, 12000)}` : ""].filter(Boolean).join("\n\n");
-  const result = await writingAssist({ organizationId: ctx.resolved.id, issueTitle: issue.title, prompt: prompt ? `${context}\n\nRequest: ${prompt}` : "" }, runText);
+  const result = await writingAssist({ organizationId: ctx.resolved.id, issueTitle: issue.title, prompt: prompt ? `${context}\n\nRequest: ${prompt}` : "" }, (request) => runText({ ...request, feature: "editorial.writing-assist" }));
   if (result.status === "ok") {
     await logAiUsage({ organizationId: ctx.resolved.id, moduleId: "editorial", feature: "calendar.issue.assist", actorId: ctx.actorId, usage: result.usage });
     return { status: "ok", text: result.text };

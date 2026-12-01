@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { aiInputBlock, schemaProblem, type AiEffort, type AiInput, type AiUsage } from "./index";
-import { aiClient, aiKeyName, aiUnavailableReason, providerExtras, providerModel, trackCost } from "./provider";
+import { aiClient, aiKeyName, aiProvider, aiUnavailableReason, currentLane, providerExtras, providerModel, trackCost } from "./provider";
+import { chooseModel, currentFeature, logAiCall, snapshotInput } from "./telemetry";
 import { strictSafeSchema } from "./strict-schema";
 
 /**
@@ -43,6 +44,8 @@ export type ChatRequest = {
   /** Most model calls in one turn (each tool round is one). */
   maxSteps?: number;
   model?: string;
+  /** Which feature is asking (for the console's AI Models page). */
+  feature?: string;
   /** The answer text so far. Calls never overlap; errors it throws are ignored. */
   onText?: (text: string) => void | Promise<void>;
   /** Called after each tool runs. */
@@ -91,6 +94,34 @@ export function historyMessages(history: readonly ChatTurn[]): Anthropic.Beta.Be
 export async function runChat(request: ChatRequest): Promise<ChatResult> {
   const unavailable = aiUnavailableReason();
   if (unavailable) return { status: "unavailable", reason: unavailable };
+  const feature = currentFeature(request.feature);
+  const choice = chooseModel(feature, request.model, DEFAULT_CHAT_MODEL);
+  const started = Date.now();
+  const result = await chatTurn({ ...request, model: choice.model });
+  logAiCall({
+    feature,
+    choice,
+    started,
+    provider: aiProvider(),
+    lane: currentLane(),
+    request: {
+      kind: "chat",
+      system: request.system,
+      history: request.history.filter((turn) => turn.content.trim()).map((turn) => ({ role: turn.role, content: turn.content })),
+      input: snapshotInput(request.input),
+      ...(request.effort ? { effort: request.effort } : {}),
+      ...(request.maxTokens ? { maxTokens: request.maxTokens } : {}),
+      tools: request.tools.map((tool) => tool.name),
+    },
+    status: result.status === "ok" ? "ok" : result.status === "unavailable" ? "unavailable" : "failed",
+    ...(result.status === "ok" ? {} : { error: result.reason }),
+    ...(result.status !== "unavailable" && result.usage ? { usage: result.usage } : {}),
+    output: result.status === "unavailable" ? null : result.text,
+  });
+  return result;
+}
+
+async function chatTurn(request: ChatRequest): Promise<ChatResult> {
   const activity: ChatActivity[] = [];
   const usage: AiUsage = { model: request.model ?? DEFAULT_CHAT_MODEL, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 };
   let text = "";

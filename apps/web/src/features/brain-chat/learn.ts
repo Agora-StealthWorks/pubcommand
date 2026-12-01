@@ -164,6 +164,7 @@ export async function learnFromChats(): Promise<LearnReport> {
       }
       const related = await relatedNotes(exchange);
       const result = await runStructured<unknown>({
+        feature: "brain-chat.learn",
         system: LEARN_SYSTEM,
         input: [{ type: "text", text: exchangeText(exchange, related) }],
         schema: LEARN_SCHEMA as unknown as Record<string, unknown>,

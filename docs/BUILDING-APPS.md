@@ -71,7 +71,7 @@ END $$;
 
 ## AI
 
-- `runStructured<T>({ system, input, schema, effort })` returns JSON matching a JSON Schema; `runText({ system, prompt })` returns prose. Both are in `@pubcommand/ai`, never throw, and return `status: "unavailable"` when no AI key is set (`docs/AI-PROVIDERS.md`). Show that reason to the user; do not fake output.
+- `runStructured<T>({ system, input, schema, effort })` returns JSON matching a JSON Schema; `runText({ system, prompt })` returns prose. Both are in `@pubcommand/ai`, never throw, and return `status: "unavailable"` when no AI key is set (`docs/AI-PROVIDERS.md`). Show that reason to the user; do not fake output. Always pass `feature: "<area>.<what>"` and add it to `AI_FEATURES` (`apps/web/src/features/ai-models/features.ts`): that is how Console → AI Models reports the call and lets an admin change its model.
 - Schemas: every object needs `additionalProperties: false` and every property listed in `required`. Use `anyOf: [{type:"number"},{type:"null"}]` for nullable numbers.
 - Log every call with `logAiUsage()` from `apps/web/src/features/ai/usage.ts`.
 - **The AI never supplies facts.** Prices, gains, chart numbers and stats come from data or from people. AI drafts, summarizes, classifies and critiques.

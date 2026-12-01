@@ -293,6 +293,7 @@ export async function runVideoExtraction(input: { organizationId: string; brand:
     const page = landing?.status === "OK" ? landing : null;
     const links = contentLinks(page?.links ?? []).slice(0, 40);
     const answer = await runStructured<Parameters<typeof normalizeExtraction>[0]>({
+      feature: "intel.video-read",
       system: VIDEO_EXTRACTION_SYSTEM,
       input: [
         {
@@ -440,7 +441,7 @@ async function readVideoHeadline(input: {
   const fallback = fallbackLine ? { block: { ...EMPTY_HEADLINE, headline: fallbackLine }, source: "text" as const } : { block: EMPTY_HEADLINE, source: null };
   if (!aiConfigured()) return fallback;
   const ask = async (parts: Parameters<typeof runStructured>[0]["input"]) => {
-    const answer = await runStructured<Record<string, unknown>>({ system: HEADLINE_SYSTEM, input: parts, schema: HEADLINE_SCHEMA as unknown as Record<string, unknown>, effort: "low", maxTokens: 600 });
+    const answer = await runStructured<Record<string, unknown>>({ feature: "intel.video-headline", system: HEADLINE_SYSTEM, input: parts, schema: HEADLINE_SCHEMA as unknown as Record<string, unknown>, effort: "low", maxTokens: 600 });
     if ("usage" in answer && answer.usage) await logAiUsage({ organizationId: input.organizationId, moduleId: "intel", feature: "intel.video.headline", actorId: input.actorId, usage: answer.usage });
     return answer.status === "ok" ? cleanHeadlineBlock(answer.data) : EMPTY_HEADLINE;
   };

@@ -17,6 +17,7 @@ export async function runAiPreReview(organizationId: string, brand: BrandLike, i
   const pub = t.publicationId ? await db.calendarPublication.findFirst({ where: { id: t.publicationId }, select: { name: true } }) : null;
   await db.testimonial.updateMany({ where: { id, brandId: brand.id }, data: { aiStatus: "running", aiReason: null } });
   const answer = await runStructured<AiReview>({
+    feature: "testimonials.review",
     system: AI_REVIEW_SYSTEM,
     input: [{ type: "text", text: aiReviewInput(brandPromptContext(brandProfile(brand)), { ...t, publication: pub?.name ?? null }) }],
     schema: AI_REVIEW_SCHEMA as unknown as Record<string, unknown>,

@@ -85,6 +85,8 @@ export async function runReading<P extends ReaderPart>(opts: RunReadingOptions<P
   }
   const request = buildBlindRequest(opts.part, input);
   const call = {
+    // Locked on the AI Models page: the readers are calibrated on their model (change it through the Playground).
+    feature: "promo-model.reader",
     system: request.system,
     input: request.input,
     schema: request.schema,

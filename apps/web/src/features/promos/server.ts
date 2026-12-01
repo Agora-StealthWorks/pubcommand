@@ -163,6 +163,7 @@ export async function runPromoAnalysis(input: {
     let lastSave = 0;
     let saving: Promise<unknown> = Promise.resolve();
     const answer = await streamText({
+      feature: "promos.analyze",
       system: ANALYSIS_SYSTEM,
       context: analysisContext(context),
       input: parts,

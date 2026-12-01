@@ -5,6 +5,9 @@ export async function register() {
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required.");
   if (!process.env.ROOT_DOMAIN) throw new Error("ROOT_DOMAIN is required.");
   if (process.env.NEXT_RUNTIME === "nodejs") {
+    // Record every AI request and apply the admins' per-feature models (Console → AI Models).
+    const { startAiTelemetry } = await import("./features/ai-models/telemetry");
+    startAiTelemetry();
     const { startJobRunner } = await import("./lib/jobs/runner");
     startJobRunner();
     const { startServerSampler } = await import("./features/usage/record");

@@ -76,16 +76,17 @@ export function aiClient(env: NodeJS.ProcessEnv = process.env): Anthropic {
     return client;
   }
   const key = openRouterKey(currentLane(), env) ?? "";
-  let client = clients.get(key);
+  const baseURL = env.OPENROUTER_BASE_URL?.trim() || OPENROUTER_BASE_URL;
+  let client = clients.get(`${baseURL} ${key}`);
   if (!client) {
     client = new Anthropic({
       apiKey: null,
       authToken: key,
-      baseURL: env.OPENROUTER_BASE_URL?.trim() || OPENROUTER_BASE_URL,
+      baseURL,
       // OpenRouter's app attribution (shows as PubCommand in its dashboard).
       defaultHeaders: { "HTTP-Referer": "https://pubcommand.app", "X-Title": "PubCommand" },
     });
-    clients.set(key, client);
+    clients.set(`${baseURL} ${key}`, client);
   }
   return client;
 }

@@ -38,6 +38,7 @@ export async function runMainAsk(input: { questionId: string; actorId: string | 
       return [{ id: note.id, title: note.title, folder: note.folder, origin: origin ?? "Platform", body: note.body }];
     });
     const result = await runStructured<AskAnswerRaw>({
+      feature: "master-brain.ask",
       system: ASK_SYSTEM,
       input: [{ type: "text", text: askPrompt({ question: row.question, scopeLabel: MAIN_SCOPE_LABEL, brandContext: null, sources }) }],
       schema: ASK_SCHEMA,

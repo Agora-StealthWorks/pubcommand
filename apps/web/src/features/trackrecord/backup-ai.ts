@@ -86,6 +86,7 @@ export async function runBackupRead(scope: TrackWorkScope, callId: string): Prom
       text: `Call as recorded so far (may be empty): title "${call.title}", ticker ${call.ticker ?? "none"}. Today is ${new Date().toISOString().slice(0, 10)}; never use it as the call date.`,
     });
     const answer = await runStructured<BackupReadRaw>({
+      feature: "track-record.backup-read",
       system: backupReadSystem(brand ? brandPromptContext(brandProfile(brand)) : ""),
       input,
       schema: BACKUP_READ_SCHEMA as unknown as Record<string, unknown>,

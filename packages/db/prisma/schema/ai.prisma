@@ -15,3 +15,57 @@ model AiUsageLog {
   @@index([organizationId, createdAt])
   @@map("ai_usage_logs")
 }
+
+// Console → AI Models (platform tables: no organizationId on purpose, so organization code cannot reach them;
+// row-level security allows access only inside platformTx).
+
+/// One AI request through @pubcommand/ai: which feature asked, the model, speed, tokens, cost and outcome.
+/// `request` (a replayable copy) and `output` are cleared after 30 days; rows are removed after 180 (ai.calls-cleanup).
+model AiCall {
+  id              String   @id @default(uuid()) @db.Uuid
+  /// The feature id the code passes (e.g. "brain.ask"), or "other".
+  feature         String
+  /// "structured" | "text" | "stream" | "chat"
+  kind            String
+  /// "openrouter" | "anthropic" | "bedrock"
+  provider        String
+  /// "interactive" | "background" (which OpenRouter key)
+  lane            String
+  requestedModel  String   @map("requested_model")
+  model           String
+  /// The model came from the AI Models page (an admin's choice for the feature).
+  overridden      Boolean  @default(false)
+  /// "ok" | "failed" | "truncated" | "unavailable"
+  status          String
+  error           String?
+  latencyMs       Int      @map("latency_ms")
+  inputTokens     Int      @default(0) @map("input_tokens")
+  outputTokens    Int      @default(0) @map("output_tokens")
+  cacheReadTokens Int      @default(0) @map("cache_read_tokens")
+  costUsd         Decimal? @map("cost_usd") @db.Decimal(12, 6)
+  /// A replayable copy of the request (files left out). Null once older than 30 days.
+  request         Json?
+  /// The answer (cut at 20,000 characters). Null once older than 30 days.
+  output          String?
+  /// A test-bench run from the AI Models page (left out of the feature's numbers).
+  testRun         Boolean  @default(false) @map("test_run")
+  /// For a test-bench run: the recorded call it re-sent.
+  replayOfId      String?  @map("replay_of_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@index([feature, createdAt])
+  @@index([replayOfId])
+  @@map("ai_calls")
+}
+
+/// An admin's model for one AI feature (Console → AI Models). It replaces the model the code asks for.
+model AiModelSetting {
+  /// The feature id, as AiCall.feature.
+  feature     String   @id
+  model       String
+  updatedById String?  @map("updated_by_id") @db.Uuid
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("ai_model_settings")
+}

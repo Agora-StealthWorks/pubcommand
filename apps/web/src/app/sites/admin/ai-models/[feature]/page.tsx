@@ -1,0 +1,136 @@
+import Link from "next/link";
+import { Flash } from "@/components/ui";
+import { TableScroll } from "@/components/table-scroll";
+import { loadDaily, loadFeatureStats, loadRecentCalls } from "@/features/ai-models/data";
+import { failRate, formatCount, formatMs, formatUsd, pickDays } from "@/features/ai-models/format";
+import { ModelForm, ModelOptions } from "@/features/ai-models/model-form";
+
+export const dynamic = "force-dynamic";
+
+const th = "whitespace-nowrap px-3 py-2 text-left text-xs font-semibold text-muted";
+const td = "whitespace-nowrap px-3 py-2 align-top";
+
+export default async function AiFeaturePage({ params, searchParams }: { params: Promise<{ feature: string }>; searchParams: Promise<{ days?: string; show?: string; error?: string; notice?: string }> }) {
+  const feature = decodeURIComponent((await params).feature);
+  const query = await searchParams;
+  const days = pickDays(query.days);
+  const failedOnly = query.show === "failed";
+  const [{ rows }, daily, calls] = await Promise.all([loadFeatureStats(days), loadDaily(30, feature), loadRecentCalls({ feature, limit: 50, ...(failedOnly ? { status: "failed" as const } : {}) })]);
+  const row = rows.find((r) => r.feature.id === feature);
+  if (!row) return <p className="text-sm text-muted">No AI feature called {feature}.</p>;
+  const back = `/ai-models/${encodeURIComponent(feature)}`;
+  const maxMs = Math.max(1, ...daily.map((d) => d.medianMs ?? 0));
+
+  return (
+    <div className="min-w-0 space-y-5">
+      <Flash error={query.error} notice={query.notice} />
+      <p className="text-sm">
+        <Link href="/ai-models" className="text-accent hover:underline">
+          ‹ All features
+        </Link>
+      </p>
+      <section className="rounded-xl border border-line bg-white p-4">
+        <h2 className="text-lg font-semibold">{row.feature.label}</h2>
+        <p className="text-sm text-muted">
+          {row.feature.area} · id <code className="font-mono text-xs">{row.feature.id}</code>
+        </p>
+        <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
+          <div>
+            <dt className="text-xs text-muted">Requests ({days === 1 ? "24 h" : `${days} days`})</dt>
+            <dd className="font-semibold tabular-nums">{formatCount(row.calls)}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-muted">Typical</dt>
+            <dd className="font-semibold tabular-nums">{formatMs(row.medianMs)}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-muted">95% within</dt>
+            <dd className="font-semibold tabular-nums">{formatMs(row.p95Ms)}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-muted">Failed</dt>
+            <dd className="font-semibold tabular-nums">{failRate(row.calls, row.failed)}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-muted">Cost</dt>
+            <dd className="font-semibold tabular-nums">{formatUsd(row.costUsd)}</dd>
+          </div>
+        </dl>
+        <div className="mt-4">
+          <p className="mb-1 text-xs font-medium text-muted">Model</p>
+          <ModelOptions id="ai-model-options" extra={row.lastModel ? [row.lastModel] : []} />
+          <ModelForm feature={row.feature.id} current={row.lastModel ?? row.feature.codeModel} adminModel={row.adminModel} back={back} locked={row.feature.locked} listId="ai-model-options" />
+          <p className="mt-1 text-xs text-muted">{row.feature.locked ?? (row.adminModel ? `Set here. The code picks ${row.feature.codeModel}.` : `The code picks ${row.feature.codeModel}. Try another model on a real request below before you change it.`)}</p>
+        </div>
+      </section>
+
+      {daily.length ? (
+        <section className="rounded-xl border border-line bg-white p-4">
+          <h2 className="text-sm font-semibold">Typical time per day, last 30 days</h2>
+          <div className="mt-3 flex h-20 items-end gap-1" role="img" aria-label="Typical time per day">
+            {daily.map((d) => (
+              <div key={d.day} title={`${d.day}: typical ${formatMs(d.medianMs)}, ${d.calls} requests, ${d.failed} failed, ${formatUsd(d.costUsd)}`} className={`min-w-[6px] flex-1 rounded-t ${d.failed ? "bg-[#f04438]" : "bg-[#6172f3]"}`} style={{ height: `${Math.max(4, ((d.medianMs ?? 0) / maxMs) * 100)}%` }} />
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      <section className="rounded-xl border border-line bg-white">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 px-4 pt-4">
+          <h2 className="text-sm font-semibold">Recent requests</h2>
+          <nav className="flex gap-1 text-xs">
+            <Link href={back} className={`rounded-md px-2 py-1 ${failedOnly ? "text-muted hover:bg-canvas" : "bg-[#dbe7ff] text-[#1e3a8a]"}`}>
+              All
+            </Link>
+            <Link href={`${back}?show=failed`} className={`rounded-md px-2 py-1 ${failedOnly ? "bg-[#dbe7ff] text-[#1e3a8a]" : "text-muted hover:bg-canvas"}`}>
+              Failed
+            </Link>
+          </nav>
+        </div>
+        <p className="px-4 text-xs text-muted">Open a request to see what was sent and answered, and to send it again to other models.</p>
+        <TableScroll>
+          <table className="mt-2 w-full text-sm">
+            <thead className="border-b border-line">
+              <tr>
+                <th className={th}>When (UTC)</th>
+                <th className={th}>Model</th>
+                <th className={th}>Time</th>
+                <th className={th}>Tokens in / out</th>
+                <th className={th}>Cost</th>
+                <th className={th}>Result</th>
+                <th className={th}>Request</th>
+              </tr>
+            </thead>
+            <tbody>
+              {calls.map((call) => (
+                <tr key={call.id} className="border-b border-line last:border-0">
+                  <td className={td}>
+                    <Link href={`/ai-models/calls/${call.id}`} className="text-accent hover:underline">
+                      {call.createdAt.toISOString().slice(0, 16).replace("T", " ")}
+                    </Link>
+                    {call.lane === "background" ? <span className="block text-xs text-muted">background job</span> : null}
+                  </td>
+                  <td className={`${td} font-mono text-xs`}>{call.model}</td>
+                  <td className={`${td} tabular-nums`}>{formatMs(call.latencyMs)}</td>
+                  <td className={`${td} tabular-nums`}>
+                    {formatCount(call.inputTokens)} / {formatCount(call.outputTokens)}
+                  </td>
+                  <td className={`${td} tabular-nums`}>{formatUsd(call.costUsd)}</td>
+                  <td className={td}>{call.status === "ok" ? "OK" : <span className="text-[#912018]" title={call.error ?? undefined}>{call.status === "truncated" ? "Cut short" : "Failed"}</span>}</td>
+                  <td className="max-w-[28rem] truncate px-3 py-2 align-top text-xs text-muted">{call.preview || "—"}</td>
+                </tr>
+              ))}
+              {calls.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-3 py-6 text-center text-sm text-muted">
+                    No requests recorded yet.
+                  </td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+        </TableScroll>
+      </section>
+    </div>
+  );
+}

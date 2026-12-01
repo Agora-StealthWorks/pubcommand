@@ -92,6 +92,7 @@ export async function checkEntity(record: EntityRecord, options: { force?: boole
     } else {
       const top = [...notes].sort((a, b) => b.strength - a.strength || b.updatedAt.getTime() - a.updatedAt.getTime()).slice(0, AI_NOTE_LIMIT);
       const result = await runStructured<AiConflictRaw>({
+        feature: "brain-conflicts.check",
         system: CONFLICT_SYSTEM,
         input: [{ type: "text", text: conflictPrompt(record.entity, top) }],
         schema: CONFLICT_SCHEMA as unknown as Record<string, unknown>,
