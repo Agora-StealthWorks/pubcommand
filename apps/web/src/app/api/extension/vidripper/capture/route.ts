@@ -1,4 +1,5 @@
 import { after } from "next/server";
+import { readExtensionBody } from "@/features/extension/body";
 import { identifyExtensionToken } from "@/features/extension/tokens";
 import { canUseFeature, extensionWorkspaces, workspaceForCreativeCode, workspaceUrl } from "@/features/extension/workspaces";
 import { drainVideoQueue, queueVideo } from "@/features/intel/video";
@@ -24,10 +25,12 @@ export async function POST(request: Request) {
   const who = await identifyExtensionToken(request.headers.get("authorization"));
   if (!who) return extensionReply(401, SIGNED_OUT);
   if (Number(request.headers.get("content-length") ?? 0) > MAX_EXTENSION_SCREENSHOT * 1.5 + 64 * 1024) return extensionReply(413, { error: "The capture is too large." });
-  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-  let organizationId = typeof body?.organizationId === "string" && UUID.test(body.organizationId) ? body.organizationId : "";
-  let brandId = typeof body?.brandId === "string" && UUID.test(body.brandId) ? body.brandId : "";
-  const creativeCode = typeof body?.creativeCode === "string" ? body.creativeCode.trim() : "";
+  const read = await readExtensionBody(request, "vidripper capture");
+  if (!read.ok) return extensionReply(400, { error: read.error });
+  const body = read.value;
+  let organizationId = typeof body.organizationId === "string" && UUID.test(body.organizationId) ? body.organizationId : "";
+  let brandId = typeof body.brandId === "string" && UUID.test(body.brandId) ? body.brandId : "";
+  const creativeCode = typeof body.creativeCode === "string" ? body.creativeCode.trim() : "";
   // A creative code places the capture by itself: Reporting's sales rows name its publication, publisher and so its
   // organization and brand. That wins over the popup's pick; the pick is only the fallback.
   const byCode = creativeCode ? await workspaceForCreativeCode(who.userId, creativeCode, "vidripper") : null;
