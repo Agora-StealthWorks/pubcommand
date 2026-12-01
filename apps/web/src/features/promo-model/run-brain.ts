@@ -16,6 +16,9 @@ import {
 } from "./brain-notes";
 import { RULES, ruleStatusNow, type RuleHistoryPoint } from "./rules";
 import { loadTrackedVersions } from "./versions";
+import { trainingGroupRows } from "./artifacts";
+import { buildPastResults, pastSource, type PastPrediction, type PastVersionResults } from "./past-results";
+import { normalizeCode } from "../../../../../modules/promo-studio/performance";
 import {
   averageAnswers,
   buildTrackingReport,
@@ -79,6 +82,64 @@ export async function loadTrackedPredictions(tx: Prisma.TransactionClient, optio
     : [];
   const rerun = new Set(reruns.map((row) => `${row.bucket}:${row.codeKey}`));
   return rows.map(({ parts, ...row }) => ({ ...row, preMail: isPreMail(parts), isRerun: Boolean(row.codeKey && rerun.has(`${row.bucket}:${row.codeKey}`)) }));
+}
+
+/** A code without its trailing variant number: TPUUNICORN1 and TPUUNICORN2 share TPUUNICORN. */
+export const codeStem = (codeKey: string) => codeKey.replace(/\d+$/, "") || codeKey;
+
+/**
+ * Promo Backtest Data (console Promo Model page only): promos scored after they ran (backtests and late scorings, not
+ * re-runs), each with its code's frozen 30-day result rank. Read at display time, in its own transaction; the
+ * prediction's own pull_rank stays reserved for pre-mail predictions. Never shown to readers or organizations.
+ *
+ * A promo counts as "used to build the model" when its code, or a sibling code with the same stem, is in the training
+ * corpus, or when its copy is a testbed reading's copy (the same text under another code): the fair row stays fair.
+ */
+export async function loadPastResults(): Promise<PastVersionResults[]> {
+  const training = await trainingGroupRows();
+  return platformTx(async (tx) => {
+    const [rows, versions] = await Promise.all([
+      tx.promoPrediction.findMany({
+        where: { codeKey: { not: null } },
+        select: { id: true, promoId: true, codeKey: true, bucket: true, modelVersion: true, scoredAt: true, percentile: true, scoreCopy: true, band: true, late: true, copyHash: true, parts: true },
+      }),
+      tx.promoModelVersion.findMany({ select: { id: true, status: true }, orderBy: { createdAt: "desc" } }),
+    ]);
+    const past = rows.filter((row) => !isPreMail(row.parts) || row.late);
+    if (!past.length) return [];
+    const keys = [...new Set(past.map((row) => row.codeKey!))];
+    const promoIds = [...new Set(past.map((row) => row.promoId).filter((id): id is string => Boolean(id)))];
+    const hashes = [...new Set(past.map((row) => row.copyHash))];
+    const [pulls, promos, testbedCopies] = await Promise.all([
+      tx.promoPull.findMany({ where: { kind: "frozen30", source: "reporting", codeKey: { in: keys } }, select: { codeKey: true, bucket: true, pullRank: true, isRerun: true } }),
+      promoIds.length ? tx.promo.findMany({ where: { id: { in: promoIds } }, select: { id: true, source: true } }) : Promise.resolve([]),
+      tx.promoReading.findMany({ where: { readerModel: "claude-testbed", copyHash: { in: hashes } }, select: { copyHash: true }, distinct: ["copyHash"] }),
+    ]);
+    const result = new Map(pulls.map((pull) => [`${pull.bucket}:${pull.codeKey}`, pull]));
+    const sourceOf = new Map(promos.map((promo) => [promo.id, promo.source]));
+    const trainedStems = new Set(training.map((row) => codeStem(normalizeCode(row.key))));
+    const testbedHashes = new Set(testbedCopies.map((row) => row.copyHash));
+    const out: PastPrediction[] = [];
+    for (const row of past) {
+      const pull = result.get(`${row.bucket}:${row.codeKey}`);
+      if (!pull || pull.isRerun) continue;
+      out.push({
+        id: row.id,
+        codeKey: row.codeKey!,
+        bucket: row.bucket,
+        modelVersion: row.modelVersion,
+        scoredAt: row.scoredAt,
+        percentile: row.percentile,
+        scoreCopy: row.scoreCopy,
+        band: row.band,
+        resultRank: pull.pullRank,
+        trained: trainedStems.has(codeStem(row.codeKey!)) || testbedHashes.has(row.copyHash),
+        source: pastSource(row.promoId ? sourceOf.get(row.promoId) : null),
+      });
+    }
+    const order = versions.sort((a, b) => Number(b.status === "production") - Number(a.status === "production")).map((v) => v.id);
+    return buildPastResults(out, order);
+  });
 }
 
 /** Distinct creative codes whose earliest mail date falls in the month (Reporting's sales_records). */

@@ -3,8 +3,9 @@ import { Denied, Flash } from "@/components/ui";
 import { TableScroll } from "@/components/table-scroll";
 import { ModelOverview } from "@/features/promo-model/overview/model-overview";
 import { InfoTip } from "@/features/promo-model/ui/info-tip";
-import { loadTracking } from "@/features/promo-model/run-brain";
+import { loadPastResults, loadTracking } from "@/features/promo-model/run-brain";
 import { MIN_MEASURED, type Alarm, type Correlation, type Miss } from "@/features/promo-model/tracking";
+import { PAST_MIN, PAST_SMALL, type PastGroup } from "@/features/promo-model/past-results";
 import { readSession, readStaff } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -27,11 +28,12 @@ function Card({ title, n, children }: { title: string; n?: number; children: Rea
   );
 }
 
-function CorrelationValue({ c }: { c: Correlation }) {
-  if (c.status !== "ok") return <span className="text-muted">Not enough yet ({c.n} of {MIN_MEASURED})</span>;
+function CorrelationValue({ c, min = MIN_MEASURED, small }: { c: Correlation; min?: number; small?: number }) {
+  if (c.status !== "ok") return <span className="text-muted">Not enough yet ({c.n} of {min})</span>;
   return (
     <span className="tabular-nums">
       <span className="font-semibold">{signed(c.r)}</span> <span className="text-muted">({signed(c.low)} to {signed(c.high)})</span>
+      {small && c.n < small ? <span className="ml-1 text-xs text-[#b54708]">small sample, n={c.n}</span> : null}
     </span>
   );
 }
@@ -75,13 +77,29 @@ function MissTable({ rows }: { rows: Miss[] }) {
   );
 }
 
+function PastRow({ version, label, g, strong }: { version: string; label: string; g: PastGroup; strong?: boolean }) {
+  return (
+    <tr>
+      <td className={`${td} ${strong ? "font-medium" : ""}`}>
+        {version} <span className="font-normal text-muted">· {label}</span>
+      </td>
+      <td className={`${td} text-right tabular-nums`}>{g.n}</td>
+      <td className={td}><CorrelationValue c={g.all} min={PAST_MIN} small={PAST_SMALL} /></td>
+      <td className={td}><CorrelationValue c={g.frontEnd} min={PAST_MIN} small={PAST_SMALL} /></td>
+      <td className={td}><CorrelationValue c={g.backEnd} min={PAST_MIN} small={PAST_SMALL} /></td>
+      <td className={td}><CorrelationValue c={g.copyOnly} min={PAST_MIN} small={PAST_SMALL} /></td>
+    </tr>
+  );
+}
+
 export default async function PromoModelTrackingPage({ searchParams }: { searchParams: Promise<{ error?: string; notice?: string }> }) {
   // Checked here too: a layout's check does not cover a page rendered on its own.
   const auth = await readSession();
   const staff = auth.user ? await readStaff(auth.user.id) : null;
   if (!staff || !platformCan(staff.role, PLATFORM_PERMISSIONS.viewReporting)) return <Denied />;
   const query = await searchParams;
-  const { report, production, lastBrainUpdate } = await loadTracking();
+  const [{ report, production, lastBrainUpdate }, past] = await Promise.all([loadTracking(), loadPastResults()]);
+  const pastMain = past[0] ?? null;
   const { rolling, parts, coverage } = report;
   const maxBand = Math.max(0.01, ...report.bands.map((band) => band.avgPullRank ?? 0));
 
@@ -204,6 +222,55 @@ export default async function PromoModelTrackingPage({ searchParams }: { searchP
           Baseline: the version&apos;s own five-period test (how well its scores matched real results, averaged over five dates).{" "}
           <InfoTip label="Baseline" text="Technically: the Spearman rank correlation with the result rank, the mean over five cut dates of the time-split backtest." /> A live
           number well below its baseline after 50 promos is worth a look.
+        </p>
+      </section>
+
+      <section className="rounded-xl border border-line bg-white">
+        <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">
+          Promo Backtest Data <span className="font-normal text-muted">(promos scored after they mailed, compared with their real 30-day results)</span>
+        </h2>
+        <TableScroll>
+          <table className="w-full min-w-[44rem] border-collapse text-sm">
+            <thead className="border-b border-line bg-canvas">
+              <tr>
+                <th scope="col" className={th}>Version</th>
+                <th scope="col" className={`${th} text-right`}>Promos</th>
+                <th scope="col" className={th}>Match with real results</th>
+                <th scope="col" className={th}>Front-end</th>
+                <th scope="col" className={th}>Back-end</th>
+                <th scope="col" className={th}>Copy score alone</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {past.flatMap((v) => [
+                <PastRow key={`${v.version}-new`} version={v.version} label="not used to build the model" g={v.notTrained} strong />,
+                <PastRow key={`${v.version}-trained`} version={v.version} label="used to build the model" g={v.trained} />,
+              ])}
+              {past.length ? null : (
+                <tr>
+                  <td colSpan={6} className="px-3 py-2 text-sm text-muted">No promo scored after it ran has a 30-day result yet.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </TableScroll>
+        {pastMain && pastMain.notTrained.n ? (
+          <div className="space-y-1 border-t border-line px-4 py-2 text-xs text-muted">
+            <p>
+              {pastMain.version}, not used to build the model · average result rank by predicted grade band:{" "}
+              {pastMain.notTrained.bands.map((band) => `${band.band} ${band.avgPullRank === null ? "—" : band.avgPullRank.toFixed(2)} (${band.n})`).join(" · ")}
+            </p>
+            <p>Where they came from: {pastMain.notTrained.sources.map((s) => `${s.label} ${s.n}`).join(" · ")}</p>
+          </div>
+        ) : null}
+        <p className="border-t border-line px-4 py-2 text-xs text-muted">
+          The readers never see results, so these scores are still blind. Trust the <span className="font-medium text-ink">not used to build the model</span> row: the model has
+          never seen those promos (nor the same copy under another code). The <span className="font-medium">used to build the model</span> row flatters it, because the model
+          learned from those exact promos. A number from fewer than {PAST_SMALL} promos is marked a small sample: read the range.{" "}
+          <InfoTip
+            label="Promo Backtest Data"
+            text="Spearman rank correlation between the predicted percentile and the code's frozen 30-day result rank, within front-end or back-end, with a bootstrap 95% range. One scoring per code per version (the latest); re-runs are left out. Copy score alone skips the product average, which can include results of promos mailed later. These promos never count toward the live tracking or the alarms above."
+          />
         </p>
       </section>
 
