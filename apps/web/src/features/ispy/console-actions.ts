@@ -16,7 +16,8 @@ import { decideCopyType, syncCopyNote } from "./brain";
 import { requireIspyStaff } from "./console-auth";
 import { backPath, checked, list, optional, readConditionRows, text, uuidOrNull } from "./console-form";
 import { recordTypeFix, senderCopyIds, syncCorrectionsNote } from "./corrections";
-import { mergePublications, mergePublishers, removePublication } from "./merge";
+import { mergePublications, mergePublishers } from "./merge";
+import { bulkRemove } from "../publications/bulk";
 import { ispyDb } from "./db";
 import { syncRegistryNotes } from "./registry-note";
 import { scheduleRecordNotes } from "../publications/brain-notes";
@@ -111,11 +112,15 @@ export async function deletePublication(formData: FormData) {
   const back = backPath(formData, "/publications");
   const id = uuidOrNull(formData.get("id"));
   if (!id) go(back, { error: "Unknown publication." });
-  // The Publication Setup link is kept on the removed row, so set-up and the inbox poll do not
-  // add it back. Its inboxes that never received mail are deleted; ones with mail are retired.
-  const removed = await removePublication(id);
-  await audit(staff.userId, "ispy.publication.deleted", "ispy_publication", id, { inboxesDeleted: removed.inboxesDeleted });
-  go(back, { notice: `Publication removed${removed.inboxesDeleted ? `; ${removed.inboxesDeleted} unused inbox${removed.inboxesDeleted === 1 ? "" : "es"} deleted` : ""}.` });
+  // The same removal as the directories' bulk remove (features/publications/bulk.ts → merge.ts removePublicationInTx):
+  // soft delete (the Publication Setup link is kept so set-up and the inbox poll do not add it back), promo links
+  // cleared for the link job, inboxes retired (unused ones deleted), audited `ispy.publication.removed`.
+  const removed = await bulkRemove("publication", [id], staff.userId);
+  if (removed.refused) go(back, { error: removed.refused });
+  if (!removed.removed.length) go(back, { error: `Not removed: ${removed.skipped[0]?.reason ?? "unknown publication"}.` });
+  go(back, {
+    notice: `Publication removed${removed.promosUnlinked ? `; ${removed.promosUnlinked} promo link${removed.promosUnlinked === 1 ? "" : "s"} cleared` : ""}${removed.inboxesDeleted ? `; ${removed.inboxesDeleted} unused inbox${removed.inboxesDeleted === 1 ? "" : "es"} deleted` : ""}.`,
+  });
 }
 
 

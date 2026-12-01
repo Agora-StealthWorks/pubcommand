@@ -47,8 +47,8 @@ export async function saveRegistryPublication(input: PublicationSaveInput, actor
     publisherId = await ispyDb((tx) => ensurePublisherForOrg(tx, record.organizationId));
   }
   if (!publisherId) return { ok: false, error: "Pick its Publication Setup record (or add it under a publisher)." };
+  // No live-publisher check here: Manage may still edit a publication whose publisher was removed (quick add checks).
   const owner = publisherId;
-  if (!(await ispyDb((tx) => tx.ispyPublisher.findFirst({ where: { id: owner, deletedAt: null }, select: { id: true } })))) return { ok: false, error: "That publisher no longer exists." };
   // Its brand: the record's brand when it has a record, else the brand picked (one of the publisher's).
   let brandId = input.brandId;
   if (link.linkedBrandId) brandId = await ispyDb((tx) => ensureIspyBrand(tx, owner, link.linkedBrandId!));
