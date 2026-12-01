@@ -1,6 +1,7 @@
 import { agentHostOrigin, authenticateAgent, logAgentCall, type AgentContext } from "@/features/agents/context";
 import { RPC, handleMessage, toolContent, type JsonRpcResponse } from "@/features/agents/mcp";
 import { ToolError, findTool, toolsFor } from "@/features/agents/tools";
+import { withBufferedBody } from "@/lib/buffered-body";
 
 export const dynamic = "force-dynamic";
 
@@ -40,7 +41,7 @@ async function callTool(ctx: AgentContext, name: string, args: Record<string, un
   }
 }
 
-export async function POST(request: Request) {
+async function handlePost(request: Request) {
   const auth = await authenticateAgent(request);
   if (!auth.ok) {
     if (auth.status === 429 && auth.agentId && auth.organizationId) {
@@ -76,6 +77,9 @@ export async function GET() {
   return new Response("Method not allowed. POST JSON-RPC messages to this address.", { status: 405, headers: { allow: "POST", "content-type": "text/plain; charset=utf-8" } });
 }
 
-export async function DELETE() {
+async function handleDelete() {
   return new Response(null, { status: 405, headers: { allow: "POST" } });
 }
+
+export const POST = withBufferedBody(handlePost, { maxBytes: 2_000_000 });
+export const DELETE = withBufferedBody(handleDelete, { maxBytes: 2_000_000 });

@@ -2,6 +2,7 @@ import { agentJson, withAgent } from "@/features/support/agent-api";
 import { categoryCounts } from "@/features/support/search";
 import { tradesAllowed } from "../../../../../../../../modules/support/scope";
 import { AUDIENCE_LABELS, CATEGORIES } from "../../../../../../../../modules/support/taxonomy";
+import { withBufferedBody } from "@/lib/buffered-body";
 
 export const dynamic = "force-dynamic";
 
@@ -19,4 +20,4 @@ const handler = withAgent("list_categories", async (ctx) => {
 });
 
 export const GET = handler;
-export const POST = handler;
+export const POST = withBufferedBody(handler);

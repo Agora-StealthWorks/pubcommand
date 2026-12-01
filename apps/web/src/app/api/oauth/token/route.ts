@@ -2,11 +2,12 @@ import { hostOrganization } from "@/features/agents/context";
 import { exchangeToken, organizationOfGrant } from "@/features/agents/oauth";
 import { currentRequest } from "@/lib/request";
 import { oauthJson, preflight, readForm } from "../shared";
+import { withBufferedBody } from "@/lib/buffered-body";
 
 export const dynamic = "force-dynamic";
 
 /** OAuth token endpoint: authorization_code (with PKCE) and refresh_token grants. */
-export async function POST(request: Request) {
+async function handlePost(request: Request) {
   const form = await readForm(request);
   // The app host (one address for every organization) finds the organization from the code or token.
   const appHost = (await currentRequest()).site.kind === "app";
@@ -18,3 +19,5 @@ export async function POST(request: Request) {
 }
 
 export const OPTIONS = preflight;
+
+export const POST = withBufferedBody(handlePost, { maxBytes: 64 * 1024 });

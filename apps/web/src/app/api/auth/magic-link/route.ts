@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { rootDomain, sendMagicLink } from "@/lib/auth";
 import { deliverMagicLink, emailLoginEnabled, exposeMagicLinkOnPage, magicLinkUrl } from "@/lib/mail";
 import { loadSystemEmailOverrides } from "@/features/system-emails/store";
+import { withBufferedBody } from "@/lib/buffered-body";
 
 function originOf(request: Request) {
   const proto = request.headers.get("x-forwarded-proto") ?? "http";
@@ -11,7 +12,7 @@ function originOf(request: Request) {
   return { origin: `${proto}://${host}`, host };
 }
 
-export async function POST(request: Request) {
+async function handlePost(request: Request) {
   if (!emailLoginEnabled()) {
     const dest = new URL("/login", originOf(request).origin);
     dest.searchParams.set("error", "Email sign-in is turned off. Log in with your password.");
@@ -31,3 +32,5 @@ export async function POST(request: Request) {
   void host;
   return NextResponse.redirect(dest, 303);
 }
+
+export const POST = withBufferedBody(handlePost, { maxBytes: 64 * 1024 });

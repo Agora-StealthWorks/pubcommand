@@ -26,6 +26,7 @@ import {
   THUMB_STYLES,
   TITLE_PLACEMENTS,
 } from "../../../../../../../../../../modules/funnels/design";
+import { withBufferedBody } from "@/lib/buffered-body";
 
 /**
  * The funnel builder's Design, Home page and Offer section editors for AI agents. Those editors
@@ -123,7 +124,7 @@ export async function GET(_request: Request, { params }: Params) {
   });
 }
 
-export async function PUT(request: Request, { params }: Params) {
+async function handlePut(request: Request, { params }: Params) {
   if (!(await readAgentPassFromRequest())) return notFound();
   const { funnelId } = await params;
   const body = (await request.json().catch(() => null)) as { part?: unknown; data?: unknown } | null;
@@ -134,7 +135,7 @@ export async function PUT(request: Request, { params }: Params) {
 }
 
 /** Add an image from a public https address or uploaded bytes (base64), for the logo, design backgrounds and blocks. */
-export async function POST(request: Request, { params }: Params) {
+async function handlePost(request: Request, { params }: Params) {
   if (!(await readAgentPassFromRequest())) return notFound();
   const { funnelId } = await params;
   const body = (await request.json().catch(() => null)) as { image_url?: unknown; image_base64?: unknown; filename?: unknown; kind?: unknown } | null;
@@ -154,3 +155,5 @@ export async function POST(request: Request, { params }: Params) {
   return NextResponse.json(result, { status: result.ok ? 200 : 400 });
 }
 
+export const PUT = withBufferedBody(handlePut);
+export const POST = withBufferedBody(handlePost);
