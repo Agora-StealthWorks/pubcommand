@@ -5,6 +5,7 @@
  * set the model's fields (front-end/back-end, creative code, planned mail month). All need promo.write in the
  * brand and are audited.
  */
+import { ownerWhere } from "./visibility";
 import { appendOrgAudit, platformTx, tenantDb, type Prisma } from "@pubcommand/db";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
@@ -27,7 +28,8 @@ const page = (promoId: string, query: string) => `/promo-studio/${promoId}?${que
 const enc = encodeURIComponent;
 
 async function ownPromo(organizationId: string, brandId: string, promoId: string) {
-  const promo = await tenantDb(organizationId).promo.findFirst({ where: { id: promoId, brandId, deletedAt: null } });
+  // A "Platform admins only" promo is hidden from its organization (the console workspace acts on every promo).
+  const promo = await tenantDb(organizationId).promo.findFirst({ where: { id: promoId, brandId, deletedAt: null, ...(await ownerWhere(organizationId)) } });
   if (!promo) redirect("/promo-studio?error=That promo no longer exists.");
   return promo;
 }

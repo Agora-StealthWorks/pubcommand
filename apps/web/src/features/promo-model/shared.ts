@@ -1,11 +1,12 @@
 /**
- * One promo of another organization, read-only: the profile behind "Sent by other organizations" and the console's
- * complete collection (docs/PROMO-MODEL.md, "Promos other organizations have sent").
+ * One promo of another organization, read-only: the profile behind "Shared by other organizations" and the console's
+ * complete collection (docs/PROMO-MODEL.md, "Who sees a promo").
  *
- * - An organization reads it only under the sharing rules (sharing.ts): platform switch on, the owner shares its sent
- *   promos, the promo is sent, not external, not in the console workspace, and its publisher is not hidden from the
- *   viewer. The copy (versions, breakdown, copy factors) only when the owner also shares the copy.
- * - The console (platform staff) reads any live promo of any organization.
+ * - An organization reads it only when its visibility is "All organizations" (visibility.ts) and the sharing rules
+ *   hold (sharing.ts): platform switch on, the owner shares its promos, not external (market promos have their own
+ *   page), and its publisher is not hidden from the viewer. The copy (versions, breakdown, copy factors) only when the
+ *   owner also shares the copy.
+ * - The console (platform staff) reads any live promo of any organization, whatever its visibility.
  * Never returns money: the row is the directory's row (tier, grades, mail date), and the record view has scoring off.
  * Another organization never sees draft versions (nor a draft's factors or prediction), nor registry records hidden from it.
  */
@@ -24,6 +25,8 @@ export type SharedPromo = {
   view: PromoModelView | null;
   /** The console only: who owns it. */
   owner: { organizationId: string; organizationName: string; organizationSlug: string; brandName: string } | null;
+  /** The console only: no registry publisher or no guru yet ("Add publisher and guru"). */
+  missingLinks: boolean;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -93,5 +96,6 @@ export async function loadSharedPromo(viewer: { organizationId: string; console:
     copyShared,
     view,
     owner: viewer.console ? { organizationId: source.organizationId, organizationName: source.organizationName, organizationSlug: source.organizationSlug, brandName: source.brandName } : null,
+    missingLinks: viewer.console && source.missingLinks,
   };
 }

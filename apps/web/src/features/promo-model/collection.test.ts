@@ -5,9 +5,9 @@ import { platformTx, rawPrisma, tenantDb } from "@pubcommand/db";
 
 /**
  * The complete promo collection: the console sees every organization and brand (and the market library); an
- * organization's "Our promos" covers all its brands; "Sent by other organizations" follows the sharing rules (platform
- * switch, owner opt-out, sent rule, no external or console promos) and never carries money; the read-only profile
- * refuses what the list would not show. Creates its own organizations, brands, promos and pulls (no seed data).
+ * organization's "Our promos" covers all its brands; "Shared by other organizations" follows each promo's visibility
+ * (visibility.ts; the "sent" rule is gone) and the sharing rules (platform switch, owner opt-out, no external promos)
+ * and never carries money; the read-only profile refuses what the list would not show. Creates its own organizations, brands, promos and pulls (no seed data).
  */
 process.env.DATABASE_URL ??= "postgresql://postgres:postgres@127.0.0.1:5432/pubcommand";
 
@@ -109,6 +109,13 @@ beforeAll(async () => {
       data: { codeKey: `${code2}1`, creativeCode: `${code2}-1`, bucket: "front_end", pull: 0.5, pullRank: 0.5, lists: 2, firstSale: new Date("2024-05-05"), windowEnd: new Date("2024-06-05"), kind: "current", source: "testbed" },
     }),
   );
+  // Promos with no creative code default to "Organization only": a platform admin shows these to all organizations.
+  await platformTx((tx) =>
+    tx.promo.updateMany({
+      where: { id: { in: [promo.sentByMonth, promo.noCopy, promo.optedOut, extra.hiddenPub, extra.hiddenGuru, extra.visible, extra.drafty] } },
+      data: { visibility: "all", visibilitySource: "staff" },
+    }),
+  );
 });
 
 afterAll(async () => {
@@ -159,8 +166,8 @@ describe("an organization's own promos", () => {
   });
 });
 
-describe("Sent by other organizations", () => {
-  it("shows only other organizations' sent, shared, non-market promos, without money or the owner", async () => {
+describe("Shared by other organizations", () => {
+  it("shows only other organizations' promos shown to all organizations (not market ones), without money or the owner", async () => {
     const result = await list(ids.viewer, "shared");
     expect(idsOf(result.rows)).toEqual([promo.sentByPull, promo.sentByMonth, promo.noCopy].sort());
     for (const row of result.rows) {
@@ -198,7 +205,7 @@ describe("Sent by other organizations", () => {
 });
 
 describe("the read-only profile", () => {
-  it("opens a sent, shared promo with its grades and copy, and refuses unsent, opted-out, market and own promos", async () => {
+  it("opens a shared promo with its grades and copy, and refuses organization-only, opted-out, market and own promos", async () => {
     const viewer = { organizationId: ids.viewer, console: false };
     const sent = await loadSharedPromo(viewer, promo.sentByPull);
     expect(sent).toMatchObject({ copyShared: true, owner: null, row: { id: promo.sentByPull, tier: "top10" } });
@@ -254,8 +261,11 @@ describe("what another organization never sees", () => {
     expect(staffView!.view!.versions.map((v) => v.id).sort()).toEqual([reg.liveVersion, reg.draftVersion].sort());
   });
 
-  it("a testbed pull alone does not make a promo sent", async () => {
-    expect(idsOf((await shared2()).rows)).not.toContain(extra.testbedOnly);
-    expect(await loadSharedPromo(viewer(), extra.testbedOnly)).toBeNull();
+  it("the old sent rule is gone: a creative code shares a promo that never mailed; no code and no staff choice keeps it", async () => {
+    // A creative code (only a testbed pull, no mail month): shown to all organizations by default.
+    expect(idsOf((await shared2()).rows)).toContain(extra.testbedOnly);
+    expect(await loadSharedPromo(viewer(), extra.testbedOnly)).not.toBeNull();
+    // No code, no links, a mail month in the future: the organization's own.
+    expect(await loadSharedPromo(viewer(), promo.unsent)).toBeNull();
   });
 });

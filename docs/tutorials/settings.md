@@ -84,21 +84,21 @@ Turning an app off hides it but **keeps its data**.
 - **Email**: your organization's email settings. Click **Sent emails** there to see every email sent for your organization: who it went to, the subject, whether it was delivered, and how many times it was opened and clicked. Search by subject or a full email address. Emails sent through your own Resend account show their opens and clicks in Resend instead.
 - **Activity**: who changed what, and when.
 
-## Share your sent promos with other organizations
+## Share your promos with other organizations
 
-Other organizations on PubCommand can see the promos your organization has **already sent** (in their Promo Directory,
-under **Sent by other organizations**). This is on unless you turn it off.
+Other organizations on PubCommand can see your promos that are shown to **all organizations** (in their Promo
+Directory, under **Shared by other organizations**). This is on unless you turn it off.
 
 1. Open **Settings → General**.
 2. Under **Promo sharing**:
-   - **Share our sent promos with other organizations**: untick it to stop sharing.
+   - **Share our promos with other organizations**: untick it to stop sharing.
    - **Include the copy**: untick it to share the promo's details and grades but not its copy.
 3. Click **Save promo sharing**.
 
 What other organizations see: the title, publisher, publication, guru, mail date, the grades and results tier, and the
-copy if you include it (never your drafts). They never see your revenue, orders or other money, and they can't change anything. A promo
-counts as **sent** when Reporting has a real first sale for its creative code, or its mail month is before this month.
-Promos that haven't been sent are never shared. If PubCommand has sharing turned off for everyone, nothing is shared
+copy if you include it (never your drafts). They never see your revenue, orders or other money, and they can't change anything. Which
+promos: by default those with a creative code; a promo of your own publication without a creative code stays with
+you. PubCommand's platform admins can change this for any promo. If PubCommand has sharing turned off for everyone, nothing is shared
 whatever you choose. Every change shows in **Settings → Activity**.
 
 ## Add your organization's logo

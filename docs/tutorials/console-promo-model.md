@@ -4,7 +4,7 @@ app: console
 category: Platform staff
 audience: platform-admin
 order: 21
-summary: "How to read the Promo Model page (console sidebar: Promos → Promo Model): how the model works, is its prediction matching real results, which alarms are on, which copy rules held up, how to review possible duplicate promos, how to test other AI models in the Playground, whether organizations see each other's sent promos (Sharing), and the console's complete Promo Directory."
+summary: "How to read the Promo Model page (console: Promos → Promo Model): how the model works, whether predictions match real results, alarms, copy rules, duplicate review, the Playground, Sharing, who sees each promo (Visibility), and the console's complete Promo Directory."
 ---
 
 # Promo Model: tracking and rules (staff)
@@ -66,6 +66,33 @@ and brand, plus the market library.
 3. Each row shows its **Organization · Brand**. Click a row: console promos open their own page; another
    organization's promo opens read-only with its organization and brand on top, and **Open in …** takes a platform
    admin to it on that organization's site.
+4. To find older promos that still need a publisher or guru, choose **Missing publisher or guru** in the filter bar
+   and click **Apply**. Those rows also say **Needs publisher and guru** under the title. Open one and use **Open in …**
+   (or the promo's own page for console promos) and **Add publisher and guru** to fix it.
+
+## Choose who sees a promo (Visibility)
+
+Every promo has a **Visibility**. Platform admins (super admin and admin) can change it; nobody else sees the control.
+
+- **Organization only**: only the organization that owns it.
+- **All organizations**: every organization, read-only, with no money (and the copy only if the owner shares it).
+- **Platform admins only**: only the console. Even the organization that owns it no longer sees it.
+
+When nobody has chosen, PubCommand picks a **default**: a promo with a creative code, or from a publisher that is not
+on PubCommand (for example Brownstone or another competitor), is **All organizations**; a promo of a PubCommand
+organization's publication without a creative code is **Organization only**; a promo kept in the console (other
+than a market promo) is **Platform admins only**, so it is shared only if you set it to **All organizations**. The default updates by itself when the promo's links or codes change.
+
+1. Open **Promos → Promo Directory** (or a promo's page in the console).
+   *You'll see:* a **Visibility** column (on the promo's page: a **Visibility** box at the top).
+2. Pick **Organization only**, **All organizations** or **Platform admins only**.
+   *You'll see:* the page reloads with **Visibility: …**. It is saved at once; there is no Save button.
+3. To go back to the automatic choice, pick **Reset to default (…)**.
+
+Tips:
+- **(default)** next to a value means PubCommand chose it; no "(default)" means a platform admin did.
+- Every change is recorded in the platform audit log and in the owning organization's **Activity**.
+- **All organizations** still needs the **Sharing** switch on, and the owner may opt out in its Settings.
 
 ## Make a record for every promo with results
 
@@ -84,15 +111,16 @@ it again creates nothing new.
 
 ## Turn sharing between organizations on or off
 
-The **Sharing** tab decides whether organizations can see promos other organizations have already sent (their
-directory's **Sent by other organizations** tab). It is on by default.
+The **Sharing** tab decides whether organizations can see other organizations' promos that are set to **All
+organizations** (their directory's **Shared by other organizations** tab). It is on by default.
 
 1. Click **Promo Model → Sharing**.
-2. Tick or untick **Organizations can see promos other organizations have already sent** and click **Save**. Only
-   platform admins can change it; it is recorded in the audit log.
+2. Tick or untick **Organizations can see other organizations' promos** and click **Save**. Only platform admins can
+   change it; it is recorded in the audit log.
 
 Each organization can also opt out in its own **Settings → General → Promo sharing**, and choose whether to include
-the copy. A promo is shared only when both are on. Shared promos never show revenue or other money.
+the copy. A promo is shared only when its visibility is All organizations and both switches are on. Shared promos
+never show revenue or other money.
 
 ## One promo, one record
 
@@ -158,6 +186,10 @@ The **Playground** tab lets you try other AI models (Claude, Gemini, GPT, DeepSe
 **Why does it say "Not enough yet"?** The model needs at least 30 promos that were scored before mailing and have 30 days of results. Until then any number would be luck.
 
 **Why did Fill promo record skip some promos?** Copies of promos that the console keeps from other organizations are skipped on purpose; they will be joined to their originals later. Promos with no text are skipped too.
+
+**Why does an organization no longer see one of its own promos?** A platform admin set it to **Platform admins only**. Pick another visibility (or **Reset to default**) to show it again.
+
+**Is the old "sent" rule still used?** No. Whether a promo has mailed no longer decides who sees it; its visibility does.
 
 **Can a merge be undone?** Not with a button. Every decision is in the audit log with everything that moved, so an admin can reverse it by hand.
 

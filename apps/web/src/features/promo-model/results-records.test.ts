@@ -130,6 +130,8 @@ describe("promo-model.results-records", () => {
     expect(byKey.get(key.competitor)).toMatchObject({ organizationId: ids.console, brandId: ids.consoleBrand, ownership: "external", publicationRefId: ids.pubCompetitor });
     expect(byKey.get(key.unknown)).toMatchObject({ organizationId: ids.console, ownership: "internal" });
     expect(byKey.get(key.none)).toMatchObject({ organizationId: ids.console, ownership: "internal", publicationRefId: null, title: `RN${sfx}-F6` });
+    // A system job is exempt from "every new promo needs a publisher and a guru": it links what the code gives.
+    expect(byKey.get(key.none)).toMatchObject({ publisherRefId: null, guruLinks: [] });
     // No versions, never scored.
     for (const p of made) {
       expect(p.versions).toEqual([]);

@@ -33,10 +33,10 @@ export function clearRegistryCache(): void {
 /** Publishers, publications and gurus that are not removed (or ignored), with their relations. */
 export async function readRegistryIndex(tx: Tx): Promise<RegistryIndex> {
   const [publishers, publications, gurus] = await Promise.all([
-    tx.ispyPublisher.findMany({ where: { deletedAt: null }, select: { id: true, name: true, type: true, domains: true, linkedOrganizationId: true, hideFromOtherOrgs: true } }),
+    tx.ispyPublisher.findMany({ where: { deletedAt: null }, select: { id: true, name: true, aliases: true, type: true, domains: true, linkedOrganizationId: true, hideFromOtherOrgs: true } }),
     tx.ispyPublication.findMany({
       where: { deletedAt: null, publisher: { deletedAt: null } },
-      select: { id: true, publisherId: true, name: true, aliases: true, code: true, funnel: true, gurus: { select: { guruId: true } } },
+      select: { id: true, publisherId: true, name: true, aliases: true, code: true, funnel: true, gurus: { select: { guruId: true, role: true } } },
     }),
     tx.ispyGuru.findMany({ where: { isIgnored: false }, select: { id: true, name: true, aliases: true, publisherId: true, secondaryPublisherIds: true, publications: { select: { publicationId: true } } } }),
   ]);
@@ -49,6 +49,7 @@ export async function readRegistryIndex(tx: Tx): Promise<RegistryIndex> {
       id: p.id, publisherId: p.publisherId, name: p.name, aliases: p.aliases, code: p.code,
       funnel: p.funnel === "front_end" || p.funnel === "back_end" ? p.funnel : null,
       guruIds: p.gurus.map((g) => g.guruId),
+      editorIds: p.gurus.filter((g) => g.role === "editor").map((g) => g.guruId),
     })),
     gurus: gurus.map((g) => ({ id: g.id, name: g.name, aliases: g.aliases, publisherId: g.publisherId, secondaryPublisherIds: g.secondaryPublisherIds, publicationIds: g.publications.map((x) => x.publicationId) })),
   });

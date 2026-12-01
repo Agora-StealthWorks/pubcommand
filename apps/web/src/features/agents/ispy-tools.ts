@@ -1,8 +1,9 @@
-import { appendPlatformAudit, rawPrisma } from "@pubcommand/db";
+import { appendPlatformAudit, platformTx, rawPrisma, tenantDb } from "@pubcommand/db";
 import { after } from "next/server";
 import { weekStartOf } from "../../../../../modules/intel/index";
 import { describeConditions, EMAIL_TYPES, FEEDS, parseConditions, type Feed } from "../../../../../modules/ispy/index";
-import { sendIspyToAnalyzer } from "../ispy/analyzer";
+import { analyzerPromoFor, sendIspyToAnalyzer } from "../ispy/analyzer";
+import { checkNewPromoLinks, clearRegistryCache, loadRegistryIndex, setPromoLinks } from "../promo-model/registry-links";
 import { ispyDb } from "../ispy/db";
 import { alerts, feedFacets, FEED_SORTS, getCopy, getEmail, getPromo, listFeed, orgFeeds, promoRadar, RADAR_SORTS, trendWeek, type Viewer } from "../ispy/read";
 import { agentCan, type AgentContext } from "./context";
@@ -440,14 +441,38 @@ const platformOnly: Tool[] = [
   {
     name: "ispy_send_to_analyzer",
     title: "Send an iSpy promo or copy to Promo Analyzer",
-    description: "Platform agents with \"Can make admin changes\": copy an iSpy promo (landing page text, or the linked transcript) or copy (email text) into the console workspace's Promo Analyzer and start the analysis. Sending the same item again returns the first promo. Audited.",
-    inputSchema: { type: "object", properties: { target: { type: "string", enum: ["promo", "copy"] }, id: { type: "string" } }, required: ["target", "id"], additionalProperties: false },
+    description:
+      "Platform agents with \"Can make admin changes\": copy an iSpy promo (landing page text, or the linked transcript) or copy (email text) into the console workspace's Promo Analyzer and start the analysis. Every new promo needs its publisher and at least one guru from the Publications registry: give publisher_id and guru_ids (ids from ispy_registry; publication_id is optional and brings its publisher). Without them nothing is created. Sending the same item again returns the first promo; then publisher_id and guru_ids are not needed (nothing new is created). Audited.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        target: { type: "string", enum: ["promo", "copy"] },
+        id: { type: "string" },
+        publisher_id: { type: "string", description: "The registry publisher's id (ispy_registry). Required unless the item was already sent." },
+        publication_id: { type: "string", description: "Optional: the registry publication's id; it brings its publisher." },
+        guru_ids: { type: "array", items: { type: "string" }, description: "Registry guru ids (ispy_registry), at least one: the promo's editor. Required unless the item was already sent." },
+      },
+      required: ["target", "id"],
+      additionalProperties: false,
+    },
     readOnly: false,
     available: (ctx) => ctx.scope === "platform" && ctx.allowAdminActions,
     run: async (ctx, args) => {
       if (ctx.scope !== "platform" || !ctx.allowAdminActions) throw new ToolError("This platform agent cannot make admin changes (read-only).");
       const target = oneOf(args, "target", ["promo", "copy"] as const)!;
       const id = uuid(args, "id")!;
+      // Every new promo needs its publisher and a guru (checked before anything is created). An item sent before
+      // returns its first promo and creates nothing, so it needs neither.
+      const targetType = target === "promo" ? "PROMO" : "COPY";
+      const earlier = await analyzerPromoFor(ctx.organization.id, targetType, id);
+      const alreadySent = earlier ? Boolean(await tenantDb(ctx.organization.id).promo.findFirst({ where: { id: earlier, deletedAt: null }, select: { id: true } })) : false;
+      const index = await loadRegistryIndex({ fresh: true });
+      const checked = checkNewPromoLinks(index, {
+        publisherId: typeof args.publisher_id === "string" ? args.publisher_id.trim().toLowerCase() : null,
+        publicationId: typeof args.publication_id === "string" ? args.publication_id.trim().toLowerCase() : null,
+        guruIds: Array.isArray(args.guru_ids) ? args.guru_ids.filter((g): g is string => typeof g === "string").map((g) => g.trim().toLowerCase()).slice(0, 20) : [],
+      });
+      if (!checked.ok && !alreadySent) throw new ToolError(`${checked.error} Pass publisher_id and guru_ids (ids from ispy_registry).`);
       const brand = ctx.brands[0];
       if (!brand) throw new ToolError("The console workspace has no brand yet.");
       const full = await rawPrisma().$transaction(async (tx) => {
@@ -457,8 +482,13 @@ const platformOnly: Tool[] = [
       if (!full) throw new ToolError("The console workspace brand was not found.");
       const sent = await sendIspyToAnalyzer({ viewer: { orgId: ctx.organization.id, feeds: [...FEEDS] }, brand: full, targetType: target === "promo" ? "PROMO" : "COPY", targetId: id, actorId: ctx.agent.userId });
       if ("error" in sent) throw new ToolError(sent.error);
+      if (sent.created) {
+        if (!checked.ok) throw new ToolError(`${checked.error} Pass publisher_id and guru_ids (ids from ispy_registry).`);
+        await platformTx((tx) => setPromoLinks(tx, index, sent.promoId, checked.links, ctx.agent.userId));
+        clearRegistryCache();
+      }
       after(() => sent.start());
-      await appendPlatformAudit({ actorId: ctx.agent.userId, action: "ispy.sent_to_analyzer", targetType: target === "promo" ? "ispy_promo" : "ispy_copy", targetId: id, metadata: { promoId: sent.promoId, agentId: ctx.agent.id } });
+      await appendPlatformAudit({ actorId: ctx.agent.userId, action: "ispy.sent_to_analyzer", targetType: target === "promo" ? "ispy_promo" : "ispy_copy", targetId: id, metadata: { promoId: sent.promoId, agentId: ctx.agent.id, publisherId: checked.ok ? checked.links.publisherId : null, gurus: checked.ok ? checked.links.guruIds.length : 0, alreadySent: !sent.created } });
       return { data: { promo_id: sent.promoId, message: "Sent to the console's Promo Analyzer. The analysis runs in the background." }, targetType: "promo", targetId: sent.promoId };
     },
   },

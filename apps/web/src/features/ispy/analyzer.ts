@@ -10,12 +10,12 @@ import { getCopy, getPromo, type Viewer } from "./read";
  * The copy used is, in order: a transcript linked from the landing page, the landing
  * page text, else the email text.
  */
-export async function sendIspyToAnalyzer(input: { viewer: Viewer & { orgId: string }; brand: IntelBrand; targetType: "PROMO" | "COPY"; targetId: string; actorId: string }): Promise<{ promoId: string; start: () => Promise<void> } | { error: string }> {
+export async function sendIspyToAnalyzer(input: { viewer: Viewer & { orgId: string }; brand: IntelBrand; targetType: "PROMO" | "COPY"; targetId: string; actorId: string }): Promise<{ promoId: string; created: boolean; start: () => Promise<void> } | { error: string }> {
   const db = tenantDb(input.viewer.orgId);
   const existing = await db.ispyAnalyzerSend.findFirst({ where: { targetType: input.targetType, targetId: input.targetId } });
   if (existing) {
     const promo = await db.promo.findFirst({ where: { id: existing.promoId, deletedAt: null }, select: { id: true } });
-    if (promo) return { promoId: promo.id, start: async () => undefined };
+    if (promo) return { promoId: promo.id, created: false, start: async () => undefined };
     await db.ispyAnalyzerSend.deleteMany({ where: { id: existing.id } });
   }
   let title: string;
@@ -64,7 +64,7 @@ export async function sendIspyToAnalyzer(input: { viewer: Viewer & { orgId: stri
   });
   await db.ispyAnalyzerSend.create({ data: { organizationId: input.viewer.orgId, targetType: input.targetType, targetId: input.targetId, promoId: promo.id, createdById: input.actorId } });
   await appendOrgAudit(input.viewer.orgId, { actorId: input.actorId, action: "ispy.sent_to_analyzer", targetType: input.targetType === "PROMO" ? "ispy_promo" : "ispy_copy", targetId: input.targetId, metadata: { promoId: promo.id } });
-  return { promoId: promo.id, start: () => runPromoAnalysis({ organizationId: input.viewer.orgId, promoId: promo.id, brand: input.brand, actorId: input.actorId }) };
+  return { promoId: promo.id, created: true, start: () => runPromoAnalysis({ organizationId: input.viewer.orgId, promoId: promo.id, brand: input.brand, actorId: input.actorId }) };
 }
 
 /** The org's existing Analyzer promo for an iSpy item, if it was sent before. */

@@ -1,3 +1,4 @@
+import { ownerWhere } from "../promo-model/visibility";
 import { runStructured } from "@pubcommand/ai";
 import { brandProfile, brandPromptContext } from "@pubcommand/core";
 import { tenantDb, type Prisma } from "@pubcommand/db";
@@ -94,7 +95,8 @@ export async function realWorldScores(organizationId: string, brandId: string) {
 export async function brandPromoData(organizationId: string, brandId: string) {
   const db = tenantDb(organizationId);
   const promos = await db.promo.findMany({
-    where: { brandId, deletedAt: null, mergedIntoId: null },
+    // "Platform admins only" promos are hidden from their organization (Publishers & gurus, lessons, gallery, training).
+    where: { brandId, deletedAt: null, mergedIntoId: null, ...(await ownerWhere(organizationId)) },
     select: { id: true, title: true, publisher: true, gurus: true, product: true, promoType: true, promoCode: true, effectivenessScore: true, myScore: true, isBestPerformer: true, analysisStatus: true, createdAt: true, updatedAt: true },
     orderBy: { createdAt: "desc" },
     take: 1000,

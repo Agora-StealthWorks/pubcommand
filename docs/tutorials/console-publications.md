@@ -46,6 +46,8 @@ Each page shows:
 2. Click **Edit publisher** (or **Edit brand**, **Edit name, pub code and publication type**, **Edit guru**).
 3. Change what you need and click **Save**.
 
+For a publisher, **Also called** lists the other names it goes by, for example the name Reporting's sales data uses ("Oxford Financial Group" for The Oxford Group). Separate names with commas. If you rename a publisher, its old name is kept there.
+
 For a publication, **Edit Publication Setup details** changes the tagline, descriptions, frequency, status, links and offers. For a guru, **Edit bio** changes the title, bios and specialties. These are the organization's own wiki records, not copies: saving here updates its wiki too. The page says so next to the boxes.
 
 Moving a publication to another publisher, merging two records and lists are done on **Manage** (the **Advanced: Manage** link takes you there).
@@ -95,14 +97,20 @@ PubCommand fills in what the data makes clear (a job staff run from **Usage → 
 - a guru with no publisher gets the publisher of the publications they are linked to. If they are on several publishers' publications, the one with the most links wins (editor links count double). A tie, or a winner with only one link, is left for you;
 - a guru gets a publisher from a short list of well-known editors (for example Joel Litman → Altimetry) when their own links don't say otherwise;
 - a contributor becomes the **Editor** of a publication when its Publication Setup record lists them as its editor, when their name is in its title ("The Skousen Report"), or when they are its only guru;
-- a publication with no pub code takes the one code its lists use, unless another publication of the same publisher already has it.
+- a publication with no pub code takes the one code its lists use, unless another publication of the same publisher already has it;
+- a publication with no pub code takes the product code Reporting's sales data sells it under (for example "BRK - The Oxford Income Letter" gives The Oxford Income Letter the code BRK), when its publisher sold it under one code only and no other publication of that publisher has it;
+- a publication with no front-end/back-end takes the one most of its Reporting sales say (FRONTEND or BACKEND).
 
 It never changes something a person set. To see what is left:
 
 1. Click **Publications** → **Gurus** (or **Publications**).
 2. Click **Needs mapping**.
-3. Each row says **Why** it was left (a tie, too few links, no links, a suggestion its links contradict, or a code clash), the **Suggestion**, and the evidence: how many links the guru has to each publisher, and their lists (for a publication: the codes its lists use).
+3. Each row says **Why** it was left (a tie, too few links, no links, a suggestion its links contradict, a code clash, or its lists and Reporting using different codes), the **Suggestion**, and the evidence: how many links the guru has to each publisher, and their lists (for a publication: the codes its lists use, and the codes and number of sales Reporting has for it).
 4. Open the record and fix it: pick the guru's publisher in **Manage gurus**, or set the publication's code with **Edit name, pub code and publication type**.
+5. On the **Publications** tab, scroll down for two more lists from Reporting's sales data:
+   - **Reporting affiliates with no publisher**: names Reporting uses that match no publisher, with a **Maybe** suggestion and how many sales they have. Click the row to open the suggested publisher, click **Edit publisher**, add the name under **Also called** and click **Save publisher**. PubCommand never adds these names by itself.
+   - **Reporting products with no publication**: products whose publisher is known but whose code and name match none of its publications. Add the code or the name (under **Also called**) to the right publication.
+6. Run the mapping job again (**Usage → Jobs**). What you added is used straight away.
 
 ## Confirm a publisher set by mapping
 

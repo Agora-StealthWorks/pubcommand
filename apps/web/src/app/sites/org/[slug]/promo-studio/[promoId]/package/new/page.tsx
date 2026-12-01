@@ -8,6 +8,7 @@ import { createPackage } from "@/features/packager/actions";
 import { isUuid } from "@/features/packager/data";
 import { ComponentPicker, DirectionFields } from "@/features/packager/views";
 import { tenantDb } from "@pubcommand/db";
+import { ownerWhere } from "@/features/promo-model/visibility";
 
 export default async function NewPackagePage({
   params,
@@ -24,7 +25,7 @@ export default async function NewPackagePage({
   if (!access.writable) return <Denied title="Starting a package needs promo.write" />;
   const { ctx } = access;
   if (!isUuid(promoId)) notFound();
-  const promo = await tenantDb(ctx.resolved.id).promo.findFirst({ where: { id: promoId, brandId: ctx.brand.id, deletedAt: null }, select: { id: true, title: true, analysisStatus: true } });
+  const promo = await tenantDb(ctx.resolved.id).promo.findFirst({ where: { id: promoId, brandId: ctx.brand.id, deletedAt: null, ...(await ownerWhere(ctx.resolved.id)) }, select: { id: true, title: true, analysisStatus: true } });
   if (!promo) notFound();
 
   return (

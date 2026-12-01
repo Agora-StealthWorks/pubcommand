@@ -7,6 +7,7 @@ import { searchMainNotes } from "../main-brain/notes";
 import { normalizeCode } from "../../../../../modules/promo-studio/performance";
 import { NO_FILTERS, brandDirectoryRows, filterRows, loadCurrentPulls, pullFor, type DirectoryRow } from "../promo-model/directory";
 import { loadPromoModelView } from "../promo-model/view";
+import { OWNER_VISIBLE } from "../promo-model/visibility";
 import { currentAnalysisRow } from "../promos/current";
 import { latestResults, listPerformance } from "../promos/insights";
 import { FILTER_KEYS, GROUPS, PUB_TYPES, parseView, salesBreakdown, salesReport, type Group } from "../reporting/queries";
@@ -186,13 +187,15 @@ async function legacyFields(organizationId: string, ids: string[]) {
 }
 
 /** Imported IRIS results (Promo Analyzer → Results), minus rows linked to merged promos. Shown as before. */
-async function irisResults(organizationId: string, brandId: string, type: string | undefined) {
+async function irisResults(organizationId: string, brandId: string, type: string | undefined, platform: boolean) {
   const db = tenantDb(organizationId);
-  const [rows, merged] = await Promise.all([
+  const [rows, merged, hidden] = await Promise.all([
     listPerformance(organizationId, brandId),
     db.promo.findMany({ where: { brandId, NOT: { mergedIntoId: null } }, select: { id: true } }),
+    // An organization agent never sees rows of "Platform admins only" promos.
+    platform ? Promise.resolve([]) : db.promo.findMany({ where: { brandId, visibility: "platform" }, select: { id: true } }),
   ]);
-  const mergedIds = new Set(merged.map((m) => m.id));
+  const mergedIds = new Set([...merged, ...hidden].map((m) => m.id));
   return rows.filter((r) => (!type || (r.sheetType ?? "").toLowerCase().includes(type)) && !(r.promoId && mergedIds.has(r.promoId)));
 }
 
@@ -210,7 +213,7 @@ const PROMO_TOOLS: Tool[] = [
     run: async (ctx, args) => {
       const t = await target(ctx, args, "promo.read");
       const q = str(args, "query", 200) ?? "";
-      const all = await brandDirectoryRows(t.organizationId, t.brandId);
+      const all = await brandDirectoryRows(t.organizationId, t.brandId, { platform: ctx.scope === "platform" });
       const rows = filterRows(all, { ...NO_FILTERS, q }).slice(0, limit(args, 25));
       const legacy = await legacyFields(t.organizationId, rows.map((r) => r.id));
       return {
@@ -253,7 +256,7 @@ const PROMO_TOOLS: Tool[] = [
       const promoId = (str(args, "promo_id", 60) ?? "").trim().toLowerCase();
       if (!UUID.test(promoId)) throw new ToolError("promo_id must be a promo id from promo_search.");
       const db = tenantDb(t.organizationId);
-      const promo = await db.promo.findFirst({ where: { id: promoId, brandId: t.brandId, deletedAt: null }, select: { id: true, title: true, publisher: true, product: true, gurus: true, mergedIntoId: true } });
+      const promo = await db.promo.findFirst({ where: { id: promoId, brandId: t.brandId, deletedAt: null, ...(ctx.scope === "platform" ? {} : { AND: [OWNER_VISIBLE] }) }, select: { id: true, title: true, publisher: true, product: true, gurus: true, mergedIntoId: true } });
       if (!promo) throw new ToolError("No promo with that id in this brand. Use promo_search.");
       if (promo.mergedIntoId) throw new ToolError(`This promo was merged into ${promo.mergedIntoId} (a duplicate). Read that one with promo_get.`);
       const [view, analysis, performance] = await Promise.all([
@@ -313,7 +316,7 @@ const PROMO_TOOLS: Tool[] = [
       const n = limit(args, 50);
       const out: Record<string, unknown> = { brand: t.brandName, source };
       if (source !== "iris") {
-        const measured = (await brandDirectoryRows(t.organizationId, t.brandId)).filter((r) => r.pull).sort(byPullRank);
+        const measured = (await brandDirectoryRows(t.organizationId, t.brandId, { platform: ctx.scope === "platform" })).filter((r) => r.pull).sort(byPullRank);
         out.matching = measured.length;
         out.results = measured.slice(0, n).map((r) => ({
           promo_id: r.id,
@@ -329,7 +332,7 @@ const PROMO_TOOLS: Tool[] = [
         out.note = "Same-list results: pull rank is how the promo sold against other promos mailed to the same lists (0-100 within its bucket).";
       }
       if (source !== "pull") {
-        const rows = await irisResults(t.organizationId, t.brandId, str(args, "type", 60)?.trim().toLowerCase());
+        const rows = await irisResults(t.organizationId, t.brandId, str(args, "type", 60)?.trim().toLowerCase(), ctx.scope === "platform");
         const digests = await latestResults(t.organizationId, [...new Set(rows.flatMap((r) => (r.promoId ? [r.promoId] : [])))]);
         out.iris_matching = rows.length;
         out.iris_results = rows.slice(0, n).map((r) => ({
@@ -361,7 +364,7 @@ const PROMO_TOOLS: Tool[] = [
     run: async (ctx, args) => {
       const t = await target(ctx, args, "promo.read");
       const n = Math.min(50, limit(args, 12));
-      const rows = await brandDirectoryRows(t.organizationId, t.brandId);
+      const rows = await brandDirectoryRows(t.organizationId, t.brandId, { platform: ctx.scope === "platform" });
       const measured = rows.filter((r) => r.tier === "top10" || r.tier === "upper").sort(byPullRank);
       const predicted = rows
         .filter((r) => !r.pull && r.prediction?.band === "high")

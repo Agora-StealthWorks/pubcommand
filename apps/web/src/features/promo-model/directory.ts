@@ -1,6 +1,6 @@
 /**
  * The Promo Directory (the Promo Analyzer's landing page): one row per promo, for the organization (Our promos), other
- * organizations' sent promos (Sent by other organizations), the market library (Market) or, in the console, the
+ * organizations' shared promos (Shared by other organizations), the market library (Market) or, in the console, the
  * complete collection. Server-only, read-only.
  *
  * listDirectory reads through collection.ts (platformTx with explicit filters: organization, brands, market, the
@@ -19,6 +19,7 @@ import {
 import { hiddenFromViewer, loadRowFacts, readCollection, toDirectoryRows, type CollectionRow } from "./collection";
 import { currentPullMap, PULL_SELECT, pullFor, type PullRow } from "./directory-pulls";
 import { readPlatformSharing } from "./sharing";
+import { OWNER_VISIBLE } from "./visibility";
 import { bucketOf, productOf } from "./pipeline";
 import { cascadeOptions, publicationLabel, type RegistryIndex, type RegistryOptions } from "./registry-core";
 import { loadPromoLinks, loadRegistryIndex, orgRegistry } from "./registry-links";
@@ -122,16 +123,20 @@ export async function enrichRows(base: readonly BaseRow[]): Promise<DirectoryRow
   });
 }
 
-/** This brand's promos (not deleted, not merged), enriched: the same rows the Directory's Ours tab lists (AI agents use it). */
-export async function brandDirectoryRows(organizationId: string, brandId: string): Promise<DirectoryRow[]> {
-  return enrichRows(await ourRows(organizationId, brandId));
+/**
+ * This brand's promos (not deleted, not merged), enriched: the same rows the Directory's Ours tab lists (AI agents use
+ * it). `platform`: a platform caller (the console's agents) also reads "Platform admins only" promos; an organization
+ * never does, its own included.
+ */
+export async function brandDirectoryRows(organizationId: string, brandId: string, options: { platform?: boolean } = {}): Promise<DirectoryRow[]> {
+  return enrichRows(await ourRows(organizationId, brandId, options.platform === true));
 }
 
 /** This brand's promos (not deleted, not merged), with publisher and guru names as the Directory tab resolves them. */
-async function ourRows(organizationId: string, brandId: string): Promise<BaseRow[]> {
+async function ourRows(organizationId: string, brandId: string, platform: boolean): Promise<BaseRow[]> {
   const [rows, overrides] = await Promise.all([
     tenantDb(organizationId).promo.findMany({
-      where: { brandId, deletedAt: null, mergedIntoId: null },
+      where: { brandId, deletedAt: null, mergedIntoId: null, ...(platform ? {} : { AND: [OWNER_VISIBLE] }) },
       orderBy: { createdAt: "desc" },
       take: MAX_ROWS,
       select: {
@@ -171,7 +176,7 @@ export type DirectoryOption = { id: string; label: string };
  * One page of the directory for the scope, after search, filters and sort.
  * - ours: the whole organization (every brand, or only `brandIds` for a member limited to one brand);
  * - market: external promos (the market library);
- * - shared: other organizations' sent promos they share (sharing.ts), only while the platform switch is on;
+ * - shared: other organizations' promos shown to all organizations (visibility.ts, sharing.ts), only while the platform switch is on;
  * - all (the console, `console: true`): every live promo of every organization and brand, the market library included.
  * In the console, "ours" means "all". One collection read and one pull read per view; names come from the cached
  * registry index; counts are the filtered length (no per-row queries).
@@ -203,6 +208,7 @@ export async function listDirectory(input: {
           brandIds: scope === "ours" ? (input.brandIds ?? null) : null,
           marketOnly: scope === "market",
           sharedFor: scope === "shared" ? input.organizationId : null,
+          orgView: !input.console,
         });
   if (scope === "shared") rows = rows.filter((r) => !hiddenFromViewer(r, fullIndex, index));
 
@@ -220,6 +226,7 @@ export async function listDirectory(input: {
     },
     showOwner: () => scope === "ours" || scope === "all" || (scope === "market" && input.console === true),
     legacyName: (r, kind, name) => (overrides.has(r.brandId) ? resolveName(kind, name, overrides.get(r.brandId)!) : name),
+    withVisibility: input.console === true,
   });
 
   // Registry filters cascade (a publication sets its publisher); options are the registry records on this scope's promos.
@@ -235,7 +242,7 @@ export async function listDirectory(input: {
   const brands = scope === "ours" || scope === "all" || (scope === "market" && input.console) ? ownerOptions(brandRows, "brand", scope !== "ours") : [];
   // A brand outside the chosen organization is dropped.
   const brand = brands.some((b) => b.id === input.filters.brand) ? input.filters.brand : "";
-  const filters = { ...input.filters, ...registry.selection, brand, ...(scope === "shared" ? { org: "", brand: "" } : {}) };
+  const filters = { ...input.filters, ...registry.selection, brand, ...(scope === "shared" ? { org: "", brand: "" } : {}), ...(input.console ? {} : { links: "" as const }) };
   const matched = sortRows(filterRows(all, filters), input.sort);
   const { items, page, pages } = pageRows(matched, input.page);
   return {
@@ -261,13 +268,14 @@ function ownerOptions(rows: readonly CollectionRow[], kind: "org" | "brand", wit
 
 /**
  * One promo's directory row (the shared profile, the copy-needed banner). `sharedFor`: only when that organization may
- * read it under the sharing rules (sent, shared, another organization's); null reads any live promo.
+ * read it under the sharing rules (visibility "all", shared, another organization's); null reads any live promo (the
+ * console, with its visibility).
  */
 export async function directoryRowOf(promoId: string, index: RegistryIndex, sharedFor: string | null = null): Promise<{ row: DirectoryRow; source: CollectionRow } | null> {
   const [source] = await readCollection({ organizationId: null, promoId, sharedFor });
   if (!source) return null;
   const facts = await loadRowFacts([source]);
-  const [row] = toDirectoryRows([source], facts, index, { scopeOf: () => "shared", showOwner: () => false });
+  const [row] = toDirectoryRows([source], facts, index, { scopeOf: () => "shared", showOwner: () => false, withVisibility: sharedFor === null });
   return row ? { row, source } : null;
 }
 

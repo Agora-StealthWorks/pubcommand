@@ -52,7 +52,7 @@ describe("parseDirectoryParams", () => {
     const q = parseDirectoryParams(new URLSearchParams("scope=market&q= ai clone &publisher=Paradigm&pub=tpu&type=back_end&tier=top10&band=high&from=2025-01&to=2025-12-31&sort=tier&page=3"));
     expect(q).toEqual({
       scope: "market",
-      filters: { q: "ai clone", publisher: "Paradigm", publication: "TPU", publisherId: "", publicationId: "", guruId: "", type: "back_end", tier: "top10", band: "high", from: "2025-01", to: "2025-12", org: "", brand: "", copy: "" },
+      filters: { q: "ai clone", publisher: "Paradigm", publication: "TPU", publisherId: "", publicationId: "", guruId: "", type: "back_end", tier: "top10", band: "high", from: "2025-01", to: "2025-12", org: "", brand: "", copy: "", links: "" },
       sort: "tier",
       page: 3,
     });

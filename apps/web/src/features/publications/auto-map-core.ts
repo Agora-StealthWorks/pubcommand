@@ -1,4 +1,6 @@
 import { normalizeName, normalizePubCode } from "../promo-model/registry-core";
+import { majorityFunnel, type MappedProduct } from "../promo-model/reporting-products";
+import type { PromoBucket } from "../promo-model/view-types";
 import { normalizeGuruRole } from "./guru-roles";
 
 /**
@@ -18,33 +20,63 @@ import { normalizeGuruRole } from "./guru-roles";
  * 4. Pub code (none set): the one distinct editorial pub code across the publication's lists, when no other
  *    publication of the publisher has (or would take) it. Publications linked to Publication Setup are left to the
  *    Setup sync.
+ * 5. Pub code from Reporting (none set): the one item code of the Reporting products (promo-model/reporting-products.ts)
+ *    whose affiliate is the publication's publisher and whose item name is its name or an alias, when no other
+ *    publication of the publisher has (or would take) it, the list code (4) does not disagree, and its Publication
+ *    Setup record (if any) has no other code.
+ * 6. Funnel (none set): the pub type (FRONTEND / BACKEND) most of its matched Reporting sales rows say.
+ * Reporting products that match no publication (or several) under a known publisher, and affiliates that match no
+ * publisher, go to Needs mapping with their sales-row counts.
  */
 
 export type MapGuru = { id: string; name: string; aliases: string[]; feed: string; publisherId: string | null; publisherSource: string | null; isIgnored: boolean };
-export type MapPublication = { id: string; name: string; aliases: string[]; publisherId: string; code: string | null; linkedCalendarPublicationId: string | null; listCodes: string[]; lists: string[] };
+export type MapPublication = {
+  id: string; name: string; aliases: string[]; publisherId: string; code: string | null; linkedCalendarPublicationId: string | null; listCodes: string[]; lists: string[];
+  /** Its funnel (front_end / back_end); undefined when not loaded (the funnel rule is skipped). */
+  funnel?: string | null;
+  /** Its Publication Setup record's code, when linked. */
+  setupCode?: string | null;
+};
 export type MapPublisher = { id: string; name: string; feed: string };
 export type MapLink = { guruId: string; publicationId: string; role: string; source: string };
 /** A Publication Setup editor link, on the registry publication its record is linked to. */
 export type MapSetupEditor = { guruId: string; publicationId: string; role: string };
 export type CuratedGuru = { name: string; aliases?: string[]; publisher: string };
 
-export type MapSnapshot = { gurus: MapGuru[]; publications: MapPublication[]; publishers: MapPublisher[]; links: MapLink[]; setupEditors: MapSetupEditor[]; guruLists?: Map<string, string[]> };
+export type MapSnapshot = {
+  gurus: MapGuru[]; publications: MapPublication[]; publishers: MapPublisher[]; links: MapLink[]; setupEditors: MapSetupEditor[]; guruLists?: Map<string, string[]>;
+  /** Reporting products already matched to the registry (reporting-products.ts mapProducts). */
+  reporting?: MappedProduct[];
+};
 
 export type RoleReason = "setup_editor" | "name_in_publication" | "only_guru";
 export type PublisherReason = "single_publisher" | "most_links" | "curated";
 export type GuruReviewReason = "tie" | "too_few_links" | "no_links" | "curated_contradicted" | "curated_publisher_missing";
-export type PublicationReviewReason = "no_list_codes" | "several_codes" | "code_clash" | "setup_linked";
+export type PublicationReviewReason = "no_list_codes" | "several_codes" | "code_clash" | "setup_linked" | "reporting_several_codes" | "reporting_disagrees";
+export type CodeSource = "lists" | "reporting";
 
 /** Links per publisher for one guru (the evidence shown on the review list and in audits). */
 export type PublisherEvidence = { publisherId: string; name: string; links: number; editorLinks: number; weight: number };
 
 export type RoleChange = { guruId: string; publicationId: string; reason: RoleReason };
 export type PublisherChange = { guruId: string; publisherId: string; source: "auto" | "curated"; reason: PublisherReason; evidence: PublisherEvidence[] };
-export type CodeChange = { publicationId: string; publisherId: string; code: string };
+export type CodeChange = { publicationId: string; publisherId: string; code: string; source: CodeSource; /** Reporting: the sales rows behind it. */ salesRows?: number };
+export type FunnelChange = { publicationId: string; funnel: PromoBucket; frontRows: number; backRows: number };
 export type GuruReview = { guruId: string; name: string; reason: GuruReviewReason; suggestion: { publisherId: string; name: string; source: "links" | "curated" } | null; evidence: PublisherEvidence[]; lists: string[] };
-export type PublicationReview = { publicationId: string; name: string; publisherId: string; reason: PublicationReviewReason; suggestion: string | null; listCodes: string[]; lists: string[] };
+export type PublicationReview = {
+  publicationId: string; name: string; publisherId: string; reason: PublicationReviewReason; suggestion: string | null; listCodes: string[]; lists: string[];
+  /** Reporting products named like it: their item codes and sales rows. */
+  reporting?: { codes: string[]; rows: number };
+};
+/** A Reporting product under a known publisher that matches no registry publication, or several. */
+export type ProductReview = { affiliate: string; itemCode: string; itemName: string; publisherId: string; reason: "no_publication" | "ambiguous_publication"; rows: number; candidates: string[] };
+/** A Reporting affiliate that matches no registry publisher (or several): staff add the alias in Publications. */
+export type AffiliateReview = { affiliate: string; isAffiliate: boolean; reason: "unmatched" | "ambiguous"; rows: number; products: number; suggestion: { id: string; name: string } | null; candidates: { id: string; name: string }[] };
 
-export type MapPlan = { roles: RoleChange[]; publishers: PublisherChange[]; codes: CodeChange[]; reviewGurus: GuruReview[]; reviewPublications: PublicationReview[]; curatedOverridden: number };
+export type MapPlan = {
+  roles: RoleChange[]; publishers: PublisherChange[]; codes: CodeChange[]; funnels: FunnelChange[];
+  reviewGurus: GuruReview[]; reviewPublications: PublicationReview[]; reviewProducts: ProductReview[]; reviewAffiliates: AffiliateReview[]; curatedOverridden: number;
+};
 
 /** Surnames that are also everyday words: never enough on their own to make a guru a publication's editor. */
 const COMMON_WORDS = new Set([
@@ -128,7 +160,7 @@ export function curatedIndex(curated: readonly CuratedGuru[]): Map<string, strin
 export const guruIsOpen = (g: MapGuru) => !g.isIgnored && !g.publisherId && g.publisherSource !== "staff";
 
 export function planAutoMap(snap: MapSnapshot, curated: readonly CuratedGuru[] = []): MapPlan {
-  const plan: MapPlan = { roles: [], publishers: [], codes: [], reviewGurus: [], reviewPublications: [], curatedOverridden: 0 };
+  const plan: MapPlan = { roles: [], publishers: [], codes: [], funnels: [], reviewGurus: [], reviewPublications: [], reviewProducts: [], reviewAffiliates: [], curatedOverridden: 0 };
   const pubById = new Map(snap.publications.map((p) => [p.id, p]));
   const publisherById = new Map(snap.publishers.map((p) => [p.id, p]));
   const guruById = new Map(snap.gurus.map((g) => [g.id, g]));
@@ -195,28 +227,92 @@ export function planAutoMap(snap: MapSnapshot, curated: readonly CuratedGuru[] =
     plan.reviewGurus.push({ guruId: g.id, name: g.name, reason: decision.reason, suggestion: top && decision.reason === "too_few_links" ? { publisherId: top.publisherId, name: top.name, source: "links" } : null, evidence, lists });
   }
 
-  // 4. Pub codes.
+  // 4. Pub codes: from the publication's lists, then from Reporting's products (5).
   const taken = new Set(snap.publications.filter((p) => p.code).map((p) => `${p.publisherId}:${p.code}`));
-  const wanted = new Map<string, MapPublication[]>();
+  const wanted = new Map<string, { pub: MapPublication; source: CodeSource; rows: number }[]>();
+  const want = (p: MapPublication, code: string, source: CodeSource, rows = 0) => {
+    const k = `${p.publisherId}:${code}`;
+    wanted.set(k, [...(wanted.get(k) ?? []), { pub: p, source, rows }]);
+  };
+  const products = (snap.reporting ?? []).filter((m) => m.publisherId);
+  const inScope = new Set(snap.publishers.map((p) => p.id));
   for (const p of snap.publications) {
     if (p.code) continue;
     const codes = [...new Set(p.listCodes.map(normalizePubCode).filter(Boolean))].sort();
+    let listReview: { reason: PublicationReviewReason; suggestion: string | null } | null = null;
+    let listCode: string | null = null;
+    if (codes.length === 0) listReview = { reason: "no_list_codes", suggestion: null };
+    else if (codes.length > 1) listReview = { reason: "several_codes", suggestion: null };
+    else if (p.linkedCalendarPublicationId) listReview = { reason: "setup_linked", suggestion: codes[0]! };
+    else if (taken.has(`${p.publisherId}:${codes[0]}`)) listReview = { reason: "code_clash", suggestion: codes[0]! };
+    else listCode = codes[0]!;
+
+    // 5. Reporting: products of this publisher named like this publication (name or alias), not another's code.
+    const named = products.filter((m) => m.publisherId === p.publisherId && m.byName.length === 1 && m.byName[0] === p.id && m.code);
+    const clean = named.filter((m) => !m.byCode.length);
+    const reportingCodes = [...new Set(clean.map((m) => m.code))].sort();
+    const reportingRows = named.reduce((n, m) => n + m.rows, 0);
+    const reporting = named.length ? { codes: [...new Set(named.map((m) => m.code))].sort(), rows: reportingRows } : undefined;
     const review = (reason: PublicationReviewReason, suggestion: string | null) =>
-      plan.reviewPublications.push({ publicationId: p.id, name: p.name, publisherId: p.publisherId, reason, suggestion, listCodes: codes, lists: p.lists });
-    if (codes.length === 0) review("no_list_codes", null);
-    else if (codes.length > 1) review("several_codes", null);
-    else if (p.linkedCalendarPublicationId) review("setup_linked", codes[0]!);
-    else if (taken.has(`${p.publisherId}:${codes[0]}`)) review("code_clash", codes[0]!);
-    else {
-      const k = `${p.publisherId}:${codes[0]}`;
-      wanted.set(k, [...(wanted.get(k) ?? []), p]);
+      plan.reviewPublications.push({ publicationId: p.id, name: p.name, publisherId: p.publisherId, reason, suggestion, listCodes: codes, lists: p.lists, ...(reporting ? { reporting } : {}) });
+
+    if (reportingCodes.length === 1) {
+      const code = reportingCodes[0]!;
+      const rows = clean.reduce((n, m) => n + m.rows, 0);
+      if (listCode && listCode !== code) review("reporting_disagrees", code);
+      else if (p.linkedCalendarPublicationId && p.setupCode && normalizePubCode(p.setupCode) !== code) review("setup_linked", code);
+      else if (taken.has(`${p.publisherId}:${code}`)) review("code_clash", code);
+      else want(p, code, "reporting", rows);
+      continue;
     }
+    if (reportingCodes.length > 1) {
+      review("reporting_several_codes", null);
+      continue;
+    }
+    // Named like this publication, but its item code is another publication's: a person decides.
+    if (named.length && !listCode) {
+      review("code_clash", named[0]!.code);
+      continue;
+    }
+    if (listCode) want(p, listCode, "lists");
+    else review(listReview!.reason, listReview!.suggestion);
   }
-  for (const [k, pubs] of wanted) {
+  for (const [k, entries] of wanted) {
     const code = k.slice(k.indexOf(":") + 1);
-    if (pubs.length === 1) plan.codes.push({ publicationId: pubs[0]!.id, publisherId: pubs[0]!.publisherId, code });
-    else for (const p of pubs) plan.reviewPublications.push({ publicationId: p.id, name: p.name, publisherId: p.publisherId, reason: "code_clash", suggestion: code, listCodes: [code], lists: p.lists });
+    if (entries.length === 1) {
+      const e = entries[0]!;
+      plan.codes.push({ publicationId: e.pub.id, publisherId: e.pub.publisherId, code, source: e.source, ...(e.source === "reporting" ? { salesRows: e.rows } : {}) });
+    } else for (const e of entries) plan.reviewPublications.push({ publicationId: e.pub.id, name: e.pub.name, publisherId: e.pub.publisherId, reason: "code_clash", suggestion: code, listCodes: e.source === "lists" ? [code] : [], lists: e.pub.lists });
   }
+
+  // 6. Funnel (only when empty): the pub type most of its Reporting sales rows say.
+  for (const p of snap.publications) {
+    if (p.funnel !== null) continue;
+    const mine = products.filter((m) => m.publicationId === p.id);
+    const frontRows = mine.reduce((n, m) => n + m.frontRows, 0);
+    const backRows = mine.reduce((n, m) => n + m.backRows, 0);
+    const funnel = majorityFunnel(frontRows, backRows);
+    if (funnel) plan.funnels.push({ publicationId: p.id, funnel, frontRows, backRows });
+  }
+
+  // Needs mapping: Reporting products under a known publisher that match no publication (or several), and affiliates
+  // that match no publisher, with their sales-row counts.
+  for (const m of products) {
+    if (m.status === "matched" || !inScope.has(m.publisherId!)) continue;
+    plan.reviewProducts.push({ affiliate: m.affiliate, itemCode: m.itemCode, itemName: m.itemName, publisherId: m.publisherId!, reason: m.status as "no_publication" | "ambiguous_publication", rows: m.rows, candidates: m.byCode.length ? m.byCode : m.byName });
+  }
+  const affiliates = new Map<string, AffiliateReview>();
+  for (const m of snap.reporting ?? []) {
+    if (m.publisherId) continue;
+    const k = normalizeName(m.affiliateName);
+    const a = affiliates.get(k) ?? { affiliate: m.affiliateName || m.affiliate, isAffiliate: m.isAffiliate, reason: m.status === "ambiguous_publisher" ? "ambiguous" : "unmatched", rows: 0, products: 0, suggestion: m.suggestion, candidates: m.publisherCandidates.map((c) => ({ id: c.id, name: c.name })) };
+    a.rows += m.rows;
+    a.products += 1;
+    a.isAffiliate ||= m.isAffiliate;
+    affiliates.set(k, a);
+  }
+  plan.reviewAffiliates = [...affiliates.values()].sort((a, b) => b.rows - a.rows || a.affiliate.localeCompare(b.affiliate));
+  plan.reviewProducts.sort((a, b) => b.rows - a.rows || a.itemName.localeCompare(b.itemName));
   return plan;
 }
 
@@ -233,4 +329,6 @@ export const PUBLICATION_REVIEW_LABELS: Record<PublicationReviewReason, string> 
   several_codes: "Its lists use several codes",
   code_clash: "Another publication of the publisher has this code",
   setup_linked: "Set it in Publication Setup",
+  reporting_several_codes: "Reporting sells it under several codes",
+  reporting_disagrees: "Its lists and Reporting use different codes",
 };

@@ -1,13 +1,14 @@
 import { hasFullPlatformAccess, platformCan, PLATFORM_PERMISSIONS } from "@pubcommand/core";
 import { Button } from "@pubcommand/ui";
 import { Denied, Flash } from "@/components/ui";
-import { SENT_RULE, readPlatformSharing } from "@/features/promo-model/sharing";
+import { readPlatformSharing } from "@/features/promo-model/sharing";
+import { VISIBILITY_RULE } from "@/features/promo-model/visibility";
 import { savePlatformPromoSharing } from "@/features/promo-model/sharing-actions";
 import { readSession, readStaff } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
-/** Console → Promo Model → Sharing: may organizations see promos other organizations have already sent? */
+/** Console → Promo Model → Sharing: may organizations see other organizations' promos (those shown to all organizations)? */
 export default async function PromoSharingPage({ searchParams }: { searchParams: Promise<{ error?: string; notice?: string }> }) {
   const auth = await readSession();
   const staff = auth.user ? await readStaff(auth.user.id) : null;
@@ -23,15 +24,16 @@ export default async function PromoSharingPage({ searchParams }: { searchParams:
         <label className="flex min-h-11 items-start gap-3 text-sm">
           <input type="checkbox" name="enabled" defaultChecked={enabled} disabled={!canEdit} className="mt-1 h-4 w-4" />
           <span>
-            <span className="font-semibold">Organizations can see promos other organizations have already sent</span>
+            <span className="font-semibold">Organizations can see other organizations&apos; promos</span>
             <span className="mt-0.5 block text-muted">
-              Adds &ldquo;Sent by other organizations&rdquo; to every organization&apos;s Promo Directory: title, publisher, publication, guru,
+              Adds &ldquo;Shared by other organizations&rdquo; to every organization&apos;s Promo Directory, with the promos whose visibility is
+              &ldquo;All organizations&rdquo;: title, publisher, publication, guru,
               mail date, grades and results tier, and the copy when the owner shares it. Never revenue or other money, and read-only.
               An organization can opt out in its Settings → General.
             </span>
           </span>
         </label>
-        <p className="text-xs text-muted">{SENT_RULE}</p>
+        <p className="text-xs text-muted">{VISIBILITY_RULE} Change one promo with its Visibility dropdown (Promo Directory or the promo&apos;s page).</p>
         {canEdit ? <Button type="submit">Save</Button> : <p className="text-sm text-muted">Only platform admins can change this.</p>}
       </form>
     </div>

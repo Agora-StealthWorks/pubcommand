@@ -2,7 +2,8 @@ import { appendPlatformAudit, createPrismaClient, platformTx, type Prisma } from
 import { promoCodeKeys } from "../../../../../modules/promo-studio/performance";
 import { ensureConsoleOrganization } from "@/lib/console-workspace";
 import { CONSOLE_SLUG, isCreativeCodeKey, normalizeTitle } from "./dedupe";
-import { autoLinksFromPublication, publicationFromCreativeCode, resolvePromoType, type RegistryIndex } from "./registry-core";
+import { loadPlacementContext, placeCode } from "./code-placement";
+import { autoLinksFromPublication, resolvePromoType } from "./registry-core";
 import { loadRegistryIndex, orgRegistry } from "./registry-links";
 
 /**
@@ -13,12 +14,11 @@ import { loadRegistryIndex, orgRegistry } from "./registry-links";
  * - Match: promo_codes kind creative by code_key, following merged_into_id to the surviving promo. A code with a live
  *   record is skipped; a code whose records are all merged into deleted promos is skipped too. dedupe.ts's code rule:
  *   a code that is on another live promo (any promo_codes kind, or promos.promo_code) is skipped for a person.
- * - Organization: the creative code's pub code (registry-core publicationFromCreativeCode, the longest registry pub
- *   code it starts with) → the publication's linked organization, else its publisher's.
- * - Brand: the publication's Publication Setup brand, else its linked brand, else the brand its registry brand
- *   (ispy_brands) links to, else the organization's first brand; always a brand of that organization.
- * - No organization: the console workspace, ownership "external" for a competitor or affiliate publisher (the market
- *   library), "internal" otherwise (unknown publishers are left for a person, as dedupe does).
+ * - Organization, brand and ownership: code-placement.ts. The code's Reporting sales rows first (its main affiliate
+ *   and item code → registry publisher and publication → linked organization), then its pub-code prefix (the longest
+ *   registry pub code it starts with). No organization: the console workspace, ownership "affiliate" ("AF:" in
+ *   Reporting, or an affiliate publisher), "external" (a competitor: the market library) or "internal" (unmapped,
+ *   left for a person, as dedupe does).
  * - One promo per code, in one transaction: title = the creative code (never a copy of the publication's name), a creative promo_codes row, publisher and
  *   publication links (and the publication's gurus) from the registry, the type from the pull's bucket (resolved the
  *   usual way: the publication's funnel wins), the mail month from the pull, no versions (the promo shows
@@ -49,8 +49,10 @@ export type ResultsRecordsResult = {
   created: number;
   /** Created in a mapped organization, by organization name. */
   byOrganization: Record<string, number>;
-  /** Created in the console workspace (no organization found), by ownership. */
-  toConsole: { internal: number; external: number };
+  /** Created in the console workspace (no organization found), by ownership ("internal" = unmapped). */
+  toConsole: { internal: number; external: number; affiliate: number };
+  /** Created, by the rule that placed them: the code's sales rows, its pub-code prefix, or neither. */
+  byRule: { sales: number; prefix: number; none: number };
   /** Same-title pairs flagged for a person. */
   flagged: number;
   errors: number;
@@ -60,8 +62,6 @@ export type ResultsRecordsResult = {
 };
 
 type PullFacts = { codeKey: string; code: string; buckets: Set<string>; mailMonth: Date | null; firstSale: Date | null };
-type PublicationExtra = { id: string; linkedOrganizationId: string | null; linkedBrandId: string | null; calendarBrandId: string | null; calendarOrgId: string | null; ispyBrandLinkedBrandId: string | null };
-type OrgInfo = { id: string; name: string; brandIds: string[] };
 
 export type ResultsRecordsOptions = {
   dryRun: boolean;
@@ -154,73 +154,9 @@ async function liveCodesAndTitles(): Promise<{ codes: Set<string>; titles: Map<s
   return { codes, titles };
 }
 
-/** Publication links the registry index does not carry (organization, brands, Publication Setup), and organizations. */
-async function loadMappingFacts(publicationIds: string[]): Promise<{ extra: Map<string, PublicationExtra>; orgs: Map<string, OrgInfo> }> {
-  return platformTx(async (tx) => {
-    const pubs = publicationIds.length
-      ? await tx.ispyPublication.findMany({
-          where: { id: { in: publicationIds } },
-          select: { id: true, linkedOrganizationId: true, linkedBrandId: true, linkedCalendarPublicationId: true, brand: { select: { linkedBrandId: true } } },
-        })
-      : [];
-    const calIds = pubs.map((p) => p.linkedCalendarPublicationId).filter((x): x is string => Boolean(x));
-    const cals = calIds.length ? await tx.calendarPublication.findMany({ where: { id: { in: calIds } }, select: { id: true, organizationId: true, brandId: true } }) : [];
-    const calById = new Map(cals.map((c) => [c.id, c]));
-    const extra = new Map<string, PublicationExtra>(
-      pubs.map((p) => {
-        const cal = p.linkedCalendarPublicationId ? calById.get(p.linkedCalendarPublicationId) : undefined;
-        return [p.id, { id: p.id, linkedOrganizationId: p.linkedOrganizationId, linkedBrandId: p.linkedBrandId, calendarBrandId: cal?.brandId ?? null, calendarOrgId: cal?.organizationId ?? null, ispyBrandLinkedBrandId: p.brand?.linkedBrandId ?? null }];
-      }),
-    );
-    const orgRows = await tx.organization.findMany({
-      where: { deletedAt: null },
-      select: { id: true, name: true, brands: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true } } },
-    });
-    const orgs = new Map<string, OrgInfo>(orgRows.map((o) => [o.id, { id: o.id, name: o.name, brandIds: o.brands.map((b) => b.id) }]));
-    return { extra, orgs };
-  });
-}
-
-export type Placement = {
-  organizationId: string | null;
-  brandId: string | null;
-  ownership: "internal" | "external";
-  publicationId: string | null;
-  publisherId: string | null;
-  /** How the organization was found. */
-  via: "publication" | "publisher" | "console";
-};
-
-/** Where a code's promo belongs (pure, given the registry and the mapping facts). */
-export function placeCode(codeKey: string, index: RegistryIndex, extra: ReadonlyMap<string, PublicationExtra>, orgs: ReadonlyMap<string, OrgInfo>): Placement {
-  const publicationId = publicationFromCreativeCode(index, codeKey, index.publishers.map((p) => p.id));
-  const publication = publicationId ? index.publicationById.get(publicationId) : undefined;
-  const publisher = publication ? index.publisherById.get(publication.publisherId) : undefined;
-  const ext = publicationId ? extra.get(publicationId) : undefined;
-  const live = (id: string | null | undefined) => (id && orgs.has(id) ? id : null);
-  const fromPublication = live(ext?.linkedOrganizationId);
-  const organizationId = fromPublication ?? live(publisher?.linkedOrganizationId);
-  if (organizationId) {
-    const brands = orgs.get(organizationId)!.brandIds;
-    const inOrg = (id: string | null | undefined) => (id && brands.includes(id) ? id : null);
-    const brandId =
-      (ext?.calendarOrgId === organizationId ? inOrg(ext.calendarBrandId) : null) ?? inOrg(ext?.linkedBrandId) ?? inOrg(ext?.ispyBrandLinkedBrandId) ?? brands[0] ?? null;
-    return { organizationId, brandId, ownership: "internal", publicationId: publication?.id ?? null, publisherId: publisher?.id ?? null, via: fromPublication ? "publication" : "publisher" };
-  }
-  const type = publisher?.type ?? "UNKNOWN";
-  return {
-    organizationId: null,
-    brandId: null,
-    ownership: type === "COMPETITOR" || type === "AFFILIATE" ? "external" : "internal",
-    publicationId: publication?.id ?? null,
-    publisherId: publisher?.id ?? null,
-    via: "console",
-  };
-}
-
 const emptyResult = (dryRun: boolean): ResultsRecordsResult => ({
   dryRun, codes: 0, hasRecord: 0, followedMerges: 0, skippedMerged: 0, skippedCodeElsewhere: 0, skippedNotCreative: 0, created: 0,
-  byOrganization: {}, toConsole: { internal: 0, external: 0 }, flagged: 0, errors: 0, errorMessages: [], codeElsewhereCodes: [], promoIds: [],
+  byOrganization: {}, toConsole: { internal: 0, external: 0, affiliate: 0 }, byRule: { sales: 0, prefix: 0, none: 0 }, flagged: 0, errors: 0, errorMessages: [], codeElsewhereCodes: [], promoIds: [],
 });
 
 /** Run the job (or its dry run) under the advisory lock. Returns counts and ids only. */
@@ -263,8 +199,6 @@ async function createRecords(options: ResultsRecordsOptions): Promise<ResultsRec
 
   // Decide every code first (pure), then write.
   const todo: PullFacts[] = [];
-  const allPublishers = index.publishers.map((p) => p.id);
-  const publicationIds = new Set<string>();
   for (const key of keys) {
     const f = facts.get(key)!;
     const rec = records.get(key);
@@ -287,10 +221,9 @@ async function createRecords(options: ResultsRecordsOptions): Promise<ResultsRec
       continue;
     }
     todo.push(f);
-    const pub = publicationFromCreativeCode(index, key, allPublishers);
-    if (pub) publicationIds.add(pub);
   }
-  const { extra, orgs } = await loadMappingFacts([...publicationIds]);
+  const placing = await loadPlacementContext(index, todo.map((f) => f.codeKey));
+  const { orgs } = placing;
 
   let consoleOrgId = options.consoleOrganizationId ?? (await platformTx((tx) => tx.organization.findFirst({ where: { slug: CONSOLE_SLUG }, select: { id: true } })))?.id ?? null;
   const consoleBrand = async (): Promise<string | null> => {
@@ -302,7 +235,7 @@ async function createRecords(options: ResultsRecordsOptions): Promise<ResultsRec
 
   for (const f of todo) {
     try {
-      const place = placeCode(f.codeKey, index, extra, orgs);
+      const place = placeCode(f.codeKey, placing);
       // The creative code only: the page reads the publication's name from its link (one record per real thing).
       const title = f.code.slice(0, 200);
       const bucket = f.buckets.size === 1 ? [...f.buckets][0]! : null;
@@ -325,6 +258,7 @@ async function createRecords(options: ResultsRecordsOptions): Promise<ResultsRec
       result.created++;
       if (place.organizationId) result.byOrganization[orgName!] = (result.byOrganization[orgName!] ?? 0) + 1;
       else result.toConsole[place.ownership]++;
+      result.byRule[place.rule]++;
       if (sameTitle) result.flagged++;
       liveCodes.add(f.codeKey);
       if (dryRun) continue;
@@ -344,6 +278,8 @@ async function createRecords(options: ResultsRecordsOptions): Promise<ResultsRec
         // Raced with another writer (a person, the copy import): the code has a record now.
         const taken = await tx.promoCode.findFirst({ where: { codeKey: f.codeKey, promo: { deletedAt: null } }, select: { id: true } });
         if (taken) return null;
+        // A system job: exempt from "every new promo needs a publisher and a guru" (checkNewPromoLinks); it links what
+        // the creative code gives and leaves the rest to Needs mapping and Unlinked promo fields.
         const promo = await tx.promo.create({
           data: {
             organizationId: orgId, brandId: brandId!, title, inputType: "text", sourceText: "", promoCode: f.code, promoType, ownership,
@@ -368,7 +304,7 @@ async function createRecords(options: ResultsRecordsOptions): Promise<ResultsRec
             action: "promo.created",
             targetType: "promo",
             targetId: promo.id,
-            metadata: { source: "results_records", codeKey: f.codeKey, ownership, via: place.via, publicationId, bucket: type.bucket } as Prisma.InputJsonValue,
+            metadata: { source: "results_records", codeKey: f.codeKey, ownership, via: place.via, rule: place.rule, publicationId, bucket: type.bucket } as Prisma.InputJsonValue,
           },
         });
         return promo.id;
@@ -377,6 +313,7 @@ async function createRecords(options: ResultsRecordsOptions): Promise<ResultsRec
         result.created--;
         if (place.organizationId) result.byOrganization[orgName!]!--;
         else result.toConsole[place.ownership]--;
+        result.byRule[place.rule]--;
         if (sameTitle) result.flagged--;
         result.hasRecord++;
         continue;

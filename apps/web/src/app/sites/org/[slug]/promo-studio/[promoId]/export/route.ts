@@ -2,6 +2,7 @@ import { can } from "@pubcommand/core";
 import { analysisDocx } from "@/features/promos/export-docx";
 import { loadPromo } from "@/features/promos/data";
 import { getOrgContext } from "@/lib/org";
+import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
 import { analysisMarkdown, isStoredV2 } from "../../../../../../../../../../modules/promo-studio/stored";
 
 /** Word export of the current analysis; `?format=md` gives Markdown (new-format analyses only). */
@@ -11,7 +12,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
   if (ctx.kind !== "ok" || !ctx.brand || !ctx.subject.entitledModuleIds.includes("promo-studio") || !can(ctx.subject, "promo.read", ctx.scope)) {
     return new Response("Not found", { status: 404 });
   }
-  const loaded = await loadPromo(ctx.resolved.id, ctx.brand.id, promoId);
+  const loaded = await loadPromo(ctx.resolved.id, ctx.brand.id, promoId, { console: ctx.resolved.slug === CONSOLE_ORG_SLUG });
   if (!loaded?.current) return new Response("Not analyzed yet", { status: 404 });
   const { promo, current } = loaded;
   const base = promo.title.replace(/[^\w\- ]+/g, "").trim() || "promo";
