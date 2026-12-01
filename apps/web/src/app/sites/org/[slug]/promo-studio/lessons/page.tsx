@@ -47,8 +47,8 @@ export default async function LessonsPage({
     db.promoLesson.findMany({ where, orderBy: [{ pinned: "desc" }, { evidenceCount: "desc" }, { createdAt: "asc" }], skip: (pageNumber - 1) * LESSONS_PER_PAGE, take: LESSONS_PER_PAGE }),
     db.promoLessonRun.findFirst({ where: { brandId: ctx.brand.id }, orderBy: { createdAt: "desc" } }),
     db.promoLesson.count({ where: { brandId: ctx.brand.id, hidden: true } }),
-    db.promo.count({ where: { brandId: ctx.brand.id, deletedAt: null, effectivenessScore: { not: null } } }),
-    db.promo.findMany({ where: { brandId: ctx.brand.id, deletedAt: null }, select: { id: true, title: true } }),
+    db.promo.count({ where: { brandId: ctx.brand.id, deletedAt: null, mergedIntoId: null, effectivenessScore: { not: null } } }),
+    db.promo.findMany({ where: { brandId: ctx.brand.id, deletedAt: null, mergedIntoId: null }, select: { id: true, title: true } }),
   ]);
   const titles = new Map(promos.map((p) => [p.id, p.title]));
   const busy = run && (run.status === "QUEUED" || run.status === "RUNNING") && Date.now() - run.updatedAt.getTime() < STALE_MS;

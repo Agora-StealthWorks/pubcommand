@@ -173,7 +173,7 @@ async function versionPages(organizationId: string, promoId: string, versionId: 
 async function ownProductPromos(organizationId: string, product: string, excludePromoId: string | null): Promise<OwnPromo[]> {
   const db = tenantDb(organizationId);
   const others = await db.promo.findMany({
-    where: { deletedAt: null, currentPredictionId: { not: null }, ...(excludePromoId ? { id: { not: excludePromoId } } : {}) },
+    where: { deletedAt: null, mergedIntoId: null, currentPredictionId: { not: null }, ...(excludePromoId ? { id: { not: excludePromoId } } : {}) },
     select: { id: true, title: true, filename: true, promoCode: true, currentPredictionId: true },
   });
   if (!others.length) return [];

@@ -45,6 +45,39 @@ The job `promo-model.brain` writes these notes on the 1st of each month (reporti
 
 Notes are keyed (`promo-model:model-card`, `promo-model:rule:<id>`, `promo-model:corrections`, `promo-model:tracking:<YYYY-MM>`), so a rerun updates them in place. A note a staff member edited is never overwritten, and an archived note is not brought back. Notes never contain revenue figures (`assertNoMoney`). BrainChat can explain the model and its rules to staff from them.
 
+## Platform-wide record and the market library
+
+A promo is one record for the whole platform, with an **owner organization**. Each promo has an `ownership`:
+`internal` (the owner's own promo), `external` (a market promo: Paradigm, Banyan, Stansberry and other houses, captured
+by PubCommand staff in the console workspace, `pubcommand-console`) or `affiliate`. A duplicate folded into another
+promo keeps its row with `merged_into_id` set to the surviving promo.
+
+- **Who can read what.** An organization reads its own promos. **Market promos** (`external`, not deleted, not merged)
+  are readable by every organization with Promo Analyzer access (`promo.read`) as a shared swipe library. Only the owner
+  organization (and console staff, in the console workspace) can edit a promo, add drafts or score it.
+- **Where people see them.** Promo Analyzer's promo list has two chips, **Ours** and **Market** (`?scope=market`, with
+  the same search plus Front-end / Back-end). A market row opens `/promo-studio/market/<id>` (organization sites and the
+  console): the promo record, read-only, under the line "Market promo · captured by PubCommand staff · read-only". It
+  shows the headline, the prediction, the breakdown, copy factors and versions; no review, results, files or actions.
+- **What a market read returns.** `features/promo-model/market.ts`: `listMarketPromos({ query, product, bucket, band,
+  hasCopy, limit, offset })` returns title, publisher, experts, product, creative code, bucket, promo type, first mail
+  month, the current prediction's band and percentile, and the newest pull rank of the creative code, plus the total.
+  It never returns money (revenue, orders, price, sales). `loadMarketPromoView(id)` loads the owner's record view with
+  scoring turned off, and only for an external promo. Both read through `platformTx` and only read.
+- **Merged promos are never listed.** Every promo list and count (the Promo Analyzer list, Directory, Lessons,
+  Performance, best performers and real-world scores, the wiki's promos box, BrainChat's promo tools, the head-to-head
+  groups, package examples) filters `merged_into_id IS NULL`. Opening a merged promo's own id still works.
+
+## Jev decides the bucket when nothing else does
+
+Scoring needs front-end or back-end. It comes from the promo's own bucket, else its Analyzer type. When neither says,
+the pipeline asks **Jev** (`features/promo-model/classify.ts#classifyBucket`): Jev reads the opening ~2,000 words and the
+close ~800 words and picks front-end (an acquisition offer to new buyers, usually a low entry price) or back-end
+(monetization of existing subscribers: upgrades, premium services, mega-bundles, webinars selling high-ticket services).
+Only an answer with confidence 0.8 or more is used: it is stored on the promo's bucket and recorded in the prediction's
+parts as `bucketSource: "jev"` with `bucketConfidence`. When Jev is not set up, fails or is unsure, scoring stops with
+"Set front-end or back-end (or the promo type) first." as before. Jev never sees results.
+
 ## The universal promo record today
 
 The plan is one record per real-world promo that every app reads and writes. Today part of it exists, inside each organization's own promos, and the rest is still to come.
@@ -61,7 +94,7 @@ The plan is one record per real-world promo that every app reads and writes. Tod
 
 **Still to come (planned, not built)**
 
-- A platform-wide promo record (one row per real-world promo for the whole platform, with an owner organization), so the console and BrainChat see every promo without copies.
+- Moving every promo onto the platform-wide record (above), so the console and BrainChat see every promo without copies.
 - Folding the console copies into their originals.
 - Giving the 53 Oxford Club and MTA promos that live only in the console their proper owner.
 - Importing the Oxford Club catalog (387 promos) and the 158 training promos as versions with codes.

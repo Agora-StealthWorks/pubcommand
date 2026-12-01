@@ -101,6 +101,19 @@ Where it lives:
 - Six tabs (`?tab=`): `breakdown` (spec list, edit form at `&edit=1`, the copy-factor heat strip and the held rules that moved it), `factors` (`&filter=held|gaps`), `review` (the existing review sections without CUB, `&section=`), `versions` (list + scoring details form), `results`, and `more`: sections Documents (`#files`), Package (`#package`), Copy (`#copy`), Details (`#details`), Training read-only (`#training`) and History (`#history`). Old keys (`?tab=summary`, `headline`…) open Review at that section; old `?tab=files|package|copy|details|training|history` links redirect to `?tab=more#<section>` keeping the other parameters (`legacyTabHref` in `ui/format.ts`).
 - Data comes from `loadPromoModelView` through the one adapter file `features/promo-model/ui/data.ts` (contract: `features/promo-model/view-types.ts`). Draft upload, scoring, breakdown edits and scoring details post to the server actions `addDraft`, `scoreNow`, `updateBreakdown`, `setPromoModelFields` through the same file; the form field names are listed there.
 
+### Market promos (read-only)
+
+The promo list in the sidebar has **Ours** and **Market** chips. **Market** (`?scope=market`) lists market promos:
+promos with `ownership = external` (captured by PubCommand staff in the console workspace), not deleted and not merged,
+from every publisher, searchable and filterable by Front-end / Back-end. Each opens `/promo-studio/market/<id>` (org
+sites and the console mirror), the promo record with `writable=false`: no drafts, scoring, edits, review, results or
+files, and the line "Market promo · captured by PubCommand staff · read-only". Needs `promo.read`. Money (revenue,
+orders, price) is never shown for market promos. Data: `features/promo-model/market.ts`. Promos merged into another
+(`merged_into_id`) are left out of every list and count. Details: `docs/PROMO-MODEL.md`.
+
+When a promo has no bucket and its type does not say front-end or back-end, scoring asks Jev to decide from the opening
+and close of the copy (`classify.ts`, confidence 0.8 or more) and stores the answer; otherwise it asks you to set it.
+
 ### Copy lab
 
 `/promo-studio/copy-lab` (sub-navigation **Copy lab**; the console re-exports it at the same path) ranks 2–5 labelled variants of the copy for one product (leads, headlines or whole drafts) before they are split-tested. Viewing needs `promo.read`; starting a comparison, recording a winner or running one again needs `promo.write`.

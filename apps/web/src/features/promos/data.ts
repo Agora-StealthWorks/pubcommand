@@ -18,6 +18,7 @@ export async function listPromos(organizationId: string, brandId: string, q: str
     where: {
       brandId,
       deletedAt: null,
+      mergedIntoId: null,
       ...(query
         ? {
             OR: [

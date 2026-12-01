@@ -53,7 +53,7 @@ export async function latestAnalysis(db: Db, promoId: string): Promise<AnalysisD
 
 async function bestPerformers(db: Db, brandId: string, promoId: string): Promise<BestPerformer[]> {
   const promos = await db.promo.findMany({
-    where: { brandId, deletedAt: null, isBestPerformer: true, id: { not: promoId } },
+    where: { brandId, deletedAt: null, mergedIntoId: null, isBestPerformer: true, id: { not: promoId } },
     select: { id: true, title: true, sourceText: true },
     orderBy: [{ performanceScore: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }],
     take: 3,

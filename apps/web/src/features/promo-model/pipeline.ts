@@ -31,6 +31,7 @@ import { normalizeCode, promoCodeKeys } from "../../../../../modules/promo-studi
 import type { SectionKey } from "../../../../../modules/promo-studio/sections";
 import { loadModelArtifact, trainingGroupRows } from "./artifacts";
 import { buildH2hGroup, h2hPosition, type OwnPromo } from "./h2h-group";
+import { classifyBucket } from "./classify";
 import { breakdownFromSections, readBreakdown } from "./review-parse";
 import type { OfferType } from "./readers/excerpts";
 import type { BlindInput, TranscribeInput } from "./readers/firewall";
@@ -382,7 +383,7 @@ async function versionToScore(db: Db, ctx: Ctx, promo: PromoRow, versionId: stri
 
 /** This organization's own scored promos of the product (for the head-to-head group). */
 async function ownProductPromos(db: Db, promo: PromoRow, product: string): Promise<OwnPromo[]> {
-  const others = await db.promo.findMany({ where: { id: { not: promo.id }, deletedAt: null, currentPredictionId: { not: null } }, select: { id: true, title: true, filename: true, promoCode: true, currentPredictionId: true } });
+  const others = await db.promo.findMany({ where: { id: { not: promo.id }, deletedAt: null, mergedIntoId: null, currentPredictionId: { not: null } }, select: { id: true, title: true, filename: true, promoCode: true, currentPredictionId: true } });
   if (!others.length) return [];
   const predictions = await platformTx((tx) =>
     tx.promoPrediction.findMany({ where: { id: { in: others.map((o) => o.currentPredictionId!) }, product }, select: { promoId: true, versionId: true, codeKey: true, creativeCode: true, mailMonth: true, bucket: true } }),
@@ -468,7 +469,13 @@ async function score(input: ScorePromoInput, startedAt: string): Promise<ScoreOu
   const db = tenantDb(input.organizationId);
   const promo = await db.promo.findFirst({ where: { id: input.promoId, brandId: input.brandId, deletedAt: null } });
   if (!promo) return { status: "failed", reason: "That promo no longer exists." };
-  const bucket = bucketOf(promo);
+  let bucket = bucketOf(promo);
+  // No bucket and no telling promo type: ask Jev (classify.ts); a confident answer is stored on the promo.
+  const jevBucket = bucket ? null : await classifyBucket(promo.sourceText);
+  if (jevBucket) {
+    bucket = jevBucket.bucket;
+    await db.promo.updateMany({ where: { id: promo.id }, data: { bucket } });
+  }
   if (!bucket) return { status: "failed", reason: "Set front-end or back-end (or the promo type) first." };
   const code = await creativeCodeOf(db, promo);
   const ctx: Ctx = { organizationId: input.organizationId, promoId: promo.id, actorId: input.actorId, versionId: input.versionId ?? null, codeKey: code.codeKey, readingIds: [] };
@@ -545,6 +552,7 @@ async function score(input: ScorePromoInput, startedAt: string): Promise<ScoreOu
     productAverage: { value: result.raw.productAverage, percentile: result.percentiles.productAverage, productCount: result.productCount },
     headToHead: h2h && group ? { percentile: result.percentiles.ph, position: h2h.position, groupSize: h2h.groupSize, others: group.others, tooCloseToCall: h2hRuns?.extra?.tooCloseToCall ?? null } : null,
     raw: result.raw, percentiles: result.percentiles, copyV3: result.copyV3, imputed: result.imputed,
+    ...(jevBucket ? { bucketSource: "jev", bucketConfidence: jevBucket.confidence } : {}),
     context, trigger: input.trigger, hasMailMonth: Boolean(mailMonth), webSearch: R2.rubricVersion.endsWith(R2_WEB_SUFFIX),
     reused: { r1: R1.reused, r2: R2.reused, opening: OP.reused, h2h: h2hRuns?.reused ?? null },
   };
