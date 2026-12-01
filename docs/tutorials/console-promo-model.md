@@ -4,7 +4,7 @@ app: console
 category: Platform staff
 audience: platform-admin
 order: 21
-summary: "How to read the Promo model page: is the model's prediction matching real results, which alarms are on, and which copy rules held up."
+summary: "How to read the Promo model page: is the model's prediction matching real results, which alarms are on, which copy rules held up, and how to review possible duplicate promos."
 ---
 
 # Promo model: tracking and rules (staff)
@@ -57,7 +57,23 @@ Each promo now exists once. The console no longer keeps its own copies of other 
 
 - Clean-up of old duplicates is done by a platform AI agent that can make admin changes, with the **promo_dedupe** tool: first a dry run (a list of what would change), then apply.
 - If you open an old link to a promo that was merged, you land on the promo that was kept. If you cannot open that organization, the page says **This promo was merged into another promo**.
-- Promos that only look alike are never merged on their own: they are set aside for a person to check.
+- Promos that only look alike are never merged on their own: they are set aside for a person to check on the **Duplicates** tab.
+
+## Review possible duplicates
+
+Some promos look alike but the clean-up was not sure they are the same, so it set them aside for a person. Common cases: a resend ("TPU Tweet" and "TPU Tweet CUB version"), a relaunch, or a copy with legal edits.
+
+1. Click the **Duplicates** tab. Each card shows two promos side by side: title, organization, brand, publisher, creative code, date, word count, prediction and the start of the copy.
+2. The line at the top of the card shows why they were paired and how alike they are (a percentage from Jev, or a text similarity from 0 to 1).
+3. Under **Keep**, choose the promo to keep. The one marked **Suggested to keep** is picked for you (it has a creative code, or more analyses, or is older).
+4. Optionally type a **Reason**.
+5. Click one button:
+   - **Merge**: they are the same promo. The other one is folded into the one you keep (its analyses, files and codes move over). Its old link opens the one you kept.
+   - **Link as version**: same promo, different version (a resend, a legal edit). The other one's copy is kept as a version of the promo you keep, named "Version: …", and then it is merged. Choose **Retired** or **Live** for that version first.
+   - **Not a duplicate**: they are different promos. Nothing changes, and this pair will not be flagged again.
+6. Click **Reviewed** to see past decisions: who decided, when, and why.
+
+You need Master Brain access to see the buttons. Without it you can look but not decide.
 
 ## Tips
 
@@ -72,5 +88,7 @@ Each promo now exists once. The console no longer keeps its own copies of other 
 **Why does it say "Not enough yet"?** The model needs at least 30 promos that were scored before mailing and have 30 days of results. Until then any number would be luck.
 
 **Why did Fill promo record skip some promos?** Copies of promos that the console keeps from other organizations are skipped on purpose; they will be joined to their originals later. Promos with no text are skipped too.
+
+**Can a merge be undone?** Not with a button. Every decision is in the audit log with everything that moved, so an admin can reverse it by hand.
 
 **Do the AI readers see these notes or rules?** No. The readers only ever see the promo's copy, its launch month and its offer type.
