@@ -6,7 +6,7 @@ import { platformTx, rawPrisma, tenantDb } from "@pubcommand/db";
 // Outside a request: work scheduled for after the response is dropped (Brain notes, the link job).
 vi.mock("next/server", () => ({ after: () => undefined }));
 
-const { bulkRemove, undoBulkRemove } = await import("./bulk");
+const { bulkRemove, undoBulkRemove, MAX_PROMOS_PER_RECORD } = await import("./bulk");
 const { quickAddBrand, quickAddGuru, quickAddPublication, quickAddPublisher } = await import("./quick-add");
 const { readRecordDirectory } = await import("./records");
 const { publicationNote } = await import("./brain-notes");
@@ -54,10 +54,10 @@ describe("publications bulk remove, quick add and contributors", () => {
           { guruId: ids.gone, publicationId: ids.pubB, role: "editor" },
         ],
       });
-      ids.inbox = (await tx.ispyInbox.create({ data: { provider: "machinemail", level: "PUBLICATION", publisherId: ids.publisher, publicationId: ids.pubB, address: `beta-${suffix}@example.com`, status: "ACTIVE" } })).id;
+      ids.inbox = (await tx.ispyInbox.create({ data: { provider: "machinemail", level: "PUBLICATION", publisherId: ids.publisher, publicationId: ids.pubB, address: `beta-${suffix}@example.com`, status: "ACTIVE", lastMessageAt: new Date() } })).id;
     });
     const t = tenantDb(org.id);
-    ids.promo = (await t.promo.create({ data: { organizationId: org.id, brandId: brand.id, title: `Bulk promo ${S}`, publisherRefId: ids.publisher, publicationRefId: ids.pubB } })).id;
+    ids.promo = (await t.promo.create({ data: { organizationId: org.id, brandId: brand.id, title: `Bulk promo ${S}`, publisherRefId: ids.publisher, publicationRefId: ids.pubB, registryLinkSource: "staff" } })).id;
     await t.promoGuru.create({ data: { organizationId: org.id, promoId: ids.promo, guruId: ids.gone, source: "staff" } });
     clearRegistryCache();
   });
@@ -101,9 +101,10 @@ describe("publications bulk remove, quick add and contributors", () => {
     expect(result.promosUnlinked).toBe(1);
     const pub = await platformTx((tx) => tx.ispyPublication.findUniqueOrThrow({ where: { id: ids.pubB }, select: { deletedAt: true } }));
     expect(pub.deletedAt).not.toBeNull();
-    const promo = await platformTx((tx) => tx.promo.findUniqueOrThrow({ where: { id: ids.promo }, select: { publicationRefId: true, publisherRefId: true, deletedAt: true } }));
-    // The promo keeps its row and its publisher; only the publication link clears.
-    expect(promo).toEqual({ publicationRefId: null, publisherRefId: ids.publisher, deletedAt: null });
+    const promo = await platformTx((tx) => tx.promo.findUniqueOrThrow({ where: { id: ids.promo }, select: { publicationRefId: true, publisherRefId: true, deletedAt: true, registryLinkSource: true } }));
+    // The promo keeps its row and its publisher; the publication link clears, and so does its link source, so the link
+    // job matches it again (Unlinked promo fields).
+    expect(promo).toEqual({ publicationRefId: null, publisherRefId: ids.publisher, deletedAt: null, registryLinkSource: null });
     expect((await platformTx((tx) => tx.ispyInbox.findUniqueOrThrow({ where: { id: ids.inbox }, select: { status: true } }))).status).toBe("RETIRED");
     // Guru links stay (no cascade).
     expect(await platformTx((tx) => tx.ispyGuruPublication.count({ where: { publicationId: ids.pubB } }))).toBe(3);
@@ -116,9 +117,9 @@ describe("publications bulk remove, quick add and contributors", () => {
 
     // Only the person who removed them may undo.
     expect(await undoBulkRemove(result.batch, ids.other)).toMatchObject({ ok: false });
-    expect(await undoBulkRemove(result.batch, ids.user)).toEqual({ ok: true, kind: "publication", restored: 1, linksRestored: 1 });
+    expect(await undoBulkRemove(result.batch, ids.user)).toEqual({ ok: true, kind: "publication", restored: 1, linksRestored: 1, skipped: [] });
     expect((await platformTx((tx) => tx.ispyPublication.findUniqueOrThrow({ where: { id: ids.pubB }, select: { deletedAt: true } }))).deletedAt).toBeNull();
-    expect((await platformTx((tx) => tx.promo.findUniqueOrThrow({ where: { id: ids.promo }, select: { publicationRefId: true } }))).publicationRefId).toBe(ids.pubB);
+    expect(await platformTx((tx) => tx.promo.findUniqueOrThrow({ where: { id: ids.promo }, select: { publicationRefId: true, registryLinkSource: true } }))).toEqual({ publicationRefId: ids.pubB, registryLinkSource: "staff" });
     expect((await platformTx((tx) => tx.ispyInbox.findUniqueOrThrow({ where: { id: ids.inbox }, select: { status: true } }))).status).toBe("ACTIVE");
     expect(await audits("ispy.publication.restored", ids.pubB)).toHaveLength(1);
     // Once.
@@ -131,6 +132,7 @@ describe("publications bulk remove, quick add and contributors", () => {
     expect(result.promosUnlinked).toBe(1);
     expect((await platformTx((tx) => tx.ispyGuru.findUniqueOrThrow({ where: { id: ids.gone }, select: { isIgnored: true } }))).isIgnored).toBe(true);
     expect(await platformTx((tx) => tx.promoGuru.count({ where: { promoId: ids.promo } }))).toBe(0);
+    expect((await platformTx((tx) => tx.promo.findUniqueOrThrow({ where: { id: ids.promo }, select: { registryLinkSource: true } }))).registryLinkSource).toBeNull();
     // Its links to publications stay (no cascade); the promo row stays.
     expect(await platformTx((tx) => tx.ispyGuruPublication.count({ where: { guruId: ids.gone } }))).toBe(1);
     expect(await platformTx((tx) => tx.promo.count({ where: { id: ids.promo, deletedAt: null } }))).toBe(1);
@@ -143,6 +145,48 @@ describe("publications bulk remove, quick add and contributors", () => {
     expect(await undoBulkRemove(result.batch, ids.user)).toMatchObject({ ok: true, kind: "guru", restored: 1, linksRestored: 1 });
     expect((await platformTx((tx) => tx.ispyGuru.findUniqueOrThrow({ where: { id: ids.gone }, select: { isIgnored: true } }))).isIgnored).toBe(false);
     expect(await platformTx((tx) => tx.promoGuru.findMany({ where: { promoId: ids.promo }, select: { guruId: true, source: true } }))).toEqual([{ guruId: ids.gone, source: "staff" }]);
+    expect((await platformTx((tx) => tx.promo.findUniqueOrThrow({ where: { id: ids.promo }, select: { registryLinkSource: true } }))).registryLinkSource).toBe("staff");
+  });
+
+  it("undo skips a record whose pub code or name a live record took meanwhile (never a duplicate or a code clash)", async () => {
+    const code = `A${S.slice(0, 5)}`;
+    const removed = await bulkRemove("publication", [ids.pubA], ids.user);
+    expect(removed.removed).toHaveLength(1);
+    const twin = await platformTx((tx) => tx.ispyPublication.create({ data: { publisherId: ids.publisher, name: `Alpha Two ${S}`, code } }));
+    const undo = await undoBulkRemove(removed.batch, ids.user);
+    expect(undo).toMatchObject({ ok: true, restored: 0, skipped: [{ id: ids.pubA, reason: `${code} now belongs to Alpha Two ${S}` }] });
+    expect((await platformTx((tx) => tx.ispyPublication.findUniqueOrThrow({ where: { id: ids.pubA }, select: { deletedAt: true } }))).deletedAt).not.toBeNull();
+    expect(await platformTx((tx) => tx.ispyPublication.count({ where: { publisherId: ids.publisher, code, deletedAt: null } }))).toBe(1);
+    // A live record with its name blocks it too.
+    await platformTx(async (tx) => {
+      await tx.ispyPublication.update({ where: { id: twin.id }, data: { name: `Alpha Letter ${S}`, code: null } });
+      await tx.ispyPublication.update({ where: { id: ids.pubA }, data: { deletedAt: null } });
+    });
+    const again = await bulkRemove("publication", [ids.pubA], ids.user);
+    expect(await undoBulkRemove(again.batch, ids.user)).toMatchObject({ ok: true, restored: 0, skipped: [{ reason: `Alpha Letter ${S} now has its name under Bulk Publishing ${S}` }] });
+    await platformTx(async (tx) => {
+      await tx.ispyPublication.update({ where: { id: twin.id }, data: { deletedAt: new Date() } });
+      await tx.ispyPublication.update({ where: { id: ids.pubA }, data: { deletedAt: null } });
+    });
+  });
+
+  it("a publisher with live records under it is not removed; an empty one is", async () => {
+    const blocked = await bulkRemove("publisher", [ids.publisher], ids.user);
+    expect(blocked.removed).toHaveLength(0);
+    expect(blocked.skipped[0]!.reason).toContain("remove or move its publications first");
+    expect((await platformTx((tx) => tx.ispyPublisher.findUniqueOrThrow({ where: { id: ids.publisher }, select: { deletedAt: true } }))).deletedAt).toBeNull();
+    const empty = await platformTx((tx) => tx.ispyPublisher.create({ data: { name: `Empty Press ${S}`, type: "COMPETITOR" } }));
+    expect((await bulkRemove("publisher", [empty.id], ids.user)).removed).toEqual([{ id: empty.id, name: `Empty Press ${S}` }]);
+  });
+
+  it("refuses a removal whose undo would be incomplete (too many linked promos)", async () => {
+    const pub = await platformTx((tx) => tx.ispyPublication.create({ data: { publisherId: ids.second, name: `Busy Letter ${S}` } }));
+    await platformTx((tx) => tx.promo.createMany({ data: Array.from({ length: MAX_PROMOS_PER_RECORD + 1 }, (_, i) => ({ organizationId: ids.org, brandId: ids.brand, title: `Busy ${i} ${S}`, publicationRefId: pub.id })) }));
+    const r = await bulkRemove("publication", [pub.id], ids.user);
+    expect(r.refused).toContain("Remove fewer at a time");
+    expect(r.removed).toHaveLength(0);
+    expect((await platformTx((tx) => tx.ispyPublication.findUniqueOrThrow({ where: { id: pub.id }, select: { deletedAt: true } }))).deletedAt).toBeNull();
+    expect(await platformTx((tx) => tx.promo.count({ where: { publicationRefId: pub.id } }))).toBe(MAX_PROMOS_PER_RECORD + 1);
   });
 
   it("quick add creates records, refuses duplicates by name or alias, and enforces the publisher and code rules", async () => {

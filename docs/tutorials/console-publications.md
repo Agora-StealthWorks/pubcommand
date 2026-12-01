@@ -67,9 +67,11 @@ What removing does:
 - **Publications** and **publishers** are taken out of the lists and pickers. **Gurus** are marked ignored. **Brands** are taken out and their publications stay, without a brand.
 - Nothing is erased for good, and nothing else is removed with them.
 - Promos linked to a removed publication, publisher or guru stay, but lose that link. They show up again in **Unlinked promo fields**, so you can link them to the right record.
-- A publisher linked to a PubCommand organization is skipped: unlink it first.
+- A publisher that still has publications, brands, lists or gurus is skipped: remove or move its publications first. A publisher linked to a PubCommand organization is skipped too: unlink it first.
+- If the records have too many linked promos to undo safely, nothing is removed and you are asked to remove fewer at a time.
+- **Remove** on a publication in **Manage** does exactly the same thing.
 
-**Undo:** right after removing, the green message has an **Undo** link. Click it to bring the same records back, with their promo links. It works for 12 hours, for the person who removed them, once.
+**Undo:** right after removing, the green message has an **Undo** link. Click it to bring the same records back, with their promo links. It works for 12 hours, for the person who removed them, once. If someone added a new record with the same name or pub code in the meantime, that one record stays removed and the message says why (for example "XAI now belongs to …"), so you never end up with two.
 
 To bring back a guru later, open **Manage gurus**, find them and untick **Ignored**.
 

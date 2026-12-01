@@ -50,6 +50,7 @@ export async function bulkRemoveAction(formData: FormData) {
   const ids = formData.getAll("ids").map(uuidOrNull).filter((x): x is string => Boolean(x));
   if (!ids.length) back(formData, kind, { error: `Tick the ${NOUN[kind][1]} to remove first.` });
   const result = await bulkRemove(kind, ids, staff.userId);
+  if (result.refused) back(formData, kind, { error: result.refused });
   if (!result.removed.length) back(formData, kind, { error: `Nothing removed. ${result.skipped.map((s) => `${s.name}: ${s.reason}.`).join(" ")}` });
   const parts = [
     `Removed ${count(result.removed.length, kind)}.`,
@@ -64,7 +65,9 @@ export async function undoBulkRemoveAction(formData: FormData) {
   const kind = kindOf(formData);
   const result = await undoBulkRemove(text(formData, "batch", 64), staff.userId);
   if (!result.ok) back(formData, kind, { error: result.error });
-  back(formData, result.kind, { notice: `Undone: ${count(result.restored, result.kind)} restored${result.linksRestored ? `, ${result.linksRestored} link${result.linksRestored === 1 ? "" : "s"} put back` : ""}.` });
+  const skipped = result.skipped.length ? ` Not restored: ${result.skipped.map((s) => `${s.name} (${s.reason})`).join(", ")}.` : "";
+  const flash = `Undone: ${count(result.restored, result.kind)} restored${result.linksRestored ? `, ${result.linksRestored} link${result.linksRestored === 1 ? "" : "s"} put back` : ""}.${skipped}`;
+  back(formData, result.kind, result.restored ? { notice: flash } : { error: flash });
 }
 
 function landed(formData: FormData, kind: RecordKind, result: QuickAddResult): never {
