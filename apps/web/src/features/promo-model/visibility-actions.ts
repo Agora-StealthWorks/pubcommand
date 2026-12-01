@@ -7,7 +7,7 @@ import { isVisibility, setPromoVisibility, VISIBILITY_LABEL } from "./visibility
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Where to go back to: a Promo Analyzer path on this host only (the directory or the promo's page). */
+/** Where to go back to: a Promo Analyzer path on this host only (the promo's page). */
 function back(raw: FormDataEntryValue | null): string {
   const path = typeof raw === "string" ? raw.trim() : "";
   return /^\/promo-studio(?:[/?#]|$)/.test(path) && !path.startsWith("//") && !/[\r\n\\]/.test(path) ? path.slice(0, 2000) : "/promo-studio";
@@ -23,7 +23,7 @@ function withMessage(path: string, key: "notice" | "error", message: string): st
 }
 
 /**
- * The console's Visibility dropdown (Promo Directory and the promo's page): Organization only / All organizations /
+ * The console's Visibility dropdown, in the promo's own settings (the record's More → Details, a shared promo's Settings): Organization only / All organizations /
  * Platform admins only, or "default" to reset. Platform admins only (super admin, admin, the same as the Sharing switch).
  * Audited on the platform and the owning organization (visibility.ts#setPromoVisibility).
  */

@@ -44,8 +44,13 @@ export type RegistryGuru = {
   aliases: string[];
   publisherId: string | null;
   secondaryPublisherIds: string[];
-  /** Publications it is linked to (ispy_guru_publications). */
+  /** Publications it is the editor of (ispy_guru_publications with role editor). */
   publicationIds: string[];
+  /**
+   * Linked to publications only as a contributor (support staff sometimes used in emails): never offered in guru menus
+   * or matched from promo text. A guru with no links at all is not contributor-only.
+   */
+  contributorOnly?: boolean;
 };
 
 export type RegistryIndex = {
@@ -202,7 +207,7 @@ export function resolveGurus(index: RegistryIndex, names: readonly string[], con
     const key = normalizeName(name);
     if (!key || seen.has(key)) continue;
     seen.add(key);
-    const matches = index.gurus.filter((g) => [g.name, ...g.aliases].some((n) => normalizeName(n) === key));
+    const matches = index.gurus.filter((g) => !g.contributorOnly && [g.name, ...g.aliases].some((n) => normalizeName(n) === key));
     out.push({
       name: name.trim(),
       resolution: decide(matches, [
@@ -307,6 +312,8 @@ export function cascadeOptions(
   const publisherPubIds = publisherId ? new Set(index.publications.filter((p) => p.publisherId === publisherId).map((p) => p.id)) : null;
   const gurus = index.gurus.filter((g) => {
     if (g.id === selection.guruId) return true;
+    // Contributors are support staff: never offered in guru menus.
+    if (g.contributorOnly) return false;
     if (within?.guruIds && !within.guruIds.has(g.id)) return false;
     if (publication) return publication.guruIds.includes(g.id);
     if (publisherId) return g.publisherId === publisherId || g.secondaryPublisherIds.includes(publisherId) || g.publicationIds.some((id) => publisherPubIds!.has(id));

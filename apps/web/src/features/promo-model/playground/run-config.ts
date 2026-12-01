@@ -11,8 +11,8 @@ export const MIN_GAP_MS = 3500;
 export const MAX_ATTEMPTS = 2;
 
 /**
- * Two stages. Screening: about 20 promos, one run, agreement with the production readers' answers only (no sales
- * correlation: 20 promos are far too few). Full test: the whole pool, two runs, the five-period time split: the only
+ * Two stages. Screening: about 20 promos, one run, agreement with the production readers' answers, plus a rough
+ * "Matches real results" with fixed weights (20 promos are too few to trust it). Full test: the whole pool, two runs, the five-period time split: the only
  * number that counts.
  */
 export type Stage = "screening" | "full";

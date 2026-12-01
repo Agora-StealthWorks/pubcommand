@@ -80,14 +80,19 @@ Every promo has a **Visibility**. Platform admins (super admin and admin) can ch
 
 When nobody has chosen, PubCommand picks a **default**: a promo with a creative code, or from a publisher that is not
 on PubCommand (for example Brownstone or another competitor), is **All organizations**; a promo of a PubCommand
-organization's publication without a creative code is **Organization only**; a promo kept in the console (other
-than a market promo) is **Platform admins only**, so it is shared only if you set it to **All organizations**. The default updates by itself when the promo's links or codes change.
+organization's publication without a creative code is **Organization only**. Promos kept in the console follow the
+same rule (they are no longer **Platform admins only** by default); set one to **Platform admins only** yourself if
+it should stay in the console. The default updates by itself when the promo's links or codes change.
 
-1. Open **Promos → Promo Directory** (or a promo's page in the console).
-   *You'll see:* a **Visibility** column (on the promo's page: a **Visibility** box at the top).
-2. Pick **Organization only**, **All organizations** or **Platform admins only**.
+Visibility is one of the promo's own settings, not a column in the Promo Directory.
+
+1. Open **Promos → Promo Directory** and click the promo.
+   *You'll see:* a small line under the title, for example **Visibility: All organizations (default) · Change in settings**.
+2. Click **Change in settings** (or open **More** and scroll to **Details**).
+   *You'll see:* the **Visibility** dropdown. On another organization's promo it is in **Settings** at the bottom of the page.
+3. Pick **Organization only**, **All organizations** or **Platform admins only**.
    *You'll see:* the page reloads with **Visibility: …**. It is saved at once; there is no Save button.
-3. To go back to the automatic choice, pick **Reset to default (…)**.
+4. To go back to the automatic choice, pick **Reset to default (…)**.
 
 Tips:
 - **(default)** next to a value means PubCommand chose it; no "(default)" means a platform admin did.
@@ -112,7 +117,7 @@ it again creates nothing new.
 ## Turn sharing between organizations on or off
 
 The **Sharing** tab decides whether organizations can see other organizations' promos that are set to **All
-organizations** (their directory's **Shared by other organizations** tab). It is on by default.
+organizations** (listed in their Promo Directory with the owner's name). It is on by default.
 
 1. Click **Promo Model → Sharing**.
 2. Tick or untick **Organizations can see other organizations' promos** and click **Save**. Only platform admins can
@@ -165,11 +170,39 @@ The **Playground** tab lets you try other AI models (Claude, Gemini, GPT, DeepSe
 3. Leave **Screen first** ticked for a cheap first look: about 20 promos, one run. It only tells you how closely the new model answers like the current one. It does not say anything about sales: 20 promos are too few.
 4. To test for real, untick **Screen first**. The **full test** uses every promo, reads each one twice and runs the five-period test. Only this number counts.
 5. Check the **estimated cost** (both stages are shown next to the checkbox). Click **Review and run**, then **Run for about $…** to confirm.
-6. The run reads in the background. Come back later: the **Leaderboard** shows the **match with real results**, the difference from the current readers (**vs production**), whether the model gives the **same answers twice**, the cost and the time per reading. On a phone each run is a card. Tap an **ⓘ** for what a column means.
+6. The run reads in the background. Come back later: screening runs appear under **Screening runs**, full tests under **Leaderboard: full tests**. Tap or hover an **ⓘ** for what a column means (tap anywhere else or press Escape to close it).
+
+**The four readings.** Every promo is read in four parts. The tables use short names:
+
+- **Full** = Full reading (50 questions about the whole promo)
+- **Second** = Second reading (timing & learned questions)
+- **Opening** = Opening reading (the first ~170 words)
+- **Judge** = Head-to-head judge (puts promos sent to the same lists in order)
+
+**How to read Screening runs.** The **How to read this** box above the table explains it (it is open the first time; click it to open it again).
+
+1. Screening mainly checks whether a model answers our questions the way our current reader (Claude Opus 5.5) does.
+2. Find the row marked **Current reader (yardstick)**. Even our current reader, asked again, does not match its own earlier answers perfectly (for example about 0.65 on the full reading). That is as close as any model can be expected to get.
+3. **Agrees with our current reader** shows a bar and a word for each reading, compared with the yardstick: **High** (green) = within 0.05 of the yardstick or better, **Medium** (amber) = up to 0.20 lower, **Low** (red) = much lower. The number is in brackets, and hover shows a full sentence such as "Full reading: High (0.65), 71% identical answers".
+4. A model rated **High** could replace the current reader. A **Low** model answers differently: not necessarily worse, but riskier.
+5. **Judge agrees with current** is the same for the head-to-head judge.
+6. **Consistency (2 runs)** shows "— (screening runs once)": only the full test reads each promo twice.
+7. **Matches real results** is a rough check against real sales. It uses only the screened promos that already have a measured result, scores them with the current model (its weights are not changed), and checks whether their order matches how they really sold: +1 = the same order, 0 = a coin toss. It reads like **0.41 (n=18)**: the number, then how many promos it used. Under it is the current reader's number on the same promos. Tap the **ⓘ** for the likely range. It is greyed out when fewer than 15 promos have a result.
+   Rough: 20 promos is too few to trust, and these promos helped train the model, so numbers run high. Use it to spot a clearly worse reader, not to pick a winner. The Full test is the real measure.
+8. **Cost / promo** and **Seconds per reading** are what OpenRouter actually charged and took.
+9. For a promising, cheaper model, click **Run the full test with this reader**.
+
+**How to read the Leaderboard (full tests).** This is the real test of whether a model predicts sales better.
+
+- **Predicts real results (five-period test)** is the main number. It runs from 0 (a coin toss) to +1 (promos in exactly the order they sold), e.g. **+0.61**. FE and BE are front-end and back-end promos.
+- **Change vs current** is this run minus the current reader on the same promos. Green is better, red is worse, and grey **within noise** (under 0.05) means no real difference.
+- **Copy only** shows the same for the part of the score that comes from the promo's words alone. **Predicts real results by reading** shows each reading on its own.
+- **Consistency (2 runs)** shows how closely the two readings of the same promo agree. Higher is steadier.
+- On a phone each run is a card.
 
 **Limits.** Each run may spend at most $50 and the whole Playground $50 a month. A platform admin can raise either (the cap box on the form, and **Monthly playground budget** at the bottom). If a run would go over its cap, it stops before the next reading and shows **Stopped at the cap**. Under the form, **Key in use** names the OpenRouter key the readings are paid with (never the key itself). One full pass of a top model over all 158 scripts is about 2M input tokens, about $30–35; two runs need about $70, so a full test of a top model needs an admin.
 
-**Reading the results.** A difference under 0.05 is shown grey as **within noise**: it means nothing. A run is marked **beats production** only when it is more than 0.05 better and wins on at least 4 of the 5 periods. The page also counts how many reader combinations have been tried: the more you try, the more likely one looks good by luck.
+**Reading the results.** A difference under 0.05 is shown grey as **within noise**: it means nothing. A run is marked **beats current reader** only when it is more than 0.05 better and wins on at least 4 of the 5 periods. The page also counts how many reader combinations have been tried: the more you try, the more likely one looks good by luck.
 
 **New models to try** lists models that appeared on OpenRouter since last week, with prices. Click **Test it** to fill the form with that model. Nothing is ever tested or switched automatically: changing the readers the real predictions use is a separate admin decision.
 

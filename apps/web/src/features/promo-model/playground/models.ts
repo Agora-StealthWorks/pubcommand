@@ -9,8 +9,8 @@ export const PLAYGROUND_PARTS = ["r1", "r2", "opening", "h2h"] as const;
 export type PlaygroundPart = (typeof PLAYGROUND_PARTS)[number];
 
 export const PART_LABELS: Record<PlaygroundPart, string> = {
-  r1: "Full reading (whole promo)",
-  r2: "Second reading (learned questions and timing)",
+  r1: "Full reading (50 questions)",
+  r2: "Second reading (timing & learned questions)",
   opening: "Opening reading (first ~170 words)",
   h2h: "Head-to-head judge",
 };

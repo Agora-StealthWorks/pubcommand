@@ -50,7 +50,7 @@ beforeAll(async () => {
     const pubCompetitor = await tx.ispyPublication.create({ data: { publisherId: competitor.id, name: `Rival letter ${sfx}`, code: pub.competitor } });
     const pubUnknown = await tx.ispyPublication.create({ data: { publisherId: unknown.id, name: `Unknown letter ${sfx}`, code: pub.unknown } });
     // Raw insert: the role column takes the database default (its allowed values differ between migrations).
-    await tx.$executeRaw`INSERT INTO ispy_guru_publications (guru_id, publication_id) VALUES (${guru.id}::uuid, ${pubPlain.id}::uuid)`;
+    await tx.$executeRaw`INSERT INTO ispy_guru_publications (guru_id, publication_id, role) VALUES (${guru.id}::uuid, ${pubPlain.id}::uuid, 'editor')`;
     Object.assign(ids, {
       publisher: publisher.id, competitor: competitor.id, unknown: unknown.id, ispyBrand: ispyBrand.id, calendarPub: calendarPub.id, guru: guru.id,
       pubLinked: pubLinked.id, pubPlain: pubPlain.id, pubCal: pubCal.id, pubCompetitor: pubCompetitor.id, pubUnknown: pubUnknown.id,

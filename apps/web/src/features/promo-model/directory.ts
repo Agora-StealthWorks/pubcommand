@@ -21,6 +21,7 @@ import { currentPullMap, PULL_SELECT, pullFor, type PullRow } from "./directory-
 import { readPlatformSharing } from "./sharing";
 import { OWNER_VISIBLE } from "./visibility";
 import { bucketOf, productOf } from "./pipeline";
+import { loadReportingMailDates } from "./reporting-results";
 import { cascadeOptions, publicationLabel, type RegistryIndex, type RegistryOptions } from "./registry-core";
 import { loadPromoLinks, loadRegistryIndex, orgRegistry } from "./registry-links";
 import type { EntityOverride } from "../../../../../modules/promo-studio/entities";
@@ -52,6 +53,8 @@ export type DirectoryResult = {
 /** A promo before enrichment: the fields the directory needs, plus the ids it looks up. */
 type BaseRow = Omit<DirectoryRow, "mailDate" | "tier" | "prediction" | "pull"> & {
   codeKey: string | null;
+  /** Every code key of the promo (creative code first, then promos.promo_code): its Reporting mail dates. */
+  codeKeys: string[];
   predictionId: string | null;
   mailMonth: Date | null;
   runStartDate: Date | null;
@@ -71,28 +74,22 @@ export async function loadCurrentPulls(keys: readonly string[]): Promise<Map<str
 export async function enrichRows(base: readonly BaseRow[]): Promise<DirectoryRow[]> {
   const keys = [...new Set(base.map((r) => r.codeKey).filter((k): k is string => Boolean(k)))];
   const predictionIds = [...new Set(base.map((r) => r.predictionId).filter((id): id is string => Boolean(id)))];
-  const { pulls, predictions, reporting } = await platformTx(async (tx) => {
-    const [pulls, predictions, reporting] = await Promise.all([
+  const allKeys = [...new Set(base.flatMap((r) => r.codeKeys))];
+  const { pulls, predictions } = await platformTx(async (tx) => {
+    const [pulls, predictions] = await Promise.all([
       keys.length ? tx.promoPull.findMany({ where: { codeKey: { in: keys }, kind: "current" }, select: PULL_SELECT }) : [],
       predictionIds.length ? tx.promoPrediction.findMany({ where: { id: { in: predictionIds } }, select: { id: true, band: true, percentile: true, parts: true } }) : [],
-      keys.length
-        ? tx.$queryRaw<{ key: string; mail: Date | null }[]>`
-            SELECT regexp_replace(upper(creative_code), '[^A-Z0-9]', '', 'g') AS key, min(mail_date) AS mail FROM sales_records
-            WHERE regexp_replace(upper(creative_code), '[^A-Z0-9]', '', 'g') = ANY(${keys}) GROUP BY 1`
-        : [],
     ]);
-    return { pulls, predictions, reporting };
+    return { pulls, predictions };
   });
 
   // Publisher, publication and gurus from the Publications registry: names come from the registry, never copied.
-  const [links, index] = await Promise.all([loadPromoLinks(base.map((r) => r.id)), loadRegistryIndex()]);
+  // The mail date: Reporting's mail dates for the promo's codes (one grouped read), else its planned month.
+  const [links, index, reportingMail] = await Promise.all([loadPromoLinks(base.map((r) => r.id)), loadRegistryIndex(), loadReportingMailDates(allKeys)]);
   const pullMap = currentPullMap(pulls);
-  const reportingMail = new Map<string, Date>();
-  for (const r of reporting) if (r.mail) reportingMail.set(r.key, r.mail);
-  for (const p of pulls) if (p.mailMonth && !reportingMail.has(p.codeKey)) reportingMail.set(p.codeKey, p.mailMonth);
   const predictionById = new Map(predictions.map((p) => [p.id, p]));
 
-  return base.map(({ codeKey, predictionId, mailMonth, runStartDate, ...row }) => {
+  return base.map(({ codeKey, codeKeys, predictionId, mailMonth, runStartDate, ...row }) => {
     const pull = pullFor(pullMap, codeKey, row.bucket);
     const prediction = predictionId ? predictionById.get(predictionId) : undefined;
     const context = prediction?.parts && typeof prediction.parts === "object" ? (prediction.parts as { context?: string }).context : undefined;
@@ -111,9 +108,9 @@ export async function enrichRows(base: readonly BaseRow[]): Promise<DirectoryRow
       legacy: { publisher: !publisher && Boolean(row.publisher), publication: !publication && Boolean(row.publication), gurus: !gurus.length && row.gurus.length > 0 },
       typeSource: row.bucket ? (link?.bucketSource ?? null) : null,
       mailDate: mailDateOf({
+        reportingMonths: codeKeys.flatMap((k) => reportingMail.get(k) ?? []),
         promoMonth: mailMonth,
-        reportingMonth: codeKey ? reportingMail.get(codeKey) : null,
-        testbedMonth: codeKey ? testbed[codeKey] : null,
+        testbedMonth: codeKeys.map((k) => testbed[k]).find(Boolean) ?? null,
         runStartDate,
       }),
       tier: tierOfRank(pull?.rank),
@@ -163,6 +160,7 @@ async function ourRows(organizationId: string, brandId: string, platform: boolea
       promoType: r.promoType,
       createdAt: r.createdAt.toISOString(),
       codeKey,
+      codeKeys: [...new Set([codeKey, ...promoCodeKeys(r.promoCode)].filter((k): k is string => Boolean(k)))],
       predictionId: r.currentPredictionId,
       mailMonth: r.mailMonth,
       runStartDate: r.runStartDate,
@@ -174,18 +172,20 @@ export type DirectoryOption = { id: string; label: string };
 
 /**
  * One page of the directory for the scope, after search, filters and sort.
- * - ours: the whole organization (every brand, or only `brandIds` for a member limited to one brand);
+ * - ours (an organization's directory): its own promos (every brand, or only `brandIds` for a member limited to one
+ *   brand) AND every promo other organizations share with all organizations (visibility "all", the platform sharing
+ *   switch on, the owner not opted out; visibility.ts, sharing.ts) in one list. Shared rows carry the owner
+ *   organization's name and open read-only. The Organization filter narrows it: "ours", "others" or one organization.
  * - market: external promos (the market library);
- * - shared: other organizations' promos shown to all organizations (visibility.ts, sharing.ts), only while the platform switch is on;
  * - all (the console, `console: true`): every live promo of every organization and brand, the market library included.
- * In the console, "ours" means "all". One collection read and one pull read per view; names come from the cached
- * registry index; counts are the filtered length (no per-row queries).
+ * In the console, "ours" means "all". At most two collection reads and one pull read per view; names come from the
+ * cached registry index; counts are the filtered length (no per-row queries).
  */
 export async function listDirectory(input: {
   organizationId: string;
   /** Kept for callers; "ours" covers every brand of the organization. */
   brandId?: string;
-  /** A member limited to these brands sees only them in "ours". */
+  /** A member limited to these brands sees only them among the organization's own promos. */
   brandIds?: string[] | null;
   /** The admin console (the console workspace's directory): the complete collection. */
   console?: boolean;
@@ -194,37 +194,37 @@ export async function listDirectory(input: {
   sort: DirectorySort;
   page: number;
 }): Promise<DirectoryResult> {
-  const scope: DirectoryScope = input.console ? (input.scope === "market" ? "market" : "all") : input.scope === "all" ? "ours" : input.scope;
-  const sharing = scope === "shared" ? await readPlatformSharing() : true;
+  const scope: DirectoryScope = input.console ? (input.scope === "market" ? "market" : "all") : input.scope === "market" ? "market" : "ours";
+  const sharing = scope === "ours" ? await readPlatformSharing() : true;
   const fullIndex = await loadRegistryIndex();
   // What the viewer may see of the registry: the console sees everything; an organization never sees another
   // organization's hidden publishers (and a shared promo published under one is left out).
   const index = input.console ? fullIndex : orgRegistry(fullIndex, input.organizationId);
-  let rows: CollectionRow[] =
-    scope === "shared" && !sharing
-      ? []
-      : await readCollection({
-          organizationId: scope === "ours" ? input.organizationId : null,
-          brandIds: scope === "ours" ? (input.brandIds ?? null) : null,
-          marketOnly: scope === "market",
-          sharedFor: scope === "shared" ? input.organizationId : null,
-          orgView: !input.console,
-        });
-  if (scope === "shared") rows = rows.filter((r) => !hiddenFromViewer(r, fullIndex, index));
+  const [mine, shared] = await Promise.all([
+    readCollection({
+      organizationId: scope === "ours" ? input.organizationId : null,
+      brandIds: scope === "ours" ? (input.brandIds ?? null) : null,
+      marketOnly: scope === "market",
+      orgView: !input.console,
+    }),
+    scope === "ours" && sharing ? readCollection({ organizationId: null, sharedFor: input.organizationId }) : Promise.resolve([] as CollectionRow[]),
+  ]);
+  const rows: CollectionRow[] = [...mine, ...shared.filter((r) => !hiddenFromViewer(r, fullIndex, index))];
+  const own = (r: CollectionRow) => r.organizationId === input.organizationId;
 
   // The owner's own corrections of legacy publisher and guru text (per brand), on its own rows only.
   const overrides = new Map<string, EntityOverride[]>();
   if (scope === "ours") {
-    const brands = [...new Set(rows.map((r) => r.brandId))];
+    const brands = [...new Set(mine.map((r) => r.brandId))];
     await Promise.all(brands.map(async (b) => overrides.set(b, await loadOverrides(input.organizationId, b))));
   }
   const facts = await loadRowFacts(rows);
   const all = toDirectoryRows(rows, facts, index, {
-    scopeOf: (r) => {
-      if (scope === "all") return r.organizationId === input.organizationId ? "ours" : r.ownership === "external" ? "market" : "shared";
-      return scope;
-    },
+    scopeOf: (r) => (scope === "market" ? "market" : own(r) ? "ours" : r.ownership === "external" ? "market" : "shared"),
+    // The owner organization and brand on every row (a shared row shows whose promo it is); the "Add publisher and
+    // guru" flag only on the viewer's own rows and in the console.
     showOwner: () => scope === "ours" || scope === "all" || (scope === "market" && input.console === true),
+    showLinks: (r) => input.console === true || own(r),
     legacyName: (r, kind, name) => (overrides.has(r.brandId) ? resolveName(kind, name, overrides.get(r.brandId)!) : name),
     withVisibility: input.console === true,
   });
@@ -236,13 +236,22 @@ export async function listDirectory(input: {
     guruIds: new Set(all.flatMap((r) => r.guruIds ?? [])),
   };
   const registry = cascadeOptions(index, { publisherId: input.filters.publisherId, publicationId: input.filters.publicationId, guruId: input.filters.guruId }, within);
-  // Organization and brand options: from the rows themselves (the console), brands only for the organization's own rows.
-  const organizations = scope === "all" || (scope === "market" && input.console) ? ownerOptions(rows, "org") : [];
-  const brandRows = input.filters.org ? rows.filter((r) => r.organizationId === input.filters.org) : rows;
-  const brands = scope === "ours" || scope === "all" || (scope === "market" && input.console) ? ownerOptions(brandRows, "brand", scope !== "ours") : [];
+  // Organization and brand options from the rows themselves. An organization's list offers "Ours" first, then each
+  // other organization with shared promos here ("others": all of them); brands follow the chosen organization.
+  const others = ownerOptions(rows.filter((r) => !own(r)), "org");
+  const organizations: DirectoryOption[] =
+    scope === "all" || (scope === "market" && input.console)
+      ? ownerOptions(rows, "org")
+      : scope === "ours" && others.length
+        ? [{ id: "ours", label: "Ours" }, ...others]
+        : [];
+  const asked = input.filters.org;
+  const org = !asked || organizations.some((o) => o.id === asked) || (scope === "ours" && (asked === "ours" || asked === "others")) ? asked : "";
+  const brandRows = !org ? rows : rows.filter((r) => (org === "ours" ? own(r) : org === "others" ? !own(r) : r.organizationId === org));
+  const brands = scope === "ours" || scope === "all" || (scope === "market" && input.console) ? ownerOptions(brandRows, "brand", scope !== "ours" || brandRows.some((r) => !own(r))) : [];
   // A brand outside the chosen organization is dropped.
   const brand = brands.some((b) => b.id === input.filters.brand) ? input.filters.brand : "";
-  const filters = { ...input.filters, ...registry.selection, brand, ...(scope === "shared" ? { org: "", brand: "" } : {}), ...(input.console ? {} : { links: "" as const }) };
+  const filters = { ...input.filters, ...registry.selection, org, brand, ...(input.console ? {} : { links: "" as const }) };
   const matched = sortRows(filterRows(all, filters), input.sort);
   const { items, page, pages } = pageRows(matched, input.page);
   return {

@@ -104,3 +104,30 @@ export function compareToBaseline(experiment: readonly number[], baseline: reado
   }
   return { n, experiment: e, baseline: b, delta, low, high, winner: delta !== null && delta > NOISE_LINE && low !== null && low > 0 };
 }
+
+/**
+ * A bootstrap interval of one Spearman correlation: resample the pairs with replacement (seeded, so the same data gives
+ * the same range), take Spearman of each resample, and return the middle `level` share (default 90%: the 5th to the
+ * 95th percentile). Null bounds with fewer than 3 pairs or when no resample has spread.
+ */
+export function bootstrapSpearman(x: readonly number[], y: readonly number[], options: { level?: number; samples?: number; seed?: number } = {}): { low: number | null; high: number | null } {
+  const n = Math.min(x.length, y.length);
+  if (x.length !== y.length || n < 3) return { low: null, high: null };
+  const level = options.level ?? 0.9;
+  const rand = seeded(options.seed ?? 20261201);
+  const rs: number[] = [];
+  for (let s = 0; s < (options.samples ?? BOOTSTRAP_SAMPLES); s += 1) {
+    const xs: number[] = [], ys: number[] = [];
+    for (let i = 0; i < n; i += 1) {
+      const k = Math.floor(rand() * n);
+      xs.push(x[k]!);
+      ys.push(y[k]!);
+    }
+    const r = spearman(xs, ys);
+    if (r !== null) rs.push(r);
+  }
+  if (!rs.length) return { low: null, high: null };
+  rs.sort((a, b) => a - b);
+  const tail = (1 - level) / 2;
+  return { low: rs[Math.floor(tail * (rs.length - 1))]!, high: rs[Math.ceil((1 - tail) * (rs.length - 1))]! };
+}

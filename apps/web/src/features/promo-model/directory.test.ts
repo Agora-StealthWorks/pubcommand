@@ -58,6 +58,8 @@ beforeAll(async () => {
     await tx.promoPull.create({ data: { codeKey: `${code}1`, creativeCode: `${code}-1`, bucket: "front_end", pull: 0.5, pullRank: 0.92, lists: 3, firstSale: new Date("2025-03-05"), mailMonth: new Date("2025-03-01"), windowEnd: new Date("2025-04-05"), kind: "current" } });
     await tx.promoPull.create({ data: { codeKey: `${code}1`, creativeCode: `${code}-1`, bucket: "front_end", pull: 0.1, pullRank: 0.05, lists: 3, firstSale: new Date("2025-03-05"), windowEnd: new Date("2025-04-05"), kind: "frozen30" } });
     await tx.promoPull.create({ data: { codeKey: `${code}1`, creativeCode: `${code}-1`, bucket: "back_end", pull: 0.1, pullRank: 0.2, lists: 3, firstSale: new Date("2025-03-05"), windowEnd: new Date("2025-04-05"), kind: "current" } });
+    // Reporting's sales row (spelled with spaces): its mail date is the promo's Mail date.
+    await tx.salesRecord.create({ data: { saleDate: new Date("2025-03-05"), creativeCode: `${code} - 1`, vendor: "List A", pubType: "FRONTEND", orders: 1, revenueCents: 4900n, mailDate: new Date("2025-03-01") } });
   });
 });
 
@@ -65,6 +67,7 @@ afterAll(async () => {
   await platformTx(async (tx) => {
     await tx.promoPrediction.deleteMany({ where: { id: ids.prediction } });
     await tx.promoPull.deleteMany({ where: { codeKey: `${code}1` } });
+    await tx.salesRecord.deleteMany({ where: { creativeCode: `${code} - 1` } });
   });
   await db.promo.updateMany({ where: { organizationId: { in: [ids.mine, ids.other] } }, data: { mergedIntoId: null } });
   await db.organization.deleteMany({ where: { id: { in: [ids.mine, ids.other] } } });

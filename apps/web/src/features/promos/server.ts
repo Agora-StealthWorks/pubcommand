@@ -12,6 +12,8 @@ import { parseAnalysis } from "../../../../../modules/promo-studio/parse";
 import { ANALYSIS_SYSTEM, analysisContext, analysisUserText, matchDirectory, type AnalysisContextInput } from "../../../../../modules/promo-studio/prompt";
 import { analysisDigest, brainNoteV2, buildStored, intelNote, sourceCopyNote, type StoredAnalysisV2 } from "../../../../../modules/promo-studio/stored";
 import { afterReview } from "../promo-model/pipeline";
+import { mailDateLabel, mailDateOf } from "../promo-model/directory-core";
+import { loadReportingMailDates, promoKeys } from "../promo-model/reporting-results";
 
 /** Below this many characters of text, a PDF is treated as scanned and sent to the AI as a document. */
 const SCANNED_PDF_TEXT_MIN = 800;
@@ -67,6 +69,17 @@ type Brand = { id?: string; name: string; niche?: string | null; audience?: stri
 type Db = ReturnType<typeof tenantDb>;
 type PromoRow = NonNullable<Awaited<ReturnType<Db["promo"]["findFirst"]>>>;
 
+/** "Mail date: 2025-05 (mailed again 2025-09)", "Planned mail date: …" or "Approx. mail date (no Reporting data): …", or null. */
+async function promoMailLine(db: Db, promo: PromoRow): Promise<string | null> {
+  // The same code set as the promo page: promo_codes creative and alias rows, plus promos.promo_code.
+  const codes = await db.promoCode.findMany({ where: { promoId: promo.id, kind: { in: ["creative", "alias"] } }, select: { codeKey: true } });
+  const keys = promoKeys({ promoCode: promo.promoCode, codes });
+  const mail = await loadReportingMailDates(keys).catch(() => new Map<string, string[]>());
+  const date = mailDateOf({ reportingMonths: keys.flatMap((k) => mail.get(k) ?? []), promoMonth: promo.mailMonth, runStartDate: promo.runStartDate });
+  if (!date) return null;
+  return `${mailDateLabel(date)}: ${date.value}${date.later?.length ? ` (mailed again ${date.later.join(", ")})` : ""}`;
+}
+
 /**
  * Everything the prompt's context block needs: the brand and its reader, Publication Setup and the Brain.
  * Promo Model v1 firewall (plan §7.2): no real-world results go in. No calibration examples, best performers
@@ -110,7 +123,8 @@ async function gatherContext(db: Db, organizationId: string, promo: PromoRow, br
     brainNotes: rankNotes(notes, query, 3),
     visual,
     title: promo.title,
-    runStartDate: promo.runStartDate ? promo.runStartDate.toISOString().slice(0, 10) : null,
+    // A date, not a result (the firewall holds): Reporting's Mail date for the code, else the planned or approximate one.
+    mailDate: await promoMailLine(db, promo),
     promoCode: promo.promoCode,
   };
 }

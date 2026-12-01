@@ -4,7 +4,7 @@ import { monthToDate, readMonthlyBudget } from "./budget";
 import { type Pricing } from "./cost";
 import { READER_CHOICES } from "./models";
 import { pricingOf } from "./prepare";
-import { combinationKey, listExperiments, type ExperimentRow } from "./run";
+import { combinationKey, listExperiments, withRealResults, type ExperimentRow } from "./run";
 import { loadPlaygroundSet, type PlaygroundSet } from "./sample";
 import { readWatchState, type WatchState } from "./watch";
 
@@ -40,6 +40,8 @@ export async function loadPlaygroundPage(): Promise<PlaygroundPage> {
     monthToDate(),
     readWatchState(),
   ]);
+  // Older finished screening runs: "Matches real results" from their stored answers (no readings, nothing saved).
+  const rows = await withRealResults(experiments, setResult.set).catch(() => experiments);
   const byId = new Map((available ?? []).map((m) => [m.id, m]));
   const extra = watch.newModels.filter((m) => !READER_CHOICES.some((c) => c.id === m.id)).map((m) => ({ id: m.id, label: `${m.name} (new)` }));
   const choices = [...READER_CHOICES, ...extra].filter((c) => !available || byId.get(c.id)?.structured);
@@ -49,8 +51,8 @@ export async function loadPlaygroundPage(): Promise<PlaygroundPage> {
     available,
     choices,
     pricing: available ? pricingOf(available) : {},
-    experiments,
-    combinationsTried: new Set(experiments.map((e) => combinationKey(e.config.models))).size,
+    experiments: rows,
+    combinationsTried: new Set(rows.map((e) => combinationKey(e.config.models))).size,
     budget,
     spent,
     watch,

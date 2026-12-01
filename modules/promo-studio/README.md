@@ -34,7 +34,7 @@ One promo in, one streamed written review out (watched live), then a blind **Pro
 
 ## The analysis pipeline
 
-1. **Upload** (`features/promos/actions.ts#createPromo`): a .docx, .pdf, .txt or pasted copy, the promo's **publisher and at least one guru** from the Publications registry (required: the form's cascading pickers, `features/promo-model/ui/new-promo-registry.tsx`; a publication fills its publisher and its only editor; the server action refuses without them before saving anything and saves them as set by staff), plus optional: approximate run start date, promo / creative code (saved as the promo's one `creative` row in `promo_codes`; its first three characters are the product), front-end or back-end (`promos.bucket`), planned mail month (`promos.mail_month`) and the details (publication/product, type…). The text is extracted (`extractSource`); the original file is kept in `promo_files`. The promo goes to `QUEUED` and the run starts with `after()`, so the request returns at once.
+1. **Upload** (`features/promos/actions.ts#createPromo`): a .docx, .pdf, .txt or pasted copy, the promo's **publisher and at least one guru** from the Publications registry (required: the form's cascading pickers, `features/promo-model/ui/new-promo-registry.tsx`; a publication fills its publisher and its only editor; the server action refuses without them before saving anything and saves them as set by staff), plus optional: the creative code (asked next to the publication, with Reporting's creative codes for the publication's pub code suggested, `reporting-results.ts#suggestCreativeCodes` via `actions.ts#suggestReportingCodes`; saved as the promo's one `creative` row in `promo_codes`; its first three characters are the product; results and the Mail date come from Reporting by it), front-end or back-end (`promos.bucket`), planned mail month (`promos.mail_month`) and the details (publication/product, type…). The text is extracted (`extractSource`); the original file is kept in `promo_files`. The promo goes to `QUEUED` and the run starts with `after()`, so the request returns at once.
 2. **Context** (`features/promos/server.ts#gatherContext`), all sent as a second system block after the cached instructions:
    - the brand and its reader (`brandPromptContext`), never a hardcoded avatar;
    - the brand's publications and editors from Publication Setup;
@@ -63,6 +63,22 @@ One promo in, one streamed written review out (watched live), then a blind **Pro
 8. **Breakdown and prediction** (`features/promo-model/pipeline.ts#afterReview`): the promo breakdown (about, big idea, mechanism, expert, product, price, payment, premiums, guarantee, urgency, the tease and best guess) is parsed from the OFFER, TEASE and INTEL sections (`review-parse.ts`) into `promos.breakdown`, unless staff edited it; then the blind prediction starts in the background (skipped when this copy already has one).
 
 Bulk re-analyze (`bulk-queue.ts` + `insights.ts#runBulkJob`) calls the same `runPromoAnalysis`.
+
+## Real-world results come from Reporting
+
+A promo's real results come from Reporting's sales (`sales_records`) whenever its creative codes have rows there
+(`features/promo-model/reporting-results.ts`; codes matched like Reporting: upper case, letters and digits only). The
+Results tab shows **Real-world results · From Reporting** (`ui/reporting-results.tsx`): the same-list pull grade and
+percentile, first-30-day orders and revenue (the owner organization only), lists, Mail date and re-mailings, first and
+last sale. The tier, real-world score, similar-promo pairs, calibration, best performers and lessons
+(`features/promos/insights.ts`) use the same source. The **Performance** page's import (an uploaded sheet or the
+Google Sheets sync, `promo_performance`) is only the fallback for promos with no Reporting rows; for an organization
+whose publications report through Reporting (`orgReportsThroughReporting`) the page says "Not needed: results come from
+Reporting". Another organization (the shared profile) sees the Reporting card without orders or revenue.
+
+**Mail date** everywhere (promo header, directory, shared profile, agents, the review prompt): Reporting's earliest
+`mail_date` across the promo's codes plus "Mailed again" months; else "Planned mail date" (`promos.mail_month`); else
+"Approx. mail date (no Reporting data)" (the testbed month or the old `run_start_date`, edited on the Details tab).
 
 ## Training (retired)
 
@@ -130,13 +146,17 @@ Where it lives:
 promo ("profile"), 50 a page, server-rendered from query params. Data: `features/promo-model/directory.ts`
 (`listDirectory`), reading through `collection.ts` (one platform SQL read with explicit filters: organization, brands,
 market, the sharing rules; the creative code, registry ids, prediction band, sharing and "has copy" joined in Postgres;
-then one pull read and, for codes still undated, one Reporting read; registry names from the cached index; counts are
-the filtered length, no per-row queries), with the pure parts in `directory-core.ts`; view:
+then one pull read and one grouped Reporting mail-date read over the expression index; registry names from the cached
+index; counts are the filtered length, no per-row queries), with the pure parts in `directory-core.ts`; view:
 `features/promo-model/ui/directory-view.tsx`.
-- **Scopes** in the filter bar (`?scope=`): **Our promos** (default) = every brand of the organization (a member limited
-  to one brand sees only that brand; `membershipBrandId`), with a **Brand** filter (`brand`) when it has more than one
-  and a Brand column; **Shared by other organizations** (`shared`) = other organizations' promos shown to all organizations (shown
-  only while the platform switch is on; `sharing.ts`); **Market** (`market`) = external promos.
+- **Scopes** in the filter bar (`?scope=`): **Promos** (default) = every brand of the organization (a member limited
+  to one brand sees only that brand; `membershipBrandId`) AND every promo other organizations share with all
+  organizations (visibility "all", while the platform switch is on and the owner has not opted out; `sharing.ts`), in
+  one list. Other organizations' rows show the owner organization and brand, are marked read-only and open
+  `/promo-studio/shared/<id>`. **Organization** filter (`org`): all, `ours`, each organization with shared promos, or
+  `others`; the **Ours only** button toggles `org=ours`; **Brand** (`brand`) follows the chosen organization. There
+  is no separate shared tab any more: `?scope=shared` opens the list with `org=others`. **Market** (`market`) =
+  external promos.
 - **The console** (`pubcommand-console` workspace; the console mirror re-exports the page) shows the complete
   collection: **All promos** (`all`, also for `ours`) = every live, unmerged promo of every organization and brand,
   the market library included, with **Organization** (`org`) and **Brand** filters and an Organization · Brand column;
@@ -148,8 +168,10 @@ the filtered length, no per-row queries), with the pure parts in `directory-core
   `publication_ref_id`, `promo_gurus`); a promo not linked yet shows its legacy text greyed in italics (product, else
   the creative code's first three letters). Type is the resolved bucket (staff override → publication funnel → promo
   type → Jev), its source in the tooltip.
-- **Mail date**: `promos.mail_month`, else Reporting's earliest mail date for the creative code (`sales_records`, else
-  the pull's mail month), else the testbed mail month (`model/artifacts/mail-months.json`), else the run start date (greyed).
+- **Mail date**: Reporting's earliest `mail_date` across the promo's creative codes (`sales_records`, computed at read
+  time, `reporting-results.ts#loadReportingMailDates`), with later distinct mail dates shown as "again Sep 2025";
+  else the planned mail month (`promos.mail_month`, "planned"), else the testbed mail month
+  (`model/artifacts/mail-months.json`) or the old run start date ("approx.", greyed). The sort uses the same date.
 - **Tier**: the current same-list pull (`promo_pulls`, `kind = current`, the promo's bucket; Reporting wins over the
   testbed) → `pull_rank`: Top 10% ≥ 0.9, Upper 0.65–0.9, Middle 0.35–0.65, Lower 0.1–0.35, Bottom 10% < 0.1; "—"
   with no result.
@@ -190,7 +212,7 @@ grade) and, when the owner shares its copy, the promo record with `writable=fals
 no review, results, files, drafts or scoring). An organization opens only promos whose visibility is **All organizations** and that the sharing rules allow (platform
 switch "Organizations can see other organizations' promos", the owner's **Settings → General → Promo sharing**, not
 external, publisher not hidden from it); anything else is a 404. The console opens any promo and shows its organization
-and brand (platform admins get **Open in …** and the **Visibility** dropdown). Rules: `docs/PROMO-MODEL.md`, "Who sees
+and brand (platform admins get **Open in …** and, in a **Settings** section at the bottom, the **Visibility** dropdown). Rules: `docs/PROMO-MODEL.md`, "Who sees
 a promo".
 
 ### Visibility (console, platform admins)
@@ -198,10 +220,10 @@ a promo".
 Each promo is **Organization only**, **All organizations** or **Platform admins only** (`features/promo-model/visibility.ts`).
 The default is computed at read time (SQL `promo_default_visibility`): a creative code, or a publisher that is not on
 PubCommand, means All organizations; a PubCommand organization's publication without a creative code means
-Organization only; a console-workspace promo (not a market promo) means Platform admins only, so console promos are
-shared only when a platform admin sets them to All organizations; a hidden or deleted registry link fails closed
-(Organization only). Platform admins change it with the
-**Visibility** dropdown (console Promo Directory column, and the top of the console's promo page), which saves at once,
+Organization only; console-workspace promos follow the same rule (the old "Platform admins only" default for them was
+removed on 1 Dec 2026); a hidden or deleted registry link fails closed (Organization only). Platform admins change it with the
+**Visibility** dropdown in the promo's own settings (the console record's **More → Details**, or **Settings** on a
+shared promo; not in the directory table; a read-only line in the header links there), which saves at once,
 shows "(default)" next to a computed value and offers "Reset to default"; audited `promo.visibility_set` on the
 platform and the organization. "Platform admins only" hides a promo from its own organization too (directory, page,
 Word export, the Analyzer list, the wiki's promos box, organization agents). Organizations see no new control.
@@ -220,7 +242,7 @@ current pull) and **+ Add new draft** (the existing draft dialog; the header's b
 
 ### Market promos (read-only)
 
-The Promo Directory's filter bar has **Our promos**, **Shared by other organizations** and **Market**. **Market** (`?scope=market`) lists market promos:
+The Promo Directory's filter bar has **Promos** (own and shared, one list) and **Market**. **Market** (`?scope=market`) lists market promos:
 promos with `ownership = external` (captured by PubCommand staff in the console workspace), not deleted and not merged,
 from every publisher, searchable and filterable by Front-end / Back-end. Each opens `/promo-studio/market/<id>` (org
 sites and the console mirror), the promo record with `writable=false`: no drafts, scoring, edits, review, results or

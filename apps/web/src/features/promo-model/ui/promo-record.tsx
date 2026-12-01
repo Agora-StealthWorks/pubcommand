@@ -14,6 +14,7 @@ export { MORE_SECTIONS, RECORD_TABS, resolveRecordTab, type MoreSection, type Re
 import { LifecycleStrip, VersionsList } from "./versions-list";
 import { BUCKET_SOURCE_LABEL } from "../registry-core";
 import { RegistryCard, type RegistryPicker } from "./registry-card";
+import { formatMailDate, mailDateLabel, mailedAgainText } from "../directory-core";
 
 export type RecordActions = { addDraft: PromoFormAction; scoreNow: PromoFormAction; updateBreakdown: PromoFormAction; setPromoModelFields: PromoFormAction; linkRegistry?: PromoFormAction };
 
@@ -98,7 +99,19 @@ export function PromoRecord(props: PromoRecordProps) {
                 {c.code}
               </Badge>
             ))}
-            {viewed?.mailMonth ? <span>· mails {monthLabel(viewed.mailMonth)}</span> : null}
+            {view.mailDate ? (
+              <span className={view.mailDate.source === "reporting" ? undefined : "italic"} title={view.mailDate.source === "reporting" ? "From Reporting: the earliest mail date of this promo's creative codes" : "Reporting has no mail date for this promo yet"}>
+                · {mailDateLabel(view.mailDate)} {formatMailDate(view.mailDate.value)}
+                {mailedAgainText(view.mailDate) ? ` · ${mailedAgainText(view.mailDate)}` : ""}
+              </span>
+            ) : viewed?.mailMonth ? (
+              <span className="italic">· Planned mail date {monthLabel(viewed.mailMonth)}</span>
+            ) : null}
+            {writable && !view.creativeCode ? (
+              <a href={`${basePath}?tab=versions#scoring-details`} className="text-xs font-semibold text-accent hover:underline">
+                Add creative code
+              </a>
+            ) : null}
             {props.chips}
           </div>
         </div>
@@ -409,7 +422,7 @@ function ResultSummary({ prediction: p }: { prediction: PromoPredictionView }) {
 /** Front-end/back-end, product, creative code and mail month: what the model scores against. */
 function ModelFieldsForm({ view, mailMonth, action }: { view: PromoModelView; mailMonth: string | null; action: PromoFormAction }) {
   return (
-    <form action={action} className="space-y-4 rounded-lg border border-line bg-white p-4 sm:p-5">
+    <form id="scoring-details" action={action} className="space-y-4 rounded-lg border border-line bg-white p-4 sm:p-5">
       <input type="hidden" name="promoId" value={view.promoId} />
       <div>
         <h2 className="font-semibold">Scoring details</h2>
@@ -431,11 +444,13 @@ function ModelFieldsForm({ view, mailMonth, action }: { view: PromoModelView; ma
         </div>
         <div>
           <Label htmlFor="pm-creative">Creative code</Label>
-          <Input id="pm-creative" name="creativeCode" defaultValue={view.creativeCode ?? ""} maxLength={60} />
+          <Input id="pm-creative" name="creativeCode" defaultValue={view.creativeCode ?? ""} maxLength={60} placeholder="e.g. TPU UNICORN - 1" />
+          <p className="mt-1 text-xs text-muted">As in Reporting; spaces and punctuation are ignored. Results and the Mail date come from it.</p>
         </div>
         <div>
-          <Label htmlFor="pm-month">Mail month</Label>
+          <Label htmlFor="pm-month">Planned mail month</Label>
           <Input id="pm-month" name="mailMonth" type="month" defaultValue={mailMonth?.slice(0, 7) ?? ""} />
+          <p className="mt-1 text-xs text-muted">Used only until Reporting has a mail date for the creative code.</p>
         </div>
       </div>
       <Button type="submit" variant="secondary">

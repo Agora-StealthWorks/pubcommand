@@ -4,14 +4,13 @@ import Link from "next/link";
 import { TableScroll } from "@/components/table-scroll";
 import { Flash } from "@/components/ui";
 import {
-  DIRECTORY_TIERS, DIRECTORY_TIER_LABELS, DIRECTORY_TIER_TONE, NO_FILTERS, directoryHref, formatMailDate,
+  DIRECTORY_TIERS, DIRECTORY_TIER_LABELS, DIRECTORY_TIER_TONE, NO_FILTERS, directoryHref, formatMailDate, mailDateLabel, mailedAgainText,
   type DirectoryFilters, type DirectoryQuery, type DirectoryRow, type DirectoryScope, type DirectorySort,
 } from "../directory-core";
 import { BUCKET_SOURCE_LABEL, type BucketSource, type RegistryOptions } from "../registry-core";
 import { CascadeSelect } from "./cascade-select";
 import { letterGrade, rankGrade } from "../grades";
 import { GRADE_LEGEND } from "./format";
-import { VisibilitySelect } from "./visibility-select";
 
 /** What PromoDirectory shows: the same shape listDirectory returns. */
 export type DirectoryViewResult = {
@@ -44,9 +43,23 @@ function typeLabel(row: DirectoryRow): string {
 const rowHref = (row: DirectoryRow) =>
   row.scope === "market" ? `/promo-studio/market/${row.id}` : row.scope === "shared" ? `/promo-studio/shared/${row.id}` : `/promo-studio/${row.id}`;
 
-/** "Monument Traders Alliance · The Oxford Group" (console), or the brand only (the organization's own rows). */
+/** "Monument Traders Alliance · The Oxford Group" (console, and other organizations' shared rows), or the brand only (own rows). */
 const ownerLine = (row: DirectoryRow, withOrg: boolean) =>
-  [row.brandName, withOrg ? row.organizationName : null].filter(Boolean).join(" · ");
+  [row.brandName, withOrg || row.scope === "shared" ? row.organizationName : null].filter(Boolean).join(" · ");
+
+/** The mail date cell: Reporting's mail date, or the planned / approximate one greyed, with any re-mailings below. */
+function MailDateCell({ date }: { date: DirectoryRow["mailDate"] }) {
+  if (!date) return <span className="text-muted">—</span>;
+  const again = mailedAgainText(date);
+  return (
+    <span title={`${mailDateLabel(date)}${again ? `. ${again}` : ""}`}>
+      <span className={date.source === "reporting" ? undefined : "italic text-muted"}>{formatMailDate(date.value)}</span>
+      {date.source === "promo" ? <span className="block text-xs text-muted">planned</span> : null}
+      {date.source === "testbed" || date.source === "run_start" ? <span className="block text-xs text-muted">approx.</span> : null}
+      {date.later?.length ? <span className="block text-xs text-muted">again {date.later.map(formatMailDate).join(", ")}</span> : null}
+    </span>
+  );
+}
 
 /** The card's second line on phones: publisher, pub · code, type, mail date (only what is known). */
 function cardMeta(row: DirectoryRow): string[] {
@@ -70,7 +83,6 @@ export function PromoDirectory({
   notice,
   console: inConsole = false,
   sharingOn = true,
-  visibilityEditable = false,
 }: {
   query: DirectoryQuery;
   result: DirectoryViewResult;
@@ -83,17 +95,17 @@ export function PromoDirectory({
   console?: boolean;
   /** The platform sharing switch: shows the "Shared by other organizations" tab. */
   sharingOn?: boolean;
-  /** The console, for platform admins: each row's Visibility dropdown. */
-  visibilityEditable?: boolean;
 }) {
   const scope: DirectoryScope = result.scope ?? query.scope;
   const market = scope === "market";
-  const shared = scope === "shared";
   const own = scope === "ours" || scope === "all";
   const f = query.filters;
   const orgs = result.options.organizations ?? [];
+  // An organization's list: "Ours" first, then other organizations sharing promos (and "Other organizations").
+  const othersShown = !inConsole && orgs.some((o) => o.id !== "ours");
   const brands = result.options.brands ?? [];
-  const showOwner = inConsole || brands.length > 1;
+  const showOwner = inConsole || brands.length > 1 || othersShown;
+  const oursOnly = f.org === "ours";
   // Active filters, each a chip that removes itself.
   const chip = (key: keyof DirectoryFilters, label: string) => ({ key, label, href: directoryHref(query, { filters: { [key]: "" } }) });
   const reg = result.options.registry;
@@ -109,7 +121,7 @@ export function PromoDirectory({
     f.type ? chip("type", f.type === "front_end" ? "Front-end" : "Back-end") : null,
     f.tier ? chip("tier", f.tier === "none" ? "No result yet" : `Tier: ${DIRECTORY_TIER_LABELS[f.tier]}`) : null,
     f.band ? chip("band", BAND_FILTER[f.band]) : null,
-    f.org ? { key: "org" as const, label: labelOf(orgs, f.org), href: directoryHref(query, { filters: { org: "", brand: "" } }) } : null,
+    f.org ? { key: "org" as const, label: f.org === "ours" ? "Ours only" : f.org === "others" ? "Other organizations" : labelOf(orgs, f.org), href: directoryHref(query, { filters: { org: "", brand: "" } }) } : null,
     f.brand ? chip("brand", labelOf(brands, f.brand)) : null,
     f.copy ? chip("copy", f.copy === "has" ? "Has copy" : "Missing copy") : null,
     f.links ? chip("links", "Missing publisher or guru") : null,
@@ -130,8 +142,6 @@ export function PromoDirectory({
       </Link>
     );
   };
-  const showVisibility = inConsole && visibilityEditable;
-  const returnTo = directoryHref(query, { page: result.page });
   const first = result.total === 0 ? 0 : (result.page - 1) * 50 + 1;
   const last = Math.min(result.page * 50, result.total);
 
@@ -143,10 +153,10 @@ export function PromoDirectory({
           <p className="mt-1 text-sm text-muted">
             {market
               ? "Market promos captured by PubCommand staff. Read-only: open one to read its review and prediction."
-              : shared
-                ? "Promos other organizations share with all organizations. Read-only: grades and results, never revenue."
-                : inConsole
-                  ? "The complete collection: every promo of every organization and brand, and the market library."
+              : inConsole
+                ? "The complete collection: every promo of every organization and brand, and the market library."
+                : sharingOn
+                  ? `Every promo of ${brandName} (all brands) and the promos other organizations share, in one list. Other organizations' promos are marked with their name and open read-only: grades and results, never revenue.`
                   : `Every promo of ${brandName}, all brands. Open one to see its review, prediction and results.`}
           </p>
         </div>
@@ -165,17 +175,21 @@ export function PromoDirectory({
       <form action="/promo-studio" className="grid grid-cols-2 gap-2 rounded-t-xl border border-line bg-white p-3 md:flex md:flex-wrap md:items-center" aria-label="Search and filter promos">
         <nav className="col-span-2 flex max-w-full shrink-0 flex-wrap justify-self-start rounded-lg border border-line bg-canvas p-1" aria-label="Whose promos">
           <Link href={directoryHref(query, { scope: inConsole ? "all" : "ours", filters: CLEAR_SCOPE_FILTERS })} className={segment(own)} aria-current={own ? "page" : undefined}>
-            {inConsole ? "All promos" : "Our promos"}
+            {inConsole ? "All promos" : "Promos"}
           </Link>
-          {!inConsole && sharingOn ? (
-            <Link href={directoryHref(query, { scope: "shared", filters: CLEAR_SCOPE_FILTERS })} className={segment(shared)} aria-current={shared ? "page" : undefined}>
-              Shared by other organizations
-            </Link>
-          ) : null}
           <Link href={directoryHref(query, { scope: "market", filters: CLEAR_SCOPE_FILTERS })} className={segment(market)} aria-current={market ? "page" : undefined}>
             Market
           </Link>
         </nav>
+        {!inConsole && own && othersShown ? (
+          <Link
+            href={directoryHref(query, { filters: { org: oursOnly ? "" : "ours", brand: "" } })}
+            aria-pressed={oursOnly}
+            className={`inline-flex min-h-11 items-center justify-center rounded-md border px-3 text-sm font-semibold ${oursOnly ? "border-accent bg-[#dbe7ff] text-[#1e3a8a]" : "border-line bg-white text-muted hover:text-ink"}`}
+          >
+            Ours only
+          </Link>
+        ) : null}
         {scope !== "ours" ? <input type="hidden" name="scope" value={scope} /> : null}
         <input name="q" defaultValue={f.q} placeholder="Search title, publisher, guru, code" aria-label="Search promos" className={`${control} col-span-2 w-full md:w-64 md:min-w-[16rem] md:flex-1`} />
         {/* Publisher, publication and guru come from the Publications registry and cascade: a publisher limits the
@@ -184,8 +198,9 @@ export function PromoDirectory({
         {f.publication ? <input type="hidden" name="pub" value={f.publication} /> : null}
         {orgs.length ? (
           <CascadeSelect name="org" defaultValue={f.org} clears={["brand"]} aria-label="Organization" className={select}>
-            <option value="">All organizations</option>
+            <option value="">{inConsole ? "All organizations" : "Organization: all"}</option>
             {orgs.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+            {othersShown ? <option value="others">Other organizations</option> : null}
           </CascadeSelect>
         ) : null}
         {brands.length > 1 || (inConsole && brands.length) ? (
@@ -273,11 +288,7 @@ export function PromoDirectory({
             ? "No promos match. Try a shorter search or clear the filters."
             : market
               ? "No market promos yet."
-              : shared
-                ? result.sharing === false
-                  ? "Sharing between organizations is turned off."
-                  : "No other organization has shared a promo yet."
-                : "No promos yet. Press + Upload promo to add your first one."}
+              : "No promos yet. Press + Upload promo to add your first one."}
         </div>
       ) : (
         <>
@@ -302,11 +313,6 @@ export function PromoDirectory({
                   ) : null}
                 </span>
               </Link>
-              {showVisibility && row.visibility ? (
-                <div className="px-3 pb-3">
-                  <VisibilitySelect promoId={row.id} state={row.visibility} returnTo={returnTo} compact />
-                </div>
-              ) : null}
             </li>
           ))}
         </ul>
@@ -316,7 +322,7 @@ export function PromoDirectory({
               <thead className="border-b border-line bg-canvas text-left text-xs uppercase tracking-wide text-muted">
                 <tr>
                   <th scope="col" className="px-3 py-2 font-semibold">{sortLink("title", "Promo")}</th>
-                  {showOwner ? <th scope="col" className="px-2 py-2 font-semibold">{inConsole ? "Organization · Brand" : "Brand"}</th> : null}
+                  {showOwner ? <th scope="col" className="px-2 py-2 font-semibold">{inConsole || othersShown ? "Organization · Brand" : "Brand"}</th> : null}
                   <th scope="col" className="px-2 py-2 font-semibold">Publisher</th>
                   <th scope="col" className="px-2 py-2 font-semibold">Pub</th>
                   <th scope="col" className="px-2 py-2 font-semibold">Creative code</th>
@@ -324,7 +330,6 @@ export function PromoDirectory({
                   <th scope="col" className="px-2 py-2 font-semibold">{sortLink("mail_desc", "Mail date")}</th>
                   <th scope="col" className="px-2 py-2 font-semibold">{sortLink("tier", "Tier")}</th>
                   <th scope="col" className="px-3 py-2 font-semibold">Predicted</th>
-                  {showVisibility ? <th scope="col" className="px-3 py-2 font-semibold">Visibility</th> : null}
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -338,13 +343,14 @@ export function PromoDirectory({
                           {row.title}
                         </Link>
                         {row.gurus.length ? <span className={`block truncate text-xs text-muted ${row.legacy?.gurus ? "italic" : ""}`}>{row.gurus.join(", ")}</span> : null}
-                        {row.hasCopy === false && !shared ? <span className="block text-xs font-medium text-[#b54708]" title="No copy yet: open the promo to upload or paste it">Copy needed</span> : null}
+                        {row.hasCopy === false && row.scope !== "shared" ? <span className="block text-xs font-medium text-[#b54708]" title="No copy yet: open the promo to upload or paste it">Copy needed</span> : null}
                         {row.missingLinks && inConsole ? <span className="block text-xs font-medium text-[#b54708]" title="Open the promo to add its publisher and guru">Needs publisher and guru</span> : null}
                       </td>
                       {showOwner ? (
                         <td className="max-w-[14rem] px-2 py-2.5 text-xs">
-                          {inConsole && row.organizationName ? <span className="block truncate font-medium text-ink">{row.organizationName}</span> : null}
-                          <span className="block truncate text-muted">{row.brandName ?? (row.scope === "shared" ? "Shared" : "—")}</span>
+                          {(inConsole || row.scope === "shared") && row.organizationName ? <span className="block truncate font-medium text-ink">{row.organizationName}</span> : null}
+                          <span className="block truncate text-muted">{row.brandName ?? "—"}</span>
+                          {row.scope === "shared" ? <span className="block text-[11px] text-muted">read-only</span> : null}
                         </td>
                       ) : null}
                       <td className="px-2 py-2.5">{row.publisher ? <Legacy on={row.legacy?.publisher}>{row.publisher}</Legacy> : <span className="text-muted">—</span>}</td>
@@ -352,15 +358,7 @@ export function PromoDirectory({
                       <td className="px-2 py-2.5 font-mono text-xs">{row.creativeCode ?? <span className="text-muted">—</span>}</td>
                       <td className="whitespace-nowrap px-2 py-2.5" title={row.typeSource ? BUCKET_SOURCE_LABEL[row.typeSource as BucketSource] : undefined}>{typeLabel(row)}</td>
                       <td className="whitespace-nowrap px-2 py-2.5">
-                        {row.mailDate ? (
-                          row.mailDate.source === "run_start" ? (
-                            <span className="text-muted" title="No mail date yet: this is the run start date">{formatMailDate(row.mailDate.value)}</span>
-                          ) : (
-                            formatMailDate(row.mailDate.value)
-                          )
-                        ) : (
-                          <span className="text-muted">—</span>
-                        )}
+                        <MailDateCell date={row.mailDate} />
                       </td>
                       <td className="whitespace-nowrap px-2 py-2.5">
                         {row.tier ? (
@@ -379,9 +377,6 @@ export function PromoDirectory({
                           <span className="text-muted">—</span>
                         )}
                       </td>
-                      {showVisibility ? (
-                        <td className="whitespace-nowrap px-3 py-2">{row.visibility ? <VisibilitySelect promoId={row.id} state={row.visibility} returnTo={returnTo} compact /> : null}</td>
-                      ) : null}
                     </tr>
                   );
                 })}

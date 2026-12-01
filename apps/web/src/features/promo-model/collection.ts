@@ -17,6 +17,7 @@ import { promoCodeKeys } from "../../../../../modules/promo-studio/performance";
 import { mailDateOf, tierOfRank, type DirectoryRow, type DirectoryScope } from "./directory-core";
 import { currentPullMap, pullFor } from "./directory-pulls";
 import { bucketOf, productOf } from "./pipeline";
+import { loadReportingMailDates } from "./reporting-results";
 import { publicationLabel, type RegistryIndex } from "./registry-core";
 import type { PromoBand } from "./view-types";
 import { isVisibility, type PromoVisibility, type VisibilityState } from "./visibility";
@@ -89,6 +90,11 @@ export async function readCollection(q: CollectionQuery): Promise<CollectionRow[
   const sharedFor = q.sharedFor ?? null;
   const promoId = q.promoId ?? null;
   const orgView = q.orgView === true || sharedFor !== null;
+  // The computed default is needed only where it decides something: the console (the Visibility column), another
+  // organization's shared promos and the market library, and then only for promos with no staff choice. An
+  // organization's own promos never need it: the default is never "platform", so the stored column decides
+  // (OWNER_VISIBLE), and the function is not run once per promo of the platform on every directory view.
+  const needDefault = !orgView || sharedFor !== null || market;
   return platformTx((tx) =>
     tx.$queryRaw<CollectionRow[]>`
       SELECT p.id::text AS "id", p.organization_id::text AS "organizationId", o.name AS "organizationName", o.slug AS "organizationSlug",
@@ -113,9 +119,13 @@ export async function readCollection(q: CollectionQuery): Promise<CollectionRow[
         AND (${sharedFor}::uuid IS NULL OR NOT EXISTS (SELECT 1 FROM promo_versions dv WHERE dv.id = pr.version_id AND dv.status = 'draft'))
       LEFT JOIN org_settings s ON s.organization_id = p.organization_id
       -- The visibility in effect: the staff choice, else the default (computed now, so it follows links and codes).
-      -- OFFSET 0 keeps the subquery from being inlined, so the function runs once per row.
-      CROSS JOIN LATERAL (SELECT promo_default_visibility(p.id) AS d OFFSET 0) dv
-      CROSS JOIN LATERAL (SELECT COALESCE(p.visibility, dv.d) AS v, dv.d AS d) vis
+      -- OFFSET 0 keeps the subquery from being inlined, so the function runs at most once per row, and the CASE runs it
+      -- only when it is needed (see needDefault) on rows that already passed the cheap filters below. An own-promo
+      -- read with no staff choice counts as "organization" (never "platform").
+      CROSS JOIN LATERAL (
+        SELECT CASE WHEN ${needDefault}::boolean AND (p.visibility IS NULL OR NOT ${orgView}::boolean) THEN promo_default_visibility(p.id) END AS d OFFSET 0
+      ) dv
+      CROSS JOIN LATERAL (SELECT COALESCE(p.visibility, dv.d, 'organization') AS v, COALESCE(dv.d, p.visibility, 'organization') AS d) vis
       WHERE p.deleted_at IS NULL AND p.merged_into_id IS NULL
         AND (${promoId}::uuid IS NULL OR p.id = ${promoId}::uuid)
         AND (${orgId}::uuid IS NULL OR p.organization_id = ${orgId}::uuid)
@@ -126,6 +136,7 @@ export async function readCollection(q: CollectionQuery): Promise<CollectionRow[
         AND (${sharedFor}::uuid IS NULL OR (
           p.organization_id <> ${sharedFor}::uuid
           AND p.ownership <> 'external'
+          AND (p.visibility IS NULL OR p.visibility = 'all')
           AND COALESCE(s.share_sent_promos, true)
           AND vis.v = 'all'
         ))
@@ -161,41 +172,46 @@ export function codeKeyOf(r: Pick<CollectionRow, "codeKey" | "promoCode">): stri
   return r.codeKey ?? promoCodeKeys(r.promoCode)[0] ?? null;
 }
 
-/** Pulls and the Reporting mail dates for these rows (two small platform reads; Reporting only for codes still undated). */
+/** Every code key of a row: its creative code, then the codes listed in promos.promo_code. */
+export function rowKeysOf(r: Pick<CollectionRow, "codeKey" | "promoCode">): string[] {
+  return [...new Set([r.codeKey, ...promoCodeKeys(r.promoCode)].filter((k): k is string => Boolean(k)))];
+}
+
+/**
+ * Pulls and Reporting's mail dates for these rows: two platform reads, the mail dates grouped by code key over the
+ * expression index (reporting-results.ts). Computed at read time, never cached on the promo.
+ */
 export async function loadRowFacts(rows: readonly CollectionRow[]) {
-  const keys = [...new Set(rows.map(codeKeyOf).filter((k): k is string => Boolean(k)))];
-  const pulls = keys.length
-    ? await platformTx((tx) =>
-        tx.promoPull.findMany({
-          where: { codeKey: { in: keys }, kind: "current" },
-          select: { codeKey: true, bucket: true, pullRank: true, lists: true, windowEnd: true, source: true, mailMonth: true },
-        }),
-      )
-    : [];
-  const pullMap = currentPullMap(pulls);
-  const reportingMail = new Map<string, Date>();
-  for (const p of pulls) {
-    if (!p.mailMonth) continue;
-    const had = reportingMail.get(p.codeKey);
-    if (!had || p.mailMonth < had) reportingMail.set(p.codeKey, p.mailMonth);
-  }
-  // Codes with no promo mail month and no pull mail month: Reporting's earliest mail date (one grouped read).
-  const undated = [...new Set(rows.filter((r) => !r.mailMonth).map(codeKeyOf).filter((k): k is string => Boolean(k) && !reportingMail.has(k!) && !testbed[k!]))];
-  if (undated.length) {
-    const found = await platformTx((tx) =>
-      tx.$queryRaw<{ key: string; mail: Date | null }[]>`
-        SELECT regexp_replace(upper(creative_code), '[^A-Z0-9]', '', 'g') AS key, min(mail_date) AS mail FROM sales_records
-        WHERE mail_date IS NOT NULL AND regexp_replace(upper(creative_code), '[^A-Z0-9]', '', 'g') = ANY(${undated}) GROUP BY 1`,
-    );
-    for (const r of found) if (r.mail) reportingMail.set(r.key, r.mail);
-  }
-  return { pullMap, reportingMail };
+  const keys = [...new Set(rows.flatMap(rowKeysOf))];
+  const [pulls, reportingMail] = await Promise.all([
+    keys.length
+      ? platformTx((tx) =>
+          tx.promoPull.findMany({
+            where: { codeKey: { in: keys }, kind: "current" },
+            select: { codeKey: true, bucket: true, pullRank: true, lists: true, windowEnd: true, source: true, mailMonth: true },
+          }),
+        )
+      : [],
+    loadReportingMailDates(keys),
+  ]);
+  return { pullMap: currentPullMap(pulls), reportingMail };
+}
+
+/** A row's mail date: Reporting's mail dates for its codes, else its planned month, else the approximate fallbacks. */
+export function rowMailDate(r: Pick<CollectionRow, "codeKey" | "promoCode" | "mailMonth" | "runStartDate">, reportingMail: ReadonlyMap<string, readonly string[]>) {
+  const keys = rowKeysOf(r);
+  return mailDateOf({
+    reportingMonths: keys.flatMap((k) => reportingMail.get(k) ?? []),
+    promoMonth: r.mailMonth,
+    testbedMonth: keys.map((k) => testbed[k]).find(Boolean) ?? null,
+    runStartDate: r.runStartDate,
+  });
 }
 
 /**
  * Directory rows from collection rows. Names come from `index` (the registry as the viewer may see it); legacy text
  * stays when a link is missing. `scopeOf` sets each row's scope (its link: own record, market or shared profile);
- * `showOwner` adds the organization and brand (never on rows shared with another organization).
+ * `showOwner` adds the organization and brand (own rows, the console, and other organizations' shared rows in the directory).
  */
 export function toDirectoryRows(
   rows: readonly CollectionRow[],
@@ -204,6 +220,8 @@ export function toDirectoryRows(
   options: {
     scopeOf: (r: CollectionRow) => DirectoryScope;
     showOwner: (r: CollectionRow) => boolean;
+    /** The "Add publisher and guru" flag (default: showOwner). */
+    showLinks?: (r: CollectionRow) => boolean;
     legacyName?: (r: CollectionRow, kind: "publisher" | "guru", name: string) => string;
     /** The console: each row carries its visibility (the dropdown). */
     withVisibility?: boolean;
@@ -235,12 +253,7 @@ export function toDirectoryRows(
       creativeCode: raw,
       bucket,
       promoType: r.promoType,
-      mailDate: mailDateOf({
-        promoMonth: r.mailMonth,
-        reportingMonth: codeKey ? facts.reportingMail.get(codeKey) : null,
-        testbedMonth: codeKey ? testbed[codeKey] : null,
-        runStartDate: r.runStartDate,
-      }),
+      mailDate: rowMailDate(r, facts.reportingMail),
       tier: tierOfRank(pull?.rank),
       pull,
       prediction: r.band ? { band: bandOf(r.band), backtest: r.context !== "pre_mail", percentile: r.percentile ?? undefined } : null,
@@ -255,7 +268,7 @@ export function toDirectoryRows(
       brandId: owner ? r.brandId : null,
       brandName: owner ? r.brandName : null,
       hasCopy: r.hasCopy,
-      missingLinks: owner ? r.missingLinks : undefined,
+      missingLinks: (options.showLinks ?? options.showOwner)(r) ? r.missingLinks : undefined,
       visibility: options.withVisibility ? visibilityOf(r) : undefined,
     };
   });

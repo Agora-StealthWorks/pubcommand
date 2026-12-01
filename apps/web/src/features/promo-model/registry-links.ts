@@ -38,7 +38,7 @@ export async function readRegistryIndex(tx: Tx): Promise<RegistryIndex> {
       where: { deletedAt: null, publisher: { deletedAt: null } },
       select: { id: true, publisherId: true, name: true, aliases: true, code: true, funnel: true, gurus: { select: { guruId: true, role: true } } },
     }),
-    tx.ispyGuru.findMany({ where: { isIgnored: false }, select: { id: true, name: true, aliases: true, publisherId: true, secondaryPublisherIds: true, publications: { select: { publicationId: true } } } }),
+    tx.ispyGuru.findMany({ where: { isIgnored: false }, select: { id: true, name: true, aliases: true, publisherId: true, secondaryPublisherIds: true, publications: { select: { publicationId: true, role: true } } } }),
   ]);
   const orgIds = [...new Set(publishers.map((p) => p.linkedOrganizationId).filter((x): x is string => Boolean(x)))];
   const orgs = orgIds.length ? await tx.organization.findMany({ where: { id: { in: orgIds } }, select: { id: true, name: true } }) : [];
@@ -48,10 +48,12 @@ export async function readRegistryIndex(tx: Tx): Promise<RegistryIndex> {
     publications: publications.map((p) => ({
       id: p.id, publisherId: p.publisherId, name: p.name, aliases: p.aliases, code: p.code,
       funnel: p.funnel === "front_end" || p.funnel === "back_end" ? p.funnel : null,
-      guruIds: p.gurus.map((g) => g.guruId),
+      // The publication's gurus are its editors; contributors (support staff) are left out of menus and matching.
+      guruIds: p.gurus.filter((g) => g.role === "editor").map((g) => g.guruId),
       editorIds: p.gurus.filter((g) => g.role === "editor").map((g) => g.guruId),
     })),
-    gurus: gurus.map((g) => ({ id: g.id, name: g.name, aliases: g.aliases, publisherId: g.publisherId, secondaryPublisherIds: g.secondaryPublisherIds, publicationIds: g.publications.map((x) => x.publicationId) })),
+    gurus: gurus.map((g) => ({ id: g.id, name: g.name, aliases: g.aliases, publisherId: g.publisherId, secondaryPublisherIds: g.secondaryPublisherIds, publicationIds: g.publications.filter((x) => x.role === "editor").map((x) => x.publicationId),
+      contributorOnly: g.publications.length > 0 && !g.publications.some((x) => x.role === "editor") })),
   });
 }
 

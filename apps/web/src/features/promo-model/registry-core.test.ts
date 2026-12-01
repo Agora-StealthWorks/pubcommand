@@ -253,3 +253,17 @@ describe("guru context beats a namesake", () => {
     expect(resolveGurus(g, ["Alex Green"])[0]!.resolution.id).toBe("g-alexg");
   });
 });
+
+describe("contributors are not offered as gurus", () => {
+  it("leaves contributor-only gurus out of menus and text matching", () => {
+    const withHelper = buildRegistryIndex({
+      publishers: index.publishers,
+      publications: index.publications,
+      gurus: [...index.gurus, { id: "g-helper", name: "Sam Helper", aliases: [], publisherId: "pub-oxford", secondaryPublisherIds: [], publicationIds: [], contributorOnly: true }],
+    });
+    expect(cascadeOptions(withHelper, {}).gurus.map((g) => g.id)).not.toContain("g-helper");
+    expect(cascadeOptions(withHelper, { publisherId: "pub-oxford" }).gurus.map((g) => g.id)).not.toContain("g-helper");
+    expect(pickerOptions(withHelper, {}, "sam").gurus).toEqual([]);
+    expect(resolveGurus(withHelper, ["Sam Helper"])[0]!.resolution.id).toBeNull();
+  });
+});
