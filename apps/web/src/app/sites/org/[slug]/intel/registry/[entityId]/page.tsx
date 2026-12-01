@@ -1,14 +1,14 @@
 import { Badge, Button, Input, Label, Textarea } from "@pubcommand/ui";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
 import { intelAccess } from "@/features/intel/context";
-import { competitorOptions } from "@/features/intel/data";
 import { deleteEntity, mergeEntityAction, toggleEntityIgnored, updateEntity } from "@/features/intel/more-actions";
-import { entityOptions, loadEntity, registryCounts } from "@/features/intel/registry";
+import { withCaptureNames } from "@/features/intel/names";
+import { loadTopic, registryCounts, topicOptions } from "@/features/intel/registry";
 import { RegistryTabs } from "@/features/intel/registry-page";
 import { TypeBadge, formatDay } from "@/features/intel/ui";
-import { ENTITY_LABELS, LIST_CATEGORIES, LIST_CATEGORY_LABELS } from "../../../../../../../../../../modules/intel/index";
+import { ENTITY_LABELS } from "../../../../../../../../../../modules/intel/index";
 
 export default async function IntelEntityPage({ params, searchParams }: { params: Promise<{ slug: string; entityId: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { slug, entityId } = await params;
@@ -16,16 +16,17 @@ export default async function IntelEntityPage({ params, searchParams }: { params
   const access = await intelAccess("read", slug);
   if (!access.ok) return <Denied title={access.error} />;
   const { scope } = access;
-  const entity = await loadEntity(scope.organizationId, scope.brand.id, entityId);
+  const entity = await loadTopic(scope.organizationId, scope.brand.id, entityId);
   if (!entity) notFound();
-  const label = ENTITY_LABELS[entity.kind];
-  const [counts, competitors, others] = await Promise.all([
+  // Old expert and list entries are retired: experts are registry gurus and lists registry lists.
+  if (entity.retired) redirect(ENTITY_LABELS[entity.kind]?.route ?? "/ispy/experts");
+  const label = ENTITY_LABELS.topic;
+  const [counts, others, emails] = await Promise.all([
     registryCounts(scope.organizationId, scope.brand.id),
-    competitorOptions(scope.organizationId, scope.brand.id),
-    entityOptions(scope.organizationId, scope.brand.id, entity.kind),
+    topicOptions(scope.organizationId, scope.brand.id),
+    withCaptureNames(entity.emails),
   ]);
   const mergeTargets = others.filter((other) => other.id !== entity.id);
-  const competitorName = competitors.find((competitor) => competitor.id === entity.competitorId)?.name ?? null;
 
   return (
     <div className="min-w-0">
@@ -42,8 +43,6 @@ export default async function IntelEntityPage({ params, searchParams }: { params
       </div>
       <p className="mb-4 text-sm text-muted">
         {entity.count} email{entity.count === 1 ? "" : "s"} and videos
-        {competitorName ? ` · ${competitorName}` : ""}
-        {entity.category ? ` · ${LIST_CATEGORY_LABELS[entity.category as keyof typeof LIST_CATEGORY_LABELS] ?? entity.category}` : ""}
         {" · "}
         <Link href={`/ispy/captures?${entity.kind}=${entity.id}`} className="text-accent underline">
           See them in the inbox
@@ -58,15 +57,15 @@ export default async function IntelEntityPage({ params, searchParams }: { params
         <section className="min-w-0 space-y-4">
           <div className="rounded-xl border border-line bg-white">
             <h3 className="border-b border-line px-4 py-3 text-sm font-semibold uppercase tracking-wide text-muted">Recent emails</h3>
-            {entity.emails.length === 0 ? (
+            {emails.length === 0 ? (
               <p className="px-4 py-3 text-sm text-muted">None yet.</p>
             ) : (
               <ul className="divide-y divide-line">
-                {entity.emails.map((email) => (
+                {emails.map((email) => (
                   <li key={email.id}>
                     <Link href={`/ispy/emails/${email.id}`} className="block px-4 py-2 hover:bg-canvas">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="min-w-0 truncate text-sm font-semibold">{email.competitor?.name ?? email.fromAddress}</span>
+                        <span className="min-w-0 truncate text-sm font-semibold">{email.names.publisher ?? email.fromAddress}</span>
                         <TypeBadge type={email.emailType} />
                         <span className="ml-auto text-xs text-muted">{formatDay(email.receivedAt)}</span>
                       </div>
@@ -107,36 +106,10 @@ export default async function IntelEntityPage({ params, searchParams }: { params
                 <Input id="entity-name" name="name" defaultValue={entity.name} required className="mt-1" />
               </div>
               <div>
-                <Label htmlFor="entity-aliases">{entity.kind === "list" ? "Aliases and sender addresses" : "Aliases"}</Label>
+                <Label htmlFor="entity-aliases">Aliases</Label>
                 <Textarea id="entity-aliases" name="aliases" defaultValue={entity.aliases.join("\n")} rows={3} className="mt-1" />
                 <p className="mt-1 text-xs text-muted">One per line. Any of these spellings resolves to this {label.one.toLowerCase()}.</p>
               </div>
-              {entity.kind !== "topic" ? (
-                <div>
-                  <Label htmlFor="entity-competitor">Publication</Label>
-                  <select id="entity-competitor" name="competitorId" defaultValue={entity.competitorId ?? ""} className="pc-control mt-1 w-full">
-                    <option value="">None</option>
-                    {competitors.map((competitor) => (
-                      <option key={competitor.id} value={competitor.id}>
-                        {competitor.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ) : null}
-              {entity.kind === "list" ? (
-                <div>
-                  <Label htmlFor="entity-category">Category</Label>
-                  <select id="entity-category" name="category" defaultValue={entity.category ?? ""} className="pc-control mt-1 w-full">
-                    <option value="">Not set</option>
-                    {LIST_CATEGORIES.map((category) => (
-                      <option key={category} value={category}>
-                        {LIST_CATEGORY_LABELS[category]}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ) : null}
               <div>
                 <Label htmlFor="entity-notes">Notes</Label>
                 <Textarea id="entity-notes" name="notes" defaultValue={entity.notes ?? ""} rows={3} className="mt-1" />

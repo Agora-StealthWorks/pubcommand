@@ -1,7 +1,7 @@
 // Intel tables: competitor intelligence (competitors, their emails, Gmail inboxes, the weekly Promo Radar).
 // Foreign keys to organizations and brands are added by hand in the migration (ON DELETE CASCADE).
 
-/// A competing publisher this brand watches.
+/// Retired: the old per-brand competitor list. Nothing reads or writes it; publishers are ispy_publishers (Console → Publications).
 model IntelCompetitor {
   id              String       @id @default(uuid()) @db.Uuid
   organizationId  String       @map("organization_id") @db.Uuid
@@ -81,6 +81,12 @@ model IntelEmail {
   assignedPublicationId String?       @map("assigned_publication_id") @db.Uuid
   assignedPublicationName String?     @map("assigned_publication_name")
   assignedPublicationCode String?     @map("assigned_publication_code")
+  /// The registry gurus (ispy_gurus, editors only) the extraction's experts name exactly (name or alias). Unmatched names stay text in `extraction`.
+  ispyGuruIds      String[]           @default([]) @map("ispy_guru_ids") @db.Uuid
+  /// The registry list (ispy_lists, under its publication) the sender's name names exactly, within the email's publisher.
+  ispyListId       String?            @map("ispy_list_id") @db.Uuid
+  /// When the registry links above were last worked out (null: never; the backfill picks these up).
+  registryLinkedAt DateTime?          @map("registry_linked_at")
   createdById      String?            @map("created_by_id") @db.Uuid
   createdAt        DateTime           @default(now()) @map("created_at")
   updatedAt        DateTime           @updatedAt @map("updated_at")
@@ -95,6 +101,7 @@ model IntelEmail {
   @@index([organizationId, brandId, competitorId])
   @@index([organizationId, extractionStatus])
   @@index([organizationId, brandId, ispyPublisherId])
+  @@index([brandId, ispyListId])
   @@map("intel_emails")
 }
 
@@ -218,6 +225,10 @@ model IntelVideo {
   heroText         String?           @map("hero_text")
   /// Set on the admin console's copy (VidRipper) of a video captured in another organization: the original video's id.
   copiedFromId     String?           @map("copied_from_id") @db.Uuid
+  /// The registry gurus (ispy_gurus, editors only) the extraction's experts name exactly. Unmatched names stay text in `extraction`.
+  ispyGuruIds      String[]          @default([]) @map("ispy_guru_ids") @db.Uuid
+  /// When ispy_guru_ids was last worked out (null: never).
+  registryLinkedAt DateTime?         @map("registry_linked_at")
   startedAt        DateTime?         @map("started_at")
   finishedAt       DateTime?         @map("finished_at")
   createdById      String?           @map("created_by_id") @db.Uuid
@@ -284,7 +295,7 @@ model IntelLandingPage {
   @@map("intel_landing_pages")
 }
 
-/// Registries: experts (gurus), lists (sender lists / newsletters) and topics.
+/// Topics (kind topic). Rows of kind expert / list are retired (never created or read): experts are ispy_gurus and lists ispy_lists.
 model IntelEntity {
   id             String           @id @default(uuid()) @db.Uuid
   organizationId String           @map("organization_id") @db.Uuid

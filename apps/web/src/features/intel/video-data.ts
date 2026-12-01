@@ -4,6 +4,7 @@ import { promoCodeKeys } from "../../../../../modules/promo-studio/performance";
 import { loadReportingResult } from "../promo-model/reporting-results";
 import { isConsoleOrganization } from "../promo-model/visibility";
 import { loadLanding } from "./landing";
+import { captureNames, loadNameMaps, withCaptureNames } from "./names";
 import { isVideoStale } from "./video";
 
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -52,8 +53,11 @@ export function videoWhere(brandId: string, filters: VideoFilters & { expert?: s
       { publisherName: { contains: filters.q, mode: "insensitive" } },
     ];
   }
-  const entityIds = [filters.expert, filters.topic].filter((value): value is string => Boolean(value && UUID.test(value)));
-  if (entityIds.length) where.AND = [...((where.AND as Prisma.IntelVideoWhereInput[] | undefined) ?? []), ...entityIds.map((entityId) => ({ entityRefs: { some: { entityId } } }))];
+  // An expert is a registry guru (by id); a topic is Intel's own.
+  const and: Prisma.IntelVideoWhereInput[] = [];
+  if (filters.expert && UUID.test(filters.expert)) and.push({ ispyGuruIds: { has: filters.expert } });
+  if (filters.topic && UUID.test(filters.topic)) and.push({ entityRefs: { some: { entityId: filters.topic } } });
+  if (and.length) where.AND = [...((where.AND as Prisma.IntelVideoWhereInput[] | undefined) ?? []), ...and];
   return where;
 }
 
@@ -102,7 +106,9 @@ const LIST_SELECT = {
   promoName: true,
   creativeCode: true,
   captureSource: true,
+  ispyPublisherId: true,
   publisherName: true,
+  assignedPublicationId: true,
   assignedPublicationName: true,
   assignedPublicationCode: true,
   frames: { where: { position: 0 }, select: { position: true } },
@@ -113,7 +119,7 @@ export async function listVideos(source: VideoSource, filters: VideoFilters) {
   const args = { where: await sourceWhere(source, videoWhere(source.kind === "org" ? source.brandId : "", filters)), orderBy: { createdAt: "desc" as const }, take: 100, select: LIST_SELECT };
   const rows = source.kind === "org" ? await tenantDb(source.organizationId).intelVideo.findMany(args) : await platformTx((tx) => tx.intelVideo.findMany(args));
   const owners = source.kind === "everywhere" ? await videoOwners(rows) : null;
-  return rows.map((row) => ({
+  return (await withCaptureNames(rows)).map((row) => ({
     ...row,
     status: isVideoStale(row.status, row.updatedAt) ? "QUEUED" : row.status,
     hasThumb: row.frames.length > 0,
@@ -153,10 +159,13 @@ export async function videoPublicationOptions(source: VideoSource): Promise<{ id
   };
   const rows = source.kind === "org" ? await tenantDb(source.organizationId).intelVideo.findMany(args) : await platformTx((tx) => tx.intelVideo.findMany(args));
   const options = new Map<string, string>();
+  const maps = await loadNameMaps(rows.map((row) => ({ ...row, ispyPublisherId: null, publisherName: null })));
   for (const row of rows) {
     const id = row.assignedPublicationId ?? row.assignedPublicationCode ?? row.assignedPublicationName;
     if (!id || options.has(id)) continue;
-    options.set(id, row.assignedPublicationCode ? `${row.assignedPublicationCode} · ${row.assignedPublicationName ?? ""}`.replace(/ · $/, "") : (row.assignedPublicationName ?? "Publication"));
+    // A Publication Setup record is named by its registry publication; typed ones by their text.
+    const names = captureNames({ ...row, ispyPublisherId: null, publisherName: null }, maps);
+    options.set(id, names.publicationCode ? `${names.publicationCode} · ${names.publicationName ?? ""}`.replace(/ · $/, "") : (names.publicationName ?? "Publication"));
   }
   return [...options].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label));
 }
@@ -165,7 +174,8 @@ export async function videoPublicationOptions(source: VideoSource): Promise<{ id
 export async function videoPublisherOptions(source: VideoSource): Promise<{ id: string; name: string }[]> {
   const args = { where: await sourceWhere(source, { deletedAt: null, ispyPublisherId: { not: null } }), distinct: ["ispyPublisherId" as const], select: { ispyPublisherId: true, publisherName: true } };
   const rows = source.kind === "org" ? await tenantDb(source.organizationId).intelVideo.findMany(args) : await platformTx((tx) => tx.intelVideo.findMany(args));
-  return rows.map((row) => ({ id: row.ispyPublisherId!, name: row.publisherName ?? "Unnamed publisher" })).sort((a, b) => a.name.localeCompare(b.name));
+  const maps = await loadNameMaps(rows);
+  return rows.map((row) => ({ id: row.ispyPublisherId!, name: maps.publishers.get(row.ispyPublisherId!) ?? row.publisherName ?? "Unnamed publisher" })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export async function videoQueueCounts(source: VideoSource) {
@@ -201,11 +211,11 @@ export async function loadVideo(organizationId: string, brandId: string, videoId
   const video = await db.intelVideo.findFirst({
     where: { id: videoId, brandId, deletedAt: null },
     omit: { pageScreenshot: true },
-    include: { competitor: { select: { id: true, name: true } }, frames: { orderBy: { position: "asc" }, select: { position: true, atSec: true, size: true } } },
+    include: { frames: { orderBy: { position: "asc" }, select: { position: true, atSec: true, size: true } } },
   });
   if (!video) return null;
   const codeKeys = promoCodeKeys(video.creativeCode);
-  const [landing, promo, stats, reporting] = await Promise.all([
+  const [landing, promo, stats, reporting, maps] = await Promise.all([
     loadLanding(organizationId, video.landingPageId),
     video.analyzerPromoId ? db.promo.findFirst({ where: { id: video.analyzerPromoId, deletedAt: null }, select: { id: true, analysisStatus: true, effectivenessScore: true } }) : null,
     // The promo's stats (Promo Analyzer → Insights imports), matched on the creative code.
@@ -219,9 +229,11 @@ export async function loadVideo(organizationId: string, brandId: string, videoId
     // Reporting's sales (sales_records), matched on the creative code with spaces and punctuation ignored, so
     // "IMCBLACK26-1" finds "IMCBLACK26 - 1". Money only from this organization's own publications (the console: all).
     codeKeys.length ? (options.console ? Promise.resolve(true) : isConsoleOrganization(organizationId)).then((console) => loadReportingResult(codeKeys, { moneyFor: organizationId, moneyAll: console })) : null,
+    loadNameMaps([video]),
   ]);
   return {
     ...video,
+    names: captureNames(video, maps),
     status: isVideoStale(video.status, video.updatedAt) ? "QUEUED" : video.status,
     extraction: (video.extraction as unknown as EmailExtraction | null) ?? null,
     landing,

@@ -82,6 +82,34 @@ Code: `apps/web/src/features/promo-model/registry-core.ts` (matching, cascading 
 `registry-links.ts` (database side, the job). Tables: `promo_gurus` (organization table, tenant row-level security) and
 `registry_link_reviews` (platform table).
 
+## iSpy captures (Intel) and the registry
+
+An organization's own captured emails and videos (iSpy → My captures, VidRipper) use the same publishers, gurus and
+lists as everything else. Intel keeps no parallel records: the old per-brand competitor list (`intel_competitors`) and
+Intel's own expert and list entries (`intel_entities` of kind expert / list) are retired. Nothing reads or writes them;
+their rows stay in the database unused. Topics (`intel_entities` of kind topic) are Intel's own and stay.
+
+- **Publisher**: `intel_emails.ispy_publisher_id` / `intel_videos.ispy_publisher_id`, matched by sender address or
+  domain (emails) or page host (videos), or set by hand. Every filter, the Promo Radar and the digest group by it.
+- **Gurus**: `ispy_guru_ids` (emails and videos). Each expert name the AI reads is matched to a registry guru by exact
+  name or alias (the usual normalizing), editors only (contributor-only gurus never match), narrowed by the capture's
+  publisher. A name that matches none, or several, stays only as the extracted text (shown as "Also named"); no guru is
+  ever created from it.
+- **List**: `intel_emails.ispy_list_id`. The registry list (lists live under their publication) whose name or synonym
+  equals the sender's display name, among the email's publisher's lists; with no publisher, only a unique match. No
+  list is created from a sender.
+- Matching uses only what the organization may see: lists and gurus of a publisher hidden from other organizations
+  are left out, as in the promo pickers. The links are recomputed when the email is stored or extracted, when its
+  publisher changes, by the backfill (`registry_linked_at` empty) and by **Rebuild links** after Publications changes.
+- **Names are read through the ids**: the publisher's name from `ispy_publishers`, the brand's from `brands`, the
+  publication's name and pub code from its registry publication (else its Publication Setup record). The copied text
+  columns (`publisher_name`, `assigned_brand_name`, `assigned_publication_name` / `_code`) are used only when there is
+  no id (a publisher outside PubCommand has a typed publication and pub code).
+- iSpy **Trends** count gurus the same way: a guru name on an iSpy email counts only when it is a registry guru (editor),
+  under the guru's registry name.
+
+Code: `apps/web/src/features/intel/registry-resolve.ts` (pure matching), `registry.ts` (database side) and `names.ts`.
+
 ## Reporting products: evidence, never records
 
 Reporting's sales rows (`sales_records`) say which publisher sold which product under which creative code: `affiliate`

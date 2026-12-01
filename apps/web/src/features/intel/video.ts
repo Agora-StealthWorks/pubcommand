@@ -30,7 +30,6 @@ import {
   hostOf,
   isCommercial,
   isoDay,
-  matchVideoCompetitor,
   normalizeExtraction,
   runCapturePipeline,
   videoExtractionPrompt,
@@ -41,6 +40,7 @@ import {
 import type { IntelBrand } from "./context";
 import { loadBrand } from "./gmail";
 import { captureLanding, loadLanding, storeLandingHtml } from "./landing";
+import { captureNames, loadNameMaps } from "./names";
 import { linkVideo } from "./registry";
 import { matchPublisherForPage, organizationScope, senderPublisherMatcher } from "./video-publisher";
 import { createWorkspace, ToolMissingError } from "./video-tools";
@@ -213,12 +213,6 @@ async function captureVideo(input: { organizationId: string; brand: IntelBrand; 
       if (guess) landingId = (await captureLanding({ organizationId: input.organizationId, brandId: input.brand.id, url: guess }).catch(() => null))?.id ?? null;
     }
 
-    const competitors = await db.intelCompetitor.findMany({
-      where: { brandId: input.brand.id, deletedAt: null },
-      select: { id: true, name: true, products: true, websites: true, senderDomains: true },
-    });
-    const match = video.matchedBy === "manual" ? null : matchVideoCompetitor({ pageUrl: result.page?.finalUrl ?? video.url, uploader: result.uploader }, competitors);
-
     await db.intelVideoFrame.deleteMany({ where: { videoId: video.id } });
     for (const [position, frame] of result.frames.entries()) {
       await db.intelVideoFrame.create({ data: { organizationId: input.organizationId, videoId: video.id, position, atSec: frame.atSec, data: new Uint8Array(frame.data), size: frame.data.byteLength } });
@@ -253,7 +247,6 @@ async function captureVideo(input: { organizationId: string; brand: IntelBrand; 
         transcriptSource: result.transcriptSource,
         landingPageId: landingId,
         error: result.warnings.join(" ").slice(0, 1000) || null,
-        ...(match ? { competitorId: match.competitorId, matchedBy: match.matchedBy } : {}),
         ...(publisher ? { ispyPublisherId: publisher.ispyPublisherId, publisherName: publisher.publisherName, publisherMatchedBy: publisher.publisherMatchedBy } : {}),
         eyebrow: headline.block.eyebrow,
         headline: headline.block.headline,
@@ -285,9 +278,10 @@ async function captureVideo(input: { organizationId: string; brand: IntelBrand; 
 /** The same AI extraction emails get, read from the transcript and page. */
 export async function runVideoExtraction(input: { organizationId: string; brand: IntelBrand; videoId: string; actorId: string | null }): Promise<void> {
   const db = tenantDb(input.organizationId);
-  const video = await db.intelVideo.findFirst({ where: { id: input.videoId, brandId: input.brand.id, deletedAt: null }, include: { competitor: { select: { name: true } } } });
+  const video = await db.intelVideo.findFirst({ where: { id: input.videoId, brandId: input.brand.id, deletedAt: null } });
   if (!video) return;
-  const publisherName = video.publisherName ?? video.competitor?.name ?? null;
+  // Named by the registry publisher (the copied text only when none is set).
+  const publisherName = captureNames(video, await loadNameMaps([video])).publisher;
   await db.intelVideo.updateMany({ where: { id: video.id }, data: { extractionStatus: "RUNNING", extractionError: null } });
   try {
     const landing = await loadLanding(input.organizationId, video.landingPageId);
@@ -374,7 +368,7 @@ async function autoAnalyzePromo(input: { organizationId: string; brand: IntelBra
 /** Create a Promo Analyzer promo from a video transcript and start its analysis. */
 export async function sendVideoToPromoAnalyzer(input: { organizationId: string; brand: IntelBrand; videoId: string; actorId: string | null }): Promise<{ promoId: string; start: () => Promise<void> } | { error: string }> {
   const db = tenantDb(input.organizationId);
-  const video = await db.intelVideo.findFirst({ where: { id: input.videoId, brandId: input.brand.id, deletedAt: null }, include: { competitor: { select: { name: true } } } });
+  const video = await db.intelVideo.findFirst({ where: { id: input.videoId, brandId: input.brand.id, deletedAt: null } });
   if (!video) return { error: "That video no longer exists." };
   if (video.analyzerPromoId) {
     const existing = await db.promo.findFirst({ where: { id: video.analyzerPromoId, deletedAt: null }, select: { id: true } });
@@ -383,10 +377,11 @@ export async function sendVideoToPromoAnalyzer(input: { organizationId: string; 
   if (video.transcript.trim().length < 200) return { error: "This video has no usable transcript to analyze." };
   const extraction = video.extraction as EmailExtraction | null;
   const landing = await loadLanding(input.organizationId, video.landingPageId);
-  const publisherName = video.publisherName ?? video.competitor?.name ?? null;
+  const names = captureNames(video, await loadNameMaps([video]));
+  const publisherName = names.publisher;
   const header = [
     `Video promo${publisherName ? ` from ${publisherName}` : ""}, captured ${isoDay(video.createdAt)}.`,
-    video.assignedPublicationName ? `Publication: ${video.assignedPublicationCode ? `${video.assignedPublicationCode} (${video.assignedPublicationName})` : video.assignedPublicationName}${video.assignedBrandName ? `, ${video.assignedBrandName}` : ""}` : null,
+    names.publicationName ? `Publication: ${names.publicationCode ? `${names.publicationCode} (${names.publicationName})` : names.publicationName}${names.brand ? `, ${names.brand}` : ""}` : null,
     `Page: ${video.url}`,
     video.title ? `Title: ${video.title}` : null,
     landing?.status === "OK" && landing.headings.length ? `Headings on the page: ${landing.headings.slice(0, 3).join(" / ")}` : null,
@@ -498,7 +493,8 @@ export async function backfillPublishers(options: { limit?: number } = {}): Prom
       const match = await matchPublisherForPage(scope, row.url).catch(() => null);
       await db.intelVideo.updateMany({
         where: { id: row.id, publisherMatchedBy: null },
-        data: match ? { ispyPublisherId: match.ispyPublisherId, publisherName: match.publisherName, publisherMatchedBy: match.publisherMatchedBy } : { publisherMatchedBy: "none" },
+        // A new publisher: its gurus are matched within it, so the next backfill re-links them.
+        data: match ? { ispyPublisherId: match.ispyPublisherId, publisherName: match.publisherName, publisherMatchedBy: match.publisherMatchedBy, registryLinkedAt: null } : { publisherMatchedBy: "none" },
       });
       if (match) counts.videos += 1;
     }
@@ -510,7 +506,7 @@ export async function backfillPublishers(options: { limit?: number } = {}): Prom
       const match = publisherOf(row.fromAddress);
       await db.intelEmail.updateMany({
         where: { id: row.id, publisherMatchedBy: null },
-        data: match ? { ispyPublisherId: match.ispyPublisherId, publisherName: match.publisherName, publisherMatchedBy: match.publisherMatchedBy } : { publisherMatchedBy: "none" },
+        data: match ? { ispyPublisherId: match.ispyPublisherId, publisherName: match.publisherName, publisherMatchedBy: match.publisherMatchedBy, registryLinkedAt: null } : { publisherMatchedBy: "none" },
       });
       if (match) counts.emails += 1;
     }

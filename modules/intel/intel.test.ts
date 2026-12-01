@@ -14,7 +14,7 @@ import { emailBrainNote, normalizeExtraction, type EmailExtraction } from "./ext
 import { looksLikeRawSource, preparePaste, prepareUpload } from "./ingest";
 import { extractLinks, guessLandingUrl, unwrapTrackingUrl } from "./links";
 import { manifest } from "./manifest";
-import { matchCompetitor, normalizeCompetitorInput, normalizeDomain } from "./match";
+import { normalizeDomain } from "./match";
 import { decodeEncodedWords, htmlToText, parseAddress, parseEml, splitMbox } from "./mime";
 import { buildRadar, promoKey, radarBrainNote, weekStartOf, type RadarEmail } from "./radar";
 
@@ -183,47 +183,13 @@ describe("paste", () => {
   });
 });
 
-describe("sender matching", () => {
-  const competitors = [
-    { id: "broad", senderAddresses: [], senderDomains: ["northwind.example"], websites: [] },
-    { id: "specific", senderAddresses: [], senderDomains: ["mail.northwind.example"], websites: [] },
-    { id: "exact", senderAddresses: ["Editor@Harbor.example"], senderDomains: [], websites: [] },
-    { id: "site", senderAddresses: [], senderDomains: [], websites: ["https://www.pinecrest.example/about"] },
-  ];
-
-  it("prefers the exact address, then the most specific domain, then a website", () => {
-    expect(matchCompetitor("editor@harbor.example", competitors)).toEqual({ competitorId: "exact", matchedBy: "address" });
-    expect(matchCompetitor("ana@mail.northwind.example", competitors)).toEqual({ competitorId: "specific", matchedBy: "domain" });
-    expect(matchCompetitor("ana@news.northwind.example", competitors)).toEqual({ competitorId: "broad", matchedBy: "domain" });
-    expect(matchCompetitor("hi@send.pinecrest.example", competitors)).toEqual({ competitorId: "site", matchedBy: "website" });
-    expect(matchCompetitor("someone@notnorthwind.example", competitors)).toBeNull();
-    expect(matchCompetitor("garbage", competitors)).toBeNull();
-  });
-
-  it("normalizes competitor form input", () => {
+describe("sender domains", () => {
+  it("normalizes a domain", () => {
     expect(normalizeDomain("https://WWW.Example.com/path?x")).toBe("example.com");
     expect(normalizeDomain("@mail.example.com")).toBe("mail.example.com");
     expect(normalizeDomain("not a domain")).toBe("");
-    const clean = normalizeCompetitorInput({
-      name: "  Northwind  ",
-      products: "Daily Brief, Pro Club\nDaily Brief",
-      websites: "northwind.example\nhttps://shop.northwind.example",
-      senders: "Editor@Northwind.example, @mail.northwind.example\nnorthwind.example; nonsense",
-      notes: "",
-      tags: "Big, Health",
-    });
-    expect(clean).toEqual({
-      name: "Northwind",
-      products: ["Daily Brief", "Pro Club"],
-      websites: ["https://northwind.example", "https://shop.northwind.example"],
-      senderAddresses: ["editor@northwind.example"],
-      senderDomains: ["mail.northwind.example", "northwind.example"],
-      notes: null,
-      tags: ["big", "health"],
-    });
   });
 });
-
 describe("links", () => {
   it("unwraps trackers, counts repeats and skips utility links when guessing the landing page", () => {
     expect(unwrapTrackingUrl("https://t.example/c?u=https%3A%2F%2Fa.example%2Fb")).toBe("https://a.example/b");

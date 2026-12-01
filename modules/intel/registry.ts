@@ -1,12 +1,15 @@
 /**
- * Registries: experts (gurus), lists (sender lists / newsletters) and topics.
- * Pure: name keys, resolving names to entries, list matching and merge plans.
+ * Intel's topics. Pure: name keys, resolving names to entries and merge plans.
  *
- * Every email or video is linked to entries automatically (experts and topics
- * from the AI extraction, the list from the sender). People fix the registry by
- * renaming, adding aliases, ignoring and merging; a merge folds the source's
- * name and aliases into the target, so the same spelling never comes back as a
- * new entry.
+ * Experts and lists are not Intel's: they are the Publications registry's gurus
+ * and lists (ispy_gurus, ispy_lists), matched by apps/web features/intel
+ * registry-resolve.ts and never created here. The kinds "expert" and "list" stay
+ * in ENTITY_KINDS only to label the pages that show those registry records.
+ *
+ * Every email or video is linked to its topics automatically (from the AI
+ * extraction). People fix topics by renaming, adding aliases, ignoring and
+ * merging; a merge folds the source's name and aliases into the target, so the
+ * same spelling never comes back as a new entry.
  */
 import { normalizeAddress } from "./match";
 
@@ -14,7 +17,7 @@ export const ENTITY_KINDS = ["expert", "list", "topic"] as const;
 export type EntityKind = (typeof ENTITY_KINDS)[number];
 
 export const ENTITY_LABELS: Record<EntityKind, { one: string; many: string; route: string }> = {
-  expert: { one: "Expert", many: "Experts", route: "/ispy/experts" },
+  expert: { one: "Guru", many: "Gurus", route: "/ispy/experts" },
   list: { one: "List", many: "Lists", route: "/ispy/lists" },
   topic: { one: "Topic", many: "Topics", route: "/ispy/topics" },
 };
@@ -95,32 +98,6 @@ export function resolveNames(entries: readonly RegistryEntry[], kind: EntityKind
     }
   }
   return { ids, create };
-}
-
-/**
- * The list an email belongs to. A list's aliases may hold sender addresses
- * (exact match wins), otherwise the sender's display name is matched against
- * names and aliases. With no match, the new list is named after the sender and
- * remembers the address.
- */
-export function resolveList(
-  entries: readonly RegistryEntry[],
-  sender: { fromName: string | null; fromAddress: string },
-): { id: string } | { create: { name: string; aliases: string[] } } | null {
-  const address = normalizeAddress(sender.fromAddress);
-  if (!address) return null;
-  const lists = entries.filter((entry) => entry.kind === "list");
-  for (const entry of lists) {
-    if (entry.aliases.some((alias) => normalizeAddress(alias) === address)) return { id: entry.id };
-  }
-  const displayName = sender.fromName?.replace(/["']/g, "").trim() ?? "";
-  if (displayName && !displayName.includes("@")) {
-    const key = entityKey(displayName);
-    const id = registryIndex(lists, "list").get(key);
-    if (id) return { id };
-  }
-  const name = cleanEntityName("list", displayName && !displayName.includes("@") ? displayName : address);
-  return { create: { name, aliases: [address] } };
 }
 
 /**

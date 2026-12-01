@@ -6,7 +6,7 @@ import { extractAllPending } from "@/features/intel/actions";
 import { intelAccess } from "@/features/intel/context";
 import { PAGE_SIZE, emailPublisherOptions, inboxCounts, listInbox, readFilters } from "@/features/intel/data";
 import { matchEmailPublishersAction } from "@/features/intel/more-actions";
-import { entityOptions } from "@/features/intel/registry";
+import { registryOptions, topicOptions } from "@/features/intel/registry";
 import { AiMissingNotice, TypeBadge, formatDay } from "@/features/intel/ui";
 import { AutoRefresh } from "@/features/promos/auto-refresh";
 import { EMAIL_TYPES, EMAIL_TYPE_LABELS } from "../../../../../../../../../modules/intel/index";
@@ -28,13 +28,13 @@ export default async function IntelInboxPage({
     listInbox(scope.organizationId, scope.brand.id, filters),
     inboxCounts(scope.organizationId, scope.brand.id),
     emailPublisherOptions(scope.organizationId, scope.brand.id),
-    entityOptions(scope.organizationId, scope.brand.id, "expert"),
-    entityOptions(scope.organizationId, scope.brand.id, "list"),
-    entityOptions(scope.organizationId, scope.brand.id, "topic"),
+    registryOptions(scope.organizationId, scope.brand.id, "expert"),
+    registryOptions(scope.organizationId, scope.brand.id, "list"),
+    topicOptions(scope.organizationId, scope.brand.id),
   ]);
   const registryFilters = [
     { key: "list" as const, label: "List", options: lists, value: filters.list },
-    { key: "expert" as const, label: "Expert", options: experts, value: filters.expert },
+    { key: "expert" as const, label: "Guru", options: experts, value: filters.expert },
     { key: "topic" as const, label: "Topic", options: topics, value: filters.topic },
   ];
   const ai = aiConfigured();
@@ -99,7 +99,7 @@ export default async function IntelInboxPage({
           <Input id="intel-to" name="to" type="date" defaultValue={filters.to} className="mt-1" />
         </div>
         <details className="min-w-0 sm:col-span-2 lg:order-last lg:col-span-full" open={Boolean(filters.expert || filters.list || filters.topic)}>
-          <summary className="cursor-pointer text-sm font-semibold text-accent">List, expert and topic</summary>
+          <summary className="cursor-pointer text-sm font-semibold text-accent">List, guru and topic</summary>
           <div className="mt-2 grid gap-3 sm:grid-cols-3">
             {registryFilters.map((filter) => (
               <div key={filter.key} className="min-w-0">
@@ -170,7 +170,7 @@ export default async function IntelInboxPage({
             <>
               <p className="font-semibold text-ink">No publication emails yet.</p>
               <p className="mt-1">
-                Add publications, then <Link href="/ispy/add" className="text-accent underline">upload .eml or .mbox files</Link>, paste an email, or{" "}
+                Add publishers in the admin console under Publications, then <Link href="/ispy/add" className="text-accent underline">upload .eml or .mbox files</Link>, paste an email, or{" "}
                 <Link href="/ispy/gmail" className="text-accent underline">connect a Gmail inbox</Link> that is subscribed to their lists.
               </p>
             </>
@@ -182,12 +182,12 @@ export default async function IntelInboxPage({
             <li key={row.id}>
               <Link href={`/ispy/emails/${row.id}`} className="block px-4 py-3 hover:bg-canvas">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="min-w-0 max-w-full truncate text-sm font-semibold text-ink">{row.publisherName ?? row.fromName ?? row.fromAddress}</span>
-                  {row.assignedPublicationCode || row.assignedPublicationName ? <Badge>{row.assignedPublicationCode ?? row.assignedPublicationName}</Badge> : null}
+                  <span className="min-w-0 max-w-full truncate text-sm font-semibold text-ink">{row.names.publisher ?? row.fromName ?? row.fromAddress}</span>
+                  {row.names.publicationCode || row.names.publicationName ? <Badge>{row.names.publicationCode ?? row.names.publicationName}</Badge> : null}
                   <TypeBadge type={row.emailType} />
                   {row.extractionStatus === "QUEUED" || row.extractionStatus === "RUNNING" ? <Badge tone="warn">extracting</Badge> : null}
                   {row.extractionStatus === "FAILED" ? <Badge tone="danger">failed</Badge> : null}
-                  {!row.publisherName ? <Badge>no publisher</Badge> : null}
+                  {!row.ispyPublisherId ? <Badge>no publisher</Badge> : null}
                   <span className="ml-auto shrink-0 text-xs text-muted">{formatDay(row.receivedAt)}</span>
                 </div>
                 <p className="pc-break mt-0.5 text-sm text-ink">{row.subject}</p>
