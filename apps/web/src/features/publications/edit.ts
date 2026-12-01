@@ -160,10 +160,29 @@ export async function editGuru(actorId: string, id: string, v: Values): Promise<
   if (clash) return { ok: false, error: `Another guru is already called ${name}. Merge them in Manage gurus instead.` };
   let aliases = listOf(v, "aliases");
   if (normalizeName(g.name) !== normalizeName(name) && !aliases.some((a) => normalizeName(a) === normalizeName(g.name))) aliases = [...aliases, g.name];
-  await ispyDb((tx) => tx.ispyGuru.update({ where: { id }, data: { name, aliases } }));
+  // The guru owns the name: Publication Setup editors that are this guru take it (Publication Setup holds 120 characters).
+  const editors = await ispyDb(async (tx) => {
+    await tx.ispyGuru.update({ where: { id }, data: { name, aliases } });
+    if (g.name === name) return [];
+    const linked = await tx.pubEditor.findMany({ where: { ispyGuruId: id, name: { not: name.slice(0, 120) } }, select: { id: true, name: true, organizationId: true, brandId: true } });
+    if (linked.length) await tx.pubEditor.updateMany({ where: { id: { in: linked.map((e) => e.id) } }, data: { name: name.slice(0, 120), updatedById: actorId } });
+    return linked;
+  });
   clearRegistryCache();
-  await audit(actorId, "ispy.guru.updated", "ispy_guru", id, g.publisher?.linkedOrganizationId ?? null, { via: "profile", renamed: g.name !== name });
-  return { ok: true, notice: `${name} saved.` };
+  await audit(actorId, "ispy.guru.updated", "ispy_guru", id, g.publisher?.linkedOrganizationId ?? null, { via: "profile", renamed: g.name !== name, editorsRenamed: editors.length });
+  if (editors.length) {
+    const { scheduleRefresh } = await import("../pubsetup/records");
+    for (const e of editors) {
+      await appendOrgAudit(e.organizationId, { actorId, action: "pubsetup.editor.renamed", targetType: "pubsetup_editor", targetId: e.id, metadata: { from: e.name, to: name.slice(0, 120), guruId: id, via: "publications_registry" } });
+      // Its Brain note and the brand's websites (after the response; skipped outside a request).
+      try {
+        scheduleRefresh({ organizationId: e.organizationId, brandId: e.brandId, actorId }, [], [e.id]);
+      } catch {
+        // Outside a request: nothing to schedule.
+      }
+    }
+  }
+  return { ok: true, notice: editors.length ? `${name} saved. ${editors.length} Publication Setup editor${editors.length === 1 ? "" : "s"} renamed too.` : `${name} saved.` };
 }
 
 /** The bio of a Publication Setup editor who is this guru, saved through Publication Setup's own save. */

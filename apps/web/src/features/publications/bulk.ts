@@ -66,6 +66,8 @@ type UndoData = {
   inboxes?: { id: string; status: string; note: string | null }[];
   /** Publications that lost this brand (brand). */
   publications?: string[];
+  /** Publication Setup editors that lost their link to this guru (guru): editor id and organization. */
+  editors?: { id: string; o: string }[];
 };
 
 type Removed = { id: string; name: string; undo: UndoData; promos: { id: string; organizationId: string }[] };
@@ -104,12 +106,15 @@ async function removeGuruRow(tx: IspyTx, id: string): Promise<Removed | string> 
     await tx.promoGuru.deleteMany({ where: { guruId: id } });
     await tx.promo.updateMany({ where: { id: { in: links.map((l) => l.promoId) } }, data: { registryLinkSource: null } });
   }
+  // Publication Setup editors that were this guru are no longer linked to a removed record (Undo links them again).
+  const editors = await tx.pubEditor.findMany({ where: { ispyGuruId: id }, select: { id: true, organizationId: true } });
+  if (editors.length) await tx.pubEditor.updateMany({ where: { id: { in: editors.map((e) => e.id) }, ispyGuruId: id }, data: { ispyGuruId: null } });
   await tx.ispyGuru.update({ where: { id }, data: { isIgnored: true } });
   return {
     id,
     name: row.name,
     promos: links.map((l) => ({ id: l.promoId, organizationId: l.organizationId })),
-    undo: { promoGurus: links.map((l) => ({ p: l.promoId, o: l.organizationId, s: l.source, src: l.promo.registryLinkSource })) },
+    undo: { promoGurus: links.map((l) => ({ p: l.promoId, o: l.organizationId, s: l.source, src: l.promo.registryLinkSource })), ...(editors.length ? { editors: editors.map((e) => ({ id: e.id, o: e.organizationId })) } : {}) },
   };
 }
 
@@ -144,7 +149,9 @@ async function publisherBlocker(tx: IspyTx, id: string): Promise<string | null> 
 async function removePublisherRow(tx: IspyTx, id: string, actorId: string): Promise<Removed | string> {
   const row = await tx.ispyPublisher.findFirst({ where: { id, deletedAt: null }, select: { name: true, linkedOrganizationId: true } });
   if (!row) return ALREADY;
-  if (row.linkedOrganizationId) return "linked to a PubCommand organization: unlink it first (Organizations → the organization → Publisher)";
+  // A link to an organization that no longer exists (purged) is no link.
+  const linkedOrg = row.linkedOrganizationId ? await tx.organization.findUnique({ where: { id: row.linkedOrganizationId }, select: { id: true } }) : null;
+  if (linkedOrg) return "linked to a PubCommand organization: unlink it first (Organizations → the organization → Publisher)";
   const blocked = await publisherBlocker(tx, id);
   if (blocked) return blocked;
   // Nothing live is under it, so a promo's publication (if any) is a removed one of this publisher: it clears too.
@@ -154,7 +161,7 @@ async function removePublisherRow(tx: IspyTx, id: string, actorId: string): Prom
     const clearPub = p.publicationRefId && ownPubs.has(p.publicationRefId);
     await tx.promo.update({ where: { id: p.id }, data: { publisherRefId: null, registryLinkSource: null, ...(clearPub ? { publicationRefId: null } : {}) } });
   }
-  await tx.ispyPublisher.update({ where: { id }, data: { deletedAt: new Date() } });
+  await tx.ispyPublisher.update({ where: { id }, data: { deletedAt: new Date(), ...(row.linkedOrganizationId ? { linkedOrganizationId: null } : {}) } });
   if (promos.length) await refreshPromoTypes(tx, promos.map((p) => p.id), actorId);
   return {
     id,
@@ -222,6 +229,9 @@ export async function bulkRemove(kind: BulkKind, ids: readonly string[], actorId
     result.removed.push({ id, name: done.name });
     result.promosUnlinked += done.promos.length;
     for (const p of done.promos) promos.push({ ...p, recordId: id });
+    for (const e of done.undo.editors ?? []) {
+      await appendOrgAudit(e.o, { actorId, action: "pubsetup.editor.guru_unlinked", targetType: "pubsetup_editor", targetId: e.id, metadata: { guruId: id, reason: "guru_removed", batch } }).catch(() => undefined);
+    }
     await appendPlatformAudit({
       actorId,
       action: removedAction(kind),
@@ -344,6 +354,8 @@ async function restoreRow(kind: BulkKind, tx: IspyTx, id: string, undo: UndoData
         links += made.count;
       }
     }
+    // Editors that were this guru link to it again, unless they were linked to another guru meanwhile.
+    for (const e of undo.editors ?? []) links += (await tx.pubEditor.updateMany({ where: { id: e.id, ispyGuruId: null }, data: { ispyGuruId: id } })).count;
     return { restored: true, links };
   }
   if (kind === "brand") {

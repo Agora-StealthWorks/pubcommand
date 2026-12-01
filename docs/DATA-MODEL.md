@@ -176,6 +176,27 @@ unlinked; a guru is never created from an editor's name. A linked editor's guru 
 (`ispy_guru_publications`, platform audit `ispy.guru.publications_linked`) to the registry publication of every
 publication the editor writes for. The editor's page shows "Registry guru: <name>".
 
+These `auto` links follow Publication Setup (`releaseEditorGuruLinks` in `setup-sync.ts`): when an editor is unlinked
+from a record, its role changes (lead / co-editor ↔ contributor, analyst, guest), or it is archived or restored, the
+guru's `auto` link to that record's registry publication takes the best role among the organization's live editors
+linked to the same guru (lead / co-editor → editor, else contributor). With no such editor left, the link is removed,
+or kept as a contributor when the guru has a list of that publication (its mail still names it). A `staff` link is
+never touched; missing links are made by the editor link above. Audited `ispy.guru.publications_released` (platform,
+`ispy_guru`, metadata removed / downgraded / upgraded) and `pubsetup.editor.guru_links_updated` (organization,
+`pubsetup_editor`).
+
+**The guru owns the name.** Renaming a guru on its profile (`editGuru`) renames every Publication Setup editor linked to
+it (first 120 characters; the slug is kept), audited `pubsetup.editor.renamed` on the editor's organization, and its
+Brain note and the brand's websites are refreshed. Removing a guru (bulk remove) clears `pubsetup_editors.ispy_guru_id`
+on its editors (audited `pubsetup.editor.guru_unlinked`); Undo links them again where still unlinked.
+
+**Restoring an archived Publication Setup record** pushes the registry to it (`pushRegistryToSetup`), so a name or code
+changed in the registry while it was archived reaches the record; the restore notice shows any warning.
+
+**Provisioning.** A new or imported Publication Setup record is added to the registry (`provisionIspyPublication` in
+`features/ispy/provision.ts`, and the 14-day catch-up) for a finance or health brand, an organization with the Intel
+app, or an organization linked to a live registry publisher, whatever its niche.
+
 The Brain notes Publication Setup writes for publications and editors carry the registry id they are linked to
 (`Publications registry: publication <id>` / `guru <id>`, and `registry` in the facts JSON), so the Brain can join them.
 
@@ -295,7 +316,7 @@ cascade: publications, brands and publishers are soft-deleted (`deleted_at`; a p
 the ones that never received mail deleted; a brand's publications lose the brand), gurus are ignored (`is_ignored`).
 A publisher is removed only when nothing live is under it (brands, publications, lists, gurus, publishers in its
 group: "remove or move its publications first") and it is not linked to an organization; otherwise it is skipped
-with the reason. Promos linked to a removed publication, publisher or guru keep their row; the link clears
+with the reason. A link to an organization that no longer exists (purged) counts as no link and is cleared. Promos linked to a removed publication, publisher or guru keep their row; the link clears
 (`publication_ref_id` / `publisher_ref_id` null, the `promo_gurus` row deleted) and so does `registry_link_source`,
 their type is recomputed, and the link job re-matches their text after the response (another record may fit;
 otherwise a review row opens in Unlinked promo fields). A removal that would clear more than 2,000 promo links on one
@@ -318,8 +339,9 @@ keeper's aliases (a list's synonyms); a pub code is never an alias: the keeper k
 merged one's when it has none and it is free in its publisher) and the others are reported. Refused: publishers linked
 to different organizations (and a linked publisher must be the keeper), a group with a publisher, brands of different
 publishers or of different PubCommand brands, publications or lists linked to different Publication Setup records (publications also: different organizations or PubCommand brands),
-and any records of different feeds (FinPub, Health; a publication or list counts its publisher's feed; Manage's merges check feeds too). The rules run again inside each merge's transaction on the live rows, so a stale preview never merges. Publications under different publishers and lists of different publications need an explicit
-tick (their mail, lists and promos move to the keeper's publisher / publication). A guru's links move with editor over
+and any records of different feeds (FinPub, Health; a publication or list counts its publisher's feed). Manage's pairwise merges (`mergePublications`, `mergePublishers`) and the AI agent's `registry_merge_publishers` (dry run and merge) apply the same refusals (`mergeRefusal` in `merge-records.ts`) inside their transaction. A keeper linked to the same organization as the duplicate may be kept. The rules run again inside each merge's transaction on the live rows, so a stale preview never merges. Publications under different publishers and lists of different publications need an explicit
+tick (their mail, lists and promos move to the keeper's publisher / publication). When brands fold (a brand merge, or a publisher merge whose brand has a twin at the keeper), the keeper brand's
+publications take its PubCommand brand and that brand's organization (`linkBrandPublications`), as a brand save does. A guru's links move with editor over
 contributor on a conflict, its promo links and list links move (a link the keeper has is kept), Publication Setup
 editors linked to it link to the keeper, the keeper keeps its publisher (or takes the duplicate's) and gains the duplicate's secondary publishers, primary gurus and secondary-voice flag. A publication merged across publishers takes its mail's promo sightings and type fixes to the keeper's publisher. Never a hard
 delete and no Undo: the duplicate is soft-deleted (a guru ignored). Each merged record is audited
@@ -345,7 +367,12 @@ every Publication Setup record (except deleted ones and ones staff removed from 
 publication linked to it, found or made with the registry's usual matching (no duplicates). Publications already
 under another publisher move across, with their promos' publisher. Linking again re-syncs and changes nothing else.
 Promos of the publisher's publications are given that publisher on every run (so a run cut short is repaired by the
-next). Audited as `organization.publisher_linked` / `organization.publisher_unlinked` (`organization`) on the platform
+next). A registry brand linked to the organization's brand that sits under another publisher moves to this one; that
+publisher's publications that stay behind lose the brand (a publication's brand is always one of its own publisher's).
+**Purging an organization** keeps the registry records and clears their links to it in the same transaction:
+`ispy_publishers.linked_organization_id` / `linked_brand_id`, `ispy_brands.linked_brand_id`, `ispy_publications`
+`linked_organization_id` / `linked_brand_id` / `linked_calendar_publication_id` and `ispy_lists.linked_calendar_publication_id`
+(counts in the `org.purged` audit, `registryLinksCleared`; `packages/db/src/lifecycle.ts`). Audited as `organization.publisher_linked` / `organization.publisher_unlinked` (`organization`) on the platform
 and the organization, plus `ispy.publisher.created` for a publisher it creates and `ispy.publisher.unlinked` for each
 publisher it lets go. A linked publisher cannot be retyped as a group or an affiliate. **Unlink sticks**: it is
 remembered (`ispy_settings` key `org-unlinked:<orgId>`), so syncs and Publication Setup saves neither re-link the

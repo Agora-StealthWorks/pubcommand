@@ -4,7 +4,7 @@ import { EDITOR_FIELDS, EDITOR_ROLES, PUBLICATION_FIELDS, firstError, parseField
 import { notifyBrandSites } from "../websites/api";
 import { refreshEditor, refreshPublication } from "./teach";
 import { provisionIspyPublication } from "../ispy/provision";
-import { linkEditorToGuru, pushSetupToRegistry, warningText } from "../ispy/setup-sync";
+import { linkEditorToGuru, pushSetupToRegistry, releaseEditorGuruLinks, warningText } from "../ispy/setup-sync";
 
 /**
  * Saving publications and editors (gurus): the rules Settings → Publication Setup and AI agents
@@ -237,9 +237,12 @@ export async function linkEditorRecord(scope: PubsetupScope, publicationId: stri
     db.pubEditor.findFirst({ where: { id: editorId, brandId: scope.brandId }, select: { id: true, name: true } }),
   ]);
   if (!pub || !editor) return { ok: false, error: "Pick a publication and an editor of this brand." };
-  const link = await db.pubPublicationEditor.findFirst({ where: { publicationId: pub.id, editorId: editor.id }, select: { id: true } });
-  if (link) await db.pubPublicationEditor.updateMany({ where: { id: link.id }, data: { role } });
-  else {
+  const link = await db.pubPublicationEditor.findFirst({ where: { publicationId: pub.id, editorId: editor.id }, select: { id: true, role: true } });
+  if (link) {
+    await db.pubPublicationEditor.updateMany({ where: { id: link.id }, data: { role } });
+    // Lead <-> contributor: the guru's automatic registry link follows (never a staff one).
+    if (link.role !== role) await releaseEditorGuruLinks(editor.id, [pub.id], scope.actorId);
+  } else {
     const count = await db.pubPublicationEditor.count({ where: { publicationId: pub.id } });
     await db.pubPublicationEditor.create({ data: { organizationId: scope.organizationId, publicationId: pub.id, editorId: editor.id, role, sortOrder: count } });
   }
@@ -254,6 +257,8 @@ export async function unlinkEditorRecord(scope: PubsetupScope, publicationId: st
   if (!pub) return false;
   await db.pubPublicationEditor.deleteMany({ where: { publicationId: pub.id, editorId } });
   await audit(scope, "pubsetup.editor.unlinked", "calendar_publication", pub.id, { editorId });
+  // The guru's automatic link to that registry publication goes too (unless another editor or its mail keeps it).
+  await releaseEditorGuruLinks(editorId, [pub.id], scope.actorId);
   scheduleRefresh(scope, [pub.id], [editorId]);
   return true;
 }

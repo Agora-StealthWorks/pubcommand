@@ -82,7 +82,7 @@ export type MergePlan = {
 };
 
 /** The facts the rules need, per record. */
-type Row = {
+export type MergeRow = {
   id: string;
   name: string;
   aliases: string[];
@@ -114,7 +114,7 @@ const distinct = (values: (string | null | undefined)[]) => [...new Set(values.f
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 const countMap = <T extends { _count: { _all: number } }>(rows: T[], key: (r: T) => string | null) => new Map(rows.map((r) => [key(r) ?? "", r._count._all]));
 
-async function loadRows(tx: IspyTx, kind: MergeKind, ids: string[]): Promise<Row[]> {
+export async function loadRows(tx: IspyTx, kind: MergeKind, ids: string[]): Promise<MergeRow[]> {
   if (kind === "publisher") {
     const rows = await tx.ispyPublisher.findMany({ where: { id: { in: ids }, deletedAt: null }, select: { id: true, name: true, aliases: true, type: true, feed: true, parentId: true, parent: { select: { name: true } }, linkedOrganizationId: true } });
     const orgIds = rows.map((r) => r.linkedOrganizationId).filter((x): x is string => Boolean(x));
@@ -285,8 +285,21 @@ export function defaultKeeper<T extends { id: string; linked: boolean; weight: n
   return [...rows].sort((a, b) => Number(b.linked) - Number(a.linked) || b.weight - a.weight)[0];
 }
 
+/**
+ * Inside a merge's transaction, for merges that do not go through mergeOne (Manage's pairwise merges, the AI agent's
+ * publisher merge): the same rules on the live rows. Returns why the merge is refused, or null. The tick (a
+ * publication under another publisher) is not asked there: picking the pair is the choice.
+ */
+export async function mergeRefusal(tx: IspyTx, kind: MergeKind, fromId: string, intoId: string): Promise<string | null> {
+  const live = await loadRows(tx, kind, [fromId, intoId]);
+  const keeper = live.find((r) => r.id === intoId);
+  const from = live.find((r) => r.id === fromId);
+  if (!keeper || !from) return `One of those ${NOUN[kind][1]} no longer exists.`;
+  return check(kind, keeper, [from]).refusal;
+}
+
 /** The rules for this keeper and these others (see the file comment). */
-function check(kind: MergeKind, keeper: Row, others: Row[]): { refusal: string | null; ack: string | null; notes: string[] } {
+export function check(kind: MergeKind, keeper: MergeRow, others: MergeRow[]): { refusal: string | null; ack: string | null; notes: string[] } {
   const all = [keeper, ...others];
   const notes: string[] = [];
   const withLink = (id: string) => all.filter((r) => r.linkId === id).map((r) => r.name);
@@ -299,7 +312,8 @@ function check(kind: MergeKind, keeper: Row, others: Row[]): { refusal: string |
     if (orgs.length > 1) {
       return { refusal: `They are linked to different organizations (${orgs.map((o) => `${withLink(o).join(", ")}: ${all.find((r) => r.linkId === o)!.linkName}`).join("; ")}). Publishers of different organizations can't be merged.`, ack: null, notes };
     }
-    const linkedOther = others.find((r) => r.linkId);
+    // A keeper linked to the same organization is fine (old data can have two); otherwise the linked one is kept.
+    const linkedOther = others.find((r) => r.linkId && r.linkId !== keeper.linkId);
     if (linkedOther) return { refusal: `Keep ${linkedOther.name}: it is linked to the organization ${linkedOther.linkName}.`, ack: null, notes };
     if (new Set(all.map((r) => r.type === "GROUP")).size > 1) return { refusal: "A publishing group and a publisher can't be merged. Merge groups with groups and publishers with publishers.", ack: null, notes };
     const group = others.find((r) => r.id === keeper.groupId);
@@ -357,7 +371,7 @@ export function describeCounts(counts: readonly MergeCount[]): string {
   return counts.filter((c) => c.n > 0).map((c) => plural(c.n, c.label, c.plural)).join(", ");
 }
 
-function sumMoves(others: Row[]): MergeCount[] {
+function sumMoves(others: MergeRow[]): MergeCount[] {
   const out: MergeCount[] = [];
   for (const r of others) {
     for (const c of r.counts) {
