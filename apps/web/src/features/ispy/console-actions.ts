@@ -579,7 +579,7 @@ export async function mergePublicationAction(formData: FormData) {
   const result = await mergePublications(fromId, intoId, staff.userId);
   if ("error" in result) go(back, { error: result.error });
   for (const recordId of [intoId, fromId]) scheduleRecordNotes("ispy_publication", recordId);
-  go(back, { notice: `Merged. Its lists, inboxes with mail and Publication Setup link moved across${result.inboxesDeleted ? `; ${result.inboxesDeleted} unused duplicate inbox${result.inboxesDeleted === 1 ? "" : "es"} deleted` : ""}.` });
+  go(back, { notice: `Merged. Its lists, inboxes with mail and Publication Setup link moved across${result.inboxesDeleted ? `; ${result.inboxesDeleted} unused duplicate inbox${result.inboxesDeleted === 1 ? "" : "es"} deleted` : ""}.${result.notes.length ? ` ${result.notes.join(" ")}` : ""}` });
 }
 
 export async function mergePublisherAction(formData: FormData) {

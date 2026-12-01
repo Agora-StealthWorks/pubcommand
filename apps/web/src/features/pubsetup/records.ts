@@ -4,7 +4,7 @@ import { EDITOR_FIELDS, EDITOR_ROLES, PUBLICATION_FIELDS, firstError, parseField
 import { notifyBrandSites } from "../websites/api";
 import { refreshEditor, refreshPublication } from "./teach";
 import { provisionIspyPublication } from "../ispy/provision";
-import { linkEditorToGuru, pushSetupToRegistry } from "../ispy/setup-sync";
+import { linkEditorToGuru, pushSetupToRegistry, warningText } from "../ispy/setup-sync";
 
 /**
  * Saving publications and editors (gurus): the rules Settings → Publication Setup and AI agents
@@ -156,17 +156,19 @@ export async function savePublicationRecord(scope: PubsetupScope, formData: Reco
     await audit(scope, "pubsetup.publication.updated", "calendar_publication", existing.id, existing.code !== code ? { from: existing.code, to: code } : undefined);
     publicationId = existing.id;
     // Name and code are shared with the Publications registry record: it takes them (a clashing code is left there).
-    warnings = (await pushSetupToRegistry(existing.id, scope.actorId))?.warnings ?? [];
+    // A failure says so in the notice; the nightly job ispy.sync-publication-setup repairs it.
+    warnings = warningText((await pushSetupToRegistry(existing.id, scope.actorId)).warnings);
   } else {
     const created = await db.calendarPublication.create({ data: { organizationId: scope.organizationId, brandId: scope.brandId, ...data, ...images, createdById: scope.actorId }, select: { id: true } });
     publicationId = created.id;
     await audit(scope, "pubsetup.publication.created", "calendar_publication", created.id, { code });
     // An org with iSpy gets the new publication in the shared registry with its own inbox.
     const name = data.name;
-    // Then the registry publication takes the record's code when it has none.
+    // Then the registry publication takes the record's code when it has none. This runs after the response, so its
+    // warnings (a clashing code) go to the platform audit.
     after(async () => {
       await provisionIspyPublication({ organizationId: scope.organizationId, brandId: scope.brandId, calendarPublicationId: created.id, name, actorId: scope.actorId });
-      await pushSetupToRegistry(created.id, scope.actorId, "fill");
+      await pushSetupToRegistry(created.id, scope.actorId, "fill", { auditWarnings: true });
     });
   }
   scheduleRefresh(scope, [publicationId], await linkedEditorIds(scope.organizationId, publicationId));

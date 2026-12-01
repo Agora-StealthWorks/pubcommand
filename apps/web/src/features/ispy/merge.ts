@@ -1,7 +1,7 @@
 import { appendOrgAudit, appendPlatformAudit } from "@pubcommand/db";
 import { canonListName, pickSurvivor } from "../../../../../modules/ispy/index";
 import { ispyDb, type IspyTx } from "./db";
-import { pushRegistryToSetup } from "./setup-sync";
+import { pushRegistryToSetup, warningText } from "./setup-sync";
 import { markCopiesStale, placeListUnder } from "./structure";
 import { deleteMachineMailInbox, listMachineMailMessages, machineMailConfig } from "./providers/machinemail";
 
@@ -244,7 +244,7 @@ export async function deleteDuplicateInboxes(): Promise<{ deleted: number; kept:
  * Staff merge: fold publication `fromId` into `intoId` (the one to keep). Its lists, mail,
  * inboxes, rules and gurus move across; its unused publication inbox is deleted.
  */
-export async function mergePublications(fromId: string, intoId: string, actorId: string | null): Promise<{ ok: true; inboxesDeleted: number } | { error: string }> {
+export async function mergePublications(fromId: string, intoId: string, actorId: string | null): Promise<{ ok: true; inboxesDeleted: number; notes: string[] } | { error: string }> {
   if (fromId === intoId) return { error: "Pick a different publication to merge into." };
   const done = await ispyDb(async (tx) => {
     const [from, into] = await Promise.all([tx.ispyPublication.findUnique({ where: { id: fromId }, select: { deletedAt: true } }), tx.ispyPublication.findUnique({ where: { id: intoId }, select: { deletedAt: true } })]);
@@ -255,9 +255,12 @@ export async function mergePublications(fromId: string, intoId: string, actorId:
   if (done.error) return { error: done.error };
   await appendPlatformAudit({ actorId, action: "ispy.publication.merged", targetType: "ispy_publication", targetId: intoId, metadata: { fromId, why: "staff" } });
   // The survivor may now hold the Publication Setup link: fill what is missing on either side (names are never overwritten here).
-  await pushRegistryToSetup(intoId, actorId, "fill").catch((error: unknown) => console.error("[ispy] setup sync after merge failed", error));
+  // Its warnings (a clashing code, a name that differs) are shown in the merge notice.
+  const synced = await pushRegistryToSetup(intoId, actorId, "fill");
+  const notes = warningText(synced.warnings);
+  if (synced.pair?.nameMismatch) notes.push(`Its name differs from the Publication Setup record ("${synced.pair.nameMismatch.calendarName}"); neither was renamed.`);
   const inboxes = await deleteDuplicateInboxes().catch(() => ({ deleted: 0, kept: 0 }));
-  return { ok: true, inboxesDeleted: inboxes.deleted };
+  return { ok: true, inboxesDeleted: inboxes.deleted, notes };
 }
 
 /** Staff merge of two publishers (the survivor keeps its mail history and gains everything). */

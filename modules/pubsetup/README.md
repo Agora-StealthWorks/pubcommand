@@ -46,9 +46,12 @@ pages.
 
 A publication's **Name** and **Code** are shared with its record in Console → Publications (`ispy_publications`, linked
 by `linked_calendar_publication_id`). Saving either side updates the other; a code already used elsewhere is left
-unchanged with a warning, and a renamed registry publication keeps its old name as an alias. The edit form says so
+unchanged with a warning, and a renamed registry publication keeps its old name as an alias. Publication Setup only
+writes to a registry publication whose publisher is linked to this organization. If the update fails, the save says
+"Publications record not updated; it will be retried tonight" and the nightly job pushes it. The edit form says so
 ("Name and Code: shared with Publications (console)…") when the record is linked. The registry funnel fills an empty
-**Tier**. Editors link to their registry guru automatically, and the guru to the registry publications the editor
+**Tier**. Editors link automatically to the registry guru with their name on this organization's registry publications
+or publishers, and the guru to the registry publications the editor
 writes for; the editor page shows "Registry guru: <name>". The nightly job `ispy.sync-publication-setup` fills what is
 missing and lists name differences (never overwrites names). Full rules: `docs/DATA-MODEL.md` ("Publication Setup and
 the registry"); code: `apps/web/src/features/ispy/setup-sync.ts`.

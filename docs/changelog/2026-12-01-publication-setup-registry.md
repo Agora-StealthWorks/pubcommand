@@ -29,3 +29,13 @@ apps: [pubsetup, ispy, console]
 - Audits: `pubsetup.publication.registry_synced` (organization, `calendar_publication`),
   `ispy.publication.setup_synced` (platform, `ispy_publication`), `pubsetup.editor.guru_linked` (organization,
   `pubsetup_editor`).
+- Publication Setup only writes to a registry publication whose publisher is linked to the record's organization
+  (warning `not_owner` otherwise). Names are compared on the first 120 characters (a longer registry name is cut for
+  Publication Setup and never pushed back). Clearing a registry code keeps it cleared. Archived records are skipped.
+- A failed update says so in the save notice and writes `ispy.publication.setup_push_failed` (platform audit); the
+  nightly job pushes only those records (failure newer than their last successful sync) to the registry. Warnings are typed (`calendar_code_clash`, `calendar_code_invalid`,
+  `registry_code_clash`, `code_mismatch`, `not_owner`, `failed`); those from create, import and the job go to the
+  platform audit (`ispy.publication_setup.sync_warning`), merge warnings to the merge notice.
+- Records changed by a registry save, a merge or the job get their Brain note and the brand's websites refreshed.
+- Editors link only to a guru on the organization's linked registry publications or publishers (never one with no
+  publisher by name alone); new guru ↔ publication rows are audited on the platform (`ispy.guru.publications_linked`).
