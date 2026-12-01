@@ -129,6 +129,8 @@ details in audit metadata.
 - Database changes need a migration in `packages/db/prisma/schema/migrations/`.
 - Web tests must live under `apps/web/src/features/**` (`*.test.ts`): vitest includes nothing else, so tests elsewhere never run in CI.
 - Never pass the local `DATABASE_URL` as Prisma's `--shadow-database-url`: Prisma resets the shadow database, which wipes it.
+- Never compose raw SQL with `Prisma.sql` / `Prisma.raw` fragments inside `$queryRaw`: in the production bundle a fragment can arrive as a JSON parameter ("invalid input syntax for type json"), while tests pass. Write the SQL inline and pass values as plain parameters.
+- Database tests must not depend on row order from text sorting: CI's Postgres collation differs from local. Sort in the test or compare as sets.
 - Database tests must not rely on seed data (plans, the console workspace): CI's database starts empty, so create what the test needs.
 - Layout, commands and local setup: `README.md`. Architecture: `docs/ARCHITECTURE.md`. Adding an app: `docs/BUILDING-APPS.md`.
 - The Brain should always be learning and evaluating.
