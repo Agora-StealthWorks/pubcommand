@@ -165,11 +165,37 @@ The **Playground** tab lets you try other AI models (Claude, Gemini, GPT, DeepSe
 3. Leave **Screen first** ticked for a cheap first look: about 20 promos, one run. It only tells you how closely the new model answers like the current one. It does not say anything about sales: 20 promos are too few.
 4. To test for real, untick **Screen first**. The **full test** uses every promo, reads each one twice and runs the five-period test. Only this number counts.
 5. Check the **estimated cost** (both stages are shown next to the checkbox). Click **Review and run**, then **Run for about $…** to confirm.
-6. The run reads in the background. Come back later: the **Leaderboard** shows the **match with real results**, the difference from the current readers (**vs production**), whether the model gives the **same answers twice**, the cost and the time per reading. On a phone each run is a card. Tap an **ⓘ** for what a column means.
+6. The run reads in the background. Come back later: screening runs appear under **Screening runs**, full tests under **Leaderboard: full tests**. Tap or hover an **ⓘ** for what a column means (tap anywhere else or press Escape to close it).
+
+**The four readings.** Every promo is read in four parts. The tables use short names:
+
+- **Full** = Full reading (50 questions about the whole promo)
+- **Second** = Second reading (timing & learned questions)
+- **Opening** = Opening reading (the first ~170 words)
+- **Judge** = Head-to-head judge (puts promos sent to the same lists in order)
+
+**How to read Screening runs.** The **How to read this** box above the table explains it (it is open the first time; click it to open it again).
+
+1. Screening only checks whether a model answers our questions the way our current reader (Claude Opus 5.5) does. It does **not** tell you whether it predicts sales.
+2. Find the row marked **Current reader (yardstick)**. Even our current reader, asked again, does not match its own earlier answers perfectly (for example about 0.65 on the full reading). That is as close as any model can be expected to get.
+3. **Agrees with our current reader** shows a bar and a word for each reading, compared with the yardstick: **High** (green) = within 0.05 of the yardstick or better, **Medium** (amber) = up to 0.20 lower, **Low** (red) = much lower. The number is in brackets, and hover shows a full sentence such as "Full reading: High (0.65), 71% identical answers".
+4. A model rated **High** could replace the current reader. A **Low** model answers differently: not necessarily worse, but riskier.
+5. **Judge agrees with current** is the same for the head-to-head judge.
+6. **Consistency (2 runs)** shows "— (screening runs once)": only the full test reads each promo twice.
+7. **Cost / promo** and **Seconds per reading** are what OpenRouter actually charged and took.
+8. For a promising, cheaper model, click **Run the full test with this reader**.
+
+**How to read the Leaderboard (full tests).** This is the only test that says whether a model predicts sales better.
+
+- **Predicts sales** runs from 0 (a coin toss) to +1 (promos in exactly the order they sold), e.g. **+0.61**. FE and BE are front-end and back-end promos.
+- **Change vs current** is this run minus the current reader on the same promos. Green is better, red is worse, and grey **within noise** (under 0.05) means no real difference.
+- **Copy only** shows the same for the part of the score that comes from the promo's words alone. **Predicts sales by reading** shows each reading on its own.
+- **Consistency (2 runs)** shows how closely the two readings of the same promo agree. Higher is steadier.
+- On a phone each run is a card.
 
 **Limits.** Each run may spend at most $50 and the whole Playground $50 a month. A platform admin can raise either (the cap box on the form, and **Monthly playground budget** at the bottom). If a run would go over its cap, it stops before the next reading and shows **Stopped at the cap**. Under the form, **Key in use** names the OpenRouter key the readings are paid with (never the key itself). One full pass of a top model over all 158 scripts is about 2M input tokens, about $30–35; two runs need about $70, so a full test of a top model needs an admin.
 
-**Reading the results.** A difference under 0.05 is shown grey as **within noise**: it means nothing. A run is marked **beats production** only when it is more than 0.05 better and wins on at least 4 of the 5 periods. The page also counts how many reader combinations have been tried: the more you try, the more likely one looks good by luck.
+**Reading the results.** A difference under 0.05 is shown grey as **within noise**: it means nothing. A run is marked **beats current reader** only when it is more than 0.05 better and wins on at least 4 of the 5 periods. The page also counts how many reader combinations have been tried: the more you try, the more likely one looks good by luck.
 
 **New models to try** lists models that appeared on OpenRouter since last week, with prices. Click **Test it** to fill the form with that model. Nothing is ever tested or switched automatically: changing the readers the real predictions use is a separate admin decision.
 
