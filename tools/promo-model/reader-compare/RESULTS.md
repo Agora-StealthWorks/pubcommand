@@ -175,3 +175,88 @@ noise. No variant comes within 0.05 of a real gain.
 OpenRouter actual (`usage.cost` per reply): Claude Opus 5.5 rubric 2 $7.73 + $7.78; Gemini rubric 1 $7.80 + $6.20; Gemini
 opening $1.73 + $1.76; dry runs $0.18: **about US$33.2** (key usage moved from about $5.4 to $38.8 over both parts). Projection
 before the runs: about $30 (Opus r2 about $7 per run, Gemini r1 about $6.2 per run, opening about $1.2 per run), under the $45 cap.
+
+---
+
+# Part 3 (2026-12-01): Promo Model v1.1, the v1 model refitted on the production reader's answers
+
+**Why.** Production scores a new promo from API readings made by `apps/web/.../promo-model/readers` (`buildBlindRequest`:
+system prompt, input cut, schema, effort), but v1 was fitted on the stored testbed agent readings, which today's API Claude
+does not reproduce exactly (Part 2: r2 alone +0.33 vs +0.39). v1.1 = the same model, settings and weights (no tuning),
+fitted on the production reader's answers instead.
+
+## How the answers were made
+
+- **Requests**: `build_prod_requests.ts` calls the app's `buildBlindRequest` for r1, r2 and opening on each promo's copy
+  as the pipeline would read it (`cleanCopy` of `inputs/promo_copy_full` with the promo's code stripped, i.e.
+  `cleanForModel`), with the launch month (key map `date`) and offer type (bucket) the pipeline passes for a backtest:
+  `current: false`, so rubric `r2-v1` with no web search. The r2 input it builds is byte-identical to the testbed
+  excerpt files for 158/158 promos; the system prompts and schemas are identical to the Part 2 exports. From the key
+  map it reads only number, key, product, bucket and date; the key is only stripped from the copy.
+- **Reader**: `run_prod_requests.py`, OpenRouter `anthropic/claude-opus-5.5` (production `DEFAULT_MODEL` is
+  `claude-opus-5-5`), served by Claude Platform on AWS; system prompt as one cached block, strict JSON schema,
+  `max_tokens` 16,000, no temperature/seed/tools, one promo per request. The request's effort (medium for r1/r2, low for
+  opening) is sent as OpenRouter `verbosity`, which OpenRouter passes on as Anthropic `output_config.effort` (probe: on
+  three r2 promos `verbosity: medium` gave the same token counts and answers as omitting it, since Opus 5.5's default
+  effort is medium; `high` made the model think on all three). 632/632 replies `stop`, no refusals, no failures.
+- **Validation and averaging**: `validate_prod_answers.ts` runs the app's `validateAnswers` on every reply (all passed)
+  and averages the two runs with the scorer's `averageRuns` (numbers averaged, categories from run 1), exactly what the
+  pipeline hands `scorePromo`. Files: `answers_api-opus-5.5_{r1,r2,opening}_{run1,run2,avg}.jsonl`.
+- **r2 reused**: the two Part 2 Opus 5.5 r2 runs used the identical system prompt and schema and a byte-identical
+  user message (`<promo>` + the same excerpt text), the same model and the default effort (medium, what production
+  sends), so they were validated and reused, not re-run.
+- Run-to-run agreement (median per-question rank correlation): r1 +0.87 (lead type same on 89%), r2 +0.94, opening
+  +0.96. Agreement of the averaged API answers with the stored ones: r1 +0.71 (lead type same on 70%), r2 +0.87,
+  opening +0.73 (type same on 68%). The API reader differs most from the stored readings on the full and opening reading.
+
+## Backtest (`refit_v11.py`, output `refit_v11_output.txt`, `refit_v11_results.json`)
+
+Five cuts, final score; traits, product average and head-to-head (stored rankings) unchanged. Within = as in Part 2.
+
+| Variant | 5-cut mean | Later cuts | Front-end | Back-end | Within product | Copy score only |
+|---|---|---|---|---|---|---|
+| **v1, stored readings** (production v1) | **+0.618** | +0.619 | +0.56 | +0.44 | +0.35 | +0.539 |
+| **v1 on API readings, no refit** (fitted on stored, test promos scored from API answers: production today) | **+0.630** | +0.630 | +0.58 | +0.38 | +0.35 | +0.557 |
+| **v1.1, refit on API readings** | **+0.610** | +0.615 | +0.52 | +0.42 | +0.28 | +0.494 |
+| v1.1, run 1 only / run 2 only | +0.613 / +0.603 | +0.619 / +0.611 | +0.51 / +0.52 | +0.43 / +0.40 | +0.26 / +0.27 | +0.497 / +0.471 |
+| refit with API r1 only | +0.628 | +0.628 | +0.55 | +0.44 | +0.31 | +0.528 |
+| refit with API r2 only (= Part 2 noise reference) | +0.602 | +0.599 | +0.52 | +0.43 | +0.32 | +0.515 |
+| refit with API opening only | +0.619 | +0.626 | +0.56 | +0.42 | +0.36 | +0.537 |
+
+Single parts alone (5-cut mean): trained and tested on stored 4a +0.44, 4b +0.39, 4c +0.39; trained on stored and tested on
+API 4a +0.48, 4b +0.35, 4c +0.46; trained and tested on API 4a +0.42, 4b +0.33, 4c +0.31.
+
+What this says: the stored-fitted v1 reads API answers **at least as well** as stored ones (+0.630; its full and opening
+parts even rank better). Refitting on API answers makes the copy parts weaker (copy +0.494, within product +0.28), most of
+all the opening forest (4c +0.31) and the full reading's front-end ranking. The final score hides most of it through the
+product average and head-to-head. Every number is within 0.02 of production +0.618, under the 0.05 noise line, with about
+**71** variants now tried on these 158 promos.
+
+## Artifact
+
+`modules/promo-studio/model/artifacts/v1.1.json` (version `v1.1`, `readings` field names the reader), written by
+`export_v1.py --version v1.1 --r1 … --r2 … --opening …` (the script now takes answer files; re-running it for v1 gives the same model, only `createdAt` and the new
+`readings` field differ, and `v1.json` was left as committed). Parity fixture `fixtures/score-parity-v1.1.json`; `score.test.ts` runs the parity suite for v1
+and v1.1. `apps/web/src/features/promo-model/artifacts.ts`: `loadModelArtifact(version)` with `MODEL_VERSIONS` v1, v1.1;
+`PRODUCTION_MODEL_VERSION` stays **v1**, so production is unchanged.
+
+## Recommendation
+
+**Keep v1 in production; do not switch to v1.1.** The refit loses 0.008 on the five cuts and 0.004 on the later cuts against
+production, and 0.020 / 0.015 against v1 scoring API answers, which is what production does today. Both gaps are noise, but
+neither favours the refit, and v1.1 is weaker on front-end, within-product and the copy score. The worry behind the refit
+(v1 is miscalibrated for API readings) is not borne out: v1 on API readings backtests at +0.630.
+
+- Keep v1.1 loadable (`loadModelArtifact("v1.1")`) to score live promos side by side once API readings accumulate; promote
+  only by the plan's rule (more than 0.05 better on later cuts, then holds on live pre-mail promos).
+- One caveat: percentile bands of v1 come from out-of-fold predictions on stored answers. API answers sit slightly
+  differently, so v1's bands for new promos may shift a little; check the live percentile spread after the first 30 or so
+  API-scored promos rather than refitting now.
+- Do not re-test readers on these 158 again; the variant count (~71) makes further gains here untrustworthy.
+
+## Spend (Part 3)
+
+OpenRouter actual (`usage.cost` per reply): r1 $14.25 + $14.18, opening $0.53 + $0.53, probes about $0.5, plus requests in
+flight when the runner was restarted for the new-account 20 requests/minute limit: key usage moved from about $38.8 to
+**$69.2, about US$30.4** for Part 3 (estimate before the runs: about $36 including an r2 re-run that was not needed), under
+the $60 cap.

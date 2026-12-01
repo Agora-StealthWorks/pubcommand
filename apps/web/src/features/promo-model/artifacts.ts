@@ -1,7 +1,10 @@
 /**
  * The fitted Promo Model v1 files, loaded once on first use (they are large).
  *
- * - v1.json: the fitted model (no per-promo results).
+ * - v1.json: the fitted model (no per-promo results). Production loads this one (PRODUCTION_MODEL_VERSION).
+ * - v1.1.json: the same model refitted on the production API reader's answers (Claude Opus 5.5 through
+ *   readers/buildBlindRequest) instead of the stored testbed readings. Selectable, not the default; see
+ *   tools/promo-model/reader-compare/RESULTS.md Part 3.
  * - training-corpus.json: RESULTS. Only `trainingGroupRows()` reads it, and it hands out key, product, bucket,
  *   launch month and excerpt only, never pullRank (see h2h-group.ts).
  * - top-third.json: results-derived factor medians, for the staff-facing "gaps" filter only.
@@ -9,7 +12,7 @@
 import type { PromoModelArtifact } from "../../../../../modules/promo-studio/model";
 import type { CorpusPromo } from "./h2h-group";
 
-let model: Promise<PromoModelArtifact> | null = null;
+const models = new Map<ModelVersion, Promise<PromoModelArtifact>>();
 let corpus: Promise<CorpusPromo[]> | null = null;
 let topThird: Promise<TopThird> | null = null;
 
@@ -19,8 +22,33 @@ export type TopThird = {
   byBucket: Record<string, { n: number; top: number; levels: Record<string, number> }>;
 };
 
-export function loadModelArtifact(): Promise<PromoModelArtifact> {
-  model ??= import("../../../../../modules/promo-studio/model/artifacts/v1.json").then((m) => (m.default ?? m) as unknown as PromoModelArtifact);
+/** The fitted model versions that can be loaded. Each import is a literal path so the bundler includes the file. */
+const ARTIFACTS = {
+  v1: () => import("../../../../../modules/promo-studio/model/artifacts/v1.json"),
+  "v1.1": () => import("../../../../../modules/promo-studio/model/artifacts/v1.1.json"),
+} as const;
+
+export type ModelVersion = keyof typeof ARTIFACTS;
+export const MODEL_VERSIONS = Object.keys(ARTIFACTS) as ModelVersion[];
+/** The version production scores with. Changing it changes every new prediction's modelVersion. */
+export const PRODUCTION_MODEL_VERSION: ModelVersion = "v1";
+
+export function isModelVersion(value: unknown): value is ModelVersion {
+  return typeof value === "string" && Object.hasOwn(ARTIFACTS, value);
+}
+
+/** A fitted model, loaded once per version. Without a version: the production version. */
+export function loadModelArtifact(version: ModelVersion = PRODUCTION_MODEL_VERSION): Promise<PromoModelArtifact> {
+  if (!isModelVersion(version)) return Promise.reject(new Error(`Unknown promo model version "${String(version)}".`));
+  let model = models.get(version);
+  if (!model) {
+    model = ARTIFACTS[version]().then((m) => {
+      const art = ((m as { default?: unknown }).default ?? m) as unknown as PromoModelArtifact;
+      if (art.version !== version) throw new Error(`Promo model file for ${version} says it is ${art.version}.`);
+      return art;
+    });
+    models.set(version, model);
+  }
   return model;
 }
 

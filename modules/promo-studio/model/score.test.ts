@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import artifactJson from "./artifacts/v1.json";
+import artifactV11Json from "./artifacts/v1.1.json";
 import fixture from "./fixtures/score-parity.json";
+import fixtureV11 from "./fixtures/score-parity-v1.1.json";
 import { averageRuns, percentile, scorePromo } from "./score";
 import type { PartName, PromoModelArtifact, ScoreInput } from "./score";
 
@@ -12,7 +14,17 @@ type Case = {
 };
 const cases = (fixture as unknown as { cases: Case[] }).cases;
 
-describe("scorePromo parity with the Python model (fitted on all 158)", () => {
+/** v1 (stored testbed readings) and v1.1 (the same model refitted on the production API reader's answers). */
+const VERSIONS = [
+  { version: "v1", artifact, cases },
+  { version: "v1.1", artifact: artifactV11Json as unknown as PromoModelArtifact, cases: (fixtureV11 as unknown as { cases: Case[] }).cases },
+] as const;
+
+describe.each(VERSIONS)("scorePromo parity with the Python model $version (fitted on all 158)", ({ version, artifact, cases }) => {
+  it("is the version it says", () => {
+    expect(artifact.version).toBe(version);
+  });
+
   it("has 20 cases across both buckets", () => {
     expect(cases.length).toBe(20);
     expect(new Set(cases.map((c) => c.input.bucket))).toEqual(new Set(["fe", "be"]));

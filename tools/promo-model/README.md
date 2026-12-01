@@ -9,7 +9,7 @@ Developer tooling for **Promo Model v1**, the prediction of a promo's same-list 
 | Path | What |
 | --- | --- |
 | `reproduce.py` | Re-runs the five-cut backtest and prints model A (copy only), B (product average) and C (the final model). |
-| `export_v1.py` | Fits the production model on all 158 promos and writes the artifact, the training corpus and the TypeScript test fixtures. |
+| `export_v1.py` | Fits the production model on all 158 promos and writes the artifact, the training corpus and the TypeScript test fixtures. With `--version v1.1 --r1 … --r2 … --opening …` it fits the same model on other reader answers (e.g. the API readings in `reader-compare/`) and writes only `artifacts/<version>.json` and `fixtures/score-parity-<version>.json`. |
 | `common.py` | Builds every feature set exactly as the testbed did, from the files in `testbed/`. |
 | `traits.py` | `lessons()`, the 74 counted book traits, copied from the testbed. `traits.ts` is its port. |
 | `testbed/` | The model testbed pack: `SUMMARY.md`, `MODEL_SPEC.md` (the spec), the rubrics, the reader answers, the copy, and the original scripts. |

@@ -32,12 +32,14 @@ def path(*p):
     return os.path.join(DATA, *p)
 
 
-def read_jsonl(fp):
+def read_jsonl(fp, meta=True):
+    """Rows of a JSONL file. meta=False drops `_`-prefixed metadata keys (reader model, tokens, cost)."""
     out = []
     for line in open(fp, encoding='utf-8'):
         line = line.strip()
         if line:
-            out.append(json.loads(line))
+            r = json.loads(line)
+            out.append(r if meta else {k: v for k, v in r.items() if not k.startswith('_')})
     return out
 
 
@@ -45,8 +47,26 @@ def copy_text(n, kind='promo_copy_full'):
     return open(path('inputs', kind, f'promo_{int(n):03d}.txt'), encoding='utf-8').read()
 
 
-def load(traits_source='text'):
+def opening_frame(rows_by_n, n_of, isbe):
+    """The opening-reading columns of blind_lead_reading_158.csv built from reader answers ({n: {new..topic, gut, type,
+    fmt}}; numbers may be run averages): the nine scores and gut, type/format one-hots, sum9 and is_backend."""
+    rows = []
+    for i, n in enumerate(n_of):
+        a = rows_by_n[n]
+        r = {c: float(a[c]) for c in LEAD_COLS + ['gut']}
+        for t in LEAD_TYPES: r[f'type_{t}'] = float(a['type'] == t)
+        for t in LEAD_FMTS: r[f'fmt_{t}'] = float(a['fmt'] == t)
+        r['sum9'] = sum(r[c] for c in LEAD_COLS); r['is_backend'] = float(isbe[i])
+        rows.append(r)
+    return pd.DataFrame(rows)
+
+
+def load(traits_source='text', answers=None):
     """Return a dict with the key frame K (testbed row order), the target and every feature matrix.
+
+    answers: optional {'r1' | 'r2' | 'opening': path} of JSONL files ({n, ...answers}, e.g. the averaged API readings
+    written by reader-compare/validate_prod_answers.ts) that replace the stored testbed readings for that part. Traits,
+    product average and head-to-head stay as stored.
 
     traits_source: 'text' computes lessons() on inputs/promo_copy_full except for the 13 promos whose
     middle was cut for the readers (their stored CSV values are used); 'csv' uses
@@ -60,7 +80,8 @@ def load(traits_source='text'):
     isbe = (K.bucket == 'be').values.astype(float)
 
     # 4a: full blind reading (RUBRIC.md)
-    raw1 = {int(r['n']): r for r in read_jsonl(path('full_blind_reading_raw.jsonl'))}
+    answers = answers or {}
+    raw1 = {int(r['n']): r for r in read_jsonl(answers.get('r1') or path('full_blind_reading_raw.jsonl'), meta=False)}
     F = pd.DataFrame([raw1.get(n, {}) for n in n_of])
     num = [c for c in F.columns if c not in CAT1 + TXT1 + ['n']]
     for c in num:
@@ -80,7 +101,7 @@ def load(traits_source='text'):
     XF = Fd.values.astype(float)
 
     # 4b: second blind reading (RUBRIC2.md), back-end interactions
-    raw2 = {int(r['n']): r for r in read_jsonl(path('round2_reading_raw.jsonl'))}
+    raw2 = {int(r['n']): r for r in read_jsonl(answers.get('r2') or path('round2_reading_raw.jsonl'), meta=False)}
     R2 = pd.DataFrame([raw2.get(n, {}) for n in n_of]).drop(columns=['n'], errors='ignore').apply(pd.to_numeric, errors='coerce')
     med2 = R2.median()
     R2 = R2.fillna(med2)
@@ -96,9 +117,15 @@ def load(traits_source='text'):
     names_v3 = names_a[:-1] + base2 + ['is_backend'] + [f'{c}*is_backend' for c in names_a[:-1] + base2]
 
     # 4c: opening ("lead") reading, one human-style reader, first ~170 words
-    Rd = pd.read_csv(path('blind_lead_reading_158.csv'))
-    assert (Rd.key.values == K.key.values).all()
     names_c = LEAD_COLS + ['gut'] + [f'type_{t}' for t in LEAD_TYPES] + [f'fmt_{t}' for t in LEAD_FMTS] + ['sum9', 'is_backend']
+    if answers.get('opening'):
+        raw_op = {int(r['n']): r for r in read_jsonl(answers['opening'], meta=False)}
+        Rd = opening_frame(raw_op, n_of, isbe)
+    else:
+        Rd = pd.read_csv(path('blind_lead_reading_158.csv'))
+        assert (Rd.key.values == K.key.values).all()
+        raw_op = {n: {**{c: float(Rd.loc[i, c]) for c in LEAD_COLS + ['gut']}, 'type': Rd.loc[i, 'type'], 'fmt': Rd.loc[i, 'fmt']}
+                  for i, n in enumerate(n_of)}
     XR = Rd[names_c].values.astype(float)
 
     # 4d: counted book traits
@@ -132,7 +159,7 @@ def load(traits_source='text'):
                 XF=XF, names_a=names_a, onehot1=onehot1, med1=med1, num1=num,
                 X2i=X2i, names_b=names_b, xcols=xcols, base2=base2, med2=med2,
                 XI=XI, names_v3=names_v3, XR=XR, names_c=names_c, XL=XL, names_d=names_d,
-                h=h, hc=hc, raw1=raw1, raw2=raw2)
+                h=h, hc=hc, raw1=raw1, raw2=raw2, raw_op=raw_op)
 
 
 def sp(a, b):
