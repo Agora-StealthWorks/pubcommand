@@ -38,3 +38,7 @@ On a publication page, under **Testimonials**, click **+ Add**. It goes to the T
 | A publication is missing | It may be archived in Publication Setup. A publication PubCommand staff add for you (in the console's Publications list) appears here as soon as they save it with a pub code. |
 | I can't find an older promo | The Wiki shows the 8 newest. Open **Promo Analyzer** to see them all. |
 | No Track Record section | Track Record is for finance brands, and the publication must be connected in Track Record settings. |
+
+## List size
+
+Each publication's page shows its current list size (subscribers) next to its status, with the date it was read. It comes from Agora's daily list size sheet (Reporting in the admin console) and is matched to the publication by its pub code.

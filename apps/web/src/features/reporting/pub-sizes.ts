@@ -142,3 +142,14 @@ export async function latestPubSize(code: string | null | undefined): Promise<{ 
   const row = await platformTx((tx) => tx.pubSizeSnapshot.findFirst({ where: { itemCode: code.toUpperCase() }, orderBy: { snapDate: "desc" }, select: { size: true, snapDate: true } }));
   return row ? { size: row.size, date: row.snapDate.toISOString().slice(0, 10) } : null;
 }
+
+/**
+ * The latest list size of a Publication Setup record (the organization wiki): read by the pub code of the registry
+ * publication linked to it (the one record), or the record's own code when none is linked yet.
+ */
+export async function pubSizeForSetupRecord(calendarPublicationId: string, ownCode: string | null): Promise<{ size: number; date: string; code: string } | null> {
+  const linked = await platformTx((tx) => tx.ispyPublication.findFirst({ where: { linkedCalendarPublicationId: calendarPublicationId, deletedAt: null }, select: { code: true } }));
+  const code = linked?.code ?? ownCode;
+  const size = await latestPubSize(code);
+  return size && code ? { ...size, code: code.toUpperCase() } : null;
+}

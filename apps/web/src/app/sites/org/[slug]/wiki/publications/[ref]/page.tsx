@@ -6,6 +6,7 @@ import { wikiIspy, type WikiIspyEmail } from "@/features/ispy/wiki";
 import { WikiTrackRecord } from "@/features/trackrecord/record/wiki";
 import { wikiPublication } from "@/features/wiki/data";
 import { wikiPage } from "@/features/wiki/guard";
+import { pubSizeForSetupRecord } from "@/features/reporting/pub-sizes";
 import { Avatar, ExternalLink, Fact, Section, TestimonialCard, wikiImage, wikiLogo } from "@/features/wiki/ui";
 import { contrastText } from "../../../../../../../../../../modules/pubsetup/branding";
 import { EDITOR_ROLE_LABELS, fontStack } from "../../../../../../../../../../modules/pubsetup/fields";
@@ -23,6 +24,8 @@ export default async function WikiPublicationPage({ params }: { params: Promise<
   // iSpy: one "Inbox" box on every publication page, for every Wiki reader: its signup addresses
   // and its latest emails, each labelled with its type. Email links open iSpy (members with iSpy).
   const ispy = (await wikiIspy(pub.id).catch(() => null)) ?? { publicationId: null, inboxes: [], emails: [] };
+  // Today's list size (Reporting → Publication size), by its registry pub code.
+  const listSize = await pubSizeForSetupRecord(pub.id, pub.code).catch(() => null);
   const primary = branding?.values.primaryColor ?? pub.color;
   const onPrimary = contrastText(primary);
   const heading = branding ? fontStack(branding.values.headingFont) : undefined;
@@ -64,6 +67,12 @@ export default async function WikiPublicationPage({ params }: { params: Promise<
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4 text-sm">
           <StatusBadge status={pub.status} />
+          {listSize ? (
+            <span className="font-semibold" title={`Active unique customers on ${listSize.date}, from the daily list size sheet`}>
+              {listSize.size.toLocaleString("en-US")} subscribers
+              <span className="ml-1 text-xs font-normal text-muted">({new Date(`${listSize.date}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })})</span>
+            </span>
+          ) : null}
           {[pub.tier, pub.frequency, pub.launchDate ? `Since ${pub.launchDate}` : null].filter(Boolean).map((x) => (
             <span key={String(x)} className="text-muted">
               {x}

@@ -89,6 +89,7 @@ The sheets give the month each promo code was created in **Month(Promo Mail Date
 - **One record per publication.** A size is linked to the Publications registry by its pub code: the name, type (front-end/back-end), brand and publisher shown are the registry's. Nothing is copied into a new record; the sheet's own text is shown only for codes that are not in the registry.
 - **Not in the registry (N).** A button opens the codes no registry publication has. Each one can be added to the registry there (name, publisher and brand pre-picked from the sheet where they match, type from the sheet), through the same save as Console → Publications. Or give an existing registry publication the code in Console → Publications.
 - **On the publication profile.** Console → Publications → a publication shows its latest **List size** (with the date).
+- **On the organization wiki.** Each publication's wiki page shows its latest list size (subscribers, with the date) next to its status. It is read by the pub code of the registry publication linked to that Publication Setup record, or the record's own code when none is linked.
 
 ## AI agents
 

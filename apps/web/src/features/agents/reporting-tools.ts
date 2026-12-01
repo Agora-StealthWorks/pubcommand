@@ -198,7 +198,7 @@ export const REPORTING_TOOLS: Tool[] = [
         }),
       );
       await audit(ctx, "sheets_set", id, { reason, sheets: sheetIds.length, tab: tab ?? null, enabled: enabled ?? null });
-      return { data: { source: id === DAILY_SOURCE ? "daily" : "history", sheets: sheetIds.length, message: "Saved. For the history, run reporting_history with action start to import." }, targetType: "report_source", targetId: id };
+      return { data: { source: id === DAILY_SOURCE ? "daily" : id === HISTORY_SOURCE ? "history" : id, sheets: sheetIds.length, message: id === HISTORY_SOURCE ? "Saved. Run reporting_history with action start to import." : "Saved." }, targetType: "report_source", targetId: id };
     },
   },
   {
