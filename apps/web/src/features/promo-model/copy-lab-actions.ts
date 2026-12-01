@@ -15,6 +15,7 @@ import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { extractSource } from "../promos/server";
 import { promoAction } from "../promos/guard";
+import { isConsoleContext, promoScope } from "../promos/record-scope";
 import { COPY_LAB_PATH } from "./copy-lab-href";
 import { MAX_VARIANTS, MIN_VARIANTS, VARIANT_KEYS } from "./copy-lab";
 import { copyLabState, enqueueComparison, type LabSettings, type PendingPages, type StoredRun, type StoredVariant } from "./copy-lab-run";
@@ -49,7 +50,11 @@ export async function createComparison(formData: FormData) {
     const promoId = field(formData, `promoId_${i}`, 40);
     const base = { key, label, readingIds: { lead: [], r2: [] }, copyHash: null, words: 0 };
     if (versionId && promoId) {
-      const version = await db.promoVersion.findFirst({ where: { id: versionId, promoId, brandId: ctx.brand.id }, select: { id: true, text: true } });
+      // In the console a variant may be a version of any organization's promo (read in its owner organization).
+      const scope = isConsoleContext(ctx) ? await promoScope(ctx, promoId) : null;
+      const version = scope?.console
+        ? await tenantDb(scope.organizationId).promoVersion.findFirst({ where: { id: versionId, promoId, brandId: scope.brandId }, select: { id: true, text: true } })
+        : await db.promoVersion.findFirst({ where: { id: versionId, promoId, brandId: ctx.brand.id }, select: { id: true, text: true } });
       if (!version) fail(`Variant ${key}: that promo version no longer exists.`);
       variants.push({ ...base, source: "version", promoId, versionId, text: version!.text });
       continue;

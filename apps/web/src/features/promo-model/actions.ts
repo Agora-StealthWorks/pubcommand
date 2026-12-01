@@ -3,14 +3,16 @@
 /**
  * Promo Model actions on a promo record: add a draft version, score a version now, correct the breakdown, and
  * set the model's fields (front-end/back-end, creative code, planned mail month). All need promo.write in the
- * brand and are audited.
+ * brand and are audited. In the admin console they act on any organization's promo, in its owning organization
+ * (promos/record-scope.ts): platform staff with the console's promo permission, audited on the platform and the owner.
  */
 import { ownerWhere } from "./visibility";
-import { appendOrgAudit, platformTx, tenantDb, type Prisma } from "@pubcommand/db";
+import { platformTx, tenantDb, type Prisma } from "@pubcommand/db";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { extractSource } from "../promos/server";
-import { promoAction } from "../promos/guard";
+import { promoAction, type PromoActionContext } from "../promos/guard";
+import { auditPromoWrite, consolePromoAllowed, isConsoleContext, promoScope } from "../promos/record-scope";
 import { retier } from "../promos/insights";
 import { copyLabNewHref } from "./copy-lab-href";
 import { parseBucket, parseMonth, setCreativeCode } from "./codes";
@@ -27,12 +29,21 @@ const field = (formData: FormData, key: string, max = 300) => String(formData.ge
 const page = (promoId: string, query: string) => `/promo-studio/${promoId}?${query}`;
 const enc = encodeURIComponent;
 
-async function ownPromo(organizationId: string, brandId: string, promoId: string) {
-  // A "Platform admins only" promo is hidden from its organization (the console workspace acts on every promo).
-  const promo = await tenantDb(organizationId).promo.findFirst({ where: { id: promoId, brandId, deletedAt: null, ...(await ownerWhere(organizationId)) } });
+/**
+ * The promo and the scope it is changed in: the organization's own promo, or, in the console, any organization's live
+ * promo in its owning organization. A "Platform admins only" promo is hidden from its organization; the console acts on
+ * every promo.
+ */
+async function ownPromo(ctx: PromoActionContext, promoId: string) {
+  if (isConsoleContext(ctx) && !(await consolePromoAllowed(ctx.auth.user.id))) redirect("/promo-studio?error=You do not have permission.");
+  const scope = await promoScope(ctx, promoId);
+  if (!scope) redirect("/promo-studio?error=That promo no longer exists.");
+  const visible = scope.console ? {} : await ownerWhere(scope.organizationId);
+  const promo = await tenantDb(scope.organizationId).promo.findFirst({ where: { id: promoId, brandId: scope.brandId, deletedAt: null, ...visible } });
   if (!promo) redirect("/promo-studio?error=That promo no longer exists.");
-  return promo;
+  return { scope, promo };
 }
+
 
 /** Score in the background. Whether it counts as a pre-mail prediction (and may search the web) is decided by the pipeline. */
 function startScore(input: { organizationId: string; brandId: string; promoId: string; versionId: string | null; actorId: string; plannedMailMonth?: string | null; trigger: ScoreTrigger }) {
@@ -48,7 +59,7 @@ function startScore(input: { organizationId: string; brandId: string; promoId: s
  */
 export async function addDraft(formData: FormData) {
   const ctx = await promoAction("promo.write");
-  const promo = await ownPromo(ctx.resolved.id, ctx.brand.id, field(formData, "promoId", 40));
+  const { scope, promo } = await ownPromo(ctx, field(formData, "promoId", 40));
   const back = (q: string) => page(promo.id, q);
   const uploads = formData.getAll("file").filter((f): f is File => f instanceof File && f.size > 0);
   if (uploads.some((f) => f.size > MAX_FILE_BYTES)) redirect(back(`error=${enc("That file is over 50 MB.")}`));
@@ -75,11 +86,11 @@ export async function addDraft(formData: FormData) {
   }
   const whatChanged = field(formData, "whatChanged", 200);
   const plannedMonth = parseMonth(field(formData, "mailMonth", 7));
-  const db = tenantDb(ctx.resolved.id);
+  const db = tenantDb(scope.organizationId);
   const count = await db.promoVersion.count({ where: { promoId: promo.id } });
   const version = await db.promoVersion.create({
     data: {
-      organizationId: ctx.resolved.id, brandId: promo.brandId, promoId: promo.id,
+      organizationId: scope.organizationId, brandId: promo.brandId, promoId: promo.id,
       label: [field(formData, "label", 120) || `Draft ${count + 1}`, whatChanged].filter(Boolean).join(" — "),
       status: "draft", source, text, copyHash: copyHash(cleanForModel(text, { promoCode: promo.promoCode, fileName: promo.filename, title: promo.title }) || text), wordCount: wordCount(text),
       mailMonth: plannedMonth, createdById: ctx.auth.user.id,
@@ -88,16 +99,16 @@ export async function addDraft(formData: FormData) {
   for (const k of keep) {
     await db.promoFile.create({
       data: {
-        organizationId: ctx.resolved.id, promoId: promo.id, kind: k.kind, category: `version:${version.id}`, filename: k.filename,
+        organizationId: scope.organizationId, promoId: promo.id, kind: k.kind, category: `version:${version.id}`, filename: k.filename,
         mimeType: k.mimeType, size: k.data.length, data: new Uint8Array(k.data), pageNumber: k.pageNumber,
       },
     });
   }
-  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.auth.user.id, action: "promo_version.created", targetType: "promo_version", targetId: version.id, metadata: { promoId: promo.id, status: "draft", source, files: keep.length } });
+  await auditPromoWrite(scope, { action: "promo_version.created", targetType: "promo_version", targetId: version.id, metadata: { promoId: promo.id, status: "draft", source, files: keep.length } });
   const next = field(formData, "next", 20);
   const score = next === "score";
   if (score) {
-    startScore({ organizationId: ctx.resolved.id, brandId: promo.brandId, promoId: promo.id, versionId: version.id, actorId: ctx.auth.user.id, plannedMailMonth: plannedMonth?.toISOString().slice(0, 7) ?? null, trigger: "draft" });
+    startScore({ organizationId: scope.organizationId, brandId: promo.brandId, promoId: promo.id, versionId: version.id, actorId: ctx.auth.user.id, plannedMailMonth: plannedMonth?.toISOString().slice(0, 7) ?? null, trigger: "draft" });
   }
   if (next === "lab") redirect(copyLabNewHref(promo.id, version.id));
   redirect(back(`version=${version.id}&notice=${enc(score ? "Draft saved. Scoring it now: this takes a few minutes." : "Draft saved.")}`));
@@ -106,21 +117,21 @@ export async function addDraft(formData: FormData) {
 /** Score a version now (default: the promo's current copy). Adds a new frozen prediction; older ones stay. */
 export async function scoreNow(formData: FormData) {
   const ctx = await promoAction("promo.write");
-  const promo = await ownPromo(ctx.resolved.id, ctx.brand.id, field(formData, "promoId", 40));
+  const { scope, promo } = await ownPromo(ctx, field(formData, "promoId", 40));
   const versionId = field(formData, "versionId", 40) || null;
-  if (versionId && !(await tenantDb(ctx.resolved.id).promoVersion.findFirst({ where: { id: versionId, promoId: promo.id }, select: { id: true } }))) {
+  if (versionId && !(await tenantDb(scope.organizationId).promoVersion.findFirst({ where: { id: versionId, promoId: promo.id }, select: { id: true } }))) {
     redirect(page(promo.id, `error=${enc("That version no longer exists.")}`));
   }
   if (isScoring(promo.id)) redirect(page(promo.id, `${versionId ? `version=${versionId}&` : ""}notice=${enc("Already scoring this promo.")}`));
-  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.auth.user.id, action: "promo_prediction.requested", targetType: "promo", targetId: promo.id, metadata: { versionId } });
-  startScore({ organizationId: ctx.resolved.id, brandId: promo.brandId, promoId: promo.id, versionId, actorId: ctx.auth.user.id, trigger: "score_now" });
+  await auditPromoWrite(scope, { action: "promo_prediction.requested", targetType: "promo", targetId: promo.id, metadata: { versionId } });
+  startScore({ organizationId: scope.organizationId, brandId: promo.brandId, promoId: promo.id, versionId, actorId: ctx.auth.user.id, trigger: "score_now" });
   redirect(page(promo.id, `${versionId ? `version=${versionId}&` : ""}notice=${enc("Scoring started: this takes a few minutes.")}`));
 }
 
 /** Staff correction of the promo breakdown. Once edited, a new review no longer overwrites it. */
 export async function updateBreakdown(formData: FormData) {
   const ctx = await promoAction("promo.write");
-  const promo = await ownPromo(ctx.resolved.id, ctx.brand.id, field(formData, "promoId", 40));
+  const { scope, promo } = await ownPromo(ctx, field(formData, "promoId", 40));
   const s = (key: string, max = 1000) => field(formData, key, max) || null;
   const conf = field(formData, "teasedConfidence", 10);
   const teasedWhat = s("teasedWhat", 300);
@@ -139,8 +150,8 @@ export async function updateBreakdown(formData: FormData) {
     editedByStaff: true,
   };
   const before = readBreakdown(promo.breakdown);
-  await tenantDb(ctx.resolved.id).promo.updateMany({ where: { id: promo.id }, data: { breakdown: next as unknown as Prisma.InputJsonValue } });
-  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.auth.user.id, action: "promo.breakdown.updated", targetType: "promo", targetId: promo.id, metadata: { firstEdit: !before?.editedByStaff } });
+  await tenantDb(scope.organizationId).promo.updateMany({ where: { id: promo.id }, data: { breakdown: next as unknown as Prisma.InputJsonValue } });
+  await auditPromoWrite(scope, { action: "promo.breakdown.updated", targetType: "promo", targetId: promo.id, metadata: { firstEdit: !before?.editedByStaff } });
   const versionId = field(formData, "versionId", 40);
   redirect(page(promo.id, `tab=breakdown${versionId ? `&version=${enc(versionId)}` : ""}&notice=${enc("Breakdown saved.")}`));
 }
@@ -152,8 +163,8 @@ export async function updateBreakdown(formData: FormData) {
  */
 export async function setPromoModelFields(formData: FormData) {
   const ctx = await promoAction("promo.write");
-  const promo = await ownPromo(ctx.resolved.id, ctx.brand.id, field(formData, "promoId", 40));
-  const db = tenantDb(ctx.resolved.id);
+  const { scope, promo } = await ownPromo(ctx, field(formData, "promoId", 40));
+  const db = tenantDb(scope.organizationId);
   const data: Prisma.PromoUpdateManyMutationInput = {};
   if (formData.has("bucket")) {
     // A person's choice overrides the publication's funnel; "Not set" clears the override (the type resolves again).
@@ -165,12 +176,11 @@ export async function setPromoModelFields(formData: FormData) {
   if (Object.keys(data).length) await db.promo.updateMany({ where: { id: promo.id }, data });
   if (formData.has("bucket") && !data.bucket) await platformTx((tx) => refreshPromoTypes(tx, [promo.id], ctx.auth.user.id));
   if (formData.has("creativeCode")) {
-    await setCreativeCode(ctx.resolved.id, promo.id, field(formData, "creativeCode", 80) || null);
+    await setCreativeCode(scope.organizationId, promo.id, field(formData, "creativeCode", 80) || null);
     // A new code changes which results match the promo.
-    await retier(ctx.resolved.id, promo.brandId).catch(() => undefined);
+    await retier(scope.organizationId, promo.brandId).catch(() => undefined);
   }
-  await appendOrgAudit(ctx.resolved.id, {
-    actorId: ctx.auth.user.id, action: "promo.model_fields.updated", targetType: "promo", targetId: promo.id,
+  await auditPromoWrite(scope, { action: "promo.model_fields.updated", targetType: "promo", targetId: promo.id,
     metadata: { fields: ["bucket", "mailMonth", "creativeCode"].filter((k) => formData.has(k)) },
   });
   // "Add creative code" on the Results tab goes back there (its results come from Reporting by the new code).
@@ -188,7 +198,7 @@ const uuidOf = (value: FormDataEntryValue | null) => (typeof value === "string" 
  */
 export async function linkPromoRegistryAction(formData: FormData) {
   const ctx = await promoAction("promo.write");
-  const promo = await ownPromo(ctx.resolved.id, ctx.brand.id, field(formData, "promoId", 40));
+  const { scope, promo } = await ownPromo(ctx, field(formData, "promoId", 40));
   const links = {
     publisherId: uuidOf(formData.get("publisherId")),
     publicationId: uuidOf(formData.get("publicationId")),
@@ -197,8 +207,7 @@ export async function linkPromoRegistryAction(formData: FormData) {
   const index = await loadRegistryIndex({ fresh: true });
   const stored = await platformTx((tx) => setPromoLinks(tx, index, promo.id, links, ctx.auth.user.id));
   clearRegistryCache();
-  await appendOrgAudit(ctx.resolved.id, {
-    actorId: ctx.auth.user.id, action: "promo.registry_linked", targetType: "promo", targetId: promo.id,
+  await auditPromoWrite(scope, { action: "promo.registry_linked", targetType: "promo", targetId: promo.id,
     metadata: { publisherId: stored?.publisherId ?? null, publicationId: stored?.publicationId ?? null, gurus: stored?.guruIds.length ?? 0 },
   });
   redirect(page(promo.id, `notice=${enc("Publisher, publication and gurus saved.")}`));

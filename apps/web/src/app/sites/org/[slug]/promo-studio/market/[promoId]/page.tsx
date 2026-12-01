@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Denied } from "@/components/ui";
 import { loadMarketPromoView } from "@/features/promo-model/market";
 import { PromoRecord, resolveRecordTab } from "@/features/promo-model/ui/promo-record";
@@ -10,7 +10,7 @@ async function readOnly(): Promise<void> {
   "use server";
 }
 
-/** A market promo (captured by PubCommand staff), read-only for every organization with Promo Analyzer access. */
+/** A market promo (captured by PubCommand staff), read-only for every organization with Promo Analyzer access (the console opens the full record). */
 export default async function MarketPromoPage({
   params,
   searchParams,
@@ -22,8 +22,10 @@ export default async function MarketPromoPage({
   const query = await searchParams;
   const access = await promoPage(slug, "promo.read");
   if ("denied" in access) return access.denied === "notfound" ? notFound() : <Denied title={access.denied} />;
-  // The console reads every market promo; organizations only those shown to all organizations.
-  const market = await loadMarketPromoView(promoId, query.version, { platform: access.ctx.resolved.slug === CONSOLE_ORG_SLUG });
+  // The console opens every market promo with full controls on the promo record page.
+  if (access.ctx.resolved.slug === CONSOLE_ORG_SLUG) redirect(`/promo-studio/${encodeURIComponent(promoId)}${query.version ? `?version=${encodeURIComponent(query.version)}` : ""}`);
+  // Organizations read only the market promos shown to all organizations.
+  const market = await loadMarketPromoView(promoId, query.version);
   if (!market) notFound();
   const { tab } = resolveRecordTab(query.tab);
   const actions = { addDraft: readOnly, scoreNow: readOnly, updateBreakdown: readOnly, setPromoModelFields: readOnly };

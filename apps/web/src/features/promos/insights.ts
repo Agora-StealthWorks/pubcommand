@@ -482,12 +482,13 @@ export async function bestPerformers(organizationId: string, brandId: string, li
  * `reporting`: the promo's results from Reporting; when there is one, `performance` (the Performance import's
  * rows, the Google Sheet fallback) is empty.
  */
-export async function promoInsights(organizationId: string, brandId: string, promoId: string) {
+export async function promoInsights(organizationId: string, brandId: string, promoId: string, options: { console?: boolean } = {}) {
   const [performance, overrides, reporting] = await Promise.all([
     tenantDb(organizationId).promoPerformance.findMany({ where: { brandId, promoId }, orderBy: { updatedAt: "desc" } }),
     loadOverrides(organizationId, brandId),
-    // The console workspace (platform staff) sees all of Reporting: money over every sales row of the codes.
-    isConsoleOrganization(organizationId).then((console) => loadPromoReporting(organizationId, promoId, { moneyFor: organizationId, moneyAll: console })),
+    // The console (platform staff, `console`: on any organization's promo, or the console workspace's own) sees all of
+    // Reporting: money over every sales row of the codes.
+    (options.console ? Promise.resolve(true) : isConsoleOrganization(organizationId)).then((console) => loadPromoReporting(organizationId, promoId, { moneyFor: organizationId, moneyAll: console })),
   ]);
   return { performance: reporting ? [] : performance, reporting, overrides };
 }

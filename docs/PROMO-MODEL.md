@@ -189,12 +189,13 @@ promo keeps its row with `merged_into_id` set to the surviving promo.
 
 - **Who can read what.** An organization reads its own promos (not those set to Platform admins only). **Market promos** (`external`, not deleted, not merged, visibility All organizations, their default)
   are readable by every organization with Promo Analyzer access (`promo.read`) as a shared swipe library. Only the owner
-  organization (and console staff, in the console workspace) can edit a promo, add drafts or score it.
+  organization and the admin console (below, "The console has every control") can edit a promo, add drafts or score it.
 - **Where people see them.** The Promo Directory's filter bar has **Promos** (the organization's own promos, every
   brand, and other organizations' promos shown to all organizations, in one list; below) and **Market**
-  (`?scope=market`, with the same search and filters). A market row opens `/promo-studio/market/<id>` (organization sites and the
-  console): the promo record, read-only, under the line "Market promo · captured by PubCommand staff · read-only". It
-  shows the headline, the prediction, the breakdown, copy factors and versions; no review, results, files or actions.
+  (`?scope=market`, with the same search and filters). On an organization site a market row opens
+  `/promo-studio/market/<id>`: the promo record, read-only, under the line "Market promo · captured by PubCommand staff ·
+  read-only". It shows the headline, the prediction, the breakdown, copy factors and versions; no review, results, files
+  or actions. In the console the row opens the full promo record instead (and the old market link redirects there).
 - **What a market read returns.** `features/promo-model/market.ts`: `listMarketPromos({ query, product, bucket, band,
   hasCopy, limit, offset })` returns title, publisher, experts, product, creative code, bucket, promo type, first mail
   month, the current prediction's band and percentile, and the newest pull rank of the creative code, plus the total.
@@ -227,7 +228,47 @@ organization and brand, plus the market library**, with Organization and Brand f
 publication, guru, type, results tier, predicted grade, mail-date range, **Copy: has copy / missing copy**). An
 organization's **Our promos** covers all its brands (a member limited to one brand sees only that brand), with a Brand
 filter. Data: `features/promo-model/collection.ts` (one platform SQL read per view with explicit filters; pulls,
-mail dates and registry names in memory; no per-row queries), `directory.ts#listDirectory`.
+mail dates and registry names in memory; no per-row queries), `directory.ts#listDirectory`. Every row, whatever its
+organization or visibility (market promos included), links straight to the full promo record `/promo-studio/<id>`
+(`ui/directory-view.tsx#rowHref` with `inConsole`).
+
+## The console has every control (any organization's promo)
+
+Nothing is held back from the admin console. Opening **any** promo in the console (any organization, any visibility,
+"Platform admins only" and market promos included) shows the **full promo record page** with every control the owning
+organization has, plus the console-only ones:
+
+- **Score now** / **Analyze** / **Re-analyze**, **+ Add new draft** (save, score, or open in Copy lab), versions.
+- **Scoring details**: front-end/back-end, creative code (also **Add creative code** on Results), planned mail month.
+- **Breakdown** edits; **publisher, publication and gurus** (the registry pickers show what the owner organization may see).
+- **More**: Details (title, promo type, status, code, price…), Documents (upload, remove, download), Package (the copy
+  packager: start, generate, edit, approve, export), Training, History (**Delete promo**), the Word/Markdown export, the
+  older analyzer review, the Copy lab (a draft of any organization's promo can be compared; the comparison is saved in
+  the console workspace).
+- Console only: **Visibility** (platform admins: super admin, admin) and a link to **Promo model → Duplicates** for merges.
+- Money: the console sees all of Reporting's money for the promo (orders and revenue over every sales row of its codes),
+  as before.
+
+**How it works** (`features/promos/record-scope.ts`). The console's page and actions resolve the promo **by id** with the
+platform client and then read and write it **in its owning organization and brand** (`promoScope`): versions, codes,
+breakdown, links, files and packages are the owner's rows, never the console workspace's, and never another
+organization's. Who may: platform staff with the console's promo permission, `platform.brain.manage`
+(`CONSOLE_PROMO_PERMISSION`, the same permission that opens the console's Promo Analyzer; super admins, admins and ops),
+checked again by every action. Staff without it (support) are refused with "You do not have permission". On an
+organization site nothing changed: an organization still acts only on its own promos ("Platform admins only" ones stay
+hidden from it) and opens other organizations' shared promos read-only at `/promo-studio/shared/<id>`; that page and
+`/promo-studio/market/<id>` redirect the console to the full record.
+
+**Audit.** Every console write is logged twice (`auditPromoWrite`): in the owning organization's audit log and in the
+platform audit log, with the same `action`, `targetType` and `targetId` as the organization's own action (for example
+`promo_prediction.requested` on `promo`, `promo_version.created` on `promo_version`, `promo.breakdown.updated`,
+`promo.model_fields.updated`, `promo.registry_linked`, `promo.updated`, `promo.deleted`, `promo_file.created` /
+`promo_file.removed` on `promo_file`, `package.*` on `promo_package`), plus `via: "console"` (and the owner's
+`organizationId` on the platform entry). Visibility changes carry `via: "console"` too.
+
+**Rules that still hold.** Score now runs the normal pipeline (`scorePromoVersion`: one run per promo, the server-wide
+concurrency limit, the main OpenRouter/Anthropic key rules) in the owner organization; predictions stay frozen (a new
+score adds a prediction, older ones never change; a post-mail score is a backtest).
 
 ## Who sees a promo (visibility)
 
@@ -271,8 +312,7 @@ collection read (`collection.ts#readCollection`) for the directory, the shared p
 
 **Changing it.** Platform admins (super admin, admin: the same people who own the Sharing switch) see a **Visibility**
 dropdown in the promo's own settings in the console, never in the Promo Directory table: on the console's promo record
-under **More → Details → Visibility** (`ui/visibility-setting.tsx`), and in the **Settings** section at the bottom of
-`/promo-studio/shared/<id>` for other organizations' promos. The promo's header shows a small read-only line
+(any organization's promo) under **More → Details → Visibility** (`ui/visibility-setting.tsx`). The promo's header shows a small read-only line
 ("Visibility: All organizations (default) · Change in settings") that links there. Choosing saves at once
 (`visibility-actions.ts#savePromoVisibility`, re-checked on the server). A computed value shows **(default)**; a staff
 choice offers **Reset to default (…)**. Each change is audited twice as `promo.visibility_set` on target `promo`: in
@@ -520,5 +560,5 @@ Nothing in the "Promo model" folder, and no result, lesson or Brain note, ever r
 - Code: `apps/web/src/features/promo-model` — `overview/` (How the model works), `playground/` (the reader playground), `pull.ts` and `run-pull.ts` (the result), `readers/` (blind readers and the firewall), `rules.ts` (the rules), `tracking.ts` (the report, pure), `brain-notes.ts` (note text), `run-brain.ts` (loading and writing notes), `actions.ts` (Update Brain notes), `artifacts.ts` (the model files and the production version), `versions.ts` (registering versions and experiments at boot).
 - Jobs: `promo-model.playground` (every minute; idle unless a playground run is queued), `promo-model.model-watch` (weekly), `promo-model.pull` (nightly, 11:13 PM Eastern), `promo-model.brain` (monthly, 1st at 6:47 AM Eastern), `promo-model.backfill` (manual only; `backfill.ts`; links the registry after), `promo-model.copy-import` (manual only, with a dry run; `copy-import.ts`), `promo-model.results-records` (manual only, with a dry run; `results-records.ts`), `promo-model.link-registry` (nightly; `registry-links.ts`).
 - The complete collection and sharing: `collection.ts` (the directory's one read), `visibility.ts` (who sees a promo, the Visibility dropdown's save and audits; `visibility-actions.ts`), `sharing.ts` (the two switches), `shared.ts` (the read-only profile), `sharing-actions.ts`.
-- Pages: `apps/web/src/app/sites/admin/promo-model` (Tracking with How the model works, Rules, Duplicates, Playground, Sharing), in the console sidebar as **Promo model**; `/promo-studio/shared/<id>` (org sites and the console) for another organization's promo.
+- Pages: `apps/web/src/app/sites/admin/promo-model` (Tracking with How the model works, Rules, Duplicates, Playground, Sharing), in the console sidebar as **Promo model**; `/promo-studio/shared/<id>` (organization sites) for another organization's promo, read-only; the console opens every promo at `/promo-studio/<id>` with full controls (`features/promos/record-scope.ts`).
 - Tables: `promo_predictions`, `promo_pulls`, `promo_readings`, `promo_model_versions`, `promo_model_experiments` (platform tables, `docs/ARCHITECTURE.md`); notes in `main_brain_notes`.
