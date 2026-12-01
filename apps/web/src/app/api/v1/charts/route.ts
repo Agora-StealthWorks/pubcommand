@@ -77,4 +77,4 @@ const handlePost = withApi("charts.render", async (ctx, request) => {
   return apiJson(201, chartJson(ctx.origin, row));
 });
 
-export const POST = withBufferedBody(handlePost);
+export const POST = withBufferedBody(handlePost, { maxBytes: 3_000_000 });

@@ -42,4 +42,4 @@ async function handlePost(request: NextRequest) {
   return new NextResponse(null, { status: 204 });
 }
 
-export const POST = withBufferedBody(handlePost);
+export const POST = withBufferedBody(handlePost, { maxBytes: 64 * 1024 });

@@ -81,5 +81,5 @@ async function handleDelete() {
   return new Response(null, { status: 405, headers: { allow: "POST" } });
 }
 
-export const POST = withBufferedBody(handlePost);
-export const DELETE = withBufferedBody(handleDelete);
+export const POST = withBufferedBody(handlePost, { maxBytes: 2_000_000 });
+export const DELETE = withBufferedBody(handleDelete, { maxBytes: 2_000_000 });

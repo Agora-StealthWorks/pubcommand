@@ -20,4 +20,4 @@ async function handlePost(request: Request) {
 
 export const OPTIONS = preflight;
 
-export const POST = withBufferedBody(handlePost);
+export const POST = withBufferedBody(handlePost, { maxBytes: 64 * 1024 });

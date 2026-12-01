@@ -11,7 +11,6 @@ import { withBufferedBody } from "@/lib/buffered-body";
 async function handlePost(request: Request) {
   const secret = process.env.RESEND_WEBHOOK_SECRET?.trim() ?? "";
   if (!secret) return NextResponse.json({ error: "Webhook is not set up." }, { status: 503 });
-  if (Number(request.headers.get("content-length") ?? 0) > 256_000) return NextResponse.json({ error: "Too large." }, { status: 413 });
   const body = await request.text();
   if (body.length > 256_000) return NextResponse.json({ error: "Too large." }, { status: 413 });
   const id = request.headers.get("svix-id");
@@ -39,4 +38,4 @@ async function handlePost(request: Request) {
   }
 }
 
-export const POST = withBufferedBody(handlePost);
+export const POST = withBufferedBody(handlePost, { maxBytes: 256_000 });

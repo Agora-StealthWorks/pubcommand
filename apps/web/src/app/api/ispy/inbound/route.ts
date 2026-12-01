@@ -24,4 +24,4 @@ async function handlePost(request: Request) {
   return Response.json({ accepted: true });
 }
 
-export const POST = withBufferedBody(handlePost);
+export const POST = withBufferedBody(handlePost, { maxBytes: 15 * 1024 * 1024 });

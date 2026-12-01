@@ -66,4 +66,4 @@ const handlePost = withApi("charts.bulk", async (ctx, request) => {
   return apiJson(202, { batchId: batch.id, status: "QUEUED", total: specs.length, statusUrl: `${ctx.origin}/api/v1/charts/batches/${batch.id}` });
 });
 
-export const POST = withBufferedBody(handlePost);
+export const POST = withBufferedBody(handlePost, { maxBytes: 3_000_000 });

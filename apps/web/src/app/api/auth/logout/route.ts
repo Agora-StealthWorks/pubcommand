@@ -9,4 +9,4 @@ async function handlePost(request: Request) {
   return NextResponse.redirect(buildSiteUrl({ rootDomain: rootDomain(), requestHost: host, site: { kind: "marketing" }, pathname: "/" }));
 }
 
-export const POST = withBufferedBody(handlePost);
+export const POST = withBufferedBody(handlePost, { maxBytes: 64 * 1024 });

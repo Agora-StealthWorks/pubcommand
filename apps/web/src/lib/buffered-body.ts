@@ -16,23 +16,70 @@ import { NextRequest } from "next/server";
  * `json()`, `formData()`, `text()` or `arrayBuffer()` later. Server actions are not affected (Next
  * pipes their body into its parser before any I/O) and do not need this.
  *
- * `modules`/`features` code that receives the request from a wrapped route can read it at any time.
+ * Because the body is read before the handler's own checks (secrets, sign-in), every route gets a size
+ * cap: `maxBytes` (default 60 MB, the middleware's own limit). Give routes that only take small bodies
+ * a small cap. A body over the cap gets 413 without being read further; an upload the client drops
+ * gets 400.
  */
+export const DEFAULT_MAX_BODY_BYTES = 60 * 1024 * 1024;
+
+export type BufferedBodyOptions = { maxBytes?: number };
+
 export function withBufferedBody<Rest extends unknown[]>(
   handler: (request: NextRequest, ...rest: Rest) => Response | Promise<Response>,
+  options: BufferedBodyOptions = {},
 ): (request: Request, ...rest: Rest) => Promise<Response> {
-  return async (request: Request, ...rest: Rest) => handler(await bufferRequestBody(request), ...rest);
+  return async (request: Request, ...rest: Rest) => {
+    const buffered = await bufferRequestBody(request, options.maxBytes ?? DEFAULT_MAX_BODY_BYTES);
+    if (buffered instanceof Response) return buffered;
+    return handler(buffered, ...rest);
+  };
 }
 
-/** Reads `request`'s body now and returns a request with the same url, method, headers and signal, backed by the bytes read. */
-export async function bufferRequestBody(request: Request): Promise<NextRequest> {
+const tooLarge = (maxBytes: number) =>
+  Response.json({ error: `The request body is too large (${Math.round(maxBytes / 1024)} KB max).` }, { status: 413 });
+
+/**
+ * Reads `request`'s body now (up to `maxBytes`) and returns a request with the same url, method, headers
+ * and signal, backed by the bytes read. Returns a 413 or 400 response instead when the body is too large
+ * or could not be read.
+ */
+export async function bufferRequestBody(request: Request, maxBytes = DEFAULT_MAX_BODY_BYTES): Promise<NextRequest | Response> {
   const method = request.method.toUpperCase();
-  // Start reading synchronously: no await may come before this line.
-  const body = method === "GET" || method === "HEAD" || !request.body ? null : await request.arrayBuffer();
-  return new NextRequest(request.url, {
-    method,
-    headers: request.headers,
-    signal: request.signal,
-    body: body && body.byteLength > 0 ? body : null,
-  });
+  const declared = Number(request.headers.get("content-length") ?? "");
+  if (Number.isFinite(declared) && declared > maxBytes) return tooLarge(maxBytes);
+  let body: Uint8Array<ArrayBuffer> | null = null;
+  if (method !== "GET" && method !== "HEAD" && request.body) {
+    // Start reading synchronously: no await may come before this line.
+    const reader = request.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > maxBytes) {
+          await reader.cancel().catch(() => undefined);
+          return tooLarge(maxBytes);
+        }
+        chunks.push(value);
+      }
+    } catch {
+      return Response.json({ error: "Could not read the request body. Try again." }, { status: 400 });
+    }
+    if (size > 0) {
+      body = new Uint8Array(size);
+      let offset = 0;
+      for (const chunk of chunks) {
+        body.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+    }
+  }
+  const headers = new Headers(request.headers);
+  // The body is now a plain buffer: let the new request compute its own length.
+  headers.delete("content-length");
+  headers.delete("transfer-encoding");
+  return new NextRequest(request.url, { method, headers, signal: request.signal, body });
 }

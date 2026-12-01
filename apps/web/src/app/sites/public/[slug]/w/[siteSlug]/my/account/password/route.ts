@@ -6,4 +6,4 @@ async function handlePost(request: Request, { params }: { params: Promise<{ slug
   return handlePasswordForm(request, slug, siteSlug, "change");
 }
 
-export const POST = withBufferedBody(handlePost);
+export const POST = withBufferedBody(handlePost, { maxBytes: 64 * 1024 });

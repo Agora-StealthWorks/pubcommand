@@ -32,4 +32,4 @@ async function handlePost(request: Request) {
   return agentJson(200, { received: rows.length, created: result.created, updated: result.updated, unchanged: result.unchanged, locked: result.locked, invalid: result.invalid.slice(0, 50), hidden: result.hidden });
 }
 
-export const POST = withBufferedBody(handlePost);
+export const POST = withBufferedBody(handlePost, { maxBytes: 10_000_000 });

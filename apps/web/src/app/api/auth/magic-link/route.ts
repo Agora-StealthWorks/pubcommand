@@ -33,4 +33,4 @@ async function handlePost(request: Request) {
   return NextResponse.redirect(dest, 303);
 }
 
-export const POST = withBufferedBody(handlePost);
+export const POST = withBufferedBody(handlePost, { maxBytes: 64 * 1024 });

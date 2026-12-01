@@ -30,4 +30,4 @@ async function handlePost(request: Request) {
   return NextResponse.redirect(new URL(loginDestination({ staff: Boolean(staff), next, requestHost: host }), origin), 303);
 }
 
-export const POST = withBufferedBody(handlePost);
+export const POST = withBufferedBody(handlePost, { maxBytes: 64 * 1024 });

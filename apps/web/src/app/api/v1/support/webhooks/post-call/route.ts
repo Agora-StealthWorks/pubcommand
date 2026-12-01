@@ -42,4 +42,4 @@ async function handlePost(request: Request) {
   return agentJson(200, { ok: true, gaps: gaps.length, ...result });
 }
 
-export const POST = withBufferedBody(handlePost);
+export const POST = withBufferedBody(handlePost, { maxBytes: 5_000_000 });
