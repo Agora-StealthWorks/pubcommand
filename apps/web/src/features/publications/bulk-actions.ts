@@ -88,7 +88,9 @@ export async function previewMergeAction(kind: string, ids: string[], keeperId: 
 export async function mergeRecordsAction(formData: FormData) {
   const staff = await requireIspyStaff();
   const raw = String(formData.get("kind") ?? "");
-  const kind: MergeKind = isMergeKind(raw) ? raw : "publication";
+  // An unknown kind merges nothing: back to the Publications directory with the reason.
+  if (!isMergeKind(raw)) redirect(`/publications?${new URLSearchParams({ error: "Unknown record type: nothing merged." }).toString()}`);
+  const kind: MergeKind = raw;
   const back = (flash: Record<string, string>): never => {
     const home = MERGE_HOME[kind];
     const given = String(formData.get("back") ?? "");

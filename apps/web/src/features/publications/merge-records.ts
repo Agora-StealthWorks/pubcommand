@@ -19,9 +19,12 @@ import { clearRecordDirectoryCache } from "./records";
  * - publishers (mergePublisherInto): never two different organizations; one linked to an organization must be the
  *   keeper; a group and a publisher do not merge; the keeper cannot sit in the group of one being merged away.
  * - brands (mergeBrandInto): only brands of the same publisher; never two different PubCommand brands.
- * - publications (mergePublicationInto): never two different Publication Setup records; under different publishers,
+ * - publications (mergePublicationInto): never two different Publication Setup records, organizations or PubCommand
+ *   brands; under different publishers,
  *   an explicit tick ("also moves … to <publisher>"). The keeper keeps its pub code (it takes one only when it has
  *   none); other codes are reported, not kept (aliases hold names, not codes).
+ * - every kind: never across feeds (a publication or list counts its publisher's feed); checked again on the live rows
+ *   inside each merge's transaction, so a stale plan never merges.
  * - gurus (mergeGuruInto): only gurus of the same feed. The keeper keeps its publisher (or takes one when it has none).
  * - lists (mergeListInto): never two different Publication Setup records; lists of different publications need a tick.
  *
@@ -96,12 +99,18 @@ type Row = {
   linkName: string | null;
   code?: string | null;
   feed?: string;
+  /** publication: its organization and PubCommand brand links (with names, for the refusal). */
+  orgId?: string | null;
+  orgName?: string | null;
+  pcBrandId?: string | null;
+  pcBrandName?: string | null;
   type?: string;
   groupId?: string | null;
   publisherId?: string | null;
   publisherName?: string | null;
 };
 
+const distinct = (values: (string | null | undefined)[]) => [...new Set(values.filter((x): x is string => Boolean(x)))];
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 const countMap = <T extends { _count: { _all: number } }>(rows: T[], key: (r: T) => string | null) => new Map(rows.map((r) => [key(r) ?? "", r._count._all]));
 
@@ -174,8 +183,12 @@ async function loadRows(tx: IspyTx, kind: MergeKind, ids: string[]): Promise<Row
   if (kind === "publication") {
     const rows = await tx.ispyPublication.findMany({
       where: { id: { in: ids }, deletedAt: null },
-      select: { id: true, name: true, aliases: true, code: true, publisherId: true, linkedCalendarPublicationId: true, linkedOrganizationId: true, publisher: { select: { name: true } }, brand: { select: { name: true } } },
+      select: { id: true, name: true, aliases: true, code: true, publisherId: true, linkedCalendarPublicationId: true, linkedOrganizationId: true, linkedBrandId: true, publisher: { select: { name: true, feed: true } }, brand: { select: { name: true } } },
     });
+    const orgIds = distinct(rows.map((r) => r.linkedOrganizationId));
+    const pcBrandIds = distinct(rows.map((r) => r.linkedBrandId));
+    const orgs = new Map((orgIds.length ? await tx.organization.findMany({ where: { id: { in: orgIds } }, select: { id: true, name: true } }) : []).map((o) => [o.id, o.name]));
+    const pcBrands = new Map((pcBrandIds.length ? await tx.brand.findMany({ where: { id: { in: pcBrandIds } }, select: { id: true, name: true } }) : []).map((o) => [o.id, o.name]));
     const recIds = rows.map((r) => r.linkedCalendarPublicationId).filter((x): x is string => Boolean(x));
     const recs = new Map((recIds.length ? await tx.calendarPublication.findMany({ where: { id: { in: recIds } }, select: { id: true, name: true, code: true } }) : []).map((r) => [r.id, `${r.name}${r.code ? ` (${r.code})` : ""}`]));
     const where = { publicationId: { in: ids } };
@@ -190,7 +203,9 @@ async function loadRows(tx: IspyTx, kind: MergeKind, ids: string[]): Promise<Row
     return rows.map((r) => {
       const linkName = r.linkedCalendarPublicationId ? recs.get(r.linkedCalendarPublicationId) ?? "a Publication Setup record" : null;
       return {
-        id: r.id, name: r.name, aliases: r.aliases, code: r.code, parentId: r.publisherId, parentName: r.publisher.name,
+        id: r.id, name: r.name, aliases: r.aliases, code: r.code, parentId: r.publisherId, parentName: r.publisher.name, feed: r.publisher.feed,
+        orgId: r.linkedOrganizationId, orgName: r.linkedOrganizationId ? orgs.get(r.linkedOrganizationId) ?? "an organization" : null,
+        pcBrandId: r.linkedBrandId, pcBrandName: r.linkedBrandId ? pcBrands.get(r.linkedBrandId) ?? "a PubCommand brand" : null,
         linkId: r.linkedCalendarPublicationId, linkName,
         linked: Boolean(r.linkedCalendarPublicationId || r.linkedOrganizationId),
         weight: (pr.get(r.id) ?? 0) + (e.get(r.id) ?? 0),
@@ -232,7 +247,7 @@ async function loadRows(tx: IspyTx, kind: MergeKind, ids: string[]): Promise<Row
   }
   const rows = await tx.ispyList.findMany({
     where: { id: { in: ids }, deletedAt: null },
-    select: { id: true, name: true, synonyms: true, publisherId: true, publicationId: true, linkedCalendarPublicationId: true, publisher: { select: { name: true } }, publication: { select: { name: true } } },
+    select: { id: true, name: true, synonyms: true, publisherId: true, publicationId: true, linkedCalendarPublicationId: true, publisher: { select: { name: true, feed: true } }, publication: { select: { name: true } } },
   });
   const recIds = rows.map((r) => r.linkedCalendarPublicationId).filter((x): x is string => Boolean(x));
   const recs = new Map((recIds.length ? await tx.calendarPublication.findMany({ where: { id: { in: recIds } }, select: { id: true, name: true, code: true } }) : []).map((r) => [r.id, `${r.name}${r.code ? ` (${r.code})` : ""}`]));
@@ -249,7 +264,7 @@ async function loadRows(tx: IspyTx, kind: MergeKind, ids: string[]): Promise<Row
     const linkName = r.linkedCalendarPublicationId ? recs.get(r.linkedCalendarPublicationId) ?? "a Publication Setup record" : null;
     const parentName = r.publication ? `${r.publication.name} (${r.publisher.name})` : `${r.publisher.name}, no publication`;
     return {
-      id: r.id, name: r.name, aliases: r.synonyms, parentId: r.publicationId, parentName, publisherId: r.publisherId, publisherName: r.publisher.name,
+      id: r.id, name: r.name, aliases: r.synonyms, parentId: r.publicationId, parentName, publisherId: r.publisherId, publisherName: r.publisher.name, feed: r.publisher.feed,
       linkId: r.linkedCalendarPublicationId, linkName,
       linked: Boolean(r.linkedCalendarPublicationId),
       weight: e.get(r.id) ?? 0,
@@ -270,13 +285,15 @@ export function defaultKeeper<T extends { id: string; linked: boolean; weight: n
   return [...rows].sort((a, b) => Number(b.linked) - Number(a.linked) || b.weight - a.weight)[0];
 }
 
-const distinct = (values: (string | null | undefined)[]) => [...new Set(values.filter((x): x is string => Boolean(x)))];
-
 /** The rules for this keeper and these others (see the file comment). */
 function check(kind: MergeKind, keeper: Row, others: Row[]): { refusal: string | null; ack: string | null; notes: string[] } {
   const all = [keeper, ...others];
   const notes: string[] = [];
   const withLink = (id: string) => all.filter((r) => r.linkId === id).map((r) => r.name);
+  // Never across feeds (FinPub and Health): a publication or list counts its publisher's feed.
+  if (distinct(all.map((r) => r.feed)).length > 1) {
+    return { refusal: `They are in different feeds (FinPub and Health). Only ${NOUN[kind][1]} of the same feed can be merged.`, ack: null, notes };
+  }
   if (kind === "publisher") {
     const orgs = distinct(all.map((r) => r.linkId));
     if (orgs.length > 1) {
@@ -302,6 +319,14 @@ function check(kind: MergeKind, keeper: Row, others: Row[]): { refusal: string |
     if (links.length > 1) {
       return { refusal: `They are linked to different Publication Setup records (${all.filter((r) => r.linkId).map((r) => `${r.name}: ${r.linkName}`).join("; ")}). Two real ${NOUN[kind][1]} can't be merged.`, ack: null, notes };
     }
+    if (kind === "publication") {
+      if (distinct(all.map((r) => r.orgId)).length > 1) {
+        return { refusal: `They are linked to different organizations (${all.filter((r) => r.orgId).map((r) => `${r.name}: ${r.orgName}`).join("; ")}). Publications of different organizations can't be merged.`, ack: null, notes };
+      }
+      if (distinct(all.map((r) => r.pcBrandId)).length > 1) {
+        return { refusal: `They are linked to different PubCommand brands (${all.filter((r) => r.pcBrandId).map((r) => `${r.name}: ${r.pcBrandName}`).join("; ")}). Two real publications can't be merged.`, ack: null, notes };
+      }
+    }
     if (!keeper.linkId && links.length) notes.push(`${keeper.name} takes the Publication Setup link (${all.find((r) => r.linkId)!.linkName}).`);
     const away = others.filter((r) => r.parentId !== keeper.parentId);
     let ack: string | null = null;
@@ -321,8 +346,6 @@ function check(kind: MergeKind, keeper: Row, others: Row[]): { refusal: string |
     return { refusal: null, ack, notes };
   }
   // guru
-  const feeds = distinct(all.map((r) => r.feed));
-  if (feeds.length > 1) return { refusal: "They are in different feeds (FinPub and Health). Only gurus of the same feed can be merged.", ack: null, notes };
   const otherPublishers = others.filter((r) => r.publisherId && r.publisherId !== keeper.publisherId);
   if (!keeper.publisherId && otherPublishers.length) notes.push(`${keeper.name} has no publisher: it takes ${otherPublishers[0]!.publisherName} from ${otherPublishers[0]!.name}.`);
   else if (otherPublishers.length) notes.push(`${keeper.name} keeps its publisher ${keeper.publisherName} (a guru has one publisher). Their links to other publishers' publications move across as they are.`);
@@ -383,13 +406,19 @@ export type MergeResult = {
   batch: string;
 };
 
-/** One duplicate into the keeper, in its own transaction. Returns what moved, or why not. */
-async function mergeOne(kind: MergeKind, fromId: string, intoId: string, actorId: string): Promise<Record<string, unknown> | string> {
+/** One duplicate into the keeper, in its own transaction, after the rules pass again on the live rows. Returns what moved, or why not (exported for tests). */
+export async function mergeOne(kind: MergeKind, fromId: string, intoId: string, actorId: string, acknowledged: boolean): Promise<Record<string, unknown> | string> {
   return ispyDb(
     async (tx) => {
       const live = await loadRows(tx, kind, [fromId, intoId]);
-      if (!live.some((r) => r.id === intoId)) return "the one to keep was removed meanwhile";
-      if (!live.some((r) => r.id === fromId)) return "it was removed meanwhile";
+      const keeper = live.find((r) => r.id === intoId);
+      const from = live.find((r) => r.id === fromId);
+      if (!keeper) return "the one to keep was removed meanwhile";
+      if (!from) return "it was removed meanwhile";
+      // The rules again, on the live rows: a plan that went stale (a link or parent changed meanwhile) never merges.
+      const rules = check(kind, keeper, [from]);
+      if (rules.refusal) return rules.refusal;
+      if (rules.ack && !acknowledged) return `it needs the tick first (${rules.ack})`;
       if (kind === "publisher") return mergePublisherInto(tx, fromId, intoId);
       if (kind === "brand") return mergeBrandInto(tx, fromId, intoId);
       if (kind === "guru") return mergeGuruInto(tx, fromId, intoId);
@@ -439,7 +468,7 @@ export async function mergeRecords(kind: MergeKind, ids: readonly string[], keep
   for (const other of others) {
     // The code of a publication about to go (checked before it goes, for the keeper that has none).
     const code = kind === "publication" ? (await ispyDb((tx) => tx.ispyPublication.findUnique({ where: { id: other.id }, select: { code: true } })))?.code ?? null : null;
-    const done = await mergeOne(kind, other.id, keeper.id, actorId).catch((error: unknown) => {
+    const done = await mergeOne(kind, other.id, keeper.id, actorId, Boolean(options.acknowledged)).catch((error: unknown) => {
       console.error("[publications] merge failed", kind, other.id, error);
       return "could not be merged (an error was logged)";
     });
@@ -455,7 +484,8 @@ export async function mergeRecords(kind: MergeKind, ids: readonly string[], keep
       targetType: MERGE_TARGET[kind],
       targetId: other.id,
       metadata: { into: keeper.id, intoName: keeper.name, fromName: other.name, moved: done, batch, via: "merge_popup" } as unknown as Prisma.InputJsonValue,
-    });
+      // The merge is done: an audit that fails is logged, never turned into an error page.
+    }).catch((error: unknown) => console.error("[publications] merge audit failed", kind, other.id, error));
   }
   if (result.merged.length) {
     if (kind === "publication") {

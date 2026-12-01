@@ -96,9 +96,10 @@ What merging does:
 
 The rules:
 
+- **Every type**: records of different feeds (FinPub and Health) can't be merged. The rules are checked again just before each one is merged, so if something changed after you opened the popup, it stops with the reason.
 - **Publishers**: publishers linked to two different organizations can't be merged. If one is linked to an organization, keep that one. A publishing group and a publisher can't be merged.
 - **Brands**: only brands of the same publisher can be merged, and never two brands linked to different PubCommand brands.
-- **Publications**: two publications linked to different Publication Setup records are two real publications and can't be merged. Publications under different publishers can be merged after you tick the box: their lists, mail and promos move to the kept one's publisher. The kept publication keeps its pub code (it takes another's only if it has none); the popup lists codes that are not kept.
+- **Publications**: two publications linked to different Publication Setup records, different organizations or different PubCommand brands are two real publications and can't be merged. Publications under different publishers can be merged after you tick the box: their lists, mail and promos move to the kept one's publisher. The kept publication keeps its pub code (it takes another's only if it has none); the popup lists codes that are not kept.
 - **Gurus**: only gurus of the same feed (FinPub or Health). If both were on the same publication, the **Editor** role wins over Contributor. The kept guru keeps its publisher, or takes the other's if it has none. Publication Setup editors linked to the others are linked to the one you keep.
 
 Lists are merged in **iSpy → Lists** (below).

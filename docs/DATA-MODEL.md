@@ -284,13 +284,13 @@ the others into it one at a time, stopping at the first that fails. The duplicat
 keeper's aliases (a list's synonyms); a pub code is never an alias: the keeper keeps its code (or takes the first
 merged one's when it has none and it is free in its publisher) and the others are reported. Refused: publishers linked
 to different organizations (and a linked publisher must be the keeper), a group with a publisher, brands of different
-publishers or of different PubCommand brands, publications or lists linked to different Publication Setup records,
-gurus of different feeds. Publications under different publishers and lists of different publications need an explicit
+publishers or of different PubCommand brands, publications or lists linked to different Publication Setup records (publications also: different organizations or PubCommand brands),
+and any records of different feeds (FinPub, Health; a publication or list counts its publisher's feed; Manage's merges check feeds too). The rules run again inside each merge's transaction on the live rows, so a stale preview never merges. Publications under different publishers and lists of different publications need an explicit
 tick (their mail, lists and promos move to the keeper's publisher / publication). A guru's links move with editor over
 contributor on a conflict, its promo links and list links move (a link the keeper has is kept), Publication Setup
-editors linked to it link to the keeper, and the keeper keeps its publisher (or takes the duplicate's). Never a hard
+editors linked to it link to the keeper, the keeper keeps its publisher (or takes the duplicate's) and gains the duplicate's secondary publishers, primary gurus and secondary-voice flag. A publication merged across publishers takes its mail's promo sightings and type fixes to the keeper's publisher. Never a hard
 delete and no Undo: the duplicate is soft-deleted (a guru ignored). Each merged record is audited
-(`ispy.<type>.merged`, target the merged record, metadata `into` and what moved), the caches are cleared and the Brain
+(`ispy.<type>.merged`, target the merged record, metadata `into` and what moved; Manage and the AI agent's publisher merge audit the same way), the caches are cleared and the Brain
 notes rewritten. Permission: platform.ispy.manage. Code: `features/publications/merge-records.ts`, the merges in
 `features/ispy/merge.ts`.
 

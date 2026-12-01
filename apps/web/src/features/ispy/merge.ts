@@ -16,6 +16,7 @@ import { deleteMachineMailInbox, listMachineMailMessages, machineMailConfig } fr
  */
 
 const DUPLICATE_NOTE = "Duplicate of";
+const FEED_REFUSAL = "They are in different feeds (FinPub and Health): records of different feeds can't be merged.";
 
 const uniq = (values: readonly (string | null | undefined)[]) => [...new Set(values.map((v) => (v ?? "").trim()).filter(Boolean))];
 
@@ -80,6 +81,11 @@ export async function mergePublicationInto(tx: IspyTx, fromId: string, intoId: s
   await tx.ispyListCandidate.updateMany({ where: { publicationId: fromId }, data: target });
   // Promos link the registry by id: they follow the survivor (and its publisher).
   await tx.promo.updateMany({ where: { publicationRefId: fromId }, data: { publicationRefId: intoId, publisherRefId: into.publisherId } });
+  if (from.publisherId !== into.publisherId) {
+    // Mail moving to another publisher: its promo sightings and type fixes follow it.
+    await tx.$executeRaw`UPDATE ispy_promo_sightings s SET publisher_id = ${into.publisherId}::uuid FROM ispy_emails e WHERE s.email_id = e.id AND e.publication_id = ${fromId}::uuid AND s.publisher_id IS DISTINCT FROM ${into.publisherId}::uuid`;
+    await tx.$executeRaw`UPDATE ispy_type_corrections c SET publisher_id = ${into.publisherId}::uuid FROM ispy_emails e WHERE c.email_id = e.id AND e.publication_id = ${fromId}::uuid AND c.publisher_id IS DISTINCT FROM ${into.publisherId}::uuid`;
+  }
   const emails = await tx.ispyEmail.updateMany({ where: { publicationId: fromId }, data: target });
   for (const g of await tx.ispyGuruPublication.findMany({ where: { publicationId: fromId } })) {
     const has = await tx.ispyGuruPublication.findUnique({ where: { guruId_publicationId: { guruId: g.guruId, publicationId: intoId } } });
@@ -300,13 +306,18 @@ export async function deleteDuplicateInboxes(): Promise<{ deleted: number; kept:
 export async function mergePublications(fromId: string, intoId: string, actorId: string | null): Promise<{ ok: true; inboxesDeleted: number; notes: string[] } | { error: string }> {
   if (fromId === intoId) return { error: "Pick a different publication to merge into." };
   const done = await ispyDb(async (tx) => {
-    const [from, into] = await Promise.all([tx.ispyPublication.findUnique({ where: { id: fromId }, select: { deletedAt: true } }), tx.ispyPublication.findUnique({ where: { id: intoId }, select: { deletedAt: true } })]);
+    const select = { deletedAt: true, name: true, publisher: { select: { feed: true } } };
+    const [from, into] = await Promise.all([tx.ispyPublication.findUnique({ where: { id: fromId }, select }), tx.ispyPublication.findUnique({ where: { id: intoId }, select })]);
     if (!from || from.deletedAt || !into || into.deletedAt) return { error: "One of those publications no longer exists." } as const;
+    if (from.publisher.feed !== into.publisher.feed) return { error: FEED_REFUSAL } as const;
     await mergePublicationInto(tx, fromId, intoId);
-    return { ok: true } as const;
+    return { ok: true, fromName: from.name, intoName: into.name } as const;
   }, { timeout: 120_000 });
   if (done.error) return { error: done.error };
-  await appendPlatformAudit({ actorId, action: "ispy.publication.merged", targetType: "ispy_publication", targetId: intoId, metadata: { fromId, why: "staff" } });
+  // The merged record is the target, the keeper in `into` (as the merge popup audits).
+  await appendPlatformAudit({ actorId, action: "ispy.publication.merged", targetType: "ispy_publication", targetId: fromId, metadata: { into: intoId, intoName: done.intoName, fromName: done.fromName, why: "staff" } }).catch((error: unknown) =>
+    console.error("[ispy] merge audit failed", fromId, error),
+  );
   // The survivor may now hold the Publication Setup link: fill what is missing on either side (names are never overwritten here).
   // Its warnings (a clashing code, a name that differs) are shown in the merge notice.
   const synced = await pushRegistryToSetup(intoId, actorId, "fill");
@@ -329,17 +340,20 @@ export async function mergePublishers(
 ): Promise<{ ok: true; inboxesDeleted: number; moved: { publications: number; emails: number; promos: number; gurus: number } } | { error: string }> {
   if (fromId === intoId) return { error: "Pick a different publisher to merge into." };
   const done = await ispyDb(async (tx) => {
-    const [from, into] = await Promise.all([tx.ispyPublisher.findUnique({ where: { id: fromId }, select: { deletedAt: true, name: true } }), tx.ispyPublisher.findUnique({ where: { id: intoId }, select: { deletedAt: true } })]);
+    const select = { deletedAt: true, name: true, feed: true };
+    const [from, into] = await Promise.all([tx.ispyPublisher.findUnique({ where: { id: fromId }, select }), tx.ispyPublisher.findUnique({ where: { id: intoId }, select })]);
     if (!from || from.deletedAt || !into || into.deletedAt) return { error: "One of those publishers no longer exists." } as const;
+    if (from.feed !== into.feed) return { error: FEED_REFUSAL } as const;
     const moved = await mergePublisherInto(tx, fromId, intoId);
-    return { ok: true, moved, fromName: from.name } as const;
+    return { ok: true, moved, fromName: from.name, intoName: into.name } as const;
   }, { timeout: 120_000 });
   if (done.error) return { error: done.error };
   clearRegistryCache();
+  // The merged record is the target, the keeper in `into` (as the merge popup audits).
   await appendPlatformAudit({
-    actorId, action: "ispy.publisher.merged", targetType: "ispy_publisher", targetId: intoId,
-    metadata: { fromId, fromName: done.fromName, why: audit.why ?? "staff", ...(audit.reason ? { reason: audit.reason } : {}), ...(audit.agent ? { agent: audit.agent } : {}), moved: done.moved },
-  });
+    actorId, action: "ispy.publisher.merged", targetType: "ispy_publisher", targetId: fromId,
+    metadata: { into: intoId, intoName: done.intoName, fromName: done.fromName, why: audit.why ?? "staff", ...(audit.reason ? { reason: audit.reason } : {}), ...(audit.agent ? { agent: audit.agent } : {}), moved: done.moved },
+  }).catch((error: unknown) => console.error("[ispy] merge audit failed", fromId, error));
   const inboxes = await deleteDuplicateInboxes().catch(() => ({ deleted: 0, kept: 0 }));
   return { ok: true, inboxesDeleted: inboxes.deleted, moved: done.moved };
 }
@@ -526,6 +540,10 @@ export async function mergeGuruInto(
       aliases: [...into.aliases, ...added],
       ...(publisherTaken ? { publisherId: from.publisherId, publisherSource: from.publisherSource } : {}),
       notes: into.notes ?? from.notes,
+      // The duplicate's hand-set extras are kept: arrays united (never naming the keeper or the duplicate), the flag OR-ed.
+      secondaryPublisherIds: uniq([...into.secondaryPublisherIds, ...from.secondaryPublisherIds]).filter((x) => x !== (publisherTaken ? from.publisherId : into.publisherId)),
+      primaryGuruIds: uniq([...into.primaryGuruIds, ...from.primaryGuruIds]).filter((x) => x !== intoId && x !== fromId),
+      isSecondaryVoice: into.isSecondaryVoice || from.isSecondaryVoice,
     },
   });
   let publications = 0;

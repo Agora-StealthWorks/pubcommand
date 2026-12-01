@@ -6,7 +6,8 @@ import { platformTx, rawPrisma, tenantDb } from "@pubcommand/db";
 // Outside a request: work scheduled for after the response is dropped (Brain notes).
 vi.mock("next/server", () => ({ after: () => undefined }));
 
-const { planMerge, mergeRecords } = await import("./merge-records");
+const { planMerge, mergeRecords, mergeOne } = await import("./merge-records");
+const { mergePublications, mergePublishers } = await import("../ispy/merge");
 const { clearRegistryCache } = await import("../promo-model/registry-links");
 
 /**
@@ -236,5 +237,81 @@ describe("merging publishers, brands, publications, gurus and lists", () => {
     expect(moved.ok).toBe(true);
     const email = await platformTx((tx) => tx.ispyEmail.findUnique({ where: { dedupeKey: `mg-${suffix}-c` }, select: { listId: true, publicationId: true } }));
     expect(email).toEqual({ listId: ids.la, publicationId: ids.p1 });
+  });
+
+  it("publications linked to different organizations or PubCommand brands are refused", async () => {
+    const brand2 = await rawPrisma().brand.create({ data: { organizationId: ids.org!, name: `Second Brand ${S}`, slug: `mgb2-${suffix}`, niche: "finance" } });
+    const [o1, o2, b1, b2] = await platformTx(async (tx) => {
+      const make = (name: string, data: object) => tx.ispyPublication.create({ data: { publisherId: ids.pubrThird!, name: `${name} ${S}`, ...data } }).then((p) => p.id);
+      return Promise.all([
+        make("Org One Letter", { linkedOrganizationId: ids.org }),
+        make("Org Two Letter", { linkedOrganizationId: ids.org2 }),
+        make("Brand One Letter", { linkedBrandId: ids.brand }),
+        make("Brand Two Letter", { linkedBrandId: brand2.id }),
+      ]);
+    });
+    expect((await planMerge("publication", [o1, o2])).refusal).toMatch(/different organizations/);
+    expect((await planMerge("publication", [b1, b2])).refusal).toMatch(/different PubCommand brands/);
+    const done = await mergeRecords("publication", [o1, o2], o1, ids.user!);
+    expect(done.merged).toHaveLength(0);
+    expect(done.error).toMatch(/different organizations/);
+  });
+
+  it("feeds: publishers, publications and lists never merge across FinPub and Health, here or on Manage", async () => {
+    const { fin, health, finPub, healthPub, finList, healthList } = await platformTx(async (tx) => {
+      const fin = (await tx.ispyPublisher.create({ data: { name: `Fin Feed ${S}`, feed: "FINPUB" } })).id;
+      const health = (await tx.ispyPublisher.create({ data: { name: `Health Feed ${S}`, feed: "HEALTH" } })).id;
+      const finPub = (await tx.ispyPublication.create({ data: { publisherId: fin, name: `Fin Feed Letter ${S}` } })).id;
+      const healthPub = (await tx.ispyPublication.create({ data: { publisherId: health, name: `Health Feed Letter ${S}` } })).id;
+      const finList = (await tx.ispyList.create({ data: { publisherId: fin, publicationId: finPub, name: `Fin Feed List ${S}` } })).id;
+      const healthList = (await tx.ispyList.create({ data: { publisherId: health, publicationId: healthPub, name: `Health Feed List ${S}` } })).id;
+      return { fin, health, finPub, healthPub, finList, healthList };
+    });
+    expect((await planMerge("publisher", [fin, health])).refusal).toMatch(/different feeds/);
+    expect((await planMerge("publication", [finPub, healthPub])).refusal).toMatch(/different feeds/);
+    expect((await planMerge("list", [finList, healthList])).refusal).toMatch(/different feeds/);
+    expect(await mergePublishers(health, fin, ids.user!)).toEqual({ error: expect.stringMatching(/different feeds/) });
+    expect(await mergePublications(healthPub, finPub, ids.user!)).toEqual({ error: expect.stringMatching(/different feeds/) });
+    const [p, pub] = await platformTx((tx) => Promise.all([tx.ispyPublisher.findUnique({ where: { id: health } }), tx.ispyPublication.findUnique({ where: { id: healthPub } })]));
+    expect(p?.deletedAt).toBeNull();
+    expect(pub?.deletedAt).toBeNull();
+  });
+
+  it("each merge checks the rules again on the live rows: a stale plan never merges", async () => {
+    const [keep, dup] = await platformTx(async (tx) =>
+      Promise.all([
+        tx.ispyGuru.create({ data: { name: `Stale Keep ${S}` } }).then((g) => g.id),
+        tx.ispyGuru.create({ data: { name: `Stale Dup ${S}` } }).then((g) => g.id),
+      ]),
+    );
+    expect((await planMerge("guru", [keep, dup], keep)).refusal).toBeNull();
+    // After the plan, the duplicate moved to the Health feed.
+    await platformTx((tx) => tx.ispyGuru.update({ where: { id: dup }, data: { feed: "HEALTH" } }));
+    expect(await mergeOne("guru", dup, keep, ids.user!, false)).toMatch(/different feeds/);
+    expect((await platformTx((tx) => tx.ispyGuru.findUnique({ where: { id: dup }, select: { isIgnored: true } })))?.isIgnored).toBe(false);
+    // A tick the plan needed is checked again too.
+    const [x, y] = await platformTx(async (tx) =>
+      Promise.all([
+        tx.ispyList.create({ data: { publisherId: ids.pubrKeep!, publicationId: ids.p1, name: `Tick X ${S}` } }).then((l) => l.id),
+        tx.ispyList.create({ data: { publisherId: ids.pubrKeep!, publicationId: ids.p3, name: `Tick Y ${S}` } }).then((l) => l.id),
+      ]),
+    );
+    expect(await mergeOne("list", y, x, ids.user!, false)).toMatch(/needs the tick/);
+    expect((await platformTx((tx) => tx.ispyList.findUnique({ where: { id: y }, select: { deletedAt: true } })))?.deletedAt).toBeNull();
+  });
+
+  it("gurus: the duplicate's secondary publishers, primary gurus and secondary-voice flag are kept", async () => {
+    const [keep, dup, voice] = await platformTx(async (tx) => {
+      const voice = (await tx.ispyGuru.create({ data: { name: `Lead Voice ${S}` } })).id;
+      const keep = (await tx.ispyGuru.create({ data: { name: `Extras Keep ${S}`, secondaryPublisherIds: [ids.pubrThird!], primaryGuruIds: [] } })).id;
+      const dup = (await tx.ispyGuru.create({ data: { name: `Extras Dup ${S}`, secondaryPublisherIds: [ids.pubrKeep!, ids.pubrThird!], primaryGuruIds: [voice], isSecondaryVoice: true } })).id;
+      return [keep, dup, voice];
+    });
+    const done = await mergeRecords("guru", [keep, dup], keep, ids.user!);
+    expect(done.ok).toBe(true);
+    const row = await platformTx((tx) => tx.ispyGuru.findUnique({ where: { id: keep }, select: { secondaryPublisherIds: true, primaryGuruIds: true, isSecondaryVoice: true } }));
+    expect(new Set(row?.secondaryPublisherIds)).toEqual(new Set([ids.pubrThird, ids.pubrKeep]));
+    expect(row?.primaryGuruIds).toEqual([voice]);
+    expect(row?.isSecondaryVoice).toBe(true);
   });
 });
