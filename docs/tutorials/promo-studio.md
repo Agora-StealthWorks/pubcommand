@@ -4,7 +4,7 @@ app: promo-studio
 category: Apps
 audience: platform-wide
 order: 40
-summary: Upload a sales letter, video script or webinar script and get a full written review with scores, then teach it what really worked so future reviews get smarter.
+summary: Upload a sales letter, video script or webinar script, get a full written review, and see a blind prediction of how well it will pull (Low, Middle or High). Add new drafts and score them before you mail.
 ---
 
 # Get a copy review of a promo with Promo Analyzer
@@ -13,8 +13,11 @@ summary: Upload a sales letter, video script or webinar script and get a full wr
 
 > **Words to know**
 > - **Promo**: a sales piece: sales letter, VSL (video sales letter) or webinar script.
-> - **Promo / creative code**: your internal code for a promo. It links the review to imported send results.
-> - **Lessons**: rules you want every future review to follow.
+> - **Promo / creative code**: your internal code for a promo. It links the promo to its sales. Its first three letters are the product (for example TPU).
+> - **Front-end / back-end**: a low-price offer to new readers, or a higher-price offer mostly to existing customers.
+> - **Pull**: how well a promo sold compared with other promos sent to the same lists.
+> - **Lessons**: notes about what worked and what didn't, kept for reference. They don't change reviews or predictions.
+> - **Pre-mail prediction**: a prediction made before the promo mails. Only these are used to check how good the model is. Anything else (an old promo, one already selling, one brought in from iSpy or Intel) is a **backtest**.
 
 ## Analyze a promo
 
@@ -27,27 +30,87 @@ summary: Upload a sales letter, video script or webinar script and get a full wr
 3. Optional but helpful:
    - **Title**.
    - **Approx. date it started running**, so the AI knows when it ran.
-   - **Promo / creative code**, to link it to results.
+   - **Promo / creative code**, to link it to its sales and its product.
+   - **Front-end or back-end**, and the **Planned mail month**. The prediction needs front-end or back-end (or the promo type), and uses the mail month to judge timing.
    - **Details**: publisher, guru(s), product, price, promo type and status. Leave blanks and the AI fills them in.
 4. Click **Upload and analyze**.
-   *You'll see:* the review being written live: headline and the 4 U's, outline, the 16-Word Sales Letter, CUB review, offer, tease and a weighted score.
+   *You'll see:* the review being written live: headline and the 4 U's, outline, the 16-Word Sales Letter, offer, tease and promo facts.
+5. When the review is done, the **prediction** starts by itself if you filled in the **Planned mail month**. It takes a few minutes. Without a planned month, or for an older promo, click **Score now** on the promo page when you want one.
 
-You can close the tab. The review finishes anyway and appears under **Past reviews**.
+You can close the tab. The review and the prediction finish anyway and appear under **Past reviews**.
 
-**Videos:** captures in VidRipper are sent here automatically when Promo Analyzer is on.
+## Read the prediction
 
-## Teach it what worked
+The **Prediction** card shows:
+- the band: **Low**, **Middle** or **High**, and the percentile within front-end or back-end;
+- its three parts: **Copy** (blind AI readings of the copy plus counted traits), **Product average** (how this product's earlier promos pulled) and **Head-to-head** (the AI judge ranking it against the product's earlier promos);
+- when it was scored, and whether it was scored before mailing. A promo scored after its first sale is marked **late** and is not used to check the model.
+- **backtest, not pre-mail**: the promo was scored after it mailed, from old copy, or without a future mail month. You still see its prediction, but it is not used to check the model. Only pre-mail predictions use a web search to judge how timely the promo is.
 
-1. Open a promo you analyzed.
-2. Add your own score, the real-world result and notes. Mark best performers.
-3. Open **Lessons** to add rules every future review should follow.
+About 30 days after the promo mails, the card adds the **Result**: how it really pulled and whether it landed in its band.
+
+The prediction never sees sales, titles or codes. A new product, or one with fewer than 3 earlier promos, gets a prediction from the copy only.
+
+## The promo page
+
+Open any promo to see its record page.
+
+- **Top:** the promo's own eyebrow, headline and subhead, next to the **Predicted pull** card: the band (Low, Middle or High), its percentile among front-end or back-end promos, and three parts (Copy, Product avg, Head-to-head). "Blind · frozen" means it was scored before mailing and never changes. After about 30 days the card adds the **actual pull rank** and whether it landed in its band.
+- **The strip under it** shows every draft and version, oldest to newest. Click one to see its factors.
+- **Tabs:** **Breakdown** (what the promo is: big idea, mechanism, expert, offer, guarantee, tease), **Copy factors**, **Review** (the written copy review), **Versions & drafts**, **Results** and **More**.
+- **More** holds the rest, one section under the other: **Documents** (the original file and supporting files), **Package**, **Copy**, **Details**, **Training (read-only)** and **History**. Click a section name at the top of More to jump to it. Old links to those tabs still work.
+
+### Add a new draft
+
+1. Click **+ Add new draft**.
+2. Choose **Upload** (Word, PDF, scanned pages, page images or screenshots) or **Paste**.
+3. Fill in **Label**, **What changed** and **Planned mail month**.
+4. Pick one: **Score it and compare with the current version**, **Open in Copy lab with other drafts** or **Just save the draft**.
+5. Click **Add draft**. It's saved as a new version of the same promo, never a separate promo.
+
+Scoring takes about 3 minutes. The card shows progress ("Reading the copy… 2 of 4") and refreshes by itself. If other promos are being scored at the same moment, it waits its turn ("Waiting for other promos to finish scoring"). If nothing has been scored yet, click **Score now**. **Score now** is also the way to score the same copy again.
+
+### Copy factors
+
+**Copy factors** lists every answer from the blind readings and the counted traits, grouped (Opening, Lead, Idea and belief, Construction, Timing, Proof/offer/close, Counted traits).
+Each factor shows its strength (three bars), yes/no or a count, and what testing found: **held**, **reversed**, **no effect in product**, **unproven** or **back-end rule**. Use **Held rules only** to see what matters, and **Gaps vs top third** for the to-do list of your next draft.
+
+### Fix the breakdown
+
+On **Breakdown**, click **Edit**, correct the fields and click **Save breakdown**. Your corrections are kept; the review won't overwrite them.
+
+## Compare drafts in Copy lab
+
+Use **Copy lab** when you have two to five versions of the copy for the same product (different leads, headlines or whole drafts) and want to know which to split-test first.
+
+1. In Promo Analyzer, click **Copy lab** in the menu above the page.
+2. Click **New comparison**.
+3. Give it a **Name**, type the **Product code** (like TPU), choose **Front-end or back-end**, and add the **Planned mail month** if you know it.
+4. For each variant, type a **label** and click **Paste** or **Upload** (Word, PDF, scanned pages or screenshots). Click **+ Add a variant** for more, up to five.
+5. Click **Compare variants**. It takes a few minutes; the page shows what it is doing and refreshes by itself.
+6. Read the result: the variants in order, each with a band (High, Middle or Low) and the three answers that set it apart (▲ helps, ▼ hurts). **The answers side by side** shows why.
+7. When your split test finishes, pick the winner and click **Record split-test winner**.
+
+From a promo, **+ Add new draft** → **Open in Copy lab with other drafts** saves the draft and opens a new comparison with the promo's current version and the draft already filled in.
+
+Tips:
+- **Too close to call** means the two rankings (done in a different order each time) disagreed on the best one. Test the top two.
+- Within one product the ranking matches real results only loosely (about +0.3). It tells you what to test first, not who wins.
+- Recording winners teaches the next model, and the list shows how often the tool's top pick won.
+
+## Results and training
+
+You no longer type scores. Real results come from sales automatically, and **More → Training (read-only)** shows any scores entered before as history.
+
+**Lessons** no longer shape reviews or predictions. They are kept as history and reference. What the model learns from real results lives in the Master Brain under **Promo model** rules (platform staff see it in the console).
 
 Everything you teach also goes into your brand's **Brain**.
 
 ## Other tabs
 
+- **Copy lab**: rank drafts for the same product before you split-test them.
 - **Performance**: how analyzed promos did.
-- **Lessons**: your rules for future reviews.
+- **Lessons**: earlier lessons, kept as history and reference.
 - **Directory**: all promos in one list.
 - **Bulk re-analyze**: run reviews again on many promos.
 - **Training library**: examples the analyzer learns from.
@@ -63,3 +126,5 @@ Everything you teach also goes into your brand's **Brain**.
 | --- | --- |
 | My file was refused | Use .docx or .pdf, up to 50 MB. Or paste the text. |
 | The review is still running | Long promos take a few minutes. You can leave and come back. |
+| There is no prediction | Set **Front-end or back-end** (or the promo type) and click **Score now**. The AI key must be set. |
+| The prediction says "copy only" | The product has fewer than 3 earlier promos, or the promo has no creative code. Add the creative code if you have one. |

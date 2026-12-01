@@ -1,6 +1,7 @@
-import { Prisma } from "@pubcommand/db";
+import type { Prisma } from "@pubcommand/db";
 import { reportingTx } from "@/features/reporting/db";
 import { HISTORY_SOURCE } from "@/features/reporting/sync";
+import MAIL_MONTHS from "../../../../../modules/promo-studio/model/artifacts/mail-months.json";
 import { fitPulls, pullReliability, type PullBucket, type PullPair, type PullResult } from "./pull";
 
 /**
@@ -12,10 +13,10 @@ import { fitPulls, pullReliability, type PullBucket, type PullPair, type PullRes
  *   and have no pull yet.
  */
 
-/** Same normalizer as normalizeCode (modules/promo-studio/performance.ts): upper case, letters and digits only. */
-const CODE_KEY_SQL = Prisma.sql`regexp_replace(upper(creative_code), '[^A-Z0-9]', '', 'g')`;
-/** Same as pullBucket(): pub type ignoring case and anything but letters. */
-const BUCKET_SQL = Prisma.sql`CASE regexp_replace(lower(pub_type), '[^a-z]', '', 'g') WHEN 'frontend' THEN 'front_end' WHEN 'backend' THEN 'back_end' END`;
+// SQL expressions are written inline in each query (no Prisma.sql fragments): in the production bundle a fragment
+// from another Prisma runtime copy is sent as a JSON parameter instead of SQL ("invalid input syntax for type json").
+// code_key: same normalizer as normalizeCode (modules/promo-studio/performance.ts): upper case, letters and digits only.
+// bucket: same as pullBucket(): pub type ignoring case and anything but letters.
 
 const iso = (date: Date) => date.toISOString().slice(0, 10);
 
@@ -23,7 +24,7 @@ const iso = (date: Date) => date.toISOString().slice(0, 10);
 export async function loadPullInputs(tx: Prisma.TransactionClient): Promise<{ pairs: PullPair[]; end: string | null; mailDates: Map<string, string> }> {
   const pairs = await tx.$queryRaw<{ code_key: string; creative_code: string; vendor: string; bucket: PullBucket; orders: number; sales: number; start: Date }[]>`
     WITH usable AS (
-      SELECT ${CODE_KEY_SQL} AS code_key, creative_code, vendor, ${BUCKET_SQL} AS bucket, sale_date, orders, revenue_cents
+      SELECT regexp_replace(upper(creative_code), '[^A-Z0-9]', '', 'g') AS code_key, creative_code, vendor, CASE regexp_replace(lower(pub_type), '[^a-z]', '', 'g') WHEN 'frontend' THEN 'front_end' WHEN 'backend' THEN 'back_end' END AS bucket, sale_date, orders, revenue_cents
       FROM sales_records
       WHERE btrim(vendor) <> ''
     ), rows AS (
@@ -38,7 +39,7 @@ export async function loadPullInputs(tx: Prisma.TransactionClient): Promise<{ pa
     GROUP BY r.code_key, r.vendor, r.bucket`;
   const meta = await tx.$queryRaw<{ code_key: string | null; end_day: Date | null; mail_date: Date | null }[]>`
     WITH rows AS (
-      SELECT ${CODE_KEY_SQL} AS code_key, ${BUCKET_SQL} AS bucket, sale_date, mail_date
+      SELECT regexp_replace(upper(creative_code), '[^A-Z0-9]', '', 'g') AS code_key, CASE regexp_replace(lower(pub_type), '[^a-z]', '', 'g') WHEN 'frontend' THEN 'front_end' WHEN 'backend' THEN 'back_end' END AS bucket, sale_date, mail_date
       FROM sales_records
       WHERE btrim(vendor) <> ''
     )
@@ -50,6 +51,9 @@ export async function loadPullInputs(tx: Prisma.TransactionClient): Promise<{ pa
   const endRow = meta.find((row) => row.code_key === null);
   const mailDates = new Map<string, string>();
   for (const row of meta) if (row.code_key && row.mail_date) mailDates.set(row.code_key, iso(row.mail_date));
+  // Reporting's Mail date fills in as sheets are re-read with that column; until then, fall back to the earliest
+  // mail month per creative code from the model testbed's daily files (dates only).
+  for (const [key, month] of Object.entries((MAIL_MONTHS as { months: Record<string, string> }).months)) if (!mailDates.has(key)) mailDates.set(key, month);
   return {
     pairs: pairs.map((row) => ({
       codeKey: row.code_key,

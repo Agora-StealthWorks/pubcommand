@@ -1,13 +1,21 @@
 /**
- * The analysis is one streamed text answer split into labelled sections, in a
+ * The review is one streamed text answer split into labelled sections, in a
  * fixed order. Each section opens with a line `<<KEY>>` and closes with
  * `<</KEY>>`. This file knows the order, the labels, and how to cut a full or
  * half-written answer into sections. Pure, so the server (saving) and the
  * browser (live view) cut the same text the same way.
  */
 
-export const SECTION_KEYS = ["HEADLINE", "OUTLINE", "SIXTEEN_WORD", "CUB", "OFFER", "TEASE", "INTEL", "SCORECARD"] as const;
-export type SectionKey = (typeof SECTION_KEYS)[number];
+/** Every section key an answer may hold, in order: the six current ones plus CUB and SCORECARD, which only old analyses have. */
+export const ALL_SECTION_KEYS = ["HEADLINE", "OUTLINE", "SIXTEEN_WORD", "CUB", "OFFER", "TEASE", "INTEL", "SCORECARD"] as const;
+export type SectionKey = (typeof ALL_SECTION_KEYS)[number];
+/**
+ * The sections a new review writes (Promo Model v1): CUB and the scorecard are gone; the prediction
+ * comes from the blind readers. Old answers with CUB or SCORECARD still split and parse.
+ */
+export const SECTION_KEYS = ["HEADLINE", "OUTLINE", "SIXTEEN_WORD", "OFFER", "TEASE", "INTEL"] as const satisfies readonly SectionKey[];
+/** Sections only analyses saved before Promo Model v1 have. */
+export const LEGACY_SECTION_KEYS = ["CUB", "SCORECARD"] as const satisfies readonly SectionKey[];
 
 export const SECTION_LABELS: Record<SectionKey, string> = {
   HEADLINE: "Headline",
@@ -28,7 +36,7 @@ const MARKER = /^[ \t*_`]*<<\s*(\/?)\s*([A-Za-z_ -]+?)\s*>>[ \t*_`]*$/gm;
 
 function keyFor(name: string): SectionKey | null {
   const key = name.trim().toUpperCase().replace(/[\s-]+/g, "_");
-  if ((SECTION_KEYS as readonly string[]).includes(key)) return key as SectionKey;
+  if ((ALL_SECTION_KEYS as readonly string[]).includes(key)) return key as SectionKey;
   if (key === "SIXTEEN_WORD_SALES_LETTER" || key === "16_WORD") return "SIXTEEN_WORD";
   if (key === "EFFECTIVENESS" || key === "SCORE") return "SCORECARD";
   if (key === "PROMO_INTEL") return "INTEL";
@@ -75,14 +83,14 @@ export function splitSections(raw: string, finished = false): SplitSections {
 
 /** The section the AI is writing now (for the live view), or null before the first and after the last. */
 export function activeSection(sections: SplitSections): SectionKey | null {
-  for (const key of SECTION_KEYS) {
+  for (const key of ALL_SECTION_KEYS) {
     const s = sections[key];
     if (s && !s.complete) return key;
   }
   return null;
 }
 
-/** Share of the eight sections finished, 0-100. */
+/** Share of the review's sections finished, 0-100. */
 export function progressPercent(sections: SplitSections): number {
   const done = SECTION_KEYS.filter((key) => sections[key]?.complete).length;
   return Math.round((done / SECTION_KEYS.length) * 100);
@@ -91,6 +99,6 @@ export function progressPercent(sections: SplitSections): number {
 /** Section text only, for storage. */
 export function sectionTexts(sections: SplitSections): Partial<Record<SectionKey, string>> {
   const out: Partial<Record<SectionKey, string>> = {};
-  for (const key of SECTION_KEYS) if (sections[key]) out[key] = sections[key]!.text;
+  for (const key of ALL_SECTION_KEYS) if (sections[key]) out[key] = sections[key]!.text;
   return out;
 }

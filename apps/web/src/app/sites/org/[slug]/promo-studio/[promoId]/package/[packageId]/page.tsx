@@ -41,7 +41,7 @@ export default async function PackagePage({
   return (
     <div className="space-y-4">
       <header className="space-y-2">
-        <Link href={`/promo-studio/${promo.id}?tab=package`} className="text-sm text-accent hover:underline">
+        <Link href={`/promo-studio/${promo.id}?tab=more#package`} className="text-sm text-accent hover:underline">
           ← {promo.title}
         </Link>
         <div className="flex flex-wrap items-start justify-between gap-3">

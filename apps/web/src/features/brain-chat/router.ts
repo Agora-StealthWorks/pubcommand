@@ -10,7 +10,7 @@ import { askJev, type AiEffort, type ChatActivity, type JevQuestion } from "@pub
 /** Data tools by group. BrainChat's own Brain tools and list_organizations are always sent. */
 export const TOOL_GROUPS = {
   track_record: { label: "Track Record", tools: ["track_record_publications", "track_record_trades"], question: "Does answering need stock picks or recommendations (who recommended, bought, sold or holds a stock or ticker), trades, open positions, win rates, returns or track records of publications or editors?" },
-  promos: { label: "Promos", tools: ["promo_search", "promo_get", "promo_results", "promo_best_performers", "promo_lessons"], question: "Does answering need promos, sales letters, promo copy, promo reviews and scores, promo results or copy lessons (Promo Analyzer)?" },
+  promos: { label: "Promos", tools: ["promo_search", "promo_get", "promo_results", "promo_best_performers", "promo_lessons", "promo_model_get"], question: "Does answering need promos, sales letters, promo copy, promo reviews and scores, promo results, copy lessons (Promo Analyzer) or a Promo Model prediction (band, copy factors)?" },
   sales: { label: "Sales", tools: ["sales_report", "sales_breakdown"], question: "Does answering need sales, orders, revenue or average order value figures?" },
   ispy: {
     label: "iSpy",
