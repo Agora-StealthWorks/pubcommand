@@ -112,7 +112,7 @@ export function NewPromoRegistryFields({
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search gurus" aria-label="Search gurus" className="pc-control min-h-9 w-48 text-sm" />
         </div>
         {gurus.length ? (
-          <div className="mt-1 grid max-h-56 gap-1 overflow-y-auto sm:grid-cols-2">
+          <div className="mt-1 grid max-h-56 gap-1 overflow-y-auto pb-1 sm:grid-cols-2">
             {gurus.map((o) => (
               <label key={o.id} className="flex min-h-9 items-center gap-2 text-sm">
                 <input type="checkbox" name="guruId" value={o.id} checked={guruIds.includes(o.id)} onChange={(e) => toggle(o.id, e.target.checked)} />
@@ -124,7 +124,7 @@ export function NewPromoRegistryFields({
           <p className="mt-1 text-sm text-muted">No gurus in the registry for this choice. Ask an admin to add one under Publications.</p>
         )}
         <input ref={guard} tabIndex={-1} aria-hidden defaultValue="" className="pointer-events-none block h-0 w-full opacity-0" />
-        {!guruIds.length ? <p className="text-xs text-muted">Choose at least one guru: the promo&apos;s editor.</p> : null}
+        {!guruIds.length ? <p className="mt-2 text-xs text-muted">Choose at least one guru: the promo&apos;s editor.</p> : null}
       </div>
       {suggestCodes ? (
         <div>

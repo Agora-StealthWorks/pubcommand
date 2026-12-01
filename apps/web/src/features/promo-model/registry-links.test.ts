@@ -32,7 +32,7 @@ describe("promo registry links", () => {
       ids.multi = (await tx.ispyPublication.create({ data: { publisherId: ids.publisher, name: `Two Voices ${S}`, funnel: "front_end" } })).id;
       ids.guru = (await tx.ispyGuru.create({ data: { name: `Guru One ${S}`, aliases: [`G1 ${S}`], publisherId: ids.publisher } })).id;
       ids.guru2 = (await tx.ispyGuru.create({ data: { name: `Guru Two ${S}`, publisherId: ids.publisher } })).id;
-      await tx.ispyGuruPublication.createMany({ data: [{ guruId: ids.guru, publicationId: ids.publication }, { guruId: ids.guru, publicationId: ids.multi }, { guruId: ids.guru2, publicationId: ids.multi }] });
+      await tx.ispyGuruPublication.createMany({ data: [{ guruId: ids.guru, publicationId: ids.publication, role: "editor" }, { guruId: ids.guru, publicationId: ids.multi, role: "editor" }, { guruId: ids.guru2, publicationId: ids.multi, role: "editor" }] });
     });
     clearRegistryCache();
     const t = tenantDb(org.id);
