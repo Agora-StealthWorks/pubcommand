@@ -1,0 +1,102 @@
+import { describe, expect, it } from "vitest";
+import {
+  directoryHref, filterRows, formatMailDate, mailDateOf, NO_FILTERS, pageRows, parseDirectoryParams, sortRows, tierOfRank,
+  type DirectoryRow,
+} from "./directory-core";
+
+const row = (over: Partial<DirectoryRow>): DirectoryRow => ({
+  id: over.id ?? "id", scope: "ours", title: "T", gurus: [], publisher: null, publication: null, creativeCode: null, bucket: null, promoType: null,
+  mailDate: null, tier: null, prediction: null, createdAt: "2026-01-01T00:00:00.000Z", ...over,
+});
+
+describe("tierOfRank", () => {
+  it("maps pull ranks to the five tiers at the stated cut points", () => {
+    expect(tierOfRank(1)).toBe("top10");
+    expect(tierOfRank(0.9)).toBe("top10");
+    expect(tierOfRank(0.899)).toBe("upper");
+    expect(tierOfRank(0.65)).toBe("upper");
+    expect(tierOfRank(0.64)).toBe("middle");
+    expect(tierOfRank(0.35)).toBe("middle");
+    expect(tierOfRank(0.34)).toBe("lower");
+    expect(tierOfRank(0.1)).toBe("lower");
+    expect(tierOfRank(0.09)).toBe("bottom10");
+  });
+  it("is null when there is no result yet", () => {
+    expect(tierOfRank(null)).toBeNull();
+    expect(tierOfRank(undefined)).toBeNull();
+    expect(tierOfRank(Number.NaN)).toBeNull();
+  });
+});
+
+describe("mailDateOf", () => {
+  const d = (s: string) => new Date(`${s}T00:00:00Z`);
+  it("prefers the promo's mail month, then Reporting, then the testbed, then the run start date", () => {
+    const all = { promoMonth: d("2025-03-01"), reportingMonth: d("2025-04-17"), testbedMonth: "2025-05-01", runStartDate: d("2025-06-02") };
+    expect(mailDateOf(all)).toEqual({ value: "2025-03", source: "promo" });
+    expect(mailDateOf({ ...all, promoMonth: null })).toEqual({ value: "2025-04", source: "reporting" });
+    expect(mailDateOf({ ...all, promoMonth: null, reportingMonth: null })).toEqual({ value: "2025-05", source: "testbed" });
+    expect(mailDateOf({ runStartDate: d("2025-06-02") })).toEqual({ value: "2025-06-02", source: "run_start" });
+    expect(mailDateOf({})).toBeNull();
+  });
+  it("formats months and run dates", () => {
+    expect(formatMailDate("2025-03")).toBe("Mar 2025");
+    expect(formatMailDate("2025-06-02")).toBe("2 Jun 2025");
+  });
+});
+
+describe("parseDirectoryParams", () => {
+  it("defaults to Ours, newest mail date first, page 1", () => {
+    expect(parseDirectoryParams({})).toEqual({ scope: "ours", filters: NO_FILTERS, sort: "mail_desc", page: 1 });
+  });
+  it("reads every filter and drops invalid values", () => {
+    const q = parseDirectoryParams(new URLSearchParams("scope=market&q= ai clone &publisher=Paradigm&pub=tpu&type=back_end&tier=top10&band=high&from=2025-01&to=2025-12-31&sort=tier&page=3"));
+    expect(q).toEqual({
+      scope: "market",
+      filters: { q: "ai clone", publisher: "Paradigm", publication: "TPU", type: "back_end", tier: "top10", band: "high", from: "2025-01", to: "2025-12" },
+      sort: "tier",
+      page: 3,
+    });
+    const bad = parseDirectoryParams({ scope: "x", type: "mid", tier: "best", band: "great", sort: "revenue", page: "-2", from: "2025-13" });
+    expect(bad).toEqual({ scope: "ours", filters: NO_FILTERS, sort: "mail_desc", page: 1 });
+  });
+  it("round-trips through directoryHref, resetting the page when a filter changes", () => {
+    const q = parseDirectoryParams({ scope: "market", tier: "upper", page: "2" });
+    expect(directoryHref(q, { page: 3 })).toBe("/promo-studio?scope=market&tier=upper&page=3");
+    expect(directoryHref(q, { filters: { tier: "" } })).toBe("/promo-studio?scope=market");
+    expect(parseDirectoryParams(new URLSearchParams(directoryHref(q, { page: 2 }).split("?")[1]))).toEqual(q);
+  });
+});
+
+describe("filter, sort and page", () => {
+  const rows = [
+    row({ id: "a", title: "Beta", publisher: "Paradigm", gurus: ["Altucher"], creativeCode: "TPU-123", publication: "TPU", bucket: "front_end", mailDate: { value: "2025-03", source: "promo" }, tier: "top10", prediction: { band: "high", backtest: true } }),
+    row({ id: "b", title: "alpha", publisher: "Banyan", mailDate: { value: "2025-05-04", source: "run_start" }, tier: "lower" }),
+    row({ id: "c", title: "Gamma", publisher: "Paradigm", bucket: "back_end" }),
+  ];
+  it("searches title, publisher, guru and code", () => {
+    const by = (q: string) => filterRows(rows, { ...NO_FILTERS, q }).map((r) => r.id);
+    expect(by("altuch")).toEqual(["a"]);
+    expect(by("tpu123")).toEqual(["a"]);
+    expect(by("banyan")).toEqual(["b"]);
+  });
+  it("filters by tier, band, type and mail range", () => {
+    expect(filterRows(rows, { ...NO_FILTERS, tier: "none" }).map((r) => r.id)).toEqual(["c"]);
+    expect(filterRows(rows, { ...NO_FILTERS, band: "high" }).map((r) => r.id)).toEqual(["a"]);
+    expect(filterRows(rows, { ...NO_FILTERS, type: "back_end" }).map((r) => r.id)).toEqual(["c"]);
+    expect(filterRows(rows, { ...NO_FILTERS, from: "2025-04" }).map((r) => r.id)).toEqual(["b"]);
+    expect(filterRows(rows, { ...NO_FILTERS, publisher: "paradigm" }).map((r) => r.id)).toEqual(["a", "c"]);
+  });
+  it("sorts by mail date (no date last), title and tier", () => {
+    expect(sortRows(rows, "mail_desc").map((r) => r.id)).toEqual(["b", "a", "c"]);
+    expect(sortRows(rows, "mail_asc").map((r) => r.id)).toEqual(["a", "b", "c"]);
+    expect(sortRows(rows, "title").map((r) => r.id)).toEqual(["b", "a", "c"]);
+    expect(sortRows(rows, "tier").map((r) => r.id)).toEqual(["a", "b", "c"]);
+  });
+  it("pages 50 at a time and clamps to the last page", () => {
+    const many = Array.from({ length: 120 }, (_, i) => i);
+    expect(pageRows(many, 1)).toMatchObject({ page: 1, pages: 3 });
+    expect(pageRows(many, 3).items).toHaveLength(20);
+    expect(pageRows(many, 9).page).toBe(3);
+    expect(pageRows([], 1)).toEqual({ items: [], page: 1, pages: 1 });
+  });
+});
