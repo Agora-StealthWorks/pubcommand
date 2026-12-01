@@ -140,7 +140,8 @@ describe("the console's complete collection", () => {
     expect(result.scope).toBe("all");
     expect(idsOf(result.rows)).toEqual(idsOf(Object.values(promo).map((id) => ({ id }))));
     const a = result.rows.find((r) => r.id === promo.sentByPull)!;
-    expect(a).toMatchObject({ organizationId: ids.owner, organizationName: `Owner ${suffix}`, brandName: "Alpha", tier: "top10", hasCopy: true, mailDate: { value: "2025-05" } });
+    // The mail date comes from Reporting's sales rows only (none here), never from a pull's stored month.
+    expect(a).toMatchObject({ organizationId: ids.owner, organizationName: `Owner ${suffix}`, brandName: "Alpha", tier: "top10", hasCopy: true, mailDate: null });
     expect(result.options.organizations!.map((o) => o.id)).toEqual(expect.arrayContaining([ids.owner, ids.viewer, ids.optOut]));
   });
 
@@ -166,36 +167,47 @@ describe("an organization's own promos", () => {
   });
 });
 
-describe("Shared by other organizations", () => {
-  it("shows only other organizations' promos shown to all organizations (not market ones), without money or the owner", async () => {
-    const result = await list(ids.viewer, "shared");
-    expect(idsOf(result.rows)).toEqual([promo.sentByPull, promo.sentByMonth, promo.noCopy].sort());
-    for (const row of result.rows) {
+describe("one list: own promos and other organizations' shared promos", () => {
+  it("mixes the organization's own promos with promos other organizations share, marked with the owner's name, without money", async () => {
+    const result = await list(ids.viewer, "ours");
+    expect(result.scope).toBe("ours");
+    expect(idsOf(result.rows)).toEqual([promo.viewerOwn, promo.sentByPull, promo.sentByMonth, promo.noCopy].sort());
+    expect(result.rows.find((r) => r.id === promo.viewerOwn)!.scope).toBe("ours");
+    for (const row of result.rows.filter((r) => r.id !== promo.viewerOwn)) {
       expect(row.scope).toBe("shared");
-      expect(row.organizationName ?? null).toBeNull();
-      expect(row.brandName ?? null).toBeNull();
+      expect(row.organizationName).toBe(`Owner ${suffix}`);
+      expect(row.brandName).toBeTruthy();
+      expect(row.missingLinks).toBeUndefined();
       expect(Object.keys(row).filter((k) => MONEY.test(k))).toEqual([]);
       expect(JSON.stringify(row)).not.toMatch(/"49"|effectiveness/);
     }
-    // The owner organization never sees its own promos here.
-    expect(idsOf((await list(ids.owner, "shared")).rows)).not.toContain(promo.sentByPull);
+    // The Organization filter: "Ours" first, then each other organization with shared promos.
+    expect(result.options.organizations).toEqual([{ id: "ours", label: "Ours" }, { id: ids.owner, label: `Owner ${suffix}` }]);
+    expect(idsOf((await list(ids.viewer, "ours", { filters: { org: "ours" } })).rows)).toEqual([promo.viewerOwn]);
+    expect(idsOf((await list(ids.viewer, "ours", { filters: { org: "others" } })).rows)).toEqual([promo.sentByPull, promo.sentByMonth, promo.noCopy].sort());
+    expect(idsOf((await list(ids.viewer, "ours", { filters: { org: ids.owner, brand: ids.ownerB } })).rows)).toEqual([promo.sentByMonth, promo.noCopy].sort());
+    // The old ?scope=shared link lands on the same list ("others").
+    expect(idsOf((await list(ids.viewer, "shared", { filters: { org: "others" } })).rows)).toEqual([promo.sentByPull, promo.sentByMonth, promo.noCopy].sort());
+    // The owner sees its own promos once, as its own.
+    const owner = await list(ids.owner, "ours");
+    expect(owner.rows.filter((r) => r.id === promo.sentByPull).map((r) => r.scope)).toEqual(["ours"]);
   });
 
   it("an organization's opt-out hides its promos; turning it back on shows them", async () => {
-    expect(idsOf((await list(ids.viewer, "shared")).rows)).not.toContain(promo.optedOut);
+    expect(idsOf((await list(ids.viewer, "ours")).rows)).not.toContain(promo.optedOut);
     await setOrgSharing(ids.optOut, { shareSentPromos: true, shareSentPromoCopy: true }, null);
-    expect(idsOf((await list(ids.viewer, "shared")).rows)).toContain(promo.optedOut);
+    expect(idsOf((await list(ids.viewer, "ours")).rows)).toContain(promo.optedOut);
     await setOrgSharing(ids.optOut, { shareSentPromos: false, shareSentPromoCopy: true }, null);
     expect(await readOrgSharing(ids.optOut)).toEqual({ shareSentPromos: false, shareSentPromoCopy: true });
     const audits = await tenantDb(ids.optOut).auditLog.findMany({ where: { action: "org_settings.promo_sharing_set" } });
     expect(audits.length).toBe(2);
   });
 
-  it("the platform switch off empties the scope and the profile", async () => {
+  it("the platform switch off leaves only the organization's own promos and closes the profile", async () => {
     await setPlatformSharing(false, null);
     try {
-      const result = await list(ids.viewer, "shared");
-      expect(result.rows).toEqual([]);
+      const result = await list(ids.viewer, "ours");
+      expect(idsOf(result.rows)).toEqual([promo.viewerOwn]);
       expect(result.sharing).toBe(false);
       expect(await loadSharedPromo({ organizationId: ids.viewer, console: false }, promo.sentByPull)).toBeNull();
     } finally {
@@ -208,7 +220,8 @@ describe("the read-only profile", () => {
   it("opens a shared promo with its grades and copy, and refuses organization-only, opted-out, market and own promos", async () => {
     const viewer = { organizationId: ids.viewer, console: false };
     const sent = await loadSharedPromo(viewer, promo.sentByPull);
-    expect(sent).toMatchObject({ copyShared: true, owner: null, row: { id: promo.sentByPull, tier: "top10" } });
+    // The owner organization's name is shown (Stephen: organizations see each other's promos openly).
+    expect(sent).toMatchObject({ copyShared: true, owner: { organizationId: ids.owner, organizationName: `Owner ${suffix}`, organizationSlug: "" }, reporting: null, row: { id: promo.sentByPull, tier: "top10" } });
     expect(sent!.view).toMatchObject({ promoId: promo.sentByPull, canScore: false });
     for (const id of [promo.unsent, promo.optedOut, promo.external, promo.viewerOwn, "not-a-uuid"]) expect(await loadSharedPromo(viewer, id)).toBeNull();
   });

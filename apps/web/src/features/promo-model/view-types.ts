@@ -1,5 +1,6 @@
 import type { BucketSource } from "./registry-core";
 import type { PromoRegistryView } from "./registry-links";
+import type { DirectoryMailDate } from "./directory-core";
 /**
  * The contract between the Promo Model pipeline (server, loads data) and the promo record page (UI).
  * Plain serializable data only, so a server component can pass it to client components.
@@ -102,8 +103,10 @@ export type PromoModelView = {
   bucket: PromoBucket | null;
   product: string | null;
   creativeCode: string | null;
-  /** The promo's mail month (YYYY-MM): Reporting's earliest mail date, else the planned month. Optional for older callers. */
+  /** The planned mail month a person set (YYYY-MM), the form default. Optional for older callers. */
   mailMonth?: string | null;
+  /** The Mail date: Reporting's earliest mail date across the promo's codes (with later re-mailings), else the planned or approximate month (reporting-results.ts). */
+  mailDate?: DirectoryMailDate | null;
   codes: { kind: string; code: string }[];
   breakdown: PromoBreakdown | null;
   prediction: PromoPredictionView | null;

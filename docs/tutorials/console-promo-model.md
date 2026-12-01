@@ -112,7 +112,7 @@ it again creates nothing new.
 ## Turn sharing between organizations on or off
 
 The **Sharing** tab decides whether organizations can see other organizations' promos that are set to **All
-organizations** (their directory's **Shared by other organizations** tab). It is on by default.
+organizations** (listed in their Promo Directory with the owner's name). It is on by default.
 
 1. Click **Promo Model → Sharing**.
 2. Tick or untick **Organizations can see other organizations' promos** and click **Save**. Only platform admins can

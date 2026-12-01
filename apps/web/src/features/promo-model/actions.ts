@@ -173,6 +173,8 @@ export async function setPromoModelFields(formData: FormData) {
     actorId: ctx.auth.user.id, action: "promo.model_fields.updated", targetType: "promo", targetId: promo.id,
     metadata: { fields: ["bucket", "mailMonth", "creativeCode"].filter((k) => formData.has(k)) },
   });
+  // "Add creative code" on the Results tab goes back there (its results come from Reporting by the new code).
+  if (field(formData, "returnTab", 20) === "results") redirect(page(promo.id, `tab=results&notice=${enc("Creative code saved.")}`));
   redirect(page(promo.id, `tab=versions&notice=${enc("Scoring details saved.")}`));
 }
 

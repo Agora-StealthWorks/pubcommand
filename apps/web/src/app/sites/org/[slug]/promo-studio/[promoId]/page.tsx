@@ -38,6 +38,7 @@ import { readStaff } from "@/lib/auth";
 import { siteUrl } from "@/lib/request";
 import { OWNER_VISIBLE, readPromoVisibility } from "@/features/promo-model/visibility";
 import { VisibilitySelect } from "@/features/promo-model/ui/visibility-select";
+import { ReportingResults } from "@/features/promo-model/ui/reporting-results";
 import { MissingLinksNotice, missingPromoLinks } from "@/features/promo-model/ui/missing-links";
 
 /** Where a merged promo's link goes: the winner on this site, or on its organization's site when the viewer may open it. */
@@ -157,7 +158,8 @@ export default async function PromoPage({
   const perf = insights.performance.find((row) => row.tier) ?? insights.performance[0] ?? null;
   const similar = tab === "results" ? similarOutcomes({ id: promo.id, vector: scoreVector(digest?.scores), promoType: promo.promoType }, await trainingPairs(ctx.resolved.id, ctx.brand.id)) : null;
   const [calibration, gallery] = tab === "more" ? await Promise.all([calibrationPoints(ctx.resolved.id, ctx.brand.id), bestPerformers(ctx.resolved.id, ctx.brand.id)]) : [[], []];
-  const realScore = promo.performanceScore ?? (perf?.tier ? percentileScore(perf.percentile) : null);
+  // Real results: Reporting's same-list pull for a promo with Reporting sales; the Performance import only as the fallback.
+  const realScore = promo.performanceScore ?? (insights.reporting ? percentileScore(insights.reporting.pull?.rank ?? null) : perf?.tier ? percentileScore(perf.percentile) : null);
   const fk = promo.fkReadingEase != null && promo.fkGradeLevel != null ? { ease: promo.fkReadingEase, grade: promo.fkGradeLevel } : null;
   const attribution = v2?.matches.length && digest ? { publisher: digest.detected.publisher, names: v2.matches.map((m) => m.name).join(", ") } : null;
   const shownLegacyTab = legacy && !busy && tab === "review" ? section : null;
@@ -309,6 +311,7 @@ export default async function PromoPage({
         package: <PackageTab promoId={promo.id} packages={packages} writable={writable} analyzed={Boolean(current)} />,
         results: (
           <div className="space-y-4">
+            {insights.reporting ? <ReportingResults result={insights.reporting} showMoney /> : (
             <section className="rounded-xl border border-line bg-white p-5">
               <h2 className="font-semibold">Real-world results</h2>
               {insights.performance.length ? (
@@ -351,12 +354,31 @@ export default async function PromoPage({
                   })}
                 </div>
               ) : (
-                <p className="mt-2 text-sm text-muted">
-                  No results matched yet. {promo.promoCode ? `Import a sheet with code ${promo.promoCode}` : "Add this promo's code on the Details tab, then import results"} on the{" "}
-                  <Link href="/promo-studio/performance" className="text-accent hover:underline">Performance</Link> page.
-                </p>
+                <div className="mt-2 space-y-2 text-sm text-muted">
+                  <p>
+                    {promo.promoCode
+                      ? `Reporting has no sales for code ${promo.promoCode} yet. Results appear here by themselves once it sells.`
+                      : "Add this promo's creative code (as in Reporting) and its results and Mail date come from Reporting by themselves."}
+                  </p>
+                  {writable && !promo.promoCode ? (
+                    <form action={setPromoModelFields} className="flex max-w-md flex-wrap items-end gap-2">
+                      <input type="hidden" name="promoId" value={promo.id} />
+                      <input type="hidden" name="returnTab" value="results" />
+                      <div className="min-w-0 flex-1">
+                        <Label htmlFor="results-creative">Creative code</Label>
+                        <Input id="results-creative" name="creativeCode" required maxLength={60} placeholder="e.g. TPU UNICORN - 1" />
+                      </div>
+                      <Button type="submit" variant="secondary">Add creative code</Button>
+                    </form>
+                  ) : null}
+                  <p className="text-xs">
+                    Publications that do not report through Reporting can still import results on the{" "}
+                    <Link href="/promo-studio/performance" className="text-accent hover:underline">Performance</Link> page.
+                  </p>
+                </div>
               )}
             </section>
+            )}
             <section className="rounded-xl border border-line bg-white p-5">
               <h2 className="font-semibold">Similar-promo outcomes</h2>
               {similar?.shown ? (

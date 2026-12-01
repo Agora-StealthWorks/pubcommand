@@ -17,7 +17,7 @@ type Values = {
 };
 
 /** Shared by the upload form and the Details tab. */
-export function PromoDetailsFields({ values = {}, options, hideRunAndCode = false }: { values?: Values; options?: DetailsOptions; /** The upload form shows these two up front instead. */ hideRunAndCode?: boolean }) {
+export function PromoDetailsFields({ values = {}, options, hideRunAndCode = false }: { values?: Values; options?: DetailsOptions; /** The upload form asks for the creative code with the publication instead. */ hideRunAndCode?: boolean }) {
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       {options ? (
@@ -74,13 +74,17 @@ export function PromoDetailsFields({ values = {}, options, hideRunAndCode = fals
   );
 }
 
-/** Approximate run start date and promo code: the two optional inputs the upload asks for up front. */
+/**
+ * The promo / creative code and the approximate mail date (the Details tab). The Mail date shown everywhere comes from
+ * Reporting (the earliest mail date of the creative code); this date is only the fallback when Reporting has none.
+ */
 export function RunAndCodeFields({ values = {} }: { values?: Pick<Values, "promoCode" | "runStartDate"> }) {
   return (
     <>
       <div>
-        <Label htmlFor="runStartDate">Approx. date it started running</Label>
+        <Label htmlFor="runStartDate">Approx. mail date (no Reporting data)</Label>
         <Input id="runStartDate" name="runStartDate" type="date" defaultValue={values.runStartDate ? values.runStartDate.toISOString().slice(0, 10) : ""} />
+        <p className="mt-1 text-xs text-muted">Only used when Reporting has no mail date for the creative code.</p>
       </div>
       <div>
         <Label htmlFor="promoCode">Promo / creative code</Label>

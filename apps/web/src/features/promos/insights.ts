@@ -32,6 +32,7 @@ import {
 } from "../../../../../modules/promo-studio/performance";
 import { effectiveTier, overridePercentile, planUndo, parseSnapshots, restoreData, snapshotRow, type RowSnapshot } from "../../../../../modules/promo-studio/imports";
 import { scoreVector, type CalibrationPoint, type TrainingPair } from "../../../../../modules/promo-studio/similar";
+import { loadPromoReporting, reportingPerformance } from "../promo-model/reporting-results";
 import type { ClaimedJob } from "./bulk-queue";
 import { runPromoAnalysis } from "./server";
 
@@ -70,13 +71,21 @@ export async function listPerformance(organizationId: string, brandId: string) {
   return rows.map((row) => ({ ...row, tierLabel: row.tier ? (TIER_LABELS[row.tier as TierKey] ?? row.tier) : null }));
 }
 
-/** Real-world 1-10 score per promo: what a person entered wins, else the results percentile. */
+/** The codes a promo's Reporting results are matched by (promo_codes creative and alias rows, plus promos.promo_code). */
+const REPORTING_CODES = { promoCode: true, bucket: true, codes: { where: { kind: { in: ["creative", "alias"] } }, select: { codeKey: true } } } satisfies Prisma.PromoSelect;
+
+/**
+ * Real-world 1-10 score per promo: what a person entered wins, else the results percentile. Results come from
+ * Reporting (the same-list pull rank) for every promo with Reporting sales; the Performance import (Google Sheet or
+ * upload) is only the fallback for promos with none.
+ */
 export async function realWorldScores(organizationId: string, brandId: string) {
   const db = tenantDb(organizationId);
   const [promos, perf] = await Promise.all([
-    db.promo.findMany({ where: { brandId, deletedAt: null, mergedIntoId: null }, select: { id: true, performanceScore: true } }),
+    db.promo.findMany({ where: { brandId, deletedAt: null, mergedIntoId: null }, select: { id: true, performanceScore: true, ...REPORTING_CODES } }),
     db.promoPerformance.findMany({ where: { brandId, promoId: { not: null } }, select: { promoId: true, percentile: true, tier: true, tierOverride: true } }),
   ]);
+  const reporting = await reportingPerformance(promos);
   const byPromo = new Map<string, { score: number; source: "you" | "results" }>();
   const perfByPromo = new Map<string, number>();
   for (const row of perf) {
@@ -85,8 +94,10 @@ export async function realWorldScores(organizationId: string, brandId: string) {
     if (row.promoId && percentile != null && row.tier) perfByPromo.set(row.promoId, percentile);
   }
   for (const promo of promos) {
+    const fromReporting = reporting.get(promo.id);
+    const percentile = fromReporting ? fromReporting.percentile : (perfByPromo.get(promo.id) ?? null);
     if (promo.performanceScore != null) byPromo.set(promo.id, { score: promo.performanceScore, source: "you" });
-    else if (perfByPromo.has(promo.id)) byPromo.set(promo.id, { score: percentileScore(perfByPromo.get(promo.id)!)!, source: "results" });
+    else if (percentile != null) byPromo.set(promo.id, { score: percentileScore(percentile)!, source: "results" });
   }
   return byPromo;
 }
@@ -97,16 +108,23 @@ export async function brandPromoData(organizationId: string, brandId: string) {
   const promos = await db.promo.findMany({
     // "Platform admins only" promos are hidden from their organization (Publishers & gurus, lessons, gallery, training).
     where: { brandId, deletedAt: null, mergedIntoId: null, ...(await ownerWhere(organizationId)) },
-    select: { id: true, title: true, publisher: true, gurus: true, product: true, promoType: true, promoCode: true, effectivenessScore: true, myScore: true, isBestPerformer: true, analysisStatus: true, createdAt: true, updatedAt: true },
+    select: { id: true, title: true, publisher: true, gurus: true, product: true, promoType: true, promoCode: true, effectivenessScore: true, myScore: true, isBestPerformer: true, analysisStatus: true, createdAt: true, updatedAt: true, bucket: true, codes: REPORTING_CODES.codes },
     orderBy: { createdAt: "desc" },
     take: 1000,
   });
-  const [results, real, perf] = await Promise.all([
+  const [results, real, perf, reporting] = await Promise.all([
     latestResults(organizationId, promos.map((p) => p.id)),
     realWorldScores(organizationId, brandId),
     db.promoPerformance.findMany({ where: { brandId, promoId: { not: null } }, select: { promoId: true, percentile: true, tier: true, cohort: true } }),
+    reportingPerformance(promos),
   ]);
-  const perfByPromo = new Map(perf.map((row) => [row.promoId!, row]));
+  // Tier per promo: Reporting's same-list pull for every promo with Reporting sales (a promo still being measured has
+  // no tier, never the sheet's), else the Performance import.
+  const perfByPromo = new Map<string, { promoId: string | null; percentile: number | null; tier: string | null; cohort: string | null }>(perf.map((row) => [row.promoId!, row]));
+  for (const [promoId, r] of reporting) {
+    if (r.tier) perfByPromo.set(promoId, { promoId, percentile: r.percentile, tier: r.tier, cohort: "Same-list pull (Reporting)" });
+    else perfByPromo.delete(promoId);
+  }
   return { promos, results, real, perfByPromo };
 }
 
@@ -457,11 +475,16 @@ export async function bestPerformers(organizationId: string, brandId: string, li
     }));
 }
 
-/** Results row and display overrides for one promo page. */
+/**
+ * Results and display overrides for one promo page (the owner organization's own page, so first-30-day money is
+ * included). `reporting`: the promo's results from Reporting; when there is one, `performance` (the Performance import's
+ * rows, the Google Sheet fallback) is empty.
+ */
 export async function promoInsights(organizationId: string, brandId: string, promoId: string) {
-  const [performance, overrides] = await Promise.all([
+  const [performance, overrides, reporting] = await Promise.all([
     tenantDb(organizationId).promoPerformance.findMany({ where: { brandId, promoId }, orderBy: { updatedAt: "desc" } }),
     loadOverrides(organizationId, brandId),
+    loadPromoReporting(organizationId, promoId, { includeMoney: true }),
   ]);
-  return { performance, overrides };
+  return { performance: reporting ? [] : performance, reporting, overrides };
 }

@@ -14,11 +14,34 @@ export type NewPromoRegistryData = {
  * sets its publisher and checks its only editor (or its only guru). Publisher and at least one guru are required; the
  * server checks again (features/promos/actions.ts createPromo).
  */
-export function NewPromoRegistryFields({ data }: { data: NewPromoRegistryData }) {
+export function NewPromoRegistryFields({
+  data,
+  suggestCodes,
+}: {
+  data: NewPromoRegistryData;
+  /** The creative code field's suggestions: Reporting's creative codes for the publication's pub code (a server action). */
+  suggestCodes?: (publicationId: string) => Promise<string[]>;
+}) {
   const [publisherId, setPublisherId] = useState("");
   const [publicationId, setPublicationId] = useState("");
   const [guruIds, setGuruIds] = useState<string[]>([]);
   const [q, setQ] = useState("");
+  // Reporting's creative codes for the chosen publication (its pub code is Reporting's item code), kept with the
+  // publication they belong to so a stale list is never shown.
+  const [suggested, setSuggested] = useState<{ publicationId: string; codes: string[] }>({ publicationId: "", codes: [] });
+  const codes = publicationId && suggested.publicationId === publicationId ? suggested.codes : [];
+  useEffect(() => {
+    if (!publicationId || !suggestCodes) return;
+    let live = true;
+    suggestCodes(publicationId)
+      .then((list) => {
+        if (live) setSuggested({ publicationId, codes: list });
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [publicationId, suggestCodes]);
   // Keeps the form from being sent with no guru (the browser shows the message on submit).
   const guard = useRef<HTMLInputElement>(null);
   useEffect(() => guard.current?.setCustomValidity(guruIds.length ? "" : "Choose at least one guru (the promo's editor)."), [guruIds]);
@@ -103,6 +126,24 @@ export function NewPromoRegistryFields({ data }: { data: NewPromoRegistryData })
         <input ref={guard} tabIndex={-1} aria-hidden defaultValue="" className="pointer-events-none block h-0 w-full opacity-0" />
         {!guruIds.length ? <p className="text-xs text-muted">Choose at least one guru: the promo&apos;s editor.</p> : null}
       </div>
+      {suggestCodes ? (
+        <div>
+          <label htmlFor="promoCode" className="text-sm font-medium">
+            Creative code <span className="font-normal text-muted">(optional)</span>
+          </label>
+          <input id="promoCode" name="promoCode" maxLength={80} list="reporting-codes" placeholder="e.g. TPU UNICORN - 1" className="pc-control mt-1 w-full" autoComplete="off" />
+          <datalist id="reporting-codes">
+            {codes.map((code) => (
+              <option key={code} value={code} />
+            ))}
+          </datalist>
+          <p className="mt-1 text-xs text-muted">
+            {codes.length
+              ? `${codes.length} codes from Reporting for this publication: start typing or pick one.`
+              : "As in Reporting. Results and the Mail date come from Reporting by this code; pick a publication to see its codes."}
+          </p>
+        </div>
+      ) : null}
     </fieldset>
   );
 }

@@ -94,7 +94,9 @@ own organization and need the app's read permission in the brand; platform agent
   always left out and no tool returns Reporting sales money (only the imported IRIS rows keep their own figures):
   - `promo_search`: the brand's promos, newest first, each with `predicted` (band, percentile 0-100,
     `pre_mail` or `backtest`), `results_tier` (Top 10%, Upper, Middle, Lower, Bottom 10% from the
-    same-list pull rank; null with no result yet), `mail_month`, bucket and creative code.
+    same-list pull rank; null with no result yet), `mail_month`, `mail_date` with `mail_date_source` (`reporting`: Reporting's earliest mail date for the creative code;
+    `planned`; `approx`) and `mailed_again` (later mail months), bucket and creative code. `promo_get` and
+    `promo_model_get` carry the same mail-date fields.
     `legacy_score` / `legacy_best_performer` appear only when the retired review had them.
   - `promo_get`: one promo's publisher, publication (name, pub code, funnel) and gurus from the Publications registry
     (`linked: false` when it is only the promo's old text), `bucket` with `bucket_source`, breakdown, prediction (band, percentile, parts with details, context,

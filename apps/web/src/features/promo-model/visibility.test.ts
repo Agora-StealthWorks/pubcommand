@@ -91,7 +91,8 @@ afterAll(async () => {
 
 const valueOf = async (id: string) => (await readPromoVisibility(id))!;
 const list = (organizationId: string, scope: "ours" | "shared" | "market" | "all", extra: { console?: boolean } = {}) =>
-  listDirectory({ organizationId, scope, filters: { ...NO_FILTERS, q: tag }, sort: "title", page: 1, ...extra });
+  // "shared": the one list narrowed to other organizations' promos (the old tab is the Organization filter "others").
+  listDirectory({ organizationId, scope: scope === "shared" ? "ours" : scope, filters: { ...NO_FILTERS, q: tag, ...(scope === "shared" ? { org: "others" } : {}) }, sort: "title", page: 1, ...extra });
 const idsOf = async (p: ReturnType<typeof list>) => (await p).rows.map((r) => r.id).sort();
 
 describe("the default rule", () => {
@@ -102,9 +103,10 @@ describe("the default rule", () => {
     expect((await valueOf(promo.outsidePubOnly)).value).toBe("all");
     expect((await valueOf(promo.bare)).value).toBe("organization");
     expect((await valueOf(promo.external)).value).toBe("all");
-    // Console-workspace promos (not market ones) stay with platform admins, even with a code and an outside publisher.
-    expect((await valueOf(promo.consoleBare)).value).toBe("platform");
-    expect((await valueOf(promo.consoleLinked)).value).toBe("platform");
+    // Console-workspace promos follow the same rule (the "Platform admins only" default was removed): no links and no
+    // code → organization; a creative code → all organizations.
+    expect((await valueOf(promo.consoleBare)).value).toBe("organization");
+    expect((await valueOf(promo.consoleLinked)).value).toBe("all");
   });
 
   it("fails closed: a deleted publication or publisher never makes a promo shown to all organizations", async () => {
@@ -171,7 +173,7 @@ describe("read paths", () => {
   it("other organizations see only promos shown to all organizations, in the list and the profile", async () => {
     const shared = await idsOf(list(ids.viewer, "shared"));
     expect(shared).toEqual(expect.arrayContaining([promo.linkedWithCode, promo.outside, promo.outsidePubOnly]));
-    expect(shared).not.toContain(promo.consoleLinked);
+    expect(shared).toContain(promo.consoleLinked);
     expect(shared).not.toContain(promo.linkedNoCode);
     expect(shared).not.toContain(promo.bare);
     expect(shared).not.toContain(promo.consoleBare);
@@ -213,17 +215,24 @@ describe("read paths", () => {
     }
   });
 
-  it("a console promo is shared only when a platform admin sets it to All organizations", async () => {
+  it("a console promo follows the normal default; a platform admin can still set it either way", async () => {
     const viewer = { organizationId: ids.viewer, console: false };
-    expect(await loadSharedPromo(viewer, promo.consoleLinked)).toBeNull();
-    await setPromoVisibility(promo.consoleLinked, "all", null);
+    // A creative code: shown to all organizations by default. No links and no code: the console's own.
+    expect(await loadSharedPromo(viewer, promo.consoleLinked)).not.toBeNull();
+    expect(await idsOf(list(ids.viewer, "shared"))).toContain(promo.consoleLinked);
+    expect(await loadSharedPromo(viewer, promo.consoleBare)).toBeNull();
+    await setPromoVisibility(promo.consoleLinked, "organization", null);
+    await setPromoVisibility(promo.consoleBare, "all", null);
     try {
-      expect(await idsOf(list(ids.viewer, "shared"))).toContain(promo.consoleLinked);
-      expect(await loadSharedPromo(viewer, promo.consoleLinked)).not.toBeNull();
+      expect(await idsOf(list(ids.viewer, "shared"))).not.toContain(promo.consoleLinked);
+      expect(await loadSharedPromo(viewer, promo.consoleLinked)).toBeNull();
+      expect(await idsOf(list(ids.viewer, "shared"))).toContain(promo.consoleBare);
     } finally {
       await setPromoVisibility(promo.consoleLinked, null, null);
+      await setPromoVisibility(promo.consoleBare, null, null);
     }
-    expect(await idsOf(list(ids.viewer, "shared"))).not.toContain(promo.consoleLinked);
+    expect(await idsOf(list(ids.viewer, "shared"))).toContain(promo.consoleLinked);
+    expect(await idsOf(list(ids.viewer, "shared"))).not.toContain(promo.consoleBare);
   });
 
   it("\"Platform admins only\" hides a promo from its own organization, other organizations and organization agents", async () => {
@@ -290,7 +299,7 @@ describe("read paths", () => {
   it("the console lists every promo with its visibility and the Missing publisher or guru filter", async () => {
     const all = await list(ids.console, "all", { console: true });
     const byId = new Map(all.rows.map((r) => [r.id, r]));
-    expect(byId.get(promo.consoleBare)?.visibility).toEqual({ value: "platform", source: "default", defaultValue: "platform" });
+    expect(byId.get(promo.consoleBare)?.visibility).toEqual({ value: "organization", source: "default", defaultValue: "organization" });
     expect(byId.get(promo.bare)?.missingLinks).toBe(true);
     expect(byId.get(promo.outside)?.missingLinks).toBe(false);
     const missing = await listDirectory({ organizationId: ids.console, scope: "all", console: true, filters: { ...NO_FILTERS, q: tag, links: "missing" }, sort: "title", page: 1 });

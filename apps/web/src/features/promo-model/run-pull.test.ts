@@ -104,4 +104,25 @@ describe("promo-model.pull", () => {
     expect(earlyRow.pullMeasuredAt?.toISOString()).toBe("2025-07-21T04:00:00.000Z");
     expect(after.find((row) => row.id === late.id)!.pullRank).toBeNull();
   });
+
+  it("takes the mail month from Reporting's earliest mail_date (any row of the code) and flags re-runs; frozen rows stay", async () => {
+    const want = computePulls(rows);
+    const target = want.find((p) => !p.isRerun)!;
+    expect(target).toBeDefined();
+    const frozenBefore = await platformTx((tx) => tx.promoPull.findFirstOrThrow({ where: { kind: "frozen30", source: "reporting", codeKey: target.codeKey, bucket: target.bucket } }));
+    // An earlier mailing of the same code (spelled differently, on a row with no list): 4 months before its first sale.
+    const first = new Date(`${target.firstSale}T00:00:00Z`);
+    const early = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() - 4, 1));
+    await platformTx((tx) =>
+      tx.salesRecord.create({ data: { saleDate: first, creativeCode: ` ${target.creativeCode.toLowerCase()} `, vendor: "", pubType: "Front-End", orders: 0, revenueCents: 0n, mailDate: early } }),
+    );
+    await runPromoModelPull({ now: new Date("2025-07-23T04:00:00Z") });
+    const current = await platformTx((tx) => tx.promoPull.findFirstOrThrow({ where: { kind: "current", source: "reporting", codeKey: target.codeKey, bucket: target.bucket } }));
+    expect(current.mailMonth?.toISOString().slice(0, 10)).toBe(early.toISOString().slice(0, 10));
+    // First sale more than 60 days after the mail month: a re-run.
+    expect(current.isRerun).toBe(true);
+    // The frozen 30-day row is never rewritten (its mail month and re-run flag stay as first saved).
+    const frozenAfter = await platformTx((tx) => tx.promoPull.findFirstOrThrow({ where: { id: frozenBefore.id } }));
+    expect({ mailMonth: frozenAfter.mailMonth, isRerun: frozenAfter.isRerun, computedAt: frozenAfter.computedAt }).toEqual({ mailMonth: frozenBefore.mailMonth, isRerun: frozenBefore.isRerun, computedAt: frozenBefore.computedAt });
+  });
 });

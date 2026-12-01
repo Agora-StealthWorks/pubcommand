@@ -307,6 +307,7 @@ async function recentPromos(where: Prisma.PromoWhereInput, take = RECENT): Promi
       promoType: r.promoType,
       createdAt: r.createdAt.toISOString(),
       codeKey: creative?.codeKey ?? promoCodeKeys(r.promoCode)[0] ?? null,
+      codeKeys: [...new Set([creative?.codeKey, ...promoCodeKeys(r.promoCode)].filter((k): k is string => Boolean(k)))],
       predictionId: r.currentPredictionId,
       mailMonth: r.mailMonth,
       runStartDate: r.runStartDate,

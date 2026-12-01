@@ -6,9 +6,12 @@
 import type { PromoBand, PromoBucket } from "./view-types";
 
 /**
- * ours: the viewer's organization (every brand it may see); market: the market library (external promos); shared:
- * promos other organizations share with all organizations (visibility.ts, sharing.ts); all: the console's complete collection (every
- * live promo of every organization and brand, the market library included).
+ * As a page scope: ours: an organization's directory, its own promos (every brand it may see) AND every promo other
+ * organizations share with all organizations (visibility.ts, sharing.ts) in one list; market: the market library
+ * (external promos); all: the console's complete collection (every live promo of every organization and brand, the
+ * market library included). As a row's scope: ours (the viewer's own), shared (another organization's, opened
+ * read-only at /promo-studio/shared/<id>), market. "shared" is no longer a page scope: `?scope=shared` opens the one
+ * list with the Organization filter "others".
  */
 export type DirectoryScope = "ours" | "market" | "shared" | "all";
 
@@ -55,28 +58,40 @@ export function tierOfRank(rank: number | null | undefined): DirectoryTier | nul
 
 /** The date shown in the Mail date column, and where it came from. */
 export type DirectoryMailDate = {
-  /** "YYYY-MM" for a mail month, "YYYY-MM-DD" for a run start date. */
+  /** "YYYY-MM" for a mail month, "YYYY-MM-DD" for an approximate run start date. */
   value: string;
-  /** promo: the promo's own mail month; reporting: Reporting's earliest mail date; testbed: the testbed mail-month list; run_start: the run start date only (shown greyed). */
+  /**
+   * reporting: Reporting's earliest mail date across the promo's creative codes ("Mail date"); promo: the planned mail
+   * month a person set ("Planned mail date"); testbed: the testbed mail-month list and run_start: the old approximate
+   * run start date (both "Approx. mail date (no Reporting data)", shown greyed).
+   */
   source: "promo" | "reporting" | "testbed" | "run_start";
+  /** Reporting only: the later months the promo was mailed again (YYYY-MM, ascending). */
+  later?: string[];
 };
 
 const ymd = (d: Date | null | undefined) => (d && !Number.isNaN(d.getTime()) ? d.toISOString().slice(0, 10) : null);
 
 /**
- * The mail date, in this order: the promo's mail month, Reporting's earliest mail date for its creative code, the
- * testbed's mail month for the code, and only then the run start date (which the page shows greyed). Null when none.
+ * The mail date, in this order: Reporting's mail dates for the promo's creative codes (the earliest, with the later
+ * re-mailings), the promo's planned mail month, the testbed's mail month for the code, and only then the old run
+ * start date. Null when none.
  */
 export function mailDateOf(input: {
-  promoMonth?: Date | null;
+  /** Reporting's distinct mail months (YYYY-MM or YYYY-MM-DD) across the promo's codes. */
+  reportingMonths?: readonly string[] | null;
+  /** Reporting's earliest mail date (when reportingMonths is not given). */
   reportingMonth?: Date | null;
+  promoMonth?: Date | null;
   testbedMonth?: string | null;
   runStartDate?: Date | null;
 }): DirectoryMailDate | null {
-  const promo = ymd(input.promoMonth);
-  if (promo) return { value: promo.slice(0, 7), source: "promo" };
+  const months = [...new Set((input.reportingMonths ?? []).map((m) => m.slice(0, 7)).filter((m) => /^\d{4}-\d{2}$/.test(m)))].sort();
+  if (months.length) return { value: months[0]!, source: "reporting", ...(months.length > 1 ? { later: months.slice(1) } : {}) };
   const reporting = ymd(input.reportingMonth);
   if (reporting) return { value: reporting.slice(0, 7), source: "reporting" };
+  const promo = ymd(input.promoMonth);
+  if (promo) return { value: promo.slice(0, 7), source: "promo" };
   const testbed = /^\d{4}-\d{2}/.exec(input.testbedMonth?.trim() ?? "")?.[0];
   if (testbed) return { value: testbed, source: "testbed" };
   const run = ymd(input.runStartDate);
@@ -92,6 +107,27 @@ export function formatMailDate(value: string): string {
   if (!m) return value;
   const month = MONTHS[Number(m[2]) - 1] ?? m[2];
   return m[3] ? `${Number(m[3])} ${month} ${m[1]}` : `${month} ${m[1]}`;
+}
+
+/** The label of a mail date by where it came from. */
+export function mailDateLabel(date: Pick<DirectoryMailDate, "source">): string {
+  if (date.source === "reporting") return "Mail date";
+  if (date.source === "promo") return "Planned mail date";
+  return "Approx. mail date (no Reporting data)";
+}
+
+/**
+ * The mail date for AI agents' JSON: `mail_date` (YYYY-MM), where it came from (`reporting`, `planned` or `approx`),
+ * and the later months it was mailed again.
+ */
+export function mailDateJson(date: DirectoryMailDate | null | undefined): { mail_date: string | null; mail_date_source: "reporting" | "planned" | "approx" | null; mailed_again: string[] } {
+  if (!date) return { mail_date: null, mail_date_source: null, mailed_again: [] };
+  return { mail_date: date.value.slice(0, 7), mail_date_source: date.source === "reporting" ? "reporting" : date.source === "promo" ? "planned" : "approx", mailed_again: date.later ?? [] };
+}
+
+/** "Mailed again: Sep 2025, Jan 2026", or null. */
+export function mailedAgainText(date: Pick<DirectoryMailDate, "later"> | null | undefined): string | null {
+  return date?.later?.length ? `Mailed again: ${date.later.map(formatMailDate).join(", ")}` : null;
 }
 
 /** One row of the directory: one promo profile. No money fields. */
@@ -122,7 +158,7 @@ export type DirectoryRow = {
   legacy?: { publisher: boolean; publication: boolean; gurus: boolean };
   /** Who decided the bucket (registry-core BucketSource). */
   typeSource?: string | null;
-  /** The owner organization and brand (console rows and the viewer's own rows; never set on shared rows). */
+  /** The owner organization and brand (console rows, the viewer's own rows and other organizations' shared rows). */
   organizationId?: string | null;
   organizationName?: string | null;
   brandId?: string | null;
@@ -156,7 +192,7 @@ export type DirectoryFilters = {
   /** Mail date range, "YYYY-MM" (inclusive), or "". Rows with no mail date are left out when either is set. */
   from: string;
   to: string;
-  /** Owner organization and brand (ids), or "". */
+  /** Owner organization: "ours", "others" (other organizations' shared promos), an organization id, or "". Brand: an id or "". */
   org: string;
   brand: string;
   copy: DirectoryCopy | "";
@@ -184,11 +220,14 @@ function monthParam(value: string): string {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const uuidParam = (value: string) => (UUID.test(value) ? value.toLowerCase() : "");
+/** The Organization filter: "ours", "others" (other organizations' shared promos) or an organization id. */
+const orgParam = (value: string) => (value === "ours" || value === "others" ? value : uuidParam(value));
 
 /** The page's query params → a valid query; anything unknown falls back to the default. */
 export function parseDirectoryParams(params: Params): DirectoryQuery {
   const asked = read(params, "scope");
-  const scope: DirectoryScope = asked === "market" || asked === "shared" || asked === "all" ? asked : "ours";
+  // "shared" was a separate tab; it is now the Organization filter preset "others" on the one list.
+  const scope: DirectoryScope = asked === "market" || asked === "all" ? asked : "ours";
   const copy = read(params, "copy");
   const type = read(params, "type");
   const tier = read(params, "tier");
@@ -209,7 +248,7 @@ export function parseDirectoryParams(params: Params): DirectoryQuery {
       band: band === "low" || band === "middle" || band === "high" || band === "none" ? band : "",
       from: monthParam(read(params, "from")),
       to: monthParam(read(params, "to")),
-      org: uuidParam(read(params, "org")),
+      org: orgParam(read(params, "org")) || (asked === "shared" ? "others" : ""),
       brand: uuidParam(read(params, "brand")),
       copy: copy === "has" || copy === "missing" ? copy : "",
       links: read(params, "links") === "missing" ? "missing" : "",
@@ -267,7 +306,7 @@ export function filterRows(rows: readonly DirectoryRow[], f: DirectoryFilters): 
     if (f.type && r.bucket !== f.type) return false;
     if (f.tier && (f.tier === "none" ? r.tier !== null : r.tier !== f.tier)) return false;
     if (f.band && (f.band === "none" ? r.prediction !== null : r.prediction?.band !== f.band)) return false;
-    if (f.org && r.organizationId !== f.org) return false;
+    if (f.org === "ours" ? r.scope !== "ours" : f.org === "others" ? r.scope !== "shared" : f.org && r.organizationId !== f.org) return false;
     if (f.brand && r.brandId !== f.brand) return false;
     if (f.copy && (f.copy === "has") !== Boolean(r.hasCopy)) return false;
     if (f.links === "missing" && !r.missingLinks) return false;

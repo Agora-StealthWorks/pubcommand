@@ -7,7 +7,8 @@
  *   page), and its publisher is not hidden from the viewer. The copy (versions, breakdown, copy factors) only when the
  *   owner also shares the copy.
  * - The console (platform staff) reads any live promo of any organization, whatever its visibility.
- * Never returns money: the row is the directory's row (tier, grades, mail date), and the record view has scoring off.
+ * Never returns money: the row is the directory's row (tier, grades, mail date), Reporting's results come without orders
+ * or revenue, and the record view has scoring off. The owner organization's name is shown.
  * Another organization never sees draft versions (nor a draft's factors or prediction), nor registry records hidden from it.
  */
 import { platformTx } from "@pubcommand/db";
@@ -16,6 +17,7 @@ import { directoryRowOf, type DirectoryRow } from "./directory";
 import { loadPromoRegistryFor, loadRegistryIndex, orgRegistry } from "./registry-links";
 import { readPlatformSharing } from "./sharing";
 import { loadPromoModelView } from "./view";
+import { loadPromoReporting, type PromoReportingResult } from "./reporting-results";
 import type { PromoModelView } from "./view-types";
 
 export type SharedPromo = {
@@ -23,8 +25,10 @@ export type SharedPromo = {
   /** The promo's copy may be shown (versions, breakdown, factors): `view` is set. */
   copyShared: boolean;
   view: PromoModelView | null;
-  /** The console only: who owns it. */
+  /** Who owns it (organizations see the owner's name: promos are shared openly; the slug is set for the console only). */
   owner: { organizationId: string; organizationName: string; organizationSlug: string; brandName: string } | null;
+  /** Results from Reporting (no money), or null. */
+  reporting: PromoReportingResult | null;
   /** The console only: no registry publisher or no guru yet ("Add publisher and guru"). */
   missingLinks: boolean;
 };
@@ -95,7 +99,9 @@ export async function loadSharedPromo(viewer: { organizationId: string; console:
     row,
     copyShared,
     view,
-    owner: viewer.console ? { organizationId: source.organizationId, organizationName: source.organizationName, organizationSlug: source.organizationSlug, brandName: source.brandName } : null,
+    owner: { organizationId: source.organizationId, organizationName: source.organizationName, organizationSlug: viewer.console ? source.organizationSlug : "", brandName: source.brandName },
+    // Real results from Reporting: grades, lists, dates; never money for anyone but the owner (this is never the owner).
+    reporting: await loadPromoReporting(source.organizationId, promoId, { includeMoney: false }),
     missingLinks: viewer.console && source.missingLinks,
   };
 }

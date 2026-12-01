@@ -2,8 +2,8 @@ import { aiConfigured } from "@pubcommand/ai";
 import { Button, Input, Label, Textarea } from "@pubcommand/ui";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
-import { createPromo } from "@/features/promos/actions";
-import { PromoDetailsFields, RunAndCodeFields } from "@/features/promos/details-fields";
+import { createPromo, suggestReportingCodes } from "@/features/promos/actions";
+import { PromoDetailsFields } from "@/features/promos/details-fields";
 import { getPickerOptions } from "@/features/pubsetup/read";
 import { promoPage } from "@/features/promos/guard";
 import { InsightsNav } from "@/features/promos/insights-view";
@@ -65,13 +65,12 @@ export default async function NewPromoPage({
               <summary className="cursor-pointer text-sm font-semibold text-accent">…or paste the copy</summary>
               <Textarea name="pasted" rows={10} className="mt-2" placeholder="Paste the full promo copy" />
             </details>
-            {registry ? <NewPromoRegistryFields data={registry} /> : null}
+            {registry ? <NewPromoRegistryFields data={registry} suggestCodes={suggestReportingCodes} /> : null}
             <div>
               <Label htmlFor="promo-title">Title</Label>
               <Input id="promo-title" name="title" maxLength={200} placeholder="Defaults to the file name" />
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <RunAndCodeFields />
               <div>
                 <Label htmlFor="bucket">Front-end or back-end</Label>
                 <select id="bucket" name="bucket" defaultValue="" className="pc-control mt-1 w-full">
@@ -86,7 +85,7 @@ export default async function NewPromoPage({
               </div>
             </div>
             <p className="-mt-3 text-xs text-muted">
-              Optional. The creative code links the promo to its sales and its product; front-end or back-end and the mail month let the
+              Optional. The creative code links the promo to its Reporting sales (its results and Mail date) and its product; front-end or back-end and the planned mail month let the
               Promo Model predict how it will pull. Predicting reads about 150,000 tokens and takes a few minutes.
             </p>
             <details>

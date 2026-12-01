@@ -31,10 +31,10 @@ The **Promo Directory** is the first page you see when you open **Promos**. It i
 
 1. In the left menu, click **Promos** → **Promo Directory**.
    *You'll see:* **Promo Directory** at the top and a filter bar right above the table.
-2. In the filter bar, pick one of the three tabs:
-   - **Our promos**: every promo of your organization, from all its brands (for example both Monument Traders Alliance and The Oxford Club). If you can only work in one brand, you only see that brand.
-   - **Shared by other organizations**: promos other organizations on PubCommand share with everyone, read-only (see below).
+2. In the filter bar, pick one of the two tabs:
+   - **Promos**: every promo of your organization, from all its brands (for example both Monument Traders Alliance and The Oxford Club), **and** the promos other organizations on PubCommand share with everyone, all in one list. Other organizations' promos show their organization's name and open read-only (see below). If you can only work in one brand, you only see that brand of your own promos.
    - **Market**: other publishers' promos the PubCommand team collected, read-only.
+   To see only your own promos, click **Ours only** (click it again to see everything). Or pick an organization in the **Organization** drop-down: **Ours**, one organization, or **Other organizations**.
 3. Type in the search box to find a title, publisher, guru or code.
 4. Narrow the list with the drop-downs: **All brands** (when your organization has more than one), **All publishers**, **All publications**, **All gurus**, **Any type** (Front-end or Back-end), **Any tier**, **Any prediction**, **Copy: any** (**Has copy** or **Missing copy**), and the **Mailed … to …** months. Choose how to sort (**Newest mail date**, **Oldest mail date**, **Title A–Z**, **Best tier first**). Click **Apply**.
    The publisher, publication and guru lists work together: pick a publisher and the other two only show that publisher's publications and gurus. Pick a publication and its publisher is chosen for you, and only its gurus are left. Pick a guru and only that guru's publications are left.
@@ -43,10 +43,10 @@ The **Promo Directory** is the first page you see when you open **Promos**. It i
 
 What the columns mean:
 - **Promo**: the title, with the guru(s) underneath. **Copy needed** in orange means the promo has results but no copy yet.
-- **Brand**: which of your brands it belongs to (only when your organization has more than one).
+- **Organization · Brand** (or **Brand**): whose promo it is. Other organizations' promos show their name and **read-only**.
 - **Publisher**, **Pub** (the publication code, like TPU) and **Creative code**. Publisher, publication and gurus come from the **Publications** list that PubCommand admins keep. Grey, slanted text means the promo is not linked to that list yet.
 - **Type**: Front-end or Back-end. It comes from the promo's publication. Hover over it to see where it came from.
-- **Mail date**: the month it first mailed, like "Mar 2025". A grey date means no mail date is known yet and it shows the date the promo started running instead.
+- **Mail date**: the month it first mailed, like "Mar 2025", from **Reporting** (the earliest mail date of the promo's creative code). If it was mailed again later you see "again Sep 2025" under it. A grey, slanted date means Reporting has no mail date yet: **planned** is the planned mail month someone typed in, **approx.** is an older rough date.
 - **Tier**: how the promo really sold compared with other promos sent to the same lists: **Top 10%**, **Upper**, **Middle**, **Lower** or **Bottom 10%**. A dash means there is no result yet.
 - **Predicted**: the Promo Model's band (**High**, **Middle** or **Low**). **backtest** next to it means it was scored after the promo mailed, so it is not a real forecast.
 
@@ -72,8 +72,7 @@ Tips:
    both are chosen, and your file and pasted copy stay in the form.
 4. Optional but helpful:
    - **Title**.
-   - **Approx. date it started running**, so the AI knows when it ran.
-   - **Promo / creative code**, to link it to its sales and its product.
+   - **Creative code** (just under the publication), exactly as in Reporting, like `TPU UNICORN - 1`. Pick a publication first and its creative codes from Reporting show up as suggestions while you type. The code links the promo to its sales: its results and its **Mail date** then come from Reporting by themselves.
    - **Front-end or back-end**, and the **Planned mail month**. The prediction needs front-end or back-end (or the promo type), and uses the mail month to judge timing.
    - **Details**: publisher, guru(s), product, price, promo type and status. Leave blanks and the AI fills them in.
 5. Click **Upload and analyze**.
@@ -175,18 +174,38 @@ Other organizations on PubCommand share some of their promos with everyone, so y
 promos shown to all organizations, and never their revenue, orders or any other money.
 
 1. In the left menu, click **Promos** → **Promo Directory**.
-2. In the filter bar, click **Shared by other organizations**.
-3. Search and filter the same way as **Our promos**.
-4. Click a promo to open its read-only page. The top says **Shared by another organization · read-only**.
-   *You'll see:* an **At a glance** box with the publisher, publication, guru, creative code, type, mail date, the real
-   **Result** (grade and tier) and the **Predicted** grade. If the other organization shares its copy, the page also shows
+2. They are already in the list, marked with their organization's name. To see only them, pick **Other organizations** in the **Organization** drop-down and click **Apply**.
+3. Search and filter the same way as for your own promos.
+4. Click a promo to open its read-only page. The top shows the organization's name and **read-only**.
+   *You'll see:* an **At a glance** box with the publisher, publication, guru, creative code, type, **Mail date**, the real
+   **Result** (grade and tier) and the **Predicted** grade, and, when the promo has sales in Reporting, a **Real-world
+   results** box with its grade, percentile, lists, mail dates and first and last sale (never orders or revenue). If the other organization shares its copy, the page also shows
    the headline, the **Breakdown**, **Copy factors** and **Versions & drafts**. If not, it says so.
 
 Good to know:
+- They are in the same list as your own promos. Click **Ours only** to hide them, or pick **Other organizations** in the **Organization** drop-down to see only them.
 - Which promos show here: by default, promos with a creative code and promos of publishers that are not on PubCommand. A promo of a PubCommand organization's publication without a creative code stays with its organization. PubCommand's platform admins can change this for any promo.
 - You can't edit, add drafts to or score another organization's promo.
-- If you don't see the **Shared by other organizations** tab, PubCommand has sharing turned off for now.
+- If you never see other organizations' promos, PubCommand has sharing turned off for now.
 - Your organization admin decides whether your own promos are shared at all: **Settings → General → Promo sharing**.
+
+## See a promo's real results (from Reporting)
+
+Results come straight from **Reporting**, PubCommand's copy of the daily sales. You don't import anything.
+
+1. Open the promo and click the **Results** tab.
+   *You'll see:* **Real-world results · From Reporting** with:
+   - the grade and percentile, like **A- · Upper**: how it sold against promos sent to the same lists;
+   - **Orders, first 30 days** and **Revenue, first 30 days** (only your organization sees these);
+   - **Lists**, **Mail date**, **First sale** and **Last sale**, and **Mailed again** when it went out again later.
+2. No results? The promo needs its creative code. Type it in **Add creative code** on the Results tab (or click **Add
+   creative code** at the top of the page) and click **Add creative code**. Results and the Mail date appear by themselves.
+
+Good to know:
+- The code is matched like Reporting does: spaces, dashes and capital letters don't matter (`TPU UNICORN - 1` = `tpu unicorn 1`).
+- The grade appears about 30 days after the promo mails, once it has sold on at least 3 lists.
+- The top of the promo page shows the **Mail date** from Reporting. Without Reporting data it says **Planned mail date** or **Approx. mail date (no Reporting data)**.
+- A promo with no sales in Reporting can still use results imported on the **Performance** page (your own sheet). Organizations whose publications report through Reporting see "Not needed: results come from Reporting" there.
 
 ## Add the copy to a promo that has results but no copy
 

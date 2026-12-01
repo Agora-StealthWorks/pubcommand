@@ -109,7 +109,8 @@ export type AnalysisContextInput = {
   /** True when the model sees the rendered PDF, false for text only. */
   visual: boolean;
   title: string;
-  runStartDate: string | null;
+  /** The Mail date: Reporting's earliest mail date for the promo's code (YYYY-MM), else its planned or approximate one, with its label. */
+  mailDate: string | null;
   promoCode: string | null;
 };
 
@@ -188,7 +189,7 @@ export function analysisContext(input: AnalysisContextInput): string {
       ? `# From ${brandName}'s Brain (background, not facts about this promo)\n${input.brainNotes.map((n) => `## ${n.title}\n${n.body.slice(0, 1500)}`).join("\n")}`
       : "",
     modalityBlock(input.visual),
-    [`# This promo`, `Title: ${input.title}`, input.runStartDate ? `Started running around: ${input.runStartDate}` : "", input.promoCode ? `Promo code: ${input.promoCode}` : ""].filter(Boolean).join("\n"),
+    [`# This promo`, `Title: ${input.title}`, input.mailDate ? input.mailDate : "", input.promoCode ? `Promo code: ${input.promoCode}` : ""].filter(Boolean).join("\n"),
   ];
   return blocks.filter((b) => b.trim()).join("\n\n");
 }
