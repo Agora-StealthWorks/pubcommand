@@ -4,7 +4,7 @@ app: console
 category: Platform staff
 audience: platform-admin
 order: 21
-summary: "How to read the Promo Model page (console sidebar: Promos → Promo Model): is the model's prediction matching real results, which alarms are on, which copy rules held up, and how to review possible duplicate promos."
+summary: "How to read the Promo Model page (console sidebar: Promos → Promo Model): how the model works, is its prediction matching real results, which alarms are on, which copy rules held up, how to review possible duplicate promos, and how to test other AI models in the Playground."
 ---
 
 # Promo Model: tracking and rules (staff)
@@ -79,6 +79,33 @@ Some promos look alike but the clean-up was not sure they are the same, so it se
 
 You need Master Brain access to see the buttons. Without it you can look but not decide.
 
+## See how the model works
+
+1. Open **Promos** → **Promo Model**. At the top of the **Tracking** tab is **How the model works** (click the heading to fold it away).
+2. The **diagram** shows each step, from the promo's copy to its grade, and what happens after it mails. The yellow dashed box is the **blind zone**: the AI readers there only ever see the copy, never sales or results.
+3. **Latest results** shows each model version's score on the five-period test: the model is trained on older promos and tested on newer ones, five times. The small print under the table says where each number comes from.
+4. **Live so far** shows how the model is doing on promos scored before they mailed. Below 30 promos it says **Not enough yet**.
+5. **What it is made of** lists each part of the score, how much it counts, and how many answers or traits feed it.
+
+**What does +0.62 mean?** Rank the promos by the model's score and by how they really sold: the two lists mostly agree. 0 would be a coin toss and +1 perfect. At +0.62 the model picks the better seller of two promos about 7 times in 10.
+
+## Test other AI models (Playground)
+
+The **Playground** tab lets you try other AI models (Claude, Gemini, GPT, DeepSeek) as the model's readers and see whether the predictions would get better. It costs money (OpenRouter), so it works in two stages.
+
+1. Open **Promos** → **Promo Model** → **Playground**. The top says how many promos have copy and a result; that number grows as copy is added.
+2. Under **Reader for each part**, pick a model for each reading, or **Keep the production readers' stored answers** to leave that part as it is (free).
+3. Leave **Screen first** ticked for a cheap first look: about 20 promos, one run. It only tells you how closely the new model answers like the current one. It does not say anything about sales: 20 promos are too few.
+4. To test for real, untick **Screen first**. The **full test** uses every promo, reads each one twice and runs the five-period test. Only this number counts.
+5. Check the **estimated cost** (both stages are shown next to the checkbox). Click **Review and run**, then **Run for about $…** to confirm.
+6. The run reads in the background. Come back later: the **Leaderboard** shows the result, the change against the current readers (**Δ**), how well the model agrees with itself between its two runs, the cost and the time per promo.
+
+**Limits.** Each run may spend at most $50 and the whole Playground $50 a month. A platform admin can raise either (the cap box on the form, and **Monthly playground budget** at the bottom). One full pass of a top model over all 158 scripts is about 2M input tokens, about $30–35; two runs need about $70, so a full test of a top model needs an admin.
+
+**Reading the results.** A difference under 0.05 is shown grey as **within noise**: it means nothing. A run is marked **beats production** only when it is more than 0.05 better and wins on at least 4 of the 5 periods. The page also counts how many reader combinations have been tried: the more you try, the more likely one looks good by luck.
+
+**New models to try** lists models that appeared on OpenRouter since last week, with prices. Click **Test it** to fill the form with that model. Nothing is ever tested or switched automatically: changing the readers the real predictions use is a separate admin decision.
+
 ## Tips
 
 - The page shows result ranks and correlations only, never revenue.
@@ -95,4 +122,8 @@ You need Master Brain access to see the buttons. Without it you can look but not
 
 **Can a merge be undone?** Not with a button. Every decision is in the audit log with everything that moved, so an admin can reverse it by hand.
 
-**Do the AI readers see these notes or rules?** No. The readers only ever see the promo's copy, its launch month and its offer type.
+**Do the AI readers see these notes or rules?** No. The readers only ever see the promo's copy, its launch month and its offer type. The same is true in the Playground.
+
+**Why does the Playground test on older promos only?** It trains the model on promos launched before each of five dates and tests it on the ones after, the same test every other model number uses. Testing on the promos the model was trained on would make a reader look better than it is.
+
+**Can I switch the real readers from the Playground?** No. The page only shows a proposal when a model clearly wins; switching is a separate admin change.

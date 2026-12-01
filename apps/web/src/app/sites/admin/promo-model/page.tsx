@@ -1,6 +1,7 @@
 import { platformCan, PLATFORM_PERMISSIONS } from "@pubcommand/core";
 import { Denied, Flash } from "@/components/ui";
 import { TableScroll } from "@/components/table-scroll";
+import { ModelOverview } from "@/features/promo-model/overview/model-overview";
 import { loadTracking } from "@/features/promo-model/run-brain";
 import { MIN_MEASURED, type Alarm, type Correlation, type Miss } from "@/features/promo-model/tracking";
 import { readSession, readStaff } from "@/lib/auth";
@@ -86,6 +87,7 @@ export default async function PromoModelTrackingPage({ searchParams }: { searchP
   return (
     <div className="min-w-0 space-y-4">
       <Flash error={query.error} notice={query.notice} />
+      <ModelOverview live={{ ...rolling.all, minimum: MIN_MEASURED }} />
       <p className="text-sm text-muted">
         {production ? `Production model ${production.id}` : "No production model promoted yet"} · predictions frozen before mailing · results at 30 days · {monthLabel(report.month)} report
         {lastBrainUpdate ? ` · Brain notes updated ${lastBrainUpdate.toISOString().slice(0, 10)}` : ""}
