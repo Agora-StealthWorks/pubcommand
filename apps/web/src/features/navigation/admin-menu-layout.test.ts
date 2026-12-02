@@ -27,3 +27,14 @@ describe("console menu order", () => {
     expect(parseAdminMenuLayout({ order: ["/a", "/a", 3, "<b>"], children: { g: ["/x", "/x"] } })).toEqual({ order: ["/a"], children: { g: ["/x"] } });
   });
 });
+
+describe("renamed console entries", () => {
+  it("renames groups and pages and keeps the rest", () => {
+    const layout = parseAdminMenuLayout({ order: [], children: {}, labels: { "group:reporting": "Numbers", "/reporting/publications": " List  sizes ", "/x": "" } });
+    expect(layout?.labels).toEqual({ "group:reporting": "Numbers", "/reporting/publications": "List sizes" });
+    const reporting = group(applyAdminMenuLayout(layout), "reporting");
+    expect(reporting.label).toBe("Numbers");
+    expect(reporting.children.map((child) => child.label)).toEqual(["Sales", "List sizes", "Sources"]);
+    expect(group(applyAdminMenuLayout(layout), "brain").label).toBe("Master Brain");
+  });
+});

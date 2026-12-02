@@ -4,9 +4,9 @@ import { PLATFORM_PERMISSIONS, platformCan } from "@pubcommand/core";
 import { appendPlatformAudit } from "@pubcommand/db";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { APP_ICON_MAX_BYTES, saveAdminMenuLayout, saveAppCard, saveMenuLayout, sniffCardImage } from "@/features/app-cards/store";
+import { APP_ICON_MAX_BYTES, loadAppCardSettings, saveAdminMenuLayout, saveAppCard, saveMenuLayout, sniffCardImage } from "@/features/app-cards/store";
 import { ADMIN_MENU_SETTING_KEY, ADMIN_NAV, adminEntryKey, isAdminNavGroup, parseAdminMenuLayout } from "@/features/navigation/admin-nav";
-import { MENU_LAYOUT_SETTING_KEY, parseMenuLayout } from "@/features/navigation/menu-layout";
+import { cleanMenuName, MENU_LAYOUT_SETTING_KEY, parseMenuLayout } from "@/features/navigation/menu-layout";
 import { CATEGORY_ORDER, cardableApps, FIXED_NAV_ITEMS } from "@/lib/apps";
 import { readSession, readStaff, staffReady } from "@/lib/auth";
 
@@ -31,23 +31,41 @@ function back(flash: { error?: string; notice?: string }, anchor?: string, menu?
   redirect(`/apps/menu${qs ? `?${qs}` : ""}${anchor ? `#${anchor}` : ""}`);
 }
 
-/** Saves the drag-and-drop order. Unknown sections and apps are dropped; every known one is kept. */
-export async function saveMenuOrder(input: { sections: { id: string; apps: string[] }[] }): Promise<{ ok: true } | { ok: false; error: string }> {
+/**
+ * Saves the drag-and-drop order, the section names and the app names. Unknown sections and apps are
+ * dropped. An app name is the app's one name everywhere (its app_cards row, also the dashboard card);
+ * a name equal to the built-in one, or empty, goes back to the built-in name.
+ */
+export async function saveMenuOrder(input: {
+  sections: { id: string; apps: string[]; label?: string }[];
+  names?: Record<string, string>;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
   const { userId } = await menuStaff();
   const parsed = parseMenuLayout(input);
   if (!parsed) return { ok: false, error: "That menu order could not be read. Reload the page and try again." };
-  const appIds = new Set(cardableApps().map((app) => app.moduleId));
+  const apps = cardableApps();
+  const appIds = new Set(apps.map((app) => app.moduleId));
   const sections = parsed.sections
     .filter((section) => (CATEGORY_ORDER as readonly string[]).includes(section.id))
-    .map((section) => ({ id: section.id, apps: section.apps.filter((app) => appIds.has(app)) }));
+    .map((section) => ({ id: section.id, apps: section.apps.filter((app) => appIds.has(app)), ...(section.label && section.id !== "Pinned" ? { label: section.label } : {}) }));
   await saveMenuLayout({ layout: { sections }, actorId: userId });
   await appendPlatformAudit({
     actorId: userId,
     action: "sidebar_menu.reordered",
     targetType: "platform_setting",
     targetId: MENU_LAYOUT_SETTING_KEY,
-    metadata: { sections: sections.map((section) => section.id).join(", ") },
+    metadata: { sections: sections.map((section) => section.label ?? section.id).join(", ") },
   });
+
+  const settings = await loadAppCardSettings();
+  for (const app of apps) {
+    if (!input.names || !(app.moduleId in input.names)) continue;
+    const typed = cleanMenuName(input.names[app.moduleId]);
+    const next = typed && typed !== app.name ? typed : null;
+    if ((settings[app.moduleId]?.name?.trim() || null) === next) continue;
+    await saveAppCard({ moduleId: app.moduleId, actorId: userId, data: { name: next } });
+    await appendPlatformAudit({ actorId: userId, action: "app_card.renamed", targetType: "app_card", targetId: app.moduleId, metadata: { name: next ?? app.name, builtIn: next === null } });
+  }
   revalidatePath("/apps/menu");
   return { ok: true };
 }
@@ -56,11 +74,11 @@ export async function resetMenuOrder() {
   const { userId } = await menuStaff();
   await saveMenuLayout({ layout: null, actorId: userId });
   await appendPlatformAudit({ actorId: userId, action: "sidebar_menu.reset", targetType: "platform_setting", targetId: MENU_LAYOUT_SETTING_KEY });
-  back({ notice: "The menu is back to the built-in order." });
+  back({ notice: "The menu is back to the built-in order and section names. App names stay as they are." });
 }
 
 /** Saves the console sidebar's drag-and-drop order. Pages stay in their own group; unknown keys are dropped. */
-export async function saveAdminMenuOrder(input: { order: string[]; children: Record<string, string[]> }): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function saveAdminMenuOrder(input: { order: string[]; children: Record<string, string[]>; labels?: Record<string, string> }): Promise<{ ok: true } | { ok: false; error: string }> {
   const { userId } = await menuStaff();
   const parsed = parseAdminMenuLayout(input);
   if (!parsed) return { ok: false, error: "That menu order could not be read. Reload the page and try again." };
@@ -72,7 +90,14 @@ export async function saveAdminMenuOrder(input: { order: string[]; children: Rec
     const list = (parsed.children[entry.id] ?? []).filter((href) => hrefs.has(href));
     if (list.length) children[entry.id] = list;
   }
-  const layout = { order: parsed.order.filter((key) => keys.has(key)), children };
+  // Names: only for known entries and pages, and only when different from the built-in name.
+  const builtIn = new Map<string, string>();
+  for (const entry of ADMIN_NAV) {
+    builtIn.set(adminEntryKey(entry), entry.label);
+    if (isAdminNavGroup(entry)) for (const child of entry.children) builtIn.set(child.href, child.label);
+  }
+  const labels = Object.fromEntries(Object.entries(parsed.labels ?? {}).filter(([key, label]) => builtIn.has(key) && builtIn.get(key) !== label));
+  const layout = { order: parsed.order.filter((key) => keys.has(key)), children, ...(Object.keys(labels).length ? { labels } : {}) };
   await saveAdminMenuLayout({ layout, actorId: userId });
   await appendPlatformAudit({ actorId: userId, action: "admin_menu.reordered", targetType: "platform_setting", targetId: ADMIN_MENU_SETTING_KEY });
   revalidatePath("/apps/menu");
@@ -83,7 +108,7 @@ export async function resetAdminMenuOrder() {
   const { userId } = await menuStaff();
   await saveAdminMenuLayout({ layout: null, actorId: userId });
   await appendPlatformAudit({ actorId: userId, action: "admin_menu.reset", targetType: "platform_setting", targetId: ADMIN_MENU_SETTING_KEY });
-  back({ notice: "The console menu is back to the built-in order." }, undefined, "console");
+  back({ notice: "The console menu is back to the built-in order and names." }, undefined, "console");
 }
 
 function readItem(formData: FormData) {

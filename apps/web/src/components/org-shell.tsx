@@ -67,6 +67,7 @@ export function OrgShell({
   // Plain data for the client nav (it reads the current page in the browser).
   const navGroups: OrgNavGroup[] = groups.map((group) => ({
     category: group.category,
+    label: group.label,
     apps: group.apps.map((app) => ({
       moduleId: app.moduleId,
       name: app.name,

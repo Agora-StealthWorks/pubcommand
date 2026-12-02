@@ -6,7 +6,7 @@ import { Denied, Flash, PageHeader } from "@/components/ui";
 import { AdminMenuEditor, type AdminMenuItem } from "@/features/app-cards/admin-menu-editor";
 import { MenuEditor, type MenuEditorApp } from "@/features/app-cards/menu-editor";
 import { loadAdminMenuLayout, loadAppCardSettings, loadMenuLayout } from "@/features/app-cards/store";
-import { adminEntryKey, applyAdminMenuLayout, isAdminNavGroup } from "@/features/navigation/admin-nav";
+import { ADMIN_NAV, adminEntryKey, applyAdminMenuLayout, isAdminNavGroup } from "@/features/navigation/admin-nav";
 import { menuEditorSections } from "@/features/navigation/menu-layout";
 import { appEmoji, CATEGORY_ORDER, FIXED_NAV_ITEMS, menuApps, navIconImages } from "@/lib/apps";
 import { readSession, readStaff } from "@/lib/auth";
@@ -64,10 +64,20 @@ export default async function MenuPage({ searchParams }: { searchParams: Promise
 
 async function ConsoleMenu() {
   const layout = await loadAdminMenuLayout();
+  const builtIn = new Map<string, string>();
+  for (const entry of ADMIN_NAV) {
+    builtIn.set(adminEntryKey(entry), entry.label);
+    if (isAdminNavGroup(entry)) for (const child of entry.children) builtIn.set(child.href, child.label);
+  }
   const items: AdminMenuItem[] = applyAdminMenuLayout(layout).map((entry) =>
     isAdminNavGroup(entry)
-      ? { key: adminEntryKey(entry), label: entry.label, children: entry.children.map((child) => ({ key: child.href, label: child.label })) }
-      : { key: adminEntryKey(entry), label: entry.label },
+      ? {
+          key: adminEntryKey(entry),
+          label: entry.label,
+          builtIn: builtIn.get(adminEntryKey(entry)) ?? entry.label,
+          children: entry.children.map((child) => ({ key: child.href, label: child.label, builtIn: builtIn.get(child.href) ?? child.label })),
+        }
+      : { key: adminEntryKey(entry), label: entry.label, builtIn: builtIn.get(adminEntryKey(entry)) ?? entry.label },
   );
   return (
     <section aria-labelledby="console-order">
@@ -75,7 +85,7 @@ async function ConsoleMenu() {
         Admin console menu
       </h2>
       <p className="mb-3 text-sm text-muted">
-        Drag an entry, or a page inside a group, by its ⋮⋮ handle. Pages stay in their group. Each staff member still sees only the pages they may open.
+        Drag an entry, or a page inside a group, by its ⋮⋮ handle. Pages stay in their group. Click the pencil to rename one. Each staff member still sees only the pages they may open.
       </p>
       <AdminMenuEditor
         initial={items}
@@ -96,9 +106,9 @@ async function ConsoleMenu() {
 async function OrgMenu() {
   const [settings, layout] = await Promise.all([loadAppCardSettings(), loadMenuLayout()]);
   const apps = menuApps(settings);
-  const sections = menuEditorSections(apps, CATEGORY_ORDER, layout).map((section) => ({ id: section.category, apps: section.apps.map((app) => app.moduleId) }));
+  const sections = menuEditorSections(apps, CATEGORY_ORDER, layout).map((section) => ({ id: section.category, label: section.label, apps: section.apps.map((app) => app.moduleId) }));
   const editorApps: Record<string, MenuEditorApp> = Object.fromEntries(
-    apps.map((app) => [app.moduleId, { moduleId: app.moduleId, name: app.name, emoji: appEmoji(app.moduleId), ...navIconImages(app.moduleId, settings[app.moduleId]) }]),
+    apps.map((app) => [app.moduleId, { moduleId: app.moduleId, name: app.name, builtInName: app.builtInName, emoji: appEmoji(app.moduleId), ...navIconImages(app.moduleId, settings[app.moduleId]) }]),
   );
   const iconItems = [
     ...FIXED_NAV_ITEMS.map((item) => ({ moduleId: item.moduleId, name: item.name, emoji: item.icon as string })),
@@ -111,7 +121,7 @@ async function OrgMenu() {
           Organizations menu
         </h2>
         <p className="mb-3 text-sm text-muted">
-          Drag a section or an app by its ⋮⋮ handle; apps can move between sections. Dashboard stays at the top, AI Agents and Settings at the bottom. Applies to every organization.
+          Drag a section or an app by its ⋮⋮ handle; apps can move between sections. Click the pencil to rename one. Dashboard stays at the top, AI Agents and Settings at the bottom. Applies to every organization.
         </p>
         <MenuEditor
           initial={sections}

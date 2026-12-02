@@ -194,7 +194,8 @@ export const ADMIN_NAV: AdminNavEntry[] = [
  * built-in place after the ones it does, so new pages appear without anyone saving again.
  */
 export const ADMIN_MENU_SETTING_KEY = "admin_menu";
-export type AdminMenuLayout = { order: string[]; children: Record<string, string[]> };
+/** `labels`: renamed entries and pages, by key (a group's "group:<id>" or a page's href). */
+export type AdminMenuLayout = { order: string[]; children: Record<string, string[]>; labels?: Record<string, string> };
 
 export function adminEntryKey(entry: AdminNavEntry): string {
   return isAdminNavGroup(entry) ? `group:${entry.id}` : entry.href;
@@ -212,7 +213,15 @@ export function parseAdminMenuLayout(value: unknown): AdminMenuLayout | null {
   if (raw.children && typeof raw.children === "object" && !Array.isArray(raw.children)) {
     for (const [id, list] of Object.entries(raw.children as Record<string, unknown>)) if (KEY.test(id)) children[id] = keyList(list);
   }
-  return { order: keyList(raw.order), children };
+  const labels: Record<string, string> = {};
+  const rawLabels = (value as { labels?: unknown }).labels;
+  if (rawLabels && typeof rawLabels === "object" && !Array.isArray(rawLabels)) {
+    for (const [key, label] of Object.entries(rawLabels as Record<string, unknown>)) {
+      const clean = typeof label === "string" ? label.replace(/\s+/g, " ").trim().slice(0, 40) : "";
+      if (KEY.test(key) && clean) labels[key] = clean;
+    }
+  }
+  return Object.keys(labels).length ? { order: keyList(raw.order), children, labels } : { order: keyList(raw.order), children };
 }
 
 function bySaved<T>(items: readonly T[], saved: readonly string[] | undefined, key: (item: T) => string): T[] {
@@ -225,8 +234,15 @@ function bySaved<T>(items: readonly T[], saved: readonly string[] | undefined, k
 /** ADMIN_NAV in the saved order (or as built when null). */
 export function applyAdminMenuLayout(layout: AdminMenuLayout | null, entries: AdminNavEntry[] = ADMIN_NAV): AdminNavEntry[] {
   if (!layout) return entries;
+  const label = (key: string, fallback: string) => layout.labels?.[key] ?? fallback;
   return bySaved(entries, layout.order, adminEntryKey).map((entry) =>
-    isAdminNavGroup(entry) ? { ...entry, children: bySaved(entry.children, layout.children[entry.id], (child) => child.href) } : entry,
+    isAdminNavGroup(entry)
+      ? {
+          ...entry,
+          label: label(adminEntryKey(entry), entry.label),
+          children: bySaved(entry.children, layout.children[entry.id], (child) => child.href).map((child) => ({ ...child, label: label(child.href, child.label) })),
+        }
+      : { ...entry, label: label(entry.href, entry.label) },
   );
 }
 

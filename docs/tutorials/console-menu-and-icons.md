@@ -38,6 +38,14 @@ One page with two tabs:
 
 **Dashboard** always stays at the top, and **AI Agents** and **Settings** always stay at the bottom.
 
+## Rename an app or a section
+
+1. Click the small **pencil** next to the name.
+2. Type the new name and press **Enter** (or click somewhere else). Press **Esc** to cancel.
+3. Click **Save menu order** (or **Save console menu order** on the console tab).
+
+A renamed item shows its original name in brackets next to it. To go back, clear the name and press **Enter**. An app's name is its one name everywhere: the menu, its dashboard card and the page title. The **Pinned** section has no heading, so it has no pencil.
+
 To undo everything, click **Back to the built-in order** (in the save bar).
 
 ## Change the admin console menu order
@@ -68,6 +76,7 @@ To undo everything, click **Back to the built-in order** (in the save bar).
 | Question | Answer |
 | --- | --- |
 | Does this change one organization or all of them? | All of them. There is one organizations menu order for the whole platform. |
+| Does renaming an app change it for everyone? | Yes, in every organization, on the menu and on its dashboard card. |
 | Can I give console menu items icons? | Not yet. When the console menu is collapsed, each item shows two letters in a circle (like **Pr** for Promos). |
 | I added a new app and didn't place it. Where does it go? | Into its usual place, after the items you have arranged. |
 | Can organizations change their own order? | No. Only staff can, on this page. |
