@@ -9,7 +9,7 @@ import { promoAction } from "./guard";
 import { PROMO_STATUSES, PROMO_TYPES } from "../../../../../modules/promo-studio/analysis";
 import { retier } from "./insights";
 import { extractSource, runPromoAnalysis } from "./server";
-import { parseBucket, parseMonth, setCreativeCode } from "../promo-model/codes";
+import { parseBucket, parseMonth, setCreativeCode, syncCodesFromPromoCode } from "../promo-model/codes";
 import { UPLOAD_SOURCE } from "../promo-model/pipeline";
 import { checkNewPromoLinks, clearRegistryCache, loadRegistryIndex, orgRegistry, setPromoLinks } from "../promo-model/registry-links";
 import { OWNER_VISIBLE } from "../promo-model/visibility";
@@ -174,7 +174,11 @@ export async function updatePromoDetails(formData: FormData) {
   const next = details(formData);
   await tenantDb(scope.organizationId).promo.updateMany({ where: { id: promo.id }, data: { title, ...next } });
   // A new code or type changes which results match and which cohort the promo ranks in.
-  if (next.promoCode !== promo.promoCode) await setCreativeCode(scope.organizationId, promo.id, next.promoCode?.split(/[,;\n]+/)[0]!.trim() || null);
+  if (next.promoCode !== promo.promoCode) {
+    await setCreativeCode(scope.organizationId, promo.id, next.promoCode?.split(/[,;\n]+/)[0]!.trim() || null);
+    // The other codes typed there become (or stop being) alias records, so Reporting links the promo on every one.
+    await syncCodesFromPromoCode(scope.organizationId, promo.id, next.promoCode);
+  }
   if (next.promoCode !== promo.promoCode || next.promoType !== promo.promoType) await retier(scope.organizationId, promo.brandId);
   await auditPromoWrite(scope, { action: "promo.updated", targetType: "promo", targetId: promo.id });
   redirect(`/promo-studio/${promo.id}?tab=more&notice=Saved.#details`);

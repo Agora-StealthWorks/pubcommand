@@ -8,6 +8,7 @@ import { buildStored, effectiveScorecard } from "../../../../../modules/promo-st
 import { ensureConsoleOrganization } from "@/lib/console-workspace";
 import { learnedKey } from "../../../../../modules/knowledge/main-brain";
 import { mainBrain } from "../main-brain/db";
+import { syncCodesFromPromoCode } from "../promo-model/codes";
 import { retier } from "../promos/insights";
 import { linkPromoRegistry, type ReviewHints } from "../promo-model/registry-links";
 
@@ -130,6 +131,7 @@ export async function importOxfordHub(input: { dir: string; apply: boolean; onLi
     await db.promoAnalysis.create({
       data: { organizationId, promoId: promo.id, version: 1, model: r.scoringModel ?? "claude (OxfordHub analyzer)", result: stored as unknown as Prisma.InputJsonValue, score: r.effectivenessScore ?? card.final, createdAt },
     });
+    await syncCodesFromPromoCode(organizationId, promo.id, r.promoCode ?? null);
     await appendOrgAudit(organizationId, { action: "promo.created", targetType: "promo", targetId: promo.id, metadata: { via: "import-oxfordhub" } });
     // A new promo: no Brain notes to re-teach yet.
     await linkPromoRegistry(promo.id, oxfordhubLinkHints(r), { reteach: false }).catch((error: unknown) => log(`Registry link failed for ${r.id}: ${error instanceof Error ? error.message : String(error)}`));
