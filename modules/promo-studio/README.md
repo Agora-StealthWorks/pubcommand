@@ -168,7 +168,14 @@ index; counts are the filtered length, no per-row queries), with the pure parts 
   publication's pub code) and gurus come from the **Publications registry** links (`promos.publisher_ref_id`,
   `publication_ref_id`, `promo_gurus`); a promo not linked yet shows its legacy text greyed in italics (product, else
   the creative code's first three letters). Type is the resolved bucket (staff override → publication funnel → promo
-  type → Jev), its source in the tooltip.
+  type → Jev), its source in the tooltip. A promo whose publication's type is its own group or not graded (**Pro**)
+  shows the type's name instead, read from the linked publication at display time (never stored on the promo). The
+  Type filter lists every publication type (Console → Admin Settings → Publication types): Front-end / Back-end
+  filter by the bucket, other types (Pro) by the publication's type.
+- **Pro and other own-group types**: their promos have no bucket, are not scored ("Not graded yet: Pro is its own
+  group."), get no pull rank, and are never counted as front-end or back-end (`docs/PROMO-MODEL.md`, "Publication
+  types and the model's groups"). The promo record shows the type and the reason; its Publication type override is
+  read-only.
 - **Mail date**: Reporting's earliest `mail_date` across the promo's creative codes (`sales_records`, computed at read
   time, `reporting-results.ts#loadReportingMailDates`), with later distinct mail dates shown as "again Sep 2025";
   else the planned mail month (`promos.mail_month`, "planned"), else the testbed mail month

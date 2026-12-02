@@ -9,6 +9,8 @@ import { isContributorOnly } from "./guru-roles";
 import { linkOrganizationToPublisher } from "./link";
 import { ensureOrgBrandForRegistryBrand } from "./org-brand";
 import { recordPath } from "./urls";
+import { parseTypeInput } from "../publication-types/core";
+import { loadPublicationTypes } from "../publication-types/store";
 
 /**
  * Quick add (console → Publications → a directory → "+ Add …"): a new publisher, brand, publication or guru with only
@@ -187,7 +189,10 @@ export async function quickAddPublication(
     const brand = await ispyDb((tx) => tx.ispyBrand.findFirst({ where: { id: brandId, deletedAt: null }, select: { publisherId: true } }));
     if (!brand || brand.publisherId !== publisherId) return { ok: false, error: "That brand is not one of this publisher's brands." };
   }
-  const funnel = input.funnel === "front_end" || input.funnel === "back_end" ? input.funnel : null;
+  // The publication type: a live key from Console → Admin Settings → Publication types.
+  const parsedType = parseTypeInput(await loadPublicationTypes(), input.funnel);
+  if ("error" in parsedType) return { ok: false, error: parsedType.error };
+  const funnel = parsedType.key;
   const saved = await saveRegistryPublication(
     { id: null, name, recordId: null, publisherId, brandId: input.brandId, aliases: [], code: input.code.trim() || null, funnel, via: VIA.via },
     actorId,

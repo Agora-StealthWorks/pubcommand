@@ -70,7 +70,7 @@ describe("parseDirectoryParams", () => {
     // The old "Shared by other organizations" tab is now the one list with the Organization filter "others".
     expect(parseDirectoryParams({ scope: "shared" })).toMatchObject({ scope: "ours", filters: { org: "others" } });
     expect(parseDirectoryParams({ org: "ours" }).filters.org).toBe("ours");
-    const bad = parseDirectoryParams({ scope: "x", type: "mid", tier: "best", band: "great", sort: "revenue", page: "-2", from: "2025-13" });
+    const bad = parseDirectoryParams({ scope: "x", type: "Mid Tier!", tier: "best", band: "great", sort: "revenue", page: "-2", from: "2025-13" });
     expect(bad).toEqual({ scope: "ours", filters: NO_FILTERS, sort: "mail_desc", page: 1 });
   });
   it("round-trips through directoryHref, resetting the page when a filter changes", () => {
@@ -99,6 +99,17 @@ describe("owner and copy filters", () => {
     const mixed = [row({ id: "own", scope: "ours" }), row({ id: "theirs", scope: "shared", organizationId: "o2" })];
     expect(filterRows(mixed, { ...NO_FILTERS, org: "ours" }).map((r) => r.id)).toEqual(["own"]);
     expect(filterRows(mixed, { ...NO_FILTERS, org: "others" }).map((r) => r.id)).toEqual(["theirs"]);
+  });
+  it("filters Front-end / Back-end by the model bucket and other publication types (Pro) by the publication's type", () => {
+    const typed = [
+      row({ id: "fe", bucket: "front_end", publicationType: { key: "front_end", label: "Front-end", ungraded: false } }),
+      row({ id: "pro", bucket: null, publicationType: { key: "pro", label: "Pro", ungraded: true } }),
+      row({ id: "be", bucket: "back_end", publicationType: null }),
+    ];
+    expect(filterRows(typed, { ...NO_FILTERS, type: "front_end" }).map((r) => r.id)).toEqual(["fe"]);
+    expect(filterRows(typed, { ...NO_FILTERS, type: "back_end" }).map((r) => r.id)).toEqual(["be"]);
+    expect(filterRows(typed, { ...NO_FILTERS, type: "pro" }).map((r) => r.id)).toEqual(["pro"]);
+    expect(parseDirectoryParams({ type: "pro" }).filters.type).toBe("pro");
   });
 });
 

@@ -8,6 +8,7 @@
  * Matching is exact or alias only, after normalizing case, a leading "the", punctuation and "&" vs "and". Ambiguous
  * or unmatched text resolves to nothing (the caller records it for review); it never creates a registry record.
  */
+import { DEFAULT_PUBLICATION_TYPES, isUngradedType, modelBucketOf, type PublicationType } from "../publication-types/core";
 import type { PromoBucket } from "./view-types";
 
 export type RegistryPublisher = {
@@ -31,7 +32,8 @@ export type RegistryPublication = {
   name: string;
   aliases: string[];
   code: string | null;
-  funnel: PromoBucket | null;
+  /** Its publication type key (publication_types.key: front_end, back_end, pro…). */
+  funnel: string | null;
   /** Gurus linked to it (ispy_guru_publications). */
   guruIds: string[];
   /** Of those, the editors (ispy_guru_publications.role editor). */
@@ -473,15 +475,21 @@ const asSource = (v: string | null | undefined): BucketSource | null => (BUCKET_
  * The promo's type, in this order: a person's explicit override on the promo → its publication's funnel → the
  * Analyzer promo type → Jev's stored guess (last resort) → unknown. A stored bucket with no source counts as a
  * person's (it predates the source column).
+ *
+ * `publicationFunnel` is the publication's type key; `types` maps it to a Promo Model bucket (Front-end → front_end).
+ * A type that is its own group (Pro) or not graded wins over everything, staff overrides included: its promos get no
+ * bucket ({ bucket: null, source: "publication" }), so they are never counted as front-end or back-end.
  */
 export function resolvePromoType(
   promo: { bucket: string | null; bucketSource: string | null; promoType: string | null },
   publicationFunnel: string | null | undefined,
+  types: readonly PublicationType[] = DEFAULT_PUBLICATION_TYPES,
 ): { bucket: PromoBucket | null; source: BucketSource | null } {
+  if (isUngradedType(types, publicationFunnel)) return { bucket: null, source: "publication" };
   const stored = asBucket(promo.bucket);
   const source = asSource(promo.bucketSource);
   if (stored && (source === "staff" || source === null)) return { bucket: stored, source: "staff" };
-  const funnel = asBucket(publicationFunnel);
+  const funnel = modelBucketOf(types, publicationFunnel) ?? asBucket(publicationFunnel);
   if (funnel) return { bucket: funnel, source: "publication" };
   const typed = bucketOfPromoType(promo.promoType);
   if (typed) return { bucket: typed, source: "promo_type" };

@@ -96,6 +96,11 @@ export type ScoringState =
 export type PromoModelView = {
   /** Who decided the bucket: staff | publication | promo_type | jev (registry-core BUCKET_SOURCE_LABEL). */
   typeSource?: BucketSource | null;
+  /**
+   * Its publication's type is its own group (Pro) or not graded: no bucket and no grade. `label`: the type's name;
+   * `reason`: "Not graded yet: Pro is its own group."
+   */
+  ungraded?: { label: string; reason: string } | null;
   /** Publisher, publication and gurus from the Publications registry (names from the registry). */
   registry?: PromoRegistryView | null;
   promoId: string;

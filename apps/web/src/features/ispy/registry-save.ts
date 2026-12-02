@@ -5,6 +5,8 @@ import { ispyDb } from "./db";
 import { syncListsToAssignments } from "./merge";
 import { pushRegistryToSetup, setupRecordNotice, type SyncWarning } from "./setup-sync";
 import { ensureIspyBrand, ensurePublisherForOrg, markCopiesStale, placeListUnder } from "./structure";
+import { parseTypeInput } from "../publication-types/core";
+import { loadPublicationTypes } from "../publication-types/store";
 
 /**
  * Saving a registry publication (create or update): the one code path behind Manage's publication form
@@ -24,7 +26,8 @@ export type PublicationSaveInput = {
   aliases: string[];
   /** undefined: leave as is (update) / none (create). null: clear. */
   code?: string | null;
-  funnel?: "front_end" | "back_end" | null;
+  /** A publication type key (publication_types.key), checked against the list. */
+  funnel?: string | null;
   /** Extra audit metadata (e.g. { via: "quick_add" }). */
   via?: string;
 };
@@ -56,7 +59,15 @@ export async function saveRegistryPublication(input: PublicationSaveInput, actor
   else if (brandId && !(await ispyDb((tx) => tx.ispyBrand.findFirst({ where: { id: brandId!, publisherId: owner, deletedAt: null }, select: { id: true } })))) brandId = null;
   // Pub code (upper case, unique per publisher) and funnel: promos linked to the publication read both from here.
   const code = input.code === undefined ? undefined : normalizePubCode(input.code ?? "") || null;
-  const funnel = input.funnel;
+  // The publication type: a key (or label) from Console → Admin Settings → Publication types. Its current type stays
+  // valid even when archived; anything else not on the list is refused.
+  let funnel: string | null | undefined = undefined;
+  if (input.funnel !== undefined) {
+    const current = id ? (await ispyDb((tx) => tx.ispyPublication.findUnique({ where: { id }, select: { funnel: true } })))?.funnel ?? null : null;
+    const parsed = parseTypeInput(await loadPublicationTypes(), input.funnel ?? "", current);
+    if ("error" in parsed) return { ok: false, error: parsed.error };
+    funnel = parsed.key;
+  }
   if (code) {
     const clash = await ispyDb((tx) => tx.ispyPublication.findFirst({ where: { publisherId: owner, code, deletedAt: null, ...(id ? { NOT: { id } } : {}) }, select: { name: true } }));
     if (clash) return { ok: false, error: `${clash.name} already has the pub code ${code} under this publisher.` };

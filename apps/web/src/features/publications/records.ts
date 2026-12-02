@@ -304,7 +304,7 @@ export type ProfilePromo = DirectoryRow & { organization: OrgRef | null; ownersh
 type PromoBase = Parameters<typeof enrichRows>[0][number];
 
 const PROMO_SELECT = {
-  id: true, title: true, publisher: true, gurus: true, product: true, promoCode: true, bucket: true, promoType: true, ownership: true,
+  id: true, title: true, publisher: true, gurus: true, product: true, promoCode: true, bucket: true, bucketSource: true, promoType: true, ownership: true,
   mailMonth: true, runStartDate: true, currentPredictionId: true, createdAt: true, organizationId: true,
   codes: { where: { kind: "creative" }, orderBy: { createdAt: "asc" }, take: 1, select: { code: true, codeKey: true } },
 } as const;

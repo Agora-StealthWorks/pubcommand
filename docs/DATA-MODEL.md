@@ -11,7 +11,8 @@ The rule for coding agents is in `AGENTS.md` ("One record per real thing").
 
 | Real thing | Owner (the one record) | Where admins edit it |
 | --- | --- | --- |
-| Publishing group, publisher, brand / franchise, publication (pub code, front-end or back-end), list, guru | The **Publications registry**: `ispy_publishers` (groups are publishers of type GROUP), `ispy_brands`, `ispy_publications`, `ispy_lists`, `ispy_gurus`, `ispy_guru_publications` | Console → **Publications**: each record's profile (Publishers, Brands, Publications, Gurus) and **Manage** (the full editor) |
+| Publishing group, publisher, brand / franchise, publication (pub code, publication type), list, guru | The **Publications registry**: `ispy_publishers` (groups are publishers of type GROUP), `ispy_brands`, `ispy_publications`, `ispy_lists`, `ispy_gurus`, `ispy_guru_publications` | Console → **Publications**: each record's profile (Publishers, Brands, Publications, Gurus) and **Manage** (the full editor) |
+| Publication type (Front-end, Back-end, Pro…) | `publication_types` (key, label, how the Promo Model grades it, order, archived). `ispy_publications.funnel` stores the key (a foreign key) | Console → Admin Settings → **Publication types** |
 | Promo | The universal promo record: `promos` (with `promo_codes`, `promo_versions`) | The promo record page (console and organization sites, under Promos) |
 | Organization and brand (who uses PubCommand, tenancy) | `organizations`, `brands`. Registry publishers and brands point at them (`linked_organization_id`, `linked_brand_id`) | Console → Organizations (with **Link to publisher**); organization Settings |
 | Publication Setup details (description, offers, logo, tier) | `calendar_publications`. A registry publication points at its record (`linked_calendar_publication_id`); the record's name and code are a cache of the registry's, kept in sync both ways (below) | Publication Setup (name and code: either place) |
@@ -24,11 +25,12 @@ The rule for coding agents is in `AGENTS.md` ("One record per real thing").
 1. **Link by id.** A table that needs a publisher, publication or guru stores its id (a foreign key), never its name.
    Promos store `publisher_ref_id`, `publication_ref_id` and `promo_gurus` rows.
 2. **Read the name from the owner.** Pages, exports, Brain notes and agent answers look the name, pub code and
-   front-end/back-end up from the owner when they show it.
+   publication type up from the owner when they show it.
 3. **No copied identity fields.** No second copy of a name, code or alias anywhere else, including Brain notes. A
    stored, resolved value is allowed only with the owner's id beside it and recomputed when the owner changes. Example:
-   `promos.bucket` (front-end / back-end) is recomputed from the linked publication's funnel, and `promos.bucket_source`
-   says who decided it.
+   `promos.bucket` (front-end / back-end) is recomputed from the linked publication's type (the type's Promo Model
+   group), and `promos.bucket_source` says who decided it. A promo never stores its publication's type: pages that
+   show "Pro" read it from the linked publication at display time.
 4. **Free text is input only.** Text a person types or the AI extracts (the promo's old Publisher, Product and Guru
    fields, a review's OFFER and INTEL sections) is resolved to the owner: exact name, alias or code, ignoring case, a
    leading "the", punctuation and "&" vs "and". When it matches no record, or more than one, it goes to a review list
@@ -52,6 +54,32 @@ The rule for coding agents is in `AGENTS.md` ("One record per real thing").
    position), the field goes on the publication, and the feature reads it from there.
 6. **One edit place.** Each owner has one page where admins edit it, and every change there is audited.
 
+## Publication types
+
+The types a publication can have are one site-wide list, `publication_types` (platform table, `platform_only` RLS),
+edited in Console → Admin Settings → **Publication types** (`/publication-types`, permission `platform.ispy.manage`,
+linked from Publications). Each type has a fixed **key** (`front_end`, `back_end`, `pro`: what publications store), a
+**label** (renamable), **Graded by the Promo Model as** (`model_group`: `front_end` | `back_end` | `own` = its own group
+| `none` = not graded), a **position** (the list order: pickers and the wiki's sections follow it) and `archived_at`.
+Seeded: Front-end (graded front-end), Back-end (back-end), Pro (its own group).
+
+- `ispy_publications.funnel` stores the key, with a foreign key to `publication_types.key` (it replaced the old
+  front_end / back_end check; existing values stayed as they were).
+- Every picker (Publications quick add, profile edit, Manage, Reporting's missing publications) offers the live types
+  in order; every save checks the value against the list (`publication-types/core.ts#parseTypeInput`, in
+  `ispy/registry-save.ts` and `publications/edit.ts`). A label is accepted and stored as its key.
+- **Archive** stops a type being offered; publications that have it keep it (their forms still offer it) and keep
+  showing it, until someone changes them. Front-end and Back-end cannot be archived and their grading is fixed (they are
+  the Promo Model's two groups and Reporting's FRONTEND / BACKEND); they can be renamed and moved.
+- Labels everywhere (Publications pages, Pub Size, Brain notes, the promo record, the Promo Directory, agent tools) are
+  read from the list at display time (`typeLabel`). A renamed type re-teaches its publications' Brain notes.
+- The wiki and Publication Setup's list group publications by it: each type other than Front-end and Back-end (Pro…)
+  gets its own section (`modules/pubsetup/groups.ts`), read from the publication's registry record.
+- How the Promo Model uses it: `docs/PROMO-MODEL.md` ("Publication types and the model's groups").
+- Every change is audited on the platform: `publication_type.created`, `.updated` (label and/or grading, with the
+  previous values), `.reordered`, `.archived` (with how many publications have it), `.restored`; targetType
+  `publication_type`, targetId the key. Changing a type's grading re-resolves the promos of its publications.
+
 ## Promos and the Publications registry
 
 - A promo's **publisher**, **publication** and **gurus** come from the registry. The promo's old text columns
@@ -69,7 +97,8 @@ The rule for coding agents is in `AGENTS.md` ("One record per real thing").
   that kind. The wiki finds a publication's promos by `publication_ref_id` (text only for unlinked promos).
 - Pickers and filters cascade from the registry relations: a publisher limits publications and gurus to its own; a
   publication sets its publisher and limits gurus to those linked to it; a guru limits publications to its own.
-- A promo's **front-end / back-end** is resolved in this order: a person's override on the promo → its publication's
+- A promo's **front-end / back-end** is resolved in this order (a publication type graded as its own group, Pro, or
+  not graded comes first and gives no bucket): a person's override on the promo → its publication's
   funnel → the Analyzer promo type → Jev's guess (last resort) → unknown.
 - The job `promo-model.link-registry` (nightly, after each Promo Model backfill, and from Usage → Jobs) fills empty
   links on every promo, never overwrites a link and never touches links a person set; a promo is also linked right
@@ -204,9 +233,10 @@ identical both ways:
 - **Names**: the registry allows 200 characters, Publication Setup 120. They are compared on the first 120 characters;
   a longer registry name is written to Publication Setup cut, and the cut name is never pushed back.
 - **A registry publication that is renamed keeps its old name as an alias**, so promo text naming it still matches.
-- **Funnel**: the registry's front-end / back-end fills the record's **Tier** ("Front-end" / "Back-end") only when the
+- **Funnel**: the registry's front-end / back-end type fills the record's **Tier** ("Front-end" / "Back-end") only when the
   tier is empty. The tier (Free, Mid-tier, High-ticket…) and `pub_type` (Free newsletter, Alert service…) say more
-  than the funnel, so they are never overwritten.
+  than the funnel, so they are never overwritten. Other types (Pro…) leave the tier alone: Publication Setup shows the
+  type read-only on its Edit page, and the wiki and Publication Setup's list give it its own section.
 - **The job `ispy.sync-publication-setup`** (nightly, and from Usage → Jobs) first gives recent registry publications of
   an organization's publisher their Publication Setup record (above), then fills what is missing on every linked
   pair (a registry publication with no code takes the record's; an empty tier takes the funnel). A record whose

@@ -19,6 +19,8 @@ import { loadReportingMailDates } from "./reporting-results";
 import { bucketOf, cleanForModel, modelBucket, monthKey } from "./pipeline";
 import type { BucketSource } from "./registry-core";
 import { loadPromoRegistry } from "./registry-links";
+import { typeLabel, ungradedReason } from "../publication-types/core";
+import { loadPublicationTypes } from "../publication-types/store";
 import { scoringState } from "./pipeline";
 import { breakdownFromSections, headlineFromSections, readBreakdown } from "./review-parse";
 import type { CopyFactor, PredictionPart, PromoBand, PromoBucket, PromoModelView, PromoPredictionView, PromoVersionView } from "./view-types";
@@ -138,6 +140,12 @@ export async function loadPromoModelView(organizationId: string, brandId: string
   const product = creativeCode ? creativeCode.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 3) || null : null;
   const bucket = bucketOf(promo);
   const registry = await loadPromoRegistry(promoId).catch(() => null);
+  // Its publication's type is its own group (Pro) or not graded: read from the publication at read time.
+  const types = await loadPublicationTypes();
+  const typeKey = registry?.publication?.funnel ?? null;
+  if (registry?.publication && typeKey) registry.publication.typeLabel = typeLabel(types, typeKey);
+  const ungradedText = !bucket ? ungradedReason(types, typeKey) : null;
+  const ungraded = ungradedText ? { label: typeLabel(types, typeKey), reason: ungradedText } : null;
   // The Mail date: Reporting's earliest mail date across the promo's codes (and its re-mailings), else the planned month.
   const codeKeys = [...new Set(allCodes.filter((c) => c.kind === "creative" || c.kind === "alias").map((c) => normalizeCode(c.code)).filter(Boolean))];
   const reportingMail = await loadReportingMailDates(codeKeys);
@@ -243,6 +251,7 @@ export async function loadPromoModelView(organizationId: string, brandId: string
     headline,
     bucket: bucket as PromoBucket | null,
     typeSource: bucket ? ((promo.bucketSource as BucketSource | null) ?? (promo.bucket ? "staff" : "promo_type")) : null,
+    ungraded,
     registry,
     product,
     creativeCode,
