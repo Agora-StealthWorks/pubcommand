@@ -1,7 +1,8 @@
 /**
  * Reporting → Publication size. The daily "Current List Sizes" sheet gives each pub code's active unique customers.
- * A job reads it every hour and saves a day when the sheet shows new sizes (each morning, after Agora refreshes it);
- * a read that matches the last day saved changes nothing, and a later change the same day replaces that day. Growth
+ * A job reads it once each morning (7:30 AM Eastern, retried at 8:30 and 9:30 until today is saved) and saves a day
+ * when the sheet shows new sizes; a read that matches the last day saved changes nothing. "Read now" can read again
+ * later the same day, and a change then replaces that day. Growth
  * over 1, 7, 30 and 365 days builds up from the first day saved. Names, publication type, brand and publisher come from the Publications
  * registry by pub code (one record per publication); the sheet's text is kept only for codes not in the registry.
  */
@@ -45,9 +46,15 @@ export function parseSizeSheet(values: unknown[][]): { rows: SizeRow[]; missing:
 }
 
 /** Read the sheet and save today's sizes (New York date). An empty sheet changes nothing. */
-export async function capturePubSizes(options: { now?: Date; fetchImpl?: typeof fetch; trigger?: string } = {}): Promise<{ status: "SAVED" | "SKIPPED" | "FAILED"; message: string; rows: number; date: string }> {
+export async function capturePubSizes(options: { now?: Date; fetchImpl?: typeof fetch; trigger?: string; oncePerDay?: boolean } = {}): Promise<{ status: "SAVED" | "SKIPPED" | "FAILED"; message: string; rows: number; date: string }> {
   const now = options.now ?? new Date();
   const date = nyDate(now);
+  // The daily job (7:30 AM Eastern, retried 8:30 and 9:30) saves one day per day: once today is saved, its retries
+  // stop. "Read now" (manual) always reads.
+  if (options.oncePerDay) {
+    const saved = await platformTx((tx) => tx.pubSizeSnapshot.findFirst({ where: { snapDate: new Date(`${date}T00:00:00.000Z`) }, select: { id: true } }));
+    if (saved) return { status: "SKIPPED", message: `Today's list sizes (${date}) are already saved.`, rows: 0, date };
+  }
   const source = await platformTx((tx) => tx.reportSource.findUnique({ where: { id: PUB_SIZES_SOURCE } }));
   if (!source?.enabled || !source.spreadsheetId) return { status: "SKIPPED", message: "No publication size sheet yet: paste its link on Reporting → Sources.", rows: 0, date };
   let values: unknown[][];

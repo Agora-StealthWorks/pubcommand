@@ -12,7 +12,7 @@ Reporting is a tab in the admin console (`admin.<root>/reporting`) for PubComman
 
 Two Google Sheets, set on Reporting → Sources:
 
-- **Daily sales sheet.** Agora wipes it every morning; then it holds only yesterday's sales. PubCommand reads it every hour at :11 (Eastern time) and saves every day it sees, so the morning wipe cannot erase anything.
+- **Daily sales sheet.** Agora wipes it every morning; then it holds only yesterday's sales. PubCommand reads it every hour at :30 (Eastern time; so 7:30 AM, after the morning refresh, is a read) and saves every day it sees, so the morning wipe cannot erase anything.
   - Reading the same day again (a correction during the day) **replaces** that day's saved rows. It never adds to them.
   - Days that drop off the sheet are never touched again.
   - An empty sheet (mid-refresh) and an unchanged sheet change nothing. Saving a new column mapping reads the sheet again and replaces its day with the new mapping. A sheet that was already saved once is never saved again under a new date (for example after a mapping change).
@@ -84,7 +84,7 @@ The sheets give the month each promo code was created in **Month(Promo Mail Date
 
 ## Publication size (Pub Size)
 
-**Reporting → Pub Size** (a page under Reporting in the console sidebar, below Sales, and a tab on the Reporting pages) lists every pub code in the daily "Current List Sizes" sheet with its list size (Active Unique Customers) and growth over 1 day, 7 days, 30 days and 1 year, as a number and a percent. The sheet link is pasted on Sources (Publication size sheet); the job `reporting.pub-sizes` reads it every hour. Agora refreshes the sheet once each morning, so a day is logged when the sheet shows new sizes: a read whose sizes are exactly the last day saved changes nothing (before the morning refresh it still shows yesterday's sizes, which are never saved again under today's date), a read with new sizes saves today (`pub_size_snapshots`, one row per code per day), and a later change the same day replaces today. Growth compares with the latest size saved on or before that many days ago, so it fills in as days are saved (there is no history before the first day).
+**Reporting → Pub Size** (a page under Reporting in the console sidebar, below Sales, and a tab on the Reporting pages) lists every pub code in the daily "Current List Sizes" sheet with its list size (Active Unique Customers) and growth over 1 day, 7 days, 30 days and 1 year, as a number and a percent. The sheet link is pasted on Sources (Publication size sheet); the job `reporting.pub-sizes` reads it once each morning at **7:30 AM Eastern**, retried at 8:30 and 9:30 until today is saved (Stephen, 2026-12-02). A day is logged when the sheet shows new sizes: a read whose sizes are exactly the last day saved changes nothing (before Agora's morning refresh it still shows yesterday's sizes, which are never saved again under today's date), and a read with new sizes saves today (`pub_size_snapshots`, one row per code per day). **Read now** on Sources reads again at any time; a change later the same day then replaces today. Growth compares with the latest size saved on or before that many days ago, so it fills in as days are saved (there is no history before the first day).
 
 - **Organizations** see the same table in the Reporting app (`/reporting/pub-size`): **Org only** (default, their own publications) or **All**, without registry links or the "Not in the registry" list.
 

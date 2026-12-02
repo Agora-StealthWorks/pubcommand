@@ -94,7 +94,7 @@ export default async function ReportingSourcesPage({ searchParams }: { searchPar
             </div>
             <p className="mt-1 text-sm text-muted">
               {isDaily
-                ? "Wiped each morning, then holds yesterday's sales. PubCommand reads it every hour (at :11) and saves each day it sees. A day that drops off the sheet stays saved; reading the same day again replaces it."
+                ? "Wiped each morning, then holds yesterday's sales. PubCommand reads it every hour at :30 (7:30 AM Eastern is the first read after the morning refresh) and saves each day it sees. A day that drops off the sheet stays saved; reading the same day again replaces it."
                 : "Every sheet listed, and every tab in each, is imported one after another, 25,000 rows at a time (type a tab name to read only that tab of each sheet). Starting again removes the earlier history import first, so nothing is counted twice. Days the daily sheet saved are skipped. Tabs whose dates overlap, or that stop at exactly 50,000 rows, are flagged."}
             </p>
             <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
@@ -203,7 +203,7 @@ export default async function ReportingSourcesPage({ searchParams }: { searchPar
             <h2 className="text-base font-semibold">{pubSizes.label}</h2>
             <Status value={pubSizes.status} />
           </div>
-          <p className="mt-1 text-sm text-muted">Today&apos;s list size of every pub code (Item Code, Active Unique Customers). Read every hour; the day&apos;s latest read is kept, so growth builds up day by day. Shown on Reporting → Publication size.</p>
+          <p className="mt-1 text-sm text-muted">Today&apos;s list size of every pub code (Item Code, Active Unique Customers). Read once each morning at 7:30 AM Eastern (tried again at 8:30 and 9:30 until the refreshed sheet is saved), so growth builds up day by day. Read now reads it again at any time. Shown on Reporting → Pub Size.</p>
           {pubSizes.lastError ? <p className="mt-2 text-sm text-[#912018]">{pubSizes.lastError}</p> : null}
           <form action={saveReportSource} className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] sm:items-end">
             <input type="hidden" name="id" value="pub_sizes" />
