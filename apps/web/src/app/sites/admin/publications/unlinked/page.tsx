@@ -3,7 +3,7 @@ import { Flash } from "@/components/ui";
 import { ispyDb } from "@/features/ispy/db";
 import { btnDanger, btnPrimary, btnSm, card, input, Pill, td, th } from "@/features/ispy/console-ui";
 import { TableScroll } from "@/components/table-scroll";
-import { createFromReviewAction, dismissReviewAction, linkReviewAction, runLinkRegistryAction } from "@/features/promo-model/registry-review-actions";
+import { createFromReviewAction, dismissReviewAction, linkReviewAction, recheckReviewsAction, runLinkRegistryAction } from "@/features/promo-model/registry-review-actions";
 import { publicationLabel } from "@/features/promo-model/registry-core";
 import { loadRegistryIndex } from "@/features/promo-model/registry-links";
 
@@ -54,12 +54,17 @@ export default async function UnlinkedPage({ searchParams }: { searchParams: Pro
         <div className="min-w-0">
           <h2 className="text-lg font-semibold">Unlinked promo fields</h2>
           <p className="text-sm text-muted">
-            Promo text that did not match exactly one record here. Link it, add the missing record, or dismiss it. Promo text never adds a record on its own.
+            Promo text that did not match exactly one record here. Link it, add the missing record, or dismiss it. Promo text never adds a record on its own. A brand&apos;s name links to its publisher, and an old name of a merged publisher links to the one it was merged into: Re-check all (also run every night) links those.
           </p>
         </div>
-        <form action={runLinkRegistryAction}>
-          <button type="submit" className={btnSm}>Link promos now</button>
-        </form>
+        <div className="flex flex-wrap gap-2">
+          <form action={recheckReviewsAction}>
+            <button type="submit" className={btnSm} title="Check every open row again: brand names, old publisher names and records added since link on their own">Re-check all</button>
+          </form>
+          <form action={runLinkRegistryAction}>
+            <button type="submit" className={btnSm}>Link promos now</button>
+          </form>
+        </div>
       </div>
       <nav className="flex flex-wrap gap-1" aria-label="Filter">
         {(["", "publisher", "publication", "guru"] as const).map((t) => (

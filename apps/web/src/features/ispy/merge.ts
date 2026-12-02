@@ -487,11 +487,16 @@ export async function foldPublisherIntoBrand(tx: IspyTx, fromId: string, intoId:
   if (fromId === intoId) return null;
   const from = await tx.ispyPublisher.findUnique({ where: { id: fromId }, select: { name: true, deletedAt: true } });
   if (!from || from.deletedAt) return null;
-  const ownBrands = await tx.ispyBrand.findMany({ where: { publisherId: fromId, deletedAt: null }, select: { id: true, linkedBrandId: true } });
+  const ownBrands = await tx.ispyBrand.findMany({ where: { publisherId: fromId, deletedAt: null }, select: { id: true, name: true, aliases: true, linkedBrandId: true } });
   const pubcommandBrand = ownBrands.length === 1 ? ownBrands[0]!.linkedBrandId : null;
   const existing = (await tx.ispyBrand.findMany({ where: { publisherId: intoId, deletedAt: null }, select: { id: true, name: true, linkedBrandId: true } })).find((b) => (pubcommandBrand && b.linkedBrandId === pubcommandBrand) || canonListName(b.name) === canonListName(from.name));
   const brandId = existing?.id ?? (await tx.ispyBrand.create({ data: { publisherId: intoId, name: from.name, linkedBrandId: pubcommandBrand }, select: { id: true } })).id;
   await tx.ispyPublication.updateMany({ where: { publisherId: fromId }, data: { brandId } });
+  // The folded publisher's own brands' names stay findable as aliases of the brand they became (text naming them links).
+  const target = await tx.ispyBrand.findUniqueOrThrow({ where: { id: brandId }, select: { name: true, aliases: true } });
+  const extra = ownBrands.flatMap((b) => [b.name, ...b.aliases]).filter((n) => canonListName(n) !== canonListName(target.name));
+  const aliases = [...new Map([...target.aliases, ...extra].map((n) => [canonListName(n), n])).values()];
+  if (aliases.length !== target.aliases.length) await tx.ispyBrand.update({ where: { id: brandId }, data: { aliases } });
   await tx.ispyBrand.updateMany({ where: { publisherId: fromId, deletedAt: null }, data: { deletedAt: new Date() } });
   await mergePublisherInto(tx, fromId, intoId);
   return brandId;

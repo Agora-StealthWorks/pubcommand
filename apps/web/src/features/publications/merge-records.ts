@@ -3,7 +3,7 @@ import { appendPlatformAudit, type Prisma } from "@pubcommand/db";
 import { ispyDb, type IspyTx } from "../ispy/db";
 import { aliasesToAdd, deleteDuplicateInboxes, mergeBrandInto, mergeGuruInto, mergeListInto, mergePublicationInto, mergePublisherInto } from "../ispy/merge";
 import { pushRegistryToSetup, warningText } from "../ispy/setup-sync";
-import { clearRegistryCache, refreshPromoTypes } from "../promo-model/registry-links";
+import { clearRegistryCache, recheckReviewsNamed, refreshPromoTypes } from "../promo-model/registry-links";
 import { scheduleRecordNotes } from "./brain-notes";
 import { clearRecordDirectoryCache } from "./records";
 
@@ -471,6 +471,7 @@ export async function mergeRecords(kind: MergeKind, ids: readonly string[], keep
   const batch = randomUUID();
   const plan = await planMerge(kind, ids, keeperId);
   const keeperRow = plan.records.find((r) => r.id === plan.keeperId) ?? null;
+  const mergedNames: string[] = [];
   const result: MergeResult = { ok: false, kind, keeper: keeperRow ? { id: keeperRow.id, name: keeperRow.name } : null, merged: [], stopped: null, notes: [], batch };
   if (plan.keeperId !== keeperId) return { ...result, error: "Pick the one to keep among the ticked records." };
   if (plan.refusal) return { ...result, error: plan.refusal };
@@ -492,6 +493,7 @@ export async function mergeRecords(kind: MergeKind, ids: readonly string[], keep
     }
     if (code) codes.push(code);
     result.merged.push({ id: other.id, name: other.name });
+    mergedNames.push(other.name);
     await appendPlatformAudit({
       actorId,
       action: `ispy.${kind}.merged`,
@@ -514,6 +516,15 @@ export async function mergeRecords(kind: MergeKind, ids: readonly string[], keep
     }
     if (kind === "publisher" || kind === "publication") await deleteDuplicateInboxes().catch(() => undefined);
     clearRegistryCache();
+    // Unlinked promo fields that name a merged publisher or brand link to the keeper's publisher (never fails the merge).
+    if (kind === "publisher" || kind === "brand") {
+      // The merged records' names and aliases (they stay on the removed rows).
+      const ids = result.merged.map((m) => m.id);
+      const rows = await ispyDb((tx) =>
+        kind === "publisher" ? tx.ispyPublisher.findMany({ where: { id: { in: ids } }, select: { aliases: true } }) : tx.ispyBrand.findMany({ where: { id: { in: ids } }, select: { aliases: true } }),
+      ).catch(() => [] as { aliases: string[] }[]);
+      recheckReviewsNamed([...mergedNames, ...rows.flatMap((r) => r.aliases)], actorId, "merge");
+    }
     clearRecordDirectoryCache();
     for (const id of [keeper.id, ...result.merged.map((m) => m.id)].slice(0, NOTE_LIMIT)) scheduleRecordNotes(MERGE_TARGET[kind], id);
   }

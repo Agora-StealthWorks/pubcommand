@@ -222,7 +222,15 @@ Some promos were saved with typed names that don't match exactly one record here
    - **Pick… → Link**: any record from the list.
    - **Create in registry**: the record really is missing. Check the name in the box, then click it. A publication or guru is added under the promo's publisher (link the publisher first).
    - **Dismiss**: it is not a real publisher, publication or guru. It won't come back.
-4. Click **Link promos now** to have PubCommand try to match every promo again (it also does this every night).
+4. Click **Re-check all** to have PubCommand look at every waiting row again. Rows that now match one record are linked and leave the list. PubCommand also does this every night.
+5. Click **Link promos now** to have PubCommand try to match every promo again (it also does this every night).
+
+**What links by itself:**
+
+- A **brand's name** links to that brand's publisher. For example "Money and Markets" links to its publisher, as long as Money and Markets is a brand here.
+- An **old publisher name** links to the publisher it became. This covers a renamed publisher, a publisher merged into another, and a publisher you turned into a brand with **Make it a brand of**.
+- When you add or rename a publisher or brand (or give it another name under **Also called**), rows with that name are checked right away.
+- A promo whose links someone set by hand is never changed. If a name could mean two different publishers, the row stays for you to pick.
 
 ## Tips
 
@@ -247,6 +255,8 @@ Some promos were saved with typed names that don't match exactly one record here
 **I removed the wrong records. Can I get them back?** Yes: click **Undo** in the green message right after (within 12 hours). Later, a guru comes back from **Manage gurus** (untick **Ignored**); a publication, publisher or brand is kept in the database and the audit log, so the platform team can restore it.
 
 **Can a guru have two publishers?** No. Each guru has one publisher. A guru who writes for several is mapped to the publisher with the most links.
+
+**A row on Unlinked promo fields is a brand's name. What do I do?** Make sure the brand exists under its publisher (**Publications** → **Brands**, or **+ Add** → **Brand**). The row links by itself within a moment. Or click **Re-check all**.
 
 **Why does a promo still show the old text?** It is not linked yet. Link it on **Unlinked promo fields**, or open the promo and click **Link to Publications**.
 
