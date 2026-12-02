@@ -24,7 +24,7 @@ summary: "How to read Agora's daily sales in the console, and how the daily shee
 3. Use the other dropdowns to narrow it down: **Affiliate**, **Item code**, **Creative code**, **Channel type**, **Channel**, **Vendor**. Each has a search box. Tick as many as you like.
    - Grouped by creative code, a small green **◆** next to a code means it has been put through Promo Analyzer. Click it to open that promo. No mark means no promo has that code yet.
    - Grouped by creative code, **Mail date** is the earliest mail month of that creative code (when the promo code was created, e.g. Dec 2021). Click it to sort by it.
-4. Under **Group by**, choose **Creative code** (the default), **Pub** or **Affiliate**.
+4. Under **Group by**, choose **Creative code** (the default), **Pub** or **Affiliate**. Affiliates show by their name in **Publications**: a sheet name that is another name (Also called) of a publisher or brand shows under that record, with "AF: " kept for affiliate sales.
 5. Under **Pub type**, choose **All** (the default), **Front-End**, **Back-End** or **Product**.
 6. Click a column name to sort by it. Click it again to flip the order.
 7. Click a row to open its breakdown:

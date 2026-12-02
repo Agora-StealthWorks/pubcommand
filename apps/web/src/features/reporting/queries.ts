@@ -17,6 +17,32 @@ export const FILTER_KEYS = [
   { key: "ven", label: "Vendor", column: "vendor" },
 ] as const;
 
+/**
+ * The sales rows with their affiliate read from the universal record (Console → Publications), not only the sheet's
+ * text. The affiliate is the seller ("Oxford Financial Group", "AF: Paradigm Press" when an affiliate sold it), so it is
+ * resolved by name, never by the product's pub code: the text without its "AF: " prefix, case and outer spaces ignored,
+ * is matched to a live publisher's name or alias, else a live brand's name or alias, and shown as that record's
+ * current name (the prefix kept). Unmatched text shows as written. So a renamed publisher, or a brand folded into
+ * another (its name kept as an alias, features/publications/move-brand.ts), shows under the one record everywhere
+ * Reporting groups or filters by affiliate. Text, not Prisma.sql fragments (AGENTS.md); used as `FROM ${SALES}` with
+ * the same column names as sales_records.
+ */
+export const SALES = `(
+  WITH names AS (
+    SELECT DISTINCT ON (n) n, name FROM (
+      SELECT lower(btrim(p.name)) AS n, p.name, 0 AS rank, p.created_at FROM ispy_publishers p WHERE p.deleted_at IS NULL
+      UNION ALL SELECT lower(btrim(a)), p.name, 1, p.created_at FROM ispy_publishers p, unnest(p.aliases) AS a WHERE p.deleted_at IS NULL
+      UNION ALL SELECT lower(btrim(b.name)), b.name, 2, b.created_at FROM ispy_brands b WHERE b.deleted_at IS NULL
+      UNION ALL SELECT lower(btrim(a)), b.name, 3, b.created_at FROM ispy_brands b, unnest(b.aliases) AS a WHERE b.deleted_at IS NULL
+    ) x WHERE n <> '' ORDER BY n, rank, created_at
+  )
+  SELECT r.sale_date, r.item_code, r.item_name, r.creative_code, r.channel_type, r.channel, r.vendor, r.pub_type, r.mail_date,
+         r.iris_page_1, r.iris_link, r.orders, r.revenue_cents,
+         CASE WHEN nm.name IS NULL THEN r.affiliate WHEN r.affiliate ~* '^\\s*AF:' THEN 'AF: ' || nm.name ELSE nm.name END AS affiliate
+  FROM sales_records r
+  LEFT JOIN names nm ON r.affiliate <> '' AND nm.n = lower(btrim(regexp_replace(r.affiliate, '^\\s*AF:\\s*', '', 'i')))
+) sales_records`;
+
 export type FilterKey = (typeof FILTER_KEYS)[number]["key"];
 const groupOf = (key: string): Group => GROUPS.find((g) => g.key === key)?.key ?? "creative";
 export type SortKey = "key" | "pub" | "mail" | "orders" | "revenue" | "aov";
@@ -111,7 +137,7 @@ export async function salesReport(view: SalesView): Promise<{ rows: SalesGroupRo
       `SELECT ${keyColumn} AS "key", (ARRAY_AGG(item_code ORDER BY item_code, item_name))[1] AS item_code,
               (ARRAY_AGG(item_name ORDER BY item_code, item_name))[1] AS item_name,
               COUNT(DISTINCT item_code) AS pubs, MIN(mail_date) AS mail_date, SUM(orders)::bigint AS orders, SUM(revenue_cents)::bigint AS revenue
-       FROM sales_records WHERE ${filter}
+       FROM ${SALES} WHERE ${filter}
        GROUP BY ${keyColumn}
        ORDER BY ${order} ${dir}, "key" ASC
        LIMIT ${PAGE_SIZE} OFFSET ${offset}`,
@@ -120,7 +146,7 @@ export async function salesReport(view: SalesView): Promise<{ rows: SalesGroupRo
     const [sum] = await tx.$queryRawUnsafe<{ orders: bigint | null; revenue: bigint | null; groups: bigint; rows: bigint }[]>(
       `SELECT SUM(orders)::bigint AS orders, SUM(revenue_cents)::bigint AS revenue,
               COUNT(DISTINCT ${keyColumn}) AS groups, COUNT(*) AS rows
-       FROM sales_records WHERE ${filter}`,
+       FROM ${SALES} WHERE ${filter}`,
       ...values,
     );
     return {
@@ -150,7 +176,7 @@ export async function salesBreakdown(filters: SalesFilters, group: Group, key: s
     if (group === "affiliate") {
       const rows = await tx.$queryRawUnsafe<{ item_code: string; item_name: string; orders: bigint; revenue: bigint }[]>(
         `SELECT item_code, MIN(item_name) AS item_name, SUM(orders)::bigint AS orders, SUM(revenue_cents)::bigint AS revenue
-         FROM sales_records WHERE ${filter} GROUP BY item_code ORDER BY SUM(revenue_cents) DESC, item_code LIMIT 500`,
+         FROM ${SALES} WHERE ${filter} GROUP BY item_code ORDER BY SUM(revenue_cents) DESC, item_code LIMIT 500`,
         ...values,
       );
       return rows.map((r) => ({ irisPage1: "", vendor: "", irisLink: "", label: pubLabel(r.item_code, r.item_name), orders: Number(r.orders), revenueCents: Number(r.revenue) }));
@@ -158,14 +184,14 @@ export async function salesBreakdown(filters: SalesFilters, group: Group, key: s
     if (group === "pub") {
       const rows = await tx.$queryRawUnsafe<{ creative_code: string; orders: bigint; revenue: bigint }[]>(
         `SELECT creative_code, SUM(orders)::bigint AS orders, SUM(revenue_cents)::bigint AS revenue
-         FROM sales_records WHERE ${filter} GROUP BY creative_code ORDER BY SUM(revenue_cents) DESC, creative_code LIMIT 500`,
+         FROM ${SALES} WHERE ${filter} GROUP BY creative_code ORDER BY SUM(revenue_cents) DESC, creative_code LIMIT 500`,
         ...values,
       );
       return rows.map((r) => ({ irisPage1: "", vendor: "", irisLink: "", label: r.creative_code, orders: Number(r.orders), revenueCents: Number(r.revenue) }));
     }
     const rows = await tx.$queryRawUnsafe<{ iris_page_1: string; vendor: string; iris_link: string; orders: bigint; revenue: bigint }[]>(
       `SELECT iris_page_1, vendor, iris_link, SUM(orders)::bigint AS orders, SUM(revenue_cents)::bigint AS revenue
-       FROM sales_records WHERE ${filter} GROUP BY iris_page_1, vendor, iris_link ORDER BY SUM(revenue_cents) DESC, iris_page_1 LIMIT 500`,
+       FROM ${SALES} WHERE ${filter} GROUP BY iris_page_1, vendor, iris_link ORDER BY SUM(revenue_cents) DESC, iris_page_1 LIMIT 500`,
       ...values,
     );
     return rows.map((r) => ({ irisPage1: r.iris_page_1, vendor: r.vendor, irisLink: r.iris_link, label: "", orders: Number(r.orders), revenueCents: Number(r.revenue) }));
@@ -182,7 +208,7 @@ export async function filterOptions(filters: SalesFilters): Promise<Record<Filte
     for (const f of FILTER_KEYS) {
       if (f.key === "item") {
         const rows = await tx.$queryRawUnsafe<{ value: string; name: string }[]>(
-          `SELECT item_code AS value, MIN(item_name) AS name FROM sales_records
+          `SELECT item_code AS value, MIN(item_name) AS name FROM ${SALES}
            WHERE sale_date BETWEEN $1::date AND $2::date AND item_code <> ''
            GROUP BY item_code ORDER BY item_code LIMIT 2000`,
           ...values,
@@ -191,7 +217,7 @@ export async function filterOptions(filters: SalesFilters): Promise<Record<Filte
         continue;
       }
       const rows = await tx.$queryRawUnsafe<{ value: string }[]>(
-        `SELECT DISTINCT "${f.column}" AS value FROM sales_records
+        `SELECT DISTINCT "${f.column}" AS value FROM ${SALES}
          WHERE sale_date BETWEEN $1::date AND $2::date AND "${f.column}" <> ''
          ORDER BY 1 LIMIT 2000`,
         ...values,

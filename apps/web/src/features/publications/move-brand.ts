@@ -1,5 +1,7 @@
 import { appendPlatformAudit } from "@pubcommand/db";
 import { ispyDb } from "../ispy/db";
+import { aliasesToAdd } from "../ispy/merge";
+import { clearRegistryCache, recheckReviewsNamed } from "../promo-model/registry-links";
 import { saveRegistryPublication } from "../ispy/registry-save";
 import { scheduleRecordNotes } from "./brain-notes";
 
@@ -104,4 +106,44 @@ export async function loadMoveTargets(fromId: string): Promise<{ id: string; lab
       .map((b) => ({ id: b.id, label: `${b.name} (${b.publisher.name})` }))
       .sort((a, b) => a.label.localeCompare(b.label));
   });
+}
+
+export type FoldBrandResult = { ok: true; into: string; aliasesAdded: string[] } | { ok: false; error: string };
+
+/**
+ * "Fold into …" for a brand with no publications left (after a move): the brand is removed (soft delete, never erased)
+ * and its name and aliases become aliases of the brand picked, so text that still names it (sales sheets, promo fields,
+ * the Brain) resolves to that one record. Reporting's affiliate (features/reporting/queries.ts SALES), the registry
+ * cache and unlinked promo fields that name it follow at once; the Brain note of the removed brand is withdrawn and the
+ * kept brand's note rewritten. A brand linked to a PubCommand organization's brand is refused (unlink it first, as
+ * Remove does). Audited `ispy.brand.merged` { into, intoName, fromName, aliasesAdded, via: "fold" }, like Merge. It is
+ * mergeBrandInto (features/ispy/merge.ts) for an empty brand, allowed across publishers since nothing live moves.
+ */
+export async function foldEmptyBrand(fromId: string, intoId: string, actorId: string): Promise<FoldBrandResult> {
+  if (fromId === intoId) return { ok: false, error: "Pick a different brand to fold it into." };
+  const done = await ispyDb(async (tx) => {
+    const [from, into] = await Promise.all(
+      [fromId, intoId].map((id) => tx.ispyBrand.findFirst({ where: { id, deletedAt: null }, select: { id: true, name: true, aliases: true, linkedBrandId: true, publisherId: true, publisher: { select: { feed: true, deletedAt: true } } } })),
+    );
+    if (!from) return { ok: false as const, error: "That brand no longer exists." };
+    if (!into || into.publisher.deletedAt) return { ok: false as const, error: "The brand you picked no longer exists." };
+    if (from.publisher.feed !== into.publisher.feed) return { ok: false as const, error: "Brands of different feeds can't be folded together." };
+    if (from.linkedBrandId) return { ok: false as const, error: `${from.name} is linked to a PubCommand organization's brand. Unlink it first (Edit brand → PubCommand brand: not linked).` };
+    const left = await tx.ispyPublication.count({ where: { brandId: fromId, deletedAt: null } });
+    if (left) return { ok: false as const, error: `${from.name} still has ${left} publication${left === 1 ? "" : "s"}. Move them first.` };
+    const added = aliasesToAdd(into, from);
+    await tx.ispyBrand.update({ where: { id: fromId }, data: { deletedAt: new Date() } });
+    await tx.ispyBrand.update({ where: { id: intoId }, data: { aliases: [...into.aliases, ...added] } });
+    // Removed publications that still point at it: they follow under the same publisher (as Merge does); under another
+    // publisher they lose the brand (as Remove does), so a restored one never has another publisher's brand.
+    await tx.ispyPublication.updateMany({ where: { brandId: fromId }, data: { brandId: into.publisherId === from.publisherId ? intoId : null } });
+    return { ok: true as const, into: into.name, from: from.name, aliasesAdded: added, names: [from.name, ...from.aliases] };
+  });
+  if (!done.ok) return done;
+  await appendPlatformAudit({ actorId, action: "ispy.brand.merged", targetType: "ispy_brand", targetId: fromId, metadata: { into: intoId, intoName: done.into, fromName: done.from, aliasesAdded: done.aliasesAdded, via: "fold" } });
+  clearRegistryCache();
+  scheduleRecordNotes("ispy_brand", fromId);
+  scheduleRecordNotes("ispy_brand", intoId);
+  recheckReviewsNamed(done.names, actorId, "brand_fold");
+  return { ok: true, into: done.into, aliasesAdded: done.aliasesAdded };
 }

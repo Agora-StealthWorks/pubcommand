@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { FREQUENCIES, PUBLICATION_STATUSES } from "../../../../../modules/pubsetup/fields";
 import { PUBLISHER_TYPES, PUBLISHER_TYPE_LABELS } from "../../../../../modules/ispy/index";
-import { confirmGuruPublisherAction, editBrandAction, editGuruAction, editGuruBioAction, editPublicationAction, editPublicationSetupAction, editPublisherAction, moveBrandPublicationsAction, setGuruRoleAction } from "./edit-actions";
+import { confirmGuruPublisherAction, editBrandAction, editGuruAction, editGuruBioAction, editPublicationAction, editPublicationSetupAction, editPublisherAction, foldBrandAction, moveBrandPublicationsAction, setGuruRoleAction } from "./edit-actions";
 import { GURU_ROLE_LABELS, normalizeGuruRole } from "./guru-roles";
 import type { GuruEditor, Ref, SetupRecord } from "./records";
 
@@ -75,25 +75,52 @@ export function BrandEditForm({ brand, linkedBrandId, orgBrands }: { brand: { id
   );
 }
 
-/** Move every publication of a brand to another brand (move-brand.ts). Hidden when the brand has none. */
-export function BrandMoveForm({ brand, count, targets }: { brand: { id: string; name: string }; count: number; targets: { id: string; label: string }[] }) {
-  if (!count) return null;
+/**
+ * Move every publication of a brand to another brand, then (ticked by default) fold the emptied brand into it
+ * (move-brand.ts). A brand with no publications gets just the fold. Brands linked to a PubCommand brand can't be folded.
+ */
+export function BrandMoveForm({ brand, count, linked, targets }: { brand: { id: string; name: string }; count: number; linked: boolean; targets: { id: string; label: string }[] }) {
+  if (!count && linked) return null;
   const n = `${count} publication${count === 1 ? "" : "s"}`;
+  const picker = (
+    <label className={`${label} md:col-span-2`}>
+      New brand
+      <select name="intoId" required defaultValue="" className={input}>
+        <option value="" disabled>Pick a brand…</option>
+        {targets.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+      </select>
+    </label>
+  );
+  if (!count) {
+    return (
+      <EditBox title="Fold into another brand" note={<>{brand.name} has no publications. Folding removes it and keeps &ldquo;{brand.name}&rdquo; as another name of the brand you pick, so Reporting, promos and the Brain show that brand instead.</>}>
+        {targets.length ? (
+          <form action={foldBrandAction} className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <input type="hidden" name="id" value={brand.id} />
+            {picker}
+            <div className="md:col-span-2"><button type="submit" className={save}>Fold {brand.name} in</button></div>
+          </form>
+        ) : (
+          <p className="text-sm text-muted">No other brand to fold it into.</p>
+        )}
+      </EditBox>
+    );
+  }
   return (
     <EditBox
       title={`Move publications to another brand (${count})`}
-      note={<>Moves every publication of {brand.name} to the brand you pick, even one under another publisher, with its lists, emails and promos. Any that can&apos;t move are listed after you click. {brand.name} stays, empty: remove it afterwards if you don&apos;t need it.</>}
+      note={<>Moves every publication of {brand.name} to the brand you pick, even one under another publisher, with its lists, emails and promos. Any that can&apos;t move are listed after you click.</>}
     >
       {targets.length ? (
         <form action={moveBrandPublicationsAction} className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <input type="hidden" name="id" value={brand.id} />
-          <label className={`${label} md:col-span-2`}>
-            New brand
-            <select name="intoId" required defaultValue="" className={input}>
-              <option value="" disabled>Pick a brand…</option>
-              {targets.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
-            </select>
-          </label>
+          {picker}
+          {linked ? null : (
+            <label className="flex min-h-11 items-center gap-2 text-sm md:col-span-2">
+              <input type="checkbox" name="fold" defaultChecked className="h-4 w-4" />
+              Then remove {brand.name} and keep its name as another name of the new brand (Reporting, promos and the Brain follow)
+            </label>
+          )}
           <label className="flex min-h-11 items-center gap-2 text-sm md:col-span-2">
             <input type="checkbox" name="confirm" required className="h-4 w-4" />
             Yes, move all {n} and their lists, emails and promos
