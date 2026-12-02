@@ -23,9 +23,10 @@ export const FEED_SORTS = ["date", "type", "sender", "subject", "seen"] as const
 export type FeedSort = (typeof FEED_SORTS)[number];
 export type FeedKind = "INTERNAL" | "EXTERNAL" | "AFFILIATE";
 
+/** "PUBS": every send that is not from an affiliate file (internal and external together; the console's Inbox). */
 export type FeedQuery = {
   feed?: Feed | null;
-  kind?: FeedKind | null;
+  kind?: FeedKind | "PUBS" | null;
   type?: string | null;
   publisherId?: string | null;
   publicationId?: string | null;
@@ -63,7 +64,8 @@ async function feedWhere(tx: IspyTx, viewer: Viewer, q: FeedQuery): Promise<Pris
   const hidden = await hiddenPublisherIds(tx, viewer);
   if (hidden.length) and.push({ OR: [{ publisherId: null }, { publisherId: { notIn: hidden } }] });
   if (q.kind) {
-    if (q.kind === "AFFILIATE") and.push({ sendKind: "AFFILIATE" });
+    if (q.kind === "PUBS") and.push({ NOT: { sendKind: "AFFILIATE" } });
+    else if (q.kind === "AFFILIATE") and.push({ sendKind: "AFFILIATE" });
     else if (viewer.orgId) {
       const linked = await linkedToViewer(tx, viewer.orgId);
       const mine: Prisma.IspyEmailWhereInput = { OR: [{ publisherId: { in: linked.publisherIds } }, { publicationId: { in: linked.publicationIds } }] };
@@ -199,6 +201,11 @@ export async function feedCounts(viewer: Viewer, q: FeedQuery): Promise<Record<F
   const kinds: FeedKind[] = ["INTERNAL", "EXTERNAL", "AFFILIATE"];
   const counts = await ispyDb(async (tx) => Promise.all(kinds.map(async (kind) => tx.ispyEmail.count({ where: await feedWhere(tx, viewer, { ...q, kind }) }))));
   return { INTERNAL: counts[0]!, EXTERNAL: counts[1]!, AFFILIATE: counts[2]! };
+}
+
+/** Number of emails matching a query (any kind, including "PUBS"). */
+export async function countFeed(viewer: Viewer, q: FeedQuery): Promise<number> {
+  return ispyDb(async (tx) => tx.ispyEmail.count({ where: await feedWhere(tx, viewer, q) }));
 }
 
 /** Linked dropdown options: picking any one narrows the others. */

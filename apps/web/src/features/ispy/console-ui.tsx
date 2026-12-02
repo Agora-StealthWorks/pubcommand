@@ -20,14 +20,13 @@ const NAV: { href: string; label: string }[] = [
   { href: "/ispy/affiliates", label: "Affiliate Lists" },
   { href: "/ispy/inboxes", label: "Inboxes & routing" },
   { href: "/ispy/mail", label: "Mail log" },
-  { href: "/ispy/lists", label: "Lists" },
   { href: "/ispy/approvals", label: "New lists" },
   { href: "/ispy/reports", label: "Reports" },
   { href: "/ispy/promos", label: "Promos" },
   { href: "/ispy/copies", label: "Copies" },
   { href: "/ispy/access", label: "Access" },
   { href: "/ispy/import", label: "Import" },
-  { href: "/ispy/settings", label: "Settings" },
+  { href: "/ispy/settings", label: "Providers & alerts" },
 ];
 
 export function IspyNav({ pathname, counts }: { pathname: string; counts: { candidates: number; reports: number } }) {

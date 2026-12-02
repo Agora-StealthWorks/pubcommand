@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ADMIN_NAV, adminGroupActive, adminLinkActive, adminPaletteItems, isAdminNavGroup, movedAdminPath, visibleAdminNav, type AdminNavGroup } from "./admin-nav";
+import { ADMIN_NAV, adminGroupActive, adminLinkActive, adminPaletteItems, isAdminNavGroup, movedAdminPath, parseAdminMenuLayout, visibleAdminNav, type AdminNavGroup } from "./admin-nav";
 
 const group = (id: string) => ADMIN_NAV.find((entry): entry is AdminNavGroup => isAdminNavGroup(entry) && entry.id === id)!;
 
@@ -124,5 +124,17 @@ describe("platform console sidebar", () => {
     expect(labels).toContain("Master Brain › BrainChat");
     expect(labels).toContain("Admin Settings");
     expect(labels).toContain("Admin Settings › Emails");
+  });
+
+  it("groups iSpy as Inbox, Lists and Settings, and keeps a saved place of the old iSpy link", () => {
+    const ispy = ADMIN_NAV.find((e): e is AdminNavGroup => isAdminNavGroup(e) && e.id === "ispy")!;
+    expect(ispy.children.map((c) => c.label)).toEqual(["Inbox", "Lists", "Settings"]);
+    const active = (pathname: string) => ispy.children.filter((c) => adminLinkActive(pathname, c, ispy.children)).map((c) => c.label);
+    expect(active("/ispy/inbox")).toEqual(["Inbox"]);
+    expect(active("/ispy/lists")).toEqual(["Lists"]);
+    expect(active("/ispy")).toEqual(["Settings"]);
+    expect(active("/ispy/inboxes")).toEqual(["Settings"]);
+    expect(active("/ispy/mail/x")).toEqual(["Settings"]);
+    expect(parseAdminMenuLayout({ order: ["/orgs", "/ispy"], children: {} })?.order).toEqual(["/orgs", "group:ispy"]);
   });
 });

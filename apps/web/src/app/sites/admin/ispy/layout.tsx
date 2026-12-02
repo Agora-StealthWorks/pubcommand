@@ -16,16 +16,20 @@ export default async function IspyConsoleLayout({ children }: { children: React.
       reports: await tx.ispyReport.count({ where: { status: "OPEN" } }),
     })),
   ]);
+  // Inbox and Lists are their own menu items; every other /ispy page is iSpy Settings, with its tabs.
+  const page = request.pathname.startsWith("/ispy/inbox") ? "Inbox" : request.pathname.startsWith("/ispy/lists") ? "Lists" : "Settings";
   return (
     <div className="min-w-0">
       <div className="mb-3">
-        <h1 className="text-2xl font-semibold tracking-tight">iSpy</h1>
-        <p className="text-sm text-muted">
-          iSpy&apos;s mail: inboxes, routing, the mail log, approvals and access. Publishers, publications, lists and gurus are edited in one place,{" "}
-          <Link href="/publications" className="font-semibold text-accent hover:underline">Publications</Link>. Every change is audited.
-        </p>
+        <h1 className="text-2xl font-semibold tracking-tight">iSpy · {page}</h1>
+        {page === "Settings" ? (
+          <p className="text-sm text-muted">
+            iSpy&apos;s mail: inboxes, routing, the mail log, approvals and access. Publishers, publications, lists and gurus are edited in one place,{" "}
+            <Link href="/publications" className="font-semibold text-accent hover:underline">Publications</Link>. Every change is audited.
+          </p>
+        ) : null}
       </div>
-      <IspyNav pathname={request.pathname} counts={counts} />
+      {page === "Settings" ? <IspyNav pathname={request.pathname} counts={counts} /> : null}
       {children}
     </div>
   );
