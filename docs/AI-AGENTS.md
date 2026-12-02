@@ -280,7 +280,8 @@ publication and gurus must match Publication Setup records (never created from t
 `features/agents/chart-tools.ts`. The chart editor saves from the browser with a JSON server action, so these tools
 replace the page tools there:
 - `chart_options`: every allowed value (periods, intervals, sizes with pixels, chart types, performance colors, compare
-  modes, y-axis range, decimals, headline tokens), the organization's templates and the brand's projects.
+  modes, y-axis range, decimals, fonts, headline tokens, and which design fields a full spec can set), the
+  organization's templates and the brand's projects.
 - `list_charts` (filter by project or words) and `get_chart` (settings, figures computed from the data, warnings, the
   editor link and file links: PNG, JPG, SVG, PDF, AI on the organization's host; `include_spec` adds the full spec).
 - `create_chart` / `update_chart`: the bot API's short request (ticker or CSV data, template, period or from/to,

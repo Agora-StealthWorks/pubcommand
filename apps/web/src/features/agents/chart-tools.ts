@@ -2,7 +2,7 @@ import { buildSiteUrl } from "@pubcommand/core";
 import { rawPrisma, tenantDb } from "@pubcommand/db";
 import { generateFileToken } from "../../../../../modules/charts/api-keys";
 import { botSpec, patchSpec } from "../../../../../modules/charts/bot";
-import { CHART_PERIODS, CHART_TYPES, COMPARE_MODES, INTERVALS, MAX_COMPARE, PERF_COLORS, SIZE_PRESETS, normalizeSpec, type ChartSpec } from "../../../../../modules/charts/spec";
+import { CHART_PERIODS, CHART_TYPES, COMPARE_MODES, FONT_FAMILIES, INTERVALS, MAX_COMPARE, PERF_COLORS, SIZE_PRESETS, normalizeSpec, type ChartSpec } from "../../../../../modules/charts/spec";
 import { TOKEN_HELP } from "../../../../../modules/charts/tokens";
 import { rootDomain } from "@/lib/auth";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
@@ -201,6 +201,9 @@ export const CHART_TOOLS: Tool[] = [
           perfColors: PERF_COLORS,
           compareModes: COMPARE_MODES,
           maxCompareLines: MAX_COMPARE,
+          fonts: FONT_FAMILIES,
+          designFields:
+            "A full spec (include_spec) can set every design option: theme.bgKind/background2/pattern/header/border, text styles (font, weight, italic, glow), theme.line (smooth, glow, dashed, gradient), theme.area (color2, opacity2), theme.grid (vertical, frame), theme.yAxis (prefix, suffix, min, max, ticks, decimals, title, line, growth), theme.xAxis (dates, format, density, title, style), theme.paddingSides, and band overlays.",
           yRange: ["fit", "zero"],
           decimals: [0, 1, 2],
           tokens: { ...TOKEN_HELP, "gain2…gain5": "Total change of compare lines 1-4", "name2…name5": "Compare line names" },

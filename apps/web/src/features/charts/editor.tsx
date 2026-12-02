@@ -2,7 +2,7 @@
 
 import { Button, Input, Label, Textarea } from "@pubcommand/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type PointerEvent as ReactPointerEvent } from "react";
-import { barIndex, renderChart } from "../../../../../modules/charts/render";
+import { renderChart } from "../../../../../modules/charts/render";
 import {
   CHART_PERIODS,
   COMPARE_COLORS,
@@ -18,6 +18,7 @@ import {
 } from "../../../../../modules/charts/spec";
 import { TOKEN_HELP, isoDate, literalFigures, type ChartBar } from "../../../../../modules/charts/tokens";
 import type { SaveResult } from "./actions";
+import { ColorField, DesignSections, HeadlineControls, Inspector, NumberField, toHex } from "./design-controls";
 import type { CompareSeries, SeriesResult } from "./market";
 
 export type EditorSeries = { symbol: string; name: string; source: string; unit: "$" | ""; warnings: string[]; bars: ChartBar[]; compare?: CompareSeries[] };
@@ -61,7 +62,7 @@ type Props = {
 };
 
 const INTERVAL_LABELS: Record<string, string> = { day: "Daily", week: "Weekly", month: "Monthly", hour: "Hourly", "5min": "5-minute" };
-const TOKENS = ["gain", "gainRounded", "start", "end", "cagr", "span", "ticker", "name"] as const;
+const TOKENS = ["gain", "gainRounded", "start", "end", "cagr", "span", "days", "grow:1000", "ticker", "name"] as const;
 
 let overlaySeq = 0;
 function newId(type: string) {
@@ -84,6 +85,8 @@ function templateFor(type: Overlay["type"], spec: ChartSpec): Overlay | null {
       return normalizeOverlay({ id, type, x1: 0.3, y1: 0.78, x2: 0.7, y2: 0.4, bend: 0.35, color: dark ? "#ffffff" : "#1d4ed8", width: 14 });
     case "dot":
       return normalizeOverlay({ id, type, at: "end", color: dark ? "#facc15" : "#1d4ed8", radius: 14, label: "{end}", labelStyle: { size: 36, weight: 700, color: ink } });
+    case "band":
+      return normalizeOverlay({ id, type, from: "end-20", to: "end", fill: "#16a34a", opacity: 0.25, border: "#4ade80" });
     default:
       return null;
   }
@@ -93,11 +96,13 @@ function label(overlay: Overlay): string {
   if (overlay.type === "headline" || overlay.type === "text" || overlay.type === "callout") return `${overlay.type}: ${overlay.text.slice(0, 24) || "(empty)"}`;
   if (overlay.type === "dot") return `dot at ${overlay.at}`;
   if (overlay.type === "image") return "image";
+  if (overlay.type === "band") return `highlight ${overlay.from} → ${overlay.to}`;
   return "arrow";
 }
 
 type Drag =
   | { kind: "move"; id: string; startX: number; startY: number; origin: Overlay; rect: DOMRect }
+  | { kind: "label"; key: string; startX: number; startY: number; origin: { x: number; y: number }; rect: DOMRect }
   | { kind: "end"; id: string; end: 1 | 2; rect: DOMRect };
 
 export function ChartEditor(props: Props) {
@@ -180,6 +185,20 @@ export function ChartEditor(props: Props) {
       return;
     }
     const id = target.getAttribute("data-overlay-id") ?? "";
+    if (id.startsWith("label:")) {
+      // A compare line label: drag it anywhere; it stays where it is dropped.
+      const box = target.getBoundingClientRect();
+      // The renderer places a label's baseline 0.8 × its size below its top, so start from the baseline.
+      const text = target.querySelector("text");
+      const baseline = Number(text?.getAttribute("y"));
+      const size = Number(text?.getAttribute("font-size"));
+      const top = Number.isFinite(baseline) && Number.isFinite(size) ? (baseline - size * 0.8) / spec.size.h : (box.top - rect.top) / rect.height;
+      const origin = { x: (box.left - rect.left) / rect.width, y: top };
+      drag.current = { kind: "label", key: id.slice(6), startX: event.clientX, startY: event.clientY, origin, rect };
+      (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+      event.preventDefault();
+      return;
+    }
     const origin = spec.overlays.find((overlay) => overlay.id === id);
     if (!origin) return;
     setSelected(id);
@@ -205,6 +224,12 @@ export function ChartEditor(props: Props) {
     const fx = (event.clientX - rect.left) / rect.width;
     const fy = (event.clientY - rect.top) / rect.height;
     const clamp = (v: number) => Math.min(1.2, Math.max(-0.2, v));
+    if (current.kind === "label") {
+      const x = clamp(current.origin.x + (event.clientX - current.startX) / rect.width);
+      const y = clamp(current.origin.y + (event.clientY - current.startY) / rect.height);
+      update((draft) => void (draft.lineLabelPos = { ...draft.lineLabelPos, [current.key]: { x, y } }));
+      return;
+    }
     if (current.kind === "end") {
       updateOverlay(current.id, (overlay) => {
         if (overlay.type !== "arrow") return;
@@ -342,7 +367,8 @@ export function ChartEditor(props: Props) {
             >
               <div dangerouslySetInnerHTML={{ __html: rendered.svg }} />
               {spec.overlays.map((overlay) =>
-                overlay.type === "arrow" && overlay.id === selected
+                // A performance-colored arrow drawn flipped for a loss has no handles: they would sit on the unflipped ends.
+                overlay.type === "arrow" && overlay.id === selected && !(overlay.perfColor && (rendered.stats?.gainPct ?? 0) < 0 && overlay.y2 < overlay.y1)
                   ? ([1, 2] as const).map((end) => (
                       <button
                         key={`${overlay.id}-${end}`}
@@ -420,7 +446,7 @@ export function ChartEditor(props: Props) {
         </div>
       </section>
 
-      <section className="min-w-0 space-y-4 xl:order-1">
+      <section className="min-w-0 space-y-4 xl:order-1 xl:max-h-[calc(100dvh-7rem)] xl:overflow-y-auto xl:pr-1">
         {props.marketNote ? <p className="rounded-md border border-[#fedf89] bg-[#fffaeb] px-3 py-2 text-sm text-[#93370d]">{props.marketNote}</p> : null}
 
         <Panel title="Data">
@@ -484,10 +510,10 @@ export function ChartEditor(props: Props) {
                 <button
                   key={period}
                   type="button"
-                  onClick={() => setData({ period })}
+                  onClick={() => setData(period === "1D" && !["hour", "5min"].includes(spec.data.interval) ? { period, interval: "5min" } : { period })}
                   className={`min-h-9 rounded-md border px-2.5 text-xs font-semibold ${spec.data.period === period ? "border-accent bg-accent text-white" : "border-line bg-white text-ink"}`}
                 >
-                  {period === "CUSTOM" ? "Dates" : period}
+                  {period === "CUSTOM" ? "Dates" : period === "1D" ? "1D (last session)" : period}
                 </button>
               ))}
             </div>
@@ -534,9 +560,26 @@ export function ChartEditor(props: Props) {
             mode={spec.data.compareMode}
             loaded={series?.compare ?? []}
             search={props.actions.searchTickers ?? noSearch}
-            onChange={(compare, reload) => setData({ compare }, reload)}
+            onChange={(compare, reload) => {
+              // Dragged labels are kept per line position, so a changed line list starts them fresh.
+              if (compare.length !== spec.data.compare.length || compare.some((line, i) => line.symbol !== spec.data.compare[i]?.symbol)) update((draft) => void (draft.lineLabelPos = {}));
+              setData({ compare }, reload);
+            }}
             onMode={(compareMode) => setData({ compareMode }, false)}
           />
+          {spec.data.compare.length ? (
+            <div className="mt-2 flex flex-wrap items-center gap-x-4">
+              <label className="flex min-h-9 items-center gap-2 text-sm">
+                <input type="checkbox" checked={spec.lineLabels} onChange={(event) => update((draft) => void (draft.lineLabels = event.target.checked))} />
+                Name each line at its end (drag to move)
+              </label>
+              {Object.keys(spec.lineLabelPos).length ? (
+                <button type="button" className="text-xs font-semibold text-accent" onClick={() => update((draft) => void (draft.lineLabelPos = {}))}>
+                  Reset label positions
+                </button>
+              ) : null}
+            </div>
+          ) : null}
           {series ? (
             <p className="mt-2 text-xs text-muted">
               {series.bars.length.toLocaleString("en-US")} bars from {series.source}
@@ -581,9 +624,10 @@ export function ChartEditor(props: Props) {
                 value={spec.size.preset}
                 onChange={(event) =>
                   update((draft) => {
-                    const preset = event.target.value as SizePreset;
-                    const size = SIZE_PRESETS[preset];
-                    if (size) draft.size = { preset, w: size.w, h: size.h };
+                    const value = event.target.value;
+                    if (value === "custom") draft.size = { ...draft.size, preset: "custom" };
+                    const size = SIZE_PRESETS[value as SizePreset];
+                    if (size) draft.size = { preset: value as SizePreset, w: size.w, h: size.h };
                   })
                 }
               >
@@ -592,8 +636,16 @@ export function ChartEditor(props: Props) {
                     {SIZE_PRESETS[preset].label}
                   </option>
                 ))}
+                <option value="custom">Custom size</option>
               </select>
             </div>
+            {spec.size.preset === "custom" ? (
+              <div className="col-span-2 grid grid-cols-2 gap-2">
+                {(["w", "h"] as const).map((side) => (
+                  <NumberField key={side} label={side === "w" ? "Width (px)" : "Height (px)"} value={spec.size[side]} min={200} max={4000} step={1} onChange={(n) => update((draft) => void (draft.size[side] = Math.round(n)))} />
+                ))}
+              </div>
+            ) : null}
             <div>
               <Label htmlFor="chart-type">Chart</Label>
               <select id="chart-type" className="pc-control w-full" value={spec.chartType} onChange={(event) => update((draft) => void (draft.chartType = event.target.value as ChartSpec["chartType"]))}>
@@ -614,7 +666,7 @@ export function ChartEditor(props: Props) {
             <ColorField label="Up" value={spec.theme.candle.up} onChange={(color) => update((draft) => void (draft.theme.candle.up = color))} />
             <ColorField label="Down" value={spec.theme.candle.down} onChange={(color) => update((draft) => void (draft.theme.candle.down = color))} />
             <ColorField label="Line" value={spec.theme.line.color} onChange={(color) => update((draft) => void ((draft.theme.line.color = color), (draft.theme.area.color = color)))} />
-            <ColorField label="Background" value={spec.theme.background} onChange={(color) => update((draft) => void ((draft.theme.background = color), (draft.theme.background2 = null)))} />
+            <ColorField label="Background" value={spec.theme.background} onChange={(color) => update((draft) => void (draft.theme.background = color))} />
           </div>
           <div className="mt-3 space-y-2">
             <TextField id="chart-title" label="Title" value={spec.title} onChange={(value) => update((draft) => void (draft.title = value))} />
@@ -623,11 +675,8 @@ export function ChartEditor(props: Props) {
               <TextField id="chart-footer-left" label="Footer left" value={spec.footerLeft} placeholder="Source: {source}" onChange={(value) => update((draft) => void (draft.footerLeft = value))} />
               <TextField id="chart-footer-right" label="Footer right" value={spec.footerRight} onChange={(value) => update((draft) => void (draft.footerRight = value))} />
             </div>
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={spec.theme.startAtZero} onChange={(event) => update((draft) => void (draft.theme.startAtZero = event.target.checked))} />
-              Start the price axis at zero
-            </label>
           </div>
+          <DesignSections spec={spec} update={update} />
         </Panel>
 
         <Panel title="Headline">
@@ -652,6 +701,7 @@ export function ChartEditor(props: Props) {
                   </button>
                 ))}
               </div>
+              <p className="mt-1 text-xs text-muted">Put **two stars** around words to set them in a heavier weight (when the font has one). A new line starts a new line.</p>
               <div className="mt-3 rounded-md border border-line bg-canvas px-3 py-2 text-sm" data-testid="data-says">
                 <span className="font-semibold">Data says:</span>{" "}
                 {stats ? (
@@ -670,6 +720,12 @@ export function ChartEditor(props: Props) {
                   </button>
                 </div>
               ) : null}
+              <details className="mt-3 rounded-md border border-line">
+                <summary className="flex min-h-11 cursor-pointer items-center px-3 text-sm font-semibold">Headline style, box and sub-line</summary>
+                <div className="border-t border-line p-3">
+                  <HeadlineControls overlay={headline} onChange={(change) => updateOverlay(headline.id, change)} />
+                </div>
+              </details>
             </>
           ) : (
             <Button type="button" variant="secondary" onClick={() => addOverlay("headline")}>
@@ -680,10 +736,18 @@ export function ChartEditor(props: Props) {
 
         <Panel title="Annotations">
           <div className="flex flex-wrap gap-2">
-            {(["text", "callout", "arrow", "dot"] as const).map((type) => (
-              <Button key={type} type="button" variant="secondary" size="sm" onClick={() => addOverlay(type)}>
-                + {type[0]?.toUpperCase()}
-                {type.slice(1)}
+            {(
+              [
+                ["text", "Text"],
+                ["callout", "Callout"],
+                ["arrow", "Arrow"],
+                ["dot", "Dot"],
+                ["band", "Highlight"],
+                ["headline", "Headline"],
+              ] as const
+            ).map(([type, text]) => (
+              <Button key={type} type="button" variant="secondary" size="sm" onClick={() => addOverlay(type)} title={type === "band" ? "Shade a date range behind the line" : undefined}>
+                + {text}
               </Button>
             ))}
             <label className="inline-flex min-h-11 cursor-pointer items-center rounded-md border border-line bg-white px-3 text-sm font-semibold">
@@ -712,6 +776,7 @@ export function ChartEditor(props: Props) {
             {spec.overlays.length === 0 ? <li className="px-3 py-2 text-sm text-muted">No annotations.</li> : null}
           </ul>
           {selectedOverlay ? <Inspector overlay={selectedOverlay} bars={series?.bars ?? []} onChange={(change) => updateOverlay(selectedOverlay.id, change)} /> : null}
+          <p className="mt-2 text-xs text-muted">Points like &ldquo;bars from the end&rdquo; follow the data when you change the ticker or period.</p>
         </Panel>
       </section>
     </div>
@@ -732,108 +797,6 @@ function TextField({ id, label: text, value, onChange, placeholder }: { id: stri
     <div className="min-w-0">
       <Label htmlFor={id}>{text}</Label>
       <Input id={id} value={value} maxLength={200} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
-    </div>
-  );
-}
-
-function toHex(value: string): string {
-  return /^#[0-9a-f]{6}$/i.test(value) ? value : /^#[0-9a-f]{3}$/i.test(value) ? `#${[...value.slice(1)].map((c) => c + c).join("")}` : "#ffffff";
-}
-
-function ColorField({ label: text, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
-  return (
-    <label className="flex min-h-11 items-center gap-2 text-sm font-semibold">
-      <input type="color" value={toHex(value)} onChange={(event) => onChange(event.target.value)} className="h-9 w-11 rounded border border-line bg-white p-0.5" />
-      {text}
-    </label>
-  );
-}
-
-function Inspector({ overlay, bars, onChange }: { overlay: Overlay; bars: ChartBar[]; onChange: (change: (overlay: Overlay) => void) => void }) {
-  const set = <K extends string>(key: K, value: unknown) => onChange((o) => void ((o as unknown as Record<string, unknown>)[key] = value));
-  const where = (value: string) => {
-    const index = barIndex(bars, value);
-    return index >= 0 && bars[index] ? isoDate(bars[index].t) : value;
-  };
-  return (
-    <div className="mt-3 space-y-2 rounded-md border border-line bg-canvas p-3">
-      <p className="text-xs font-semibold uppercase tracking-wider text-muted">Selected {overlay.type}</p>
-      {"text" in overlay ? <Textarea aria-label="Text" rows={2} value={overlay.text} onChange={(event) => set("text", event.target.value)} /> : null}
-      {"style" in overlay ? (
-        <div className="grid grid-cols-2 gap-2">
-          <ColorField label="Text" value={overlay.style.color} onChange={(color) => onChange((o) => void ("style" in o && (o.style.color = color)))} />
-          <label className="text-sm">
-            Size
-            <input type="range" min={16} max={220} value={overlay.style.size} onChange={(event) => onChange((o) => void ("style" in o && (o.style.size = Number(event.target.value))))} className="w-full" />
-          </label>
-        </div>
-      ) : null}
-      {overlay.type === "headline" ? (
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={!!overlay.box} onChange={(event) => set("box", event.target.checked ? { fill: "#facc15", radius: 18, padX: 40, padY: 26 } : null)} />
-          Box
-          {overlay.box ? <ColorField label="Box color" value={overlay.box.fill} onChange={(color) => onChange((o) => void (o.type === "headline" && o.box && (o.box.fill = color)))} /> : null}
-        </label>
-      ) : null}
-      {overlay.type === "callout" ? (
-        <div className="grid grid-cols-2 gap-2">
-          <ColorField label="Box" value={overlay.fill} onChange={(color) => set("fill", color)} />
-          <label className="text-sm">
-            Points at
-            <select className="pc-control w-full" value={overlay.pointAt ?? ""} onChange={(event) => set("pointAt", event.target.value || null)}>
-              <option value="">Nothing</option>
-              <option value="start">First bar</option>
-              <option value="end">Last bar</option>
-              <option value="high">High</option>
-              <option value="low">Low</option>
-            </select>
-          </label>
-        </div>
-      ) : null}
-      {overlay.type === "arrow" ? (
-        <div className="grid grid-cols-2 gap-2">
-          <ColorField label="Color" value={overlay.color} onChange={(color) => set("color", color)} />
-          <label className="text-sm">
-            Curve
-            <input type="range" min={-100} max={100} value={Math.round(overlay.bend * 100)} onChange={(event) => set("bend", Number(event.target.value) / 100)} className="w-full" />
-          </label>
-          <label className="col-span-2 text-sm">
-            Width
-            <input type="range" min={2} max={40} value={overlay.width} onChange={(event) => set("width", Number(event.target.value))} className="w-full" />
-          </label>
-        </div>
-      ) : null}
-      {overlay.type === "dot" ? (
-        <div className="grid grid-cols-2 gap-2">
-          <ColorField label="Color" value={overlay.color} onChange={(color) => set("color", color)} />
-          <label className="text-sm">
-            At
-            <select className="pc-control w-full" value={["start", "end", "high", "low"].includes(overlay.at) ? overlay.at : "date"} onChange={(event) => set("at", event.target.value === "date" ? where(overlay.at) : event.target.value)}>
-              <option value="start">First bar</option>
-              <option value="end">Last bar</option>
-              <option value="high">High</option>
-              <option value="low">Low</option>
-              <option value="date">{["start", "end", "high", "low"].includes(overlay.at) ? "A date (drag it)" : overlay.at}</option>
-            </select>
-          </label>
-          <div className="col-span-2">
-            <Label htmlFor="dot-label">Label</Label>
-            <Input id="dot-label" value={overlay.label} maxLength={80} onChange={(event) => set("label", event.target.value)} placeholder="{end}" />
-          </div>
-        </div>
-      ) : null}
-      {overlay.type === "image" ? (
-        <div className="grid grid-cols-2 gap-2">
-          <label className="text-sm">
-            Width
-            <input type="range" min={2} max={60} value={Math.round(overlay.w * 100)} onChange={(event) => set("w", Number(event.target.value) / 100)} className="w-full" />
-          </label>
-          <label className="text-sm">
-            Opacity
-            <input type="range" min={10} max={100} value={Math.round(overlay.opacity * 100)} onChange={(event) => set("opacity", Number(event.target.value) / 100)} className="w-full" />
-          </label>
-        </div>
-      ) : null}
     </div>
   );
 }
