@@ -26,3 +26,4 @@ apps: [promo-studio, knowledge, console]
   name from the registry, and publication merges move the links.
 - The brain-vault import now audits through `appendOrgAudit` (promo created, Brain imported, order-form examples
   `packager.example.created` on `promo_training_example`).
+- Intel: captures not yet linked to registry gurus and lists (including VidRipper videos, which no Gmail sync touches) are linked every 5 minutes by `intel.video-capture` (`backfillAllRegistryLinks`, 100 per brand a run).

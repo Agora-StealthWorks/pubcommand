@@ -14,7 +14,7 @@ delete process.env.OPENROUTER_API_KEY;
 vi.mock("next/server", () => ({ after: () => undefined }));
 
 const { storeEmails, computeRadar } = await import("./server");
-const { linkEmail, registryUses, entitiesFor } = await import("./registry");
+const { backfillAllRegistryLinks, linkEmail, registryUses, entitiesFor } = await import("./registry");
 const { emailPublisherOptions, inboxWhere, listInbox, readFilters } = await import("./data");
 const { clearRegistryCache } = await import("../promo-model/registry-links");
 
@@ -130,5 +130,13 @@ describe("Intel → Publications registry", () => {
     // The radar's experts are the registry gurus, by their registry name, then the names not in the registry, marked
     // (a contributor-only guru is not matched).
     expect(group.promos[0]!.experts).toEqual([`Jane Editor ${sfx}`, `Sam Helper ${sfx} (not in Publications)`, "Nobody Known (not in Publications)"]);
+  });
+
+  it("the scheduled backfill links captures no Gmail sync touched (any brand)", async () => {
+    const db = tenantDb(ids.org);
+    await db.intelEmail.updateMany({ where: { brandId: ids.brand }, data: { registryLinkedAt: null } });
+    const linked = await backfillAllRegistryLinks();
+    expect(linked).toBeGreaterThan(0);
+    expect(await db.intelEmail.count({ where: { brandId: ids.brand, deletedAt: null, registryLinkedAt: null } })).toBe(0);
   });
 });
