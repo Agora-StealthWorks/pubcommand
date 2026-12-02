@@ -57,6 +57,13 @@ To undo everything, click **Back to the built-in order** (in the save bar).
 
 **Back to the built-in order** undoes it.
 
+## Icons for the console menu
+
+1. Click the **Admin console menu** tab and scroll to **Icons**.
+2. Upload icons the same way as below (one row per menu entry and page).
+3. Tick **Show icons in the console menu** and click **Save**.
+   Entries without an icon show two letters in a circle (like **Pr** for Promos). Untick it to go back to names only.
+
 ## Add a round icon (organizations menu)
 
 1. Scroll to **Icons**. There is a row for **Dashboard**, **AI Agents**, **Settings** and every app.
@@ -77,7 +84,7 @@ To undo everything, click **Back to the built-in order** (in the save bar).
 | --- | --- |
 | Does this change one organization or all of them? | All of them. There is one organizations menu order for the whole platform. |
 | Does renaming an app change it for everyone? | Yes, in every organization, on the menu and on its dashboard card. |
-| Can I give console menu items icons? | Not yet. When the console menu is collapsed, each item shows two letters in a circle (like **Pr** for Promos). |
+| Can I give console menu items icons? | Yes. On the **Admin console menu** tab, under **Icons**, upload them and turn on **Show icons in the console menu** (it's off at first). |
 | I added a new app and didn't place it. Where does it go? | Into its usual place, after the items you have arranged. |
 | Can organizations change their own order? | No. Only staff can, on this page. |
 | I can't open this page | It needs a staff role that can manage apps. |

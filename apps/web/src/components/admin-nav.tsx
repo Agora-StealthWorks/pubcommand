@@ -3,7 +3,7 @@
 import type { PlatformRole } from "@pubcommand/core";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { NavInitial } from "./nav-icon";
+import { NavIcon, NavInitial } from "./nav-icon";
 import { useSidebar } from "./sidebar-state";
 import { adminGroupActive, adminLinkActive, applyAdminMenuLayout, isAdminNavGroup, visibleAdminNav, type AdminMenuLayout } from "@/features/navigation/admin-nav";
 
@@ -14,7 +14,31 @@ import { adminGroupActive, adminLinkActive, applyAdminMenuLayout, isAdminNavGrou
  * `base` (the console's address) is set when the menu is shown on another host (app.<root>): the
  * links then go to the console, and nothing is highlighted.
  */
-export function AdminNav({ role, base, layout = null }: { role: PlatformRole; base?: string; /** Console → Apps → Menu & icons order. */ layout?: AdminMenuLayout | null }) {
+export function AdminNav({
+  role,
+  base,
+  layout = null,
+  icons = {},
+}: {
+  role: PlatformRole;
+  base?: string;
+  /** Console → Apps → Menu & icons: order, names and whether icons show. */
+  layout?: AdminMenuLayout | null;
+  /** Uploaded icons by entry key or page href (shown only when layout.showIcons). */
+  icons?: Record<string, { light: string | null; dark: string | null }>;
+}) {
+  const showIcons = layout?.showIcons === true;
+  // With icons on: the uploaded icon, or the two letters, always. Off: two letters only in the collapsed menu.
+  const lead = (key: string, label: string) => {
+    const images = icons[key];
+    if (showIcons && (images?.light || images?.dark)) return <NavIcon emoji="" light={images.light} dark={images.dark} />;
+    if (showIcons) return <NavInitial label={label} always />;
+    return <NavInitial label={label} />;
+  };
+  const childIcon = (key: string) => {
+    const images = icons[key];
+    return showIcons && (images?.light || images?.dark) ? <NavIcon emoji="" light={images.light} dark={images.dark} /> : null;
+  };
   const browserPath = usePathname() ?? "/";
   // On another host no console page is current: a path that matches nothing.
   const pathname = base ? "\u0000" : browserPath;
@@ -38,7 +62,7 @@ export function AdminNav({ role, base, layout = null }: { role: PlatformRole; ba
                   (event.currentTarget.parentElement as HTMLDetailsElement | null)?.setAttribute("open", "");
                 }}
               >
-                <NavInitial label={entry.label} />
+                {lead(`group:${entry.id}`, entry.label)}
                 <span className="pc-hide-collapsed truncate">{entry.label}</span>
                 <span aria-hidden className="pc-hide-collapsed ml-auto text-xs text-muted group-open:rotate-90">▸</span>
               </summary>
@@ -50,8 +74,9 @@ export function AdminNav({ role, base, layout = null }: { role: PlatformRole; ba
                       key={child.href}
                       href={to(child.href)}
                       aria-current={active ? "page" : undefined}
-                      className={`flex min-h-9 items-center rounded-md px-2.5 text-[13px] ${active ? "bg-[#dbe7ff] font-semibold text-[#1e3a8a]" : "text-muted hover:bg-canvas hover:text-ink"}`}
+                      className={`flex min-h-9 items-center gap-2 rounded-md px-2.5 text-[13px] ${active ? "bg-[#dbe7ff] font-semibold text-[#1e3a8a]" : "text-muted hover:bg-canvas hover:text-ink"}`}
                     >
+                      {childIcon(child.href)}
                       {child.label}
                     </Link>
                   );
@@ -66,7 +91,7 @@ export function AdminNav({ role, base, layout = null }: { role: PlatformRole; ba
               aria-current={adminLinkActive(pathname, entry) ? "page" : undefined}
               className={navClass(adminLinkActive(pathname, entry))}
             >
-              <NavInitial label={entry.label} />
+              {lead(entry.href, entry.label)}
               <span className="pc-hide-collapsed truncate">{entry.label}</span>
             </Link>
           ),

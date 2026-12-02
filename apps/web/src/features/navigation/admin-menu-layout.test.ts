@@ -38,3 +38,16 @@ describe("renamed console entries", () => {
     expect(group(applyAdminMenuLayout(layout), "brain").label).toBe("Master Brain");
   });
 });
+
+describe("console menu icons", async () => {
+  const { adminIconId, adminIconItems } = await import("./admin-nav");
+  it("keeps icons off unless switched on, and gives every entry and page a plain icon id", () => {
+    expect(parseAdminMenuLayout({ order: [], children: {} })?.showIcons).toBeUndefined();
+    expect(parseAdminMenuLayout({ order: [], children: {}, showIcons: true })?.showIcons).toBe(true);
+    expect(adminIconId("group:reporting")).toBe("admin-group-reporting");
+    expect(adminIconId("/reporting/publications")).toBe("admin-reporting-publications");
+    const ids = adminIconItems().map((item) => item.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.every((id) => /^[a-z0-9-]{1,64}$/.test(id))).toBe(true);
+  });
+});
