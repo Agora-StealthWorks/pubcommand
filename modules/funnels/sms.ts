@@ -103,9 +103,7 @@ export function validPhone(value: string): boolean {
 //   → HTTP 200 { status: "success" | "failed", message }
 // Each publication holds its own settings; nothing is platform-wide.
 
-/** The plugin's default endpoint and system, offered as starting values (never used unless saved on a publication). */
-export const SMS_SIGNUP_DEFAULT_API = "https://dnzkifeab6.execute-api.us-east-1.amazonaws.com/Prod/PostSMSSignup";
-export const SMS_SIGNUP_DEFAULT_SYSTEM = "iterablev2";
+// There are no defaults: a publication sends nothing until its own settings are saved.
 
 /** A publication's SMS signup settings (calendar_publications.sms_*). */
 export type PublicationSms = {
@@ -200,4 +198,13 @@ export function readSmsSignupAnswer(httpOk: boolean, body: unknown): { ok: true 
   if (httpOk && answer.status === "success") return { ok: true };
   const message = typeof answer.message === "string" && answer.message.trim() ? answer.message.trim().slice(0, 300) : "The SMS system did not accept the sign-up.";
   return { ok: false, message };
+}
+
+export type PublicationSmsStatus = "connected" | "incomplete" | "not_set_up";
+
+/** connected = on and complete; incomplete = something entered (or switched on) but not ready; not_set_up = nothing entered. */
+export function publicationSmsStatus(pub: PublicationSms): PublicationSmsStatus {
+  if (publicationSmsReady(pub as PublicationSms | null)) return "connected";
+  const entered = [pub.smsApiUrl, pub.smsSystem, pub.smsListCodes].some((v) => (v ?? "").trim());
+  return pub.smsEnabled || entered ? "incomplete" : "not_set_up";
 }

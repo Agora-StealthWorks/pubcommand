@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { effectiveSmsTarget, isSmsApiUrl, listCodesOf, pageOverrides, publicationSmsProblems, publicationSmsReady, readSmsSignupAnswer, smsSignupPayload, SMS_SIGNUP_DEFAULT_API } from "./sms";
+import { effectiveSmsTarget, isSmsApiUrl, listCodesOf, pageOverrides, publicationSmsProblems, publicationSmsReady, readSmsSignupAnswer, smsSignupPayload, publicationSmsStatus } from "./sms";
 
-const pub = { smsEnabled: true, smsApiUrl: SMS_SIGNUP_DEFAULT_API, smsSystem: "iterablev2", smsListCodes: "FMSMS", smsSourceCode: "X3266B00", smsCampaignName: "SAT_LAUNCH" };
+const API = "https://dnzkifeab6.execute-api.us-east-1.amazonaws.com/Prod/PostSMSSignup";
+const pub = { smsEnabled: true, smsApiUrl: API, smsSystem: "iterablev2", smsListCodes: "FMSMS", smsSourceCode: "X3266B00", smsCampaignName: "SAT_LAUNCH" };
 const noOverrides = { listCodes: "", sourceCode: "", campaignName: "" };
 
 describe("publication SMS settings", () => {
@@ -14,7 +15,7 @@ describe("publication SMS settings", () => {
   });
 
   it("accepts only public https API addresses", () => {
-    expect(isSmsApiUrl(SMS_SIGNUP_DEFAULT_API)).toBe(true);
+    expect(isSmsApiUrl(API)).toBe(true);
     for (const bad of ["http://example.com/x", "https://localhost/x", "https://127.0.0.1/x", "https://[::1]/x", "https://user:pw@example.com", "https://metadata.internal/", "not a url"]) {
       expect(isSmsApiUrl(bad)).toBe(false);
     }
@@ -23,7 +24,7 @@ describe("publication SMS settings", () => {
 
 describe("what a form sends", () => {
   it("uses the publication's defaults unless the form overrides them", () => {
-    expect(effectiveSmsTarget(pub, noOverrides)).toEqual({ apiUrl: SMS_SIGNUP_DEFAULT_API, system: "iterablev2", listCodes: ["FMSMS"], sourceCode: "X3266B00", campaignName: "SAT_LAUNCH" });
+    expect(effectiveSmsTarget(pub, noOverrides)).toEqual({ apiUrl: API, system: "iterablev2", listCodes: ["FMSMS"], sourceCode: "X3266B00", campaignName: "SAT_LAUNCH" });
     const own = effectiveSmsTarget(pub, { listCodes: "A, B, A", sourceCode: "S1", campaignName: "C1" });
     expect(own.listCodes).toEqual(["A", "B"]);
     expect(own.sourceCode).toBe("S1");
@@ -56,4 +57,11 @@ describe("what a form sends", () => {
     expect(listCodesOf(" A ,B,,A ")).toEqual(["A", "B"]);
     expect(listCodesOf(null)).toEqual([]);
   });
+});
+
+describe("publication SMS status", () => {
+  const blank = { smsEnabled: false, smsApiUrl: null, smsSystem: null, smsListCodes: null, smsSourceCode: null, smsCampaignName: null };
+  it("is not set up when nothing is entered", () => expect(publicationSmsStatus(blank)).toBe("not_set_up"));
+  it("is incomplete when the account is entered but there is no list code", () => expect(publicationSmsStatus({ ...blank, smsApiUrl: API, smsSystem: "iterablev2" })).toBe("incomplete"));
+  it("is connected when on and complete", () => expect(publicationSmsStatus(pub)).toBe("connected"));
 });

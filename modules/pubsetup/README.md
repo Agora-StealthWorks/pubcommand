@@ -192,12 +192,15 @@ Used today by Promo Analyzer (publisher/product/guru pickers) and Packager (publ
 ## Integrations (`/settings/publication-setup/integrations`)
 
 Each publication connects its own accounts here; nothing is shared across publications or the platform. The tab lists
-every publication with its SMS signup status (Connected, Incomplete, Not connected) and how many funnel SMS forms use
-it. **Set up** opens `/settings/publication-setup/integrations/<id>`: switch SMS signup on, the API address (pre-filled
-with the Oxford Group SMS signup endpoint), system (pre-filled `iterablev2`), default list code(s), source code and
+every publication with its SMS signup status (Connected; Incomplete = something entered or switched on but not ready; Not set up = nothing entered) and how many funnel SMS forms use
+it. **Set up** opens `/settings/publication-setup/integrations/<id>`: switch SMS signup on, the API address and system (blank
+until entered: there are no platform defaults), default list code(s), source code and
 campaign name, and the consent defaults. It cannot be switched on while incomplete. Saving is audited
 (`pubsetup.publication.sms_integration_saved`, no secrets or contact details). The publication's page has an
 **Integrations** button too. Action: `apps/web/src/features/pubsetup/integration-actions.ts`.
+The Oxford Group's publications were given the account PLF used (Oxford Group SMS signup API, `iterablev2`, texts from
+The Oxford Club, MTA privacy and SMS terms links) by migration `20261202170100_oxford_group_sms_account`; their list
+codes are left for staff to enter, so they show Incomplete until then.
 
 ## Import (`/settings/publication-setup/import`)
 

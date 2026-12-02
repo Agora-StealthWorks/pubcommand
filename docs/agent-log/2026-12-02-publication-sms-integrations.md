@@ -10,7 +10,7 @@
 ## Open
 
 - Existing SMS forms pick no publication, so they keep sign-ups in PubCommand only until someone picks one.
-- Publications need their list codes entered (e.g. Matt McCall's `FMSMS`); PLF hard-coded The Oxford Club defaults, which were not copied.
+- The Oxford Group's publications have the PLF account (API, `iterablev2`, The Oxford Club consent, MTA links) from migration `20261202170100_oxford_group_sms_account`, but no list codes (Stephen: "Don't set up any codes for lists"). Staff enter each list code (Matt McCall's in PLF was `FMSMS`) and switch it on. Other organizations show Not set up; there are no platform defaults.
 - The plugin API has no key; if Oxford Group adds one per account, add an encrypted field (`packages/auth/src/secret-box.ts`).
 - Database tests were not run locally (no Postgres); CI runs them.
 

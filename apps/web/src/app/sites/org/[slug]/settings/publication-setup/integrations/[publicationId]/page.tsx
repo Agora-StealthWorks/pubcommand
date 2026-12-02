@@ -1,12 +1,13 @@
 import { tenantDb } from "@pubcommand/db";
-import { Badge, Button, Input } from "@pubcommand/ui";
+import { Button, Input } from "@pubcommand/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
 import { savePublicationSms } from "@/features/pubsetup/integration-actions";
 import { UUID, pubsetupPage } from "@/features/pubsetup/guard";
+import { SmsStatusBadge } from "@/features/pubsetup/sms-status";
 import { PubChip } from "@/features/pubsetup/ui";
-import { SMS_SIGNUP_DEFAULT_API, SMS_SIGNUP_DEFAULT_SYSTEM, publicationSmsProblems } from "../../../../../../../../../../../modules/funnels/sms";
+import { publicationSmsProblems, publicationSmsStatus } from "../../../../../../../../../../../modules/funnels/sms";
 
 function Field({ label, name, hint, defaultValue, placeholder, type = "text", mono }: { label: string; name: string; hint?: string; defaultValue: string | null; placeholder?: string; type?: string; mono?: boolean }) {
   return (
@@ -20,7 +21,7 @@ function Field({ label, name, hint, defaultValue, placeholder, type = "text", mo
   );
 }
 
-/** One publication's integrations. Today: SMS signup (Oxford Group SMS API → Iterable). */
+/** One publication's integrations. Today: SMS signup. */
 export default async function PublicationIntegrationsPage({ params, searchParams }: { params: Promise<{ slug: string; publicationId: string }>; searchParams: Promise<{ error?: string; notice?: string }> }) {
   const { slug, publicationId } = await params;
   const query = await searchParams;
@@ -40,7 +41,7 @@ export default async function PublicationIntegrationsPage({ params, searchParams
     db.funnelSmsOptin.count({ where: { form: { publicationId: pub.id }, deliveryStatus: "failed" } }),
   ]);
   const problems = publicationSmsProblems(pub);
-  const fresh = !pub.smsApiUrl && !pub.smsSystem;
+  const status = publicationSmsStatus(pub);
 
   return (
     <div className="space-y-5">
@@ -60,7 +61,7 @@ export default async function PublicationIntegrationsPage({ params, searchParams
             <h3 className="font-semibold">SMS signup</h3>
             <p className="text-sm text-muted">Funnel SMS forms that pick {pub.name} send every new sign-up here, with the exact consent text the visitor saw. This account belongs to this publication only.</p>
           </div>
-          {pub.smsEnabled && !problems.length ? <Badge tone="ok">Connected</Badge> : pub.smsEnabled ? <Badge tone="warn">Incomplete</Badge> : <Badge>Not connected</Badge>}
+          <SmsStatusBadge status={status} />
         </div>
 
         <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
@@ -70,12 +71,12 @@ export default async function PublicationIntegrationsPage({ params, searchParams
 
         <fieldset className="space-y-4 rounded-lg border border-line p-3">
           <legend className="px-1 text-sm font-semibold">Account</legend>
-          <Field label="SMS signup API address" name="smsApiUrl" type="url" mono defaultValue={fresh ? SMS_SIGNUP_DEFAULT_API : pub.smsApiUrl} hint="The Oxford Group SMS signup endpoint (the same one the WordPress plugin and PLF use). Change it only if you were given a different one." />
+          <Field label="SMS signup API address" name="smsApiUrl" type="url" mono defaultValue={pub.smsApiUrl} placeholder="https://" hint="The SMS signup endpoint this publication's publisher gave you." />
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="System" name="smsSystem" mono defaultValue={fresh ? SMS_SIGNUP_DEFAULT_SYSTEM : pub.smsSystem} hint="Which texting platform the API files the sign-up in, e.g. iterablev2." />
-            <Field label="Default list code(s)" name="smsListCodes" mono defaultValue={pub.smsListCodes} placeholder="e.g. FMSMS" hint="The publication's SMS list. Several: comma-separated. A form can use its own." />
-            <Field label="Default source code" name="smsSourceCode" mono defaultValue={pub.smsSourceCode} placeholder="e.g. X3266B00" hint="Used when the form and page address give none." />
-            <Field label="Default campaign name" name="smsCampaignName" mono defaultValue={pub.smsCampaignName} placeholder="e.g. SAT_LAUNCH" hint="Iterable journeys key off this. A form can use its own." />
+            <Field label="System" name="smsSystem" mono defaultValue={pub.smsSystem} hint="Which texting platform the API files the sign-up in, e.g. iterablev2." />
+            <Field label="Default list code(s)" name="smsListCodes" mono defaultValue={pub.smsListCodes} hint="The publication's SMS list. Several: comma-separated. A form can use its own." />
+            <Field label="Default source code" name="smsSourceCode" mono defaultValue={pub.smsSourceCode} hint="Used when the form and page address give none." />
+            <Field label="Default campaign name" name="smsCampaignName" mono defaultValue={pub.smsCampaignName} hint="Iterable journeys key off this. A form can use its own." />
           </div>
         </fieldset>
 
@@ -83,8 +84,8 @@ export default async function PublicationIntegrationsPage({ params, searchParams
           <legend className="px-1 text-sm font-semibold">Consent defaults</legend>
           <p className="text-sm text-muted">New and blank SMS forms that pick this publication take these for their consent wording.</p>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Texts come from (company)" name="smsCompanyName" defaultValue={pub.smsCompanyName} placeholder="e.g. The Oxford Club" />
-            <Field label="Program name" name="smsProgramName" defaultValue={pub.smsProgramName} placeholder="e.g. Matt McCall SMS program" />
+            <Field label="Texts come from (company)" name="smsCompanyName" defaultValue={pub.smsCompanyName} />
+            <Field label="Program name" name="smsProgramName" defaultValue={pub.smsProgramName} />
             <Field label="Privacy policy link" name="smsPrivacyUrl" type="url" defaultValue={pub.smsPrivacyUrl} placeholder="https://" />
             <Field label="SMS terms link" name="smsTermsUrl" type="url" defaultValue={pub.smsTermsUrl} placeholder="https://" />
           </div>

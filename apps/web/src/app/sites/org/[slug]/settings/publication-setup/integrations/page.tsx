@@ -1,11 +1,11 @@
 import { tenantDb } from "@pubcommand/db";
-import { Badge } from "@pubcommand/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
 import { pubsetupPage } from "@/features/pubsetup/guard";
+import { SmsStatusBadge } from "@/features/pubsetup/sms-status";
 import { PubChip } from "@/features/pubsetup/ui";
-import { publicationSmsProblems } from "../../../../../../../../../../modules/funnels/sms";
+import { publicationSmsStatus } from "../../../../../../../../../../modules/funnels/sms";
 
 /** Publication Setup → Integrations: every publication's own connections (SMS signup today). */
 export default async function IntegrationsPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ error?: string; notice?: string }> }) {
@@ -29,7 +29,7 @@ export default async function IntegrationsPage({ params, searchParams }: { param
     <div className="space-y-4">
       <Flash error={query.error} notice={query.notice} />
       <p className="text-sm text-muted">
-        Each publication connects its own accounts here. Nothing is shared across publications. <strong>SMS signup</strong> sends funnel SMS sign-ups to the publication&apos;s texting list (the Oxford Group SMS signup API, which feeds Iterable).
+        Each publication connects its own accounts here. Nothing is shared across publications. <strong>SMS signup</strong> sends funnel SMS sign-ups to the publication&apos;s texting list through that publication's own SMS signup account. A publication with nothing entered shows <strong>Not set up</strong>.
       </p>
       <div className="overflow-hidden rounded-xl border border-line bg-white">
         <table className="w-full text-sm">
@@ -44,7 +44,6 @@ export default async function IntegrationsPage({ params, searchParams }: { param
           </thead>
           <tbody>
             {pubs.map((pub) => {
-              const problems = publicationSmsProblems(pub);
               return (
                 <tr key={pub.id} className="border-t border-line">
                   <td className="px-4 py-2">
@@ -53,7 +52,7 @@ export default async function IntegrationsPage({ params, searchParams }: { param
                       <span className="[overflow-wrap:anywhere]">{pub.name}</span>
                     </span>
                   </td>
-                  <td className="px-4 py-2">{pub.smsEnabled && !problems.length ? <Badge tone="ok">Connected</Badge> : pub.smsEnabled ? <Badge tone="warn">Incomplete</Badge> : <Badge>Not connected</Badge>}</td>
+                  <td className="px-4 py-2"><SmsStatusBadge status={publicationSmsStatus(pub)} /></td>
                   <td className="hidden px-4 py-2 font-mono text-xs sm:table-cell">{pub.smsListCodes ?? "—"}</td>
                   <td className="hidden px-4 py-2 sm:table-cell">{formsByPub.get(pub.id) ?? 0}</td>
                   <td className="px-4 py-2 text-right">
