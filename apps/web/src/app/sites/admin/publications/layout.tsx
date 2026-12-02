@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { TabLink } from "@/components/tab-link";
 import { Denied } from "@/components/ui";
 import { ispyStaff } from "@/features/ispy/console-auth";
