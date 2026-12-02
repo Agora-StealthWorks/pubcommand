@@ -41,7 +41,7 @@ Agent definitions: `.claude/agents/<name>.md`.
    Brain and learning changes; Support Docs writes the changelog entry and tutorial for any
    user-facing change.
 3. The GitHub agent runs quick checks only for what changed, opens a pull request and merges it
-   once CI (`.github/workflows/ci.yml`: lint, typecheck, every test against Postgres, the build)
+   once CI (`.github/workflows/ci.yml`, on the PR: lint + typecheck, every test against Postgres, the build, as three parallel jobs)
    is green.
 4. Merging to `main` deploys to Railway; migrations run on boot. The Railway agent checks the deploy.
 5. The session ends with a note in `docs/agent-log/`: what shipped, what is open, and lessons, which

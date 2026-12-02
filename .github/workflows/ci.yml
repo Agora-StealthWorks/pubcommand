@@ -1,11 +1,45 @@
 name: CI
 
+# Pushes to main, plus pull requests. Branch pushes are covered by their pull
+# request, so a PR no longer runs the whole suite twice (push + pull_request).
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
 
+# A new push to a PR cancels that PR's older, still-running CI. On main every
+# commit runs to the end, so each merge keeps its own result.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pubcommand
+  AUTH_SECRET: ci-auth-secret-not-used-in-production
+  ROOT_DOMAIN: pubcommand.com
+
+# Three jobs in parallel: wall time is the slowest one (tests), not the sum.
 jobs:
-  verify:
+  checks:
+    name: lint + typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:generate
+      - run: pnpm lint
+      - run: pnpm typecheck
+
+  test:
+    name: test
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -21,10 +55,6 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
-    env:
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pubcommand
-      AUTH_SECRET: ci-auth-secret-not-used-in-production
-      ROOT_DOMAIN: pubcommand.com
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -36,7 +66,27 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm db:generate
-      - run: pnpm lint
-      - run: pnpm typecheck
       - run: pnpm test
+
+  build:
+    name: web build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:generate
+      - uses: actions/cache@v4
+        with:
+          path: apps/web/.next/cache
+          key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: |
+            next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+            next-${{ runner.os }}-
       - run: pnpm --filter @pubcommand/web build
