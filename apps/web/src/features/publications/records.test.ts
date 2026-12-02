@@ -129,7 +129,9 @@ describe("publication records", () => {
     const taken = await linkOrganizationToPublisher({ organizationId: ids.org, publisherId: ids.other, actorId: ids.user });
     expect(taken.ok).toBe(true);
     const back = await linkOrganizationToPublisher({ organizationId: ids.org, publisherId: ids.target, actorId: ids.user });
-    expect(back).toMatchObject({ ok: true, publications: { moved: 2 } });
+    // Linking "other" gave its own unrecorded publication a Setup record of this organization (linking brings a
+    // publisher's publications into Publication Setup), so switching back moves three records.
+    expect(back).toMatchObject({ ok: true, publications: { moved: 3 } });
     // A promo of one of its publications whose publisher is wrong (a run cut short, a manual edit) is put right on the
     // next run, and a further run changes nothing.
     const targetPub = await platformTx((tx) => tx.ispyPublication.findFirstOrThrow({ where: { linkedCalendarPublicationId: ids.cal1 }, select: { id: true } }));
@@ -139,9 +141,9 @@ describe("publication records", () => {
     expect(await linkOrganizationToPublisher({ organizationId: ids.org, publisherId: ids.target, actorId: ids.user })).toMatchObject({ ok: true, promosMoved: 0 });
     const view = await loadOrganizationPublisherLink(ids.org);
     expect(view.publisher?.id).toBe(ids.target);
-    expect(view.counts).toMatchObject({ brands: 1, registryBrands: 1, setupRecords: 2, setupInRegistry: 2 });
+    expect(view.counts).toMatchObject({ brands: 1, registryBrands: 1, setupRecords: 3, setupInRegistry: 3 });
     const profile = await loadPublisherProfile(ids.target);
-    expect(profile!.organization).toMatchObject({ id: ids.org, setupRecords: 2 });
+    expect(profile!.organization).toMatchObject({ id: ids.org, setupRecords: 3 });
   });
 
   it("profile edits write to the owner tables (registry and Publication Setup), audited", async () => {
@@ -204,7 +206,8 @@ describe("publication records", () => {
     // A brand note too, and the guru's.
     const brandId = (await loadPublicationProfile(pubId))!.brand!.id;
     expect(["created", "updated", "unchanged"]).toContain(await syncRecordNote("brand", brandId));
-    expect((await loadBrandProfile(brandId))!.publications.length).toBe(2);
+    // Two of its own plus the one brought in when the organization was briefly linked to "other" (test above).
+    expect((await loadBrandProfile(brandId))!.publications.length).toBe(3);
     expect(await syncRecordNote("guru", ids.guru)).toBe("created");
   });
 

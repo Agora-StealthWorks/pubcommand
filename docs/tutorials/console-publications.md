@@ -147,7 +147,7 @@ Moving a publication to another publisher and editing lists are done on **Manage
 3. Pick the publisher in **Link to publisher**, or pick **Create a new publisher with this organization's name**.
 4. Click **Link to publisher**.
 
-Its brands and all its Publication Setup publications appear under that publisher straight away. The publisher's page shows the organization, and the organization's page shows the publisher. An organization has one publisher: linking another one replaces it. Click **Link and sync** again any time to bring in new publications; **Unlink** removes the link but keeps the publications, and PubCommand will not link it again by itself until you do.
+Its brands and all its Publication Setup publications appear under that publisher straight away. It works the other way too: the publisher's publications that are already in Publications get their Publication Setup record (so they show in the organization's wiki), however old they are. Each one needs a **Pub code** and a **brand**; the green message lists any that are missing one. Add it and click **Link and sync** again. The publisher's page shows the organization, and the organization's page shows the publisher. An organization has one publisher: linking another one replaces it. Click **Link and sync** again any time to bring in new publications; **Unlink** removes the link but keeps the publications, and PubCommand will not link it again by itself until you do.
 
 ## Set a publication's pub code and publication type
 
