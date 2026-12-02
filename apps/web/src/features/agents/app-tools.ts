@@ -17,6 +17,9 @@ import { newBlockId } from "../../../../../modules/funnels/blocks";
  * full access; submitting needs "Can make admin changes".
  */
 
+/** Changing tools: every organization agent (the app checks its access); platform agents only with "Can make admin changes". */
+const canSubmit = (ctx: AgentContext) => ctx.scope === "organization" || ctx.allowAdminActions;
+
 async function bridgeAgent(ctx: AgentContext, args: Record<string, unknown>, submitting: boolean): Promise<BridgeAgent & { brands: { id: string; name: string; slug: string; niche: string | null }[] }> {
   const base = { userId: ctx.agent.userId, agentId: ctx.agent.id, tokenId: ctx.tokenId, homeOrganizationId: ctx.organization.id };
   if (ctx.scope === "platform") {
@@ -118,7 +121,7 @@ export const APP_TOOLS: Tool[] = [
       additionalProperties: false,
     },
     readOnly: false,
-    available: () => true,
+    available: canSubmit,
     run: async (ctx, args) => {
       const agent = await bridgeAgent(ctx, args, true);
       const form = typeof args.form === "number" ? args.form : typeof args.form === "string" ? args.form : 0;
@@ -154,7 +157,7 @@ export const APP_TOOLS: Tool[] = [
       additionalProperties: false,
     },
     readOnly: false,
-    available: () => true,
+    available: canSubmit,
     run: async (ctx, args) => {
       const { agent, funnelId } = await funnelAgent(ctx, args, true);
       const part = String(args.part ?? "");
@@ -194,7 +197,7 @@ export const APP_TOOLS: Tool[] = [
       additionalProperties: false,
     },
     readOnly: false,
-    available: () => true,
+    available: canSubmit,
     run: async (ctx, args) => {
       const { agent, funnelId } = await funnelAgent(ctx, args, true);
       const imageUrl = (str(args, "image_url", 8_000_000) ?? "").trim();

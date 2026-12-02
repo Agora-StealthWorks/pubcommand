@@ -163,12 +163,55 @@ PubCommand, newest first: date, title, plain summary, apps, and with `details=tr
 audience; an organization's agent reads the audiences its own agent user qualifies for
 (Platform Wide, plus Org Admin when its role has `settings.manage`) and only tutorials for apps its
 organizations have. A search that finds nothing is kept as an unanswered question in the console's
-Support page. Platform agents with **Can make admin changes** also get `support_tutorial_update`
-(rewrite a tutorial: slug plus only the fields to change: title, summary, `text` in Markdown,
-audience, app, section, order) and `support_tutorial_retire` (take a tutorial down, or `restore=true`).
-They work exactly like a super admin's console edit (`features/platform-support/editing.ts`): live at
-once, kept when the repository syncs, audited as `platform_support.article.*` with the agent's id;
+Support page. Platform agents with **Can make admin changes** also get `support_tutorial_create`
+(publish a NEW tutorial: `slug` (new, lowercase words joined by hyphens), title, summary, `text` in
+Markdown, audience (default platform-wide), app, section (default Apps), order (default 100); live at
+once, audited as `platform_support.article.created`), `support_tutorial_update` (rewrite a tutorial:
+slug plus only the fields to change: title, summary, `text` in Markdown, audience, app, section, order;
+that is every field a person can edit, and guides have no drafts) and `support_tutorial_retire` (take
+a tutorial down, or `restore=true`). They work exactly like a super admin in the console (Platform
+Support → **New tutorial**, or a guide's Edit; `features/platform-support/editing.ts`): the same checks,
+kept when the repository syncs, audited as `platform_support.article.*` with the agent's id;
 generated articles cannot be changed. See `docs/SUPPORT-KB.md`.
+
+### Menus, app images and logos (platform agents; changes need admin changes)
+
+Code: `features/agents/console-tools.ts`. Every platform agent reads; changes need **Can make admin
+changes** and a `reason`, and go through the console's own save functions
+(`features/app-cards/menu-admin.ts`, `features/org-branding/staff.ts`), so the checks and the platform
+audit rows are the same as a super admin's, with `agentId`, `agent` and `reason` added to the metadata.
+
+- `menu_get`: the organization sidebar's sections and apps in order (one order for every organization;
+  section ids, app ids), the console sidebar's entries and pages in order (keys), every menu item's
+  round icon (light, dark, else its emoji; apps plus `nav-dashboard`, `nav-agents`, `nav-settings`),
+  and the dashboard app cards (order, name, on the dashboard, image).
+- `menu_set_order`: `menu` = `organization_sidebar` (`sections` [{id, apps}]), `console_sidebar`
+  (`order`, `children` per group) or `app_cards` (`app_ids`; the rest keep their order after them);
+  `reset: true` goes back to the built-in order (sidebars). Audit: `sidebar_menu.reordered` / `.reset`,
+  `admin_menu.reordered` / `.reset`, `app_card.reordered`.
+- `app_image_set`: `slot` = `card` (the dashboard card image, PNG/JPEG/WebP up to 2 MB) or
+  `icon_light` / `icon_dark` (the round sidebar icon, up to 512 KB); `image` is a public https address
+  or `data:image/…;base64,…` (fetched safely by `remote-image.ts`); `remove: true` goes back to the
+  default artwork or the emoji. Audit: `app_card.image_uploaded` / `image_removed`, `app_card.icon_uploaded` / `icon_removed`.
+- `app_card_update`: an app card's `name` (empty: the app's own name) and `on_dashboard`. Audit `app_card.updated`.
+- `organization_branding_get` / `organization_logo_set`: an organization's own logo and color, and each
+  brand's (`brand`), like Console → Organizations → the organization. `slot` auto (filed by its artwork),
+  light or dark; `remove` light, dark or both; `color` (left out keeps the current one). Audit:
+  `organization.branding` (`organization_branding`) or `organization.brand.branding` (`brand`), plus the
+  organization's own audit row.
+
+### The Permissions tab (Console → AI Agents → Permissions)
+
+`admin.<root>/agents/permissions` (super admins, like the rest of AI Agents) lists every tool by level:
+organization agent (grouped by app, with the app permission each needs), platform agent read-only,
+and platform agent with **Can make admin changes**, each with a plain summary of what it can and
+cannot do (the pages agents never open, and what is deliberately left out). It is built from the
+tool registry (`features/agents/catalog.ts` `toolCatalog()`): each tool's `available(ctx)` is asked
+with three made-up agents, and the permissions an organization tool needs are the ones `available`
+checked plus the tool's optional `permission` field (e.g. `websites.write`), so new tools appear
+without editing the page. A tool that changes things should hide itself (`available`) from agents
+that would be refused, so the tab stays true: publication and guru changes, `submit_form` and the
+funnel editor's save tools are offered to platform agents only with admin changes.
 
 ### Using the apps (every app, through its own pages)
 

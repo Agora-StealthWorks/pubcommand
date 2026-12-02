@@ -3,6 +3,7 @@
 import { PLATFORM_PERMISSIONS, platformCan } from "@pubcommand/core";
 import { appendPlatformAudit } from "@pubcommand/db";
 import { redirect } from "next/navigation";
+import { setCardImage } from "@/features/app-cards/menu-admin";
 import { APP_CARD_IMAGE_MAX_BYTES, loadAppCardSettings, saveAppCard, saveAppCardOrder, sniffCardImage } from "@/features/app-cards/store";
 import { cardableApps, sortByCardPosition } from "@/lib/apps";
 import { readSession, readStaff, staffReady } from "@/lib/auth";
@@ -66,8 +67,7 @@ export async function uploadAppCardImage(formData: FormData) {
 export async function removeAppCardImage(formData: FormData) {
   const { auth } = await cardStaff();
   const app = readApp(formData);
-  await saveAppCard({ moduleId: app.moduleId, actorId: auth.user.id, data: { imageMime: null, imageData: null } });
-  await audit(auth.user.id, app.moduleId, "app_card.image_removed");
+  await setCardImage({ moduleId: app.moduleId, bytes: null, actorId: auth.user.id });
   back({ notice: `${app.name} is back to its default card image.` }, app.moduleId);
 }
 

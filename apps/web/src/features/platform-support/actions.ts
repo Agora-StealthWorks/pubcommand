@@ -10,7 +10,7 @@ import { currentRequest } from "@/lib/request";
 import type { SecretState } from "../support/actions";
 import { mintPlatformSupportKey } from "./api-keys";
 import { recordGap } from "./data";
-import { BODY_MAX, editArticle, retireArticle } from "./editing";
+import { BODY_MAX, createArticle, editArticle, retireArticle } from "./editing";
 import { connectElevenLabs, disconnectElevenLabs, pushProfileToElevenLabs } from "./platform";
 import { syncPlatformSupport } from "./sync";
 import { WIDGET_MAX_CHARS, saveWidgetSetting, widgetProblems } from "./widget";
@@ -95,6 +95,27 @@ export async function saveArticleAction(formData: FormData) {
   });
   if (!saved.ok) go(back, { error: saved.error });
   go(back, { notice: "Saved. Your version is kept when the repository syncs; if the repository file changes, you will be asked to review it." });
+}
+
+/** Publish a new guide written here (it has no repository file; the sync keeps it). */
+export async function createArticleAction(formData: FormData) {
+  const back = "/support/articles/new";
+  const { actorId } = await superAdmin(back);
+  const created = await createArticle({
+    slug: field(formData, "slug", 80),
+    actorId,
+    article: {
+      title: field(formData, "title", 200),
+      summary: field(formData, "summary", 400),
+      body: String(formData.get("body") ?? "").slice(0, BODY_MAX + 1000),
+      audience: field(formData, "audience", 60),
+      app: field(formData, "app", 60) || null,
+      category: field(formData, "category", 40),
+      order: Number(field(formData, "order", 10) || "100"),
+    },
+  });
+  if (!created.ok) go(back, { error: created.error });
+  go(`/support/articles/${created.id}`, { notice: "Published. People in its audience can read it now." });
 }
 
 /** Take a guide down (hidden everywhere; the repository sync leaves it down) or restore it. */

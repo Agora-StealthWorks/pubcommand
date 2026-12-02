@@ -40,6 +40,9 @@ async function target(ctx: AgentContext, args: Record<string, unknown>, write: b
 const available = (ctx: AgentContext) =>
   ctx.scope === "platform" || (ctx.subject.entitledModuleIds.includes("pubsetup") && ctx.brands.some((brand) => canManagePublications(ctx.subject, scopeFor(ctx, brand.id))));
 
+/** Changes: platform agents only with "Can make admin changes" (target() refuses the rest too). */
+const availableToChange = (ctx: AgentContext) => (ctx.scope === "platform" ? ctx.allowAdminActions : available(ctx));
+
 const where = {
   organization: { type: "string", description: "Platform agents only: the organization (slug or id)." },
   brand: { type: "string", description: "Brand id, slug or name (default: the first brand)." },
@@ -163,7 +166,7 @@ export const PUBLICATION_TOOLS: Tool[] = [
     description: "Add a publication to a brand. Required: name, code, status (active, launching, paused, retired) and color (#rrggbb). Other fields optional (see publication_fields).",
     inputSchema: { type: "object", properties: { ...where, ...fieldsArg }, required: ["fields"], additionalProperties: false },
     readOnly: false,
-    available,
+    available: availableToChange,
     run: async (ctx, args) => {
       const t = await target(ctx, args, true);
       const sent = sentFields(args, PUBLICATION_FIELDS);
@@ -178,7 +181,7 @@ export const PUBLICATION_TOOLS: Tool[] = [
     description: "Change a publication. Send only the fields to change; the rest keep their values.",
     inputSchema: { type: "object", properties: { ...where, publication: { type: "string" }, ...fieldsArg }, required: ["publication", "fields"], additionalProperties: false },
     readOnly: false,
-    available,
+    available: availableToChange,
     run: async (ctx, args) => {
       const t = await target(ctx, args, true);
       const pub = await findPublication(t, args.publication);
@@ -194,7 +197,7 @@ export const PUBLICATION_TOOLS: Tool[] = [
     description: "Archive a publication (it leaves every picker; old issues and stats keep it) or restore it.",
     inputSchema: { type: "object", properties: { ...where, publication: { type: "string" }, archived: { type: "boolean" } }, required: ["publication", "archived"], additionalProperties: false },
     readOnly: false,
-    available,
+    available: availableToChange,
     run: async (ctx, args) => {
       const t = await target(ctx, args, true);
       const pub = await findPublication(t, args.publication);
@@ -248,7 +251,7 @@ export const PUBLICATION_TOOLS: Tool[] = [
     description: "Add a guru (editor / expert) to a brand, with an optional photo_url. Required fields: name and status (active or inactive). Then link_guru to put them on publications.",
     inputSchema: { type: "object", properties: { ...where, ...fieldsArg, ...photoArg }, required: ["fields"], additionalProperties: false },
     readOnly: false,
-    available,
+    available: availableToChange,
     run: async (ctx, args) => {
       const t = await target(ctx, args, true);
       const sent = sentFields(args, EDITOR_FIELDS);
@@ -263,7 +266,7 @@ export const PUBLICATION_TOOLS: Tool[] = [
     description: "Change a guru: send only the fields to change (the rest keep their values), and/or photo_url to set the photo.",
     inputSchema: { type: "object", properties: { ...where, guru: { type: "string" }, ...fieldsArg, ...photoArg }, required: ["guru"], additionalProperties: false },
     readOnly: false,
-    available,
+    available: availableToChange,
     run: async (ctx, args) => {
       const t = await target(ctx, args, true);
       const guru = await findGuru(t, args.guru);
@@ -279,7 +282,7 @@ export const PUBLICATION_TOOLS: Tool[] = [
     description: "Make a guru write for a publication, with a role (lead, co-editor, contributor, analyst, guest). Linking again changes the role.",
     inputSchema: { type: "object", properties: { ...where, publication: { type: "string" }, guru: { type: "string" }, role: { type: "string", enum: [...EDITOR_ROLES] } }, required: ["publication", "guru"], additionalProperties: false },
     readOnly: false,
-    available,
+    available: availableToChange,
     run: async (ctx, args) => {
       const t = await target(ctx, args, true);
       const [pub, guru] = await Promise.all([findPublication(t, args.publication), findGuru(t, args.guru)]);
@@ -294,7 +297,7 @@ export const PUBLICATION_TOOLS: Tool[] = [
     description: "Remove a guru from a publication (the guru and the publication stay).",
     inputSchema: { type: "object", properties: { ...where, publication: { type: "string" }, guru: { type: "string" } }, required: ["publication", "guru"], additionalProperties: false },
     readOnly: false,
-    available,
+    available: availableToChange,
     run: async (ctx, args) => {
       const t = await target(ctx, args, true);
       const [pub, guru] = await Promise.all([findPublication(t, args.publication), findGuru(t, args.guru)]);

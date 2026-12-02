@@ -18,13 +18,13 @@ import { ToolError } from "./tool-kit";
 export type BridgeAgent = { userId: string; agentId: string; tokenId: string; homeOrganizationId: string; organizationId: string; organizationSlug: string; brandId: string | null; fullAccess: boolean };
 
 /** Pages agents never use: their own management and approvals, people's accounts, billing and domain purchases. */
-const BLOCKED = ["/agents", "/account", "/billing", "/settings/domains", "/api", "/login", "/logout", "/reset-password", "/sites", "/2fa"];
+export const BLOCKED_PAGES = ["/agents", "/account", "/billing", "/settings/domains", "/api", "/login", "/logout", "/reset-password", "/sites", "/2fa"];
 
 export function checkPath(path: string): string {
   const value = path.trim();
   if (!value.startsWith("/") || value.startsWith("//")) throw new ToolError("path must be a page of the app, starting with /, e.g. /funnels.");
   const url = new URL(value, "http://x");
-  if (BLOCKED.some((prefix) => url.pathname === prefix || url.pathname.startsWith(`${prefix}/`))) throw new ToolError(`AI agents cannot use ${url.pathname}.`);
+  if (BLOCKED_PAGES.some((prefix) => url.pathname === prefix || url.pathname.startsWith(`${prefix}/`))) throw new ToolError(`AI agents cannot use ${url.pathname}.`);
   return url.pathname + url.search;
 }
 

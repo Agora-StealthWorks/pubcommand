@@ -37,6 +37,11 @@ is platform-level and kept apart from every organization's data. Alongside it ru
 - **Take this guide down** (console, or a platform agent's `support_tutorial_retire`) hides a guide
   everywhere (reader, agents, ElevenLabs) and sets `retired_at`, so the repository sync leaves it down
   even though its file exists; **Restore this guide** brings it back.
+- **New tutorial** (console, super admins, `/support/articles/new`, or a platform agent's
+  `support_tutorial_create`) publishes a guide written in PubCommand, live at once for its audience,
+  with the same checks as an edit and a new slug. It has no repository file (`source_path`
+  `(console)`), so the sync keeps it; if a file with the same slug is added later, that file waits
+  for review like any edited guide. Audited as `platform_support.article.created`.
 - Platform AI agents with "Can make admin changes" (for example GrokBot connected to the console)
   edit guides with `support_tutorial_update`, the same as a console edit
   (`features/platform-support/editing.ts`). Their edits live in the database: the repository file is

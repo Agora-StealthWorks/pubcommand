@@ -54,7 +54,7 @@ export async function syncPlatformSupport(root: string | null = repoRoot()): Pro
   return platformTx(async (tx) => {
     const result: SupportSyncResult = { ...empty, orgApps, errors };
     if (tutorials.found) {
-      const rows = await tx.platformSupportArticle.findMany({ select: { id: true, slug: true, sourceHash: true, editedAt: true, pendingHash: true, archivedAt: true, generated: true, retiredAt: true, title: true, summary: true, body: true, audience: true, moduleId: true, category: true, order: true } });
+      const rows = await tx.platformSupportArticle.findMany({ select: { id: true, slug: true, sourceHash: true, sourcePath: true, editedAt: true, pendingHash: true, archivedAt: true, generated: true, retiredAt: true, title: true, summary: true, body: true, audience: true, moduleId: true, category: true, order: true } });
       const actions = planArticleSync(tutorials.items, rows);
       result.tutorials = planCounts(actions);
       for (const action of actions) {
