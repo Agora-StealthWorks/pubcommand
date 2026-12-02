@@ -46,7 +46,7 @@ async function target(ctx: AgentContext, args: Record<string, unknown>, write: b
     if (write && !ctx.allowAdminActions) throw new ToolError("This platform agent cannot make admin changes (read-only). A super admin can turn on \"Can make admin changes\" in the console.");
     const wanted = (str(args, "organization", 100) ?? "").trim().toLowerCase();
     if (!wanted) throw new ToolError("organization is required (slug or id).");
-    const org = await rawPrisma().organization.findFirst({ where: { deletedAt: null, NOT: { slug: CONSOLE_ORG_SLUG }, OR: [{ slug: wanted }, ...(UUID.test(wanted) ? [{ id: wanted }] : [])] }, select: { id: true, name: true } });
+    const org = await rawPrisma().organization.findFirst({ where: { deletedAt: null, suspendedAt: null, NOT: { slug: CONSOLE_ORG_SLUG }, OR: [{ slug: wanted }, ...(UUID.test(wanted) ? [{ id: wanted }] : [])] }, select: { id: true, name: true } });
     if (!org) throw new ToolError(`No organization "${wanted}". Call list_organizations.`);
     const brands = await tenantDb(org.id).brand.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, slug: true } });
     const b = str(args, "brand", 100)?.trim().toLowerCase();

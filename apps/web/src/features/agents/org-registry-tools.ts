@@ -308,6 +308,8 @@ const REGISTRY_TOOLS: Tool[] = [
       }
       const registryBrand = await ispyDb((tx) => tx.ispyBrand.findFirst({ where: { publisherId: publisher.id, linkedBrandId: brand.id, deletedAt: null }, select: { id: true } }));
       const code = str(args, "pub_code", 40)?.trim();
+      const codeClash = await codeUsedElsewhere(ctx.organization.id, code, null);
+      if (codeClash) throw new ToolError(codeClash);
       const saved = await saveRegistryPublication(
         { id: null, name, recordId: null, publisherId: publisher.id, brandId: registryBrand?.id ?? null, aliases: [], code: code || null, funnel: funnelArg(args) ?? null, via: VIA },
         ctx.agent.userId,
@@ -345,18 +347,25 @@ const REGISTRY_TOOLS: Tool[] = [
       if (!name) throw new ToolError("name cannot be empty.");
       const aliases = strings(args, "aliases") ?? p.aliases;
       // A new name or alias that is another publication of the publisher: refused (Merge is for staff).
-      for (const candidate of [name, ...aliases]) {
-        const hit = await findExisting("publication", candidate, { publisherId: p.publisher.id });
-        if (hit && hit.id !== p.id) throw new ToolError(`The publication ${hit.name} already goes by "${candidate}". Two records for one publication must be merged by PubCommand staff.`);
+      // Checked over every publisher of the organization, as on create.
+      for (const publisherId of await orgPublisherIds(ctx.organization.id)) {
+        for (const candidate of [name, ...aliases]) {
+          const hit = await findExisting("publication", candidate, { publisherId });
+          if (hit && hit.id !== p.id) throw new ToolError(`The publication ${hit.name} already goes by "${candidate}". Two records for one publication must be merged by PubCommand staff.`);
+        }
       }
+      const code = args.pub_code === undefined ? (p.code ?? "") : (str(args, "pub_code", 40) ?? "");
+      const codeClash = await codeUsedElsewhere(ctx.organization.id, code, p.id);
+      if (codeClash) throw new ToolError(codeClash);
       const funnel = funnelArg(args);
       const result = await editPublicationIdentity(ctx.agent.userId, p.id, {
         name,
         aliases,
-        code: args.pub_code === undefined ? (p.code ?? "") : (str(args, "pub_code", 40) ?? ""),
+        code,
         funnel: funnel === undefined ? (p.funnel ?? "") : (funnel ?? ""),
       });
       if (!result.ok) throw new ToolError(result.error);
+      await orgAudit(ctx, "ispy.publication.updated", "ispy_publication", p.id, { via: VIA, agentId: ctx.agent.id, code: normalizePubCode(code) || null });
       scheduleRecordNotes("ispy_publication", p.id);
       return { data: { id: p.id, name, message: result.notice }, targetType: "ispy_publication", targetId: p.id };
     },
@@ -423,12 +432,33 @@ function sizeJson(row: PubSizeRow, own?: OwnedPublication, brand?: string | null
  * Pub Size rows for one organization: only the pub codes of its own registry publications (organizationPublications),
  * each shown with that organization's own record. `allow` narrows by brand (an organization agent's read permission).
  */
+/** A pub code that another organization's (or an unlinked) registry publication already uses: refused for agents. */
+async function codeUsedElsewhere(organizationId: string, code: string | null | undefined, exceptId: string | null): Promise<string | null> {
+  const wanted = normalizePubCode(code ?? "");
+  if (!wanted) return null;
+  const hit = await ispyDb((tx) =>
+    tx.ispyPublication.findFirst({
+      where: { deletedAt: null, code: { equals: wanted, mode: "insensitive" }, ...(exceptId ? { NOT: { id: exceptId } } : {}), publisher: { NOT: { linkedOrganizationId: organizationId } } },
+      select: { id: true },
+    }),
+  );
+  return hit ? `The pub code ${wanted} is already used by a publication outside your organization. Ask PubCommand staff if it is yours.` : null;
+}
+
+async function orgPublisherIds(organizationId: string): Promise<string[]> {
+  return (await ispyDb((tx) => tx.ispyPublisher.findMany({ where: { linkedOrganizationId: organizationId, deletedAt: null }, select: { id: true } }))).map((p) => p.id);
+}
+
 export async function organizationPubSizes(organizationId: string, allow: (p: OwnedPublication) => boolean = () => true) {
   const own = (await organizationPublications(organizationId)).filter((p) => p.code && allow(p));
   const byCode = new Map<string, OwnedPublication>();
   for (const p of own) if (!byCode.has(p.code!.toUpperCase())) byCode.set(p.code!.toUpperCase(), p);
   const report = await pubSizeReport();
-  const rows = report.rows.filter((r) => byCode.has(r.code.toUpperCase()));
+  // A size belongs to the publication the report matched to its code (the registry's first with that
+  // code). Pub codes are unique only per publisher, so a code alone would let an organization read
+  // another publisher's size by giving its own publication the same code.
+  const ownIds = new Set(own.map((p) => p.id));
+  const rows = report.rows.filter((r) => byCode.has(r.code.toUpperCase()) && r.publication !== null && ownIds.has(r.publication.id));
   const seen = new Set(rows.map((r) => r.code.toUpperCase()));
   return { date: report.date, rows: rows.map((r) => ({ row: r, own: byCode.get(r.code.toUpperCase())! })), withoutSize: [...byCode.keys()].filter((c) => !seen.has(c)).sort() };
 }

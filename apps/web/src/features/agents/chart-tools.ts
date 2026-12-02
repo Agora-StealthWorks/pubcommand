@@ -32,7 +32,7 @@ async function target(ctx: AgentContext, args: Record<string, unknown>, write: b
     if (write && !ctx.allowAdminActions) throw new ToolError("This platform agent cannot make admin changes (read-only). A super admin can turn on \"Can make admin changes\" in the console.");
     const wanted = (str(args, "organization", 100) ?? "").trim().toLowerCase();
     if (!wanted) throw new ToolError("organization is required (slug or id).");
-    const org = await rawPrisma().organization.findFirst({ where: { deletedAt: null, NOT: { slug: CONSOLE_ORG_SLUG }, OR: [{ slug: wanted }, ...(UUID.test(wanted) ? [{ id: wanted }] : [])] }, select: { id: true, name: true, slug: true } });
+    const org = await rawPrisma().organization.findFirst({ where: { deletedAt: null, suspendedAt: null, NOT: { slug: CONSOLE_ORG_SLUG }, OR: [{ slug: wanted }, ...(UUID.test(wanted) ? [{ id: wanted }] : [])] }, select: { id: true, name: true, slug: true } });
     if (!org) throw new ToolError(`No organization "${wanted}". Call list_organizations.`);
     const brands = await tenantDb(org.id).brand.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, slug: true } });
     const b = str(args, "brand", 100)?.trim().toLowerCase();
@@ -115,10 +115,11 @@ function config(spec: ChartSpec, templates: { id: string; slug: string | null; n
   };
 }
 
-async function chartOut(ctx: AgentContext, t: Target, id: string, includeSpec = false) {
+async function chartOut(ctx: AgentContext, t: Target, id: string, includeSpec = false, mintFileLink = false) {
   const db = tenantDb(t.scope.organizationId);
-  // Charts saved before file links existed get a token the first time they are asked for, as in the bot API.
-  await db.chart.updateMany({ where: { id, brandId: t.scope.brandId, deletedAt: null, fileToken: null }, data: { fileToken: generateFileToken() } });
+  // Charts saved before file links existed get a token when an agent saves them (reads change nothing;
+  // they show files: null until then).
+  if (mintFileLink) await db.chart.updateMany({ where: { id, brandId: t.scope.brandId, deletedAt: null, fileToken: null }, data: { fileToken: generateFileToken() } });
   const row = await db.chart.findFirst({ where: { id, brandId: t.scope.brandId, deletedAt: null }, select: { ...CHART_JSON_SELECT, spec: true, updatedAt: true } });
   if (!row) throw new ToolError(`No chart ${id} in ${t.scope.brandName}. Call list_charts.`);
   const spec = normalizeSpec(row.spec, todayIso());
@@ -280,7 +281,7 @@ export const CHART_TOOLS: Tool[] = [
       if (!built.ok) throw new ToolError(built.error);
       const saved = await saveChart(t.scope, { spec: built.spec, projectId: (await projectId(t, args.project)) ?? null, name: str(args, "name", 200), via: "agent" });
       if (!saved.ok) throw new ToolError(saved.error);
-      return { data: { message: "Chart saved.", chart: await chartOut(ctx, t, saved.id) }, targetType: "chart", targetId: saved.id };
+      return { data: { message: "Chart saved.", chart: await chartOut(ctx, t, saved.id, false, true) }, targetType: "chart", targetId: saved.id };
     },
   },
   {
@@ -307,7 +308,7 @@ export const CHART_TOOLS: Tool[] = [
       }
       const saved = await saveChart(t.scope, { spec, chartId: row.id, projectId: await projectId(t, args.project), name: str(args, "name", 200) ?? row.name, via: "agent" });
       if (!saved.ok) throw new ToolError(saved.error);
-      return { data: { message: "Chart saved.", chart: await chartOut(ctx, t, saved.id) }, targetType: "chart", targetId: saved.id };
+      return { data: { message: "Chart saved.", chart: await chartOut(ctx, t, saved.id, false, true) }, targetType: "chart", targetId: saved.id };
     },
   },
 ];

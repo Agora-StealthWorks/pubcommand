@@ -182,3 +182,21 @@ describe("qa checks", () => {
     expect(result.findings.map((f) => f.finding)).toEqual(expect.arrayContaining(["No <h1> heading.", "1 of 2 images have no alt text."]));
   });
 });
+
+describe("the screenshot browser's pass", () => {
+  const req = (type: string, navigation = false, framed = false) => ({
+    resourceType: () => type,
+    isNavigationRequest: () => navigation,
+    frame: () => ({ parentFrame: () => (framed ? {} : null) }),
+  });
+  it("goes only with the page itself and its static files, never with scripts' requests or framed pages", async () => {
+    const { withPass } = await import("./browser");
+    expect(withPass(req("document", true))).toBe(true);
+    expect(withPass(req("stylesheet"))).toBe(true);
+    expect(withPass(req("image"))).toBe(true);
+    expect(withPass(req("fetch"))).toBe(false);
+    expect(withPass(req("xhr"))).toBe(false);
+    expect(withPass(req("document", true, true))).toBe(false);
+    expect(withPass(req("other"))).toBe(false);
+  });
+});

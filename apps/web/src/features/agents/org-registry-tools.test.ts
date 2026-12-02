@@ -193,6 +193,20 @@ describe("organization agents and the Publications registry", () => {
     expect(orgB.map((r) => r.pub_code)).toEqual([CODE.b]);
   });
 
+  it("never reads or claims another organization's pub code", async () => {
+    // Taking another organization's pub code is refused on create and update.
+    await expect(run("create_registry_publication", { name: `Echo Letter ${S}`, pub_code: CODE.b })).rejects.toThrow(/outside your organization/);
+    await expect(run("update_registry_publication", { publication: ids.pubA, pub_code: CODE.b.toLowerCase() })).rejects.toThrow(/outside your organization/);
+    // Even if one of its publications had that code (written outside the tools), the size stays the other publisher's.
+    const copy = await ispyDb((tx) => tx.ispyPublication.create({ data: { publisherId: ids.pubrA, name: `Copycat ${S}`, code: CODE.b }, select: { id: true } }));
+    try {
+      const rows = (await run("pub_sizes", { limit: 100 })).rows as { pub_code: string }[];
+      expect(rows.map((r) => r.pub_code)).not.toContain(CODE.b);
+    } finally {
+      await ispyDb((tx) => tx.ispyPublication.delete({ where: { id: copy.id } }));
+    }
+  });
+
   it("the Publication Setup tools stay inside the agent's own organization", async () => {
     await expect(run("get_publication", { publication: ids.recordB })).rejects.toThrow(/No publication/);
     await expect(run("get_publication", { publication: CODE.b })).rejects.toThrow(/No publication/);

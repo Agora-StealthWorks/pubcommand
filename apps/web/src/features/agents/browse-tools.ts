@@ -79,7 +79,7 @@ export async function browseTarget(ctx: AgentContext, args: Record<string, unkno
     return { agent: { ...home, site: platformSite(kind === "app" ? "app" : null) }, path: checkViewPath(path), where: kind === "app" ? "app host" : "marketing site" };
   }
   if (kind === "custom" && customOrg) {
-    const org = await rawPrisma().organization.findFirst({ where: { id: customOrg.id, deletedAt: null }, select: { id: true, slug: true } });
+    const org = await rawPrisma().organization.findFirst({ where: { id: customOrg.id, deletedAt: null, suspendedAt: null }, select: { id: true, slug: true } });
     if (!org) throw new ToolError("That custom domain's organization is not active.");
     const agent: BridgeAgent = { ...base, organizationId: org.id, organizationSlug: org.slug, brandId: null, fullAccess: true, viewOnly: true, site: fixed! };
     if (asRole) agent.role = await roleSlugIn(org.id, asRole);

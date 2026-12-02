@@ -75,6 +75,24 @@ async function publicHost(hostname: string): Promise<boolean> {
   }
 }
 
+/** Requests that carry the agent pass: the top-level page and its static files only. */
+const PASS_RESOURCES = new Set(["stylesheet", "script", "image", "font", "media"]);
+export function withPass(request: { resourceType(): string; isNavigationRequest(): boolean; frame(): { parentFrame(): unknown } }): boolean {
+  const type = request.resourceType();
+  if (type === "document") {
+    try {
+      return request.isNavigationRequest() && request.frame().parentFrame() === null;
+    } catch {
+      return false;
+    }
+  }
+  return PASS_RESOURCES.has(type);
+}
+
+async function offSiteAllowed(url: URL): Promise<boolean> {
+  return (url.protocol === "https:" || url.protocol === "http:") && (await publicHost(url.hostname));
+}
+
 const short = (url: URL) => (url.pathname + url.search).slice(0, 200);
 const push = <T,>(list: T[], item: T) => {
   if (list.length < 30) list.push(item);
@@ -96,6 +114,7 @@ async function renderNow(agent: BridgeAgent, path: string, options: RenderOption
   const viewport = VIEWPORTS[options.viewport];
   // One pass for the whole page (it lives two minutes; a page gets 30 seconds).
   const { "user-agent": _ua, ...passHeaders } = bridgeHeaders(agent);
+  const { [AGENT_HEADER]: _pass, ...withoutPass } = passHeaders;
   const consoleErrors: string[] = [];
   const failedRequests: RenderResult["failedRequests"] = [];
   const blocked: string[] = [];
@@ -135,24 +154,32 @@ async function renderNow(agent: BridgeAgent, path: string, options: RenderOption
           return route.abort("blockedbyclient");
         }
         try {
-          const headers = { ...request.headers(), ...passHeaders };
+          // The pass goes only with the page itself (the top-level document) and its static files.
+          // Scripts' own requests (fetch/XHR) and framed pages get no pass, so a script on the page
+          // cannot read other pages with the agent's access.
+          const headers: Record<string, string> = { ...request.headers(), ...(withPass(request) ? passHeaders : withoutPass) };
           delete headers.host;
-          // Redirects on the site are followed here: the browser would send a redirected request
-          // straight to the network, without the pass and past these checks.
+          // Redirects are followed here, each hop checked: the browser would send a redirected
+          // request straight to the network, past these checks.
           let current = url.pathname + url.search;
           for (let hop = 0; ; hop += 1) {
             const response = await route.fetch({ url: `${bridgeBase()}${current}`, headers, maxRedirects: 0, timeout: 20_000 });
             const location = response.headers().location;
-            if (hop < 5 && response.status() >= 300 && response.status() < 400 && location) {
+            if (response.status() >= 300 && response.status() < 400 && location) {
               const next = new URL(location, origin);
-              if (next.host === site.host) {
-                if (!viewPathAllowed(next.pathname)) {
-                  push(blocked, short(next));
+              if (next.host !== site.host) {
+                if (hop >= 5 || !(await offSiteAllowed(next))) {
+                  push(blocked, `${next.host}${short(next)}`);
                   return route.abort("blockedbyclient");
                 }
-                current = next.pathname + next.search;
-                continue;
+                return route.fulfill({ response });
               }
+              if (hop >= 5 || !viewPathAllowed(next.pathname)) {
+                push(blocked, short(next));
+                return route.abort("blockedbyclient");
+              }
+              current = next.pathname + next.search;
+              continue;
             }
             return route.fulfill({ response });
           }
@@ -160,14 +187,28 @@ async function renderNow(agent: BridgeAgent, path: string, options: RenderOption
           return route.abort("failed").catch(() => undefined);
         }
       }
-      if ((url.protocol !== "https:" && url.protocol !== "http:") || !(await publicHost(url.hostname))) {
-        push(blocked, `${url.host}${short(url)}`);
-        return route.abort("blockedbyclient");
-      }
-      // Never send the pass anywhere else.
+      // Anywhere else: never the pass, never a private network, and every redirect hop checked
+      // (Playwright does not call this handler again for a redirect's next address).
       const headers = request.headers();
       delete headers[AGENT_HEADER];
-      return route.continue({ headers });
+      try {
+        let next = url;
+        for (let hop = 0; ; hop += 1) {
+          if (hop > 5 || !(await offSiteAllowed(next))) {
+            push(blocked, `${next.host}${short(next)}`);
+            return route.abort("blockedbyclient");
+          }
+          const response = await route.fetch({ url: next.toString(), headers, maxRedirects: 0, timeout: 20_000 });
+          const location = response.headers().location;
+          if (response.status() >= 300 && response.status() < 400 && location) {
+            next = new URL(location, next);
+            continue;
+          }
+          return route.fulfill({ response });
+        }
+      } catch {
+        return route.abort("failed").catch(() => undefined);
+      }
     });
     const page = await context.newPage();
     page.on("console", (message) => {

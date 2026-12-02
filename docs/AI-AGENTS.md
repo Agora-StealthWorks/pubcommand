@@ -208,7 +208,7 @@ Reporting → Pub Size (`docs/REPORTING.md`), largest first, optionally for one 
 `performance.read` (the read right of the other performance insight tools) and see **only the pub codes of their own
 organization's registry publications** (the rule above), each named from their own record, plus
 `codes_without_size` (their pub codes not in the daily sheet). Platform agents see every pub code, or pass
-`organization` for one organization's. Organization agents still get no Agora sales tools.
+`organization` for one organization's. Organization agents still get no Agora sales tools. A Pub Size row counts as the organization's only when the registry publication the report matched to that code is one of its own (pub codes are unique only per publisher), and agents cannot give their publications a pub code that a publication outside their organization already uses.
 
 ### Menus, app images and logos (platform agents; changes need admin changes)
 
@@ -385,6 +385,8 @@ read-only flag (`v`); `getOrgContext` (`lib/org.ts`) loads the role with `loadRo
 `features/agents/view-as.ts`), so it can only ever take access away. A pass with a role is never
 a full-access pass, only platform agents' passes may carry either flag, and a read-only pass is
 refused on any server action request (the `next-action` header).
+
+**The pass in the screenshot browser.** Only the page itself (the top-level document) and its static files (styles, scripts, images, fonts, media) are loaded with the agent's pass. Requests a page's scripts make (fetch/XHR) and pages inside frames go without it, so a script on a page cannot read other pages with the agent's access. Requests to other hosts never carry the pass, and every redirect hop is checked: private networks are refused. A read-only pass is refused on any request that sends a body (a server action, a no-JavaScript form post or an `/agent-api` write).
 
 **Read-only.** These tools never send forms. In the browser, every request that is not GET or
 HEAD is cancelled (no server actions, form posts or view beacons). Pages blocked only for using

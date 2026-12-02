@@ -65,8 +65,9 @@ export const readAgentPassFromRequest = cache(async (): Promise<AgentPass | null
   const requestHeaders = await headers();
   const pass = readAgentPass(requestHeaders.get(AGENT_HEADER));
   if (!pass) return null;
-  // A read-only pass (browsing, screenshots) never runs a server action.
-  if (pass.v && requestHeaders.get("next-action")) return null;
+  // A read-only pass (browsing, screenshots) never runs a server action or sends anything: a
+  // request with a body (a no-JS form post, an /agent-api write) has a content type.
+  if (pass.v && (requestHeaders.get("next-action") || requestHeaders.get("content-type") || Number(requestHeaders.get("content-length") ?? 0) > 0)) return null;
   const db = tenantDb(pass.h);
   const [agent, token] = await Promise.all([
     db.aiAgent.findFirst({ where: { id: pass.a, userId: pass.u }, select: { pausedAt: true, removedAt: true, scope: true, allowAdminActions: true } }),
