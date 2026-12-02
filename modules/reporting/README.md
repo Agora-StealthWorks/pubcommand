@@ -16,6 +16,11 @@ switches and role grants); admins change it per role and per person like any app
 - **Sales: every organization's sales**, like the console (Stephen, 2026-12-02): the same report (filters, Pub type
   buttons, Group by Creative code / Pub / Affiliate, totals, sortable columns, row breakdowns). The ◆ Promo Analyzer
   mark links only the organization's own promos (the ones it can open).
+- **The ◆ Promo Analyzer mark reads the promo's code records** (`promo_codes`, creative or alias; `features/reporting/promo-links.ts`),
+  never the free-text `promos.promo_code`. Every way a promo gets a creative code writes those records: the upload and
+  Details form (`setCreativeCode`), and VidRipper/Intel captures, Intel emails, iSpy hand-offs and the OxfordHub import
+  (`syncCodesFromPromoCode`, `features/promo-model/codes.ts`: first code creative, the rest aliases, source `promo_code`).
+  Promos captured before 2026-12-02 get theirs from Console → Promo model → Fill promo record.
 - **Pub Size: Org only (default) or All.** A toggle above the table: **Org only** shows the pub codes of registry
   publications of a publisher, or a publication, linked to the organization (Console → Publications); **All**
   (`?scope=all`) shows every code. No registry links and no "Not in the registry" list (console only).

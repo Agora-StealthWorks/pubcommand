@@ -51,4 +51,6 @@ The numbers come from PubCommand's daily reports; nobody in your organization ne
 
 **Why isn't my publication under Org only?** Org only shows publications linked to your organization in PubCommand's Publications registry. Click **All** to find it, and ask PubCommand support to link it.
 
+**A promo is in Promo Analyzer but has no ◆. Why?** Make sure the report is grouped by **Creative code** (the ◆ only shows there) and that the promo has that creative code saved (on the promo's **Details**, or on its VidRipper page). Spaces and dashes don't matter. Promos captured before December 2, 2026 may need a platform admin to run **Fill promo record** once.
+
 **Can I change where the numbers come from?** No. The sources are set up by the PubCommand team for everyone.
