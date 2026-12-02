@@ -362,6 +362,22 @@ describe("old names of merged records (retiredNamesOf)", () => {
   const live = new Set(["pub-keep", "pub-other"]);
   const brands = new Map([["b-live", "pub-other"]]);
 
+  it("a removed brand with no pointer follows its folded publisher (\"Make it a brand of…\")", () => {
+    const out = retiredNamesOf({
+      livePublisherIds: live,
+      liveBrandPublisher: brands,
+      removed: [
+        { kind: "publisher", id: "pub-folded", name: "Folded Publishing", aliases: [] },
+        { kind: "brand", id: "b-money", name: "Money and Markets", aliases: ["M&M"], ownerPublisherId: "pub-folded" },
+        { kind: "brand", id: "b-orphan", name: "Orphan Brand", aliases: [], ownerPublisherId: "pub-gone" },
+      ],
+      pointers: [{ kind: "publisher", fromId: "pub-folded", intoId: "pub-keep" }],
+    });
+    expect(out).toContainEqual({ names: ["Money and Markets", "M&M"], publisherId: "pub-keep" });
+    // A brand whose publisher was simply removed (no pointer) has no successor.
+    expect(out.some((r) => r.names.includes("Orphan Brand"))).toBe(false);
+  });
+
   it("follows merge chains to a live publisher or a live brand's publisher", () => {
     const out = retiredNamesOf({
       livePublisherIds: live,

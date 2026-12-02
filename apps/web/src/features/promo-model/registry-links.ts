@@ -77,7 +77,7 @@ async function readBrandsAndRetired(tx: Tx, livePublisherIds: ReadonlySet<string
   const brands = allBrands.filter((b) => !b.deletedAt && livePublisherIds.has(b.publisherId)).map((b) => ({ id: b.id, name: b.name, aliases: b.aliases, publisherId: b.publisherId }));
   const removed: RemovedRecord[] = [
     ...removedPublishers.map((p) => ({ kind: "publisher" as const, ...p })),
-    ...allBrands.filter((b) => b.deletedAt).map((b) => ({ kind: "brand" as const, id: b.id, name: b.name, aliases: b.aliases })),
+    ...allBrands.filter((b) => b.deletedAt).map((b) => ({ kind: "brand" as const, id: b.id, name: b.name, aliases: b.aliases, ownerPublisherId: b.publisherId })),
   ];
   if (!removed.length) return { brands, retired: [] };
   const audits = await tx.platformAuditLog.findMany({
@@ -573,6 +573,8 @@ export async function recheckOpenReviews(input: { dryRun?: boolean; texts?: read
       // The promo as it is now: a link set meanwhile (by a person or the job) wins; the plan is dropped.
       const now = await tx.promo.findFirst({ where: { id: promoId, deletedAt: null }, select: { publisherRefId: true, publicationRefId: true, registryLinkSource: true } });
       if (!now || now.registryLinkSource === "staff" || now.publisherRefId !== promo.publisherRefId || now.publicationRefId !== promo.publicationRefId) return false;
+      // A row staff dismissed or linked meanwhile: the plan is stale, drop it.
+      if ((await tx.registryLinkReview.count({ where: { id: { in: plan.closeIds }, status: "open" } })) !== plan.closeIds.length) return false;
       const data: Prisma.PromoUncheckedUpdateInput = {};
       if (plan.publisherId) data.publisherRefId = plan.publisherId;
       if (plan.publicationId) data.publicationRefId = plan.publicationId;

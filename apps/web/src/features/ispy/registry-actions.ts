@@ -102,7 +102,7 @@ export async function savePublisherAction(formData: FormData) {
   await audit(staff.userId, id ? "ispy.publisher.updated" : "ispy.publisher.created", "ispy_publisher", row.id, { linked: Boolean(linkedOrganizationId) });
   const linkNotice = await applyPublisherOrganization(row.id, before?.linkedOrganizationId ?? null, linkedOrganizationId, staff.userId);
   // Unlinked promo fields that name it link now (after the response; never fails the save).
-  recheckReviewsNamed([name], staff.userId, "registry_form");
+  recheckReviewsNamed([name, ...list(formData, "aliases")], staff.userId, "registry_form");
   go(back, { notice: `${name} saved.${linkNotice}` });
 }
 

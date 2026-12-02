@@ -72,7 +72,14 @@ export type RetiredName = {
 };
 
 /** A soft-deleted publisher or brand, as read for retiredNamesOf. */
-export type RemovedRecord = { kind: "publisher" | "brand"; id: string; name: string; aliases: string[] };
+export type RemovedRecord = {
+  kind: "publisher" | "brand";
+  id: string;
+  name: string;
+  aliases: string[];
+  /** A removed brand: its publisher, followed when the brand itself has no merge pointer (a folded publisher's brands). */
+  ownerPublisherId?: string | null;
+};
 /** A recorded merge or fold ("ispy.publisher.merged", "ispy.brand.merged", "ispy.publisher.made_brand"): from → into. */
 export type MergePointer = { kind: "publisher" | "brand"; fromId: string; intoId: string };
 
@@ -108,7 +115,8 @@ export function retiredNamesOf(input: {
     }
   };
   return input.removed.flatMap((r) => {
-    const publisherId = successor(r.kind, r.id);
+    // A removed brand with no pointer of its own follows its publisher (removed with it by "Make it a brand of…").
+    const publisherId = successor(r.kind, r.id) ?? (r.kind === "brand" && r.ownerPublisherId ? successor("publisher", r.ownerPublisherId) : null);
     const names = [r.name, ...r.aliases].filter((n) => normalizeName(n));
     return publisherId && names.length ? [{ names, publisherId }] : [];
   });

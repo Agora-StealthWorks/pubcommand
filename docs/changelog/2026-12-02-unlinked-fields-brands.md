@@ -22,3 +22,6 @@ apps: [console, promo-studio, ispy]
   **`promo-model.reresolve-reviews`** (dry run supported), from **Re-check all** on Console → Publications → Unlinked
   promo fields (`promo_model.reviews_recheck_run`), and after a publisher or brand is added, renamed, aliased, merged or
   made a brand of another (only rows naming it; after the response, never failing the save).
+- The same matching applies wherever typed publisher text is resolved, including Reporting product mapping (`reporting-products.ts` `mapProduct`): a sales affiliate name equal to a brand name maps to that brand's publisher.
+- Brands of a publisher folded with "Make it a brand of…" keep their names as aliases of the brand they became; brands folded before this follow their folded publisher to its successor.
+- QA follow-ups: a row staff dismissed while a re-check runs is never linked; a failed re-check never fails the nightly link job; saves re-check aliases too; Re-check all writes one platform audit per click.

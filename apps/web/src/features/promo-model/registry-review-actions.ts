@@ -104,7 +104,8 @@ export async function dismissReviewAction(formData: FormData) {
 export async function recheckReviewsAction() {
   const staff = await requireIspyStaff();
   const r = await recheckOpenReviews({ actorId: staff.userId, via: "unlinked_page" });
-  await appendPlatformAudit({ actorId: staff.userId, action: "promo_model.reviews_recheck_run", targetType: "job", targetId: RECHECK_JOB, metadata: { reviews: r.reviews, resolved: r.resolved, promosLinked: r.promosLinked, conflicts: r.conflicts } });
+  // A run that closed rows is already audited by recheckOpenReviews (promo_model.reviews_rechecked); one row per click.
+  if (!r.resolved) await appendPlatformAudit({ actorId: staff.userId, action: "promo_model.reviews_recheck_run", targetType: "job", targetId: RECHECK_JOB, metadata: { reviews: r.reviews, resolved: r.resolved, promosLinked: r.promosLinked, conflicts: r.conflicts } });
   go({
     notice: r.resolved
       ? `Re-checked ${r.reviews} open row${r.reviews === 1 ? "" : "s"}: ${r.resolved} now match${r.resolved === 1 ? "es" : ""} a record and ${r.resolved === 1 ? "is" : "are"} linked.`

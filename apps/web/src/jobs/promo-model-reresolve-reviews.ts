@@ -20,7 +20,7 @@ export const promoModelReresolveReviews = defineJob({
   async run(ctx) {
     if (ctx.trigger !== "manual") return { idle: "manual only" };
     const dryRun = ctx.dryRun === true;
-    const r = await recheckOpenReviews({ dryRun, via: ctx.trigger === "manual" ? "run_now" : "job" });
+    const r = await recheckOpenReviews({ dryRun, via: "run_now" });
     ctx.log(
       `${dryRun ? "Dry run (nothing written): " : ""}${r.reviews} open rows checked; ${r.resolved} ${dryRun ? "would close" : "closed"} on ${r.promosLinked} promos ` +
         `(${r.publishersLinked} publishers, ${r.publicationsLinked} publications, ${r.gurusLinked} gurus); ${r.skippedStaff} left for staff (links set by staff), ${r.conflicts} conflicts.`,

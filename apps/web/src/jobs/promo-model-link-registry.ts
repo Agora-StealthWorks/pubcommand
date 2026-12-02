@@ -17,7 +17,13 @@ export const promoModelLinkRegistry = defineJob({
   async run(ctx) {
     const result = await runLinkRegistry();
     ctx.log(`Linked ${result.publishersLinked} publishers, ${result.publicationsLinked} publications, ${result.gurusLinked} gurus on ${result.promos} promos; ${result.reviewsOpened} new review rows; ${result.typesChanged} types changed; ${result.skippedStaff} set by staff.`);
-    const recheck = await recheckOpenReviews({ via: "link_job" });
+    // The re-check never fails the linking run (its result is kept either way).
+    const recheck = await recheckOpenReviews({ via: "link_job" }).catch((error: unknown) => {
+      console.error("[promo-model] review re-check failed", error);
+      ctx.log(`Re-check failed: ${error instanceof Error ? error.message.slice(0, 200) : "unknown error"}.`);
+      return null;
+    });
+    if (!recheck) return result;
     ctx.log(`Re-checked ${recheck.reviews} open review rows: ${recheck.resolved} now resolve and closed (${recheck.promosLinked} promos linked); ${recheck.conflicts} conflicts left for staff.`);
     return { ...result, recheck: { reviews: recheck.reviews, resolved: recheck.resolved, promosLinked: recheck.promosLinked, conflicts: recheck.conflicts } };
   },
