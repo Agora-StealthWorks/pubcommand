@@ -416,7 +416,11 @@ export function chartLayout(spec: ChartSpec, bars: readonly ChartBar[], meta: Ch
     const max = values.length ? Math.max(...values) : 1;
     if (t.startAtZero && min > 0) min = 0;
     const span = max - min || Math.abs(max) || 1;
-    scale = niceTicks(t.startAtZero && min === 0 ? 0 : min - span * 0.03, max + span * 0.03, y.ticks);
+    // Tight: the axis hugs the high and low (4% margin) and labels the clean values inside.
+    scale =
+      y.fit === "tight" && !t.startAtZero
+        ? niceTicks(min - span * 0.04, max + span * 0.04, y.ticks, true)
+        : niceTicks(t.startAtZero && min === 0 ? 0 : min - span * 0.03, max + span * 0.03, y.ticks);
   }
   const label = options.tickLabel ?? priceTickLabel(spec, meta, Boolean(y.growth));
   const yTitleW = y.title && t.axisSide !== "none" ? axisSize * 0.85 * 1.5 : 0;
