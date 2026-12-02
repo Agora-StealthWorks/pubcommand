@@ -1,6 +1,6 @@
 import { HexColorInput } from "@/components/hex-color-input";
 import { Badge, Input, Label, Textarea } from "@pubcommand/ui";
-import Link from "next/link";
+import { TabLink } from "@/components/tab-link";
 import { FONT_OPTIONS, asPairs, fieldGroups, optionLabel, type FieldDef } from "../../../../../modules/pubsetup/fields";
 import { logoFor, type LogoBackground, type LogoSlots } from "../../../../../modules/pubsetup/logos";
 
@@ -185,7 +185,8 @@ export function StatusBadge({ status, archived }: { status: string; archived?: b
   return <Badge tone={tone}>{status === "inactive" ? "Inactive" : status.charAt(0).toUpperCase() + status.slice(1)}</Badge>;
 }
 
-export function SubNav({ active }: { active: "publications" | "editors" | "categories" | "brand" | "import" | "integrations" }) {
+/** Highlights the current section in the browser (TabLink): the layout that draws it is not re-rendered on navigation. */
+export function SubNav() {
   const tabs = [
     ["publications", "/settings/publication-setup", "Publications"],
     ["editors", "/settings/publication-setup/editors", "Editors"],
@@ -196,9 +197,9 @@ export function SubNav({ active }: { active: "publications" | "editors" | "categ
   return (
     <nav className="-mx-1 mb-5 flex gap-1 overflow-x-auto border-b border-line" aria-label="Publication Setup sections">
       {tabs.map(([key, href, label]) => (
-        <Link key={key} href={href} className={`inline-flex min-h-11 shrink-0 items-center border-b-2 px-3 text-sm font-medium ${active === key ? "border-accent text-accent" : "border-transparent text-muted hover:text-ink"}`}>
+        <TabLink key={key} href={href} group={tabs.map(([, tabHref]) => ({ href: tabHref }))} className="inline-flex min-h-11 shrink-0 items-center border-b-2 px-3 text-sm font-medium" activeClassName="border-accent text-accent" inactiveClassName="border-transparent text-muted hover:text-ink">
           {label}
-        </Link>
+        </TabLink>
       ))}
     </nav>
   );

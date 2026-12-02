@@ -1,8 +1,8 @@
 import Link from "next/link";
+import { TabLink } from "@/components/tab-link";
 import { Denied } from "@/components/ui";
 import { ispyStaff } from "@/features/ispy/console-auth";
 import { ispyDb } from "@/features/ispy/db";
-import { currentRequest } from "@/lib/request";
 
 const TABS = [
   { href: "/publications", label: "Publishers" },
@@ -21,10 +21,7 @@ const TABS = [
 export default async function PublicationsLayout({ children }: { children: React.ReactNode }) {
   const staff = await ispyStaff();
   if (!staff) return <Denied title="Publications needs the platform.ispy.manage permission" />;
-  const [request, open] = await Promise.all([currentRequest(), ispyDb((tx) => tx.registryLinkReview.count({ where: { status: "open" } }))]);
-  // Publishers is /publications and /publications/publishers/…; every other tab owns its path.
-  const under = (href: string) => request.pathname === href || request.pathname.startsWith(`${href}/`);
-  const active = (href: string) => (href === "/publications" ? request.pathname === "/publications" || under("/publications/publishers") : under(href));
+  const open = await ispyDb((tx) => tx.registryLinkReview.count({ where: { status: "open" } }));
   return (
     <div className="min-w-0">
       <div className="mb-3">
@@ -33,15 +30,20 @@ export default async function PublicationsLayout({ children }: { children: React
       </div>
       <nav aria-label="Publications" className="mb-5 flex gap-1 overflow-x-auto rounded-lg border border-line bg-white p-1">
         {TABS.map((t) => (
-          <Link
+          // Publishers is /publications and /publications/publishers/…: the longest matching tab wins.
+          <TabLink
             key={t.href}
             href={t.href}
-            aria-current={active(t.href) ? "page" : undefined}
-            className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-md px-3 text-sm font-semibold ${active(t.href) ? "bg-accent text-white" : "text-ink hover:bg-canvas"}`}
+            group={TABS}
+            className="group inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-md px-3 text-sm font-semibold"
+            activeClassName="bg-accent text-white"
+            inactiveClassName="text-ink hover:bg-canvas"
           >
             {t.label}
-            {t.href === "/publications/unlinked" && open ? <span className={`rounded-full px-1.5 text-xs ${active(t.href) ? "bg-white/20" : "bg-[#fff1c2] text-[#6b4700]"}`}>{open}</span> : null}
-          </Link>
+            {t.href === "/publications/unlinked" && open ? (
+              <span className="rounded-full bg-[#fff1c2] px-1.5 text-xs text-[#6b4700] group-aria-[current=page]:bg-white/20 group-aria-[current=page]:text-inherit">{open}</span>
+            ) : null}
+          </TabLink>
         ))}
       </nav>
       {children}

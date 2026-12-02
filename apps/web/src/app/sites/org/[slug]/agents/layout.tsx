@@ -1,8 +1,8 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { tenantDb } from "@pubcommand/db";
 import { agentsPage } from "@/features/agents/page-access";
 import { currentRequest } from "@/lib/request";
+import { TabLink } from "@/components/tab-link";
 
 export default async function AgentsLayout({ children, params }: { children: React.ReactNode; params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -32,19 +32,12 @@ export default async function AgentsLayout({ children, params }: { children: Rea
         </p>
       </header>
       <nav className="-mb-px mb-6 flex flex-wrap gap-1 border-b border-line" aria-label="AI Agents">
-        {tabs.map((tab) => {
-          const active =
-            tab.href === "/agents" ? pathname === "/agents" || (/^\/agents\/[0-9a-f-]{36}/.test(pathname)) : pathname === tab.href || pathname.startsWith(`${tab.href}/`);
-          return (
-            <Link
-              key={tab.href}
-              href={tab.href}
-              className={`inline-flex min-h-11 items-center border-b-2 px-3 text-sm font-medium ${active ? "border-accent text-accent" : "border-transparent text-muted hover:text-ink"}`}
-            >
-              {tab.label}
-            </Link>
-          );
-        })}
+        {/* An agent's own page (/agents/<id>) falls under the Agents tab: the longest matching tab wins. */}
+        {tabs.map((tab) => (
+          <TabLink key={tab.href} href={tab.href} group={tabs} className="inline-flex min-h-11 items-center border-b-2 px-3 text-sm font-medium" activeClassName="border-accent text-accent" inactiveClassName="border-transparent text-muted hover:text-ink">
+            {tab.label}
+          </TabLink>
+        ))}
       </nav>
       {children}
     </div>

@@ -14,7 +14,7 @@ export function underPath(pathname: string, href: string): boolean {
  * matches, so /websites/posts/new beats /websites/posts and /promo-studio/copy-lab is Promo Analyzer, not the
  * Promo Directory at /promo-studio. Returns that item's href.
  */
-export function activeSubHref(items: readonly OrgSubNavItem[], pathname: string): string | null {
+export function activeSubHref(items: readonly Pick<OrgSubNavItem, "href" | "match">[], pathname: string): string | null {
   let best: { href: string; length: number } | null = null;
   for (const item of items) {
     for (const prefix of [item.href, ...(item.match ?? [])]) {

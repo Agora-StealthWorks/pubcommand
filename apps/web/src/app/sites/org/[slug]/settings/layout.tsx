@@ -1,8 +1,8 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { readStaff, rootDomain } from "@/lib/auth";
 import { getOrgContext } from "@/lib/org";
 import { currentRequest } from "@/lib/request";
+import { TabLink } from "@/components/tab-link";
 import { buildSiteUrl, can } from "@pubcommand/core";
 import { canManagePublications } from "@/features/pubsetup/module";
 
@@ -46,20 +46,17 @@ export default async function SettingsLayout({
     <div>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3 border-b border-line">
         <nav className="-mb-px flex flex-wrap gap-1" aria-label="Settings">
-          {tabs.map((tab) => {
-            const active = tab.href === "/settings" ? request.pathname === tab.href : request.pathname === tab.href || request.pathname.startsWith(`${tab.href}/`);
-            return (
-              <Link
-                key={tab.href}
-                href={tab.href}
-                className={`inline-flex min-h-11 items-center border-b-2 px-3 text-sm font-medium ${
-                  active ? "border-accent text-accent" : "border-transparent text-muted hover:text-ink"
-                }`}
-              >
-                {tab.label}
-              </Link>
-            );
-          })}
+          {tabs.map((tab) => (
+            <TabLink
+              key={tab.href}
+              href={tab.href}
+              exact={tab.href === "/settings"}
+              className="inline-flex min-h-11 items-center border-b-2 px-3 text-sm font-medium"
+              activeClassName="border-accent text-accent" inactiveClassName="border-transparent text-muted hover:text-ink"
+            >
+              {tab.label}
+            </TabLink>
+          ))}
         </nav>
         {consoleHref ? (
           <a href={consoleHref} className="mb-2 text-sm font-medium text-muted hover:text-ink">

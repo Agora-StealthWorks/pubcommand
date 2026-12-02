@@ -1,9 +1,10 @@
 import { Badge } from "@pubcommand/ui";
-import Link from "next/link";
+import { TabLink } from "@/components/tab-link";
 import { CATEGORIES, SOURCE_LABELS, type Category, type RecordSource } from "../../../../../modules/support/taxonomy";
 import { GATE_RULES } from "../../../../../modules/support/gate";
 
-export function SubNav({ active, counts }: { active: "records" | "sources" | "agents" | "gaps"; counts?: { gaps: number; proposals: number } }) {
+/** Highlights the current section in the browser (TabLink): the layout that draws it is not re-rendered on navigation. */
+export function SubNav({ counts }: { counts?: { gaps: number; proposals: number } }) {
   const tabs = [
     ["records", "/support", "Records", 0],
     ["sources", "/support/sources", "Sources", counts?.proposals ?? 0],
@@ -13,14 +14,16 @@ export function SubNav({ active, counts }: { active: "records" | "sources" | "ag
   return (
     <nav className="-mx-1 mb-5 flex gap-1 overflow-x-auto border-b border-line" aria-label="Support Knowledge sections">
       {tabs.map(([key, href, label, count]) => (
-        <Link
+        <TabLink
           key={key}
           href={href}
-          className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 border-b-2 px-3 text-sm font-medium ${active === key ? "border-accent text-accent" : "border-transparent text-muted hover:text-ink"}`}
+          group={tabs.map(([, tabHref]) => ({ href: tabHref }))}
+          className="inline-flex min-h-11 shrink-0 items-center gap-1.5 border-b-2 px-3 text-sm font-medium"
+          activeClassName="border-accent text-accent" inactiveClassName="border-transparent text-muted hover:text-ink"
         >
           {label}
           {count ? <span className="rounded-full bg-accent px-1.5 text-xs font-semibold text-white">{count}</span> : null}
-        </Link>
+        </TabLink>
       ))}
     </nav>
   );
