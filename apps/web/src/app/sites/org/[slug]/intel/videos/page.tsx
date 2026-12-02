@@ -1,4 +1,5 @@
 import { Badge, Button, Input, Label } from "@pubcommand/ui";
+import { CreativeCodeField } from "@/features/intel/creative-code-field";
 import Link from "next/link";
 import { Denied, Flash } from "@/components/ui";
 import { intelAccess, isConsoleScope } from "@/features/intel/context";
@@ -62,14 +63,11 @@ export default async function IntelVideosPage({ params, searchParams }: { params
             </Label>
             <div className="mt-1 flex min-w-0 flex-col gap-2 sm:flex-row">
               <Input id="video-url" name="url" type="url" required placeholder="https://…" className="min-w-0 flex-1" />
-              <Input id="video-code" name="creativeCode" placeholder="Creative code (optional)" aria-label="Creative code" className="min-w-0 sm:max-w-44" />
+              <CreativeCodeField id="video-code" layout="inline" />
               <Button type="submit" disabled={toolsMissing}>
                 Capture
               </Button>
             </div>
-            <label className="mt-2 flex items-center gap-1.5 text-xs text-muted">
-              <input type="checkbox" name="nonAgora" value="1" /> Non-Agora promo (no creative code)
-            </label>
             <p className="mt-2 text-xs text-muted">Public pages only: private and internal addresses are refused. One capture runs at a time; long videos can take several minutes.</p>
           </form>
         ) : (

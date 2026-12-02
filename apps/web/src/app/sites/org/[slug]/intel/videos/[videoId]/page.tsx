@@ -11,6 +11,7 @@ import { PromoAnalyzerBlockedNotice } from "@/features/intel/promo-analyzer-noti
 import { ReportingResults } from "@/features/promo-model/ui/reporting-results";
 import { capturePromoTitle, NAME_NEEDED, typedPromoName } from "@/features/promo-model/capture-title";
 import { assignVideoPublisher, updateVideoPromo, deleteVideo, extractVideoAction, retryVideo, sendVideoToAnalyzer } from "@/features/intel/more-actions";
+import { CreativeCodeField } from "@/features/intel/creative-code-field";
 import { PublisherPickerForm } from "@/features/intel/publisher-picker";
 import { entitiesFor } from "@/features/intel/registry";
 import { AiMissingNotice, EntityChips, ExtractionState, ExtractionView, LandingCard, TypeBadge, VideoStatusBadge, formatDate } from "@/features/intel/ui";
@@ -89,13 +90,7 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
               <Label htmlFor="promo-name">Promo name</Label>
               <Input id="promo-name" name="promoName" defaultValue={typedPromoName(video.promoName, [video.headline, video.title]) ?? ""} placeholder="Not the headline: the name your team uses" maxLength={200} className="mt-1" />
             </div>
-            <div className="min-w-0">
-              <Label htmlFor="creative-code">Creative code</Label>
-              <Input id="creative-code" name="creativeCode" defaultValue={video.creativeCode ?? ""} placeholder="e.g. WBIL6B01" maxLength={120} className="mt-1 font-mono" />
-              <label className="mt-1 flex items-center gap-1.5 text-xs text-muted">
-                <input type="checkbox" name="nonAgora" value="1" defaultChecked={video.nonAgora} /> Non-Agora (no creative code)
-              </label>
-            </div>
+            <CreativeCodeField id="creative-code" defaultCode={video.creativeCode} defaultNonAgora={video.nonAgora} layout="stacked" />
             <Button type="submit" variant="secondary" size="sm" className="min-h-10">
               Save
             </Button>
