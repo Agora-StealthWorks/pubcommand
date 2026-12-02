@@ -3,7 +3,7 @@ import { maskPhone, smsConsentText, smsFormProblems } from "../../../../../modul
 import { saveFunnel } from "./actions";
 import type { FunnelRow } from "./data";
 import { Check, ColorField, Field, Section, TabLink } from "./fields";
-import { addDelegate, addSmsForm, deleteSmsForm, removeDelegate, saveSmsForm } from "./more-actions";
+import { addDelegate, addSmsForm, deleteSmsForm, removeDelegate, retryFailedSms, saveSmsForm } from "./more-actions";
 import { RichTextArea } from "./rich-text-area";
 import type { SmsFormRow } from "./sms-data";
 import { SmsOptinForm } from "./sms-view";
@@ -31,6 +31,8 @@ export function SmsFormsTab({
   forms,
   counts,
   recent,
+  failed,
+  publications,
   openId,
   canWrite,
   canPublish,
@@ -38,14 +40,31 @@ export function SmsFormsTab({
   funnel: FunnelRow;
   forms: SmsFormRow[];
   counts: Map<string, number>;
-  recent: { id: string; formId: string; phone: string; createdAt: Date }[];
+  recent: { id: string; formId: string; phone: string; createdAt: Date; deliveryStatus: string | null }[];
+  failed: number;
+  publications: SmsPublicationOption[];
   openId?: string;
   canWrite: boolean;
   canPublish: boolean;
 }) {
   return (
     <div className="space-y-4">
-      <Notice>SMS forms collect a mobile number with the exact consent text shown, for your texting platform. PubCommand does not send text messages yet (no SMS provider is connected): download the sign-ups as CSV from here or the Publish tab.</Notice>
+      <Notice>
+        SMS forms collect a mobile number with the exact consent text shown. Pick a publication on each form to send its sign-ups to that publication&apos;s SMS account (set up in Settings → Publication Setup → the publication → <strong>Integrations</strong>). Every sign-up is also kept here and in the CSV.
+      </Notice>
+      {failed > 0 ? (
+        <Notice tone="warn">
+          {failed} sign-up{failed === 1 ? "" : "s"} did not reach the publication&apos;s SMS system. Check the publication&apos;s Integrations settings, then send them again.
+          {canPublish ? (
+            <form action={retryFailedSms} className="mt-2">
+              <Hidden funnel={funnel} />
+              <Button type="submit" variant="secondary" size="sm">
+                Retry failed sign-ups
+              </Button>
+            </form>
+          ) : null}
+        </Notice>
+      ) : null}
       <Section title="SMS opt-in forms" description={<>Place a form on the waitlist (<TabLink funnelId={funnel.id} tab="waitlist">Waitlist tab</TabLink>), in a home page Opt-in block, under a module's video (<TabLink funnelId={funnel.id} tab="days">Modules tab</TabLink>) or under a custom page (<TabLink funnelId={funnel.id} tab="pages">Pages &amp; links</TabLink>).</>}>
         {forms.length === 0 ? <p className="text-sm text-muted">No SMS forms yet.</p> : null}
         {canWrite ? (
@@ -67,6 +86,7 @@ export function SmsFormsTab({
       </Section>
       {forms.map((form) => {
         const problems = smsFormProblems(form);
+        const pub = publications.find((option) => option.id === form.publicationId) ?? null;
         const mine = recent.filter((row) => row.formId === form.id).slice(0, 5);
         return (
           <details key={form.id} id={`sms-${form.id}`} open={openId === form.id || forms.length === 1} className="rounded-xl border border-line bg-white">
@@ -74,6 +94,7 @@ export function SmsFormsTab({
               <span className="font-semibold">{form.name}</span>
               <span className="text-sm text-muted">{counts.get(form.id) ?? 0} sign-ups</span>
               {problems.length ? <Badge tone="warn">{problems.length} to fix</Badge> : <Badge tone="ok">Ready</Badge>}
+              {pub?.ready ? <Badge tone="ok">Sends to {pub.code}</Badge> : <Badge tone="neutral">{pub ? `${pub.code}: SMS not connected` : "Kept in PubCommand only"}</Badge>}
             </summary>
             <div className="grid gap-6 border-t border-line p-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
               <form action={saveSmsForm} className="min-w-0 space-y-4">
@@ -99,6 +120,7 @@ export function SmsFormsTab({
                       <Input id={`bt-${form.id}`} name="buttonText" defaultValue={form.buttonText} maxLength={40} />
                     </Field>
                   </div>
+                  <SmsDestination form={form} publications={publications} pub={pub} />
                   <Check name="collectEmail" label="Also ask for an email address (optional for the visitor)" defaultChecked={form.collectEmail} />
                   <Field label="Thank-you message" htmlFor={`s-${form.id}`}>
                     <Input id={`s-${form.id}`} name="successMessage" defaultValue={form.successMessage} maxLength={300} />
@@ -160,7 +182,10 @@ export function SmsFormsTab({
                     <ul className="mt-1 space-y-0.5 text-sm">
                       {mine.map((row) => (
                         <li key={row.id} className="flex justify-between gap-2">
-                          <span className="font-mono">{maskPhone(row.phone)}</span>
+                          <span className="font-mono">
+                            {maskPhone(row.phone)}
+                            {row.deliveryStatus === "failed" ? <span className="ml-1 font-sans text-xs text-[#b42318]">not sent</span> : row.deliveryStatus === "sent" ? <span className="ml-1 font-sans text-xs text-muted">sent</span> : null}
+                          </span>
                           <span className="text-xs text-muted">{row.createdAt.toISOString().slice(0, 16).replace("T", " ")} UTC</span>
                         </li>
                       ))}
@@ -185,6 +210,47 @@ export function SmsFormsTab({
         );
       })}
     </div>
+  );
+}
+
+export type SmsPublicationOption = { id: string; code: string; name: string; ready: boolean; enabled: boolean };
+
+/** Where the form's sign-ups go: a publication's SMS account, with optional per-form codes. */
+function SmsDestination({ form, publications, pub }: { form: SmsFormRow; publications: SmsPublicationOption[]; pub: SmsPublicationOption | null }) {
+  return (
+    <fieldset className="rounded-lg border border-line p-3">
+      <legend className="px-1 text-sm font-semibold">Send sign-ups to</legend>
+      <Field label="Publication" htmlFor={`pub-${form.id}`} hint="Its SMS account (Publication Setup → Integrations) gets every new sign-up. Blank consent fields below take its SMS defaults when you save.">
+        <select id={`pub-${form.id}`} name="publicationId" defaultValue={form.publicationId ?? ""} className="pc-control w-full">
+          <option value="">None: keep sign-ups in PubCommand only</option>
+          {publications.map((option) => (
+            <option key={option.id} value={option.id}>
+              {option.code} · {option.name}
+              {option.ready ? "" : option.enabled ? " (SMS settings incomplete)" : " (SMS not connected)"}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {pub && !pub.ready ? (
+        <p className="mt-2 text-sm text-[#93370d]">
+          ! {pub.name} has no working SMS connection yet, so sign-ups are kept here only.{" "}
+          <a href={`/settings/publication-setup/publications/${pub.id}/integrations`} className="underline">
+            Set it up
+          </a>
+        </p>
+      ) : null}
+      <div className="mt-4 grid gap-4 sm:grid-cols-3">
+        <Field label="List code(s) (optional)" htmlFor={`lc-${form.id}`} hint="Blank = the publication's. Several: comma-separated.">
+          <Input id={`lc-${form.id}`} name="listCodes" defaultValue={form.listCodes} maxLength={300} />
+        </Field>
+        <Field label="Source code (optional)" htmlFor={`sc-${form.id}`} hint="?sourcecode= on the page wins.">
+          <Input id={`sc-${form.id}`} name="sourceCode" defaultValue={form.sourceCode} maxLength={60} />
+        </Field>
+        <Field label="Campaign name (optional)" htmlFor={`cn-${form.id}`} hint="?campaignname= on the page wins.">
+          <Input id={`cn-${form.id}`} name="campaignName" defaultValue={form.campaignName} maxLength={120} />
+        </Field>
+      </div>
+    </fieldset>
   );
 }
 

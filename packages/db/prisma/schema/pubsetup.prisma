@@ -93,6 +93,22 @@ model CalendarPublication {
   category            PubCategory?           @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   /// [{ question, answer }] shown on the public website's publication page.
   faq                 Json?
+  // ── Integrations: this publication's own SMS signup account (Oxford Group SMS API → Iterable) ──
+  /// Off = funnel SMS forms that pick this publication keep sign-ups in PubCommand only.
+  smsEnabled          Boolean                @default(false) @map("sms_enabled")
+  smsApiUrl           String?                @map("sms_api_url")
+  /// The API's "system" value, e.g. iterablev2.
+  smsSystem           String?                @map("sms_system")
+  /// Default list code(s), comma-separated. A form can override.
+  smsListCodes        String?                @map("sms_list_codes")
+  smsSourceCode       String?                @map("sms_source_code")
+  smsCampaignName     String?                @map("sms_campaign_name")
+  /// Consent wording defaults for new SMS forms: who the texts come from, the program, the links.
+  smsCompanyName      String?                @map("sms_company_name")
+  smsProgramName      String?                @map("sms_program_name")
+  smsPrivacyUrl       String?                @map("sms_privacy_url")
+  smsTermsUrl         String?                @map("sms_terms_url")
+  funnelSmsForms      FunnelSmsForm[]
 
   @@unique([brandId, code])
   @@unique([brandId, slug])

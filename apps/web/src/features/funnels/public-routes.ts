@@ -11,6 +11,7 @@ import { effectiveStart, keyUnlocks } from "../../../../../modules/funnels/state
 import { emailConsent, funnelBranding, funnelRules } from "./data";
 import { unsubscribeOptin, unsubscribeSecret } from "./emails";
 import { acceptsEmailOptin, homeBlocks } from "./site-data";
+import { deliverSmsSignup, deliveryColumns, formPublicationSms } from "./sms-deliver";
 import {
   clientIp,
   hashIp,
@@ -301,9 +302,25 @@ export async function handleSmsOptin(request: Request, orgSlug: string, funnelSl
     if (recent >= 10) return seeOther(withQuery(back, { sms_form: sms.id, sms_error: "Too many sign-ups from this connection. Try again later." }));
   }
   const params = await requestParams(request, loaded.organizationId, loaded.funnel.id);
+  const pageUrl = (request.headers.get("referer") ?? "").slice(0, 500) || null;
+  const userAgent = (request.headers.get("user-agent") ?? "").slice(0, 300);
+  // Send it to the SMS system of the publication this form picked (Publication Setup → Integrations).
+  const answer = await deliverSmsSignup({
+    form: sms,
+    publication: await formPublicationSms(loaded.organizationId, sms.publicationId),
+    phone: result.phone,
+    email: result.email,
+    consentText: result.consentText,
+    pageUrl,
+    ip: clientIp(request.headers) ?? "",
+    userAgent,
+  });
+  // A number the SMS system refuses is the visitor's to fix, so say so and keep nothing (as the plugin does).
+  if (answer && !answer.ok && /phone|number/i.test(answer.message)) return seeOther(withQuery(back, { sms_form: sms.id, sms_error: answer.message.slice(0, 200) }));
   await db.funnelSmsOptin.create({
     data: {
       ...(params ? { params } : {}),
+      ...deliveryColumns(answer),
       organizationId: loaded.organizationId,
       funnelId: loaded.funnel.id,
       formId: sms.id,
@@ -311,8 +328,8 @@ export async function handleSmsOptin(request: Request, orgSlug: string, funnelSl
       email: result.email,
       consentText: result.consentText,
       ipHash,
-      pageUrl: (request.headers.get("referer") ?? "").slice(0, 500) || null,
-      userAgent: (request.headers.get("user-agent") ?? "").slice(0, 300) || null,
+      pageUrl,
+      userAgent: userAgent || null,
     },
   });
   return seeOther(withQuery(back, { sms_done: sms.id }));

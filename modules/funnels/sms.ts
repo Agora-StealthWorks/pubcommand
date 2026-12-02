@@ -93,3 +93,111 @@ export function captureSmsOptin(input: SmsSubmission, form: SmsFormConsent & { c
 export function validPhone(value: string): boolean {
   return normalizePhone(value) !== null;
 }
+
+// ---------------------------------------------------------------------------
+// Sending sign-ups to a publication's SMS system (Publication Setup → Integrations).
+//
+// Same contract as the Oxford Group "OG SMS Signup" WordPress plugin and OxfordHub PLF:
+//   POST <apiUrl> JSON { system, phoneNumber: "1"+10 digits, emailAddress, sourceUrl,
+//     consentText, sourceCode, campaignName, ipAddress, userAgent, listCode | listCodes[] }
+//   → HTTP 200 { status: "success" | "failed", message }
+// Each publication holds its own settings; nothing is platform-wide.
+
+/** The plugin's default endpoint and system, offered as starting values (never used unless saved on a publication). */
+export const SMS_SIGNUP_DEFAULT_API = "https://dnzkifeab6.execute-api.us-east-1.amazonaws.com/Prod/PostSMSSignup";
+export const SMS_SIGNUP_DEFAULT_SYSTEM = "iterablev2";
+
+/** A publication's SMS signup settings (calendar_publications.sms_*). */
+export type PublicationSms = {
+  smsEnabled: boolean;
+  smsApiUrl: string | null;
+  smsSystem: string | null;
+  smsListCodes: string | null;
+  smsSourceCode: string | null;
+  smsCampaignName: string | null;
+};
+
+/** A form's per-form overrides (empty = the publication's). */
+export type FormSmsOverrides = { listCodes: string; sourceCode: string; campaignName: string };
+
+export function listCodesOf(raw: string | null | undefined): string[] {
+  return [...new Set(String(raw ?? "").split(",").map((code) => code.trim()).filter(Boolean))];
+}
+
+/** Only https, and never a bare IP or localhost (the server posts here). */
+export function isSmsApiUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.username || url.password) return false;
+    const host = url.hostname.toLowerCase();
+    return host.includes(".") && !/^[\d.]+$/.test(host) && !host.startsWith("[") && host !== "localhost" && !host.endsWith(".localhost") && !host.endsWith(".internal") && !host.endsWith(".local");
+  } catch {
+    return false;
+  }
+}
+
+/** What a publication's SMS settings are missing before they can send (empty = ready). */
+export function publicationSmsProblems(pub: PublicationSms): string[] {
+  const out: string[] = [];
+  if (!pub.smsApiUrl || !isSmsApiUrl(pub.smsApiUrl)) out.push("Add the SMS signup API address (https).");
+  if (!pub.smsSystem?.trim()) out.push("Add the system (e.g. iterablev2).");
+  if (!listCodesOf(pub.smsListCodes).length) out.push("Add at least one default list code.");
+  return out;
+}
+
+/** Is this publication switched on and complete? */
+export function publicationSmsReady(pub: PublicationSms | null | undefined): pub is PublicationSms {
+  return !!pub && pub.smsEnabled && publicationSmsProblems(pub).length === 0;
+}
+
+/** The values one form sends with: its overrides, else the publication's defaults. */
+export function effectiveSmsTarget(pub: PublicationSms, form: FormSmsOverrides): { apiUrl: string; system: string; listCodes: string[]; sourceCode: string; campaignName: string } {
+  const formCodes = listCodesOf(form.listCodes);
+  return {
+    apiUrl: pub.smsApiUrl ?? "",
+    system: (pub.smsSystem ?? "").trim(),
+    listCodes: formCodes.length ? formCodes : listCodesOf(pub.smsListCodes),
+    sourceCode: form.sourceCode.trim() || (pub.smsSourceCode ?? "").trim(),
+    campaignName: form.campaignName.trim() || (pub.smsCampaignName ?? "").trim(),
+  };
+}
+
+/** ?sourcecode= / ?campaignname= on the page's address override the form's values, as on the plugin. */
+export function pageOverrides(pageUrl: string | null | undefined): { sourceCode?: string; campaignName?: string } {
+  try {
+    const params = new URL(String(pageUrl ?? "")).searchParams;
+    const sourceCode = params.get("sourcecode")?.trim().slice(0, 60);
+    const campaignName = params.get("campaignname")?.trim().slice(0, 120);
+    return { ...(sourceCode ? { sourceCode } : {}), ...(campaignName ? { campaignName } : {}) };
+  } catch {
+    return {};
+  }
+}
+
+/** The JSON body the SMS signup API expects. `phone` is E.164 (+1XXXXXXXXXX). */
+export function smsSignupPayload(
+  target: ReturnType<typeof effectiveSmsTarget>,
+  visitor: { phone: string; email: string | null; consentText: string; sourceUrl: string; ip: string; userAgent: string; sourceCode?: string; campaignName?: string },
+): Record<string, unknown> {
+  const digits = visitor.phone.replace(/\D/g, "");
+  return {
+    system: target.system,
+    phoneNumber: digits.length === 10 ? `1${digits}` : digits,
+    emailAddress: visitor.email ?? "",
+    sourceUrl: visitor.sourceUrl,
+    consentText: visitor.consentText,
+    sourceCode: visitor.sourceCode || target.sourceCode,
+    campaignName: visitor.campaignName || target.campaignName,
+    ipAddress: visitor.ip,
+    ...(visitor.userAgent ? { userAgent: visitor.userAgent } : {}),
+    ...(target.listCodes.length > 1 ? { listCodes: target.listCodes } : { listCode: target.listCodes[0] ?? "" }),
+  };
+}
+
+/** Read the API's answer: success only on { status: "success" } (it answers HTTP 200 with status "failed" on errors). */
+export function readSmsSignupAnswer(httpOk: boolean, body: unknown): { ok: true } | { ok: false; message: string } {
+  const answer = body && typeof body === "object" ? (body as { status?: unknown; message?: unknown }) : {};
+  if (httpOk && answer.status === "success") return { ok: true };
+  const message = typeof answer.message === "string" && answer.message.trim() ? answer.message.trim().slice(0, 300) : "The SMS system did not accept the sign-up.";
+  return { ok: false, message };
+}

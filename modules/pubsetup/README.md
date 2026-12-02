@@ -51,6 +51,7 @@ archive or merge; another organization's records are refused.
 | `pubsetup_editors` (`PubEditor`) | Editors / experts, photo as bytes. `ispy_guru_id` links the registry guru the editor is (found by name or alias; never created from the name). |
 | `pubsetup_publication_editors` (`PubPublicationEditor`) | Who writes which publication, with a role (`lead`, `co-editor`, `contributor`, `analyst`, `guest`). In the Publications registry these become two roles: lead and co-editor are **Editor**, the rest **Contributor** (`docs/DATA-MODEL.md`). Cascades with either side. |
 | `pubsetup_brand_branding` (`PubBrandBranding`) | One row per brand: branding defaults publications inherit. |
+| `calendar_publications.sms_*` | The publication's own SMS signup account (Integrations tab): `sms_enabled`, API address, system (e.g. `iterablev2`), default list code(s), source code, campaign name, and consent defaults (company, program, privacy and terms links). Funnel SMS forms point at the publication (`funnel_sms_forms.publication_id`). See `modules/funnels/README.md` → SMS forms. |
 | `pubsetup_categories` (`PubCategory`) | A brand's publication categories (name, order). `calendar_publications.category_id` points at one (`ON DELETE SET NULL`). |
 
 ## Shared with the Publications registry
@@ -186,6 +187,16 @@ getPickerOptions(orgId, brandId): Promise<{ publications: { code, name }[]; edit
 ```
 
 Used today by Promo Analyzer (publisher/product/guru pickers) and Packager (publication block in prompts). `Editor.email` is internal: never show it on public or wiki pages.
+
+## Integrations (`/settings/publication-setup/integrations`)
+
+Each publication connects its own accounts here; nothing is shared across publications or the platform. The tab lists
+every publication with its SMS signup status (Connected, Incomplete, Not connected) and how many funnel SMS forms use
+it. **Set up** opens `/settings/publication-setup/integrations/<id>`: switch SMS signup on, the API address (pre-filled
+with the Oxford Group SMS signup endpoint), system (pre-filled `iterablev2`), default list code(s), source code and
+campaign name, and the consent defaults. It cannot be switched on while incomplete. Saving is audited
+(`pubsetup.publication.sms_integration_saved`, no secrets or contact details). The publication's page has an
+**Integrations** button too. Action: `apps/web/src/features/pubsetup/integration-actions.ts`.
 
 ## Import (`/settings/publication-setup/import`)
 

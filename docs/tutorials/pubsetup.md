@@ -65,6 +65,18 @@ fix the guru in Publications; nothing is created from the editor's name.
 
 Use the **Categories** tab. Websites list publications by category.
 
+## Connect a publication's SMS list (Integrations)
+
+Each publication has its own SMS account. Funnel SMS forms that pick the publication send their sign-ups there.
+
+1. Open **Integrations** at the top of Publication Setup.
+2. Click **Set up** next to the publication.
+3. Check **API address** and **System** (they start with the usual values; change them only if you were told to).
+4. Type the publication's **Default list code(s)**, and its source code and campaign name if you have them.
+5. Fill in the **Consent defaults**: who the texts come from, the program name, and the privacy and SMS terms links.
+6. Tick **Send sign-ups to this publication's SMS system** and click **Save SMS signup**.
+   *You'll see:* "Connected" next to the publication.
+
 ## Retire a publication
 
 Archive it. It leaves every picker, but old issues and stats keep it. You can restore it from **Archived**. When you
