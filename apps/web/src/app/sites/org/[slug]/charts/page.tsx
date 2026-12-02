@@ -53,7 +53,7 @@ export default async function ChartsEditorPage({ params, searchParams }: { param
       chartId={stored?.id ?? null}
       chartName={stored?.name ?? ""}
       projectId={stored?.projectId ?? null}
-      templates={templates.map((t) => ({ id: t.id, name: t.name, category: t.category, style: t.style }))}
+      templates={templates.map((t) => ({ id: t.id, name: t.name, category: t.category, style: t.style, locked: t.locked, mine: Boolean(t.createdById) && t.createdById === access.scope.actorId }))}
       projects={projects.map((p) => ({ id: p.id, name: p.name }))}
       marketNote={
         connected

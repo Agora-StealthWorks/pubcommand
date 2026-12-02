@@ -43,6 +43,12 @@ body {
   overflow-wrap: anywhere;
 }
 
+/* overflow-x makes .pc-main a scroll container that never scrolls, which turns off position: sticky inside it.
+   The chart editor keeps its chart in view with sticky, so it opts out. */
+.pc-main:has([data-charts-editor]) {
+  overflow: visible;
+}
+
 .pc-scroll {
   min-width: 0;
   max-width: 100%;
