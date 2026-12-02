@@ -324,7 +324,7 @@ Every promo has one **visibility** (`features/promo-model/visibility.ts`). It re
 4. a **captured promo** (`promos.source` starts with `intel-video:` (VidRipper / Intel video), `intel-email:` (Intel
    email Send to Promo Analyzer) or `ispy-` (iSpy Send to Promo Analyzer)) → All organizations: it already mailed
    publicly, so it is shared even when its publication belongs to a PubCommand organization (migration
-   `20261202170000_capture_promo_default_visibility`, Stephen, 2 Dec 2026: "VidRipper promos should not be
+   `20261202180000_capture_promo_default_visibility`, Stephen, 2 Dec 2026: "VidRipper promos should not be
    organizational only");
 5. no publication and no publisher → Organization only;
 6. its publication (else its publisher) is linked to a PubCommand organization (registry `linked_organization_id`) →

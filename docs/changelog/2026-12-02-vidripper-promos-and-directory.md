@@ -5,7 +5,7 @@ summary: "Promos captured with VidRipper, Intel and iSpy are now shown to all or
 apps: [promo-studio, vidripper, intel, ispy]
 ---
 
-- **Default visibility of captured promos** (migration `20261202170000_capture_promo_default_visibility`,
+- **Default visibility of captured promos** (migration `20261202180000_capture_promo_default_visibility`,
   `CREATE OR REPLACE FUNCTION promo_default_visibility`): a promo whose `source` starts with `intel-video:`,
   `intel-email:` or `ispy-` defaults to "All organizations", even when its publication belongs to a PubCommand
   organization. The fail-closed rule runs first (a linked publication or publisher the reader cannot see keeps it
