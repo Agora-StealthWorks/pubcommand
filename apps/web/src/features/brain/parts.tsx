@@ -1,5 +1,6 @@
 import { Badge } from "@pubcommand/ui";
 import Link from "next/link";
+import { FolderDetails, TabLink } from "@/components/tab-link";
 import type { FolderNode } from "../../../../../modules/knowledge/folders";
 import { isBestPractice, originLabel, type BrainScope } from "../../../../../modules/knowledge/visibility";
 import { brainHref } from "./context";
@@ -61,27 +62,31 @@ export function Snippet({ text }: { text: string }) {
   );
 }
 
-export function FolderTree({ nodes, hrefFor, active }: { nodes: FolderNode[]; hrefFor: (path: string) => string; active: string | null }) {
+export function FolderTree({ nodes, hrefFor }: { nodes: FolderNode[]; hrefFor: (path: string) => string }) {
   if (nodes.length === 0) return <p className="px-2 py-1 text-xs text-muted">No folders yet.</p>;
-  return <ul className="space-y-0.5">{nodes.map((node) => <FolderItem key={node.path} node={node} hrefFor={hrefFor} active={active} />)}</ul>;
+  return <ul className="space-y-0.5">{nodes.map((node) => <FolderItem key={node.path} node={node} hrefFor={hrefFor} />)}</ul>;
 }
 
-function FolderItem({ node, hrefFor, active }: { node: FolderNode; hrefFor: (path: string) => string; active: string | null }) {
-  const isActive = active === node.path;
-  const open = Boolean(active && (active === node.path || active.startsWith(`${node.path}/`)));
+function FolderItem({ node, hrefFor }: { node: FolderNode; hrefFor: (path: string) => string }) {
+  const href = hrefFor(node.path);
+  // The folder tree is drawn by a layout, which is not re-rendered on navigation: TabLink highlights it in the browser.
   const link = (
-    <Link
-      href={hrefFor(node.path)}
-      className={`flex min-h-8 min-w-0 flex-1 items-center justify-between gap-2 rounded-md px-2 text-sm ${isActive ? "bg-[#eef2ff] font-semibold text-[#1e3a8a]" : "text-ink hover:bg-canvas"}`}
+    <TabLink
+      href={href}
+      exact
+      query={{ folder: node.path }}
+      className="flex min-h-8 min-w-0 flex-1 items-center justify-between gap-2 rounded-md px-2 text-sm"
+      activeClassName="bg-[#eef2ff] font-semibold text-[#1e3a8a]"
+      inactiveClassName="text-ink hover:bg-canvas"
     >
       <span className="truncate">{node.name}</span>
       <span className="shrink-0 text-xs text-muted">{node.total}</span>
-    </Link>
+    </TabLink>
   );
   if (node.children.length === 0) return <li className="flex pl-5">{link}</li>;
   return (
     <li>
-      <details open={open} className="group">
+      <FolderDetails path={node.path} className="group">
         <summary className="flex cursor-pointer list-none items-center [&::-webkit-details-marker]:hidden">
           <span className="w-5 shrink-0 text-center text-xs text-muted transition group-open:rotate-90" aria-hidden>
             ▸
@@ -89,9 +94,9 @@ function FolderItem({ node, hrefFor, active }: { node: FolderNode; hrefFor: (pat
           {link}
         </summary>
         <div className="ml-2 border-l border-line pl-1">
-          <FolderTree nodes={node.children} hrefFor={hrefFor} active={active} />
+          <FolderTree nodes={node.children} hrefFor={hrefFor} />
         </div>
-      </details>
+      </FolderDetails>
     </li>
   );
 }

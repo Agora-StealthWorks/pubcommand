@@ -132,13 +132,13 @@ export default async function MainBrainHome({ searchParams }: { searchParams: Pr
           <details className="rounded-xl border border-line bg-white px-3 py-2 lg:hidden">
             <summary className="cursor-pointer py-1 text-sm font-semibold text-accent">Folders ({tree.length})</summary>
             <div className="mt-2 max-h-[50vh] overflow-y-auto">
-              <FolderTree nodes={tree} hrefFor={(path) => hrefWith(query, { folder: path, q: undefined })} active={folder} />
+              <FolderTree nodes={tree} hrefFor={(path) => hrefWith(query, { folder: path, q: undefined })} />
             </div>
           </details>
           <div className="hidden rounded-xl border border-line bg-white px-2 py-3 lg:block">
             <p className="px-2 pb-1 text-xs font-semibold uppercase tracking-wider text-muted">Folders</p>
             <div className="max-h-[70vh] overflow-y-auto pr-1">
-              <FolderTree nodes={tree} hrefFor={(path) => hrefWith(query, { folder: path, q: undefined })} active={folder} />
+              <FolderTree nodes={tree} hrefFor={(path) => hrefWith(query, { folder: path, q: undefined })} />
             </div>
           </div>
         </aside>
