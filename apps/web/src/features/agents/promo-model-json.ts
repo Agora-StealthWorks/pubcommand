@@ -77,7 +77,7 @@ export function movingFactors(factors: readonly CopyFactor[], n: number) {
 export function registryJson(r: PromoRegistryView | null | undefined, fallback: { publisher: string | null; product: string | null; gurus: string[] }) {
   return {
     publisher: r?.publisher ? { name: r.publisher.name, linked: true } : fallback.publisher ? { name: fallback.publisher, linked: false } : null,
-    publication: r?.publication ? { name: r.publication.name, code: r.publication.code, funnel: r.publication.funnel, linked: true } : fallback.product ? { name: fallback.product, linked: false } : null,
+    publication: r?.publication ? { name: r.publication.name, code: r.publication.code, funnel: r.publication.funnel, ...(r.publication.typeLabel ? { type: r.publication.typeLabel } : {}), linked: true } : fallback.product ? { name: fallback.product, linked: false } : null,
     gurus: r?.gurus.length ? r.gurus.map((g) => ({ name: g.name, role: g.role, linked: true })) : fallback.gurus.map((name) => ({ name, linked: false })),
   };
 }

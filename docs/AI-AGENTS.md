@@ -96,7 +96,10 @@ own organization and need the app's read permission in the brand; platform agent
     `pre_mail` or `backtest`), `results_tier` (Top 10%, Upper, Middle, Lower, Bottom 10% from the
     same-list pull rank; null with no result yet), `mail_month`, `mail_date` with `mail_date_source` (`reporting`: Reporting's earliest mail date for the creative code;
     `planned`; `approx`) and `mailed_again` (later mail months), bucket and creative code. `promo_get` and
-    `promo_model_get` carry the same mail-date fields.
+    `promo_model_get` carry the same mail-date fields. A promo whose publication's type is its own group or not
+    graded (Pro) has no bucket: `promo_get` and `promo_model_get` add `not_graded` ("Not graded yet: Pro is its own
+    group.") and `publication_type` ("Pro"), and the publication carries its `type` name. Saving a publication from
+    any tool checks its type against Console → Admin Settings → Publication types.
     `legacy_score` / `legacy_best_performer` appear only when the retired review had them.
   - `promo_get`: one promo's publisher, publication (name, pub code, funnel) and gurus from the Publications registry
     (`linked: false` when it is only the promo's old text), `bucket` with `bucket_source`, breakdown, prediction (band, percentile, parts with details, context,

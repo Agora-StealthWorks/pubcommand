@@ -81,6 +81,11 @@ export function PromoRecord(props: PromoRecordProps) {
                 <Badge>{view.bucket === "front_end" ? "Front-end" : "Back-end"}</Badge>
                 {view.typeSource ? <span className="text-xs">{BUCKET_SOURCE_LABEL[view.typeSource]}</span> : null}
               </span>
+            ) : view.ungraded ? (
+              <span className="inline-flex items-center gap-1">
+                <Badge>{view.ungraded.label}</Badge>
+                <span className="text-xs">{view.ungraded.reason}</span>
+              </span>
             ) : null}
             {view.registry?.publisher ? <span>· {view.registry.publisher.name}</span> : view.registry?.legacy.publisher ? <span className="italic" title="Not linked to the Publications registry yet">· {view.registry.legacy.publisher}</span> : null}
             {view.registry?.publication ? (
@@ -457,11 +462,18 @@ function ModelFieldsForm({ view, mailMonth, action }: { view: PromoModelView; ma
       <div className="grid gap-3 sm:grid-cols-4">
         <div>
           <Label htmlFor="pm-bucket">Publication type</Label>
-          <select id="pm-bucket" name="bucket" className="pc-control" defaultValue={view.typeSource === "staff" ? (view.bucket ?? "") : ""}>
-            <option value="">{view.bucket && view.typeSource !== "staff" ? `Automatic: ${view.bucket === "front_end" ? "front-end" : "back-end"} (${BUCKET_SOURCE_LABEL[view.typeSource ?? "promo_type"]})` : "Automatic (from its publication)"}</option>
-            <option value="front_end">Front-end</option>
-            <option value="back_end">Back-end</option>
-          </select>
+          {view.ungraded ? (
+            <>
+              <Input id="pm-bucket" value={view.ungraded.label} readOnly disabled />
+              <p className="mt-1 text-xs text-muted">{view.ungraded.reason} Its publication&apos;s type decides this; change it in Publications.</p>
+            </>
+          ) : (
+            <select id="pm-bucket" name="bucket" className="pc-control" defaultValue={view.typeSource === "staff" ? (view.bucket ?? "") : ""}>
+              <option value="">{view.bucket && view.typeSource !== "staff" ? `Automatic: ${view.bucket === "front_end" ? "front-end" : "back-end"} (${BUCKET_SOURCE_LABEL[view.typeSource ?? "promo_type"]})` : "Automatic (from its publication)"}</option>
+              <option value="front_end">Front-end</option>
+              <option value="back_end">Back-end</option>
+            </select>
+          )}
         </div>
         <div>
           <Label htmlFor="pm-product">Product</Label>

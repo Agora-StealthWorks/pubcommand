@@ -1,3 +1,5 @@
+import { loadPublicationTypes } from "@/features/publication-types/store";
+import { pickerTypes } from "@/features/publication-types/core";
 import { platformCan, PLATFORM_PERMISSIONS } from "@pubcommand/core";
 import { platformTx } from "@pubcommand/db";
 import Link from "next/link";
@@ -12,6 +14,7 @@ const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 /** Pub codes in the list size sheet that no Publications registry record has: add each one to the registry here. */
 export default async function MissingPublicationsPage({ searchParams }: { searchParams: Promise<{ error?: string; notice?: string }> }) {
+  const types = await loadPublicationTypes();
   const query = await searchParams;
   const auth = await readSession();
   const staff = auth.user ? await readStaff(auth.user.id) : null;
@@ -85,8 +88,7 @@ export default async function MissingPublicationsPage({ searchParams }: { search
               <div className="flex flex-col gap-1">
                 <select name="funnel" defaultValue={/front/i.test(r.sheet.type) ? "front_end" : /back/i.test(r.sheet.type) ? "back_end" : ""} className="pc-control" aria-label="Publication type">
                   <option value="">Type: not set</option>
-                  <option value="front_end">Front-end</option>
-                  <option value="back_end">Back-end</option>
+                  {pickerTypes(types).map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
                 </select>
                 {canAdd ? <button className="inline-flex min-h-10 items-center justify-center rounded-lg bg-accent px-3 text-sm font-semibold text-white">Add to registry</button> : null}
               </div>

@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Flash } from "@/components/ui";
 import { FEEDS, FEED_LABELS, PUBLISHER_TYPES, PUBLISHER_TYPE_LABELS } from "../../../../../modules/ispy/index";
 import { ispyDb } from "../ispy/db";
+import { pickerTypes } from "../publication-types/core";
+import { loadPublicationTypes } from "../publication-types/store";
 import { bulkRemoveAction, undoBulkRemoveAction } from "./bulk-actions";
 import { BulkBar } from "./bulk-bar";
 import type { BulkKind } from "./bulk";
@@ -90,5 +92,6 @@ export async function quickAddOptions(data: RecordDirectory): Promise<QuickAddOp
     organizations: orgs.filter((o) => !linked.has(o.id)),
     feeds: FEEDS.map((f) => ({ value: f, label: FEED_LABELS[f] })),
     types: PUBLISHER_TYPES.filter((t) => t !== "GROUP").map((t) => ({ value: t, label: PUBLISHER_TYPE_LABELS[t] })),
+    publicationTypes: pickerTypes(await loadPublicationTypes()).map((t) => ({ value: t.key, label: t.label })),
   };
 }

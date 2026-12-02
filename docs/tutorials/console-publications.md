@@ -149,14 +149,33 @@ Moving a publication to another publisher and editing lists are done on **Manage
 
 Its brands and all its Publication Setup publications appear under that publisher straight away. The publisher's page shows the organization, and the organization's page shows the publisher. An organization has one publisher: linking another one replaces it. Click **Link and sync** again any time to bring in new publications; **Unlink** removes the link but keeps the publications, and PubCommand will not link it again by itself until you do.
 
-## Set a publication's pub code and front-end or back-end
+## Set a publication's pub code and publication type
 
 1. Open the publication's page (**Publications** → **Publications** → the publication).
 2. Click **Edit name, pub code and publication type**.
-3. Fill in **Pub code** (for example TPU) and pick **Front-end** or **Back-end**.
+3. Fill in **Pub code** (for example TPU) and pick its **Publication type** (for example **Front-end**, **Back-end** or **Pro**).
 4. Click **Save publication**.
 
-Every promo linked to that publication now shows that type ("from publication"), unless someone overrode it on the promo.
+Every promo linked to that publication now shows that type ("from publication"), unless someone overrode it on the promo. A **Pro** publication's promos are kept apart: they are never graded as front-end or back-end, and show "Not graded yet: Pro is its own group".
+
+## Publication types
+
+The list of types a publication can have is the same for every organization. You change it in one place.
+
+**Where:** console sidebar → **Admin Settings** → **Publication types** (there is also a link at the top of **Publications**).
+
+1. **Add a type:** under **Add a type**, type a **Name** (for example "Pro"), choose **Graded by the Promo Model as**, and click **Add type**.
+2. **Rename a type:** change its **Name** and click **Save**. Every page shows the new name straight away.
+3. **Choose how promos are graded:** pick **Front-end** or **Back-end** to grade its promos with that group, **Its own group** to keep them apart (they are not graded yet), or **Not graded**. Click **Save**. The promos of its publications are re-graded at once.
+4. **Change the order:** use **↑** and **↓**. Pickers and the wiki's sections follow this order.
+5. **Archive a type:** click **Archive**. It is no longer offered for other publications. Publications that already have it keep it, and you see how many.
+6. **Bring one back:** under **Archived**, click **Restore**.
+
+Tips:
+- **Front-end** and **Back-end** can be renamed and moved, but not archived, and their grading is fixed: they are the Promo Model's two groups.
+- **Pro** is its own type and its own group. Pro promos are only ever compared with other Pro promos, and the Promo Model does not grade them yet.
+- In each organization's **Wiki**, every type gets its own section (Front-end, Back-end, Pro…).
+- Every change is recorded in the audit log.
 
 ## Editors and contributors
 

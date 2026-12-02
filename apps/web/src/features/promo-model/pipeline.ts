@@ -34,7 +34,7 @@ import { loadModelArtifact, trainingGroupRows } from "./artifacts";
 import { buildH2hGroup, h2hPosition, type OwnPromo } from "./h2h-group";
 import { classifyBucket } from "./classify";
 import { bucketOfPromoType } from "./registry-core";
-import { linkPromoRegistry, refreshPromoTypes } from "./registry-links";
+import { linkPromoRegistry, refreshPromoTypes, ungradedReasonOfPromo } from "./registry-links";
 import { parseOffer } from "../../../../../modules/promo-studio/parse";
 import { breakdownFromSections, readBreakdown } from "./review-parse";
 import type { OfferType } from "./readers/excerpts";
@@ -65,9 +65,13 @@ export function monthDate(value: string | null | undefined): Date | null {
 /**
  * Front-end or back-end: the promo's stored bucket (always the resolved type: staff override → publication funnel →
  * promo type → Jev, registry-core resolvePromoType), else its Analyzer type for rows not resolved yet.
+ * A promo whose publication type is its own group (Pro) or not graded is stored with no bucket and source
+ * "publication": it has no bucket (never its Analyzer type), so it is never counted as front-end or back-end.
+ * Callers that read promos select bucketSource for this.
  */
-export function bucketOf(promo: { bucket: string | null; promoType: string | null }): PromoBucket | null {
+export function bucketOf(promo: { bucket: string | null; promoType: string | null; bucketSource?: string | null }): PromoBucket | null {
   if (promo.bucket === "front_end" || promo.bucket === "back_end") return promo.bucket;
+  if (promo.bucketSource === "publication") return null;
   return bucketOfPromoType(promo.promoType);
 }
 
@@ -491,6 +495,11 @@ async function score(input: ScorePromoInput, startedAt: string): Promise<ScoreOu
   if (await platformTx((tx) => refreshPromoTypes(tx, [promo.id], input.actorId))) {
     const fresh = await db.promo.findFirst({ where: { id: promo.id }, select: { bucket: true, bucketSource: true } });
     if (fresh) Object.assign(promo, fresh);
+  }
+  // Its publication's type is its own group (Pro) or not graded: the model has no group to grade it in (never front-end).
+  if (!promo.bucket && promo.bucketSource === "publication") {
+    const reason = await ungradedReasonOfPromo(promo.publicationRefId);
+    return { status: "skipped", reason: reason ?? "Not graded: its publication type is not graded by the Promo Model." };
   }
   let bucket = bucketOf(promo);
   const noBucket = "Set front-end or back-end (or the promo type) first.";

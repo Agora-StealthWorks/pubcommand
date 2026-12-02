@@ -20,7 +20,7 @@ export type DirectoryViewResult = {
   pages: number;
   scope?: DirectoryScope;
   sharing?: boolean;
-  options: { publishers: string[]; publications: string[]; registry?: RegistryOptions; organizations?: { id: string; label: string }[]; brands?: { id: string; label: string }[] };
+  options: { publishers: string[]; publications: string[]; registry?: RegistryOptions; organizations?: { id: string; label: string }[]; brands?: { id: string; label: string }[]; types?: { id: string; label: string }[] };
 };
 
 const BAND_TONE = { high: "ok", middle: "neutral", low: "warn" } as const;
@@ -34,6 +34,8 @@ export const resultLabel = (row: { tier: keyof typeof DIRECTORY_TIER_LABELS; ran
 };
 
 function typeLabel(row: DirectoryRow): string {
+  // A type that is its own group (Pro) or not graded: its own name, read from the linked publication.
+  if (row.publicationType?.ungraded) return row.publicationType.label;
   if (row.bucket === "front_end") return "Front-end";
   if (row.bucket === "back_end") return "Back-end";
   return row.promoType || "—";
@@ -122,7 +124,7 @@ export function PromoDirectory({
     sel.publisherId ? { key: "publisherId" as const, label: labelOf(reg?.publishers, sel.publisherId), href: directoryHref(query, { filters: { publisherId: "", publicationId: "" } }) } : null,
     sel.publicationId ? chip("publicationId", labelOf(reg?.publications, sel.publicationId)) : null,
     sel.guruId ? chip("guruId", `Guru: ${labelOf(reg?.gurus, sel.guruId)}`) : null,
-    f.type ? chip("type", f.type === "front_end" ? "Front-end" : "Back-end") : null,
+    f.type ? chip("type", result.options.types?.find((t) => t.id === f.type)?.label ?? (f.type === "front_end" ? "Front-end" : f.type === "back_end" ? "Back-end" : f.type)) : null,
     f.tier ? chip("tier", f.tier === "none" ? "No result yet" : `Tier: ${DIRECTORY_TIER_LABELS[f.tier]}`) : null,
     f.band ? chip("band", BAND_FILTER[f.band]) : null,
     f.org ? { key: "org" as const, label: f.org === "ours" ? "Ours only" : f.org === "others" ? "Other organizations" : labelOf(orgs, f.org), href: directoryHref(query, { filters: { org: "", brand: "" } }) } : null,
@@ -228,8 +230,7 @@ export function PromoDirectory({
         </CascadeSelect>
         <select name="type" defaultValue={f.type} aria-label="Publication type" className={select}>
           <option value="">Any type</option>
-          <option value="front_end">Front-end</option>
-          <option value="back_end">Back-end</option>
+          {(result.options.types ?? [{ id: "front_end", label: "Front-end" }, { id: "back_end", label: "Back-end" }]).map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
         </select>
         <select name="tier" defaultValue={f.tier} aria-label="Tier" className={select}>
           <option value="">Any tier</option>

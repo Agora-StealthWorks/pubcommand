@@ -75,7 +75,8 @@ export function BrandEditForm({ brand, linkedBrandId, orgBrands }: { brand: { id
   );
 }
 
-export function PublicationIdentityForm({ publication }: { publication: { id: string; name: string; aliases: string[]; code: string | null; funnel: string | null } }) {
+/** `types`: the publication types a picker offers (pickerTypes: live ones plus the publication's own if archived). */
+export function PublicationIdentityForm({ publication, types }: { publication: { id: string; name: string; aliases: string[]; code: string | null; funnel: string | null }; types: { key: string; label: string }[] }) {
   return (
     <EditBox title="Edit name, pub code and publication type" note="The name and pub code are shared with its Publication Setup record: saving here updates both. A new name keeps the old one as an alias.">
       <form action={editPublicationAction} className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -87,8 +88,7 @@ export function PublicationIdentityForm({ publication }: { publication: { id: st
           Publication type
           <select name="funnel" defaultValue={publication.funnel ?? ""} className={input}>
             <option value="">(not set)</option>
-            <option value="front_end">Front-end</option>
-            <option value="back_end">Back-end</option>
+            {types.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
           </select>
         </label>
         <div className="md:col-span-2"><button type="submit" className={save}>Save publication</button></div>

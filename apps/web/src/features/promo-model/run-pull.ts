@@ -102,11 +102,28 @@ export type PullRunSummary = {
   predictionsFilled: number;
 };
 
+/**
+ * Codes of promos whose publication type is its own group (Pro) or not graded: their promo record is stored with no
+ * bucket and bucket_source "publication" (registry-core resolvePromoType). Reporting still files their sales under
+ * FRONTEND or BACKEND, so they are left out of the pull: they are never ranked as front-end or back-end, and the
+ * front-end and back-end ranks are those groups only. With no such promos nothing changes.
+ */
+export async function ungradedCodeKeys(tx: Prisma.TransactionClient): Promise<Set<string>> {
+  const rows = await tx.promoCode.findMany({
+    where: { promo: { deletedAt: null, bucket: null, bucketSource: "publication" } },
+    select: { codeKey: true },
+  });
+  return new Set(rows.map((r) => r.codeKey));
+}
+
 /** Run the same-list pull once. Returns counts only. */
 export async function runPromoModelPull(options: { now?: Date } = {}): Promise<PullRunSummary> {
   const now = options.now ?? new Date();
   return reportingTx(async (tx) => {
-    const { pairs, end, mailDates } = await loadPullInputs(tx);
+    const inputs = await loadPullInputs(tx);
+    const ungraded = await ungradedCodeKeys(tx);
+    const { end, mailDates } = inputs;
+    const pairs = ungraded.size ? inputs.pairs.filter((p) => !ungraded.has(p.codeKey)) : inputs.pairs;
     const results = end ? fitPulls(pairs, { end, mailDates }) : [];
 
     await tx.promoPull.deleteMany({ where: { kind: "current", source: "reporting" } });
