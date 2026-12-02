@@ -47,7 +47,7 @@ describe("publication types", () => {
     expect(isUngradedType(types, "pro")).toBe(true);
     expect(isUngradedType(types, "free_trial")).toBe(true);
     expect(isUngradedType(types, "front_end")).toBe(false);
-    expect(ungradedReason(types, "pro")).toBe("Not graded yet: Pro is its own group.");
+    expect(ungradedReason(types, "pro")).toBe("Not graded yet: the Promo Model grades only Front-end and Back-end promos.");
     expect(ungradedReason(types, "back_end")).toBeNull();
   });
 

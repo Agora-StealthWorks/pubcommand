@@ -13,7 +13,7 @@ export function PublicationForm({ pub, categories, shared = false, publicationTy
     <form action={savePublication} className="max-w-4xl space-y-5">
       {pub ? <input type="hidden" name="publicationId" value={pub.id} /> : null}
       {shared ? <p className="text-xs text-muted">Name and Code: shared with Publications (console). Edits here update the publication record everywhere.</p> : null}
-      {publicationType ? <p className="text-xs text-muted">Publication type: <b className="text-ink">{publicationType}</b>. Set by PubCommand staff in Publications; it decides the publication&apos;s section in the wiki and how the Promo Model grades its promos. Tier below is this record&apos;s own funnel detail.</p> : null}
+      {publicationType ? <p className="text-xs text-muted">Publication type: <b className="text-ink">{publicationType}</b> (set by PubCommand staff).</p> : null}
       <FieldSections defs={PUBLICATION_FIELDS} values={values} categories={categories} />
       <fieldset className="rounded-xl border border-line bg-white p-4">
         <legend className="px-1 text-sm font-semibold">Logos</legend>

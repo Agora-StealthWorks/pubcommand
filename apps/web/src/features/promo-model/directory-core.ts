@@ -162,9 +162,9 @@ export type DirectoryRow = {
   typeSource?: string | null;
   /**
    * The linked publication's type, read from the registry at read time (never stored on the promo). `ungraded`: its own
-   * group (Pro) or not graded, so the promo has no bucket and no grade.
+   * group (Pro) or not graded, so the promo has no bucket and no grade; `reason` says why (the Tier cell's tooltip).
    */
-  publicationType?: { key: string; label: string; ungraded: boolean } | null;
+  publicationType?: { key: string; label: string; ungraded: boolean; reason?: string | null } | null;
   /** The owner organization and brand (console rows, the viewer's own rows and other organizations' shared rows). */
   organizationId?: string | null;
   organizationName?: string | null;

@@ -172,10 +172,11 @@ index; counts are the filtered length, no per-row queries), with the pure parts 
   shows the type's name instead, read from the linked publication at display time (never stored on the promo). The
   Type filter lists every publication type (Console → Admin Settings → Publication types): Front-end / Back-end
   filter by the bucket, other types (Pro) by the publication's type.
-- **Pro and other own-group types**: their promos have no bucket, are not scored ("Not graded yet: Pro is its own
-  group."), get no pull rank, and are never counted as front-end or back-end (`docs/PROMO-MODEL.md`, "Publication
+- **Pro and other own-group types**: their promos have no bucket, are not scored ("Not graded yet: the Promo
+  Model grades only Front-end and Back-end promos."), get no pull rank, and are never counted as front-end or back-end
+  (results and predictions recorded before their publication became Pro included) (`docs/PROMO-MODEL.md`, "Publication
   types and the model's groups"). The promo record shows the type and the reason; its Publication type override is
-  read-only.
+  read-only (a posted front-end / back-end choice is refused). The Directory's Tier cell shows "Not graded".
 - **Mail date**: Reporting's earliest `mail_date` across the promo's creative codes (`sales_records`, computed at read
   time, `reporting-results.ts#loadReportingMailDates`), with later distinct mail dates shown as "again Sep 2025";
   else the planned mail month (`promos.mail_month`, "planned"), else the testbed mail month

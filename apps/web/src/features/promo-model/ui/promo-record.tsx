@@ -465,7 +465,7 @@ function ModelFieldsForm({ view, mailMonth, action }: { view: PromoModelView; ma
           {view.ungraded ? (
             <>
               <Input id="pm-bucket" value={view.ungraded.label} readOnly disabled />
-              <p className="mt-1 text-xs text-muted">{view.ungraded.reason} Its publication&apos;s type decides this; change it in Publications.</p>
+              <p className="mt-1 text-xs text-muted">Set by its publication&apos;s type (Publications).</p>
             </>
           ) : (
             <select id="pm-bucket" name="bucket" className="pc-control" defaultValue={view.typeSource === "staff" ? (view.bucket ?? "") : ""}>

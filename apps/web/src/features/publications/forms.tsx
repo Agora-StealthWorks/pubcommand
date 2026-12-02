@@ -87,7 +87,7 @@ export function PublicationIdentityForm({ publication, types }: { publication: {
         <label className={label}>
           Publication type
           <select name="funnel" defaultValue={publication.funnel ?? ""} className={input}>
-            <option value="">(not set)</option>
+            <option value="">Not set</option>
             {types.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
           </select>
         </label>
@@ -108,7 +108,7 @@ export function SetupEditForm({ publicationId, setup }: { publicationId: string;
         <label className={label}>
           Frequency
           <select name="frequency" defaultValue={setup.frequency ?? ""} className={input}>
-            <option value="">(not set)</option>
+            <option value="">Not set</option>
             {FREQUENCIES.map((f) => <option key={f} value={f}>{f}</option>)}
           </select>
         </label>

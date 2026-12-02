@@ -14,6 +14,7 @@ import {
   type BrainNoteDraft,
   type ProductionVersion,
 } from "./brain-notes";
+import { loadUngraded, withoutUngraded } from "./ungraded";
 import { RULES, ruleStatusNow, type RuleHistoryPoint } from "./rules";
 import { loadTrackedVersions } from "./versions";
 import { trainingGroupRows } from "./artifacts";
@@ -51,10 +52,11 @@ const nextMonthStart = (month: string) => {
  * `orgId` keeps only one organization's predictions (its Promos → Promo Model page); omit it for the platform report.
  */
 export async function loadTrackedPredictions(tx: Prisma.TransactionClient, options: { orgId?: string } = {}): Promise<(TrackedPrediction & { readingIds: string[] })[]> {
-  const rows = await tx.promoPrediction.findMany({
+  const all = await tx.promoPrediction.findMany({
     ...(options.orgId ? { where: { orgId: options.orgId } } : {}),
     select: {
       id: true,
+      promoId: true,
       codeKey: true,
       creativeCode: true,
       product: true,
@@ -76,12 +78,14 @@ export async function loadTrackedPredictions(tx: Prisma.TransactionClient, optio
     },
     orderBy: { scoredAt: "asc" },
   });
+  // Predictions of ungraded promos (Pro) are not tracked, even ones made before their publication became ungraded.
+  const rows = withoutUngraded(await loadUngraded(tx), all);
   const keys = [...new Set(rows.map((row) => row.codeKey).filter((key): key is string => Boolean(key)))];
   const reruns = keys.length
     ? await tx.promoPull.findMany({ where: { kind: "frozen30", source: "reporting", isRerun: true, codeKey: { in: keys } }, select: { codeKey: true, bucket: true } })
     : [];
   const rerun = new Set(reruns.map((row) => `${row.bucket}:${row.codeKey}`));
-  return rows.map(({ parts, ...row }) => ({ ...row, preMail: isPreMail(parts), isRerun: Boolean(row.codeKey && rerun.has(`${row.bucket}:${row.codeKey}`)) }));
+  return rows.map(({ parts, promoId: _promoId, ...row }) => ({ ...row, preMail: isPreMail(parts), isRerun: Boolean(row.codeKey && rerun.has(`${row.bucket}:${row.codeKey}`)) }));
 }
 
 /** A code without its trailing variant number: TPUUNICORN1 and TPUUNICORN2 share TPUUNICORN. */
@@ -105,7 +109,8 @@ export async function loadPastResults(): Promise<PastVersionResults[]> {
       }),
       tx.promoModelVersion.findMany({ select: { id: true, status: true }, orderBy: { createdAt: "desc" } }),
     ]);
-    const past = rows.filter((row) => !isPreMail(row.parts) || row.late);
+    // Predictions of ungraded promos (Pro) are left out, even ones made before their publication became ungraded.
+    const past = withoutUngraded(await loadUngraded(tx), rows).filter((row) => !isPreMail(row.parts) || row.late);
     if (!past.length) return [];
     const keys = [...new Set(past.map((row) => row.codeKey!))];
     const promoIds = [...new Set(past.map((row) => row.promoId).filter((id): id is string => Boolean(id)))];

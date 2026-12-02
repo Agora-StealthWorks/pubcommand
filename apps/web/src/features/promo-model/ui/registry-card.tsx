@@ -61,7 +61,7 @@ export function RegistryCard({
             <span className="inline-flex flex-wrap items-center gap-1.5">
               {r.publication.name}
               {r.publication.code ? <Badge>{r.publication.code}</Badge> : null}
-              {r.publication.funnel ? <span className={`text-xs ${muted}`}>{(r.publication.typeLabel ?? (r.publication.funnel === "front_end" ? "Front-end" : r.publication.funnel === "back_end" ? "Back-end" : r.publication.funnel)).toLowerCase()}</span> : null}
+              {r.publication.funnel ? <span className={`text-xs ${muted}`}>{r.publication.typeLabel ?? (r.publication.funnel === "front_end" ? "Front-end" : r.publication.funnel === "back_end" ? "Back-end" : r.publication.funnel)}</span> : null}
             </span>
           ) : (
             <>{legacyLine(r?.legacy.product ?? null) ?? <span className={muted}>—</span>}{linkCta}</>

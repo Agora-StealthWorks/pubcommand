@@ -98,7 +98,7 @@ export type PromoModelView = {
   typeSource?: BucketSource | null;
   /**
    * Its publication's type is its own group (Pro) or not graded: no bucket and no grade. `label`: the type's name;
-   * `reason`: "Not graded yet: Pro is its own group."
+   * `reason`: "Not graded yet: the Promo Model grades only Front-end and Back-end promos."
    */
   ungraded?: { label: string; reason: string } | null;
   /** Publisher, publication and gurus from the Publications registry (names from the registry). */

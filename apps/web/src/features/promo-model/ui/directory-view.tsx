@@ -317,7 +317,9 @@ export function PromoDirectory({
                   <span className="mt-1 block text-xs text-muted [overflow-wrap:anywhere]">{cardMeta(row).join(" · ")}</span>
                 </span>
                 <span className="flex shrink-0 flex-col items-end gap-1">
-                  {row.tier ? <Badge tone={DIRECTORY_TIER_TONE[row.tier]}>{resultLabel({ tier: row.tier, rank: row.pull?.rank })}</Badge> : null}
+                  {row.publicationType?.ungraded ? (
+                    <span className="text-xs text-muted" title={row.publicationType.reason ?? undefined}>Not graded</span>
+                  ) : row.tier ? <Badge tone={DIRECTORY_TIER_TONE[row.tier]}>{resultLabel({ tier: row.tier, rank: row.pull?.rank })}</Badge> : null}
                   {row.prediction ? (
                     <Badge tone={BAND_TONE[row.prediction.band]}>
                       {predictedLabel(row.prediction)}
@@ -380,7 +382,9 @@ export function PromoDirectory({
                         <MailDateCell date={row.mailDate} />
                       </td>
                       <td className="whitespace-nowrap px-2 py-2.5">
-                        {row.tier ? (
+                        {row.publicationType?.ungraded ? (
+                          <span className="text-muted" title={row.publicationType.reason ?? undefined}>Not graded</span>
+                        ) : row.tier ? (
                           <Badge tone={DIRECTORY_TIER_TONE[row.tier]} title="Real results: how it pulled against promos sent to the same lists">{resultLabel({ tier: row.tier, rank: row.pull?.rank })}</Badge>
                         ) : (
                           <span className="text-muted" title="No result yet">—</span>

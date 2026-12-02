@@ -17,7 +17,7 @@ import {
 import { readBreakdown } from "./review-parse";
 import type { PromoBucket } from "./view-types";
 import { loadPublicationTypes, readPublicationTypes } from "../publication-types/store";
-import { ungradedReason } from "../publication-types/core";
+import { isUngradedType, ungradedReason } from "../publication-types/core";
 
 export * from "./registry-core";
 
@@ -128,7 +128,7 @@ export async function resolvedTypeOf(promo: Pick<TypeRow, "bucket" | "bucketSour
   return resolvePromoType(promo, funnel, await loadPublicationTypes());
 }
 
-/** Why a promo linked to this publication is not graded ("Not graded yet: Pro is its own group."), else null. */
+/** Why a promo linked to this publication is not graded ("Not graded yet: the Promo Model grades only Front-end and Back-end promos."), else null. */
 export async function ungradedReasonOfPromo(publicationRefId: string | null | undefined): Promise<string | null> {
   if (!publicationRefId) return null;
   const key = (await loadRegistryIndex()).publicationById.get(publicationRefId)?.funnel ?? null;
@@ -160,6 +160,25 @@ export async function refreshPromoTypes(tx: Tx, promoIds: readonly string[], act
     await appendOrgAudit(a.orgId, { actorId, action: "promo.bucket_set", targetType: "promo", targetId: a.promoId, metadata: { bucket: a.bucket, previous: a.previous, source: a.source } }).catch(() => undefined);
   }
   return changed;
+}
+
+/**
+ * A person's front-end / back-end choice on a promo record (null clears it, so the type resolves again). Refused for a
+ * promo whose publication's type is its own group or not graded (Pro): such a promo never gets a bucket. The type is
+ * re-resolved after every write (read in this transaction, so a just-changed grading counts).
+ */
+export async function setStaffBucket(tx: Tx, promoId: string, bucket: PromoBucket | null, actorId: string | null): Promise<{ ok: true; bucket: PromoBucket | null } | { ok: false; error: string }> {
+  const promo = await tx.promo.findUnique({ where: { id: promoId }, select: { publicationRefId: true } });
+  if (!promo) return { ok: false, error: "That promo no longer exists." };
+  if (bucket && promo.publicationRefId) {
+    const pub = await tx.ispyPublication.findUnique({ where: { id: promo.publicationRefId }, select: { funnel: true } });
+    const types = await readPublicationTypes(tx);
+    if (isUngradedType(types, pub?.funnel)) return { ok: false, error: ungradedReason(types, pub?.funnel) ?? "This promo's publication type is not graded." };
+  }
+  await tx.promo.update({ where: { id: promoId }, data: { bucket, bucketSource: bucket ? "staff" : null } });
+  await refreshPromoTypes(tx, [promoId], actorId);
+  const stored = await tx.promo.findUniqueOrThrow({ where: { id: promoId }, select: { bucket: true } });
+  return { ok: true, bucket: (stored.bucket as PromoBucket | null) ?? null };
 }
 
 // ---------------------------------------------------------------------------------------------------------

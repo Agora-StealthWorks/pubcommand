@@ -181,11 +181,13 @@ generated articles cannot be changed. See `docs/SUPPORT-KB.md`.
 
 Code: `features/agents/org-registry-tools.ts`. An organization agent can manage its **own organization's**
 publications in the Publications registry (the one record of each publication: name, aliases, pub code,
-front-end/back-end funnel; `docs/DATA-MODEL.md`) and their mailing lists:
+publication type; `docs/DATA-MODEL.md`) and their mailing lists:
 `list_registry_publications`, `get_registry_publication` (with its lists and gurus),
 `create_registry_publication` (name, pub code, funnel, brand), `update_registry_publication` (name, aliases, pub
 code, funnel; send only what changes), `create_registry_list` and `update_registry_list` (name, editorial or
-dedicated, type, synonyms).
+dedicated, type, synonyms). `funnel` is the publication's type: a key or name from the site-wide list (Console →
+Admin Settings → Publication types: `front_end`, `back_end`, `pro`…), checked against that list (an unknown type is
+refused with the allowed names; `""` clears it).
 
 - **What "its own" means.** A registry publication belongs to the organization when its publisher is linked to the
   organization (Console → Organizations → Publisher), the publication is not linked to another organization, and its

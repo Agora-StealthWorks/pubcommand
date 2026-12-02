@@ -102,10 +102,11 @@ export async function createPublicationType(input: { label: unknown; modelGroup:
 }
 
 /**
- * Rename a type and/or change how the Promo Model grades it. Returns `regraded` when the grading changed, so the caller
- * re-resolves the type of the promos linked to its publications.
+ * Rename a type and/or change how the Promo Model grades it. Returns `renamed` when the name changed and `regraded`
+ * when the grading changed (both false when nothing changed), so the caller re-resolves the type of the promos linked
+ * to its publications and re-teaches their Brain notes only when needed.
  */
-export async function updatePublicationType(key: string, input: { label?: unknown; modelGroup?: unknown }, actorId: string | null): Promise<TypeResult & { regraded?: boolean }> {
+export async function updatePublicationType(key: string, input: { label?: unknown; modelGroup?: unknown }, actorId: string | null): Promise<TypeResult & { renamed?: boolean; regraded?: boolean }> {
   const result = await platformTx(async (tx) => {
     const row = await tx.publicationType.findUnique({ where: { key }, select: SELECT });
     if (!row) return { ok: false as const, error: "That publication type no longer exists." };
@@ -130,14 +131,14 @@ export async function updatePublicationType(key: string, input: { label?: unknow
     return { ok: true as const, key, changed: { before: { label: row.label, modelGroup: row.modelGroup }, data } };
   });
   if (!result.ok) return result;
-  if (!result.changed) return { ok: true, key };
+  if (!result.changed) return { ok: true, key, renamed: false, regraded: false };
   clearPublicationTypesCache();
   const { before, data } = result.changed;
   await audit(actorId, "publication_type.updated", key, {
     ...(data.label ? { label: data.label, previousLabel: before.label } : {}),
     ...(data.modelGroup ? { modelGroup: data.modelGroup, previousModelGroup: before.modelGroup, graded: MODEL_GROUP_LABEL[data.modelGroup] } : {}),
   });
-  return { ok: true, key, regraded: Boolean(data.modelGroup) };
+  return { ok: true, key, renamed: Boolean(data.label), regraded: Boolean(data.modelGroup) };
 }
 
 /** Save the list's order: `keys` in the new order (missing keys keep their place after them). */

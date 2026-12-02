@@ -534,7 +534,7 @@ function PublicationBlock({ ctx, publication: pub, publisher }: { ctx: Ctx; publ
       <div className="flex flex-wrap items-center gap-2">
         <Link href={`/publications/publications/${pub.id}`} className="text-sm font-bold hover:underline">{pub.name}</Link>
         {pub.code ? <Pill tone="blue">{pub.code}</Pill> : null}
-        {pub.funnel ? <Pill>{typeLabel(ctx.types, pub.funnel).toLowerCase()}</Pill> : null}
+        {pub.funnel ? <Pill>{typeLabel(ctx.types, pub.funnel)}</Pill> : null}
         {record ? (record.code.toUpperCase() !== pub.code ? <Pill tone="ok">{record.code}</Pill> : null) : publisher.linkedOrganizationId ? <Pill>not in Publication Setup</Pill> : null}
         <span className="text-xs text-muted">{lists.length} list{lists.length === 1 ? "" : "s"}</span>
         <span className="ml-auto flex flex-wrap gap-2">

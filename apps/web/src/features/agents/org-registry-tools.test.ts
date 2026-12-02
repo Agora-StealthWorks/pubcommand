@@ -154,6 +154,12 @@ describe("organization agents and the Publications registry", () => {
     const made = await run("create_registry_publication", { name: `Delta Letter ${S}`, pub_code: `od${S}`, funnel: "back_end" });
     const row = await ispyDb((tx) => tx.ispyPublication.findUniqueOrThrow({ where: { id: made.id as string }, select: { publisherId: true, code: true, funnel: true } }));
     expect(row).toEqual({ publisherId: ids.pubrA, code: `OD${S}`, funnel: "back_end" });
+    // The publication type comes from the site-wide list: Pro by key or name; unknown types are refused.
+    await run("update_registry_publication", { publication: made.id, funnel: "pro" });
+    expect((await ispyDb((tx) => tx.ispyPublication.findUniqueOrThrow({ where: { id: made.id as string }, select: { funnel: true } }))).funnel).toBe("pro");
+    await run("update_registry_publication", { publication: made.id, funnel: "Back-end" });
+    expect((await ispyDb((tx) => tx.ispyPublication.findUniqueOrThrow({ where: { id: made.id as string }, select: { funnel: true } }))).funnel).toBe("back_end");
+    await expect(run("update_registry_publication", { publication: made.id, funnel: "mid tier" })).rejects.toThrow(/is not a publication type/);
     const audit = await tenantDb(ids.orgA).auditLog.findFirst({ where: { action: "ispy.publication.created", targetId: made.id as string } });
     expect(audit).toMatchObject({ targetType: "ispy_publication", actorId: ids.agentUser });
     const list = (await run("list_registry_publications", {})).publications as { id: string }[];

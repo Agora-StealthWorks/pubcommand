@@ -164,16 +164,19 @@ The list of types a publication can have is the same for every organization. You
 
 **Where:** console sidebar → **Admin Settings** → **Publication types** (there is also a link at the top of **Publications**).
 
+Each publication picks one of these types. Pickers list them in this order. In the wiki, a type other than Front-end or Back-end gets its own section after the type listed above it.
+
 1. **Add a type:** under **Add a type**, type a **Name** (for example "Pro"), choose **Graded by the Promo Model as**, and click **Add type**.
-2. **Rename a type:** change its **Name** and click **Save**. Every page shows the new name straight away.
-3. **Choose how promos are graded:** pick **Front-end** or **Back-end** to grade its promos with that group, **Its own group** to keep them apart (they are not graded yet), or **Not graded**. Click **Save**. The promos of its publications are re-graded at once.
-4. **Change the order:** use **↑** and **↓**. Pickers and the wiki's sections follow this order.
+2. **Rename a type:** click **Edit** under the type, change its **Name** and click **Save**. Every page shows the new name within a minute.
+3. **Choose how promos are graded:** click **Edit**, then pick **Front-end** or **Back-end** (its promos are compared with that group), **Separate (not graded yet)** (its promos are kept apart), or **Never graded**. Click **Save**. Only Front-end and Back-end promos get a grade today. The promos of its publications are re-graded at once.
+4. **Change the order:** use **↑** and **↓**.
 5. **Archive a type:** click **Archive**. It is no longer offered for other publications. Publications that already have it keep it, and you see how many.
 6. **Bring one back:** under **Archived**, click **Restore**.
 
 Tips:
 - **Front-end** and **Back-end** can be renamed and moved, but not archived, and their grading is fixed: they are the Promo Model's two groups.
-- **Pro** is its own type and its own group. Pro promos are only ever compared with other Pro promos, and the Promo Model does not grade them yet.
+- **Pro** is its own type, graded **Separate (not graded yet)**. Pro promos are never counted as front-end or back-end, and the Promo Model does not grade them yet: their promo page says "Not graded yet" and the Promo Directory shows **Not graded**.
+- To use this page you need access to **Publications**.
 - In each organization's **Wiki**, every type gets its own section (Front-end, Back-end, Pro…).
 - Every change is recorded in the audit log.
 

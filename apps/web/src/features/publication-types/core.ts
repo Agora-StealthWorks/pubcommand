@@ -17,8 +17,8 @@ export const MODEL_GROUPS: readonly ModelGroup[] = ["front_end", "back_end", "ow
 export const MODEL_GROUP_LABEL: Record<ModelGroup, string> = {
   front_end: "Front-end",
   back_end: "Back-end",
-  own: "Its own group",
-  none: "Not graded",
+  own: "Separate (not graded yet)",
+  none: "Never graded",
 };
 
 export type PublicationType = {
@@ -71,11 +71,11 @@ export function isUngradedType(types: readonly PublicationType[], key: string | 
   return group === "own" || group === "none";
 }
 
-/** Why a promo of this type has no grade, for the UI ("Not graded yet: Pro is its own group."), else null. */
+/** Why a promo of this type has no grade, for the UI ("Not graded yet: the Promo Model grades only Front-end and Back-end promos."), else null. */
 export function ungradedReason(types: readonly PublicationType[], key: string | null | undefined): string | null {
   const t = typeOf(types, key);
   if (!t) return null;
-  if (t.modelGroup === "own") return `Not graded yet: ${t.label} is its own group.`;
+  if (t.modelGroup === "own") return "Not graded yet: the Promo Model grades only Front-end and Back-end promos.";
   if (t.modelGroup === "none") return `Not graded: ${t.label} publications are not graded by the Promo Model.`;
   return null;
 }

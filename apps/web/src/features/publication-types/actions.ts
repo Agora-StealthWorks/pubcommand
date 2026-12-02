@@ -36,7 +36,7 @@ export async function updatePublicationTypeAction(formData: FormData) {
   if (!result.ok) go({ error: result.error });
   // A new grading re-grades the promos of its publications; a new name re-teaches their Brain notes.
   const regraded = result.regraded ? await regradePromosOfType(key, staff.userId) : 0;
-  await reteachPublicationsOfType(key);
+  if (result.renamed || result.regraded) await reteachPublicationsOfType(key, { renamed: result.renamed });
   revalidatePath(PAGE);
   go({ notice: `${text(formData, "label")} saved.${result.regraded ? ` ${regraded} promo${regraded === 1 ? "" : "s"} re-graded.` : ""}` });
 }

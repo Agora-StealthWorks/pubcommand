@@ -23,7 +23,7 @@ import { loadReportingMailDates } from "./reporting-results";
 import { cascadeOptions, publicationLabel, type RegistryIndex, type RegistryOptions } from "./registry-core";
 import { loadPromoLinks, loadRegistryIndex, orgRegistry } from "./registry-links";
 import type { PromoBand } from "./view-types";
-import { isUngradedType, pickerTypes, typeLabel } from "../publication-types/core";
+import { isUngradedType, pickerTypes, typeLabel, ungradedReason } from "../publication-types/core";
 import { loadPublicationTypes } from "../publication-types/store";
 
 export * from "./directory-core";
@@ -106,7 +106,7 @@ export async function enrichRows(base: readonly BaseRow[]): Promise<DirectoryRow
       guruIds: gurus.map((g) => g.id),
       legacy: { publisher: !publisher && Boolean(row.publisher), publication: !publication && Boolean(row.publication), gurus: !gurus.length && row.gurus.length > 0 },
       typeSource: row.bucket ? (link?.bucketSource ?? null) : null,
-      publicationType: publication?.funnel ? { key: publication.funnel, label: typeLabel(types, publication.funnel), ungraded: isUngradedType(types, publication.funnel) } : null,
+      publicationType: publication?.funnel ? { key: publication.funnel, label: typeLabel(types, publication.funnel), ungraded: isUngradedType(types, publication.funnel), reason: ungradedReason(types, publication.funnel) } : null,
       mailDate: mailDateOf({
         reportingMonths: codeKeys.flatMap((k) => reportingMail.get(k) ?? []),
         promoMonth: mailMonth,

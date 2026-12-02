@@ -9,7 +9,8 @@ vi.mock("next/server", () => ({ after: () => undefined }));
 const store = await import("./store");
 const { regradePromosOfType } = await import("./regrade");
 const { saveRegistryPublication } = await import("../ispy/registry-save");
-const { clearRegistryCache, refreshPromoTypes } = await import("../promo-model/registry-links");
+const { clearRegistryCache, refreshPromoTypes, setStaffBucket } = await import("../promo-model/registry-links");
+const { loadTrackedPredictions } = await import("../promo-model/run-brain");
 const { ungradedCodeKeys } = await import("../promo-model/run-pull");
 
 /**
@@ -43,6 +44,7 @@ describe("publication types", () => {
 
   afterAll(async () => {
     await platformTx(async (tx) => {
+      await tx.promoPrediction.deleteMany({ where: { orgId: ids.org } });
       await tx.promoCode.deleteMany({ where: { organizationId: ids.org } });
       await tx.promo.deleteMany({ where: { organizationId: ids.org } });
       await tx.ispyPublication.deleteMany({ where: { publisherId: ids.publisher } });
@@ -74,7 +76,7 @@ describe("publication types", () => {
     expect(await store.createPublicationType({ label: label.toLowerCase(), modelGroup: "none" }, ids.user)).toMatchObject({ ok: false, error: expect.stringContaining("already") });
     expect(await store.createPublicationType({ label: "", modelGroup: "none" }, ids.user)).toMatchObject({ ok: false });
 
-    expect(await store.updatePublicationType(key, { label: `Platinum ${S}`, modelGroup: "back_end" }, ids.user)).toEqual({ ok: true, key, regraded: true });
+    expect(await store.updatePublicationType(key, { label: `Platinum ${S}`, modelGroup: "back_end" }, ids.user)).toEqual({ ok: true, key, renamed: true, regraded: true });
     expect(await store.updatePublicationType(key, { label: "Pro" }, ids.user)).toMatchObject({ ok: false, error: expect.stringContaining("already a type called Pro") });
     // Front-end and Back-end: renamable, but their grading is fixed and they cannot be archived.
     expect(await store.updatePublicationType("front_end", { modelGroup: "none" }, ids.user)).toMatchObject({ ok: false });
@@ -152,6 +154,41 @@ describe("publication types", () => {
     await store.updatePublicationType(key, { modelGroup: "own" }, ids.user);
     expect(await regradePromosOfType(key, ids.user)).toBe(1);
     expect(await promoType(ids.promoPro)).toEqual({ bucket: null, bucketSource: "publication" });
+  });
+
+  it("refuses a staff front-end / back-end choice on an ungraded promo and re-resolves after every write", async () => {
+    // promoPro's publication now has an "own group" type (the test above): a bucket is refused, clearing is allowed.
+    expect(await platformTx((tx) => setStaffBucket(tx, ids.promoPro, "front_end", ids.user))).toMatchObject({ ok: false, error: expect.stringContaining("Not graded yet") });
+    expect(await promoType(ids.promoPro)).toEqual({ bucket: null, bucketSource: "publication" });
+    expect(await platformTx((tx) => setStaffBucket(tx, ids.promoPro, null, ids.user))).toEqual({ ok: true, bucket: null });
+    expect(await promoType(ids.promoPro)).toEqual({ bucket: null, bucketSource: "publication" });
+    // A graded promo: a person's choice wins; "Not set" goes back to its publication's type.
+    expect(await platformTx((tx) => setStaffBucket(tx, ids.promoFront, "back_end", ids.user))).toEqual({ ok: true, bucket: "back_end" });
+    expect(await promoType(ids.promoFront)).toEqual({ bucket: "back_end", bucketSource: "staff" });
+    expect(await platformTx((tx) => setStaffBucket(tx, ids.promoFront, null, ids.user))).toEqual({ ok: true, bucket: "front_end" });
+    expect(await promoType(ids.promoFront)).toEqual({ bucket: "front_end", bucketSource: "publication" });
+  });
+
+  it("leaves predictions made before a publication became ungraded out of tracking", async () => {
+    const prediction = (promoId: string, codeKey: string) => ({
+      orgId: ids.org, promoId, codeKey, product: "PT", bucket: "front_end", copyHash: `pt-${suffix}`, modelVersion: "v1", rubricVersions: {}, readerModels: {},
+      scoreFinal: 0, scoreCopy: 0, scoreProductAvg: 0, scoreH2h: 0, percentile: 0.5, band: "middle", parts: {},
+    });
+    const pro = await platformTx((tx) => tx.promoPrediction.create({ data: prediction(ids.promoPro, `P${S.slice(0, 4)}PRO1`) }));
+    const front = await platformTx((tx) => tx.promoPrediction.create({ data: prediction(ids.promoFront, `F${S.slice(0, 4)}FE1`) }));
+    const tracked = await platformTx((tx) => loadTrackedPredictions(tx, { orgId: ids.org }));
+    expect(tracked.map((p) => p.id)).toEqual([front.id]);
+    expect(tracked.map((p) => p.id)).not.toContain(pro.id);
+    expect(tracked[0]).not.toHaveProperty("promoId");
+  });
+
+  it("returns renamed / regraded only for what changed", async () => {
+    const made = await store.createPublicationType({ label: `Bronze ${S}`, modelGroup: "none" }, ids.user);
+    const key = (made as { key: string }).key;
+    created.push(key);
+    expect(await store.updatePublicationType(key, { label: `Bronze ${S}`, modelGroup: "none" }, ids.user)).toEqual({ ok: true, key, renamed: false, regraded: false });
+    expect(await store.updatePublicationType(key, { label: `Copper ${S}` }, ids.user)).toEqual({ ok: true, key, renamed: true, regraded: false });
+    expect(await store.updatePublicationType(key, { modelGroup: "own" }, ids.user)).toEqual({ ok: true, key, renamed: false, regraded: true });
   });
 
   it("reads each Publication Setup record's registry type for the wiki", async () => {

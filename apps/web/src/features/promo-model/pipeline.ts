@@ -42,6 +42,7 @@ import type { BlindInput, TranscribeInput } from "./readers/firewall";
 import { RUBRIC_VERSION, R2_WEB_SUFFIX, type Answers, type ReaderPart } from "./readers/rubrics";
 import { copyHash, inputHash, runTwice, runReading, type H2hAnswers, type ReadingResult, type SavedReading } from "./readers/run";
 import type { PromoBucket, ScoringState } from "./view-types";
+import { isUngradedPromo, loadUngraded, withoutUngraded } from "./ungraded";
 
 /** The reader model readings are run with and reused for. */
 export const READER_MODEL = DEFAULT_MODEL;
@@ -395,7 +396,9 @@ async function versionToScore(db: Db, ctx: Ctx, promo: PromoRow, versionId: stri
 
 /** This organization's own scored promos of the product (for the head-to-head group). */
 async function ownProductPromos(db: Db, promo: PromoRow, product: string): Promise<OwnPromo[]> {
-  const others = await db.promo.findMany({ where: { id: { not: promo.id }, deletedAt: null, mergedIntoId: null, currentPredictionId: { not: null }, ...(await ownerWhere(promo.organizationId)) }, select: { id: true, title: true, filename: true, promoCode: true, currentPredictionId: true } });
+  const all = await db.promo.findMany({ where: { id: { not: promo.id }, deletedAt: null, mergedIntoId: null, currentPredictionId: { not: null }, ...(await ownerWhere(promo.organizationId)) }, select: { id: true, title: true, filename: true, promoCode: true, currentPredictionId: true, bucket: true, bucketSource: true } });
+  // A promo whose publication is ungraded now (Pro) is never in a front-end or back-end group, even with an older prediction.
+  const others = all.filter((o) => !isUngradedPromo(o));
   if (!others.length) return [];
   const predictions = await platformTx((tx) =>
     tx.promoPrediction.findMany({ where: { id: { in: others.map((o) => o.currentPredictionId!) }, product }, select: { promoId: true, versionId: true, codeKey: true, creativeCode: true, mailMonth: true, bucket: true } }),
@@ -409,7 +412,9 @@ async function ownProductPromos(db: Db, promo: PromoRow, product: string): Promi
     const v = versions.find((x) => x.id === p.versionId);
     if (!o || !v) continue;
     const codes = [...codeRows.filter((c) => c.promoId === o.id).map((c) => c.code), ...(o.promoCode ? o.promoCode.split(/[,;\n]+/).map((c) => c.trim()) : []), p.creativeCode ?? "", p.codeKey ?? ""].filter(Boolean);
-    out.push({ id: o.id, codeKey: p.codeKey, launchMonth: monthKey(p.mailMonth), bucket: p.bucket === "back_end" ? "be" : "fe", cleanCopy: cleanForModel(v.text, { promoCode: o.promoCode, fileName: o.filename, title: o.title, codes }) });
+    const bucket = p.bucket === "back_end" ? "be" : p.bucket === "front_end" ? "fe" : null;
+    if (!bucket) continue;
+    out.push({ id: o.id, codeKey: p.codeKey, launchMonth: monthKey(p.mailMonth), bucket, cleanCopy: cleanForModel(v.text, { promoCode: o.promoCode, fileName: o.filename, title: o.title, codes }) });
   }
   return out;
 }
@@ -418,8 +423,11 @@ async function ownProductPromos(db: Db, promo: PromoRow, product: string): Promi
 async function extraPastPromos(product: string, bucket: PromoBucket, exclude: string | null): Promise<{ product: string; pullRank: number }[]> {
   if (!product) return [];
   const trained = new Set((await trainingGroupRows()).map((r) => normalizeCode(r.key)));
-  const pulls = await platformTx((tx) => tx.promoPull.findMany({ where: { kind: "frozen30", source: "reporting", bucket, codeKey: { startsWith: product } }, select: { codeKey: true, pullRank: true } }));
-  return pulls.filter((p) => p.codeKey !== exclude && !trained.has(p.codeKey)).map((p) => ({ product, pullRank: p.pullRank }));
+  const [pulls, ungraded] = await platformTx((tx) =>
+    Promise.all([tx.promoPull.findMany({ where: { kind: "frozen30", source: "reporting", bucket, codeKey: { startsWith: product } }, select: { codeKey: true, pullRank: true } }), loadUngraded(tx)]),
+  );
+  // Results of ungraded promos (Pro) frozen before their publication became ungraded are not front-end or back-end results.
+  return withoutUngraded(ungraded, pulls).filter((p) => p.codeKey !== exclude && !trained.has(p.codeKey)).map((p) => ({ product, pullRank: p.pullRank }));
 }
 
 // ---------------------------------------------------------------------------------------------------------
