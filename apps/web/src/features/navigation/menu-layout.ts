@@ -38,6 +38,12 @@ export function parseMenuLayout(value: unknown): MenuLayout | null {
   return { sections: out };
 }
 
+/** Section ids in order: the saved ones first (known ones only), then the rest in built-in order. */
+function orderedSectionIds(categoryOrder: readonly string[], layout: MenuLayout | null): string[] {
+  const saved = layout?.sections.map((section) => section.id).filter((id) => categoryOrder.includes(id)) ?? [];
+  return [...saved, ...categoryOrder.filter((id) => !saved.includes(id))];
+}
+
 /**
  * The sidebar's sections in order, each with its apps in order. `apps` come in built-in order with
  * their built-in category. Sections with no apps are left out.
@@ -48,10 +54,7 @@ export function applyMenuLayout<T extends { moduleId: string; category: string }
   layout: MenuLayout | null,
 ): { category: string; apps: T[] }[] {
   const known = new Set(categoryOrder);
-  const sectionOrder = [
-    ...(layout?.sections.map((section) => section.id).filter((id) => known.has(id)) ?? []),
-    ...categoryOrder.filter((id) => !layout?.sections.some((section) => section.id === id)),
-  ];
+  const sectionOrder = orderedSectionIds(categoryOrder, layout);
   const placed = new Map<string, { section: string; index: number }>();
   for (const section of layout?.sections ?? []) {
     if (!known.has(section.id)) continue;
@@ -75,9 +78,5 @@ export function menuEditorSections<T extends { moduleId: string; category: strin
   layout: MenuLayout | null,
 ): { category: string; apps: T[] }[] {
   const filled = applyMenuLayout(apps, categoryOrder, layout);
-  const order = [
-    ...(layout?.sections.map((section) => section.id).filter((id) => categoryOrder.includes(id)) ?? []),
-    ...categoryOrder.filter((id) => !layout?.sections.some((section) => section.id === id)),
-  ];
-  return order.map((category) => filled.find((section) => section.category === category) ?? { category, apps: [] });
+  return orderedSectionIds(categoryOrder, layout).map((category) => filled.find((section) => section.category === category) ?? { category, apps: [] });
 }

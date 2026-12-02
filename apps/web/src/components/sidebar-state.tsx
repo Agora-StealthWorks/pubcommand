@@ -23,8 +23,14 @@ type SidebarState = {
 
 const Context = createContext<SidebarState>({ collapsed: false, setCollapsed: () => {}, dark: false, setDark: () => {} });
 
+/** True inside the desktop sidebar; false in the phone menu, which never collapses. */
+export const DesktopAsideContext = createContext(false);
+
+/** `collapsed` is only true where the menu really is collapsed: the desktop sidebar. */
 export function useSidebar(): SidebarState {
-  return useContext(Context);
+  const state = useContext(Context);
+  const desktop = useContext(DesktopAsideContext);
+  return desktop ? state : { ...state, collapsed: false };
 }
 
 function remember(key: string, value: string | null) {
@@ -40,11 +46,27 @@ export function SidebarStateProvider({ children }: { children: React.ReactNode }
   const [collapsed, setCollapsedState] = useState(false);
   const [dark, setDarkState] = useState(false);
 
-  // The script already set the attributes; read them back into state after hydration.
+  // Apply the saved choices (the script did on a full load; a client-side move into the app does
+  // not run it), and take them off again when leaving PubCommand's frame, so pages without it stay light.
   useEffect(() => {
     const root = document.documentElement;
-    setCollapsedState(root.getAttribute("data-sidebar") === "collapsed");
-    setDarkState(root.getAttribute("data-theme") === "dark");
+    let savedDark = false;
+    let savedCollapsed = false;
+    try {
+      savedDark = window.localStorage.getItem(THEME_KEY) === "dark";
+      savedCollapsed = window.localStorage.getItem(SIDEBAR_KEY) === "collapsed";
+    } catch {
+      savedDark = root.getAttribute("data-theme") === "dark";
+      savedCollapsed = root.getAttribute("data-sidebar") === "collapsed";
+    }
+    if (savedDark) root.setAttribute("data-theme", "dark");
+    if (savedCollapsed) root.setAttribute("data-sidebar", "collapsed");
+    setDarkState(savedDark);
+    setCollapsedState(savedCollapsed);
+    return () => {
+      root.removeAttribute("data-theme");
+      root.removeAttribute("data-sidebar");
+    };
   }, []);
 
   const setCollapsed = useCallback((value: boolean) => {

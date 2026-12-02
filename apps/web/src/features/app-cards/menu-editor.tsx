@@ -18,7 +18,7 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from "@dnd-kit/utilities";
 import { Button } from "@pubcommand/ui";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { NavIcon } from "@/components/nav-icon";
 import { saveMenuOrder } from "@/server/menu-actions";
 
@@ -38,6 +38,18 @@ export function MenuEditor({ initial, apps, reset }: { initial: MenuEditorSectio
   const [dirty, setDirty] = useState(false);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [saving, startSaving] = useTransition();
+  // The order before the drag: moves between sections happen while dragging, so a cancel restores it.
+  const before = useRef<{ sections: MenuEditorSection[]; dirty: boolean } | null>(null);
+  const onDragStart = () => {
+    before.current = { sections, dirty };
+  };
+  const onDragCancel = () => {
+    if (before.current) {
+      setSections(before.current.sections);
+      setDirty(before.current.dirty);
+    }
+    before.current = null;
+  };
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 6 } }),
@@ -85,7 +97,11 @@ export function MenuEditor({ initial, apps, reset }: { initial: MenuEditorSectio
   };
 
   const onDragEnd = ({ active, over }: DragEndEvent) => {
-    if (!over) return;
+    if (!over) {
+      onDragCancel();
+      return;
+    }
+    before.current = null;
     const activeId = String(active.id);
     const overId = String(over.id);
     if (activeId.startsWith(SECTION)) {
@@ -125,7 +141,7 @@ export function MenuEditor({ initial, apps, reset }: { initial: MenuEditorSectio
 
   return (
     <div className="space-y-3">
-      <DndContext id="sidebar-menu" sensors={sensors} collisionDetection={collisions} onDragOver={onDragOver} onDragEnd={onDragEnd}>
+      <DndContext id="sidebar-menu" sensors={sensors} collisionDetection={collisions} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd} onDragCancel={onDragCancel}>
         <SortableContext items={sections.map((section) => SECTION + section.id)} strategy={verticalListSortingStrategy}>
           <ol className="space-y-3" data-testid="menu-editor">
             {sections.map((section) => (

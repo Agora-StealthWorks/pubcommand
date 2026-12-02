@@ -59,3 +59,14 @@ describe("sidebar menu layout", () => {
     expect(ids(menuEditorSections(apps, ORDER, null)).map(([category]) => category)).toEqual(ORDER);
   });
 });
+
+describe("menu icon URLs", async () => {
+  const { navIconImages } = await import("@/lib/apps");
+  it("gives each uploaded theme its URL and null otherwise", () => {
+    expect(navIconImages("knowledge", null)).toEqual({ light: null, dark: null });
+    expect(navIconImages("knowledge", { name: null, onDashboard: null, position: null, imageVersion: null, iconLightVersion: 5, iconDarkVersion: null })).toEqual({
+      light: "/api/app-cards/knowledge/icon/light?v=5",
+      dark: null,
+    });
+  });
+});

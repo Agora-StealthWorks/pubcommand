@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { UsageBeacon } from "@/features/usage/beacon";
 import { OwnerFooter } from "./brand";
-import { SidebarStateProvider, THEME_SCRIPT, useSidebar } from "./sidebar-state";
+import { DesktopAsideContext, SidebarStateProvider, THEME_SCRIPT, useSidebar } from "./sidebar-state";
 
 /**
  * The buttons at the bottom of the sidebar: dark/light theme, and (wider screens) collapse the
@@ -85,8 +85,10 @@ function Frame({
       {banner}
       <div className="pc-frame md:grid md:min-h-screen">
         <aside className="pc-aside-desktop hidden border-r border-line bg-white md:sticky md:top-0 md:flex md:h-screen md:flex-col">
-          <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">{sidebar}</div>
-          <SidebarControls desktop />
+          <DesktopAsideContext.Provider value>
+            <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">{sidebar}</div>
+            <SidebarControls desktop />
+          </DesktopAsideContext.Provider>
         </aside>
         {open ? (
           <div className="fixed inset-0 z-40 md:hidden">
