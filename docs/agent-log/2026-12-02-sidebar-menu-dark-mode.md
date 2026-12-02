@@ -5,7 +5,7 @@
 - Sidebar collapses to icons (desktop) with **Collapse menu**; **Dark mode** button at the bottom of the sidebar. Both per browser (`pc-sidebar`, `pc-theme`), applied before paint on `<html>`. Tailwind tokens are CSS variables; dark overrides for white and common light tints live in `app/globals.css`.
 - Console → Apps → **Menu & icons** with two tabs: **Organizations menu** (drag sections and apps across sections, platform setting `sidebar_menu`; round light/dark icons per item on `app_cards`, migration `20261202130000_app_card_icons`) and **Admin console menu** (drag entries and pages within groups, platform setting `admin_menu`).
 - Console **Reporting** is a group: Sales, **Pub Size**, Sources.
-- PR: see the branch `claude/affectionate-turing-3rhy1o` (link added by the ship step).
+- [PR #118](https://github.com/Agora-StealthWorks/pubcommand/pull/118): merged, deployed (Railway SUCCESS, migration `20261202130000_app_card_icons` applied, health OK).
 
 ## Open
 
