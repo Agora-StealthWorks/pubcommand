@@ -4,6 +4,8 @@ import { aliasesToAdd } from "../ispy/merge";
 import { clearRegistryCache, recheckReviewsNamed } from "../promo-model/registry-links";
 import { saveRegistryPublication } from "../ispy/registry-save";
 import { scheduleRecordNotes } from "./brain-notes";
+import { moveSetupRecordToBrand } from "./setup-record-move";
+import { normalizeName } from "../promo-model/registry-core";
 
 /**
  * "Move publications to another brand" on a brand's page (console → Publications → a brand): every live publication of
@@ -12,9 +14,11 @@ import { scheduleRecordNotes } from "./brain-notes";
  * the new publisher, its Publication Setup record stays linked and everything is audited as a normal edit
  * (`ispy.publication.updated`, via "move_brand").
  *
- * A publication whose Publication Setup record belongs to a PubCommand brand that the target is not linked to is
- * skipped and named (its record decides its brand, so moving it here would not stick). A pub code already used under
- * the target's publisher is skipped too. The brand itself stays (empty when everything moved): remove it or keep it.
+ * A publication whose Publication Setup record belongs to another PubCommand brand moves with its record: the record
+ * (and its issues, send-stat mappings, calendar promos, testimonials, Track Record service) moves to the target's
+ * PubCommand brand when it is in the same organization (setup-record-move.ts). An unlinked target is first linked to
+ * the record's organization's brand of the same name, when exactly one free one matches. Otherwise (another
+ * organization, no PubCommand brand, a clashing pub code) it is skipped and named. The brand itself stays (empty when everything moved): remove it or keep it.
  * One platform audit on the source brand: `ispy.brand.publications_moved` { into, moved, skipped }.
  * The caller checks platform.ispy.manage.
  */
@@ -46,17 +50,42 @@ export async function moveBrandPublications(fromId: string, intoId: string, acto
   const brandNames = new Map((await ispyDb((tx) => tx.brand.findMany({ where: { id: { in: [...new Set(records.map((r) => r.brandId))] } }, select: { id: true, name: true } }))).map((b) => [b.id, b.name]));
   const recordOf = new Map(records.map((r) => [r.id, r]));
 
-  // The target's PubCommand brand's organization: a publication without a record takes that link with it.
-  const intoOrg = into.linkedBrandId ? (await ispyDb((tx) => tx.brand.findUnique({ where: { id: into.linkedBrandId! }, select: { organizationId: true } })))?.organizationId ?? null : null;
+  // The target's PubCommand brand (and its organization): a publication without a record takes that link with it; one
+  // whose Setup record is in another PubCommand brand of that organization moves with its record.
+  let intoLinked = into.linkedBrandId;
+  const pcBrand = async (id: string) => ispyDb((tx) => tx.brand.findUnique({ where: { id }, select: { id: true, organizationId: true } }));
+  // An unlinked target with a record to follow: the record's organization's brand of the same name (or alias) links it.
+  if (!intoLinked && records.length) {
+    const names = new Set([into.name, ...(await ispyDb((tx) => tx.ispyBrand.findUnique({ where: { id: into.id }, select: { aliases: true } })))!.aliases].map(normalizeName));
+    const orgIds = [...new Set(records.map((r) => r.organizationId))];
+    const candidates = await ispyDb((tx) => tx.brand.findMany({ where: { organizationId: { in: orgIds } }, select: { id: true, name: true } }));
+    const match = candidates.filter((b) => names.has(normalizeName(b.name)));
+    const free = match.length === 1 && !(await ispyDb((tx) => tx.ispyBrand.findFirst({ where: { linkedBrandId: match[0]!.id, deletedAt: null }, select: { id: true } })));
+    if (free) {
+      await ispyDb((tx) => tx.ispyBrand.update({ where: { id: into.id }, data: { linkedBrandId: match[0]!.id } }));
+      intoLinked = match[0]!.id;
+    }
+  }
+  const intoOrg = intoLinked ? (await pcBrand(intoLinked))?.organizationId ?? null : null;
 
   const moved: string[] = [];
   const skipped: { name: string; reason: string }[] = [];
   for (const p of pubs) {
     const record = p.linkedCalendarPublicationId ? recordOf.get(p.linkedCalendarPublicationId) : undefined;
-    // Its record decides its brand and publisher: only a target linked to that brand, under that organization's publisher.
-    if (record && (record.brandId !== into.linkedBrandId || into.publisher.linkedOrganizationId !== record.organizationId)) {
-      skipped.push({ name: p.name, reason: `its Publication Setup record is in the PubCommand brand ${brandNames.get(record.brandId) ?? "another brand"}, and ${into.name} is not linked to it` });
-      continue;
+    if (record && record.brandId !== intoLinked) {
+      if (!intoLinked) {
+        skipped.push({ name: p.name, reason: `its Publication Setup record is in the PubCommand brand ${brandNames.get(record.brandId) ?? "another brand"}, and ${into.name} is not linked to a PubCommand brand (pick one under Edit brand on ${into.name}, then move again)` });
+        continue;
+      }
+      const movedRecord = await ispyDb((tx) => moveSetupRecordToBrand(tx, record.id, intoLinked!, actorId), { timeout: 120_000 }).catch((error: unknown) => {
+        console.error("[publications] move setup record failed", record.id, error);
+        return { ok: false as const, error: "its Publication Setup record could not be moved" };
+      });
+      if (!movedRecord.ok) {
+        skipped.push({ name: p.name, reason: movedRecord.error });
+        continue;
+      }
+      record.brandId = intoLinked;
     }
     try {
       const result = await saveRegistryPublication(
@@ -69,7 +98,7 @@ export async function moveBrandPublications(fromId: string, intoId: string, acto
         continue;
       }
       const after = await ispyDb(async (tx) => {
-        if (!record && into.linkedBrandId) await tx.ispyPublication.update({ where: { id: p.id }, data: { linkedBrandId: into.linkedBrandId, linkedOrganizationId: intoOrg } });
+        if (!record && intoLinked) await tx.ispyPublication.update({ where: { id: p.id }, data: { linkedBrandId: intoLinked, linkedOrganizationId: intoOrg } });
         return tx.ispyPublication.findUnique({ where: { id: p.id }, select: { brandId: true } });
       });
       if (after?.brandId === into.id) moved.push(p.name);
