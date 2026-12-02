@@ -83,7 +83,7 @@ export default async function PlatformUsersPage({
         const first = defaultMemberRoleId(organization.roles);
         return [...organization.roles]
           .sort((a, b) => Number(b.id === first) - Number(a.id === first))
-          .map((role) => ({ value: `${organization.id}|${role.id}`, label: `${organization.name} · ${role.name}` }));
+          .map((role) => ({ value: `${organization.id}|${role.id}`, label: role.name, group: organization.name }));
       })
     : [];
   const rows: UserListRow[] = users.map((user) => {

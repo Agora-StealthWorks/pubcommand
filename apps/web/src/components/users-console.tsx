@@ -126,7 +126,7 @@ export function UsersList({
               roleLabel="Staff role"
               submitLabel="Add staff"
               exampleRole="Admin"
-              note={`They get a sign-in link by email${staffTwoFactor ? " and must enroll 2FA before the console opens" : ""}. People who already have a password just get the staff role.`}
+              note={`They get a sign-in link by email${staffTwoFactor ? " and must set up 2FA" : ""}.`}
             />
           </div>
         </details>
@@ -139,10 +139,12 @@ export function UsersList({
               action={actions.inviteToOrganization}
               roles={organizationChoices}
               roleField="placement"
-              roleLabel="Organization and role"
+              roleLabel="Invite to"
+              forEveryoneElse={false}
+              choosePrompt="Choose an organization and role…"
               submitLabel="Send invites"
               exampleRole="Admin"
-              note="Pick the organization and the role most people get. A role written after an email is looked up in that organization. People already in it get the new role; everyone else gets a sign-in link (good for 7 days)."
+              note="New people get a sign-in link (good for 7 days)."
             />
           </div>
         </details>
@@ -191,7 +193,7 @@ export function UsersList({
                       </td>
                       <td className="px-2 py-2 text-xs">
                         {platformAdmin(user.staffRole) ? (
-                          <span className="mb-1 inline-flex items-center rounded-full bg-[#ecfdf3] px-2 py-0.5 font-semibold text-[#067647]">Platform Admin (All)</span>
+                          <span className="mb-1 inline-flex items-center whitespace-nowrap rounded-full bg-[#ecfdf3] px-2 py-0.5 font-semibold text-[#067647]">Platform Admin (All)</span>
                         ) : null}
                         {orgs.length ? (
                           <ul className="space-y-0.5">

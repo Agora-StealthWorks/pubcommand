@@ -26,6 +26,7 @@ import {
   changeOrganizationSlug,
   loadEntitlementState,
   loadRoleTemplates,
+  organizationHasOpenSeat,
   platformTx,
   rawPrisma,
   setMemberPassword,
@@ -131,11 +132,15 @@ export async function inviteUser(formData: FormData) {
       if (!role) return { kind: "skipped", email: entry.email, reason: `No role called "${entry.role}"` };
       const existing = await rawPrisma().user.findFirst({ where: { email: { equals: entry.email, mode: "insensitive" } } });
       if (existing?.disabledAt) return { kind: "skipped", email: entry.email, reason: "Account disabled" };
-      const user = existing ?? (await rawPrisma().user.create({ data: { email: entry.email, passwordHash: null } }));
-      const existingMember = await tenantDb(ctx.resolved.id).membership.findFirst({ where: { userId: user.id } });
+      const existingMember = existing ? await tenantDb(ctx.resolved.id).membership.findFirst({ where: { userId: existing.id } }) : null;
       if (existingMember?.status === "ACTIVE") {
         return { kind: "skipped", email: entry.email, reason: "Already a member (change their role from their profile)" };
       }
+      // Same seat rule as the console and the registration page: a new or re-invited person needs a free seat.
+      if ((!existingMember || existingMember.status === "DISABLED") && !(await organizationHasOpenSeat(ctx.resolved.id))) {
+        return { kind: "skipped", email: entry.email, reason: "No open seats on your plan" };
+      }
+      const user = existing ?? (await rawPrisma().user.create({ data: { email: entry.email, passwordHash: null } }));
       if (existingMember) {
         await tenantDb(ctx.resolved.id).membership.updateMany({ where: { id: existingMember.id }, data: { roleId: role.id, status: "INVITED" } });
       } else {

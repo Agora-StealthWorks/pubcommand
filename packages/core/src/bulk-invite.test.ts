@@ -25,6 +25,18 @@ describe("parseBulkInvites", () => {
     expect(parsed.duplicates).toEqual(["a@x.com"]);
   });
 
+  it("reads a role after a space, and never takes a name before an address as a role", () => {
+    expect(parseBulkInvites("pat@x.com Editor").entries).toEqual([{ email: "pat@x.com", role: "Editor" }]);
+    expect(parseBulkInvites("Lee, Pat <pat@x.com>").entries).toEqual([{ email: "pat@x.com", role: null }]);
+    expect(parseBulkInvites("Pat Lee <pat@x.com>, Admin").entries).toEqual([{ email: "pat@x.com", role: "Admin" }]);
+    expect(parseBulkInvites("Pat Lee <pat@x.com> Read only").entries).toEqual([{ email: "pat@x.com", role: "Read only" }]);
+  });
+
+  it("keeps typed role text short", () => {
+    const parsed = parseBulkInvites(`a@x.com, ${"x".repeat(100)}`);
+    expect(parsed.entries[0]!.role!.length).toBeLessThanOrEqual(40);
+  });
+
   it("keeps at most the limit", () => {
     const text = Array.from({ length: BULK_INVITE_MAX + 3 }, (_, i) => `p${i}@x.com`).join("\n");
     const parsed = parseBulkInvites(text);
@@ -65,6 +77,13 @@ describe("bulkInviteSummary", () => {
     );
     expect(summary.notice).toBe("Invited 2 people (a@x.com, b@x.com). Updated 1 existing member (c@x.com). The invite email could not be sent to b@x.com.");
     expect(summary.error).toBe("Not invited. Already a member: d@x.com, e@x.com. Not a valid email: bad@.");
+  });
+
+  it("reports repeats and keeps the message short", () => {
+    const outcomes = Array.from({ length: 50 }, (_, i) => ({ email: `p${i}@x.com`, result: "skipped" as const, reason: `No role called "${"r".repeat(30)}${i}"` }));
+    const summary = bulkInviteSummary(outcomes, { invalid: [], duplicates: ["a@x.com"], truncated: 0 });
+    expect(summary.notice).toContain("Listed twice (invited once): a@x.com.");
+    expect(summary.error!.length).toBeLessThanOrEqual(1500);
   });
 
   it("asks for an email when the list is empty", () => {

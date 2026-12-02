@@ -1,6 +1,6 @@
 import { bulkInviteSummary, parseBulkInvites, type BulkInviteEntry, type BulkInviteOutcome } from "@pubcommand/core";
 import { createInviteLink } from "@/lib/auth";
-import { deliverMagicLink, magicLinkUrl } from "@/lib/mail";
+import { deliverMagicLink, exposeMagicLinkOnPage, magicLinkUrl, type MagicLinkDelivery } from "@/lib/mail";
 import { loadSystemEmailOverrides } from "@/features/system-emails/store";
 import { currentRequest } from "@/lib/request";
 
@@ -22,6 +22,11 @@ export function bulkInviteText(formData: FormData): string {
   return String(formData.get("emails") ?? formData.get("email") ?? "");
 }
 
+/** Resend allows about two emails a second: space the sends and retry a failed one once. */
+const SEND_GAP_MS = 600;
+const RETRY_AFTER_MS = 1500;
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 export async function runBulkInvites(input: {
   text: string;
   addOne: InviteOne;
@@ -30,6 +35,8 @@ export async function runBulkInvites(input: {
 }): Promise<{ notice: string; error: string | null; invited: number }> {
   const parse = parseBulkInvites(input.text);
   const outcomes: BulkInviteOutcome[] = [];
+  const devLinks: string[] = [];
+  let sentBefore = false;
   const overrides = parse.entries.length ? await loadSystemEmailOverrides() : null;
   const origin = parse.entries.length ? (await currentRequest()).origin : "";
   for (const entry of parse.entries) {
@@ -47,14 +54,17 @@ export async function runBulkInvites(input: {
     let emailed: "sent" | "failed" | "skipped" = "failed";
     try {
       const link = await createInviteLink(added.userId);
-      const delivered = await deliverMagicLink({
-        to: added.email,
-        url: magicLinkUrl(origin, link.token),
-        kind: "invite",
-        organizationName: input.organizationName ?? null,
-        organizationId: input.organizationId ?? null,
-        overrides,
-      });
+      const url = magicLinkUrl(origin, link.token);
+      if (exposeMagicLinkOnPage()) devLinks.push(url);
+      const send = () =>
+        deliverMagicLink({ to: added.email, url, kind: "invite", organizationName: input.organizationName ?? null, organizationId: input.organizationId ?? null, overrides });
+      if (sentBefore) await pause(SEND_GAP_MS);
+      sentBefore = true;
+      let delivered: MagicLinkDelivery = await send();
+      if (delivered === "failed") {
+        await pause(RETRY_AFTER_MS);
+        delivered = await send();
+      }
       emailed = delivered === "sent" ? "sent" : delivered === "logged" ? "skipped" : "failed";
     } catch {
       emailed = "failed";
@@ -62,6 +72,11 @@ export async function runBulkInvites(input: {
     outcomes.push({ email: added.email, result: "invited", emailed });
   }
   const summary = bulkInviteSummary(outcomes, parse);
+  // Local testing without email: show the link on the page, as single invites always did.
+  if (devLinks.length === 1) summary.notice += ` Magic link: ${devLinks[0]}`;
+  if (outcomes.some((row) => row.result === "invited" && row.emailed === "failed")) {
+    summary.notice += " Invite them again to resend.";
+  }
   return { ...summary, invited: outcomes.filter((row) => row.result === "invited").length };
 }
 

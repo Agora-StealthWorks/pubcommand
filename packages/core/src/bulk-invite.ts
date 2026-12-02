@@ -22,6 +22,11 @@ export type BulkInviteParse = {
 
 const EMAIL = /^[^\s@<>()",;]+@[^\s@<>()",;]+\.[^\s@<>()",;]{2,}$/;
 
+/** Keeps typed text short enough for a page message. */
+function clip(value: string, max = 40): string {
+  return value.length > max ? `${value.slice(0, max - 1)}…` : value;
+}
+
 function emailIn(token: string): string | null {
   const bracketed = token.match(/<([^<>]+)>/);
   const candidate = (bracketed ? bracketed[1]! : token).trim().replace(/^mailto:/i, "").toLowerCase();
@@ -35,24 +40,34 @@ export function parseBulkInvites(text: string, max = BULK_INVITE_MAX): BulkInvit
   const seen = new Set<string>();
   let truncated = 0;
   for (const rawLine of text.split(/\r?\n/)) {
-    const tokens = rawLine.split(/[,;\t]/).map((token) => token.trim()).filter(Boolean);
-    const emails: string[] = [];
-    const words: string[] = [];
-    for (const token of tokens) {
-      if (token.includes("@")) {
-        // "a@x.com b@y.com" on one line (spaces) is several emails, unless it is "Name <email>".
-        const parts = token.includes("<") ? [token] : token.split(/\s+/);
-        for (const part of parts) {
-          if (!part.includes("@")) continue;
-          const email = emailIn(part);
-          if (email && EMAIL.test(email)) emails.push(email);
-          else invalid.push(part);
+    // Each piece in order: an email, or a plain word. Only words AFTER the last email are a role,
+    // so a name before an address ("Lee, Pat <pat@x.com>") is never read as one.
+    const pieces: { email?: string; word?: string }[] = [];
+    for (const token of rawLine.split(/[,;\t]/).map((part) => part.trim()).filter(Boolean)) {
+      if (token.includes("<") && token.includes("@")) {
+        // "Pat Lee <pat@x.com> Editor": the name is dropped, words after ">" still count.
+        const close = token.lastIndexOf(">");
+        const email = emailIn(token.slice(0, close + 1));
+        if (email && EMAIL.test(email)) pieces.push({ email });
+        else invalid.push(clip(token));
+        const after = token.slice(close + 1).trim();
+        if (after) pieces.push({ word: after });
+        continue;
+      }
+      for (const part of token.split(/\s+/)) {
+        if (!part.includes("@")) {
+          pieces.push({ word: part });
+          continue;
         }
-      } else {
-        words.push(token);
+        const email = emailIn(part);
+        if (email && EMAIL.test(email)) pieces.push({ email });
+        else invalid.push(clip(part));
       }
     }
-    const role = words.length ? words.join(" ") : null;
+    const lastEmail = pieces.map((piece) => Boolean(piece.email)).lastIndexOf(true);
+    const emails = pieces.filter((piece) => piece.email).map((piece) => piece.email!);
+    const roleWords = pieces.slice(lastEmail + 1).map((piece) => piece.word!).filter(Boolean);
+    const role = roleWords.length ? clip(roleWords.join(" ")) : null;
     for (const email of emails) {
       if (seen.has(email)) {
         if (!duplicates.includes(email)) duplicates.push(email);
@@ -108,6 +123,12 @@ export function bulkInviteSummary(outcomes: readonly BulkInviteOutcome[], parse:
   for (const [reason, emails] of byReason) problems.push(`${reason}: ${list(emails)}.`);
   if (parse.invalid.length) problems.push(`Not a valid email: ${list(parse.invalid)}.`);
   if (parse.truncated) problems.push(`Only the first ${BULK_INVITE_MAX} were invited; ${parse.truncated} more were left out. Send them in another batch.`);
+  if (parse.duplicates.length) parts.push(`Listed twice (invited once): ${list(parse.duplicates)}.`);
   if (!parts.length && !problems.length) return { notice: "", error: "Enter at least one email address." };
-  return { notice: parts.join(" "), error: problems.length ? `Not invited. ${problems.join(" ")}` : null };
+  return { notice: capText(parts.join(" ")), error: problems.length ? capText(`Not invited. ${problems.join(" ")}`) : null };
+}
+
+/** Page messages travel in the address bar: keep them well under any proxy limit. */
+function capText(text: string, max = 1500): string {
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }

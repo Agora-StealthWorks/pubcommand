@@ -28,7 +28,7 @@ summary: Invite teammates, decide what each person can do, and turn apps on or o
 3. Pick the **Role for everyone else**. (It starts on **User**, which is read-only.)
 4. Want someone to get a different role? Write it after their email on their own line, like `sam@example.com, Admin`.
 5. Click **Send invites**.
-   *You'll see:* a message saying who was invited, and who wasn't and why (for example "Already a member" or "No role called…").
+   *You'll see:* a message saying who was invited, and who wasn't and why (for example "Already a member", "No role called…" or "No open seats on your plan").
    *They get:* an email with their own sign-in link. It works once and stays good for 7 days. They click **Continue**, then choose their own password.
 
 ## Change what one person can do

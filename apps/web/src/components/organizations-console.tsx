@@ -406,14 +406,14 @@ export function OrganizationDetail({
         </ul>
         {canManage && roles.length > 0 && actions?.addMember ? (
           <div className="mt-4 border-t border-line pt-4">
-            <h3 className="mb-2 text-sm font-semibold">Add or invite members</h3>
+            <h3 className="mb-2 text-sm font-semibold">Invite people</h3>
             <BulkInviteForm
               action={actions.addMember}
               roles={roles.map((role) => ({ value: role.id, label: role.name }))}
               defaultRole={roles[0]?.id}
               hidden={{ organizationId: organization.id }}
-              submitLabel="Add members"
-              note="New people get a sign-in link by email (good for 7 days). People already in the organization get the role you give them."
+              submitLabel="Send invites"
+              note="New people get a sign-in link (good for 7 days)."
             />
           </div>
         ) : null}

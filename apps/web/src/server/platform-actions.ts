@@ -321,6 +321,7 @@ export async function inviteStaff(formData: FormData) {
   if (!isAssignablePlatformRole(defaultRole)) redirect("/users?staff=1&error=Choose a staff role.");
   // Only roles this person may give (admins cannot make super admins).
   const roles = assignablePlatformRoles(staff.role).map((role) => ({ id: role, name: role.replace(/_/g, " "), slug: role }));
+  if (!roles.some((role) => role.id === defaultRole)) redirect("/users?staff=1&error=You cannot give that staff role.");
   const result = await runBulkInvites({
     text: bulkInviteText(formData),
     addOne: async (entry) => {

@@ -44,7 +44,7 @@ export default async function UsersPage({
           action={inviteUser}
           roles={roles.map((role) => ({ value: role.id, label: role.name }))}
           defaultRole={defaultMemberRoleId(roles) ?? undefined}
-          note="Each person gets their own sign-in link by email. It works once and stays good for 7 days."
+          note="Sign-in links work once and last 7 days."
         />
       </section>
       <section className="mb-6 rounded-xl border border-line bg-white p-4" aria-labelledby="registration-h">

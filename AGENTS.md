@@ -170,6 +170,7 @@ Start of a session:
 
 1. Read the newest two or three notes in `docs/agent-log/` (open items and lessons).
 2. `git fetch origin main` and merge it into your branch before you change anything.
+3. `~/GitHub/pubcommand` is shared by several sessions and may hold someone else's uncommitted work: never switch branches or commit there. Work in your own worktree (`git worktree add ../pubcommand-wt-<topic> -b <branch> origin/main`, then `pnpm install` and `pnpm --filter @pubcommand/db generate`).
 
 End of a session (after shipping):
 
