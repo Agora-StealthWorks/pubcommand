@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  directoryHref, filterRows, formatMailDate, mailDateJson, mailDateLabel, mailDateOf, mailedAgainText, NO_FILTERS, pageRows, parseDirectoryParams, sortRows, tierOfRank,
+  brandLine, directoryHref, filterRows, formatMailDate, mailDateJson, mailDateLabel, mailDateOf, mailedAgainText, NO_FILTERS, pageRows, parseDirectoryParams, promoTypeLabel, sortRows, tierOfRank, TIER_PENDING,
   type DirectoryRow,
 } from "./directory-core";
 
@@ -173,5 +173,20 @@ describe("Publications registry filters", () => {
   it("carries no money fields on a row", () => {
     const keys = Object.keys(rows[0]!).join(" ");
     expect(keys).not.toMatch(/revenue|orders|price|sales|amount/i);
+  });
+});
+
+describe("promoTypeLabel, the Pending tier and the brand line", () => {
+  it("shows the publication type, else the bucket, never the analyzer's offer format", () => {
+    expect(promoTypeLabel(row({ bucket: "back_end", promoType: "Mega-Bundle VSL", publicationType: { key: "back_end", label: "Back-end", ungraded: false } }))).toBe("Back-end");
+    expect(promoTypeLabel(row({ bucket: null, publicationType: { key: "pro", label: "Pro", ungraded: true } }))).toBe("Pro");
+    expect(promoTypeLabel(row({ bucket: "front_end", promoType: "Mega-Bundle VSL" }))).toBe("Front-end");
+    expect(promoTypeLabel(row({ bucket: null, promoType: "Mega-Bundle VSL" }))).toBeNull();
+  });
+
+  it("explains a missing tier and puts only the brand under the title", () => {
+    expect(TIER_PENDING).toEqual({ label: "Pending", title: "Tier comes from the first 30 days of sales in Reporting" });
+    expect(brandLine(row({ brandName: " Banyan Hill ", organizationName: "Banyan", publisher: "Banyan Hill Publishing" }))).toBe("Brand: Banyan Hill");
+    expect(brandLine(row({ brandName: null }))).toBeNull();
   });
 });

@@ -3,7 +3,7 @@ import { Badge } from "@pubcommand/ui";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
-import { DIRECTORY_TIER_LABELS, DIRECTORY_TIER_TONE, formatMailDate, mailDateLabel, mailedAgainText } from "@/features/promo-model/directory-core";
+import { DIRECTORY_TIER_LABELS, DIRECTORY_TIER_TONE, formatMailDate, mailDateLabel, mailedAgainText, promoTypeLabel } from "@/features/promo-model/directory-core";
 import { ReportingResults } from "@/features/promo-model/ui/reporting-results";
 import { loadSharedPromo } from "@/features/promo-model/shared";
 import { predictedLabel, resultLabel } from "@/features/promo-model/ui/directory-view";
@@ -58,7 +58,9 @@ export default async function SharedPromoPage({
     ["Publication", row.publication ?? "—"],
     ["Guru", row.gurus.length ? row.gurus.join(", ") : "—"],
     ["Creative code", row.creativeCode ?? "—"],
-    ["Type", row.publicationType?.ungraded ? row.publicationType.label : row.bucket === "front_end" ? "Front-end" : row.bucket === "back_end" ? "Back-end" : (row.promoType ?? "—")],
+    // Its publication's type (e.g. Back-end); the analyzer's offer format ("Mega-Bundle VSL") is the Format line.
+    ["Type", promoTypeLabel(row) ?? "—"],
+    ...(row.promoType && row.promoType !== promoTypeLabel(row) ? [["Format", row.promoType] as [string, React.ReactNode]] : []),
     [row.mailDate ? mailDateLabel(row.mailDate) : "Mail date", row.mailDate ? `${formatMailDate(row.mailDate.value)}${mailedAgainText(row.mailDate) ? ` (${mailedAgainText(row.mailDate)})` : ""}` : "—"],
     [
       "Result",

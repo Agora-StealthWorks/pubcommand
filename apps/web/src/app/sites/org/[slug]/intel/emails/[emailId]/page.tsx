@@ -1,5 +1,6 @@
 import { aiConfigured } from "@pubcommand/ai";
-import { Badge, Button } from "@pubcommand/ui";
+import { Badge, Button, Input, Label } from "@pubcommand/ui";
+import { NAME_NEEDED } from "@/features/promo-model/capture-title";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
@@ -236,8 +237,20 @@ export default async function IntelEmailPage({
             ) : scope.canWrite && !promoBlocked ? (
               <form action={sendEmailToPromoAnalyzer} className="space-y-2">
                 <input type="hidden" name="emailId" value={email.id} />
-                <p className="text-sm text-muted">Run the full copy analysis on this email: headline, structure, offer, score. It is saved as a promo in {scope.brand.name}.</p>
+                <p className="text-sm text-muted">Run the full copy analysis on this email: headline, structure, offer, score. It is saved as a promo in {scope.brand.name}, named by its creative code, else the promo name you give it (never the subject line).</p>
+                <p className="text-xs text-muted">{NAME_NEEDED}</p>
+                <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+                  <div className="min-w-0">
+                    <Label htmlFor="email-creative-code">Creative code</Label>
+                    <Input id="email-creative-code" name="creativeCode" maxLength={120} placeholder="e.g. WBIL6B01" className="mt-1 font-mono" />
+                  </div>
+                  <div className="min-w-0">
+                    <Label htmlFor="email-promo-name">Promo name</Label>
+                    <Input id="email-promo-name" name="promoName" maxLength={200} placeholder="The name your team uses" className="mt-1" />
+                  </div>
+                </div>
                 <Button type="submit" className="w-full sm:w-auto">
+
                   Send to Promo Analyzer
                 </Button>
               </form>

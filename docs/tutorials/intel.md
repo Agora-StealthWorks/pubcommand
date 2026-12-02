@@ -36,10 +36,13 @@ summary: Read the emails publishers send, spot new promos and reused copy, follo
 ## Send a promo to Promo Analyzer
 
 1. Open the email or promo.
-2. Click **Send to Promo Analyzer**.
+2. Type its **Creative code** (best) or a **Promo name** in the boxes above the button. The promo is named by the code, else by the name, never by the headline or subject line. With neither, nothing is sent and the page says **Name this promo (or add its creative code) to send it to the Promo Analyzer.**
+3. Click **Send to Promo Analyzer**.
    *You'll see:* the new promo already linked to its publisher (and publication, when the email has one) from the
    **Publications** list, and to any guru the email names who is on that publisher's list. Anything missing can be
-   picked on the promo's **Breakdown** tab.
+   picked on the promo's **Breakdown** tab. Promos sent this way are shown to all organizations, because they already
+   mailed publicly.
+
 
 ## Keep your own captures
 

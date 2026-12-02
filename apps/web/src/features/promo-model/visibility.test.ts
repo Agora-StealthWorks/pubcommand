@@ -143,6 +143,39 @@ describe("the default rule", () => {
   });
 });
 
+describe("captured promos (VidRipper, Intel email, iSpy)", () => {
+  it("default to all organizations even for a PubCommand organization's publication; fail closed and staff choices still win", async () => {
+    const linked = { publisherRefId: ids.linkedPublisher, publicationRefId: ids.linkedPub };
+    const video = await make(ids.owner, ids.ownerBrand, { title: `${tag} I video capture`, source: "intel-video:a", ...linked });
+    const email = await make(ids.owner, ids.ownerBrand, { title: `${tag} J email capture`, source: "intel-email:b", ...linked });
+    const ispy = await make(ids.owner, ids.ownerBrand, { title: `${tag} K iSpy send`, source: "ispy-promo:c", ...linked });
+    const bareVideo = await make(ids.owner, ids.ownerBrand, { title: `${tag} L video, no links`, source: "intel-video:d" });
+    const upload = await make(ids.owner, ids.ownerBrand, { title: `${tag} M upload`, source: "upload", ...linked });
+    try {
+      expect((await valueOf(video)).value).toBe("all");
+      expect((await valueOf(email)).value).toBe("all");
+      expect((await valueOf(ispy)).value).toBe("all");
+      expect((await valueOf(bareVideo)).value).toBe("all");
+      // Not a capture: the organization rule stays.
+      expect((await valueOf(upload)).value).toBe("organization");
+      // Fail closed: a deleted publication keeps a capture with its organization.
+      await platformTx((tx) => tx.ispyPublication.update({ where: { id: ids.linkedPub }, data: { deletedAt: new Date() } }));
+      try {
+        expect((await valueOf(video)).value).toBe("organization");
+      } finally {
+        await platformTx((tx) => tx.ispyPublication.update({ where: { id: ids.linkedPub }, data: { deletedAt: null } }));
+      }
+      // A platform admin's choice wins.
+      expect(await setPromoVisibility(video, "organization", null)).toEqual({ value: "organization", source: "staff", defaultValue: "all" });
+      const shared = await idsOf(list(ids.viewer, "shared"));
+      expect(shared).toEqual(expect.arrayContaining([email, ispy]));
+      expect(shared).not.toContain(video);
+    } finally {
+      await platformTx((tx) => tx.promo.deleteMany({ where: { id: { in: [video, email, ispy, bareVideo, upload] } } }));
+    }
+  });
+});
+
 describe("a platform admin's choice", () => {
   it("overrides the default, resets to it, and is audited on the platform and the organization", async () => {
     const set = await setPromoVisibility(promo.bare, "all", null);
