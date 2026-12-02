@@ -8,7 +8,6 @@
 import { appendPlatformAudit, platformTx } from "@pubcommand/db";
 import { reportingTx } from "./db";
 import { cellText, headerKey, nyDate, parseCount } from "./fields";
-import { ownCodesSql } from "./queries";
 import { readSheetRows } from "./sync";
 
 export const PUB_SIZES_SOURCE = "pub_sizes";
@@ -122,6 +121,8 @@ const growth = (now: number, then: number | null): Growth => (then == null ? nul
 
 /** Every pub code on the latest day saved, its registry record, and its growth against the latest size on or before 1, 7, 30 and 365 days earlier. */
 export async function pubSizeReport(options: { orgId?: string | null } = {}): Promise<{ date: string | null; rows: PubSizeRow[] }> {
+  // orgId: only the pub codes of registry publications of a publisher (or publication) linked to that organization,
+  // the same join as the Promo Analyzer's results (the Reporting app's "Org only"). Null: every code.
   const orgId = options.orgId ?? null;
   return platformTx(async (tx) => {
     const [latest] = await tx.$queryRaw<{ d: Date | null }[]>`SELECT MAX(snap_date) AS d FROM pub_size_snapshots`;
@@ -142,7 +143,11 @@ export async function pubSizeReport(options: { orgId?: string | null } = {}): Pr
        LEFT JOIN ispy_brands b ON b.id = p.brand_id
        LEFT JOIN ispy_publishers pb ON pb.id = p.publisher_id
        WHERE s.snap_date = $1::date
-         AND ($2::uuid IS NULL OR ${ownCodesSql("$2")})
+         AND ($2::uuid IS NULL OR s.item_code IN (
+           SELECT pub.code FROM ispy_publications pub
+           JOIN ispy_publishers pp ON pp.id = pub.publisher_id AND pp.deleted_at IS NULL
+           WHERE pub.deleted_at IS NULL AND pub.code IS NOT NULL AND pub.code <> ''
+             AND (pub.linked_organization_id = $2::uuid OR pp.linked_organization_id = $2::uuid)))
        ORDER BY s.size DESC, s.item_code`,
       date,
       orgId,

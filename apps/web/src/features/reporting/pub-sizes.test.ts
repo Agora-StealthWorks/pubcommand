@@ -68,7 +68,7 @@ describe("publication size", () => {
   });
 });
 
-describe("an organization's own list sizes (Reporting app)", () => {
+describe("Pub Size \"Org only\" (Reporting app)", () => {
   it("shows only the codes of registry publications linked to the organization", async () => {
     // Its own organization: CI's database starts empty.
     const stamp = Date.now().toString(36);
@@ -78,10 +78,8 @@ describe("an organization's own list sizes (Reporting app)", () => {
     });
     await platformTx((tx) => tx.ispyPublisher.update({ where: { id: publisherId }, data: { linkedOrganizationId: org.id } }));
     try {
-      const own = await pubSizeReport({ orgId: org.id });
-      expect(own.rows.map((r) => r.code)).toEqual(["XQ1"]);
-      const other = await pubSizeReport({ orgId: "00000000-0000-4000-8000-000000000000" });
-      expect(other.rows).toEqual([]);
+      expect((await pubSizeReport({ orgId: org.id })).rows.map((r) => r.code)).toEqual(["XQ1"]);
+      expect((await pubSizeReport({ orgId: "00000000-0000-4000-8000-000000000000" })).rows).toEqual([]);
       expect((await pubSizeReport()).rows.map((r) => r.code).sort()).toEqual(["XQ1", "ZZ9"]);
     } finally {
       await platformTx(async (tx) => {

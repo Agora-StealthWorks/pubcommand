@@ -6,7 +6,7 @@ Reporting is a tab in the admin console (`admin.<root>/reporting`) for PubComman
 
 - **Sales** (read the reports): super admins and Ops staff (`platform.reporting.view`).
 - **Sources** (which sheets feed Reporting, column mapping, history import): super admins only (`platform.reporting.manage`).
-- Organizations never see these console pages or Sources. They see their **own** publications' sales and list sizes in the **Reporting** app (`modules/reporting/README.md`): only rows whose pub code belongs to a registry publication of a publisher (or publication) linked to the organization. The tables have no organization and row-level security only lets server code read them. The Promo Analyzer shows organizations per-promo aggregates computed on the server (below, "Promo results from Reporting").
+- Organizations never see these console pages or Sources. They see the reports in the **Reporting** app (`modules/reporting/README.md`): Sales shows every organization's sales, like the console; Pub Size starts on the organization's own publications (rows whose pub code belongs to a registry publication of a publisher, or publication, linked to it) with an **All** toggle. The tables have no organization and row-level security only lets server code read them. The Promo Analyzer shows organizations per-promo aggregates computed on the server (below, "Promo results from Reporting").
 
 ## Where the data comes from
 
@@ -86,7 +86,7 @@ The sheets give the month each promo code was created in **Month(Promo Mail Date
 
 **Reporting → Pub Size** (a page under Reporting in the console sidebar, below Sales, and a tab on the Reporting pages) lists every pub code in the daily "Current List Sizes" sheet with its list size (Active Unique Customers) and growth over 1 day, 7 days, 30 days and 1 year, as a number and a percent. The sheet link is pasted on Sources (Publication size sheet); the job `reporting.pub-sizes` reads it every hour. Agora refreshes the sheet once each morning, so a day is logged when the sheet shows new sizes: a read whose sizes are exactly the last day saved changes nothing (before the morning refresh it still shows yesterday's sizes, which are never saved again under today's date), a read with new sizes saves today (`pub_size_snapshots`, one row per code per day), and a later change the same day replaces today. Growth compares with the latest size saved on or before that many days ago, so it fills in as days are saved (there is no history before the first day).
 
-- **Organizations** see the same table for their own publications only in the Reporting app (`/reporting/pub-size`), without registry links or the "Not in the registry" list.
+- **Organizations** see the same table in the Reporting app (`/reporting/pub-size`): **Org only** (default, their own publications) or **All**, without registry links or the "Not in the registry" list.
 
 - **One record per publication.** A size is linked to the Publications registry by its pub code: the name, type (front-end/back-end), brand and publisher shown are the registry's. Nothing is copied into a new record; the sheet's own text is shown only for codes that are not in the registry.
 - **Not in the registry (N).** A button opens the codes no registry publication has. Each one can be added to the registry there (name, publisher and brand pre-picked from the sheet where they match, type from the sheet), through the same save as Console → Publications. Or give an existing registry publication the code in Console → Publications.
