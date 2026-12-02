@@ -1,3 +1,4 @@
+import { loadPublicationTypes } from "@/features/publication-types/store";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Badge } from "@pubcommand/ui";
@@ -15,6 +16,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Console → Publications → a brand: its publisher, linked PubCommand brand, publications, gurus, emails, promos. */
 export default async function BrandProfilePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; notice?: string }> }) {
+  const types = await loadPublicationTypes();
   const { id } = await params;
   const query = await searchParams;
   if (!UUID.test(id)) notFound();
@@ -62,7 +64,7 @@ export default async function BrandProfilePage({ params, searchParams }: { param
                 <Link href={recordPath.publication(x.id)} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2 hover:bg-canvas">
                   <span className="font-semibold">{x.name}</span>
                   {x.code ? <Badge tone="accent">{x.code}</Badge> : null}
-                  <span className="text-xs text-muted">{[funnelLabel(x.funnel), setupStatusLabel(x.setupStatus), `${x.gurus} gurus`].join(" · ")}</span>
+                  <span className="text-xs text-muted">{[funnelLabel(x.funnel, types), setupStatusLabel(x.setupStatus), `${x.gurus} gurus`].join(" · ")}</span>
                 </Link>
               </li>
             ))}

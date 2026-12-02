@@ -23,6 +23,8 @@ import { loadReportingMailDates } from "./reporting-results";
 import { cascadeOptions, publicationLabel, type RegistryIndex, type RegistryOptions } from "./registry-core";
 import { loadPromoLinks, loadRegistryIndex, orgRegistry } from "./registry-links";
 import type { PromoBand } from "./view-types";
+import { isUngradedType, pickerTypes, typeLabel, ungradedReason } from "../publication-types/core";
+import { loadPublicationTypes } from "../publication-types/store";
 
 export * from "./directory-core";
 export { currentPullMap, pullFor, type PullRow } from "./directory-pulls";
@@ -44,7 +46,7 @@ export type DirectoryResult = {
    * Filter options, from every row of the scope; `registry`: the cascaded registry pickers (publisher, publication, guru);
    * `organizations` / `brands`: owner pickers (the console; brands for the organization's own promos).
    */
-  options: { publishers: string[]; publications: string[]; registry?: RegistryOptions; organizations?: DirectoryOption[]; brands?: DirectoryOption[] };
+  options: { publishers: string[]; publications: string[]; registry?: RegistryOptions; organizations?: DirectoryOption[]; brands?: DirectoryOption[]; types?: DirectoryOption[] };
 };
 
 /** A promo before enrichment: the fields the directory needs, plus the ids it looks up. */
@@ -82,7 +84,7 @@ export async function enrichRows(base: readonly BaseRow[]): Promise<DirectoryRow
 
   // Publisher, publication and gurus from the Publications registry: names come from the registry, never copied.
   // The mail date: Reporting's mail dates for the promo's codes (one grouped read), else its planned month.
-  const [links, index, reportingMail] = await Promise.all([loadPromoLinks(base.map((r) => r.id)), loadRegistryIndex(), loadReportingMailDates(allKeys)]);
+  const [links, index, reportingMail, types] = await Promise.all([loadPromoLinks(base.map((r) => r.id)), loadRegistryIndex(), loadReportingMailDates(allKeys), loadPublicationTypes()]);
   const pullMap = currentPullMap(pulls);
   const predictionById = new Map(predictions.map((p) => [p.id, p]));
 
@@ -104,6 +106,7 @@ export async function enrichRows(base: readonly BaseRow[]): Promise<DirectoryRow
       guruIds: gurus.map((g) => g.id),
       legacy: { publisher: !publisher && Boolean(row.publisher), publication: !publication && Boolean(row.publication), gurus: !gurus.length && row.gurus.length > 0 },
       typeSource: row.bucket ? (link?.bucketSource ?? null) : null,
+      publicationType: publication?.funnel ? { key: publication.funnel, label: typeLabel(types, publication.funnel), ungraded: isUngradedType(types, publication.funnel), reason: ungradedReason(types, publication.funnel) } : null,
       mailDate: mailDateOf({
         reportingMonths: codeKeys.flatMap((k) => reportingMail.get(k) ?? []),
         promoMonth: mailMonth,
@@ -133,7 +136,7 @@ async function ourRows(organizationId: string, brandId: string, platform: boolea
     orderBy: { createdAt: "desc" },
     take: MAX_ROWS,
     select: {
-      id: true, title: true, publisher: true, gurus: true, product: true, promoCode: true, bucket: true, promoType: true,
+      id: true, title: true, publisher: true, gurus: true, product: true, promoCode: true, bucket: true, bucketSource: true, promoType: true,
       mailMonth: true, runStartDate: true, currentPredictionId: true, createdAt: true,
       codes: { where: { kind: "creative" }, orderBy: { createdAt: "asc" }, take: 1, select: { code: true, codeKey: true } },
     },
@@ -261,7 +264,7 @@ export async function listDirectory(input: {
     pages,
     scope,
     sharing,
-    options: { publishers: optionsOf(all, (r) => r.publisher), publications: optionsOf(all, (r) => r.publication), registry, organizations, brands },
+    options: { publishers: optionsOf(all, (r) => r.publisher), publications: optionsOf(all, (r) => r.publication), registry, organizations, brands, types: pickerTypes(await loadPublicationTypes(), input.filters.type).map((t) => ({ id: t.key, label: t.label })) },
   };
 }
 
