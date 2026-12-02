@@ -207,6 +207,37 @@ Rules:
 Each tool call is logged in `ai_agent_calls` (the agent's Activity list, plus a limit of
 120 calls a minute). One agent's `submit_form` calls run one after another, so several saves sent at once no longer race; a field name that is not on the form comes back as a `warning` (nothing was saved for it). Writes also go to the organization's audit log as the agent user.
 
+### Forms builder and Research Extractor (the browser-only parts)
+
+Code: `features/agents/builder-tools.ts`. Every organization agent and every platform agent (with
+`organization`; saving needs "Can make admin changes") gets them; the endpoints check the same
+permissions as the pages (`forms.read` / `forms.write` / `forms.export`, `research.read` /
+`research.write` plus the project's own access: owner, admin, shared edit or view). Organization
+agents reach only forms and projects of their own organization's brands they may work in.
+
+- **Forms.** Create, publish, close, notify and share, themes and folders are page forms
+  (`submit_form`). The builder saves as JSON, so: `get_form_builder` (fields, end rules, settings,
+  status, public link, `publish_problems`, every field type with its `config_keys` and defaults,
+  themes, folders, a rule guide) and `save_form_builder` (fields and end rules replace the whole
+  list, settings merge; a field with a saved id keeps what is not sent; a new field may use a short
+  name of the agent's own as its id so rules can point at it; anything not recognised comes back in
+  a `warning`). It runs the builder's own `saveForm`. `get_form_responses` returns the Results
+  table as JSON and needs `forms.export`. Endpoint: `/agent-api/forms/<id>`.
+- **Research Extractor.** Projects, cards, groups, Suggest groups, Condense, sources' re-run and
+  remove, and settings are page forms. `get_research_project` returns the whole project (sources
+  with extraction status, cards, groups, outline, Markdown export, `working`);
+  `add_research_source` adds text, a web link, a PDF / Word / text file (base64), YouTube or an X
+  post through the app's `addSource`; `edit_research_outline` applies outline board changes in
+  order through `outlineAction` (an `as` name on `addSection` / `addBullet` can be used by later
+  changes in the same call). Endpoint: `/agent-api/research/<id>`.
+- **PubCommand's AI.** Adding or re-running a research source, Suggest groups and Condense run
+  PubCommand's own extraction, grouping and condensing AI, exactly as when a person presses the
+  button: that is the app's normal behaviour, and the usage is the organization's, logged as usual.
+  The same is true of any other button an agent presses that runs PubCommand's AI (e.g. Forms →
+  Summarize results).
+
+See `modules/forms/README.md` and `modules/research/README.md`.
+
 ## Publishing and approvals
 
 **Allow publishing by AI agents** (AI Agents → Settings, `ai_agent_settings`, default on):
