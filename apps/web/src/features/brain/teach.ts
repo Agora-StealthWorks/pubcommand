@@ -31,6 +31,8 @@ export async function teachBrain(input: {
   actorId: string | null;
   /** For brandId null: the niche of the brand it came from, so the main Brain files it in the right niche. */
   niche?: string | null;
+  /** Re-teach: never overwrite (or bring back) a note staff edited or deleted, even one changed since it was read. */
+  onlyIfUnedited?: boolean;
 }): Promise<void> {
   try {
     if (input.brandId === null) {
@@ -41,8 +43,9 @@ export async function teachBrain(input: {
     const existing = await db.knowledgePage.findFirst({ where: { sourceRef: input.sourceRef } });
     let noteId: string;
     if (existing) {
+      if (input.onlyIfUnedited && (existing.updatedById || existing.deletedAt)) return;
       await db.knowledgePage.updateMany({
-        where: { id: existing.id },
+        where: { id: existing.id, ...(input.onlyIfUnedited ? { updatedById: null, deletedAt: null } : {}) },
         // A fresh write from the app brings back a note someone had deleted in the Brain.
         data: { title: input.title, body: input.body, deletedAt: null, ...(input.folder ? { folder: input.folder } : {}) },
       });

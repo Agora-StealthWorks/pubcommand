@@ -88,7 +88,8 @@ export async function reteachPromoNotes(target: ReteachTarget, options: { dryRun
   for (;;) {
     const page = await platformTx((tx) =>
       tx.promo.findMany({
-        where: { deletedAt: null, mergedIntoId: null, id: { ...(cursor ? { gt: cursor } : {}), ...(only ? { in: only } : {}) } },
+        // Analysed promos of live organizations only.
+        where: { deletedAt: null, mergedIntoId: null, organization: { deletedAt: null }, analyses: { some: {} }, id: { ...(cursor ? { gt: cursor } : {}), ...(only ? { in: only } : {}) } },
         orderBy: { id: "asc" },
         take: batch,
         select: PROMO_SELECT,
@@ -147,7 +148,7 @@ export async function reteachPromoNotes(target: ReteachTarget, options: { dryRun
           else {
             counts.changed++;
             if (dryRun) continue;
-            await teachBrain({ organizationId: promo.organizationId, brandId: promo.brandId, source: "promo-analyzer", actorId: options.actorId ?? null, ...note });
+            await teachBrain({ organizationId: promo.organizationId, brandId: promo.brandId, source: "promo-analyzer", actorId: options.actorId ?? null, onlyIfUnedited: true, ...note });
             await appendOrgAudit(promo.organizationId, {
               actorId: options.actorId ?? null,
               action: "brain.promo_note_retaught",

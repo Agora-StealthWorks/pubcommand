@@ -27,3 +27,5 @@ apps: [promo-studio, knowledge, console]
 - The brain-vault import now audits through `appendOrgAudit` (promo created, Brain imported, order-form examples
   `packager.example.created` on `promo_training_example`).
 - Intel: captures not yet linked to registry gurus and lists (including VidRipper videos, which no Gmail sync touches) are linked every 5 minutes by `intel.video-capture` (`backfillAllRegistryLinks`, 100 per brand a run).
+- The refresh also writes a promo's brand Brain notes when they are missing (an analysis whose first teach failed, or an older format that only reached the Master Brain). Console copies and OxfordHub promos only get existing notes refreshed, never new ones.
+- The refresh never overwrites or brings back a note staff edited or deleted, even one changed while the job runs (`teachBrain` `onlyIfUnedited`), and covers analysed promos of live organizations only.

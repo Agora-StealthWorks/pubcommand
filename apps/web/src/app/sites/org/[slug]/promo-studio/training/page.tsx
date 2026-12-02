@@ -85,6 +85,7 @@ export default async function TrainingLibraryPage({
                 <div>
                   <Label htmlFor="ex-pub">Publication (optional)</Label>
                   <Input id="ex-pub" name="publication" maxLength={120} defaultValue={editingPublication ?? ""} />
+                  {editing ? <input type="hidden" name="publicationShown" value={editingPublication ?? ""} /> : null}
                 </div>
               </div>
               <div>

@@ -9,6 +9,7 @@
  * runs across organizations.
  */
 import { appendOrgAudit, appendPlatformAudit, platformTx, type Prisma } from "@pubcommand/db";
+import { after } from "next/server";
 import {
   autoLinksFromPublication, buildRegistryIndex, guruPublisherIds, handoffLinks, normalizeName, publicationFromCreativeCode, publicationLabel, registryForOrg, resolveGurus, resolvePromoType, resolvePublication, resolvePublisher,
   type BucketSource, type Candidate, type RegistryIndex, type Resolution,
@@ -303,9 +304,18 @@ export function linksChanged(counts: LinkCounts): boolean {
  */
 export function reteachLinkedPromos(promoIds: readonly (string | null | undefined)[], actorId: string | null = null): void {
   if (!promoIds.some(Boolean)) return;
-  void import("../promos/reteach")
-    .then((m) => m.reteachAfterLinkChange(promoIds, actorId))
-    .catch((error: unknown) => console.error("[promo-model] could not start the Brain note re-teach", error));
+  const run = () =>
+    import("../promos/reteach")
+      .then((m) => m.reteachPromoNotes({ promoIds: promoIds.filter((id): id is string => Boolean(id)) }, { actorId }))
+      .then(() => undefined)
+      .catch((error: unknown) => console.error("[promo-model] Brain note re-teach after a link change failed", error));
+  // `after` is registered synchronously, while the request is still open (registered later it may never run).
+  try {
+    after(run);
+  } catch {
+    // Outside a request (a job): run in the background now.
+    void run();
+  }
 }
 
 /**
