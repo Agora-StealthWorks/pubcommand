@@ -62,8 +62,11 @@ const magicLinks: MagicLinkStore = {
  * re-checking that the agent and its token are still live. Null for every other request.
  */
 export const readAgentPassFromRequest = cache(async (): Promise<AgentPass | null> => {
-  const pass = readAgentPass((await headers()).get(AGENT_HEADER));
+  const requestHeaders = await headers();
+  const pass = readAgentPass(requestHeaders.get(AGENT_HEADER));
   if (!pass) return null;
+  // A read-only pass (browsing, screenshots) never runs a server action.
+  if (pass.v && requestHeaders.get("next-action")) return null;
   const db = tenantDb(pass.h);
   const [agent, token] = await Promise.all([
     db.aiAgent.findFirst({ where: { id: pass.a, userId: pass.u }, select: { pausedAt: true, removedAt: true, scope: true, allowAdminActions: true } }),
@@ -71,7 +74,8 @@ export const readAgentPassFromRequest = cache(async (): Promise<AgentPass | null
   ]);
   if (!agent || agent.pausedAt || agent.removedAt || !token || token.revokedAt || (token.expiresAt && token.expiresAt <= new Date())) return null;
   // An organization agent works only in its own organization; only a platform agent gets full access.
-  if (agent.scope !== "platform" && (pass.o !== pass.h || pass.s)) return null;
+  // Viewing as a role, read-only browsing and other hosts are for platform agents only.
+  if (agent.scope !== "platform" && (pass.o !== pass.h || pass.s || pass.r || pass.v)) return null;
   return pass;
 });
 

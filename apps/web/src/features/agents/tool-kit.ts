@@ -1,11 +1,12 @@
 import type { AgentContext } from "./context";
+import type { ToolImage } from "./mcp";
 
 /** Shared pieces of the MCP tools: the tool shape, its error, and argument readers. */
 
 export class ToolError extends Error {}
 
 type JsonSchema = Record<string, unknown>;
-export type ToolResult = { data: unknown; targetType?: string; targetId?: string };
+export type ToolResult = { data: unknown; targetType?: string; targetId?: string; /** Images returned with the result (MCP image content), e.g. a screenshot. */ images?: ToolImage[] };
 export type Tool = {
   name: string;
   title: string;

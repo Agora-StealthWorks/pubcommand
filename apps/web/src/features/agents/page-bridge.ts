@@ -15,7 +15,22 @@ import { ToolError } from "./tool-kit";
  * permissions, validation and audit log, and its redirect message comes back as the result.
  */
 
-export type BridgeAgent = { userId: string; agentId: string; tokenId: string; homeOrganizationId: string; organizationId: string; organizationSlug: string; brandId: string | null; fullAccess: boolean };
+export type BridgeAgent = {
+  userId: string;
+  agentId: string;
+  tokenId: string;
+  homeOrganizationId: string;
+  organizationId: string;
+  organizationSlug: string;
+  brandId: string | null;
+  fullAccess: boolean;
+  /** Platform agents, read-only browsing: another host than the organization's (the app host, a custom domain). */
+  site?: { host: string; proto: string };
+  /** Platform agents, read-only browsing: view as a member with this role (never full access). */
+  role?: string | null;
+  /** Read-only pass: never runs a server action (browse_page, screenshot_page, qa_page, open_page with as_role). */
+  viewOnly?: boolean;
+};
 
 /** Pages agents never use: their own management and approvals, people's accounts, billing and domain purchases. */
 export const BLOCKED_PAGES = ["/agents", "/account", "/billing", "/settings/domains", "/api", "/login", "/logout", "/reset-password", "/sites", "/2fa"];
@@ -28,38 +43,75 @@ export function checkPath(path: string): string {
   return url.pathname + url.search;
 }
 
+/**
+ * Read-only browsing (platform agents): pages that are only blocked for using them (agents,
+ * billing, domains) can be viewed. Never sign-in, sign-out, password or 2FA pages, people's
+ * accounts, the API, token links (/p/...: someone's private review or research link), or any
+ * address that does something when opened (unsubscribe, opt-in, click and view tracking,
+ * downloads that mark a link used).
+ */
+const VIEW_BLOCKED = ["/account", "/api", "/login", "/logout", "/reset-password", "/sites", "/2fa", "/p", "/.well-known", "/agent-api"];
+const VIEW_BLOCKED_SEGMENT = /\/(sign-in|sign-out|set-password|verify|magic-link|unsubscribe|optin|sms|sync|go|px|submit|progress|zip|draft)(\/|$)/;
+
+/** True when a read-only browser may load this path (pages, and their images, styles and scripts). */
+export function viewPathAllowed(pathname: string): boolean {
+  return !VIEW_BLOCKED.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)) && !VIEW_BLOCKED_SEGMENT.test(pathname);
+}
+
+export function checkViewPath(path: string): string {
+  const value = path.trim();
+  if (!value.startsWith("/") || value.startsWith("//")) throw new ToolError("path must be a page, starting with /, e.g. /funnels or /l/my-funnel.");
+  const url = new URL(value, "http://x");
+  if (!viewPathAllowed(url.pathname)) throw new ToolError(`AI agents cannot open ${url.pathname}.`);
+  return url.pathname + url.search;
+}
+
 function orgHost(slug: string): { host: string; proto: string } {
   const root = rootDomain();
   const local = root === "localhost" || !root.includes(".");
   return { host: local ? `${slug}.${root}:${process.env.PORT ?? "3000"}` : `${slug}.${root}`, proto: local ? "http" : "https" };
 }
 
-function bridgeHeaders(agent: BridgeAgent): Record<string, string> {
-  const { host, proto } = orgHost(agent.organizationSlug);
+/** The host the agent's pages are on (the organization's, unless a platform agent browses another). */
+export function siteOf(agent: BridgeAgent): { host: string; proto: string } {
+  return agent.site ?? orgHost(agent.organizationSlug);
+}
+
+/** The pass a request carries: viewing as a role is read-only and never full access. */
+export function agentPassFor(agent: BridgeAgent): string {
+  const role = agent.role ?? null;
+  const viewOnly = Boolean(agent.viewOnly || role);
+  return makeAgentPass({ u: agent.userId, o: agent.organizationId, h: agent.homeOrganizationId, a: agent.agentId, t: agent.tokenId, b: agent.brandId, s: role ? false : agent.fullAccess, ...(role ? { r: role } : {}), ...(viewOnly ? { v: true } : {}) });
+}
+
+export function bridgeHeaders(agent: BridgeAgent): Record<string, string> {
+  const { host, proto } = siteOf(agent);
   return {
     "x-forwarded-host": host,
     "x-forwarded-proto": proto,
     "user-agent": "PubCommand-Agent/1.0",
-    [AGENT_HEADER]: makeAgentPass({ u: agent.userId, o: agent.organizationId, h: agent.homeOrganizationId, a: agent.agentId, t: agent.tokenId, b: agent.brandId, s: agent.fullAccess }),
+    [AGENT_HEADER]: agentPassFor(agent),
   };
 }
 
-const base = () => `http://127.0.0.1:${process.env.PORT ?? "3000"}`;
+export const bridgeBase = () => `http://127.0.0.1:${process.env.PORT ?? "3000"}`;
+const base = bridgeBase;
 
 /** A page (redirects followed on the same host), as the agent. */
-async function getPage(agent: BridgeAgent, path: string): Promise<{ path: string; status: number; html: string }> {
+export async function getPage(agent: BridgeAgent, path: string, check: (path: string) => string = checkPath): Promise<{ path: string; status: number; html: string; ms: number }> {
   let current = path;
+  const started = performance.now();
   for (let hop = 0; hop < 5; hop += 1) {
     const response = await fetch(`${base()}${current}`, { headers: bridgeHeaders(agent), redirect: "manual", signal: AbortSignal.timeout(30_000) });
     const location = response.headers.get("location");
     if (response.status >= 300 && response.status < 400 && location) {
-      const next = new URL(location, `http://${orgHost(agent.organizationSlug).host}`);
-      if (/\/login$/.test(next.pathname)) throw new ToolError("That page needs access this agent does not have.");
-      if (next.host !== orgHost(agent.organizationSlug).host && !location.startsWith("/")) throw new ToolError(`That page leads off the organization's app (${next.host}).`);
-      current = checkPath(next.pathname + next.search);
+      const next = new URL(location, `http://${siteOf(agent).host}`);
+      if (/\/login$/.test(next.pathname)) throw new ToolError(agent.role ? `A member with the role "${agent.role}" cannot open that page (it sends them to sign in).` : "That page needs access this agent does not have.");
+      if (next.host !== siteOf(agent).host && !location.startsWith("/")) throw new ToolError(`That page leads off the organization's app (${next.host}).`);
+      current = check(next.pathname + next.search);
       continue;
     }
-    return { path: current, status: response.status, html: await response.text() };
+    return { path: current, status: response.status, html: await response.text(), ms: Math.round(performance.now() - started) };
   }
   throw new ToolError("That page redirects too many times.");
 }
@@ -197,7 +249,8 @@ export function readPage(path: string, status: number, html: string): PageView {
 }
 
 export async function openPage(agent: BridgeAgent, rawPath: string): Promise<PageView> {
-  const page = await getPage(agent, checkPath(rawPath));
+  const check = agent.viewOnly || agent.role ? checkViewPath : checkPath;
+  const page = await getPage(agent, check(rawPath), check);
   if (page.status === 404) throw new ToolError("No such page here, or this agent may not open it.");
   if (page.status >= 500) throw new ToolError(`The page failed to load (${page.status}).`);
   return readPage(page.path, page.status, page.html);
@@ -244,6 +297,7 @@ export function submitForm(agent: BridgeAgent, rawPath: string, input: SubmitInp
 }
 
 async function submitFormNow(agent: BridgeAgent, rawPath: string, input: SubmitInput): Promise<SubmitResult> {
+  if (agent.viewOnly || agent.role) throw new ToolError("Viewing as a role is read-only: forms cannot be sent.");
   const path = checkPath(rawPath);
   const page = await getPage(agent, path);
   if (page.status >= 400) throw new ToolError(`The page did not load (${page.status}).`);
@@ -305,7 +359,7 @@ async function submitFormNow(agent: BridgeAgent, rawPath: string, input: SubmitI
   const response = await fetch(`${base()}${page.path}`, { method: "POST", headers: bridgeHeaders(agent), body, redirect: "manual", signal: AbortSignal.timeout(60_000) });
   const location = response.headers.get("location");
   if (response.status >= 300 && response.status < 400 && location) {
-    const next = new URL(location, `http://${orgHost(agent.organizationSlug).host}`);
+    const next = new URL(location, `http://${siteOf(agent).host}`);
     const notice = next.searchParams.get("notice");
     const error = next.searchParams.get("error");
     let after: PageView | null = null;
@@ -331,6 +385,7 @@ async function submitFormNow(agent: BridgeAgent, rawPath: string, input: SubmitI
 /** JSON endpoints made for agents (app/sites/org/[slug]/agent-api), for editors that have no HTML form. */
 export async function callAgentApi(agent: BridgeAgent, path: string, method: "GET" | "PUT" | "POST" = "GET", body?: unknown): Promise<Record<string, unknown>> {
   if (!path.startsWith("/agent-api/")) throw new ToolError("Not an agent endpoint.");
+  if (agent.viewOnly || agent.role) throw new ToolError("Viewing as a role is read-only.");
   const response = await fetch(`${base()}${path}`, {
     method,
     headers: { ...bridgeHeaders(agent), ...(body === undefined ? {} : { "content-type": "application/json" }) },
