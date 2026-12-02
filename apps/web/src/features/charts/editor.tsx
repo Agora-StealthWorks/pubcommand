@@ -32,6 +32,8 @@ export type EditorActions = {
   save: (input: { spec: unknown; chartId?: string | null; projectId?: string | null; name?: string; asCopy?: boolean }) => Promise<SaveResult>;
   createProject: (input: { name: string }) => Promise<{ ok: true; id: string; name: string } | { ok: false; error: string }>;
   saveTemplate: (input: { name: string; category: string; spec: unknown }) => Promise<{ ok: true; id: string } | { ok: false; error: string }>;
+  /** Optional so older callers (the viewport harness) keep working; template mode needs it. */
+  updateTemplate?: (input: { templateId: string; name: string; description?: string; category: string; spec: unknown }) => Promise<{ ok: true; id: string } | { ok: false; error: string }>;
   uploadImage: (form: FormData) => Promise<{ ok: true; id: string; aspect: number } | { ok: false; error: string }>;
   /** Optional so older callers (the viewport harness) keep working; without it the box is plain text. */
   searchTickers?: (query: string) => Promise<TickerHit[]>;
@@ -53,6 +55,8 @@ type Props = {
   initialSeries: EditorSeries | null;
   initialError: string | null;
   chartId: string | null;
+  /** Template mode: the editor saves its look back over this template instead of saving a chart. */
+  editingTemplate?: { id: string; name: string; description: string; category: string } | null;
   chartName: string;
   projectId: string | null;
   templates: EditorTemplate[];
@@ -311,6 +315,20 @@ export function ChartEditor(props: Props) {
     setProjectId(result.id);
   }
 
+  const editing = props.editingTemplate ?? null;
+  const [templateName, setTemplateName] = useState(editing?.name ?? "");
+  const [templateDescription, setTemplateDescription] = useState(editing?.description ?? "");
+  const [templateCategory, setTemplateCategory] = useState(editing?.category ?? "PROMO");
+
+  function updateTemplate() {
+    if (!editing || !props.actions.updateTemplate) return;
+    setNotice(null);
+    startSaving(async () => {
+      const result = await props.actions.updateTemplate!({ templateId: editing.id, name: templateName, description: templateDescription, category: templateCategory, spec });
+      setNotice(result.ok ? { tone: "ok", text: `Template "${templateName.trim()}" saved. New charts from it use this look; charts already made keep theirs.` } : { tone: "error", text: result.error });
+    });
+  }
+
   async function saveAsTemplate() {
     const name = window.prompt("Template name");
     if (!name) return;
@@ -397,6 +415,41 @@ export function ChartEditor(props: Props) {
             </ul>
           ) : null}
 
+          {editing ? (
+            <div className="rounded-xl border-2 border-accent bg-white p-3" data-testid="template-mode">
+              <p className="text-sm font-semibold text-ink">Editing a template</p>
+              <p className="mt-0.5 text-xs text-muted">Change the look with the controls, then save. The ticker and dates here are only for the preview.</p>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                <div className="min-w-0">
+                  <Label htmlFor="template-name">Template name</Label>
+                  <Input id="template-name" value={templateName} maxLength={120} onChange={(event) => setTemplateName(event.target.value)} />
+                </div>
+                <div className="min-w-0">
+                  <Label htmlFor="template-category">Type</Label>
+                  <select id="template-category" className="pc-control w-full" value={templateCategory} onChange={(event) => setTemplateCategory(event.target.value)}>
+                    <option value="PROMO">Promo</option>
+                    <option value="PUBLICATION">Publication</option>
+                  </select>
+                </div>
+                <div className="min-w-0 sm:col-span-2">
+                  <Label htmlFor="template-description">Description</Label>
+                  <Input id="template-description" value={templateDescription} maxLength={300} onChange={(event) => setTemplateDescription(event.target.value)} placeholder="What the look is for" />
+                </div>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button type="button" onClick={updateTemplate} disabled={saving || !templateName.trim()}>
+                  {saving ? "Saving…" : "Save template"}
+                </Button>
+                <Button type="button" variant="secondary" onClick={saveAsTemplate}>
+                  Save as new template
+                </Button>
+                <a href="/charts/templates" className="inline-flex min-h-11 items-center px-3 text-sm font-semibold text-muted">
+                  Back to templates
+                </a>
+              </div>
+              {notice ? <p className={`mt-2 text-sm ${notice.tone === "ok" ? "text-[#067647]" : "text-[#912018]"}`}>{notice.text}</p> : null}
+            </div>
+          ) : (
           <div className="rounded-xl border border-line bg-white p-3">
             <div className="flex flex-wrap items-end gap-2">
               <div className="min-w-0 flex-1">
@@ -443,6 +496,7 @@ export function ChartEditor(props: Props) {
               Downloads save the chart first, with the exact bars drawn, so every figure can be traced. PDF and AI are vector (live text, Illustrator opens the AI file); “SVG + fonts” carries its own Inter.
             </p>
           </div>
+          )}
         </div>
       </section>
 

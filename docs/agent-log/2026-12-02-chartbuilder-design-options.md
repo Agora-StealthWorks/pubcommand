@@ -47,3 +47,6 @@ arrow, label drag offset, date grid and smaller items.
   built-in browser pane has its own sign-ins, separate from Chrome. Check live rows, not code: 8 of the 22 built-in
   templates had been edited in the old app after seeding (one renamed to "DPS Purple").
 - **Open:** logos from the old templates (MTA, First Move, Matt's Private Wire, XAI…) need re-adding with + Image.
+
+## Follow-up: edit templates (same day)
+- Pencil **Edit** on each template opens the editor in template mode (`?editTemplate=`), saved by `updateTemplateAction` (audited `chart.template.updated`). Team templates: anyone with ChartBuilder; starters: charts.write.

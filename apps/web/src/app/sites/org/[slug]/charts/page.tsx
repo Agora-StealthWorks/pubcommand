@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { Denied } from "@/components/ui";
-import { createProjectAction, fetchSeriesAction, saveChartAction, saveTemplateAction, searchTickersAction, uploadImageAction } from "@/features/charts/actions";
-import { chartsAccess } from "@/features/charts/context";
+import { createProjectAction, fetchSeriesAction, saveChartAction, saveTemplateAction, searchTickersAction, updateTemplateAction, uploadImageAction } from "@/features/charts/actions";
+import { canEditTemplate, chartsAccess } from "@/features/charts/context";
 import { listProjects } from "@/features/charts/data";
 import { ChartEditor } from "@/features/charts/editor";
 import { loadSeries, marketStatus, todayIso } from "@/features/charts/market";
@@ -11,7 +11,7 @@ import { getOrgContext } from "@/lib/org";
 import { applyStyle } from "../../../../../../../../modules/charts/spec";
 import { defaultSpec } from "../../../../../../../../modules/charts/templates";
 
-export default async function ChartsEditorPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ chart?: string; template?: string }> }) {
+export default async function ChartsEditorPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ chart?: string; template?: string; editTemplate?: string }> }) {
   const { slug } = await params;
   const query = await searchParams;
   const ctx = await getOrgContext(slug);
@@ -23,14 +23,19 @@ export default async function ChartsEditorPage({ params, searchParams }: { param
   const status = marketStatus();
   const connected = status.massive || status.tiingo;
 
-  const stored = query.chart ? await loadChart(organizationId, brandId, query.chart) : null;
+  // ?editTemplate=<id>: the editor in template mode, saving the look back over that template.
+  const editing = query.editTemplate ? (templates.find((item) => item.id === query.editTemplate) ?? null) : null;
+  if (editing && !canEditTemplate(editing, access)) return <Denied title="Only a ChartBuilder admin (charts.write) can edit a starter template." />;
+  const stored = !editing && query.chart ? await loadChart(organizationId, brandId, query.chart) : null;
   let spec;
   if (stored) {
     spec = stored.spec;
   } else {
-    const template = templates.find((item) => item.id === query.template) ?? templates[0];
+    const template = editing ?? templates.find((item) => item.id === query.template) ?? templates[0];
     spec = defaultSpec(todayIso(), template?.style, template?.id ?? null);
     if (template) spec = applyStyle(spec, template.style, template.id);
+    // A template is edited at the size it was designed at.
+    if (editing) spec.size = { preset: "custom", w: editing.style.design.w, h: editing.style.design.h };
     if (!connected) spec.data = { ...spec.data, symbol: "CSV", csv: SAMPLE_CSV, period: "MAX" };
   }
   // Reopened charts show the exact bars that were saved; new charts load fresh data.
@@ -40,7 +45,8 @@ export default async function ChartsEditorPage({ params, searchParams }: { param
 
   return (
     <ChartEditor
-      key={stored?.id ?? "new"}
+      key={editing ? `template-${editing.id}` : (stored?.id ?? "new")}
+      editingTemplate={editing ? { id: editing.id, name: editing.name, description: editing.description, category: editing.category } : null}
       initialSpec={spec}
       initialSeries={loaded.ok ? loaded.series : null}
       initialError={loaded.ok ? null : loaded.error}
@@ -54,7 +60,7 @@ export default async function ChartsEditorPage({ params, searchParams }: { param
           ? null
           : "Market data is not connected yet: MASSIVE_API_KEY and TIINGO_API_KEY are not set, so tickers cannot load. FRED series (FRED:DGS10) and pasted CSV work now. The chart below uses example CSV data."
       }
-      actions={{ fetchSeries: fetchSeriesAction, save: saveChartAction, createProject: createProjectAction, saveTemplate: saveTemplateAction, uploadImage: uploadImageAction, searchTickers: searchTickersAction }}
+      actions={{ fetchSeries: fetchSeriesAction, save: saveChartAction, createProject: createProjectAction, saveTemplate: saveTemplateAction, updateTemplate: updateTemplateAction, uploadImage: uploadImageAction, searchTickers: searchTickersAction }}
     />
   );
 }

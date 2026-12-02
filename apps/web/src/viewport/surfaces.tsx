@@ -570,6 +570,29 @@ export async function ViewportSurface({
     );
   }
 
+  if (route === "org/charts/edit-template") {
+    return (
+      <div data-surface="charts-template">
+        {orgFrame(
+          "/charts",
+          <ChartEditor
+            initialSpec={defaultSpec("2026-01-01")}
+            editingTemplate={{ id: "viewport-template", name: "A template with a long name for the viewport check", description: "Example description", category: "PROMO" }}
+            initialSeries={{ symbol: "EXMPL", name: "Example Corporation With A Very Long Name", source: "example data", unit: "$", warnings: [], bars: viewportBars() }}
+            initialError={null}
+            chartId={null}
+            chartName=""
+            projectId={null}
+            templates={[]}
+            projects={[{ id: "viewport-project", name: "A project with a long name for the viewport check" }]}
+            marketNote="Market data is not connected yet: MASSIVE_API_KEY and TIINGO_API_KEY are not set."
+            actions={{ fetchSeries: fetchSeriesAction, save: saveChartAction, createProject: createProjectAction, saveTemplate: saveTemplateAction, uploadImage: uploadImageAction }}
+          />,
+        )}
+      </div>
+    );
+  }
+
   if (route === "org/search") {
     return (
       <div data-surface="search">
