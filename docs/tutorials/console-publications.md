@@ -129,11 +129,11 @@ Use this when a brand's publications belong under another brand (for example, a 
 What it does:
 
 - Every publication of the brand moves to the brand you picked, with its lists, emails, inboxes and promos. If the new brand is under another publisher, they move to that publisher too.
-- Each publication keeps its name, pub code and Publication Setup record.
+- Each publication keeps its name, pub code and Publication Setup record. If its Publication Setup record is in another PubCommand brand of the same organization, the record moves too, with its issues, send-stat lists, calendar promos, testimonials and Track Record service. If the new brand isn't linked to a PubCommand brand yet, it is linked to the organization's brand with the same name when there is exactly one.
 - With **Then remove …** ticked and everything moved, the old brand is removed and its name becomes an **Also called** name of the new brand. Reporting's Affiliate, promos and the Brain then show the new brand wherever the old name appears, including sales sheets that still use it. You land on the new brand's page.
 - Unticked (or if some publications could not move), the old brand stays. A brand with no publications shows **Fold into another brand** instead: pick the brand and click **Fold … in** to do the same later.
 - A brand linked to a PubCommand organization's brand can't be removed this way: unlink it first (**Edit brand** → PubCommand brand: not linked).
-- The green message says how many moved and names any that didn't, with the reason. Two reasons are possible: the publication's **Publication Setup** record belongs to a different PubCommand brand than the one you picked (its record decides its brand), or its pub code is already used under the new publisher.
+- The green message says how many moved and names any that didn't, with the reason. Possible reasons: its **Publication Setup** record is in another organization, the new brand has no PubCommand brand (pick one under **Edit brand** and move again), or its pub code is already used under the new publisher or brand.
 
 ## Merge duplicate lists (iSpy → Lists)
 

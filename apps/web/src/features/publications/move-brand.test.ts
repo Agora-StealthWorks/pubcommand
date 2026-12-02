@@ -28,6 +28,9 @@ describe("moving a brand's publications to another brand", () => {
     const brand = await db.brand.create({ data: { organizationId: org.id, name: `Move Brand ${S}`, slug: `mv-${suffix}`, niche: "finance" } });
     const user = await db.user.create({ data: { email: `mv-${suffix}@example.com`, name: "Move staff" } });
     Object.assign(ids, { plan: plan.id, org: org.id, brand: brand.id, user: user.id });
+    ids.brand2 = (await db.brand.create({ data: { organizationId: org.id, name: `Paradigm PC ${S}`, slug: `mvp-${suffix}`, niche: "finance" } })).id;
+    ids.cal3 = (await tenantDb(org.id).calendarPublication.create({ data: { organizationId: org.id, brandId: brand.id, code: `AL${S.slice(0, 4)}`, name: `Alpha Letter ${S}`, slug: `al-${suffix}` } })).id;
+    ids.issue = (await tenantDb(org.id).calendarIssue.create({ data: { organizationId: org.id, brandId: brand.id, publicationCode: `AL${S.slice(0, 4)}`, title: `Issue ${S}` } })).id;
     ids.cal2 = (await tenantDb(org.id).calendarPublication.create({ data: { organizationId: org.id, brandId: brand.id, code: `MW${S.slice(0, 4)}`, name: `Setup Two ${S}`, slug: `mw-${suffix}` } })).id;
     ids.cal = (await tenantDb(org.id).calendarPublication.create({ data: { organizationId: org.id, brandId: brand.id, code: `MV${S.slice(0, 4)}`, name: `Setup Pub ${S}`, slug: `mv-${suffix}` } })).id;
     await platformTx(async (tx) => {
@@ -50,6 +53,11 @@ describe("moving a brand's publications to another brand", () => {
       ids.gone = (await tx.ispyPublication.create({ data: { publisherId: ids.pubrA, brandId: ids.from, name: `Gone Letter ${S}`, deletedAt: new Date() } })).id;
       // An empty brand linked to a PubCommand brand: never folded.
       ids.linkedEmpty = (await tx.ispyBrand.create({ data: { publisherId: ids.pubrA, name: `Linked Empty ${S}`, linkedBrandId: ids.brand } })).id;
+      // Record move: Founders Org brand (unlinked) holds Alpha Letter, whose record is in Move Brand; the target is
+      // linked to another PubCommand brand of the same organization.
+      ids.tfFrom = (await tx.ispyBrand.create({ data: { publisherId: ids.pubrOrg, name: `TF ${S}` } })).id;
+      ids.ppInto = (await tx.ispyBrand.create({ data: { publisherId: ids.pubrOrg, name: `PP ${S}`, linkedBrandId: ids.brand2 } })).id;
+      ids.p5 = (await tx.ispyPublication.create({ data: { publisherId: ids.pubrOrg, brandId: ids.tfFrom, name: `Alpha Letter ${S}`, code: `AL${S.slice(0, 4)}`, linkedCalendarPublicationId: ids.cal3, linkedBrandId: ids.brand, linkedOrganizationId: ids.org } })).id;
       ids.l1 = (await tx.ispyList.create({ data: { publisherId: ids.pubrA, publicationId: ids.p1, name: `Letter One Daily ${S}` } })).id;
     });
   });
@@ -62,10 +70,11 @@ describe("moving a brand's publications to another brand", () => {
       await tx.ispyPublisher.deleteMany({ where: { name: { endsWith: S } } });
     });
     const db = rawPrisma();
-    await tenantDb(ids.org).calendarPublication.deleteMany({ where: { id: { in: [ids.cal, ids.cal2] } } });
+    await tenantDb(ids.org).calendarIssue.deleteMany({ where: { id: ids.issue } });
+    await tenantDb(ids.org).calendarPublication.deleteMany({ where: { id: { in: [ids.cal, ids.cal2, ids.cal3] } } });
     await db.platformAuditLog.deleteMany({ where: { actorId: ids.user } }).catch(() => undefined);
     await db.user.deleteMany({ where: { id: ids.user } });
-    await db.brand.deleteMany({ where: { id: ids.brand } });
+    await db.brand.deleteMany({ where: { id: { in: [ids.brand, ids.brand2] } } });
     await db.organization.deleteMany({ where: { id: ids.org } });
     await db.plan.deleteMany({ where: { id: ids.plan } });
   });
@@ -141,5 +150,19 @@ describe("moving a brand's publications to another brand", () => {
     expect(await foldEmptyBrand(ids.from, ids.into, ids.user)).toMatchObject({ ok: true, aliasesAdded: [`Founders ${S}`] });
     const gone = await platformTx((tx) => tx.ispyPublication.findUnique({ where: { id: ids.gone }, select: { brandId: true, publisherId: true } }));
     expect(gone).toEqual({ brandId: null, publisherId: ids.pubrA });
+  });
+
+  it("moves a publication with its Setup record (and its issues) to the target's PubCommand brand, then folds", async () => {
+    const result = await moveBrandPublications(ids.tfFrom, ids.ppInto, ids.user);
+    expect(result).toMatchObject({ ok: true, moved: [`Alpha Letter ${S}`], skipped: [] });
+    const [p5, cal3, issue] = await Promise.all([
+      platformTx((tx) => tx.ispyPublication.findUnique({ where: { id: ids.p5 }, select: { brandId: true, linkedCalendarPublicationId: true } })),
+      platformTx((tx) => tx.calendarPublication.findUnique({ where: { id: ids.cal3 }, select: { brandId: true } })),
+      platformTx((tx) => tx.calendarIssue.findUnique({ where: { id: ids.issue }, select: { brandId: true } })),
+    ]);
+    expect(p5).toEqual({ brandId: ids.ppInto, linkedCalendarPublicationId: ids.cal3 });
+    expect(cal3?.brandId).toBe(ids.brand2);
+    expect(issue?.brandId).toBe(ids.brand2);
+    expect(await foldEmptyBrand(ids.tfFrom, ids.ppInto, ids.user)).toMatchObject({ ok: true });
   });
 });
