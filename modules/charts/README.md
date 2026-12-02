@@ -88,7 +88,8 @@ locked starter templates and anyone's projects.
 - `/charts` editor (`?chart=<id>` reopens, `?template=<id>` starts from a template)
 - `/charts/projects`, `/charts/projects/<id>` (ZIP of all charts)
 - `/charts/bulk`, `/charts/bulk/<batchId>` (up to 100 rows, 4 at a time, ZIP, save to project)
-- `/charts/templates`
+- `/charts/templates` (Edit, the pencil, opens `/charts?editTemplate=<id>`: the editor in template mode, saving the
+  look back with `updateTemplateAction`. Team templates: anyone with ChartBuilder; starters: charts.write.)
 - `/charts/c/<id>/export?format=png|jpg|svg|pdf|ai` (`&scale=1-4`, SVG `&fonts=embed`)
 - `/charts/api` bot API keys, call log and reference
 

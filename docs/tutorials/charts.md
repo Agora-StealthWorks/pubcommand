@@ -63,6 +63,19 @@ Click a **+** button under **Annotations**, then drag the item on the chart:
 - **+ Arrow**: **Curve** or **Straight**, a **Filled**, **Open** or no head, **Head size**, **Tapered (thin at the tail)**, and **Color by performance** (it points down on a loss).
 - **+ Dot**: make it **Hollow**, add a **Halo**, or give it its **Own center color**.
 
+## Edit a template
+
+1. Open **ChartBuilder** and click **Templates**.
+2. On the template you want to change, click **Edit** (the pencil).
+3. The editor opens in template mode. Change the look with the **Design**, **Headline** and **Annotations** controls. The ticker and dates are only for the preview.
+4. Change the **Template name**, **Type** or **Description** if you like.
+5. Click **Save template**. Or click **Save as new template** to keep the original and save a copy.
+
+Tips:
+- New charts made from the template use the new look. Charts you already made keep theirs.
+- Anyone who uses ChartBuilder can edit the team's templates. Starter templates (the built-in and OxfordHub ones) can only be edited by a ChartBuilder admin.
+- This is how to put a logo back on an OxfordHub template: **Edit** it, add the logo with **+ Image**, then **Save template**.
+
 ## Good to know
 
 - Headline numbers come from the data, so they're always right.
@@ -81,6 +94,6 @@ Click a **+** button under **Annotations**, then drag the item on the chart:
 
 **Can I save a look and reuse it?** Yes. Save it as one of your **Templates**.
 
-**Where are the templates from the old OxfordHub Chart Builder?** In the **Template** menu under **Design**. Everyone has the promo looks (Midnight Navy, Black Arrow, Two-Tier Gold and more). The Oxford Group also has Oxford Club Clean, and Monument Traders Alliance has its own (MTA Light, MTA Dark, XAI Template, First Move Template and the others). Logos from the old templates did not come across: add yours with **+ Image** and save the template again.
+**Where are the templates from the old OxfordHub Chart Builder?** In the **Template** menu under **Design**. Everyone has the promo looks (Midnight Navy, Black Arrow, Two-Tier Gold and more). The Oxford Group also has Oxford Club Clean, and Monument Traders Alliance has its own (MTA Light, MTA Dark, XAI Template, First Move Template and the others). Logos from the old templates did not come across: click **Edit** on the template, add yours with **+ Image**, and click **Save template**.
 
 **Why does my line fill the whole chart now?** In **Y axis · prices**, **Range** has two "Fit the data" choices. **Fit the data (tight)** hugs the high and low, like the old OxfordHub charts. **Fit the data (round numbers)** rounds the axis out to round numbers.

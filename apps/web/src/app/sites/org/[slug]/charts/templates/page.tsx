@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
 import { deleteTemplateForm } from "@/features/charts/actions";
-import { chartsAccess } from "@/features/charts/context";
+import { canEditTemplate, chartsAccess } from "@/features/charts/context";
 import { listTemplates } from "@/features/charts/server";
 import { getOrgContext } from "@/lib/org";
 import { renderChartSvg } from "../../../../../../../../../modules/charts/render";
@@ -32,14 +32,15 @@ export default async function ChartTemplatesPage({ params, searchParams }: { par
     <div className="space-y-4">
       <Flash error={query.error} notice={query.notice} />
       <p className="max-w-2xl text-sm text-muted">
-        Templates are shared by the whole team. Make one from the editor with “Save as template”. Starters are locked: only ChartBuilder admins (charts.write) can delete them. Previews use example
-        data.
+        Templates are shared by the whole team. Make one from the editor with “Save as template”, or change one with the pencil. Starters are locked: only ChartBuilder admins (charts.write)
+        can edit or delete them. Previews use example data.
       </p>
       <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {templates.map((template, index) => {
           const spec = normalizeSpec({ ...template.style, size: { preset: "custom", w: template.style.design.w, h: template.style.design.h }, title: "Example ({ticker})", data: { symbol: "EXMPL" } }, "2026-01-01");
           const svg = renderChartSvg({ spec, bars, meta: { ticker: "EXMPL", name: "Example", source: "example data", unit: "$" }, idPrefix: `t${index}` }).replace(/width="\d+" height="\d+"/, 'width="100%"');
           const removable = template.locked ? access.canManage : template.createdById === access.scope.actorId || access.canManage;
+          const editable = canEditTemplate(template, access);
           return (
             <li key={template.id} className="min-w-0 overflow-hidden rounded-xl border border-line bg-white">
               <div className="[&_svg]:block [&_svg]:h-auto [&_svg]:w-full" dangerouslySetInnerHTML={{ __html: svg }} />
@@ -52,6 +53,20 @@ export default async function ChartTemplatesPage({ params, searchParams }: { par
                   <Link href={`/charts?template=${template.id}`} className="inline-flex min-h-9 items-center rounded-md bg-accent px-3 text-sm font-semibold text-white">
                     Use
                   </Link>
+                  {editable ? (
+                    <Link
+                      href={`/charts?editTemplate=${template.id}`}
+                      aria-label={`Edit ${template.name}`}
+                      title="Edit template"
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-line bg-white px-3 text-sm font-semibold text-ink hover:bg-canvas"
+                    >
+                      <svg aria-hidden viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
+                        <path d="M13.5 3.5l3 3L7 16H4v-3l9.5-9.5z" />
+                        <path d="M11.5 5.5l3 3" />
+                      </svg>
+                      Edit
+                    </Link>
+                  ) : null}
                   {removable ? (
                     <form action={deleteTemplateForm} className="ml-auto">
                       <input type="hidden" name="templateId" value={template.id} />
