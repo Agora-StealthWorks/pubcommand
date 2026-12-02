@@ -149,7 +149,7 @@ details in audit metadata.
   default `DATABASE_URL` matches it). Elsewhere use the one from `README.md`. If none can start,
   database tests may fail with a connection error: say so in the PR and let CI run them. Do not
   spend time setting one up.
-- CI (`.github/workflows/ci.yml`) runs the full suite on every push: lint, typecheck, every test
+- CI (`.github/workflows/ci.yml`) runs on every pull request and every push to `main` (a branch push alone does not run it; open the PR). A newer push to a PR cancels its older run. Three parallel jobs: lint + typecheck, every test
   against Postgres, and the web build. CI green is the gate for merging to `main`.
 - Merging to `main` deploys the `pubcommand` service on Railway. Migrations run on boot.
 - Database changes need a migration in `packages/db/prisma/schema/migrations/`.
