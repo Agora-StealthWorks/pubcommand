@@ -1,3 +1,5 @@
+import { loadPublicationTypes } from "@/features/publication-types/store";
+import { pickerTypes } from "@/features/publication-types/core";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Flash } from "@/components/ui";
@@ -15,6 +17,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Console → Publications → a publication: identity, its Publication Setup (wiki) details, lists, gurus, emails, promos. */
 export default async function PublicationProfilePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; notice?: string }> }) {
+  const types = await loadPublicationTypes();
   const { id } = await params;
   const query = await searchParams;
   if (!UUID.test(id)) notFound();
@@ -42,13 +45,13 @@ export default async function PublicationProfilePage({ params, searchParams }: {
           </>
         }
       />
-      <PublicationIdentityForm publication={p.publication} />
+      <PublicationIdentityForm publication={p.publication} types={pickerTypes(types, p.publication.funnel)} />
 
       <Section title="Record">
         <Facts
           items={[
             ["Pub code", p.publication.code ?? "—"],
-            ["Publication type", funnelLabel(p.publication.funnel)],
+            ["Publication type", funnelLabel(p.publication.funnel, types)],
             ["List size", size ? <Link key="s" href="/reporting/publications" className={linkCls}>{`${size.size.toLocaleString("en-US")} active customers (${size.date})`}</Link> : "—"],
             ["Also called", p.publication.aliases.join(", ") || "—"],
             ["Organization", p.organization ? <Link key="o" href={`/orgs/${p.organization.id}`} className={linkCls}>{p.organization.name}</Link> : "—"],

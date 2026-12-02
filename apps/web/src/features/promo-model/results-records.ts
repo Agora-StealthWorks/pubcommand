@@ -5,6 +5,7 @@ import { CONSOLE_SLUG, isCreativeCodeKey, normalizeTitle } from "./dedupe";
 import { loadPlacementContext, placeCode } from "./code-placement";
 import { autoLinksFromPublication, resolvePromoType } from "./registry-core";
 import { loadRegistryIndex, orgRegistry } from "./registry-links";
+import { loadPublicationTypes } from "../publication-types/store";
 
 /**
  * Promo Model: a promo record for every mailed promo with results (job promo-model.results-records; docs/PROMO-MODEL.md,
@@ -223,6 +224,7 @@ async function createRecords(options: ResultsRecordsOptions): Promise<ResultsRec
     todo.push(f);
   }
   const placing = await loadPlacementContext(index, todo.map((f) => f.codeKey));
+  const types = await loadPublicationTypes();
   const { orgs } = placing;
 
   let consoleOrgId = options.consoleOrganizationId ?? (await platformTx((tx) => tx.organization.findFirst({ where: { slug: CONSOLE_SLUG }, select: { id: true } })))?.id ?? null;
@@ -269,7 +271,7 @@ async function createRecords(options: ResultsRecordsOptions): Promise<ResultsRec
       const publicationId = place.publicationId && visible.publicationById.has(place.publicationId) ? place.publicationId : null;
       const publisherId = place.publisherId && visible.publisherById.has(place.publisherId) ? place.publisherId : null;
       const guruIds = publicationId ? autoLinksFromPublication(visible, publicationId).guruIds : [];
-      const type = resolvePromoType({ bucket: null, bucketSource: null, promoType }, publicationId ? visible.publicationById.get(publicationId)?.funnel : null);
+      const type = resolvePromoType({ bucket: null, bucketSource: null, promoType }, publicationId ? visible.publicationById.get(publicationId)?.funnel : null, types);
       const orgId = organizationId;
       const ownership = place.organizationId ? "internal" : place.ownership;
 

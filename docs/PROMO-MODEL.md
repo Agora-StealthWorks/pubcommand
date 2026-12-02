@@ -463,6 +463,60 @@ says who decided; the promo record shows it next to the type, and the Promo Dire
 It is recomputed when the promo's publication link or the publication's funnel changes, and before scoring; a changed
 bucket is audited (`promo.bucket_set` with its source). Choosing "Automatic" in Scoring details clears a staff override.
 
+## Publication types and the model's groups
+
+A publication's type comes from the site-wide list of publication types (`publication_types`, Console → Admin
+Settings → Publication types; `docs/DATA-MODEL.md`). Each type says how the Promo Model grades its promos
+("Graded by the Promo Model as", `publication_types.model_group`):
+
+| Type (seeded) | Graded as | What happens to its promos |
+| --- | --- | --- |
+| Front-end (`front_end`) | Front-end | Bucket `front_end`, as before |
+| Back-end (`back_end`) | Back-end | Bucket `back_end`, as before |
+| Pro (`pro`) | Separate (not graded yet) | No bucket and no grade: "Not graded yet: the Promo Model grades only Front-end and Back-end promos." |
+| (any other) | Front-end, Back-end, Separate (not graded yet) or Never graded | Front-end / Back-end: that bucket. Separate / Never graded: no bucket, no grade |
+
+The model keeps exactly two groups. Pro is its own thing: its promos are compared only with other Pro promos, never
+with front-end or back-end. The model cannot grade a third group yet, so Pro promos are **not graded yet**:
+
+- `resolvePromoType` gives a promo whose publication's type is its own group or not graded `bucket = null`,
+  `bucket_source = 'publication'`, ahead of every other rule (a staff override or Jev guess cannot put it in
+  front-end or back-end). `bucketOf` returns no bucket for such a promo (never its Analyzer type).
+- Scoring stops before any reading with "Not graded yet: the Promo Model grades only Front-end and Back-end promos."
+  (status skipped, nothing spent).
+- The nightly same-list pull leaves their codes out (`run-pull.ts#ungradedCodeKeys`: codes of promos with no bucket
+  and source `publication`), so they never get a front-end or back-end pull rank, and front-end and back-end ranks
+  are computed among those groups only. With no such promos the pull is exactly as before.
+- **Results and predictions recorded before a publication became ungraded never count.** Every read that ranks,
+  compares or tracks promos leaves out ungraded promos (`ungraded.ts`: promos with no bucket and source `publication`,
+  and every code of theirs): the head-to-head group of the product's own promos (`pipeline.ts#ownProductPromos`, which
+  also never maps an unknown bucket to front-end), the product average's measured results
+  (`extraPastPromos`), the playground's production promos, the tracking report and the backtest data
+  (`run-brain.ts#loadTrackedPredictions`, `loadPastResults`), and the nightly fill of predictions' pull ranks
+  (`run-pull.ts`: a prediction of an ungraded promo, by its promo or one of its codes, is never filled). With no
+  ungraded promos all of these are exactly as before.
+- A person cannot give such a promo a front-end or back-end bucket: Scoring details' save refuses it
+  (`registry-links.ts#setStaffBucket`, read in the same transaction) and the type is re-resolved after every write.
+- The promo record shows the type's name (Pro) with the reason once, in its header, and the "Publication type" field
+  is read-only ("Set by its publication's type (Publications)."). The Promo Directory's Tier cell shows "Not graded"
+  (the reason in its tooltip), on phones too. The Promo Directory shows Pro in its Type column, and its Type filter
+  lists every type (Front-end / Back-end filter by bucket; Pro by the publication's type, read at display time).
+  Agent tools (`promo_model_get`, the promo insight tools) add `not_graded` and `publication_type`.
+- Changing a type's grading in the console re-resolves the promos of every live publication with that type (audited
+  per promo as `promo.bucket_set`). A rename re-teaches the Brain notes of its publications and of their publishers
+  and brands; saving without a change re-teaches nothing.
+- **Cache lag.** The list is cached per process for a minute (`publication-types/store.ts#loadPublicationTypes`, on
+  `globalThis`); a change clears the cache of the process that made it. Other processes (the worker, another web
+  instance) can show the old names and gradings for up to 60 seconds. Paths that store a grade do not wait for it:
+  `refreshPromoTypes` and `setStaffBucket` read the list inside their own transaction, so a re-grade, a link change or
+  a staff choice always uses the current list.
+
+To grade Pro as its own group later the model needs: a Pro pull (Reporting files sales only as FRONTEND / BACKEND, so
+the pull would group by the promo's publication type instead of `sales_records.pub_type`, and decide orders vs sales
+for Pro), a third percentile distribution and tracking group (pipeline, `promo_predictions.bucket`, tracking and the
+backtest tables), and enough measured Pro promos to fit or at least check the model on them. Predictions and frozen
+30-day pulls made before a publication became Pro are kept as they were.
+
 ## Publisher, publication and gurus come from the Publications registry
 
 A promo links to its publisher (`promos.publisher_ref_id`), publication (`promos.publication_ref_id`) and gurus

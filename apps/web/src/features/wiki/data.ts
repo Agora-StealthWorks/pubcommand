@@ -4,6 +4,7 @@ import { approvedCounts, approvedForEditor, approvedForPublication, latestApprov
 import { matchPublication } from "../../../../../modules/pubsetup/brain";
 import { OWNER_VISIBLE } from "../promo-model/visibility";
 import { ispyDb } from "../ispy/db";
+import { withPublicationTypes } from "../publication-types/store";
 
 /**
  * The wiki's loaders. Publications, editors and branding come only from the
@@ -12,12 +13,15 @@ import { ispyDb } from "../ispy/db";
  */
 
 export async function wikiLists(organizationId: string, brandId: string) {
-  const [publications, editors, counts] = await Promise.all([
+  const [setup, editors, counts] = await Promise.all([
     getPublications(organizationId, brandId),
     getEditors(organizationId, brandId),
     approvedCounts(organizationId, brandId),
   ]);
-  return { publications, editors, counts };
+  // Each publication's type (Front-end, Back-end, Pro…) from its Publications registry record, read now: the wiki
+  // gives each type its own section (groupByFunnel with `types`).
+  const { publications, types } = await withPublicationTypes(setup);
+  return { publications, editors, counts, types };
 }
 
 export async function wikiHome(organizationId: string, brandId: string, options: { testimonials: boolean }) {

@@ -16,6 +16,8 @@ import {
 } from "./registry-core";
 import { readBreakdown } from "./review-parse";
 import type { PromoBucket } from "./view-types";
+import { loadPublicationTypes, readPublicationTypes } from "../publication-types/store";
+import { isUngradedType, ungradedReason } from "../publication-types/core";
 
 export * from "./registry-core";
 
@@ -51,7 +53,7 @@ export async function readRegistryIndex(tx: Tx): Promise<RegistryIndex> {
     publishers: publishers.map((p) => ({ ...p, organizationName: p.linkedOrganizationId ? (orgName.get(p.linkedOrganizationId) ?? null) : null })),
     publications: publications.map((p) => ({
       id: p.id, publisherId: p.publisherId, name: p.name, aliases: p.aliases, code: p.code,
-      funnel: p.funnel === "front_end" || p.funnel === "back_end" ? p.funnel : null,
+      funnel: p.funnel,
       // The publication's gurus are its editors; contributors (support staff) are left out of menus and matching.
       guruIds: p.gurus.filter((g) => g.role === "editor").map((g) => g.guruId),
       editorIds: p.gurus.filter((g) => g.role === "editor").map((g) => g.guruId),
@@ -123,7 +125,14 @@ const TYPE_SELECT = { id: true, organizationId: true, bucket: true, bucketSource
 /** The promo's type now (registry-core resolvePromoType with its publication's funnel). */
 export async function resolvedTypeOf(promo: Pick<TypeRow, "bucket" | "bucketSource" | "promoType" | "publicationRefId">): Promise<{ bucket: PromoBucket | null; source: BucketSource | null }> {
   const funnel = promo.publicationRefId ? (await loadRegistryIndex()).publicationById.get(promo.publicationRefId)?.funnel ?? null : null;
-  return resolvePromoType(promo, funnel);
+  return resolvePromoType(promo, funnel, await loadPublicationTypes());
+}
+
+/** Why a promo linked to this publication is not graded ("Not graded yet: the Promo Model grades only Front-end and Back-end promos."), else null. */
+export async function ungradedReasonOfPromo(publicationRefId: string | null | undefined): Promise<string | null> {
+  if (!publicationRefId) return null;
+  const key = (await loadRegistryIndex()).publicationById.get(publicationRefId)?.funnel ?? null;
+  return ungradedReason(await loadPublicationTypes(), key);
 }
 
 /**
@@ -136,10 +145,12 @@ export async function refreshPromoTypes(tx: Tx, promoIds: readonly string[], act
   const rows: TypeRow[] = await tx.promo.findMany({ where: { id: { in: [...promoIds] } }, select: TYPE_SELECT });
   const pubIds = [...new Set(rows.map((r) => r.publicationRefId).filter((x): x is string => Boolean(x)))];
   const funnels = new Map((pubIds.length ? await tx.ispyPublication.findMany({ where: { id: { in: pubIds } }, select: { id: true, funnel: true } }) : []).map((p) => [p.id, p.funnel]));
+  // Read in this transaction: a grading change in Console → Publication types re-resolves promos right after it.
+  const types = await readPublicationTypes(tx);
   let changed = 0;
   const audits: { orgId: string; promoId: string; bucket: string | null; previous: string | null; source: string | null }[] = [];
   for (const r of rows) {
-    const next = resolvePromoType(r, r.publicationRefId ? funnels.get(r.publicationRefId) : null);
+    const next = resolvePromoType(r, r.publicationRefId ? funnels.get(r.publicationRefId) : null, types);
     if (next.bucket === r.bucket && next.source === r.bucketSource) continue;
     await tx.promo.update({ where: { id: r.id }, data: { bucket: next.bucket, bucketSource: next.source } });
     changed++;
@@ -149,6 +160,25 @@ export async function refreshPromoTypes(tx: Tx, promoIds: readonly string[], act
     await appendOrgAudit(a.orgId, { actorId, action: "promo.bucket_set", targetType: "promo", targetId: a.promoId, metadata: { bucket: a.bucket, previous: a.previous, source: a.source } }).catch(() => undefined);
   }
   return changed;
+}
+
+/**
+ * A person's front-end / back-end choice on a promo record (null clears it, so the type resolves again). Refused for a
+ * promo whose publication's type is its own group or not graded (Pro): such a promo never gets a bucket. The type is
+ * re-resolved after every write (read in this transaction, so a just-changed grading counts).
+ */
+export async function setStaffBucket(tx: Tx, promoId: string, bucket: PromoBucket | null, actorId: string | null): Promise<{ ok: true; bucket: PromoBucket | null } | { ok: false; error: string }> {
+  const promo = await tx.promo.findUnique({ where: { id: promoId }, select: { publicationRefId: true } });
+  if (!promo) return { ok: false, error: "That promo no longer exists." };
+  if (bucket && promo.publicationRefId) {
+    const pub = await tx.ispyPublication.findUnique({ where: { id: promo.publicationRefId }, select: { funnel: true } });
+    const types = await readPublicationTypes(tx);
+    if (isUngradedType(types, pub?.funnel)) return { ok: false, error: ungradedReason(types, pub?.funnel) ?? "This promo's publication type is not graded." };
+  }
+  await tx.promo.update({ where: { id: promoId }, data: { bucket, bucketSource: bucket ? "staff" : null } });
+  await refreshPromoTypes(tx, [promoId], actorId);
+  const stored = await tx.promo.findUniqueOrThrow({ where: { id: promoId }, select: { bucket: true } });
+  return { ok: true, bucket: (stored.bucket as PromoBucket | null) ?? null };
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -798,7 +828,7 @@ export async function setOneLink(tx: Tx, fullIndex: RegistryIndex, promoId: stri
 
 export type PromoRegistryView = {
   publisher: { id: string; name: string } | null;
-  publication: { id: string; name: string; code: string | null; funnel: PromoBucket | null } | null;
+  publication: { id: string; name: string; code: string | null; funnel: string | null; /** The type's name (filled by the record page from the publication types list). */ typeLabel?: string } | null;
   gurus: { id: string; name: string; role: string }[];
   /** The old text, shown greyed when a link is missing. */
   legacy: { publisher: string | null; product: string | null; gurus: string[] };

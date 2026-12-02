@@ -6,6 +6,8 @@ import { mainBrain } from "../main-brain/db";
 import { uniqueMainSlug } from "../main-brain/learn";
 import { countsAsGuru, isContributorOnly } from "./guru-roles";
 import { funnelLabel, setupStatusLabel } from "./records-core";
+import { DEFAULT_PUBLICATION_TYPES, type PublicationType } from "../publication-types/core";
+import { loadPublicationTypes } from "../publication-types/store";
 import { clearRecordDirectoryCache, loadBrandProfile, loadGuruProfile, loadPublicationProfile, loadPublisherProfile, type BrandProfile, type GuruProfile, type PublicationProfile, type PublisherProfile } from "./records";
 
 /**
@@ -38,7 +40,7 @@ const clean = (rows: (string | null)[]) => rows.filter((r): r is string => r !==
 
 type Note = { title: string; body: string; niche: string };
 
-export function publisherNote(p: PublisherProfile): Note {
+export function publisherNote(p: PublisherProfile, types: readonly PublicationType[] = DEFAULT_PUBLICATION_TYPES): Note {
   const title = `Publisher: ${p.publisher.name}`;
   const body = clean([
     `# ${title}`,
@@ -58,7 +60,7 @@ export function publisherNote(p: PublisherProfile): Note {
     ...(p.brands.length ? p.brands.map((b) => `- ${b.name} (${idOf("brand", b.id)}), ${b.publications} publications${b.linkedBrand ? `, PubCommand brand ${b.linkedBrand.name}` : ""}`) : ["- none"]),
     "",
     "## Publications",
-    ...(p.publications.length ? p.publications.map((x) => `- ${x.name}${x.code ? ` [${x.code}]` : ""} (${idOf("publication", x.id)})${x.brand ? `, brand ${x.brand.name}` : ""}, ${funnelLabel(x.funnel)}, ${setupStatusLabel(x.setupStatus)}`) : ["- none"]),
+    ...(p.publications.length ? p.publications.map((x) => `- ${x.name}${x.code ? ` [${x.code}]` : ""} (${idOf("publication", x.id)})${x.brand ? `, brand ${x.brand.name}` : ""}, ${funnelLabel(x.funnel, types)}, ${setupStatusLabel(x.setupStatus)}`) : ["- none"]),
     "",
     "## Gurus",
     ...(p.gurus.some(countsAsGuru) ? p.gurus.filter(countsAsGuru).map((g) => `- ${g.name} (${idOf("guru", g.id)})`) : ["- none"]),
@@ -72,7 +74,7 @@ export function publisherNote(p: PublisherProfile): Note {
   return { title, body, niche: feedNiche(p.publisher.feed) };
 }
 
-export function brandNote(b: BrandProfile): Note {
+export function brandNote(b: BrandProfile, types: readonly PublicationType[] = DEFAULT_PUBLICATION_TYPES): Note {
   const title = `Brand: ${b.brand.name}`;
   const body = clean([
     `# ${title}`,
@@ -86,7 +88,7 @@ export function brandNote(b: BrandProfile): Note {
     line("PubCommand brand", b.linkedBrand ? `${b.linkedBrand.name}${b.linkedBrand.organization ? ` of ${b.linkedBrand.organization.name}` : ""}` : "not linked"),
     "",
     "## Publications",
-    ...(b.publications.length ? b.publications.map((x) => `- ${x.name}${x.code ? ` [${x.code}]` : ""} (${idOf("publication", x.id)}), ${funnelLabel(x.funnel)}`) : ["- none"]),
+    ...(b.publications.length ? b.publications.map((x) => `- ${x.name}${x.code ? ` [${x.code}]` : ""} (${idOf("publication", x.id)}), ${funnelLabel(x.funnel, types)}`) : ["- none"]),
     "",
     "## Gurus",
     ...(b.gurus.some(countsAsGuru) ? b.gurus.filter(countsAsGuru).map((g) => `- ${g.name} (${idOf("guru", g.id)})`) : ["- none"]),
@@ -99,7 +101,7 @@ export function brandNote(b: BrandProfile): Note {
   return { title, body, niche: feedNiche(b.publisher.feed) };
 }
 
-export function publicationNote(p: PublicationProfile): Note {
+export function publicationNote(p: PublicationProfile, types: readonly PublicationType[] = DEFAULT_PUBLICATION_TYPES): Note {
   const title = `Publication: ${p.publication.name}${p.publication.code ? ` (${p.publication.code})` : ""}`;
   const s = p.setup;
   // Only editors count as gurus. Contributors (support staff used for email attribution) are left out of notes.
@@ -113,7 +115,7 @@ export function publicationNote(p: PublicationProfile): Note {
     line("Name", p.publication.name),
     line("Pub code", p.publication.code),
     line("Also called", p.publication.aliases.join(", ")),
-    line("Publication type", funnelLabel(p.publication.funnel)),
+    line("Publication type", funnelLabel(p.publication.funnel, types)),
     line("Publisher", `${p.publisher.name} (${idOf("publisher", p.publisher.id)})`),
     line("Brand", p.brand ? `${p.brand.name} (${idOf("brand", p.brand.id)})` : null),
     line("PubCommand organization", p.organization?.name),
@@ -183,15 +185,15 @@ export function guruNote(g: GuruProfile): Note {
 export async function buildRecordNote(type: RecordType, id: string): Promise<Note | null> {
   if (type === "publisher") {
     const p = await loadPublisherProfile(id, COUNTS_ONLY);
-    return p ? publisherNote(p) : null;
+    return p ? publisherNote(p, await loadPublicationTypes()) : null;
   }
   if (type === "brand") {
     const b = await loadBrandProfile(id, COUNTS_ONLY);
-    return b ? brandNote(b) : null;
+    return b ? brandNote(b, await loadPublicationTypes()) : null;
   }
   if (type === "publication") {
     const p = await loadPublicationProfile(id, COUNTS_ONLY);
-    return p ? publicationNote(p) : null;
+    return p ? publicationNote(p, await loadPublicationTypes()) : null;
   }
   const g = await loadGuruProfile(id, COUNTS_ONLY);
   // Contributors (support staff in emails) and removed (ignored) gurus get no note; one that had a note loses it (and

@@ -1,7 +1,7 @@
 import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { platformTx } from "@pubcommand/db";
+import { platformTx, rawPrisma } from "@pubcommand/db";
 import { computePulls, type PullSaleRow } from "./pull";
 import { runPromoModelPull } from "./run-pull";
 
@@ -103,6 +103,28 @@ describe("promo-model.pull", () => {
     expect(earlyRow.pullRank).toBeCloseTo(want.find((p) => p.codeKey === "FX001" && p.bucket === "front_end")!.pullRank, 9);
     expect(earlyRow.pullMeasuredAt?.toISOString()).toBe("2025-07-21T04:00:00.000Z");
     expect(after.find((row) => row.id === late.id)!.pullRank).toBeNull();
+  });
+
+  it("never fills a prediction of a promo that is not graded now (Pro), even from a result frozen earlier", async () => {
+    const db = rawPrisma();
+    const tag = `rp${Date.now().toString(36)}`;
+    const plan = await db.plan.create({ data: { key: tag, name: "Pull test", seatLimit: 1, monthlyPriceCents: 0 } });
+    const org = await db.organization.create({ data: { name: `Pull House ${tag}`, slug: tag, planId: plan.id, seatLimit: 1 } });
+    const brand = await db.brand.create({ data: { organizationId: org.id, name: `Pull Brand ${tag}`, slug: tag, niche: "finance" } });
+    try {
+      // Stored as its publication's type decided: no bucket (an own-group type such as Pro).
+      const promo = await platformTx((tx) => tx.promo.create({ data: { organizationId: org.id, brandId: brand.id, title: "Pro promo", bucket: null, bucketSource: "publication" } }));
+      const frozen = await platformTx((tx) => tx.promoPull.findFirstOrThrow({ where: { kind: "frozen30", source: "reporting", bucket: "front_end" } }));
+      const early = await platformTx((tx) => tx.promoPrediction.create({ data: { ...prediction(frozen.codeKey, day("2020-01-01"), false), promoId: promo.id } }));
+      const run = await runPromoModelPull({ now: new Date("2025-07-22T05:00:00Z") });
+      expect(run.predictionsFilled).toBe(0);
+      expect((await platformTx((tx) => tx.promoPrediction.findUniqueOrThrow({ where: { id: early.id } }))).pullRank).toBeNull();
+    } finally {
+      await platformTx((tx) => tx.promo.deleteMany({ where: { organizationId: org.id } }));
+      await db.brand.deleteMany({ where: { id: brand.id } });
+      await db.organization.deleteMany({ where: { id: org.id } });
+      await db.plan.deleteMany({ where: { id: plan.id } });
+    }
   });
 
   it("takes the mail month from Reporting's earliest mail_date (any row of the code) and flags re-runs; frozen rows stay", async () => {

@@ -9,6 +9,8 @@ import { appendPlatformAudit, platformTx } from "@pubcommand/db";
 import { reportingTx } from "./db";
 import { cellText, headerKey, nyDate, parseCount } from "./fields";
 import { readSheetRows } from "./sync";
+import { typeLabel } from "../publication-types/core";
+import { readPublicationTypes } from "../publication-types/store";
 
 export const PUB_SIZES_SOURCE = "pub_sizes";
 const COLUMNS = {
@@ -97,7 +99,7 @@ export type PubSizeRow = {
   code: string;
   size: number;
   /** The registry publication, when the code is in the registry. */
-  publication: { id: string; name: string; funnel: string | null; brand: string | null; publisher: string } | null;
+  publication: { id: string; name: string; funnel: string | null; /** The publication type's name (publication types list). */ typeLabel: string; brand: string | null; publisher: string } | null;
   sheet: { name: string; type: string; publisher: string; owner: string };
   growth: { d1: Growth; d7: Growth; d30: Growth; d365: Growth };
 };
@@ -128,6 +130,7 @@ export async function pubSizeReport(options: { orgId?: string | null } = {}): Pr
     const [latest] = await tx.$queryRaw<{ d: Date | null }[]>`SELECT MAX(snap_date) AS d FROM pub_size_snapshots`;
     if (!latest?.d) return { date: null, rows: [] };
     const date = latest.d.toISOString().slice(0, 10);
+    const types = await readPublicationTypes(tx);
     const rows = await tx.$queryRawUnsafe<Raw[]>(
       `SELECT s.item_code, s.size, s.sheet_row,
               p.id AS pub_id, p.name AS pub_name, p.funnel, b.name AS brand, pb.name AS publisher,
@@ -157,7 +160,7 @@ export async function pubSizeReport(options: { orgId?: string | null } = {}): Pr
       rows: rows.map((r) => ({
         code: r.item_code,
         size: r.size,
-        publication: r.pub_id ? { id: r.pub_id, name: r.pub_name ?? r.item_code, funnel: r.funnel, brand: r.brand, publisher: r.publisher ?? "" } : null,
+        publication: r.pub_id ? { id: r.pub_id, name: r.pub_name ?? r.item_code, funnel: r.funnel, typeLabel: typeLabel(types, r.funnel), brand: r.brand, publisher: r.publisher ?? "" } : null,
         sheet: { name: r.sheet_row?.name ?? "", type: r.sheet_row?.type ?? "", publisher: r.sheet_row?.publisher ?? "", owner: r.sheet_row?.owner ?? "" },
         growth: { d1: growth(r.size, r.d1), d7: growth(r.size, r.d7), d30: growth(r.size, r.d30), d365: growth(r.size, r.d365) },
       })),

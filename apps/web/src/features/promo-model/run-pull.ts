@@ -2,6 +2,7 @@ import type { Prisma } from "@pubcommand/db";
 import { reportingTx } from "@/features/reporting/db";
 import { HISTORY_SOURCE } from "@/features/reporting/sync";
 import MAIL_MONTHS from "../../../../../modules/promo-studio/model/artifacts/mail-months.json";
+import { loadUngraded } from "./ungraded";
 import { fitPulls, pullReliability, type PullBucket, type PullPair, type PullResult } from "./pull";
 
 /**
@@ -102,11 +103,24 @@ export type PullRunSummary = {
   predictionsFilled: number;
 };
 
+/**
+ * Codes of promos whose publication type is its own group (Pro) or not graded: their promo record is stored with no
+ * bucket and bucket_source "publication" (registry-core resolvePromoType). Reporting still files their sales under
+ * FRONTEND or BACKEND, so they are left out of the pull: they are never ranked as front-end or back-end, and the
+ * front-end and back-end ranks are those groups only. With no such promos nothing changes.
+ */
+export async function ungradedCodeKeys(tx: Prisma.TransactionClient): Promise<Set<string>> {
+  return (await loadUngraded(tx)).codeKeys;
+}
+
 /** Run the same-list pull once. Returns counts only. */
 export async function runPromoModelPull(options: { now?: Date } = {}): Promise<PullRunSummary> {
   const now = options.now ?? new Date();
   return reportingTx(async (tx) => {
-    const { pairs, end, mailDates } = await loadPullInputs(tx);
+    const inputs = await loadPullInputs(tx);
+    const ungraded = await ungradedCodeKeys(tx);
+    const { end, mailDates } = inputs;
+    const pairs = ungraded.size ? inputs.pairs.filter((p) => !ungraded.has(p.codeKey)) : inputs.pairs;
     const results = end ? fitPulls(pairs, { end, mailDates }) : [];
 
     await tx.promoPull.deleteMany({ where: { kind: "current", source: "reporting" } });
@@ -124,13 +138,19 @@ export async function runPromoModelPull(options: { now?: Date } = {}): Promise<P
       : 0;
 
     // Predictions made before the first sale get the frozen pull rank, once (the freeze trigger allows only this).
+    // Not a prediction of an ungraded promo (Pro): a result frozen before its publication became ungraded never fills it.
     const predictionsFilled = await tx.$executeRaw`
       UPDATE promo_predictions AS p
       SET pull_rank = f.pull_rank, pull_measured_at = f.computed_at
       FROM promo_pulls f
       WHERE f.kind = 'frozen30' AND f.source = 'reporting'
         AND p.code_key = f.code_key AND p.bucket = f.bucket
-        AND p.pull_rank IS NULL AND p.late = false AND p.scored_at < f.first_sale::timestamp`;
+        AND p.pull_rank IS NULL AND p.late = false AND p.scored_at < f.first_sale::timestamp
+        AND NOT EXISTS (
+          SELECT 1 FROM promos pr
+          WHERE pr.deleted_at IS NULL AND pr.bucket IS NULL AND pr.bucket_source = 'publication'
+            AND (pr.id = p.promo_id OR EXISTS (SELECT 1 FROM promo_codes pc WHERE pc.promo_id = pr.id AND pc.code_key = p.code_key))
+        )`;
 
     const reliability = end ? { frontEnd: pullReliability(pairs, { end, bucket: "front_end" }), backEnd: pullReliability(pairs, { end, bucket: "back_end" }) } : null;
     return {

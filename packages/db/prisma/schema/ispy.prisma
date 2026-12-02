@@ -83,8 +83,10 @@ model IspyPublication {
   linkedCalendarPublicationId String?           @unique @map("linked_calendar_publication_id") @db.Uuid
   /// The pub code (TPU, XAI): upper case, unique per publisher when set. Edited on the console's Publications page.
   code                        String?
-  /// front_end | back_end: the funnel position. A promo linked to the publication takes its type from here.
+  /// The publication type: a publication_types.key (front_end, back_end, pro...). A promo linked to the publication
+  /// takes its Promo Model group from the type's model_group. Column name kept from when it held only the funnel.
   funnel                      String?
+  publicationType             PublicationType?  @relation(fields: [funnel], references: [key], onDelete: Restrict, onUpdate: Cascade)
   notes                       String?
   createdAt                   DateTime          @default(now()) @map("created_at")
   updatedAt                   DateTime          @updatedAt @map("updated_at")
@@ -640,4 +642,23 @@ model IspyAnalyzerSend {
 
   @@unique([organizationId, targetType, targetId])
   @@map("ispy_analyzer_sends")
+}
+
+/// The site-wide list of publication types (Front-end, Back-end, Pro...): one record per type, edited in
+/// Console > Settings > Publication types. ispy_publications.funnel stores the key. Platform-owned (platform_only RLS).
+model PublicationType {
+  id           String            @id @default(uuid()) @db.Uuid
+  /// Fixed slug (front_end, back_end, pro): what publications store. Never renamed.
+  key          String            @unique
+  label        String
+  /// How the Promo Model grades promos of this type: front_end | back_end | own (its own group) | none (not graded).
+  modelGroup   String            @default("none") @map("model_group")
+  position     Int               @default(0)
+  /// Archived types are not offered in pickers; records that have one keep showing it.
+  archivedAt   DateTime?         @map("archived_at")
+  createdAt    DateTime          @default(now()) @map("created_at")
+  updatedAt    DateTime          @updatedAt @map("updated_at")
+  publications IspyPublication[]
+
+  @@map("publication_types")
 }
