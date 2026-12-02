@@ -249,6 +249,44 @@ without editing the page. A tool that changes things should hide itself (`availa
 that would be refused, so the tab stays true: publication and guru changes, `submit_form` and the
 funnel editor's save tools are offered to platform agents only with admin changes.
 
+### Editorial calendar (Calendar app)
+
+`features/agents/calendar-tools.ts`, for a brand's events, issues and promos:
+- `calendar_options`: the field keys of each kind, the brand's event stages, types and formats, issue statuses and
+  types, promo stages, publications (pub codes), channels, gurus and repeat choices.
+- `calendar_list`: what is on the calendar between `from` and `to` (default today plus 30 days): events whose window
+  overlaps, issues mailed, promos launching or targeted; filter by `kinds` and an issue `publication`.
+- `calendar_get`: one event (with its series), issue (body, send stats) or promo.
+- `calendar_create` / `calendar_update`: `kind` plus `fields` (only the fields sent change on an update). A repeating
+  event (`repeat`) becomes a series; `series_scope` `following` changes this and every later occurrence.
+- `calendar_move`: reschedule an event (its whole window moves with the event date), an issue's mail date or a promo's
+  launch or targeted date.
+- `calendar_delete`, `calendar_trash`, `calendar_restore`: events and issues go to the trash and come back; a deleted
+  promo cannot be restored here.
+
+Organization agents work only in their own organization's brands: `editorial.read` to read, `editorial.write` to change.
+Platform agents name the `organization` and change things only with "Can make admin changes". Saves go through the
+calendar's own save functions (`features/calendar/records.ts`), so validation, the audit log, promo history, launch
+events and Brain notes are those of a person's save. Stages and statuses must be from the brand's lists; a promo's
+publication and gurus must match Publication Setup records (never created from text). See `modules/editorial/README.md`.
+
+### ChartBuilder (charts)
+
+`features/agents/chart-tools.ts`. The chart editor saves from the browser with a JSON server action, so these tools
+replace the page tools there:
+- `chart_options`: every allowed value (periods, intervals, sizes with pixels, chart types, performance colors, compare
+  modes, y-axis range, decimals, headline tokens), the organization's templates and the brand's projects.
+- `list_charts` (filter by project or words) and `get_chart` (settings, figures computed from the data, warnings, the
+  editor link and file links: PNG, JPG, SVG, PDF, AI on the organization's host; `include_spec` adds the full spec).
+- `create_chart` / `update_chart`: the bot API's short request (ticker or CSV data, template, period or from/to,
+  interval, compare lines, chart type, size, title, subtitle, footers, headline with tokens, name, project) or a full
+  spec. An update changes only the fields sent; a template restyles the chart and keeps its data and words.
+
+Organization agents need `charts.read` or `charts.write` in the brand (everyone who can open ChartBuilder makes charts);
+platform agents name the `organization` and save only with "Can make admin changes". Saves go through ChartBuilder's
+`saveChart`: the server fetches the data again, every figure comes from it, and the audit log and Brain note are the same
+as a person's. See `modules/charts/README.md`.
+
 ### Using the apps (every app, through its own pages)
 
 `list_app_pages`, `open_page` and `submit_form` let an agent use any app the way a person does:

@@ -17,6 +17,8 @@ import { PROMO_DEDUPE_TOOLS } from "./promo-dedupe-tool";
 import { REGISTRY_MERGE_TOOLS } from "./registry-merge-tool";
 import { ORG_REGISTRY_TOOLS } from "./org-registry-tools";
 import { CONSOLE_TOOLS } from "./console-tools";
+import { CALENDAR_TOOLS } from "./calendar-tools";
+import { CHART_TOOLS } from "./chart-tools";
 import { ToolError, UUID, date, limit, oneOf, str, strings, uuid, type Tool } from "./tool-kit";
 import { PostError, saveTextPostAsAgent, saveWebPostAsAgent } from "./posts";
 import { siteEditors } from "../websites/data";
@@ -642,7 +644,7 @@ const forOrganizations = (tool: Tool): Tool => (tool.name === "whoami" ? tool : 
 
 /** Every tool, before the per-agent filter (`available`). Console → AI Agents → Permissions lists them (catalog.ts). */
 export function allTools(): Tool[] {
-  return [...ORG_TOOLS.map(forOrganizations), ...BRAIN_TOOLS, ...PLATFORM_TOOLS, ...USAGE_TOOLS, ...PLATFORM_AUDIT_TOOLS, ...PLATFORM_ORG_TOOLS, ...PUBLICATION_TOOLS, ...APP_TOOLS, ...ISPY_TOOLS, ...SUPPORT_TOOLS, ...REPORTING_TOOLS, ...INSIGHT_TOOLS, ...PROMO_MODEL_TOOLS, ...PROMO_DEDUPE_TOOLS, ...REGISTRY_MERGE_TOOLS, ...ORG_REGISTRY_TOOLS, ...CONSOLE_TOOLS];
+  return [...ORG_TOOLS.map(forOrganizations), ...BRAIN_TOOLS, ...PLATFORM_TOOLS, ...USAGE_TOOLS, ...PLATFORM_AUDIT_TOOLS, ...PLATFORM_ORG_TOOLS, ...PUBLICATION_TOOLS, ...APP_TOOLS, ...ISPY_TOOLS, ...SUPPORT_TOOLS, ...REPORTING_TOOLS, ...INSIGHT_TOOLS, ...PROMO_MODEL_TOOLS, ...PROMO_DEDUPE_TOOLS, ...REGISTRY_MERGE_TOOLS, ...ORG_REGISTRY_TOOLS, ...CONSOLE_TOOLS, ...CALENDAR_TOOLS, ...CHART_TOOLS];
 }
 
 export function toolsFor(ctx: AgentContext) {
