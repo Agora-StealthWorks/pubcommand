@@ -127,7 +127,8 @@ describe("Intel → Publications registry", () => {
     const radar = await computeRadar(ids.org, ids.brand, WEEK);
     const group = radar.competitors.find((g) => g.competitorId === ids.rival)!;
     expect(group.name).toBe(`RL Renamed ${sfx}`);
-    // The radar's experts are the registry gurus, by their registry name.
-    expect(group.promos[0]!.experts).toEqual([`Jane Editor ${sfx}`]);
+    // The radar's experts are the registry gurus, by their registry name, then the names not in the registry, marked
+    // (a contributor-only guru is not matched).
+    expect(group.promos[0]!.experts).toEqual([`Jane Editor ${sfx}`, `Sam Helper ${sfx} (not in Publications)`, "Nobody Known (not in Publications)"]);
   });
 });

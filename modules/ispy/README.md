@@ -15,7 +15,7 @@ What every publisher mails, in one shared feed for every organization that has t
 - **Copy** (`/ispy/copies/<id>`): one email body however many times it was sent: send timeline (date, list, kind, subject, new-subject flag, how it matched), key takeaways, offer, topics, the Brain note. Deep analyze (compliance risk, hook, proof; one AI call, on request only), Send to Promo Analyzer, Report.
 - **Promo** (`/ispy/promos/<id>`): the landing page (headline, text, snapshot), why iSpy treats several links as one promo (aliases), transcript link or "not detected", sightings timeline, copies that pushed it, Send to Promo Analyzer, Report.
 - **Wiki:** a publication's Wiki page shows one Inbox box: its signup addresses and its latest emails, each labelled with its type (see `modules/pubsetup/README.md`).
-- **Promo Radar** (`/ispy/promos`) and **Trends** (`/ispy/trends`): a week's promos (sortable: first seen, days, sends, affiliates…) and niche-wide trends with one short AI paragraph.
+- **Promo Radar** (`/ispy/promos`) and **Trends** (`/ispy/trends`): a week's promos (sortable: first seen, days, sends, affiliates…) and niche-wide trends with one short AI paragraph. Trends count gurus by their Publications registry name; names that match no registry guru are counted by their text (any case or spacing counts as one) and marked "(not in Publications)".
 
 ## Console screens (`admin.<root>/ispy`)
 Publishers, publications, lists and gurus are no longer iSpy tabs: they are the console's own **Publications** menu

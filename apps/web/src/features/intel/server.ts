@@ -1,5 +1,5 @@
 import { aiConfigured, runStructured } from "@pubcommand/ai";
-import { handoffPromoLinkData } from "../promo-model/registry-links";
+import { handoffPromoLinkData, openHandoffGuruReviews } from "../promo-model/registry-links";
 import { brandProfile, brandPromptContext } from "@pubcommand/core";
 import { appendOrgAudit, Prisma, tenantDb } from "@pubcommand/db";
 import { logAiUsage } from "../ai/usage";
@@ -35,7 +35,7 @@ import type { IntelBrand } from "./context";
 import { captureEmailLanding, loadLanding } from "./landing";
 import { captureNames, loadNameMaps, withCaptureNames } from "./names";
 import { linkEmail, loadIntelRegistry, loadTopics } from "./registry";
-import { guruNames } from "./registry-resolve";
+import { captureExpertNames } from "./registry-resolve";
 import { readSettings } from "./settings";
 import { NO_PUBLISHER, senderPublisherMatcher } from "./video-publisher";
 
@@ -303,7 +303,8 @@ export async function computeRadar(organizationId: string, brandId: string, week
       fromAddress: row.fromAddress,
       subject: row.subject,
       receivedAt: row.receivedAt,
-      extraction: extraction ? { ...extraction, experts: guruNames(index, row.ispyGuruIds) } : null,
+      // Extracted experts not in the registry stay, marked " (not in Publications)" (no record is created).
+      extraction: extraction ? { ...extraction, experts: captureExpertNames(index, row.ispyGuruIds, extraction.experts ?? [], row.ispyPublisherId) } : null,
     };
   });
   return buildRadar({ weekStart, emails, earlierPromoKeys: earlierKeys });
@@ -417,7 +418,7 @@ export async function sendToPromoAnalyzer(input: { organizationId: string; brand
     .join("\n");
   // Its publisher, publication and gurus are registry links by id (never text): the email's iSpy publisher, the
   // registry publication of its Publication Setup record, and the extraction's experts among that publisher's gurus.
-  const links = await handoffPromoLinkData(input.organizationId, { publisherId: email.ispyPublisherId, calendarPublicationId: email.assignedPublicationId, experts: extraction?.experts ?? [] });
+  const { data: links, guruReviews } = await handoffPromoLinkData(input.organizationId, { publisherId: email.ispyPublisherId, calendarPublicationId: email.assignedPublicationId, experts: extraction?.experts ?? [] });
   const promo = await db.promo.create({
     data: {
       organizationId: input.organizationId,
@@ -433,6 +434,7 @@ export async function sendToPromoAnalyzer(input: { organizationId: string; brand
     select: { id: true },
   });
   await db.intelEmail.updateMany({ where: { id: email.id }, data: { analyzerPromoId: promo.id } });
+  await openHandoffGuruReviews(input.organizationId, promo.id, guruReviews);
   await appendOrgAudit(input.organizationId, { actorId: input.actorId, action: "promo.created", targetType: "promo", targetId: promo.id });
   return {
     promoId: promo.id,

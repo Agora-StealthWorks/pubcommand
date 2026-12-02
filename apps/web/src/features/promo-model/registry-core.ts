@@ -265,25 +265,30 @@ export function checkNewPromoLinks(
  * it are dropped. A publication under another publisher than the known one is a conflict and is left out (never a
  * silent cross-link); a publication alone brings its publisher. Experts link only by exact name or alias among that
  * publisher's own gurus (its publisher, or the publisher of one of its publications); with no publisher, none link.
- * When no expert links, a publication with one guru (or one editor) brings it. Never a new registry record.
+ * When the source named no expert, a publication with one guru (or one editor) brings it; when it named experts and
+ * none matched, no guru is linked (never the publication's default editor in place of the named one) and the names
+ * are returned in `unmatchedExperts` for the review list. Never a new registry record.
  */
 export function handoffLinks(
   index: RegistryIndex,
   input: { publisherId?: string | null; publicationId?: string | null; experts?: readonly string[] },
-): { publisherId: string | null; publicationId: string | null; guruIds: string[] } {
+): { publisherId: string | null; publicationId: string | null; guruIds: string[]; unmatchedExperts: { name: string; candidates: Candidate[] }[] } {
   let publisherId = input.publisherId && index.publisherById.has(input.publisherId) ? input.publisherId : null;
   const publication = input.publicationId ? index.publicationById.get(input.publicationId) : undefined;
   const publicationId = publication && (!publisherId || publication.publisherId === publisherId) ? publication.id : null;
   if (!publisherId && publication && publicationId) publisherId = publication.publisherId;
   const guruIds: string[] = [];
-  if (publisherId) {
-    const own = index.gurus.filter((g) => guruPublisherIds(index, g).has(publisherId!));
-    for (const { resolution } of resolveGurus({ ...index, gurus: own }, input.experts ?? [], { publisherId, publicationId })) {
-      if (resolution.id && !guruIds.includes(resolution.id)) guruIds.push(resolution.id);
-    }
+  const unmatchedExperts: { name: string; candidates: Candidate[] }[] = [];
+  const own = publisherId ? index.gurus.filter((g) => guruPublisherIds(index, g).has(publisherId!)) : [];
+  // With no publisher nothing links: every named expert goes to review.
+  for (const { name, resolution } of resolveGurus({ ...index, gurus: own }, input.experts ?? [], { publisherId, publicationId })) {
+    if (resolution.id) {
+      if (!guruIds.includes(resolution.id)) guruIds.push(resolution.id);
+    } else unmatchedExperts.push({ name, candidates: resolution.candidates });
   }
-  if (!guruIds.length && publicationId) guruIds.push(...autoLinksFromPublication(index, publicationId).guruIds);
-  return { publisherId, publicationId, guruIds };
+  const named = guruIds.length > 0 || unmatchedExperts.length > 0;
+  if (!named && publicationId) guruIds.push(...autoLinksFromPublication(index, publicationId).guruIds);
+  return { publisherId, publicationId, guruIds, unmatchedExperts };
 }
 
 // ---------------------------------------------------------------------------------------------------------

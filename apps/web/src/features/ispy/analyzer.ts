@@ -1,6 +1,6 @@
 import { appendOrgAudit, tenantDb } from "@pubcommand/db";
 import { runPromoAnalysis } from "../promos/server";
-import { handoffPromoLinkData } from "../promo-model/registry-links";
+import { handoffPromoLinkData, openHandoffGuruReviews } from "../promo-model/registry-links";
 import type { IntelBrand } from "../intel/context";
 import { ispyDb } from "./db";
 import { getCopy, getPromo, type Viewer } from "./read";
@@ -56,7 +56,7 @@ export async function sendIspyToAnalyzer(input: { viewer: Viewer & { orgId: stri
   }
   // Registry links by id, never text (AGENTS.md "One record per real thing"); gurus only by exact name or alias among
   // that publisher's gurus.
-  const links = await handoffPromoLinkData(input.viewer.orgId, { publisherId, publicationId, experts: gurus });
+  const { data: links, guruReviews } = await handoffPromoLinkData(input.viewer.orgId, { publisherId, publicationId, experts: gurus });
   const promo = await db.promo.create({
     data: {
       organizationId: input.viewer.orgId,
@@ -71,6 +71,7 @@ export async function sendIspyToAnalyzer(input: { viewer: Viewer & { orgId: stri
     },
     select: { id: true },
   });
+  await openHandoffGuruReviews(input.viewer.orgId, promo.id, guruReviews);
   await db.ispyAnalyzerSend.create({ data: { organizationId: input.viewer.orgId, targetType: input.targetType, targetId: input.targetId, promoId: promo.id, createdById: input.actorId } });
   await appendOrgAudit(input.viewer.orgId, { actorId: input.actorId, action: "ispy.sent_to_analyzer", targetType: input.targetType === "PROMO" ? "ispy_promo" : "ispy_copy", targetId: input.targetId, metadata: { promoId: promo.id } });
   return { promoId: promo.id, created: true, start: () => runPromoAnalysis({ organizationId: input.viewer.orgId, promoId: promo.id, brand: input.brand, actorId: input.actorId }) };

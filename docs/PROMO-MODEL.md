@@ -473,7 +473,14 @@ until linked.
   (`registry_link_source = staff`). Audited with its counts (`promo_model.registry_linked`).
 - **After a review** finishes, the review's OFFER publisher and product and its INTEL expert fill empty links the same way.
   The review's Brain notes are written after this, and name the promo's publisher, publication and gurus from the links
-  with their registry ids (`registry:<type>:<id>`); detected text only for a kind with no link.
+  with their registry ids (`registry:<type>:<id>`). A kind with no link shows the text of its open review rows marked
+  " (unlinked)", then the old text, then the detected text; only guru-role links count as linked gurus (a copywriter
+  link does not). The Master Brain sync (`knowledge.promo-sync`, `console/past-data.ts`) builds the same details.
+  When the review detects an expert that matches a registry guru, it replaces the promo's automatic guru links (a
+  hand-off promo's publication editor, for example); links a person set are never touched.
+- **Hand-off promos** (Intel, VidRipper, iSpy → Promo Analyzer, `handoffLinks`): the publication's one guru or editor
+  comes in only when the source named no expert. Named experts that match no guru link nothing and open guru review
+  rows when the promo is created.
 - **Imports never write the text fields.** The copy import, the console's OxfordHub import (the old review's publisher,
   product and gurus) and the Brain-vault import (the organization and brand names, the folder's pub code) pass their
   text to `linkPromoRegistry` as hints only: a match links by id, the rest opens a review row. None creates a registry

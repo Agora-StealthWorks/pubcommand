@@ -53,12 +53,47 @@ export function resolveIntelList(
   return named.length === 1 ? named[0]!.id : null;
 }
 
+/** How an extracted name that matches no registry guru is shown and counted: it is never made a record. */
+export const NOT_IN_PUBLICATIONS = " (not in Publications)";
+
 /**
- * Extracted guru names → the registry gurus' own names (one per guru), for counts such as iSpy Trends' "Gurus":
- * names that match no editor guru are not counted.
+ * An unmatched name, marked. `spelling` (optional, shared across calls) keeps the first spelling seen per normalized
+ * name, so "Jane DOE" and "jane doe" count as one.
  */
-export function registryGuruNamesOf(index: RegistryIndex, names: readonly string[], publisherId: string | null): string[] {
-  return guruNames(index, resolveIntelExperts(index, names, { publisherId }).guruIds);
+function markUnmatched(name: string, spelling?: Map<string, string>): string {
+  const key = normalizeName(name);
+  let shown = name.trim();
+  if (spelling) {
+    const seen = spelling.get(key);
+    if (seen) shown = seen;
+    else spelling.set(key, shown);
+  }
+  return `${shown}${NOT_IN_PUBLICATIONS}`;
+}
+
+/**
+ * Extracted guru names → the registry gurus' own names (one per guru), for counts such as iSpy Trends' "Gurus",
+ * then the names that match no editor guru, marked " (not in Publications)" (one per normalized name).
+ */
+export function registryGuruNamesOf(index: RegistryIndex, names: readonly string[], publisherId: string | null, spelling?: Map<string, string>): string[] {
+  const { guruIds, unmatched } = resolveIntelExperts(index, names, { publisherId });
+  return [...guruNames(index, guruIds), ...unmatched.map((name) => markUnmatched(name, spelling))];
+}
+
+/**
+ * A capture's experts for the radar and digests: its linked registry gurus (ispy_guru_ids) by registry name, then the
+ * extracted names that match no registry guru, marked " (not in Publications)". An extracted name that is a linked
+ * guru's name or alias, or that resolves to a registry guru, is not repeated as text.
+ */
+export function captureExpertNames(index: RegistryIndex, guruIds: readonly string[], extracted: readonly string[], publisherId: string | null): string[] {
+  const linked = new Set(
+    guruIds.flatMap((id) => {
+      const g = index.guruById.get(id);
+      return g ? [g.name, ...g.aliases].map(normalizeName) : [];
+    }),
+  );
+  const unmatched = resolveIntelExperts(index, extracted, { publisherId }).unmatched.filter((name) => !linked.has(normalizeName(name)));
+  return [...guruNames(index, guruIds), ...unmatched.map((name) => markUnmatched(name))];
 }
 
 /** Guru ids → names, in the registry's spelling, skipping ids that are no longer in the registry. */

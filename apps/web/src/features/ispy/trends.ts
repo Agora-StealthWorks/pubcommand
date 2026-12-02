@@ -16,8 +16,10 @@ import { openSecret, readIspySettings } from "./settings";
 const WEEK = 7 * 86_400_000;
 
 async function trendEmails(feed: Feed, from: Date, to: Date): Promise<{ emails: TrendEmail[]; liftLists: { advertiser: string; list: string }[] }> {
-  // Gurus are counted as Publications registry gurus (editors, by name or alias); names that match none are not counted.
+  // Gurus are counted as Publications registry gurus (editors, by name or alias); names that match none are counted by
+  // their normalized text, marked " (not in Publications)" (no registry record is created).
   const registry = await loadRegistryIndex();
+  const spelling = new Map<string, string>();
   return ispyDb(async (tx) => {
     const rows = await tx.ispyEmail.findMany({
       where: { feed, receivedAt: { gte: from, lt: to } },
@@ -31,7 +33,7 @@ async function trendEmails(feed: Feed, from: Date, to: Date): Promise<{ emails: 
       emailType: r.emailType,
       sendKind: r.sendKind,
       topics: r.topics,
-      gurus: registryGuruNamesOf(registry, r.gurus, r.publisherId),
+      gurus: registryGuruNamesOf(registry, r.gurus, r.publisherId, spelling),
       advertiser: r.promo ? r.promo.advertiserLabel ?? r.promo.advertiser.label : null,
       promoId: r.promoId,
       copyId: r.copyId,

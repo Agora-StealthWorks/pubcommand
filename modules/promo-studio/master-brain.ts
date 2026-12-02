@@ -24,6 +24,12 @@ export type PromoForBrain = {
   effectivenessScore: number | null;
 };
 
+/**
+ * The promo's publisher, gurus and publication as its registry links name them (the app's promoBrainMetaOf: registry
+ * names and `registry:<type>:<id>` keys, text only for a kind with no link). Without it the text columns are used.
+ */
+export type PromoBrainLinks = { publisher: string | null; gurus: readonly string[]; product: string | null; registry: string | null };
+
 export type MasterBrainPromoNote = { sourceRef: string; title: string; body: string; folder: string };
 
 /** sourceRef the analyzer uses for a promo's review note; the Master Brain key is learned:<org>:<this>. */
@@ -35,11 +41,17 @@ export function promoCopyRef(promoId: string): string {
   return `promo-copy:${promoId}`;
 }
 
-function metaLines(promo: PromoForBrain, score: number | null): string[] {
+/** The note details: from the registry links when given, else the promo's text columns. */
+function linksOf(promo: PromoForBrain, links: PromoBrainLinks | undefined): PromoBrainLinks {
+  return links ?? { publisher: promo.publisher, gurus: promo.gurus, product: promo.product, registry: null };
+}
+
+function metaLines(promo: PromoForBrain, links: PromoBrainLinks, score: number | null): string[] {
   return [
-    promo.publisher ? `Publisher: ${promo.publisher}` : "",
-    promo.gurus.length ? `Editor: ${promo.gurus.join(", ")}` : "",
+    links.publisher ? `Publisher: ${links.publisher}` : "",
+    links.gurus.length ? `Editor: ${links.gurus.join(", ")}` : "",
     promo.promoCode ? `Promo code: ${promo.promoCode}` : "",
+    links.registry ? `Publications registry: ${links.registry}` : "",
     score != null ? `Analyzer score: ${score.toFixed(1)}/10` : "",
   ].filter(Boolean);
 }
@@ -88,18 +100,19 @@ export function legacyReviewNote(input: { title: string; brandName: string; resu
  * a usable analysis) and its copy (when it has text). Same titles, folders and
  * sourceRefs as the analyzer's own teach, so a later re-analysis refreshes them.
  */
-export function promoMasterNotes(input: { promo: PromoForBrain; brandName: string; analysis: { result: unknown; createdAt: Date; score: number | null } | null }): MasterBrainPromoNote[] {
+export function promoMasterNotes(input: { promo: PromoForBrain; brandName: string; analysis: { result: unknown; createdAt: Date; score: number | null } | null; links?: PromoBrainLinks }): MasterBrainPromoNote[] {
   const { promo, analysis } = input;
+  const links = linksOf(promo, input.links);
   const score = analysis?.score ?? promo.effectivenessScore;
   const out: MasterBrainPromoNote[] = [];
   if (analysis) {
-    const meta = { publisher: promo.publisher, gurus: promo.gurus, product: promo.product, promoCode: promo.promoCode, analyzedAt: analysis.createdAt };
+    const meta = { publisher: links.publisher, gurus: links.gurus, product: links.product, promoCode: promo.promoCode, registry: links.registry, analyzedAt: analysis.createdAt };
     const review = isStoredV2(analysis.result)
       ? brainNoteV2({ title: promo.title, brandName: input.brandName, stored: analysis.result, fk: readability(promo.sourceText), meta })
-      : legacyReviewNote({ title: promo.title, brandName: input.brandName, result: analysis.result, analyzedAt: analysis.createdAt, meta: metaLines(promo, null).filter((m) => !m.startsWith("Analyzer score")) });
+      : legacyReviewNote({ title: promo.title, brandName: input.brandName, result: analysis.result, analyzedAt: analysis.createdAt, meta: metaLines(promo, links, null).filter((m) => !m.startsWith("Analyzer score")) });
     if (review) out.push({ sourceRef: promoReviewRef(promo.id), title: review.title, body: review.body, folder: "Promo reviews" });
   }
-  const copy = sourceCopyNote({ title: promo.title, text: promo.sourceText, meta: metaLines(promo, score) });
+  const copy = sourceCopyNote({ title: promo.title, text: promo.sourceText, meta: metaLines(promo, links, score) });
   if (copy) out.push({ sourceRef: promoCopyRef(promo.id), title: copy.title, body: copy.body, folder: "Promo copy" });
   return out;
 }

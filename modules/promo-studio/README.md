@@ -270,8 +270,12 @@ pure rules in `registry-core.ts#handoffLinks`): the source's iSpy publisher (`is
 its advertiser's publisher, for an iSpy copy its first non-affiliate send's publisher and publication), the publication
 (for Intel, the live registry publication whose `linked_calendar_publication_id` is the capture's Publication Setup
 record, when exactly one), and the extraction's experts only by exact name or alias among that publisher's own gurus
-(no publisher, no gurus). A publication under another publisher is left out; with no expert match, a publication with one
-guru (or one editor) brings it. `registry_link_source` is `auto`, so the review's hints still fill what is empty.
+(no publisher, no gurus). A publication under another publisher is left out. Only when the source named no expert does a
+publication with one guru (or one editor) bring it; when it named experts and none matched, no guru is linked (never the
+publication's default editor in their place) and each unmatched name opens a guru row in Publications → Unlinked promo
+fields right after the promo is created (`openHandoffGuruReviews`). `registry_link_source` is `auto`, so the review's
+hints still fill what is empty, and an expert the review detects that matches a registry guru replaces the automatic
+guru links (links a person set are never touched).
 Nothing creates a registry record. **Set publisher** on an Intel email or video moves its promo's links
 (`relinkHandoffPromo` → `setPromoLinks`, set by staff, gurus kept) and is audited `promo.updated` on the promo.
 

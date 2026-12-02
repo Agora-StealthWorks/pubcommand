@@ -28,6 +28,21 @@ describe("promoMasterNotes", () => {
     expect(notes[1]!.body).toContain("THE 4-MINUTE MORNING HABIT");
   });
 
+  it("names the registry records from the promo's links (text only when none is given)", () => {
+    const stored = buildStored({ raw: SAMPLE_ANSWER, finished: true, visual: false, matches: [] });
+    const links = { publisher: "Registry House", gurus: ["Registry Guru"], product: "Registry Letter (RGL)", registry: "publisher `registry:publisher:pub-1`, guru `registry:guru:g-1`" };
+    const notes = promoMasterNotes({ promo, brandName: "Vital", analysis: { result: stored, createdAt: new Date("2026-11-01T00:00:00Z"), score: 7.4 }, links });
+    for (const note of notes) {
+      expect(note.body).toContain("Publisher: Registry House");
+      expect(note.body).toContain("Editor: Registry Guru");
+      expect(note.body).toContain("Publications registry: publisher `registry:publisher:pub-1`");
+      expect(note.body).not.toContain("Publisher: Vital Gazette");
+    }
+    const legacy = promoMasterNotes({ promo, brandName: "Vital", analysis: null });
+    expect(legacy[0]!.body).toContain("Publisher: Vital Gazette");
+    expect(legacy[0]!.body).not.toContain("Publications registry");
+  });
+
   it("keeps the copy when there is no analysis, and nothing when there is no text either", () => {
     expect(promoMasterNotes({ promo, brandName: "Vital", analysis: null }).map((n) => n.folder)).toEqual(["Promo copy"]);
     expect(promoMasterNotes({ promo: { ...promo, sourceText: "  " }, brandName: "Vital", analysis: null })).toEqual([]);

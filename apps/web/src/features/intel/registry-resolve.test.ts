@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildRegistryIndex, registryForOrg, type RegistryGuru, type RegistryPublisher } from "../promo-model/registry-core";
 import { captureNames, EMPTY_NAME_MAPS, type NameMaps } from "./names";
-import { registryGuruNamesOf, resolveIntelExperts, resolveIntelList, type IntelRegistryList } from "./registry-resolve";
+import { captureExpertNames, registryGuruNamesOf, resolveIntelExperts, resolveIntelList, type IntelRegistryList } from "./registry-resolve";
 
 /**
  * iSpy captures use the Publications registry's gurus and lists (no Intel experts or lists of their own): an extracted
@@ -43,8 +43,17 @@ describe("experts → registry gurus", () => {
     expect(resolveIntelExperts(index, ["Alex Twin"])).toEqual({ guruIds: [], unmatched: ["Alex Twin"] });
   });
 
-  it("counts gurus by their registry name (Trends, Radar)", () => {
-    expect(registryGuruNamesOf(index, ["dr. jane", "Unknown"], null)).toEqual(["Jane O'Neil"]);
+  it("counts gurus by their registry name, and names not in the registry by their text, marked (Trends)", () => {
+    expect(registryGuruNamesOf(index, ["dr. jane", "Unknown"], null)).toEqual(["Jane O'Neil", "Unknown (not in Publications)"]);
+    // One spelling per normalized name across emails, so the count adds up.
+    const spelling = new Map<string, string>();
+    const names = [...registryGuruNamesOf(index, ["Max Outsider"], null, spelling), ...registryGuruNamesOf(index, ["MAX OUTSIDER", "Jane O'Neil"], "p1", spelling)];
+    expect(names).toEqual(["Max Outsider (not in Publications)", "Jane O'Neil", "Max Outsider (not in Publications)"]);
+  });
+
+  it("radar experts: the linked registry gurus, then extracted names not in the registry, marked", () => {
+    expect(captureExpertNames(index, ["g1"], ["Dr. Jane", "Rival Voice", "rival voice", "Alex Twin"], "p1")).toEqual(["Jane O'Neil", "Rival Voice (not in Publications)"]);
+    expect(captureExpertNames(index, [], ["Rival Voice"], null)).toEqual(["Rival Voice (not in Publications)"]);
   });
 });
 

@@ -35,6 +35,26 @@ describe("promoBrainMetaOf", () => {
     expect(promoBrainMetaOf(index, { ...unlinked, publisherRefId: "hidden", publicationRefId: "hidden" }, detected)).toMatchObject({ publisher: null, product: null, registry: null });
   });
 
+  it("an unlinked kind shows its open review text, marked, before the detected text", () => {
+    const unlinkedTexts = { publisher: ["Review House"], publication: ["Review Letter"], guru: ["Review Guru", "Second Name"] };
+    expect(promoBrainMetaOf(index, { ...unlinked, publisher: "Old Text House" }, { ...detected, unlinked: unlinkedTexts })).toEqual({
+      publisher: "Review House (unlinked)",
+      gurus: ["Review Guru (unlinked)", "Second Name (unlinked)"],
+      product: "Review Letter (unlinked)",
+      registry: null,
+    });
+    // A linked kind never shows review text.
+    const linked = promoBrainMetaOf(index, { ...unlinked, publisherRefId: "pub-1" }, { ...detected, unlinked: unlinkedTexts });
+    expect(linked.publisher).toBe("Registry House");
+  });
+
+  it("a copywriter link is not a guru: the editor still falls back to text", () => {
+    const meta = promoBrainMetaOf(index, { ...unlinked, guruLinks: [{ guruId: "guru-1", role: "copywriter" }] }, detected);
+    expect(meta.gurus).toEqual(["AI Guessed Guru"]);
+    expect(meta.registry).toBeNull();
+    expect(promoBrainMetaOf(index, { ...unlinked, gurus: ["Legacy Guru"], guruLinks: [{ guruId: "guru-1", role: "copywriter" }] }, detected).gurus).toEqual(["Legacy Guru"]);
+  });
+
   it("puts the registry ids in the review note", () => {
     const stored = buildStored({ raw: SAMPLE_ANSWER, finished: true, visual: false, matches: [] });
     const meta = promoBrainMetaOf(index, { ...unlinked, publisherRefId: "pub-1", publicationRefId: "pubn-1", guruLinks: [{ guruId: "guru-1", role: "guru" }] }, detected);

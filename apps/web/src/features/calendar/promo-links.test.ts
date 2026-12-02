@@ -1,9 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { execSync } from "node:child_process";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { rawPrisma, tenantDb } from "@pubcommand/db";
+import { platformTx, rawPrisma, tenantDb } from "@pubcommand/db";
 import { promoBrainNote } from "../../../../../modules/editorial/brain";
 import { KEEP_LEGACY_PUBLICATION, pickPromoLinks, planLaunchEvent, resolvePromoLinks } from "../../../../../modules/editorial/promos";
+import { registryPublicationForSetup } from "../promo-model/registry-links";
 import { findPromo, getPromoPickerOptions, listPromos, setPromoEditors } from "./promos";
 
 const pub = (id: string, code: string, name = code) => ({ id, code, name });
@@ -80,6 +81,20 @@ describe("calendar promo links (database)", () => {
     expect(note.body).toContain("**Editors:** Ann Editor, Nathan Bear");
     const plan = planLaunchEvent({ ...loaded, launchDate: "2026-12-10" }, null);
     expect(plan).toMatchObject({ action: "create", offer: "PSU2", hosts: ["Ann Editor", "Nathan Bear"] });
+  });
+
+  it("names the Publications registry publication of its Setup record in the Brain note", async () => {
+    const loaded = (await findPromo(ids.org, ids.brand, ids.promo))!;
+    expect(promoBrainNote(loaded).body).not.toContain("Publications registry");
+    const publisher = await platformTx((tx) => tx.ispyPublisher.create({ data: { name: `CPL House ${suffix}`, type: "INTERNAL", linkedOrganizationId: ids.org } }));
+    try {
+      const registryPub = await platformTx((tx) => tx.ispyPublication.create({ data: { publisherId: publisher.id, name: `CPL Letter ${suffix}`, linkedCalendarPublicationId: ids.pub } }));
+      const registryPublicationId = await registryPublicationForSetup(loaded.calendarPublicationId);
+      expect(registryPublicationId).toBe(registryPub.id);
+      expect(promoBrainNote({ ...loaded, registryPublicationId }).body).toContain(`- **Publications registry:** publication \`registry:publication:${registryPub.id}\``);
+    } finally {
+      await platformTx((tx) => tx.ispyPublisher.deleteMany({ where: { id: publisher.id } }));
+    }
   });
 
   it("re-orders and removes editor links", async () => {

@@ -41,3 +41,25 @@ written by these paths (readers still fall back to them for old promos when a li
   with no link.
 - Tests: `console/import-registry-links.test.ts` (database), `promo-model/copy-import.test.ts` (publisher linked, text
   not written), `promo-model/promo-brain-meta.test.ts`.
+
+**Follow-up (brain review).**
+
+- **Named but unmatched experts** (`registry-core.ts#handoffLinks`): a hand-off whose extraction named experts and
+  matched none links no guru (the publication's one guru or editor comes in only when nobody was named). The unmatched
+  names come back as `unmatchedExperts`; `handoffPromoLinkData` now returns `{ data, guruReviews }` and the three
+  callers open guru `registry_link_reviews` rows right after the promo is created (`openHandoffGuruReviews`, the same
+  `openReview` the link job uses).
+- **Detected experts replace automatic gurus** (`registry-links.ts#linkPromoFromText`): when the promo already has
+  guru links, a named expert that resolves to a registry guru replaces the `promo_gurus.source = auto` guru-role links;
+  `staff` links are never removed.
+- **Brain note details** (`promoBrainMetaOf` / `loadPromoBrainMeta`): an unlinked kind shows its open review rows' text
+  marked " (unlinked)" before the old and detected text (`loadUnlinkedTexts`); only guru-role links suppress the Editor
+  fallback (a copywriter link no longer does).
+- **Master Brain sync** (`knowledge.promo-sync`, `console/past-data.ts`, `modules/promo-studio/master-brain.ts`): the
+  review and copy notes take their publisher, gurus and product from the registry links (`promoBrainMetaOf` over
+  `orgRegistry(index, orgId)`) and add the "Publications registry:" line; text columns only as fallback.
+- **Calendar promo notes** (`modules/editorial/brain.ts#promoBrainNote`, `calendar/promos.ts#teachPromo`): a
+  "Publications registry:" line with `registry:publication:<id>` from the Setup record's registry publication
+  (`registryPublicationForSetup`).
+- Tests: `intel/handoff-links.test.ts`, `promo-model/registry-core.test.ts`, `promo-model/promo-brain-meta.test.ts`,
+  `modules/promo-studio/master-brain.test.ts`, `calendar/promo-links.test.ts`.

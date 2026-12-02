@@ -14,7 +14,7 @@ process.env.DATABASE_URL ??= "postgresql://postgres:postgres@127.0.0.1:5432/pubc
 vi.mock("next/server", () => ({ after: () => undefined }));
 
 const { sendToPromoAnalyzer } = await import("./server");
-const { clearRegistryCache, handoffPromoLinkData, relinkHandoffPromo } = await import("../promo-model/registry-links");
+const { clearRegistryCache, handoffPromoLinkData, linkPromoRegistry, relinkHandoffPromo } = await import("../promo-model/registry-links");
 
 const sfx = randomBytes(4).toString("hex");
 const db = rawPrisma();
@@ -54,6 +54,20 @@ afterAll(async () => {
 });
 
 const promoOf = async (id: string) => (await tenantDb(ids.org).promo.findFirst({ where: { id }, include: { guruLinks: true } }))!;
+const openGuruReviews = async (promoId: string) =>
+  (await platformTx((tx) => tx.registryLinkReview.findMany({ where: { promoId, entityType: "guru", status: "open" }, select: { rawText: true } }))).map((r) => r.rawText).sort();
+const sendEmail = async (key: string, experts: string[]) => {
+  const email = await tenantDb(ids.org).intelEmail.create({
+    data: {
+      organizationId: ids.org, brandId: ids.brand, source: "paste", dedupeKey: `hl-${key}-${sfx}`, subject: `Stock ${key}`, fromAddress: "news@house.example",
+      receivedAt: new Date("2026-11-21T12:00:00Z"), textBody: BODY, ispyPublisherId: ids.house, assignedPublicationId: ids.cal,
+      extraction: { type: "PROMO", experts, product: "Some Product" },
+    },
+  });
+  const sent = await sendToPromoAnalyzer({ organizationId: ids.org, brand: { id: ids.brand, name: "HL Brand" }, emailId: email.id, actorId: null as unknown as string });
+  if ("error" in sent) throw new Error(sent.error);
+  return sent.promoId;
+};
 
 describe("Intel email → Promo Analyzer", () => {
   let promoId = "";
@@ -74,6 +88,8 @@ describe("Intel email → Promo Analyzer", () => {
     const promo = await promoOf(promoId);
     expect(promo).toMatchObject({ publisherRefId: ids.house, publicationRefId: ids.letter, registryLinkSource: "auto", publisher: null, product: null, gurus: [] });
     expect(promo.guruLinks.map((g) => [g.guruId, g.source])).toEqual([[ids.editor, "auto"]]);
+    // The named experts that matched no house guru wait in the review list (no registry record is made).
+    expect(await openGuruReviews(promoId)).toEqual(["Nobody Known", `Rival Pundit ${sfx}`].sort());
     const audit = await tenantDb(ids.org).auditLog.findFirst({ where: { action: "promo.created", targetId: promoId } });
     expect(audit).toMatchObject({ targetType: "promo" });
   });
@@ -88,17 +104,49 @@ describe("Intel email → Promo Analyzer", () => {
   });
 });
 
+describe("hand-off experts that match no guru", () => {
+  it("named experts that all miss link no guru (never the publication's default editor) and open reviews", async () => {
+    const promoId = await sendEmail("miss", ["Someone Else", `Rival Pundit ${sfx}`]);
+    const promo = await promoOf(promoId);
+    expect(promo).toMatchObject({ publisherRefId: ids.house, publicationRefId: ids.letter });
+    expect(promo.guruLinks).toEqual([]);
+    expect(await openGuruReviews(promoId)).toEqual([`Rival Pundit ${sfx}`, "Someone Else"].sort());
+  });
+
+  it("with no expert named, the publication's editor comes in; a matching detected expert later replaces it, staff links stay", async () => {
+    const promoId = await sendEmail("none", []);
+    expect((await promoOf(promoId)).guruLinks.map((g) => [g.guruId, g.source])).toEqual([[ids.editor, "auto"]]);
+    expect(await openGuruReviews(promoId)).toEqual([]);
+
+    // The analysis detects another house guru: the automatic editor link is replaced.
+    await linkPromoRegistry(promoId, { experts: [`Second Analyst ${sfx}`] });
+    expect((await promoOf(promoId)).guruLinks.map((g) => [g.guruId, g.source])).toEqual([[ids.otherHouseGuru, "auto"]]);
+
+    // A guru a person linked is never removed; only the automatic link moves.
+    await platformTx((tx) => tx.promoGuru.create({ data: { organizationId: ids.org, promoId, guruId: ids.rivalGuru, source: "staff" } }));
+    await linkPromoRegistry(promoId, { experts: [`Jane Editor ${sfx}`] });
+    const links = (await promoOf(promoId)).guruLinks.map((g) => `${g.guruId}:${g.source}`).sort();
+    expect(links).toEqual([`${ids.editor}:auto`, `${ids.rivalGuru}:staff`].sort());
+    // A detected name that matches nothing changes no link.
+    await linkPromoRegistry(promoId, { experts: ["Nobody At All"] });
+    expect((await promoOf(promoId)).guruLinks.map((g) => `${g.guruId}:${g.source}`).sort()).toEqual(links);
+  });
+});
+
 describe("handoffPromoLinkData (iSpy Send to Analyzer)", () => {
   it("passes known registry ids through and links experts only among that publisher's gurus", async () => {
-    const data = await handoffPromoLinkData(ids.org, { publisherId: ids.rival, publicationId: ids.rivalLetter, experts: [`Rival Pundit ${sfx}`, `Jane Editor ${sfx}`] });
+    const { data, guruReviews } = await handoffPromoLinkData(ids.org, { publisherId: ids.rival, publicationId: ids.rivalLetter, experts: [`Rival Pundit ${sfx}`, `Jane Editor ${sfx}`] });
+    expect(guruReviews.map((r) => r.name)).toEqual([`Jane Editor ${sfx}`]);
     expect(data).toMatchObject({ publisherRefId: ids.rival, publicationRefId: ids.rivalLetter, registryLinkSource: "auto" });
     expect(data.guruLinks?.create.map((g) => g.guruId)).toEqual([ids.rivalGuru]);
   });
 
   it("drops a publication under another publisher, and links nothing from unknown ids", async () => {
-    const mixed = await handoffPromoLinkData(ids.org, { publisherId: ids.rival, publicationId: ids.letter, experts: [] });
+    const { data: mixed } = await handoffPromoLinkData(ids.org, { publisherId: ids.rival, publicationId: ids.letter, experts: [] });
     expect(mixed).toMatchObject({ publisherRefId: ids.rival, publicationRefId: null });
     const none = await handoffPromoLinkData(ids.org, { publisherId: "00000000-0000-4000-8000-000000000000", experts: [`Jane Editor ${sfx}`] });
-    expect(none).toEqual({ publisherRefId: null, publicationRefId: null, registryLinkSource: null });
+    expect(none.data).toEqual({ publisherRefId: null, publicationRefId: null, registryLinkSource: null });
+    // With no publisher nothing links: the named expert goes to review.
+    expect(none.guruReviews.map((r) => r.name)).toEqual([`Jane Editor ${sfx}`]);
   });
 });

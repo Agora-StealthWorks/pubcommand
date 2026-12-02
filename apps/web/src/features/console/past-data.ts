@@ -5,6 +5,7 @@ import { currentAnalysis } from "../../../../../modules/promo-studio/stored";
 import { ensureConsoleOrganization } from "@/lib/console-workspace";
 import { mainBrain } from "../main-brain/db";
 import { learnUp, learnUpBackfill } from "../main-brain/learn";
+import { BRAIN_META_SELECT, loadRegistryIndex, loadUnlinkedTexts, orgRegistry, promoBrainMetaOf } from "../promo-model/registry-links";
 
 /**
  * Past Promo Analyzer and VidRipper data, for the admin console.
@@ -36,13 +37,14 @@ async function allOrganizationIds(): Promise<string[]> {
  */
 export async function syncPromosToMasterBrain(options: { limitPerOrg?: number } = {}): Promise<SyncCounts> {
   const counts: SyncCounts = { organizations: 0, promos: 0, created: 0, present: 0, failed: 0 };
+  const registry = await loadRegistryIndex();
   for (const organizationId of await allOrganizationIds()) {
     counts.organizations! += 1;
     const db = tenantDb(organizationId);
     const promos = await db.promo.findMany({
       // Promos brought over from the OxfordHub analyzer already have their notes in the Master Brain (vault import).
       where: { deletedAt: null, mergedIntoId: null, copiedFromId: null, NOT: { source: { startsWith: "oxfordhub" } } },
-      select: { id: true, brandId: true, title: true, sourceText: true, publisher: true, gurus: true, product: true, promoCode: true, effectivenessScore: true },
+      select: { id: true, brandId: true, title: true, sourceText: true, promoCode: true, effectivenessScore: true, ...BRAIN_META_SELECT },
       orderBy: { createdAt: "asc" },
       take: options.limitPerOrg ?? 5000,
     });
@@ -54,6 +56,8 @@ export async function syncPromosToMasterBrain(options: { limitPerOrg?: number } 
       const rows = await mainBrain((tx) => tx.mainBrainNote.findMany({ where: { key: { in: keys.slice(i, i + 500) } }, select: { key: true } }));
       for (const row of rows) present.add(row.key);
     }
+    const view = orgRegistry(registry, organizationId);
+    const unlinked = await loadUnlinkedTexts(promos.map((promo) => promo.id));
     for (const promo of promos) {
       counts.promos! += 1;
       const missingReview = !present.has(learnedKey(organizationId, `promo:${promo.id}`));
@@ -64,7 +68,10 @@ export async function syncPromosToMasterBrain(options: { limitPerOrg?: number } 
       }
       const rows = missingReview ? await db.promoAnalysis.findMany({ where: { promoId: promo.id }, orderBy: { version: "desc" }, take: 25, select: { result: true, createdAt: true, score: true } }) : [];
       const analysis = currentAnalysis(rows);
-      const notes = promoMasterNotes({ promo, brandName: brands.get(promo.brandId) ?? "Unknown brand", analysis });
+      // Publisher, publication and gurus come from the promo's registry links, like the analyzer's own notes; its text
+      // columns (and open review text) only for a kind with no link.
+      const links = promoBrainMetaOf(view, promo, { unlinked: unlinked.get(promo.id) });
+      const notes = promoMasterNotes({ promo, brandName: brands.get(promo.brandId) ?? "Unknown brand", analysis, links });
       for (const note of notes) {
         if (present.has(learnedKey(organizationId, note.sourceRef))) continue;
         const result = await learnUp({ organizationId, brandId: promo.brandId, sourceRef: note.sourceRef, title: note.title, body: note.body, folder: note.folder, source: "promo-analyzer" });

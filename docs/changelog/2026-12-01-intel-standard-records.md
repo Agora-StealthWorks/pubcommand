@@ -28,3 +28,9 @@ Enforces AGENTS.md "One record per real thing" for iSpy captures (Intel, `featur
   their records at render time for the inbox, video list, filters, detail pages, CSV exports, transcript download,
   digest, radar and AI prompts; the copied text columns are used only when the id is empty.
 - Tests: `features/intel/registry-resolve.test.ts` (pure), `features/intel/registry-links.test.ts` (database).
+
+**Follow-up (brain review).** Competitor experts that are not in Publications are no longer dropped. The Promo Radar
+(and so the weekly digest and radar note) lists each promo's registry gurus, then the extracted names that match no
+registry guru marked " (not in Publications)" (`registry-resolve.ts#captureExpertNames`). iSpy Trends count those names
+too, by normalized text with one spelling per name, marked the same way (`registryGuruNamesOf` with a shared spelling
+map). No registry record is created. Tests: `intel/registry-resolve.test.ts`, `intel/registry-links.test.ts`.

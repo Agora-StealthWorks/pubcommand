@@ -104,6 +104,8 @@ export function promoBrainNote(promo: {
   product: string | null;
   /** The linked Publication Setup record's name, when linked. */
   publicationName?: string | null;
+  /** The Publications registry publication linked to that Setup record (ispy_publications.linked_calendar_publication_id). */
+  registryPublicationId?: string | null;
   writers: string[];
   gurus: string[];
   launchDate: string | null;
@@ -117,6 +119,7 @@ export function promoBrainNote(promo: {
     line("Stage", promo.stage),
     line("Type", [promo.promoType, promo.format].filter(Boolean).join(" · ") || null),
     line("Publication", [promo.product, promo.publicationName].filter(Boolean).join(" · ") || null),
+    line("Publications registry", promo.registryPublicationId ? `publication \`registry:publication:${promo.registryPublicationId}\`` : null),
     line("Editors", promo.gurus.join(", ") || null),
     line("Copywriters", promo.writers.join(", ") || null),
     line("Launch", promo.launchDate ? `${fmtDayFull(promo.launchDate)}${promo.launchEstimated ? " (estimate)" : ""}` : null),

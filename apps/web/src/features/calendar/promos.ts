@@ -3,6 +3,7 @@ import { promoBrainNote } from "../../../../../modules/editorial/brain";
 import { fromDay, toDay } from "../../../../../modules/editorial/dates";
 import { planLaunchEvent, resolvePromoLinks, type ActivityEntry, type PromoLinks } from "../../../../../modules/editorial/promos";
 import { teachBrain } from "../brain/teach";
+import { registryPublicationForSetup } from "../promo-model/registry-links";
 import { UUID } from "./context";
 
 /**
@@ -111,7 +112,9 @@ export async function teachPromo(input: { organizationId: string; promoId: strin
   try {
     const row = await tenantDb(input.organizationId).calendarPromo.findFirst({ where: { id: input.promoId, deletedAt: null }, include: PROMO_LINKS });
     if (!row) return;
-    const note = promoBrainNote({ ...withLinks(row), launchDate: toDay(row.launchDate), targetedDate: toDay(row.targetedDate) });
+    // The registry publication of its Publication Setup record, keyed like the analyzer's notes, so the Brain can join them.
+    const registryPublicationId = await registryPublicationForSetup(row.calendarPublicationId).catch(() => null);
+    const note = promoBrainNote({ ...withLinks(row), registryPublicationId, launchDate: toDay(row.launchDate), targetedDate: toDay(row.targetedDate) });
     await teachBrain({
       organizationId: input.organizationId,
       brandId: row.brandId,
