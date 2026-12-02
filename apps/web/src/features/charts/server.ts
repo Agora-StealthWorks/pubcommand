@@ -109,7 +109,7 @@ function ledgerNote(input: { id: string; built: Built; brandName: string; name: 
 
 export async function saveChart(
   scope: Scope,
-  input: { spec: unknown; chartId?: string | null; projectId?: string | null; name?: string; batchId?: string | null; via?: "ui" | "bulk" | "api"; apiKeyId?: string | null; teach?: boolean },
+  input: { spec: unknown; chartId?: string | null; projectId?: string | null; name?: string; batchId?: string | null; via?: "ui" | "bulk" | "api" | "agent"; apiKeyId?: string | null; teach?: boolean },
 ): Promise<{ ok: true; id: string; overridden: boolean; built: Built } | { ok: false; error: string }> {
   const built = await buildChart(input.spec);
   if (!built.ok) return built;
