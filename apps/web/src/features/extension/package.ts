@@ -23,7 +23,7 @@ import { EXTENSION_ICON_PNG_BASE64 } from "./icon";
  */
 
 export const EXTENSION_NAME = "PubCommand Extension";
-export const EXTENSION_VERSION = "3.1.0";
+export const EXTENSION_VERSION = "3.2.0";
 
 /** VidRipper's page-context function: finds the video and the hero text, then scrolls to the top for the screenshot. */
 export const VIDRIPPER_DETECT = String.raw`function detectVideo() {
@@ -142,27 +142,143 @@ chrome.runtime.onMessage.addListener((message, _sender, reply) => {
 });
 `;
 
-const VIDRIPPER_JS = `// PubCommand Extension feature: VidRipper. Captures the promo video on the open page, the top of
-// the page (its headline) and the hero text, in your own browser, into the chosen organization and brand.
+/** VidRipper's page-context function for an HTML transcript page: the page's copy, as the browser shows it. */
+export const VIDRIPPER_PAGE_COPY = String.raw`function pageCopy() {
+  var root = document.querySelector('main, article, [role="main"]') || document.body;
+  var text = (root.innerText || '').replace(/ /g, ' ').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  if (root !== document.body && text.length < 2000) text = (document.body.innerText || '').replace(/ /g, ' ').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  return { copy: text.slice(0, 600000) };
+}`;
+
+const VIDRIPPER_JS = `// PubCommand Extension feature: VidRipper. Captures a promo from the open page in your own browser, into the
+// chosen organization and brand: the video (or, on an HTML transcript page, the page's copy), the top of the page
+// (its headline), the hero text, and the whole page top to bottom (the page's PDF).
 self.PCFeatures = self.PCFeatures || {};
 
 ${VIDRIPPER_DETECT}
 
+${VIDRIPPER_PAGE_COPY}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function inPage(tabId, func, args) {
+  const results = await chrome.scripting.executeScript({ target: { tabId }, world: 'MAIN', func, args: args || [] });
+  return results && results[0] ? results[0].result : null;
+}
+
+function base64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(text);
+}
+
+// The whole page, top to bottom: scroll a screen at a time and take each (Chrome allows two a second), hide
+// fixed and sticky bars after the first so they do not repeat, then stitch the screens into JPEG pieces.
+async function fullPage(tabId, windowId) {
+  // Smooth scrolling (Bootstrap pages) would move the page after we read its position: turn it off while capturing.
+  // Lazy images (most long sales pages) load only near the screen: scroll through once, ask for them all, and wait up
+  // to 10 seconds for them.
+  await inPage(tabId, async () => {
+    document.documentElement.setAttribute('data-pc-scroll', document.documentElement.style.scrollBehavior || '');
+    document.documentElement.style.setProperty('scroll-behavior', 'auto', 'important');
+    for (let y = 0; y < document.documentElement.scrollHeight && y < 60000; y += window.innerHeight) {
+      window.scrollTo({ top: y, behavior: 'instant' });
+      await new Promise((done) => setTimeout(done, 80));
+    }
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    const images = Array.from(document.images);
+    images.forEach((img) => { if (img.loading === 'lazy') img.loading = 'eager'; });
+    await Promise.race([
+      Promise.all(images.filter((img) => !img.complete).map((img) => new Promise((done) => { img.addEventListener('load', done, { once: true }); img.addEventListener('error', done, { once: true }); }))),
+      new Promise((done) => setTimeout(done, 10000)),
+    ]);
+  });
+  const size = await inPage(tabId, () => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    const doc = document.documentElement, body = document.body || doc;
+    return { height: Math.max(doc.scrollHeight, body.scrollHeight), view: window.innerHeight };
+  });
+  if (!size || !size.view) return [];
+  const total = Math.min(size.height, 60000);
+  const screens = [];
+  for (let y = 0; y < total && screens.length < 100; y += size.view) {
+    await inPage(tabId, (to) => window.scrollTo({ top: to, behavior: 'instant' }), [y]);
+    await sleep(650);
+    // Where the page really is now (the last screen stops short of the end).
+    const top = await inPage(tabId, () => window.scrollY);
+    try { screens.push({ top: top || 0, url: await chrome.tabs.captureVisibleTab(windowId, { format: 'jpeg', quality: 82 }) }); } catch (e) { break; }
+    if (screens.length === 1) {
+      await inPage(tabId, () => {
+        document.querySelectorAll('body *').forEach((el) => {
+          const position = getComputedStyle(el).position;
+          if (position === 'fixed' || position === 'sticky') { el.setAttribute('data-pc-hidden', el.style.visibility || ''); el.style.setProperty('visibility', 'hidden', 'important'); }
+        });
+      });
+    }
+  }
+  await inPage(tabId, () => {
+    document.querySelectorAll('[data-pc-hidden]').forEach((el) => { el.style.visibility = el.getAttribute('data-pc-hidden'); el.removeAttribute('data-pc-hidden'); });
+    const root = document.documentElement;
+    root.style.scrollBehavior = root.getAttribute('data-pc-scroll') || '';
+    root.removeAttribute('data-pc-scroll');
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  });
+  if (!screens.length) return [];
+  const bitmaps = [];
+  for (const screen of screens) bitmaps.push({ top: screen.top, image: await createImageBitmap(await (await fetch(screen.url)).blob()) });
+  const width = Math.min(bitmaps[0].image.width, 1400);
+  const scale = width / bitmaps[0].image.width;
+  const perCss = (bitmaps[0].image.height * scale) / size.view;
+  const pieceCss = Math.max(size.view, Math.floor(3200 / perCss));
+  const pieces = [];
+  for (let from = 0; from < total; from += pieceCss) {
+    const to = Math.min(total, from + pieceCss);
+    const canvas = new OffscreenCanvas(width, Math.max(1, Math.round((to - from) * perCss)));
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    for (const shot of bitmaps) {
+      if (shot.top + size.view <= from || shot.top >= to) continue;
+      ctx.drawImage(shot.image, 0, Math.round((shot.top - from) * perCss), width, Math.round(shot.image.height * scale));
+    }
+    const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.78 });
+    pieces.push({ data: 'data:image/jpeg;base64,' + base64(await blob.arrayBuffer()), width: canvas.width, height: canvas.height });
+  }
+  return pieces;
+}
+
+function promoFields(payload) {
+  return payload.nonAgora ? { nonAgora: true, promoName: payload.promoName || '' } : { creativeCode: payload.creativeCode || '' };
+}
+
+async function capture(ctx, payload, kind) {
+  const { tabId, windowId, organizationId, brandId } = payload;
+  const found = (await inPage(tabId, detectVideo)) || {};
+  const copy = kind === 'page' ? ((await inPage(tabId, pageCopy)) || {}).copy : null;
+  if (kind === 'page' && (!copy || copy.length < 200)) throw new Error('No transcript text was found on this page.');
+  await sleep(450);
+  let screenshot = null;
+  try { screenshot = await chrome.tabs.captureVisibleTab(windowId, { format: 'jpeg', quality: 85 }); } catch (e) {}
+  let pageShots = [];
+  try { pageShots = await fullPage(tabId, windowId); } catch (e) {}
+  const body = { organizationId, brandId, ...promoFields(payload), ...found, kind, screenshot, pageShots };
+  if (kind === 'page') { body.copy = copy; delete body.mediaUrl; }
+  const result = await ctx.api('/api/extension/vidripper/capture', { method: 'POST', body: JSON.stringify(body) });
+  ctx.open(result.url);
+  return { ...result, foundVideo: Boolean(found.mediaUrl), pieces: pageShots.length };
+}
+
 self.PCFeatures.vidripper = {
-  async capturePage(ctx, payload) {
-    const { tabId, windowId, organizationId, brandId, creativeCode } = payload;
-    const results = await chrome.scripting.executeScript({ target: { tabId }, world: 'MAIN', func: detectVideo });
-    const found = (results && results[0] && results[0].result) || {};
-    await new Promise((resolve) => setTimeout(resolve, 450));
-    let screenshot = null;
-    try { screenshot = await chrome.tabs.captureVisibleTab(windowId, { format: 'jpeg', quality: 85 }); } catch (e) {}
-    const result = await ctx.api('/api/extension/vidripper/capture', { method: 'POST', body: JSON.stringify({ organizationId, brandId, creativeCode, ...found, screenshot }) });
-    ctx.open(result.url);
-    return { ...result, foundVideo: Boolean(found.mediaUrl) };
+  capturePage(ctx, payload) {
+    return capture(ctx, payload, 'video');
+  },
+  captureTranscript(ctx, payload) {
+    return capture(ctx, payload, 'page');
   },
   async captureUrl(ctx, payload) {
-    const { url, organizationId, brandId, creativeCode } = payload;
-    const result = await ctx.api('/api/extension/vidripper/capture', { method: 'POST', body: JSON.stringify({ organizationId, brandId, creativeCode, pageUrl: url }) });
+    const { url, organizationId, brandId } = payload;
+    const result = await ctx.api('/api/extension/vidripper/capture', { method: 'POST', body: JSON.stringify({ organizationId, brandId, ...promoFields(payload), pageUrl: url }) });
     ctx.open(result.url);
     return result;
   },
@@ -203,6 +319,9 @@ button:disabled { opacity: .6; cursor: default; }
 .row { display: flex; gap: 6px; margin-top: 8px; }
 .row input { flex: 1; }
 .full { width: 100%; margin-top: 8px; }
+.check { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-weight: 500; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.divider { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--line); }
 .status { margin-top: 10px; padding: 8px; border-radius: 6px; font-size: 12px; word-break: break-word; }
 .status.ok { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
 .status.err { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
@@ -243,34 +362,52 @@ async function activeTab() {
 const FEATURE_PANELS = {
   vidripper(workspace) {
     const code = el('input', { type: 'text', placeholder: 'e.g. WBIL6B01', id: 'vr-code', maxlength: '120', autocomplete: 'off' });
+    const codeLabel = el('label', { for: 'vr-code', class: 'small', style: 'margin-top:8px' }, 'Creative code (links the promo\\'s stats)');
+    const nonAgora = el('input', { type: 'checkbox', id: 'vr-non-agora', style: 'width:auto;min-height:0;margin:0' });
+    const nonAgoraRow = el('label', { for: 'vr-non-agora', class: 'small check' }, nonAgora, 'Non-Agora (no creative code)');
+    nonAgora.addEventListener('change', () => {
+      codeLabel.textContent = nonAgora.checked ? 'Promo name (the name your team uses)' : 'Creative code (links the promo\\'s stats)';
+      code.placeholder = nonAgora.checked ? 'e.g. Project AI Clone' : 'e.g. WBIL6B01';
+      code.classList.toggle('mono', !nonAgora.checked);
+      code.value = '';
+    });
     const pageButton = el('button', { class: 'full' }, 'Capture this page\\'s video');
+    const transcriptButton = el('button', { class: 'full secondary' }, 'Capture Transcript');
     const input = el('input', { type: 'url', placeholder: 'Or paste a page or video link' });
     const sendButton = el('button', { class: 'secondary' }, 'Send');
     async function run(action, payload, button) {
       button.disabled = true;
-      status('');
-      const reply = await ask({ type: 'feature', feature: 'vidripper', action, payload: { ...payload, creativeCode: code.value.trim(), organizationId: workspace.organizationId, brandId: workspace.brandId } });
+      status(action === 'captureUrl' ? '' : 'Capturing the page… keep this tab open until it finishes.', true);
+      const promo = nonAgora.checked ? { nonAgora: true, promoName: code.value.trim() } : { creativeCode: code.value.trim() };
+      const reply = await ask({ type: 'feature', feature: 'vidripper', action, payload: { ...payload, ...promo, organizationId: workspace.organizationId, brandId: workspace.brandId } });
       button.disabled = false;
       if (reply.error) return reply.signedOut ? render() : status(reply.error, false);
+      if (action === 'captureTranscript') return status('Transcript page sent to VidRipper (its copy, headline and the full page). It opened in a new tab.', true);
       status(action === 'capturePage' && !reply.foundVideo ? 'Sent. No player was found on the page, so PubCommand will look for it; the page and its headline were captured.' : 'Sent to VidRipper. It opened in a new tab.', true);
     }
-    pageButton.addEventListener('click', async () => {
+    async function onPage(action, button) {
       const tab = await activeTab();
       if (!tab || !/^https?:/.test(tab.url || '')) return status('Open the promo page first.', false);
-      run('capturePage', { tabId: tab.id, windowId: tab.windowId }, pageButton);
-    });
+      run(action, { tabId: tab.id, windowId: tab.windowId }, button);
+    }
+    pageButton.addEventListener('click', () => onPage('capturePage', pageButton));
+    transcriptButton.addEventListener('click', () => onPage('captureTranscript', transcriptButton));
     sendButton.addEventListener('click', () => {
       const url = input.value.trim();
       if (!/^https?:\\/\\//.test(url)) return status('Paste an http(s) link.', false);
       run('captureUrl', { url }, sendButton);
     });
+    code.classList.add('mono');
     return el('section', { class: 'panel' },
       el('h2', {}, 'VidRipper'),
-      el('p', { class: 'muted small' }, 'Captures the promo video on this page, its headline and the top of the page, then transcribes it with Rev AI.'),
-      el('label', { for: 'vr-code', class: 'small', style: 'margin-top:8px' }, 'Creative code (links the promo\\'s stats)'),
+      el('p', { class: 'muted small' }, 'Captures the promo video on this page, its headline and the whole page, then transcribes it with Rev AI.'),
+      codeLabel,
       code,
+      nonAgoraRow,
       pageButton,
-      el('div', { class: 'row' }, input, sendButton));
+      el('div', { class: 'row' }, input, sendButton),
+      el('p', { class: 'muted small divider' }, 'HTML Transcript Page?'),
+      transcriptButton);
   },
 };
 
@@ -328,7 +465,7 @@ export function buildExtensionZip(input: { apiBase: string }): Uint8Array {
     manifest_version: 3,
     name: EXTENSION_NAME,
     version: EXTENSION_VERSION,
-    description: "PubCommand in your browser. Capture promo videos with VidRipper, and more to come.",
+    description: "PubCommand in your browser. Capture promo videos and transcript pages with VidRipper, and more to come.",
     icons,
     action: { default_title: "PubCommand", default_popup: "popup.html", default_icon: icons },
     background: { service_worker: "background.js" },

@@ -3,7 +3,7 @@ import { readExtensionBody } from "@/features/extension/body";
 import { identifyExtensionToken } from "@/features/extension/tokens";
 import { canUseFeature, extensionWorkspaces, workspaceForCreativeCode, workspaceUrl } from "@/features/extension/workspaces";
 import { drainVideoQueue, queueVideo } from "@/features/intel/video";
-import { MAX_EXTENSION_SCREENSHOT, parseExtensionCapture } from "../../../../../../../../modules/intel/index";
+import { MAX_EXTENSION_BODY, parseExtensionCapture } from "../../../../../../../../modules/intel/index";
 import { EXTENSION_CORS, extensionReply, SIGNED_OUT } from "../../cors";
 
 /**
@@ -24,13 +24,14 @@ export function OPTIONS() {
 export async function POST(request: Request) {
   const who = await identifyExtensionToken(request.headers.get("authorization"));
   if (!who) return extensionReply(401, SIGNED_OUT);
-  if (Number(request.headers.get("content-length") ?? 0) > MAX_EXTENSION_SCREENSHOT * 1.5 + 64 * 1024) return extensionReply(413, { error: "The capture is too large." });
+  if (Number(request.headers.get("content-length") ?? 0) > MAX_EXTENSION_BODY) return extensionReply(413, { error: "The capture is too large (a very long page). Try again, or paste the page link instead." });
   const read = await readExtensionBody(request, "vidripper capture");
   if (!read.ok) return extensionReply(400, { error: read.error });
   const body = read.value;
   let organizationId = typeof body.organizationId === "string" && UUID.test(body.organizationId) ? body.organizationId : "";
   let brandId = typeof body.brandId === "string" && UUID.test(body.brandId) ? body.brandId : "";
-  const creativeCode = typeof body.creativeCode === "string" ? body.creativeCode.trim() : "";
+  // A Non-Agora promo has no creative code (it is named instead), so nothing to place it by.
+  const creativeCode = body.nonAgora !== true && typeof body.creativeCode === "string" ? body.creativeCode.trim() : "";
   // A creative code places the capture by itself: Reporting's sales rows name its publication, publisher and so its
   // organization and brand. That wins over the popup's pick; the pick is only the fallback.
   const byCode = creativeCode ? await workspaceForCreativeCode(who.userId, creativeCode, "vidripper") : null;
@@ -56,14 +57,28 @@ export async function POST(request: Request) {
   if (!parsed.ok) return extensionReply(400, { error: parsed.error });
   const capture = parsed.value;
   // A pasted link (no screenshot, no hero) is a plain capture; a page capture carries what the browser saw.
-  const fromPage = Boolean(capture.screenshot || capture.heroText || capture.mediaUrl);
+  const fromPage = Boolean(capture.screenshot || capture.heroText || capture.mediaUrl || capture.kind === "page" || capture.pageShots.length);
   const queued = await queueVideo({
     organizationId,
     brandId,
     actorId: who.userId,
     url: capture.pageUrl,
     creativeCode: capture.creativeCode,
-    ...(fromPage ? { extension: { mediaUrl: capture.mediaUrl, title: capture.title, heroText: capture.heroText, screenshot: capture.screenshot } } : {}),
+    nonAgora: capture.nonAgora,
+    promoName: capture.promoName,
+    ...(fromPage
+      ? {
+          extension: {
+            mediaUrl: capture.mediaUrl,
+            title: capture.title,
+            heroText: capture.heroText,
+            screenshot: capture.screenshot,
+            kind: capture.kind,
+            copy: capture.copy,
+            pageShots: capture.pageShots,
+          },
+        }
+      : {}),
   });
   if ("error" in queued) return extensionReply(400, { error: queued.error });
   after(() => drainVideoQueue().catch((error: unknown) => console.error("[extension] VidRipper drain failed", error)));

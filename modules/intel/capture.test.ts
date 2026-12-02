@@ -862,3 +862,24 @@ describe("typed pub codes", () => {
     expect(cleanPubCode("")).toBeNull();
   });
 });
+
+describe("HTML transcript pages and Non-Agora promos from the extension", () => {
+  const copy = "The AI Wealth Transfer Has Begun. ".repeat(20);
+  const piece = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0]).toString("base64")}`;
+
+  it("takes a transcript page's copy and full-page pieces", () => {
+    const parsed = parseExtensionCapture({ pageUrl: "https://weissratingsplus.com/RPL/is-2512/v2/x", kind: "page", copy, pageShots: [{ data: piece, width: 1200, height: 3200 }, { data: "data:image/png;base64,AAAA", width: 1, height: 1 }] });
+    expect(parsed.ok && parsed.value.kind).toBe("page");
+    expect(parsed.ok && parsed.value.copy?.startsWith("The AI Wealth")).toBe(true);
+    expect(parsed.ok && parsed.value.pageShots.map((shot) => [shot.width, shot.height])).toEqual([[1200, 3200]]);
+  });
+
+  it("refuses a transcript page with no copy", () => {
+    expect(parseExtensionCapture({ pageUrl: "https://a.example.com/p", kind: "page", copy: "too short" })).toMatchObject({ ok: false });
+  });
+
+  it("drops the creative code of a Non-Agora promo and keeps its name", () => {
+    const parsed = parseExtensionCapture({ pageUrl: "https://a.example.com/p", nonAgora: true, creativeCode: "WBIL6B01", promoName: "  AI   Wealth Transfer " });
+    expect(parsed.ok && parsed.value).toMatchObject({ nonAgora: true, creativeCode: null, promoName: "AI Wealth Transfer", kind: "video" });
+  });
+});

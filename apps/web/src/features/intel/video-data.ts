@@ -106,6 +106,8 @@ const LIST_SELECT = {
   promoName: true,
   creativeCode: true,
   captureSource: true,
+  captureKind: true,
+  nonAgora: true,
   ispyPublisherId: true,
   publisherName: true,
   assignedPublicationId: true,
@@ -211,7 +213,10 @@ export async function loadVideo(organizationId: string, brandId: string, videoId
   const video = await db.intelVideo.findFirst({
     where: { id: videoId, brandId, deletedAt: null },
     omit: { pageScreenshot: true },
-    include: { frames: { orderBy: { position: "asc" }, select: { position: true, atSec: true, size: true } } },
+    include: {
+      frames: { orderBy: { position: "asc" }, select: { position: true, atSec: true, size: true } },
+      pageShots: { orderBy: { position: "asc" }, select: { position: true, width: true, height: true } },
+    },
   });
   if (!video) return null;
   const codeKeys = promoCodeKeys(video.creativeCode);
