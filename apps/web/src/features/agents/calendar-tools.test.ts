@@ -1,0 +1,194 @@
+import { execSync } from "node:child_process";
+import { randomBytes, randomUUID } from "node:crypto";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { rawPrisma } from "@pubcommand/db";
+import type { AgentContext } from "./context";
+import { ToolError } from "./tool-kit";
+
+/**
+ * The calendar tools against the local database: an organization agent works only in its own
+ * organization's brands, with editorial.read to read and editorial.write to change; saves go through
+ * the calendar's own save functions (audit rows, trash, restore). Brain teaching runs after the
+ * response, so it is collected here and not run.
+ */
+process.env.DATABASE_URL ??= "postgresql://postgres:postgres@127.0.0.1:5432/pubcommand";
+
+const pending: (() => unknown)[] = [];
+vi.mock("next/server", () => ({ after: (fn: () => unknown) => pending.push(fn) }));
+
+const { CALENDAR_TOOLS } = await import("./calendar-tools");
+
+const suffix = randomBytes(4).toString("hex");
+const db = rawPrisma();
+const ids = { plan: "", orgA: "", orgB: "", brandA: "", brandB: "", user: "", pub: "", editor: "", eventB: "" };
+const tool = (name: string) => CALENDAR_TOOLS.find((t) => t.name === name)!;
+const PERMISSION_MODULES = { "editorial.read": "editorial", "editorial.write": "editorial", "editorial.publish": "editorial" };
+
+function orgCtx(permissions: string[], org: "A" | "B" = "A"): AgentContext {
+  const organizationId = org === "A" ? ids.orgA : ids.orgB;
+  const brand = org === "A" ? { id: ids.brandA, name: "Alpha Trader", slug: `alpha-${suffix}` } : { id: ids.brandB, name: "Beta Trader", slug: `beta-${suffix}` };
+  return {
+    scope: "organization",
+    allowAdminActions: false,
+    organization: { id: organizationId, slug: `cal-${org.toLowerCase()}-${suffix}`, name: `Cal ${org}` },
+    origin: "http://localhost:3000",
+    host: "localhost:3000",
+    agent: { id: "agent", name: "Test agent", platform: "claude", userId: ids.user, ownerUserId: ids.user },
+    tokenId: "token",
+    brands: [brand],
+    subject: {
+      userId: ids.user,
+      organizationId,
+      roleId: "role",
+      membershipBrandId: null,
+      membershipWorkspaceId: null,
+      grants: permissions.map((permission) => ({ permission, effect: "allow" as const, brandId: null, workspaceId: null, roleId: "role" })),
+      exclusions: [],
+      entitledModuleIds: ["editorial"],
+      permissionModules: PERMISSION_MODULES,
+    },
+  };
+}
+
+function platformCtx(allowAdminActions: boolean): AgentContext {
+  return { ...orgCtx([]), scope: "platform", allowAdminActions, brands: [] };
+}
+
+const RW = ["editorial.read", "editorial.write"];
+
+beforeAll(async () => {
+  execSync("pnpm exec prisma migrate deploy --schema prisma/schema", { cwd: new URL("../../../../../packages/db", import.meta.url).pathname, env: process.env, stdio: "ignore" });
+  const plan = await db.plan.create({ data: { key: `cal-${suffix}`, name: "Calendar tools test", seatLimit: 5, monthlyPriceCents: 0 } });
+  const orgA = await db.organization.create({ data: { name: `Cal A ${suffix}`, slug: `cal-a-${suffix}`, planId: plan.id, seatLimit: 5 } });
+  const orgB = await db.organization.create({ data: { name: `Cal B ${suffix}`, slug: `cal-b-${suffix}`, planId: plan.id, seatLimit: 5 } });
+  const brandA = await db.brand.create({ data: { organizationId: orgA.id, name: "Alpha Trader", slug: `alpha-${suffix}` } });
+  const brandB = await db.brand.create({ data: { organizationId: orgB.id, name: "Beta Trader", slug: `beta-${suffix}` } });
+  const user = await db.user.create({ data: { email: `cal-${suffix}@example.com`, name: "Agent user" } });
+  const pub = await db.calendarPublication.create({ data: { organizationId: orgA.id, brandId: brandA.id, code: "XAI", name: "Innovation Report" } });
+  const editor = await db.pubEditor.create({ data: { organizationId: orgA.id, brandId: brandA.id, name: "Ann Editor", slug: `ann-${suffix}` } });
+  const eventB = await db.calendarEvent.create({ data: { organizationId: orgB.id, brandId: brandB.id, name: "Other org webinar", eventDate: new Date("2027-03-10T00:00:00Z") } });
+  Object.assign(ids, { plan: plan.id, orgA: orgA.id, orgB: orgB.id, brandA: brandA.id, brandB: brandB.id, user: user.id, pub: pub.id, editor: editor.id, eventB: eventB.id });
+});
+
+afterAll(async () => {
+  await db.organization.deleteMany({ where: { id: { in: [ids.orgA, ids.orgB] } } });
+  await db.user.deleteMany({ where: { id: ids.user } });
+  await db.plan.deleteMany({ where: { id: ids.plan } });
+});
+
+beforeEach(() => {
+  pending.length = 0;
+});
+
+describe("calendar tools: who gets them", () => {
+  it("are listed by permission: read tools with editorial.read, changes with editorial.write", () => {
+    const reader = orgCtx(["editorial.read"]);
+    expect(CALENDAR_TOOLS.filter((t) => t.available(reader)).map((t) => t.name).sort()).toEqual(["calendar_get", "calendar_list", "calendar_options", "calendar_trash"]);
+    expect(CALENDAR_TOOLS.every((t) => t.available(orgCtx(RW)))).toBe(true);
+    expect(CALENDAR_TOOLS.some((t) => t.available(orgCtx([])))).toBe(false);
+    const off = orgCtx(RW);
+    off.subject = { ...off.subject, entitledModuleIds: [] };
+    expect(CALENDAR_TOOLS.some((t) => t.available(off))).toBe(false);
+    expect(CALENDAR_TOOLS.filter((t) => t.available(platformCtx(false))).every((t) => t.readOnly)).toBe(true);
+    expect(CALENDAR_TOOLS.every((t) => t.available(platformCtx(true)))).toBe(true);
+  });
+
+  it("refuses changes without editorial.write, and an organization argument from an organization agent", async () => {
+    await expect(tool("calendar_create").run(orgCtx(["editorial.read"]), { kind: "event", fields: { name: "Nope" } })).rejects.toThrow(/editorial.write/);
+    await expect(tool("calendar_list").run(orgCtx([]), {})).rejects.toThrow(/editorial.read/);
+    await expect(tool("calendar_list").run(orgCtx(RW), { organization: `cal-b-${suffix}` })).rejects.toThrow(/only for platform agents/);
+    await expect(tool("calendar_create").run(platformCtx(false), { organization: `cal-a-${suffix}`, kind: "event", fields: { name: "Nope" } })).rejects.toThrow(/admin changes/);
+    expect(await db.calendarEvent.count({ where: { organizationId: ids.orgA, name: "Nope" } })).toBe(0);
+  });
+
+  it("cannot see or touch another organization's items", async () => {
+    await expect(tool("calendar_get").run(orgCtx(RW), { kind: "event", id: ids.eventB })).rejects.toBeInstanceOf(ToolError);
+    await expect(tool("calendar_update").run(orgCtx(RW), { kind: "event", id: ids.eventB, fields: { name: "Hijacked" } })).rejects.toBeInstanceOf(ToolError);
+    await expect(tool("calendar_delete").run(orgCtx(RW), { kind: "event", id: ids.eventB })).rejects.toBeInstanceOf(ToolError);
+    await expect(tool("calendar_get").run(orgCtx(RW), { kind: "event", id: ids.eventB, brand: `beta-${suffix}` })).rejects.toThrow(/No brand/);
+    const list = (await tool("calendar_list").run(orgCtx(RW), { from: "2027-03-01", to: "2027-03-31" })).data as { events: { id: string }[] };
+    expect(list.events.map((e) => e.id)).not.toContain(ids.eventB);
+    const other = await db.calendarEvent.findUnique({ where: { id: ids.eventB } });
+    expect(other).toMatchObject({ name: "Other org webinar", deletedAt: null });
+  });
+});
+
+describe("calendar tools: events, issues and promos", () => {
+  it("create, read back, update, move, trash and restore an event", async () => {
+    const ctx = orgCtx(RW);
+    await expect(tool("calendar_create").run(ctx, { kind: "event", fields: { name: "Bad dates", eventDate: "2027-03-10", eventEnd: "2027-03-01" } })).rejects.toThrow(/end is before/);
+    await expect(tool("calendar_create").run(ctx, { kind: "event", fields: { name: "Bad stage", stage: "Whenever" } })).rejects.toThrow(/stage must be one of/);
+    await expect(tool("calendar_create").run(ctx, { kind: "event", fields: { title: "Wrong key" } })).rejects.toThrow(/Unknown event fields: title/);
+
+    const made = await tool("calendar_create").run(ctx, { kind: "event", fields: { name: "Spring webinar", stage: "Planned", marketingStart: "2027-03-01", eventDate: "2027-03-10", marketingEnd: "2027-03-12", startTime: "14:00", channels: ["Email", "Webinar"], hosts: ["Ann Editor"] } });
+    const record = (made.data as { record: { id: string; name: string; eventDate: string; channels: string[]; startTime: string } }).record;
+    expect(record).toMatchObject({ name: "Spring webinar", eventDate: "2027-03-10", startTime: "14:00", channels: ["Email", "Webinar"] });
+    expect(made.targetType).toBe("calendar_event");
+    expect(await db.auditLog.findFirst({ where: { organizationId: ids.orgA, action: "calendar.event.created", targetId: record.id } })).toMatchObject({ actorId: ids.user, targetType: "calendar_event" });
+    expect(pending.length).toBeGreaterThan(0);
+
+    const updated = (await tool("calendar_update").run(ctx, { kind: "event", id: record.id, fields: { offer: "Half off" } })).data as { record: { name: string; offer: string; channels: string[]; marketingStart: string } };
+    expect(updated.record).toMatchObject({ name: "Spring webinar", offer: "Half off", channels: ["Email", "Webinar"], marketingStart: "2027-03-01" });
+
+    const moved = (await tool("calendar_move").run(ctx, { kind: "event", id: record.id, date: "2027-03-17" })).data as { record: { marketingStart: string; eventDate: string; marketingEnd: string } };
+    expect(moved.record).toMatchObject({ marketingStart: "2027-03-08", eventDate: "2027-03-17", marketingEnd: "2027-03-19" });
+
+    const listed = (await tool("calendar_list").run(ctx, { from: "2027-03-15", to: "2027-03-20", kinds: ["event"] })).data as { events: { id: string }[]; issues: unknown[] };
+    expect(listed.events.map((e) => e.id)).toContain(record.id);
+    expect(listed.issues).toEqual([]);
+
+    await tool("calendar_delete").run(ctx, { kind: "event", id: record.id });
+    await expect(tool("calendar_get").run(ctx, { kind: "event", id: record.id })).rejects.toThrow(/trash/);
+    const trash = (await tool("calendar_trash").run(ctx, {})).data as { trash: { id: string; kind: string }[] };
+    expect(trash.trash).toContainEqual(expect.objectContaining({ id: record.id, kind: "event" }));
+    await tool("calendar_restore").run(ctx, { kind: "event", id: record.id });
+    expect(((await tool("calendar_get").run(ctx, { kind: "event", id: record.id })).data as { name: string }).name).toBe("Spring webinar");
+    expect(await db.auditLog.count({ where: { organizationId: ids.orgA, targetId: record.id, action: { in: ["calendar.event.updated", "calendar.event.deleted", "calendar.event.restored"] } } })).toBe(4);
+  });
+
+  it("makes a repeating event series", async () => {
+    const made = (await tool("calendar_create").run(orgCtx(RW), { kind: "event", fields: { name: "Weekly Q&A", eventDate: "2027-04-05", repeat: "weekly", repeatUntil: "2027-04-26" } })).data as { message: string; record: { series: { frequency: string } | null } };
+    expect(made.message).toMatch(/3 more occurrences/);
+    expect(made.record.series).toMatchObject({ frequency: "weekly" });
+  });
+
+  it("create and update an issue in one of the brand's publications", async () => {
+    const ctx = orgCtx(RW);
+    await expect(tool("calendar_create").run(ctx, { kind: "issue", fields: { title: "No pub", publicationCode: "NOPE" } })).rejects.toThrow(/Pick a publication/);
+    const made = (await tool("calendar_create").run(ctx, { kind: "issue", fields: { title: "AI chips issue", publicationCode: "XAI", mailDate: "2027-03-11", subjectLines: ["One", "Two"], status: "Planned" } })).data as { record: { id: string; subjectLines: string[]; mailDate: string } };
+    expect(made.record).toMatchObject({ mailDate: "2027-03-11", subjectLines: ["One", "Two"] });
+    const changed = (await tool("calendar_update").run(ctx, { kind: "issue", id: made.record.id, fields: { writer: "Ann" } })).data as { record: { writer: string; subjectLines: string[] } };
+    expect(changed.record).toMatchObject({ writer: "Ann", subjectLines: ["One", "Two"] });
+    const moved = (await tool("calendar_move").run(ctx, { kind: "issue", id: made.record.id, date: "2027-03-12" })).data as { record: { mailDate: string } };
+    expect(moved.record.mailDate).toBe("2027-03-12");
+    await tool("calendar_delete").run(ctx, { kind: "issue", id: made.record.id });
+    expect(await db.calendarIssue.findUnique({ where: { id: made.record.id } })).toMatchObject({ deletedAt: expect.any(Date) });
+  });
+
+  it("create a promo linked to Publication Setup records, never inventing gurus", async () => {
+    const ctx = orgCtx(RW);
+    await expect(tool("calendar_create").run(ctx, { kind: "promo", fields: { name: "Ghost promo", gurus: ["Nobody Known"] } })).rejects.toThrow(/No guru/);
+    const made = (await tool("calendar_create").run(ctx, { kind: "promo", fields: { name: "Chip launch", publication: "xai", gurus: ["Ann Editor"], launchDate: "2027-05-01", stage: "Writing" } })).data as { message: string; record: { id: string; publication: { id: string }; gurus: string[]; launchEventId: string | null } };
+    expect(made.record).toMatchObject({ publication: { id: ids.pub }, gurus: ["Ann Editor"] });
+    expect(made.record.launchEventId).toBeTruthy();
+    const updated = (await tool("calendar_update").run(ctx, { kind: "promo", id: made.record.id, fields: { stage: "Legal" } })).data as { changed: string[]; record: { stage: string; gurus: string[]; publication: { id: string } } };
+    expect(updated.record).toMatchObject({ stage: "Legal", gurus: ["Ann Editor"], publication: { id: ids.pub } });
+    expect(updated.changed).toEqual(["Stage"]);
+    const listed = (await tool("calendar_list").run(ctx, { from: "2027-04-25", to: "2027-05-05", kinds: ["promo"] })).data as { promos: { id: string }[] };
+    expect(listed.promos.map((p) => p.id)).toContain(made.record.id);
+    expect(await db.auditLog.count({ where: { organizationId: ids.orgA, targetId: made.record.id, action: { in: ["calendar.promo.created", "calendar.promo.updated"] } } })).toBe(2);
+  });
+
+  it("platform agents work in the organization they name, changing only with admin changes", async () => {
+    const out = (await tool("calendar_options").run(platformCtx(false), { organization: `cal-a-${suffix}` })).data as { publications: { code: string }[]; can_change: boolean };
+    expect(out.publications.map((p) => p.code)).toEqual(["XAI"]);
+    expect(out.can_change).toBe(false);
+    const made = (await tool("calendar_create").run(platformCtx(true), { organization: `cal-a-${suffix}`, kind: "event", fields: { name: "Console-made event", eventDate: "2027-06-01" } })).data as { record: { id: string } };
+    expect(await db.calendarEvent.findUnique({ where: { id: made.record.id } })).toMatchObject({ organizationId: ids.orgA, brandId: ids.brandA });
+    await expect(tool("calendar_list").run(platformCtx(true), {})).rejects.toThrow(/organization is required/);
+  });
+
+  it("ids must be uuids", async () => {
+    await expect(tool("calendar_get").run(orgCtx(RW), { kind: "event", id: randomUUID().slice(0, 10) })).rejects.toThrow(/id must be/);
+  });
+});

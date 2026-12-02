@@ -5,7 +5,7 @@ import { Denied, Flash } from "@/components/ui";
 import { deleteForm, duplicateForm, setFormStatus } from "@/features/forms/actions";
 import { FormBuilder, type BuilderSettings } from "@/features/forms/builder";
 import { CopyField } from "@/features/forms/copy-field";
-import { listFolders, listThemes, loadForm, previewTheme } from "@/features/forms/data";
+import { builderSettings, listFolders, listThemes, loadForm, previewTheme } from "@/features/forms/data";
 import { formsAccess, publicFormUrl } from "@/features/forms/guard";
 import { cleanEndRules } from "../../../../../../../../../modules/forms/logic";
 
@@ -26,28 +26,7 @@ export default async function FormBuilderPage({
   if (!loaded) notFound();
   const { form, fields } = loaded;
   const [themes, folders] = await Promise.all([listThemes(ctx.resolved.id, ctx.brand.id), listFolders(ctx.resolved.id, ctx.brand.id)]);
-  const settings: BuilderSettings = {
-    title: form.title,
-    internalName: form.internalName ?? "",
-    slug: form.slug,
-    description: form.description,
-    layout: form.layout,
-    showProgress: form.showProgress,
-    autoAdvance: form.autoAdvance,
-    submitLabel: form.submitLabel,
-    confirmTitle: form.confirmTitle,
-    confirmMessage: form.confirmMessage,
-    redirectUrl: form.redirectUrl ?? "",
-    closedMessage: form.closedMessage,
-    disclaimerOverride: form.disclaimerOverride ?? "",
-    themeId: form.themeId ?? "",
-    folderId: form.folderId ?? "",
-    opensAt: form.opensAt?.toISOString() ?? "",
-    closesAt: form.closesAt?.toISOString() ?? "",
-    responseLimit: form.responseLimit?.toString() ?? "",
-    brainSyncEnabled: form.brainSyncEnabled,
-    autoPublish: form.autoPublish,
-  };
+  const settings: BuilderSettings = builderSettings(form);
   const endRules = cleanEndRules(fields, form.endRules);
   const url = await publicFormUrl(ctx.resolved.id, ctx.request.host, ctx.resolved.slug, form.slug);
   const embedUrl = await publicFormUrl(ctx.resolved.id, ctx.request.host, ctx.resolved.slug, form.slug, "embed");

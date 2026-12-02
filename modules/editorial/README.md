@@ -9,6 +9,22 @@ Module id and route stay `editorial` / `/editorial`. One calendar per brand: liv
 | Server code | `apps/web/src/features/calendar/` |
 | Pages | `apps/web/src/app/sites/org/[slug]/editorial/**`, public CUB pages in `apps/web/src/app/sites/public/[slug]/cub/**` |
 
+Saves live in `apps/web/src/features/calendar/records.ts` (events, issues, promos, restore from the trash): the
+server actions and the AI agents' calendar tools both call them, so checks, audit rows (`calendar.<kind>.*`),
+promo history, launch events and Brain notes are the same for both. `editorial.publish` is declared but nothing in the
+Calendar checks it yet.
+
+## AI agents
+`apps/web/src/features/agents/calendar-tools.ts`: `calendar_options` (field keys, the brand's stages, statuses,
+types, publications, channels, gurus), `calendar_list` (events, issues and promos between two dates), `calendar_get`,
+`calendar_create`, `calendar_update` (only the fields sent change; `series_scope` single/following for repeating
+events), `calendar_move` (reschedule: an event's whole window shifts with its event date; an issue's mail date; a
+promo's launch or targeted date), `calendar_delete` (events and issues to the trash; promos as the promo page deletes
+them), `calendar_trash` and `calendar_restore`. Organization agents need `editorial.read` to read and
+`editorial.write` to change, in their own organization's brands; platform agents name the organization and change
+only with "Can make admin changes". Stages and statuses must be from the brand's lists, and a promo's publication and
+gurus must match Publication Setup records (unknown names are refused).
+
 ## Pure logic (unit tested in `calendar.test.ts`)
 
 - `stages.ts`: the three stages (marketing start → event → marketing end), running-list filters, month-grid and timeline placement.

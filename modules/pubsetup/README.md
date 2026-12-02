@@ -33,7 +33,15 @@ change, audit entries, Brain and website refresh). A guru's photo can come from 
 PubCommand downloads it (public https addresses only; private and internal networks are refused,
 redirects re-checked; PNG, JPG, GIF, WebP or SVG recognized by their bytes; up to 3 MB) and keeps
 a copy (`features/agents/remote-image.ts`). Publication logos and covers are set on the settings
-pages.
+pages. The tools never reach another organization's records: every read and write goes through
+the agent's own organization and brands (tested in `features/agents/org-registry-tools.test.ts`).
+
+With the same right (`pubsetup.manage`), an organization agent can also manage its organization's
+own publications in the Publications registry (name, aliases, pub code, funnel) and their mailing
+lists, and read their list sizes (`pub_sizes`, with `performance.read`):
+`apps/web/src/features/agents/org-registry-tools.ts`, described in `docs/AI-AGENTS.md`. A
+publication belongs to the organization when its registry publisher is linked to it. No delete,
+archive or merge; another organization's records are refused.
 
 ## Data (models in `packages/db/prisma/schema/pubsetup.prisma`)
 

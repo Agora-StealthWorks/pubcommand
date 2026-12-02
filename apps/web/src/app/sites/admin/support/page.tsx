@@ -60,9 +60,12 @@ export default async function PlatformSupportPage({ searchParams }: { searchPara
           <div className="flex flex-wrap gap-2">
             <a href={readerUrl} className="inline-flex min-h-11 items-center rounded-md border border-line bg-white px-3 text-sm font-semibold">Open the reader</a>
             {canEdit ? (
-              <form action={resyncSupportAction}>
-                <Button type="submit" variant="secondary" size="sm">Re-sync from repo</Button>
-              </form>
+              <>
+                <Link href="/support/articles/new" className="inline-flex min-h-11 items-center rounded-md border border-line bg-white px-3 text-sm font-semibold">New tutorial</Link>
+                <form action={resyncSupportAction}>
+                  <Button type="submit" variant="secondary" size="sm">Re-sync from repo</Button>
+                </form>
+              </>
             ) : null}
           </div>
         }

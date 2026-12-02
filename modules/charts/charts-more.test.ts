@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ALL_SCOPES, bearerKey, clampRateLimit, generateApiKey, generateFileToken, hasScope, hashApiKey, isFileToken, keyMatches, normalizeScopes, rateDecision } from "./api-keys";
-import { autoInterval, botBulkRows, botSpec } from "./bot";
+import { autoInterval, botBulkRows, botSpec, patchSpec } from "./bot";
 import { alignToMain, compareLines, compareTick, rebaseBars, rebaseValues } from "./compare";
 import { directionRuns, extendedRuns, isExtendedBar, renderChart } from "./render";
 import { normalizeData, normalizeSpec, normalizeStyle } from "./spec";
@@ -246,5 +246,35 @@ describe("bot requests", () => {
       { interval: "week", template: "x", size: undefined, ticker: "NVDA" },
     ]);
     expect(botBulkRows({ rows: [] }).errors).toHaveLength(1);
+  });
+});
+
+describe("changes to a saved chart (AI agents)", () => {
+  const today = "2026-11-14";
+  const made = botSpec({ ticker: "AMD", period: "1Y", size: "square", title: "My title", headline: "UP {gain}" }, STARTER_TEMPLATES[0]!.style, null, today);
+
+  it("changes only the fields sent", () => {
+    if (!made.ok) throw new Error(made.error);
+    const changed = patchSpec(made.spec, { chartType: "line", subtitle: "Since last year" }, null, null, today);
+    expect(changed.ok).toBe(true);
+    if (!changed.ok) return;
+    expect(changed.spec).toMatchObject({ chartType: "line", subtitle: "Since last year", title: "My title", size: { preset: "square" } });
+    expect(changed.spec.data).toMatchObject({ symbol: "AMD", period: "1Y", interval: made.spec.data.interval });
+    expect(changed.spec.overlays.find((o) => o.type === "headline")).toMatchObject({ text: "UP {gain}" });
+  });
+
+  it("picks the interval again for a new period, and restyles with a template keeping the title", () => {
+    if (!made.ok) throw new Error(made.error);
+    const longer = patchSpec(made.spec, { period: "20Y" }, null, null, today);
+    expect(longer.ok && longer.spec.data).toMatchObject({ period: "20Y", interval: "month" });
+    const restyled = patchSpec(made.spec, {}, STARTER_TEMPLATES[1]!.style, "6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7", today);
+    expect(restyled.ok && restyled.spec.templateId).toBe("6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7");
+    expect(restyled.ok && restyled.spec.title).toBe("My title");
+  });
+
+  it("names the bad field", () => {
+    if (!made.ok) throw new Error(made.error);
+    expect(patchSpec(made.spec, { ticker: "" }, null, null, today)).toMatchObject({ ok: false, field: "ticker" });
+    expect(patchSpec(made.spec, { size: "huge" }, null, null, today)).toMatchObject({ ok: false, field: "size" });
   });
 });

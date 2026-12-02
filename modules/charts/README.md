@@ -42,6 +42,16 @@ logged in `chart_api_calls` (audit + rolling per-minute rate limit). `bot.ts` tu
 Files are served at `/api/v1/charts/files/<token>.<png|jpg|svg|pdf|ai>` by a 144-bit token, without a key.
 The in-app page `/charts/api` is the reference.
 
+## AI agents
+Agents connected in AI Agents make and change charts with their own tools (`apps/web/src/features/agents/chart-tools.ts`),
+because the editor saves through a JSON server action the page tools cannot use: `chart_options` (every allowed value,
+the templates and projects), `list_charts`, `get_chart` (settings, figures, warnings, editor and file links; `include_spec`
+for the full spec), `create_chart` and `update_chart`. They take the bot API's short request (`bot.ts`: `botSpec` for a
+new chart, `patchSpec` to change only the fields sent) or a full spec, and save through `saveChart`, so the data is
+fetched again, every figure is computed, and the audit log (`chart.created` / `chart.updated`) and Brain note are the same
+as a person's. Charts they make have `created_via = "agent"`. Organization agents need `charts.read` or `charts.write`
+in the brand (like a person); platform agents name the organization and save only with "Can make admin changes".
+
 ## Permissions
 `charts.read` (seeded for editors) makes, saves, exports and organizes charts. `charts.write` also deletes
 locked starter templates and anyone's projects.

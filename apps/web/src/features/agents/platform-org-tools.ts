@@ -23,13 +23,13 @@ const MAX_NOTES = 1000;
 
 export type NoteKind = "brain" | "master";
 
-function reasonOf(args: Record<string, unknown>): string {
+export function reasonOf(args: Record<string, unknown>): string {
   const reason = str(args, "reason", 500)?.trim();
   if (!reason || reason.length < 5) throw new ToolError("reason is required: say briefly why (it goes in the audit log).");
   return reason;
 }
 
-async function org(value: unknown) {
+export async function org(value: unknown) {
   const wanted = typeof value === "string" ? value.trim().toLowerCase() : "";
   if (!wanted) throw new ToolError("organization is required (slug or id).");
   const row = await rawPrisma().organization.findFirst({ where: { deletedAt: null, NOT: { slug: CONSOLE_ORG_SLUG }, OR: [{ slug: wanted }, ...(UUID.test(wanted) ? [{ id: wanted }] : [])] } });
@@ -37,7 +37,7 @@ async function org(value: unknown) {
   return row;
 }
 
-async function brand(organizationId: string, value: unknown) {
+export async function brand(organizationId: string, value: unknown) {
   const wanted = typeof value === "string" ? value.trim().toLowerCase() : "";
   if (!wanted) throw new ToolError("brand is required (slug, name or id).");
   const brands = await tenantDb(organizationId).brand.findMany({ select: { id: true, name: true, slug: true, niche: true } });

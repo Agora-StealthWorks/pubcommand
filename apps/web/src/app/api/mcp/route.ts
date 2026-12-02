@@ -31,7 +31,7 @@ async function callTool(ctx: AgentContext, name: string, args: Record<string, un
   try {
     const result = await tool.run(ctx, args);
     await logAgentCall({ organizationId: ctx.organization.id, agentId: ctx.agent.id, tool: name, status: "ok", targetType: result.targetType, targetId: result.targetId, durationMs: performance.now() - started });
-    return toolContent(result.data);
+    return toolContent(result.data, false, result.images);
   } catch (error) {
     const known = error instanceof ToolError;
     if (!known) console.error("[agents] tool failed", name, error);

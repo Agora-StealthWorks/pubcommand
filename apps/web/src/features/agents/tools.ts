@@ -9,12 +9,18 @@ import { INSIGHT_TOOLS } from "./insight-tools";
 import { ISPY_TOOLS } from "./ispy-tools";
 import { PUBLICATION_TOOLS } from "./publication-tools";
 import { APP_TOOLS } from "./app-tools";
+import { BUILDER_TOOLS } from "./builder-tools";
 import { USAGE_TOOLS } from "./usage-tools";
 import { REPORTING_TOOLS } from "./reporting-tools";
 import { SUPPORT_TOOLS } from "./support-tools";
 import { PROMO_MODEL_TOOLS } from "./promo-model-tools";
 import { PROMO_DEDUPE_TOOLS } from "./promo-dedupe-tool";
 import { REGISTRY_MERGE_TOOLS } from "./registry-merge-tool";
+import { ORG_REGISTRY_TOOLS } from "./org-registry-tools";
+import { CONSOLE_TOOLS } from "./console-tools";
+import { CALENDAR_TOOLS } from "./calendar-tools";
+import { CHART_TOOLS } from "./chart-tools";
+import { BROWSE_TOOLS } from "./browse-tools";
 import { ToolError, UUID, date, limit, oneOf, str, strings, uuid, type Tool } from "./tool-kit";
 import { PostError, saveTextPostAsAgent, saveWebPostAsAgent } from "./posts";
 import { siteEditors } from "../websites/data";
@@ -170,7 +176,7 @@ const ORG_TOOLS: Tool[] = [
           ...(ctx.scope === "platform"
             ? {
                 kind: "Platform agent (PubCommand staff). You see the whole platform: Master Brain, organizations, users, audit logs, jobs, AI usage. You can read any organization's Brain (organization argument).",
-                admin_changes: ctx.allowAdminActions ? "Allowed (each needs a reason and is audited): suspend/resume organizations, plans, app access, invite people, run jobs; rename organizations; add, change and remove empty brands; move Brain and Master Brain notes; delete and restore notes; create and update publications and gurus (with photos) and link them." : "Not allowed for this agent (read-only).",
+                admin_changes: ctx.allowAdminActions ? "Allowed (each needs a reason and is audited): suspend/resume organizations, plans, app access, invite people, run jobs; rename organizations; add, change and remove empty brands; move Brain and Master Brain notes; delete and restore notes; create and update publications and gurus (with photos) and link them; reorder the sidebars and app cards, set app images, icons and organization/brand logos; publish and edit Platform Support tutorials." : "Not allowed for this agent (read-only).",
               }
             : {}),
           organization: ctx.scope === "platform" ? "PubCommand platform" : ctx.organization.name,
@@ -290,6 +296,7 @@ const ORG_TOOLS: Tool[] = [
       additionalProperties: false,
     },
     readOnly: false,
+    permission: "websites.write",
     available: (ctx) => readable(ctx, "websites"),
     run: async (ctx, args) => {
       const site = await tenantDb(ctx.organization.id).webSite.findFirst({ where: { id: uuid(args, "site_id"), deletedAt: null, brandId: { in: brandIds(ctx) } } });
@@ -318,6 +325,7 @@ const ORG_TOOLS: Tool[] = [
       additionalProperties: false,
     },
     readOnly: false,
+    permission: "websites.write",
     available: (ctx) => readable(ctx, "websites"),
     run: async (ctx, args) => {
       const { post, site } = await postSite(ctx, uuid(args, "post_id")!);
@@ -431,6 +439,7 @@ const ORG_TOOLS: Tool[] = [
         additionalProperties: false,
       },
       readOnly: false,
+      permission: "miniblog.write",
       available: (ctx) => readable(ctx, "miniblog"),
       run: async (ctx, args) => {
         let siteId: string;
@@ -606,6 +615,7 @@ const BRAIN_TOOLS: Tool[] = [
       additionalProperties: false,
     },
     readOnly: false,
+    permission: "knowledge.write",
     available: (ctx) => ctx.scope === "organization" && readable(ctx, "knowledge"),
     run: async (ctx, args) => {
       const target = await brainTarget(ctx, { ...args, organization: undefined });
@@ -634,8 +644,9 @@ const BRAIN_TOOLS: Tool[] = [
 /** Organization content tools are for organization agents; platform agents get whoami and the Brain/platform tools. */
 const forOrganizations = (tool: Tool): Tool => (tool.name === "whoami" ? tool : { ...tool, available: (ctx) => ctx.scope === "organization" && tool.available(ctx) });
 
-function allTools(): Tool[] {
-  return [...ORG_TOOLS.map(forOrganizations), ...BRAIN_TOOLS, ...PLATFORM_TOOLS, ...USAGE_TOOLS, ...PLATFORM_AUDIT_TOOLS, ...PLATFORM_ORG_TOOLS, ...PUBLICATION_TOOLS, ...APP_TOOLS, ...ISPY_TOOLS, ...SUPPORT_TOOLS, ...REPORTING_TOOLS, ...INSIGHT_TOOLS, ...PROMO_MODEL_TOOLS, ...PROMO_DEDUPE_TOOLS, ...REGISTRY_MERGE_TOOLS];
+/** Every tool, before the per-agent filter (`available`). Console → AI Agents → Permissions lists them (catalog.ts). */
+export function allTools(): Tool[] {
+  return [...ORG_TOOLS.map(forOrganizations), ...BRAIN_TOOLS, ...PLATFORM_TOOLS, ...USAGE_TOOLS, ...PLATFORM_AUDIT_TOOLS, ...PLATFORM_ORG_TOOLS, ...PUBLICATION_TOOLS, ...APP_TOOLS, ...ISPY_TOOLS, ...SUPPORT_TOOLS, ...REPORTING_TOOLS, ...INSIGHT_TOOLS, ...PROMO_MODEL_TOOLS, ...PROMO_DEDUPE_TOOLS, ...REGISTRY_MERGE_TOOLS, ...ORG_REGISTRY_TOOLS, ...CONSOLE_TOOLS, ...CALENDAR_TOOLS, ...CHART_TOOLS, ...BUILDER_TOOLS, ...BROWSE_TOOLS];
 }
 
 export function toolsFor(ctx: AgentContext) {

@@ -1,17 +1,24 @@
 import type { AgentContext } from "./context";
+import type { ToolImage } from "./mcp";
 
 /** Shared pieces of the MCP tools: the tool shape, its error, and argument readers. */
 
 export class ToolError extends Error {}
 
 type JsonSchema = Record<string, unknown>;
-export type ToolResult = { data: unknown; targetType?: string; targetId?: string };
+export type ToolResult = { data: unknown; targetType?: string; targetId?: string; /** Images returned with the result (MCP image content), e.g. a screenshot. */ images?: ToolImage[] };
 export type Tool = {
   name: string;
   title: string;
   description: string;
   inputSchema: JsonSchema;
   readOnly: boolean;
+  /**
+   * The app permission an organization agent needs to run it, when it is more than reading the app
+   * (e.g. "websites.write"). Shown on Console → AI Agents → Permissions; the read permission is
+   * found from `available` (features/agents/catalog.ts). The tool still checks it in `run`.
+   */
+  permission?: string;
   /** Shown in tools/list only when this returns true. */
   available: (ctx: AgentContext) => boolean;
   run: (ctx: AgentContext, args: Record<string, unknown>) => Promise<ToolResult>;

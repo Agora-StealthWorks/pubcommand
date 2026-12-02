@@ -8,6 +8,7 @@ import {
   orgAppsArticle,
   parseChangelog,
   parseTutorial,
+  CONSOLE_SOURCE,
   planArticleSync,
   planCounts,
   platformSupportGuide,
@@ -126,6 +127,12 @@ describe("planArticleSync", () => {
     expect(planArticleSync([tutorial("a", "h1")], [edited])[0]!.kind).toBe("keep");
     expect(planArticleSync([tutorial("a", "h2")], [edited])[0]!.kind).toBe("flag");
     expect(planArticleSync([tutorial("a", "h2")], [{ ...edited, pendingHash: "h2" }])[0]!.kind).toBe("keep");
+  });
+
+  it("keeps a guide written in PubCommand (no file), and reviews a file that later takes its slug", () => {
+    const written = row("a", "", { sourcePath: CONSOLE_SOURCE, editedAt: new Date() });
+    expect(planArticleSync([], [written])[0]!.kind).toBe("keep");
+    expect(planArticleSync([tutorial("a", "h1")], [written])[0]!.kind).toBe("flag");
   });
 
   it("brings back an archived article when its file returns", () => {

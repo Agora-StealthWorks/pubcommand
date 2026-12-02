@@ -30,3 +30,15 @@ A research organizer for copywriters built on the index-card method. Writers dro
 ## Brain
 
 Off by default (the old app was fully private by design). The per-project toggle "Share cards with the Brain" keeps one note (`sourceRef research-project:<id>`, folder "Research") in the brand's mini-brain current after each extraction, grouping and card edit. Turning it off, or deleting the project, removes that note.
+
+## AI agents
+
+Agents use Research Extractor through PubCommand's MCP server (`docs/AI-AGENTS.md`), with the same project access as a person (owner, admin, shared edit or view):
+
+- **Plain page forms** (`open_page` / `submit_form`): start a project (`/research`), Suggest groups, Condense, add / edit / delete a card, rename a group, re-run or remove a source, sharing, the public link, Brain sharing, name and description, delete.
+- **Own tools** for what works only with JavaScript:
+  - `get_research_project`: sources with their extraction status and errors, cards, groups, the outline (sections, bullets, card ids), the Markdown export, and `working` while the AI is still running.
+  - `add_research_source`: the "Add and extract cards" form (`addSource`) for text, a web link, a PDF / Word / text file (base64, up to 40 MB), YouTube or an X post.
+  - `edit_research_outline`: outline board changes, applied in order through `outlineAction`; `addSection` / `addBullet` can take an `as` name for later changes in the same call.
+- Adding a source, re-running it, Suggest groups and Condense run PubCommand's own AI (the extraction, grouping and condensing prompts), exactly as when a person presses the button; the AI usage is logged to the organization as usual.
+- The endpoint is `/agent-api/research/<id>` (`apps/web/src/app/sites/org/[slug]/agent-api/research/[projectId]/route.ts`); it answers only requests with a valid agent pass.

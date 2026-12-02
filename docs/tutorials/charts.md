@@ -32,3 +32,4 @@ It's for making charts, not for trading.
 - PDF and AI files are vector (Illustrator opens the AI file).
 - Save charts into **Projects**. Use **Bulk** to make many at once and **Templates** for your house styles.
 - ChartBuilder shows only for finance brands.
+- An AI assistant connected to PubCommand (see **AI Agents**) can make and edit charts for you. Ask it, for example, "Make a 1-year chart of NVDA in our house style".

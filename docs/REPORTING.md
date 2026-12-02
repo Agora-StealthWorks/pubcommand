@@ -97,6 +97,8 @@ The sheets give the month each promo code was created in **Month(Promo Mail Date
 
 A super admin's platform AI agent can do the same through PubCommand's MCP tools (`docs/AI-AGENTS.md`): read the setup and the sales (`reporting_status`, `reporting_sales`), and, when the agent may make admin changes, set the sheet links and mapping, read the daily sheet now, and start, stop or clear the history import. Each change needs a reason and is in the platform audit log.
 
+`pub_sizes` reads Pub Size (list sizes and growth over 1, 7, 30 and 365 days, from the same report as the page). Platform agents see every pub code, or one organization's with `organization`. Organization agents (with `performance.read`) see **only their own organization's publications**: the pub codes of the registry publications whose publisher is linked to that organization (`features/agents/org-registry-tools.ts`). They never get sales.
+
 ## Rules
 
 - Sales data may teach the Master Brain (Stephen's sign-off, 2026-11-29). Console BrainChat reads it live with `sales_report` / `sales_breakdown` (staff with `platform.reporting.view` only), and what staff learn from it in chats can be saved to the Brain. Organization users and agents have no sales tools. A sales finding saved as a Master Brain note reaches organizations only if that note is pushed down to them, like any other note.

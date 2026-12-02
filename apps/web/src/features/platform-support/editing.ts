@@ -1,10 +1,12 @@
 import { appendPlatformAudit, platformTx } from "@pubcommand/db";
 import { moduleRegistry } from "@pubcommand/modules";
-import { KB_CATEGORIES, appFeatureOptions } from "../../../../../modules/support/platform-kb";
+import { CONSOLE_SOURCE, KB_CATEGORIES, LINKS_SLUG, ORG_APPS_SLUG, TUTORIAL_SLUG, appFeatureOptions } from "../../../../../modules/support/platform-kb";
 
 /**
- * Editing Platform Support guides, shared by the console (super admins) and platform AI agents
- * with "Can make admin changes" (MCP tools support_tutorial_update / support_tutorial_retire).
+ * Writing and editing Platform Support guides, shared by the console (super admins) and platform AI
+ * agents with "Can make admin changes" (MCP tools support_tutorial_create / _update / _retire).
+ * A new guide is live at once; it has no repository file (sourcePath CONSOLE_SOURCE), so the sync
+ * keeps it, and if a file with its slug is added later that file waits for review like an edit.
  * An edit is kept when the repository syncs (the file changing later asks for a review); a guide
  * taken down stays down until it is restored. Generated articles cannot be changed. Every change is
  * written to the platform audit log (target platform_support_article).
@@ -70,6 +72,47 @@ export async function editArticle(input: { id?: string; slug?: string; changes: 
   return { ok: true, id: row.id, slug: row.slug };
 }
 
+/** Publishes a new guide (live at once). Same checks as an edit; the slug must be new. */
+export async function createArticle(input: { slug: string; article: ArticleEdit; actorId: string; via?: Record<string, string> }): Promise<EditResult> {
+  const slug = input.slug.trim().toLowerCase();
+  if (!TUTORIAL_SLUG.test(slug) || slug.length > 80) return { ok: false, error: "The slug must be lowercase words joined by hyphens (80 characters at most), e.g. exporting-form-results." };
+  if (slug === ORG_APPS_SLUG || slug === LINKS_SLUG) return { ok: false, error: "That slug is reserved." };
+  const next: ArticleEdit = {
+    title: input.article.title.trim(),
+    summary: input.article.summary.trim(),
+    body: input.article.body.replace(/\r\n/g, "\n").trim(),
+    audience: input.article.audience.trim(),
+    app: input.article.app?.trim() || null,
+    category: input.article.category,
+    order: input.article.order,
+  };
+  const problem = await articleEditProblem(next);
+  if (problem) return { ok: false, error: problem };
+  if (await findArticle({ slug })) return { ok: false, error: `A tutorial with the slug "${slug}" already exists. Edit it instead, or choose another slug.` };
+  const now = new Date();
+  let id: string;
+  try {
+    const row = await platformTx((tx) =>
+      tx.platformSupportArticle.create({
+        data: { slug, title: next.title, summary: next.summary, body: next.body, audience: next.audience, moduleId: next.app, category: next.category, order: next.order, sourcePath: CONSOLE_SOURCE, sourceHash: "", editedById: input.actorId, editedAt: now },
+        select: { id: true },
+      }),
+    );
+    id = row.id;
+  } catch (error) {
+    if ((error as { code?: string } | null)?.code === "P2002") return { ok: false, error: `A tutorial with the slug "${slug}" already exists.` };
+    throw error;
+  }
+  await appendPlatformAudit({
+    actorId: input.actorId,
+    action: "platform_support.article.created",
+    targetType: "platform_support_article",
+    targetId: id,
+    metadata: { slug, audience: next.audience, app: next.app, section: next.category, ...(input.via ?? {}) },
+  });
+  return { ok: true, id, slug };
+}
+
 /** Takes a guide down (hidden everywhere, kept out of the sync) or restores it. */
 export async function retireArticle(input: { id?: string; slug?: string; retire: boolean; actorId: string; via?: Record<string, string> }): Promise<EditResult> {
   const row = await findArticle(input);
@@ -80,7 +123,7 @@ export async function retireArticle(input: { id?: string; slug?: string; retire:
     tx.platformSupportArticle.update({
       where: { id: row.id },
       // Restoring keeps archivedAt only when the repository file is gone (the sync sets that).
-      data: input.retire ? { retiredAt: now, retiredById: input.actorId, archivedAt: row.archivedAt ?? now } : { retiredAt: null, retiredById: null, archivedAt: row.sourcePath.startsWith("docs/") ? null : row.archivedAt },
+      data: input.retire ? { retiredAt: now, retiredById: input.actorId, archivedAt: row.archivedAt ?? now } : { retiredAt: null, retiredById: null, archivedAt: row.sourcePath.startsWith("docs/") || row.sourcePath === CONSOLE_SOURCE ? null : row.archivedAt },
     }),
   );
   await appendPlatformAudit({

@@ -28,6 +28,10 @@ ARG YTDLP_VERSION=2026.10.26
 RUN apk add --no-cache ffmpeg python3 py3-pip \
   && pip3 install --no-cache-dir --break-system-packages "yt-dlp==${YTDLP_VERSION}" \
   && yt-dlp --version && ffmpeg -hide_banner -version | head -n 1
+# Platform AI agents' screenshot_page / qa_page: headless Chromium driven by playwright-core
+# (features/agents/browser.ts), at CHROMIUM_PATH.
+RUN apk add --no-cache chromium nss freetype harfbuzz font-freefont font-noto font-noto-emoji
+ENV CHROMIUM_PATH=/usr/bin/chromium
 RUN corepack enable && corepack prepare pnpm@10.33.4 --activate
 WORKDIR /app
 ENV NODE_ENV=production
