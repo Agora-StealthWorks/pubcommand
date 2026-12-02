@@ -20,7 +20,7 @@ It's for making charts, not for trading.
 2. Under **Data**, type a **Ticker**. It can be a stock (AAPL), crypto (BTC-USD), a ratio (CPER/GLD), an economic series (FRED:DGS10), or **CSV** to paste your own data.
 3. Pick the **Period**, **Timeframe** and **Prices**. **1D (last session)** shows the last trading day in 5-minute bars; **5D** shows the last five days.
 4. Optional: under **Compare**, add up to 4 tickers to draw against it. Tick **Name each line at its end (drag to move)** to label each line on the chart.
-5. Under **Design**, pick a **Template** (Promo or Publication) and a **Size** (for example a social post). For any other size, pick **Custom size** and type the **Width (px)** and **Height (px)**.
+5. Above the chart, pick a template: choose the **Promo**, **Publication** or **Mine** tab, then click a preview (or use ◀ ▶). Under **Design**, pick a **Size** (for example a social post). For any other size, pick **Custom size** and type the **Width (px)** and **Height (px)**.
 6. Check the **Headline** numbers. *You'll see:* "Data says:" with the total gain, a rounded-down version and the yearly rate.
 7. Add text, callouts, arrows, dots, highlights, headlines or images under **Annotations** and drag them into place.
 8. Click **Download**: PNG, JPG, SVG, SVG + fonts, PDF or AI.
@@ -73,7 +73,7 @@ Click a **+** button under **Annotations**, then drag the item on the chart:
 
 Tips:
 - To resize a logo, headline, text or dot, click it on the chart and drag the square corner handle. Its other settings show under the chart.
-- You can download the example as PNG, JPG, SVG, PDF or AI from the template panel. That saves a chart too; the template only changes when you click **Save template**.
+- You can download the example as PNG, JPG, SVG, PDF or AI with the **Download** buttons above the chart. That saves a chart too; the template only changes when you click **Save template**.
 - New charts made from the template use the new look. Charts you already made keep theirs.
 - Anyone who uses ChartBuilder can edit the team's templates. Starter templates (the built-in and OxfordHub ones) can only be edited by a ChartBuilder admin.
 - This is how to put a logo back on an OxfordHub template: **Edit** it, add the logo with **+ Image**, then **Save template**.

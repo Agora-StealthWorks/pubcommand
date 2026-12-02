@@ -19,13 +19,14 @@ import {
 import { TOKEN_HELP, isoDate, literalFigures, type ChartBar } from "../../../../../modules/charts/tokens";
 import type { SaveResult } from "./actions";
 import { ColorField, DesignSections, HeadlineControls, Inspector, NumberField, toHex } from "./design-controls";
+import { TemplateBar } from "./template-bar";
 import type { CompareSeries, SeriesResult } from "./market";
 
 export type EditorSeries = { symbol: string; name: string; source: string; unit: "$" | ""; warnings: string[]; bars: ChartBar[]; compare?: CompareSeries[] };
 
 export type TickerHit = { symbol: string; name: string; kind: string; exchange: string };
 
-export type EditorTemplate = { id: string; name: string; category: string; style: StyleSpec };
+export type EditorTemplate = { id: string; name: string; category: string; style: StyleSpec; locked?: boolean; mine?: boolean };
 
 export type EditorActions = {
   fetchSeries: (data: unknown) => Promise<SeriesResult>;
@@ -426,9 +427,29 @@ export function ChartEditor(props: Props) {
       `}</style>
 
       {/* Preview first on phones, right column on desktop */}
-      <section className="min-w-0 xl:order-2">
-        <div className="sticky top-2 space-y-3">
+      {/* On desktop each column scrolls on its own, so opening settings never stretches the page. */}
+      <section className="min-w-0 xl:order-2 xl:max-h-[calc(100dvh-7rem)] xl:overflow-y-auto xl:pr-1">
+        <div className="space-y-3">
+          <TemplateBar
+            templates={props.templates}
+            spec={spec}
+            bars={series?.bars ?? []}
+            meta={meta}
+            onPick={(template) => {
+              setSpec((current) => applyStyle(current, template.style, template.id));
+              setSelected(null);
+            }}
+          />
           <div className="rounded-xl border border-line bg-white p-3">
+            <div className="mb-2 flex flex-wrap items-center gap-1.5" data-testid="downloads">
+              <span className="mr-1 text-sm font-semibold text-ink">Download</span>
+              {DOWNLOADS.map((item) => (
+                <Button key={item.format} type="button" variant="secondary" size="sm" onClick={() => save({ thenDownload: item.format })} disabled={saving || !series}>
+                  {item.label}
+                </Button>
+              ))}
+              {saving ? <span className="text-xs text-muted">Saving…</span> : null}
+            </div>
             <div
               ref={previewRef}
               className="pc-chart-preview relative select-none overflow-hidden rounded-md border border-line"
@@ -496,7 +517,9 @@ export function ChartEditor(props: Props) {
           {editing ? (
             <div className="rounded-xl border-2 border-accent bg-white p-3" data-testid="template-mode">
               <p className="text-sm font-semibold text-ink">Editing a template</p>
-              <p className="mt-0.5 text-xs text-muted">Change the look with the controls, then save. The ticker and dates here are only for the preview.</p>
+              <p className="mt-0.5 text-xs text-muted">
+                Change the look with the controls, then save. The ticker and dates here are only for the preview. A download (above the chart) saves the example as a chart; it does not change the template.
+              </p>
               <div className="mt-2 grid gap-2 sm:grid-cols-2">
                 <div className="min-w-0">
                   <Label htmlFor="template-name">Template name</Label>
@@ -525,15 +548,6 @@ export function ChartEditor(props: Props) {
                   Back to templates
                 </a>
               </div>
-              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
-                <span className="text-sm font-semibold text-ink">Download</span>
-                {DOWNLOADS.map((item) => (
-                  <Button key={item.format} type="button" variant="secondary" size="sm" onClick={() => save({ thenDownload: item.format })} disabled={saving || !series}>
-                    {item.label}
-                  </Button>
-                ))}
-              </div>
-              <p className="mt-1 text-xs text-muted">A download also saves this example as a chart, so every figure can be traced. It does not change the template.</p>
               {notice ? <p className={`mt-2 text-sm ${notice.tone === "ok" ? "text-[#067647]" : "text-[#912018]"}`}>{notice.text}</p> : null}
             </div>
           ) : (
@@ -569,18 +583,14 @@ export function ChartEditor(props: Props) {
                   Save as copy
                 </Button>
               ) : null}
-              {DOWNLOADS.map((item) => (
-                <Button key={item.format} type="button" variant="secondary" onClick={() => save({ thenDownload: item.format })} disabled={saving || !series}>
-                  {item.label}
-                </Button>
-              ))}
               <Button type="button" variant="ghost" onClick={saveAsTemplate}>
                 Save as template
               </Button>
             </div>
             {notice ? <p className={`mt-2 text-sm ${notice.tone === "ok" ? "text-[#067647]" : "text-[#912018]"}`}>{notice.text}</p> : null}
             <p className="mt-2 text-xs text-muted">
-              Downloads save the chart first, with the exact bars drawn, so every figure can be traced. PDF and AI are vector (live text, Illustrator opens the AI file); “SVG + fonts” carries its own Inter.
+              Downloads (above the chart) save the chart first, with the exact bars drawn, so every figure can be traced. PDF and AI are vector (live text, Illustrator opens the AI file); “SVG + fonts”
+              carries its own fonts.
             </p>
           </div>
           )}
@@ -731,32 +741,6 @@ export function ChartEditor(props: Props) {
 
         <Panel title="Design">
           <div className="grid grid-cols-2 gap-2">
-            <div className="col-span-2">
-              <Label htmlFor="chart-template">Template</Label>
-              <select
-                id="chart-template"
-                className="pc-control w-full"
-                value={spec.templateId ?? ""}
-                onChange={(event) => {
-                  const template = props.templates.find((item) => item.id === event.target.value);
-                  if (template) setSpec((current) => applyStyle(current, template.style, template.id));
-                  setSelected(null);
-                }}
-              >
-                {!spec.templateId ? <option value="">Custom</option> : null}
-                {(["PROMO", "PUBLICATION"] as const).map((category) => (
-                  <optgroup key={category} label={category === "PROMO" ? "Promo" : "Publication"}>
-                    {props.templates
-                      .filter((template) => template.category === category)
-                      .map((template) => (
-                        <option key={template.id} value={template.id}>
-                          {template.name}
-                        </option>
-                      ))}
-                  </optgroup>
-                ))}
-              </select>
-            </div>
             <div>
               <Label htmlFor="chart-size">Size</Label>
               <select

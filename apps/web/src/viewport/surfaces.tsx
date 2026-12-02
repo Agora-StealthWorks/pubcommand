@@ -1,5 +1,9 @@
 import { Button, Card, Input, Label, Textarea } from "@pubcommand/ui";
 import { defaultSpec } from "@pubcommand/modules/charts";
+import { STARTER_TEMPLATES } from "../../../../modules/charts/templates";
+
+/** The chart starters as editor templates, for the template bar. */
+const VIEWPORT_TEMPLATES = STARTER_TEMPLATES.map((t, i) => ({ id: `starter-${i}`, name: t.name, category: t.category, style: t.style, locked: true, mine: false }));
 import { createProjectAction, fetchSeriesAction, saveChartAction, saveTemplateAction, uploadImageAction } from "@/features/charts/actions";
 import { ChartEditor } from "@/features/charts/editor";
 import { AdminShell } from "@/components/admin-shell";
@@ -560,7 +564,7 @@ export async function ViewportSurface({
             chartId={null}
             chartName=""
             projectId={null}
-            templates={[]}
+            templates={VIEWPORT_TEMPLATES}
             projects={[{ id: "viewport-project", name: "A project with a long name for the viewport check" }]}
             marketNote="Market data is not connected yet: MASSIVE_API_KEY and TIINGO_API_KEY are not set."
             actions={{ fetchSeries: fetchSeriesAction, save: saveChartAction, createProject: createProjectAction, saveTemplate: saveTemplateAction, uploadImage: uploadImageAction }}
@@ -583,7 +587,7 @@ export async function ViewportSurface({
             chartId={null}
             chartName=""
             projectId={null}
-            templates={[]}
+            templates={VIEWPORT_TEMPLATES}
             projects={[{ id: "viewport-project", name: "A project with a long name for the viewport check" }]}
             marketNote="Market data is not connected yet: MASSIVE_API_KEY and TIINGO_API_KEY are not set."
             actions={{ fetchSeries: fetchSeriesAction, save: saveChartAction, createProject: createProjectAction, saveTemplate: saveTemplateAction, uploadImage: uploadImageAction }}
