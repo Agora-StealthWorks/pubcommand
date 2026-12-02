@@ -123,7 +123,20 @@ function Breakdown({ rows, group }: { rows: BreakdownRow[]; group: Group }) {
 }
 
 /** The report's rows. A click opens the breakdown, loaded once per row. */
-export function SalesRows({ rows, group, query, promoLinks = {} }: { rows: SalesGroupRow[]; group: Group; query: string; promoLinks?: Record<string, CodePromoLink> }) {
+export function SalesRows({
+  rows,
+  group,
+  query,
+  promoLinks = {},
+  breakdown = reportingBreakdown,
+}: {
+  rows: SalesGroupRow[];
+  group: Group;
+  query: string;
+  promoLinks?: Record<string, CodePromoLink>;
+  /** Loads an expanded row: the console's action, or the Reporting app's (its own rows only). */
+  breakdown?: (query: string, group: Group, key: string) => Promise<BreakdownRow[]>;
+}) {
   const [open, setOpen] = useState<Record<string, BreakdownRow[] | "loading" | "error">>({});
   const creative = group === "creative";
   const columns = creative ? 6 : 4;
@@ -135,7 +148,7 @@ export function SalesRows({ rows, group, query, promoLinks = {} }: { rows: Sales
     }
     setOpen((o) => ({ ...o, [key]: "loading" }));
     try {
-      const detail = await reportingBreakdown(query, group, key);
+      const detail = await breakdown(query, group, key);
       setOpen((o) => (o[key] ? { ...o, [key]: detail } : o));
     } catch {
       setOpen((o) => (o[key] ? { ...o, [key]: "error" } : o));

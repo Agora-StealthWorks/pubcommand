@@ -20,10 +20,13 @@ import { Button } from "@pubcommand/ui";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { NavIcon } from "@/components/nav-icon";
+import { RenameName } from "./rename-name";
 import { saveMenuOrder } from "@/server/menu-actions";
 
-export type MenuEditorApp = { moduleId: string; name: string; emoji: string; light: string | null; dark: string | null };
-export type MenuEditorSection = { id: string; apps: string[] };
+/** `name`: the app's current name; `builtInName`: what an empty name goes back to. */
+export type MenuEditorApp = { moduleId: string; name: string; builtInName: string; emoji: string; light: string | null; dark: string | null };
+/** `label`: the section's current name (its id when not renamed). */
+export type MenuEditorSection = { id: string; apps: string[]; label: string };
 
 const SECTION = "section:";
 const APP = "app:";
@@ -35,6 +38,16 @@ const APP = "app:";
 export function MenuEditor({ initial, apps, reset }: { initial: MenuEditorSection[]; apps: Record<string, MenuEditorApp>; /** "Back to the built-in order", shown in the save bar. */ reset?: React.ReactNode }) {
   const router = useRouter();
   const [sections, setSections] = useState(initial);
+  const [names, setNames] = useState<Record<string, string>>(() => Object.fromEntries(Object.values(apps).map((app) => [app.moduleId, app.name])));
+  const renameApp = (moduleId: string, name: string) => {
+    if (names[moduleId] === name) return;
+    setNames((current) => ({ ...current, [moduleId]: name }));
+    setDirty(true);
+  };
+  const renameSection = (id: string, label: string) => {
+    setSections((current) => current.map((section) => (section.id === id && section.label !== label ? { ...section, label } : section)));
+    if (sections.find((section) => section.id === id)?.label !== label) setDirty(true);
+  };
   const [dirty, setDirty] = useState(false);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [saving, startSaving] = useTransition();
@@ -129,10 +142,10 @@ export function MenuEditor({ initial, apps, reset }: { initial: MenuEditorSectio
   const save = () =>
     startSaving(async () => {
       setMessage(null);
-      const result = await saveMenuOrder({ sections });
+      const result = await saveMenuOrder({ sections, names });
       if (result.ok) {
         setDirty(false);
-        setMessage({ tone: "ok", text: "Menu saved. Every organization's sidebar now uses this order." });
+        setMessage({ tone: "ok", text: "Menu saved. Every organization's sidebar now uses these names and this order." });
         router.refresh();
       } else {
         setMessage({ tone: "error", text: result.error });
@@ -145,7 +158,7 @@ export function MenuEditor({ initial, apps, reset }: { initial: MenuEditorSectio
         <SortableContext items={sections.map((section) => SECTION + section.id)} strategy={verticalListSortingStrategy}>
           <ol className="space-y-3" data-testid="menu-editor">
             {sections.map((section) => (
-              <SortableSection key={section.id} section={section} apps={apps} />
+              <SortableSection key={section.id} section={section} apps={apps} names={names} onRenameApp={renameApp} onRenameSection={renameSection} />
             ))}
           </ol>
         </SortableContext>
@@ -166,7 +179,19 @@ export function MenuEditor({ initial, apps, reset }: { initial: MenuEditorSectio
   );
 }
 
-function SortableSection({ section, apps }: { section: MenuEditorSection; apps: Record<string, MenuEditorApp> }) {
+function SortableSection({
+  section,
+  apps,
+  names,
+  onRenameApp,
+  onRenameSection,
+}: {
+  section: MenuEditorSection;
+  apps: Record<string, MenuEditorApp>;
+  names: Record<string, string>;
+  onRenameApp: (moduleId: string, name: string) => void;
+  onRenameSection: (id: string, label: string) => void;
+}) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: SECTION + section.id });
   const pinned = section.id === "Pinned";
   return (
@@ -186,21 +211,31 @@ function SortableSection({ section, apps }: { section: MenuEditorSection; apps: 
         >
           ⋮⋮
         </button>
-        <h3 className="min-w-0 truncate text-sm font-semibold">{section.id}</h3>
-        {pinned ? <span className="truncate text-xs text-muted">Under Dashboard, no heading</span> : null}
+        {pinned ? (
+          <>
+            <h3 className="min-w-0 truncate text-sm font-semibold">{section.id}</h3>
+            <span className="truncate text-xs text-muted">Under Dashboard, no heading</span>
+          </>
+        ) : (
+          <h3 className="min-w-0">
+            <RenameName value={section.label} placeholder={section.id} label={`the ${section.label} section`} onChange={(label) => onRenameSection(section.id, label)} className="text-sm font-semibold" />
+          </h3>
+        )}
         <span className="ml-auto pr-2 text-xs text-muted">{section.apps.length === 1 ? "1 app" : `${section.apps.length} apps`}</span>
       </div>
       <SortableContext items={section.apps.map((app) => APP + app)} strategy={verticalListSortingStrategy}>
         <ul className="min-h-12 space-y-1 p-2">
           {section.apps.length === 0 ? <li className="px-2 py-2 text-xs text-muted">Drop apps here. Empty sections don&apos;t show in the menu.</li> : null}
-          {section.apps.map((moduleId) => (apps[moduleId] ? <SortableApp key={moduleId} app={apps[moduleId]} /> : null))}
+          {section.apps.map((moduleId) =>
+            apps[moduleId] ? <SortableApp key={moduleId} app={apps[moduleId]} name={names[moduleId] ?? apps[moduleId].name} onRename={(name) => onRenameApp(moduleId, name)} /> : null,
+          )}
         </ul>
       </SortableContext>
     </li>
   );
 }
 
-function SortableApp({ app }: { app: MenuEditorApp }) {
+function SortableApp({ app, name, onRename }: { app: MenuEditorApp; name: string; onRename: (name: string) => void }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: APP + app.moduleId });
   return (
     <li
@@ -219,7 +254,7 @@ function SortableApp({ app }: { app: MenuEditorApp }) {
         ⋮⋮
       </button>
       <NavIcon emoji={app.emoji} light={app.light} dark={app.dark} />
-      <span className="min-w-0 truncate text-sm font-medium">{app.name}</span>
+      <RenameName value={name} placeholder={app.builtInName} label={name} onChange={onRename} />
     </li>
   );
 }

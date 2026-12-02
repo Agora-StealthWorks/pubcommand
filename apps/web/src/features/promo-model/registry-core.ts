@@ -52,18 +52,92 @@ export type RegistryGuru = {
   contributorOnly?: boolean;
 };
 
+/** A live brand / franchise of a publisher (ispy_brands): promo text that names it means its publisher. */
+export type RegistryBrand = {
+  id: string;
+  name: string;
+  aliases: string[];
+  publisherId: string;
+};
+
+/**
+ * A name the registry no longer uses: a publisher or brand that was merged or folded into another record (soft-deleted,
+ * the merge recorded in the platform audit). Promo text that names it means the live publisher it now belongs to.
+ */
+export type RetiredName = {
+  /** The retired record's name and aliases. */
+  names: string[];
+  /** The live publisher it ended up in (merge chains followed). */
+  publisherId: string;
+};
+
+/** A soft-deleted publisher or brand, as read for retiredNamesOf. */
+export type RemovedRecord = {
+  kind: "publisher" | "brand";
+  id: string;
+  name: string;
+  aliases: string[];
+  /** A removed brand: its publisher, followed when the brand itself has no merge pointer (a folded publisher's brands). */
+  ownerPublisherId?: string | null;
+};
+/** A recorded merge or fold ("ispy.publisher.merged", "ispy.brand.merged", "ispy.publisher.made_brand"): from → into. */
+export type MergePointer = { kind: "publisher" | "brand"; fromId: string; intoId: string };
+
+/**
+ * The old names of removed publishers and brands that were merged or folded into another record, each with the live
+ * publisher it ended up in: pointers are followed through chains (A → B → C) to a live publisher, or to a live brand
+ * and so its publisher. A removed record with no pointer, a chain that ends at a removed record with no pointer, or a
+ * loop, has no successor and is left out (never guessed). The latest pointer of a record wins (pass them oldest first).
+ */
+export function retiredNamesOf(input: {
+  livePublisherIds: ReadonlySet<string>;
+  liveBrandPublisher: ReadonlyMap<string, string>;
+  removed: readonly RemovedRecord[];
+  pointers: readonly MergePointer[];
+}): RetiredName[] {
+  const next = new Map<string, string>();
+  for (const p of input.pointers) if (p.fromId !== p.intoId) next.set(`${p.kind}:${p.fromId}`, p.intoId);
+  const successor = (kind: "publisher" | "brand", id: string): string | null => {
+    const seen = new Set<string>();
+    let at = id;
+    for (;;) {
+      if (kind === "publisher" && input.livePublisherIds.has(at)) return at;
+      if (kind === "brand") {
+        const publisherId = input.liveBrandPublisher.get(at);
+        if (publisherId) return input.livePublisherIds.has(publisherId) ? publisherId : null;
+      }
+      const key = `${kind}:${at}`;
+      if (seen.has(key)) return null;
+      seen.add(key);
+      const to = next.get(key);
+      if (!to) return null;
+      at = to;
+    }
+  };
+  return input.removed.flatMap((r) => {
+    // A removed brand with no pointer of its own follows its publisher (removed with it by "Make it a brand of…").
+    const publisherId = successor(r.kind, r.id) ?? (r.kind === "brand" && r.ownerPublisherId ? successor("publisher", r.ownerPublisherId) : null);
+    const names = [r.name, ...r.aliases].filter((n) => normalizeName(n));
+    return publisherId && names.length ? [{ names, publisherId }] : [];
+  });
+}
+
 export type RegistryIndex = {
   publishers: RegistryPublisher[];
   publications: RegistryPublication[];
   gurus: RegistryGuru[];
+  brands: RegistryBrand[];
+  retired: RetiredName[];
   publisherById: Map<string, RegistryPublisher>;
   publicationById: Map<string, RegistryPublication>;
   guruById: Map<string, RegistryGuru>;
 };
 
-export function buildRegistryIndex(input: { publishers: RegistryPublisher[]; publications: RegistryPublication[]; gurus: RegistryGuru[] }): RegistryIndex {
+export function buildRegistryIndex(input: { publishers: RegistryPublisher[]; publications: RegistryPublication[]; gurus: RegistryGuru[]; brands?: RegistryBrand[]; retired?: RetiredName[] }): RegistryIndex {
   return {
     ...input,
+    brands: input.brands ?? [],
+    retired: input.retired ?? [],
     publisherById: new Map(input.publishers.map((p) => [p.id, p])),
     publicationById: new Map(input.publications.map((p) => [p.id, p])),
     guruById: new Map(input.gurus.map((g) => [g.id, g])),
@@ -94,6 +168,9 @@ export function registryForOrg(index: RegistryIndex, orgId: string | null): Regi
     publishers: index.publishers.filter((p) => !hidden.has(p.id)),
     publications: publications.map((p) => ({ ...p, guruIds: p.guruIds.filter((id) => guruIds.has(id)), editorIds: p.editorIds?.filter((id) => guruIds.has(id)) })),
     gurus,
+    // Brands and old names of a hidden publisher are hidden with it.
+    brands: index.brands.filter((b) => !hidden.has(b.publisherId)),
+    retired: index.retired.filter((r) => !hidden.has(r.publisherId)),
   });
 }
 
@@ -155,22 +232,35 @@ function decide<T extends { id: string; name: string; code?: string | null }>(ma
 export const publisherNames = (p: RegistryPublisher) => [p.name, ...(p.aliases ?? []), p.organizationName ?? ""].map(normalizeName).filter(Boolean);
 
 /**
- * The registry publisher this text names (exact name, alias or linked organization name; a domain matches its domains).
- * Several matches are narrowed by the promo's organization (linked organization), then by sending domains;
- * a group only wins when nothing else matches.
+ * The registry publisher this text names, in this order (each step only when the one before matched nothing):
+ * 1. a publisher's exact name, alias or linked organization name (a domain matches its domains);
+ * 2. a live brand's name or alias ("Money and Markets") → that brand's publisher;
+ * 3. an old name of a publisher or brand that was merged or folded into another → the live publisher it ended up in.
+ * Several matches are narrowed by the promo's organization (linked organization), then by sending domains; a group
+ * only wins when nothing else matches. Matches of different publishers that nothing tells apart are ambiguous.
  */
 export function resolvePublisher(index: RegistryIndex, text: string | null | undefined, hints: { orgId?: string | null; domains?: string[] } = {}): Resolution {
   const raw = (text ?? "").trim();
   const key = normalizeName(raw);
   if (!key) return EMPTY;
   const domain = raw.toLowerCase().replace(/^@/, "");
-  const matches = index.publishers.filter((p) => publisherNames(p).includes(key) || (domain.includes(".") && p.domains.includes(domain)));
   const domains = new Set((hints.domains ?? []).map((d) => d.toLowerCase().replace(/^@/, "")));
-  return decide(matches, [
-    (p) => p.type !== "GROUP",
-    (p) => Boolean(hints.orgId) && p.linkedOrganizationId === hints.orgId,
-    (p) => p.domains.some((d) => domains.has(d)),
-  ]);
+  const narrowers = [
+    (p: RegistryPublisher) => p.type !== "GROUP",
+    (p: RegistryPublisher) => Boolean(hints.orgId) && p.linkedOrganizationId === hints.orgId,
+    (p: RegistryPublisher) => p.domains.some((d) => domains.has(d)),
+  ];
+  const direct = index.publishers.filter((p) => publisherNames(p).includes(key) || (domain.includes(".") && p.domains.includes(domain)));
+  if (direct.length) return decide(direct, narrowers);
+  const publishersOf = (publisherIds: readonly string[]) =>
+    [...new Set(publisherIds)].flatMap((id) => {
+      const p = index.publisherById.get(id);
+      return p ? [p] : [];
+    });
+  const named = (names: readonly string[]) => names.some((n) => normalizeName(n) === key);
+  const viaBrand = publishersOf(index.brands.filter((b) => named([b.name, ...b.aliases])).map((b) => b.publisherId));
+  if (viaBrand.length) return decide(viaBrand, narrowers);
+  return decide(publishersOf(index.retired.filter((r) => named(r.names)).map((r) => r.publisherId)), narrowers);
 }
 
 /**

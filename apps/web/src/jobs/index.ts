@@ -42,6 +42,7 @@ import { promoModelBackfill } from "./promo-model-backfill";
 import { promoModelBrain } from "./promo-model-brain";
 import { promoModelCopyImport } from "./promo-model-copy-import";
 import { promoModelLinkRegistry } from "./promo-model-link-registry";
+import { promoModelReresolveReviews } from "./promo-model-reresolve-reviews";
 import { promoModelModelWatch } from "./promo-model-model-watch";
 import { promoModelPlayground } from "./promo-model-playground";
 import { promoModelPull } from "./promo-model-pull";
@@ -111,6 +112,7 @@ export const JOBS: JobDefinition[] = [
   promoModelBrain,
   promoModelCopyImport,
   promoModelLinkRegistry,
+  promoModelReresolveReviews,
   promoModelModelWatch,
   promoModelPlayground,
   publicationsAutoMap,

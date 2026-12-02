@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   autoLinksFromPublication, buildRegistryIndex, cascadeOptions, checkNewPromoLinks, handoffLinks, NEW_PROMO_LINK_ERRORS, normalizeName, normalizePubCode, pickerOptions, publicationFromCreativeCode, registryForOrg, resolveGurus, resolvePromoType,
-  resolvePublication, resolvePublisher, type RegistryIndex,
+  resolvePublication, resolvePublisher, retiredNamesOf, type RegistryIndex,
 } from "./registry-core";
 
 /** The Publications registry as the promo record sees it: matching, cascading options, auto-links and type order. */
@@ -293,5 +293,132 @@ describe("hand-off links (Intel and iSpy promos sent to the Analyzer)", () => {
     expect(handoffLinks(index, { publicationId: "pc-tpu", experts: ["Somebody Else"] })).toEqual({ publisherId: "pub-oxford", publicationId: "pc-tpu", guruIds: [], unmatchedExperts: [{ name: "Somebody Else", candidates: [] }] });
     // Blank names are not experts: the publication's guru still comes in.
     expect(handoffLinks(index, { publicationId: "pc-tpu", experts: ["  "] }).guruIds).toEqual(["g-alex"]);
+  });
+});
+
+describe("brand names and old names resolve to a publisher", () => {
+  const withBrands = buildRegistryIndex({
+    publishers: [
+      { id: "pub-oxford", name: "The Oxford Group", type: "INTERNAL", domains: [], linkedOrganizationId: "org-oxford" },
+      { id: "pub-banyan", name: "Banyan Hill Publishing", type: "COMPETITOR", domains: ["banyanhill.com"], linkedOrganizationId: null },
+      { id: "pub-hidden", name: "Hidden House", type: "COMPETITOR", domains: [], linkedOrganizationId: "org-h", hideFromOtherOrgs: true },
+      { id: "pub-other", name: "Other House", type: "COMPETITOR", domains: [], linkedOrganizationId: null },
+    ],
+    publications: [],
+    gurus: [],
+    brands: [
+      { id: "b-club", name: "The Oxford Club", aliases: ["Oxford Club Intl"], publisherId: "pub-oxford" },
+      { id: "b-mm", name: "Money and Markets", aliases: [], publisherId: "pub-banyan" },
+      // Brands of two publishers share a name: nothing tells them apart.
+      { id: "b-twin-1", name: "Daily Wealth", aliases: [], publisherId: "pub-banyan" },
+      { id: "b-twin-2", name: "Daily Wealth", aliases: [], publisherId: "pub-other" },
+      { id: "b-hidden", name: "Secret Letter", aliases: [], publisherId: "pub-hidden" },
+      // A brand with another publisher's own name never beats that publisher.
+      { id: "b-self", name: "Other House", aliases: [], publisherId: "pub-banyan" },
+    ],
+    retired: [
+      { names: ["Monument Traders Alliance", "MTA"], publisherId: "pub-oxford" },
+      { names: ["Old Hidden Name"], publisherId: "pub-hidden" },
+      { names: ["Twice Merged"], publisherId: "pub-banyan" },
+      { names: ["twice merged"], publisherId: "pub-other" },
+    ],
+  });
+
+  it("a brand name or alias names its publisher", () => {
+    expect(resolvePublisher(withBrands, "Oxford Club")).toMatchObject({ status: "linked", id: "pub-oxford" });
+    expect(resolvePublisher(withBrands, "oxford club intl.")).toMatchObject({ status: "linked", id: "pub-oxford" });
+    expect(resolvePublisher(withBrands, "Money & Markets")).toMatchObject({ status: "linked", id: "pub-banyan" });
+    // Exact only: never a partial name.
+    expect(resolvePublisher(withBrands, "Money")).toMatchObject({ status: "unmatched", id: null });
+  });
+
+  it("a publisher's own name comes before a brand's", () => {
+    expect(resolvePublisher(withBrands, "Other House").id).toBe("pub-other");
+  });
+
+  it("brands of different publishers with one name are ambiguous, unless the domain tells", () => {
+    const r = resolvePublisher(withBrands, "Daily Wealth");
+    expect(r.status).toBe("ambiguous");
+    expect(r.candidates.map((c) => c.id).sort()).toEqual(["pub-banyan", "pub-other"]);
+    expect(resolvePublisher(withBrands, "Daily Wealth", { domains: ["banyanhill.com"] }).id).toBe("pub-banyan");
+  });
+
+  it("an old name of a merged or folded publisher names the publisher it ended up in", () => {
+    expect(resolvePublisher(withBrands, "Monument Traders Alliance")).toMatchObject({ status: "linked", id: "pub-oxford" });
+    expect(resolvePublisher(withBrands, "mta").id).toBe("pub-oxford");
+    expect(resolvePublisher(withBrands, "Twice Merged").status).toBe("ambiguous");
+  });
+
+  it("brands and old names of a hidden publisher are hidden with it", () => {
+    expect(resolvePublisher(withBrands, "Secret Letter").id).toBe("pub-hidden");
+    const view = registryForOrg(withBrands, "org-oxford");
+    expect(resolvePublisher(view, "Secret Letter").status).toBe("unmatched");
+    expect(resolvePublisher(view, "Old Hidden Name").status).toBe("unmatched");
+    expect(resolvePublisher(registryForOrg(withBrands, "org-h"), "Secret Letter").id).toBe("pub-hidden");
+  });
+});
+
+describe("old names of merged records (retiredNamesOf)", () => {
+  const live = new Set(["pub-keep", "pub-other"]);
+  const brands = new Map([["b-live", "pub-other"]]);
+
+  it("a removed brand with no pointer follows its folded publisher (\"Make it a brand of…\")", () => {
+    const out = retiredNamesOf({
+      livePublisherIds: live,
+      liveBrandPublisher: brands,
+      removed: [
+        { kind: "publisher", id: "pub-folded", name: "Folded Publishing", aliases: [] },
+        { kind: "brand", id: "b-money", name: "Money and Markets", aliases: ["M&M"], ownerPublisherId: "pub-folded" },
+        { kind: "brand", id: "b-orphan", name: "Orphan Brand", aliases: [], ownerPublisherId: "pub-gone" },
+      ],
+      pointers: [{ kind: "publisher", fromId: "pub-folded", intoId: "pub-keep" }],
+    });
+    expect(out).toContainEqual({ names: ["Money and Markets", "M&M"], publisherId: "pub-keep" });
+    // A brand whose publisher was simply removed (no pointer) has no successor.
+    expect(out.some((r) => r.names.includes("Orphan Brand"))).toBe(false);
+  });
+
+  it("follows merge chains to a live publisher or a live brand's publisher", () => {
+    const out = retiredNamesOf({
+      livePublisherIds: live,
+      liveBrandPublisher: brands,
+      removed: [
+        { kind: "publisher", id: "pub-a", name: "Alpha Press", aliases: ["AP"] },
+        { kind: "publisher", id: "pub-b", name: "Beta Press", aliases: [] },
+        { kind: "brand", id: "b-old", name: "Old Brand", aliases: [] },
+        { kind: "publisher", id: "pub-folded", name: "Folded Press", aliases: [] },
+      ],
+      pointers: [
+        { kind: "publisher", fromId: "pub-a", intoId: "pub-b" },
+        { kind: "publisher", fromId: "pub-b", intoId: "pub-keep" },
+        { kind: "brand", fromId: "b-old", intoId: "b-live" },
+        { kind: "publisher", fromId: "pub-folded", intoId: "pub-other" },
+      ],
+    });
+    expect(out).toEqual([
+      { names: ["Alpha Press", "AP"], publisherId: "pub-keep" },
+      { names: ["Beta Press"], publisherId: "pub-keep" },
+      { names: ["Old Brand"], publisherId: "pub-other" },
+      { names: ["Folded Press"], publisherId: "pub-other" },
+    ]);
+  });
+
+  it("never guesses: no pointer, a dead end or a loop has no successor", () => {
+    const out = retiredNamesOf({
+      livePublisherIds: live,
+      liveBrandPublisher: brands,
+      removed: [
+        { kind: "publisher", id: "pub-removed", name: "Just Removed", aliases: [] },
+        { kind: "publisher", id: "pub-x", name: "Loop X", aliases: [] },
+        { kind: "publisher", id: "pub-y", name: "Loop Y", aliases: [] },
+        { kind: "publisher", id: "pub-dead", name: "Dead End", aliases: [] },
+      ],
+      pointers: [
+        { kind: "publisher", fromId: "pub-x", intoId: "pub-y" },
+        { kind: "publisher", fromId: "pub-y", intoId: "pub-x" },
+        { kind: "publisher", fromId: "pub-dead", intoId: "pub-removed" },
+      ],
+    });
+    expect(out).toEqual([]);
   });
 });

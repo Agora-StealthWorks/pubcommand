@@ -67,6 +67,7 @@ export function OrgShell({
   // Plain data for the client nav (it reads the current page in the browser).
   const navGroups: OrgNavGroup[] = groups.map((group) => ({
     category: group.category,
+    label: group.label,
     apps: group.apps.map((app) => ({
       moduleId: app.moduleId,
       name: app.name,
@@ -104,6 +105,7 @@ export function OrgShell({
   return (
     <div>
       <AppFrame
+        theme={userMenu.theme}
         banner={
           impersonating ? (
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#f9dbaf] bg-[#fffaeb] px-4 py-2 text-sm text-[#93370d]">

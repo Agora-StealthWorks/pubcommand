@@ -15,7 +15,8 @@ import { SidebarApp } from "./sidebar-app";
 /** Uploaded round icons (light and dark theme versions), or null for the built-in emoji. */
 export type NavIconImages = { light: string | null; dark: string | null };
 export type OrgNavApp = { moduleId: string; name: string; icon: string; images: NavIconImages; href: string; subnav: OrgSubNavItem[] };
-export type OrgNavGroup = { category: string; apps: OrgNavApp[] };
+/** `label`: the section heading (renamed in Console → Apps → Menu & icons, else the category). */
+export type OrgNavGroup = { category: string; label: string; apps: OrgNavApp[] };
 /** Icons for the menu items that are not apps. */
 export type FixedNavIcons = Record<"dashboard" | "agents" | "settings", NavIconImages>;
 
@@ -52,7 +53,7 @@ export function OrgNav({
           <div key={group.category} className={group.category === "Pinned" ? "" : "mt-4"}>
             {group.category === "Pinned" ? null : (
               <>
-                <p className="pc-hide-collapsed px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted">{group.category}</p>
+                <p className="pc-hide-collapsed px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted">{group.label}</p>
                 <hr className="pc-show-collapsed mx-3 mb-2 border-line" />
               </>
             )}

@@ -26,7 +26,7 @@ The menu starts with a small **Admin Panel:** label. **Admin Settings** is at th
 
 Press **Ctrl + K** (**Cmd + K** on a Mac) and type a page name, such as "Emails", to jump there.
 
-At the bottom of the menu, **Dark mode** (or **Light mode**) switches the colors, and **Collapse menu** shrinks the menu to round initials (point at one to see its name). Click it again to open the menu. The console remembers both on this browser.
+At the bottom of the menu, **Collapse menu** shrinks the menu to two letters in a circle per item (point at one to see its name). Click it again to open the menu; it is remembered on this browser. Dark mode is in **Your settings → Appearance** and follows your account everywhere.
 
 ## Find or manage a person
 

@@ -133,6 +133,17 @@ export async function updateOwnProfile(input: {
   return changed;
 }
 
+/** Your settings → Appearance: light or dark theme, the same on every PubCommand host. Returns false when unchanged. */
+export async function setOwnTheme(input: { userId: string; theme: "light" | "dark" }): Promise<boolean> {
+  const user = await rawPrisma().user.findUnique({ where: { id: input.userId }, select: { deletedAt: true, theme: true, primaryOrganizationId: true } });
+  if (!user || user.deletedAt) throw new Error("Unknown account.");
+  const next = input.theme === "dark" ? "dark" : null;
+  if ((user.theme ?? null) === next) return false;
+  await rawPrisma().user.update({ where: { id: input.userId }, data: { theme: next }, select: { id: true } });
+  await audit(input.userId, await auditOrganization(input.userId, user.primaryOrganizationId), "account.theme.updated", { theme: input.theme });
+  return true;
+}
+
 /** Replaces the profile picture. The browser has already cropped it square; the bytes are checked again here. */
 export async function setOwnAvatar(input: { userId: string; bytes: Uint8Array }): Promise<void> {
   const problem = avatarProblem(input.bytes);
@@ -168,8 +179,8 @@ export async function readAvatar(userId: string): Promise<{ mime: string; data: 
 }
 
 /** Name and picture version for the top bar's user menu. */
-export async function loadUserBadge(userId: string): Promise<{ name: string | null; email: string; avatarVersion: number | null } | null> {
-  const user = await rawPrisma().user.findUnique({ where: { id: userId }, select: { name: true, email: true, avatar: { select: { updatedAt: true } } } });
+export async function loadUserBadge(userId: string): Promise<{ name: string | null; email: string; avatarVersion: number | null; theme: "light" | "dark" } | null> {
+  const user = await rawPrisma().user.findUnique({ where: { id: userId }, select: { name: true, email: true, theme: true, avatar: { select: { updatedAt: true } } } });
   if (!user) return null;
-  return { name: user.name, email: user.email, avatarVersion: user.avatar ? user.avatar.updatedAt.getTime() : null };
+  return { name: user.name, email: user.email, avatarVersion: user.avatar ? user.avatar.updatedAt.getTime() : null, theme: user.theme === "dark" ? "dark" : "light" };
 }

@@ -34,7 +34,7 @@ The **Promo Directory** is the first page you see when you open **Promos**. It i
 2. In the filter bar, pick one of the two tabs:
    - **Promos**: every promo of your organization, from all its brands (for example both Monument Traders Alliance and The Oxford Club), **and** the promos other organizations on PubCommand share with everyone, all in one list. Other organizations' promos show their organization's name and open read-only (see below). If you can only work in one brand, you only see that brand of your own promos.
    - **Market**: other publishers' promos the PubCommand team collected, read-only.
-   To see only your own promos, click **Ours only** (click it again to see everything). Or pick an organization in the **Organization** drop-down: **Ours**, one organization, or **Other organizations**.
+   To see only your own promos, click **Ours only** (click it again to see everything).
 3. Type in the search box to find a title, publisher, guru or code.
 4. Narrow the list with the drop-downs: **All brands** (when your organization has more than one), **All publishers**, **All publications**, **All gurus**, **Any type** (Front-end or Back-end), **Any tier**, **Any prediction**, **Copy: any** (**Has copy** or **Missing copy**), and the **Mailed … to …** months. Choose how to sort (**Newest mail date**, **Oldest mail date**, **Title A–Z**, **Best tier first**). Click **Apply**.
    The publisher, publication and guru lists work together: pick a publisher and the other two only show that publisher's publications and gurus. Pick a publication and its publisher is chosen for you, and only its gurus are left. Pick a guru and only that guru's publications are left.
@@ -43,7 +43,7 @@ The **Promo Directory** is the first page you see when you open **Promos**. It i
 
 What the columns mean:
 - **Promo**: the title, with the guru(s) underneath. **Copy needed** in orange means the promo has results but no copy yet.
-- **Organization · Brand** (or **Brand**): whose promo it is. Other organizations' promos show their name and **read-only**.
+- A small **lock** next to a title means only your organization can see that promo; no other organization can. Other organizations' promos show their organization's name under the title and **read-only**.
 - **Publisher**, **Pub** (the publication code, like TPU) and **Creative code**. Publisher, publication and gurus come from the **Publications** list that PubCommand admins keep. Grey, slanted text means the promo is not linked to that list yet.
 - **Type**: Front-end or Back-end. It comes from the promo's publication. Hover over it to see where it came from.
 - **Mail date**: the month it first mailed, like "Mar 2025", from **Reporting** (the earliest mail date of the promo's creative code). If it was mailed again later you see "again Sep 2025" under it. A grey, slanted date means Reporting has no mail date yet: **planned** is the planned mail month someone typed in, **approx.** is an older rough date.
@@ -184,7 +184,7 @@ Other organizations on PubCommand share some of their promos with everyone, so y
 promos shown to all organizations, and never their revenue, orders or any other money.
 
 1. In the left menu, click **Promos** → **Promo Directory**.
-2. They are already in the list, marked with their organization's name. To see only them, pick **Other organizations** in the **Organization** drop-down and click **Apply**.
+2. They are already in the list, marked with their organization's name under the title. Click **Ours only** to hide them.
 3. Search and filter the same way as for your own promos.
 4. Click a promo to open its read-only page. The top shows the organization's name and **read-only**.
    *You'll see:* an **At a glance** box with the publisher, publication, guru, creative code, type, **Mail date**, the real
@@ -193,7 +193,7 @@ promos shown to all organizations, and never their revenue, orders or any other 
    the headline, the **Breakdown**, **Copy factors** and **Versions & drafts**. If not, it says so.
 
 Good to know:
-- They are in the same list as your own promos. Click **Ours only** to hide them, or pick **Other organizations** in the **Organization** drop-down to see only them.
+- They are in the same list as your own promos. Click **Ours only** to hide them.
 - Which promos show here: by default, promos with a creative code and promos of publishers that are not on PubCommand. A promo of a PubCommand organization's publication without a creative code stays with its organization. PubCommand's platform admins can change this for any promo.
 - You can't edit, add drafts to or score another organization's promo.
 - If you never see other organizations' promos, PubCommand has sharing turned off for now.

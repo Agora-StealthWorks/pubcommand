@@ -80,6 +80,8 @@ export type CollectionQuery = {
   orgView?: boolean;
   /** One promo only. */
   promoId?: string | null;
+  /** Compute the default visibility for these rows too (an organization's own promos, to mark the ones only it sees). */
+  withDefault?: boolean;
 };
 
 /** Live, unmerged promos for the query (platform read with explicit filters), newest first. */
@@ -94,7 +96,7 @@ export async function readCollection(q: CollectionQuery): Promise<CollectionRow[
   // organization's shared promos and the market library, and then only for promos with no staff choice. An
   // organization's own promos never need it: the default is never "platform", so the stored column decides
   // (OWNER_VISIBLE), and the function is not run once per promo of the platform on every directory view.
-  const needDefault = !orgView || sharedFor !== null || market;
+  const needDefault = !orgView || sharedFor !== null || market || q.withDefault === true;
   return platformTx((tx) =>
     tx.$queryRaw<CollectionRow[]>`
       SELECT p.id::text AS "id", p.organization_id::text AS "organizationId", o.name AS "organizationName", o.slug AS "organizationSlug",

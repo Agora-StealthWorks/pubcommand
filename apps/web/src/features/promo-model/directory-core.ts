@@ -133,6 +133,8 @@ export function mailedAgainText(date: Pick<DirectoryMailDate, "later"> | null | 
 /** One row of the directory: one promo profile. No money fields. */
 export type DirectoryRow = {
   id: string;
+  /** The viewer's own promo that no other organization can see (organization view only; the console sees every promo). */
+  orgOnly?: boolean;
   scope: DirectoryScope;
   title: string;
   gurus: string[];

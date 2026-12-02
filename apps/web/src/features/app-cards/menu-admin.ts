@@ -1,6 +1,6 @@
 import { appendPlatformAudit } from "@pubcommand/db";
-import { ADMIN_MENU_SETTING_KEY, ADMIN_NAV, adminEntryKey, applyAdminMenuLayout, isAdminNavGroup, parseAdminMenuLayout, type AdminMenuLayout } from "@/features/navigation/admin-nav";
-import { MENU_LAYOUT_SETTING_KEY, menuEditorSections, parseMenuLayout, type MenuLayout } from "@/features/navigation/menu-layout";
+import { ADMIN_MENU_SETTING_KEY, ADMIN_NAV, adminEntryKey, adminIconItems, applyAdminMenuLayout, isAdminNavGroup, parseAdminMenuLayout, type AdminMenuLayout } from "@/features/navigation/admin-nav";
+import { cleanMenuName, MENU_LAYOUT_SETTING_KEY, menuEditorSections, parseMenuLayout, type MenuLayout } from "@/features/navigation/menu-layout";
 import { appCardImage, appEmoji, CATEGORY_ORDER, cardableApps, cardOnDashboard, FIXED_NAV_ITEMS, menuApps, navIconImages, sortByCardPosition } from "@/lib/apps";
 import {
   APP_CARD_IMAGE_MAX_BYTES,
@@ -29,22 +29,45 @@ import {
 export type Via = Record<string, string>;
 export type Saved = { ok: true } | { ok: false; error: string };
 
-/** Saves the organization sidebar's order. Unknown sections and apps are dropped; every known one is kept. */
-export async function applyOrgMenuOrder(input: { sections: { id: string; apps: string[] }[]; actorId: string; via?: Via }): Promise<Saved & { sections?: MenuLayout["sections"] }> {
+/**
+ * Saves the organization sidebar's order and section names, and optionally app names. Unknown
+ * sections and apps are dropped; every known one is kept. An app name is the app's one name
+ * everywhere (its app_cards row, also the dashboard card); a name equal to the built-in one, or
+ * empty, goes back to the built-in name.
+ */
+export async function applyOrgMenuOrder(input: {
+  sections: { id: string; apps: string[]; label?: string }[];
+  names?: Record<string, string>;
+  actorId: string;
+  via?: Via;
+}): Promise<Saved & { sections?: MenuLayout["sections"] }> {
   const parsed = parseMenuLayout({ sections: input.sections });
   if (!parsed) return { ok: false, error: "That menu order could not be read. Reload the page and try again." };
-  const appIds = new Set(cardableApps().map((app) => app.moduleId));
+  const apps = cardableApps();
+  const appIds = new Set(apps.map((app) => app.moduleId));
   const sections = parsed.sections
     .filter((section) => (CATEGORY_ORDER as readonly string[]).includes(section.id))
-    .map((section) => ({ id: section.id, apps: section.apps.filter((app) => appIds.has(app)) }));
+    .map((section) => ({ id: section.id, apps: section.apps.filter((app) => appIds.has(app)), ...(section.label && section.id !== "Pinned" ? { label: section.label } : {}) }));
   await saveMenuLayout({ layout: { sections }, actorId: input.actorId });
   await appendPlatformAudit({
     actorId: input.actorId,
     action: "sidebar_menu.reordered",
     targetType: "platform_setting",
     targetId: MENU_LAYOUT_SETTING_KEY,
-    metadata: { sections: sections.map((section) => section.id).join(", "), ...(input.via ?? {}) },
+    metadata: { sections: sections.map((section) => section.label ?? section.id).join(", "), ...(input.via ?? {}) },
   });
+
+  if (input.names) {
+    const settings = await loadAppCardSettings();
+    for (const app of apps) {
+      if (!(app.moduleId in input.names)) continue;
+      const typed = cleanMenuName(input.names[app.moduleId]);
+      const next = typed && typed !== app.name ? typed : null;
+      if ((settings[app.moduleId]?.name?.trim() || null) === next) continue;
+      await saveAppCard({ moduleId: app.moduleId, actorId: input.actorId, data: { name: next } });
+      await appendPlatformAudit({ actorId: input.actorId, action: "app_card.renamed", targetType: "app_card", targetId: app.moduleId, metadata: { name: next ?? app.name, builtIn: next === null, ...(input.via ?? {}) } });
+    }
+  }
   return { ok: true, sections };
 }
 
@@ -53,9 +76,9 @@ export async function resetOrgMenuOrder(input: { actorId: string; via?: Via }): 
   await appendPlatformAudit({ actorId: input.actorId, action: "sidebar_menu.reset", targetType: "platform_setting", targetId: MENU_LAYOUT_SETTING_KEY, ...(input.via ? { metadata: input.via } : {}) });
 }
 
-/** Saves the console sidebar's order. Pages stay in their own group; unknown keys are dropped. */
-export async function applyAdminMenuOrder(input: { order: string[]; children: Record<string, string[]>; actorId: string; via?: Via }): Promise<Saved & { layout?: AdminMenuLayout }> {
-  const parsed = parseAdminMenuLayout({ order: input.order, children: input.children });
+/** Saves the console sidebar's order and names. Pages stay in their own group; unknown keys are dropped. The icons switch is kept. */
+export async function applyAdminMenuOrder(input: { order: string[]; children: Record<string, string[]>; labels?: Record<string, string>; actorId: string; via?: Via }): Promise<Saved & { layout?: AdminMenuLayout }> {
+  const parsed = parseAdminMenuLayout({ order: input.order, children: input.children, ...(input.labels ? { labels: input.labels } : {}) });
   if (!parsed) return { ok: false, error: "That menu order could not be read. Reload the page and try again." };
   const keys = new Set(ADMIN_NAV.map(adminEntryKey));
   const children: Record<string, string[]> = {};
@@ -65,14 +88,24 @@ export async function applyAdminMenuOrder(input: { order: string[]; children: Re
     const list = (parsed.children[entry.id] ?? []).filter((href) => hrefs.has(href));
     if (list.length) children[entry.id] = list;
   }
-  const layout = { order: parsed.order.filter((key) => keys.has(key)), children };
+  // Names: only for known entries and pages, and only when different from the built-in name.
+  const builtIn = new Map<string, string>();
+  for (const entry of ADMIN_NAV) {
+    builtIn.set(adminEntryKey(entry), entry.label);
+    if (isAdminNavGroup(entry)) for (const child of entry.children) builtIn.set(child.href, child.label);
+  }
+  const labels = Object.fromEntries(Object.entries(parsed.labels ?? {}).filter(([key, label]) => builtIn.has(key) && builtIn.get(key) !== label));
+  const showIcons = (await loadAdminMenuLayout())?.showIcons === true;
+  const layout = { order: parsed.order.filter((key) => keys.has(key)), children, ...(Object.keys(labels).length ? { labels } : {}), ...(showIcons ? { showIcons } : {}) };
   await saveAdminMenuLayout({ layout, actorId: input.actorId });
   await appendPlatformAudit({ actorId: input.actorId, action: "admin_menu.reordered", targetType: "platform_setting", targetId: ADMIN_MENU_SETTING_KEY, ...(input.via ? { metadata: input.via } : {}) });
   return { ok: true, layout };
 }
 
+/** Resets the console sidebar's order and names; keeps the icons switch. */
 export async function resetAdminMenuOrderAs(input: { actorId: string; via?: Via }): Promise<void> {
-  await saveAdminMenuLayout({ layout: null, actorId: input.actorId });
+  const showIcons = (await loadAdminMenuLayout())?.showIcons === true;
+  await saveAdminMenuLayout({ layout: showIcons ? { order: [], children: {}, showIcons } : null, actorId: input.actorId });
   await appendPlatformAudit({ actorId: input.actorId, action: "admin_menu.reset", targetType: "platform_setting", targetId: ADMIN_MENU_SETTING_KEY, ...(input.via ? { metadata: input.via } : {}) });
 }
 
@@ -92,9 +125,18 @@ export async function applyCardOrder(input: { moduleIds: string[]; actorId: stri
   return { ok: true, order };
 }
 
-/** An app or fixed sidebar item (Dashboard, AI Agents, Settings) that can get a round icon, or null. */
-export function menuItem(moduleId: string): { moduleId: string; name: string } | null {
-  return [...cardableApps(), ...FIXED_NAV_ITEMS].find((entry) => entry.moduleId === moduleId) ?? null;
+/**
+ * An item that can get a round icon, or null: an app, a fixed organization sidebar item
+ * (Dashboard, AI Agents, Settings) or a console menu entry/page ("admin-…", `console: true`).
+ */
+export function menuItem(moduleId: string): { moduleId: string; name: string; console?: true } | null {
+  return (
+    [
+      ...cardableApps().map((app) => ({ moduleId: app.moduleId, name: app.name })),
+      ...FIXED_NAV_ITEMS.map((item) => ({ moduleId: item.moduleId, name: item.name })),
+      ...adminIconItems().map((entry) => ({ moduleId: entry.id, name: entry.label, console: true as const })),
+    ].find((entry) => entry.moduleId === moduleId) ?? null
+  );
 }
 
 /** An app that can have a dashboard card, or null. */

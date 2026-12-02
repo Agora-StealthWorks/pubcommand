@@ -6,7 +6,8 @@ import { SiteSwitcher } from "./site-switcher";
 import { UserMenu } from "./user-menu";
 import { switcherPaletteItems, type SwitcherModel } from "@/features/navigation/switcher";
 import { adminPaletteItems, applyAdminMenuLayout, visibleAdminNav } from "@/features/navigation/admin-nav";
-import { loadAdminMenuLayout } from "@/features/app-cards/store";
+import { loadAdminMenuLayout, loadAppCardSettings } from "@/features/app-cards/store";
+import { adminNavIconImages } from "@/features/navigation/admin-nav-icons";
 import { AdminNav } from "./admin-nav";
 import type { UserMenuModel } from "@/features/navigation/user-menu";
 
@@ -25,11 +26,13 @@ export async function AdminShell({
   userMenu: UserMenuModel;
   children: React.ReactNode;
 }) {
-  const layout = await loadAdminMenuLayout();
+  const [layout, cardSettings] = await Promise.all([loadAdminMenuLayout(), loadAppCardSettings()]);
+  const icons = adminNavIconImages(cardSettings);
   const visible = visibleAdminNav(role, applyAdminMenuLayout(layout));
   return (
     <>
       <AppFrame
+        theme={userMenu.theme}
         sidebar={
           <div className="px-3 py-4">
             <div className="px-1">
@@ -39,7 +42,7 @@ export async function AdminShell({
             <div className="mt-3 px-1 md:hidden">
               <SiteSwitcher model={switcher} variant="inline" />
             </div>
-            <AdminNav role={role} layout={layout} />
+            <AdminNav role={role} layout={layout} icons={icons} />
           </div>
         }
         header={
