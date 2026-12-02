@@ -5,6 +5,7 @@ import { requireIspyStaff } from "../ispy/console-auth";
 import { uuidOrNull } from "../ispy/console-form";
 import { scheduleRecordNotes } from "./brain-notes";
 import { confirmGuruPublisher, editBrand, editGuru, editGuruBio, editPublicationIdentity, editPublicationSetup, editPublisher, setGuruPublicationRole, type EditResult } from "./edit";
+import { moveBrandNotice, moveBrandPublications } from "./move-brand";
 import { recordPath } from "./urls";
 
 /** Profile edits (console → Publications → a record). platform.ispy.manage; the edits and their audits are in edit.ts. */
@@ -35,6 +36,17 @@ export async function editPublisherAction(formData: FormData) {
 
 export async function editBrandAction(formData: FormData) {
   await run(formData, "ispy_brand", recordPath.brand, editBrand);
+}
+
+/** "Move publications to another brand" on a brand's page (move-brand.ts). */
+export async function moveBrandPublicationsAction(formData: FormData) {
+  const staff = await requireIspyStaff();
+  const id = uuidOrNull(formData.get("id"));
+  const intoId = uuidOrNull(formData.get("intoId"));
+  if (!id) redirect("/publications");
+  if (!intoId) done(recordPath.brand(id), { ok: false, error: "Pick the brand to move them to." });
+  const result = await moveBrandPublications(id, intoId, staff.userId);
+  done(recordPath.brand(id), result.ok ? { ok: true, notice: moveBrandNotice(result) } : result);
 }
 
 export async function editPublicationAction(formData: FormData) {

@@ -5,7 +5,8 @@ import { Badge } from "@pubcommand/ui";
 import { Flash } from "@/components/ui";
 import { countsAsGuru } from "@/features/publications/guru-roles";
 import { recordNoteId } from "@/features/publications/brain-notes";
-import { BrandEditForm } from "@/features/publications/forms";
+import { BrandEditForm, BrandMoveForm } from "@/features/publications/forms";
+import { loadMoveTargets } from "@/features/publications/move-brand";
 import { funnelLabel, loadBrandProfile, setupStatusLabel } from "@/features/publications/records";
 import { EmailList, Facts, ProfileHeader, PromoList, RefChips, Section, btnSm, feedLabel, linkCls, typeLabel } from "@/features/publications/ui";
 import { recordLinks, recordPath } from "@/features/publications/urls";
@@ -20,7 +21,7 @@ export default async function BrandProfilePage({ params, searchParams }: { param
   const { id } = await params;
   const query = await searchParams;
   if (!UUID.test(id)) notFound();
-  const [b, links, noteId] = await Promise.all([loadBrandProfile(id), recordLinks(), recordNoteId("brand", id)]);
+  const [b, links, noteId, targets] = await Promise.all([loadBrandProfile(id), recordLinks(), recordNoteId("brand", id), loadMoveTargets(id)]);
   if (!b) notFound();
   return (
     <div className="flex flex-col gap-4">
@@ -37,6 +38,7 @@ export default async function BrandProfilePage({ params, searchParams }: { param
         }
       />
       <BrandEditForm brand={b.brand} linkedBrandId={b.linkedBrand?.id ?? null} orgBrands={b.organization?.brands ?? null} />
+      <BrandMoveForm brand={b.brand} count={b.publications.length} targets={targets} />
 
       <Section title="Record">
         <Facts
