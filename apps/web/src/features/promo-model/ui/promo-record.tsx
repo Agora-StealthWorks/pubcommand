@@ -78,7 +78,10 @@ export function PromoRecord(props: PromoRecordProps) {
             {view.product ? <span>{view.product}</span> : null}
             {view.bucket ? (
               <span className="inline-flex items-center gap-1">
-                <Badge>{view.bucket === "front_end" ? "Front-end" : "Back-end"}</Badge>
+                {/* The type is its publication's type (publication_types, e.g. "Back-end"), else its bucket (and a staff
+                    override always shows as set). Never the analyzer's offer format: that is the "Format" chip. */}
+                <Badge>{(view.typeSource !== "staff" ? view.registry?.publication?.typeLabel : null) ?? (view.bucket === "front_end" ? "Front-end" : "Back-end")}</Badge>
+
                 {view.typeSource ? <span className="text-xs">{BUCKET_SOURCE_LABEL[view.typeSource]}</span> : null}
               </span>
             ) : view.ungraded ? (

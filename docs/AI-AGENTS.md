@@ -469,7 +469,7 @@ with a `pca_` key.
     approval). Behind **Can make admin changes**: `ispy_send_to_analyzer` (a promo or copy into
     the console workspace's Promo Analyzer, audited). Like every new promo it needs its registry publisher and at
     least one guru: `publisher_id` and `guru_ids` are required (`publication_id` optional, it brings its publisher), and
-    without them it refuses before creating anything (`docs/PROMO-MODEL.md`, "Publisher and guru are required").
+    without them it refuses before creating anything (`docs/PROMO-MODEL.md`, "Publisher and guru are required"). A new promo is named by `creative_code`, else `promo_name` (never the headline); with neither it refuses and creates nothing.
     Promo reads by organization agents (`promo_search`, `promo_get`, `promo_results`, `promo_best_performers`,
     `promo_model_get`) leave out promos set to **Platform admins only**; platform agents read them. Approving lists, merges and rule edits stay
     with people in Admin → iSpy.

@@ -1,6 +1,6 @@
 # VidRipper
 
-VidRipper captures publication videos (sales pages, webinar replays, YouTube, Vimeo, Wistia, Vidalytics, Brightcove) for one brand: a transcript (the promo, by Rev AI when configured), the headline block, 12 screenshots, the page text and the AI read, and sends the transcript to Promo Analyzer. It is its own app in every organization (sidebar **VidRipper** 🎬 under Research & Knowledge, dashboard card), at `/vidripper` and `/vidripper/<id>`.
+VidRipper captures publication videos (sales pages, webinar replays, YouTube, Vimeo, Wistia, Vidalytics, Brightcove) for one brand: a transcript (the promo, by Rev AI when configured), the headline block, 12 screenshots, the page text and the AI read, and sends the transcript to Promo Analyzer, named by its creative code or the promo name you give it (never the headline) and shown to all organizations by default. It is its own app in every organization (sidebar **VidRipper** 🎬 under Research & Knowledge, dashboard card), at `/vidripper` and `/vidripper/<id>`.
 
 ## Who can use it
 

@@ -5,12 +5,14 @@ import { appendOrgAudit, Prisma, tenantDb } from "@pubcommand/db";
 import { logAiUsage } from "../ai/usage";
 import { teachBrain } from "../brain/teach";
 import { runPromoAnalysis } from "../promos/server";
+import { capturePromoTitle, NAME_NEEDED } from "../promo-model/capture-title";
 import {
   EXTRACTION_SCHEMA,
   EXTRACTION_SYSTEM,
   RADAR_SCHEMA,
   RADAR_SYSTEM,
   buildRadar,
+  cleanCreativeCode,
   competitorKeyOf,
   contentLinks,
   emailBrainNote,
@@ -392,8 +394,17 @@ export async function runRadarNarrative(input: { organizationId: string; brand: 
 /**
  * Create a Promo Analyzer promo in this brand from a competitor email and start its
  * analysis. Returns the promo id (an existing one if this email was sent before).
+ * Its title is the creative code given, else the promo name given (capture-title.ts), never the subject line: with
+ * neither, nothing is created and the error is NAME_NEEDED (`needsName`). The creative code links its stats.
  */
-export async function sendToPromoAnalyzer(input: { organizationId: string; brand: IntelBrand; emailId: string; actorId: string }): Promise<{ promoId: string; start: () => Promise<void> } | { error: string }> {
+export async function sendToPromoAnalyzer(input: {
+  organizationId: string;
+  brand: IntelBrand;
+  emailId: string;
+  actorId: string;
+  creativeCode?: string | null;
+  promoName?: string | null;
+}): Promise<{ promoId: string; start: () => Promise<void> } | { error: string; needsName?: boolean }> {
   const db = tenantDb(input.organizationId);
   const email = await db.intelEmail.findFirst({
     where: { id: input.emailId, brandId: input.brand.id, deletedAt: null },
@@ -404,6 +415,8 @@ export async function sendToPromoAnalyzer(input: { organizationId: string; brand
     if (existing) return { promoId: existing.id, start: async () => undefined };
   }
   if (email.textBody.trim().length < 80) return { error: "This email has too little text to analyze." };
+  const title = capturePromoTitle({ creativeCode: cleanCreativeCode(input.creativeCode), promoName: input.promoName, headline: email.subject });
+  if (!title) return { error: NAME_NEEDED, needsName: true };
   const extraction = asExtraction(email.extraction);
   const names = captureNames(email, await loadNameMaps([email]));
   const publisherName = names.publisher;
@@ -423,7 +436,9 @@ export async function sendToPromoAnalyzer(input: { organizationId: string; brand
     data: {
       organizationId: input.organizationId,
       brandId: input.brand.id,
-      title: `${publisherName ?? email.fromAddress}: ${email.subject}`.slice(0, 200),
+      title,
+      promoCode: cleanCreativeCode(input.creativeCode),
+
       inputType: "text",
       sourceText: `${header}\n${email.textBody}`.slice(0, 400_000),
       ...links,

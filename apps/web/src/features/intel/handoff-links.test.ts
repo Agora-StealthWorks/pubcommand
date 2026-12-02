@@ -64,7 +64,7 @@ const sendEmail = async (key: string, experts: string[]) => {
       extraction: { type: "PROMO", experts, product: "Some Product" },
     },
   });
-  const sent = await sendToPromoAnalyzer({ organizationId: ids.org, brand: { id: ids.brand, name: "HL Brand" }, emailId: email.id, actorId: null as unknown as string });
+  const sent = await sendToPromoAnalyzer({ organizationId: ids.org, brand: { id: ids.brand, name: "HL Brand" }, emailId: email.id, actorId: null as unknown as string, promoName: `HL promo ${key}` });
   if ("error" in sent) throw new Error(sent.error);
   return sent.promoId;
 };
@@ -82,10 +82,12 @@ describe("Intel email → Promo Analyzer", () => {
         extraction: { type: "PROMO", experts: [`J. Editor ${sfx}`, `Rival Pundit ${sfx}`, "Nobody Known"], product: "Some Product" },
       },
     });
-    const sent = await sendToPromoAnalyzer({ organizationId: ids.org, brand: { id: ids.brand, name: "HL Brand" }, emailId: email.id, actorId: null as unknown as string });
+    const sent = await sendToPromoAnalyzer({ organizationId: ids.org, brand: { id: ids.brand, name: "HL Brand" }, emailId: email.id, actorId: null as unknown as string, creativeCode: `HLCODE${sfx}` });
     if ("error" in sent) throw new Error(sent.error);
     promoId = sent.promoId;
     const promo = await promoOf(promoId);
+    // Named by its creative code, never the subject line.
+    expect(promo.title).toBe(`HLCODE${sfx}`);
     expect(promo).toMatchObject({ publisherRefId: ids.house, publicationRefId: ids.letter, registryLinkSource: "auto", publisher: null, product: null, gurus: [] });
     expect(promo.guruLinks.map((g) => [g.guruId, g.source])).toEqual([[ids.editor, "auto"]]);
     // The named experts that matched no house guru wait in the review list (no registry record is made).
@@ -101,6 +103,25 @@ describe("Intel email → Promo Analyzer", () => {
     expect(promo).toMatchObject({ publisherRefId: ids.rival, publicationRefId: null, registryLinkSource: "staff", publisher: null, product: null });
     // Jane Editor belongs to the old publisher, so she does not follow the promo to the rival.
     expect(promo.guruLinks.map((g) => g.guruId)).not.toContain(ids.editor);
+  });
+});
+
+describe("a hand-off's promo name", () => {
+  it("is never the subject line: with no creative code and no name (or the subject as the name) no promo is made", async () => {
+    const email = await tenantDb(ids.org).intelEmail.create({
+      data: {
+        organizationId: ids.org, brandId: ids.brand, source: "paste", dedupeKey: `hl-name-${sfx}`, subject: "THE STOCK TO OWN NOW", fromAddress: "news@house.example",
+        receivedAt: new Date("2026-11-22T12:00:00Z"), textBody: BODY, ispyPublisherId: ids.house,
+      },
+    });
+    const send = (extra: { creativeCode?: string; promoName?: string }) =>
+      sendToPromoAnalyzer({ organizationId: ids.org, brand: { id: ids.brand, name: "HL Brand" }, emailId: email.id, actorId: null as unknown as string, ...extra });
+    expect(await send({})).toMatchObject({ needsName: true, error: expect.stringContaining("Name this promo") });
+    expect(await send({ promoName: "  the stock to own   now " })).toMatchObject({ needsName: true });
+    const named = await send({ promoName: `Energy Blackout ${sfx}` });
+    if ("error" in named) throw new Error(named.error);
+    expect((await promoOf(named.promoId)).title).toBe(`Energy Blackout ${sfx}`);
+    expect((await promoOf(named.promoId)).source).toBe(`intel-email:${email.id}`);
   });
 });
 

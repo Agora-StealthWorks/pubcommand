@@ -9,6 +9,7 @@ import { currentRequest } from "@/lib/request";
 import { intelAccess, isConsoleScope, promoAnalyzerBlock } from "@/features/intel/context";
 import { PromoAnalyzerBlockedNotice } from "@/features/intel/promo-analyzer-notice";
 import { ReportingResults } from "@/features/promo-model/ui/reporting-results";
+import { capturePromoTitle, NAME_NEEDED, typedPromoName } from "@/features/promo-model/capture-title";
 import { assignVideoPublisher, updateVideoPromo, deleteVideo, extractVideoAction, retryVideo, sendVideoToAnalyzer } from "@/features/intel/more-actions";
 import { PublisherPickerForm } from "@/features/intel/publisher-picker";
 import { entitiesFor } from "@/features/intel/registry";
@@ -85,7 +86,7 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
             <input type="hidden" name="videoId" value={video.id} />
             <div className="min-w-0">
               <Label htmlFor="promo-name">Promo name</Label>
-              <Input id="promo-name" name="promoName" defaultValue={videoPromoName(video) ?? ""} maxLength={200} className="mt-1" />
+              <Input id="promo-name" name="promoName" defaultValue={typedPromoName(video.promoName, [video.headline, video.title]) ?? ""} placeholder="Not the headline: the name your team uses" maxLength={200} className="mt-1" />
             </div>
             <div className="min-w-0">
               <Label htmlFor="creative-code">Creative code</Label>
@@ -334,8 +335,18 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
                 <form action={sendVideoToAnalyzer} className="space-y-2">
                   <input type="hidden" name="videoId" value={video.id} />
                   <p className="text-sm text-muted">
-                    Run the full copy analysis on the transcript. It is saved as a promo in {scope.brand.name}. New captures are sent automatically; use this for older ones.
+                    Run the full copy analysis on the transcript. It is saved as a promo in {scope.brand.name}, named by its creative code (else the promo name you give it). New captures with a creative code or a name are sent automatically.
                   </p>
+                  {capturePromoTitle({ creativeCode: video.creativeCode, promoName: video.promoName, headline: video.headline, notNames: [video.title] }) ? null : (
+                    <>
+                      <p className="rounded-md border border-line bg-[#fffbeb] px-3 py-2 text-sm text-[#92400e]">{NAME_NEEDED}</p>
+                      <div className="min-w-0">
+                        <Label htmlFor="send-promo-name">Promo name</Label>
+                        <Input id="send-promo-name" name="promoName" required maxLength={200} placeholder="Not the headline: the name your team uses" className="mt-1" />
+                      </div>
+                    </>
+                  )}
+
                   <Button type="submit" className="w-full sm:w-auto">
                     Send transcript to Promo Analyzer
                   </Button>
