@@ -292,7 +292,8 @@ These are tabs at the top of **Promo Analyzer**:
 - **Lessons**: earlier lessons, kept as history and reference.
 - **Publishers & gurus**: the publishers and gurus your promos are linked to (see below).
 - **Bulk re-analyze**: run reviews again on many promos.
-- **Training library**: examples the analyzer learns from.
+- **Training library**: examples the analyzer learns from. When you add an example, type its publication's name or pub
+  code in **Publication (optional)**: if it is in **Publications**, the example is linked to it and shows its official name.
 
 ## See your publishers and gurus
 

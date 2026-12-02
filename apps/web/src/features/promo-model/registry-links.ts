@@ -9,6 +9,7 @@
  * runs across organizations.
  */
 import { appendOrgAudit, appendPlatformAudit, platformTx, type Prisma } from "@pubcommand/db";
+import { after } from "next/server";
 import {
   autoLinksFromPublication, buildRegistryIndex, guruPublisherIds, handoffLinks, normalizeName, publicationFromCreativeCode, publicationLabel, registryForOrg, resolveGurus, resolvePromoType, resolvePublication, resolvePublisher,
   type BucketSource, type Candidate, type RegistryIndex, type Resolution,
@@ -292,13 +293,43 @@ const addCounts = (a: LinkCounts, b: LinkCounts) => {
   for (const k of Object.keys(a) as (keyof LinkCounts)[]) a[k] += b[k];
 };
 
-/** Link one promo now (after its review finishes), with the review's text as extra hints. */
-export async function linkPromoRegistry(promoId: string, hints: ReviewHints = {}): Promise<LinkCounts> {
+/** True when linking set a publisher, publication or guru link (the promo's Brain notes should be re-taught). */
+export function linksChanged(counts: LinkCounts): boolean {
+  return counts.publishersLinked + counts.publicationsLinked + counts.gurusLinked > 0;
+}
+
+/**
+ * Re-teach these promos' Brain notes from their stored analysis (features/promos/reteach.ts, no AI) after their links
+ * changed. Loaded lazily (reteach.ts reads this file). Never throws.
+ */
+export function reteachLinkedPromos(promoIds: readonly (string | null | undefined)[], actorId: string | null = null): void {
+  if (!promoIds.some(Boolean)) return;
+  const run = () =>
+    import("../promos/reteach")
+      .then((m) => m.reteachPromoNotes({ promoIds: promoIds.filter((id): id is string => Boolean(id)) }, { actorId }))
+      .then(() => undefined)
+      .catch((error: unknown) => console.error("[promo-model] Brain note re-teach after a link change failed", error));
+  // `after` is registered synchronously, while the request is still open (registered later it may never run).
+  try {
+    after(run);
+  } catch {
+    // Outside a request (a job): run in the background now.
+    void run();
+  }
+}
+
+/**
+ * Link one promo now (after its review finishes), with the review's text as extra hints. When links changed, the
+ * promo's Brain notes are re-taught (no AI) unless `reteach: false` (the analyzer teaches them itself right after).
+ */
+export async function linkPromoRegistry(promoId: string, hints: ReviewHints = {}, options: { reteach?: boolean } = {}): Promise<LinkCounts> {
   const index = await loadRegistryIndex();
-  return platformTx(async (tx) => {
+  const counts = await platformTx(async (tx) => {
     const promo = await tx.promo.findFirst({ where: { id: promoId, deletedAt: null, mergedIntoId: null }, select: LINK_SELECT });
     return promo ? linkPromoFromText(tx, index, promo, hints) : emptyLinkCounts();
   });
+  if (options.reteach !== false && linksChanged(counts)) reteachLinkedPromos([promoId]);
+  return counts;
 }
 
 const BATCH = 200;
@@ -310,6 +341,7 @@ const BATCH = 200;
 export async function runLinkRegistry(input: { actorId?: string | null; promoIds?: string[] } = {}): Promise<LinkCounts> {
   const index = await loadRegistryIndex({ fresh: true });
   const counts = emptyLinkCounts();
+  const relinked: string[] = [];
   let cursor: string | null = null;
   for (;;) {
     const page: LinkRow[] = await platformTx((tx) =>
@@ -329,7 +361,11 @@ export async function runLinkRegistry(input: { actorId?: string | null; promoIds
         if (done) {
           counts.promos++;
           if (promo.registryLinkSource === "staff") counts.skippedStaff++;
-        } else addCounts(counts, await linkPromoFromText(tx, index, promo, {}, { refreshTypes: false }));
+        } else {
+          const one = await linkPromoFromText(tx, index, promo, {}, { refreshTypes: false });
+          if (linksChanged(one)) relinked.push(promo.id);
+          addCounts(counts, one);
+        }
       }
       counts.typesChanged += await refreshPromoTypes(tx, page.map((p) => p.id));
     });
@@ -337,6 +373,12 @@ export async function runLinkRegistry(input: { actorId?: string | null; promoIds
     if (page.length < BATCH) break;
   }
   await appendPlatformAudit({ actorId: input.actorId ?? null, action: "promo_model.registry_linked", targetType: "job", targetId: "promo-model.link-registry", metadata: counts });
+  // The promos that got new links have their Brain notes re-taught from their stored analysis (no AI). Never fails the job.
+  if (relinked.length) {
+    await import("../promos/reteach")
+      .then((m) => m.reteachPromoNotes({ promoIds: relinked }, { actorId: input.actorId ?? null }))
+      .catch((error: unknown) => console.error("[promo-model] re-teach after linking failed", error));
+  }
   return counts;
 }
 
@@ -430,6 +472,7 @@ export async function relinkHandoffPromo(promoId: string, input: { publisherId: 
     return setPromoLinks(tx, index, promoId, { publisherId: input.publisherId, publicationId, guruIds }, actorId, { source: empty ? null : "staff" });
   });
   clearRegistryCache();
+  if (stored) reteachLinkedPromos([promoId], actorId);
   return stored;
 }
 

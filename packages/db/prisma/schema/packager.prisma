@@ -101,7 +101,10 @@ model PromoTrainingExample {
   brandId        String    @map("brand_id") @db.Uuid
   /// The component type it teaches (a PACKAGE_COMPONENTS kind).
   kind           String
+  /// Legacy text (a publication name or pub code typed or imported); used only when publication_ref_id is empty.
   publication    String?
+  /// The Publications registry publication (ispy_publications.id) the example belongs to. Its name is read from there.
+  publicationRefId String? @map("publication_ref_id") @db.Uuid
   niche          String    @default("general")
   title          String
   content        String
@@ -121,5 +124,6 @@ model PromoTrainingExample {
 
   @@unique([brandId, sourceRef])
   @@index([organizationId, brandId, kind])
+  @@index([publicationRefId])
   @@map("promo_training_examples")
 }

@@ -131,7 +131,11 @@ export async function importOxfordHub(input: { dir: string; apply: boolean; onLi
       data: { organizationId, promoId: promo.id, version: 1, model: r.scoringModel ?? "claude (OxfordHub analyzer)", result: stored as unknown as Prisma.InputJsonValue, score: r.effectivenessScore ?? card.final, createdAt },
     });
     await appendOrgAudit(organizationId, { action: "promo.created", targetType: "promo", targetId: promo.id, metadata: { via: "import-oxfordhub" } });
-    await linkPromoRegistry(promo.id, oxfordhubLinkHints(r)).catch((error: unknown) => log(`Registry link failed for ${r.id}: ${error instanceof Error ? error.message : String(error)}`));
+    // A new promo: no Brain notes to re-teach yet.
+    await linkPromoRegistry(promo.id, oxfordhubLinkHints(r), { reteach: false }).catch((error: unknown) => log(`Registry link failed for ${r.id}: ${error instanceof Error ? error.message : String(error)}`));
+    // Its training examples belong to the publication the promo linked to (by id); the old publisher text is kept only
+    // when the promo has no publication link.
+    const publicationRefId = (await db.promo.findFirst({ where: { id: promo.id }, select: { publicationRefId: true } }))?.publicationRefId ?? null;
     existing.set(r.id, promo.id);
     created += 1;
     if (!existsSync(folder)) continue;
@@ -162,7 +166,8 @@ export async function importOxfordHub(input: { dir: string; apply: boolean; onLi
           organizationId,
           brandId: brand.id,
           kind,
-          publication: r.publisher ?? null,
+          publicationRefId,
+          publication: publicationRefId ? null : r.publisher ?? null,
           niche: brand.niche ?? "general",
           title: `${componentSpec(kind)?.label ?? kind}: ${title}`.slice(0, 200),
           content: text.slice(0, 60_000),

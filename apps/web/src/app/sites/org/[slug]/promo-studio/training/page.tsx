@@ -4,6 +4,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
 import { deleteExample, saveExample, syncBestPerformerExamples, toggleExample } from "@/features/packager/training-actions";
+import { examplePublicationLabel } from "@/features/packager/training";
+import { loadRegistryIndex } from "@/features/promo-model/registry-links";
 import { promoPage } from "@/features/promos/guard";
 import { InsightsNav } from "@/features/promos/insights-view";
 import { PACKAGE_COMPONENTS, componentSpec, preview } from "../../../../../../../../../modules/promo-studio/packager";
@@ -26,6 +28,10 @@ export default async function TrainingLibraryPage({
   const shown = kind ? all.filter((e) => e.kind === kind) : all;
   const counts = coverage(all);
   const editing = query.edit ? all.find((e) => e.id === query.edit) : undefined;
+  // A linked example names its publication from the Publications registry.
+  const registry = all.some((e) => e.publicationRefId) ? await loadRegistryIndex().catch(() => null) : null;
+  const pubLabel = (e: (typeof all)[number]) => examplePublicationLabel(registry, e);
+  const editingPublication = editing ? (editing.publicationRefId ? registry?.publicationById.get(editing.publicationRefId)?.name ?? editing.publication : editing.publication) : null;
 
   return (
     <div className="space-y-5">
@@ -78,7 +84,8 @@ export default async function TrainingLibraryPage({
                 </div>
                 <div>
                   <Label htmlFor="ex-pub">Publication (optional)</Label>
-                  <Input id="ex-pub" name="publication" maxLength={120} defaultValue={editing?.publication ?? ""} />
+                  <Input id="ex-pub" name="publication" maxLength={120} defaultValue={editingPublication ?? ""} />
+                  {editing ? <input type="hidden" name="publicationShown" value={editingPublication ?? ""} /> : null}
                 </div>
               </div>
               <div>
@@ -122,7 +129,7 @@ export default async function TrainingLibraryPage({
                 <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted">
                   <Badge tone="neutral">{componentSpec(example.kind)?.label ?? example.kind}</Badge>
                   <Badge tone={example.source === "best-performer" ? "ok" : example.source === "manual" ? "accent" : "neutral"}>{EXAMPLE_SOURCE_LABEL[example.source] ?? example.source}</Badge>
-                  {example.publication ? <span>{example.publication}</span> : null}
+                  {pubLabel(example) ? <span>{pubLabel(example)}</span> : null}
                   <span>· {example.niche}</span>
                   {example.edited ? <span>· edited</span> : null}
                   {!example.enabled ? <Badge tone="warn">Off</Badge> : null}

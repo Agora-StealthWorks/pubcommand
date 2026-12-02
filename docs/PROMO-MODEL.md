@@ -478,6 +478,25 @@ until linked.
   link does not). The Master Brain sync (`knowledge.promo-sync`, `console/past-data.ts`) builds the same details.
   When the review detects an expert that matches a registry guru, it replaces the promo's automatic guru links (a
   hand-off promo's publication editor, for example); links a person set are never touched.
+- **Re-teaching the Brain notes (no AI).** A promo's brand Brain notes (review `promo:<id>`, facts `promo-intel:<id>`,
+  copy `promo-copy:<id>`) are rebuilt from its stored current analysis and its links as they are now
+  (`features/promos/reteach.ts#reteachPromoNotes`), with the same builder the analyzer uses
+  (`features/promos/analysis-notes.ts`), so the same keys are updated in place, never duplicated. It never calls the AI.
+  A note whose text would not change is not written; a note a person edited or deleted in the Brain
+  (`knowledge_pages.updated_by_id` or `deleted_at` set) is kept; promos without an analysis are skipped; OxfordHub
+  imports and console copies only have notes they already have refreshed. Each written note goes on to the Master Brain
+  through `teachBrain` → `learnUp` (which keeps Master Brain notes staff edited) and is audited
+  `brain.promo_note_retaught` on `knowledge_page` (target id: the note's sourceRef). It runs:
+  - after a link change, without failing the change: Save links on the promo record, Link and Create on Publications →
+    Unlinked promo fields, Intel's Set publisher (`relinkHandoffPromo`), `linkPromoRegistry` when it set a link (not
+    after a review: the analyzer teaches the notes itself right after, and not for brand-new imported promos), and the
+    link job for the promos it linked. In a request it runs after the response (`after()`); elsewhere in the
+    background;
+  - from the job **`promo-model.reteach-notes`** (weekly, Sunday 3:41 AM Eastern, and Usage → Jobs → Run now or MCP
+    `run_job`, with a dry run): every live, unmerged promo in pages of 25, idempotent (a second run writes nothing).
+    The run log and result give the counts: promos, without an analysis, notes changed (or that would change), unchanged,
+    kept (edited by staff), not taught (imports and copies with no note), failed. A real run is audited
+    `promo_model.notes_retaught` on target `job`.
 - **Hand-off promos** (Intel, VidRipper, iSpy → Promo Analyzer, `handoffLinks`): the publication's one guru or editor
   comes in only when the source named no expert. Named experts that match no guru link nothing and open guru review
   rows when the promo is created.
@@ -629,7 +648,7 @@ Nothing in the "Promo model" folder, and no result, lesson or Brain note, ever r
 ## Where things live
 
 - Code: `apps/web/src/features/promo-model` — `overview/` (How the model works), `playground/` (the reader playground), `pull.ts` and `run-pull.ts` (the result), `readers/` (blind readers and the firewall), `rules.ts` (the rules), `tracking.ts` (the report, pure), `brain-notes.ts` (note text), `run-brain.ts` (loading and writing notes), `actions.ts` (Update Brain notes), `artifacts.ts` (the model files and the production version), `versions.ts` (registering versions and experiments at boot).
-- Jobs: `promo-model.playground` (every minute; idle unless a playground run is queued), `promo-model.model-watch` (weekly), `promo-model.pull` (nightly, 11:13 PM Eastern), `promo-model.brain` (monthly, 1st at 6:47 AM Eastern), `promo-model.backfill` (manual only; `backfill.ts`; links the registry after), `promo-model.copy-import` (manual only, with a dry run; `copy-import.ts`), `promo-model.results-records` (manual only, with a dry run; `results-records.ts`), `promo-model.score-unscored` (every 10 minutes, idle unless a manual run started it; dry run; `score-unscored.ts`), `promo-model.link-registry` (nightly; `registry-links.ts`).
+- Jobs: `promo-model.playground` (every minute; idle unless a playground run is queued), `promo-model.model-watch` (weekly), `promo-model.pull` (nightly, 11:13 PM Eastern), `promo-model.brain` (monthly, 1st at 6:47 AM Eastern), `promo-model.backfill` (manual only; `backfill.ts`; links the registry after), `promo-model.copy-import` (manual only, with a dry run; `copy-import.ts`), `promo-model.results-records` (manual only, with a dry run; `results-records.ts`), `promo-model.score-unscored` (every 10 minutes, idle unless a manual run started it; dry run; `score-unscored.ts`), `promo-model.link-registry` (nightly; `registry-links.ts`), `promo-model.reteach-notes` (weekly, with a dry run; no AI; `features/promos/reteach.ts`).
 - The complete collection and sharing: `collection.ts` (the directory's one read), `visibility.ts` (who sees a promo, the Visibility dropdown's save and audits; `visibility-actions.ts`), `sharing.ts` (the two switches), `shared.ts` (the read-only profile), `sharing-actions.ts`.
 - Pages: `apps/web/src/app/sites/admin/promo-model` (Tracking with How the model works, Rules, Duplicates, Playground, Sharing), in the console sidebar as **Promo model**; `/promo-studio/shared/<id>` (organization sites) for another organization's promo, read-only; the console opens every promo at `/promo-studio/<id>` with full controls (`features/promos/record-scope.ts`).
 - Tables: `promo_predictions`, `promo_pulls`, `promo_readings`, `promo_model_versions`, `promo_model_experiments` (platform tables, `docs/ARCHITECTURE.md`); notes in `main_brain_notes`.

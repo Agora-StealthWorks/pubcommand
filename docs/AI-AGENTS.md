@@ -278,6 +278,8 @@ with a `pca_` key.
     batches up to its spend cap (default $150 a run): its dry run reports how many, by organization,
     and the estimated cost; a real `run_job` starts the run and the job's schedule finishes it
     (`docs/PROMO-MODEL.md`, "Scoring every promo that was never scored").
+    `promo-model.reteach-notes` rebuilds every analysed promo's Brain notes from its stored analysis
+    and current Publications links, with no AI: its dry run reports how many notes would change.
   - Restructuring (`features/agents/platform-org-tools.ts`, also behind **Can make admin
     changes**, each with a reason, in the platform audit log):
     - `rename_organization`: name and/or slug (the old slug keeps redirecting).
