@@ -99,6 +99,40 @@ A super admin's platform AI agent can do the same through PubCommand's MCP tools
 
 `pub_sizes` reads Pub Size (list sizes and growth over 1, 7, 30 and 365 days, from the same report as the page). Platform agents see every pub code, or one organization's with `organization`. Organization agents (with `performance.read`) see **only their own organization's publications**: the pub codes of the registry publications whose publisher is linked to that organization (`features/agents/org-registry-tools.ts`). They never get sales.
 
+## Joe's Live Boards (live order feeds)
+
+Today's order flow per group, refreshed once a minute: **Reporting → Joe's Live Boards** in the console and in
+every organization's Reporting app. It rebuilds Joe's Sandlot dashboards ("Agora Dash" and the Oxford "Live Order
+Tracker") inside PubCommand.
+
+- **One source per group** in `live_report_sources` (platform table, platform_only RLS): `maha`, `banyan`, `paradigm`,
+  `oxford`, `crowdability`, `validea`, seeded **not connected**. Each links to its **Publications registry publisher**
+  (`publisher_id`) and shows the registry name; `name` is only a fallback label for a group not in the registry yet.
+  Super admins set each one on **Reporting → Sources → Joe's Live Boards**: how it is read (`kind`), the feed address or
+  Keen project ID, the access key (AES-256-GCM with AUTH_SECRET, only a hint is shown), the card label, the publisher,
+  the organization, **Show this board** and **Lock board**, with the key header, totals group name and Keen field names
+  under **Advanced**. **Save and test** saves, then reads that group's feed once and reports orders and revenue.
+  Changes and tests are audited (`reporting.live_source.updated` / `.tested`, target `live_report_source`; never the key).
+- **Kinds.** `sandlot_board`: a URL that returns a full board in Joe's format (`revenue, orders, hours[24],
+  publications, offers, promos[{campaign, code, url, source, method, orders, revenue}], checked_at`), token sent as
+  `Authorization: Bearer …` (or another header named on Sources). `sandlot_group`: a URL that returns every group's
+  totals (`groups[{key, name, ok, orders, revenue, note}]`); the group's key defaults to its id. `keen`: the group's
+  Keen order stream (a copy of Iterable orders) read directly: 9 queries for "today" in America/New_York (sum, count,
+  hourly sum, publication, offer, promo code groupings). Property names are set under **Keen fields**
+  (defaults: collection `orders`, `revenue`, `publication`, `offer`, `promo_code`, `campaign`, `promo_url`, `source`,
+  `method`). `trackasaurus`: not built yet (needs Trackasaurus API access). `none`: the card shows "Coming online".
+- **Cache.** Each feed is read at most once a minute however many people have the page open, and a failed read is
+  remembered for 30 seconds so a feed that is down is not hit by every open page (`features/live-reporting/cache.ts`,
+  on `globalThis`). The source's status is written only when it changes.
+- **Access.** Everyone with Reporting sees every card and every board. **Locked** boards show only their top-line
+  numbers (revenue and orders today) to everyone else; their hourly numbers count in the all-groups chart but are not
+  sent on their own, and the full board opens only for members of the linked organization (and in the console).
+  Locking needs a linked organization.
+- **Promo codes** are matched to the universal promo record at view time (`promosForCreativeCodes`); nothing is stored.
+- **Nightly snapshot.** Job `reporting.live-snapshot` (11:55 PM Eastern) saves each connected group's board, or its
+  totals, to `live_order_snapshots` (one row per group per Eastern day), keeping each day's offers, promo codes,
+  sources and hours. Nothing reads the snapshots into the Brain yet.
+
 ## Rules
 
 - Sales data may teach the Master Brain (Stephen's sign-off, 2026-11-29). Console BrainChat reads it live with `sales_report` / `sales_breakdown` (staff with `platform.reporting.view` only), and what staff learn from it in chats can be saved to the Brain. Organization users and agents have no sales tools. A sales finding saved as a Master Brain note reaches organizations only if that note is pushed down to them, like any other note.

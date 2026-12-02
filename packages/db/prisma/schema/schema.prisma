@@ -61,6 +61,7 @@ model Organization {
   copyLabComparisons CopyLabComparison[]
   knowledgePages KnowledgePage[]
   aiUsage        AiUsageLog[]
+  liveReportSources LiveReportSource[] @relation("LiveReportSourceOrganization")
 
   @@index([planId])
   @@map("organizations")

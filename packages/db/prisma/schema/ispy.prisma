@@ -43,6 +43,7 @@ model IspyPublisher {
   advertisers          IspyAdvertiser[]
   rules                IspyRoutingRule[]
   promos               Promo[]              @relation("PromoPublisherRef")
+  liveReportSources    LiveReportSource[]   @relation("LiveReportSourcePublisher")
 
   @@index([feed, type])
   @@index([parentId])

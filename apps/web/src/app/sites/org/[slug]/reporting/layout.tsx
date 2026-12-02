@@ -8,12 +8,13 @@ export default async function OrgReportingLayout({ children, params }: { childre
   const access = await reportingAccess(slug);
   if (!access.ok) return <Denied title={access.error} />;
   const tabs = [
+    { href: "/reporting/live", label: "Joe's Live Boards" },
     { href: "/reporting", label: "Sales" },
     { href: "/reporting/pub-size", label: "Pub Size" },
   ];
   return (
     <div className="min-w-0">
-      <PageHeader title="Reporting" description="Sales and list sizes from PubCommand's daily reports. Amounts in USD, dates in Eastern time." />
+      <PageHeader title="Reporting" description="Live order boards, sales and list sizes. Amounts in USD, times in Eastern." />
       <nav className="mb-5 flex flex-wrap items-center gap-1 border-b border-line pb-2" aria-label="Reporting">
         {tabs.map((tab) => (
           <TabLink

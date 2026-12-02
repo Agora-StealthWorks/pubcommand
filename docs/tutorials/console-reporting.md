@@ -50,6 +50,15 @@ summary: "How to read Agora's daily sales in the console, and how the daily shee
 6. Under the history sheets, click **Import history**. It reads every sheet and every tab in it, in the background; reload the page to see each tab's progress.
 7. When it is done, check the table: a tab marked **dates overlap** or **cut off at 50,000?** needs fixing in Google Sheets, then click **Import again from the top**.
 
+## Connect Joe's Live Boards (super admins)
+
+1. Open **Reporting → Sources** and scroll to **Joe's Live Boards**. Click a group to open it.
+2. Under **How orders are read**, pick the feed: a board endpoint or group totals endpoint (Joe's Sandlot format), or a Keen order stream.
+3. Paste the **Feed address (URL)** (or the Keen project ID) and the **Access key**. For Keen, open **Advanced** and set the field names if they differ from the ones shown.
+4. Pick the group's **Publisher** (from Publications: its name is shown on the board) and its **Organization**. Tick **Lock board** if only that organization should open the full board (everyone else still sees the card's total).
+5. Click **Save and test**. The message shows today's orders and revenue, or what went wrong.
+6. Open **Reporting → Joe's Live Boards** to see it live.
+
 ## Tips
 
 - AOV is Batch revenue divided by Orders.
