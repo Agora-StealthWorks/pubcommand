@@ -80,3 +80,7 @@ Click a **+** button under **Annotations**, then drag the item on the chart:
 **How do I show "$1,000 became $X"?** In **Y axis · prices**, turn on **Growth of $N** and type the **Starting investment ($)**. In the headline, use `{grow:1000}`.
 
 **Can I save a look and reuse it?** Yes. Save it as one of your **Templates**.
+
+**Where are the templates from the old OxfordHub Chart Builder?** In the **Template** menu under **Design**. Everyone has the promo looks (Midnight Navy, Black Arrow, Two-Tier Gold and more). The Oxford Group also has Oxford Club Clean, and Monument Traders Alliance has its own (MTA Light, MTA Dark, XAI Template, First Move Template and the others). Logos from the old templates did not come across: add yours with **+ Image** and save the template again.
+
+**Why does my line fill the whole chart now?** In **Y axis · prices**, **Range** has two "Fit the data" choices. **Fit the data (tight)** hugs the high and low, like the old OxfordHub charts. **Fit the data (round numbers)** rounds the axis out to round numbers.

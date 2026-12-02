@@ -3,7 +3,8 @@ import { autoInterval } from "./bot";
 import { familyOf, fontFileFor, snapWeight } from "./font-catalog";
 import { applyPerfColors, barIndex, dateTicks, measureText, niceTicks, renderChart } from "./render";
 import { SIZE_PRESETS, normalizeSpec, normalizeTheme, type ArrowOverlay, type SizePreset } from "./spec";
-import { STARTER_TEMPLATES, defaultSpec } from "./templates";
+import { fromOxfordHub } from "./oxfordhub";
+import { STARTER_TEMPLATES, defaultSpec, startersFor } from "./templates";
 import { displayText, literalFigures, tokenValues, type ChartBar } from "./tokens";
 
 const DAY = 86_400_000;
@@ -232,5 +233,63 @@ describe("QA follow-ups", () => {
   it("does not offer the growth factor as a token", () => {
     const tokens = tokenValues({ first: 10, last: 25, high: 25, low: 10, gainPct: 150, cagrPct: null, years: 1, firstDate: "2024-01-01", lastDate: "2025-01-01" }, { ticker: "X", name: "X", source: "", unit: "$" });
     expect(displayText("{growthFactor}", tokens, 150)).toBe("{growthFactor}");
+  });
+});
+
+describe("OxfordHub template import", () => {
+  const slugs = (org: { name: string; slug: string; brands: string[] }) => startersFor(org).map((t) => t.slug);
+
+  it("gives every organization the OxfordHub promo templates, and the org-only ones only to their org", () => {
+    const other = slugs({ name: "Northstar Publishing", slug: "northstar", brands: ["Northstar Desk"] });
+    expect(other).toContain("oxfordhub-midnight-navy");
+    expect(other.filter((s) => s.startsWith("oxfordhub-")).length).toBe(19);
+    expect(other).not.toContain("oxfordhub-oxford-club-clean");
+    expect(other).not.toContain("oxfordhub-mta-light");
+    const oxford = slugs({ name: "The Oxford Group", slug: "oxford", brands: ["The Oxford Club"] });
+    expect(oxford).toContain("oxfordhub-oxford-club-clean");
+    expect(oxford).not.toContain("oxfordhub-mta-light");
+    const withMta = slugs({ name: "The Oxford Group", slug: "oxford", brands: ["Monument Traders Alliance"] });
+    expect(withMta).toEqual(expect.arrayContaining(["oxfordhub-oxford-club-clean", "oxfordhub-mta-light"]));
+    const mta = slugs({ name: "Monument Traders Alliance", slug: "mta", brands: [] });
+    expect(mta).toEqual(expect.arrayContaining(["oxfordhub-mta-light", "oxfordhub-xai", "oxfordhub-mta-dark", "oxfordhub-matts-private-wire", "oxfordhub-early-opportunities-light", "oxfordhub-mta-candles-light-copy"]));
+    expect(mta).not.toContain("oxfordhub-oxford-club-clean");
+    expect(other).not.toContain("oxfordhub-mta-dark");
+  });
+
+  it("converts the old styles: fonts, gradients, two-tier boxes, bands and a tight fit", () => {
+    const style = fromOxfordHub({
+      chartType: "line",
+      size: { preset: "promo", w: 2000, h: 1000 },
+      theme: {
+        background: { kind: "radial", color: "#000000", color2: "#111827" },
+        line: { color: "#22d3ee", width: 8, glow: true, gradient: [{ offset: 0, color: "#22d3ee" }, { offset: 1, color: "#a855f7" }] },
+        area: { enabled: true, top: "#22d3ee", topOpacity: 0.5, bottom: "#000000", bottomOpacity: 0 },
+        axis: { prefix: "$", tickCount: 6, dates: "endpoints" },
+        title: { font: "Barlow Condensed", weight: 700, size: 60, color: "#ffffff", uppercase: true },
+      },
+      overlays: [
+        { id: "h", type: "headline", text: "{gain}", x: 0.1, y: 0.2, style: { font: "Inter", weight: 800, size: 100, color: "#000000", uppercase: true }, box: { fill: "#facc15", radius: 20, padX: 30, padY: 20, shadow: true }, sub: { text: "IN {span}", style: { font: "Inter", weight: 700, size: 40, color: "#ffffff", uppercase: true }, fill: "#000000", position: "below" } },
+        { id: "a", type: "arrow", x1: 0.2, y1: 0.8, x2: 0.8, y2: 0.2, bend: 0.55, style: "curve", color: "#ffffff", width: 14, head: "filled", headSize: 4 },
+        { id: "b", type: "band", from: "end-10", to: "end", fill: "#16a34a", opacity: 0.3, border: null },
+        { id: "logo", type: "image", assetId: "abc", x: 0.8, y: 0.05, w: 0.1 },
+      ],
+    });
+    expect(style.chartType).toBe("area");
+    expect(style.theme).toMatchObject({ bgKind: "radial", background2: "#111827", line: { glow: true }, area: { color2: "#000000" } });
+    expect(style.theme.yAxis).toMatchObject({ prefix: null, ticks: 6, fit: "tight" });
+    expect(style.theme.xAxis.dates).toBe("endpoints");
+    expect(style.theme.title.font).toBe("Barlow Condensed");
+    expect(style.overlays.map((o) => o.type)).toEqual(["headline", "arrow", "band"]);
+    const arrow = style.overlays[1] as ArrowOverlay;
+    // Up and to the right with the old hockey-stick bend: the curve sags below the straight line.
+    expect(arrow.bend).toBeGreaterThan(0);
+    expect(arrow.headSize).toBe(4);
+  });
+
+  it("renders every imported template without broken numbers", () => {
+    for (const starter of STARTER_TEMPLATES.filter((t) => t.slug.startsWith("oxfordhub-"))) {
+      const spec = normalizeSpec({ ...defaultSpec("2024-01-01", starter.style) }, "2024-01-01");
+      expect(renderChart({ spec, bars, meta }).svg).not.toMatch(/NaN|Infinity|undefined/);
+    }
   });
 });
