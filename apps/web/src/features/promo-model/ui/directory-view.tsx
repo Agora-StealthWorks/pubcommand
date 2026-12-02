@@ -107,7 +107,8 @@ export function PromoDirectory({
   // An organization's list: "Ours" first, then other organizations sharing promos (and "Other organizations").
   const othersShown = !inConsole && orgs.some((o) => o.id !== "ours");
   const brands = result.options.brands ?? [];
-  const showOwner = inConsole || brands.length > 1 || othersShown;
+  // Organizations do not see the "Organization · Brand" column (Stephen, 2026-12-02); the console keeps it.
+  const showOwner = inConsole;
   const oursOnly = f.org === "ours";
   // Active filters, each a chip that removes itself.
   const chip = (key: keyof DirectoryFilters, label: string) => ({ key, label, href: directoryHref(query, { filters: { [key]: "" } }) });
@@ -199,14 +200,15 @@ export function PromoDirectory({
             publications and gurus, a publication sets its publisher and limits the gurus, a guru limits the rest. */}
         {f.publisher ? <input type="hidden" name="publisher" value={f.publisher} /> : null}
         {f.publication ? <input type="hidden" name="pub" value={f.publication} /> : null}
-        {orgs.length ? (
+        {/* The organization and brand filters are console-only (Stephen, 2026-12-02); organizations keep "Ours only". */}
+        {inConsole && orgs.length ? (
           <CascadeSelect name="org" defaultValue={f.org} clears={["brand"]} aria-label="Organization" className={select}>
             <option value="">{inConsole ? "All organizations" : "Organization: all"}</option>
             {orgs.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
             {othersShown ? <option value="others">Other organizations</option> : null}
           </CascadeSelect>
         ) : null}
-        {brands.length > 1 || (inConsole && brands.length) ? (
+        {inConsole && brands.length ? (
           <CascadeSelect name="brand" defaultValue={f.brand} aria-label="Brand" className={select}>
             <option value="">All brands</option>
             {brands.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
@@ -301,9 +303,16 @@ export function PromoDirectory({
             <li key={row.id}>
               <Link href={rowHref(row, inConsole)} className="flex items-start gap-3 px-3 py-3 hover:bg-canvas">
                 <span className="min-w-0 flex-1">
-                  <span className="block font-semibold leading-snug text-ink [overflow-wrap:anywhere]">{row.title}</span>
+                  <span className="block font-semibold leading-snug text-ink [overflow-wrap:anywhere]">
+                    {row.title}
+                    {row.orgOnly ? (
+                    <span className="ml-1 inline-flex align-middle text-muted" title="Only your organization can see this promo" aria-label="Only your organization can see this promo">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
+                    </span>
+                  ) : null}
+                  </span>
                   {row.gurus.length ? <span className="block truncate text-xs text-muted">{row.gurus.join(", ")}</span> : null}
-                  {showOwner && ownerLine(row, inConsole) ? <span className="block truncate text-xs text-muted">{ownerLine(row, inConsole)}</span> : null}
+                  {(showOwner || row.scope === "shared") && ownerLine(row, true) ? <span className="block truncate text-xs text-muted">{ownerLine(row, true)}</span> : null}
                   <span className="mt-1 block text-xs text-muted [overflow-wrap:anywhere]">{cardMeta(row).join(" · ")}</span>
                 </span>
                 <span className="flex shrink-0 flex-col items-end gap-1">
@@ -345,7 +354,13 @@ export function PromoDirectory({
                         <Link href={href} className="line-clamp-2 font-semibold leading-snug text-ink after:absolute after:inset-0 after:content-[''] hover:text-accent">
                           {row.title}
                         </Link>
+                        {row.orgOnly ? (
+                    <span className="relative z-10 ml-1 inline-flex align-middle text-muted" title="Only your organization can see this promo" aria-label="Only your organization can see this promo">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
+                    </span>
+                  ) : null}
                         {row.gurus.length ? <span className={`block truncate text-xs text-muted ${row.legacy?.gurus ? "italic" : ""}`}>{row.gurus.join(", ")}</span> : null}
+                        {!showOwner && row.scope === "shared" && ownerLine(row, true) ? <span className="block truncate text-xs text-muted">{ownerLine(row, true)} · read-only</span> : null}
                         {row.hasCopy === false && row.scope !== "shared" ? <span className="block text-xs font-medium text-[#b54708]" title="No copy yet: open the promo to upload or paste it">Copy needed</span> : null}
                         {row.missingLinks && inConsole ? <span className="block text-xs font-medium text-[#b54708]" title="Open the promo to add its publisher and guru">Needs publisher and guru</span> : null}
                       </td>

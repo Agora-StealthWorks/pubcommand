@@ -13,9 +13,9 @@ import { calendarAction, field, UUID, withMessage } from "./context";
 import { syncAssignedLists } from "../ispy/assigned-lists";
 import { loadOptions } from "./options";
 import { saveListMapping } from "./stats";
-import { teachEvent, teachIssue } from "./teach";
+import { restoreRecord } from "./records";
 import { marketConfigured, refreshTickerPrices, showsTickers } from "./tickers";
-import { purgeFromTrash, restoreFromTrash, trashSeries } from "./trash";
+import { purgeFromTrash, trashSeries } from "./trash";
 
 const SETUP = "/editorial/setup";
 
@@ -146,13 +146,8 @@ export async function restoreAction(formData: FormData) {
   const id = field(formData, "id", 40);
   const back = `${SETUP}?tab=trash`;
   if (!isTrashKind(kind) || !UUID.test(id)) redirect(back);
-  const result = await restoreFromTrash(ctx.resolved.id, ctx.brand.id, kind, id);
-  if ("error" in result) redirect(withMessage(back, "error", result.error));
-  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.actorId, action: `calendar.${kind}.restored`, targetType: `calendar_${kind}`, targetId: id, metadata: { events: result.events.length } });
-  after(async () => {
-    for (const eventId of result.events.slice(0, 30)) await teachEvent({ organizationId: ctx.resolved.id, brandId: ctx.brand.id, eventId, actorId: ctx.actorId });
-    for (const issueId of result.issues) await teachIssue({ organizationId: ctx.resolved.id, brandId: ctx.brand.id, issueId, actorId: ctx.actorId });
-  });
+  const result = await restoreRecord({ organizationId: ctx.resolved.id, brandId: ctx.brand.id, actorId: ctx.actorId }, kind, id);
+  if (!result.ok) redirect(withMessage(back, "error", result.error));
   const target = kind === "issue" ? `/editorial/issues/${id}` : kind === "event" ? `/editorial/events/${id}` : result.events[0] ? `/editorial/events/${result.events[0]}` : back;
   redirect(withMessage(target, "notice", kind === "series" ? `Series restored with ${result.events.length} occurrences.` : "Restored."));
 }

@@ -9,7 +9,14 @@
 
 export const MENU_LAYOUT_SETTING_KEY = "sidebar_menu";
 
-export type MenuLayout = { sections: { id: string; apps: string[] }[] };
+/** `label`: the section's name in the sidebar, when staff renamed it (else its built-in name). */
+export type MenuLayout = { sections: { id: string; apps: string[]; label?: string }[] };
+
+/** Section and app names staff can type: 40 characters at most, spaces collapsed. */
+export const MENU_NAME_MAX = 40;
+export function cleanMenuName(value: unknown): string {
+  return typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, MENU_NAME_MAX) : "";
+}
 
 const ID = /^[A-Za-z0-9 &_-]{1,64}$/;
 
@@ -33,7 +40,8 @@ export function parseMenuLayout(value: unknown): MenuLayout | null {
       seenApps.add(app);
       list.push(app);
     }
-    out.push({ id, apps: list });
+    const label = cleanMenuName((section as { label?: unknown }).label);
+    out.push(label && label !== id ? { id, apps: list, label } : { id, apps: list });
   }
   return { sections: out };
 }
@@ -52,7 +60,7 @@ export function applyMenuLayout<T extends { moduleId: string; category: string }
   apps: readonly T[],
   categoryOrder: readonly string[],
   layout: MenuLayout | null,
-): { category: string; apps: T[] }[] {
+): { category: string; label: string; apps: T[] }[] {
   const known = new Set(categoryOrder);
   const sectionOrder = orderedSectionIds(categoryOrder, layout);
   const placed = new Map<string, { section: string; index: number }>();
@@ -66,7 +74,8 @@ export function applyMenuLayout<T extends { moduleId: string; category: string }
         .filter((app) => placed.get(app.moduleId)?.section === category)
         .sort((a, b) => placed.get(a.moduleId)!.index - placed.get(b.moduleId)!.index);
       const rest = apps.filter((app) => !placed.has(app.moduleId) && app.category === category);
-      return { category, apps: [...listed, ...rest] };
+      const label = layout?.sections.find((section) => section.id === category)?.label ?? category;
+      return { category, label, apps: [...listed, ...rest] };
     })
     .filter((section) => section.apps.length > 0);
 }
@@ -76,7 +85,11 @@ export function menuEditorSections<T extends { moduleId: string; category: strin
   apps: readonly T[],
   categoryOrder: readonly string[],
   layout: MenuLayout | null,
-): { category: string; apps: T[] }[] {
+): { category: string; label: string; apps: T[] }[] {
   const filled = applyMenuLayout(apps, categoryOrder, layout);
-  return orderedSectionIds(categoryOrder, layout).map((category) => filled.find((section) => section.category === category) ?? { category, apps: [] });
+  return orderedSectionIds(categoryOrder, layout).map((category) => filled.find((section) => section.category === category) ?? {
+        category,
+        label: layout?.sections.find((section) => section.id === category)?.label ?? category,
+        apps: [],
+      });
 }

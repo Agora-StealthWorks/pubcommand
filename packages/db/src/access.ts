@@ -96,6 +96,49 @@ export async function loadSuperAdminSubject(
   };
 }
 
+/**
+ * What a member with this role would get in the organization (a platform AI agent viewing the
+ * app "as" a role): the role's own grants, the organization's exclusions and the plan's apps.
+ * No per-member app access or groups (those belong to a person, not to the role). Null when
+ * the organization or the role does not exist.
+ */
+export async function loadRoleSubject(
+  organizationId: string,
+  userId: string,
+  roleSlug: string,
+  permissionModules: Readonly<Record<string, string>>,
+): Promise<AccessSubject | null> {
+  const db = tenantDb(organizationId);
+  const role = await db.role.findFirst({ where: { slug: roleSlug }, include: { grants: true } });
+  if (!role) return null;
+  const state = await loadEntitlementState(organizationId);
+  if (!state || state.deleted) return null;
+  const exclusions = await db.exclusion.findMany();
+  return {
+    userId,
+    organizationId,
+    roleId: role.id,
+    membershipBrandId: role.brandId,
+    membershipWorkspaceId: role.workspaceId,
+    grants: role.grants.map((grant) => ({
+      permission: grant.permission,
+      effect: grant.effect === "DENY" ? ("deny" as const) : ("allow" as const),
+      brandId: role.brandId,
+      workspaceId: role.workspaceId,
+      roleId: role.id,
+    })),
+    exclusions: exclusions.map((exclusion) => ({
+      permission: exclusion.permission,
+      userId: exclusion.userId,
+      roleId: exclusion.roleId,
+      brandId: exclusion.brandId,
+      workspaceId: exclusion.workspaceId,
+    })),
+    entitledModuleIds: entitledFromState(state),
+    permissionModules,
+  };
+}
+
 export async function appendOrgAudit(
   organizationId: string,
   entry: {

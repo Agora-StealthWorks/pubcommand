@@ -1,7 +1,8 @@
 /**
- * Reporting → Publication size. The daily "Current List Sizes" sheet gives each pub code's active unique customers;
- * a job saves today's sizes every hour (the latest read of a day replaces that day), so growth over 1, 7, 30 and 365
- * days builds up from the first day saved. Names, publication type, brand and publisher come from the Publications
+ * Reporting → Publication size. The daily "Current List Sizes" sheet gives each pub code's active unique customers.
+ * A job reads it every hour and saves a day when the sheet shows new sizes (each morning, after Agora refreshes it);
+ * a read that matches the last day saved changes nothing, and a later change the same day replaces that day. Growth
+ * over 1, 7, 30 and 365 days builds up from the first day saved. Names, publication type, brand and publisher come from the Publications
  * registry by pub code (one record per publication); the sheet's text is kept only for codes not in the registry.
  */
 import { appendPlatformAudit, platformTx } from "@pubcommand/db";
@@ -63,6 +64,20 @@ export async function capturePubSizes(options: { now?: Date; fetchImpl?: typeof 
   }
   if (!rows.length) return { status: "SKIPPED", message: "The sheet is empty right now. Nothing changed.", rows: 0, date };
   const day = new Date(`${date}T00:00:00.000Z`);
+  // A day is the day the sheet showed its sizes. Agora refreshes the sheet once each morning; until then it still
+  // shows yesterday's sizes, which must not be saved again under today's date (that made 1-day growth 0). So:
+  // unchanged since the last day saved → nothing to save; changed → save (or, later the same day, replace) today.
+  const last = await platformTx(async (tx) => {
+    const latest = await tx.pubSizeSnapshot.findFirst({ where: { snapDate: { lte: day } }, orderBy: { snapDate: "desc" }, select: { snapDate: true } });
+    if (!latest) return null;
+    const saved = await tx.pubSizeSnapshot.findMany({ where: { snapDate: latest.snapDate }, select: { itemCode: true, size: true } });
+    return { date: latest.snapDate.toISOString().slice(0, 10), sizes: new Map(saved.map((r) => [r.itemCode, r.size])) };
+  });
+  if (last && sameSizes(rows, last.sizes)) {
+    await platformTx((tx) => tx.reportSource.update({ where: { id: PUB_SIZES_SOURCE }, data: { status: "OK", lastError: null, lastSyncAt: now } }));
+    const message = last.date === date ? `The sheet has not changed since this morning's save (${date}).` : `The sheet still shows the sizes saved for ${last.date}: it has not been refreshed yet today.`;
+    return { status: "SKIPPED", message, rows: 0, date };
+  }
   await reportingTx(async (tx) => {
     await tx.pubSizeSnapshot.deleteMany({ where: { snapDate: day } });
     await tx.pubSizeSnapshot.createMany({ data: rows.map((r) => ({ snapDate: day, itemCode: r.code, size: r.size, sheetRow: r.sheet })) });
@@ -70,6 +85,11 @@ export async function capturePubSizes(options: { now?: Date; fetchImpl?: typeof 
   });
   if (options.trigger === "manual") await appendPlatformAudit({ action: "reporting.pub_sizes.captured", targetType: "report_source", targetId: PUB_SIZES_SOURCE, metadata: { rows: rows.length, date } });
   return { status: "SAVED", message: `Saved ${rows.length} list sizes for ${date}.`, rows: rows.length, date };
+}
+
+/** The sheet's sizes are exactly the sizes saved for a day (same codes, same numbers). */
+export function sameSizes(rows: readonly SizeRow[], saved: ReadonlyMap<string, number>): boolean {
+  return rows.length === saved.size && rows.every((r) => saved.get(r.code) === r.size);
 }
 
 export type Growth = { change: number; pct: number | null } | null;
@@ -100,7 +120,10 @@ type Raw = {
 const growth = (now: number, then: number | null): Growth => (then == null ? null : { change: now - then, pct: then > 0 ? Math.round(((now - then) / then) * 1000) / 10 : null });
 
 /** Every pub code on the latest day saved, its registry record, and its growth against the latest size on or before 1, 7, 30 and 365 days earlier. */
-export async function pubSizeReport(): Promise<{ date: string | null; rows: PubSizeRow[] }> {
+export async function pubSizeReport(options: { orgId?: string | null } = {}): Promise<{ date: string | null; rows: PubSizeRow[] }> {
+  // orgId: only the pub codes of registry publications of a publisher (or publication) linked to that organization,
+  // the same join as the Promo Analyzer's results (the Reporting app's "Org only"). Null: every code.
+  const orgId = options.orgId ?? null;
   return platformTx(async (tx) => {
     const [latest] = await tx.$queryRaw<{ d: Date | null }[]>`SELECT MAX(snap_date) AS d FROM pub_size_snapshots`;
     if (!latest?.d) return { date: null, rows: [] };
@@ -120,8 +143,14 @@ export async function pubSizeReport(): Promise<{ date: string | null; rows: PubS
        LEFT JOIN ispy_brands b ON b.id = p.brand_id
        LEFT JOIN ispy_publishers pb ON pb.id = p.publisher_id
        WHERE s.snap_date = $1::date
+         AND ($2::uuid IS NULL OR s.item_code IN (
+           SELECT pub.code FROM ispy_publications pub
+           JOIN ispy_publishers pp ON pp.id = pub.publisher_id AND pp.deleted_at IS NULL
+           WHERE pub.deleted_at IS NULL AND pub.code IS NOT NULL AND pub.code <> ''
+             AND (pub.linked_organization_id = $2::uuid OR pp.linked_organization_id = $2::uuid)))
        ORDER BY s.size DESC, s.item_code`,
       date,
+      orgId,
     );
     return {
       date,

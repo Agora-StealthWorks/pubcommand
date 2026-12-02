@@ -108,6 +108,32 @@ export async function loadForm(organizationId: string, brandId: string, formId: 
 
 export type LoadedForm = NonNullable<Awaited<ReturnType<typeof loadForm>>>;
 
+/** The builder's Settings tab as saved (dates as ISO text): what the builder starts from and saveForm takes back. */
+export function builderSettings(form: LoadedForm["form"]) {
+  return {
+    title: form.title,
+    internalName: form.internalName ?? "",
+    slug: form.slug,
+    description: form.description,
+    layout: form.layout,
+    showProgress: form.showProgress,
+    autoAdvance: form.autoAdvance,
+    submitLabel: form.submitLabel,
+    confirmTitle: form.confirmTitle,
+    confirmMessage: form.confirmMessage,
+    redirectUrl: form.redirectUrl ?? "",
+    closedMessage: form.closedMessage,
+    disclaimerOverride: form.disclaimerOverride ?? "",
+    themeId: form.themeId ?? "",
+    folderId: form.folderId ?? "",
+    opensAt: form.opensAt?.toISOString() ?? "",
+    closesAt: form.closesAt?.toISOString() ?? "",
+    responseLimit: form.responseLimit?.toString() ?? "",
+    brainSyncEnabled: form.brainSyncEnabled,
+    autoPublish: form.autoPublish,
+  };
+}
+
 export function toPublicForm(form: LoadedForm["form"], fields: FieldDef[]): PublicForm {
   return {
     id: form.id,

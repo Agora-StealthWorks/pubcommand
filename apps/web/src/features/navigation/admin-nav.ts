@@ -204,7 +204,27 @@ export const ADMIN_NAV: AdminNavEntry[] = [
  * built-in place after the ones it does, so new pages appear without anyone saving again.
  */
 export const ADMIN_MENU_SETTING_KEY = "admin_menu";
-export type AdminMenuLayout = { order: string[]; children: Record<string, string[]> };
+/** `labels`: renamed entries and pages, by key (a group's "group:<id>" or a page's href). */
+export type AdminMenuLayout = {
+  order: string[];
+  children: Record<string, string[]>;
+  labels?: Record<string, string>;
+  /** Round icons in the console menu (Menu & icons → Admin console menu → Show icons). Off unless set. */
+  showIcons?: boolean;
+};
+
+/** The app_cards id that holds a console menu item's icon: "admin-" plus its key in plain letters ("admin-group-reporting", "admin-reporting-publications"). */
+export function adminIconId(key: string): string {
+  return `admin-${key.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")}`.slice(0, 64);
+}
+
+/** Every console menu entry and page that can have an icon, in built-in order. */
+export function adminIconItems(entries: AdminNavEntry[] = ADMIN_NAV): { id: string; key: string; label: string; child: boolean }[] {
+  return entries.flatMap((entry) => [
+    { id: adminIconId(adminEntryKey(entry)), key: adminEntryKey(entry), label: entry.label, child: false },
+    ...(isAdminNavGroup(entry) ? entry.children.map((child) => ({ id: adminIconId(child.href), key: child.href, label: child.label, child: true })) : []),
+  ]);
+}
 
 export function adminEntryKey(entry: AdminNavEntry): string {
   return isAdminNavGroup(entry) ? `group:${entry.id}` : entry.href;
@@ -222,8 +242,22 @@ export function parseAdminMenuLayout(value: unknown): AdminMenuLayout | null {
   if (raw.children && typeof raw.children === "object" && !Array.isArray(raw.children)) {
     for (const [id, list] of Object.entries(raw.children as Record<string, unknown>)) if (KEY.test(id)) children[id] = keyList(list);
   }
-  // iSpy was a single link before it became a group: keep its saved place.
-  return { order: [...new Set(keyList(raw.order).map((key) => (key === "/ispy" ? "group:ispy" : key)))], children };
+  // iSpy was a single link before it became a group: keep its saved place and name.
+  const renamed = (key: string) => (key === "/ispy" ? "group:ispy" : key);
+  const labels: Record<string, string> = {};
+  const rawLabels = (value as { labels?: unknown }).labels;
+  if (rawLabels && typeof rawLabels === "object" && !Array.isArray(rawLabels)) {
+    for (const [key, label] of Object.entries(rawLabels as Record<string, unknown>)) {
+      const clean = typeof label === "string" ? label.replace(/\s+/g, " ").trim().slice(0, 40) : "";
+      if (KEY.test(key) && clean) labels[renamed(key)] = clean;
+    }
+  }
+  return {
+    order: [...new Set(keyList(raw.order).map(renamed))],
+    children,
+    ...(Object.keys(labels).length ? { labels } : {}),
+    ...((value as { showIcons?: unknown }).showIcons === true ? { showIcons: true } : {}),
+  };
 }
 
 function bySaved<T>(items: readonly T[], saved: readonly string[] | undefined, key: (item: T) => string): T[] {
@@ -236,8 +270,15 @@ function bySaved<T>(items: readonly T[], saved: readonly string[] | undefined, k
 /** ADMIN_NAV in the saved order (or as built when null). */
 export function applyAdminMenuLayout(layout: AdminMenuLayout | null, entries: AdminNavEntry[] = ADMIN_NAV): AdminNavEntry[] {
   if (!layout) return entries;
+  const label = (key: string, fallback: string) => layout.labels?.[key] ?? fallback;
   return bySaved(entries, layout.order, adminEntryKey).map((entry) =>
-    isAdminNavGroup(entry) ? { ...entry, children: bySaved(entry.children, layout.children[entry.id], (child) => child.href) } : entry,
+    isAdminNavGroup(entry)
+      ? {
+          ...entry,
+          label: label(adminEntryKey(entry), entry.label),
+          children: bySaved(entry.children, layout.children[entry.id], (child) => child.href).map((child) => ({ ...child, label: label(child.href, child.label) })),
+        }
+      : { ...entry, label: label(entry.href, entry.label) },
   );
 }
 

@@ -126,6 +126,10 @@ export type ChangelogEntry = {
 export type Parsed<T> = { ok: true; value: T } | { ok: false; errors: string[] };
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/** A tutorial slug: lowercase words joined by hyphens (also the file name in docs/tutorials). */
+export const TUTORIAL_SLUG = SLUG;
+/** sourcePath of a guide staff or a platform agent wrote in PubCommand (no repository file): the file sync keeps it. */
+export const CONSOLE_SOURCE = "(console)";
 const CHANGELOG_SLUG = /^(\d{4}-\d{2}-\d{2})-[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 function text(value: string | string[] | undefined): string {
@@ -209,6 +213,8 @@ export type ArticleRow = {
   archivedAt: Date | null;
   generated?: boolean;
   retiredAt?: Date | null;
+  /** docs/tutorials/<slug>.md, or CONSOLE_SOURCE for a guide written in PubCommand. */
+  sourcePath?: string;
   /** What the guide says now; lets the sync see that the repository caught up with an edit. */
   title?: string;
   summary?: string;
@@ -260,7 +266,8 @@ export function planArticleSync(tutorials: readonly Tutorial[], rows: readonly A
     else if (row.archivedAt) actions.push({ kind: "restore", row });
     else actions.push({ kind: "keep", row });
   }
-  for (const row of bySlug.values()) actions.push(row.archivedAt ? { kind: "keep", row } : { kind: "archive", row });
+  // A guide written in PubCommand has no file to lose: it stays. Others lost their file: archive.
+  for (const row of bySlug.values()) actions.push(row.archivedAt || row.sourcePath === CONSOLE_SOURCE ? { kind: "keep", row } : { kind: "archive", row });
   return actions;
 }
 

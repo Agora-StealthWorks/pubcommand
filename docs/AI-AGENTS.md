@@ -163,12 +163,129 @@ PubCommand, newest first: date, title, plain summary, apps, and with `details=tr
 audience; an organization's agent reads the audiences its own agent user qualifies for
 (Platform Wide, plus Org Admin when its role has `settings.manage`) and only tutorials for apps its
 organizations have. A search that finds nothing is kept as an unanswered question in the console's
-Support page. Platform agents with **Can make admin changes** also get `support_tutorial_update`
-(rewrite a tutorial: slug plus only the fields to change: title, summary, `text` in Markdown,
-audience, app, section, order) and `support_tutorial_retire` (take a tutorial down, or `restore=true`).
-They work exactly like a super admin's console edit (`features/platform-support/editing.ts`): live at
-once, kept when the repository syncs, audited as `platform_support.article.*` with the agent's id;
+Support page. Platform agents with **Can make admin changes** also get `support_tutorial_create`
+(publish a NEW tutorial: `slug` (new, lowercase words joined by hyphens), title, summary, `text` in
+Markdown, audience (default platform-wide), app, section (default Apps), order (default 100); live at
+once, audited as `platform_support.article.created`), `support_tutorial_update` (rewrite a tutorial:
+slug plus only the fields to change: title, summary, `text` in Markdown, audience, app, section, order;
+that is every field a person can edit, and guides have no drafts) and `support_tutorial_retire` (take
+a tutorial down, or `restore=true`). They work exactly like a super admin in the console (Platform
+Support → **New tutorial**, or a guide's Edit; `features/platform-support/editing.ts`): the same checks,
+kept when the repository syncs, audited as `platform_support.article.*` with the agent's id;
 generated articles cannot be changed. See `docs/SUPPORT-KB.md`.
+
+### Your organization's publications in the registry, and Pub Size (organization agents)
+
+Code: `features/agents/org-registry-tools.ts`. An organization agent can manage its **own organization's**
+publications in the Publications registry (the one record of each publication: name, aliases, pub code,
+front-end/back-end funnel; `docs/DATA-MODEL.md`) and their mailing lists:
+`list_registry_publications`, `get_registry_publication` (with its lists and gurus),
+`create_registry_publication` (name, pub code, funnel, brand), `update_registry_publication` (name, aliases, pub
+code, funnel; send only what changes), `create_registry_list` and `update_registry_list` (name, editorial or
+dedicated, type, synonyms).
+
+- **What "its own" means.** A registry publication belongs to the organization when its publisher is linked to the
+  organization (Console → Organizations → Publisher), the publication is not linked to another organization, and its
+  brand (the publication's linked brand, else its registry brand's, else the publisher's, else the organization's only
+  brand) is one of the organization's brands. Another organization's publications, competitors and unlinked records
+  are never listed, and a request naming one is refused with a clear message.
+- **Permission.** Publication Setup admin rights (`pubsetup.manage`) in the publication's brand: the right a person
+  needs to manage the organization's publications. A brand-limited agent only sees its brand's publications.
+- **Same rules as the console.** Saves go through the registry's own code (`saveRegistryPublication`,
+  `editPublicationIdentity`, `saveRegistryList`): a name or alias another publication of the publisher already has is
+  refused (no duplicates; staff merge), a pub code is unique per publisher, a renamed publication keeps its old name as
+  an alias, a new list is refused when the publication has a list with that name or synonym, and the Publication
+  Setup record, promos and Brain notes follow. A new publication goes under the organization's own publisher (and
+  its registry brand for the brand picked), and gets its Publication Setup record when it has a pub code and a brand.
+- **No delete, archive, merge or move.** There are no such tools, and arguments asking for them are refused: staff do
+  that in Console → Publications.
+- **Audit.** Every change is on the platform audit and on the organization's (`ispy.publication.created` /
+  `.updated`, `ispy.list.created` / `.updated`, target `ispy_publication` / `ispy_list`; the actor is the agent's
+  user).
+
+`pub_sizes` (read-only): list sizes (active unique customers) and growth over 1, 7, 30 and 365 days from
+Reporting → Pub Size (`docs/REPORTING.md`), largest first, optionally for one `pub_code`. Organization agents need
+`performance.read` (the read right of the other performance insight tools) and see **only the pub codes of their own
+organization's registry publications** (the rule above), each named from their own record, plus
+`codes_without_size` (their pub codes not in the daily sheet). Platform agents see every pub code, or pass
+`organization` for one organization's. Organization agents still get no Agora sales tools. A Pub Size row counts as the organization's only when the registry publication the report matched to that code is one of its own (pub codes are unique only per publisher), and agents cannot give their publications a pub code that a publication outside their organization already uses.
+
+### Menus, app images and logos (platform agents; changes need admin changes)
+
+Code: `features/agents/console-tools.ts`. Every platform agent reads; changes need **Can make admin
+changes** and a `reason`, and go through the console's own save functions
+(`features/app-cards/menu-admin.ts`, `features/org-branding/staff.ts`), so the checks and the platform
+audit rows are the same as a super admin's, with `agentId`, `agent` and `reason` added to the metadata.
+
+- `menu_get`: the organization sidebar's sections and apps in order (one order for every organization;
+  section ids, app ids), the console sidebar's entries and pages in order (keys), every menu item's
+  round icon (light, dark, else its emoji; apps plus `nav-dashboard`, `nav-agents`, `nav-settings`),
+  and the dashboard app cards (order, name, on the dashboard, image).
+- `menu_set_order`: `menu` = `organization_sidebar` (`sections` [{id, apps}]), `console_sidebar`
+  (`order`, `children` per group) or `app_cards` (`app_ids`; the rest keep their order after them);
+  `reset: true` goes back to the built-in order (sidebars). Audit: `sidebar_menu.reordered` / `.reset`,
+  `admin_menu.reordered` / `.reset`, `app_card.reordered`.
+- `app_image_set`: `slot` = `card` (the dashboard card image, PNG/JPEG/WebP up to 2 MB) or
+  `icon_light` / `icon_dark` (the round sidebar icon, up to 512 KB); `image` is a public https address
+  or `data:image/…;base64,…` (fetched safely by `remote-image.ts`); `remove: true` goes back to the
+  default artwork or the emoji. Audit: `app_card.image_uploaded` / `image_removed`, `app_card.icon_uploaded` / `icon_removed`.
+- `app_card_update`: an app card's `name` (empty: the app's own name) and `on_dashboard`. Audit `app_card.updated`.
+- `organization_branding_get` / `organization_logo_set`: an organization's own logo and color, and each
+  brand's (`brand`), like Console → Organizations → the organization. `slot` auto (filed by its artwork),
+  light or dark; `remove` light, dark or both; `color` (left out keeps the current one). Audit:
+  `organization.branding` (`organization_branding`) or `organization.brand.branding` (`brand`), plus the
+  organization's own audit row.
+
+### The Permissions tab (Console → AI Agents → Permissions)
+
+`admin.<root>/agents/permissions` (super admins, like the rest of AI Agents) lists every tool by level:
+organization agent (grouped by app, with the app permission each needs), platform agent read-only,
+and platform agent with **Can make admin changes**, each with a plain summary of what it can and
+cannot do (the pages agents never open, and what is deliberately left out). It is built from the
+tool registry (`features/agents/catalog.ts` `toolCatalog()`): each tool's `available(ctx)` is asked
+with three made-up agents, and the permissions an organization tool needs are the ones `available`
+checked plus the tool's optional `permission` field (e.g. `websites.write`), so new tools appear
+without editing the page. A tool that changes things should hide itself (`available`) from agents
+that would be refused, so the tab stays true: publication and guru changes, `submit_form` and the
+funnel editor's save tools are offered to platform agents only with admin changes.
+
+### Editorial calendar (Calendar app)
+
+`features/agents/calendar-tools.ts`, for a brand's events, issues and promos:
+- `calendar_options`: the field keys of each kind, the brand's event stages, types and formats, issue statuses and
+  types, promo stages, publications (pub codes), channels, gurus and repeat choices.
+- `calendar_list`: what is on the calendar between `from` and `to` (default today plus 30 days): events whose window
+  overlaps, issues mailed, promos launching or targeted; filter by `kinds` and an issue `publication`.
+- `calendar_get`: one event (with its series), issue (body, send stats) or promo.
+- `calendar_create` / `calendar_update`: `kind` plus `fields` (only the fields sent change on an update). A repeating
+  event (`repeat`) becomes a series; `series_scope` `following` changes this and every later occurrence.
+- `calendar_move`: reschedule an event (its whole window moves with the event date), an issue's mail date or a promo's
+  launch or targeted date.
+- `calendar_delete`, `calendar_trash`, `calendar_restore`: events and issues go to the trash and come back; a deleted
+  promo cannot be restored here.
+
+Organization agents work only in their own organization's brands: `editorial.read` to read, `editorial.write` to change.
+Platform agents name the `organization` and change things only with "Can make admin changes". Saves go through the
+calendar's own save functions (`features/calendar/records.ts`), so validation, the audit log, promo history, launch
+events and Brain notes are those of a person's save. Stages and statuses must be from the brand's lists; a promo's
+publication and gurus must match Publication Setup records (never created from text). See `modules/editorial/README.md`.
+
+### ChartBuilder (charts)
+
+`features/agents/chart-tools.ts`. The chart editor saves from the browser with a JSON server action, so these tools
+replace the page tools there:
+- `chart_options`: every allowed value (periods, intervals, sizes with pixels, chart types, performance colors, compare
+  modes, y-axis range, decimals, headline tokens), the organization's templates and the brand's projects.
+- `list_charts` (filter by project or words) and `get_chart` (settings, figures computed from the data, warnings, the
+  editor link and file links: PNG, JPG, SVG, PDF, AI on the organization's host; `include_spec` adds the full spec).
+- `create_chart` / `update_chart`: the bot API's short request (ticker or CSV data, template, period or from/to,
+  interval, compare lines, chart type, size, title, subtitle, footers, headline with tokens, name, project) or a full
+  spec. An update changes only the fields sent; a template restyles the chart and keeps its data and words.
+
+Organization agents need `charts.read` or `charts.write` in the brand (everyone who can open ChartBuilder makes charts);
+platform agents name the `organization` and save only with "Can make admin changes". Saves go through ChartBuilder's
+`saveChart`: the server fetches the data again, every figure comes from it, and the audit log and Brain note are the same
+as a person's. See `modules/charts/README.md`.
 
 ### Using the apps (every app, through its own pages)
 
@@ -199,6 +316,8 @@ Rules:
 
 - Organization agents work only in their own organization. Platform agents must name an
   `organization` and work there with full access; submitting needs "Can make admin changes".
+  Platform agents can add `as_role` to `open_page` to see a page as a member with that role
+  (read-only; see "Browsing, screenshots and QA" below).
 - With **Allow publishing by AI agents** off, the agent loses every `*.publish` permission on
   these pages too, so a publish becomes "Submitted for review" and waits in Approvals.
 - Off limits: AI Agents, the account, billing, domains, sign-in and password pages, `/api` and
@@ -206,6 +325,87 @@ Rules:
 
 Each tool call is logged in `ai_agent_calls` (the agent's Activity list, plus a limit of
 120 calls a minute). One agent's `submit_form` calls run one after another, so several saves sent at once no longer race; a field name that is not on the form comes back as a `warning` (nothing was saved for it). Writes also go to the organization's audit log as the agent user.
+
+### Forms builder and Research Extractor (the browser-only parts)
+
+Code: `features/agents/builder-tools.ts`. Every organization agent and every platform agent (with
+`organization`; saving needs "Can make admin changes") gets them; the endpoints check the same
+permissions as the pages (`forms.read` / `forms.write` / `forms.export`, `research.read` /
+`research.write` plus the project's own access: owner, admin, shared edit or view). Organization
+agents reach only forms and projects of their own organization's brands they may work in.
+
+- **Forms.** Create, publish, close, notify and share, themes and folders are page forms
+  (`submit_form`). The builder saves as JSON, so: `get_form_builder` (fields, end rules, settings,
+  status, public link, `publish_problems`, every field type with its `config_keys` and defaults,
+  themes, folders, a rule guide) and `save_form_builder` (fields and end rules replace the whole
+  list, settings merge; a field with a saved id keeps what is not sent; a new field may use a short
+  name of the agent's own as its id so rules can point at it; anything not recognised comes back in
+  a `warning`). It runs the builder's own `saveForm`. `get_form_responses` returns the Results
+  table as JSON and needs `forms.export`. Endpoint: `/agent-api/forms/<id>`.
+- **Research Extractor.** Projects, cards, groups, Suggest groups, Condense, sources' re-run and
+  remove, and settings are page forms. `get_research_project` returns the whole project (sources
+  with extraction status, cards, groups, outline, Markdown export, `working`);
+  `add_research_source` adds text, a web link, a PDF / Word / text file (base64), YouTube or an X
+  post through the app's `addSource`; `edit_research_outline` applies outline board changes in
+  order through `outlineAction` (an `as` name on `addSection` / `addBullet` can be used by later
+  changes in the same call). Endpoint: `/agent-api/research/<id>`.
+- **PubCommand's AI.** Adding or re-running a research source, Suggest groups and Condense run
+  PubCommand's own extraction, grouping and condensing AI, exactly as when a person presses the
+  button: that is the app's normal behaviour, and the usage is the organization's, logged as usual.
+  The same is true of any other button an agent presses that runs PubCommand's AI (e.g. Forms →
+  Summarize results).
+
+See `modules/forms/README.md` and `modules/research/README.md`.
+
+### Browsing, screenshots and QA (platform agents, read-only)
+
+Platform agents can look at the whole platform the way a user sees it, for QA, support and
+checking work. Organization agents do not get these tools. Nothing here can change anything.
+
+- `browse_page`: a page's status, load time, text, links and forms (to read; nothing is sent).
+- `screenshot_page`: renders the page in a real browser (headless Chromium) and returns a PNG
+  (MCP image content), plus the browser's console errors and failed requests. `viewport`
+  `desktop` (1366×900) or `mobile` (390×844); `full_page` captures the whole page (up to 8000 px tall).
+- `qa_page`: checks a page: HTTP status and speed, console errors and failed requests in the
+  browser, up to 20 of its links (broken, or sending that role to sign in), images without alt
+  text, form fields without labels, the title and `<h1>` headings.
+- `open_page` also takes `as_role` for platform agents.
+
+Which pages: name an `organization` and a `path` for its app pages (`/funnels`, `/settings`…)
+and its public pages (`/l/<funnel>`, `/f/<form>`, `/b/<blog>`, `/w/<website>`, `/register`);
+`site: "app"` for the app host (`/support`, `/whats-new`, `/downloads`); or a full `url` on
+PubCommand or on a connected custom domain.
+
+**As a role.** `as_role` (a role slug of that organization, such as `user`, `editor` or `owner`)
+renders the page with what a member with that role gets: the role's grants, the organization's
+exclusions and the plan's apps (no person's own app access or groups). Without it, a platform
+agent sees the organization with full access. The signed agent pass carries the role (`r`) and a
+read-only flag (`v`); `getOrgContext` (`lib/org.ts`) loads the role with `loadRoleSubject`
+(`packages/db/src/access.ts`) and narrows it to the agent's full access (`narrowSubject`,
+`features/agents/view-as.ts`), so it can only ever take access away. A pass with a role is never
+a full-access pass, only platform agents' passes may carry either flag, and a read-only pass is
+refused on any server action request (the `next-action` header).
+
+**The pass in the screenshot browser.** Only the page itself (the top-level document) and its static files (styles, scripts, images, fonts, media) are loaded with the agent's pass. Requests a page's scripts make (fetch/XHR) and pages inside frames go without it, so a script on a page cannot read other pages with the agent's access. Requests to other hosts never carry the pass, and every redirect hop is checked: private networks are refused. A read-only pass is refused on any request that sends a body (a server action, a no-JavaScript form post or an `/agent-api` write).
+
+**Read-only.** These tools never send forms. In the browser, every request that is not GET or
+HEAD is cancelled (no server actions, form posts or view beacons). Pages blocked only for using
+them can be viewed (AI Agents, billing, domains). Never opened: sign-in, sign-out, password and
+2FA pages, accounts, `/api`, private token links (`/p/…`: review, research and testimonial links),
+and addresses that do something when opened (unsubscribe, opt-in, click and view tracking,
+form submit, downloads such as `/zip`, `/draft`, `/sync`).
+
+**The admin console is left out**: it needs a staff member's own browser session and its signed
+gate cookie (checked in the middleware before any page runs), and giving agents a console session
+would widen what they can do. Platform agents use the platform tools for console data instead.
+
+How the browser works (`features/agents/browser.ts`): `playwright-core` launches Chromium from
+`CHROMIUM_PATH` (default `/usr/bin/chromium`, installed in the Docker image; `DEPLOY.md`). The
+browser asks for the site's real address, and every request to that host is answered by this same
+server (`127.0.0.1:PORT`) with the agent's pass, so the pass never reaches another host; redirects
+on the site are followed there too, with the same checks. Other hosts (fonts, CDN images) load
+as for a visitor, except private networks. One page at a time per server, 30 seconds at most,
+and the browser is closed after each page.
 
 ## Publishing and approvals
 

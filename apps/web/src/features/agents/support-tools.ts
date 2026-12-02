@@ -4,7 +4,7 @@ import { loadUserContext } from "../platform-support/user-context";
 import type { AgentContext } from "./context";
 import { ToolError, limit, str, type Tool } from "./tool-kit";
 import { AGENTS_ONLY, KB_CATEGORIES } from "../../../../../modules/support/platform-kb";
-import { editArticle, retireArticle, type ArticleEdit } from "../platform-support/editing";
+import { createArticle, editArticle, retireArticle, type ArticleEdit } from "../platform-support/editing";
 
 /**
  * Platform Support and the changelog for every agent (read-only): how to use PubCommand,
@@ -66,6 +66,44 @@ export const SUPPORT_TOOLS: Tool[] = [
         targetType: "platform_support_article",
         targetId: article.id,
       };
+    },
+  },
+  {
+    name: "support_tutorial_create",
+    title: "Publish a new Platform Support tutorial",
+    description:
+      'Platform agents with "Can make admin changes": publish a NEW Platform Support tutorial, live at once for its audience (the same as Console → Platform Support → New tutorial). Check support_tutorials_search first so there is never a second guide for the same thing (edit that one with support_tutorial_update instead). Write for non-technical people: what it is, when to use it, numbered steps with the exact button names, tips, common questions. Audited.',
+    inputSchema: {
+      type: "object",
+      properties: {
+        slug: { type: "string", maxLength: 80, description: "Link name: lowercase words joined by hyphens, e.g. exporting-form-results. Must be new." },
+        title: { type: "string", maxLength: 200 },
+        summary: { type: "string", maxLength: 400, description: "One plain sentence." },
+        text: { type: "string", description: "The whole tutorial body in Markdown." },
+        audience: { type: "string", description: "Who can read it: platform-wide (everyday users, the default), org-admin, platform-admin, agents-only (or another existing audience)." },
+        app: { type: "string", description: "Module id or feature key (e.g. forms, account, dashboard). Leave out for none." },
+        section: { type: "string", enum: [...KB_CATEGORIES], description: "Default Apps." },
+        order: { type: "integer", description: "Sort order in its section, lowest first (default 100)." },
+      },
+      required: ["slug", "title", "summary", "text"],
+      additionalProperties: false,
+    },
+    readOnly: false,
+    available: (ctx) => ctx.scope === "platform" && ctx.allowAdminActions,
+    run: async (ctx, args) => {
+      editor(ctx);
+      const article: ArticleEdit = {
+        title: str(args, "title", 200) ?? "",
+        summary: str(args, "summary", 400) ?? "",
+        body: str(args, "text", 100_000) ?? "",
+        audience: str(args, "audience", 60)?.trim() || "platform-wide",
+        app: str(args, "app", 60)?.trim() || null,
+        category: str(args, "section", 40) || "Apps",
+        order: typeof args.order === "number" ? args.order : 100,
+      };
+      const created = await createArticle({ slug: str(args, "slug", 120) ?? "", article, actorId: ctx.agent.userId, via: { agentId: ctx.agent.id } });
+      if (!created.ok) throw new ToolError(created.error);
+      return { data: { slug: created.slug, published: true, message: "Published and live for its audience. Read it back with support_tutorial_get." }, targetType: "platform_support_article", targetId: created.id };
     },
   },
   {

@@ -2,7 +2,7 @@ export { Prisma, PrismaClient } from "@prisma/client";
 export { MembershipStatus, PermissionEffect, PlatformRole } from "@prisma/client";
 export type { AppPrisma } from "./client";
 export { PlatformAuditImmutableError, createPrismaClient, getPrisma, rawPrisma } from "./client";
-export { appendOrgAudit, loadAccessSubject, loadSuperAdminSubject } from "./access";
+export { appendOrgAudit, loadAccessSubject, loadRoleSubject, loadSuperAdminSubject } from "./access";
 export { DEFAULT_SUPERADMIN_EMAIL, normalizeEmail } from "./email";
 export { appendPlatformAudit, changeOrganizationSlug, resolveOrgBySlug, slugAvailability } from "./platform";
 export {
@@ -69,6 +69,6 @@ export {
   type RoleTemplateRecord,
 } from "./role-templates";
 export { changeOwnPassword, memberPasswordFacts, resetForgottenPassword, setMemberPassword, updateOwnName } from "./passwords";
-export { loadOwnProfile, loadUserBadge, readAvatar, removeOwnAvatar, setOwnAvatar, updateOwnProfile, type OwnProfile } from "./profile";
+export { loadOwnProfile, loadUserBadge, readAvatar, removeOwnAvatar, setOwnAvatar, setOwnTheme, updateOwnProfile, type OwnProfile } from "./profile";
 export { createAgentMember, createPlatformAgent, removeAgentMember, type CreatedAgent } from "./agents";
 export { loadBrandLook, syncAllBrandLooks, syncBrandLook, type BrandLookValues } from "./brand-look";

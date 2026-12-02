@@ -4,18 +4,19 @@ import { appendOrgAudit, appendPlatformAudit } from "@pubcommand/db";
 import { applyPublisherOrganization, applyRegistryBrandLink, ensureOrgBrandForRegistryBrand, renameOrgBrandOf } from "../publications/org-brand";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
-import { FEEDS, LIST_CATEGORIES, PUBLISHER_TYPES, isOneOf } from "../../../../../modules/ispy/index";
+import { FEEDS, PUBLISHER_TYPES, isOneOf } from "../../../../../modules/ispy/index";
 import { requireIspyStaff } from "./console-auth";
 import { backPath, list, optional, text, uuidOrNull } from "./console-form";
 import { ispyDb } from "./db";
 import { warningText } from "./setup-sync";
-import { saveRegistryPublication } from "./registry-save";
+import { saveRegistryList, saveRegistryPublication } from "./registry-save";
 import { syncRegistryNotes } from "./registry-note";
 import { scheduleRecordNotes } from "../publications/brain-notes";
 import { duplicateError } from "../publications/quick-add";
 import { foldPublisherIntoBrand, makeListOf, syncListsToAssignments } from "./merge";
 import { addPublicationToSetup } from "./setup-record";
 import { markCopiesStale, placeListUnder } from "./structure";
+import { recheckReviewsNamed } from "../promo-model/registry-links";
 
 /**
  * Admin → iSpy → Publications, the simple way: Group → Publisher (a PubCommand organization) →
@@ -100,6 +101,8 @@ export async function savePublisherAction(formData: FormData) {
     : await ispyDb((tx) => tx.ispyPublisher.create({ data, select: { id: true } }));
   await audit(staff.userId, id ? "ispy.publisher.updated" : "ispy.publisher.created", "ispy_publisher", row.id, { linked: Boolean(linkedOrganizationId) });
   const linkNotice = await applyPublisherOrganization(row.id, before?.linkedOrganizationId ?? null, linkedOrganizationId, staff.userId);
+  // Unlinked promo fields that name it link now (after the response; never fails the save).
+  recheckReviewsNamed([name, ...list(formData, "aliases")], staff.userId, "registry_form");
   go(back, { notice: `${name} saved.${linkNotice}` });
 }
 
@@ -129,27 +132,23 @@ export async function savePublicationAction(formData: FormData) {
   go(back, { notice: [`${text(formData, "name", 200)} saved.`, ...result.notices, ...warningText(result.warnings)].join(" ") });
 }
 
-/** Lists of a publication: editorial or dedicated (which of its record's codes it carries) and a type. */
+/** Lists of a publication: editorial or dedicated (which of its record's codes it carries) and a type. The rules live in saveRegistryList (registry-save.ts). */
 export async function saveListAction(formData: FormData) {
   const staff = await requireIspyStaff();
   const back = backPath(formData, "/publications");
-  const id = uuidOrNull(formData.get("id"));
-  const publicationId = uuidOrNull(formData.get("publicationId"));
   const name = text(formData, "name", 200);
-  const kind = text(formData, "kind") === "DEDICATED" ? "DEDICATED" : "EDITORIAL";
-  const category = text(formData, "category");
-  if (!publicationId || !name) go(back, { error: "A list needs a publication and a name." });
-  if (!isOneOf(LIST_CATEGORIES, category)) go(back, { error: "Pick a list type." });
-  const pub = await ispyDb((tx) => tx.ispyPublication.findUnique({ where: { id: publicationId }, select: { publisherId: true } }));
-  if (!pub) go(back, { error: "That publication no longer exists." });
-  const data = { publicationId, publisherId: pub.publisherId, name, kind, category, synonyms: list(formData, "synonyms") };
-  const row = await ispyDb(async (tx) => {
-    const saved = id ? await tx.ispyList.update({ where: { id }, data, select: { id: true } }) : await tx.ispyList.create({ data, select: { id: true } });
-    await placeListUnder(tx, saved.id, publicationId);
-    return saved;
-  });
-  await audit(staff.userId, id ? "ispy.list.updated" : "ispy.list.created", "ispy_list", row.id, { kind, category });
-  await syncListsToAssignments().catch(() => undefined);
+  const result = await saveRegistryList(
+    {
+      id: uuidOrNull(formData.get("id")),
+      publicationId: uuidOrNull(formData.get("publicationId")),
+      name,
+      kind: text(formData, "kind") === "DEDICATED" ? "DEDICATED" : "EDITORIAL",
+      category: text(formData, "category"),
+      synonyms: list(formData, "synonyms"),
+    },
+    staff.userId,
+  );
+  if (!result.ok) go(back, { error: result.error });
   go(back, { notice: `${name} saved.` });
 }
 
@@ -238,6 +237,8 @@ export async function saveBrandAction(formData: FormData) {
   if ("error" in row) go(back, { error: row.error });
   if (row.renamed) await appendOrgAudit(row.renamed.organizationId, { actorId: staff.userId, action: "brand.updated", targetType: "brand", targetId: row.renamed.brandId, metadata: { via: "registry", name } });
   await audit(staff.userId, id ? "ispy.brand.updated" : "ispy.brand.created", "ispy_brand", row.id, { linked: Boolean(linkedBrandId) });
+  // Unlinked promo fields that name the brand link to its publisher now (after the response; never fails the save).
+  recheckReviewsNamed([name, ...data.aliases], staff.userId, "registry_form");
   // No PubCommand brand picked: under a publisher linked to an organization, it gets (or makes) that organization's brand.
   const org = linkedBrandId || id ? null : await ensureOrgBrandForRegistryBrand(row.id, staff.userId).catch((error: unknown) => {
     console.error("[publications] brand → organization failed", error);
@@ -271,6 +272,9 @@ export async function makeBrandOfAction(formData: FormData) {
   const brandId = await ispyDb((tx) => foldPublisherIntoBrand(tx, fromId, intoId), { timeout: 120_000 });
   if (!brandId) go(back, { error: "That publisher no longer exists." });
   await audit(staff.userId, "ispy.publisher.made_brand", "ispy_publisher", fromId, { intoId, brandId });
+  // Unlinked promo fields that name the folded publisher (now a brand) link to the publisher it joined.
+  const folded = await ispyDb((tx) => tx.ispyPublisher.findUnique({ where: { id: fromId }, select: { name: true, aliases: true } })).catch(() => null);
+  if (folded) recheckReviewsNamed([folded.name, ...folded.aliases], staff.userId, "made_brand");
   go(back, { notice: "It is now a brand of that publisher, with its publications, lists, mail and inboxes." });
 }
 

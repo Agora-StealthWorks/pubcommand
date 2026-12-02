@@ -6,6 +6,7 @@ import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
 import { pickBrand, scopeFor, type AgentContext } from "./context";
 import { callAgentApi, describeForm, openPage, submitForm, type BridgeAgent } from "./page-bridge";
 import { ToolError, UUID, str, type Tool } from "./tool-kit";
+import { roleSlugIn } from "./view-as";
 import { unknownEditorFields } from "../../../../../modules/funnels/editor-fields";
 import { newBlockId } from "../../../../../modules/funnels/blocks";
 
@@ -17,7 +18,10 @@ import { newBlockId } from "../../../../../modules/funnels/blocks";
  * full access; submitting needs "Can make admin changes".
  */
 
-async function bridgeAgent(ctx: AgentContext, args: Record<string, unknown>, submitting: boolean): Promise<BridgeAgent & { brands: { id: string; name: string; slug: string; niche: string | null }[] }> {
+/** Changing tools: every organization agent (the app checks its access); platform agents only with "Can make admin changes". */
+export const canSubmit = (ctx: AgentContext) => ctx.scope === "organization" || ctx.allowAdminActions;
+
+export async function bridgeAgent(ctx: AgentContext, args: Record<string, unknown>, submitting: boolean): Promise<BridgeAgent & { brands: { id: string; name: string; slug: string; niche: string | null }[] }> {
   const base = { userId: ctx.agent.userId, agentId: ctx.agent.id, tokenId: ctx.tokenId, homeOrganizationId: ctx.organization.id };
   if (ctx.scope === "platform") {
     if (submitting && !ctx.allowAdminActions) throw new ToolError('This platform agent is read-only. A super admin can turn on "Can make admin changes" in the console.');
@@ -86,11 +90,26 @@ export const APP_TOOLS: Tool[] = [
     title: "Open an app page",
     description:
       "Open any page of PubCommand's apps as you (e.g. /funnels, /forms, /calendar, /funnels/<id>): returns the page's text, its links (other pages to open), and every form on it with its fields (names, labels, current values, choices) and buttons. Then use submit_form to act.",
-    inputSchema: { type: "object", properties: { path: { type: "string", description: "The page, starting with /, e.g. /funnels." }, ...where }, required: ["path"], additionalProperties: false },
+    inputSchema: {
+      type: "object",
+      properties: {
+        path: { type: "string", description: "The page, starting with /, e.g. /funnels." },
+        ...where,
+        as_role: { type: "string", description: "Platform agents only: see the page as a member with this role would (a role slug such as user, editor or admin; read-only, never more than your own access)." },
+      },
+      required: ["path"],
+      additionalProperties: false,
+    },
     readOnly: true,
     available: () => true,
     run: async (ctx, args) => {
+      const asRole = args.as_role !== undefined && args.as_role !== null && args.as_role !== "";
+      if (asRole && ctx.scope !== "platform") throw new ToolError("as_role is only for platform agents.");
       const agent = await bridgeAgent(ctx, args, false);
+      if (asRole) {
+        agent.role = await roleSlugIn(agent.organizationId, args.as_role);
+        agent.viewOnly = true;
+      }
       const page = await openPage(agent, str(args, "path", 500) ?? "");
       return {
         data: { path: page.path, title: page.title, ...(page.message.notice || page.message.error ? { message: page.message } : {}), text: page.text, links: page.links, forms: page.forms.map(describeForm) },
@@ -118,7 +137,7 @@ export const APP_TOOLS: Tool[] = [
       additionalProperties: false,
     },
     readOnly: false,
-    available: () => true,
+    available: canSubmit,
     run: async (ctx, args) => {
       const agent = await bridgeAgent(ctx, args, true);
       const form = typeof args.form === "number" ? args.form : typeof args.form === "string" ? args.form : 0;
@@ -154,7 +173,7 @@ export const APP_TOOLS: Tool[] = [
       additionalProperties: false,
     },
     readOnly: false,
-    available: () => true,
+    available: canSubmit,
     run: async (ctx, args) => {
       const { agent, funnelId } = await funnelAgent(ctx, args, true);
       const part = String(args.part ?? "");
@@ -194,7 +213,7 @@ export const APP_TOOLS: Tool[] = [
       additionalProperties: false,
     },
     readOnly: false,
-    available: () => true,
+    available: canSubmit,
     run: async (ctx, args) => {
       const { agent, funnelId } = await funnelAgent(ctx, args, true);
       const imageUrl = (str(args, "image_url", 8_000_000) ?? "").trim();

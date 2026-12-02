@@ -40,7 +40,6 @@ import {
   setAppDisabledGlobally,
   setUserDisabled,
   setUserPasswordHash,
-  syncBrandLook,
   tenantDb,
   updateUserProfile,
 } from "@pubcommand/db";
@@ -55,12 +54,7 @@ import { deliverMagicLink, exposeMagicLinkOnPage, magicLinkUrl } from "@/lib/mai
 import { loadSystemEmailOverrides } from "@/features/system-emails/store";
 import { currentRequest, siteUrl } from "@/lib/request";
 import { regenerateOrgAppsArticle } from "@/features/platform-support/org-apps";
-import { logoColumns, storedLogos } from "@/features/pubsetup/logo-upload";
-import { refreshAllPublications } from "@/features/pubsetup/teach";
-import { saveOrgBranding } from "@/features/org-branding/server";
-import { notifyBrandSites } from "@/features/websites/api";
-import { normalizeHex } from "../../../../modules/pubsetup/fields";
-import { after } from "next/server";
+import { saveBrandBrandingAsStaff, saveOrganizationBrandingAsStaff } from "@/features/org-branding/staff";
 
 const ORGANIZATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -682,28 +676,9 @@ export async function saveOrgBrandBranding(formData: FormData) {
   const db = tenantDb(organizationId);
   const brand = await db.brand.findFirst({ where: { id: brandId }, select: { id: true, name: true } });
   if (!brand) redirect(backWith("error", "That brand no longer exists."));
-  const typed = String(formData.get("primaryColor") ?? "").trim();
-  // Same rule as Settings → Brands → Brand defaults: stored as lowercase #rrggbb.
-  const color = typed ? normalizeHex(typed) : null;
-  if (typed && !color) redirect(backWith("error", "Pick a color like #1f2a44."));
-  const logoSelect = { logoData: true, logoMime: true, logoFilename: true, logoOnDarkData: true, logoOnDarkMime: true, logoOnDarkFilename: true } as const;
-  const logos = await logoColumns(formData, back, async () => storedLogos(await db.pubBrandBranding.findFirst({ where: { brandId }, select: logoSelect })));
-  const data = { ...logos.data, primaryColor: color || null, updatedById: auth.user.id };
-  const existing = await db.pubBrandBranding.findFirst({ where: { brandId }, select: { id: true, primaryColor: true } });
-  if (existing) await db.pubBrandBranding.updateMany({ where: { id: existing.id }, data });
-  else await db.pubBrandBranding.create({ data: { organizationId, brandId, ...data } });
-  const changed = { logos: Object.keys(logos.data).some((key) => key !== "logoSorted"), color: (existing?.primaryColor ?? null) !== color };
-  await appendPlatformAudit({ actorId: auth.user.id, action: "organization.brand.branding", targetType: "brand", targetId: brandId, metadata: { organizationId, ...changed } });
-  await appendOrgAudit(organizationId, { actorId: auth.user.id, action: "pubsetup.brand.branding", targetType: "brand", targetId: brandId, metadata: { ...changed, by: "PubCommand staff" } });
-  // Form themes and Mini-Blogs that follow the brand look pick up the new logo and color.
-  await syncBrandLook(organizationId, brandId).catch((error: unknown) => console.error("[console] brand look sync failed", error));
-  // Like the organization's own Brand defaults save: publications' branding and the brand's websites follow.
-  const actorId = auth.user.id;
-  after(async () => {
-    await refreshAllPublications({ organizationId, brandId, actorId });
-    await notifyBrandSites(organizationId, brandId);
-  });
-  redirect(backWith("notice", `${brand.name} branding saved.${logos.note ? ` ${logos.note}` : ""}`));
+  const saved = await saveBrandBrandingAsStaff({ organizationId, brandId, formData, back, actorId: auth.user.id });
+  if (!saved) redirect(backWith("error", "Pick a color like #1f2a44."));
+  redirect(backWith("notice", `${brand.name} branding saved.${saved.note ? ` ${saved.note}` : ""}`));
 }
 
 /** Console → an organization → Organization logo: the organization's own logo and main color. */
@@ -714,9 +689,6 @@ export async function saveOrganizationBrandingConsole(formData: FormData) {
   if (!ORGANIZATION_ID.test(organizationId)) redirect(back);
   const organization = await rawPrisma().organization.findUnique({ where: { id: organizationId }, select: { name: true, deletedAt: true } });
   if (!organization || organization.deletedAt) redirect(`${back}?error=${encodeURIComponent("That organization is deleted. Restore it first.")}`);
-  const result = await saveOrgBranding(organizationId, formData, back, auth.user.id);
-  const metadata = { organizationId, logos: result.logos, color: result.color };
-  await appendPlatformAudit({ actorId: auth.user.id, action: "organization.branding", targetType: "organization_branding", targetId: organizationId, metadata });
-  await appendOrgAudit(organizationId, { actorId: auth.user.id, action: "settings.branding.updated", targetType: "organization_branding", targetId: organizationId, metadata: { logos: result.logos, color: result.color, by: "PubCommand staff" } });
+  const result = await saveOrganizationBrandingAsStaff({ organizationId, formData, back, actorId: auth.user.id });
   redirect(`${back}?notice=${encodeURIComponent(`${organization.name} logo saved.${result.note ? ` ${result.note}` : ""}`)}#org-logo`);
 }

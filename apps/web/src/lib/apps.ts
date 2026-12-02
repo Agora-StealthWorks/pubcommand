@@ -80,6 +80,14 @@ const CARDS: AppCard[] = [
     niches: ["finance"],
   },
   {
+    moduleId: "reporting",
+    name: "Reporting",
+    description: "Sales and list sizes for your publications: orders, revenue and growth, from the daily reports.",
+    icon: "💹",
+    category: "Performance",
+    niches: ["finance"],
+  },
+  {
     moduleId: "charts",
     name: "ChartBuilder",
     description: "Stock charts for promos, social and publications.",
@@ -191,11 +199,11 @@ export function navIconImages(moduleId: string, setting?: AppCardSetting | null)
 }
 
 /** The apps that can be in the organization sidebar (built-in ones, and ones staff put on the dashboard), with their section. */
-export function menuApps(settings: AppCardSettings = {}): { moduleId: string; name: string; category: string }[] {
+export function menuApps(settings: AppCardSettings = {}): { moduleId: string; name: string; builtInName: string; category: string }[] {
   const categories = new Map(appCatalog().map((card) => [card.moduleId, card.category]));
   return cardableApps()
     .filter((app) => app.builtIn || settings[app.moduleId]?.onDashboard === true)
-    .map((app) => ({ moduleId: app.moduleId, name: settings[app.moduleId]?.name?.trim() || app.name, category: categories.get(app.moduleId) ?? "More apps" }));
+    .map((app) => ({ moduleId: app.moduleId, name: settings[app.moduleId]?.name?.trim() || app.name, builtInName: app.name, category: categories.get(app.moduleId) ?? "More apps" }));
 }
 
 /** Every built-in app's emoji, for the Menu & icons editor. Apps staff added use 🧩. */

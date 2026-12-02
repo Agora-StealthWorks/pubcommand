@@ -22,6 +22,7 @@ const groupOf = (key: string): Group => GROUPS.find((g) => g.key === key)?.key ?
 export type SortKey = "key" | "pub" | "mail" | "orders" | "revenue" | "aov";
 
 export type SalesFilters = { from: string; to: string; ptype: PubTypeKey } & Record<FilterKey, string[]>;
+
 export type SalesView = { filters: SalesFilters; group: Group; sort: SortKey; dir: "asc" | "desc"; page: number };
 
 export const PAGE_SIZE = 100;
@@ -175,14 +176,17 @@ export type FilterOption = { value: string; label: string };
 
 /** Values for each filter dropdown, from the rows in the date range. */
 export async function filterOptions(filters: SalesFilters): Promise<Record<FilterKey, FilterOption[]>> {
+  const values: unknown[] = [filters.from, filters.to];
   return platformTx(async (tx) => {
     const out = {} as Record<FilterKey, FilterOption[]>;
     for (const f of FILTER_KEYS) {
       if (f.key === "item") {
-        const rows = await tx.$queryRaw<{ value: string; name: string }[]>`
-          SELECT item_code AS value, MIN(item_name) AS name FROM sales_records
-          WHERE sale_date BETWEEN ${filters.from}::date AND ${filters.to}::date AND item_code <> ''
-          GROUP BY item_code ORDER BY item_code LIMIT 2000`;
+        const rows = await tx.$queryRawUnsafe<{ value: string; name: string }[]>(
+          `SELECT item_code AS value, MIN(item_name) AS name FROM sales_records
+           WHERE sale_date BETWEEN $1::date AND $2::date AND item_code <> ''
+           GROUP BY item_code ORDER BY item_code LIMIT 2000`,
+          ...values,
+        );
         out.item = rows.map((r) => ({ value: r.value, label: pubLabel(r.value, r.name) }));
         continue;
       }
@@ -190,8 +194,7 @@ export async function filterOptions(filters: SalesFilters): Promise<Record<Filte
         `SELECT DISTINCT "${f.column}" AS value FROM sales_records
          WHERE sale_date BETWEEN $1::date AND $2::date AND "${f.column}" <> ''
          ORDER BY 1 LIMIT 2000`,
-        filters.from,
-        filters.to,
+        ...values,
       );
       out[f.key] = rows.map((r) => ({ value: r.value, label: r.value }));
     }

@@ -48,12 +48,14 @@ export const OWNER_NAME = "Agora StealthWorks";
 
 /**
  * The footer on PubCommand's own screens (console, organization app, login, picker), never on
- * customers' public sites: the black horizontal "By Agora StealthWorks" logo, centred.
+ * customers' public sites: the horizontal "By Agora StealthWorks" logo, centred. Black on the light
+ * theme, white while the dark theme is on.
  */
 export function OwnerFooter({ className = "" }: { className?: string }) {
   return (
     <footer data-surface="owner-footer" className={`flex justify-center border-t border-line px-4 py-5 ${className}`}>
-      <img src="/brand/agora-stealthworks-horizontal-black.svg" alt={`By ${OWNER_NAME}`} width={343} height={40} className="h-10 w-auto max-w-full" />
+      <img src="/brand/agora-stealthworks-horizontal-black.svg" alt={`By ${OWNER_NAME}`} width={343} height={40} className="pc-only-light h-10 w-auto max-w-full" />
+      <img src="/brand/agora-stealthworks-horizontal-white.svg" alt={`By ${OWNER_NAME}`} width={343} height={40} className="pc-only-dark h-10 w-auto max-w-full" />
     </footer>
   );
 }

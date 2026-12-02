@@ -38,6 +38,14 @@ One page with two tabs:
 
 **Dashboard** always stays at the top, and **AI Agents** and **Settings** always stay at the bottom.
 
+## Rename an app or a section
+
+1. Click the small **pencil** next to the name.
+2. Type the new name and press **Enter** (or click somewhere else). Press **Esc** to cancel.
+3. Click **Save menu order** (or **Save console menu order** on the console tab).
+
+A renamed item shows its original name in brackets next to it. To go back, clear the name and press **Enter**. An app's name is its one name everywhere: the menu, its dashboard card and the page title. The **Pinned** section has no heading, so it has no pencil.
+
 To undo everything, click **Back to the built-in order** (in the save bar).
 
 ## Change the admin console menu order
@@ -48,6 +56,13 @@ To undo everything, click **Back to the built-in order** (in the save bar).
    *You'll see:* "Console menu saved. Every staff member's console sidebar now uses this order."
 
 **Back to the built-in order** undoes it.
+
+## Icons for the console menu
+
+1. Click the **Admin console menu** tab and scroll to **Icons**.
+2. Upload icons the same way as below (one row per menu entry and page).
+3. Tick **Show icons in the console menu** and click **Save**.
+   Entries without an icon show two letters in a circle (like **Pr** for Promos). Untick it to go back to names only.
 
 ## Add a round icon (organizations menu)
 
@@ -68,7 +83,8 @@ To undo everything, click **Back to the built-in order** (in the save bar).
 | Question | Answer |
 | --- | --- |
 | Does this change one organization or all of them? | All of them. There is one organizations menu order for the whole platform. |
-| Can I give console menu items icons? | Not yet. When the console menu is collapsed, each item shows two letters in a circle (like **Pr** for Promos). |
+| Does renaming an app change it for everyone? | Yes, in every organization, on the menu and on its dashboard card. |
+| Can I give console menu items icons? | Yes. On the **Admin console menu** tab, under **Icons**, upload them and turn on **Show icons in the console menu** (it's off at first). |
 | I added a new app and didn't place it. Where does it go? | Into its usual place, after the items you have arranged. |
 | Can organizations change their own order? | No. Only staff can, on this page. |
 | I can't open this page | It needs a staff role that can manage apps. |

@@ -4,7 +4,7 @@ app: console
 category: Platform staff
 audience: platform-admin
 order: 10
-summary: "Edit PubCommand's own help guides, decide who sees them, answer unanswered questions, and connect the support chat."
+summary: "Write and edit PubCommand's own help guides, decide who sees them, answer unanswered questions, and connect the support chat."
 ---
 
 # Keep the support guides and changelog up to date (staff)
@@ -20,6 +20,14 @@ summary: "Edit PubCommand's own help guides, decide who sees them, answer unansw
 ## Where guides come from
 
 Guides and changelog entries are written as files in the code repository by the coding team. They copy into PubCommand on every start, every night, and when you click **Re-sync from repo**.
+
+## Write a new guide
+
+1. Open **Admin Settings → Platform Support** and click **New tutorial**.
+2. Fill in **Title**, **Link name** (lowercase words joined by hyphens, like `exporting-form-results`) and **Summary** (one plain sentence).
+3. Pick the **App / feature**, the **Section**, the **Audience (who can read it)** and its **Order in its section**.
+4. Write the guide in **Tutorial (Markdown)** and click **Publish**.
+   *You'll see:* the guide live at once for its audience. It has no repository file, so syncing keeps it.
 
 ## Edit a guide
 
@@ -39,12 +47,12 @@ Generated guides (**Which apps each organization has**, **How PubCommand links w
 
 ## Let an AI agent edit guides
 
-A platform AI agent (for example GrokBot connected to the console) can rewrite guides and take them down for you.
+A platform AI agent (for example GrokBot connected to the console) can write new guides, rewrite guides and take them down for you.
 
 1. Open **Admin Settings → AI Agents** and open the agent.
 2. Turn on **Can make admin changes** and save.
-3. Ask the agent to improve a guide. It reads the guide, then saves its rewrite.
-   *You'll see:* the guide's **Last updated** date change. Every change is in the audit log.
+3. Ask the agent to write a new guide or improve one. It reads the guide, then saves its rewrite, or publishes the new one.
+   *You'll see:* the new guide in the list, or the guide's **Last updated** date change. Every change is in the audit log.
 
 ## Manage audiences
 

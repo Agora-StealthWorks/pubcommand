@@ -1,11 +1,12 @@
 import { can, type AccessScope } from "@pubcommand/core";
-import { loadAccessSubject, loadSuperAdminSubject, rawPrisma, resolveOrgBySlug, tenantDb } from "@pubcommand/db";
+import { loadAccessSubject, loadRoleSubject, loadSuperAdminSubject, rawPrisma, resolveOrgBySlug, tenantDb } from "@pubcommand/db";
 import { moduleRegistry } from "@pubcommand/modules";
 import { cookies } from "next/headers";
 import { cache } from "react";
 import { hasFullPlatformAccess, PLATFORM_PERMISSIONS, platformCan } from "@pubcommand/core";
 import { readAgentPassFromRequest, readImpersonation, readSession, readStaff, staffReady } from "./auth";
 import { agentSettings } from "@/features/agents/data";
+import { narrowSubject } from "@/features/agents/view-as";
 import { CONSOLE_ORG_SLUG, ensureConsoleOrganization } from "./console-workspace";
 import { currentRequest } from "./request";
 
@@ -55,7 +56,13 @@ export const getOrgContext = cache(async (slug: string) => {
   // agents' posts for approval (AI Agents → Settings).
   const agentPass = await readAgentPassFromRequest();
   if (agentPass && agentPass.o !== resolved.id) return { kind: "forbidden" as const, request, resolved, auth, impersonatingHere };
-  if (!subject && agentPass?.s) subject = await loadSuperAdminSubject(resolved.id, auth.user.id, moduleRegistry.permissionModules());
+  if (agentPass?.r) {
+    // A platform agent viewing the app as a role (read-only): that role's access, narrowed to the
+    // agent's full access, never its own membership or more.
+    const modules = moduleRegistry.permissionModules();
+    const [role, full] = await Promise.all([loadRoleSubject(resolved.id, auth.user.id, agentPass.r, modules), loadSuperAdminSubject(resolved.id, auth.user.id, modules)]);
+    subject = narrowSubject(role, full);
+  } else if (!subject && agentPass?.s) subject = await loadSuperAdminSubject(resolved.id, auth.user.id, moduleRegistry.permissionModules());
   if (subject && agentPass && !(await agentSettings(resolved.id)).allowPublishing) subject = withoutPublishing(subject);
   if (!subject) return { kind: "forbidden" as const, request, resolved, auth, impersonatingHere };
   const brands = await tenantDb(resolved.id).brand.findMany({

@@ -24,7 +24,7 @@ export const RPC = { parse: -32700, invalidRequest: -32600, methodNotFound: -326
 
 export type McpHandlers = {
   listTools: () => unknown[];
-  callTool: (name: string, args: Record<string, unknown>) => Promise<{ content: { type: "text"; text: string }[]; structuredContent?: unknown; isError?: boolean } | null>;
+  callTool: (name: string, args: Record<string, unknown>) => Promise<{ content: ToolContentItem[]; structuredContent?: unknown; isError?: boolean } | null>;
 };
 
 export function negotiateVersion(requested: unknown): string {
@@ -80,11 +80,15 @@ export async function handleMessage(message: unknown, handlers: McpHandlers): Pr
   }
 }
 
-/** A tool's return value as MCP content (JSON text plus structured content). */
-export function toolContent(data: unknown, isError = false) {
+/** MCP tool result content: text, or an image (base64) such as a screenshot. */
+export type ToolImage = { data: string; mimeType: "image/png" | "image/jpeg" | "image/webp" };
+export type ToolContentItem = { type: "text"; text: string } | ({ type: "image" } & ToolImage);
+
+/** A tool's return value as MCP content (JSON text plus structured content, then any images). */
+export function toolContent(data: unknown, isError = false, images: ToolImage[] = []) {
   const text = typeof data === "string" ? data : JSON.stringify(data, null, 2);
   return {
-    content: [{ type: "text" as const, text }],
+    content: [{ type: "text" as const, text }, ...images.map((image) => ({ type: "image" as const, data: image.data, mimeType: image.mimeType }))] as ToolContentItem[],
     ...(typeof data === "object" && data !== null && !Array.isArray(data) ? { structuredContent: data } : {}),
     ...(isError ? { isError: true } : {}),
   };

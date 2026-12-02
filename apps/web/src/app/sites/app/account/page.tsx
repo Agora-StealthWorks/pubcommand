@@ -9,7 +9,7 @@ import { Flash, PageHeader } from "@/components/ui";
 import { loadUserMenu } from "@/features/navigation/load-user-menu";
 import { readSession, rootDomain } from "@/lib/auth";
 import { currentRequest } from "@/lib/request";
-import { changeMyPassword, removeMyAvatar, saveMyProfile, uploadMyAvatar } from "@/server/account-actions";
+import { changeMyPassword, removeMyAvatar, saveMyProfile, saveMyTheme, uploadMyAvatar } from "@/server/account-actions";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +19,7 @@ const heading = "text-sm font-semibold uppercase tracking-wide text-muted";
 /**
  * Your settings (app.<root>/account): every signed-in person's own account, for organization
  * members and platform staff alike. Picture, name, position, primary organization, social links,
- * email (read-only) and password. Organization hosts' /account sends people here.
+ * appearance (light or dark mode), email (read-only) and password. Organization hosts' /account sends people here.
  */
 export default async function AccountSettingsPage({ searchParams }: { searchParams: Promise<{ error?: string; notice?: string; welcome?: string }> }) {
   const query = await searchParams;
@@ -132,6 +132,39 @@ export default async function AccountSettingsPage({ searchParams }: { searchPara
             </fieldset>
             <Button type="submit" className="w-full sm:w-auto">
               Save profile
+            </Button>
+          </form>
+        </section>
+
+        <section id="appearance" className={section}>
+          <h2 className={heading}>Appearance</h2>
+          <form action={saveMyTheme} className="mt-3 space-y-3">
+            <fieldset>
+              <legend className="sr-only">Theme</legend>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {(
+                  [
+                    ["light", "Light mode", "Light backgrounds, dark text.", "bg-[#ffffff] border-[#e1e4ea]", "bg-[#e1e4ea]"],
+                    ["dark", "Dark mode", "Dark backgrounds, light text. Easier on the eyes at night.", "bg-[#171b24] border-[#2e3542]", "bg-[#2e3542]"],
+                  ] as const
+                ).map(([value, label, hint, swatch, bar]) => (
+                  <label key={value} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-line p-3 has-[:checked]:border-accent has-[:checked]:ring-2 has-[:checked]:ring-accent/20">
+                    <input type="radio" name="theme" value={value} defaultChecked={userMenu.theme === value} className="mt-1 h-5 w-5" />
+                    <span aria-hidden className={`mt-0.5 flex h-10 w-14 shrink-0 flex-col gap-1 rounded-md border p-1.5 ${swatch}`}>
+                      <span className={`h-1.5 w-8 rounded ${bar}`} />
+                      <span className={`h-1.5 w-5 rounded ${bar}`} />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold">{label}</span>
+                      <span className="block text-xs text-muted">{hint}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <p className="text-xs text-muted">Applies to PubCommand everywhere you sign in: your organizations and the platform console. Public websites, funnels and forms always stay as designed.</p>
+            <Button type="submit" className="w-full sm:w-auto">
+              Save appearance
             </Button>
           </form>
         </section>

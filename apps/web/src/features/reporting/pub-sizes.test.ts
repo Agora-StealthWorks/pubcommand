@@ -46,9 +46,15 @@ describe("publication size", () => {
     await capturePubSizes({ fetchImpl: fakeFetch, now: new Date("2026-11-01T15:00:00Z") });
     csv = [HEAD, "XQ1 - Sheet Name,XQ1,FRONTEND,Pub,300 - Org,1100", "ZZ9 - Not In Registry,ZZ9,BACKEND,Pub,300 - Org,40"].join("\n");
     await capturePubSizes({ fetchImpl: fakeFetch, now: new Date("2026-11-30T15:00:00Z") });
-    csv = [HEAD, "XQ1 - Sheet Name,XQ1,FRONTEND,Pub,300 - Org,1210", "ZZ9 - Not In Registry,ZZ9,BACKEND,Pub,300 - Org,40"].join("\n");
+    // Early on Dec 1 the sheet has not been refreshed yet: it still shows Nov 30's sizes, which are not saved again as Dec 1.
+    expect(await capturePubSizes({ fetchImpl: fakeFetch, now: new Date("2026-12-01T06:00:00Z") })).toMatchObject({ status: "SKIPPED", rows: 0 });
+    expect((await pubSizeReport()).date).toBe("2026-11-30");
+    // The morning refresh: Dec 1 is saved.
+    csv = [HEAD, "XQ1 - Sheet Name,XQ1,FRONTEND,Pub,300 - Org,1200", "ZZ9 - Not In Registry,ZZ9,BACKEND,Pub,300 - Org,40"].join("\n");
     expect((await capturePubSizes({ fetchImpl: fakeFetch, now: new Date("2026-12-01T15:00:00Z") })).rows).toBe(2);
-    // Same day read again replaces the day.
+    // The same sheet read again later that day changes nothing; a correction the same day replaces the day.
+    expect((await capturePubSizes({ fetchImpl: fakeFetch, now: new Date("2026-12-01T17:00:00Z") })).status).toBe("SKIPPED");
+    csv = [HEAD, "XQ1 - Sheet Name,XQ1,FRONTEND,Pub,300 - Org,1210", "ZZ9 - Not In Registry,ZZ9,BACKEND,Pub,300 - Org,40"].join("\n");
     expect((await capturePubSizes({ fetchImpl: fakeFetch, now: new Date("2026-12-01T20:00:00Z") })).rows).toBe(2);
     const { date, rows } = await pubSizeReport();
     expect(date).toBe("2026-12-01");
@@ -59,6 +65,29 @@ describe("publication size", () => {
     expect(xq1.growth.d30).toEqual({ change: 210, pct: 21 });
     expect(xq1.growth.d365).toBeNull();
     expect(rows.find((r) => r.code === "ZZ9")!.publication).toBeNull();
+  });
+});
+
+describe("Pub Size \"Org only\" (Reporting app)", () => {
+  it("shows only the codes of registry publications linked to the organization", async () => {
+    // Its own organization: CI's database starts empty.
+    const stamp = Date.now().toString(36);
+    const org = await platformTx(async (tx) => {
+      const plan = await tx.plan.create({ data: { key: `size-scope-${stamp}`, name: "Size scope test", seatLimit: 1, monthlyPriceCents: 0 } });
+      return tx.organization.create({ data: { name: `Size scope ${stamp}`, slug: `size-scope-${stamp}`, planId: plan.id, seatLimit: 1 } });
+    });
+    await platformTx((tx) => tx.ispyPublisher.update({ where: { id: publisherId }, data: { linkedOrganizationId: org.id } }));
+    try {
+      expect((await pubSizeReport({ orgId: org.id })).rows.map((r) => r.code)).toEqual(["XQ1"]);
+      expect((await pubSizeReport({ orgId: "00000000-0000-4000-8000-000000000000" })).rows).toEqual([]);
+      expect((await pubSizeReport()).rows.map((r) => r.code).sort()).toEqual(["XQ1", "ZZ9"]);
+    } finally {
+      await platformTx(async (tx) => {
+        await tx.ispyPublisher.update({ where: { id: publisherId }, data: { linkedOrganizationId: null } });
+        await tx.organization.delete({ where: { id: org.id } });
+        await tx.plan.delete({ where: { id: org.planId } });
+      });
+    }
   });
 });
 

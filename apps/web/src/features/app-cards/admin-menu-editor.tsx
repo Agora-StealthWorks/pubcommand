@@ -8,9 +8,10 @@ import { Button } from "@pubcommand/ui";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { saveAdminMenuOrder } from "@/server/menu-actions";
+import { RenameName } from "./rename-name";
 
-/** One console menu entry: a link, or a group (key "group:<id>") with its pages. */
-export type AdminMenuItem = { key: string; label: string; children?: { key: string; label: string }[] };
+/** One console menu entry: a link, or a group (key "group:<id>") with its pages. `builtIn`: the name a cleared name goes back to. */
+export type AdminMenuItem = { key: string; label: string; builtIn: string; children?: { key: string; label: string; builtIn: string }[] };
 
 const CHILD = "child:";
 
@@ -29,6 +30,22 @@ export function AdminMenuEditor({ initial, reset }: { initial: AdminMenuItem[]; 
     useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
+
+  const rename = (key: string, label: string) => {
+    let changed = false;
+    setItems((current) =>
+      current.map((item) => {
+        if (item.key === key && item.label !== label) {
+          changed = true;
+          return { ...item, label };
+        }
+        if (!item.children?.some((child) => child.key === key && child.label !== label)) return item;
+        changed = true;
+        return { ...item, children: item.children.map((child) => (child.key === key ? { ...child, label } : child)) };
+      }),
+    );
+    if (changed) setDirty(true);
+  };
 
   const groupOf = (id: string) => items.find((item) => item.children?.some((child) => CHILD + child.key === id));
 
@@ -70,7 +87,12 @@ export function AdminMenuEditor({ initial, reset }: { initial: AdminMenuItem[]; 
       const children = Object.fromEntries(
         items.filter((item) => item.children).map((item) => [item.key.replace(/^group:/, ""), item.children!.map((child) => child.key)]),
       );
-      const result = await saveAdminMenuOrder({ order: items.map((item) => item.key), children });
+      const labels: Record<string, string> = {};
+      for (const item of items) {
+        if (item.label !== item.builtIn) labels[item.key] = item.label;
+        for (const child of item.children ?? []) if (child.label !== child.builtIn) labels[child.key] = child.label;
+      }
+      const result = await saveAdminMenuOrder({ order: items.map((item) => item.key), children, labels });
       if (result.ok) {
         setDirty(false);
         setMessage({ tone: "ok", text: "Console menu saved. Every staff member's console sidebar now uses this order." });
@@ -86,7 +108,7 @@ export function AdminMenuEditor({ initial, reset }: { initial: AdminMenuItem[]; 
         <SortableContext items={items.map((item) => item.key)} strategy={verticalListSortingStrategy}>
           <ol className="space-y-2" data-testid="admin-menu-editor">
             {items.map((item) => (
-              <SortableEntry key={item.key} item={item} />
+              <SortableEntry key={item.key} item={item} onRename={rename} />
             ))}
           </ol>
         </SortableContext>
@@ -122,7 +144,7 @@ function Handle({ label, props }: { label: string; props: Record<string, unknown
   );
 }
 
-function SortableEntry({ item }: { item: AdminMenuItem }) {
+function SortableEntry({ item, onRename }: { item: AdminMenuItem; onRename: (key: string, label: string) => void }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: item.key });
   return (
     <li
@@ -132,14 +154,14 @@ function SortableEntry({ item }: { item: AdminMenuItem }) {
     >
       <div className="flex min-h-11 items-center gap-2 pr-3">
         <Handle label={item.children ? `the ${item.label} group` : item.label} props={{ ref: setActivatorNodeRef, ...attributes, ...listeners }} />
-        <span className="min-w-0 truncate text-sm font-semibold">{item.label}</span>
+        <RenameName value={item.label} placeholder={item.builtIn} label={item.label} onChange={(label) => onRename(item.key, label)} className="text-sm font-semibold" />
         {item.children ? <span className="ml-auto text-xs text-muted">{item.children.length === 1 ? "1 page" : `${item.children.length} pages`}</span> : null}
       </div>
       {item.children ? (
         <SortableContext items={item.children.map((child) => CHILD + child.key)} strategy={verticalListSortingStrategy}>
           <ul className="space-y-1 border-t border-line p-2 pl-8">
             {item.children.map((child) => (
-              <SortableChild key={child.key} child={child} />
+              <SortableChild key={child.key} child={child} onRename={onRename} />
             ))}
           </ul>
         </SortableContext>
@@ -148,7 +170,7 @@ function SortableEntry({ item }: { item: AdminMenuItem }) {
   );
 }
 
-function SortableChild({ child }: { child: { key: string; label: string } }) {
+function SortableChild({ child, onRename }: { child: { key: string; label: string; builtIn: string }; onRename: (key: string, label: string) => void }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: CHILD + child.key });
   return (
     <li
@@ -157,7 +179,7 @@ function SortableChild({ child }: { child: { key: string; label: string } }) {
       className={`flex min-h-11 items-center gap-2 rounded-md border border-line bg-white pr-3 ${isDragging ? "relative z-10 shadow-lg" : ""}`}
     >
       <Handle label={child.label} props={{ ref: setActivatorNodeRef, ...attributes, ...listeners }} />
-      <span className="min-w-0 truncate text-sm">{child.label}</span>
+      <RenameName value={child.label} placeholder={child.builtIn} label={child.label} onChange={(label) => onRename(child.key, label)} className="text-sm" />
     </li>
   );
 }
