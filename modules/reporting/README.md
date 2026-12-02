@@ -1,10 +1,18 @@
 # Reporting (module `reporting`)
 
-The organization side of Reporting: **Sales** (`/reporting`) and **Pub Size** (`/reporting/pub-size`). Finance brands
+The organization side of Reporting: **Joe's Live Boards** (`/reporting/live`), **Sales** (`/reporting`) and **Pub Size** (`/reporting/pub-size`). Finance brands
 only (the app card is finance-only and `reportingAccess()` refuses other brands). Permission `reporting.read`; plan
 entitlement `reporting`. It is on wherever Track Record is (the migration that added it copied Track Record's plans,
 switches and role grants); admins change it per role and per person like any app.
 
+- **Joe's Live Boards: today's live orders for every group** (Agora companies: MAHA, Banyan Hill, Paradigm Press,
+  Oxford Group, Crowdability, Validea), rebuilt from Joe's Sandlot dashboards. The main page shows today's grand total,
+  revenue by Eastern hour and one card per group; a group with a full feed opens its own board
+  (`/reporting/live/<group>`): revenue and orders today, revenue by hour, top 10 publications, top 10 offers and
+  campaigns, and the top 50 promo codes (campaign, code, promo link, source, method, orders, revenue, sortable). Promo
+  codes that are in Promo Analyzer link to the promo. Pages refresh once a minute. **Everyone with Reporting sees every
+  board** by default; a board that is **locked** (Sources) shows its top-line numbers to everyone and its full board only
+  to members of its linked organization. Code: `features/live-reporting`; how feeds are read: `docs/REPORTING.md`.
 - **Sales: every organization's sales**, like the console (Stephen, 2026-12-02): the same report (filters, Pub type
   buttons, Group by Creative code / Pub / Affiliate, totals, sortable columns, row breakdowns). The ◆ Promo Analyzer
   mark links only the organization's own promos (the ones it can open).
@@ -15,5 +23,5 @@ switches and role grants); admins change it per role and per person like any app
   (`PubSizeReport`).
 - **No sources here.** Which sheets feed Reporting, column mapping and the history import stay in the admin console
   (Reporting → Sources). How the data is captured: `docs/REPORTING.md`.
-- Read-only: nothing to audit.
+- Read-only here: nothing to audit (feed changes on Sources are audited in the console).
 - Code: `apps/web/src/app/sites/org/[slug]/reporting`, `features/reporting/org-access.ts`, `org-actions.ts`.

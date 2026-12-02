@@ -9,6 +9,7 @@ import { formatUsd } from "@/features/reporting/format";
 import { EXPORT_ROW_LIMIT, overlaps, readProgress, type HistoryProgress } from "@/features/reporting/history-tabs";
 import { DAILY_SOURCE, HISTORY_SOURCE } from "@/features/reporting/sync";
 import { loadConnection } from "@/features/trackrecord/record/connection";
+import { LiveSourcesSettings } from "@/features/live-reporting/sources-settings";
 import { captureDailyNow, checkReportHeaders, clearHistoryAction, saveReportMapping, saveReportSource, startHistory, stopHistory } from "@/server/reporting-actions";
 
 export const dynamic = "force-dynamic";
@@ -224,6 +225,8 @@ export default async function ReportingSourcesPage({ searchParams }: { searchPar
           </form>
         </section>
       ) : null}
+
+      <LiveSourcesSettings />
 
       <section className={card}>
         <h2 className="text-base font-semibold">Read log</h2>
