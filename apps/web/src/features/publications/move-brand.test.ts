@@ -31,6 +31,9 @@ describe("moving a brand's publications to another brand", () => {
     ids.brand2 = (await db.brand.create({ data: { organizationId: org.id, name: `Paradigm PC ${S}`, slug: `mvp-${suffix}`, niche: "finance" } })).id;
     ids.cal3 = (await tenantDb(org.id).calendarPublication.create({ data: { organizationId: org.id, brandId: brand.id, code: `AL${S.slice(0, 4)}`, name: `Alpha Letter ${S}`, slug: `al-${suffix}` } })).id;
     ids.issue = (await tenantDb(org.id).calendarIssue.create({ data: { organizationId: org.id, brandId: brand.id, publicationCode: `AL${S.slice(0, 4)}`, title: `Issue ${S}` } })).id;
+    ids.editor = (await platformTx((tx) => tx.pubEditor.create({ data: { organizationId: org.id, brandId: brand.id, name: `Jim ${S}`, slug: `jim-${suffix}` } }))).id;
+    await platformTx((tx) => tx.pubPublicationEditor.create({ data: { organizationId: org.id, publicationId: ids.cal3!, editorId: ids.editor! } }));
+    ids.note = (await platformTx((tx) => tx.knowledgePage.create({ data: { organizationId: org.id, brandId: brand.id, title: `Alpha ${S}`, slug: `alpha-${suffix}`, body: "x", sourceRef: `pub:${ids.cal3}` } }))).id;
     ids.cal2 = (await tenantDb(org.id).calendarPublication.create({ data: { organizationId: org.id, brandId: brand.id, code: `MW${S.slice(0, 4)}`, name: `Setup Two ${S}`, slug: `mw-${suffix}` } })).id;
     ids.cal = (await tenantDb(org.id).calendarPublication.create({ data: { organizationId: org.id, brandId: brand.id, code: `MV${S.slice(0, 4)}`, name: `Setup Pub ${S}`, slug: `mv-${suffix}` } })).id;
     await platformTx(async (tx) => {
@@ -71,6 +74,11 @@ describe("moving a brand's publications to another brand", () => {
     });
     const db = rawPrisma();
     await tenantDb(ids.org).calendarIssue.deleteMany({ where: { id: ids.issue } });
+    await platformTx(async (tx) => {
+      await tx.knowledgePage.deleteMany({ where: { id: ids.note } });
+      await tx.pubPublicationEditor.deleteMany({ where: { editorId: ids.editor } });
+      await tx.pubEditor.deleteMany({ where: { id: ids.editor } });
+    });
     await tenantDb(ids.org).calendarPublication.deleteMany({ where: { id: { in: [ids.cal, ids.cal2, ids.cal3] } } });
     await db.platformAuditLog.deleteMany({ where: { actorId: ids.user } }).catch(() => undefined);
     await db.user.deleteMany({ where: { id: ids.user } });
@@ -163,6 +171,12 @@ describe("moving a brand's publications to another brand", () => {
     expect(p5).toEqual({ brandId: ids.ppInto, linkedCalendarPublicationId: ids.cal3 });
     expect(cal3?.brandId).toBe(ids.brand2);
     expect(issue?.brandId).toBe(ids.brand2);
+    const [editor, note] = await platformTx((tx) => Promise.all([
+      tx.pubEditor.findUnique({ where: { id: ids.editor }, select: { brandId: true } }),
+      tx.knowledgePage.findUnique({ where: { id: ids.note }, select: { brandId: true } }),
+    ]));
+    expect(editor?.brandId).toBe(ids.brand2);
+    expect(note?.brandId).toBe(ids.brand2);
     expect(await foldEmptyBrand(ids.tfFrom, ids.ppInto, ids.user)).toMatchObject({ ok: true });
   });
 });
