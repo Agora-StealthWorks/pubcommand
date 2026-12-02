@@ -9,4 +9,4 @@ apps: [pubsetup, funnels]
 - Funnel SMS forms gain **Send sign-ups to** (a publication of the funnel's brand, `funnel_sms_forms.publication_id`) and optional per-form list code(s), source code and campaign name.
 - New sign-ups are posted to the publication's API with the Oxford Group SMS plugin contract (the same as OxfordHub PLF), from the server, https only, private addresses refused, no redirects. `?sourcecode=` / `?campaignname=` on the page win.
 - Each opt-in records `delivery_status` / `delivery_message` / `delivered_at`; the SMS forms tab counts failures and has **Retry failed sign-ups**; the CSV adds `sms_delivery` columns. A phone number the system refuses is shown to the visitor and not stored.
-- Migration `20261202150000_publication_sms_signup` (additive columns, FK `ON DELETE SET NULL`).
+- Migration `20261202170000_publication_sms_signup` (additive columns, FK `ON DELETE SET NULL`).

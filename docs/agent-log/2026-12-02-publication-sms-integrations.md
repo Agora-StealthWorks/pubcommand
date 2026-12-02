@@ -4,7 +4,7 @@
 
 - Publication Setup has an **Integrations** tab. Each publication sets its own SMS signup account (Oxford Group SMS signup API → Iterable, `system: iterablev2`): API address, system, default list code(s), source code, campaign, consent defaults. Stored on `calendar_publications.sms_*`. Nothing org- or platform-wide.
 - Funnel SMS forms pick a publication under **Send sign-ups to** and can override list code(s), source code and campaign. New sign-ups are posted server-side with the plugin/PLF contract; each opt-in records delivery status. Failed ones are counted on the SMS forms tab with **Retry failed sign-ups**; the CSV shows delivery.
-- Migration `20261202150000_publication_sms_signup` (additive).
+- Migration `20261202170000_publication_sms_signup` (additive).
 - Branch `feat/pub-sms-integrations` (committed locally; push and PR pending).
 
 ## Open
