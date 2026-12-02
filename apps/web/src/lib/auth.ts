@@ -46,8 +46,15 @@ const magicLinks: MagicLinkStore = {
   },
   async markConsumed(id, now) {
     // Conditional update: only one request can use a token, even when two arrive together.
-    const result = await rawPrisma().magicLink.updateMany({ where: { id, consumedAt: null }, data: { consumedAt: now } });
-    return result.count === 1;
+    return rawPrisma().$transaction(async (tx) => {
+      const result = await tx.magicLink.updateMany({ where: { id, consumedAt: null }, data: { consumedAt: now } });
+      if (result.count !== 1) return false;
+      // Using one link retires that person's other unused links of the same kind. Earlier emails stay good
+      // until then: people ask twice and click whichever email arrives first (scanned mail arrives late).
+      const used = await tx.magicLink.findUniqueOrThrow({ where: { id }, select: { userId: true, purpose: true } });
+      await tx.magicLink.updateMany({ where: { userId: used.userId, purpose: used.purpose, consumedAt: null }, data: { consumedAt: now } });
+      return true;
+    });
   },
 };
 
@@ -224,13 +231,9 @@ export async function logoutCurrent() {
   jar.set(IMPERSONATION_COOKIE, "", { ...authCookieBase(), maxAge: 0 });
 }
 
-/** An invite link: 7 days, single use. Earlier unused invites of that person stop working, so only the newest email is good. */
+/** An invite link: 7 days, single use. Earlier invite emails keep working until one of them is used. */
 export async function createInviteLink(userId: string) {
-  const now = new Date();
-  return rawPrisma().$transaction(async (tx) => {
-    await tx.magicLink.updateMany({ where: { userId, purpose: "invite", consumedAt: null }, data: { consumedAt: now } });
-    return issueMagicLink({ ...magicLinks, save: async (record) => void (await tx.magicLink.create({ data: record })) }, userId, now, "invite");
-  });
+  return issueMagicLink(magicLinks, userId, new Date(), "invite");
 }
 
 export async function sendMagicLink(email: string) {
@@ -255,7 +258,7 @@ export async function verifyMagicLink(token: string) {
 }
 
 /**
- * Why a sign-in or invite link was refused: "used" (already used, or replaced by a newer invite)
+ * Why a sign-in or invite link was refused: "used" (it, or another of that person's links, was used)
  * or "invalid" (unknown, expired, or not a sign-in link), plus whose link it is. Only for choosing
  * the message and for spotting the owner clicking it again while already signed in: it never
  * signs anyone in.
@@ -280,8 +283,8 @@ export async function signedInUserId(): Promise<string | null> {
 
 /**
  * Issues a 30-minute, single-use reset token for an active account, or null when there is
- * no such account (callers show the same message either way). Earlier unused reset
- * tokens of that person stop working, so only the newest email is good.
+ * no such account (callers show the same message either way). Earlier reset emails keep
+ * working until one of them is used: people ask twice and click whichever email arrives first.
  */
 export async function issuePasswordReset(email: string): Promise<{ token: string; expiresAt: Date; userId: string; email: string } | null> {
   if (isAgentEmail(email)) return null;
@@ -290,12 +293,7 @@ export async function issuePasswordReset(email: string): Promise<{ token: string
     select: { id: true, email: true },
   });
   if (!user) return null;
-  const now = new Date();
-  await rawPrisma().magicLink.updateMany({
-    where: { userId: user.id, purpose: "password_reset", consumedAt: null },
-    data: { consumedAt: now },
-  });
-  const issued = await issueMagicLink(magicLinks, user.id, now, "password_reset");
+  const issued = await issueMagicLink(magicLinks, user.id, new Date(), "password_reset");
   return { ...issued, userId: user.id, email: user.email };
 }
 

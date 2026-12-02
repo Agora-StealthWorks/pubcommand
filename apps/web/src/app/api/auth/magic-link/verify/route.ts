@@ -31,7 +31,7 @@ function requestOrigin(request: Request) {
 }
 
 const INVALID = "/login?error=That sign-in link is invalid or expired.";
-const USED = `/login?error=${encodeURIComponent('That link was already used or replaced by a newer invite. If you are not signed in, click "Forgot your password?" below to set a password.')}`;
+const USED = `/login?error=${encodeURIComponent('That link was already used. If you are not signed in, click "Forgot your password?" below to set a password.')}`;
 
 /**
  * Where a refused link goes. People double-click Continue (or click again while the first click is

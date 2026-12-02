@@ -89,7 +89,7 @@ It's saved to your account, so it applies in all your organizations and in the p
 | --- | --- |
 | The email never arrived | Check your spam or junk folder. Links expire, so if it's old, ask for a new one. |
 | My invite link says it is invalid or expired | The link is too old (invites last 7 days) or was copied incompletely. Ask your admin to send a new invite. |
-| "That link was already used or replaced by a newer invite" | Each link works once, and only the newest invite email works. Go to the sign-in page and click **Forgot your password?** to set a password, or ask your admin for a new invite. If you are already signed in on that browser, the link simply takes you in. |
+| "That link was already used" | Each link works once, and once you use one link, your other invite or reset emails stop working. Go to the sign-in page and click **Forgot your password?** to set a password, or ask your admin for a new invite. If you are already signed in on that browser, the link simply takes you in. |
 | "You do not have access to any organization yet" | Your account exists but nobody has added you to an organization. Ask your organization admin to invite you. |
 | I was signed out on my own | For safety, PubCommand signs you out after **12 hours** without activity. Sign in again. |
 | I want to change my email address | You can't do this yourself yet. Ask PubCommand support. |

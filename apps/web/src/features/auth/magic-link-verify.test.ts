@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { rawPrisma } from "@pubcommand/db";
 import { GET as openLink, POST as continueLink } from "@/app/api/auth/magic-link/verify/route";
 import type * as auth from "@/lib/auth";
-import { createInviteLink, issuePasswordReset, refusedMagicLink, verifyMagicLink } from "@/lib/auth";
+import { checkPasswordReset, consumePasswordReset, createInviteLink, issuePasswordReset, refusedMagicLink, verifyMagicLink } from "@/lib/auth";
 
 // The signed-in user is normally read from the session cookie, which needs a request scope.
 const signedIn = vi.hoisted(() => ({ userId: null as string | null }));
@@ -69,10 +69,12 @@ describe("invite links clicked twice", () => {
     expect(errorOf(reopened)).toContain("already used");
   });
 
-  it("an invite replaced by a newer one gets the same message", async () => {
+  it("an earlier invite email still works after a newer one; using one retires the other", async () => {
     const older = await createInviteLink(userId);
-    await createInviteLink(userId);
-    expect(errorOf(await continueClick(older.token))).toContain("replaced by a newer invite");
+    const newer = await createInviteLink(userId);
+    expect(await verifyMagicLink(older.token)).toMatchObject({ userId });
+    expect(await refusedMagicLink(newer.token)).toEqual({ reason: "used", userId });
+    expect(errorOf(await continueClick(newer.token))).toContain("already used");
   });
 
   it("the link's owner, already signed in, is sent on instead of shown an error", async () => {
@@ -95,6 +97,15 @@ describe("invite links clicked twice", () => {
     } finally {
       signedIn.userId = null;
     }
+  });
+
+  it("an earlier reset email still works after asking again; using one retires the other", async () => {
+    const email = `double-click-${suffix}@example.com`;
+    const first = (await issuePasswordReset(email))!;
+    const second = (await issuePasswordReset(email))!;
+    expect(await checkPasswordReset(first.token)).toMatchObject({ userId });
+    expect(await consumePasswordReset(first.token)).toMatchObject({ userId });
+    expect(await checkPasswordReset(second.token)).toBeNull();
   });
 
   it("unknown tokens and reset tokens keep the generic message", async () => {
