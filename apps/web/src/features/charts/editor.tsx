@@ -1,7 +1,7 @@
 "use client";
 
 import { Button, Input, Label, Textarea } from "@pubcommand/ui";
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition, type PointerEvent as ReactPointerEvent } from "react";
 import { renderChart } from "../../../../../modules/charts/render";
 import {
   CHART_PERIODS,
@@ -107,7 +107,33 @@ function label(overlay: Overlay): string {
 type Drag =
   | { kind: "move"; id: string; startX: number; startY: number; origin: Overlay; rect: DOMRect }
   | { kind: "label"; key: string; startX: number; startY: number; origin: { x: number; y: number }; rect: DOMRect }
-  | { kind: "end"; id: string; end: 1 | 2; rect: DOMRect };
+  | { kind: "end"; id: string; end: 1 | 2; rect: DOMRect }
+  | { kind: "resize"; id: string; startX: number; width: number; origin: Overlay; rect: DOMRect };
+
+/** Overlays that grow or shrink with the corner handle (arrows have their own end handles). */
+const RESIZABLE = new Set<Overlay["type"]>(["image", "headline", "text", "callout", "dot"]);
+
+/** Scale an overlay's size by `k` from its size when the drag started. */
+function scaleOverlay(overlay: Overlay, origin: Overlay, k: number) {
+  const size = (n: number, min = 4, max = 600) => Math.min(max, Math.max(min, n * k));
+  if (overlay.type === "image" && origin.type === "image") overlay.w = Math.min(2, Math.max(0.01, origin.w * k));
+  else if (overlay.type === "dot" && origin.type === "dot") {
+    overlay.radius = size(origin.radius, 1, 80);
+    overlay.labelStyle.size = size(origin.labelStyle.size);
+  } else if (overlay.type === "callout" && origin.type === "callout") {
+    overlay.style.size = size(origin.style.size);
+    overlay.radius = Math.min(100, origin.radius * k);
+  } else if (overlay.type === "text" && origin.type === "text") overlay.style.size = size(origin.style.size);
+  else if (overlay.type === "headline" && origin.type === "headline") {
+    overlay.style.size = size(origin.style.size);
+    if (overlay.sub && origin.sub) overlay.sub.style.size = size(origin.sub.style.size);
+    if (overlay.box && origin.box) {
+      overlay.box.padX = Math.min(200, origin.box.padX * k);
+      overlay.box.padY = Math.min(200, origin.box.padY * k);
+      overlay.box.radius = Math.min(200, origin.box.radius * k);
+    }
+  }
+}
 
 export function ChartEditor(props: Props) {
   const [spec, setSpec] = useState<ChartSpec>(props.initialSpec);
@@ -133,6 +159,20 @@ export function ChartEditor(props: Props) {
   const headline = spec.overlays.find((overlay): overlay is HeadlineOverlay => overlay.type === "headline") ?? null;
   const typed = headline ? literalFigures(headline.text) : [];
   const selectedOverlay = spec.overlays.find((overlay) => overlay.id === selected) ?? null;
+
+  // The selected overlay's outline on the preview (px, relative to the preview box), measured after each render.
+  const [selectionBox, setSelectionBox] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+  useLayoutEffect(() => {
+    const host = previewRef.current;
+    const el = selected && host ? host.querySelector(`[data-overlay-id="${CSS.escape(selected)}"]`) : null;
+    if (!host || !el) {
+      setSelectionBox(null);
+      return;
+    }
+    const outer = host.getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    setSelectionBox({ left: box.left - outer.left, top: box.top - outer.top, width: box.width, height: box.height });
+  }, [selected, rendered.svg]);
 
   const update = useCallback((change: (draft: ChartSpec) => void) => {
     setSpec((current) => {
@@ -221,10 +261,25 @@ export function ChartEditor(props: Props) {
     event.stopPropagation();
   }
 
+  function onResizeDown(event: ReactPointerEvent<HTMLButtonElement>, id: string) {
+    const rect = svgRect();
+    const origin = spec.overlays.find((overlay) => overlay.id === id);
+    if (!rect || !origin || !selectionBox) return;
+    drag.current = { kind: "resize", id, startX: event.clientX, width: Math.max(8, selectionBox.width), origin: structuredClone(origin), rect };
+    previewRef.current?.setPointerCapture(event.pointerId);
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
   function onPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
     const current = drag.current;
     if (!current) return;
     const rect = current.rect;
+    if (current.kind === "resize") {
+      const k = Math.max(0.1, (current.width + event.clientX - current.startX) / current.width);
+      updateOverlay(current.id, (overlay) => scaleOverlay(overlay, current.origin, k));
+      return;
+    }
     const fx = (event.clientX - rect.left) / rect.width;
     const fy = (event.clientY - rect.top) / rect.height;
     const clamp = (v: number) => Math.min(1.2, Math.max(-0.2, v));
@@ -399,11 +454,34 @@ export function ChartEditor(props: Props) {
                     ))
                   : null,
               )}
+              {selectedOverlay && selectionBox && selectedOverlay.type !== "arrow" && selectedOverlay.type !== "band" ? (
+                <div
+                  aria-hidden
+                  className="pointer-events-none absolute rounded-sm border-2 border-dashed border-accent"
+                  style={{ left: selectionBox.left - 4, top: selectionBox.top - 4, width: selectionBox.width + 8, height: selectionBox.height + 8 }}
+                />
+              ) : null}
+              {selectedOverlay && selectionBox && RESIZABLE.has(selectedOverlay.type) ? (
+                <button
+                  type="button"
+                  aria-label="Resize"
+                  title="Drag to resize"
+                  onPointerDown={(event) => onResizeDown(event, selectedOverlay.id)}
+                  className="absolute h-5 w-5 -translate-x-1/2 -translate-y-1/2 cursor-nwse-resize rounded-sm border-2 border-white bg-accent shadow"
+                  style={{ left: selectionBox.left + selectionBox.width + 4, top: selectionBox.top + selectionBox.height + 4 }}
+                />
+              ) : null}
               {loading ? <div className="absolute inset-0 grid place-items-center bg-white/60 text-sm font-semibold text-muted">Loading data…</div> : null}
             </div>
             <p className="mt-2 text-xs text-muted">
-              Drag text, boxes, arrows, dots and images on the chart. Select an arrow to move its ends. The download is drawn by the same renderer.
+              Drag text, boxes, arrows, dots and images on the chart. Click one, then drag the square corner handle to resize it. Select an arrow to move its ends. The download is drawn by the
+              same renderer.
             </p>
+            {selectedOverlay ? (
+              <div className="mt-2">
+                <Inspector overlay={selectedOverlay} bars={series?.bars ?? []} onChange={(change) => updateOverlay(selectedOverlay.id, change)} />
+              </div>
+            ) : null}
           </div>
 
           {seriesError ? <p className="rounded-md border border-[#fecdca] bg-[#fef3f2] px-3 py-2 text-sm text-[#912018]">{seriesError}</p> : null}
@@ -447,6 +525,15 @@ export function ChartEditor(props: Props) {
                   Back to templates
                 </a>
               </div>
+              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
+                <span className="text-sm font-semibold text-ink">Download</span>
+                {DOWNLOADS.map((item) => (
+                  <Button key={item.format} type="button" variant="secondary" size="sm" onClick={() => save({ thenDownload: item.format })} disabled={saving || !series}>
+                    {item.label}
+                  </Button>
+                ))}
+              </div>
+              <p className="mt-1 text-xs text-muted">A download also saves this example as a chart, so every figure can be traced. It does not change the template.</p>
               {notice ? <p className={`mt-2 text-sm ${notice.tone === "ok" ? "text-[#067647]" : "text-[#912018]"}`}>{notice.text}</p> : null}
             </div>
           ) : (
@@ -829,7 +916,7 @@ export function ChartEditor(props: Props) {
             ))}
             {spec.overlays.length === 0 ? <li className="px-3 py-2 text-sm text-muted">No annotations.</li> : null}
           </ul>
-          {selectedOverlay ? <Inspector overlay={selectedOverlay} bars={series?.bars ?? []} onChange={(change) => updateOverlay(selectedOverlay.id, change)} /> : null}
+          {selectedOverlay ? <p className="mt-2 text-xs text-muted">The selected item&apos;s settings are under the chart.</p> : null}
           <p className="mt-2 text-xs text-muted">Points like &ldquo;bars from the end&rdquo; follow the data when you change the ticker or period.</p>
         </Panel>
       </section>
