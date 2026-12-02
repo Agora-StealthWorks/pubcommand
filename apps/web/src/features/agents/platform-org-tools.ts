@@ -6,6 +6,7 @@ import { mainBrain } from "../main-brain/db";
 import { syncPushDown } from "../main-brain/push";
 import type { AgentContext } from "./context";
 import { ToolError, UUID, str, type Tool } from "./tool-kit";
+import { onOrgBrandCreated, onOrgBrandDeleted, onOrgBrandRenamed } from "../publications/org-brand";
 
 /**
  * Platform agents with "Can make admin changes": restructure organizations and their Brains.
@@ -198,6 +199,8 @@ export const PLATFORM_ORG_TOOLS: Tool[] = [
       const created = await db.brand.create({ data: { organizationId: target.id, name, slug, niche, audience: str(args, "audience", 1000)?.trim() || null } });
       await db.workspace.create({ data: { organizationId: target.id, brandId: created.id, name: "General", slug: "general" } });
       await appendOrgAudit(target.id, { actorId: ctx.agent.userId, action: "brand.created", targetType: "brand", targetId: created.id, metadata: { name, via: "ai_agent" } });
+      // One brand record: its registry brand (same id) under the organization's publisher.
+      await onOrgBrandCreated(target.id, created.id, ctx.agent.userId);
       await appendPlatformAudit({ actorId: ctx.agent.userId, action: "agents.admin.brand.created", targetType: "brand", targetId: created.id, metadata: { reason, organization: target.slug, name, niche } });
       return { data: { organization: target.slug, brand: { id: created.id, name, slug, niche } }, targetType: "brand", targetId: created.id };
     },
@@ -226,6 +229,7 @@ export const PLATFORM_ORG_TOOLS: Tool[] = [
       if (Object.keys(data).length === 0) throw new ToolError("Give a new name, niche or audience.");
       await tenantDb(target.id).brand.updateMany({ where: { id: found.id }, data });
       await appendOrgAudit(target.id, { actorId: ctx.agent.userId, action: "brand.updated", targetType: "brand", targetId: found.id, metadata: { ...data, via: "ai_agent" } });
+      if (name) await onOrgBrandRenamed(found.id, name, ctx.agent.userId);
       await appendPlatformAudit({ actorId: ctx.agent.userId, action: "agents.admin.brand.updated", targetType: "brand", targetId: found.id, metadata: { reason, organization: target.slug, from: found, to: data } });
       return { data: { organization: target.slug, brand: { ...found, ...data } }, targetType: "brand", targetId: found.id };
     },
@@ -257,6 +261,7 @@ export const PLATFORM_ORG_TOOLS: Tool[] = [
       if (contents.length) throw new ToolError(`${found.name} is not empty (${contents.map(([what, n]) => `${n} ${what}`).join(", ")}). Move or remove those first; a person can remove a full brand in Settings → Brands.`);
       await db.exclusion.deleteMany({ where: { brandId: found.id } });
       await db.brand.deleteMany({ where: { id: found.id } });
+      await onOrgBrandDeleted(found.id, [], ctx.agent.userId);
       await appendOrgAudit(target.id, { actorId: ctx.agent.userId, action: "brand.deleted", targetType: "brand", targetId: found.id, metadata: { name: found.name, via: "ai_agent" } });
       await appendPlatformAudit({ actorId: ctx.agent.userId, action: "agents.admin.brand.deleted", targetType: "brand", targetId: found.id, metadata: { reason, organization: target.slug, name: found.name } });
       return { data: { organization: target.slug, removed: found.name }, targetType: "brand", targetId: found.id };

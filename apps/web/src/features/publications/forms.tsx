@@ -77,10 +77,10 @@ export function BrandEditForm({ brand, linkedBrandId, orgBrands }: { brand: { id
 
 /**
  * Move every publication of a brand to another brand, then (ticked by default) fold the emptied brand into it
- * (move-brand.ts). A brand with no publications gets just the fold. Brands linked to a PubCommand brand can't be folded.
+ * (move-brand.ts). A brand with no publications gets just the fold. A brand of an organization folds with its
+ * organization brand (one brand record).
  */
 export function BrandMoveForm({ brand, count, linked, targets }: { brand: { id: string; name: string }; count: number; linked: boolean; targets: { id: string; label: string }[] }) {
-  if (!count && linked) return null;
   const n = `${count} publication${count === 1 ? "" : "s"}`;
   const picker = (
     <label className={`${label} md:col-span-2`}>
@@ -93,7 +93,7 @@ export function BrandMoveForm({ brand, count, linked, targets }: { brand: { id: 
   );
   if (!count) {
     return (
-      <EditBox title="Fold into another brand" note={<>{brand.name} has no publications. Folding removes it and keeps &ldquo;{brand.name}&rdquo; as another name of the brand you pick, so Reporting, promos and the Brain show that brand instead.</>}>
+      <EditBox title="Fold into another brand" note={<>{brand.name} has no publications. Folding removes it{linked ? " and its organization brand (its Brain notes and editors move to the brand you pick)" : ""} and keeps &ldquo;{brand.name}&rdquo; as another name of the brand you pick, so Reporting, promos and the Brain show that brand instead.</>}>
         {targets.length ? (
           <form action={foldBrandAction} className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <input type="hidden" name="id" value={brand.id} />
@@ -115,12 +115,10 @@ export function BrandMoveForm({ brand, count, linked, targets }: { brand: { id: 
         <form action={moveBrandPublicationsAction} className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <input type="hidden" name="id" value={brand.id} />
           {picker}
-          {linked ? null : (
-            <label className="flex min-h-11 items-center gap-2 text-sm md:col-span-2">
-              <input type="checkbox" name="fold" defaultChecked className="h-4 w-4" />
-              Then remove {brand.name} and keep its name as another name of the new brand (Reporting, promos and the Brain follow)
-            </label>
-          )}
+          <label className="flex min-h-11 items-center gap-2 text-sm md:col-span-2">
+            <input type="checkbox" name="fold" defaultChecked className="h-4 w-4" />
+            Then remove {brand.name} and keep its name as another name of the new brand (Reporting, promos and the Brain follow{linked ? "; its organization brand goes too, with its notes and editors moved" : ""})
+          </label>
           <label className="flex min-h-11 items-center gap-2 text-sm md:col-span-2">
             <input type="checkbox" name="confirm" required className="h-4 w-4" />
             Yes, move all {n} and their lists, emails and promos

@@ -17,6 +17,7 @@ import { foldPublisherIntoBrand, makeListOf, syncListsToAssignments } from "./me
 import { addPublicationToSetup } from "./setup-record";
 import { markCopiesStale, placeListUnder } from "./structure";
 import { recheckReviewsNamed } from "../promo-model/registry-links";
+import { unifyBrandIds } from "../publications/one-brand";
 
 /**
  * Admin → iSpy → Publications, the simple way: Group → Publisher (a PubCommand organization) →
@@ -237,6 +238,8 @@ export async function saveBrandAction(formData: FormData) {
   if ("error" in row) go(back, { error: row.error });
   if (row.renamed) await appendOrgAudit(row.renamed.organizationId, { actorId: staff.userId, action: "brand.updated", targetType: "brand", targetId: row.renamed.brandId, metadata: { via: "registry", name } });
   await audit(staff.userId, id ? "ispy.brand.updated" : "ispy.brand.created", "ispy_brand", row.id, { linked: Boolean(linkedBrandId) });
+  // Linked: the registry row takes the organization brand's id (one brand record).
+  if (linkedBrandId) await ispyDb((tx) => unifyBrandIds(tx, staff.userId, [row.id]));
   // Unlinked promo fields that name the brand link to its publisher now (after the response; never fails the save).
   recheckReviewsNamed([name, ...data.aliases], staff.userId, "registry_form");
   // No PubCommand brand picked: under a publisher linked to an organization, it gets (or makes) that organization's brand.

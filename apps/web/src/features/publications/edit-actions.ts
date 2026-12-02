@@ -6,6 +6,7 @@ import { uuidOrNull } from "../ispy/console-form";
 import { scheduleRecordNotes } from "./brain-notes";
 import { confirmGuruPublisher, editBrand, editGuru, editGuruBio, editPublicationIdentity, editPublicationSetup, editPublisher, setGuruPublicationRole, type EditResult } from "./edit";
 import { foldEmptyBrand, moveBrandNotice, moveBrandPublications } from "./move-brand";
+import { currentBrandId } from "./one-brand";
 import { recordPath } from "./urls";
 
 /** Profile edits (console → Publications → a record). platform.ispy.manage; the edits and their audits are in edit.ts. */
@@ -35,7 +36,14 @@ export async function editPublisherAction(formData: FormData) {
 }
 
 export async function editBrandAction(formData: FormData) {
-  await run(formData, "ispy_brand", recordPath.brand, editBrand);
+  const staff = await requireIspyStaff();
+  const id = uuidOrNull(formData.get("id"));
+  if (!id) redirect("/publications");
+  const result = await editBrand(staff.userId, id, values(formData));
+  // Linking may have given it its organization brand's id (one brand record): notes and the page use the id now.
+  const now = (await currentBrandId(id)) ?? id;
+  if (result.ok) scheduleRecordNotes("ispy_brand", now);
+  done(recordPath.brand(now), result);
 }
 
 /** "Move publications to another brand" on a brand's page (move-brand.ts). */

@@ -1,10 +1,12 @@
-import { appendPlatformAudit } from "@pubcommand/db";
+import { appendOrgAudit, appendPlatformAudit } from "@pubcommand/db";
 import { ispyDb } from "../ispy/db";
 import { aliasesToAdd } from "../ispy/merge";
 import { clearRegistryCache, recheckReviewsNamed } from "../promo-model/registry-links";
 import { saveRegistryPublication } from "../ispy/registry-save";
 import { scheduleRecordNotes } from "./brain-notes";
 import { moveSetupRecordToBrand, repointMasterNotes } from "./setup-record-move";
+import { orgBrandLeftovers } from "./one-brand";
+import type { IspyTx } from "../ispy/db";
 import { normalizeName } from "../promo-model/registry-core";
 
 /**
@@ -145,8 +147,8 @@ export type FoldBrandResult = { ok: true; into: string; aliasesAdded: string[] }
  * and its name and aliases become aliases of the brand picked, so text that still names it (sales sheets, promo fields,
  * the Brain) resolves to that one record. Reporting's affiliate (features/reporting/queries.ts SALES), the registry
  * cache and unlinked promo fields that name it follow at once; the Brain note of the removed brand is withdrawn and the
- * kept brand's note rewritten. A brand linked to a PubCommand organization's brand is refused (unlink it first, as
- * Remove does). Audited `ispy.brand.merged` { into, intoName, fromName, aliasesAdded, via: "fold" }, like Merge. It is
+ * kept brand's note rewritten. A brand of an organization folds together with its organization brand (foldOrgBrand:
+ * one brand record), refused, with nothing changed, while that organization brand still has its own data. Audited `ispy.brand.merged` { into, intoName, fromName, aliasesAdded, via: "fold" }, like Merge. It is
  * mergeBrandInto (features/ispy/merge.ts) for an empty brand, allowed across publishers since nothing live moves.
  */
 export async function foldEmptyBrand(fromId: string, intoId: string, actorId: string): Promise<FoldBrandResult> {
@@ -158,22 +160,93 @@ export async function foldEmptyBrand(fromId: string, intoId: string, actorId: st
     if (!from) return { ok: false as const, error: "That brand no longer exists." };
     if (!into || into.publisher.deletedAt) return { ok: false as const, error: "The brand you picked no longer exists." };
     if (from.publisher.feed !== into.publisher.feed) return { ok: false as const, error: "Brands of different feeds can't be folded together." };
-    if (from.linkedBrandId) return { ok: false as const, error: `${from.name} is linked to a PubCommand organization's brand. Unlink it first (Edit brand → PubCommand brand: not linked).` };
     const left = await tx.ispyPublication.count({ where: { brandId: fromId, deletedAt: null } });
     if (left) return { ok: false as const, error: `${from.name} still has ${left} publication${left === 1 ? "" : "s"}. Move them first.` };
+    // One brand record: a brand of an organization folds with its organization brand (foldOrgBrand), never half.
+    let orgFold: { organizationId: string; removedName: string; sourceRefs: string[] } | null = null;
+    if (from.linkedBrandId) {
+      // Throws FoldRefused (rolls the whole fold back) when the organization brand can't go.
+      orgFold = await foldOrgBrand(tx, from.linkedBrandId, into.linkedBrandId, from.name, into.name, actorId);
+    }
     const added = aliasesToAdd(into, from);
     await tx.ispyBrand.update({ where: { id: fromId }, data: { deletedAt: new Date() } });
     await tx.ispyBrand.update({ where: { id: intoId }, data: { aliases: [...into.aliases, ...added] } });
     // Removed publications that still point at it: they follow under the same publisher (as Merge does); under another
     // publisher they lose the brand (as Remove does), so a restored one never has another publisher's brand.
     await tx.ispyPublication.updateMany({ where: { brandId: fromId }, data: { brandId: into.publisherId === from.publisherId ? intoId : null } });
-    return { ok: true as const, into: into.name, from: from.name, aliasesAdded: added, names: [from.name, ...from.aliases] };
+    return { ok: true as const, into: into.name, from: from.name, aliasesAdded: added, names: [from.name, ...from.aliases], orgFold, intoBrand: into.linkedBrandId, removedBrandId: from.linkedBrandId };
+  }, { timeout: 120_000 }).catch((error: unknown) => {
+    if (error instanceof FoldRefused) return { ok: false as const, error: error.message };
+    throw error;
   });
   if (!done.ok) return done;
+  if (done.orgFold) await appendOrgAudit(done.orgFold.organizationId, { actorId, action: "brand.deleted", targetType: "brand", targetId: done.removedBrandId ?? fromId, metadata: { name: done.orgFold.removedName, via: "fold", into: done.intoBrand } });
+  if (done.orgFold && done.intoBrand) await repointMasterNotes(done.orgFold.organizationId, done.intoBrand, done.orgFold.sourceRefs).catch((error: unknown) => console.error("[publications] master note repoint failed", error));
   await appendPlatformAudit({ actorId, action: "ispy.brand.merged", targetType: "ispy_brand", targetId: fromId, metadata: { into: intoId, intoName: done.into, fromName: done.from, aliasesAdded: done.aliasesAdded, via: "fold" } });
   clearRegistryCache();
   scheduleRecordNotes("ispy_brand", fromId);
   scheduleRecordNotes("ispy_brand", intoId);
   recheckReviewsNamed(done.names, actorId, "brand_fold");
   return { ok: true, into: done.into, aliasesAdded: done.aliasesAdded };
+}
+
+/** Rows that move with a Publication Setup record (setup-record-move.ts), so they never block a fold up front. */
+const SETUP_FOLLOWERS = new Set(["calendar_issues", "calendar_list_mappings", "calendar_promos", "testimonials", "testimonial_capture_links", "track_record_services"]);
+
+/** Table names → words people know, for the "still has" message of a fold. */
+const TABLE_WORDS: Record<string, string> = {
+  forms: "forms", funnels: "funnels", web_sites: "websites", text_sites: "Mini-Blogs", charts: "charts", chart_projects: "chart projects",
+  promos: "promos", calendar_promos: "calendar promos", calendar_events: "calendar events", testimonials: "testimonials",
+  track_calls: "Track Record calls", track_portfolios: "Track Record portfolios", support_records: "Support articles", intel_videos: "Intel videos",
+  intel_emails: "Intel emails", research_projects: "research projects", custom_domains: "custom domains", memberships: "members limited to it", roles: "roles limited to it",
+};
+
+/**
+ * The organization side of folding a brand of an organization into another brand of the same organization: its
+ * Publication Setup records (archived ones too) move with their issues and the rest (setup-record-move.ts); its Brain
+ * notes, editors and Master Brain copies move; then, when nothing else is left (orgBrandLeftovers: forms, websites,
+ * promos, members limited to it…), the organization brand is removed (its set-up rows go with it, as Settings → Brands
+ * → Remove does). Refused, with what is left, otherwise. The caller audits `brand.deleted` (via fold) on the organization.
+ */
+class FoldRefused extends Error {}
+
+async function foldOrgBrand(tx: IspyTx, fromBrandId: string, intoBrandId: string | null, fromName: string, intoName: string, actorId: string): Promise<{ organizationId: string; removedName: string; sourceRefs: string[] }> {
+  const refuse = (error: string): never => {
+    throw new FoldRefused(error);
+  };
+  if (!intoBrandId) return refuse(`${fromName} is a brand of a PubCommand organization, and ${intoName} is not. Link ${intoName} to that organization's brand first (Edit brand).`);
+  const [fromBrand, intoBrand] = await Promise.all([fromBrandId, intoBrandId].map((id) => tx.brand.findUnique({ where: { id }, select: { id: true, organizationId: true, name: true } })));
+  if (!fromBrand) return refuse(`${fromName}'s organization brand no longer exists.`);
+  if (!intoBrand) return refuse(`${intoName}'s organization brand no longer exists.`);
+  if (fromBrand.organizationId !== intoBrand.organizationId) return refuse(`${fromName} and ${intoName} are brands of different organizations.`);
+  // What would be left once Setup records, notes and editors move: refused before anything moves.
+  const leftBefore = (await orgBrandLeftovers(tx, fromBrandId)).filter((l) => l.table !== "calendar_publications" && !SETUP_FOLLOWERS.has(l.table));
+  const [members, roles] = await Promise.all([tx.membership.count({ where: { brandId: fromBrandId } }), tx.role.count({ where: { brandId: fromBrandId } })]);
+  const blocking = [...leftBefore.map((l) => ({ what: TABLE_WORDS[l.table] ?? l.table.replace(/_/g, " "), n: l.rows })), ...(members ? [{ what: "members limited to it", n: members }] : []), ...(roles ? [{ what: "roles limited to it", n: roles }] : [])];
+  if (blocking.length) return refuse(`${fromName} still has ${blocking.map((r) => `${r.n} ${r.what}`).join(", ")} in its organization. Move or remove them there first.`);
+  for (const rec of await tx.calendarPublication.findMany({ where: { brandId: fromBrandId }, select: { id: true } })) {
+    const moved = await moveSetupRecordToBrand(tx, rec.id, intoBrandId, actorId);
+    if (!moved.ok) return refuse(`${fromName} still has a Publication Setup publication that can't move: ${moved.error}.`);
+  }
+  // Brain notes, editors and Master Brain copies move to the kept brand.
+  const notes = await tx.knowledgePage.findMany({ where: { brandId: fromBrandId }, select: { sourceRef: true } });
+  await tx.knowledgePage.updateMany({ where: { brandId: fromBrandId }, data: { brandId: intoBrandId } });
+  for (const e of await tx.pubEditor.findMany({ where: { brandId: fromBrandId }, select: { id: true, slug: true } })) {
+    let slug = e.slug;
+    for (let n = 2; await tx.pubEditor.findFirst({ where: { brandId: intoBrandId, slug }, select: { id: true } }); n += 1) slug = `${e.slug}-${n}`;
+    await tx.pubEditor.update({ where: { id: e.id }, data: { brandId: intoBrandId, slug } });
+  }
+  await tx.mainBrainNote.updateMany({ where: { originBrandId: fromBrandId }, data: { originBrandId: intoBrandId } });
+  const left = await orgBrandLeftovers(tx, fromBrandId);
+  const rows = left.map((l) => ({ what: TABLE_WORDS[l.table] ?? l.table.replace(/_/g, " "), n: l.rows }));
+  if (rows.length) return refuse(`${fromName} still has ${rows.map((r) => `${r.n} ${r.what}`).join(", ")} in its organization. Move or remove them there first.`);
+  // Columns that name the brand without a foreign key follow the kept brand.
+  await tx.ispyPublisher.updateMany({ where: { linkedBrandId: fromBrandId }, data: { linkedBrandId: intoBrandId } });
+  await tx.intelEmail.updateMany({ where: { assignedBrandId: fromBrandId }, data: { assignedBrandId: intoBrandId } });
+  await tx.intelVideo.updateMany({ where: { assignedBrandId: fromBrandId }, data: { assignedBrandId: intoBrandId } });
+  await tx.exclusion.deleteMany({ where: { brandId: fromBrandId } });
+  await tx.brand.delete({ where: { id: fromBrandId } });
+  await tx.ispyPublication.updateMany({ where: { linkedBrandId: fromBrandId }, data: { linkedBrandId: intoBrandId } });
+  await tx.ispyBrand.updateMany({ where: { linkedBrandId: fromBrandId }, data: { linkedBrandId: null } });
+  return { organizationId: fromBrand.organizationId, removedName: fromBrand.name, sourceRefs: notes.map((n) => n.sourceRef).filter((r): r is string => Boolean(r)) };
 }

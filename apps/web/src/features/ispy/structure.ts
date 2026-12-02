@@ -2,6 +2,7 @@ import { appendPlatformAudit, organizationHasModule } from "@pubcommand/db";
 import { canonListName, sameRegistryName } from "../../../../../modules/ispy/index";
 import { ispyDb, type IspyTx } from "./db";
 import { movePublicationTo, syncListsToAssignments } from "./merge";
+import { reidentifyBrand } from "../publications/one-brand";
 
 /**
  * How iSpy lines up with PubCommand (AGENTS.md, "Hierarchy and Alternative Terms"):
@@ -54,7 +55,7 @@ export async function ensurePublisherForOrg(tx: IspyTx, organizationId: string, 
  * The iSpy brand for a PubCommand brand under a publisher: the one linked to it, else an
  * unlinked one of that publisher with its name (then linked), else a new one.
  */
-export async function ensureIspyBrand(tx: IspyTx, publisherId: string, pubcommandBrandId: string): Promise<string | null> {
+async function ensureIspyBrandRow(tx: IspyTx, publisherId: string, pubcommandBrandId: string): Promise<string | null> {
   const brand = await tx.brand.findUnique({ where: { id: pubcommandBrandId }, select: { name: true } });
   if (!brand) return null;
   const mine = await tx.ispyBrand.findMany({ where: { publisherId, deletedAt: null }, select: { id: true, name: true, aliases: true, linkedBrandId: true } });
@@ -86,7 +87,20 @@ export async function ensureIspyBrand(tx: IspyTx, publisherId: string, pubcomman
     }
     return elsewhere.id;
   }
-  return (await tx.ispyBrand.create({ data: { publisherId, name: brand.name, linkedBrandId: pubcommandBrandId }, select: { id: true } })).id;
+  // One brand record: the organization brand's id, unless a removed or unlinked registry brand still holds it
+  // (reidentifyBrand moves a removed holder aside; brandDrift reports the rest).
+  const free = !(await tx.ispyBrand.findUnique({ where: { id: pubcommandBrandId }, select: { id: true } }));
+  return (await tx.ispyBrand.create({ data: { ...(free ? { id: pubcommandBrandId } : {}), publisherId, name: brand.name, linkedBrandId: pubcommandBrandId }, select: { id: true } })).id;
+}
+
+/**
+ * The registry brand of an organization brand under `publisherId` (linked, linked by name, moved from another
+ * publisher, or made), always with the organization brand's id: one brand record (features/publications/one-brand.ts).
+ */
+export async function ensureIspyBrand(tx: IspyTx, publisherId: string, pubcommandBrandId: string): Promise<string | null> {
+  const id = await ensureIspyBrandRow(tx, publisherId, pubcommandBrandId);
+  if (!id || id === pubcommandBrandId) return id;
+  return (await reidentifyBrand(tx, id, pubcommandBrandId, null)) ? pubcommandBrandId : id;
 }
 
 export type RecordRow = { id: string; code: string; dedicatedCode: string | null; name: string; brandId: string };

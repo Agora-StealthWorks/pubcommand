@@ -28,6 +28,7 @@ describe("moving a brand's publications to another brand", () => {
     const brand = await db.brand.create({ data: { organizationId: org.id, name: `Move Brand ${S}`, slug: `mv-${suffix}`, niche: "finance" } });
     const user = await db.user.create({ data: { email: `mv-${suffix}@example.com`, name: "Move staff" } });
     Object.assign(ids, { plan: plan.id, org: org.id, brand: brand.id, user: user.id });
+    ids.brand3 = (await db.brand.create({ data: { organizationId: org.id, name: `Linked Empty PC ${S}`, slug: `mvl-${suffix}`, niche: "finance" } })).id;
     ids.brand2 = (await db.brand.create({ data: { organizationId: org.id, name: `Paradigm PC ${S}`, slug: `mvp-${suffix}`, niche: "finance" } })).id;
     ids.cal3 = (await tenantDb(org.id).calendarPublication.create({ data: { organizationId: org.id, brandId: brand.id, code: `AL${S.slice(0, 4)}`, name: `Alpha Letter ${S}`, slug: `al-${suffix}` } })).id;
     ids.issue = (await tenantDb(org.id).calendarIssue.create({ data: { organizationId: org.id, brandId: brand.id, publicationCode: `AL${S.slice(0, 4)}`, title: `Issue ${S}` } })).id;
@@ -50,16 +51,17 @@ describe("moving a brand's publications to another brand", () => {
       // A record-linked publication moving to the brand linked to its record, under the organization's publisher.
       ids.pubrOrg = (await tx.ispyPublisher.create({ data: { name: `Org Publishing ${S}`, type: "INTERNAL", linkedOrganizationId: ids.org } })).id;
       ids.orgFrom = (await tx.ispyBrand.create({ data: { publisherId: ids.pubrOrg, name: `Org Old ${S}` } })).id;
-      ids.orgInto = (await tx.ispyBrand.create({ data: { publisherId: ids.pubrOrg, name: `Org New ${S}`, linkedBrandId: ids.brand } })).id;
+      // One brand record: a linked registry brand has its organization brand's id.
+      ids.orgInto = (await tx.ispyBrand.create({ data: { id: ids.brand, publisherId: ids.pubrOrg, name: `Org New ${S}`, linkedBrandId: ids.brand } })).id;
       ids.p4 = (await tx.ispyPublication.create({ data: { publisherId: ids.pubrOrg, brandId: ids.orgFrom, name: `Letter Four ${S}`, linkedCalendarPublicationId: ids.cal2, linkedBrandId: ids.brand, linkedOrganizationId: ids.org } })).id;
       // A removed publication of Founders (fold across publishers must not give it Paradigm's brand).
       ids.gone = (await tx.ispyPublication.create({ data: { publisherId: ids.pubrA, brandId: ids.from, name: `Gone Letter ${S}`, deletedAt: new Date() } })).id;
       // An empty brand linked to a PubCommand brand: never folded.
-      ids.linkedEmpty = (await tx.ispyBrand.create({ data: { publisherId: ids.pubrA, name: `Linked Empty ${S}`, linkedBrandId: ids.brand } })).id;
+      ids.linkedEmpty = (await tx.ispyBrand.create({ data: { id: ids.brand3, publisherId: ids.pubrA, name: `Linked Empty ${S}`, linkedBrandId: ids.brand3 } })).id;
       // Record move: Founders Org brand (unlinked) holds Alpha Letter, whose record is in Move Brand; the target is
       // linked to another PubCommand brand of the same organization.
       ids.tfFrom = (await tx.ispyBrand.create({ data: { publisherId: ids.pubrOrg, name: `TF ${S}` } })).id;
-      ids.ppInto = (await tx.ispyBrand.create({ data: { publisherId: ids.pubrOrg, name: `PP ${S}`, linkedBrandId: ids.brand2 } })).id;
+      ids.ppInto = (await tx.ispyBrand.create({ data: { id: ids.brand2, publisherId: ids.pubrOrg, name: `PP ${S}`, linkedBrandId: ids.brand2 } })).id;
       ids.p5 = (await tx.ispyPublication.create({ data: { publisherId: ids.pubrOrg, brandId: ids.tfFrom, name: `Alpha Letter ${S}`, code: `AL${S.slice(0, 4)}`, linkedCalendarPublicationId: ids.cal3, linkedBrandId: ids.brand, linkedOrganizationId: ids.org } })).id;
       ids.l1 = (await tx.ispyList.create({ data: { publisherId: ids.pubrA, publicationId: ids.p1, name: `Letter One Daily ${S}` } })).id;
     });
@@ -82,7 +84,7 @@ describe("moving a brand's publications to another brand", () => {
     await tenantDb(ids.org).calendarPublication.deleteMany({ where: { id: { in: [ids.cal, ids.cal2, ids.cal3] } } });
     await db.platformAuditLog.deleteMany({ where: { actorId: ids.user } }).catch(() => undefined);
     await db.user.deleteMany({ where: { id: ids.user } });
-    await db.brand.deleteMany({ where: { id: { in: [ids.brand, ids.brand2] } } });
+    await db.brand.deleteMany({ where: { id: { in: [ids.brand, ids.brand2, ids.brand3] } } });
     await db.organization.deleteMany({ where: { id: ids.org } });
     await db.plan.deleteMany({ where: { id: ids.plan } });
   });
