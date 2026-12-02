@@ -3,7 +3,7 @@ import { EDITOR_FIELDS, PUBLICATION_FIELDS, type FieldDef } from "../../../../..
 import { PUBLISHER_TYPES, isOneOf } from "../../../../../modules/ispy/index";
 import { ispyDb } from "../ispy/db";
 import { pushRegistryToSetup, setupRecordNotice, warningText } from "../ispy/setup-sync";
-import { clearRegistryCache, normalizeName, normalizePubCode, refreshPromoTypes } from "../promo-model/registry-links";
+import { clearRegistryCache, normalizeName, normalizePubCode, recheckReviewsNamed, refreshPromoTypes } from "../promo-model/registry-links";
 import { formFrom, saveEditorRecord, savePublicationRecord } from "../pubsetup/records";
 import { GURU_ROLE_LABELS, isGuruRole } from "./guru-roles";
 import { applyRegistryBrandLink, renameOrgBrandOf } from "./org-brand";
@@ -59,6 +59,8 @@ export async function editPublisher(actorId: string, id: string, v: Values): Pro
   await ispyDb((tx) => tx.ispyPublisher.update({ where: { id }, data }));
   clearRegistryCache();
   await audit(actorId, "ispy.publisher.updated", "ispy_publisher", id, before.linkedOrganizationId, { via: "profile", renamed: before.name !== name, type: data.type, aliases: aliases.length });
+  // Unlinked promo fields that name it (its name or an alias) link now (after the response; never fails the save).
+  recheckReviewsNamed([name, ...aliases], actorId, "profile");
   return { ok: true, notice: `${name} saved.` };
 }
 
@@ -91,6 +93,8 @@ export async function editBrand(actorId: string, id: string, v: Values): Promise
   if (!step.ok) return step;
   clearRegistryCache();
   await audit(actorId, "ispy.brand.updated", "ispy_brand", id, b.publisher.linkedOrganizationId, { via: "profile", linked: Boolean(linkedBrandId) });
+  // Unlinked promo fields that name the brand (its name or an alias) link to its publisher now (never fails the save).
+  recheckReviewsNamed([name, ...aliases], actorId, "profile");
   if (step.renamed) await appendOrgAudit(step.renamed.organizationId, { actorId, action: "brand.updated", targetType: "brand", targetId: step.renamed.brandId, metadata: { via: "registry", name } });
   return { ok: true, notice: `${name} saved.` };
 }

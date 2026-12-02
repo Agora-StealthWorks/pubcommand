@@ -34,6 +34,20 @@ The rule for coding agents is in `AGENTS.md` ("One record per real thing").
    leading "the", punctuation and "&" vs "and". When it matches no record, or more than one, it goes to a review list
    (Console → Publications → **Unlinked promo fields**). It never creates a new record by itself; only a person does
    that, from the review list or the Publications page.
+   **Publisher text resolves in this order** (`registry-core.ts#resolvePublisher`), each step only when the one before
+   matched nothing: (1) a live publisher's name, alias or linked organization's name (or a sending domain); (2) a live
+   brand's name or alias (`ispy_brands`: "Money and Markets", "The Oxford Club") → that brand's publisher; (3) an old
+   name of a publisher or brand that was merged or folded into another ("Make it a brand of", Merge) → the live
+   publisher it ended up in. The merge pointer is the platform audit (`ispy.publisher.merged`,
+   `ispy.publisher.made_brand`, `ispy.brand.merged`: the removed record is the target, the keeper in `into` /
+   `intoId`); chains are followed, and a removed record with no pointer is never guessed. Several matches are narrowed
+   by the promo's organization, then by sending domains; matches of different publishers that nothing tells apart are
+   ambiguous and go to review. Brands and old names of a publisher hidden from other organizations are hidden with it.
+   Open review rows are **re-checked** against the registry as it is now: every night at the end of
+   `promo-model.link-registry`, on demand (`promo-model.reresolve-reviews`, dry run supported, or **Re-check all** on
+   Unlinked promo fields), and right after a publisher or brand is added, renamed, given aliases, merged or made a brand
+   of another (only the rows naming it). A row whose text now names one record links the promo where that link is empty
+   and closes; links a person set are never touched (`registry-links.ts#recheckOpenReviews`).
 5. **Missing field? Add it to the owner.** When a feature needs something about a publication (a pub code, its funnel
    position), the field goes on the publication, and the feature reads it from there.
 6. **One edit place.** Each owner has one page where admins edit it, and every change there is audited.

@@ -1,11 +1,13 @@
 import { defineJob } from "@/lib/jobs/types";
-import { runLinkRegistry } from "@/features/promo-model/registry-links";
+import { recheckOpenReviews, runLinkRegistry } from "@/features/promo-model/registry-links";
 
 /**
  * Promo Model: link every live promo to the Publications registry (publisher, publication, gurus) from its legacy
  * text, where the links are empty. Never overwrites a link and never touches links a person set; what does not
  * resolve goes to Publications → Unlinked promo fields. Idempotent. Runs nightly, after each Promo Model backfill,
- * and from Usage → Jobs → Run now; a single promo is linked right after its review finishes.
+ * and from Usage → Jobs → Run now; a single promo is linked right after its review finishes. At its end it re-checks
+ * the open review rows against the registry as it is now (brand names, old names of merged publishers): the
+ * promo-model.reresolve-reviews job's work.
  */
 export const promoModelLinkRegistry = defineJob({
   name: "promo-model.link-registry",
@@ -15,6 +17,8 @@ export const promoModelLinkRegistry = defineJob({
   async run(ctx) {
     const result = await runLinkRegistry();
     ctx.log(`Linked ${result.publishersLinked} publishers, ${result.publicationsLinked} publications, ${result.gurusLinked} gurus on ${result.promos} promos; ${result.reviewsOpened} new review rows; ${result.typesChanged} types changed; ${result.skippedStaff} set by staff.`);
-    return result;
+    const recheck = await recheckOpenReviews({ via: "link_job" });
+    ctx.log(`Re-checked ${recheck.reviews} open review rows: ${recheck.resolved} now resolve and closed (${recheck.promosLinked} promos linked); ${recheck.conflicts} conflicts left for staff.`);
+    return { ...result, recheck: { reviews: recheck.reviews, resolved: recheck.resolved, promosLinked: recheck.promosLinked, conflicts: recheck.conflicts } };
   },
 });

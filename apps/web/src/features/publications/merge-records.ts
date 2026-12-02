@@ -3,7 +3,7 @@ import { appendPlatformAudit, type Prisma } from "@pubcommand/db";
 import { ispyDb, type IspyTx } from "../ispy/db";
 import { aliasesToAdd, deleteDuplicateInboxes, mergeBrandInto, mergeGuruInto, mergeListInto, mergePublicationInto, mergePublisherInto } from "../ispy/merge";
 import { pushRegistryToSetup, warningText } from "../ispy/setup-sync";
-import { clearRegistryCache, refreshPromoTypes } from "../promo-model/registry-links";
+import { clearRegistryCache, recheckReviewsNamed, refreshPromoTypes } from "../promo-model/registry-links";
 import { scheduleRecordNotes } from "./brain-notes";
 import { clearRecordDirectoryCache } from "./records";
 
@@ -514,6 +514,8 @@ export async function mergeRecords(kind: MergeKind, ids: readonly string[], keep
     }
     if (kind === "publisher" || kind === "publication") await deleteDuplicateInboxes().catch(() => undefined);
     clearRegistryCache();
+    // Unlinked promo fields that name a merged publisher or brand link to the keeper's publisher (never fails the merge).
+    if (kind === "publisher" || kind === "brand") recheckReviewsNamed(result.merged.map((m) => m.name), actorId, "merge");
     clearRecordDirectoryCache();
     for (const id of [keeper.id, ...result.merged.map((m) => m.id)].slice(0, NOTE_LIMIT)) scheduleRecordNotes(MERGE_TARGET[kind], id);
   }
