@@ -185,11 +185,12 @@ export function StatusBadge({ status, archived }: { status: string; archived?: b
   return <Badge tone={tone}>{status === "inactive" ? "Inactive" : status.charAt(0).toUpperCase() + status.slice(1)}</Badge>;
 }
 
-export function SubNav({ active }: { active: "publications" | "editors" | "categories" | "brand" | "import" }) {
+export function SubNav({ active }: { active: "publications" | "editors" | "categories" | "brand" | "import" | "integrations" }) {
   const tabs = [
     ["publications", "/settings/publication-setup", "Publications"],
     ["editors", "/settings/publication-setup/editors", "Editors"],
     ["categories", "/settings/publication-setup/categories", "Categories"],
+    ["integrations", "/settings/publication-setup/integrations", "Integrations"],
     ["import", "/settings/publication-setup/import", "Import"],
   ] as const;
   return (

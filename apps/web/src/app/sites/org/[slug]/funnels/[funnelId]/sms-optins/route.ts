@@ -23,8 +23,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
   // One column per tracked URL parameter (Funnels → Settings), plus any older key a row carries.
   const columns = paramColumns((await loadFunnelsSettings(ctx.resolved.id)).trackedParams, rows.map((row) => row.params));
   const csv = toCsv(
-    ["phone_e164", "email", "form", "opted_in_at_utc", "consent_text", "page_url", "user_agent", ...columns],
-    rows.map((row) => [row.phone, row.email ?? "", names.get(row.formId) ?? "", row.createdAt, row.consentText, row.pageUrl ?? "", row.userAgent ?? "", ...paramCells(columns, row.params)]),
+    ["phone_e164", "email", "form", "opted_in_at_utc", "consent_text", "page_url", "user_agent", "sms_delivery", "sms_delivery_message", ...columns],
+    rows.map((row) => [row.phone, row.email ?? "", names.get(row.formId) ?? "", row.createdAt, row.consentText, row.pageUrl ?? "", row.userAgent ?? "", row.deliveryStatus ?? "not sent", row.deliveryMessage ?? "", ...paramCells(columns, row.params)]),
   );
   return new Response(csv, {
     headers: {

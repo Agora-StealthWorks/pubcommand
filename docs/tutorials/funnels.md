@@ -41,6 +41,17 @@ summary: Build a launch (a waitlist page, day-by-day videos, then a close or ord
 
 Tip: switch on **Show advanced options** only when you need rare settings.
 
+## Send SMS sign-ups to your texting list
+
+1. First, set up the publication's SMS account: **Settings → Publication Setup → Integrations → Set up** (an admin does this once per publication).
+2. In your funnel, open the **SMS forms** tab and open a form.
+3. Under **Send sign-ups to**, pick the publication.
+4. Optional: type a different **List code**, **Source code** or **Campaign name** for this form. Leave them blank to use the publication's.
+5. Click **Save SMS form**.
+   *You'll see:* a "Sends to <code>" badge on the form.
+
+If some sign-ups did not get through, the tab says so. Fix the publication's settings, then click **Retry failed sign-ups**.
+
 ## Check it and publish
 
 1. Click **Preview** to see the draft as a visitor would. Treat preview links as private; don't share them outside your team.
