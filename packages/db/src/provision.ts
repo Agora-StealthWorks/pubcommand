@@ -65,6 +65,15 @@ async function occupyingSeats(tx: Prisma.TransactionClient, organizationId: stri
   });
 }
 
+/** Whether one more person (a new or re-invited member) fits the organization's seat limit. */
+export async function organizationHasOpenSeat(organizationId: string): Promise<boolean> {
+  return rawPrisma().$transaction(async (tx) => {
+    const organization = await tx.organization.findUnique({ where: { id: organizationId }, select: { seatLimit: true } });
+    if (!organization) return false;
+    return (await occupyingSeats(tx, organizationId)) < organization.seatLimit;
+  });
+}
+
 export type ProvisionedOrganization = {
   organizationId: string;
   name: string;
@@ -308,7 +317,7 @@ export async function addOrganizationMember(input: {
         action: status === "ACTIVE" ? "org.member.updated" : "org.member.invited",
         targetType: "user",
         targetId: user.id,
-        metadata: { email: user.email, role: role.slug },
+        metadata: { role: role.slug },
       });
       return { userId: user.id, email: user.email, status };
     });
@@ -337,7 +346,7 @@ export async function removeOrganizationMember(input: {
         action: "org.member.removed",
         targetType: "user",
         targetId: membership.userId,
-        metadata: { email: membership.user.email },
+        metadata: {},
       });
     });
   } catch (error) {
