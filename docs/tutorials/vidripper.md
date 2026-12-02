@@ -35,9 +35,24 @@ Your captures are private to your brand. Other organizations never see them.
 ## Look at a capture
 
 1. Click a video in the list.
-2. Read the **Transcript (the promo)**. Click **Download .txt** to save it.
+2. Read the **Transcript (the promo)**. Click **Download .docx** for a Word document with the headline on top, or **.txt** for plain text.
 3. See the **Screenshots**. Click one to see it full size, or **Download all (.zip)**.
-4. The **Extraction** box shows the AI summary (prices, names and claims, as stated). Click **Extract** or **Run again** to make it.
+4. Captured with the Chrome extension? See the **Full page**, the whole sales page top to bottom. Click **Download PDF** to save it.
+5. The **Extraction** box shows the AI summary (prices, names and claims, as stated). Click **Extract** or **Run again** to make it.
+
+## Capture a transcript page
+
+Some promo pages have the transcript written out on the page instead of a video (for example Weiss Ratings' transcript pages). Use the Chrome extension:
+
+1. Open the transcript page in Chrome.
+2. Click the PubCommand button.
+3. Type the **Creative code** (or tick **Non-Agora** and type a **Promo name**).
+4. Under **HTML Transcript Page?**, click **Capture Transcript**. Keep the tab open until it finishes (a few seconds; long pages take longer).
+   *You'll see:* the page in your VidRipper list marked **transcript page**. Its copy is shown as the promo, with the headline, the full page, **Download .docx** and **Download PDF**. It goes to Promo Analyzer like a video.
+
+## Promos from outside Agora
+
+A promo from another company has no Agora creative code. Tick **Non-Agora** (under the creative code): the creative code box goes away. Give it a **Promo name** instead. It is marked **Non-Agora** in your list. Untick it to bring the creative code box back.
 
 ## Name it and set the publisher
 

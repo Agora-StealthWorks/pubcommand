@@ -734,9 +734,25 @@ export type ExtensionCapture = {
   screenshot: Uint8Array | null;
   /** The creative (promo) code the person typed, which links the promo's stats. */
   creativeCode: string | null;
+  /** video (find and download the video) or page (an HTML transcript page: its copy is the promo). */
+  kind: "video" | "page";
+  /** Page captures: the page's copy, as the browser shows it. */
+  copy: string | null;
+  /** The whole page, top to bottom, as JPEG pieces (the page's PDF). */
+  pageShots: { data: Uint8Array; width: number; height: number }[];
+  /** A promo from outside Agora (no creative code); it is named instead. */
+  nonAgora: boolean;
+  promoName: string | null;
 };
 
 export const MAX_EXTENSION_SCREENSHOT = 8 * 1024 * 1024;
+/** The full-page screenshot: at most this many pieces, each at most 6 MB, 45 MB in all. */
+export const MAX_PAGE_SHOTS = 60;
+export const MAX_PAGE_SHOTS_BYTES = 45 * 1024 * 1024;
+/** The largest capture body the extension may send (the full page dominates; base64 adds a third). */
+export const MAX_EXTENSION_BODY = Math.ceil((MAX_PAGE_SHOTS_BYTES + MAX_EXTENSION_SCREENSHOT) * 1.4) + 2 * 1024 * 1024;
+/** A page's copy is kept up to this many characters. */
+export const MAX_PAGE_COPY = 600_000;
 
 /** Check and tidy what the Chrome extension posts. */
 export function parseExtensionCapture(body: unknown): { ok: true; value: ExtensionCapture } | { ok: false; error: string } {
@@ -764,6 +780,26 @@ export function parseExtensionCapture(body: unknown): { ok: true; value: Extensi
     }
   }
   const text = (value: unknown, max: number) => (typeof value === "string" && value.trim() ? value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim().slice(0, max) : null);
+  const kind = raw.kind === "page" ? "page" : "video";
+  const copy = kind === "page" ? text(raw.copy, MAX_PAGE_COPY) : null;
+  if (kind === "page" && (!copy || copy.length < 200)) return { ok: false, error: "No transcript text was found on this page." };
+  const pageShots: ExtensionCapture["pageShots"] = [];
+  let shotBytes = 0;
+  if (Array.isArray(raw.pageShots)) {
+    for (const item of raw.pageShots.slice(0, MAX_PAGE_SHOTS)) {
+      const shot = item && typeof item === "object" ? (item as Record<string, unknown>) : {};
+      const match = typeof shot.data === "string" ? shot.data.match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/) : null;
+      const width = Number(shot.width);
+      const height = Number(shot.height);
+      if (!match || !Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || width > 10_000 || height > 20_000) continue;
+      const bytes = Uint8Array.from(Buffer.from(match[1]!, "base64"));
+      if (!bytes.byteLength || bytes.byteLength > 6 * 1024 * 1024) continue;
+      shotBytes += bytes.byteLength;
+      if (shotBytes > MAX_PAGE_SHOTS_BYTES) return { ok: false, error: "The full-page screenshot is too large." };
+      pageShots.push({ data: bytes, width, height });
+    }
+  }
+  const nonAgora = raw.nonAgora === true;
   return {
     ok: true,
     value: {
@@ -772,7 +808,12 @@ export function parseExtensionCapture(body: unknown): { ok: true; value: Extensi
       title: text(raw.title, 300),
       heroText: text(raw.heroText ?? raw.hero_text, 4000),
       screenshot,
-      creativeCode: cleanCreativeCode(raw.creativeCode),
+      creativeCode: nonAgora ? null : cleanCreativeCode(raw.creativeCode),
+      kind,
+      copy,
+      pageShots,
+      nonAgora,
+      promoName: text(raw.promoName, 200)?.replace(/\s+/g, " ") ?? null,
     },
   };
 }

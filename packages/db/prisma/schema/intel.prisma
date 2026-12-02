@@ -207,6 +207,10 @@ model IntelVideo {
   assignedPublicationCode String?    @map("assigned_publication_code")
   /// The promo's name as people call it (typed by a person; never filled from the headline). The Promo Analyzer title is the creative code, else this.
   promoName        String?           @map("promo_name")
+  /// video (a video was captured) or page (an HTML transcript page: its copy is the transcript, no video).
+  captureKind      String            @default("video") @map("capture_kind")
+  /// A promo from outside Agora: it has no creative code (it is named instead).
+  nonAgora         Boolean           @default(false) @map("non_agora")
   /// The creative (promo) code, e.g. "WBIL6B01". Copied onto its Promo Analyzer promo, which links the promo's stats.
   creativeCode     String?           @map("creative_code")
   /// The promo's headline block, as on the page (VidRipper's rule: the text above the video, else the video thumbnail).
@@ -238,6 +242,7 @@ model IntelVideo {
   competitor       IntelCompetitor?  @relation(fields: [competitorId], references: [id], onDelete: SetNull)
   landingPage      IntelLandingPage? @relation(fields: [landingPageId], references: [id], onDelete: SetNull)
   frames           IntelVideoFrame[]
+  pageShots        IntelPageShot[]
   entityRefs       IntelEntityRef[]
 
   @@index([organizationId, brandId, createdAt])
@@ -364,4 +369,23 @@ model IntelSettings {
   @@unique([brandId])
   @@index([organizationId])
   @@map("intel_settings")
+}
+
+/// One piece of a captured page's full-page screenshot (JPEG, top to bottom), taken in the person's browser by the
+/// PubCommand Extension. Together they make the page's PDF.
+model IntelPageShot {
+  id             String     @id @default(uuid()) @db.Uuid
+  organizationId String     @map("organization_id") @db.Uuid
+  videoId        String     @map("video_id") @db.Uuid
+  position       Int
+  width          Int
+  height         Int
+  data           Bytes
+  size           Int
+  createdAt      DateTime   @default(now()) @map("created_at")
+  video          IntelVideo @relation(fields: [videoId], references: [id], onDelete: Cascade)
+
+  @@unique([videoId, position])
+  @@index([organizationId])
+  @@map("intel_page_shots")
 }

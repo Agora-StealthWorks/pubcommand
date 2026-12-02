@@ -14,10 +14,10 @@
 import MAIL_MONTHS from "../../../../../modules/promo-studio/model/artifacts/mail-months.json";
 import { platformTx } from "@pubcommand/db";
 import { promoCodeKeys } from "../../../../../modules/promo-studio/performance";
-import { mailDateOf, tierOfRank, type DirectoryRow, type DirectoryScope } from "./directory-core";
+import { mailDateOf, tierDueOf, tierOfRank, type DirectoryRow, type DirectoryScope } from "./directory-core";
 import { currentPullMap, pullFor } from "./directory-pulls";
 import { bucketOf, productOf } from "./pipeline";
-import { loadReportingMailDates } from "./reporting-results";
+import { loadReportingMailDates, loadReportingFirstSales } from "./reporting-results";
 import { publicationLabel, type RegistryIndex } from "./registry-core";
 import type { PromoBand } from "./view-types";
 import { isVisibility, type PromoVisibility, type VisibilityState } from "./visibility";
@@ -185,7 +185,7 @@ export function rowKeysOf(r: Pick<CollectionRow, "codeKey" | "promoCode">): stri
  */
 export async function loadRowFacts(rows: readonly CollectionRow[]) {
   const keys = [...new Set(rows.flatMap(rowKeysOf))];
-  const [pulls, reportingMail] = await Promise.all([
+  const [pulls, reportingMail, firstSales] = await Promise.all([
     keys.length
       ? platformTx((tx) =>
           tx.promoPull.findMany({
@@ -195,8 +195,9 @@ export async function loadRowFacts(rows: readonly CollectionRow[]) {
         )
       : [],
     loadReportingMailDates(keys),
+    loadReportingFirstSales(keys),
   ]);
-  return { pullMap: currentPullMap(pulls), reportingMail };
+  return { pullMap: currentPullMap(pulls), reportingMail, firstSales };
 }
 
 /** A row's mail date: Reporting's mail dates for its codes, else its planned month, else the approximate fallbacks. */
@@ -255,6 +256,7 @@ export function toDirectoryRows(
       bucket,
       promoType: r.promoType,
       mailDate: rowMailDate(r, facts.reportingMail),
+      tierDue: tierDueOf(rowKeysOf(r), facts.firstSales),
       tier: tierOfRank(pull?.rank),
       pull,
       prediction: r.band ? { band: bandOf(r.band), backtest: r.context !== "pre_mail", percentile: r.percentile ?? undefined } : null,

@@ -5,7 +5,7 @@ import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { parseBulkRows } from "../../../../../modules/charts/bulk";
 import { SIZE_PRESETS, normalizeData, normalizeSpec, styleOf, TEMPLATE_CATEGORIES, type SizePreset } from "../../../../../modules/charts/spec";
-import { chartsAccess } from "./context";
+import { canEditTemplate, chartsAccess } from "./context";
 import { imageSize } from "./export";
 import { loadSeries, searchSymbols, todayIso, type SeriesResult } from "./market";
 import { listTemplates, runBulk, saveChart } from "./server";
@@ -113,6 +113,33 @@ export async function saveTemplateAction(input: { name: string; description?: st
   });
   await appendOrgAudit(access.scope.organizationId, { actorId: access.scope.actorId, action: "chart.template.created", targetType: "chart_template", targetId: row.id });
   return { ok: true, id: row.id };
+}
+
+/** Save the editor's current look over an existing template (and its name, description and category). */
+export async function updateTemplateAction(input: { templateId: string; name: string; description?: string; category: string; spec: unknown }): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const access = await chartsAccess();
+  if (!access.ok) return { ok: false, error: access.error };
+  const id = String(input.templateId ?? "");
+  const db = tenantDb(access.scope.organizationId);
+  const row = UUID.test(id) ? await db.chartTemplate.findFirst({ where: { id, deletedAt: null } }) : null;
+  if (!row) return { ok: false, error: "That template no longer exists." };
+  if (!canEditTemplate(row, access)) return { ok: false, error: "Only a ChartBuilder admin (charts.write) can edit a starter template." };
+  const name = input.name.trim().slice(0, 120);
+  if (!name) return { ok: false, error: "Name the template." };
+  const category = (TEMPLATE_CATEGORIES as readonly string[]).includes(input.category) ? input.category : row.category;
+  const style = styleOf(normalizeSpec(input.spec, todayIso()));
+  await db.chartTemplate.updateMany({
+    where: { id },
+    data: { name, description: (input.description ?? "").trim().slice(0, 300), category, style: style as unknown as Prisma.InputJsonValue },
+  });
+  await appendOrgAudit(access.scope.organizationId, {
+    actorId: access.scope.actorId,
+    action: "chart.template.updated",
+    targetType: "chart_template",
+    targetId: id,
+    metadata: { renamed: name !== row.name, categoryChanged: category !== row.category },
+  });
+  return { ok: true, id };
 }
 
 export async function deleteTemplateForm(formData: FormData) {

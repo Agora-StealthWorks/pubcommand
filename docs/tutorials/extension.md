@@ -40,8 +40,12 @@ Use the extension when pasting a link into VidRipper doesn't work, for example p
 1. Open the promo page in Chrome.
 2. Click the PubCommand button.
 3. Pick the organization and brand. If you type a creative code, you can skip this: the capture goes to that promo's organization and brand automatically, using Reporting.
-4. Click **Capture this page's video**.
+4. Click **Capture this page's video**. Keep the tab open for a few seconds: the extension also saves the whole page, top to bottom.
    *You'll see:* the capture appear in **VidRipper** (left menu), where it moves from **Queued** to **Capturing** to **Done**.
+
+**Transcript page instead of a video?** Under **HTML Transcript Page?**, click **Capture Transcript**. It saves the page's written transcript, its headline and the whole page.
+
+**Not an Agora promo?** Tick **Non-Agora**: the creative code box becomes **Promo name**. Type the name your team uses.
 
 ## Update it
 

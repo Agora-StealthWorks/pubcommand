@@ -3,7 +3,7 @@ import { teachBrain } from "@/features/brain/teach";
 import { BULK_CONCURRENCY, mapLimit, type BulkRow } from "../../../../../modules/charts/bulk";
 import { renderChart, type ChartMeta } from "../../../../../modules/charts/render";
 import { applyStyle, normalizeOverlay, normalizeSpec, normalizeStyle, type ChartSpec, type HeadlineOverlay, type StyleSpec } from "../../../../../modules/charts/spec";
-import { defaultSpec, startersFor } from "../../../../../modules/charts/templates";
+import { STARTER_TEMPLATES, defaultSpec, startersFor } from "../../../../../modules/charts/templates";
 import { claimPattern, displayText, isOverridden, literalFigures, type SeriesStats } from "../../../../../modules/charts/tokens";
 import { generateFileToken } from "../../../../../modules/charts/api-keys";
 import { loadSeries, packBars, packCompare, rangeOf, todayIso, unpackBars, unpackCompare, type LoadedSeries } from "./market";
@@ -51,7 +51,11 @@ export async function listTemplates(organizationId: string): Promise<TemplateRow
     where: { deletedAt: null },
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
   });
-  return rows.map((row) => ({ id: row.id, slug: row.slug, name: row.name, description: row.description, category: row.category, locked: row.locked, style: normalizeStyle(row.style), createdById: row.createdById }));
+  // Starters follow the order in code (OxfordHub's order for the imported ones); nobody reorders templates in the app.
+  const starterOrder = new Map(STARTER_TEMPLATES.map((starter) => [starter.slug, starter.sortOrder]));
+  const orderOf = (row: { slug: string | null; sortOrder: number }) => (row.slug ? (starterOrder.get(row.slug) ?? row.sortOrder) : row.sortOrder);
+  const sorted = [...rows].sort((a, b) => orderOf(a) - orderOf(b) || a.createdAt.getTime() - b.createdAt.getTime());
+  return sorted.map((row) => ({ id: row.id, slug: row.slug, name: row.name, description: row.description, category: row.category, locked: row.locked, style: normalizeStyle(row.style), createdById: row.createdById }));
 }
 
 // ----------------------------------------------------------------------------- charts

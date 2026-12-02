@@ -26,3 +26,11 @@ export async function chartsAccess(slug?: string): Promise<ChartsAccess> {
     scope: { organizationId: ctx.resolved.id, brandId: ctx.brand.id, brandName: ctx.brand.name, actorId: ctx.auth.user.id },
   };
 }
+
+/**
+ * Who may edit a template: starters (locked) need charts.write; the team's own templates can be edited by
+ * anyone who uses ChartBuilder (templates are shared by the whole team).
+ */
+export function canEditTemplate(row: { locked: boolean }, access: { canManage: boolean }): boolean {
+  return row.locked ? access.canManage : true;
+}

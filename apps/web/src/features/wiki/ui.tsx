@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TabLink } from "@/components/tab-link";
 import { CHANNEL_LABELS, type Channel } from "../../../../../modules/testimonials/testimonials";
 import { initials, safeHref } from "../../../../../modules/wiki/wiki";
 import { logoFor, type LogoBackground, type LogoOwner, type LogoSlots } from "../../../../../modules/pubsetup/logos";
@@ -17,7 +18,8 @@ export function wikiImage(kind: WikiImageKind, id: string, version?: Date | stri
   return `/wiki/image/${kind}/${id}${v != null ? `?v=${encodeURIComponent(String(v))}` : ""}`;
 }
 
-export function WikiNav({ active }: { active: "home" | "publications" | "editors" }) {
+/** Highlights the current section in the browser (TabLink): the layout that draws it is not re-rendered on navigation. */
+export function WikiNav() {
   const tabs = [
     ["home", "/wiki", "Home"],
     ["publications", "/wiki/publications", "Publications"],
@@ -26,9 +28,9 @@ export function WikiNav({ active }: { active: "home" | "publications" | "editors
   return (
     <nav className="-mx-1 mb-5 flex gap-1 overflow-x-auto border-b border-line" aria-label="Wiki sections">
       {tabs.map(([key, href, label]) => (
-        <Link key={key} href={href} className={`inline-flex min-h-11 shrink-0 items-center border-b-2 px-3 text-sm font-medium ${active === key ? "border-accent text-accent" : "border-transparent text-muted hover:text-ink"}`}>
+        <TabLink key={key} href={href} group={tabs.map(([, tabHref]) => ({ href: tabHref }))} className="inline-flex min-h-11 shrink-0 items-center border-b-2 px-3 text-sm font-medium" activeClassName="border-accent text-accent" inactiveClassName="border-transparent text-muted hover:text-ink">
           {label}
-        </Link>
+        </TabLink>
       ))}
     </nav>
   );

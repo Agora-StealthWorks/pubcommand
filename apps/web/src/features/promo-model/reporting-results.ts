@@ -44,6 +44,20 @@ export async function loadReportingMailDates(codeKeys: Iterable<string | null | 
   return new Map(rows.map((r) => [r.key, r.dates.map(iso)]));
 }
 
+/** Each code key's first sale date in Reporting (ISO day), for codes with any sale. One indexed read. */
+export async function loadReportingFirstSales(codeKeys: Iterable<string | null | undefined>): Promise<Map<string, string>> {
+  const keys = keysOf(codeKeys);
+  if (!keys.length) return new Map();
+  const rows = await platformTx((tx) =>
+    tx.$queryRaw<{ key: string; first: Date }[]>`
+      SELECT regexp_replace(upper(creative_code), '[^A-Z0-9]', '', 'g') AS key, min(sale_date) AS first
+      FROM sales_records
+      WHERE regexp_replace(upper(creative_code), '[^A-Z0-9]', '', 'g') = ANY(${keys}::text[])
+      GROUP BY 1`,
+  );
+  return new Map(rows.map((r) => [r.key, iso(r.first)]));
+}
+
 /** The code keys (of these) that have any sales row in Reporting. One indexed read. */
 export async function loadReportingKeys(codeKeys: Iterable<string | null | undefined>): Promise<Set<string>> {
   const keys = keysOf(codeKeys);

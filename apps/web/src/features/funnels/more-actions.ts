@@ -6,6 +6,7 @@ import { UUID_RE } from "./data";
 import { bool, color, text, url } from "./form-input";
 import { funnelAction, funnelsAction, withMessage, type FunnelsCtx } from "./guard";
 import { richFromInput } from "./sanitize";
+import { retryFailedSmsSignups } from "./sms-deliver";
 
 function audit(ctx: FunnelsCtx, action: string, targetType: string, targetId: string, metadata?: Prisma.InputJsonValue) {
   return appendOrgAudit(ctx.resolved.id, { actorId: ctx.actorId, action, targetType, targetId, metadata });
@@ -55,9 +56,22 @@ export async function saveSmsForm(formData: FormData) {
   const db = tenantDb(ctx.resolved.id);
   const form = UUID_RE.test(formId) ? await db.funnelSmsForm.findFirst({ where: { id: formId, funnelId: funnel.id } }) : null;
   if (!form) redirect(withMessage(tab(funnel.id, "sms"), "error", "That SMS form no longer exists."));
+  // The publication whose SMS account gets the sign-ups: one of this brand's publications, or none.
+  const wantedPub = text(formData, "publicationId", 40);
+  const pub = UUID_RE.test(wantedPub)
+    ? await db.calendarPublication.findFirst({ where: { id: wantedPub, brandId: ctx.brand.id, deletedAt: null }, select: { id: true, smsCompanyName: true, smsProgramName: true, smsPrivacyUrl: true, smsTermsUrl: true } })
+    : null;
+  if (wantedPub && !pub) redirect(withMessage(back, "error", "Pick one of this brand's publications."));
+  // Consent fields left blank take the publication's SMS defaults (Publication Setup → Integrations).
+  const fill = (typed: string, fallback: string | null | undefined) => typed || (pub ? (fallback ?? "").trim() : "");
+  const fillUrl = (typed: string | null, fallback: string | null | undefined) => typed ?? (pub && fallback ? fallback : null);
   await db.funnelSmsForm.updateMany({
     where: { id: form.id },
     data: {
+      publicationId: pub?.id ?? null,
+      listCodes: text(formData, "listCodes", 300),
+      sourceCode: text(formData, "sourceCode", 60),
+      campaignName: text(formData, "campaignName", 120),
       name: text(formData, "name", 80) || form.name,
       headline: text(formData, "headline", 160),
       introHtml: richFromInput(String(formData.get("introHtml") ?? "").slice(0, 10_000)),
@@ -65,12 +79,12 @@ export async function saveSmsForm(formData: FormData) {
       phonePlaceholder: text(formData, "phonePlaceholder", 60) || "Mobile number",
       buttonText: text(formData, "buttonText", 40) || "Sign me up",
       successMessage: text(formData, "successMessage", 300) || form.successMessage,
-      companyName: text(formData, "companyName", 120),
-      programName: text(formData, "programName", 120),
+      companyName: fill(text(formData, "companyName", 120), pub?.smsCompanyName),
+      programName: fill(text(formData, "programName", 120), pub?.smsProgramName),
       messageFrequency: text(formData, "messageFrequency", 120) || "Message frequency varies",
       helpContact: text(formData, "helpContact", 120),
-      privacyUrl: url(formData, "privacyUrl"),
-      termsUrl: url(formData, "termsUrl"),
+      privacyUrl: fillUrl(url(formData, "privacyUrl"), pub?.smsPrivacyUrl),
+      termsUrl: fillUrl(url(formData, "termsUrl"), pub?.smsTermsUrl),
       customConsent: text(formData, "customConsent", 2000),
       boxBg: color(formData, "boxBg", "#111827"),
       textColor: color(formData, "textColor", "#ffffff"),
@@ -78,7 +92,7 @@ export async function saveSmsForm(formData: FormData) {
       buttonColor: color(formData, "buttonColor", "#ffffff"),
     },
   });
-  await audit(ctx, "funnels.sms_form.updated", "funnel_sms_form", form.id);
+  await audit(ctx, "funnels.sms_form.updated", "funnel_sms_form", form.id, { publicationId: pub?.id ?? null });
   redirect(withMessage(`${back}#sms-${form.id}`, "notice", "SMS form saved. Its consent text applies to new sign-ups from now on."));
 }
 
@@ -100,6 +114,17 @@ export async function deleteSmsForm(formData: FormData) {
   await db.funnelDay.updateMany({ where: { funnelId: funnel.id, smsFormId: form.id }, data: { smsFormId: null } });
   await audit(ctx, "funnels.sms_form.deleted", "funnel_sms_form", form.id);
   redirect(withMessage(back, "notice", "SMS form deleted."));
+}
+
+/** Re-send this funnel's sign-ups that the publication's SMS system did not accept. */
+export async function retryFailedSms(formData: FormData) {
+  const funnelId = text(formData, "funnelId", 40);
+  const back = tab(funnelId, "sms");
+  const ctx = await funnelsAction(back, "funnels.publish");
+  const funnel = await ownFunnel(ctx, funnelId, back);
+  const result = await retryFailedSmsSignups(ctx.resolved.id, funnel.id);
+  await audit(ctx, "funnels.sms_optins.retried", "funnel", funnel.id, result);
+  redirect(withMessage(back, result.sent === result.tried ? "notice" : "error", result.tried ? `Sent ${result.sent} of ${result.tried} failed sign-ups.` : "No failed sign-ups to send."));
 }
 
 // ---------------------------------------------------------------------------

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Denied } from "@/components/ui";
 import { getOrgContext } from "@/lib/org";
-import { currentRequest } from "@/lib/request";
+import { TabLink } from "@/components/tab-link";
 import { showsTickers } from "@/features/calendar/tickers";
 import { CUB_COLLECTOR_ENABLED, EDITORIAL_ANALYTICS_ENABLED, SEND_STATS_ENABLED, WHATS_WORKING_ENABLED } from "../../../../../../../../modules/editorial/features";
 
@@ -22,12 +22,6 @@ const ALL_TABS: readonly (readonly [string, string, boolean])[] = [
 // Features switched off in modules/editorial/features.ts drop out of the nav.
 const TABS = ALL_TABS.filter(([, , on]) => on).map(([href, label]) => [href, label] as const);
 
-function activeTab(pathname: string): string {
-  if (pathname.startsWith("/editorial/events") || pathname.startsWith("/editorial/issues")) return "/editorial";
-  const match = TABS.filter(([href]) => href !== "/editorial" && pathname.startsWith(href)).map(([href]) => href)[0];
-  return match ?? "/editorial";
-}
-
 export default async function MarketingCalendarLayout({ children, params }: { children: React.ReactNode; params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const ctx = await getOrgContext(slug);
@@ -35,12 +29,12 @@ export default async function MarketingCalendarLayout({ children, params }: { ch
   if (!ctx.subject.entitledModuleIds.includes("editorial")) return <Denied title="Calendar is turned off" />;
   if (!can(ctx.subject, "editorial.read", ctx.scope)) return <Denied />;
   if (!ctx.brand) return <Denied title="Add a brand in Settings → Brands first" />;
-  const request = await currentRequest();
-  const active = activeTab(request.pathname);
   const writable = can(ctx.subject, "editorial.write", ctx.scope);
   // Tickers is a finance-brand view.
   const brand = ctx.brand;
   const tabs = TABS.filter(([href]) => href !== "/editorial/tickers" || showsTickers(brand));
+  // Event and issue pages belong to the List tab.
+  const group = tabs.map(([href]) => (href === "/editorial" ? { href, match: ["/editorial/events", "/editorial/issues"] } : { href }));
 
   return (
     <div className="min-w-0">
@@ -62,13 +56,9 @@ export default async function MarketingCalendarLayout({ children, params }: { ch
       </div>
       <nav className="-mx-1 mb-5 flex gap-1 overflow-x-auto border-b border-line" aria-label="Calendar sections">
         {tabs.map(([href, label]) => (
-          <Link
-            key={href}
-            href={href}
-            className={`inline-flex min-h-11 shrink-0 items-center border-b-2 px-3 text-sm font-medium ${active === href ? "border-accent text-accent" : "border-transparent text-muted hover:text-ink"}`}
-          >
+          <TabLink key={href} href={href} group={group} className="inline-flex min-h-11 shrink-0 items-center border-b-2 px-3 text-sm font-medium" activeClassName="border-accent text-accent" inactiveClassName="border-transparent text-muted hover:text-ink">
             {label}
-          </Link>
+          </TabLink>
         ))}
       </nav>
       {children}

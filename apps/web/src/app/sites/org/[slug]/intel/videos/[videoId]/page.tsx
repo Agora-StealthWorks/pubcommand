@@ -11,6 +11,7 @@ import { PromoAnalyzerBlockedNotice } from "@/features/intel/promo-analyzer-noti
 import { ReportingResults } from "@/features/promo-model/ui/reporting-results";
 import { capturePromoTitle, NAME_NEEDED, typedPromoName } from "@/features/promo-model/capture-title";
 import { assignVideoPublisher, updateVideoPromo, deleteVideo, extractVideoAction, retryVideo, sendVideoToAnalyzer } from "@/features/intel/more-actions";
+import { CreativeCodeField } from "@/features/intel/creative-code-field";
 import { PublisherPickerForm } from "@/features/intel/publisher-picker";
 import { entitiesFor } from "@/features/intel/registry";
 import { AiMissingNotice, EntityChips, ExtractionState, ExtractionView, LandingCard, TypeBadge, VideoStatusBadge, formatDate } from "@/features/intel/ui";
@@ -76,7 +77,8 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
         <div className="flex flex-wrap items-center gap-2">
           <VideoStatusBadge status={video.status} step={video.step} />
           <TypeBadge type={video.videoType} />
-          {video.platform ? <Badge>{video.platform}</Badge> : null}
+          {video.captureKind === "page" ? <Badge>HTML transcript page</Badge> : video.platform ? <Badge>{video.platform}</Badge> : null}
+          {video.nonAgora ? <Badge>Non-Agora</Badge> : null}
           {video.durationSec ? <Badge>{formatDuration(video.durationSec)}</Badge> : null}
         </div>
         <h2 className="pc-break mt-2 text-xl font-semibold tracking-tight text-ink">{videoPromoName(video) ?? "Untitled promo"}</h2>
@@ -88,10 +90,7 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
               <Label htmlFor="promo-name">Promo name</Label>
               <Input id="promo-name" name="promoName" defaultValue={typedPromoName(video.promoName, [video.headline, video.title]) ?? ""} placeholder="Not the headline: the name your team uses" maxLength={200} className="mt-1" />
             </div>
-            <div className="min-w-0">
-              <Label htmlFor="creative-code">Creative code</Label>
-              <Input id="creative-code" name="creativeCode" defaultValue={video.creativeCode ?? ""} placeholder="e.g. WBIL6B01" maxLength={120} className="mt-1 font-mono" />
-            </div>
+            <CreativeCodeField id="creative-code" defaultCode={video.creativeCode} defaultNonAgora={video.nonAgora} layout="stacked" />
             <Button type="submit" variant="secondary" size="sm" className="min-h-10">
               Save
             </Button>
@@ -207,6 +206,22 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
               <p className="mt-1 text-xs text-muted">Sent by the VidRipper Chrome extension: the top of the page with its headline.</p>
             </div>
           ) : null}
+          {video.pageShots.length ? (
+            <div className="rounded-xl border border-line bg-white p-4">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">Full page</h3>
+                <a href={`${base}/pdf`} className="text-sm text-accent underline">
+                  Download PDF
+                </a>
+              </div>
+              <div className="max-h-[70vh] overflow-auto rounded-md border border-line bg-canvas">
+                {video.pageShots.map((shot) => (
+                  <img key={shot.position} src={`${base}/full-page/${shot.position}`} alt={shot.position === 0 ? "The whole page, top to bottom" : ""} width={shot.width} height={shot.height} className="block h-auto w-full" loading="lazy" />
+                ))}
+              </div>
+              <p className="mt-1 text-xs text-muted">The whole page as it looked in the browser, taken by the PubCommand Extension.</p>
+            </div>
+          ) : null}
           {video.frames.length ? (
             <div className="rounded-xl border border-line bg-white p-4">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -229,11 +244,16 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
           ) : null}
           <div className="rounded-xl border border-line bg-white p-4">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">Transcript (the promo)</h3>
+              <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">{video.captureKind === "page" ? "Copy from the page (the promo)" : "Transcript (the promo)"}</h3>
               {video.transcript ? (
-                <a href={`${base}/transcript`} className="text-sm text-accent underline">
-                  Download .txt
-                </a>
+                <span className="flex flex-wrap gap-3 text-sm">
+                  <a href={`${base}/doc`} className="text-accent underline">
+                    Download .docx
+                  </a>
+                  <a href={`${base}/transcript`} className="text-accent underline">
+                    .txt
+                  </a>
+                </span>
               ) : null}
             </div>
             {video.eyebrow || video.headline || video.subhead || video.subhead2 ? (
@@ -251,7 +271,9 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
             {video.transcript ? (
               <>
                 <p className="mb-2 text-xs text-muted">
-                  From {SOURCE_LABELS[video.transcriptSource ?? ""] ?? "the video"} · {video.transcript.split(/\s+/).length.toLocaleString("en-US")} words. Machine transcripts can mishear names and numbers.
+                  {video.captureKind === "page"
+                    ? `Copied from the page in the browser · ${video.transcript.split(/\s+/).length.toLocaleString("en-US")} words.`
+                    : `From ${SOURCE_LABELS[video.transcriptSource ?? ""] ?? "the video"} · ${video.transcript.split(/\s+/).length.toLocaleString("en-US")} words. Machine transcripts can mishear names and numbers.`}
                 </p>
                 <div className="max-h-[60vh] overflow-auto whitespace-pre-wrap break-words rounded-md bg-canvas p-3 text-sm text-ink">{video.transcript}</div>
               </>

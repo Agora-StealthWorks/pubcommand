@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   brandLine, directoryHref, filterRows, formatMailDate, mailDateJson, mailDateLabel, mailDateOf, mailedAgainText, NO_FILTERS, pageRows, parseDirectoryParams, promoTypeLabel, sortRows, tierOfRank, TIER_PENDING,
-  type DirectoryRow,
+  tierDueOf, tierPendingTitle, type DirectoryRow,
 } from "./directory-core";
 
 const row = (over: Partial<DirectoryRow>): DirectoryRow => ({
@@ -188,5 +188,25 @@ describe("promoTypeLabel, the Pending tier and the brand line", () => {
     expect(TIER_PENDING).toEqual({ label: "Pending", title: "Tier comes from the first 30 days of sales in Reporting" });
     expect(brandLine(row({ brandName: " Banyan Hill ", organizationName: "Banyan", publisher: "Banyan Hill Publishing" }))).toBe("Brand: Banyan Hill");
     expect(brandLine(row({ brandName: null }))).toBeNull();
+  });
+});
+
+describe("tierPendingTitle", () => {
+  it("names the day the tier is assigned when it is known", () => {
+    expect(tierPendingTitle("2026-12-30")).toBe("Tier will be assigned on December 30, 2026");
+  });
+  it("falls back to the general rule without sales", () => {
+    expect(tierPendingTitle(null)).toBe(TIER_PENDING.title);
+    expect(tierPendingTitle(undefined)).toBe(TIER_PENDING.title);
+  });
+});
+
+describe("tierDueOf", () => {
+  it("is 30 days after the earliest first sale across the row's codes", () => {
+    const firsts = new Map([["IMCBLACK261", "2026-11-30"], ["IMCBLACK26", "2026-12-05"]]);
+    expect(tierDueOf(["IMCBLACK26", "IMCBLACK261"], firsts)).toBe("2026-12-30");
+  });
+  it("is null with no sales", () => {
+    expect(tierDueOf(["NOPE"], new Map())).toBeNull();
   });
 });

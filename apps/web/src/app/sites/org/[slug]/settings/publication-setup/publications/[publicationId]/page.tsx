@@ -81,6 +81,9 @@ export default async function PublicationPage({ params, searchParams }: { params
           <Link href={`/settings/publication-setup/publications/${pub.id}/branding`} className="inline-flex min-h-11 items-center rounded-md border border-line bg-white px-3.5 text-sm font-semibold hover:bg-canvas">
             Branding
           </Link>
+          <Link href={`/settings/publication-setup/integrations/${pub.id}`} className="inline-flex min-h-11 items-center rounded-md border border-line bg-white px-3.5 text-sm font-semibold hover:bg-canvas">
+            Integrations
+          </Link>
           <form action={setPublicationArchived}>
             <input type="hidden" name="publicationId" value={pub.id} />
             <input type="hidden" name="archive" value={pub.archived ? "0" : "1"} />

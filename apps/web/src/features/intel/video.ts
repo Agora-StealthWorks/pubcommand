@@ -35,6 +35,7 @@ import {
   videoExtractionPrompt,
   videoLimits,
   type EmailExtraction,
+  type CaptureResult,
   type VideoStep,
 } from "../../../../../modules/intel/index";
 import type { IntelBrand } from "./context";
@@ -80,8 +81,23 @@ export async function queueVideo(input: {
   url: string;
   /** The creative (promo) code, which links the promo's stats. */
   creativeCode?: string | null;
-  /** From the Chrome extension: the video it found, the page screenshot and hero text, captured in the person's browser. */
-  extension?: { mediaUrl: string | null; title: string | null; heroText: string | null; screenshot: Uint8Array | null };
+  /** A promo from outside Agora: no creative code; named by `promoName` instead. */
+  nonAgora?: boolean;
+  promoName?: string | null;
+  /**
+   * From the Chrome extension: the video it found, the page screenshot and hero text, captured in the person's
+   * browser; for an HTML transcript page (`kind: "page"`) the page's copy instead of a video; and the whole page
+   * as JPEG pieces.
+   */
+  extension?: {
+    mediaUrl: string | null;
+    title: string | null;
+    heroText: string | null;
+    screenshot: Uint8Array | null;
+    kind?: "video" | "page";
+    copy?: string | null;
+    pageShots?: { data: Uint8Array; width: number; height: number }[];
+  };
 }): Promise<{ id: string } | { error: string }> {
   const shape = checkUrlShape(input.url);
   if (!shape.ok) return { error: shape.reason };
@@ -99,34 +115,46 @@ export async function queueVideo(input: {
     if (recent) return { id: recent.id };
   }
   const shot = input.extension?.screenshot ?? null;
+  const page = input.extension?.kind === "page";
+  const nonAgora = Boolean(input.nonAgora);
+  const promoName = input.promoName?.replace(/\s+/g, " ").trim().slice(0, 200) || null;
   const row = await db.intelVideo.create({
     data: {
       organizationId: input.organizationId,
       brandId: input.brandId,
       url,
-      platform: null,
+      platform: page ? "page" : null,
       status: "QUEUED",
       createdById: input.actorId,
-      creativeCode: cleanCreativeCode(input.creativeCode),
+      creativeCode: nonAgora ? null : cleanCreativeCode(input.creativeCode),
+      nonAgora,
+      promoName,
       ...(input.extension
         ? {
             captureSource: "extension",
-            mediaUrl,
+            mediaUrl: page ? null : mediaUrl,
             title: input.extension.title,
             heroText: input.extension.heroText,
             pageScreenshot: shot ? new Uint8Array(shot) : null,
             pageScreenshotSize: shot?.byteLength ?? null,
+            // An HTML transcript page: its copy is the transcript (the promo); there is no video to download.
+            ...(page ? { captureKind: "page", transcript: (input.extension.copy ?? "").slice(0, 1_000_000), transcriptSource: "page" } : {}),
           }
         : {}),
     },
     select: { id: true },
   });
+  for (const [position, piece] of (input.extension?.pageShots ?? []).entries()) {
+    await db.intelPageShot.create({
+      data: { organizationId: input.organizationId, videoId: row.id, position, width: piece.width, height: piece.height, data: new Uint8Array(piece.data), size: piece.data.byteLength },
+    });
+  }
   await appendOrgAudit(input.organizationId, {
     actorId: input.actorId,
     action: "intel.video.queued",
     targetType: "intel_video",
     targetId: row.id,
-    metadata: { source: input.extension ? "extension" : "paste" },
+    metadata: { source: input.extension ? "extension" : "paste", kind: page ? "page" : "video", nonAgora },
   });
   return row;
 }
@@ -198,11 +226,30 @@ async function captureVideo(input: { organizationId: string; brand: IntelBrand; 
     current = step;
     await db.intelVideo.updateMany({ where: { id: video.id }, data: { step } });
   };
-  let workspace: Awaited<ReturnType<typeof createWorkspace>> | null = null;
+  const held: { workspace: Awaited<ReturnType<typeof createWorkspace>> | null } = { workspace: null };
   try {
     const limits = videoLimits(process.env);
-    workspace = await createWorkspace({ limits, onStep: setStep, signal: controller.signal });
-    const result = await runCapturePipeline(workspace.deps, { url: video.url, limits, mediaUrl: video.captureSource === "extension" ? video.mediaUrl : null });
+    // An HTML transcript page brought its copy from the browser: nothing to download or transcribe.
+    const result: CaptureResult =
+      video.captureKind === "page"
+        ? {
+            mediaUrl: video.url,
+            platform: "page" as CaptureResult["platform"],
+            title: video.title,
+            uploader: null,
+            durationSec: null,
+            thumbnailUrl: null,
+            description: null,
+            transcript: video.transcript,
+            transcriptSource: "page",
+            frames: [],
+            page: null,
+            warnings: [],
+          }
+        : await (async () => {
+            held.workspace = await createWorkspace({ limits, onStep: setStep, signal: controller.signal });
+            return runCapturePipeline(held.workspace.deps, { url: video.url, limits, mediaUrl: video.captureSource === "extension" ? video.mediaUrl : null });
+          })();
 
     // The page the video sits on is its landing page; for platform links, the description's main link.
     let landingId: string | null = null;
@@ -213,7 +260,7 @@ async function captureVideo(input: { organizationId: string; brand: IntelBrand; 
       if (guess) landingId = (await captureLanding({ organizationId: input.organizationId, brandId: input.brand.id, url: guess }).catch(() => null))?.id ?? null;
     }
 
-    await db.intelVideoFrame.deleteMany({ where: { videoId: video.id } });
+    if (video.captureKind !== "page") await db.intelVideoFrame.deleteMany({ where: { videoId: video.id } });
     for (const [position, frame] of result.frames.entries()) {
       await db.intelVideoFrame.create({ data: { organizationId: input.organizationId, videoId: video.id, position, atSec: frame.atSec, data: new Uint8Array(frame.data), size: frame.data.byteLength } });
     }
@@ -270,7 +317,7 @@ async function captureVideo(input: { organizationId: string; brand: IntelBrand; 
   } finally {
     clearTimeout(timeout);
     clearInterval(heartbeat);
-    await workspace?.cleanup().catch(() => undefined);
+    await held.workspace?.cleanup().catch(() => undefined);
   }
 }
 
@@ -378,7 +425,7 @@ export async function sendVideoToPromoAnalyzer(input: { organizationId: string; 
     const existing = await db.promo.findFirst({ where: { id: video.analyzerPromoId, deletedAt: null }, select: { id: true } });
     if (existing) return { promoId: existing.id, start: async () => undefined };
   }
-  if (video.transcript.trim().length < 200) return { error: "This video has no usable transcript to analyze." };
+  if (video.transcript.trim().length < 200) return { error: video.captureKind === "page" ? "This page has no usable copy to analyze." : "This video has no usable transcript to analyze." };
   const title = capturePromoTitle({ creativeCode: video.creativeCode, promoName: video.promoName, headline: video.headline, notNames: [video.title] });
   if (!title) return { error: NAME_NEEDED, needsName: true };
   const extraction = video.extraction as EmailExtraction | null;
@@ -386,13 +433,13 @@ export async function sendVideoToPromoAnalyzer(input: { organizationId: string; 
   const names = captureNames(video, await loadNameMaps([video]));
   const publisherName = names.publisher;
   const header = [
-    `Video promo${publisherName ? ` from ${publisherName}` : ""}, captured ${isoDay(video.createdAt)}.`,
+    `${video.captureKind === "page" ? "Promo page (HTML transcript)" : "Video promo"}${publisherName ? ` from ${publisherName}` : ""}, captured ${isoDay(video.createdAt)}.`,
     names.publicationName ? `Publication: ${names.publicationCode ? `${names.publicationCode} (${names.publicationName})` : names.publicationName}${names.brand ? `, ${names.brand}` : ""}` : null,
     `Page: ${video.url}`,
     video.title ? `Title: ${video.title}` : null,
     landing?.status === "OK" && landing.headings.length ? `Headings on the page: ${landing.headings.slice(0, 3).join(" / ")}` : null,
     "",
-    "Promo (headline and transcript):",
+    video.captureKind === "page" ? "Promo (headline and the page's copy):" : "Promo (headline and transcript):",
   ]
     .filter((line) => line !== null)
     .join("\n");

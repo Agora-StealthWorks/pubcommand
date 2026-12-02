@@ -534,12 +534,20 @@ model FunnelSmsForm {
   textColor        String           @default("#ffffff") @map("text_color")
   buttonBg         String           @default("#1d4ed8") @map("button_bg")
   buttonColor      String           @default("#ffffff") @map("button_color")
+  /// The publication whose SMS account (Publication Setup → Integrations) gets each sign-up. Null = kept in PubCommand only.
+  publicationId    String?              @map("publication_id") @db.Uuid
+  publication      CalendarPublication? @relation(fields: [publicationId], references: [id], onDelete: SetNull)
+  /// Overrides of the publication's defaults; empty = use the publication's.
+  listCodes        String           @default("") @map("list_codes")
+  sourceCode       String           @default("") @map("source_code")
+  campaignName     String           @default("") @map("campaign_name")
   createdAt        DateTime         @default(now()) @map("created_at")
   updatedAt        DateTime         @updatedAt @map("updated_at")
   funnel           Funnel           @relation(fields: [funnelId], references: [id], onDelete: Cascade)
   optins           FunnelSmsOptin[]
 
   @@index([organizationId, funnelId])
+  @@index([publicationId])
   @@map("funnel_sms_forms")
 }
 
@@ -558,6 +566,11 @@ model FunnelSmsOptin {
   userAgent      String?       @map("user_agent")
   /// The visitor's tracked URL parameters when they signed up. Null = none.
   params         Json?
+  /// "sent" | "failed". Null = not sent anywhere (the form has no publication, or it is switched off).
+  deliveryStatus  String?      @map("delivery_status")
+  /// The SMS system's answer when it refused, or the network error. No PII.
+  deliveryMessage String?      @map("delivery_message")
+  deliveredAt     DateTime?    @map("delivered_at")
   createdAt      DateTime      @default(now()) @map("created_at")
   funnel         Funnel        @relation(fields: [funnelId], references: [id], onDelete: Cascade)
   form           FunnelSmsForm @relation(fields: [formId], references: [id], onDelete: Cascade)

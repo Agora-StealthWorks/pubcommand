@@ -52,9 +52,10 @@ export async function captureVideoAction(formData: FormData) {
   const scope = await writeScope("/vidripper");
   const url = text(formData, "url", 2000);
   if (!url) go("/vidripper", { error: "Paste the page or video URL." });
-  const creativeCode = text(formData, "creativeCode", 120);
+  const nonAgora = formData.get("nonAgora") === "1";
+  const creativeCode = nonAgora ? "" : text(formData, "creativeCode", 120);
   if (creativeCode && !cleanCreativeCode(creativeCode)) go("/vidripper", { error: "The creative code can only have letters, digits and - _ . / (several codes: separate them with commas)." });
-  const queued = await queueVideo({ organizationId: scope.organizationId, brandId: scope.brand.id, actorId: scope.actorId, url, creativeCode });
+  const queued = await queueVideo({ organizationId: scope.organizationId, brandId: scope.brand.id, actorId: scope.actorId, url, creativeCode, nonAgora });
   if ("error" in queued) go("/vidripper", { error: queued.error });
   after(() => drainVideoQueue({ budgetMs: 45 * 60_000 }).then(() => undefined));
   go(`/vidripper/${queued.id}`, { notice: "Capture queued. It runs in the background; this page updates by itself." });
@@ -65,11 +66,13 @@ export async function updateVideoPromo(formData: FormData) {
   const scope = await writeScope("/vidripper");
   const video = await ownVideo(scope, text(formData, "videoId", 40));
   const promoName = text(formData, "promoName", 200).replace(/\s+/g, " ").trim() || null;
-  const typed = text(formData, "creativeCode", 120);
+  // A Non-Agora promo has no creative code (it is named instead).
+  const nonAgora = formData.get("nonAgora") === "1";
+  const typed = nonAgora ? "" : text(formData, "creativeCode", 120);
   const creativeCode = cleanCreativeCode(typed);
   if (typed && !creativeCode) go(`/vidripper/${video.id}`, { error: "The creative code can only have letters, digits and - _ . / (several codes: separate them with commas)." });
   const db = tenantDb(scope.organizationId);
-  await db.intelVideo.updateMany({ where: { id: video.id }, data: { promoName, creativeCode } });
+  await db.intelVideo.updateMany({ where: { id: video.id }, data: { promoName, creativeCode, nonAgora } });
   // The promo's title: the creative code, else the name typed here (never the headline; capture-title.ts).
   const title = capturePromoTitle({ creativeCode, promoName, headline: video.headline, notNames: [video.title] });
   if (video.analyzerPromoId) {
@@ -85,7 +88,7 @@ export async function updateVideoPromo(formData: FormData) {
     action: "intel.video.updated",
     targetType: "intel_video",
     targetId: video.id,
-    metadata: { promoName, creativeCode },
+    metadata: { promoName, creativeCode, nonAgora },
   });
   // A capture that waited for a name or a creative code is sent to Promo Analyzer now (as new captures are).
   if (!video.analyzerPromoId && title && video.transcript.trim().length >= 200) {
