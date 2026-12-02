@@ -254,6 +254,28 @@ export async function verifyMagicLink(token: string) {
   return consumeMagicLink(magicLinks, token, new Date(), SIGN_IN_PURPOSES);
 }
 
+/**
+ * Why a sign-in or invite link was refused: "used" (already used, or replaced by a newer invite)
+ * or "invalid" (unknown, expired, or not a sign-in link), plus whose link it is. Only for choosing
+ * the message and for spotting the owner clicking it again while already signed in: it never
+ * signs anyone in.
+ */
+export async function refusedMagicLink(token: string): Promise<{ reason: "used" | "invalid"; userId: string | null }> {
+  if (!token) return { reason: "invalid", userId: null };
+  const record = await magicLinks.find(hashMagicLinkToken(token));
+  if (!record || !(SIGN_IN_PURPOSES as readonly string[]).includes(record.purpose)) return { reason: "invalid", userId: null };
+  return { reason: record.consumedAt ? "used" : "invalid", userId: record.userId };
+}
+
+/** The signed-in user's id, or null (also outside a request, where there are no cookies). */
+export async function signedInUserId(): Promise<string | null> {
+  try {
+    return (await readSession({ touch: false })).user?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
 // Password reset ---------------------------------------------------------------
 
 /**

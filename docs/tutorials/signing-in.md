@@ -29,6 +29,8 @@ summary: Get into PubCommand, get back in if you forget your password, and make 
 
 **First time here?** Your invite email has a sign-in link. Click it, then click **Continue** on the page that opens. The first time, you choose your own password. An invite link stays good for **7 days** and works once.
 
+**Tip:** click **Continue** only once, then wait. The button changes to "Signing you in…" while it works.
+
 ## Forgot your password?
 
 1. On the sign-in page, click **Forgot your password?**
@@ -86,7 +88,8 @@ It's saved to your account, so it applies in all your organizations and in the p
 | What's happening | What to do |
 | --- | --- |
 | The email never arrived | Check your spam or junk folder. Links expire, so if it's old, ask for a new one. |
-| "That sign-in link is invalid or expired" | The link was already used, is more than 7 days old (invites), or a newer invite replaced it. Ask your admin to send the invite again, or use **Forgot your password?** |
+| My invite link says it is invalid or expired | The link is too old (invites last 7 days) or was copied incompletely. Ask your admin to send a new invite. |
+| "That link was already used or replaced by a newer invite" | Each link works once, and only the newest invite email works. Go to the sign-in page and click **Forgot your password?** to set a password, or ask your admin for a new invite. If you are already signed in on that browser, the link simply takes you in. |
 | "You do not have access to any organization yet" | Your account exists but nobody has added you to an organization. Ask your organization admin to invite you. |
 | I was signed out on my own | For safety, PubCommand signs you out after **12 hours** without activity. Sign in again. |
 | I want to change my email address | You can't do this yourself yet. Ask PubCommand support. |
