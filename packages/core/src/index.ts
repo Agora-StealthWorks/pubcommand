@@ -271,3 +271,12 @@ export {
   type NamedDraft,
   type SystemRoleTemplateSlug,
 } from "./role-templates";
+export {
+  BULK_INVITE_MAX,
+  bulkInviteSummary,
+  matchInviteRole,
+  parseBulkInvites,
+  type BulkInviteEntry,
+  type BulkInviteOutcome,
+  type BulkInviteParse,
+} from "./bulk-invite";

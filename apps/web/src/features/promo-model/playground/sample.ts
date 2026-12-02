@@ -25,6 +25,7 @@ import { cleanForModel, monthKey, productOf, READER_MODEL } from "../pipeline";
 import { buildBlindRequest, type BlindRequest, type H2hItem } from "../readers/firewall";
 import { RUBRIC_VERSION, R2_WEB_SUFFIX, type Answers } from "../readers/rubrics";
 import type { GroupSize, PromoSize } from "./cost";
+import { loadUngraded, withoutUngraded } from "../ungraded";
 
 export type PoolPromo = {
   /** Training key (testbed) or normalised creative code (production). */
@@ -116,7 +117,9 @@ async function testbedPromos(dir: string | null): Promise<PoolPromo[]> {
 /** Production promos with copy and a frozen pull, one per creative code, minus the training codes. */
 async function productionPromos(trainingCodes: Set<string>): Promise<{ promos: PoolPromo[]; withoutBaseline: number }> {
   return platformTx(async (tx) => {
-    const pulls = await tx.promoPull.findMany({ where: { kind: "frozen30", isRerun: false }, select: { codeKey: true, bucket: true, mailMonth: true, firstSale: true } });
+    // Results of ungraded promos (Pro) are left out, even ones frozen before their publication became ungraded.
+    const ungraded = await loadUngraded(tx);
+    const pulls = withoutUngraded(ungraded, await tx.promoPull.findMany({ where: { kind: "frozen30", isRerun: false }, select: { codeKey: true, bucket: true, mailMonth: true, firstSale: true } }));
     const pullByCode = new Map<string, (typeof pulls)[number]>();
     for (const p of pulls) if (!trainingCodes.has(p.codeKey) && !pullByCode.has(p.codeKey)) pullByCode.set(p.codeKey, p);
     if (!pullByCode.size) return { promos: [], withoutBaseline: 0 };
@@ -133,7 +136,7 @@ async function productionPromos(trainingCodes: Set<string>): Promise<{ promos: P
     for (const code of codes) {
       if (seen.has(code.codeKey)) continue;
       const promo = promos.find((p) => p.id === code.promoId);
-      if (!promo) continue;
+      if (!promo || ungraded.promoIds.has(promo.id)) continue;
       const own = versions.filter((v) => v.promoId === promo.id);
       const version = own.find((v) => v.id === promo.currentVersionId) ?? own.find((v) => v.isPrimary) ?? own[0];
       if (!version || version.text.trim().length < 200) continue;

@@ -21,13 +21,15 @@ summary: Invite teammates, decide what each person can do, and turn apps on or o
 
 *You'll see these tabs across the top:* **General**, **Users**, **Roles & access**, **Brands**, **Publications**, **Apps**, **Domains**, **Email**, **Activity**.
 
-## Invite someone
+## Invite people (one or many)
 
-1. Open **Settings → Users**.
-2. Type their email and pick a **Role**. (If you don't pick one, they start as **User**, which is read-only.)
-3. Click **Invite**.
-   *You'll see:* them in the list with their role and status.
-   *They get:* an email with a sign-in link. The first time they use it, they choose their own password.
+1. Open **Settings → Users**. Find **Invite people** at the top.
+2. In **Email addresses**, type or paste one email per line (commas work too). You can paste up to 50 at a time, even straight from your email program ("Pat Lee <pat@example.com>").
+3. Pick the **Role for everyone else**. (It starts on **User**, which is read-only.)
+4. Want someone to get a different role? Write it after their email on their own line, like `sam@example.com, Admin`.
+5. Click **Send invites**.
+   *You'll see:* a message saying who was invited, and who wasn't and why (for example "Already a member", "No role called…" or "No open seats on your plan").
+   *They get:* an email with their own sign-in link. It works once and stays good for 7 days. They click **Continue**, then choose their own password.
 
 ## Change what one person can do
 

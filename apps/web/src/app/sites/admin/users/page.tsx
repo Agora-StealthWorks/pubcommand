@@ -1,4 +1,4 @@
-import { PLATFORM_PERMISSIONS, PLATFORM_STAFF_MANAGER_EMAIL, agentPlatformLabel, canManagePlatformStaff, platformCan } from "@pubcommand/core";
+import { PLATFORM_PERMISSIONS, PLATFORM_STAFF_MANAGER_EMAIL, agentPlatformLabel, canManagePlatformStaff, defaultMemberRoleId, platformCan } from "@pubcommand/core";
 import { platformTx, rawPrisma, type Prisma } from "@pubcommand/db";
 import Link from "next/link";
 import { SubTabs } from "@/components/sub-tabs";
@@ -6,7 +6,7 @@ import { TableScroll } from "@/components/table-scroll";
 import { UsersList, type UserListRow } from "@/components/users-console";
 import { Denied, Flash, PageHeader } from "@/components/ui";
 import { readSession, readStaff, staffTwoFactorRequired } from "@/lib/auth";
-import { inviteStaff, saveUserStaff } from "@/server/platform-actions";
+import { inviteStaff, inviteUsersToOrganization, saveUserStaff } from "@/server/platform-actions";
 
 export const metadata = { title: "Users" };
 
@@ -50,7 +50,9 @@ export default async function PlatformUsersPage({
     });
   }
   if (onlyStaff) and.push({ staff: { is: { disabledAt: null } } });
+  // Deleted accounts (scrubbed) leave the list and the count; "Disabled or deleted" still finds them.
   if (disabledOnly) and.push({ OR: [{ disabledAt: { not: null } }, { deletedAt: { not: null } }] });
+  else and.push({ deletedAt: null });
 
   const users = await rawPrisma().user.findMany({
     where: and.length ? { AND: and } : undefined,
@@ -68,6 +70,22 @@ export default async function PlatformUsersPage({
     orderBy: { email: "asc" },
     take: 500,
   });
+  // "Invite people to an organization": every live organization and its roles, default member role first.
+  const canInviteToOrgs = platformCan(staff.role, PLATFORM_PERMISSIONS.manageOrgs);
+  const organizationChoices = canInviteToOrgs && tab === "people"
+    ? (
+        await rawPrisma().organization.findMany({
+          where: { deletedAt: null },
+          select: { id: true, name: true, roles: { select: { id: true, name: true, slug: true }, orderBy: { name: "asc" } } },
+          orderBy: { name: "asc" },
+        })
+      ).flatMap((organization) => {
+        const first = defaultMemberRoleId(organization.roles);
+        return [...organization.roles]
+          .sort((a, b) => Number(b.id === first) - Number(a.id === first))
+          .map((role) => ({ value: `${organization.id}|${role.id}`, label: role.name, group: organization.name }));
+      })
+    : [];
   const rows: UserListRow[] = users.map((user) => {
     const activeStaff = user.staff && !user.staff.disabledAt ? user.staff : null;
     return {
@@ -99,7 +117,11 @@ export default async function PlatformUsersPage({
         viewerRole={staff.role}
         canManageStaff={canManageStaff}
         staffTwoFactor={staffTwoFactorRequired()}
-        actions={canManageStaff ? { saveStaff: saveUserStaff, inviteStaff } : undefined}
+        actions={{
+          ...(canManageStaff ? { saveStaff: saveUserStaff, inviteStaff } : {}),
+          ...(canInviteToOrgs ? { inviteToOrganization: inviteUsersToOrganization } : {}),
+        }}
+        organizationChoices={organizationChoices}
       />
       )}
       {tab === "people" && users.length === 500 ? <p className="mt-2 text-xs text-muted">Showing the first 500. Search to narrow the list.</p> : null}

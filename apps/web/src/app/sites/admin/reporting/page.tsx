@@ -11,5 +11,5 @@ export default async function ReportingSalesPage({ searchParams }: { searchParam
   const auth = await readSession();
   const staff = auth.user ? await readStaff(auth.user.id) : null;
   if (!staff || !platformCan(staff.role, PLATFORM_PERMISSIONS.viewReporting)) return <Denied />;
-  return <SalesReport params={await searchParams} orgId={null} breakdown={reportingBreakdown} />;
+  return <SalesReport params={await searchParams} viewerOrgId={null} breakdown={reportingBreakdown} />;
 }

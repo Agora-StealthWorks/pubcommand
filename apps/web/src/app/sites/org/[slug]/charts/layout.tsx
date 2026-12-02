@@ -2,17 +2,11 @@ import { notFound } from "next/navigation";
 import { Denied } from "@/components/ui";
 import { chartsAccess } from "@/features/charts/context";
 import { ChartsTabs } from "@/features/charts/tabs";
-
-/** The bundled Inter files: the same fonts the PNG/JPG/PDF exporter draws with. */
-const CHART_FONTS_CSS = [
-  [400, "Regular"],
-  [600, "SemiBold"],
-  [700, "Bold"],
-  [800, "ExtraBold"],
-]
-  .map(([weight, file]) => `@font-face{font-family:Inter;font-weight:${weight};font-display:swap;src:url(/charts/fonts/Inter-${file}.otf) format("opentype")}`)
-  .join("");
 import { getOrgContext } from "@/lib/org";
+import { fontFaceCss } from "../../../../../../../../modules/charts/font-catalog";
+
+/** Every bundled chart font: the same files the PNG/JPG/PDF exporter draws with. */
+const CHART_FONTS_CSS = fontFaceCss("/charts/fonts");
 
 export default async function ChartsLayout({ children, params }: { children: React.ReactNode; params: Promise<{ slug: string }> }) {
   const { slug } = await params;

@@ -16,7 +16,7 @@ The Wiki reads everything from Publication Setup, so it's always up to date. You
 ## Find a publication
 
 1. Open **Wiki** in the left menu.
-   *You'll see:* counts of **Publications**, **Editors** and **Approved testimonials**, then your publications grouped by category (for example "Front-end" and "Back-end"), and your editors.
+   *You'll see:* counts of **Publications**, **Editors** and **Approved testimonials**, then your publications grouped by category (for example "Front-end" and "Back-end"), and your editors. Each publication type has its own section: **Pro** publications are listed together under **Pro**, right after Back-end.
 
 2. Use **Search**, or click **Publications** or **Editors**.
 3. Click a publication.
@@ -35,6 +35,7 @@ On a publication page, under **Testimonials**, click **+ Add**. It goes to the T
 | What's happening | What to do |
 | --- | --- |
 | "No emails from this publication in iSpy yet" | The publication's inbox hasn't received anything yet, or its codes aren't linked in iSpy. |
+| A publication is in the wrong section | Its section comes from its publication type (Front-end, Back-end, Pro…), which PubCommand staff set in the console's Publications list, or from its Tier in Publication Setup. Ask staff to change the type, or change the Tier. |
 | A publication is missing | It may be archived in Publication Setup. A publication PubCommand staff add for you (in the console's Publications list) appears here as soon as they save it with a pub code. |
 | I can't find an older promo | The Wiki shows the 8 newest. Open **Promo Analyzer** to see them all. |
 | A promo is missing from a publication's page | The Wiki lists promos linked to that publication. Open the promo in **Promo Analyzer** and check its **Publication** (use **Link to Publications** if it has none). A promo linked to a different publication shows on that one's page instead. |

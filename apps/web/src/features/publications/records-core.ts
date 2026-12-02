@@ -6,6 +6,8 @@
  * read from the registry, never copied.
  */
 
+import { DEFAULT_PUBLICATION_TYPES, typeLabel, type PublicationType } from "../publication-types/core";
+
 export type Ref = { id: string; name: string };
 export type OrgRef = { id: string; name: string; slug: string };
 
@@ -173,9 +175,9 @@ export function sumOver(map: ReadonlyMap<string, number>, keys: Iterable<string>
   return n;
 }
 
-/** "Front-end" / "Back-end" / "—". */
-export function funnelLabel(funnel: string | null | undefined): string {
-  return funnel === "front_end" ? "Front-end" : funnel === "back_end" ? "Back-end" : "—";
+/** The publication type's name ("Front-end", "Back-end", "Pro"), "—" when none. `types`: the loaded list (publication-types store). */
+export function funnelLabel(funnel: string | null | undefined, types: readonly PublicationType[] = DEFAULT_PUBLICATION_TYPES): string {
+  return typeLabel(types, funnel);
 }
 
 /** The guru-email rule: names to match on ispy_emails.gurus (its name and aliases, trimmed, no blanks, no repeats). */

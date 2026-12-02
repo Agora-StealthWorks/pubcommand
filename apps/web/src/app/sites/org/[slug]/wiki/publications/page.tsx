@@ -24,9 +24,9 @@ export default async function WikiPublicationsPage({ params, searchParams }: { p
   const { ctx, can } = access;
   const q = query.q ?? "";
   const status = asPubFilter(query.status);
-  const { publications, counts } = await wikiLists(ctx.resolved.id, ctx.brand.id);
+  const { publications, counts, types } = await wikiLists(ctx.resolved.id, ctx.brand.id);
   const shown = filterPublications(publications, { q, status });
-  const groups = groupByFunnel(shown);
+  const groups = groupByFunnel(shown, types);
   const tally = { active: publications.filter(isCurrent).length, retired: publications.filter((p) => p.status === "retired").length, all: publications.length };
   const href = (s: PubFilter) => `/wiki/publications?${new URLSearchParams({ ...(q ? { q } : {}), ...(s !== "active" ? { status: s } : {}) }).toString()}`;
 

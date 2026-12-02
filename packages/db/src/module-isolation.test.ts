@@ -58,6 +58,37 @@ describe("module data stays inside its organization", () => {
     expect(updated.count).toBe(0);
   });
 
+  it("publication types are platform only: an organization's transaction sees none and cannot add one", async () => {
+    const [a] = orgs as [{ id: string; brandId: string }];
+    const role = `iso_pt_${suffix}`;
+    await db.$executeRawUnsafe(`CREATE ROLE ${role} NOLOGIN NOSUPERUSER NOBYPASSRLS`);
+    try {
+      await db.$executeRawUnsafe(`GRANT USAGE ON SCHEMA public TO ${role}`);
+      await db.$executeRawUnsafe(`GRANT SELECT, INSERT ON publication_types TO ${role}`);
+      await db.$executeRawUnsafe(`GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO ${role}`);
+      const asOrg = <T>(bypass: boolean, run: (tx: Parameters<Parameters<typeof db.$transaction>[0]>[0]) => Promise<T>) =>
+        db.$transaction(async (tx) => {
+          await tx.$executeRawUnsafe(`SET LOCAL ROLE ${role}`);
+          await tx.$executeRaw`SELECT set_config('app.current_org_id', ${a.id}, true)`;
+          if (bypass) await tx.$executeRaw`SELECT set_config('app.bypass_rls', 'on', true)`;
+          return run(tx);
+        });
+      const count = (tx: Parameters<Parameters<typeof db.$transaction>[0]>[0]) => tx.$queryRawUnsafe<{ n: bigint }[]>(`SELECT count(*)::bigint AS n FROM publication_types`).then((rows) => Number(rows[0]!.n));
+      expect(await asOrg(false, count)).toBe(0);
+      // The seeded list (Front-end, Back-end, Pro) is there for platform code.
+      expect(await asOrg(true, count)).toBeGreaterThanOrEqual(3);
+      await expect(
+        asOrg(false, (tx) => tx.$executeRawUnsafe(`INSERT INTO publication_types (key, label, model_group, updated_at) VALUES ('iso_${suffix}', 'Iso ${suffix}', 'none', now())`)),
+      ).rejects.toThrow();
+      expect(await db.publicationType.count({ where: { key: `iso_${suffix}` } })).toBe(0);
+    } finally {
+      await db.$executeRawUnsafe(`REVOKE ALL ON ALL TABLES IN SCHEMA public FROM ${role}`);
+      await db.$executeRawUnsafe(`REVOKE ALL ON SCHEMA public FROM ${role}`);
+      await db.$executeRawUnsafe(`REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM ${role}`);
+      await db.$executeRawUnsafe(`DROP ROLE ${role}`);
+    }
+  });
+
   it("refuses to write a row into another org", async () => {
     const [a, b] = orgs as [{ id: string; brandId: string }, { id: string; brandId: string }];
     await expect(
@@ -74,5 +105,6 @@ describe("tenant model registry", () => {
     );
     expect(tenantModelNames()).not.toContain("User");
     expect(tenantModelNames()).not.toContain("Plan");
+    expect(tenantModelNames()).not.toContain("PublicationType");
   });
 });

@@ -114,6 +114,9 @@ export const TOKEN_HELP: Record<string, string> = {
   end: "Last close",
   cagr: "Compound annual growth (a year or more of data)",
   years: "Length of the chart in whole years",
+  days: "Length of the chart in calendar days",
+  "grow:1000": "What $1,000 invested at the first close is worth at the last (any amount works)",
+  "amount:1000": "The starting amount, formatted the same way ($1,000)",
   span: "Length of the chart in words: 8 months, 1 year, 5 years",
   ticker: "Symbol",
   name: "Company or series name",
@@ -133,6 +136,9 @@ export function tokenValues(stats: SeriesStats | null, ctx: TokenContext): Recor
     end: fmtPrice(stats.last, ctx.unit),
     cagr: stats.cagrPct == null ? "" : fmtPct(stats.cagrPct, decimals),
     years: String(Math.max(1, Math.round(stats.years))),
+    days: String(Math.max(1, Math.round(stats.years * 365.25))),
+    // Not a {token}: the colon keeps {grow:N} the only way to show it.
+    "grow:factor": String(stats.first > 0 ? stats.last / stats.first : 1),
     span: spanText(stats.years),
     from: fmtDateLong(stats.firstDate),
     to: fmtDateLong(stats.lastDate),
@@ -154,7 +160,30 @@ export function lossify(text: string, gainPct: number | null | undefined): strin
   );
 }
 
+/** Money for "growth of $N" lines: $3.5 Million / $271,000 / $8,450 (five figures and up to 3 significant figures). */
+export function fmtMoney(v: number): string {
+  const a = Math.abs(v);
+  const short = (n: number, unit: string) => `$${(Math.round(n * 10) / 10).toLocaleString("en-US", { maximumFractionDigits: 1 })} ${unit}`;
+  if (a >= 1e9) return short(v / 1e9, "Billion");
+  if (a >= 1e6) return short(v / 1e6, "Million");
+  if (a >= 1e4) {
+    const p = Math.pow(10, Math.floor(Math.log10(a)) - 2);
+    return `$${(Math.round(v / p) * p).toLocaleString("en-US")}`;
+  }
+  return `$${Math.round(v).toLocaleString("en-US")}`;
+}
+
 export function resolveTokens(text: string, values: Record<string, string>): string {
+  // {grow:1000}: what $1,000 invested at the first close is worth at the last. {amount:1000}: "$1,000".
+  text = text.replace(/\{grow:([\d,.]+)\}/gi, (match, n: string) => {
+    const factor = Number(values["grow:factor"]);
+    const amount = Number(n.replace(/,/g, ""));
+    return values["grow:factor"] && Number.isFinite(factor) && Number.isFinite(amount) ? fmtMoney(amount * factor) : match;
+  });
+  text = text.replace(/\{amount:([\d,.]+)\}/gi, (match, n: string) => {
+    const amount = Number(n.replace(/,/g, ""));
+    return Number.isFinite(amount) ? fmtMoney(amount) : match;
+  });
   return text.replace(/\{(\w+)\}/g, (match, key: string) => (key in values ? (values[key] as string) : match));
 }
 
@@ -168,7 +197,7 @@ export function displayText(text: string, values: Record<string, string>, gainPc
  * A headline with any of these is "overridden": the chart shows a number the data did not produce.
  */
 export function literalFigures(text: string): string[] {
-  const withoutTokens = text.replace(/\{\w+\}/g, " ");
+  const withoutTokens = text.replace(/\{\w+(?::[\d,.]+)?\}/g, " ");
   return withoutTokens.match(/[-+]?\$\s?\d[\d,]*(?:\.\d+)?\s?(?:[kKmMbB]\b|million|billion)?|[-+]?\d[\d,]*(?:\.\d+)?\s?%/g)?.map((m) => m.trim()) ?? [];
 }
 
@@ -182,6 +211,7 @@ export function claimPattern(text: string): string {
     .replace(/\{(gain|gainAbs)\}/g, "N%")
     .replace(/\{(gainRounded|gainRoundedAbs)\}/g, "N%+")
     .replace(/\{cagr\}/g, "N% a year")
+    .replace(/\{grow:[\d,.]+\}/gi, "$N")
     .replace(/\{(start|end)\}/g, "$N")
     .replace(/\{(ticker|name)\}/g, "TICKER")
     .replace(/\{\w+\}/g, "…");

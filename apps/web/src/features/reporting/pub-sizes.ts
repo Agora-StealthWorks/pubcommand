@@ -1,15 +1,17 @@
 /**
  * Reporting → Publication size. The daily "Current List Sizes" sheet gives each pub code's active unique customers.
- * A job reads it every hour and saves a day when the sheet shows new sizes (each morning, after Agora refreshes it);
- * a read that matches the last day saved changes nothing, and a later change the same day replaces that day. Growth
+ * A job reads it once each morning (7:30 AM Eastern, retried at 8:30 and 9:30 until today is saved) and saves a day
+ * when the sheet shows new sizes; a read that matches the last day saved changes nothing. "Read now" can read again
+ * later the same day, and a change then replaces that day. Growth
  * over 1, 7, 30 and 365 days builds up from the first day saved. Names, publication type, brand and publisher come from the Publications
  * registry by pub code (one record per publication); the sheet's text is kept only for codes not in the registry.
  */
 import { appendPlatformAudit, platformTx } from "@pubcommand/db";
 import { reportingTx } from "./db";
 import { cellText, headerKey, nyDate, parseCount } from "./fields";
-import { ownCodesSql } from "./queries";
 import { readSheetRows } from "./sync";
+import { typeLabel } from "../publication-types/core";
+import { readPublicationTypes } from "../publication-types/store";
 
 export const PUB_SIZES_SOURCE = "pub_sizes";
 const COLUMNS = {
@@ -44,9 +46,15 @@ export function parseSizeSheet(values: unknown[][]): { rows: SizeRow[]; missing:
 }
 
 /** Read the sheet and save today's sizes (New York date). An empty sheet changes nothing. */
-export async function capturePubSizes(options: { now?: Date; fetchImpl?: typeof fetch; trigger?: string } = {}): Promise<{ status: "SAVED" | "SKIPPED" | "FAILED"; message: string; rows: number; date: string }> {
+export async function capturePubSizes(options: { now?: Date; fetchImpl?: typeof fetch; trigger?: string; oncePerDay?: boolean } = {}): Promise<{ status: "SAVED" | "SKIPPED" | "FAILED"; message: string; rows: number; date: string }> {
   const now = options.now ?? new Date();
   const date = nyDate(now);
+  // The daily job (7:30 AM Eastern, retried 8:30 and 9:30) saves one day per day: once today is saved, its retries
+  // stop. "Read now" (manual) always reads.
+  if (options.oncePerDay) {
+    const saved = await platformTx((tx) => tx.pubSizeSnapshot.findFirst({ where: { snapDate: new Date(`${date}T00:00:00.000Z`) }, select: { id: true } }));
+    if (saved) return { status: "SKIPPED", message: `Today's list sizes (${date}) are already saved.`, rows: 0, date };
+  }
   const source = await platformTx((tx) => tx.reportSource.findUnique({ where: { id: PUB_SIZES_SOURCE } }));
   if (!source?.enabled || !source.spreadsheetId) return { status: "SKIPPED", message: "No publication size sheet yet: paste its link on Reporting → Sources.", rows: 0, date };
   let values: unknown[][];
@@ -98,7 +106,7 @@ export type PubSizeRow = {
   code: string;
   size: number;
   /** The registry publication, when the code is in the registry. */
-  publication: { id: string; name: string; funnel: string | null; brand: string | null; publisher: string } | null;
+  publication: { id: string; name: string; funnel: string | null; /** The publication type's name (publication types list). */ typeLabel: string; brand: string | null; publisher: string } | null;
   sheet: { name: string; type: string; publisher: string; owner: string };
   growth: { d1: Growth; d7: Growth; d30: Growth; d365: Growth };
 };
@@ -122,11 +130,14 @@ const growth = (now: number, then: number | null): Growth => (then == null ? nul
 
 /** Every pub code on the latest day saved, its registry record, and its growth against the latest size on or before 1, 7, 30 and 365 days earlier. */
 export async function pubSizeReport(options: { orgId?: string | null } = {}): Promise<{ date: string | null; rows: PubSizeRow[] }> {
+  // orgId: only the pub codes of registry publications of a publisher (or publication) linked to that organization,
+  // the same join as the Promo Analyzer's results (the Reporting app's "Org only"). Null: every code.
   const orgId = options.orgId ?? null;
   return platformTx(async (tx) => {
     const [latest] = await tx.$queryRaw<{ d: Date | null }[]>`SELECT MAX(snap_date) AS d FROM pub_size_snapshots`;
     if (!latest?.d) return { date: null, rows: [] };
     const date = latest.d.toISOString().slice(0, 10);
+    const types = await readPublicationTypes(tx);
     const rows = await tx.$queryRawUnsafe<Raw[]>(
       `SELECT s.item_code, s.size, s.sheet_row,
               p.id AS pub_id, p.name AS pub_name, p.funnel, b.name AS brand, pb.name AS publisher,
@@ -142,7 +153,11 @@ export async function pubSizeReport(options: { orgId?: string | null } = {}): Pr
        LEFT JOIN ispy_brands b ON b.id = p.brand_id
        LEFT JOIN ispy_publishers pb ON pb.id = p.publisher_id
        WHERE s.snap_date = $1::date
-         AND ($2::uuid IS NULL OR ${ownCodesSql("$2")})
+         AND ($2::uuid IS NULL OR s.item_code IN (
+           SELECT pub.code FROM ispy_publications pub
+           JOIN ispy_publishers pp ON pp.id = pub.publisher_id AND pp.deleted_at IS NULL
+           WHERE pub.deleted_at IS NULL AND pub.code IS NOT NULL AND pub.code <> ''
+             AND (pub.linked_organization_id = $2::uuid OR pp.linked_organization_id = $2::uuid)))
        ORDER BY s.size DESC, s.item_code`,
       date,
       orgId,
@@ -152,7 +167,7 @@ export async function pubSizeReport(options: { orgId?: string | null } = {}): Pr
       rows: rows.map((r) => ({
         code: r.item_code,
         size: r.size,
-        publication: r.pub_id ? { id: r.pub_id, name: r.pub_name ?? r.item_code, funnel: r.funnel, brand: r.brand, publisher: r.publisher ?? "" } : null,
+        publication: r.pub_id ? { id: r.pub_id, name: r.pub_name ?? r.item_code, funnel: r.funnel, typeLabel: typeLabel(types, r.funnel), brand: r.brand, publisher: r.publisher ?? "" } : null,
         sheet: { name: r.sheet_row?.name ?? "", type: r.sheet_row?.type ?? "", publisher: r.sheet_row?.publisher ?? "", owner: r.sheet_row?.owner ?? "" },
         growth: { d1: growth(r.size, r.d1), d7: growth(r.size, r.d7), d30: growth(r.size, r.d30), d365: growth(r.size, r.d365) },
       })),

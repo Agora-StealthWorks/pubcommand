@@ -9,12 +9,12 @@ summary: See your publications' sales and list sizes, and how they are growing.
 # Reporting
 
 ## What it is
-**Reporting** shows two daily reports for your organization's own publications:
+**Reporting** shows two daily reports:
 
-- **Sales**: orders, revenue and average order value, by creative code, by publication or by affiliate.
-- **Pub Size**: each publication's list size (active customers) and how it has grown over 1 day, 7 days, 30 days and 1 year.
+- **Sales**: orders, revenue and average order value for every publication, by creative code, by publication or by affiliate.
+- **Pub Size**: each publication's list size (active customers) and how it has grown over 1 day, 7 days, 30 days and 1 year. It starts on your organization's own publications; switch to **All** to see every publication.
 
-You only ever see your own publications. The numbers come from PubCommand's daily reports; nobody in your organization needs to connect anything.
+The numbers come from PubCommand's daily reports; nobody in your organization needs to connect anything.
 
 ## When to use it
 - To check yesterday's sales, or any date range.
@@ -29,13 +29,14 @@ You only ever see your own publications. The numbers come from PubCommand's dail
 
 ## See list sizes
 1. Open **Reporting**, then **Pub Size**.
-2. Each publication shows its list size and its growth. Click a column name to sort.
+2. It shows your organization's publications (**Org only**). Click **All** to see every publication.
+3. Each publication shows its list size and its growth. Click a column name to sort.
 
 ## Tips
-- A new day of list sizes is saved each morning, once the daily list size sheet has been refreshed. Growth columns show "—" until there is a day to compare with (the 30-day column fills in after 30 days, and so on).
+- A new day of list sizes is saved each morning at 7:30 AM Eastern (tried again at 8:30 and 9:30 if the sheet has not been refreshed yet). Growth columns show "—" until there is a day to compare with (the 30-day column fills in after 30 days, and so on).
 - A green ◆ next to a creative code means that promo is in Promo Analyzer: click it to open the promo.
 
 ## Common questions
-**Why don't I see a publication?** Reporting shows publications linked to your organization in PubCommand's Publications registry. Ask PubCommand support to link it.
+**Why isn't my publication under Org only?** Org only shows publications linked to your organization in PubCommand's Publications registry. Click **All** to find it, and ask PubCommand support to link it.
 
 **Can I change where the numbers come from?** No. The sources are set up by the PubCommand team for everyone.

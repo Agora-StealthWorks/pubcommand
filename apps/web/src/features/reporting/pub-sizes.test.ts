@@ -68,7 +68,16 @@ describe("publication size", () => {
   });
 });
 
-describe("an organization's own list sizes (Reporting app)", () => {
+describe("Pub Size once a day", () => {
+  it("the morning job's retries stop once today is saved; Read now still reads", async () => {
+    // Dec 1 is saved above; a retry that day does nothing, even with a changed sheet.
+    csv = [HEAD, "XQ1 - Sheet Name,XQ1,FRONTEND,Pub,300 - Org,1300", "ZZ9 - Not In Registry,ZZ9,BACKEND,Pub,300 - Org,40"].join("\n");
+    expect(await capturePubSizes({ fetchImpl: fakeFetch, now: new Date("2026-12-01T14:30:00Z"), oncePerDay: true })).toMatchObject({ status: "SKIPPED", rows: 0 });
+    expect((await pubSizeReport()).rows.find((r) => r.code === "XQ1")!.size).toBe(1210);
+  });
+});
+
+describe("Pub Size \"Org only\" (Reporting app)", () => {
   it("shows only the codes of registry publications linked to the organization", async () => {
     // Its own organization: CI's database starts empty.
     const stamp = Date.now().toString(36);
@@ -78,10 +87,8 @@ describe("an organization's own list sizes (Reporting app)", () => {
     });
     await platformTx((tx) => tx.ispyPublisher.update({ where: { id: publisherId }, data: { linkedOrganizationId: org.id } }));
     try {
-      const own = await pubSizeReport({ orgId: org.id });
-      expect(own.rows.map((r) => r.code)).toEqual(["XQ1"]);
-      const other = await pubSizeReport({ orgId: "00000000-0000-4000-8000-000000000000" });
-      expect(other.rows).toEqual([]);
+      expect((await pubSizeReport({ orgId: org.id })).rows.map((r) => r.code)).toEqual(["XQ1"]);
+      expect((await pubSizeReport({ orgId: "00000000-0000-4000-8000-000000000000" })).rows).toEqual([]);
       expect((await pubSizeReport()).rows.map((r) => r.code).sort()).toEqual(["XQ1", "ZZ9"]);
     } finally {
       await platformTx(async (tx) => {

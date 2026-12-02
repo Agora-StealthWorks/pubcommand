@@ -2,7 +2,7 @@ import { Prisma, appendOrgAudit, tenantDb } from "@pubcommand/db";
 import { teachBrain } from "@/features/brain/teach";
 import { BULK_CONCURRENCY, mapLimit, type BulkRow } from "../../../../../modules/charts/bulk";
 import { renderChart, type ChartMeta } from "../../../../../modules/charts/render";
-import { applyStyle, normalizeSpec, normalizeStyle, type ChartSpec, type HeadlineOverlay, type StyleSpec } from "../../../../../modules/charts/spec";
+import { applyStyle, normalizeOverlay, normalizeSpec, normalizeStyle, type ChartSpec, type HeadlineOverlay, type StyleSpec } from "../../../../../modules/charts/spec";
 import { STARTER_TEMPLATES, defaultSpec } from "../../../../../modules/charts/templates";
 import { claimPattern, displayText, isOverridden, literalFigures, type SeriesStats } from "../../../../../modules/charts/tokens";
 import { generateFileToken } from "../../../../../modules/charts/api-keys";
@@ -221,8 +221,8 @@ export function bulkSpec(row: BulkRow, design: BulkDesign): ChartSpec {
   if (row.headline) {
     const head = firstHeadline(spec);
     if (head) head.text = row.headline;
-    else
-      spec.overlays.unshift({
+    else {
+      const added = normalizeOverlay({
         id: "headline",
         type: "headline",
         text: row.headline,
@@ -231,8 +231,9 @@ export function bulkSpec(row: BulkRow, design: BulkDesign): ChartSpec {
         style: { size: 104, weight: 800, color: "#0b1220", uppercase: true },
         align: "left",
         box: { fill: "#facc15", radius: 18, padX: 40, padY: 26 },
-        overridden: false,
       });
+      if (added) spec.overlays.unshift(added);
+    }
   }
   return spec;
 }
