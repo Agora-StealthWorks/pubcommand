@@ -1,0 +1,29 @@
+import { describe, expect, it } from "vitest";
+import { ADMIN_NAV, adminEntryKey, applyAdminMenuLayout, isAdminNavGroup, parseAdminMenuLayout, type AdminNavGroup } from "./admin-nav";
+
+const keys = () => ADMIN_NAV.map(adminEntryKey);
+const group = (entries: ReturnType<typeof applyAdminMenuLayout>, id: string) => entries.find((entry) => isAdminNavGroup(entry) && entry.id === id) as AdminNavGroup;
+
+describe("console menu order", () => {
+  it("has Pub Size under Sales in Reporting", () => {
+    expect(group(ADMIN_NAV, "reporting").children.map((child) => child.label)).toEqual(["Sales", "Pub Size", "Sources"]);
+  });
+
+  it("keeps the built-in order with no saved layout", () => {
+    expect(applyAdminMenuLayout(null).map(adminEntryKey)).toEqual(keys());
+  });
+
+  it("moves saved entries first and pages within their group; the rest keep their place", () => {
+    const layout = parseAdminMenuLayout({ order: ["group:reporting", "/domains", "nope"], children: { reporting: ["/reporting/publications"] } });
+    const entries = applyAdminMenuLayout(layout);
+    expect(entries.slice(0, 2).map(adminEntryKey)).toEqual(["group:reporting", "/domains"]);
+    expect(entries.map(adminEntryKey).sort()).toEqual(keys().sort());
+    expect(group(entries, "reporting").children.map((child) => child.href)).toEqual(["/reporting/publications", "/reporting", "/reporting/sources"]);
+  });
+
+  it("rejects malformed values", () => {
+    expect(parseAdminMenuLayout(null)).toBeNull();
+    expect(parseAdminMenuLayout({ order: "x" })).toBeNull();
+    expect(parseAdminMenuLayout({ order: ["/a", "/a", 3, "<b>"], children: { g: ["/x", "/x"] } })).toEqual({ order: ["/a"], children: { g: ["/x"] } });
+  });
+});

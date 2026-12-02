@@ -41,7 +41,7 @@ function SidebarControls({ desktop }: { desktop: boolean }) {
           <span aria-hidden className="w-6 text-center">
             {collapsed ? "»" : "«"}
           </span>
-          <span className="pc-hide-collapsed truncate">Collapse menu</span>
+          <span className={collapsed ? "sr-only" : "pc-hide-collapsed truncate"}>{collapsed ? "Expand menu" : "Collapse menu"}</span>
         </button>
       ) : null}
     </div>

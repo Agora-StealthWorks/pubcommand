@@ -32,7 +32,7 @@ const APP = "app:";
  * Console → Apps → Menu & icons: drag sections, and apps within and between sections, then Save.
  * Grab the ⋮⋮ handle (or focus it and use Space and the arrow keys).
  */
-export function MenuEditor({ initial, apps }: { initial: MenuEditorSection[]; apps: Record<string, MenuEditorApp> }) {
+export function MenuEditor({ initial, apps, reset }: { initial: MenuEditorSection[]; apps: Record<string, MenuEditorApp>; /** "Back to the built-in order", shown in the save bar. */ reset?: React.ReactNode }) {
   const router = useRouter();
   const [sections, setSections] = useState(initial);
   const [dirty, setDirty] = useState(false);
@@ -134,7 +134,7 @@ export function MenuEditor({ initial, apps }: { initial: MenuEditorSection[]; ap
           </ol>
         </SortableContext>
       </DndContext>
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="sticky bottom-0 z-20 flex flex-wrap items-center gap-3 border-t border-line bg-canvas py-2">
         <Button type="button" onClick={save} disabled={!dirty || saving}>
           {saving ? "Saving…" : "Save menu order"}
         </Button>
@@ -144,6 +144,7 @@ export function MenuEditor({ initial, apps }: { initial: MenuEditorSection[]; ap
             {message.text}
           </span>
         ) : null}
+        {reset ? <div className="ml-auto">{reset}</div> : null}
       </div>
     </div>
   );
@@ -151,7 +152,7 @@ export function MenuEditor({ initial, apps }: { initial: MenuEditorSection[]; ap
 
 function SortableSection({ section, apps }: { section: MenuEditorSection; apps: Record<string, MenuEditorApp> }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: SECTION + section.id });
-  const label = section.id === "Pinned" ? "Pinned (right under Dashboard, no heading)" : section.id;
+  const pinned = section.id === "Pinned";
   return (
     <li
       ref={setNodeRef}
@@ -169,7 +170,8 @@ function SortableSection({ section, apps }: { section: MenuEditorSection; apps: 
         >
           ⋮⋮
         </button>
-        <h3 className="min-w-0 truncate text-sm font-semibold">{label}</h3>
+        <h3 className="min-w-0 truncate text-sm font-semibold">{section.id}</h3>
+        {pinned ? <span className="truncate text-xs text-muted">Under Dashboard, no heading</span> : null}
         <span className="ml-auto pr-2 text-xs text-muted">{section.apps.length === 1 ? "1 app" : `${section.apps.length} apps`}</span>
       </div>
       <SortableContext items={section.apps.map((app) => APP + app)} strategy={verticalListSortingStrategy}>

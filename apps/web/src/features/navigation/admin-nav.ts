@@ -123,7 +123,16 @@ export const ADMIN_NAV: AdminNavEntry[] = [
   },
   { href: "/ispy", label: "iSpy", permissions: [PLATFORM_PERMISSIONS.manageIspy] },
   { href: "/track-record", label: "Track Record", permissions: [PLATFORM_PERMISSIONS.viewOrgs] },
-  { href: "/reporting", label: "Reporting", permissions: [PLATFORM_PERMISSIONS.viewReporting] },
+  // Reporting: Agora sales, publication list sizes ("Pub Size") and, for reporting managers, the source sheets.
+  {
+    id: "reporting",
+    label: "Reporting",
+    children: [
+      { href: "/reporting", label: "Sales", description: "Agora sales from the daily sales sheet.", permissions: [PLATFORM_PERMISSIONS.viewReporting] },
+      { href: "/reporting/publications", label: "Pub Size", description: "Each publication's list size and its growth.", permissions: [PLATFORM_PERMISSIONS.viewReporting] },
+      { href: "/reporting/sources", label: "Sources", description: "Which sheets feed Reporting.", permissions: [PLATFORM_PERMISSIONS.manageReporting] },
+    ],
+  },
   // Admin Settings last (at the bottom of the menu), as Stephen asked.
   {
     id: "platform",
@@ -177,6 +186,49 @@ export const ADMIN_NAV: AdminNavEntry[] = [
     ],
   },
 ];
+
+/**
+ * The console sidebar's saved order (Console → Apps → Menu & icons → Admin console menu), platform
+ * setting "admin_menu": top-level entries by key (a group's id or a link's href) and each group's
+ * pages by href. Pages stay in their own group. Entries the saved order does not mention keep their
+ * built-in place after the ones it does, so new pages appear without anyone saving again.
+ */
+export const ADMIN_MENU_SETTING_KEY = "admin_menu";
+export type AdminMenuLayout = { order: string[]; children: Record<string, string[]> };
+
+export function adminEntryKey(entry: AdminNavEntry): string {
+  return isAdminNavGroup(entry) ? `group:${entry.id}` : entry.href;
+}
+
+const KEY = /^[A-Za-z0-9:/_-]{1,120}$/;
+const keyList = (value: unknown): string[] =>
+  Array.isArray(value) ? [...new Set(value.filter((item): item is string => typeof item === "string" && KEY.test(item)))] : [];
+
+export function parseAdminMenuLayout(value: unknown): AdminMenuLayout | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as { order?: unknown; children?: unknown };
+  if (!Array.isArray(raw.order)) return null;
+  const children: Record<string, string[]> = {};
+  if (raw.children && typeof raw.children === "object" && !Array.isArray(raw.children)) {
+    for (const [id, list] of Object.entries(raw.children as Record<string, unknown>)) if (KEY.test(id)) children[id] = keyList(list);
+  }
+  return { order: keyList(raw.order), children };
+}
+
+function bySaved<T>(items: readonly T[], saved: readonly string[] | undefined, key: (item: T) => string): T[] {
+  if (!saved?.length) return [...items];
+  const rank = new Map(saved.map((id, index) => [id, index]));
+  const listed = items.filter((item) => rank.has(key(item))).sort((a, b) => rank.get(key(a))! - rank.get(key(b))!);
+  return [...listed, ...items.filter((item) => !rank.has(key(item)))];
+}
+
+/** ADMIN_NAV in the saved order (or as built when null). */
+export function applyAdminMenuLayout(layout: AdminMenuLayout | null, entries: AdminNavEntry[] = ADMIN_NAV): AdminNavEntry[] {
+  if (!layout) return entries;
+  return bySaved(entries, layout.order, adminEntryKey).map((entry) =>
+    isAdminNavGroup(entry) ? { ...entry, children: bySaved(entry.children, layout.children[entry.id], (child) => child.href) } : entry,
+  );
+}
 
 export function isAdminNavGroup(entry: AdminNavEntry): entry is AdminNavGroup {
   return "children" in entry;

@@ -28,11 +28,11 @@ export function NavIcon({ emoji, light, dark }: { emoji: string; light?: string 
   );
 }
 
-/** A round initial for console menu items, shown only in the collapsed menu. */
+/** Two letters in a circle for console menu items (Pr, Pu…), shown only in the collapsed menu. */
 export function NavInitial({ label }: { label: string }) {
   return (
     <span className="pc-show-collapsed" aria-hidden>
-      <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-canvas text-xs font-semibold text-ink">{label.slice(0, 1).toUpperCase()}</span>
+      <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-canvas text-[11px] font-semibold text-ink">{label.slice(0, 1).toUpperCase() + label.slice(1, 2).toLowerCase()}</span>
     </span>
   );
 }

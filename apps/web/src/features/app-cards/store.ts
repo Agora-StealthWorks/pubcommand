@@ -1,5 +1,6 @@
 import { rawPrisma } from "@pubcommand/db";
 import type { AppCardSettings } from "@/lib/apps";
+import { ADMIN_MENU_SETTING_KEY, parseAdminMenuLayout, type AdminMenuLayout } from "@/features/navigation/admin-nav";
 import { MENU_LAYOUT_SETTING_KEY, parseMenuLayout, type MenuLayout } from "@/features/navigation/menu-layout";
 
 /** Card artwork staff may upload. SVG is not accepted: uploads are served as-is. */
@@ -63,6 +64,8 @@ export async function saveAppCard(input: {
     where: { moduleId: input.moduleId },
     create: { moduleId: input.moduleId, ...fields, ...bytes, updatedById: input.actorId },
     update: { ...fields, ...bytes, updatedById: input.actorId },
+    // Not the whole row back: it can hold megabytes of artwork.
+    select: { moduleId: true },
   });
 }
 
@@ -74,6 +77,7 @@ export async function saveAppCardOrder(input: { moduleIds: string[]; actorId: st
         where: { moduleId },
         create: { moduleId, position, updatedById: input.actorId },
         update: { position, updatedById: input.actorId },
+        select: { moduleId: true },
       }),
     ),
   );
@@ -118,6 +122,30 @@ export async function saveMenuLayout(input: { layout: MenuLayout | null; actorId
   await rawPrisma().platformSetting.upsert({
     where: { key: MENU_LAYOUT_SETTING_KEY },
     create: { key: MENU_LAYOUT_SETTING_KEY, value: input.layout, updatedById: input.actorId },
+    update: { value: input.layout, updatedById: input.actorId },
+  });
+}
+
+/** The console sidebar's saved order, or null for the built-in order. Never throws. */
+export async function loadAdminMenuLayout(): Promise<AdminMenuLayout | null> {
+  try {
+    const row = await rawPrisma().platformSetting.findUnique({ where: { key: ADMIN_MENU_SETTING_KEY } });
+    return parseAdminMenuLayout(row?.value);
+  } catch (error) {
+    console.error(`[menu] could not load the console menu order, using the built-in one: ${error instanceof Error ? error.message : String(error)}`);
+    return null;
+  }
+}
+
+/** Saves the console sidebar's order; null goes back to the built-in order. */
+export async function saveAdminMenuLayout(input: { layout: AdminMenuLayout | null; actorId: string }): Promise<void> {
+  if (!input.layout) {
+    await rawPrisma().platformSetting.deleteMany({ where: { key: ADMIN_MENU_SETTING_KEY } });
+    return;
+  }
+  await rawPrisma().platformSetting.upsert({
+    where: { key: ADMIN_MENU_SETTING_KEY },
+    create: { key: ADMIN_MENU_SETTING_KEY, value: input.layout, updatedById: input.actorId },
     update: { value: input.layout, updatedById: input.actorId },
   });
 }

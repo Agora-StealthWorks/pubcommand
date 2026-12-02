@@ -187,6 +187,27 @@ html[data-theme="dark"] .hover\:bg-\[\#fef3f2\]:hover { background-color: #3a1a1
 html[data-theme="dark"] .hover\:bg-\[\#dbe7ff\]:hover { background-color: #263a6b; }
 html[data-theme="dark"] .hover\:bg-\[\#f8f9fb\]:hover { background-color: #222834; }
 
+html[data-theme="dark"] .bg-\[\#dbe6ff\] { background-color: #263a6b; }
+html[data-theme="dark"] .bg-\[\#ffe6cf\] { background-color: #3d2814; }
+html[data-theme="dark"] .text-\[\#7a3300\] { color: #fdb022; }
+html[data-theme="dark"] .bg-\[\#eef3ff\] { background-color: #1c2747; }
+html[data-theme="dark"] .bg-\[\#c7d7fe\] { background-color: #2f4377; }
+html[data-theme="dark"] .bg-\[\#c7d2fe\] { background-color: #2f4377; }
+html[data-theme="dark"] .bg-\[\#f2f4f7\] { background-color: #222834; }
+html[data-theme="dark"] .bg-\[\#f3f7ff\] { background-color: #1b2440; }
+html[data-theme="dark"] .bg-\[\#fef3c7\] { background-color: #3d300f; }
+html[data-theme="dark"] .text-\[\#075985\] { color: #7cd4fd; }
+html[data-theme="dark"] .text-\[\#5b21b6\] { color: #bdb4fe; }
+html[data-theme="dark"] .bg-\[\#fffaf0\] { background-color: #33290f; }
+html[data-theme="dark"] .bg-\[\#fffcf5\] { background-color: #33290f; }
+html[data-theme="dark"] .border-\[\#f9dbaf\] { border-color: #6b5314; }
+html[data-theme="dark"] .text-\[\#6d28d9\] { color: #bdb4fe; }
+html[data-theme="dark"] .text-\[\#c11574\] { color: #faa7e0; }
+html[data-theme="dark"] .text-\[\#b91c1c\] { color: #fda29b; }
+html[data-theme="dark"] .text-\[\#10213a\] { color: #e8ecf3; }
+html[data-theme="dark"] .border-\[\#b42318\] { border-color: #f97066; }
+html[data-theme="dark"] .placeholder\:text-\[\#667085\]::placeholder { color: #98a2b3; }
+
 /* Show one of two images by theme: the logo, and app icons with a light and a dark version. */
 .pc-only-dark { display: none !important; }
 html[data-theme="dark"] .pc-only-dark { display: revert !important; }

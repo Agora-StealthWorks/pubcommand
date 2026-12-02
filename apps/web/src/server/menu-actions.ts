@@ -4,7 +4,8 @@ import { PLATFORM_PERMISSIONS, platformCan } from "@pubcommand/core";
 import { appendPlatformAudit } from "@pubcommand/db";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { APP_ICON_MAX_BYTES, saveAppCard, saveMenuLayout, sniffCardImage } from "@/features/app-cards/store";
+import { APP_ICON_MAX_BYTES, saveAdminMenuLayout, saveAppCard, saveMenuLayout, sniffCardImage } from "@/features/app-cards/store";
+import { ADMIN_MENU_SETTING_KEY, ADMIN_NAV, adminEntryKey, isAdminNavGroup, parseAdminMenuLayout } from "@/features/navigation/admin-nav";
 import { MENU_LAYOUT_SETTING_KEY, parseMenuLayout } from "@/features/navigation/menu-layout";
 import { CATEGORY_ORDER, cardableApps, FIXED_NAV_ITEMS } from "@/lib/apps";
 import { readSession, readStaff, staffReady } from "@/lib/auth";
@@ -21,8 +22,9 @@ async function menuStaff() {
   return { userId: auth.user.id };
 }
 
-function back(flash: { error?: string; notice?: string }, anchor?: string): never {
+function back(flash: { error?: string; notice?: string }, anchor?: string, menu?: "console"): never {
   const params = new URLSearchParams();
+  if (menu) params.set("menu", menu);
   if (flash.error) params.set("error", flash.error);
   if (flash.notice) params.set("notice", flash.notice);
   const qs = params.toString();
@@ -57,6 +59,33 @@ export async function resetMenuOrder() {
   back({ notice: "The menu is back to the built-in order." });
 }
 
+/** Saves the console sidebar's drag-and-drop order. Pages stay in their own group; unknown keys are dropped. */
+export async function saveAdminMenuOrder(input: { order: string[]; children: Record<string, string[]> }): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { userId } = await menuStaff();
+  const parsed = parseAdminMenuLayout(input);
+  if (!parsed) return { ok: false, error: "That menu order could not be read. Reload the page and try again." };
+  const keys = new Set(ADMIN_NAV.map(adminEntryKey));
+  const children: Record<string, string[]> = {};
+  for (const entry of ADMIN_NAV) {
+    if (!isAdminNavGroup(entry)) continue;
+    const hrefs = new Set(entry.children.map((child) => child.href));
+    const list = (parsed.children[entry.id] ?? []).filter((href) => hrefs.has(href));
+    if (list.length) children[entry.id] = list;
+  }
+  const layout = { order: parsed.order.filter((key) => keys.has(key)), children };
+  await saveAdminMenuLayout({ layout, actorId: userId });
+  await appendPlatformAudit({ actorId: userId, action: "admin_menu.reordered", targetType: "platform_setting", targetId: ADMIN_MENU_SETTING_KEY });
+  revalidatePath("/apps/menu");
+  return { ok: true };
+}
+
+export async function resetAdminMenuOrder() {
+  const { userId } = await menuStaff();
+  await saveAdminMenuLayout({ layout: null, actorId: userId });
+  await appendPlatformAudit({ actorId: userId, action: "admin_menu.reset", targetType: "platform_setting", targetId: ADMIN_MENU_SETTING_KEY });
+  back({ notice: "The console menu is back to the built-in order." }, undefined, "console");
+}
+
 function readItem(formData: FormData) {
   const moduleId = String(formData.get("moduleId") ?? "");
   const item = [...cardableApps(), ...FIXED_NAV_ITEMS].find((entry) => entry.moduleId === moduleId);
@@ -65,23 +94,32 @@ function readItem(formData: FormData) {
   return { item, theme } as const;
 }
 
-export async function uploadNavIcon(formData: FormData) {
+/** Saves the light and/or dark icon chosen for one menu item (either may be left empty). */
+export async function uploadNavIcons(formData: FormData) {
   const { userId } = await menuStaff();
-  const { item, theme } = readItem(formData);
+  const { item } = readItem(formData);
   const anchor = `icon-${item.moduleId}`;
-  const file = formData.get("icon");
-  if (!(file instanceof File) || file.size === 0) back({ error: "Choose an image to upload." }, anchor);
-  if (file.size > APP_ICON_MAX_BYTES) back({ error: "Icons can be 512 KB at most." }, anchor);
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const mime = sniffCardImage(bytes);
-  if (!mime) back({ error: "Upload a PNG, JPEG or WebP image." }, anchor);
-  await saveAppCard({
-    moduleId: item.moduleId,
-    actorId: userId,
-    data: theme === "dark" ? { iconDarkMime: mime, iconDarkData: bytes } : { iconLightMime: mime, iconLightData: bytes },
+  const files = (["light", "dark"] as const).flatMap((theme) => {
+    const file = formData.get(theme);
+    return file instanceof File && file.size > 0 ? [{ theme, file }] : [];
   });
-  await appendPlatformAudit({ actorId: userId, action: "app_card.icon_uploaded", targetType: "app_card", targetId: item.moduleId, metadata: { theme, mime, bytes: bytes.length } });
-  back({ notice: `New ${theme} icon for ${item.name} saved.` }, anchor);
+  if (!files.length) back({ error: "Choose a light or dark icon to upload." }, anchor);
+  const data: Parameters<typeof saveAppCard>[0]["data"] = {};
+  const saved: { theme: string; mime: string; bytes: number }[] = [];
+  for (const { theme, file } of files) {
+    if (file.size > APP_ICON_MAX_BYTES) back({ error: "Icons can be 512 KB at most." }, anchor);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const mime = sniffCardImage(bytes);
+    if (!mime) back({ error: "Upload a PNG, JPEG or WebP image." }, anchor);
+    if (theme === "dark") Object.assign(data, { iconDarkMime: mime, iconDarkData: bytes });
+    else Object.assign(data, { iconLightMime: mime, iconLightData: bytes });
+    saved.push({ theme, mime, bytes: bytes.length });
+  }
+  await saveAppCard({ moduleId: item.moduleId, actorId: userId, data });
+  for (const entry of saved) {
+    await appendPlatformAudit({ actorId: userId, action: "app_card.icon_uploaded", targetType: "app_card", targetId: item.moduleId, metadata: entry });
+  }
+  back({ notice: `New icon${saved.length > 1 ? "s" : ""} for ${item.name} saved.` }, anchor);
 }
 
 export async function removeNavIcon(formData: FormData) {

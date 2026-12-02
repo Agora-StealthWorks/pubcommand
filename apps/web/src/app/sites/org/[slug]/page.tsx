@@ -39,7 +39,7 @@ export default async function Dashboard({
           {ctx.brand?.name ?? ctx.resolved.name}
         </h1>
         <p className="mt-1 text-sm text-muted">
-          Pick an app. Switch publishers with the brand menu in the sidebar.
+          Pick an app. Switch brands with the Brand menu at the top.
         </p>
       </header>
       {apps.length === 0 ? (

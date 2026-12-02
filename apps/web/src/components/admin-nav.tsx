@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { NavInitial } from "./nav-icon";
 import { useSidebar } from "./sidebar-state";
-import { adminGroupActive, adminLinkActive, isAdminNavGroup, visibleAdminNav } from "@/features/navigation/admin-nav";
+import { adminGroupActive, adminLinkActive, applyAdminMenuLayout, isAdminNavGroup, visibleAdminNav, type AdminMenuLayout } from "@/features/navigation/admin-nav";
 
 /**
  * The console sidebar links. A client component on purpose: the console layout is not re-rendered
@@ -14,12 +14,12 @@ import { adminGroupActive, adminLinkActive, isAdminNavGroup, visibleAdminNav } f
  * `base` (the console's address) is set when the menu is shown on another host (app.<root>): the
  * links then go to the console, and nothing is highlighted.
  */
-export function AdminNav({ role, base }: { role: PlatformRole; base?: string }) {
+export function AdminNav({ role, base, layout = null }: { role: PlatformRole; base?: string; /** Console → Apps → Menu & icons order. */ layout?: AdminMenuLayout | null }) {
   const browserPath = usePathname() ?? "/";
   // On another host no console page is current: a path that matches nothing.
   const pathname = base ? "\u0000" : browserPath;
   const to = (href: string) => (base ? `${base.replace(/\/$/, "")}${href}` : href);
-  const visible = visibleAdminNav(role);
+  const visible = visibleAdminNav(role, applyAdminMenuLayout(layout));
   const { collapsed, setCollapsed } = useSidebar();
   return (
       <nav className="mt-4" aria-label="Platform console">

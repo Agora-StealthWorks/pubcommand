@@ -1,6 +1,7 @@
 import { buildSiteUrl } from "@pubcommand/core";
 import type { UserMenuModel } from "@/features/navigation/user-menu";
 import { loadSwitcher } from "@/features/navigation/load";
+import { loadAdminMenuLayout } from "@/features/app-cards/store";
 import { readSession, readStaff, rootDomain, staffReady } from "@/lib/auth";
 import { currentRequest } from "@/lib/request";
 import { AdminNav } from "./admin-nav";
@@ -47,7 +48,10 @@ export async function AppHostShell({ userMenu, children }: { userMenu: UserMenuM
   }
   const hosts = { rootDomain: rootDomain(), requestHost: request.host };
   const consoleBase = buildSiteUrl({ ...hosts, site: { kind: "admin" }, pathname: "/" }).replace(/\/$/, "");
-  const switcher = await loadSwitcher({ userId: auth.user.id, session: auth.session, here: { kind: "app" } });
+  const [switcher, menuLayout] = await Promise.all([
+    loadSwitcher({ userId: auth.user.id, session: auth.session, here: { kind: "app" } }),
+    loadAdminMenuLayout(),
+  ]);
   const sidebar = (
     <div className="px-3 py-4">
       <div className="px-1">
@@ -56,7 +60,7 @@ export async function AppHostShell({ userMenu, children }: { userMenu: UserMenuM
       <div className="pc-hide-collapsed mt-3 px-1">
         <SiteSwitcher model={switcher} variant="inline" />
       </div>
-      <AdminNav role={staff.role} base={consoleBase} />
+      <AdminNav role={staff.role} base={consoleBase} layout={menuLayout} />
     </div>
   );
   return (
