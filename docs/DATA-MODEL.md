@@ -528,3 +528,12 @@ Both directions stay in step (`org-brand.ts`):
   `linkOrganizationToPublisher` / `unlinkOrganizationPublisher` (`applyPublisherOrganization`), never a bare column write,
   keeping the type picked in the form (`keepType`); an organization already linked to another publisher is refused;
   a publisher linked to an organization cannot be a group or an affiliate.
+
+### Linking brings the publisher's publications into Publication Setup
+
+`linkOrganizationToPublisher` (Link to publisher, Link and sync, a publisher form that changes its organization) also
+gives every live registry publication of the publisher with no Publication Setup record one (`ensureSetupRecord`,
+reason `organization_link`), whatever its age; the nightly catch-up still only looks at the last 14 days. A publication
+needs a pub code and a brand (its own, or the organization's only brand); the others are listed in the result
+(`setupRecords.skipped`, with the reason) and in the notice. Audited in the link's metadata (`setupRecordsCreated`,
+`setupRecordsLinked`, `setupRecordsSkipped`).
