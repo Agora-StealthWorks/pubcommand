@@ -1,6 +1,8 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { aiClient, aiKeyName, aiProvider, aiUnavailableReason, currentLane, providerExtras, providerModel, trackCost } from "./provider";
 import { currentFeature, logAiCall, runWithModelChoice, snapshotInput } from "./telemetry";
+import { IN_FLIGHT_MESSAGE, IN_FLIGHT_RETRIES, isInFlightBudgetError, retryAfterMs } from "./in-flight";
+export { IN_FLIGHT_MESSAGE, isInFlightBudgetError } from "./in-flight";
 
 export { aiKeyName, aiProvider, currentLane, inBackgroundLane, providerModel, type AiLane, type AiProvider } from "./provider";
 
@@ -167,6 +169,16 @@ export async function runStructured<T>(request: AiStructuredRequest): Promise<Ai
 }
 
 async function structuredWithFallback<T>(request: AiStructuredRequest): Promise<AiStructuredResult<T>> {
+  for (let attempt = 0; ; attempt++) {
+    const result = await structuredOnce<T>(request);
+    const busy = result.status === "failed" && (result as { inFlight?: InstanceType<typeof Anthropic.APIError> }).inFlight;
+    if (!busy) return result;
+    if (currentLane() !== "background" || attempt >= IN_FLIGHT_RETRIES) return { status: "failed", reason: IN_FLIGHT_MESSAGE };
+    await new Promise((resolve) => setTimeout(resolve, retryAfterMs(busy)));
+  }
+}
+
+async function structuredOnce<T>(request: AiStructuredRequest): Promise<AiStructuredResult<T>> {
   const key = JSON.stringify(request.schema);
   try {
     if (!unconstrainedSchemas.has(key)) {
@@ -189,6 +201,9 @@ async function structuredWithFallback<T>(request: AiStructuredRequest): Promise<
     }
     if (error instanceof Anthropic.BadRequestError) {
       return { status: "failed", reason: `The AI rejected the request: ${error.message}` };
+    }
+    if (isInFlightBudgetError(error)) {
+      return { status: "failed", reason: IN_FLIGHT_MESSAGE, inFlight: error } as AiStructuredResult<T>;
     }
     if (error instanceof Anthropic.APIError) {
       return { status: "failed", reason: `AI error ${error.status ?? ""}: ${error.message}`.trim() };

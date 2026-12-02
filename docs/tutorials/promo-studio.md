@@ -206,7 +206,7 @@ Results come straight from **Reporting**, PubCommand's copy of the daily sales. 
 1. Open the promo and click the **Results** tab.
    *You'll see:* **Real-world results · From Reporting** with:
    - the grade and percentile, like **A- · Upper**: how it sold against promos sent to the same lists;
-   - **Orders, first 30 days** and **Revenue, first 30 days** (only your organization sees these);
+   - **Orders, first 30 days** and **Revenue, first 30 days**, and **Orders, all time** and **Revenue, all time** (every sale so far). Only your organization sees these;
    - **Lists**, **Mail date**, **First sale** and **Last sale**, and **Mailed again** when it went out again later.
 2. No results? The promo needs its creative code. Type it in **Add creative code** on the Results tab (or click **Add
    creative code** at the top of the page) and click **Add creative code**. Results and the Mail date appear by themselves.
