@@ -42,7 +42,7 @@ export function TemplateBar({
     for (const template of shown) {
       const look = applyStyle({ ...spec, ...base, overlays: [], lineLabels: false, lineLabelPos: {} } as ChartSpec, template.style, template.id);
       look.size = { preset: "custom", w: template.style.design.w, h: template.style.design.h };
-      out[template.id] = renderChartSvg({ spec: look, bars, meta, idPrefix: `tpl-${template.id.slice(0, 8)}` }).replace(/width="\d+" height="\d+"/, 'width="100%" height="100%"');
+      out[template.id] = renderChartSvg({ spec: look, bars, meta, idPrefix: `tpl-${template.id.slice(0, 8)}`, imageHref: (id) => `/charts/assets/${id}` }).replace(/width="\d+" height="\d+"/, 'width="100%" height="100%"');
     }
     return out;
     // `spec` is read only for its shape (size, data, title come from `base`); each look comes from its template.

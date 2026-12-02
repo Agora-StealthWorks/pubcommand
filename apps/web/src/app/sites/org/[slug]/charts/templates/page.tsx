@@ -55,7 +55,7 @@ export default async function ChartTemplatesPage({ params, searchParams }: { par
                   { ...template.style, size: { preset: "custom", w: template.style.design.w, h: template.style.design.h }, title: "Example ({ticker})", data: { symbol: "EXMPL" } },
                   "2026-01-01",
                 );
-                const svg = renderChartSvg({ spec, bars, meta: { ticker: "EXMPL", name: "Example", source: "example data", unit: "$" }, idPrefix: `t${index}` }).replace(
+                const svg = renderChartSvg({ spec, bars, meta: { ticker: "EXMPL", name: "Example", source: "example data", unit: "$" }, idPrefix: `t${index}`, imageHref: (id) => `/charts/assets/${id}` }).replace(
                   /width="\d+" height="\d+"/,
                   'width="100%"',
                 );

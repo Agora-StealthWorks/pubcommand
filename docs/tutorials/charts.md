@@ -74,6 +74,7 @@ Click a **+** button under **Annotations**, then drag the item on the chart:
 Tips:
 - To resize a logo, headline, text or dot, click it on the chart and drag the square corner handle. Its other settings show under the chart.
 - You can download the example as PNG, JPG, SVG, PDF or AI with the **Download** buttons above the chart. That saves a chart too; the template only changes when you click **Save template**.
+- The template's small preview above the chart updates as soon as you save it.
 - New charts made from the template use the new look. Charts you already made keep theirs.
 - Anyone who uses ChartBuilder can edit the team's templates. Starter templates (the built-in and OxfordHub ones) can only be edited by a ChartBuilder admin.
 - This is how to put a logo back on an OxfordHub template: **Edit** it, add the logo with **+ Image**, then **Save template**.
