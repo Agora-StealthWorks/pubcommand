@@ -121,7 +121,17 @@ export const ADMIN_NAV: AdminNavEntry[] = [
       { href: "/publications/manage", label: "Manage", description: "The full editor: groups, publishers, brands, publications, lists, inboxes and merging.", permissions: [PLATFORM_PERMISSIONS.manageIspy] },
     ],
   },
-  { href: "/ispy", label: "iSpy", permissions: [PLATFORM_PERMISSIONS.manageIspy] },
+  // iSpy: the mail itself (Inbox: from publications, and affiliate lists), its lists, and the settings pages
+  // (inboxes and routing, mail log, approvals, promos, copies, access, import, settings).
+  {
+    id: "ispy",
+    label: "iSpy",
+    children: [
+      { href: "/ispy/inbox", label: "Inbox", description: "Every email iSpy received: from publications (internal and external) and from affiliate lists.", permissions: [PLATFORM_PERMISSIONS.manageIspy] },
+      { href: "/ispy/lists", label: "Lists", description: "Every mailing list iSpy reads, with merging of duplicates.", permissions: [PLATFORM_PERMISSIONS.manageIspy] },
+      { href: "/ispy", label: "Settings", description: "Inboxes and routing, mail log, new lists, reports, promos, copies, access, import and providers.", permissions: [PLATFORM_PERMISSIONS.manageIspy] },
+    ],
+  },
   { href: "/track-record", label: "Track Record", permissions: [PLATFORM_PERMISSIONS.viewOrgs] },
   // Reporting: Agora sales, publication list sizes ("Pub Size") and, for reporting managers, the source sheets.
   {
@@ -232,16 +242,18 @@ export function parseAdminMenuLayout(value: unknown): AdminMenuLayout | null {
   if (raw.children && typeof raw.children === "object" && !Array.isArray(raw.children)) {
     for (const [id, list] of Object.entries(raw.children as Record<string, unknown>)) if (KEY.test(id)) children[id] = keyList(list);
   }
+  // iSpy was a single link before it became a group: keep its saved place and name.
+  const renamed = (key: string) => (key === "/ispy" ? "group:ispy" : key);
   const labels: Record<string, string> = {};
   const rawLabels = (value as { labels?: unknown }).labels;
   if (rawLabels && typeof rawLabels === "object" && !Array.isArray(rawLabels)) {
     for (const [key, label] of Object.entries(rawLabels as Record<string, unknown>)) {
       const clean = typeof label === "string" ? label.replace(/\s+/g, " ").trim().slice(0, 40) : "";
-      if (KEY.test(key) && clean) labels[key] = clean;
+      if (KEY.test(key) && clean) labels[renamed(key)] = clean;
     }
   }
   return {
-    order: keyList(raw.order),
+    order: [...new Set(keyList(raw.order).map(renamed))],
     children,
     ...(Object.keys(labels).length ? { labels } : {}),
     ...((value as { showIcons?: unknown }).showIcons === true ? { showIcons: true } : {}),
