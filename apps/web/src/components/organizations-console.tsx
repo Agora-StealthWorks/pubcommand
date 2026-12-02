@@ -1,6 +1,7 @@
 import { defaultPlanChoice, NICHE_LABELS, NICHES, organizationPublicUrl } from "@pubcommand/core";
 import { Button, Input, Label } from "@pubcommand/ui";
 import Link from "next/link";
+import { BulkInviteForm } from "./bulk-invite-form";
 import { MemberRow } from "./member-row";
 import { OrgSlugField } from "./org-slug-field";
 import { TableScroll } from "./table-scroll";
@@ -403,21 +404,18 @@ export function OrganizationDetail({
             />
           ))}
         </ul>
-        {canManage && roles.length > 0 ? (
-          <form action={actions?.addMember} className="pc-form-row mt-4 border-t border-line pt-4">
-            <input type="hidden" name="organizationId" value={organization.id} />
-            <Input name="email" type="email" required placeholder="person@example.com" aria-label="Member email" />
-            <select name="roleId" aria-label="Role" className="pc-control w-full" defaultValue={roles[0]?.id}>
-              {roles.map((role) => (
-                <option key={role.id} value={role.id}>
-                  {role.name}
-                </option>
-              ))}
-            </select>
-            <Button type={actions?.addMember ? "submit" : "button"} className="w-full sm:w-auto">
-              Add member
-            </Button>
-          </form>
+        {canManage && roles.length > 0 && actions?.addMember ? (
+          <div className="mt-4 border-t border-line pt-4">
+            <h3 className="mb-2 text-sm font-semibold">Invite people</h3>
+            <BulkInviteForm
+              action={actions.addMember}
+              roles={roles.map((role) => ({ value: role.id, label: role.name }))}
+              defaultRole={roles[0]?.id}
+              hidden={{ organizationId: organization.id }}
+              submitLabel="Send invites"
+              note="New people get a sign-in link (good for 7 days)."
+            />
+          </div>
         ) : null}
       </section>
       {showMore ? (

@@ -174,6 +174,12 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         alsoActive: (pathname) => pathname === "/audit" || pathname === "/jobs",
       },
       {
+        href: "/publication-types",
+        label: "Publication types",
+        description: "The types a publication can have (Front-end, Back-end, Pro…), how the Promo Model grades each, and their wiki order.",
+        permissions: [PLATFORM_PERMISSIONS.manageIspy],
+      },
+      {
         href: "/ai-models",
         label: "AI Models",
         description: "Speed, cost and failures of every AI feature, which model each uses, and a test bench to try other models.",

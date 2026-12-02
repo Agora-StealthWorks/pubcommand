@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { TableScroll } from "@/components/table-scroll";
-import { funnelLabel } from "@/features/publications/records";
 import { pubSizeReport, type Growth, type PubSizeRow } from "./pub-sizes";
 
 const th = "whitespace-nowrap px-3 py-2 text-left text-xs font-semibold text-muted";
@@ -26,7 +25,7 @@ const value = (r: PubSizeRow, s: Sort): string | number => {
   switch (s) {
     case "name": return nameOf(r).toLowerCase();
     case "code": return r.code;
-    case "type": return funnelLabel(r.publication?.funnel ?? null);
+    case "type": return (r.publication?.typeLabel ?? "—");
     case "brand": return (r.publication?.brand ?? "").toLowerCase();
     case "size": return r.size;
     default: return r.growth[s]?.change ?? -Infinity;
@@ -135,7 +134,7 @@ export async function PubSizeReport({ query, orgId, basePath }: { query: { sort?
                     )}
                   </td>
                   <td className="px-3 py-2 font-semibold">{r.code}</td>
-                  <td className="px-3 py-2">{r.publication ? funnelLabel(r.publication.funnel) : <span className="text-muted">{r.sheet.type || "—"}</span>}</td>
+                  <td className="px-3 py-2">{r.publication ? r.publication.typeLabel : <span className="text-muted">{r.sheet.type || "—"}</span>}</td>
                   <td className="px-3 py-2">{r.publication?.brand ?? <span className="text-muted">—</span>}</td>
                   <td className={`${num} font-semibold`}>{r.size.toLocaleString("en-US")}</td>
                   <td className={num}><GrowthCell g={r.growth.d1} /></td>

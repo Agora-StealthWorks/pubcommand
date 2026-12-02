@@ -149,7 +149,7 @@ export async function addSizePublicationAction(formData: FormData) {
   const publisherId = String(formData.get("publisher") ?? "");
   const brandId = String(formData.get("brand") ?? "") || null;
   const funnelText = String(formData.get("funnel") ?? "");
-  const funnel = funnelText === "front_end" || funnelText === "back_end" ? funnelText : null;
+  const funnel = funnelText || null;
   if (!code || !name || !/^[0-9a-f-]{36}$/i.test(publisherId)) to({ error: "Give it a name and choose its publisher." });
   if (brandId && !/^[0-9a-f-]{36}$/i.test(brandId)) to({ error: "Choose a brand from the list." });
   const result = await saveRegistryPublication({ id: null, name, recordId: null, publisherId, brandId, aliases: [], code, funnel, via: "reporting_pub_sizes" }, actorId!);

@@ -7,6 +7,8 @@ import { clearRegistryCache, normalizeName, normalizePubCode, recheckReviewsName
 import { formFrom, saveEditorRecord, savePublicationRecord } from "../pubsetup/records";
 import { GURU_ROLE_LABELS, isGuruRole } from "./guru-roles";
 import { applyRegistryBrandLink, renameOrgBrandOf } from "./org-brand";
+import { parseTypeInput } from "../publication-types/core";
+import { loadPublicationTypes } from "../publication-types/store";
 
 /**
  * Editing a record from its profile (console → Publications → a publisher, brand, publication or guru). Every edit
@@ -106,8 +108,10 @@ export async function editPublicationIdentity(actorId: string, id: string, v: Va
   const p = await ispyDb((tx) => tx.ispyPublication.findFirst({ where: { id, deletedAt: null }, select: { name: true, code: true, funnel: true, publisherId: true, linkedOrganizationId: true, publisher: { select: { linkedOrganizationId: true } } } }));
   if (!p) return { ok: false, error: "That publication no longer exists." };
   const code = normalizePubCode(str(v, "code", 40)) || null;
-  const funnelRaw = str(v, "funnel");
-  const funnel = funnelRaw === "front_end" || funnelRaw === "back_end" ? funnelRaw : null;
+  // The publication type: a key from Console → Admin Settings → Publication types (its archived type stays valid).
+  const parsedType = parseTypeInput(await loadPublicationTypes(), str(v, "funnel"), p.funnel);
+  if ("error" in parsedType) return { ok: false, error: parsedType.error };
+  const funnel = parsedType.key;
   if (code) {
     const clash = await ispyDb((tx) => tx.ispyPublication.findFirst({ where: { publisherId: p.publisherId, code, deletedAt: null, NOT: { id } }, select: { name: true } }));
     if (clash) return { ok: false, error: `${clash.name} already has the pub code ${code} under this publisher.` };

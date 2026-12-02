@@ -128,6 +128,8 @@ Lucia sessions. Magic link and optional password. SSO is an interface (`SsoHooks
 
 Emailed links (`magic_links`, stored hashed, single use) each have a purpose: `login` ("Email me a link", 20 minutes), `invite` (organization, console and staff invites, 7 days; a newer invite voids that person's older unused one) and `password_reset` (30 minutes). `/api/auth/magic-link/verify` accepts `login` and `invite`, never `password_reset`. Opening the link (GET) only checks it and shows a **Continue** page; the click (POST, same-origin only) uses it up and signs the person in. This is so company email scanners, which open every link before the person sees the email, cannot use up the link. Someone signing in by link with no password yet goes to Your account to set one.
 
+Invites take a pasted list (up to 50, `parseBulkInvites` in `packages/core/src/bulk-invite.ts`, optional role per line) everywhere people are invited: organization Settings → Users, the console organization page, console Users → Add staff members and console Users → Invite people to an organization. `runBulkInvites` (`apps/web/src/features/invites/bulk.ts`) adds each person on their own (one failure never stops the rest), emails each new invite its own link and reports who was invited, updated or skipped.
+
 Sessions end after a period without activity: 12 hours by default, set per person in the console (Users → a person → Sign-ins and usage, `users.idle_timeout_minutes`). `readSession()` checks `sessions.last_active_at` and ends an idle session; every request counts as activity (written at most once a minute), and the in-app heartbeat counts only when the person touched the page. The 30-day Lucia expiry still caps a session. See `docs/USAGE.md`.
 
 ## AI

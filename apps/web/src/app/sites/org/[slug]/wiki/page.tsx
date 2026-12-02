@@ -16,7 +16,7 @@ export default async function WikiHomePage({ params, searchParams }: { params: P
   const { ctx, can } = access;
   const data = await wikiHome(ctx.resolved.id, ctx.brand.id, { testimonials: true });
   const current = filterPublications(data.publications, { status: "active" });
-  const groups = groupByFunnel(current);
+  const groups = groupByFunnel(current, data.types);
   const found = wikiSearch(data.publications, data.editors, q);
   const pubMap = new Map(data.publications.map((p) => [p.id, { slug: p.slug, name: p.name }]));
   const editorMap = new Map(data.editors.map((e) => [e.id, { slug: e.slug, name: e.name }]));

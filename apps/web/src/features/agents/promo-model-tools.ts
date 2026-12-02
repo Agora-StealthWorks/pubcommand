@@ -80,6 +80,7 @@ export const PROMO_MODEL_TOOLS: Tool[] = [
           promo_id: view.promoId,
           headline: view.headline.headline,
           bucket: view.bucket,
+          ...(view.ungraded ? { not_graded: view.ungraded.reason, publication_type: view.ungraded.label } : {}),
           product: view.product,
           creative_code: view.creativeCode,
           mail_month: view.mailDate?.value.slice(0, 7) ?? view.mailMonth ?? null,

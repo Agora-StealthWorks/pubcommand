@@ -33,7 +33,7 @@ The numbers come from PubCommand's daily reports; nobody in your organization ne
 3. Each publication shows its list size and its growth. Click a column name to sort.
 
 ## Tips
-- A new day of list sizes is saved each morning, once the daily list size sheet has been refreshed. Growth columns show "—" until there is a day to compare with (the 30-day column fills in after 30 days, and so on).
+- A new day of list sizes is saved each morning at 7:30 AM Eastern (tried again at 8:30 and 9:30 if the sheet has not been refreshed yet). Growth columns show "—" until there is a day to compare with (the 30-day column fills in after 30 days, and so on).
 - A green ◆ next to a creative code means that promo is in Promo Analyzer: click it to open the promo.
 
 ## Common questions

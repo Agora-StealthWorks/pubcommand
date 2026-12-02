@@ -24,6 +24,8 @@ export type QuickAddOptions = {
   organizations: Opt[];
   feeds: { value: string; label: string }[];
   types: { value: string; label: string }[];
+  /** Publication types (Console → Admin Settings → Publication types): live ones, in list order. */
+  publicationTypes: { value: string; label: string }[];
 };
 
 const input = "pc-control w-full min-h-11";
@@ -118,8 +120,7 @@ export function QuickAdd({ kind, back, options }: { kind: "publisher" | "brand" 
               Publication type
               <select name="funnel" defaultValue="" className={input}>
                 <option value="">Not set</option>
-                <option value="front_end">Front-end</option>
-                <option value="back_end">Back-end</option>
+                {options.publicationTypes.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
               </select>
             </label>
             <label className={label}>

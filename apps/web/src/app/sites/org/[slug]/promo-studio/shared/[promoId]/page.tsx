@@ -58,7 +58,7 @@ export default async function SharedPromoPage({
     ["Publication", row.publication ?? "—"],
     ["Guru", row.gurus.length ? row.gurus.join(", ") : "—"],
     ["Creative code", row.creativeCode ?? "—"],
-    ["Type", row.bucket === "front_end" ? "Front-end" : row.bucket === "back_end" ? "Back-end" : (row.promoType ?? "—")],
+    ["Type", row.publicationType?.ungraded ? row.publicationType.label : row.bucket === "front_end" ? "Front-end" : row.bucket === "back_end" ? "Back-end" : (row.promoType ?? "—")],
     [row.mailDate ? mailDateLabel(row.mailDate) : "Mail date", row.mailDate ? `${formatMailDate(row.mailDate.value)}${mailedAgainText(row.mailDate) ? ` (${mailedAgainText(row.mailDate)})` : ""}` : "—"],
     [
       "Result",

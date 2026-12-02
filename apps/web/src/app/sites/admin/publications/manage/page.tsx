@@ -1,3 +1,5 @@
+import { pickerTypes, typeLabel, type PublicationType } from "@/features/publication-types/core";
+import { loadPublicationTypes } from "@/features/publication-types/store";
 import Link from "next/link";
 import { Flash } from "@/components/ui";
 import { FEED_LABELS, FEEDS, LIST_CATEGORIES, LIST_CATEGORY_LABELS, PUBLISHER_TYPE_LABELS, PUBLISHER_TYPES, isOneOf, type Feed, type ListCategory } from "../../../../../../../../modules/ispy/index";
@@ -34,6 +36,7 @@ export default async function PublicationsPage({ searchParams }: { searchParams:
 
   const ctx: Ctx = {
     registry,
+    types: await loadPublicationTypes(),
     orgs,
     cals,
     back,
@@ -159,7 +162,7 @@ export default async function PublicationsPage({ searchParams }: { searchParams:
   );
 }
 
-type Ctx = { registry: Registry; orgs: OrgOption[]; cals: CalOption[]; back: string; feed: Feed; orgName: Map<string, string>; brandName: Map<string, string>; groups: Publisher[] };
+type Ctx = { registry: Registry; types: PublicationType[]; orgs: OrgOption[]; cals: CalOption[]; back: string; feed: Feed; orgName: Map<string, string>; brandName: Map<string, string>; groups: Publisher[] };
 
 
 function InboxChip({ inbox }: { inbox: Inbox }) {
@@ -506,12 +509,11 @@ function PublicationSettings({ ctx, publication, publisher, brandId }: { ctx: Ct
           Publication type
           <select name="funnel" defaultValue={pub?.funnel ?? ""} className={input}>
             <option value="">Not set</option>
-            <option value="front_end">Front-end</option>
-            <option value="back_end">Back-end</option>
+            {pickerTypes(ctx.types, pub?.funnel).map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
           </select>
         </label>
       </div>
-      <p className="text-xs text-muted">Promos linked to this publication take their front-end or back-end from here (unless staff override it on the promo).</p>
+      <p className="text-xs text-muted">Promos linked to this publication take their Promo Model group from its type (unless staff override it on the promo). <Link href="/publication-types" className="text-accent hover:underline">Edit the publication types</Link>.</p>
       <label className={label}>
         Other names it goes by
         <input name="aliases" defaultValue={pub?.aliases.join(", ")} className={input} />
@@ -532,7 +534,7 @@ function PublicationBlock({ ctx, publication: pub, publisher }: { ctx: Ctx; publ
       <div className="flex flex-wrap items-center gap-2">
         <Link href={`/publications/publications/${pub.id}`} className="text-sm font-bold hover:underline">{pub.name}</Link>
         {pub.code ? <Pill tone="blue">{pub.code}</Pill> : null}
-        {pub.funnel ? <Pill>{pub.funnel === "front_end" ? "front-end" : "back-end"}</Pill> : null}
+        {pub.funnel ? <Pill>{typeLabel(ctx.types, pub.funnel)}</Pill> : null}
         {record ? (record.code.toUpperCase() !== pub.code ? <Pill tone="ok">{record.code}</Pill> : null) : publisher.linkedOrganizationId ? <Pill>not in Publication Setup</Pill> : null}
         <span className="text-xs text-muted">{lists.length} list{lists.length === 1 ? "" : "s"}</span>
         <span className="ml-auto flex flex-wrap gap-2">

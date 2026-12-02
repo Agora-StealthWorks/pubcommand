@@ -184,4 +184,32 @@ describe("registry brands reach their organization", () => {
     });
     await db.organization.delete({ where: { id: org2.id } });
   });
+
+  it("linking a publisher gives its older registry publications Publication Setup records (needs a code and a brand)", async () => {
+    const { linkOrganizationToPublisher } = await import("./link");
+    const db = rawPrisma();
+    const org3 = await db.organization.create({ data: { name: `Paradigm-like ${S}`, slug: `ob4-${suffix}`, planId: ids.plan, seatLimit: 5 } });
+    const pub = await platformTx(async (tx) => {
+      const publisher = await tx.ispyPublisher.create({ data: { name: `Paradigm-like Press ${S}`, type: "INTERNAL", feed: "FINPUB" }, select: { id: true } });
+      const brand = await tx.ispyBrand.create({ data: { publisherId: publisher.id, name: `Only Brand ${S}` }, select: { id: true } });
+      // Made long ago: the nightly catch-up (14 days) would never pick these up.
+      const old = new Date("2025-01-01T00:00:00Z");
+      await tx.ispyPublication.create({ data: { publisherId: publisher.id, brandId: brand.id, name: `Coded Letter ${S}`, code: `Q${S.slice(0, 4)}`, createdAt: old } });
+      await tx.ispyPublication.create({ data: { publisherId: publisher.id, brandId: brand.id, name: `No Code Letter ${S}`, createdAt: old } });
+      return publisher;
+    });
+    const linked = await linkOrganizationToPublisher({ organizationId: org3.id, publisherId: pub.id, actorId: ids.user });
+    expect(linked.ok).toBe(true);
+    if (!linked.ok) return;
+    expect(linked.setupRecords.created + linked.setupRecords.linked).toBe(1);
+    expect(linked.setupRecords.skipped.map((k) => k.name)).toEqual([`No Code Letter ${S}`]);
+    const records = await platformTx((tx) => tx.calendarPublication.findMany({ where: { organizationId: org3.id }, select: { name: true } }));
+    expect(records.map((r) => r.name)).toEqual([`Coded Letter ${S}`]);
+    await platformTx(async (tx) => {
+      await tx.ispyPublication.deleteMany({ where: { publisherId: pub.id } });
+      await tx.ispyBrand.deleteMany({ where: { publisherId: pub.id } });
+      await tx.ispyPublisher.delete({ where: { id: pub.id } });
+    });
+    await db.organization.delete({ where: { id: org3.id } });
+  });
 });

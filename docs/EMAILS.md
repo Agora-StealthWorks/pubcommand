@@ -6,8 +6,8 @@ PubCommand sends a few emails on its own behalf, never on an organization's: inv
 
 | Email | Sent when | Placeholders |
 | --- | --- | --- |
-| Invite to an organization | Someone adds a person to an organization (Settings → Members, or Organizations in the console) | `{organization}` |
-| Invite to PubCommand staff | A super admin adds someone under Users → Add a staff member | none |
+| Invite to an organization | Someone invites people to an organization (Settings → Users, an organization's page in the console, or console Users → Invite people to an organization) | `{organization}` |
+| Invite to PubCommand staff | A super admin or admin adds people under Users → Add staff members (people who already have a password get no email) | none |
 | Sign-in link | Someone uses "Email me a link" on the login page (only when `EMAIL_LOGIN_ENABLED=true`) | none |
 | Password reset | Someone uses "Forgot password" on the login page | `{minutes}` |
 

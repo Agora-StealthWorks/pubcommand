@@ -14,6 +14,7 @@ import {
   SIZE_PRESETS,
   applyStyle,
   normalizeCompare,
+  normalizeOverlay,
   normalizeSpec,
   type ChartInterval,
   type ChartPeriod,
@@ -37,6 +38,9 @@ const PERIOD_YEARS: Record<string, number> = { "1M": 0.08, "3M": 0.25, "6M": 0.5
 
 /** Daily up to 2 years, weekly up to 8, monthly beyond: long daily charts look like fuzz. */
 export function autoInterval(period: ChartPeriod, from: string | null, to: string | null): ChartInterval {
+  // 1D is the latest session and 5D the last week: intraday bars.
+  if (period === "1D") return "5min";
+  if (period === "5D") return "hour";
   const years = period === "CUSTOM" && from && to ? (Date.parse(to) - Date.parse(from)) / (365.25 * 86_400_000) : (PERIOD_YEARS[period] ?? 1);
   return years <= 2 ? "day" : years <= 8 ? "week" : "month";
 }
@@ -103,8 +107,10 @@ function finish(raw: Record<string, unknown>, spec: ChartSpec, b: Record<string,
     const text = b.headline.replace(/\\n/g, "\n").slice(0, 400);
     const head = out.overlays.find((overlay): overlay is HeadlineOverlay => overlay.type === "headline");
     if (head) head.text = text;
-    else
-      out.overlays.unshift({ id: "headline", type: "headline", text, x: 0.06, y: 0.24, style: { size: 104, weight: 800, color: "#0b1220", uppercase: true }, align: "left", box: { fill: "#facc15", radius: 18, padX: 40, padY: 26 }, overridden: false });
+    else {
+      const added = normalizeOverlay({ id: "headline", type: "headline", text, x: 0.06, y: 0.24, style: { size: 104, weight: 800, color: "#0b1220", uppercase: true }, align: "left", box: { fill: "#facc15", radius: 18, padX: 40, padY: 26 } });
+      if (added) out.overlays.unshift(added);
+    }
   }
   return out;
 }

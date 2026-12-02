@@ -8,6 +8,7 @@ export { appendPlatformAudit, changeOrganizationSlug, resolveOrgBySlug, slugAvai
 export {
   activateInvitedMemberships,
   addOrganizationMember,
+  organizationHasOpenSeat,
   addStaffAsOrganizationAdmin,
   assignOrganizationPlan,
   changeOrganizationMemberRole,
