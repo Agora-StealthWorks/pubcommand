@@ -80,6 +80,14 @@ const CARDS: AppCard[] = [
     niches: ["finance"],
   },
   {
+    moduleId: "reporting",
+    name: "Reporting",
+    description: "Sales and list sizes for your publications: orders, revenue and growth, from the daily reports.",
+    icon: "💹",
+    category: "Performance",
+    niches: ["finance"],
+  },
+  {
     moduleId: "charts",
     name: "ChartBuilder",
     description: "Stock charts for promos, social and publications.",

@@ -21,7 +21,21 @@ export type FilterKey = (typeof FILTER_KEYS)[number]["key"];
 const groupOf = (key: string): Group => GROUPS.find((g) => g.key === key)?.key ?? "creative";
 export type SortKey = "key" | "pub" | "mail" | "orders" | "revenue" | "aov";
 
-export type SalesFilters = { from: string; to: string; ptype: PubTypeKey } & Record<FilterKey, string[]>;
+/**
+ * `orgId`: an organization's view (the Reporting app). Only sales whose item code is the pub code of a registry
+ * publication of a publisher (or publication) linked to that organization; the same join as the Promo Analyzer's
+ * results. Never set from the URL. Null or missing: the console, every row.
+ */
+export type SalesFilters = { from: string; to: string; ptype: PubTypeKey; orgId?: string | null } & Record<FilterKey, string[]>;
+
+/** SQL (text) for "item_code is one of this organization's pub codes"; `orgParam` is its placeholder ($n). */
+export function ownCodesSql(orgParam: string): string {
+  return `item_code IN (
+    SELECT pub.code FROM ispy_publications pub
+    JOIN ispy_publishers pp ON pp.id = pub.publisher_id AND pp.deleted_at IS NULL
+    WHERE pub.deleted_at IS NULL AND pub.code IS NOT NULL AND pub.code <> ''
+      AND (pub.linked_organization_id = ${orgParam}::uuid OR pp.linked_organization_id = ${orgParam}::uuid))`;
+}
 export type SalesView = { filters: SalesFilters; group: Group; sort: SortKey; dir: "asc" | "desc"; page: number };
 
 export const PAGE_SIZE = 100;
@@ -77,6 +91,7 @@ export function viewParams(view: SalesView, change: Partial<{ group: Group; sort
 function where(filters: SalesFilters, values: unknown[]): string {
   const param = (value: unknown) => `$${values.push(value)}`;
   const parts = [`sale_date BETWEEN ${param(filters.from)}::date AND ${param(filters.to)}::date`];
+  if (filters.orgId) parts.push(ownCodesSql(param(filters.orgId)));
   for (const f of FILTER_KEYS) {
     if (filters[f.key].length) parts.push(`"${f.column}" = ANY(${param(filters[f.key])}::text[])`);
   }
@@ -173,25 +188,28 @@ export async function salesBreakdown(filters: SalesFilters, group: Group, key: s
 
 export type FilterOption = { value: string; label: string };
 
-/** Values for each filter dropdown, from the rows in the date range. */
+/** Values for each filter dropdown, from the rows in the date range (an organization's own rows only, for its view). */
 export async function filterOptions(filters: SalesFilters): Promise<Record<FilterKey, FilterOption[]>> {
+  const values: unknown[] = [filters.from, filters.to];
+  const scope = filters.orgId ? ` AND ${ownCodesSql(`$${values.push(filters.orgId)}`)}` : "";
   return platformTx(async (tx) => {
     const out = {} as Record<FilterKey, FilterOption[]>;
     for (const f of FILTER_KEYS) {
       if (f.key === "item") {
-        const rows = await tx.$queryRaw<{ value: string; name: string }[]>`
-          SELECT item_code AS value, MIN(item_name) AS name FROM sales_records
-          WHERE sale_date BETWEEN ${filters.from}::date AND ${filters.to}::date AND item_code <> ''
-          GROUP BY item_code ORDER BY item_code LIMIT 2000`;
+        const rows = await tx.$queryRawUnsafe<{ value: string; name: string }[]>(
+          `SELECT item_code AS value, MIN(item_name) AS name FROM sales_records
+           WHERE sale_date BETWEEN $1::date AND $2::date AND item_code <> ''${scope}
+           GROUP BY item_code ORDER BY item_code LIMIT 2000`,
+          ...values,
+        );
         out.item = rows.map((r) => ({ value: r.value, label: pubLabel(r.value, r.name) }));
         continue;
       }
       const rows = await tx.$queryRawUnsafe<{ value: string }[]>(
         `SELECT DISTINCT "${f.column}" AS value FROM sales_records
-         WHERE sale_date BETWEEN $1::date AND $2::date AND "${f.column}" <> ''
+         WHERE sale_date BETWEEN $1::date AND $2::date AND "${f.column}" <> ''${scope}
          ORDER BY 1 LIMIT 2000`,
-        filters.from,
-        filters.to,
+        ...values,
       );
       out[f.key] = rows.map((r) => ({ value: r.value, label: r.value }));
     }
