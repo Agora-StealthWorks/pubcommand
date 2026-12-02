@@ -68,6 +68,15 @@ describe("publication size", () => {
   });
 });
 
+describe("Pub Size once a day", () => {
+  it("the morning job's retries stop once today is saved; Read now still reads", async () => {
+    // Dec 1 is saved above; a retry that day does nothing, even with a changed sheet.
+    csv = [HEAD, "XQ1 - Sheet Name,XQ1,FRONTEND,Pub,300 - Org,1300", "ZZ9 - Not In Registry,ZZ9,BACKEND,Pub,300 - Org,40"].join("\n");
+    expect(await capturePubSizes({ fetchImpl: fakeFetch, now: new Date("2026-12-01T14:30:00Z"), oncePerDay: true })).toMatchObject({ status: "SKIPPED", rows: 0 });
+    expect((await pubSizeReport()).rows.find((r) => r.code === "XQ1")!.size).toBe(1210);
+  });
+});
+
 describe("Pub Size \"Org only\" (Reporting app)", () => {
   it("shows only the codes of registry publications linked to the organization", async () => {
     // Its own organization: CI's database starts empty.
