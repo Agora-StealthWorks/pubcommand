@@ -67,6 +67,9 @@ export default async function IntelVideosPage({ params, searchParams }: { params
                 Capture
               </Button>
             </div>
+            <label className="mt-2 flex items-center gap-1.5 text-xs text-muted">
+              <input type="checkbox" name="nonAgora" value="1" /> Non-Agora promo (no creative code)
+            </label>
             <p className="mt-2 text-xs text-muted">Public pages only: private and internal addresses are refused. One capture runs at a time; long videos can take several minutes.</p>
           </form>
         ) : (
@@ -215,7 +218,7 @@ export default async function IntelVideosPage({ params, searchParams }: { params
                     <span className="min-w-0 max-w-full truncate text-sm font-semibold text-ink">{videoPromoName(video) ?? hostOf(video.url) ?? video.url}</span>
                     <VideoStatusBadge status={video.status} step={video.step} />
                     <TypeBadge type={video.videoType} />
-                    {video.platform && video.platform !== "other" ? <Badge>{video.platform}</Badge> : null}
+                    {video.captureKind === "page" ? <Badge>transcript page</Badge> : video.platform && video.platform !== "other" ? <Badge>{video.platform}</Badge> : null}
                     {video.captureSource === "extension" ? <Badge>extension</Badge> : null}
                     {video.durationSec ? <span className="text-xs text-muted">{formatDuration(video.durationSec)}</span> : null}
                     <span className="ml-auto shrink-0 text-xs text-muted">{formatDay(video.createdAt)}</span>
@@ -230,6 +233,7 @@ export default async function IntelVideosPage({ params, searchParams }: { params
                     <span className="pc-break min-w-0">{video.names.publisher ?? <span className="italic">No publisher set</span>}</span>
                     {video.names.publicationCode || video.names.publicationName ? <Badge>{video.names.publicationCode ?? video.names.publicationName}</Badge> : null}
                     {video.creativeCode ? <span className="rounded bg-canvas px-1.5 font-mono text-xs text-ink">Code {video.creativeCode}</span> : null}
+                    {video.nonAgora ? <Badge>Non-Agora</Badge> : null}
                   </p>
                   {video.status === "FAILED" && video.error ? <p className="mt-0.5 line-clamp-2 break-words text-xs text-[#912018]">{video.error}</p> : null}
                 </div>
