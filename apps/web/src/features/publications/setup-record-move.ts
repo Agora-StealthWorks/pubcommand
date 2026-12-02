@@ -1,16 +1,18 @@
 import { appendOrgAudit } from "@pubcommand/db";
 import type { IspyTx } from "../ispy/db";
+import { learnedKey } from "../../../../../modules/knowledge/main-brain";
+import { mainBrain } from "../main-brain/db";
 
 /**
  * Moving a Publication Setup record (calendar_publications) to another PubCommand brand of the same organization, with
  * everything that hangs off it by brand: its issues and send-stat list mappings (by brand + pub code), its calendar
- * promos, testimonials, testimonial capture links and Track Record service (by record id). The record keeps its id,
- * code and editors; its slug gets a "-2"… suffix when the brand already uses it, and its category becomes the target
+ * promos, testimonials, testimonial capture links and Track Record service (by record id), its editors that edit no
+ * other publication, and its Brain notes (publication, Track Record, those editors). The record keeps its id and code; its slug gets a "-2"… suffix when the brand already uses it, and its category becomes the target
  * brand's category of the same name (else none). A pub code the target brand already has (even archived) is refused.
  * Used by "Move publications to another brand" (move-brand.ts) so a publication whose record decides its brand moves
  * with its record. Audited on the organization: `pubsetup.publication.brand_moved`.
  */
-export async function moveSetupRecordToBrand(tx: IspyTx, recordId: string, toBrandId: string, actorId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function moveSetupRecordToBrand(tx: IspyTx, recordId: string, toBrandId: string, actorId: string): Promise<{ ok: true; organizationId?: string; sourceRefs?: string[] } | { ok: false; error: string }> {
   const rec = await tx.calendarPublication.findUnique({ where: { id: recordId }, select: { id: true, brandId: true, organizationId: true, code: true, slug: true, categoryId: true, name: true } });
   if (!rec) return { ok: false, error: "its Publication Setup record no longer exists" };
   if (rec.brandId === toBrandId) return { ok: true };
@@ -38,12 +40,35 @@ export async function moveSetupRecordToBrand(tx: IspyTx, recordId: string, toBra
   await tx.testimonial.updateMany({ where: { publicationId: rec.id }, data: { brandId: toBrandId } });
   await tx.testimonialCaptureLink.updateMany({ where: { publicationId: rec.id }, data: { brandId: toBrandId } });
   await tx.trackRecordService.updateMany({ where: { publicationId: rec.id }, data: { brandId: toBrandId } });
+  // Its editors that edit nothing else follow it (one editor per person per organization: the brand's page lists them).
+  const links = await tx.pubPublicationEditor.findMany({ where: { publicationId: rec.id }, select: { editorId: true } });
+  const movedEditors: string[] = [];
+  for (const editorId of [...new Set(links.map((l) => l.editorId))]) {
+    const editor = await tx.pubEditor.findUnique({ where: { id: editorId }, select: { id: true, brandId: true, slug: true, deletedAt: true } });
+    if (!editor || editor.brandId !== from) continue;
+    const others = await tx.pubPublicationEditor.count({ where: { editorId, NOT: { publicationId: rec.id } } });
+    if (others) continue;
+    let editorSlug = editor.slug;
+    for (let n = 2; await tx.pubEditor.findFirst({ where: { brandId: toBrandId, slug: editorSlug }, select: { id: true } }); n += 1) editorSlug = `${editor.slug}-${n}`;
+    await tx.pubEditor.update({ where: { id: editorId }, data: { brandId: toBrandId, slug: editorSlug } });
+    movedEditors.push(editorId);
+  }
+  // Its Brain notes in the brand's Brain (publication, Track Record, moved editors) follow; the caller repoints their
+  // Master Brain copies (same organization: same key, new brand).
+  const sourceRefs = [`pub:${rec.id}`, `trackrecord-publication:${rec.id}`, ...movedEditors.map((id) => `editor:${id}`)];
+  await tx.knowledgePage.updateMany({ where: { organizationId: rec.organizationId, brandId: from, sourceRef: { in: sourceRefs } }, data: { brandId: toBrandId } });
   await appendOrgAudit(rec.organizationId, {
     actorId,
     action: "pubsetup.publication.brand_moved",
     targetType: "calendar_publication",
     targetId: rec.id,
-    metadata: { fromBrandId: from, toBrandId, issues: issues.count, mappings: movable.length },
+    metadata: { fromBrandId: from, toBrandId, issues: issues.count, mappings: movable.length, editors: movedEditors.length },
   });
-  return { ok: true };
+  return { ok: true, organizationId: rec.organizationId, sourceRefs };
+}
+
+/** After a record move (same organization): the Master Brain copies of its notes are filed under the new brand. */
+export async function repointMasterNotes(organizationId: string, toBrandId: string, sourceRefs: readonly string[]): Promise<void> {
+  if (!sourceRefs.length) return;
+  await mainBrain((tx) => tx.mainBrainNote.updateMany({ where: { key: { in: sourceRefs.map((r) => learnedKey(organizationId, r)) } }, data: { originBrandId: toBrandId } }));
 }

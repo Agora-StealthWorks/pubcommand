@@ -4,7 +4,7 @@ import { aliasesToAdd } from "../ispy/merge";
 import { clearRegistryCache, recheckReviewsNamed } from "../promo-model/registry-links";
 import { saveRegistryPublication } from "../ispy/registry-save";
 import { scheduleRecordNotes } from "./brain-notes";
-import { moveSetupRecordToBrand } from "./setup-record-move";
+import { moveSetupRecordToBrand, repointMasterNotes } from "./setup-record-move";
 import { normalizeName } from "../promo-model/registry-core";
 
 /**
@@ -85,6 +85,7 @@ export async function moveBrandPublications(fromId: string, intoId: string, acto
         skipped.push({ name: p.name, reason: movedRecord.error });
         continue;
       }
+      if (movedRecord.organizationId && movedRecord.sourceRefs) await repointMasterNotes(movedRecord.organizationId, intoLinked, movedRecord.sourceRefs).catch((error: unknown) => console.error("[publications] master note repoint failed", error));
       record.brandId = intoLinked;
     }
     try {
