@@ -4,7 +4,7 @@ import Link from "next/link";
 import { TableScroll } from "@/components/table-scroll";
 import { Flash } from "@/components/ui";
 import {
-  DIRECTORY_TIERS, DIRECTORY_TIER_LABELS, DIRECTORY_TIER_TONE, NO_FILTERS, directoryHref, formatMailDate, mailDateLabel, mailedAgainText,
+  DIRECTORY_TIERS, DIRECTORY_TIER_LABELS, DIRECTORY_TIER_TONE, NO_FILTERS, TIER_PENDING, brandLine, directoryHref, formatMailDate, mailDateLabel, promoTypeLabel,
   type DirectoryFilters, type DirectoryQuery, type DirectoryRow, type DirectoryScope, type DirectorySort,
 } from "../directory-core";
 import { BUCKET_SOURCE_LABEL, type BucketSource, type RegistryOptions } from "../registry-core";
@@ -33,12 +33,39 @@ export const resultLabel = (row: { tier: keyof typeof DIRECTORY_TIER_LABELS; ran
   return grade ? `${grade} · ${DIRECTORY_TIER_LABELS[row.tier]}` : DIRECTORY_TIER_LABELS[row.tier];
 };
 
+/** Its publication's type (publication_types), else its bucket; never the analyzer's offer format (directory-core). */
 function typeLabel(row: DirectoryRow): string {
-  // A type that is its own group (Pro) or not graded: its own name, read from the linked publication.
-  if (row.publicationType?.ungraded) return row.publicationType.label;
-  if (row.bucket === "front_end") return "Front-end";
-  if (row.bucket === "back_end") return "Back-end";
-  return row.promoType || "—";
+  return promoTypeLabel(row) ?? "—";
+}
+
+const ICON = { width: 12, height: 12, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
+const OTHER_ORG_TEXT = "Another organization's promo: you can view it, not change it";
+
+/**
+ * The small icon right after the title: a lock for "only your organization can see this promo", an eye for another
+ * organization's promo (view only). `layered`: lifted above the row-wide link in the table.
+ */
+function TitleIcon({ row, layered = false }: { row: DirectoryRow; layered?: boolean }) {
+  const base = `${layered ? "relative z-10 " : ""}ml-1 inline-flex align-middle text-muted`;
+  if (row.scope === "shared") {
+    return (
+      <span className={base} title={OTHER_ORG_TEXT} aria-label={OTHER_ORG_TEXT} role="img">
+        <svg {...ICON}><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z" /><circle cx="12" cy="12" r="3" /></svg>
+      </span>
+    );
+  }
+  if (!row.orgOnly) return null;
+  return (
+    <span className={base} title="Only your organization can see this promo" aria-label="Only your organization can see this promo" role="img">
+      <svg {...ICON}><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
+    </span>
+  );
+}
+
+/** The Tier cell when there is no result: "Not graded" for a Pro / ungraded type, else "Pending" (new captures). */
+function NoTier({ row, small = false }: { row: DirectoryRow; small?: boolean }) {
+  if (row.publicationType?.ungraded) return <span className={`${small ? "text-xs " : ""}text-muted`} title={row.publicationType.reason ?? undefined}>Not graded</span>;
+  return <span className={`${small ? "text-xs " : ""}text-muted`} title={TIER_PENDING.title}>{TIER_PENDING.label}</span>;
 }
 
 /**
@@ -48,28 +75,22 @@ function typeLabel(row: DirectoryRow): string {
 export const rowHref = (row: Pick<DirectoryRow, "id" | "scope">, inConsole = false) =>
   inConsole ? `/promo-studio/${row.id}` : row.scope === "market" ? `/promo-studio/market/${row.id}` : row.scope === "shared" ? `/promo-studio/shared/${row.id}` : `/promo-studio/${row.id}`;
 
-/** "Monument Traders Alliance · The Oxford Group" (console, and other organizations' shared rows), or the brand only (own rows). */
-const ownerLine = (row: DirectoryRow, withOrg: boolean) =>
-  [row.brandName, withOrg || row.scope === "shared" ? row.organizationName : null].filter(Boolean).join(" · ");
-
-/** The mail date cell: Reporting's mail date, or the planned / approximate one greyed, with any re-mailings below. */
+/** The mail date cell: Reporting's first mail date, or the planned / approximate one greyed. Re-mailings are not listed. */
 function MailDateCell({ date }: { date: DirectoryRow["mailDate"] }) {
   if (!date) return <span className="text-muted">—</span>;
-  const again = mailedAgainText(date);
   return (
-    <span title={`${mailDateLabel(date)}${again ? `. ${again}` : ""}`}>
+    <span title={mailDateLabel(date)}>
       <span className={date.source === "reporting" ? undefined : "italic text-muted"}>{formatMailDate(date.value)}</span>
       {date.source === "promo" ? <span className="block text-xs text-muted">planned</span> : null}
       {date.source === "testbed" || date.source === "run_start" ? <span className="block text-xs text-muted">approx.</span> : null}
-      {date.later?.length ? <span className="block text-xs text-muted">again {date.later.map(formatMailDate).join(", ")}</span> : null}
     </span>
   );
 }
 
-/** The card's second line on phones: publisher, pub · code, type, mail date (only what is known). */
+/** The card's meta line on phones: pub · code, type, mail date (only what is known). The brand is the line above. */
 function cardMeta(row: DirectoryRow): string[] {
   const pub = [row.publication, row.creativeCode].filter(Boolean).join(" · ");
-  return [row.publisher, pub || null, typeLabel(row) === "—" ? null : typeLabel(row), row.mailDate ? formatMailDate(row.mailDate.value) : null, row.hasCopy === false ? "Copy needed" : null].filter((part): part is string => Boolean(part));
+  return [pub || null, typeLabel(row) === "—" ? null : typeLabel(row), row.mailDate ? formatMailDate(row.mailDate.value) : null, row.hasCopy === false ? "Copy needed" : null].filter((part): part is string => Boolean(part));
 }
 
 const control = "pc-control min-h-11 text-sm";
@@ -162,7 +183,7 @@ export function PromoDirectory({
               : inConsole
                 ? "The complete collection: every promo of every organization and brand, and the market library."
                 : sharingOn
-                  ? `Every promo of ${brandName} (all brands) and the promos other organizations share, in one list. Other organizations' promos are marked with their name and open read-only: grades and results, never revenue.`
+                  ? `Every promo of ${brandName} (all brands) and the promos other organizations share, in one list. Other organizations' promos are marked with an eye icon and open read-only: grades and results, never revenue.`
                   : `Every promo of ${brandName}, all brands. Open one to see its review, prediction and results.`}
           </p>
         </div>
@@ -306,20 +327,14 @@ export function PromoDirectory({
                 <span className="min-w-0 flex-1">
                   <span className="block font-semibold leading-snug text-ink [overflow-wrap:anywhere]">
                     {row.title}
-                    {row.orgOnly ? (
-                    <span className="ml-1 inline-flex align-middle text-muted" title="Only your organization can see this promo" aria-label="Only your organization can see this promo">
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
-                    </span>
-                  ) : null}
+                    <TitleIcon row={row} />
                   </span>
+                  {brandLine(row) ? <span className="block truncate text-xs text-muted">{brandLine(row)}</span> : null}
                   {row.gurus.length ? <span className="block truncate text-xs text-muted">{row.gurus.join(", ")}</span> : null}
-                  {(showOwner || row.scope === "shared") && ownerLine(row, true) ? <span className="block truncate text-xs text-muted">{ownerLine(row, true)}</span> : null}
                   <span className="mt-1 block text-xs text-muted [overflow-wrap:anywhere]">{cardMeta(row).join(" · ")}</span>
                 </span>
                 <span className="flex shrink-0 flex-col items-end gap-1">
-                  {row.publicationType?.ungraded ? (
-                    <span className="text-xs text-muted" title={row.publicationType.reason ?? undefined}>Not graded</span>
-                  ) : row.tier ? <Badge tone={DIRECTORY_TIER_TONE[row.tier]}>{resultLabel({ tier: row.tier, rank: row.pull?.rank })}</Badge> : null}
+                  {row.tier && !row.publicationType?.ungraded ? <Badge tone={DIRECTORY_TIER_TONE[row.tier]}>{resultLabel({ tier: row.tier, rank: row.pull?.rank })}</Badge> : <NoTier row={row} small />}
                   {row.prediction ? (
                     <Badge tone={BAND_TONE[row.prediction.band]}>
                       {predictedLabel(row.prediction)}
@@ -357,13 +372,11 @@ export function PromoDirectory({
                         <Link href={href} className="line-clamp-2 font-semibold leading-snug text-ink after:absolute after:inset-0 after:content-[''] hover:text-accent">
                           {row.title}
                         </Link>
-                        {row.orgOnly ? (
-                    <span className="relative z-10 ml-1 inline-flex align-middle text-muted" title="Only your organization can see this promo" aria-label="Only your organization can see this promo">
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
-                    </span>
-                  ) : null}
+                        <TitleIcon row={row} layered />
+                        {/* The secondary line: the brand only (no publisher, no organization). With the Organization · Brand
+                            column shown, the brand is already there. */}
+                        {!showOwner && brandLine(row) ? <span className="block truncate text-xs text-muted">{brandLine(row)}</span> : null}
                         {row.gurus.length ? <span className={`block truncate text-xs text-muted ${row.legacy?.gurus ? "italic" : ""}`}>{row.gurus.join(", ")}</span> : null}
-                        {!showOwner && row.scope === "shared" && ownerLine(row, true) ? <span className="block truncate text-xs text-muted">{ownerLine(row, true)} · read-only</span> : null}
                         {row.hasCopy === false && row.scope !== "shared" ? <span className="block text-xs font-medium text-[#b54708]" title="No copy yet: open the promo to upload or paste it">Copy needed</span> : null}
                         {row.missingLinks && inConsole ? <span className="block text-xs font-medium text-[#b54708]" title="Open the promo to add its publisher and guru">Needs publisher and guru</span> : null}
                       </td>
@@ -371,7 +384,6 @@ export function PromoDirectory({
                         <td className="min-w-[10rem] max-w-[14rem] px-2 py-2.5 text-xs">
                           {(inConsole || row.scope === "shared") && row.organizationName ? <span className="block truncate font-medium text-ink">{row.organizationName}</span> : null}
                           <span className="block truncate text-muted">{row.brandName ?? "—"}</span>
-                          {row.scope === "shared" ? <span className="block text-[11px] text-muted">read-only</span> : null}
                         </td>
                       ) : null}
                       <td className="min-w-[7rem] px-2 py-2.5">{row.publisher ? <Legacy on={row.legacy?.publisher}>{row.publisher}</Legacy> : <span className="text-muted">—</span>}</td>
@@ -382,13 +394,12 @@ export function PromoDirectory({
                         <MailDateCell date={row.mailDate} />
                       </td>
                       <td className="whitespace-nowrap px-2 py-2.5">
-                        {row.publicationType?.ungraded ? (
-                          <span className="text-muted" title={row.publicationType.reason ?? undefined}>Not graded</span>
-                        ) : row.tier ? (
+                        {row.tier && !row.publicationType?.ungraded ? (
                           <Badge tone={DIRECTORY_TIER_TONE[row.tier]} title="Real results: how it pulled against promos sent to the same lists">{resultLabel({ tier: row.tier, rank: row.pull?.rank })}</Badge>
                         ) : (
-                          <span className="text-muted" title="No result yet">—</span>
+                          <NoTier row={row} />
                         )}
+
                       </td>
                       <td className="whitespace-nowrap px-3 py-2.5">
                         {row.prediction ? (

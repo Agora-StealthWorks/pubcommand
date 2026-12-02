@@ -18,6 +18,8 @@ export function ReportingResults({ result, showMoney, compact = false }: { resul
       ? ([
           ["Orders, first 30 days", fmtNumber(money.orders)],
           ["Revenue, first 30 days", fmtMoney(money.revenue)],
+          ["Orders, all time", fmtNumber(money.ordersAll)],
+          ["Revenue, all time", fmtMoney(money.revenueAll)],
         ] as [string, string][])
       : []),
     ["Lists", fmtNumber(result.lists)],
@@ -63,7 +65,7 @@ export function ReportingResults({ result, showMoney, compact = false }: { resul
       <p className="mt-2 text-xs text-muted">
         From Reporting&apos;s sales{showMoney && result.rows != null ? ` (${fmtNumber(result.rows)} rows)` : ""}, matched by creative code with spaces and punctuation ignored.
         {money
-          ? " Orders and revenue count your own publications' sales in the 30 days from the first sale and are shown only to your organization."
+          ? " Orders and revenue count your own publications' sales in the 30 days from the first sale, and all time (every sale so far), and are shown only to your organization."
           : showMoney
             ? " Orders and revenue are shown only for your own publications' sales."
             : " Never revenue or orders."}

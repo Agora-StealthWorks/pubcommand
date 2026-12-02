@@ -180,6 +180,24 @@ export type DirectoryRow = {
 
 export type DirectoryPull = { rank: number; bucket: PromoBucket; lists: number; measured: string };
 
+/**
+ * A promo's type as people see it: its publication's type (publication_types, e.g. "Back-end", "Pro"), else its
+ * Promo Model bucket ("Front-end" / "Back-end"), else null. Never the analyzer's offer format ("Mega-Bundle VSL"):
+ * that is a secondary "Format" detail on the promo record.
+ */
+export function promoTypeLabel(row: Pick<DirectoryRow, "publicationType" | "bucket">): string | null {
+  if (row.publicationType?.label) return row.publicationType.label;
+  if (row.bucket === "front_end") return "Front-end";
+  if (row.bucket === "back_end") return "Back-end";
+  return null;
+}
+
+/** The Tier cell of a promo with no Reporting result yet: "Pending" (a Pro / ungraded type shows "Not graded"). */
+export const TIER_PENDING = { label: "Pending", title: "Tier comes from the first 30 days of sales in Reporting" } as const;
+
+/** The secondary line under a promo's title in the directory: "Brand: <brand>" (null when the brand is unknown). */
+export const brandLine = (row: Pick<DirectoryRow, "brandName">): string | null => (row.brandName?.trim() ? `Brand: ${row.brandName.trim()}` : null);
+
 export type DirectorySort = "mail_desc" | "mail_asc" | "title" | "tier";
 export const DIRECTORY_SORTS: readonly DirectorySort[] = ["mail_desc", "mail_asc", "title", "tier"];
 

@@ -3,6 +3,7 @@ import { FEEDS, PUBLISHER_TYPES, isOneOf } from "../../../../../modules/ispy/ind
 import { ispyDb } from "../ispy/db";
 import { saveRegistryPublication } from "../ispy/registry-save";
 import { warningText } from "../ispy/setup-sync";
+import { ensureSetupEditorsForGuru } from "../ispy/setup-editors";
 import { clearRegistryCache, normalizeName, recheckReviewsNamed } from "../promo-model/registry-links";
 import { scheduleRecordNotes } from "./brain-notes";
 import { isContributorOnly } from "./guru-roles";
@@ -170,6 +171,8 @@ async function linkEditor(actorId: string, guruId: string, publicationId: string
     if (!guru.publisherId || guru.publisherId !== publisherId) await tx.ispyGuru.update({ where: { id: guruId }, data: { publisherId, publisherSource: "staff" } });
   });
   await audit(actorId, "ispy.guru.linked", "ispy_guru", guruId, { publicationId, role: "editor", ...VIA });
+  // The guru is a Publication Setup editor of the publisher's organization (linked to the record when it has one).
+  await ensureSetupEditorsForGuru(guruId, actorId, "guru_made_editor");
   return null;
 }
 
@@ -230,5 +233,7 @@ export async function quickAddGuru(input: { name: string; publisherId: string | 
     await appendPlatformAudit({ actorId, action: "ispy.guru.linked", targetType: "ispy_guru", targetId: made.id, metadata: { publicationId: p.id, role: "editor", ...VIA } });
     scheduleRecordNotes("ispy_publication", p.id);
   }
+  // An editor guru of an organization's publisher is a Publication Setup editor there (linked to recorded publications).
+  await ensureSetupEditorsForGuru(made.id, actorId, "guru_created");
   return { ok: true, id: made.id, href: recordPath.guru(made.id), notice: `${name} added${pubs.length ? `, editor of ${pubs.length} publication${pubs.length === 1 ? "" : "s"}` : ""}.` };
 }

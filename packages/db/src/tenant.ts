@@ -114,14 +114,22 @@ export function tenantDb(orgId: string) {
   return createTenantClient(rawPrisma(), orgId);
 }
 
+/** Options for withOrgContext's interactive transaction (Prisma defaults when left out: timeout 5 s, maxWait 2 s). */
+export type OrgContextOptions = { timeout?: number; maxWait?: number };
+
 export async function withOrgContext<T>(
   client: PrismaClient,
   orgId: string,
   fn: (tx: Prisma.TransactionClient) => Promise<T>,
+  options: OrgContextOptions = {},
 ): Promise<T> {
   assertOrgId(orgId);
+  const txOptions = {
+    ...(options.timeout !== undefined ? { timeout: options.timeout } : {}),
+    ...(options.maxWait !== undefined ? { maxWait: options.maxWait } : {}),
+  };
   return client.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT set_config('app.current_org_id', ${orgId}, true)`;
     return fn(tx);
-  });
+  }, txOptions);
 }

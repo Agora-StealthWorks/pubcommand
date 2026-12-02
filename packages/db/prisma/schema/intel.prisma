@@ -205,7 +205,7 @@ model IntelVideo {
   assignedPublicationName String?    @map("assigned_publication_name")
   /// The publication's pub code (WAR for The War Room): what lists show and what Promo Analyzer stores as the product.
   assignedPublicationCode String?    @map("assigned_publication_code")
-  /// The promo's name as people call it (editable; defaults to the headline, else the video title).
+  /// The promo's name as people call it (typed by a person; never filled from the headline). The Promo Analyzer title is the creative code, else this.
   promoName        String?           @map("promo_name")
   /// The creative (promo) code, e.g. "WBIL6B01". Copied onto its Promo Analyzer promo, which links the promo's stats.
   creativeCode     String?           @map("creative_code")

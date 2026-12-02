@@ -39,6 +39,7 @@ On a publication page, under **Testimonials**, click **+ Add**. It goes to the T
 | A publication is missing | It may be archived in Publication Setup. A publication PubCommand staff add for you (in the console's Publications list) appears here as soon as they save it with a pub code. |
 | I can't find an older promo | The Wiki shows the 8 newest. Open **Promo Analyzer** to see them all. |
 | A promo is missing from a publication's page | The Wiki lists promos linked to that publication. Open the promo in **Promo Analyzer** and check its **Publication** (use **Link to Publications** if it has none). A promo linked to a different publication shows on that one's page instead. |
+| An editor is missing | Archived editors are not shown. People who only **contribute** to a publication in the console's Publications list (for example support staff who appear in emails) are not shown either: the Wiki lists editors only. Ask PubCommand staff to make them an **Editor** there if they really edit it. |
 | No Track Record section | Track Record is for finance brands, and the publication must be connected in Track Record settings. |
 
 ## List size

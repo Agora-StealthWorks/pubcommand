@@ -48,7 +48,7 @@ archive or merge; another organization's records are refused.
 | Table | What |
 | --- | --- |
 | `calendar_publications` (model `CalendarPublication`) | Publications. The Calendar's table, moved here unchanged and extended with Publication Setup columns. |
-| `pubsetup_editors` (`PubEditor`) | Editors / experts, photo as bytes. `ispy_guru_id` links the registry guru the editor is (found by name or alias; never created from the name). |
+| `pubsetup_editors` (`PubEditor`) | Editors / experts, photo as bytes. `ispy_guru_id` links the registry guru the editor is (found by name or alias; never created from the name). Registry editor gurus of the organization's publisher are brought in as editors automatically (below). |
 | `pubsetup_publication_editors` (`PubPublicationEditor`) | Who writes which publication, with a role (`lead`, `co-editor`, `contributor`, `analyst`, `guest`). In the Publications registry these become two roles: lead and co-editor are **Editor**, the rest **Contributor** (`docs/DATA-MODEL.md`). Cascades with either side. |
 | `pubsetup_brand_branding` (`PubBrandBranding`) | One row per brand: branding defaults publications inherit. |
 | `pubsetup_categories` (`PubCategory`) | A brand's publication categories (name, order). `calendar_publications.category_id` points at one (`ON DELETE SET NULL`). |
@@ -63,7 +63,14 @@ writes to a registry publication whose publisher is linked to this organization.
 ("Name and Code: shared with Publications (console)…") when the record is linked. The registry funnel fills an empty
 **Tier**. Editors link automatically to the registry guru with their name on this organization's registry publications
 or publishers, and the guru to the registry publications the editor
-writes for; the editor page shows "Registry guru: <name>". Those automatic guru links follow the editor: unlinking it
+writes for; the editor page shows "Registry guru: <name>". The other way round, every registry guru that is an
+editor of this organization's publisher (never a contributor-only or ignored guru) appears here as an editor: in the
+brand of the publication it edits and linked to it (lead when it is the only editor, else co-editor), or, when none of
+its publications is here yet, without a publication in its publication's brand, the brand named like the publisher or
+the first brand. An existing editor with the same name is reused, not duplicated; nothing staff removed, unlinked or
+archived comes back. This runs on Link to publisher, when a record is made from the registry, when console staff make
+a guru an editor, and nightly (`features/ispy/setup-editors.ts`). The wiki does not show editors that are
+contributor-only gurus. Those automatic guru links follow the editor: unlinking it
 from a publication removes the guru's link there, changing lead / co-editor to another role makes it a contributor
 (and back), archiving the editor removes or steps down its links and restoring brings them back. A link is kept as a
 contributor when the guru's mail is on that publication's lists, and staff links set in the console are never touched.

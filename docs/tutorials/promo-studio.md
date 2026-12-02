@@ -27,12 +27,12 @@ Click **Promos** in the left menu to open it. It has three items underneath:
 
 ## Find a promo in the Promo Directory
 
-The **Promo Directory** is the first page you see when you open **Promos**. It is a table with one row per promo. On a phone, each promo is a card instead: the title and guru on top, then publisher, publication and code, type and mail date, with the tier and prediction on the right. Tap a card to open it.
+The **Promo Directory** is the first page you see when you open **Promos**. It is a table with one row per promo. On a phone, each promo is a card instead: the title on top, then **Brand:** and the guru, then publication and code, type and mail date, with the tier and prediction on the right. Tap a card to open it.
 
 1. In the left menu, click **Promos** → **Promo Directory**.
    *You'll see:* **Promo Directory** at the top and a filter bar right above the table.
 2. In the filter bar, pick one of the two tabs:
-   - **Promos**: every promo of your organization, from all its brands (for example both Monument Traders Alliance and The Oxford Club), **and** the promos other organizations on PubCommand share with everyone, all in one list. Other organizations' promos show their organization's name and open read-only (see below). If you can only work in one brand, you only see that brand of your own promos.
+   - **Promos**: every promo of your organization, from all its brands (for example both Monument Traders Alliance and The Oxford Club), **and** the promos other organizations on PubCommand share with everyone, all in one list. Other organizations' promos have a small **eye** icon next to the title and open read-only (see below). If you can only work in one brand, you only see that brand of your own promos.
    - **Market**: other publishers' promos the PubCommand team collected, read-only.
    To see only your own promos, click **Ours only** (click it again to see everything).
 3. Type in the search box to find a title, publisher, guru or code.
@@ -42,12 +42,12 @@ The **Promo Directory** is the first page you see when you open **Promos**. It i
 6. Click any row to open that promo's page with all its tabs. A promo of another of your brands opens in that brand (the brand switcher at the top changes to it).
 
 What the columns mean:
-- **Promo**: the title, with the guru(s) underneath. **Copy needed** in orange means the promo has results but no copy yet.
-- A small **lock** next to a title means only your organization can see that promo; no other organization can. Other organizations' promos show their organization's name under the title and **read-only**.
+- **Promo**: the title, with **Brand:** and the brand's name underneath, then the guru(s). **Copy needed** in orange means the promo has results but no copy yet.
+- A small **lock** next to a title means only your organization can see that promo; no other organization can. A small **eye** in the same place means it is another organization's promo: you can look at it but not change it. Hover over the icon to see what it means.
 - **Publisher**, **Pub** (the publication code, like TPU) and **Creative code**. Publisher, publication and gurus come from the **Publications** list that PubCommand admins keep. Grey, slanted text means the promo is not linked to that list yet.
-- **Type**: Front-end or Back-end. It comes from the promo's publication. Hover over it to see where it came from.
-- **Mail date**: the month it first mailed, like "Mar 2025", from **Reporting** (the earliest mail date of the promo's creative code). If it was mailed again later you see "again Sep 2025" under it. A grey, slanted date means Reporting has no mail date yet: **planned** is the planned mail month someone typed in, **approx.** is an older rough date.
-- **Tier**: how the promo really sold compared with other promos sent to the same lists: **Top 10%**, **Upper**, **Middle**, **Lower** or **Bottom 10%**. A dash means there is no result yet.
+- **Publication type**: the type of the promo's publication, like **Front-end**, **Back-end** or **Pro**. It comes from the promo's publication. Hover over it to see where it came from. (What the analysis calls the offer, like "Mega-Bundle VSL", is not the type: you see it on the promo's page as **Format**.)
+- **Mail date**: the month it first mailed, like "Mar 2025", from **Reporting** (the earliest mail date of the promo's creative code). Only the first mail date shows here; the promo's page says if it was mailed again. A grey, slanted date means Reporting has no mail date yet: **planned** is the planned mail month someone typed in, **approx.** is an older rough date.
+- **Tier**: how the promo really sold compared with other promos sent to the same lists: **Top 10%**, **Upper**, **Middle**, **Lower** or **Bottom 10%**. **Pending** means there is no result yet: the tier comes from the first 30 days of sales in Reporting. **Not graded** means its publication type (like Pro) is not graded.
 - **Predicted**: the Promo Model's band (**High**, **Middle** or **Low**). **backtest** next to it means it was scored after the promo mailed, so it is not a real forecast.
 
 Tips:
@@ -184,7 +184,7 @@ Other organizations on PubCommand share some of their promos with everyone, so y
 promos shown to all organizations, and never their revenue, orders or any other money.
 
 1. In the left menu, click **Promos** → **Promo Directory**.
-2. They are already in the list, marked with their organization's name under the title. Click **Ours only** to hide them.
+2. They are already in the list, marked with a small **eye** icon next to the title. Click **Ours only** to hide them.
 3. Search and filter the same way as for your own promos.
 4. Click a promo to open its read-only page. The top shows the organization's name and **read-only**.
    *You'll see:* an **At a glance** box with the publisher, publication, guru, creative code, type, **Mail date**, the real
@@ -194,7 +194,8 @@ promos shown to all organizations, and never their revenue, orders or any other 
 
 Good to know:
 - They are in the same list as your own promos. Click **Ours only** to hide them.
-- Which promos show here: by default, promos with a creative code and promos of publishers that are not on PubCommand. A promo of a PubCommand organization's publication without a creative code stays with its organization. PubCommand's platform admins can change this for any promo.
+- Which promos show here: by default, promos with a creative code, promos captured from public mail (VidRipper videos, Intel emails and iSpy promos sent to Promo Analyzer) and promos of publishers that are not on PubCommand. Another promo of a PubCommand organization's publication without a creative code stays with its organization. PubCommand's platform admins can change this for any promo.
+
 - You can't edit, add drafts to or score another organization's promo.
 - If you never see other organizations' promos, PubCommand has sharing turned off for now.
 - Your organization admin decides whether your own promos are shared at all: **Settings → General → Promo sharing**.
@@ -206,7 +207,7 @@ Results come straight from **Reporting**, PubCommand's copy of the daily sales. 
 1. Open the promo and click the **Results** tab.
    *You'll see:* **Real-world results · From Reporting** with:
    - the grade and percentile, like **A- · Upper**: how it sold against promos sent to the same lists;
-   - **Orders, first 30 days** and **Revenue, first 30 days** (only your organization sees these);
+   - **Orders, first 30 days** and **Revenue, first 30 days**, and **Orders, all time** and **Revenue, all time** (every sale so far). Only your organization sees these;
    - **Lists**, **Mail date**, **First sale** and **Last sale**, and **Mailed again** when it went out again later.
 2. No results? The promo needs its creative code. Type it in **Add creative code** on the Results tab (or click **Add
    creative code** at the top of the page) and click **Add creative code**. Results and the Mail date appear by themselves.

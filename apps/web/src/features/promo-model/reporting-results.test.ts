@@ -112,7 +112,8 @@ describe("a promo with Reporting sales", () => {
       lists: 3,
       pull: { rank: 0.8, grade: "A-", tier: "upper", lists: 3, bucket: "front_end", rerun: true },
       // The owner: first 30 days from the first sale (2 Aug – 31 Aug), not the November row.
-      money: { orders: 6, revenue: 294 },
+      // All time: every sale of the codes, the November row included.
+      money: { orders: 6, revenue: 294, ordersAll: 11, revenueAll: 539 },
     });
     expect(insights.reporting!.codes).toEqual(expect.arrayContaining([CODE, "tpu unicorn-1", "TPU UNICORN 1"]));
 
@@ -160,7 +161,7 @@ describe("money follows the sales, not the code someone typed", () => {
     // The code still matches Reporting (grade, lists, dates), but none of the rows are the viewer's publications' sales.
     expect(theirs.reporting).toMatchObject({ lists: 3, money: null });
     // The owner still sees its own.
-    expect((await promoInsights(ids.owner, ids.ownerBrand, promo.unicorn)).reporting!.money).toEqual({ orders: 6, revenue: 294 });
+    expect((await promoInsights(ids.owner, ids.ownerBrand, promo.unicorn)).reporting!.money).toEqual({ orders: 6, revenue: 294, ordersAll: 11, revenueAll: 539 });
   });
 });
 
@@ -174,7 +175,7 @@ describe("the console sees all of Reporting", () => {
     try {
       await cdb.promoCode.create({ data: { organizationId: consoleId, promoId: mine, kind: "creative", code: CODE, codeKey: KEY } });
       // No publication is linked to the console, yet it sees the money (all rows of the code, first 30 days).
-      expect((await promoInsights(consoleId, consoleBrand.id, mine)).reporting!.money).toEqual({ orders: 6, revenue: 294 });
+      expect((await promoInsights(consoleId, consoleBrand.id, mine)).reporting!.money).toEqual({ orders: 6, revenue: 294, ordersAll: 11, revenueAll: 539 });
       const shared = await loadSharedPromo({ organizationId: consoleId, console: true }, promo.unicorn);
       expect(shared!.reporting).toMatchObject({ money: { orders: 6, revenue: 294 }, rows: 4, firstSale: "2025-08-02" });
     } finally {

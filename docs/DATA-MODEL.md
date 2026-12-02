@@ -259,6 +259,40 @@ unlinked; a guru is never created from an editor's name. A linked editor's guru 
 (`ispy_guru_publications`, platform audit `ispy.guru.publications_linked`) to the registry publication of every
 publication the editor writes for. The editor's page shows "Registry guru: <name>".
 
+**Registry editors become Setup editors (the other direction).** Every registry guru that is an **editor** of an
+organization's linked publisher gets a Publication Setup editor in that organization (`features/ispy/setup-editors.ts`).
+A guru is an editor when it has an `editor` link (`ispy_guru_publications`) to one of the publisher's live publications,
+or it is the publisher's own guru with no publication links at all. Contributor-only gurus (support staff seen in mail)
+and ignored gurus never become Setup editors. Editors are per brand:
+
+- A guru that edits a publication with a Setup record gets its editor in that record's brand, linked to the record.
+  When the record had no editors, the first new editor (alphabetical by name) is `lead` and the others `co-editor`;
+  otherwise they are `co-editor`.
+- A guru that edits no recorded publication gets an editor with no publication link, in the first of: the linked brand
+  of a registry publication it edits, the organization brand named like a linked publisher, the organization's first
+  brand. Nothing is made when the guru already has a live editor in another brand of the organization. Every publisher
+  linked to the organization is covered.
+- The editor is the brand's editor already linked to the guru, else the one unlinked editor whose name or slug matches
+  the guru's name or an alias (then linked to it: no duplicate), else the guru's registry-made editor with no links in
+  another brand of the organization (moved into this brand, audit `pubsetup.editor.moved`: one editor per guru), else
+  a new one (the guru's name, a slug unique in the brand, active, `pubsetup_editors.source = 'publications_registry'`).
+  Bios and titles stay for staff to write. A staff-made editor (`source` null) is never moved.
+- Brand websites (`features/websites/editors.ts`, used by the site API and the public pages) leave out a registry-made
+  editor until it has a short bio, and every editor linked to a contributor-only guru. An editor added from
+  Publications shows on the brand's website once it has a short bio. Staff-made editors show as before.
+- Staff decisions win: nothing is removed or re-roled; an archived editor (or an archived namesake) stays archived and
+  no new one is made in that brand; an editor staff unlinked from a record (org audit `pubsetup.editor.unlinked`) is
+  not linked to it again; several same-name editors are left for staff.
+- Runs on Link to publisher (the notice counts editor gurus, editors added, links made and contributor-only gurus
+  skipped), when a Publication Setup record is made or linked from the registry, when staff make a guru an editor in the
+  console (role change, Manage gurus, Quick add, a guru save), and nightly in `ispy.sync-publication-setup` (counts in
+  its log). A guru save touches only that guru's editors and links. Writes go through the organization's tenant
+  transaction (`withOrgContext` with a 30 s timeout; brand passes in chunks of 50 gurus), audited
+  `pubsetup.editor.created`, `pubsetup.editor.guru_linked`, `pubsetup.editor.moved` and `pubsetup.editor.linked`
+  (organization) and `ispy.publication.setup_editors_added` (platform). Brain notes are refreshed once per editor and
+  record and brand websites once per brand, at the end of a run. A run with nothing new writes and audits nothing.
+- The wiki lists editors, not contributors: a Setup editor linked to a contributor-only guru is not shown there.
+
 These `auto` links follow Publication Setup (`releaseEditorGuruLinks` in `setup-sync.ts`): when an editor is unlinked
 from a record, its role changes (lead / co-editor ↔ contributor, analyst, guest), or it is archived or restored, the
 guru's `auto` link to that record's registry publication takes the best role among the organization's live editors
