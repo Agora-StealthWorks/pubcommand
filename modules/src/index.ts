@@ -9,6 +9,7 @@ import { manifest as vidripper } from "../vidripper/manifest";
 import { manifest as knowledge } from "../knowledge/manifest";
 import { manifest as miniblog } from "../miniblog/manifest";
 import { manifest as performance } from "../performance/manifest";
+import { manifest as reporting } from "../reporting/manifest";
 import { manifest as promoStudio } from "../promo-studio/manifest";
 import { manifest as pubsetup } from "../pubsetup/manifest";
 import { manifest as research } from "../research/manifest";
@@ -23,6 +24,7 @@ export const moduleManifests = [
   knowledge,
   editorial,
   performance,
+  reporting,
   promoStudio,
   research,
   intel,
@@ -45,6 +47,7 @@ export const PRODUCT_MODULE_IDS = [
   "knowledge",
   "editorial",
   "performance",
+  "reporting",
   "promo-studio",
   "research",
   "intel",
@@ -73,6 +76,7 @@ export {
   performance,
   promoStudio,
   pubsetup,
+  reporting,
   research,
   settings,
   testimonials,

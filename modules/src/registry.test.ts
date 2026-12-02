@@ -9,6 +9,7 @@ describe("module registry", () => {
       "knowledge",
       "editorial",
       "performance",
+      "reporting",
       "promo-studio",
       "research",
       "intel",
