@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderChartSvg } from "../../../../../modules/charts/render";
 import { normalizeSpec } from "../../../../../modules/charts/spec";
 import { defaultSpec } from "../../../../../modules/charts/templates";
-import { embedSvgFonts, glyphsByWeight, pdfFontFamilies, svgToPdf } from "./export";
+import { embedSvgFonts, glyphsByFace, glyphsByWeight, pdfFontFamilies, svgToPdf, svgToPng } from "./export";
 
 const DAY = 86_400_000;
 const bars = Array.from({ length: 60 }, (_v, i) => {
@@ -59,5 +59,44 @@ describe("SVG with embedded fonts", () => {
     // Subset, not the 600 KB originals.
     expect(embedded.length - svg.length).toBeLessThan(200_000);
     expect(embedded.startsWith("<svg")).toBe(true);
+  });
+});
+
+describe("other font families", () => {
+  function styled() {
+    const spec = normalizeSpec(
+      {
+        ...defaultSpec("2025-03-01"),
+        size: { preset: "social" },
+        theme: {
+          title: { size: 64, weight: 800, color: "#ffffff", uppercase: false, font: "Montserrat", italic: true },
+          subtitle: { size: 36, weight: 500, color: "#ffffff", uppercase: false, font: "Oswald" },
+          axis: { size: 28, weight: 700, color: "#ffffff", uppercase: false, font: "Barlow Condensed" },
+        },
+      },
+      "2025-03-01",
+    );
+    return { spec, svg: renderChartSvg({ spec, bars, meta }) };
+  }
+
+  it("names each family, weight and italic for the PDF", () => {
+    expect(pdfFontFamilies('<text font-family="Montserrat, Inter, Arial" font-size="30" font-weight="800" font-style="italic">X</text>')).toBe(
+      '<text font-family="Montserrat-800i" font-size="30" font-weight="800" font-style="italic">X</text>',
+    );
+    expect(pdfFontFamilies('<text font-family="Oswald, Inter" font-size="30" font-weight="600">X</text>')).toContain('font-family="Oswald-700"');
+  });
+
+  it("embeds the used faces in the PDF and the SVG, and draws them in the PNG", async () => {
+    const { spec, svg } = styled();
+    const faces = [...glyphsByFace(svg).keys()];
+    expect(faces).toEqual(expect.arrayContaining(["Montserrat|800|i", "Oswald|500|", "Barlow Condensed|700|"]));
+    const pdf = (await svgToPdf(svg, spec.size.w, spec.size.h)).toString("latin1");
+    expect(pdf).toMatch(/Montserrat/);
+    expect(pdf).toMatch(/Oswald/);
+    const embedded = await embedSvgFonts(svg);
+    expect(embedded).toContain('@font-face{font-family:Montserrat;font-weight:800;font-style:italic;src:url(data:font/woff2;base64,');
+    expect(embedded).toContain('font-family:"Barlow Condensed"');
+    const png = svgToPng(svg, spec.size.w);
+    expect(png.width).toBe(spec.size.w);
   });
 });
