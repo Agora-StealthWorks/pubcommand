@@ -44,6 +44,11 @@ here (on their publication, when it is here), so you only need to add their phot
 who only appear in emails) are not added and are not shown in the Wiki. If you remove an editor from a publication or
 archive them, PubCommand does not add them back.
 
+- An editor added from Publications shows on the brand's website once it has a **Short bio**. Until then it is in
+  Publication Setup and the Wiki only. Editors you add yourself show on the website as before.
+- When a publication had no editors, the first editor added this way (A to Z by name) becomes its **Lead editor** and
+  the others **Co-editors**. You can change the roles any time.
+
 ## Name and code are shared with Publications
 
 Your publication's **Name** and **Code** are the same everywhere: in Publication Setup and in the console's

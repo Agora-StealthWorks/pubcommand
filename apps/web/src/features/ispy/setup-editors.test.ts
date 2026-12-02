@@ -1,14 +1,18 @@
 import { execSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { platformTx, rawPrisma, tenantDb } from "@pubcommand/db";
+import { platformTx, Prisma, rawPrisma, tenantDb } from "@pubcommand/db";
 
 // Outside a request: work scheduled for after the response is dropped (Brain teaching, website refreshes).
 vi.mock("next/server", () => ({ after: () => undefined }));
+const { notifyBrandSites } = vi.hoisted(() => ({ notifyBrandSites: vi.fn(async () => undefined) }));
+vi.mock("../websites/api", async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), notifyBrandSites }));
 
 const { linkOrganizationToPublisher } = await import("../publications/link");
 const { setGuruPublicationRole } = await import("../publications/edit");
-const { ensureSetupEditorsForOrganization } = await import("./setup-editors");
+const { ensureSetupEditorsForGuru, ensureSetupEditorsForOrganization, withRetry } = await import("./setup-editors");
+const { forWebsite, websiteHiddenEditorIds } = await import("../websites/editors");
+const { getEditors, getPublications } = await import("../pubsetup/read");
 const { reconcilePublicationSetup } = await import("./setup-sync");
 const { unlinkEditorRecord } = await import("../pubsetup/records");
 const { contributorEditorIds, wikiLists } = await import("../wiki/data");
@@ -28,6 +32,7 @@ const S = suffix.toUpperCase();
 const ids = {
   plan: "", org: "", user: "", brandFirst: "", brandMain: "", calA: "", calB: "", publisher: "", pubA: "", pubB: "", pubC: "",
   ann: "", bob: "", cat: "", dan: "", eve: "", fay: "", gus: "", hal: "", ivy: "", annEditor: "",
+  org2: "", brand2: "", publisher2: "",
 };
 const code = (letter: string) => `${letter}${S.slice(0, 6)}`;
 
@@ -81,10 +86,10 @@ describe("registry gurus become Publication Setup editors", () => {
   });
 
   afterAll(async () => {
-    await rawPrisma().organization.deleteMany({ where: { id: ids.org } });
+    await rawPrisma().organization.deleteMany({ where: { id: { in: [ids.org, ids.org2].filter(Boolean) } } });
     await platformTx(async (tx) => {
       await tx.ispyGuru.deleteMany({ where: { name: { endsWith: ` ${S}` } } });
-      await tx.ispyPublisher.deleteMany({ where: { id: ids.publisher } });
+      await tx.ispyPublisher.deleteMany({ where: { id: { in: [ids.publisher, ids.publisher2].filter(Boolean) } } });
     });
     await rawPrisma().plan.deleteMany({ where: { id: ids.plan } });
     await rawPrisma().user.deleteMany({ where: { id: ids.user } });
@@ -105,9 +110,9 @@ describe("registry gurus become Publication Setup editors", () => {
     // Gus has no publication: the brand named like the publisher, no link.
     expect(main.find((e) => e.ispyGuruId === ids.gus)).toMatchObject({ name: `Gus Nolinks ${S}`, publicationLinks: [] });
     expect(main).toHaveLength(2);
-    // Bob and Cat: Beta's brand, both co-editors. Fay: her publication's registry brand, no link.
-    const roles = first.filter((e) => e.ispyGuruId === ids.bob || e.ispyGuruId === ids.cat).map((e) => e.publicationLinks);
-    expect(roles).toEqual([[{ publicationId: ids.calB, role: "co-editor" }], [{ publicationId: ids.calB, role: "co-editor" }]]);
+    // Bob and Cat: Beta's brand. Beta had no editors: Bob (first by name) leads, Cat co-edits. Fay: her publication's registry brand, no link.
+    expect(first.find((e) => e.ispyGuruId === ids.bob)?.publicationLinks).toEqual([{ publicationId: ids.calB, role: "lead" }]);
+    expect(first.find((e) => e.ispyGuruId === ids.cat)?.publicationLinks).toEqual([{ publicationId: ids.calB, role: "co-editor" }]);
     expect(first.find((e) => e.ispyGuruId === ids.fay)).toMatchObject({ name: `Fay Unrecorded ${S}`, publicationLinks: [] });
     expect(first).toHaveLength(3);
     // Contributor-only and ignored gurus never become editors.
@@ -162,5 +167,125 @@ describe("registry gurus become Publication Setup editors", () => {
     const names = lists.editors.map((e) => e.name);
     expect(names).toContain(`ann lead ${S}`);
     expect(names).not.toContain(`Dan Contrib ${S}`);
+  });
+
+  // --- Helpers for the tests below: a guru of the publisher, and a Setup record linked to a new registry publication.
+  const newGuru = (name: string) => platformTx(async (tx) => (await tx.ispyGuru.create({ data: { name: `${name} ${S}`, publisherId: ids.publisher } })).id);
+  const linkGuru = (guruId: string, publicationId: string) => platformTx((tx) => tx.ispyGuruPublication.create({ data: { guruId, publicationId, role: "editor", source: "staff" } }));
+  const recordedPublication = async (letter: string, brandId: string) => {
+    const cal = await tenantDb(ids.org).calendarPublication.create({ data: { organizationId: ids.org, brandId, code: code(letter), name: `${letter} Letter ${S}`, slug: `${letter.toLowerCase()}-${suffix}` } });
+    const pub = await platformTx((tx) => tx.ispyPublication.create({ data: { publisherId: ids.publisher, name: `${letter} Letter ${S}`, code: code(letter), linkedCalendarPublicationId: cal.id } }));
+    return { calId: cal.id, pubId: pub.id };
+  };
+  const editorsOfGuru = (guruId: string) =>
+    rawPrisma().pubEditor.findMany({ where: { ispyGuruId: guruId }, select: { id: true, organizationId: true, brandId: true, deletedAt: true, source: true, publicationLinks: { select: { publicationId: true, role: true } } } });
+
+  it("retries a pass once after a unique violation (a concurrent save made the same editor first)", async () => {
+    let calls = 0;
+    const p2002 = new Prisma.PrismaClientKnownRequestError("Unique constraint failed", { code: "P2002", clientVersion: "test" });
+    expect(await withRetry(async () => (++calls === 1 ? Promise.reject(p2002) : "second"))).toBe("second");
+    expect(calls).toBe(2);
+    await expect(withRetry(async () => Promise.reject(new Error("other")))).rejects.toThrow("other");
+  });
+
+  it("never re-creates an archived editor or a guru whose namesake staff archived", async () => {
+    const gus = (await editorsOfGuru(ids.gus))[0]!;
+    await tenantDb(ids.org).pubEditor.updateMany({ where: { id: gus.id }, data: { deletedAt: new Date() } });
+    // An archived staff-made namesake of a new guru.
+    const jon = await newGuru("Jon Archived");
+    await tenantDb(ids.org).pubEditor.create({ data: { organizationId: ids.org, brandId: ids.brandMain, name: `Jon Archived ${S}`, slug: `jon-${suffix}`, deletedAt: new Date() } });
+    const r = await ensureSetupEditorsForOrganization(ids.org, null, "test");
+    expect(r.created).toBe(0);
+    expect(r.skipped).toEqual(expect.arrayContaining([{ guruId: ids.gus, name: `Gus Nolinks ${S}`, reason: "archived" }, { guruId: jon, name: `Jon Archived ${S}`, reason: "archived" }]));
+    expect(await editorsOfGuru(ids.gus)).toHaveLength(1);
+    expect(await editorsOfGuru(jon)).toHaveLength(0);
+    await tenantDb(ids.org).pubEditor.updateMany({ where: { id: gus.id }, data: { deletedAt: null } });
+  });
+
+  it("leaves several same-name editors (ambiguous) for staff", async () => {
+    const kim = await newGuru("Kim Twin");
+    const t = tenantDb(ids.org);
+    await t.pubEditor.create({ data: { organizationId: ids.org, brandId: ids.brandMain, name: `Kim Twin ${S}`, slug: `kim-a-${suffix}` } });
+    await t.pubEditor.create({ data: { organizationId: ids.org, brandId: ids.brandMain, name: `kim twin ${S}`, slug: `kim-b-${suffix}` } });
+    const r = await ensureSetupEditorsForOrganization(ids.org, null, "test");
+    expect(r.created + r.matched).toBe(0);
+    expect(r.skipped).toContainEqual({ guruId: kim, name: `Kim Twin ${S}`, reason: "ambiguous" });
+    expect(await editorsOfGuru(kim)).toHaveLength(0);
+  });
+
+  it("brand websites leave out a registry-made editor until it has a short bio (staff-made editors unchanged)", async () => {
+    const fay = (await editorsOfGuru(ids.fay))[0]!;
+    expect(fay.source).toBe("publications_registry");
+    // A staff-made editor with no bio keeps showing.
+    const plain = await tenantDb(ids.org).pubEditor.create({ data: { organizationId: ids.org, brandId: ids.brandFirst, name: `Plain Staff ${S}`, slug: `plain-${suffix}` } });
+    expect([...(await websiteHiddenEditorIds(ids.org, [fay.id, ids.annEditor, plain.id]))]).toEqual([fay.id]);
+    // On the site: out of the editor list and out of its publications' editor lists (Bob and Cat on Beta have no bio).
+    const site = await forWebsite(ids.org, await getEditors(ids.org, ids.brandFirst, { activeOnly: true }), await getPublications(ids.org, ids.brandFirst, { activeOnly: true }));
+    const shown = site.editors.map((e) => e.id);
+    expect(shown).toContain(plain.id);
+    expect(shown).not.toContain(fay.id);
+    expect(site.publications.find((p) => p.id === ids.calB)?.editors ?? []).toEqual([]);
+    await tenantDb(ids.org).pubEditor.updateMany({ where: { id: fay.id }, data: { shortBio: "Fay writes about gamma." } });
+    expect((await websiteHiddenEditorIds(ids.org, [fay.id])).size).toBe(0);
+  });
+
+  it("one editor per guru: a fallback editor moves to the brand of a record the guru later edits", async () => {
+    const lou = await newGuru("Lou Move");
+    await linkGuru(lou, ids.pubC);
+    await ensureSetupEditorsForOrganization(ids.org, null, "test");
+    const before = await editorsOfGuru(lou);
+    expect(before).toMatchObject([{ brandId: ids.brandFirst, publicationLinks: [] }]);
+    // Lou now edits a recorded publication in the other brand.
+    const d = await recordedPublication("D", ids.brandMain);
+    await linkGuru(lou, d.pubId);
+    const r = await ensureSetupEditorsForOrganization(ids.org, null, "test");
+    expect(r).toMatchObject({ created: 0, linked: 1 });
+    expect(await editorsOfGuru(lou)).toMatchObject([{ id: before[0]!.id, brandId: ids.brandMain, publicationLinks: [{ publicationId: d.calId, role: "lead" }] }]);
+    expect(await tenantDb(ids.org).auditLog.count({ where: { action: "pubsetup.editor.moved", targetId: before[0]!.id } })).toBe(1);
+  });
+
+  it("a guru save only touches that guru", async () => {
+    const e = await recordedPublication("E", ids.brandMain);
+    const max = await newGuru("Max Filter");
+    const ned = await newGuru("Ned Filter");
+    await linkGuru(max, e.pubId);
+    await linkGuru(ned, e.pubId);
+    expect(await ensureSetupEditorsForGuru(ned, ids.user, "guru_saved")).toMatchObject({ created: 1, linked: 1 });
+    expect(await editorsOfGuru(max)).toHaveLength(0);
+    // Ned was the record's first editor: lead. Max, saved later, co-edits.
+    expect((await editorsOfGuru(ned))[0]!.publicationLinks).toEqual([{ publicationId: e.calId, role: "lead" }]);
+    await ensureSetupEditorsForGuru(max, ids.user, "guru_saved");
+    expect((await editorsOfGuru(max))[0]!.publicationLinks).toEqual([{ publicationId: e.calId, role: "co-editor" }]);
+  });
+
+  it("keeps organizations apart: each gets only its own publisher's gurus", async () => {
+    const db = rawPrisma();
+    const org2 = await db.organization.create({ data: { name: `Other House ${S}`, slug: `se2-${suffix}`, planId: ids.plan, seatLimit: 5 } });
+    const brand2 = await db.brand.create({ data: { organizationId: org2.id, name: `Other House ${S}`, slug: `se2-main-${suffix}`, niche: "finance" } });
+    Object.assign(ids, { org2: org2.id, brand2: brand2.id });
+    const zed = await platformTx(async (tx) => {
+      ids.publisher2 = (await tx.ispyPublisher.create({ data: { name: `Other House ${S}`, type: "INTERNAL", linkedOrganizationId: org2.id } })).id;
+      const pub = await tx.ispyPublication.create({ data: { publisherId: ids.publisher2, name: `Zeta Letter ${S}` } });
+      const g = await tx.ispyGuru.create({ data: { name: `Zed Other ${S}`, publisherId: ids.publisher2 } });
+      await tx.ispyGuruPublication.create({ data: { guruId: g.id, publicationId: pub.id, role: "editor", source: "staff" } });
+      return g.id;
+    });
+    await ensureSetupEditorsForOrganization(ids.org, null, "test");
+    expect(await editorsOfGuru(zed)).toHaveLength(0);
+    const r2 = await ensureSetupEditorsForOrganization(org2.id, null, "test");
+    expect(r2).toMatchObject({ editorGurus: 1, created: 1 });
+    expect((await editorsOfGuru(zed)).map((e) => e.organizationId)).toEqual([org2.id]);
+    const inOrg2 = await db.pubEditor.findMany({ where: { organizationId: org2.id }, select: { ispyGuruId: true } });
+    expect(inOrg2.map((e) => e.ispyGuruId)).toEqual([zed]);
+  });
+
+  it("a nightly run with nothing new writes no audits and refreshes no websites", async () => {
+    await ensureSetupEditorsForOrganization(ids.org, null, "reconcile");
+    const audits = await tenantDb(ids.org).auditLog.count();
+    notifyBrandSites.mockClear();
+    const r = await ensureSetupEditorsForOrganization(ids.org, null, "reconcile");
+    expect(r).toMatchObject({ created: 0, matched: 0, linked: 0 });
+    expect(await tenantDb(ids.org).auditLog.count()).toBe(audits);
+    expect(notifyBrandSites).not.toHaveBeenCalled();
   });
 });

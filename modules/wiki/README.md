@@ -30,5 +30,9 @@ while publications still have them.
 ## Rules
 
 - Archived publications and editors are not shown; retired ones only under Retired / All.
+- The wiki lists editors, not contributors: an editor linked to a registry guru that is contributor-only (support staff
+  seen in mail, `ispy_guru_publications` roles all `contributor`) is hidden from the editor lists, publication teams,
+  search and editor pages (`features/wiki/data.ts#contributorEditorIds`). Editors brought in from the Publications
+  registry (`features/ispy/setup-editors.ts`) show here right away, with or without a bio.
 - Data comes only from the Publication Setup read API (`features/pubsetup/read.ts`) and the registry; the wiki stores
   nothing of its own, so it is never out of date.

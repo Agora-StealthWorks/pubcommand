@@ -1,7 +1,7 @@
 ---
 title: "Your publisher's editors now show up in Publication Setup and the Wiki"
 date: 2026-12-02
-summary: "Every editor of your publisher in Publications now appears as an editor in Publication Setup and the Wiki, on the publications they write. Contributors are not added and are not shown in the Wiki."
+summary: "Every editor of your publisher in Publications now appears as an editor in Publication Setup and the Wiki, on the publications they write. Contributors are not added and are not shown in the Wiki. An editor added this way shows on your brand's website once it has a short bio."
 apps: [pubsetup, wiki, console]
 ---
 
@@ -29,4 +29,19 @@ apps: [pubsetup, wiki, console]
   `setupEditorLinks`, `setupEditorGurusSkipped`, `setupContributorGurusSkipped` in its log and audit).
 - **Wiki** (`features/wiki/data.ts`): editors linked to a contributor-only registry guru are hidden from the editor list,
   publication teams and editor pages (`contributorEditorIds`).
+- **Lead rule:** when a record had no editors and several gurus are added at once, the first by name is `lead` and the
+  others `co-editor`.
+- **One editor per guru per organization:** a guru that already has a live editor anywhere in the organization gets no
+  extra unlinked one; a registry-made editor with no links is moved to the brand of a record the guru later edits
+  (`pubsetup.editor.moved`) instead of a second editor being made. Staff-made editors are never moved.
+- **Websites:** sync-made editors carry `pubsetup_editors.source = 'publications_registry'` (migration
+  `20261202170000_pubsetup_editor_source`, additive; backfilled from `pubsetup.editor.created` audits). The site API
+  (`siteJson`) and public pages (`loadSite`) leave them out, and out of publications' editor lists, until they have a
+  short bio, and always leave out editors linked to a contributor-only guru (`features/websites/editors.ts`). An editor
+  added from Publications shows on the brand's website once it has a short bio. Staff-made editors are unchanged.
+- **Runs:** every publisher linked to the organization is covered; a guru save only touches that guru; transactions use
+  `withOrgContext(..., { timeout: 30_000 })` (new optional options argument, default unchanged) and brand passes run in
+  chunks of 50; Brain notes and websites are refreshed once per editor, record and brand at the end; the staff-unlink
+  audit scan runs only when there is something to link; a concurrent guru link is not audited twice. A run with
+  nothing new writes no audits and refreshes no websites.
 - The rule that a guru is never created from an editor's name is unchanged (`docs/DATA-MODEL.md`).

@@ -59,6 +59,8 @@ export const LEGACY_TIERS: Record<string, (typeof PUBLICATION_TIERS)[number]> = 
 export const FREQUENCIES = ["Daily", "Weekdays", "Several times a week", "Weekly", "Every two weeks", "Monthly", "Quarterly", "As needed"] as const;
 
 export const EDITOR_STATUSES = ["active", "inactive"] as const;
+/** pubsetup_editors.source of an editor made from a Publications registry guru (null = made by staff). */
+export const EDITOR_SOURCE_REGISTRY = "publications_registry";
 export const EDITOR_ROLES = ["lead", "co-editor", "contributor", "analyst", "guest"] as const;
 export const EDITOR_ROLE_LABELS: Record<string, string> = {
   lead: "Lead editor",

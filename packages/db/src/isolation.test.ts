@@ -93,6 +93,13 @@ describe("tenant isolation", () => {
     ).rejects.toThrow();
   });
 
+  it("withOrgContext takes a transaction timeout (default stays Prisma's 5 s)", async () => {
+    const slow = (tx: Parameters<Parameters<typeof withOrgContext>[2]>[0]) => tx.$executeRaw`SELECT pg_sleep(0.3)`.then(() => "done");
+    await expect(withOrgContext(app, orgA, slow, { timeout: 100 })).rejects.toThrow();
+    expect(await withOrgContext(app, orgA, slow, { timeout: 30_000 })).toBe("done");
+    expect(await withOrgContext(app, orgA, slow)).toBe("done");
+  });
+
   it("hides org B from the Prisma tenant client even as a superuser", async () => {
     const tenant = createTenantClient(admin, orgA);
     const brands = await tenant.brand.findMany();

@@ -5,6 +5,7 @@ import { sortByCategory } from "../../../../../modules/pubsetup/categories";
 import { sanitizeRichText } from "@/components/rich-text-editor/sanitize";
 import { homepageFrom, menuFrom, readingMinutes, themeFrom, type Access } from "../../../../../modules/websites/content";
 import { isFreePublication, orgTimezone, type SiteRow } from "./data";
+import { forWebsite } from "./editors";
 import type { SignedInMember } from "./members";
 import type { PublicTestimonial } from "@/features/testimonials/read";
 
@@ -135,9 +136,10 @@ export function editorJson(editor: Editor) {
 
 export async function siteJson({ organizationId, site }: ApiSite) {
   const db = tenantDb(organizationId);
-  const [publications, editors, products, branding, timeZone, categories] = await Promise.all([
-    getPublications(organizationId, site.brandId, { activeOnly: true }),
-    getEditors(organizationId, site.brandId, { activeOnly: true }),
+  const [{ publications, editors }, products, branding, timeZone, categories] = await Promise.all([
+    Promise.all([getPublications(organizationId, site.brandId, { activeOnly: true }), getEditors(organizationId, site.brandId, { activeOnly: true })]).then(([pubs, eds]) =>
+      forWebsite(organizationId, eds, pubs),
+    ),
     db.webProduct.findMany({ where: { siteId: site.id }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
     db.pubBrandBranding.findFirst({ where: { brandId: site.brandId }, select: { logoMime: true, logoOnDarkMime: true } }),
     orgTimezone(organizationId),
