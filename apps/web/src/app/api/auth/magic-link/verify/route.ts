@@ -1,7 +1,7 @@
 import { buildSiteUrl, resolveSite } from "@pubcommand/core";
 import { rawPrisma } from "@pubcommand/db";
 import { NextResponse } from "next/server";
-import { checkMagicLink, establishSession, loginDestination, rootDomain, staffTwoFactorRequired, verifyMagicLink } from "@/lib/auth";
+import { checkMagicLink, establishSession, loginDestination, readStaff, refusedMagicLink, rootDomain, signedInUserId, staffTwoFactorRequired, verifyMagicLink } from "@/lib/auth";
 import { withBufferedBody } from "@/lib/buffered-body";
 
 /**
@@ -31,6 +31,29 @@ function requestOrigin(request: Request) {
 }
 
 const INVALID = "/login?error=That sign-in link is invalid or expired.";
+const USED = `/login?error=${encodeURIComponent('That link was already used. If you are not signed in, click "Forgot your password?" below to set a password.')}`;
+
+/**
+ * Where a refused link goes. People double-click Continue (or click again while the first click is
+ * still signing them in), and the browser then shows the second click's refusal even though the
+ * first one worked; people also open the email again later. So when the link's owner is already
+ * signed in on this browser, it is not an error: send them on as if the link had just worked.
+ * The link itself stays single-use.
+ */
+async function refused(request: Request, token: string, next: string | null, status?: 303): Promise<NextResponse> {
+  const url = new URL(request.url);
+  const { host, origin } = requestOrigin(request);
+  const { reason, userId } = await refusedMagicLink(token);
+  if (userId && (await signedInUserId()) === userId) {
+    // Same landing as a successful click: staff finish two-factor first, others without a password set one.
+    const staff = Boolean(await readStaff(userId));
+    const needsTwoFactor = staff && staffTwoFactorRequired();
+    const account = await rawPrisma().user.findUnique({ where: { id: userId }, select: { passwordHash: true } });
+    const setPassword = account && !account.passwordHash && !needsTwoFactor ? await setPasswordDestination(userId, host, origin, url.searchParams) : null;
+    return NextResponse.redirect(new URL(setPassword ?? loginDestination({ staff, next, requestHost: host }), origin), status);
+  }
+  return NextResponse.redirect(new URL(reason === "used" ? USED : INVALID, origin), status);
+}
 
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -53,7 +76,10 @@ function sameOriginPost(request: Request, host: string): boolean {
   }
 }
 
-/** The "Continue" page. Opening the link only shows this; the click (a POST) signs the person in. */
+/**
+ * The "Continue" page. Opening the link only shows this; the click (a POST) signs the person in.
+ * The button turns off after the first click so a double click cannot send a second POST.
+ */
 function continuePage(token: string, next: string | null): string {
   const nextField = next ? `<input type="hidden" name="next" value="${escapeHtml(next)}">` : "";
   return `<!doctype html>
@@ -63,10 +89,10 @@ function continuePage(token: string, next: string | null): string {
 body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f4f5f7;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#111827}
 main{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:32px;max-width:380px;width:calc(100% - 48px);text-align:center}
 h1{font-size:22px;margin:0 0 8px}p{color:#4b5563;margin:0 0 24px;line-height:1.5}
-button{width:100%;padding:12px;border:0;border-radius:8px;background:#2b4ccf;color:#fff;font-size:16px;font-weight:600;cursor:pointer}
+button{width:100%;padding:12px;border:0;border-radius:8px;background:#2b4ccf;color:#fff;font-size:16px;font-weight:600;cursor:pointer}button:disabled{opacity:.7;cursor:wait}
 </style></head>
-<body><main><h1>Welcome to PubCommand</h1><p>Click below to finish signing in.</p>
-<form method="post"><input type="hidden" name="token" value="${escapeHtml(token)}">${nextField}<button type="submit">Continue</button></form>
+<body onpageshow="var b=document.querySelector('button');b.disabled=false;b.textContent='Continue';"><main><h1>Welcome to PubCommand</h1><p>Click below to finish signing in.</p>
+<form method="post" onsubmit="var b=this.querySelector('button');if(b.disabled)return false;b.disabled=true;b.textContent='Signing you in…';"><input type="hidden" name="token" value="${escapeHtml(token)}">${nextField}<button type="submit">Continue</button></form>
 </main></body></html>`;
 }
 
@@ -77,8 +103,7 @@ button{width:100%;padding:12px;border:0;border-radius:8px;background:#2b4ccf;col
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const token = url.searchParams.get("token") ?? "";
-  const { origin } = requestOrigin(request);
-  if (!(await checkMagicLink(token))) return NextResponse.redirect(new URL(INVALID, origin));
+  if (!(await checkMagicLink(token))) return refused(request, token, url.searchParams.get("next"));
   return new NextResponse(continuePage(token, url.searchParams.get("next")), {
     headers: {
       "content-type": "text/html; charset=utf-8",
@@ -103,7 +128,7 @@ async function handlePost(request: Request) {
   const nextValue = form?.get("next");
   const next = typeof nextValue === "string" && nextValue ? nextValue : null;
   const consumed = await verifyMagicLink(token);
-  if (!consumed) return NextResponse.redirect(new URL(INVALID, origin), 303);
+  if (!consumed) return refused(request, token, next, 303);
   const account = await rawPrisma().user.findUnique({ where: { id: consumed.userId }, select: { disabledAt: true, passwordHash: true } });
   if (!account || account.disabledAt) {
     return NextResponse.redirect(new URL("/login?error=This account is disabled.", origin), 303);
