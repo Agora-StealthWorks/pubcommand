@@ -161,6 +161,7 @@ details in audit metadata.
 - Every AI call (`runStructured`, `runText`, `streamText`, `runChat`) passes a `feature` id listed in `AI_FEATURES` (`apps/web/src/features/ai-models/features.ts`), so Console → AI Models can measure it and an admin can change its model. A test fails otherwise.
 - Module-level state set from `instrumentation.ts` (boot) is not seen by pages or server actions: Next.js bundles them separately. Keep process-wide singletons (registries, caches, AsyncLocalStorage) on `globalThis` under a `Symbol.for(...)` key.
 - With middleware on the Node.js runtime (Next 15.5), a route that awaits anything that yields to the event loop (a token or DB check, even a 1 ms timer) before reading its request body gets a cut-off body on slow uploads: Next swaps in the buffered body without awaiting it. Export every `POST`/`PUT`/`PATCH`/`DELETE` route handler wrapped: `export const POST = withBufferedBody(handlePost)` (`apps/web/src/lib/buffered-body.ts`); `features/request-body/buffered-body.test.ts` fails otherwise. Only `/api/extension/*` (outside the middleware matcher) is exempt. Server actions are not affected.
+- When a change makes an argument required or changes a function's contract, grep every caller, tests included: test files are not typechecked, so only CI catches them.
 - The Brain should always be learning and evaluating.
 
 ## Session protocol
