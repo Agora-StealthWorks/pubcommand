@@ -170,6 +170,42 @@ They work exactly like a super admin's console edit (`features/platform-support/
 once, kept when the repository syncs, audited as `platform_support.article.*` with the agent's id;
 generated articles cannot be changed. See `docs/SUPPORT-KB.md`.
 
+### Your organization's publications in the registry, and Pub Size (organization agents)
+
+Code: `features/agents/org-registry-tools.ts`. An organization agent can manage its **own organization's**
+publications in the Publications registry (the one record of each publication: name, aliases, pub code,
+front-end/back-end funnel; `docs/DATA-MODEL.md`) and their mailing lists:
+`list_registry_publications`, `get_registry_publication` (with its lists and gurus),
+`create_registry_publication` (name, pub code, funnel, brand), `update_registry_publication` (name, aliases, pub
+code, funnel; send only what changes), `create_registry_list` and `update_registry_list` (name, editorial or
+dedicated, type, synonyms).
+
+- **What "its own" means.** A registry publication belongs to the organization when its publisher is linked to the
+  organization (Console → Organizations → Publisher), the publication is not linked to another organization, and its
+  brand (the publication's linked brand, else its registry brand's, else the publisher's, else the organization's only
+  brand) is one of the organization's brands. Another organization's publications, competitors and unlinked records
+  are never listed, and a request naming one is refused with a clear message.
+- **Permission.** Publication Setup admin rights (`pubsetup.manage`) in the publication's brand: the right a person
+  needs to manage the organization's publications. A brand-limited agent only sees its brand's publications.
+- **Same rules as the console.** Saves go through the registry's own code (`saveRegistryPublication`,
+  `editPublicationIdentity`, `saveRegistryList`): a name or alias another publication of the publisher already has is
+  refused (no duplicates; staff merge), a pub code is unique per publisher, a renamed publication keeps its old name as
+  an alias, a new list is refused when the publication has a list with that name or synonym, and the Publication
+  Setup record, promos and Brain notes follow. A new publication goes under the organization's own publisher (and
+  its registry brand for the brand picked), and gets its Publication Setup record when it has a pub code and a brand.
+- **No delete, archive, merge or move.** There are no such tools, and arguments asking for them are refused: staff do
+  that in Console → Publications.
+- **Audit.** Every change is on the platform audit and on the organization's (`ispy.publication.created` /
+  `.updated`, `ispy.list.created` / `.updated`, target `ispy_publication` / `ispy_list`; the actor is the agent's
+  user).
+
+`pub_sizes` (read-only): list sizes (active unique customers) and growth over 1, 7, 30 and 365 days from
+Reporting → Pub Size (`docs/REPORTING.md`), largest first, optionally for one `pub_code`. Organization agents need
+`performance.read` (the read right of the other performance insight tools) and see **only the pub codes of their own
+organization's registry publications** (the rule above), each named from their own record, plus
+`codes_without_size` (their pub codes not in the daily sheet). Platform agents see every pub code, or pass
+`organization` for one organization's. Organization agents still get no Agora sales tools.
+
 ### Using the apps (every app, through its own pages)
 
 `list_app_pages`, `open_page` and `submit_form` let an agent use any app the way a person does:

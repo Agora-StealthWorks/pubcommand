@@ -1,4 +1,5 @@
 import { appendOrgAudit, appendPlatformAudit } from "@pubcommand/db";
+import { LIST_CATEGORIES, canonListName, isOneOf } from "../../../../../modules/ispy/index";
 import { clearRegistryCache, normalizeName, normalizePubCode, refreshPromoTypes } from "../promo-model/registry-links";
 import { scheduleRecordNotes } from "../publications/brain-notes";
 import { ispyDb } from "./db";
@@ -101,4 +102,53 @@ export async function saveRegistryPublication(input: PublicationSaveInput, actor
   await syncListsToAssignments().catch(() => undefined);
   const notice = setupRecordNotice(synced.setupRecord);
   return { ok: true, id: row.id, warnings: synced.warnings, notices: notice ? [notice] : [] };
+}
+
+export type ListSaveInput = {
+  /** null: a new list. */
+  id: string | null;
+  publicationId: string | null;
+  name: string;
+  /** EDITORIAL (its own issues) or DEDICATED (sponsored sends): which of its record's codes it carries. */
+  kind: "EDITORIAL" | "DEDICATED";
+  category: string;
+  synonyms: string[];
+  /** Extra audit metadata (e.g. "ai_agent"). */
+  via?: string;
+};
+
+export type ListSaveResult = { ok: true; id: string } | { ok: false; error: string };
+
+/**
+ * Saving a registry list (create or update) under its publication: the one code path behind Manage's list form
+ * (registry-actions.ts saveListAction) and the organization agents' list tools (features/agents/org-registry-tools.ts).
+ * A new list is refused when a live list of the same publication already has that name or synonym (canonListName:
+ * case, punctuation, "&"/"and" and a leading "the" ignored), so typed text never makes a duplicate. The list takes its
+ * publication's publisher, record and codes (placeListUnder), is audited on the platform, its Brain notes follow and
+ * the Editorial list mappings are refreshed.
+ */
+export async function saveRegistryList(input: ListSaveInput, actorId: string): Promise<ListSaveResult> {
+  const { id, publicationId, kind, category } = input;
+  const name = input.name.trim().slice(0, 200);
+  if (!publicationId || !name) return { ok: false, error: "A list needs a publication and a name." };
+  if (!isOneOf(LIST_CATEGORIES, category)) return { ok: false, error: "Pick a list type." };
+  const pub = await ispyDb((tx) => tx.ispyPublication.findUnique({ where: { id: publicationId }, select: { publisherId: true } }));
+  if (!pub) return { ok: false, error: "That publication no longer exists." };
+  const synonyms = [...new Set(input.synonyms.map((s) => s.trim().slice(0, 200)).filter(Boolean))].slice(0, 100);
+  if (!id) {
+    const wanted = new Set([name, ...synonyms].map(canonListName).filter(Boolean));
+    const lists = await ispyDb((tx) => tx.ispyList.findMany({ where: { publicationId, deletedAt: null }, select: { name: true, synonyms: true } }));
+    const hit = lists.find((l) => [l.name, ...l.synonyms].some((n) => wanted.has(canonListName(n))));
+    if (hit) return { ok: false, error: `The list ${hit.name} already exists under this publication. Open it instead of adding another.` };
+  }
+  const data = { publicationId, publisherId: pub.publisherId, name, kind, category, synonyms };
+  const row = await ispyDb(async (tx) => {
+    const saved = id ? await tx.ispyList.update({ where: { id }, data, select: { id: true } }) : await tx.ispyList.create({ data, select: { id: true } });
+    await placeListUnder(tx, saved.id, publicationId);
+    return saved;
+  });
+  scheduleRecordNotes("ispy_list", row.id);
+  await appendPlatformAudit({ actorId, action: id ? "ispy.list.updated" : "ispy.list.created", targetType: "ispy_list", targetId: row.id, metadata: { kind, category, ...(input.via ? { via: input.via } : {}) } });
+  await syncListsToAssignments().catch(() => undefined);
+  return { ok: true, id: row.id };
 }
