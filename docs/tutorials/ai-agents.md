@@ -32,6 +32,22 @@ summary: Let Claude, ChatGPT, Grok or GrokBot draft posts, look things up and up
 1. A new agent starts with **your** role.
 2. An admin can narrow or widen its access in **Settings → Users**, just like for a person.
 3. To check what it writes before it goes live, use **AI Agents → Approvals**.
+4. To decide whether agents may publish on their own, an admin opens **AI Agents → Settings** and turns **Allow publishing by AI agents** on or off. When it is off, anything an agent publishes waits in **Approvals** for a person.
+
+## What it can do for you
+
+An agent can only do what its access allows, and only in your organization. Ask it in plain words. It can:
+
+- **Publications**: add and edit your organization's own publications and their mailing lists (name, other names, pub code, front-end or back-end). It can't delete, merge or move them, and it never sees other organizations' publications. Needs Publication Setup admin rights.
+- **Pub Size**: tell you how big your publications' lists are and how they grew over the last day, week, month and year. Only your own publications.
+- **Editorial calendar**: add, edit and move events, issues and promos, put them in the trash and bring them back.
+- **ChartBuilder**: make and edit charts.
+- **Forms**: build a form (questions, logic rules and settings) and read the answers.
+- **Research**: add sources, read the cards and build the outline.
+- **Track Record and Promo Analyzer**: look up your publications' records and how your promos did (see below).
+- **Any other app** you can use: through the same pages and with the same permissions as you.
+
+Try asking: "Add Thursday's issue of XAI to the calendar", "How much did our lists grow this month?", or "Build a sign-up form with name, email and a question about their main interest".
 
 ## Good to know
 
@@ -41,7 +57,7 @@ summary: Let Claude, ChatGPT, Grok or GrokBot draft posts, look things up and up
 - If you leave the organization, your agents stop working.
 - Agents can also read these Support guides and the list of what changed.
 - Agents can look up your **Track Record** (each publication's record and trades) and your **Promo Analyzer** promos: what the Promo Model predicts (Low, Middle or High), how each promo really sold against other promos sent to the same lists (Top 10% down to Bottom 10%), what the promo is about, the copy points that helped or hurt it, and your copy lessons. The old 1-10 score is retired; agents mention it only if you ask, and say it is retired. Ask things like "How did XAI do this year?" or "What are our best promos and why?". They only see brands and apps their access allows.
-- Agents can use the same apps you can, through the same pages and permissions.
+- Every change an agent makes is in your organization's activity log, under the agent's name.
 
 ## Troubleshooting
 

@@ -22,7 +22,7 @@ The menu starts with a small **Admin Panel:** label. **Admin Settings** is at th
 - **Promo Analyzer**, **VidRipper**, **Track Record**
 - **iSpy**: **Inbox** (every email iSpy received, in two tabs: **From pubs** for publications' own sends, internal and external, and **Affiliate lists**), **Lists** (every list iSpy reads; tick two and **Merge**) and **Settings** (inboxes and routing, mail log, new lists, reports, promos, copies, access, import, providers and alerts)
 - **Reporting**: **Sales**, **Pub Size** (each publication's list size) and **Sources**
-- **Admin Settings**: **Overview**, **Emails**, **Usage** (with Activity, Audit and Jobs), **AI Models**, **AI Agents**, **Changelog**, **Platform Support**
+- **Admin Settings**: **Overview**, **Emails**, **Usage** (with Activity, Audit and Jobs), **AI Models**, **AI Agents** (with a **Permissions** tab), **Changelog**, **Platform Support**
 
 Press **Ctrl + K** (**Cmd + K** on a Mac) and type a page name, such as "Emails", to jump there.
 
