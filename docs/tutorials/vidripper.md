@@ -52,7 +52,7 @@ Some promo pages have the transcript written out on the page instead of a video 
 
 ## Promos from outside Agora
 
-A promo from another company has no Agora creative code. Tick **Non-Agora** (next to the creative code) and give it a **Promo name** instead. It is marked **Non-Agora** in your list.
+A promo from another company has no Agora creative code. Tick **Non-Agora** (under the creative code): the creative code box goes away. Give it a **Promo name** instead. It is marked **Non-Agora** in your list. Untick it to bring the creative code box back.
 
 ## Name it and set the publisher
 
