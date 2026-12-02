@@ -212,9 +212,14 @@ An organization's Promo Directory (`/promo-studio`) shows, by default, **its own
 every promo other organizations share with all organizations** in one list (`directory.ts#listDirectory`, scope
 `ours`: two collection reads, the second with `sharedFor`). There is no separate "Shared by other organizations" tab:
 
-- Rows from other organizations carry the **owner organization's name** (and brand) in the Organization · Brand
-  column, are marked read-only and open `/promo-studio/shared/<id>`. Own rows open the promo record as before.
-- **Organization** filter: Organization: all, **Ours**, each organization with shared promos here, and **Other
+- Rows from other organizations carry the **owner organization's name** (and brand) under the title, are marked
+  read-only and open `/promo-studio/shared/<id>`. Own rows open the promo record as before. An organization's list has
+  no Organization · Brand column and no Organization or Brand filter (the console keeps both); **Ours only** stays.
+- A **lock** marks an own promo no other organization can see (`DirectoryRow.orgOnly`, organization view only): its
+  visibility in effect is not "All organizations", or (for a promo of ours, not market) the platform sharing switch or
+  the organization's own sharing is off. The list computes the default visibility for its own promos for this
+  (`readCollection` `withDefault`). The console never shows the lock (it sees every promo).
+- **Organization** filter (console only now): Organization: all, **Ours**, each organization with shared promos here, and **Other
   organizations** (`?org=ours`, `?org=<id>`, `?org=others`). The **Ours only** button toggles `org=ours`. The Brand
   filter follows the chosen organization. An old `?scope=shared` link opens the list with `org=others`.
 - The platform sharing switch off, or an owner's opt-out, leaves those promos out; "Organization only" and "Platform

@@ -14,7 +14,7 @@ import {
   filterRows, mailDateOf, optionsOf, pageRows, sortRows, tierOfRank,
   type DirectoryFilters, type DirectoryRow, type DirectoryScope, type DirectorySort,
 } from "./directory-core";
-import { hiddenFromViewer, loadRowFacts, readCollection, toDirectoryRows, type CollectionRow } from "./collection";
+import { hiddenFromViewer, loadRowFacts, readCollection, toDirectoryRows, type CollectionRow, visibilityOf } from "./collection";
 import { currentPullMap, PULL_SELECT, pullFor, type PullRow } from "./directory-pulls";
 import { readPlatformSharing } from "./sharing";
 import { OWNER_VISIBLE } from "./visibility";
@@ -200,6 +200,8 @@ export async function listDirectory(input: {
       brandIds: scope === "ours" ? (input.brandIds ?? null) : null,
       marketOnly: scope === "market",
       orgView: !input.console,
+      // An organization's own promos need their visibility in effect, to mark the ones only it can see.
+      withDefault: !input.console && scope === "ours",
     }),
     scope === "ours" && sharing ? readCollection({ organizationId: null, sharedFor: input.organizationId }) : Promise.resolve([] as CollectionRow[]),
   ]);
@@ -215,6 +217,17 @@ export async function listDirectory(input: {
     showLinks: (r) => input.console === true || own(r),
     withVisibility: input.console === true,
   });
+  // Mark the organization's own promos that no other organization sees: sharing needs "All organizations", and for a
+  // promo of ours also the platform sharing switch and this organization's own sharing (market promos only "all").
+  if (!input.console && scope === "ours") {
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    for (const row of all) {
+      const r = byId.get(row.id);
+      if (!r || !own(r)) continue;
+      const everyone = visibilityOf(r).value === "all";
+      row.orgOnly = !(everyone && (r.ownership === "external" || (sharing && r.shares)));
+    }
+  }
 
   // Registry filters cascade (a publication sets its publisher); options are the registry records on this scope's promos.
   const within = {

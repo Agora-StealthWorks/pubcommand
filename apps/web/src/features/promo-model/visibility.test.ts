@@ -307,3 +307,21 @@ describe("read paths", () => {
     expect((await list(ids.owner, "ours")).rows.every((r) => r.visibility === undefined)).toBe(true);
   });
 });
+
+describe("the only-your-organization mark", () => {
+  it("marks own promos no other organization can see, follows the platform switch, and never appears in the console", async () => {
+    const orgOnlyOf = async () => new Map((await list(ids.owner, "ours")).rows.map((r) => [r.id, r.orgOnly]));
+    await setPlatformSharing(true, null);
+    const on = await orgOnlyOf();
+    expect(on.get(promo.linkedNoCode)).toBe(true);
+    expect(on.get(promo.bare)).toBe(true);
+    expect(on.get(promo.linkedWithCode)).toBe(false);
+    await setPlatformSharing(false, null);
+    try {
+      expect((await orgOnlyOf()).get(promo.linkedWithCode)).toBe(true);
+    } finally {
+      await setPlatformSharing(true, null);
+    }
+    expect((await list(ids.console, "all", { console: true })).rows.every((r) => r.orgOnly === undefined)).toBe(true);
+  });
+});
