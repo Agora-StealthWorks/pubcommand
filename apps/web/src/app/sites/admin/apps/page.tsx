@@ -48,8 +48,9 @@ export default async function AppsPage({
       <Flash error={query.error} notice={query.notice} />
       <SubTabs
         tabs={[
-          { id: "apps", href: "/apps", label: "Apps" },
+          { id: "apps", href: "/apps", label: "App settings" },
           { id: "defaults", href: "/apps?tab=defaults", label: "Defaults by niche" },
+          { id: "menu", href: "/apps/menu", label: "Menu & icons" },
         ]}
         active={tab}
       />

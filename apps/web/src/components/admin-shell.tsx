@@ -1,15 +1,16 @@
 import type { PlatformRole } from "@pubcommand/core";
-import { BrandLogo } from "./brand";
 import { AppFrame } from "./app-frame";
+import { SidebarLogo } from "./nav-icon";
 import { CommandPalette } from "./command-palette";
 import { SiteSwitcher } from "./site-switcher";
 import { UserMenu } from "./user-menu";
 import { switcherPaletteItems, type SwitcherModel } from "@/features/navigation/switcher";
-import { adminPaletteItems, visibleAdminNav } from "@/features/navigation/admin-nav";
+import { adminPaletteItems, applyAdminMenuLayout, visibleAdminNav } from "@/features/navigation/admin-nav";
+import { loadAdminMenuLayout } from "@/features/app-cards/store";
 import { AdminNav } from "./admin-nav";
 import type { UserMenuModel } from "@/features/navigation/user-menu";
 
-export function AdminShell({
+export async function AdminShell({
   role,
   email,
   switcher,
@@ -24,20 +25,21 @@ export function AdminShell({
   userMenu: UserMenuModel;
   children: React.ReactNode;
 }) {
-  const visible = visibleAdminNav(role);
+  const layout = await loadAdminMenuLayout();
+  const visible = visibleAdminNav(role, applyAdminMenuLayout(layout));
   return (
     <>
       <AppFrame
         sidebar={
           <div className="px-3 py-4">
-            <a href={userMenu.homeHref} className="block px-1" aria-label="PubCommand home: choose an organization">
-              <BrandLogo fill className="w-full" />
-            </a>
+            <div className="px-1">
+              <SidebarLogo href={userMenu.homeHref} />
+            </div>
             {/* Phone menu only: on wider screens the switcher sits in the top bar. */}
             <div className="mt-3 px-1 md:hidden">
               <SiteSwitcher model={switcher} variant="inline" />
             </div>
-            <AdminNav role={role} />
+            <AdminNav role={role} layout={layout} />
           </div>
         }
         header={

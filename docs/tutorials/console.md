@@ -15,14 +15,17 @@ You only see the pages your staff role allows. Some (Roles & groups, AI Agents, 
 
 ## The menu
 
-The menu starts with a small **Admin Panel:** label. **Admin Settings** is at the bottom.
+The menu starts with a small **Admin Panel:** label. **Admin Settings** is at the bottom by default; staff who manage apps can change the order in **Apps → Menu & icons → Admin console menu**.
 
-- **Organizations** (the console opens here), **Users**, **Domains**, **Apps**, **Roles & groups**
+- **Organizations** (the console opens here), **Users**, **Domains**, **Apps** (**App settings** and **Menu & icons**), **Roles & groups**
 - **Master Brain**: **Brain** and **BrainChat**
 - **Promo Analyzer**, **VidRipper**, **iSpy**, **Track Record**
+- **Reporting**: **Sales**, **Pub Size** (each publication's list size) and **Sources**
 - **Admin Settings**: **Overview**, **Emails**, **Usage** (with Activity, Audit and Jobs), **AI Models**, **AI Agents**, **Changelog**, **Platform Support**
 
 Press **Ctrl + K** (**Cmd + K** on a Mac) and type a page name, such as "Emails", to jump there.
+
+At the bottom of the menu, **Dark mode** (or **Light mode**) switches the colors, and **Collapse menu** shrinks the menu to round initials (point at one to see its name). Click it again to open the menu. The console remembers both on this browser.
 
 ## Find or manage a person
 
@@ -53,9 +56,12 @@ Press **Ctrl + K** (**Cmd + K** on a Mac) and type a page name, such as "Emails"
 
 ## Control apps for everyone
 
+These are in **Apps → App settings**.
+
 - **Turn an app off for everyone**: on its card in **Apps**, click **Turn off for everyone** (and **Turn on for everyone** to undo). No organization can open it while it's off.
 - **Change an app's dashboard card**: **Configure** → change **Card name** or **On the dashboard** → **Save**. **Upload image** takes PNG, JPEG or WebP, 2:1, up to 2 MB. Arrows change the order.
 - **Choose apps new organizations start with**: **Apps → Defaults by niche** → open a niche → tick apps → **Save … defaults**. A niche without its own list uses **General**. Existing organizations don't change.
+- **Change the order of every organization's left menu, or its icons**: **Apps → Menu & icons**. See the tutorial "Set the left menu's order and icons (staff)".
 
 Plans are no longer edited in the console menu (super admins can still change one organization's plan on its page).
 

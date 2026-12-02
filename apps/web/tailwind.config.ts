@@ -5,11 +5,12 @@ export default {
   theme: {
     extend: {
       colors: {
-        ink: "#0b1220",
-        muted: "#3e4a5c",
-        line: "#e1e4ea",
-        canvas: "#f5f6f8",
-        accent: "#1d4ed8",
+        // Channels in CSS variables (globals.css), so the app's dark theme can swap them.
+        ink: "rgb(var(--pc-ink) / <alpha-value>)",
+        muted: "rgb(var(--pc-muted) / <alpha-value>)",
+        line: "rgb(var(--pc-line) / <alpha-value>)",
+        canvas: "rgb(var(--pc-canvas) / <alpha-value>)",
+        accent: "rgb(var(--pc-accent) / <alpha-value>)",
       },
     },
   },

@@ -2,7 +2,7 @@ import type { Viewport } from "next";
 import { brandMetadata, brandThemeColor } from "@/components/brand";
 import { buildSiteUrl } from "@pubcommand/core";
 import { notFound, permanentRedirect, redirect } from "next/navigation";
-import { loadAppCardSettings } from "@/features/app-cards/store";
+import { loadAppCardSettings, loadMenuLayout } from "@/features/app-cards/store";
 import { OrgShell } from "@/components/org-shell";
 import { Denied } from "@/components/ui";
 import { rootDomain } from "@/lib/auth";
@@ -67,7 +67,7 @@ export default async function OrgLayout({
   }
   if (ctx.kind === "forbidden") return <Denied title="You are not a member of this organization" />;
 
-  const [target, switcher, logos, cardSettings, userMenu] = await Promise.all([
+  const [target, switcher, logos, cardSettings, userMenu, menuLayout] = await Promise.all([
     ctx.impersonatingHere ? rawPrisma().user.findUnique({ where: { id: ctx.impersonatingHere.targetUserId } }) : null,
     loadSwitcher({ userId: ctx.auth.user.id, session: ctx.auth.session, here: { kind: "org", slug: ctx.resolved.slug, name: ctx.resolved.name } }),
     // Brands with a logo (Settings → Brands → Brand defaults), shown in the sidebar.
@@ -79,6 +79,8 @@ export default async function OrgLayout({
     loadAppCardSettings(),
     // Your picture, name and settings links: always the signed-in person, also while viewing as someone else.
     loadUserMenu(ctx.auth.user),
+    // The sidebar's order (Console → Apps → Menu & icons).
+    loadMenuLayout(),
   ]);
   // Only a logo for dark backgrounds (light artwork): the sidebar shows it on the brand's header color.
   const brandLogos = Object.fromEntries(
@@ -100,6 +102,7 @@ export default async function OrgLayout({
       userMenu={userMenu}
       brandLogos={brandLogos}
       cardSettings={cardSettings}
+      menuLayout={menuLayout}
     >
       {children}
       <SupportChatWidget />

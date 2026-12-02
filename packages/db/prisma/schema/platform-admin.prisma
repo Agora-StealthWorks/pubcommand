@@ -66,6 +66,12 @@ model AppCard {
   /// Uploaded card artwork (2:1, PNG, JPEG or WebP). Null uses the bundled default or a drawing.
   imageMime   String?  @map("image_mime")
   imageData   Bytes?   @map("image_data")
+  /// Round sidebar icon (Console → Apps → Menu & icons), PNG, JPEG or WebP. Null keeps the emoji.
+  iconLightMime String? @map("icon_light_mime")
+  iconLightData Bytes?  @map("icon_light_data")
+  /// The icon's version for the dark theme. Null uses the light one.
+  iconDarkMime  String? @map("icon_dark_mime")
+  iconDarkData  Bytes?  @map("icon_dark_data")
   updatedById String?  @map("updated_by_id") @db.Uuid
   updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
 

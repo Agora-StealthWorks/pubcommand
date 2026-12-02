@@ -1,8 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { sidebarItems, type OrgSubNavItem } from "@/features/navigation/org-nav-items";
+import { NavIcon } from "./nav-icon";
+import type { NavIconImages } from "./org-nav";
+import { useSidebar } from "./sidebar-state";
 
 const STORAGE_KEY = "pc-sidebar-open";
 
@@ -26,12 +30,14 @@ function writeOpen(id: string, open: boolean) {
 /**
  * One app in the sidebar. An app with its own pages (e.g. Websites) opens and closes
  * when you click its name; its first sub-item is the app's overview ("Overview", or the app's own label for it). Each app remembers
- * whether you left it open. It starts open while you are inside the app.
+ * whether you left it open. It starts open while you are inside the app. In the collapsed menu
+ * (icons only) the icon goes straight to the app.
  */
 export function SidebarApp({
   id,
   name,
   icon,
+  images,
   href,
   open,
   subnav,
@@ -41,6 +47,7 @@ export function SidebarApp({
   id: string;
   name: string;
   icon: string;
+  images?: NavIconImages;
   href: string;
   open: boolean;
   subnav: OrgSubNavItem[];
@@ -48,6 +55,8 @@ export function SidebarApp({
   linkClass: string;
 }) {
   const [expanded, setExpanded] = useState(open);
+  const { collapsed } = useSidebar();
+  const router = useRouter();
   useEffect(() => {
     const saved = readOpen()[id];
     if (typeof saved === "boolean") setExpanded(saved || open);
@@ -55,16 +64,18 @@ export function SidebarApp({
 
   if (!subnav.length) {
     return (
-      <Link className={linkClass} href={href}>
-        <span aria-hidden className="w-5 text-center">
-          {icon}
-        </span>
-        <span className="truncate">{name}</span>
+      <Link className={linkClass} href={href} title={name}>
+        <NavIcon emoji={icon} {...images} />
+        <span className="pc-hide-collapsed truncate">{name}</span>
       </Link>
     );
   }
 
   const toggle = () => {
+    if (collapsed) {
+      router.push(href);
+      return;
+    }
     setExpanded((value) => {
       writeOpen(id, !value);
       return !value;
@@ -74,17 +85,15 @@ export function SidebarApp({
   const overviewActive = open && (activeSub === null || activeSub === href);
   return (
     <div>
-      <button type="button" onClick={toggle} aria-expanded={expanded} className={`${linkClass} w-full text-left`}>
-        <span aria-hidden className="w-5 text-center">
-          {icon}
-        </span>
-        <span className="truncate">{name}</span>
-        <span aria-hidden className="ml-auto text-xs text-muted">
+      <button type="button" onClick={toggle} aria-expanded={expanded} title={name} className={`${linkClass} w-full text-left`}>
+        <NavIcon emoji={icon} {...images} />
+        <span className="pc-hide-collapsed truncate">{name}</span>
+        <span aria-hidden className="pc-hide-collapsed ml-auto text-xs text-muted">
           {expanded ? "▾" : "▸"}
         </span>
       </button>
       {expanded ? (
-        <div className="mb-1 ml-5 mt-1 border-l-2 border-[#e0e7ff] pl-2" aria-label={`${name} pages`}>
+        <div className="pc-hide-collapsed mb-1 ml-5 mt-1 border-l-2 border-[#e0e7ff] pl-2" aria-label={`${name} pages`}>
           {items.map((item) => {
             const active = item.href === href ? overviewActive : activeSub === item.href;
             return (

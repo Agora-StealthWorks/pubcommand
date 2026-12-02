@@ -3,9 +3,32 @@ import type { Metadata } from "next";
 /**
  * PubCommand's own logo, from the logo kit in apps/web/public/brand. Use `on` for the
  * surface it sits on: the dark-text logo on light surfaces, the light-text logo on dark ones.
- * The app itself has no dark theme, so its screens use on="light".
+ * `themed` (PubCommand's own screens): shows the light-surface logo, or the dark-surface one while the
+ * app's dark theme is on.
  */
-export function BrandLogo({ on = "light", className = "h-8 w-auto", fill = false }: { on?: "light" | "dark"; className?: string; fill?: boolean }) {
+export function BrandLogo({
+  on = "light",
+  className = "h-8 w-auto",
+  fill = false,
+  themed = false,
+}: {
+  on?: "light" | "dark";
+  className?: string;
+  fill?: boolean;
+  themed?: boolean;
+}) {
+  if (themed) {
+    return (
+      <>
+        <span className="pc-only-light">
+          <BrandLogo on="light" className={className} fill={fill} />
+        </span>
+        <span className="pc-only-dark">
+          <BrandLogo on="dark" className={className} fill={fill} />
+        </span>
+      </>
+    );
+  }
   const src = on === "dark" ? "/brand/logo-dark.svg" : "/brand/logo-light.svg";
   if (fill) {
     // The logo file has padding around the drawing (x 52.5–772 and y 31–170 of 803 × 198). Negative
