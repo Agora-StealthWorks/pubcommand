@@ -104,6 +104,7 @@ export function OrgShell({
   return (
     <div>
       <AppFrame
+        theme={userMenu.theme}
         banner={
           impersonating ? (
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#f9dbaf] bg-[#fffaeb] px-4 py-2 text-sm text-[#93370d]">

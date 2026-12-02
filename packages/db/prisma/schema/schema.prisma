@@ -164,6 +164,8 @@ model User {
   deletedById  String?        @map("deleted_by_id") @db.Uuid
   /// Sign out after this many minutes without activity. Null = the default (12 hours). Set by console admins.
   idleTimeoutMinutes Int?     @map("idle_timeout_minutes")
+  /// Your settings → Appearance: "dark" for the dark theme on PubCommand's own screens. Null = light.
+  theme        String?
   /// Profile (Your settings, app.<root>/account): company position or job title.
   position     String?
   /// The organization this person works in most. Must be one of their active memberships (checked on save and on read).

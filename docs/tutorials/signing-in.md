@@ -47,6 +47,15 @@ Changed your mind? Click **Back to log in**.
 2. Click **Your settings**.
    *You'll see:* sections for **Picture**, **Profile**, **Social links** and **Change password**.
 
+## Turn on dark mode
+
+1. In **Your settings**, find **Appearance**.
+2. Pick **Dark mode** (or **Light mode**).
+3. Click **Save appearance**.
+   *You'll see:* "Dark mode is on."
+
+It's saved to your account, so it applies in all your organizations and in the platform console, on any computer. Your public websites, funnels and forms are not affected.
+
 ## Add or change your picture
 
 1. In **Your settings**, under **Picture**, choose a file (PNG, JPEG or WebP).

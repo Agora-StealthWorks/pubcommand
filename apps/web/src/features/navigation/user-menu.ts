@@ -15,6 +15,8 @@ export type UserMenuModel = {
   links: { key: "settings" | "downloads" | "support"; label: string; href: string }[];
   /** The app host's home (choose an organization), where the sidebar's PubCommand logo goes. */
   homeHref: string;
+  /** Your settings → Appearance; applied by the sidebar frame on every host. */
+  theme: "light" | "dark";
 };
 
 /** A full app-host link (buildSiteUrl follows the environment, including ?site=app on plain localhost). */
@@ -28,7 +30,7 @@ export function appHostLink(input: { rootDomain: string; requestHost: string }, 
 export const APP_HOME_SEARCH = "?home=1";
 
 export function buildUserMenu(input: {
-  user: { id: string; name: string | null; email: string; avatarVersion: number | null };
+  user: { id: string; name: string | null; email: string; avatarVersion: number | null; theme?: "light" | "dark" };
   rootDomain: string;
   requestHost: string;
 }): UserMenuModel {
@@ -44,5 +46,6 @@ export function buildUserMenu(input: {
       { key: "support", label: "Support", href: link("/support") },
     ],
     homeHref: appHostLink(input, "/", APP_HOME_SEARCH),
+    theme: input.user.theme === "dark" ? "dark" : "light",
   };
 }

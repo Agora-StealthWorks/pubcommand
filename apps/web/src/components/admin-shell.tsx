@@ -30,6 +30,7 @@ export async function AdminShell({
   return (
     <>
       <AppFrame
+        theme={userMenu.theme}
         sidebar={
           <div className="px-3 py-4">
             <div className="px-1">

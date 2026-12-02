@@ -59,12 +59,8 @@ PubCommand remembers your choice next time.
 
 ## Dark mode and a smaller menu
 
-Two buttons sit at the bottom of the left menu.
-
-- **Dark mode**: click it to switch PubCommand to dark colors. Click **Light mode** to switch back.
-- **Collapse menu** (on wider screens): click it to shrink the menu to just its icons and give your work more room. Point at an icon to see its name. Click the button again to open the menu fully.
-
-PubCommand remembers both choices on this browser. On a phone, open the menu to find **Dark mode**; the phone menu always shows everything.
+- **Dark mode**: open **Your settings** (your picture at the top right), find **Appearance**, pick **Dark mode** and click **Save appearance**. It's saved to your account, so it applies in every organization and on every computer you sign in on. Pick **Light mode** to switch back.
+- **Collapse menu** (on wider screens): the button at the bottom of the left menu shrinks the menu to just its icons and gives your work more room. Point at an icon to see its name. Click the button again to open the menu fully. This one is remembered on this browser. The phone menu always shows everything.
 
 Dark mode only changes PubCommand's own screens. Your public websites, funnels, forms and Mini-Blogs look the same for your readers.
 
@@ -75,7 +71,7 @@ Dark mode only changes PubCommand's own screens. Your public websites, funnels, 
 | An app is missing | Your organization may not have it turned on, or your role may not include it. Ask your organization admin. |
 | I'm seeing the wrong brand's work | Use the **Brand** menu in the top bar. |
 | The menu shows only icons | It's collapsed. Click the button at the bottom of the menu to open it again. |
-| Dark mode turned off on another computer | Your choice is saved per browser. Click **Dark mode** there too. |
+| Where did the Dark mode button go? | It moved to **Your settings → Appearance**. |
 | No brand logo in the left menu | The brand hasn't uploaded one. An admin can add it in **Settings → Brands**. |
 
 ## Good to know

@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { execSync } from "node:child_process";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PrismaClient } from "@prisma/client";
-import { loadOwnProfile, loadUserBadge, readAvatar, removeOwnAvatar, setOwnAvatar, updateOwnProfile } from "./profile";
+import { loadOwnProfile, loadUserBadge, readAvatar, removeOwnAvatar, setOwnAvatar, setOwnTheme, updateOwnProfile } from "./profile";
 import { provisionOrganization } from "./provision";
 
 const databaseUrl = process.env.DATABASE_URL ?? "postgresql://postgres:postgres@127.0.0.1:5432/pubcommand";
@@ -103,5 +103,17 @@ describe("own profile", () => {
     expect(await removeOwnAvatar(ids.member!)).toBe(false);
     const actions = (await db.platformAuditLog.findMany({ where: { targetId: ids.member! }, select: { action: true } })).map((row) => row.action);
     expect(actions).toEqual(expect.arrayContaining(["account.avatar.uploaded", "account.avatar.removed"]));
+  });
+
+  it("saves the light or dark theme, shows it on the badge, and audits changes only", async () => {
+    expect((await loadUserBadge(ids.member!))?.theme).toBe("light");
+    expect(await setOwnTheme({ userId: ids.member!, theme: "dark" })).toBe(true);
+    expect((await loadUserBadge(ids.member!))?.theme).toBe("dark");
+    expect(await setOwnTheme({ userId: ids.member!, theme: "dark" })).toBe(false);
+    expect(await setOwnTheme({ userId: ids.member!, theme: "light" })).toBe(true);
+    expect((await db.user.findUniqueOrThrow({ where: { id: ids.member! } })).theme).toBeNull();
+    const actions = (await db.platformAuditLog.findMany({ where: { targetId: ids.member!, action: "account.theme.updated" } })).length;
+    const orgActions = (await db.auditLog.findMany({ where: { targetId: ids.member!, action: "account.theme.updated" } })).length;
+    expect(actions + orgActions).toBeGreaterThanOrEqual(2);
   });
 });

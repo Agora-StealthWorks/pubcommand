@@ -65,6 +65,7 @@ export async function AppHostShell({ userMenu, children }: { userMenu: UserMenuM
   );
   return (
     <AppFrame
+      theme={userMenu.theme}
       sidebar={sidebar}
       footer={false}
       header={

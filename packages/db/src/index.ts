@@ -69,6 +69,6 @@ export {
   type RoleTemplateRecord,
 } from "./role-templates";
 export { changeOwnPassword, memberPasswordFacts, resetForgottenPassword, setMemberPassword, updateOwnName } from "./passwords";
-export { loadOwnProfile, loadUserBadge, readAvatar, removeOwnAvatar, setOwnAvatar, updateOwnProfile, type OwnProfile } from "./profile";
+export { loadOwnProfile, loadUserBadge, readAvatar, removeOwnAvatar, setOwnAvatar, setOwnTheme, updateOwnProfile, type OwnProfile } from "./profile";
 export { createAgentMember, createPlatformAgent, removeAgentMember, type CreatedAgent } from "./agents";
 export { loadBrandLook, syncAllBrandLooks, syncBrandLook, type BrandLookValues } from "./brand-look";
