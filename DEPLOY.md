@@ -49,6 +49,7 @@ Set these on the **pubcommand** web service. Reference syntax is copied into the
 | `OPENROUTER_API_DEV_KEY` | no | OpenRouter key used only when `NODE_ENV` is not production (local machines). Ignored in production. |
 | `AI_PROVIDER` | no | `openrouter`, `anthropic` or `bedrock`. Unset: OpenRouter when its key is set, else Anthropic. Set `anthropic` to switch back at once. |
 | `ANTHROPIC_API_KEY` | no | Only for `AI_PROVIDER=anthropic` (the fallback). |
+| `CHROMIUM_PATH` | no | Headless Chromium for platform AI agents' `screenshot_page` and `qa_page` (`docs/AI-AGENTS.md`). The Docker image installs Alpine's `chromium` and sets `/usr/bin/chromium` (also the default). Without a Chromium there, screenshots say they are not set up and `qa_page` skips its browser check. |
 
 `APP_URL` is optional. Magic links use the request host. `AUTH_DEV_EXPOSE_LINKS` must stay unset in production; the login page never shows the link when `NODE_ENV` is production. Set `RESEND_API_KEY` so those links are emailed. With no OpenRouter or Anthropic key, AI features say the key is not set and save their input without an answer.
 

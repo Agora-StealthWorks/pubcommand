@@ -15,6 +15,7 @@ import { SUPPORT_TOOLS } from "./support-tools";
 import { PROMO_MODEL_TOOLS } from "./promo-model-tools";
 import { PROMO_DEDUPE_TOOLS } from "./promo-dedupe-tool";
 import { REGISTRY_MERGE_TOOLS } from "./registry-merge-tool";
+import { BROWSE_TOOLS } from "./browse-tools";
 import { ToolError, UUID, date, limit, oneOf, str, strings, uuid, type Tool } from "./tool-kit";
 import { PostError, saveTextPostAsAgent, saveWebPostAsAgent } from "./posts";
 import { siteEditors } from "../websites/data";
@@ -635,7 +636,7 @@ const BRAIN_TOOLS: Tool[] = [
 const forOrganizations = (tool: Tool): Tool => (tool.name === "whoami" ? tool : { ...tool, available: (ctx) => ctx.scope === "organization" && tool.available(ctx) });
 
 function allTools(): Tool[] {
-  return [...ORG_TOOLS.map(forOrganizations), ...BRAIN_TOOLS, ...PLATFORM_TOOLS, ...USAGE_TOOLS, ...PLATFORM_AUDIT_TOOLS, ...PLATFORM_ORG_TOOLS, ...PUBLICATION_TOOLS, ...APP_TOOLS, ...ISPY_TOOLS, ...SUPPORT_TOOLS, ...REPORTING_TOOLS, ...INSIGHT_TOOLS, ...PROMO_MODEL_TOOLS, ...PROMO_DEDUPE_TOOLS, ...REGISTRY_MERGE_TOOLS];
+  return [...ORG_TOOLS.map(forOrganizations), ...BRAIN_TOOLS, ...PLATFORM_TOOLS, ...USAGE_TOOLS, ...PLATFORM_AUDIT_TOOLS, ...PLATFORM_ORG_TOOLS, ...PUBLICATION_TOOLS, ...APP_TOOLS, ...ISPY_TOOLS, ...SUPPORT_TOOLS, ...REPORTING_TOOLS, ...INSIGHT_TOOLS, ...PROMO_MODEL_TOOLS, ...PROMO_DEDUPE_TOOLS, ...REGISTRY_MERGE_TOOLS, ...BROWSE_TOOLS];
 }
 
 export function toolsFor(ctx: AgentContext) {

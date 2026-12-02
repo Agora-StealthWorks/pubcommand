@@ -199,6 +199,8 @@ Rules:
 
 - Organization agents work only in their own organization. Platform agents must name an
   `organization` and work there with full access; submitting needs "Can make admin changes".
+  Platform agents can add `as_role` to `open_page` to see a page as a member with that role
+  (read-only; see "Browsing, screenshots and QA" below).
 - With **Allow publishing by AI agents** off, the agent loses every `*.publish` permission on
   these pages too, so a publish becomes "Submitted for review" and waits in Approvals.
 - Off limits: AI Agents, the account, billing, domains, sign-in and password pages, `/api` and
@@ -206,6 +208,54 @@ Rules:
 
 Each tool call is logged in `ai_agent_calls` (the agent's Activity list, plus a limit of
 120 calls a minute). One agent's `submit_form` calls run one after another, so several saves sent at once no longer race; a field name that is not on the form comes back as a `warning` (nothing was saved for it). Writes also go to the organization's audit log as the agent user.
+
+### Browsing, screenshots and QA (platform agents, read-only)
+
+Platform agents can look at the whole platform the way a user sees it, for QA, support and
+checking work. Organization agents do not get these tools. Nothing here can change anything.
+
+- `browse_page`: a page's status, load time, text, links and forms (to read; nothing is sent).
+- `screenshot_page`: renders the page in a real browser (headless Chromium) and returns a PNG
+  (MCP image content), plus the browser's console errors and failed requests. `viewport`
+  `desktop` (1366×900) or `mobile` (390×844); `full_page` captures the whole page (up to 8000 px tall).
+- `qa_page`: checks a page: HTTP status and speed, console errors and failed requests in the
+  browser, up to 20 of its links (broken, or sending that role to sign in), images without alt
+  text, form fields without labels, the title and `<h1>` headings.
+- `open_page` also takes `as_role` for platform agents.
+
+Which pages: name an `organization` and a `path` for its app pages (`/funnels`, `/settings`…)
+and its public pages (`/l/<funnel>`, `/f/<form>`, `/b/<blog>`, `/w/<website>`, `/register`);
+`site: "app"` for the app host (`/support`, `/whats-new`, `/downloads`); or a full `url` on
+PubCommand or on a connected custom domain.
+
+**As a role.** `as_role` (a role slug of that organization, such as `user`, `editor` or `owner`)
+renders the page with what a member with that role gets: the role's grants, the organization's
+exclusions and the plan's apps (no person's own app access or groups). Without it, a platform
+agent sees the organization with full access. The signed agent pass carries the role (`r`) and a
+read-only flag (`v`); `getOrgContext` (`lib/org.ts`) loads the role with `loadRoleSubject`
+(`packages/db/src/access.ts`) and narrows it to the agent's full access (`narrowSubject`,
+`features/agents/view-as.ts`), so it can only ever take access away. A pass with a role is never
+a full-access pass, only platform agents' passes may carry either flag, and a read-only pass is
+refused on any server action request (the `next-action` header).
+
+**Read-only.** These tools never send forms. In the browser, every request that is not GET or
+HEAD is cancelled (no server actions, form posts or view beacons). Pages blocked only for using
+them can be viewed (AI Agents, billing, domains). Never opened: sign-in, sign-out, password and
+2FA pages, accounts, `/api`, private token links (`/p/…`: review, research and testimonial links),
+and addresses that do something when opened (unsubscribe, opt-in, click and view tracking,
+form submit, downloads such as `/zip`, `/draft`, `/sync`).
+
+**The admin console is left out**: it needs a staff member's own browser session and its signed
+gate cookie (checked in the middleware before any page runs), and giving agents a console session
+would widen what they can do. Platform agents use the platform tools for console data instead.
+
+How the browser works (`features/agents/browser.ts`): `playwright-core` launches Chromium from
+`CHROMIUM_PATH` (default `/usr/bin/chromium`, installed in the Docker image; `DEPLOY.md`). The
+browser asks for the site's real address, and every request to that host is answered by this same
+server (`127.0.0.1:PORT`) with the agent's pass, so the pass never reaches another host; redirects
+on the site are followed there too, with the same checks. Other hosts (fonts, CDN images) load
+as for a visitor, except private networks. One page at a time per server, 30 seconds at most,
+and the browser is closed after each page.
 
 ## Publishing and approvals
 
