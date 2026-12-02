@@ -2,6 +2,7 @@ import { appendOrgAudit, tenantDb } from "@pubcommand/db";
 import { runPromoAnalysis } from "../promos/server";
 import { handoffPromoLinkData, openHandoffGuruReviews } from "../promo-model/registry-links";
 import { capturePromoTitle, NAME_NEEDED } from "../promo-model/capture-title";
+import { syncCodesFromPromoCode } from "../promo-model/codes";
 import { cleanCreativeCode } from "../../../../../modules/intel/index";
 
 import type { IntelBrand } from "../intel/context";
@@ -86,6 +87,7 @@ export async function sendIspyToAnalyzer(input: {
     },
     select: { id: true },
   });
+  await syncCodesFromPromoCode(input.viewer.orgId, promo.id, cleanCreativeCode(input.creativeCode));
   await openHandoffGuruReviews(input.viewer.orgId, promo.id, guruReviews);
   await db.ispyAnalyzerSend.create({ data: { organizationId: input.viewer.orgId, targetType: input.targetType, targetId: input.targetId, promoId: promo.id, createdById: input.actorId } });
   await appendOrgAudit(input.viewer.orgId, { actorId: input.actorId, action: "ispy.sent_to_analyzer", targetType: input.targetType === "PROMO" ? "ispy_promo" : "ispy_copy", targetId: input.targetId, metadata: { promoId: promo.id } });

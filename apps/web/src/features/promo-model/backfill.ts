@@ -3,6 +3,7 @@ import { normalizeCode } from "../../../../../modules/promo-studio/performance";
 import { registerModelVersion, trainedThroughDate, V1_METRICS } from "./versions";
 import { bucketOf, cleanForModel, versionSourceOf, wordCount } from "./pipeline";
 import { copyHash } from "./readers/run";
+import { splitPromoCodes } from "./codes";
 
 /**
  * Promo Model v1: the additive backfill of the universal promo record (job promo-model.backfill; docs/PROMO-MODEL.md,
@@ -53,19 +54,7 @@ export function loadTrainingReadings(): Promise<TrainingFile> {
   return training;
 }
 
-/** The codes in promos.promo_code, de-duplicated by key, in order: [{ code, codeKey }]. */
-export function splitPromoCodes(promoCode: string | null | undefined): { code: string; codeKey: string }[] {
-  const out: { code: string; codeKey: string }[] = [];
-  const seen = new Set<string>();
-  for (const raw of (promoCode ?? "").split(/[,;\n]+/)) {
-    const code = raw.trim().slice(0, 80);
-    const codeKey = normalizeCode(code);
-    if (!codeKey || seen.has(codeKey)) continue;
-    seen.add(codeKey);
-    out.push({ code, codeKey });
-  }
-  return out;
-}
+export { splitPromoCodes };
 
 export type BackfillCounts = {
   organizations: number;

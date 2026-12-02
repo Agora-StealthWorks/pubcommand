@@ -88,6 +88,8 @@ describe("Intel email → Promo Analyzer", () => {
     const promo = await promoOf(promoId);
     // Named by its creative code, never the subject line.
     expect(promo.title).toBe(`HLCODE${sfx}`);
+    // Its creative code is a code record, so Reporting's ◆ links the promo.
+    expect(await tenantDb(ids.org).promoCode.findMany({ where: { promoId }, select: { kind: true, codeKey: true } })).toEqual([{ kind: "creative", codeKey: `HLCODE${sfx}`.toUpperCase().replace(/[^A-Z0-9]/g, "") }]);
     expect(promo).toMatchObject({ publisherRefId: ids.house, publicationRefId: ids.letter, registryLinkSource: "auto", publisher: null, product: null, gurus: [] });
     expect(promo.guruLinks.map((g) => [g.guruId, g.source])).toEqual([[ids.editor, "auto"]]);
     // The named experts that matched no house guru wait in the review list (no registry record is made).
