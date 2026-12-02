@@ -2,6 +2,9 @@
 
 import {
   PLATFORM_PERMISSIONS,
+  assignablePlatformRoles,
+  isAgentEmail,
+  matchInviteRole,
   isNiche,
   isAssignablePlatformRole,
   NICHE_LABELS,
@@ -52,6 +55,7 @@ import { detachDomainsFromRailway } from "@/features/platform-admin/domains";
 import { createInviteLink, readSession, readStaff, rootDomain, secret, staffReady, staffTwoFactorRequired } from "@/lib/auth";
 import { deliverMagicLink, exposeMagicLinkOnPage, magicLinkUrl } from "@/lib/mail";
 import { loadSystemEmailOverrides } from "@/features/system-emails/store";
+import { bulkInviteQuery, bulkInviteText, runBulkInvites } from "@/features/invites/bulk";
 import { currentRequest, siteUrl } from "@/lib/request";
 import { regenerateOrgAppsArticle } from "@/features/platform-support/org-apps";
 import { saveBrandBrandingAsStaff, saveOrganizationBrandingAsStaff } from "@/features/org-branding/staff";
@@ -153,31 +157,51 @@ export async function createOrganization(formData: FormData) {
   redirect(`/orgs?notice=${encodeURIComponent(notice)}`);
 }
 
+/** Console → an organization: add or invite one or many people (pasted list, optional role per line). */
 export async function addOrganizationMember(formData: FormData) {
   const { auth } = await staffMutation(PLATFORM_PERMISSIONS.manageOrgs);
   const organizationId = String(formData.get("organizationId") ?? "");
   const href = organizationHref(organizationId);
-  let member: Awaited<ReturnType<typeof addOrganizationMemberRecord>> | null = null;
-  try {
-    member = await addOrganizationMemberRecord({
-      organizationId,
-      email: String(formData.get("email") ?? ""),
-      roleId: String(formData.get("roleId") ?? ""),
-      actorId: auth.user.id,
-    });
-  } catch (error) {
-    redirect(`${href}?error=${encodeURIComponent(failureMessage(error, "Could not add that member."))}`);
-  }
-  if (!member) redirect(`${href}?error=Could not add that member.`);
-  let notice = "Member updated.";
-  if (member.status === "INVITED") {
-    try {
-      notice = await inviteNotice(member.userId, member.email, "Member invited.", organizationId);
-    } catch {
-      notice = "Member invited. The sign-in email could not be sent.";
-    }
-  }
-  redirect(`${href}?notice=${encodeURIComponent(notice)}`);
+  const result = await bulkAddToOrganization(auth.user.id, organizationId, String(formData.get("roleId") ?? ""), bulkInviteText(formData));
+  if ("error" in result && !("notice" in result)) redirect(`${href}?error=${encodeURIComponent(result.error)}`);
+  redirect(`${href}?${bulkInviteQuery(result)}`);
+}
+
+/**
+ * Adds a pasted list of people to one organization from the console. Existing members get the
+ * given role ("updated"); everyone else is invited and emailed. Seat limits apply per person.
+ */
+async function bulkAddToOrganization(actorId: string, organizationId: string, defaultRoleId: string, text: string): Promise<{ notice: string; error: string | null } | { error: string }> {
+  const organization = ORGANIZATION_ID.test(organizationId)
+    ? await rawPrisma().organization.findUnique({ where: { id: organizationId }, select: { id: true, name: true, deletedAt: true } })
+    : null;
+  if (!organization || organization.deletedAt) return { error: "Unknown organization." };
+  const roles = await rawPrisma().role.findMany({ where: { organizationId }, select: { id: true, name: true, slug: true } });
+  const defaultRole = roles.find((role) => role.id === defaultRoleId);
+  if (!defaultRole) return { error: "Choose a role." };
+  return runBulkInvites({
+    text,
+    organizationName: organization.name,
+    organizationId,
+    addOne: async (entry) => {
+      if (isAgentEmail(entry.email)) return { kind: "skipped", email: entry.email, reason: "AI agents are added from AI Agents" };
+      const role = entry.role ? matchInviteRole(entry.role, roles) : defaultRole;
+      if (!role) return { kind: "skipped", email: entry.email, reason: `No role called "${entry.role}"` };
+      const existing = await rawPrisma().user.findFirst({ where: { email: { equals: entry.email, mode: "insensitive" } }, select: { disabledAt: true } });
+      if (existing?.disabledAt) return { kind: "skipped", email: entry.email, reason: "Account disabled" };
+      const member = await addOrganizationMemberRecord({ organizationId, email: entry.email, roleId: role.id, actorId });
+      return member.status === "INVITED" ? { kind: "invite", userId: member.userId, email: member.email } : { kind: "updated", email: member.email };
+    },
+  });
+}
+
+/** Console → Users: invite a pasted list into an organization picked on the page. */
+export async function inviteUsersToOrganization(formData: FormData) {
+  const { auth } = await staffMutation(PLATFORM_PERMISSIONS.manageOrgs);
+  const [organizationId = "", roleId = ""] = String(formData.get("placement") ?? "").split("|");
+  const result = await bulkAddToOrganization(auth.user.id, organizationId, roleId, bulkInviteText(formData));
+  if ("error" in result && !("notice" in result)) redirect(`/users?error=${encodeURIComponent(result.error)}`);
+  redirect(`/users?${bulkInviteQuery(result)}`);
 }
 
 export async function removeOrganizationMember(formData: FormData) {
@@ -287,37 +311,32 @@ export async function setAppGloballyDisabled(formData: FormData) {
   redirect(`/apps?notice=${encodeURIComponent(notice)}#card-${encodeURIComponent(moduleId)}`);
 }
 
+/** Console → Users → Add staff: one or many people, with an optional staff role per line. */
 export async function inviteStaff(formData: FormData) {
   const { auth, staff } = await staffMutation(PLATFORM_PERMISSIONS.manageStaff);
   if (!canManagePlatformStaff({ email: auth.user.email, role: staff.role })) {
     redirect("/users?staff=1&error=Only Stephen and admins can manage staff.");
   }
-  const email = normalizeEmail(String(formData.get("email") ?? ""));
-  const role = String(formData.get("role") ?? "");
-  if (!isAssignablePlatformRole(role)) redirect("/users?staff=1&error=Choose a staff role.");
-  if (!email.includes("@")) redirect("/users?staff=1&error=Enter an email address.");
-  let userId = "";
-  try {
-    const existing = await rawPrisma().user.findFirst({ where: { email: { equals: email, mode: "insensitive" } } });
-    const user = existing ?? (await rawPrisma().user.create({ data: { email, passwordHash: null } }));
-    userId = user.id;
-    await setPlatformStaffAccess({ actorId: auth.user.id, userId: user.id, role });
-  } catch (error) {
-    redirect(`/users?staff=1&error=${encodeURIComponent(failureMessage(error, "Could not save that staff member."))}`);
-  }
-  const link = await createInviteLink(userId);
-  const request = await currentRequest();
-  const magicUrl = magicLinkUrl(request.origin, link.token);
-  const delivered = await deliverMagicLink({ to: email, url: magicUrl, kind: "invite", overrides: await loadSystemEmailOverrides() });
-  const enroll = staffTwoFactorRequired() ? " They must enroll 2FA before the console opens." : "";
-  const notice = exposeMagicLinkOnPage()
-    ? `Staff member saved. Magic link: ${magicUrl}`
-    : delivered === "sent"
-      ? `Staff member saved. A sign-in link was emailed.${enroll}`
-      : delivered === "failed"
-        ? `Staff member saved, but the sign-in email could not be sent.${enroll}`
-        : `Staff member saved.${enroll}`;
-  redirect(`/users?staff=1&notice=${encodeURIComponent(notice)}`);
+  const defaultRole = String(formData.get("role") ?? "");
+  if (!isAssignablePlatformRole(defaultRole)) redirect("/users?staff=1&error=Choose a staff role.");
+  // Only roles this person may give (admins cannot make super admins).
+  const roles = assignablePlatformRoles(staff.role).map((role) => ({ id: role, name: role.replace(/_/g, " "), slug: role }));
+  const result = await runBulkInvites({
+    text: bulkInviteText(formData),
+    addOne: async (entry) => {
+      if (isAgentEmail(entry.email)) return { kind: "skipped", email: entry.email, reason: "AI agents cannot be staff" };
+      const role = entry.role ? matchInviteRole(entry.role, roles)?.id : defaultRole;
+      if (!role || !isAssignablePlatformRole(role)) return { kind: "skipped", email: entry.email, reason: `Not a staff role you can give ("${entry.role}")` };
+      const existing = await rawPrisma().user.findFirst({ where: { email: { equals: entry.email, mode: "insensitive" } } });
+      if (existing?.disabledAt) return { kind: "skipped", email: entry.email, reason: "Account disabled" };
+      const user = existing ?? (await rawPrisma().user.create({ data: { email: entry.email, passwordHash: null } }));
+      await setPlatformStaffAccess({ actorId: auth.user.id, userId: user.id, role });
+      // People who can already sign in only get the new role; everyone else gets an invite email.
+      return user.passwordHash ? { kind: "updated", email: user.email } : { kind: "invite", userId: user.id, email: user.email };
+    },
+  });
+  if (result.invited && staffTwoFactorRequired()) result.notice += " New staff must enroll 2FA before the console opens.";
+  redirect(`/users?staff=1&${bulkInviteQuery(result)}`);
 }
 
 export async function disableStaff(formData: FormData) {

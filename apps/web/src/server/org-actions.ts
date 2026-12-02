@@ -7,6 +7,7 @@ import {
   classifyPermissions,
   isAgentEmail,
   isAlwaysOnModule,
+  matchInviteRole,
   isNiche,
   memberAccessChangeBlocked,
   moduleAllowed,
@@ -32,9 +33,7 @@ import {
 } from "@pubcommand/db";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { createInviteLink, normalizeEmail } from "@/lib/auth";
-import { deliverMagicLink, exposeMagicLinkOnPage, magicLinkUrl } from "@/lib/mail";
-import { loadSystemEmailOverrides } from "@/features/system-emails/store";
+import { bulkInviteQuery, bulkInviteText, runBulkInvites } from "@/features/invites/bulk";
 import { getOrgContext } from "@/lib/org";
 import { onOrgBrandCreated, onOrgBrandDeleted, onOrgBrandRenamed, orgBrandRecordIds } from "@/features/publications/org-brand";
 import { currentRequest } from "@/lib/request";
@@ -112,36 +111,41 @@ export async function updateSlug(formData: FormData) {
   );
 }
 
+/**
+ * Invites one or many people (Settings → Users). The pasted list may give a role per line
+ * ("pat@example.com, Editor"); other lines get the role picked in the form.
+ */
 export async function inviteUser(formData: FormData) {
   const ctx = await orgMutation("settings.users.manage");
-  const email = normalizeEmail(String(formData.get("email") ?? ""));
-  const roleId = String(formData.get("roleId") ?? "");
-  if (!email.includes("@")) redirect("/settings/users?error=Enter an email address.");
-  if (isAgentEmail(email)) redirect("/settings/users?error=Add AI agents from AI Agents, not by invite.");
-  const role = await tenantDb(ctx.resolved.id).role.findFirst({ where: { id: roleId } });
-  if (!role) redirect("/settings/users?error=Choose a role.");
-  const existing = await rawPrisma().user.findFirst({ where: { email: { equals: email, mode: "insensitive" } } });
-  const user = existing ?? (await rawPrisma().user.create({ data: { email, passwordHash: null } }));
-  const existingMember = await tenantDb(ctx.resolved.id).membership.findFirst({ where: { userId: user.id } });
-  if (existingMember?.status === "ACTIVE") redirect("/settings/users?error=That person is already a member. Change their role from their profile.");
-  if (existingMember) {
-    await tenantDb(ctx.resolved.id).membership.updateMany({ where: { id: existingMember.id }, data: { roleId, status: "INVITED" } });
-  } else {
-    await tenantDb(ctx.resolved.id).membership.create({ data: { organizationId: ctx.resolved.id, userId: user.id, roleId, status: "INVITED" } });
-  }
-  const link = await createInviteLink(user.id);
-  await audit(ctx, "user.invited", "user", user.id, { email });
-  const request = await currentRequest();
-  const magicUrl = magicLinkUrl(request.origin, link.token);
-  const delivered = await deliverMagicLink({ to: email, url: magicUrl, kind: "invite", organizationName: ctx.resolved.name, organizationId: ctx.resolved.id, overrides: await loadSystemEmailOverrides() });
-  const notice = exposeMagicLinkOnPage()
-    ? `Invite created. Magic link: ${magicUrl}`
-    : delivered === "sent"
-      ? "Invite created. A sign-in link was emailed."
-      : delivered === "failed"
-        ? "Invite created, but the sign-in email could not be sent."
-        : "Invite created.";
-  redirect(`/settings/users?notice=${encodeURIComponent(notice)}`);
+  const defaultRoleId = String(formData.get("roleId") ?? "");
+  const roles = await tenantDb(ctx.resolved.id).role.findMany({ select: { id: true, name: true, slug: true } });
+  const defaultRole = roles.find((role) => role.id === defaultRoleId);
+  if (!defaultRole) redirect("/settings/users?error=Choose a role.");
+  const result = await runBulkInvites({
+    text: bulkInviteText(formData),
+    organizationName: ctx.resolved.name,
+    organizationId: ctx.resolved.id,
+    addOne: async (entry) => {
+      if (isAgentEmail(entry.email)) return { kind: "skipped", email: entry.email, reason: "AI agents are added from AI Agents" };
+      const role = entry.role ? matchInviteRole(entry.role, roles) : defaultRole;
+      if (!role) return { kind: "skipped", email: entry.email, reason: `No role called "${entry.role}"` };
+      const existing = await rawPrisma().user.findFirst({ where: { email: { equals: entry.email, mode: "insensitive" } } });
+      if (existing?.disabledAt) return { kind: "skipped", email: entry.email, reason: "Account disabled" };
+      const user = existing ?? (await rawPrisma().user.create({ data: { email: entry.email, passwordHash: null } }));
+      const existingMember = await tenantDb(ctx.resolved.id).membership.findFirst({ where: { userId: user.id } });
+      if (existingMember?.status === "ACTIVE") {
+        return { kind: "skipped", email: entry.email, reason: "Already a member (change their role from their profile)" };
+      }
+      if (existingMember) {
+        await tenantDb(ctx.resolved.id).membership.updateMany({ where: { id: existingMember.id }, data: { roleId: role.id, status: "INVITED" } });
+      } else {
+        await tenantDb(ctx.resolved.id).membership.create({ data: { organizationId: ctx.resolved.id, userId: user.id, roleId: role.id, status: "INVITED" } });
+      }
+      await audit(ctx, "user.invited", "user", user.id, { role: role.slug });
+      return { kind: "invite", userId: user.id, email: user.email };
+    },
+  });
+  redirect(`/settings/users?${bulkInviteQuery(result)}`);
 }
 
 export async function addExclusion(formData: FormData) {

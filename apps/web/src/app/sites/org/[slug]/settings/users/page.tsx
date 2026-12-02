@@ -1,7 +1,8 @@
 import { buildSiteUrl, can, defaultMemberRoleId } from "@pubcommand/core";
 import { agentLabels } from "@/features/agents/data";
 import Link from "next/link";
-import { Button, Input } from "@pubcommand/ui";
+import { Button } from "@pubcommand/ui";
+import { BulkInviteForm } from "@/components/bulk-invite-form";
 import { moduleRegistry } from "@pubcommand/modules";
 import { tenantDb } from "@pubcommand/db";
 import { notFound } from "next/navigation";
@@ -37,13 +38,15 @@ export default async function UsersPage({
     <div>
       <PageHeader title="Users" description="Invites send a sign-in link; the first time they use it, they set their own password. New people start as User (read-only) unless you pick another role. Open someone to change their role, app access or password." />
       <Flash error={query.error} notice={query.notice} />
-      <form action={inviteUser} className="pc-form-row mb-6">
-        <Input name="email" type="email" required placeholder="person@example.com" className="md:max-w-xs" />
-        <select name="roleId" aria-label="Role" defaultValue={defaultMemberRoleId(roles) ?? undefined} className="pc-control w-full md:w-auto">
-          {roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}
-        </select>
-        <Button type="submit" className="w-full md:w-auto">Invite</Button>
-      </form>
+      <section className="mb-6 rounded-xl border border-line bg-white p-4" aria-labelledby="invite-h">
+        <h2 id="invite-h" className="mb-2 text-sm font-semibold">Invite people</h2>
+        <BulkInviteForm
+          action={inviteUser}
+          roles={roles.map((role) => ({ value: role.id, label: role.name }))}
+          defaultRole={defaultMemberRoleId(roles) ?? undefined}
+          note="Each person gets their own sign-in link by email. It works once and stays good for 7 days."
+        />
+      </section>
       <section className="mb-6 rounded-xl border border-line bg-white p-4" aria-labelledby="registration-h">
         <h2 id="registration-h" className="text-sm font-semibold">
           Registration page {registrationOpen ? <span className="ml-1 rounded-full bg-[#ecfdf3] px-2 py-0.5 text-xs font-semibold text-[#067647]">Open</span> : <span className="ml-1 rounded-full bg-canvas px-2 py-0.5 text-xs font-semibold text-muted">Closed</span>}

@@ -2,6 +2,7 @@ import { ASSIGNABLE_PLATFORM_ROLES, PLATFORM_STAFF_MANAGER_EMAIL, adminSuperAdmi
 import { Button, Input, Label } from "@pubcommand/ui";
 import Link from "next/link";
 import { Avatar, avatarSrc } from "./avatar";
+import { BulkInviteForm } from "./bulk-invite-form";
 import { MemberRow } from "./member-row";
 import { TableScroll } from "./table-scroll";
 
@@ -40,6 +41,11 @@ function staffRoleLabel(role: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+/** Super admins and admins reach every organization from the console. */
+function platformAdmin(role: string | null | undefined): boolean {
+  return role === "SUPER_ADMIN" || role === "ADMIN";
+}
+
 const staffBadge: Record<string, string> = {
   SUPER_ADMIN: "bg-[#f4f3ff] text-[#5925dc]",
   ADMIN: "bg-[#f5f3ff] text-[#6d28d9]",
@@ -62,6 +68,7 @@ export function UsersList({
   canManageStaff = false,
   staffTwoFactor = false,
   actions,
+  organizationChoices,
 }: {
   users: UserListRow[];
   filter: UsersFilter;
@@ -73,7 +80,9 @@ export function UsersList({
   canManageStaff?: boolean;
   /** Staff 2FA is required (the invite note mentions enrollment only then). */
   staffTwoFactor?: boolean;
-  actions?: { saveStaff?: FormAction; inviteStaff?: FormAction };
+  actions?: { saveStaff?: FormAction; inviteStaff?: FormAction; inviteToOrganization?: FormAction };
+  /** "organizationId|roleId" choices for "Invite people to an organization" (console staff who manage organizations). */
+  organizationChoices?: { value: string; label: string }[];
 }) {
   const filtered = Boolean(filter.query || filter.staffOnly || filter.disabledOnly);
   const chip = "inline-flex min-h-11 items-center gap-2 rounded-full border border-line bg-white px-3 text-sm";
@@ -94,7 +103,7 @@ export function UsersList({
         </label>
         <label className={chip}>
           <input type="checkbox" name="disabled" value="1" defaultChecked={filter.disabledOnly} className="h-5 w-5" />
-          Disabled
+          Disabled or deleted
         </label>
         <Button type="submit" className="w-full sm:w-auto">
           Search
@@ -107,19 +116,35 @@ export function UsersList({
       </form>
       {canManageStaff && actions?.inviteStaff ? (
         <details className="mb-4 rounded-lg border border-line bg-white">
-          <summary className="flex min-h-11 cursor-pointer items-center px-3 text-sm font-semibold">Add a staff member</summary>
-          <form action={actions.inviteStaff} className="pc-form-row border-t border-line p-3">
-            <Input name="email" type="email" required placeholder="person@example.com" aria-label="Staff email" className="md:max-w-xs" />
-            <select name="role" aria-label="Staff role" className="pc-control w-full md:w-auto" defaultValue="SUPPORT">
-              {assignablePlatformRoles(viewerRole).map((role) => (
-                <option key={role} value={role}>{staffRoleLabel(role)}</option>
-              ))}
-            </select>
-            <Button type="submit" className="w-full md:w-auto">
-              Add staff
-            </Button>
-          </form>
-          <p className="px-3 pb-3 text-xs text-muted">They get a sign-in link by email{staffTwoFactor ? " and must enroll 2FA before the console opens" : ""}.</p>
+          <summary className="flex min-h-11 cursor-pointer items-center px-3 text-sm font-semibold">Add staff members</summary>
+          <div className="border-t border-line p-3">
+            <BulkInviteForm
+              action={actions.inviteStaff}
+              roles={assignablePlatformRoles(viewerRole).map((role) => ({ value: role, label: staffRoleLabel(role) }))}
+              defaultRole="SUPPORT"
+              roleField="role"
+              roleLabel="Staff role"
+              submitLabel="Add staff"
+              exampleRole="Admin"
+              note={`They get a sign-in link by email${staffTwoFactor ? " and must enroll 2FA before the console opens" : ""}. People who already have a password just get the staff role.`}
+            />
+          </div>
+        </details>
+      ) : null}
+      {actions?.inviteToOrganization && organizationChoices?.length ? (
+        <details className="mb-4 rounded-lg border border-line bg-white">
+          <summary className="flex min-h-11 cursor-pointer items-center px-3 text-sm font-semibold">Invite people to an organization</summary>
+          <div className="border-t border-line p-3">
+            <BulkInviteForm
+              action={actions.inviteToOrganization}
+              roles={organizationChoices}
+              roleField="placement"
+              roleLabel="Organization and role"
+              submitLabel="Send invites"
+              exampleRole="Admin"
+              note="Pick the organization and the role most people get. A role written after an email is looked up in that organization. People already in it get the new role; everyone else gets a sign-in link (good for 7 days)."
+            />
+          </div>
         </details>
       ) : null}
       <p className="mb-2 text-sm text-muted">
@@ -165,6 +190,9 @@ export function UsersList({
                         </div>
                       </td>
                       <td className="px-2 py-2 text-xs">
+                        {platformAdmin(user.staffRole) ? (
+                          <span className="mb-1 inline-flex items-center rounded-full bg-[#ecfdf3] px-2 py-0.5 font-semibold text-[#067647]">Platform Admin (All)</span>
+                        ) : null}
                         {orgs.length ? (
                           <ul className="space-y-0.5">
                             {orgs.slice(0, 2).map((org, index) => (
@@ -175,7 +203,7 @@ export function UsersList({
                             ))}
                             {orgs.length > 2 ? <li className="text-muted">+{orgs.length - 2} more</li> : null}
                           </ul>
-                        ) : (
+                        ) : platformAdmin(user.staffRole) ? null : (
                           <span className="text-muted">None</span>
                         )}
                       </td>

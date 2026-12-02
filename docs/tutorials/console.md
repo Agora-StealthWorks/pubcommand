@@ -33,20 +33,28 @@ At the bottom of the menu, **Collapse menu** shrinks the menu to two letters in 
 **Users** has two tabs: **People** (customers and staff) and **AI agents** (each agent with its organization, owner, last activity and status).
 
 1. Open **Users → People**.
-2. Type in **Search name, email or organization**. Tick **Staff only** or **Disabled** to narrow it. Click **Search** (**Clear** resets).
+2. Type in **Search name, email or organization**. Tick **Staff only** or **Disabled or deleted** to narrow it. Deleted accounts are hidden from the list (and the count) unless you tick **Disabled or deleted**.
+   The **Organizations** column shows a green **Platform Admin (All)** for super admins and admins, because they can reach every organization. Click **Search** (**Clear** resets).
 3. To change a staff member's **Staff role**, pick it in the row and click **Save**.
 4. Click a person to see their profile, password, 2FA, sessions and organizations. From there: **Reset 2FA**, **Sign out of all sessions**, **Disable account**, add them to an organization, or change their role there (**Save role**, **Remove**).
 
-### Add a staff member
+### Add staff members
 
-1. Open **Add a staff member** above the table.
-2. Type their email, pick a staff role and click **Add staff**.
-   *They get:* a sign-in link by email, and must set up 2FA before the console opens.
+1. Open **Add staff members** above the table.
+2. Paste one or more emails (one per line), pick the **Staff role for everyone else**, and click **Add staff**. To give someone a different role, write it after their email: `sam@example.com, Admin`.
+   *They get:* a sign-in link by email (good for 7 days). People who already have a password just get the staff role.
+
+### Invite people to an organization from Users
+
+1. Open **Invite people to an organization** above the table.
+2. Paste the emails, then pick the **Organization and role** (for example "The Oxford Group · User").
+3. To give someone a different role in that organization, write it after their email: `sam@example.com, Admin`.
+4. Click **Send invites**. People already in the organization get the new role; everyone else gets a sign-in link.
 
 ## Manage an organization
 
 1. Open **Organizations**. Search by name or address. Tabs: **Active** and **Deleted (n)**.
-2. Click **Edit** to open its page: plan (**Change plan**) and members (**Save role**, **Remove**, **Add member**).
+2. Click **Edit** to open its page: plan (**Change plan**) and members (**Save role**, **Remove**, and **Add or invite members**, which takes one email or a pasted list, with an optional role after each email).
 3. **More actions** has the rare tools: **Add me as admin**, **Impersonate** (type a member's email), **Suspend** / **Reactivate**.
 4. **Organization logo** on the same page: the organization's own logo (for example The Oxford Group) for light and dark backgrounds, and its **Main color**. It shows on the organization's card on the Home page and on its sign-in page. Choose a file or type a color like `#1f2a44`, then click **Save <organization> branding**. Organization admins can change it too, in **Settings → General**.
    **Brand branding** below it does the same for each brand (for example MTA, The Oxford Club). The organization's menu uses brand logos; the Home card uses a brand logo only when the organization has no logo of its own.
