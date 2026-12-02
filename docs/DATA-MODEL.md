@@ -259,6 +259,30 @@ unlinked; a guru is never created from an editor's name. A linked editor's guru 
 (`ispy_guru_publications`, platform audit `ispy.guru.publications_linked`) to the registry publication of every
 publication the editor writes for. The editor's page shows "Registry guru: <name>".
 
+**Registry editors become Setup editors (the other direction).** Every registry guru that is an **editor** of an
+organization's linked publisher gets a Publication Setup editor in that organization (`features/ispy/setup-editors.ts`).
+A guru is an editor when it has an `editor` link (`ispy_guru_publications`) to one of the publisher's live publications,
+or it is the publisher's own guru with no publication links at all. Contributor-only gurus (support staff seen in mail)
+and ignored gurus never become Setup editors. Editors are per brand:
+
+- A guru that edits a publication with a Setup record gets its editor in that record's brand, linked to the record:
+  `lead` when it is the record's only editor, else `co-editor`.
+- A guru that edits no recorded publication gets an editor with no publication link, in the first of: the linked brand
+  of a registry publication it edits, the organization brand named like the publisher, the organization's first brand.
+- The editor is the brand's editor already linked to the guru, else the one unlinked editor whose name or slug matches
+  the guru's name or an alias (then linked to it: no duplicate), else a new one (the guru's name, a slug unique in the
+  brand, active). Bios and titles stay for staff to write.
+- Staff decisions win: nothing is removed or re-roled; an archived editor (or an archived namesake) stays archived and
+  no new one is made in that brand; an editor staff unlinked from a record (org audit `pubsetup.editor.unlinked`) is
+  not linked to it again; several same-name editors are left for staff.
+- Runs on Link to publisher (the notice counts editor gurus, editors added, links made and contributor-only gurus
+  skipped), when a Publication Setup record is made or linked from the registry, when staff make a guru an editor in the
+  console (role change, Manage gurus, Quick add, a guru save), and nightly in `ispy.sync-publication-setup` (counts in
+  its log). Writes go through the organization's tenant transaction, audited `pubsetup.editor.created`,
+  `pubsetup.editor.guru_linked` and `pubsetup.editor.linked` (organization) and `ispy.publication.setup_editors_added`
+  (platform), and the Brain notes and websites are refreshed as for a staff-made editor.
+- The wiki lists editors, not contributors: a Setup editor linked to a contributor-only guru is not shown there.
+
 These `auto` links follow Publication Setup (`releaseEditorGuruLinks` in `setup-sync.ts`): when an editor is unlinked
 from a record, its role changes (lead / co-editor ↔ contributor, analyst, guest), or it is archived or restored, the
 guru's `auto` link to that record's registry publication takes the best role among the organization's live editors

@@ -20,6 +20,7 @@ import { recordTypeFix, senderCopyIds, syncCorrectionsNote } from "./corrections
 import { mergePublications, mergePublishers } from "./merge";
 import { bulkRemove } from "../publications/bulk";
 import { ispyDb } from "./db";
+import { ensureSetupEditorsForGuru, setupEditorsNotice } from "./setup-editors";
 import { syncRegistryNotes } from "./registry-note";
 import { scheduleRecordNotes } from "../publications/brain-notes";
 import { isGuruRole } from "../publications/guru-roles";
@@ -370,7 +371,9 @@ export async function saveGuru(formData: FormData) {
   const saved = { ...data, ...(publisherChanged ? { publisherSource: "staff" } : {}) };
   const row = id ? await ispyDb((tx) => tx.ispyGuru.update({ where: { id }, data: saved, select: { id: true } })) : await ispyDb((tx) => tx.ispyGuru.create({ data: saved, select: { id: true } }));
   await audit(staff.userId, id ? "ispy.guru.updated" : "ispy.guru.created", "ispy_guru", row.id, publisherChanged ? { publisherId: data.publisherId, publisherSource: "staff" } : undefined);
-  go(back, { notice: `${name} saved.` });
+  // An editor guru of an organization's publisher (one no longer ignored, say) is a Publication Setup editor there.
+  const editors = !data.isIgnored ? setupEditorsNotice(await ensureSetupEditorsForGuru(row.id, staff.userId, "guru_saved")) : null;
+  go(back, { notice: [`${name} saved.`, editors].filter(Boolean).join(" ") });
 }
 
 export async function linkGuruPublication(formData: FormData) {
@@ -385,7 +388,9 @@ export async function linkGuruPublication(formData: FormData) {
   const before = await ispyDb((tx) => tx.ispyGuruPublication.findUnique({ where: { guruId_publicationId: { guruId, publicationId } }, select: { role: true } }));
   await ispyDb((tx) => tx.ispyGuruPublication.upsert({ where: { guruId_publicationId: { guruId, publicationId } }, create: { guruId, publicationId, role, source: "staff" }, update: { role, source: "staff" } }));
   await audit(staff.userId, "ispy.guru.linked", "ispy_guru", guruId, { publicationId, role, ...(before ? { from: before.role } : {}) });
-  go(back, { notice: "Guru linked." });
+  // An editor guru is a Publication Setup editor of its publisher's organization (linked to the record when it has one).
+  const editors = role === "editor" ? setupEditorsNotice(await ensureSetupEditorsForGuru(guruId, staff.userId, "guru_made_editor")) : null;
+  go(back, { notice: ["Guru linked.", editors].filter(Boolean).join(" ") });
 }
 
 export async function unlinkGuruPublication(formData: FormData) {

@@ -3,6 +3,7 @@ import { clearRegistryCache, loadRegistryIndex, normalizeName, normalizePubCode,
 import { normalizeGuruRole } from "../publications/guru-roles";
 import { slugify, uniqueSlug } from "../../../../../modules/pubsetup/fields";
 import { ispyDb, type IspyTx } from "./db";
+import { ensureSetupEditorsForOrganization, ensureSetupEditorsForRecord, type SetupEditorsResult } from "./setup-editors";
 
 /**
  * Publication Setup ↔ the Publications registry (docs/DATA-MODEL.md, "Publication Setup and the registry").
@@ -31,7 +32,8 @@ import { ispyDb, type IspyTx } from "./db";
  *
  * Editors (pubsetup_editors) link to the registry guru they are (ispy_guru_id), resolved by name or alias among the
  * gurus on the organization's linked publications or publishers. A guru is never created from editor text; no match
- * (or several) leaves the editor unlinked.
+ * (or several) leaves the editor unlinked. The other direction (a registry editor guru becomes a Setup editor of the
+ * record) is setup-editors.ts, run when a record is made or linked and by the nightly job.
  */
 
 export type SyncMode = "push" | "fill" | "repair";
@@ -262,7 +264,7 @@ async function refreshRecord(organizationId: string, brandId: string, calendarPu
 export type SetupRecordResult =
   | { action: "none" }
   | { action: "skipped"; warning: SyncWarning }
-  | { action: "created" | "linked"; organizationId: string; brandId: string; calendarPublicationId: string };
+  | { action: "created" | "linked"; organizationId: string; brandId: string; calendarPublicationId: string; editors?: SetupEditorsResult };
 
 const NO_RECORD: SetupRecordResult = { action: "none" };
 const skipped = (kind: SyncWarningKind, message: string): SetupRecordResult => ({ action: "skipped", warning: { kind, message } });
@@ -395,7 +397,9 @@ export async function ensureSetupRecord(ispyPublicationId: string, actorId: stri
     metadata: { reason, organizationId: r.organizationId, brandId: r.brandId, calendarPublicationId: r.calendarPublicationId },
   }).catch((error: unknown) => console.error("[setup-sync] platform audit failed", error));
   await refreshRecord(r.organizationId, r.brandId, r.calendarPublicationId, actorId);
-  return r;
+  // The publication's editor gurus become the record's editors (setup-editors.ts).
+  const editors = await ensureSetupEditorsForRecord(r.calendarPublicationId, actorId, reason);
+  return { ...r, editors };
 }
 
 /** The notice line for a Publication Setup record a save made or linked (null otherwise). */
@@ -662,10 +666,20 @@ export type ReconcileCounts = {
   setupRecordsLinked: number;
   /** Recent registry publications that could not get their record (each in `skips`, with its warning kind). */
   setupRecordsSkipped: number;
+  /** Registry editor gurus of linked publications made (or matched to) Publication Setup editors, and links made. */
+  setupEditorsCreated: number;
+  setupEditorsMatched: number;
+  setupEditorLinks: number;
+  /** Editor gurus of linked publishers looked at, contributor-only gurus skipped, editor gurus left for staff (archived or duplicate editor). */
+  setupEditorGurus: number;
+  setupContributorGurusSkipped: number;
+  setupEditorGurusSkipped: number;
 };
 
 /** The reconcile job gives a record only to registry publications made in the last this many days (a safety net for saves). */
 const SETUP_RECORD_RECENT_DAYS = 14;
+/** The reconcile job brings registry editor gurus into at most this many organizations per run. */
+const SETUP_EDITOR_ORGS_MAX = 1000;
 
 export type ReconcileResult = ReconcileCounts & {
   names: { calendarPublicationId: string; calendarName: string; registryName: string }[];
@@ -704,7 +718,8 @@ export async function failedPushRecords(tx: IspyTx): Promise<Set<string>> {
  * no Publication Setup record get one (ensureSetupRecord); every linked pair fills its missing values (a registry publication with no code
  * takes the record's; an empty tier takes the funnel); a record whose Publication Setup push failed (and has not synced
  * since) and whose name or code differs is pushed to the registry; other name differences are listed, never
- * overwritten. Every editor without a guru is resolved and linked to its publications' registry records. Idempotent:
+ * overwritten. Every editor guru of an organization's linked publisher becomes a Setup editor there (setup-editors.ts). Every
+ * editor without a guru is resolved and linked to its publications' registry records. Idempotent:
  * a second run changes nothing. Audited on the platform with the counts (the name list is returned, not stored).
  */
 export async function reconcilePublicationSetup(input: { actorId?: string | null } = {}): Promise<ReconcileResult> {
@@ -726,6 +741,12 @@ export async function reconcilePublicationSetup(input: { actorId?: string | null
     setupRecordsCreated: 0,
     setupRecordsLinked: 0,
     setupRecordsSkipped: 0,
+    setupEditorsCreated: 0,
+    setupEditorsMatched: 0,
+    setupEditorLinks: 0,
+    setupEditorGurus: 0,
+    setupContributorGurusSkipped: 0,
+    setupEditorGurusSkipped: 0,
     names: [],
     skips: [],
   };
@@ -785,6 +806,26 @@ export async function reconcilePublicationSetup(input: { actorId?: string | null
     }
   }
   if (registryChanged) clearRegistryCache();
+  // Registry → Publication Setup: every editor guru of an organization's linked publisher is a Setup editor there,
+  // linked to the records of the publications it edits (setup-editors.ts; bounded per organization).
+  const orgIds = await ispyDb(async (tx) =>
+    [
+      ...new Set(
+        (await tx.ispyPublisher.findMany({ where: { deletedAt: null, linkedOrganizationId: { not: null } }, select: { linkedOrganizationId: true }, orderBy: { id: "asc" }, take: SETUP_EDITOR_ORGS_MAX })).map(
+          (p) => p.linkedOrganizationId!,
+        ),
+      ),
+    ],
+  );
+  for (const id of orgIds) {
+    const r = await ensureSetupEditorsForOrganization(id, actorId, "reconcile");
+    result.setupEditorsCreated += r.created;
+    result.setupEditorsMatched += r.matched;
+    result.setupEditorLinks += r.linked;
+    result.setupEditorGurus += r.editorGurus;
+    result.setupContributorGurusSkipped += r.contributors;
+    result.setupEditorGurusSkipped += r.skipped.length;
+  }
   const editorIds = await ispyDb(async (tx) => (await tx.pubEditor.findMany({ where: { deletedAt: null }, select: { id: true }, orderBy: { id: "asc" } })).map((e) => e.id));
   const index = await ispyDb((tx) => readRegistryIndex(tx), { timeout: 60_000 });
   for (const id of editorIds) {

@@ -2,6 +2,7 @@ import { appendOrgAudit, appendPlatformAudit } from "@pubcommand/db";
 import { syncRegistryBrandsToOrganizations } from "./org-brand";
 import { ispyDb } from "../ispy/db";
 import { ensureSetupRecord, pushSetupToRegistry } from "../ispy/setup-sync";
+import { addSetupEditors, emptyOrganizationEditors, ensureSetupEditorsForOrganization, type OrganizationEditorsResult } from "../ispy/setup-editors";
 import { ensureIspyBrand, ensurePublicationForRecord, orgUnlinkedKey } from "../ispy/structure";
 import { clearRegistryCache } from "../promo-model/registry-links";
 
@@ -14,7 +15,9 @@ import { clearRegistryCache } from "../promo-model/registry-links";
  * (except deleted ones and ones staff removed from the registry) becomes a registry publication linked to it — the
  * same matching the rest of the registry uses (features/ispy/structure.ts: an existing publication linked to the
  * record, or one with its code or name, is reused, never duplicated). Publications already in the registry under
- * another publisher move here, and their promos' publisher moves with them. Idempotent. Audited on the platform and
+ * another publisher move here, and their promos' publisher moves with them. Then every editor guru of the publisher
+ * becomes a Publication Setup editor of the organization, linked to the records of the publications it edits
+ * (setup-editors.ts; contributor-only gurus are only counted). Idempotent. Audited on the platform and
  * on the organization (targetType "organization").
  */
 
@@ -30,6 +33,12 @@ export type LinkResult =
       promosMoved: number;
       /** The publisher's registry publications given a Publication Setup record now, and the ones that could not be (why). */
       setupRecords: { created: number; linked: number; skipped: { id: string; name: string; reason: string }[] };
+      /**
+       * The publisher's editor gurus brought into Publication Setup as editors (created, matched, linked to records),
+       * how many editor gurus there are, how many edit no recorded publication yet, and the contributor-only gurus
+       * skipped.
+       */
+      editors: OrganizationEditorsResult;
     }
   | { ok: false; error: string };
 
@@ -121,6 +130,7 @@ export async function linkOrganizationToPublisher(input: { organizationId: strin
   // (whatever its age: linking is the deliberate step that brings them into the organization's wiki). A publication
   // needs a pub code and a brand (its own, or the organization's only one); the rest are reported with the reason.
   const setupRecords = { created: 0, linked: 0, skipped: [] as { id: string; name: string; reason: string }[] };
+  const editors: OrganizationEditorsResult = emptyOrganizationEditors();
   const unrecorded = await ispyDb((tx) =>
     tx.ispyPublication.findMany({ where: { publisherId: step.publisherId, deletedAt: null, linkedCalendarPublicationId: null }, select: { id: true, name: true }, orderBy: { name: "asc" }, take: 1000 }),
   );
@@ -129,11 +139,19 @@ export async function linkOrganizationToPublisher(input: { organizationId: strin
       console.error("[publications] link: setup record failed", p.id, error);
       return null;
     });
+    if (made?.action === "created" || made?.action === "linked") addSetupEditors(editors, made.editors);
     if (made?.action === "created") setupRecords.created++;
     else if (made?.action === "linked") setupRecords.linked++;
     else if (made?.action === "skipped") setupRecords.skipped.push({ id: p.id, name: p.name, reason: made.warning.message });
     else if (!made) setupRecords.skipped.push({ id: p.id, name: p.name, reason: "could not be created (an error was logged)" });
   }
+
+  // Every editor guru of the publisher becomes a Publication Setup editor of the organization: in the brand of the
+  // recorded publications it edits (linked to them), else its publication's brand, the brand named like the publisher,
+  // or the first brand. Contributor-only gurus are counted, never made (setup-editors.ts).
+  const org = await ensureSetupEditorsForOrganization(input.organizationId, input.actorId, "organization_link");
+  addSetupEditors(editors, org);
+  Object.assign(editors, { editorGurus: org.editorGurus, withoutRecord: org.withoutRecord, contributors: org.contributors });
 
   const metadata = {
     publisherId: step.publisherId,
@@ -147,6 +165,12 @@ export async function linkOrganizationToPublisher(input: { organizationId: strin
     setupRecordsCreated: setupRecords.created,
     setupRecordsLinked: setupRecords.linked,
     setupRecordsSkipped: setupRecords.skipped.length,
+    setupEditorsCreated: editors.created,
+    setupEditorsMatched: editors.matched,
+    setupEditorLinks: editors.linked,
+    setupEditorGurus: editors.editorGurus,
+    setupEditorGurusWithoutRecord: editors.withoutRecord,
+    setupContributorGurusSkipped: editors.contributors,
   };
   if (step.createdPublisher) {
     await appendPlatformAudit({ actorId: input.actorId, action: "ispy.publisher.created", targetType: "ispy_publisher", targetId: step.publisherId, metadata: { via: "organization_link", organizationId: input.organizationId } });
@@ -159,7 +183,7 @@ export async function linkOrganizationToPublisher(input: { organizationId: strin
   for (const p of moved) {
     await appendOrgAudit(p.organizationId, { actorId: input.actorId, action: "promo.registry_linked", targetType: "promo", targetId: p.id, metadata: { publisherId: step.publisherId, publicationId: p.publicationRefId, reason: "publication_moved" } }).catch(() => undefined);
   }
-  return { ok: true, publisherId: step.publisherId, publisherName: step.publisherName, createdPublisher: step.createdPublisher, unlinked: step.unlinked, brands: step.brands, publications, promosMoved: moved.length, setupRecords };
+  return { ok: true, publisherId: step.publisherId, publisherName: step.publisherName, createdPublisher: step.createdPublisher, unlinked: step.unlinked, brands: step.brands, publications, promosMoved: moved.length, setupRecords, editors };
 }
 
 /**

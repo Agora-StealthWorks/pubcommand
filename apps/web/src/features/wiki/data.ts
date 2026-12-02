@@ -5,17 +5,37 @@ import { matchPublication } from "../../../../../modules/pubsetup/brain";
 import { OWNER_VISIBLE } from "../promo-model/visibility";
 import { ispyDb } from "../ispy/db";
 import { withPublicationTypes } from "../publication-types/store";
+import { isContributorOnly } from "../publications/guru-roles";
 
 /**
  * The wiki's loaders. Publications, editors and branding come only from the
  * Publication Setup read API; testimonials only from Testimonials' approved read API.
- * Archived publications and editors are not shown.
+ * Archived publications and editors are not shown, and neither are editors that are a contributor-only registry guru
+ * (support staff seen in mail: the wiki lists editors, not contributors).
  */
+
+/** Of these Publication Setup editors, the ones linked to a registry guru that is contributor-only (hidden in the wiki). */
+export async function contributorEditorIds(editorIds: readonly string[]): Promise<Set<string>> {
+  if (!editorIds.length) return new Set();
+  const rows = await ispyDb((tx) =>
+    tx.pubEditor.findMany({
+      where: { id: { in: [...editorIds] }, ispyGuruId: { not: null } },
+      select: { id: true, ispyGuru: { select: { publications: { where: { publication: { deletedAt: null } }, select: { role: true } } } } },
+    }),
+  );
+  return new Set(rows.filter((r) => r.ispyGuru && isContributorOnly(r.ispyGuru.publications.map((p) => p.role))).map((r) => r.id));
+}
+
+/** The editors the wiki shows: contributor-only registry gurus left out. */
+async function wikiEditors<T extends { id: string }>(editors: T[]): Promise<T[]> {
+  const hidden = await contributorEditorIds(editors.map((e) => e.id));
+  return hidden.size ? editors.filter((e) => !hidden.has(e.id)) : editors;
+}
 
 export async function wikiLists(organizationId: string, brandId: string) {
   const [setup, editors, counts] = await Promise.all([
     getPublications(organizationId, brandId),
-    getEditors(organizationId, brandId),
+    getEditors(organizationId, brandId).then(wikiEditors),
     approvedCounts(organizationId, brandId),
   ]);
   // Each publication's type (Front-end, Back-end, Pro…) from its Publications registry record, read now: the wiki
@@ -44,7 +64,7 @@ export async function wikiPublication(organizationId: string, brandId: string, r
   const today = new Date();
   const [branding, editors, testimonials, issues, promoRows, allPubs] = await Promise.all([
     getBranding(organizationId, pub.id),
-    getEditors(organizationId, brandId),
+    getEditors(organizationId, brandId).then(wikiEditors),
     approvedForPublication(organizationId, brandId, pub.id, 6),
     options.calendar
       ? db.calendarIssue.findMany({
@@ -89,6 +109,7 @@ export async function wikiPublication(organizationId: string, brandId: string, r
 export async function wikiEditor(organizationId: string, brandId: string, ref: string) {
   const editor = await getEditor(organizationId, brandId, ref);
   if (!editor || editor.archived) return null;
+  if ((await contributorEditorIds([editor.id])).size) return null;
   const [publications, testimonials] = await Promise.all([getPublications(organizationId, brandId), approvedForEditor(organizationId, brandId, editor, 6)]);
   const pubs = slugMap(publications);
   const writes = editor.publications.map((p) => ({ ...p, pub: pubs.get(p.id) ?? null })).filter((p): p is typeof p & { pub: Publication } => Boolean(p.pub));

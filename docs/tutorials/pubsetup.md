@@ -39,6 +39,11 @@ Tip: the more you fill in (audience, positioning, prices), the better the AI in 
 1. Open the **Editors** tab to add an editor and their photo.
 2. Open the publication and link the editor, with a role such as **Lead editor** or **Co-editor**.
 
+Editors can also arrive by themselves: every **Editor** of your publisher in the console's Publications list shows up
+here (on their publication, when it is here), so you only need to add their photo, title and bio. Contributors (people
+who only appear in emails) are not added and are not shown in the Wiki. If you remove an editor from a publication or
+archive them, PubCommand does not add them back.
+
 ## Name and code are shared with Publications
 
 Your publication's **Name** and **Code** are the same everywhere: in Publication Setup and in the console's
