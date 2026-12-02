@@ -521,6 +521,17 @@ with a `pca_` key.
     aliases become aliases of the survivor, everything above moves across (promos linked to a merged
     publication follow too), the platform audit log records `ispy.publisher.merged` with the reason, the
     agent and the counts, the registry cache is cleared and Brain notes are refreshed for both records.
+  - Publications registry edits, behind **Can make admin changes** (`features/agents/platform-registry-tools.ts`), each
+    with a `reason` (platform audit `agents.admin.registry.*`, plus the record's own audit): `registry_update_publisher`
+    (name, aliases, type, email domains), `registry_update_brand` (name, aliases), `registry_update_publication` (name,
+    aliases, pub code, funnel), `registry_update_guru` (name, aliases), `registry_save_list` (add a list under a
+    publication, or edit one: name, kind, category, synonyms), `registry_link_guru` (put a guru on a publication as
+    editor or contributor, or change the role; staff-set, so auto-map leaves it) and `registry_unlink_guru`. They run
+    the console's own edit code (`features/publications/edit.ts`, `features/ispy/registry-save.ts`): a rename keeps
+    the old name as an alias, pub codes stay unique per publisher, a publication's Publication Setup record takes its
+    new name and code, Publication Setup editors who are a renamed guru take the new name, and Brain notes follow.
+    Records are named by id (find them with `ispy_registry`). Deleting and merging stay with staff and
+    `registry_merge_publishers`.
   - Deliberately left out: deleting or purging organizations and users, deleting a brand that
     has content, passwords, 2FA, impersonation, staff changes and domains.
   - Read anything (`features/agents/platform-audit-tools.ts`): `describe_data` lists every model and
