@@ -27,3 +27,27 @@ describe("console menu order", () => {
     expect(parseAdminMenuLayout({ order: ["/a", "/a", 3, "<b>"], children: { g: ["/x", "/x"] } })).toEqual({ order: ["/a"], children: { g: ["/x"] } });
   });
 });
+
+describe("renamed console entries", () => {
+  it("renames groups and pages and keeps the rest", () => {
+    const layout = parseAdminMenuLayout({ order: [], children: {}, labels: { "group:reporting": "Numbers", "/reporting/publications": " List  sizes ", "/x": "" } });
+    expect(layout?.labels).toEqual({ "group:reporting": "Numbers", "/reporting/publications": "List sizes" });
+    const reporting = group(applyAdminMenuLayout(layout), "reporting");
+    expect(reporting.label).toBe("Numbers");
+    expect(reporting.children.map((child) => child.label)).toEqual(["Sales", "List sizes", "Sources"]);
+    expect(group(applyAdminMenuLayout(layout), "brain").label).toBe("Master Brain");
+  });
+});
+
+describe("console menu icons", async () => {
+  const { adminIconId, adminIconItems } = await import("./admin-nav");
+  it("keeps icons off unless switched on, and gives every entry and page a plain icon id", () => {
+    expect(parseAdminMenuLayout({ order: [], children: {} })?.showIcons).toBeUndefined();
+    expect(parseAdminMenuLayout({ order: [], children: {}, showIcons: true })?.showIcons).toBe(true);
+    expect(adminIconId("group:reporting")).toBe("admin-group-reporting");
+    expect(adminIconId("/reporting/publications")).toBe("admin-reporting-publications");
+    const ids = adminIconItems().map((item) => item.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.every((id) => /^[a-z0-9-]{1,64}$/.test(id))).toBe(true);
+  });
+});

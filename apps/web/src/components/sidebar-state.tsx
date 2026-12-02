@@ -3,25 +3,26 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 
 /**
- * The sidebar's two remembered choices on this browser: collapsed to its icons (wider screens) and
- * the dark theme. Both live on <html> as data attributes, set before the first paint by
- * THEME_SCRIPT (components/app-frame.tsx), so the page never flashes the other look.
+ * The look of PubCommand's own screens, on <html> as data attributes set before the first paint
+ * (components/app-frame.tsx), so the page never flashes the other look:
+ * - data-theme="dark": the person's choice in Your settings → Appearance (users.theme), the same on every host.
+ * - data-sidebar="collapsed": the sidebar collapsed to its icons, remembered in this browser.
  */
 
 export const SIDEBAR_KEY = "pc-sidebar";
-export const THEME_KEY = "pc-theme";
 
 /** Runs before paint on PubCommand's own screens. Never on customers' public pages (they have no AppFrame). */
-export const THEME_SCRIPT = `try{var d=document.documentElement;if(localStorage.getItem("${THEME_KEY}")==="dark")d.setAttribute("data-theme","dark");if(localStorage.getItem("${SIDEBAR_KEY}")==="collapsed")d.setAttribute("data-sidebar","collapsed")}catch(e){}`;
+export function themeScript(theme: "light" | "dark"): string {
+  const dark = theme === "dark" ? 'd.setAttribute("data-theme","dark")' : 'd.removeAttribute("data-theme")';
+  return `try{var d=document.documentElement;${dark};if(localStorage.getItem("${SIDEBAR_KEY}")==="collapsed")d.setAttribute("data-sidebar","collapsed")}catch(e){}`;
+}
 
 type SidebarState = {
   collapsed: boolean;
   setCollapsed: (value: boolean) => void;
-  dark: boolean;
-  setDark: (value: boolean) => void;
 };
 
-const Context = createContext<SidebarState>({ collapsed: false, setCollapsed: () => {}, dark: false, setDark: () => {} });
+const Context = createContext<SidebarState>({ collapsed: false, setCollapsed: () => {} });
 
 /** True inside the desktop sidebar; false in the phone menu, which never collapses. */
 export const DesktopAsideContext = createContext(false);
@@ -42,32 +43,28 @@ function remember(key: string, value: string | null) {
   }
 }
 
-export function SidebarStateProvider({ children }: { children: React.ReactNode }) {
+export function SidebarStateProvider({ theme, children }: { theme: "light" | "dark"; children: React.ReactNode }) {
   const [collapsed, setCollapsedState] = useState(false);
-  const [dark, setDarkState] = useState(false);
 
-  // Apply the saved choices (the script did on a full load; a client-side move into the app does
-  // not run it), and take them off again when leaving PubCommand's frame, so pages without it stay light.
+  // Apply the theme and the remembered menu (the script did on a full load; a client-side move into
+  // the app does not run it), and take them off when leaving the frame, so pages without it stay light.
   useEffect(() => {
     const root = document.documentElement;
-    let savedDark = false;
-    let savedCollapsed = false;
+    if (theme === "dark") root.setAttribute("data-theme", "dark");
+    else root.removeAttribute("data-theme");
+    let saved = false;
     try {
-      savedDark = window.localStorage.getItem(THEME_KEY) === "dark";
-      savedCollapsed = window.localStorage.getItem(SIDEBAR_KEY) === "collapsed";
+      saved = window.localStorage.getItem(SIDEBAR_KEY) === "collapsed";
     } catch {
-      savedDark = root.getAttribute("data-theme") === "dark";
-      savedCollapsed = root.getAttribute("data-sidebar") === "collapsed";
+      saved = root.getAttribute("data-sidebar") === "collapsed";
     }
-    if (savedDark) root.setAttribute("data-theme", "dark");
-    if (savedCollapsed) root.setAttribute("data-sidebar", "collapsed");
-    setDarkState(savedDark);
-    setCollapsedState(savedCollapsed);
+    if (saved) root.setAttribute("data-sidebar", "collapsed");
+    setCollapsedState(saved);
     return () => {
       root.removeAttribute("data-theme");
       root.removeAttribute("data-sidebar");
     };
-  }, []);
+  }, [theme]);
 
   const setCollapsed = useCallback((value: boolean) => {
     setCollapsedState(value);
@@ -76,12 +73,5 @@ export function SidebarStateProvider({ children }: { children: React.ReactNode }
     remember(SIDEBAR_KEY, value ? "collapsed" : null);
   }, []);
 
-  const setDark = useCallback((value: boolean) => {
-    setDarkState(value);
-    if (value) document.documentElement.setAttribute("data-theme", "dark");
-    else document.documentElement.removeAttribute("data-theme");
-    remember(THEME_KEY, value ? "dark" : null);
-  }, []);
-
-  return <Context.Provider value={{ collapsed, setCollapsed, dark, setDark }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ collapsed, setCollapsed }}>{children}</Context.Provider>;
 }

@@ -8,33 +8,14 @@ import { NavIcon } from "./nav-icon";
 import type { NavIconImages } from "./org-nav";
 import { useSidebar } from "./sidebar-state";
 
-const STORAGE_KEY = "pc-sidebar-open";
-
-function readOpen(): Record<string, boolean> {
-  try {
-    const value = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "{}");
-    return value && typeof value === "object" ? (value as Record<string, boolean>) : {};
-  } catch {
-    return {};
-  }
-}
-
-function writeOpen(id: string, open: boolean) {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...readOpen(), [id]: open }));
-  } catch {
-    // Private windows can refuse storage; the menu still works for this page.
-  }
-}
-
 /**
  * One app in the sidebar. An app with its own pages (e.g. Websites) opens and closes
- * when you click its name; its first sub-item is the app's overview ("Overview", or the app's own label for it). Each app remembers
- * whether you left it open. It starts open while you are inside the app. In the collapsed menu
+ * when you click its name; its first sub-item is the app's overview ("Overview", or the app's own label for it). It is open
+ * while you are inside the app and closed everywhere else, like every other app (it used to be remembered per
+ * browser, which left apps open on every page). In the collapsed menu
  * (icons only) the icon goes straight to the app.
  */
 export function SidebarApp({
-  id,
   name,
   icon,
   images,
@@ -44,6 +25,7 @@ export function SidebarApp({
   activeSub,
   linkClass,
 }: {
+  /** The app (module id); kept for callers and keys. */
   id: string;
   name: string;
   icon: string;
@@ -55,12 +37,12 @@ export function SidebarApp({
   linkClass: string;
 }) {
   const [expanded, setExpanded] = useState(open);
+  // Follows the page: open inside the app, closed when you move to another one.
+  useEffect(() => {
+    setExpanded(open);
+  }, [open]);
   const { collapsed } = useSidebar();
   const router = useRouter();
-  useEffect(() => {
-    const saved = readOpen()[id];
-    if (typeof saved === "boolean") setExpanded(saved || open);
-  }, [id, open]);
 
   if (!subnav.length) {
     return (
@@ -76,10 +58,7 @@ export function SidebarApp({
       router.push(href);
       return;
     }
-    setExpanded((value) => {
-      writeOpen(id, !value);
-      return !value;
-    });
+    setExpanded((value) => !value);
   };
   const items = sidebarItems(href, subnav);
   const overviewActive = open && (activeSub === null || activeSub === href);

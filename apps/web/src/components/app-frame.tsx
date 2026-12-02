@@ -4,55 +4,39 @@ import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { UsageBeacon } from "@/features/usage/beacon";
 import { OwnerFooter } from "./brand";
-import { DesktopAsideContext, SidebarStateProvider, THEME_SCRIPT, useSidebar } from "./sidebar-state";
+import { DesktopAsideContext, SidebarStateProvider, themeScript, useSidebar } from "./sidebar-state";
 
 /**
- * The buttons at the bottom of the sidebar: dark/light theme, and (wider screens) collapse the
- * sidebar to its icons. Both are remembered on this browser.
+ * The button at the bottom of the desktop sidebar: collapse the sidebar to its icons (remembered in
+ * this browser). Dark mode is in Your settings → Appearance.
  */
-function SidebarControls({ desktop }: { desktop: boolean }) {
-  const { collapsed, setCollapsed, dark, setDark } = useSidebar();
-  const button =
-    "pc-nav-item flex min-h-10 w-full items-center gap-2 rounded-md px-3 text-sm font-medium text-muted hover:bg-canvas hover:text-ink";
+function SidebarControls() {
+  const { collapsed, setCollapsed } = useSidebar();
   return (
-    <div className="shrink-0 space-y-1 border-t border-line bg-white px-2 py-2">
+    <div className="shrink-0 border-t border-line bg-white px-2 py-2">
       <button
         type="button"
-        className={button}
-        onClick={() => setDark(!dark)}
-        aria-pressed={dark}
-        title={dark ? "Switch to light mode" : "Switch to dark mode"}
-        data-testid="theme-toggle"
+        className="pc-nav-item flex min-h-10 w-full items-center gap-2 rounded-md px-3 text-sm font-medium text-muted hover:bg-canvas hover:text-ink"
+        onClick={() => setCollapsed(!collapsed)}
+        aria-expanded={!collapsed}
+        title={collapsed ? "Expand the menu" : "Collapse the menu to icons"}
+        data-testid="sidebar-collapse"
       >
         <span aria-hidden className="w-6 text-center">
-          {dark ? "☀" : "☾"}
+          {collapsed ? "»" : "«"}
         </span>
-        <span className="pc-hide-collapsed truncate">{dark ? "Light mode" : "Dark mode"}</span>
+        <span className={collapsed ? "sr-only" : "pc-hide-collapsed truncate"}>{collapsed ? "Expand menu" : "Collapse menu"}</span>
       </button>
-      {desktop ? (
-        <button
-          type="button"
-          className={button}
-          onClick={() => setCollapsed(!collapsed)}
-          aria-expanded={!collapsed}
-          title={collapsed ? "Expand the menu" : "Collapse the menu to icons"}
-          data-testid="sidebar-collapse"
-        >
-          <span aria-hidden className="w-6 text-center">
-            {collapsed ? "»" : "«"}
-          </span>
-          <span className={collapsed ? "sr-only" : "pc-hide-collapsed truncate"}>{collapsed ? "Expand menu" : "Collapse menu"}</span>
-        </button>
-      ) : null}
     </div>
   );
 }
 
-export function AppFrame(props: Parameters<typeof Frame>[0]) {
+/** `theme`: the signed-in person's choice in Your settings → Appearance (UserMenuModel.theme). */
+export function AppFrame({ theme = "light", ...props }: Parameters<typeof Frame>[0] & { theme?: "light" | "dark" }) {
   return (
-    <SidebarStateProvider>
-      {/* Applies the remembered theme and collapsed menu before the first paint. */}
-      <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+    <SidebarStateProvider theme={theme}>
+      {/* Applies the theme and the remembered collapsed menu before the first paint. */}
+      <script dangerouslySetInnerHTML={{ __html: themeScript(theme) }} />
       <Frame {...props} />
     </SidebarStateProvider>
   );
@@ -87,7 +71,7 @@ function Frame({
         <aside className="pc-aside-desktop hidden border-r border-line bg-white md:sticky md:top-0 md:flex md:h-screen md:flex-col">
           <DesktopAsideContext.Provider value>
             <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">{sidebar}</div>
-            <SidebarControls desktop />
+            <SidebarControls />
           </DesktopAsideContext.Provider>
         </aside>
         {open ? (
@@ -115,9 +99,6 @@ function Frame({
                 }}
               >
                 {sidebar}
-              </div>
-              <div className="mt-auto">
-                <SidebarControls desktop={false} />
               </div>
             </aside>
           </div>

@@ -70,3 +70,15 @@ describe("menu icon URLs", async () => {
     });
   });
 });
+
+describe("renamed sections", () => {
+  it("uses a saved section name and keeps the built-in name otherwise", () => {
+    const layout = parseMenuLayout({ sections: [{ id: "Copy", apps: [], label: "  Copy   desk " }, { id: "Research", apps: [], label: "Research" }] });
+    expect(layout?.sections).toEqual([
+      { id: "Copy", apps: [], label: "Copy desk" },
+      { id: "Research", apps: [] },
+    ]);
+    const labels = applyMenuLayout(apps, ORDER, layout).map((section) => section.label);
+    expect(labels).toEqual(["Copy desk", "Research", "Pinned"]);
+  });
+});

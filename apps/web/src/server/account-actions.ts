@@ -2,7 +2,7 @@
 
 import { hashPassword } from "@pubcommand/auth";
 import { buildSiteUrl, newPasswordProblem, SOCIAL_FIELDS } from "@pubcommand/core";
-import { changeOwnPassword, loadOwnProfile, rawPrisma, removeOwnAvatar, setOwnAvatar, updateOwnProfile } from "@pubcommand/db";
+import { changeOwnPassword, loadOwnProfile, rawPrisma, removeOwnAvatar, setOwnAvatar, setOwnTheme, updateOwnProfile } from "@pubcommand/db";
 import { redirect } from "next/navigation";
 import { readSession, rootDomain, verifyPassword } from "@/lib/auth";
 import { currentPasswordLimiter } from "@/lib/password-throttle";
@@ -87,6 +87,19 @@ export async function saveMyProfile(formData: FormData) {
     return back("error", error instanceof Error ? error.message : "Could not save your profile.", "#profile");
   }
   return back("notice", changed.length > 0 ? "Profile saved." : "Nothing changed.", "#profile");
+}
+
+/** Your settings → Appearance: light or dark, for PubCommand's own screens on every host. */
+export async function saveMyTheme(formData: FormData) {
+  const auth = await accountUser();
+  const theme = formData.get("theme") === "dark" ? "dark" : "light";
+  let changed = false;
+  try {
+    changed = await setOwnTheme({ userId: auth.user.id, theme });
+  } catch (error) {
+    return back("error", error instanceof Error ? error.message : "Could not save your appearance.", "#appearance");
+  }
+  return back("notice", changed ? (theme === "dark" ? "Dark mode is on." : "Light mode is on.") : "Nothing changed.", "#appearance");
 }
 
 export async function uploadMyAvatar(formData: FormData) {
