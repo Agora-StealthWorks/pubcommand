@@ -424,17 +424,6 @@ export function EpisodePageSettings({ funnel, canWrite }: { funnel: FunnelRow; c
             </Field>
           </div>
         </Section>
-        <Section title="Episode navigation">
-          <Field label="Layout" htmlFor="navLayout">
-            <select id="navLayout" name="navLayout" defaultValue={funnel.navLayout} className="pc-control w-full text-sm">
-              <option value="strip">Thumbnail strip above the video</option>
-              <option value="strip_status">Thumbnail strip with titles and status (“Expires in…”, “Access expired”)</option>
-              <option value="sidebar">Episode list beside the video (stacks under it on phones)</option>
-            </select>
-          </Field>
-          <Check name="navBlurLocked" label="Blur locked and expired thumbnails" defaultChecked={funnel.navBlurLocked} hint="List beside the video, and the strip with titles and status." />
-          {canWrite ? <Button type="submit">Save episode page</Button> : null}
-        </Section>
       </fieldset>
     </form>
   );
@@ -575,6 +564,25 @@ export function DesignTab({ funnel, days, navItems, themes, otherFunnels, canWri
         </form>
       </section>
     ) : null;
+  const episodeNav =
+    funnel.siteType === "microsite" ? null : (
+      <form action={saveFunnel} className="rounded-xl border border-line bg-white p-4">
+        <Hidden funnel={funnel} section="episodenav" />
+        <h2 className="text-base font-semibold">Episode list</h2>
+        <p className="mt-1 text-sm text-muted">Where the list of episodes sits on each module page.</p>
+        <fieldset disabled={!canWrite} className="mt-3 space-y-3">
+          <Field label="Layout" htmlFor="navLayout">
+            <select id="navLayout" name="navLayout" defaultValue={funnel.navLayout} className="pc-control w-full text-sm">
+              <option value="strip">Thumbnail strip above the video</option>
+              <option value="strip_status">Thumbnail strip with titles and status (“Expires in…”, “Access expired”)</option>
+              <option value="sidebar">Episode list beside the video (stacks under it on phones)</option>
+            </select>
+          </Field>
+          <Check name="navBlurLocked" label="Blur locked and expired thumbnails" defaultChecked={funnel.navBlurLocked} hint="List beside the video, and the strip with titles and status." />
+          {canWrite ? <Button type="submit">Save episode list</Button> : null}
+        </fieldset>
+      </form>
+    );
   return (
     <DesignEditor
       funnelId={funnel.id}
@@ -584,7 +592,12 @@ export function DesignTab({ funnel, days, navItems, themes, otherFunnels, canWri
       previewPaths={paths}
       canWrite={canWrite}
       hasDraft={hasDraft}
-      copyForm={copyForm}
+      copyForm={
+        <>
+          {episodeNav}
+          {copyForm}
+        </>
+      }
     />
   );
 }

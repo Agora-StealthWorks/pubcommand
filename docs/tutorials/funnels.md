@@ -31,11 +31,13 @@ summary: Build a launch (a waitlist page, day-by-day videos, then a close or ord
 ## Build it, tab by tab
 
 - **Setup & publish**: title, link name and the publish checklist.
-- **Design**: header, fonts, colours, logo, footer.
+- **Design**: header, fonts, colours, logo, footer, and the **Episode list** (a strip above the video, or a list beside it).
 - **Schedule & access**: when each day opens.
 - **Modules**: each day's video or text.
 - **Pages**: the waitlist and other pages.
 - **Countdowns & bars**: timers and banners.
+
+Tip: **Duplicate** (at the top of a funnel, or in the funnel list) makes a draft copy with all its images. Change the copy freely; the original is not touched.
 - **Offer section**: the order block under the video.
 - **Links**, **SMS forms**, **Advanced**: less common settings.
 

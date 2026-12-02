@@ -1,5 +1,6 @@
 "use server";
 
+import { remapAssetRefs, usedAssetIds } from "../../../../../modules/funnels/asset-copy";
 import { can } from "@pubcommand/core";
 import { appendOrgAudit, tenantDb, type Prisma } from "@pubcommand/db";
 import { after } from "next/server";
@@ -97,7 +98,7 @@ export async function createFunnel(formData: FormData) {
 export async function saveFunnel(formData: FormData) {
   const funnelId = text(formData, "funnelId", 40);
   const section = text(formData, "section", 20);
-  const back = builder(funnelId, section === "agenda" ? (/^[a-z]{2,20}$/.test(text(formData, "returnTab", 20)) ? text(formData, "returnTab", 20) : "waitlist") : section === "livendar" ? "days" : section || "setup");
+  const back = builder(funnelId, section === "agenda" ? (/^[a-z]{2,20}$/.test(text(formData, "returnTab", 20)) ? text(formData, "returnTab", 20) : "waitlist") : section === "livendar" ? "days" : section === "episodenav" ? "design" : section || "setup");
   const ctx = await funnelAction(back, funnelId, "funnels.write");
   const funnel = await ownFunnel(ctx, funnelId);
   const db = tenantDb(ctx.resolved.id);
@@ -249,6 +250,10 @@ export async function saveFunnel(formData: FormData) {
       lockedBoxBg: blankOrColor("lockedBoxBg") || null,
       lockedBoxText: blankOrColor("lockedBoxText") || null,
       lockedBoxMinimal: bool(formData, "lockedBoxMinimal"),
+    };
+  } else if (section === "episodenav") {
+    // Design tab → Episode list: where the list of episodes sits on a module page.
+    data = {
       navLayout: pickOne(formData, "navLayout", ["strip", "strip_status", "sidebar"] as const, "strip"),
       navBlurLocked: bool(formData, "navBlurLocked"),
     };
@@ -392,21 +397,26 @@ export async function setAgendaOnAllDays(formData: FormData) {
   redirect(withMessage(builder(funnel.id, "days"), "notice", on ? "The agenda now shows under every module." : "The agenda is off on every module."));
 }
 
-/** Copy a funnel as a new draft: settings, modules (with new unlock keys), pages, hosts and SMS forms. Opt-ins and stats are not copied. */
+/**
+ * Copy a funnel as a new draft: settings, modules (with new unlock keys), pages, hosts, SMS forms and
+ * the uploaded images they use (each image is copied to the new funnel and every reference swapped,
+ * since a funnel only serves its own images). Opt-ins and stats are not copied.
+ */
 export async function duplicateFunnel(formData: FormData) {
   const funnelId = text(formData, "funnelId", 40);
   const ctx = await funnelsAction("/funnels", "funnels.write");
   const source = await ownFunnel(ctx, funnelId);
   const db = tenantDb(ctx.resolved.id);
-  const [days, navItems, hosts, smsForms] = await Promise.all([
+  const [days, navItems, hosts, smsForms, ownedAssets] = await Promise.all([
     db.funnelDay.findMany({ where: { funnelId: source.id }, orderBy: { position: "asc" } }),
     db.funnelNavItem.findMany({ where: { funnelId: source.id } }),
     db.funnelHost.findMany({ where: { funnelId: source.id } }),
     db.funnelSmsForm.findMany({ where: { funnelId: source.id } }),
+    db.funnelAsset.findMany({ where: { ownerId: source.id }, select: { id: true } }),
   ]);
   const strip = <T extends Record<string, unknown>>(row: T, drop: string[]) => Object.fromEntries(Object.entries(row).filter(([key]) => !drop.includes(key))) as Record<string, unknown>;
   const json = (value: unknown) => (value === null || value === undefined ? undefined : (JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue));
-  const base = strip(source, ["id", "createdAt", "updatedAt", "publishedAt", "deletedAt", "status", "slug", "name", "createdById", "homeBlocks", "homeBlocksDraft", "design", "designDraft", "homeworkItems"]);
+  const base = strip(source, ["id", "createdAt", "updatedAt", "publishedAt", "deletedAt", "status", "slug", "name", "createdById", "homeBlocks", "homeBlocksDraft", "design", "homeworkItems"]);
   const copy = await db.funnel.create({
     data: {
       ...(base as Prisma.FunnelUncheckedCreateInput),
@@ -421,24 +431,50 @@ export async function duplicateFunnel(formData: FormData) {
       homeworkItems: json(source.homeworkItems) ?? [],
     },
   });
+
+  // The images the funnel uses, copied to the new funnel; then every reference points at the copies.
+  const used = usedAssetIds([source, days, navItems, hosts, smsForms], ownedAssets.map((asset) => asset.id));
+  const assetMap = new Map<string, string>();
+  for (const id of used) {
+    const asset = await db.funnelAsset.findFirst({ where: { id, ownerId: source.id } });
+    if (!asset) continue;
+    const created = await db.funnelAsset.create({
+      data: { organizationId: ctx.resolved.id, ownerId: copy.id, kind: asset.kind, filename: asset.filename, mimeType: asset.mimeType, size: asset.size, data: asset.data },
+      select: { id: true },
+    });
+    assetMap.set(asset.id.toLowerCase(), created.id);
+  }
+  const fix = <T,>(value: T): T => remapAssetRefs(value, assetMap, source.slug, copy.slug);
+  if (assetMap.size) {
+    const fixed = fix({ ...base, homeBlocks: source.homeBlocks, design: source.design, homeworkItems: source.homeworkItems });
+    // Only what changed (nulls and untouched values were already set by create).
+    const before = { ...base, homeBlocks: source.homeBlocks, design: source.design, homeworkItems: source.homeworkItems } as Record<string, unknown>;
+    const jsonFields = Object.fromEntries(
+      Object.entries(fixed)
+        .filter(([key, value]) => value !== null && JSON.stringify(value) !== JSON.stringify(before[key]))
+        .map(([key, value]) => [key, typeof value === "object" && !(value instanceof Date) ? json(value) : value]),
+    );
+    await db.funnel.updateMany({ where: { id: copy.id }, data: { ...(strip(jsonFields, ["organizationId", "brandId"]) as Prisma.FunnelUncheckedUpdateManyInput) } });
+  }
+
   const smsMap = new Map<string, string>();
   for (const form of smsForms) {
-    const created = await db.funnelSmsForm.create({ data: { ...(strip(form, ["id", "createdAt", "updatedAt", "funnelId"]) as Prisma.FunnelSmsFormUncheckedCreateInput), organizationId: ctx.resolved.id, funnelId: copy.id } });
+    const created = await db.funnelSmsForm.create({ data: { ...(fix(strip(form, ["id", "createdAt", "updatedAt", "funnelId"])) as Prisma.FunnelSmsFormUncheckedCreateInput), organizationId: ctx.resolved.id, funnelId: copy.id } });
     smsMap.set(form.id, created.id);
   }
   for (const day of days) {
     await db.funnelDay.create({
-      data: { ...(strip(day, ["id", "createdAt", "updatedAt", "funnelId", "resources", "smsFormId", "unlockKey"]) as Prisma.FunnelDayUncheckedCreateInput), organizationId: ctx.resolved.id, funnelId: copy.id, unlockKey: newUnlockKey(), resources: json(day.resources) ?? [], smsFormId: day.smsFormId ? smsMap.get(day.smsFormId) ?? null : null },
+      data: { ...(fix(strip(day, ["id", "createdAt", "updatedAt", "funnelId", "resources", "smsFormId", "unlockKey"])) as Prisma.FunnelDayUncheckedCreateInput), organizationId: ctx.resolved.id, funnelId: copy.id, unlockKey: newUnlockKey(), resources: json(fix(day.resources)) ?? [], smsFormId: day.smsFormId ? smsMap.get(day.smsFormId) ?? null : null },
     });
   }
   for (const item of navItems) {
-    await db.funnelNavItem.create({ data: { ...(strip(item, ["id", "createdAt", "updatedAt", "funnelId", "smsFormId"]) as Prisma.FunnelNavItemUncheckedCreateInput), organizationId: ctx.resolved.id, funnelId: copy.id, smsFormId: item.smsFormId ? smsMap.get(item.smsFormId) ?? null : null } });
+    await db.funnelNavItem.create({ data: { ...(fix(strip(item, ["id", "createdAt", "updatedAt", "funnelId", "smsFormId"])) as Prisma.FunnelNavItemUncheckedCreateInput), organizationId: ctx.resolved.id, funnelId: copy.id, smsFormId: item.smsFormId ? smsMap.get(item.smsFormId) ?? null : null } });
   }
   for (const host of hosts) {
-    await db.funnelHost.create({ data: { ...(strip(host, ["id", "createdAt", "updatedAt", "funnelId"]) as Prisma.FunnelHostUncheckedCreateInput), organizationId: ctx.resolved.id, funnelId: copy.id } });
+    await db.funnelHost.create({ data: { ...(fix(strip(host, ["id", "createdAt", "updatedAt", "funnelId"])) as Prisma.FunnelHostUncheckedCreateInput), organizationId: ctx.resolved.id, funnelId: copy.id } });
   }
   await db.funnel.updateMany({ where: { id: copy.id }, data: { optinSmsFormId: source.optinSmsFormId ? smsMap.get(source.optinSmsFormId) ?? null : null } });
-  await audit(ctx, "funnels.funnel.duplicated", "funnel", copy.id, { from: source.id });
+  await audit(ctx, "funnels.funnel.duplicated", "funnel", copy.id, { from: source.id, images: assetMap.size });
   redirect(withMessage(builder(copy.id, "setup"), "notice", "Copied. The copy is a draft with new unlock links."));
 }
 
