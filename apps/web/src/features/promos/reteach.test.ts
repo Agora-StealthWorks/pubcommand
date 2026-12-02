@@ -93,7 +93,8 @@ describe("re-teach promo Brain notes (no AI)", () => {
 
   it("dry run counts the notes it would write and writes nothing", async () => {
     const dry = await reteachPromoNotes({ promoIds: [ids.analysed, ids.bare] }, { dryRun: true });
-    expect(dry).toMatchObject({ dryRun: true, promos: 2, skippedNoAnalysis: 1, unchanged: 0, kept: 0, failed: 0 });
+    // Promos with no analysis are not read at all (the query keeps analysed promos of live organizations).
+    expect(dry).toMatchObject({ dryRun: true, promos: 1, skippedNoAnalysis: 0, unchanged: 0, kept: 0, failed: 0 });
     expect(dry.changed).toBeGreaterThanOrEqual(2);
     expect(await notesOf(ids.analysed)).toHaveLength(0);
   });
@@ -153,7 +154,7 @@ describe("re-teach promo Brain notes (no AI)", () => {
     const lines: string[] = [];
     const result = (await job!.run({ scheduledFor: new Date(), trigger: "manual", dryRun: true, log: (line) => lines.push(line) })) as { dryRun: boolean; promos: number };
     expect(result.dryRun).toBe(true);
-    expect(result.promos).toBeGreaterThanOrEqual(3);
+    expect(result.promos).toBeGreaterThanOrEqual(2);
     expect(lines.join(" ")).toContain("Dry run (nothing written)");
     expect(await tenantDb(ids.org).knowledgePage.count()).toBe(before);
     expect(aiCalls).not.toHaveBeenCalled();
