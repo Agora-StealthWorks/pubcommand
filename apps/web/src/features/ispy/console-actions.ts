@@ -21,6 +21,7 @@ import { mergePublications, mergePublishers } from "./merge";
 import { bulkRemove } from "../publications/bulk";
 import { ispyDb } from "./db";
 import { ensureSetupEditorsForGuru, setupEditorsNotice } from "./setup-editors";
+import { saveRegistryGuru } from "./registry-records";
 import { syncRegistryNotes } from "./registry-note";
 import { scheduleRecordNotes } from "../publications/brain-notes";
 import { isGuruRole } from "../publications/guru-roles";
@@ -352,28 +353,22 @@ export async function assignCandidatePublisher(formData: FormData) {
 export async function saveGuru(formData: FormData) {
   const staff = await requireIspyStaff();
   const back = backPath(formData, "/publications/manage/gurus");
-  const id = uuidOrNull(formData.get("id"));
-  const name = text(formData, "name", 120);
-  const feed = text(formData, "feed");
-  if (!name) go(back, { error: "Give the guru a name." });
-  if (!isOneOf(FEEDS, feed)) go(back, { error: "Pick a feed." });
-  const data = { name, feed, aliases: list(formData, "aliases"), publisherId: uuidOrNull(formData.get("publisherId")), notes: optional(formData, "notes", 4000), isIgnored: checked(formData, "isIgnored"), isSecondaryVoice: checked(formData, "isSecondaryVoice") };
-  // A new guru is refused when its name or an alias matches a guru of the feed, removed ones included (as Quick add).
-  if (!id) {
-    const duplicate = await duplicateError("guru", [name, ...data.aliases], { feed });
-    if (duplicate) go(back, { error: duplicate });
-  }
-  const clash = await ispyDb((tx) => tx.ispyGuru.findFirst({ where: { feed, name, ...(id ? { NOT: { id } } : {}) }, select: { id: true } }));
-  if (clash) go(back, { error: `${name} is already a guru in this feed.` });
-  // A publisher a person picks (or clears) is theirs: the publications.auto-map job never changes it.
-  const before = id ? await ispyDb((tx) => tx.ispyGuru.findUnique({ where: { id }, select: { publisherId: true } })) : null;
-  const publisherChanged = id ? before?.publisherId !== data.publisherId : Boolean(data.publisherId);
-  const saved = { ...data, ...(publisherChanged ? { publisherSource: "staff" } : {}) };
-  const row = id ? await ispyDb((tx) => tx.ispyGuru.update({ where: { id }, data: saved, select: { id: true } })) : await ispyDb((tx) => tx.ispyGuru.create({ data: saved, select: { id: true } }));
-  await audit(staff.userId, id ? "ispy.guru.updated" : "ispy.guru.created", "ispy_guru", row.id, publisherChanged ? { publisherId: data.publisherId, publisherSource: "staff" } : undefined);
-  // An editor guru of an organization's publisher (one no longer ignored, say) is a Publication Setup editor there.
-  const editors = !data.isIgnored ? setupEditorsNotice(await ensureSetupEditorsForGuru(row.id, staff.userId, "guru_saved")) : null;
-  go(back, { notice: [`${name} saved.`, editors].filter(Boolean).join(" ") });
+  // The rules live in saveRegistryGuru (registry-records.ts), shared with the platform agents' registry tools.
+  const result = await saveRegistryGuru(
+    {
+      id: uuidOrNull(formData.get("id")),
+      name: text(formData, "name", 120),
+      feed: text(formData, "feed"),
+      aliases: list(formData, "aliases"),
+      publisherId: uuidOrNull(formData.get("publisherId")),
+      notes: optional(formData, "notes", 4000),
+      isIgnored: checked(formData, "isIgnored"),
+      isSecondaryVoice: checked(formData, "isSecondaryVoice"),
+    },
+    staff.userId,
+  );
+  if (!result.ok) go(back, { error: result.error });
+  go(back, { notice: result.notice });
 }
 
 export async function linkGuruPublication(formData: FormData) {

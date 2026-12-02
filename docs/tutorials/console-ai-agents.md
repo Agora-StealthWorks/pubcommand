@@ -58,14 +58,18 @@ Each change needs a reason and is in the **Audit** page under the agent's name, 
 
 ## Fix the Publications registry
 
-With **Can make admin changes** on, a platform agent can fix records in **Publications** the way you do on a record's page:
+With **Can make admin changes** on, a platform agent can work in **Publications** the way you do:
 
+- Add a publisher's brand, a publication or a guru.
 - Rename a publisher, brand, publication or guru. The old name is kept as another name it goes by.
-- Change other names (aliases), a publication's pub code and whether it is front-end or back-end.
-- Add a mailing list under a publication, or change a list's name, type and other names.
-- Put a guru on a publication as editor or contributor, change that, or take them off.
+- Change other names (aliases), a publication's pub code and its type (any type from **Admin Settings → Publication types**, such as Free or Pro).
+- Link a brand to a PubCommand brand, or unlink it.
+- Move a publication to another publisher or brand, or link it to its Publication Setup record.
+- Add or change a mailing list, and put a guru on a publication (or take them off).
+- Remove a publication. It can be brought back within 12 hours.
+- Add, rename or archive publication types.
 
-Each change needs a reason and shows in the **Audit** page under the agent's name. Merging and removing records stay with you.
+Each change needs a reason and shows in the **Audit** page under the agent's name. Merging records stays with you.
 
 ## Write help guides
 

@@ -19,6 +19,7 @@ const tool = (name: string) => PLATFORM_REGISTRY_TOOLS.find((t) => t.name === na
 
 const S = randomBytes(4).toString("hex");
 const ids = { publisher: "", pub: "", guru: "", list: "", agentUser: randomUUID() };
+const made = { pubs: [] as string[], brands: [] as string[], gurus: [] as string[], types: [] as string[] };
 const ctx = (allowAdminActions: boolean, scope: "platform" | "organization" = "platform") =>
   ({ scope, allowAdminActions, agent: { id: randomUUID(), name: "Registry agent", platform: "grok", userId: ids.agentUser, ownerUserId: "o" } }) as unknown as AgentContext;
 const run = async (name: string, args: Record<string, unknown>) => (await tool(name).run(ctx(true), args)).data as Record<string, unknown>;
@@ -35,7 +36,11 @@ beforeAll(async () => {
 afterAll(async () => {
   if (!ids.publisher) return;
   await ispyDb(async (tx) => {
-    await tx.ispyGuruPublication.deleteMany({ where: { guruId: ids.guru } });
+    await tx.ispyGuruPublication.deleteMany({ where: { guruId: { in: [ids.guru, ...made.gurus] } } });
+    await tx.ispyPublication.deleteMany({ where: { id: { in: made.pubs } } });
+    await tx.ispyGuru.deleteMany({ where: { id: { in: made.gurus } } });
+    await tx.ispyBrand.deleteMany({ where: { id: { in: made.brands } } });
+    await tx.publicationType.deleteMany({ where: { key: { in: made.types } } });
     await tx.ispyList.deleteMany({ where: { publicationId: ids.pub } });
     await tx.ispyGuru.deleteMany({ where: { id: ids.guru } });
     await tx.ispyPublication.deleteMany({ where: { id: ids.pub } });
@@ -46,7 +51,7 @@ afterAll(async () => {
 describe("registry tools for platform agents", () => {
   it("are only for platform agents with admin changes, and need a reason", async () => {
     for (const t of PLATFORM_REGISTRY_TOOLS) {
-      expect(t.available(ctx(false))).toBe(false);
+      expect(t.available(ctx(false))).toBe(t.readOnly);
       expect(t.available(ctx(true, "organization"))).toBe(false);
       expect(t.available(ctx(true))).toBe(true);
     }
@@ -55,7 +60,7 @@ describe("registry tools for platform agents", () => {
   });
 
   it("renames a publication and sets its pub code, keeping the old name as an alias", async () => {
-    await run("registry_update_publication", { publication_id: ids.pub, name: `American Bull Hill Daily ${S}`, pub_code: `ABD${S}`, funnel: "front_end", reason: "ABH rename" });
+    await run("registry_update_publication", { publication_id: ids.pub, name: `American Bull Hill Daily ${S}`, pub_code: `ABD${S}`, type: "front_end", reason: "ABH rename" });
     const pub = await ispyDb((tx) => tx.ispyPublication.findUniqueOrThrow({ where: { id: ids.pub } }));
     expect(pub).toMatchObject({ name: `American Bull Hill Daily ${S}`, code: `ABD${S}`.toUpperCase(), funnel: "front_end" });
     expect(pub.aliases).toContain(`ABH Daily ${S}`);
@@ -80,5 +85,36 @@ describe("registry tools for platform agents", () => {
     await run("registry_unlink_guru", { guru_id: ids.guru, publication_id: ids.pub, reason: "wrong publication" });
     expect(await ispyDb((tx) => tx.ispyGuruPublication.count({ where: { guruId: ids.guru } }))).toBe(0);
     await expect(run("registry_unlink_guru", { guru_id: ids.guru, publication_id: ids.pub, reason: "again" })).rejects.toThrow(/not on that publication/);
+  });
+  it("creates a brand, a guru and a publication of any type, moves it to the brand, and retires and restores it", async () => {
+    const brand = await run("registry_create_brand", { publisher_id: ids.publisher, name: `Paradigm Brand ${S}`, reason: "Paradigm rows" });
+    made.brands.push(brand.id as string);
+    await expect(run("registry_create_brand", { publisher_id: ids.publisher, name: `paradigm brand ${S}`, reason: "again" })).rejects.toThrow(/already/);
+    const guru = await run("registry_create_guru", { name: `New Guru ${S}`, feed: "FINPUB", publisher_id: ids.publisher, reason: "Paradigm guru" });
+    made.gurus.push(guru.id as string);
+
+    const types = (await run("list_publication_types", {})).types as { key: string }[];
+    expect(types.map((t) => t.key)).toEqual(expect.arrayContaining(["front_end", "back_end"]));
+    const typed = await run("save_publication_type", { name: `Free ${S}`, graded_as: "none", reason: "free pubs" });
+    made.types.push(typed.key as string);
+
+    const pub = await run("registry_create_publication", { publisher_id: ids.publisher, name: `Daily Disruptor ${S}`, pub_code: `DD${S}`, type: typed.key, reason: "new free pub" });
+    made.pubs.push(pub.id as string);
+    await expect(run("registry_create_publication", { publisher_id: ids.publisher, name: `daily disruptor ${S}`, reason: "again" })).rejects.toThrow(/already/);
+    await expect(run("registry_create_publication", { publisher_id: ids.publisher, name: `Other ${S}`, type: "no_such_type", reason: "bad type" })).rejects.toThrow();
+    expect(await ispyDb((tx) => tx.ispyPublication.findUniqueOrThrow({ where: { id: pub.id as string } }))).toMatchObject({ funnel: typed.key, code: `DD${S}`.toUpperCase(), brandId: null });
+
+    await run("registry_move_publication", { publication_id: pub.id, brand_id: brand.id, reason: "belongs to the brand" });
+    expect((await ispyDb((tx) => tx.ispyPublication.findUniqueOrThrow({ where: { id: pub.id as string } }))).brandId).toBe(brand.id);
+    await run("registry_update_publication", { publication_id: pub.id, type: "back_end", reason: "it is paid" });
+    expect((await ispyDb((tx) => tx.ispyPublication.findUniqueOrThrow({ where: { id: pub.id as string } }))).funnel).toBe("back_end");
+
+    const retired = await run("registry_retire_publication", { publication_id: pub.id, reason: "duplicate" });
+    expect((await ispyDb((tx) => tx.ispyPublication.findUniqueOrThrow({ where: { id: pub.id as string } }))).deletedAt).not.toBeNull();
+    await run("registry_restore", { undo_batch: retired.undo_batch, reason: "wrong one" });
+    expect((await ispyDb((tx) => tx.ispyPublication.findUniqueOrThrow({ where: { id: pub.id as string } }))).deletedAt).toBeNull();
+
+    await run("save_publication_type", { key: typed.key, archive: true, reason: "not needed" });
+    expect(((await run("list_publication_types", {})).types as { key: string; archived: boolean }[]).find((t) => t.key === typed.key)?.archived).toBe(true);
   });
 });

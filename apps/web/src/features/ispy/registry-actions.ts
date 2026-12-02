@@ -1,7 +1,7 @@
 "use server";
 
-import { appendOrgAudit, appendPlatformAudit } from "@pubcommand/db";
-import { applyPublisherOrganization, applyRegistryBrandLink, ensureOrgBrandForRegistryBrand, renameOrgBrandOf } from "../publications/org-brand";
+import { appendPlatformAudit } from "@pubcommand/db";
+import { applyPublisherOrganization } from "../publications/org-brand";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { FEEDS, PUBLISHER_TYPES, isOneOf } from "../../../../../modules/ispy/index";
@@ -10,12 +10,13 @@ import { backPath, list, optional, text, uuidOrNull } from "./console-form";
 import { ispyDb } from "./db";
 import { warningText } from "./setup-sync";
 import { saveRegistryList, saveRegistryPublication } from "./registry-save";
+import { saveRegistryBrand } from "./registry-records";
 import { syncRegistryNotes } from "./registry-note";
 import { scheduleRecordNotes } from "../publications/brain-notes";
 import { duplicateError } from "../publications/quick-add";
 import { foldPublisherIntoBrand, makeListOf, syncListsToAssignments } from "./merge";
 import { addPublicationToSetup } from "./setup-record";
-import { markCopiesStale, placeListUnder } from "./structure";
+import { placeListUnder } from "./structure";
 import { recheckReviewsNamed } from "../promo-model/registry-links";
 
 /**
@@ -195,56 +196,18 @@ export async function addToSetupAction(formData: FormData) {
   go(back, { notice: `Added to ${result.brandName}'s Publication Setup as a free publication (${result.code}) and linked.` });
 }
 
-class BrandLinkRefused extends Error {}
-
-/** A brand / franchise of a publisher, optionally a PubCommand brand. */
+/** A brand / franchise of a publisher, optionally a PubCommand brand. The rules live in saveRegistryBrand (registry-records.ts). */
 export async function saveBrandAction(formData: FormData) {
   const staff = await requireIspyStaff();
   const back = backPath(formData, "/publications");
-  const id = uuidOrNull(formData.get("id"));
   const publisherId = uuidOrNull(formData.get("publisherId"));
-  const name = text(formData, "name", 200);
-  const linkedBrandId = uuidOrNull(formData.get("pubcommandBrandId"));
-  if (!publisherId || !name) go(back, { error: "A brand needs a publisher and a name." });
-  if (linkedBrandId) {
-    const taken = await ispyDb((tx) => tx.ispyBrand.findFirst({ where: { linkedBrandId, deletedAt: null, ...(id ? { NOT: { id } } : {}) }, select: { name: true } }));
-    if (taken) go(back, { error: `That PubCommand brand is already the iSpy brand ${taken.name}.` });
-  }
-  const previous = id ? await ispyDb((tx) => tx.ispyBrand.findUnique({ where: { id }, select: { name: true } })) : null;
-  // A rename keeps the old name as an alias (as Edit brand and the other records do).
-  const aliases = [...new Set([...list(formData, "aliases"), ...(previous && previous.name !== name ? [previous.name] : [])])].filter((a) => a.trim().toLowerCase() !== name.trim().toLowerCase());
-  const data = { publisherId, name, aliases };
-  if (!id) {
-    const duplicate = await duplicateError("brand", [name, ...data.aliases], { publisherId });
-    if (duplicate) go(back, { error: duplicate });
-  }
-  const row = await ispyDb(async (tx) => {
-    const saved = id ? await tx.ispyBrand.update({ where: { id }, data, select: { id: true } }) : await tx.ispyBrand.create({ data, select: { id: true } });
-    // Its publications carry the PubCommand brand too (what teaches that brand's Brain); a deliberate unlink is remembered.
-    // A new brand with none picked is linked below (ensureOrgBrandForRegistryBrand).
-    if (id || linkedBrandId) {
-      const linked = await applyRegistryBrandLink(tx, saved.id, linkedBrandId);
-      // Throw: the whole save rolls back (a move to another organization's publisher must not half-happen).
-      if (!linked.ok) throw new BrandLinkRefused(linked.error);
-    }
-    const renamed = await renameOrgBrandOf(tx, saved.id, name, previous?.name ?? name);
-    for (const p of await tx.ispyPublication.findMany({ where: { brandId: saved.id }, select: { id: true } })) await markCopiesStale(tx, { publicationId: p.id });
-    return { ...saved, renamed };
-  }).catch((error: unknown) => {
-    if (error instanceof BrandLinkRefused) return { error: error.message };
-    throw error;
-  });
-  if ("error" in row) go(back, { error: row.error });
-  if (row.renamed) await appendOrgAudit(row.renamed.organizationId, { actorId: staff.userId, action: "brand.updated", targetType: "brand", targetId: row.renamed.brandId, metadata: { via: "registry", name } });
-  await audit(staff.userId, id ? "ispy.brand.updated" : "ispy.brand.created", "ispy_brand", row.id, { linked: Boolean(linkedBrandId) });
-  // Unlinked promo fields that name the brand link to its publisher now (after the response; never fails the save).
-  recheckReviewsNamed([name, ...data.aliases], staff.userId, "registry_form");
-  // No PubCommand brand picked: under a publisher linked to an organization, it gets (or makes) that organization's brand.
-  const org = linkedBrandId || id ? null : await ensureOrgBrandForRegistryBrand(row.id, staff.userId).catch((error: unknown) => {
-    console.error("[publications] brand → organization failed", error);
-    return null;
-  });
-  go(back, { notice: org?.status === "created" ? `${name} saved, and added to its organization's brands.` : org?.status === "linked" ? `${name} saved and linked to its organization's brand.` : `${name} saved.` });
+  if (!publisherId) go(back, { error: "A brand needs a publisher and a name." });
+  const result = await saveRegistryBrand(
+    { id: uuidOrNull(formData.get("id")), publisherId, name: text(formData, "name", 200), aliases: list(formData, "aliases"), linkedBrandId: uuidOrNull(formData.get("pubcommandBrandId")) },
+    staff.userId,
+  );
+  if (!result.ok) go(back, { error: result.error });
+  go(back, { notice: result.notice });
 }
 
 export async function deleteBrandAction(formData: FormData) {

@@ -527,17 +527,30 @@ with a `pca_` key.
     aliases become aliases of the survivor, everything above moves across (promos linked to a merged
     publication follow too), the platform audit log records `ispy.publisher.merged` with the reason, the
     agent and the counts, the registry cache is cleared and Brain notes are refreshed for both records.
-  - Publications registry edits, behind **Can make admin changes** (`features/agents/platform-registry-tools.ts`), each
-    with a `reason` (platform audit `agents.admin.registry.*`, plus the record's own audit): `registry_update_publisher`
-    (name, aliases, type, email domains), `registry_update_brand` (name, aliases), `registry_update_publication` (name,
-    aliases, pub code, funnel), `registry_update_guru` (name, aliases), `registry_save_list` (add a list under a
-    publication, or edit one: name, kind, category, synonyms), `registry_link_guru` (put a guru on a publication as
-    editor or contributor, or change the role; staff-set, so auto-map leaves it) and `registry_unlink_guru`. They run
-    the console's own edit code (`features/publications/edit.ts`, `features/ispy/registry-save.ts`): a rename keeps
-    the old name as an alias, pub codes stay unique per publisher, a publication's Publication Setup record takes its
-    new name and code, Publication Setup editors who are a renamed guru take the new name, and Brain notes follow.
-    Records are named by id (find them with `ispy_registry`). Deleting and merging stay with staff and
-    `registry_merge_publishers`.
+  - Publications registry, behind **Can make admin changes** (`features/agents/platform-registry-tools.ts`), each
+    with a `reason` (platform audit `agents.admin.registry.*`, plus the record's own audit). Records are named by id
+    (find them with `ispy_registry`). They run the console's own save code, so the same rules apply: no duplicate
+    names or aliases, a rename keeps the old name as an alias, pub codes unique per publisher, Publication Setup and
+    Brain notes follow.
+    - Create: `registry_create_publication` (under a publisher and optional registry brand, or from a Publication
+      Setup record with `record_id`; aliases, pub code, publication type), `registry_create_brand` (optionally linked
+      to a PubCommand brand), `registry_create_guru` (feed FINPUB or HEALTH, optional publisher).
+    - Edit: `registry_update_publisher` (name, aliases, type, email domains), `registry_update_brand` (name, aliases,
+      `linked_brand_id` to link or unlink a PubCommand brand), `registry_update_publication` (name, aliases, pub code,
+      publication `type`: any key from Console → Admin Settings → Publication types, such as free or pro),
+      `registry_update_guru` (name, aliases), `registry_save_list` (add or edit a list: name, kind, category,
+      synonyms; a list's editorial and dedicated pub codes come from its publication's Publication Setup record).
+    - Move: `registry_move_publication` (another publisher and/or registry brand, or link its Publication Setup
+      record; its lists, mail, inboxes, rules and promos follow, as in the console's publication form).
+    - Gurus on publications: `registry_link_guru` (editor or contributor, or change the role; staff-set, so auto-map
+      leaves it) and `registry_unlink_guru`.
+    - Retire: `registry_retire_publication` is the console's Remove (soft delete, promo links cleared for the link
+      job, inboxes retired) and returns an `undo_batch`; `registry_restore` undoes it within 12 hours.
+    - Publication types: `list_publication_types` (every platform agent) and `save_publication_type` (add, rename,
+      change how the Promo Model grades it, archive or restore; Front-end and Back-end cannot be archived; a new
+      grading re-grades the promos of its publications, as in the console).
+    - Merging stays with `registry_merge_publishers` and staff. The shared brand and guru saves live in
+      `features/ispy/registry-records.ts` (also used by the console's forms).
   - Deliberately left out: deleting or purging organizations and users, deleting a brand that
     has content, passwords, 2FA, impersonation, staff changes and domains.
   - Read anything (`features/agents/platform-audit-tools.ts`): `describe_data` lists every model and
