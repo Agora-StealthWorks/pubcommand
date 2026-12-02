@@ -9,6 +9,7 @@ import { INSIGHT_TOOLS } from "./insight-tools";
 import { ISPY_TOOLS } from "./ispy-tools";
 import { PUBLICATION_TOOLS } from "./publication-tools";
 import { APP_TOOLS } from "./app-tools";
+import { BUILDER_TOOLS } from "./builder-tools";
 import { USAGE_TOOLS } from "./usage-tools";
 import { REPORTING_TOOLS } from "./reporting-tools";
 import { SUPPORT_TOOLS } from "./support-tools";
@@ -644,7 +645,7 @@ const forOrganizations = (tool: Tool): Tool => (tool.name === "whoami" ? tool : 
 
 /** Every tool, before the per-agent filter (`available`). Console → AI Agents → Permissions lists them (catalog.ts). */
 export function allTools(): Tool[] {
-  return [...ORG_TOOLS.map(forOrganizations), ...BRAIN_TOOLS, ...PLATFORM_TOOLS, ...USAGE_TOOLS, ...PLATFORM_AUDIT_TOOLS, ...PLATFORM_ORG_TOOLS, ...PUBLICATION_TOOLS, ...APP_TOOLS, ...ISPY_TOOLS, ...SUPPORT_TOOLS, ...REPORTING_TOOLS, ...INSIGHT_TOOLS, ...PROMO_MODEL_TOOLS, ...PROMO_DEDUPE_TOOLS, ...REGISTRY_MERGE_TOOLS, ...ORG_REGISTRY_TOOLS, ...CONSOLE_TOOLS, ...CALENDAR_TOOLS, ...CHART_TOOLS];
+  return [...ORG_TOOLS.map(forOrganizations), ...BRAIN_TOOLS, ...PLATFORM_TOOLS, ...USAGE_TOOLS, ...PLATFORM_AUDIT_TOOLS, ...PLATFORM_ORG_TOOLS, ...PUBLICATION_TOOLS, ...APP_TOOLS, ...ISPY_TOOLS, ...SUPPORT_TOOLS, ...REPORTING_TOOLS, ...INSIGHT_TOOLS, ...PROMO_MODEL_TOOLS, ...PROMO_DEDUPE_TOOLS, ...REGISTRY_MERGE_TOOLS, ...ORG_REGISTRY_TOOLS, ...CONSOLE_TOOLS, ...CALENDAR_TOOLS, ...CHART_TOOLS, ...BUILDER_TOOLS];
 }
 
 export function toolsFor(ctx: AgentContext) {

@@ -35,3 +35,12 @@ Permissions: `forms.read` (see forms and aggregate results), `forms.write` (buil
 - Spam (honeypot, too-fast) is flagged and kept, never discarded.
 - Deleting responses takes an explicit scope; "all" needs the form title typed back.
 - The AI and the Brain (`teachBrain`, sourceRef `form:<id>`) get aggregates only. Free values shared by fewer than 3 people are left out.
+
+## AI agents
+
+Agents use Forms through PubCommand's MCP server (`docs/AI-AGENTS.md`), with the same permissions as a person:
+
+- **Create, publish, close, notify and share, themes, folders, delete responses**: plain page forms, so `open_page` / `submit_form` drive them (create: `/forms`, "Create and open the builder" with `title` and `starter`; publish or close: the "Publish" / "Close form" button on `/forms/<id>`).
+- **The builder** (fields, show/hide and skip rules, ending rules, settings) saves from the browser as JSON, so it has its own tools: `get_form_builder` (the form as the builder holds it, `publish_problems`, every field type with its config keys and defaults, themes and folders, a rule guide) and `save_form_builder` (fields as the whole list, end rules as the whole list, settings merged; runs `saveForm`). `modules/forms/agent-save.ts` does the merge: a field with a saved id keeps what is not sent, new fields start from their type's defaults, choices may be plain strings, and a field may carry a short name of the agent's own as its id so rules can point at it. Anything not recognised (a key, a config option the type does not use, an unknown type) comes back in a `warning`, because it was not saved.
+- **Responses**: `get_form_responses` returns the Results table as JSON (answers as plain text, newest first) and needs `forms.export`, like the table itself.
+- The endpoint is `/agent-api/forms/<id>` (`apps/web/src/app/sites/org/[slug]/agent-api/forms/[formId]/route.ts`); it answers only requests with a valid agent pass.

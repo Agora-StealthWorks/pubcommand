@@ -18,9 +18,9 @@ import { newBlockId } from "../../../../../modules/funnels/blocks";
  */
 
 /** Changing tools: every organization agent (the app checks its access); platform agents only with "Can make admin changes". */
-const canSubmit = (ctx: AgentContext) => ctx.scope === "organization" || ctx.allowAdminActions;
+export const canSubmit = (ctx: AgentContext) => ctx.scope === "organization" || ctx.allowAdminActions;
 
-async function bridgeAgent(ctx: AgentContext, args: Record<string, unknown>, submitting: boolean): Promise<BridgeAgent & { brands: { id: string; name: string; slug: string; niche: string | null }[] }> {
+export async function bridgeAgent(ctx: AgentContext, args: Record<string, unknown>, submitting: boolean): Promise<BridgeAgent & { brands: { id: string; name: string; slug: string; niche: string | null }[] }> {
   const base = { userId: ctx.agent.userId, agentId: ctx.agent.id, tokenId: ctx.tokenId, homeOrganizationId: ctx.organization.id };
   if (ctx.scope === "platform") {
     if (submitting && !ctx.allowAdminActions) throw new ToolError('This platform agent is read-only. A super admin can turn on "Can make admin changes" in the console.');
