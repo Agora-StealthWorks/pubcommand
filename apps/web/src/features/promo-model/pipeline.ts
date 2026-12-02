@@ -657,7 +657,8 @@ export async function afterReview(input: { organizationId: string; brandId: stri
   // The detected details, the review's OFFER publisher and product and its INTEL expert fill the promo's empty registry
   // links (never a new registry record; what does not match goes to Publications → Unlinked promo fields).
   const offer = parseOffer(input.sections.OFFER ?? "");
-  await linkPromoRegistry(input.promoId, reviewLinkHints(offer, next, input.detected)).catch(
+  // The analyzer teaches the Brain notes right after (with the new links), so no separate re-teach here.
+  await linkPromoRegistry(input.promoId, reviewLinkHints(offer, next, input.detected), { reteach: false }).catch(
     (error: unknown) => console.error("[promo-model] registry link failed", error),
   );
   const [analyses, predictions] = await Promise.all([

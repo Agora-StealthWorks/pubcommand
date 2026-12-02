@@ -45,6 +45,7 @@ import { promoModelLinkRegistry } from "./promo-model-link-registry";
 import { promoModelModelWatch } from "./promo-model-model-watch";
 import { promoModelPlayground } from "./promo-model-playground";
 import { promoModelPull } from "./promo-model-pull";
+import { promoModelReteachNotes } from "./promo-model-reteach-notes";
 import { promoModelScoreUnscored } from "./promo-model-score-unscored";
 import { publicationsAutoMap } from "./publications-auto-map";
 import { promoModelResultsRecords } from "./promo-model-results-records";
@@ -115,6 +116,7 @@ export const JOBS: JobDefinition[] = [
   publicationsAutoMap,
   publicationsBrainSync,
   promoModelPull,
+  promoModelReteachNotes,
   promoModelScoreUnscored,
   promoModelResultsRecords,
   promoSheetsSync,

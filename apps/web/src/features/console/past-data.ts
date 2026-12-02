@@ -118,6 +118,7 @@ export async function copyPackagerIntoConsole(): Promise<SyncCounts> {
           brandId: brand.id,
           kind: example.kind,
           publication: example.publication,
+          publicationRefId: example.publicationRefId,
           niche: example.niche,
           title: example.title,
           content: example.content,

@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { componentSpec } from "../../../../../modules/promo-studio/packager";
 import { parseTags } from "../../../../../modules/promo-studio/training";
 import { promoAction } from "../promos/guard";
-import { syncBestPerformers } from "./training";
+import { resolveExamplePublication, syncBestPerformers } from "./training";
 
 const LIB = "/promo-studio/training";
 const field = (formData: FormData, key: string, max = 300) => String(formData.get(key) ?? "").trim().slice(0, max);
@@ -32,11 +32,15 @@ export async function saveExample(formData: FormData) {
   const title = field(formData, "title", 200);
   const content = String(formData.get("content") ?? "").replace(/\r\n/g, "\n").trim().slice(0, 60000);
   if (!title || content.length < 20) go("error", "An example needs a title and the copy itself.");
+  const typed = field(formData, "publication", 120);
+  // Editing without touching the publication keeps its link as it is (the box shows the registry name).
+  const kept = id && typed === field(formData, "publicationShown", 120) ? await ownExample(ctx, id) : null;
   const data = {
     kind,
     title,
     content,
-    publication: field(formData, "publication", 120) || null,
+    // The typed publication links to the Publications registry when it names one (else the text is kept).
+    ...(kept ? { publicationRefId: kept.publicationRefId, publication: kept.publication } : await resolveExamplePublication(ctx.resolved.id, typed)),
     tags: parseTags(field(formData, "tags", 400)),
     note: field(formData, "note", 500) || null,
   };

@@ -157,6 +157,21 @@ These promos have already mailed, so they are scored as **backtests**: they show
 never count in Tracking. A promo that already has a prediction is never scored again. If it stops at the spending limit,
 click **Run now** again to start a new run with a fresh limit.
 
+## Refresh promo Brain notes
+
+Each analysed promo has notes in the Brain (its review, its facts and its copy). They name the promo's publisher,
+publication and gurus from **Publications**. When you change a promo's links (for example with **Save links** on the
+promo, or **Link** under Publications → Unlinked promo fields), its notes are refreshed by themselves a moment later.
+To refresh all of them at once, for example after a big clean-up in Publications:
+
+1. First a dry run: ask a platform AI agent to run the job **promo-model.reteach-notes** with **dryRun** (the MCP
+   `run_job` tool). It tells you how many notes would change. Nothing is written.
+2. Go to **Usage → Jobs → promo-model.reteach-notes** and click **Run now**.
+3. Open the run to see the counts: notes changed, unchanged, and kept because someone edited them.
+
+It uses the analysis already saved, so it costs nothing (no AI) and does not re-score anything. Notes someone edited
+by hand in the Brain are left as they are. It also runs by itself once a week.
+
 ## Turn sharing between organizations on or off
 
 The **Sharing** tab decides whether organizations can see other organizations' promos that are set to **All

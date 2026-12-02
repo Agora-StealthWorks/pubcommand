@@ -1,6 +1,6 @@
 import { execSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -24,6 +24,7 @@ vi.mock("@/lib/console-workspace", () => ({ ensureConsoleOrganization: async () 
 import { importOxfordHub, oxfordhubLinkHints } from "./oxfordhub-import";
 import { createVaultPromo } from "./brain-vault-import";
 import { clearRegistryCache } from "../promo-model/registry-links";
+import { resolveExamplePublication } from "../packager/training";
 
 const read = (id: string) =>
   platformTx((tx) =>
@@ -71,6 +72,13 @@ describe("console imports link promos to the registry", () => {
       { id: `miss-${suffix}`, filename: `Unmatched ${S}.txt`, publisher: `Nobody House ${S}`, product: `Mystery Letter ${S}`, gurus: [`Mystery Guru ${S}`], inputType: "text" },
     ];
     writeFileSync(join(dir, "reviews.json"), JSON.stringify(reviews));
+    // Each promo has one supplemental lift note: it becomes a Packager training example.
+    for (const r of reviews) {
+      const folder = join(dir, "files", r.id);
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(join(folder, "supplemental.json"), JSON.stringify([{ id: `f-${r.id}`, filename: "lift.txt", category: "lift notes" }]));
+      writeFileSync(join(folder, `sup__f-${r.id}__lift.txt`), "Lift note copy. ".repeat(20));
+    }
     const result = await importOxfordHub({ dir, apply: true });
     expect(result.applied).toBe(true);
     const made = await platformTx((tx) => tx.promo.findMany({ where: { organizationId: ids.org, source: { in: reviews.map((r) => `oxfordhub:${r.id}`) } }, select: { id: true, source: true } }));
@@ -90,6 +98,18 @@ describe("console imports link promos to the registry", () => {
     // Audited per promo.
     const audits = await platformTx((tx) => tx.auditLog.findMany({ where: { organizationId: ids.org, action: "promo.created", targetId: { in: made.map((p) => p.id) } } }));
     expect(audits.map((a) => a.targetType)).toEqual(["promo", "promo"]);
+
+    // Training examples link the promo's registry publication by id; the publisher text stays only without a link.
+    const examples = await platformTx((tx) => tx.promoTrainingExample.findMany({ where: { organizationId: ids.org, source: "oxfordhub" }, select: { promoId: true, publication: true, publicationRefId: true } }));
+    expect(examples.find((e) => e.promoId === byId.get(`ok-${suffix}`))).toEqual({ promoId: byId.get(`ok-${suffix}`), publication: null, publicationRefId: ids.publication });
+    expect(examples.find((e) => e.promoId === missId)).toEqual({ promoId: missId, publication: `Nobody House ${S}`, publicationRefId: null });
+  });
+
+  it("training examples: a pub code or name links the registry publication, anything else stays text", async () => {
+    expect(await resolveExamplePublication(ids.org, CODE.toLowerCase())).toEqual({ publicationRefId: ids.publication, publication: null });
+    expect(await resolveExamplePublication(ids.org, `import letter ${S}`)).toEqual({ publicationRefId: ids.publication, publication: null });
+    expect(await resolveExamplePublication(ids.org, `Unknown Letter ${S}`)).toEqual({ publicationRefId: null, publication: `Unknown Letter ${S}` });
+    expect(await resolveExamplePublication(ids.org, "  ")).toEqual({ publicationRefId: null, publication: null });
   });
 
   it("brain vault: the organization and the folder's pub code become links, never text", async () => {

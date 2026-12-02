@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { slugifyName } from "@pubcommand/core";
-import { rawPrisma, tenantDb, type Prisma } from "@pubcommand/db";
+import { appendOrgAudit, rawPrisma, tenantDb, type Prisma } from "@pubcommand/db";
 import splitRules from "../../../../../scripts/brain-split.mta.json";
 import { classifyNote, compileRules, publicationsFromTable, type ClassifierRules } from "../../../../../modules/knowledge/classify";
 import { frameNote } from "../../../../../modules/knowledge/industry-lens";
@@ -10,6 +10,7 @@ import { decodeText, exportDecision, MTA_EXPORT_RULES, planVaultImport, type Exi
 import { cleanPromoTitle, codeFromFileName, isOrderForm, parseVaultPromoPath, pptxText, promoFieldsFromVault, type VaultPromoPath } from "../../../../../modules/promo-studio/vault-promos";
 import { asNiche } from "../main-brain/import";
 import { linkPromoRegistry } from "../promo-model/registry-links";
+import { resolveExamplePublication } from "../packager/training";
 import { reframeMainBrainNotes } from "../main-brain/lens";
 import { copyPackagerIntoConsole, copyVideosIntoConsole, syncPromosToMasterBrain } from "./past-data";
 
@@ -71,8 +72,9 @@ export async function createVaultPromo(input: {
   // The original Word/PowerPoint files are not stored: they would fill the database. The text is kept, and the
   // vault path (source) and file name say where the original lives.
   if (analyzable) await db.promoBulkJob.create({ data: { organizationId: org.id, brandId: brand.id, promoId: promo.id, actorId: null } });
-  await db.auditLog.create({ data: { organizationId: org.id, action: "promo.created", targetType: "promo", targetId: promo.id, metadata: { via: "import-brain-vault" } } });
-  await linkPromoRegistry(promo.id, { publisher: [brand.name, org.name], product: parsed.code }).catch((error: unknown) => console.error("[brain-vault] registry link failed", error));
+  await appendOrgAudit(org.id, { action: "promo.created", targetType: "promo", targetId: promo.id, metadata: { via: "import-brain-vault" } });
+  // A new promo: no Brain notes to re-teach yet (its analysis teaches them).
+  await linkPromoRegistry(promo.id, { publisher: [brand.name, org.name], product: parsed.code }, { reteach: false }).catch((error: unknown) => console.error("[brain-vault] registry link failed", error));
   return { id: promo.id, queued: analyzable };
 }
 
@@ -289,7 +291,7 @@ export async function importBrainVault(input: { dir: string; orgSlug?: string | 
         updated += 1;
       }
     }
-    await db.auditLog.create({ data: { organizationId: org.id, action: "brain.vault_imported", targetType: "brand", targetId: brand.id, metadata: { created, updated, via: "import-brain-vault" } } });
+    await appendOrgAudit(org.id, { action: "brain.vault_imported", targetType: "brand", targetId: brand.id, metadata: { created, updated, via: "import-brain-vault" } });
     log(`${brand.name} Brain: ${created} created, ${updated} updated.`);
   }
 
@@ -322,9 +324,14 @@ export async function importBrainVault(input: { dir: string; orgSlug?: string | 
       const text = await docText(file);
       if (text.length < 100) continue;
       const name = file.path.split("/").pop()!;
-      await db.promoTrainingExample.create({
-        data: { organizationId: org.id, brandId: brand.id, kind: "order-form", publication: codeFromFileName(name), niche: brand.niche ?? "general", title: cleanPromoTitle(name).slice(0, 200), content: text.slice(0, 60_000), source: "vault", sourceRef: `vault:${file.path}`, tags: ["brain-vault"] },
+      // The file name's pub code links the example to its registry publication; the code is kept as text only when it
+      // names none.
+      const publication = await resolveExamplePublication(org.id, codeFromFileName(name));
+      const example = await db.promoTrainingExample.create({
+        data: { organizationId: org.id, brandId: brand.id, kind: "order-form", ...publication, niche: brand.niche ?? "general", title: cleanPromoTitle(name).slice(0, 200), content: text.slice(0, 60_000), source: "vault", sourceRef: `vault:${file.path}`, tags: ["brain-vault"] },
+        select: { id: true },
       });
+      await appendOrgAudit(org.id, { action: "packager.example.created", targetType: "promo_training_example", targetId: example.id, metadata: { via: "import-brain-vault" } });
       created += 1;
     }
     log(`Packager training: ${created} order-form examples added.`);

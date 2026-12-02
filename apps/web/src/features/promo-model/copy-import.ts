@@ -481,7 +481,7 @@ async function importCopy(options: CopyImportOptions): Promise<CopyImportResult>
             tx.promoDuplicateFlag.createMany({ data: [{ leftPromoId: left, rightPromoId: right, leftOrgId, rightOrgId, rule: f.rule, score: f.score, reason: `Possible duplicate (${f.rule}), found by the copy import.` }], skipDuplicates: true }),
           );
         }
-        await linkPromoRegistry(promo.id, { publisher: entry.publisher ?? null }).catch((error: unknown) => console.error("[promo-model] copy import: registry link failed", error));
+        await linkPromoRegistry(promo.id, { publisher: entry.publisher ?? null }, { reteach: false }).catch((error: unknown) => console.error("[promo-model] copy import: registry link failed", error));
         list(result.promoIds, promo.id);
         list(result.versionIds, version.id);
       } catch (error) {

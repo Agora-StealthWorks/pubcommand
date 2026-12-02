@@ -161,6 +161,30 @@ export async function backfillLinks(organizationId: string, brandId: string, lim
   return emails.length + videos.length;
 }
 
+/**
+ * Every brand with emails or videos not yet linked to the registry (captures from before the registry links, and
+ * VidRipper videos, which no Gmail sync touches), each backfilled with a small bound. Run by intel.video-capture.
+ */
+export async function backfillAllRegistryLinks(perBrand = 100): Promise<number> {
+  const brands = await platformTx(async (tx) => {
+    const [emails, videos] = await Promise.all([
+      tx.intelEmail.findMany({ where: { deletedAt: null, registryLinkedAt: null }, distinct: ["organizationId", "brandId"], select: { organizationId: true, brandId: true }, take: 200 }),
+      tx.intelVideo.findMany({ where: { deletedAt: null, registryLinkedAt: null, extractionStatus: "DONE" }, distinct: ["organizationId", "brandId"], select: { organizationId: true, brandId: true }, take: 200 }),
+    ]);
+    const seen = new Map<string, { organizationId: string; brandId: string }>();
+    for (const row of [...emails, ...videos]) seen.set(`${row.organizationId}:${row.brandId}`, row);
+    return [...seen.values()];
+  });
+  let linked = 0;
+  for (const { organizationId, brandId } of brands) {
+    linked += await backfillLinks(organizationId, brandId, perBrand).catch((error: unknown) => {
+      console.error("[intel] registry backfill failed", organizationId, brandId, error);
+      return 0;
+    });
+  }
+  return linked;
+}
+
 /** Re-link every email and video of a brand (after gurus or lists change in Publications). Bounded per call. */
 export async function relinkAll(organizationId: string, brandId: string, limit = 3000): Promise<number> {
   const db = tenantDb(organizationId);
