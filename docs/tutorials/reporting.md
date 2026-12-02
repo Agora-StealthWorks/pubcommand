@@ -24,7 +24,7 @@ The numbers come from PubCommand's daily reports; nobody in your organization ne
 ## See sales
 1. Open **Reporting** in the sidebar. **Sales** opens.
 2. Pick the dates at the top (it starts on **Yesterday**), and any filters you want.
-3. Choose **Group by**: Creative code, Pub or Affiliate.
+3. Choose **Group by**: Creative code, Pub or Affiliate. Affiliates show by their name in **Publications**: a sheet name that is another name of a publisher or brand (for example a brand that was folded into another) shows under that record.
 4. Click a row to see its breakdown. Click a column name to sort.
 
 ## See list sizes

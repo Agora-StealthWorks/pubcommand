@@ -122,14 +122,17 @@ Use this when a brand's publications belong under another brand (for example, a 
 1. Open **Brands**, search for the brand and open it.
 2. Click **Move publications to another brand (N)**.
 3. Under **New brand**, pick the brand. Each brand shows its publisher in brackets.
-4. Tick **Yes, move all N publications and their lists, emails and promos**.
-5. Click **Move N publications**.
+4. Leave **Then remove … and keep its name as another name of the new brand** ticked if the old brand should disappear (most of the time).
+5. Tick **Yes, move all N publications and their lists, emails and promos**.
+6. Click **Move N publications**.
 
 What it does:
 
 - Every publication of the brand moves to the brand you picked, with its lists, emails, inboxes and promos. If the new brand is under another publisher, they move to that publisher too.
 - Each publication keeps its name, pub code and Publication Setup record.
-- The old brand stays, empty. Remove it afterwards if you no longer need it.
+- With **Then remove …** ticked and everything moved, the old brand is removed and its name becomes an **Also called** name of the new brand. Reporting's Affiliate, promos and the Brain then show the new brand wherever the old name appears, including sales sheets that still use it. You land on the new brand's page.
+- Unticked (or if some publications could not move), the old brand stays. A brand with no publications shows **Fold into another brand** instead: pick the brand and click **Fold … in** to do the same later.
+- A brand linked to a PubCommand organization's brand can't be removed this way: unlink it first (**Edit brand** → PubCommand brand: not linked).
 - The green message says how many moved and names any that didn't, with the reason. Two reasons are possible: the publication's **Publication Setup** record belongs to a different PubCommand brand than the one you picked (its record decides its brand), or its pub code is already used under the new publisher.
 
 ## Merge duplicate lists (iSpy → Lists)

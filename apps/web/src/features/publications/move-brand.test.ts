@@ -6,7 +6,7 @@ import { platformTx, rawPrisma, tenantDb } from "@pubcommand/db";
 // Outside a request: work scheduled for after the response is dropped (Brain notes).
 vi.mock("next/server", () => ({ after: () => undefined }));
 
-const { moveBrandPublications, loadMoveTargets, moveBrandNotice } = await import("./move-brand");
+const { moveBrandPublications, loadMoveTargets, moveBrandNotice, foldEmptyBrand } = await import("./move-brand");
 
 /**
  * "Move publications to another brand" (move-brand.ts): publications move to the picked brand (another publisher too)
@@ -46,6 +46,10 @@ describe("moving a brand's publications to another brand", () => {
       ids.orgFrom = (await tx.ispyBrand.create({ data: { publisherId: ids.pubrOrg, name: `Org Old ${S}` } })).id;
       ids.orgInto = (await tx.ispyBrand.create({ data: { publisherId: ids.pubrOrg, name: `Org New ${S}`, linkedBrandId: ids.brand } })).id;
       ids.p4 = (await tx.ispyPublication.create({ data: { publisherId: ids.pubrOrg, brandId: ids.orgFrom, name: `Letter Four ${S}`, linkedCalendarPublicationId: ids.cal2, linkedBrandId: ids.brand, linkedOrganizationId: ids.org } })).id;
+      // A removed publication of Founders (fold across publishers must not give it Paradigm's brand).
+      ids.gone = (await tx.ispyPublication.create({ data: { publisherId: ids.pubrA, brandId: ids.from, name: `Gone Letter ${S}`, deletedAt: new Date() } })).id;
+      // An empty brand linked to a PubCommand brand: never folded.
+      ids.linkedEmpty = (await tx.ispyBrand.create({ data: { publisherId: ids.pubrA, name: `Linked Empty ${S}`, linkedBrandId: ids.brand } })).id;
       ids.l1 = (await tx.ispyList.create({ data: { publisherId: ids.pubrA, publicationId: ids.p1, name: `Letter One Daily ${S}` } })).id;
     });
   });
@@ -110,5 +114,32 @@ describe("moving a brand's publications to another brand", () => {
     expect(result).toMatchObject({ ok: true, moved: [`Letter Four ${S}`], skipped: [] });
     const p4 = await platformTx((tx) => tx.ispyPublication.findUnique({ where: { id: ids.p4 }, select: { brandId: true, linkedCalendarPublicationId: true } }));
     expect(p4).toEqual({ brandId: ids.orgInto, linkedCalendarPublicationId: ids.cal2 });
+  });
+
+  it("folds an emptied brand into another: removed, its name kept as an alias", async () => {
+    // Founders still has Letter Two and Letter Three (skipped above): refused.
+    expect(await foldEmptyBrand(ids.from, ids.into, ids.user)).toMatchObject({ ok: false });
+    // Org Old is empty after the record move: folded.
+    const result = await foldEmptyBrand(ids.orgFrom, ids.orgInto, ids.user);
+    expect(result).toMatchObject({ ok: true, aliasesAdded: [`Org Old ${S}`] });
+    const [from, into] = await platformTx((tx) =>
+      Promise.all([
+        tx.ispyBrand.findUnique({ where: { id: ids.orgFrom }, select: { deletedAt: true } }),
+        tx.ispyBrand.findUnique({ where: { id: ids.orgInto }, select: { aliases: true, deletedAt: true } }),
+      ]),
+    );
+    expect(from?.deletedAt).not.toBeNull();
+    expect(into).toEqual({ aliases: [`Org Old ${S}`], deletedAt: null });
+    const audit = await platformTx((tx) => tx.platformAuditLog.findFirst({ where: { action: "ispy.brand.merged", targetId: ids.orgFrom }, select: { metadata: true } }));
+    expect(audit?.metadata).toMatchObject({ into: ids.orgInto, intoName: `Org New ${S}`, fromName: `Org Old ${S}`, via: "fold" });
+  });
+
+  it("refuses a linked brand, and a cross-publisher fold drops the brand from removed publications", async () => {
+    expect(await foldEmptyBrand(ids.linkedEmpty, ids.into, ids.user)).toMatchObject({ ok: false });
+    // Empty Founders of its last live publications, then fold it into Paradigm (another publisher).
+    await platformTx((tx) => tx.ispyPublication.updateMany({ where: { brandId: ids.from, deletedAt: null }, data: { brandId: null } }));
+    expect(await foldEmptyBrand(ids.from, ids.into, ids.user)).toMatchObject({ ok: true, aliasesAdded: [`Founders ${S}`] });
+    const gone = await platformTx((tx) => tx.ispyPublication.findUnique({ where: { id: ids.gone }, select: { brandId: true, publisherId: true } }));
+    expect(gone).toEqual({ brandId: null, publisherId: ids.pubrA });
   });
 });

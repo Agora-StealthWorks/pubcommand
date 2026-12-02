@@ -38,7 +38,7 @@ export default async function BrandProfilePage({ params, searchParams }: { param
         }
       />
       <BrandEditForm brand={b.brand} linkedBrandId={b.linkedBrand?.id ?? null} orgBrands={b.organization?.brands ?? null} />
-      <BrandMoveForm brand={b.brand} count={b.publications.length} targets={targets} />
+      <BrandMoveForm brand={b.brand} count={b.publications.length} linked={Boolean(b.linkedBrand)} targets={targets} />
 
       <Section title="Record">
         <Facts
