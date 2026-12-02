@@ -3,6 +3,7 @@ import { platformTx, rawPrisma, tenantDb } from "@pubcommand/db";
 import { mainBrain } from "@/features/main-brain/db";
 import { Badge, Button } from "@pubcommand/ui";
 import Link from "next/link";
+import { CONSOLE_AGENTS_TABS, SubTabs } from "@/components/sub-tabs";
 import { TableScroll } from "@/components/table-scroll";
 import { Denied, Flash, PageHeader } from "@/components/ui";
 import { AgentKeyForm } from "@/features/agents/key-form";
@@ -57,6 +58,7 @@ export default async function PlatformAgentsPage({ searchParams }: { searchParam
         title="AI Agents"
         description="Platform agents belong to a super admin and work on the whole platform: the Master Brain, monitoring, every organization's Brain, and (when allowed) audited admin changes. Below them, every organization's agents."
       />
+      <SubTabs tabs={CONSOLE_AGENTS_TABS} active="agents" />
       <Flash error={query.error} notice={query.notice} />
       <section className="rounded-xl border border-line bg-white p-4">
         <h2 className="text-lg font-semibold">Platform agents</h2>

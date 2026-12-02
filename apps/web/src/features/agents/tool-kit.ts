@@ -12,6 +12,12 @@ export type Tool = {
   description: string;
   inputSchema: JsonSchema;
   readOnly: boolean;
+  /**
+   * The app permission an organization agent needs to run it, when it is more than reading the app
+   * (e.g. "websites.write"). Shown on Console → AI Agents → Permissions; the read permission is
+   * found from `available` (features/agents/catalog.ts). The tool still checks it in `run`.
+   */
+  permission?: string;
   /** Shown in tools/list only when this returns true. */
   available: (ctx: AgentContext) => boolean;
   run: (ctx: AgentContext, args: Record<string, unknown>) => Promise<ToolResult>;
