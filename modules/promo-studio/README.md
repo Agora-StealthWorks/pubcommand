@@ -34,11 +34,11 @@ One promo in, one streamed written review out (watched live), then a blind **Pro
 
 ## The analysis pipeline
 
-1. **Upload** (`features/promos/actions.ts#createPromo`): a .docx, .pdf, .txt or pasted copy, the promo's **publisher and at least one guru** from the Publications registry (required: the form's cascading pickers, `features/promo-model/ui/new-promo-registry.tsx`; a publication fills its publisher and its only editor; the server action refuses without them before saving anything and saves them as set by staff), plus optional: the creative code (asked next to the publication, with Reporting's creative codes for the publication's pub code suggested, `reporting-results.ts#suggestCreativeCodes` via `actions.ts#suggestReportingCodes`; saved as the promo's one `creative` row in `promo_codes`; its first three characters are the product; results and the Mail date come from Reporting by it), front-end or back-end (`promos.bucket`), planned mail month (`promos.mail_month`) and the details (publication/product, type…). The text is extracted (`extractSource`); the original file is kept in `promo_files`. The promo goes to `QUEUED` and the run starts with `after()`, so the request returns at once.
+1. **Upload** (`features/promos/actions.ts#createPromo`): a .docx, .pdf, .txt or pasted copy, the promo's **publisher and at least one guru** from the Publications registry (required: the form's cascading pickers, `features/promo-model/ui/new-promo-registry.tsx`; a publication fills its publisher and its only editor; the server action refuses without them before saving anything and saves them as set by staff), plus optional: the creative code (asked next to the publication, with Reporting's creative codes for the publication's pub code suggested, `reporting-results.ts#suggestCreativeCodes` via `actions.ts#suggestReportingCodes`; saved as the promo's one `creative` row in `promo_codes`; its first three characters are the product; results and the Mail date come from Reporting by it), front-end or back-end (`promos.bucket`), planned mail month (`promos.mail_month`) and the details (price, promo type, status). The form has no Publisher, Guru(s) or Product text fields: the publisher, publication and gurus are registry links only, and the legacy text columns (`promos.publisher`, `product`, `gurus`) are never written by the upload form, the Details tab (`updatePromoDetails`) or the analysis. The text is extracted (`extractSource`); the original file is kept in `promo_files`. The promo goes to `QUEUED` and the run starts with `after()`, so the request returns at once.
 2. **Context** (`features/promos/server.ts#gatherContext`), all sent as a second system block after the cached instructions:
    - the brand and its reader (`brandPromptContext`), never a hardcoded avatar;
    - the brand's publications and editors from Publication Setup;
-   - **attribution directive**: `matchDirectory` (prompt.ts) finds editors and publications named in the copy (whole-word names, codes only in brackets) before the call, and the model is told the publisher is the brand. Afterwards `detectedFrom` (stored.ts) uses the code match over the model's guess;
+   - **attribution directive**: `matchDirectory` (prompt.ts) finds editors and publications named in the copy (whole-word names, codes only in brackets) before the call, and the model is told the publisher is the brand. Afterwards `detectedFrom` (stored.ts) uses the code match over the model's guess. The detected publisher, product and gurus are not stored as text: they go to `afterReview` as registry hints (`reviewLinkHints`, ahead of the OFFER publisher and the breakdown's product and expert) and only fill empty registry links (exact name, alias or pub code; the rest goes to Publications → Unlinked promo fields);
    - the matched publication's prompt block and the matched editors' profiles (bio, credentials, track record);
    - up to three related notes from the brand's Brain (never promo reviews, promo notes or the `Promo model` folder);
    - **no real-world results**: since Promo Model v1 the review gets no calibration examples, best performers or results-derived lessons (the firewall, plan §7.2). Its text never feeds the prediction;
@@ -58,7 +58,7 @@ One promo in, one streamed written review out (watched live), then a blind **Pro
    - `max_tokens` → the run is saved as an **incomplete** version (finished sections kept, the rest listed). It never replaces a complete review: `currentAnalysis` (stored.ts) picks the newest complete version, so the promo keeps its previous review and score, the page says the latest run stopped early and offers Re-analyze, and History shows the incomplete version with what it finished. With no earlier review, the partial one is shown with no score.
    - No sections at all → `FAILED`.
 6. **No review score.** New reviews have no 1-10 score (`promo_analyses.score` and `promos.effectiveness_score` stay empty; old values are kept and shown on old reviews). Reading ease and grade are still computed locally (`readability`). The prediction is the Promo Model's (below).
-7. **Brain** (`teachAnalysis`): three notes in the brand's Brain through `teachBrain()` with stable `sourceRef`s: the review (`promo:<id>`, folder "Promo reviews"), the promo's facts from `INTEL` (`promo-intel:<id>`, "Promo facts"), and the promo's own copy (`promo-copy:<id>`, "Promo copy").
+7. **Brain** (`teachAnalysis`): three notes in the brand's Brain through `teachBrain()` with stable `sourceRef`s: the review (`promo:<id>`, folder "Promo reviews"), the promo's facts from `INTEL` (`promo-intel:<id>`, "Promo facts"), and the promo's own copy (`promo-copy:<id>`, "Promo copy"). They are written after step 8 has filled the registry links, and their Publisher, Editor and Product lines come from those links (`registry-links.ts#loadPromoBrainMeta`: registry names, the publication as "Name (CODE)"), with a **Publications registry** line holding the linked ids in the registry notes' own keys (`registry:publisher:<id>`, `registry:publication:<id>`, `registry:guru:<id>`, as `publications.brain-sync` keys them). The detected (or old typed) text appears only for a kind with no link.
 
 8. **Breakdown and prediction** (`features/promo-model/pipeline.ts#afterReview`): the promo breakdown (about, big idea, mechanism, expert, product, price, payment, premiums, guarantee, urgency, the tease and best guess) is parsed from the OFFER, TEASE and INTEL sections (`review-parse.ts`) into `promos.breakdown`, unless staff edited it; then the blind prediction starts in the background (skipped when this copy already has one).
 
@@ -192,14 +192,32 @@ index; counts are the filtered length, no per-row queries), with the pure parts 
   the create form at `/promo-studio/new`. Never shows money (revenue, orders, price).
 - The layout no longer has a promo-list sidebar: every tab renders full width. The Promo Directory has no tab bar (it
   is its own sidebar item); the tool tab bar (`InsightsNav`) starts with **Upload & score** (`/promo-studio/new`), and a
-  promo profile shows "← Promo Directory". The publishers/gurus entity tab (`/promo-studio/directory`)
-  is labelled **Publishers & gurus**.
+  promo profile shows "← Promo Directory".
+
+### Publishers & gurus (standard records, read-only)
+
+`/promo-studio/publishers` (tool tab **Publishers & gurus**; the console mirror re-exports it) lists the standard
+records: the Publications registry's publishers and gurus the organization may see (`orgRegistry`, so another
+organization's hidden publisher never shows; the console sees the whole registry). Gurus are the editors:
+contributor-only gurus (support staff) are left out, and publishing groups appear only when a promo links to one.
+Each record shows how many of the organization's live promos link to it **by id** (`promos.publisher_ref_id`,
+`promo_gurus`; deleted, merged and "Platform admins only" promos left out; a member limited to one brand counts only
+that brand; the console counts every organization) and links to the Promo Directory filtered by it
+(`/promo-studio?pid=<id>&org=ours` or `?guru=<id>&org=ours`). By default only records with promos are listed;
+**Show all** lists the rest. Nothing on the page can be edited: "Names are kept in one place: ask your platform admin to
+change them in Publications." Data: `features/promos/standard-records.ts` (`countRegistryLinks`, `standardRecordsView`
+pure; `loadStandardRecords`).
+
+The old per-brand page at `/promo-studio/directory` (rename, merge, alias or hide free-text publisher, guru and product
+names) is gone and redirects here. Its corrections (`promo_entity_overrides`) are no longer read or written anywhere:
+every promo name comes from the registry by id, and a promo's own text shows only when it has no registry link. The
+table is kept (not dropped) so no data is destroyed.
 
 ### The promo record page
 
 `/promo-studio/<id>` (and the console copy, which re-exports it) is the promo record (`apps/web/src/features/promo-model/ui/`):
 - Header: title, product, front-end/back-end with who decided it ("set by staff", "from publication", "from promo type", "Jev guess"), the registry publisher, publication (code) and gurus (legacy text greyed with **Link to Publications** while not linked), codes;
-- **Publisher, publication and gurus** card on the Breakdown tab: names from the Publications registry. Writers press **Change** (`?links=1`) for pickers: a registry search (`rq`), Publisher and Publication selects that cascade (server-side from the query; the selects re-submit on change) and the gurus of the chosen publication or publisher as checkboxes. **Save links** (`linkPromoRegistryAction`, audited `promo.registry_linked`) stores ids only; a publication brings its publisher and its only guru, and the link job leaves the promo alone from then on. A missing record is added by an admin under Publications. **+ Add new draft**, **Score now** (when nothing is scored or the newest version is not), **Download** (Word export). "Scoring not configured" shows once, in the Predicted pull strip, when the AI is not set up.
+- **Publisher, publication and gurus** card on the Breakdown tab: names from the Publications registry (the only place they are edited; More → Details links here and has no publisher, guru or product fields). Writers press **Change** (`?links=1`) for pickers: a registry search (`rq`), Publisher and Publication selects that cascade (server-side from the query; the selects re-submit on change) and the gurus of the chosen publication or publisher as checkboxes. **Save links** (`linkPromoRegistryAction`, audited `promo.registry_linked`) stores ids only; a publication brings its publisher and its only guru, and the link job leaves the promo alone from then on. A missing record is added by an admin under Publications. **+ Add new draft**, **Score now** (when nothing is scored or the newest version is not), **Download** (Word export). "Scoring not configured" shows once, in the Predicted pull strip, when the AI is not set up.
 - The promo's own headline block (eyebrow, headline, subhead), then the full-width **Predicted pull** strip (`PredictionCard`): grade, band, percentile within its bucket, a bar, the three parts as compact numbers (each part's explanation in an ⓘ tip), the Result column; the grade legend, the copy-only note, the parts' explanations and "How this was analyzed" fold under **Details**. The tabs start right below (no side column). Also: "Blind · frozen <date> · model <version>" (v1 for older predictions, v1.2 for new ones), backtest/late/copy-only labels, and the Result (pull rank, landed in band) once measured. While scoring it shows the step and refreshes itself; a failure shows its reason.
 - A lifecycle strip of all versions (oldest first); `?version=<id>` views one.
 - Six tabs (`?tab=`): `breakdown` (spec list, edit form at `&edit=1`, the copy-factor heat strip and the held rules that moved it), `factors` (`&filter=held|gaps`), `review` (the existing review sections without CUB, `&section=`), `versions` (list + scoring details form), `results`, and `more`: sections Documents (`#files`), Package (`#package`), Copy (`#copy`), Details (`#details`), Training read-only (`#training`) and History (`#history`). Old keys (`?tab=summary`, `headline`…) open Review at that section; old `?tab=files|package|copy|details|training|history` links redirect to `?tab=more#<section>` keeping the other parameters (`legacyTabHref` in `ui/format.ts`).
@@ -242,6 +260,24 @@ promo; not in the directory table; a read-only line in the header links there), 
 shows "(default)" next to a computed value and offers "Reset to default"; audited `promo.visibility_set` on the
 platform and the organization. "Platform admins only" hides a promo from its own organization too (directory, page,
 Word export, the Analyzer list, the wiki's promos box, organization agents). Organizations see no new control.
+
+### Promos sent from Intel, VidRipper and iSpy
+
+Promos made by **Send to Promo Analyzer** (Intel emails `intel/server.ts#sendToPromoAnalyzer`, VidRipper videos
+`intel/video.ts#sendVideoToPromoAnalyzer`, iSpy promos and copies `ispy/analyzer.ts#sendIspyToAnalyzer`) are created
+with registry links by id, never with publisher, product or guru text (`promo-model/registry-links.ts#handoffPromoLinkData`,
+pure rules in `registry-core.ts#handoffLinks`): the source's iSpy publisher (`ispy_publisher_id`; for an iSpy promo
+its advertiser's publisher, for an iSpy copy its first non-affiliate send's publisher and publication), the publication
+(for Intel, the live registry publication whose `linked_calendar_publication_id` is the capture's Publication Setup
+record, when exactly one), and the extraction's experts only by exact name or alias among that publisher's own gurus
+(no publisher, no gurus). A publication under another publisher is left out. Only when the source named no expert does a
+publication with one guru (or one editor) bring it; when it named experts and none matched, no guru is linked (never the
+publication's default editor in their place) and each unmatched name opens a guru row in Publications → Unlinked promo
+fields right after the promo is created (`openHandoffGuruReviews`). `registry_link_source` is `auto`, so the review's
+hints still fill what is empty, and an expert the review detects that matches a registry guru replaces the automatic
+guru links (links a person set are never touched).
+Nothing creates a registry record. **Set publisher** on an Intel email or video moves its promo's links
+(`relinkHandoffPromo` → `setPromoLinks`, set by staff, gurus kept) and is audited `promo.updated` on the promo.
 
 ### Add publisher and guru
 
@@ -299,4 +335,4 @@ Tiers are returned as their labels. See `docs/AI-AGENTS.md`.
 
 ## Other parts of this module
 
-`packager.ts` (copy package), `training.ts` (the Packager's example library), `lessons.ts` (lesson themes), `performance.ts`, `imports.ts`, `sheets.ts` (results), `similar.ts` (similar-promo outcomes), `entities.ts` (Directory overrides), `queue.ts` (bulk queue), `timely.ts` (timely hooks).
+`packager.ts` (copy package), `training.ts` (the Packager's example library), `lessons.ts` (lesson themes), `performance.ts`, `imports.ts`, `sheets.ts` (results), `similar.ts` (similar-promo outcomes), `queue.ts` (bulk queue), `timely.ts` (timely hooks).

@@ -5,8 +5,7 @@ import { calendarPage } from "@/features/calendar/context";
 import { loadOptions } from "@/features/calendar/options";
 import { updatePromoAction } from "@/features/calendar/promo-actions";
 import { PromoForm } from "@/features/calendar/promo-form";
-import { findPromo } from "@/features/calendar/promos";
-import { getPickerOptions } from "@/features/pubsetup/read";
+import { findPromo, getPromoPickerOptions } from "@/features/calendar/promos";
 
 export default async function EditPromoPage({ params, searchParams }: { params: Promise<{ slug: string; promoId: string }>; searchParams: Promise<{ error?: string }> }) {
   const { slug, promoId } = await params;
@@ -16,7 +15,7 @@ export default async function EditPromoPage({ params, searchParams }: { params: 
   if (!ctx.canWrite) return <Denied />;
   const promo = await findPromo(ctx.resolved.id, ctx.brand.id, promoId);
   if (!promo) notFound();
-  const [options, picks] = await Promise.all([loadOptions(ctx.resolved.id, ctx.brand.id), getPickerOptions(ctx.resolved.id, ctx.brand.id)]);
+  const [options, picks] = await Promise.all([loadOptions(ctx.resolved.id, ctx.brand.id), getPromoPickerOptions(ctx.resolved.id, ctx.brand.id)]);
   return (
     <div className="max-w-4xl space-y-4">
       <Flash error={query.error} />

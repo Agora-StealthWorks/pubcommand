@@ -74,7 +74,8 @@ Tips:
    - **Title**.
    - **Creative code** (just under the publication), exactly as in Reporting, like `TPU UNICORN - 1`. Pick a publication first and its creative codes from Reporting show up as suggestions while you type. The code links the promo to its sales: its results and its **Mail date** then come from Reporting by themselves.
    - **Front-end or back-end**, and the **Planned mail month**. The prediction needs front-end or back-end (or the promo type), and uses the mail month to judge timing.
-   - **Details**: publisher, guru(s), product, price, promo type and status. Leave blanks and the AI fills them in.
+   - **Details**: price, promo type and status. Leave blanks and the AI fills them in. The publisher, publication and
+     gurus are only the ones you picked in step 3: there are no text boxes for them.
 5. Click **Upload and analyze**.
    *You'll see:* the review being written live: headline and the 4 U's, outline, the 16-Word Sales Letter, offer, tease and promo facts.
 6. When the review is done, the **prediction** starts by itself if you filled in the **Planned mail month**. It takes a few minutes. Without a planned month, or for an older promo, click **Score now** on the promo page when you want one.
@@ -163,6 +164,15 @@ open and edit the promo as usual.
    *You'll see:* the **Publisher, publication and gurus** pickers on the **Breakdown** tab.
 2. Pick the publication (or the publisher), tick the guru(s) and click **Save links**.
    *You'll see:* **Publisher, publication and gurus saved.** and the yellow box is gone.
+
+### Change the publisher, publication or gurus
+
+These come from the **Publications** list, so they are never typed. **More → Details** has no Publisher, Guru(s) or
+Product boxes; it links to the right place instead.
+
+1. Open the promo and click the **Breakdown** tab (or **change them on the Breakdown tab** under **More → Details**).
+2. In the **Publisher, publication and gurus** box, click **Change**.
+3. Pick the publication (or the publisher), tick the guru(s) and click **Save links**.
 
 ### Fix the breakdown
 
@@ -280,9 +290,29 @@ These are tabs at the top of **Promo Analyzer**:
 - **Copy lab**: rank drafts for the same product before you split-test them.
 - **Performance**: how analyzed promos did.
 - **Lessons**: earlier lessons, kept as history and reference.
-- **Publishers & gurus**: every publisher, guru and product in your promos, where you can merge or hide names (this tab used to be called Directory).
+- **Publishers & gurus**: the publishers and gurus your promos are linked to (see below).
 - **Bulk re-analyze**: run reviews again on many promos.
 - **Training library**: examples the analyzer learns from.
+
+## See your publishers and gurus
+
+The **Publishers & gurus** tab shows the official list of publishers and gurus (from **Publications**) and how many of your promos are linked to each one.
+
+1. Click **Promos** in the left menu, then **Promo Analyzer**.
+2. Click the **Publishers & gurus** tab at the top.
+3. Click a publisher or guru to open the **Promo Directory** showing only its promos.
+4. Click **Show all** to also see publishers and gurus with no promos yet.
+
+**Tips**
+
+- You can't rename or merge names here. Names are kept in one place: ask your platform admin to change them in **Publications**. The new name then shows everywhere.
+- A promo still showing an old typed name is not linked yet. Open the promo and use **Add publisher and guru** (or ask an admin).
+
+**Common questions**
+
+**Where did renaming and hiding names go?** That page was removed. Every promo now uses the one official name from Publications, so there is nothing to fix per brand.
+
+**Why is a guru missing?** Support staff who only help on a publication (contributors) are not listed. Only editors are.
 
 ## Good to know
 

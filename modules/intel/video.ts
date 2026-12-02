@@ -547,36 +547,6 @@ export function parseProbeJson(json: string): ProbeResult {
   };
 }
 
-/**
- * Which competitor put out a video: the page's host against their websites and
- * sender domains (most specific wins), else the channel name against their
- * name and products. Null when unknown.
- */
-export function matchVideoCompetitor(
-  input: { pageUrl: string; uploader: string | null },
-  competitors: readonly { id: string; name: string; products: readonly string[]; websites: readonly string[]; senderDomains: readonly string[] }[],
-): { competitorId: string; matchedBy: "website" | "channel" } | null {
-  const host = hostOf(input.pageUrl);
-  if (host && detectPlatform(input.pageUrl) === "other") {
-    let best: { id: string; length: number } | null = null;
-    for (const competitor of competitors) {
-      for (const entry of [...competitor.websites, ...competitor.senderDomains]) {
-        const domain = hostOf(/^[a-z]+:\/\//i.test(entry) ? entry : `https://${entry.replace(/^.*@/, "")}`);
-        if (domain && hostIs(host, domain) && (!best || domain.length > best.length)) best = { id: competitor.id, length: domain.length };
-      }
-    }
-    if (best) return { competitorId: best.id, matchedBy: "website" };
-  }
-  const channel = input.uploader?.trim().toLowerCase();
-  if (channel) {
-    for (const competitor of competitors) {
-      if ([competitor.name, ...competitor.products].some((name) => name.trim().toLowerCase() === channel)) return { competitorId: competitor.id, matchedBy: "channel" };
-    }
-  }
-  return null;
-}
-
-
 // ── Publisher, headline and the promo text ─────────────────────────────────
 
 /** The fields of an iSpy publisher used to recognise a video's page. */

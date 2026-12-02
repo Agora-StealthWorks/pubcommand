@@ -23,7 +23,7 @@ const ids = {
   org: "", plan: "", brand: "", publisher: "", other: "",
   calA: "", calB: "", calC: "", calD: "", calE: "",
   pubA: "", pubB: "", pubC: "", pubD: "", pubE: "", pubX: "",
-  guru: "", namesake: "", loner: "", editor: "", stranger: "", solo: "", issue: "",
+  guru: "", namesake: "", loner: "", editor: "", stranger: "", solo: "", issue: "", mapping: "", calPromo: "",
   // A second organization with two brands, and its publisher (setup_no_brand, org mismatch).
   org2: "", publisher2: "",
 };
@@ -46,6 +46,8 @@ describe("publication setup ↔ registry sync", () => {
     ids.calD = (await cal(code("D"), `Delta Letter ${S}`)).id;
     ids.calE = (await cal(code("E"), `Epsilon Archived ${S}`, { deletedAt: new Date() })).id;
     ids.issue = (await t.calendarIssue.create({ data: { organizationId: org.id, brandId: brand.id, publicationCode: code("A"), title: "Issue one" } })).id;
+    ids.mapping = (await t.calendarListMapping.create({ data: { organizationId: org.id, brandId: brand.id, labelKey: `alpha list ${suffix}`, label: `Alpha List ${S}`, pubCode: code("A") } })).id;
+    ids.calPromo = (await t.calendarPromo.create({ data: { organizationId: org.id, brandId: brand.id, name: `Alpha Promo ${S}`, product: code("A") } })).id;
     await platformTx(async (tx) => {
       ids.publisher = (await tx.ispyPublisher.create({ data: { name: `Sync House ${S}`, type: "INTERNAL", linkedOrganizationId: org.id } })).id;
       ids.other = (await tx.ispyPublisher.create({ data: { name: `Rival House ${S}`, type: "COMPETITOR" } })).id;
@@ -94,6 +96,10 @@ describe("publication setup ↔ registry sync", () => {
     expect(await calendar(ids.calA)).toMatchObject({ name: `Alpha Renamed ${S}`, code: code("N"), tier: "Front-end", pubType: null });
     const issue = await tenantDb(ids.org).calendarIssue.findFirst({ where: { id: ids.issue }, select: { publicationCode: true } });
     expect(issue?.publicationCode).toBe(code("N"));
+    // List mappings and calendar promos point at the publication by code too: they move with it.
+    expect(r.pair).toMatchObject({ issuesRepointed: 1, listMappingsRepointed: 1, calendarPromosRepointed: 1 });
+    expect((await tenantDb(ids.org).calendarListMapping.findFirst({ where: { id: ids.mapping }, select: { pubCode: true } }))?.pubCode).toBe(code("N"));
+    expect((await tenantDb(ids.org).calendarPromo.findFirst({ where: { id: ids.calPromo }, select: { product: true } }))?.product).toBe(code("N"));
     const audit = await tenantDb(ids.org).auditLog.findFirst({ where: { action: "pubsetup.publication.registry_synced", targetId: ids.calA }, select: { targetType: true } });
     expect(audit?.targetType).toBe("calendar_publication");
   });

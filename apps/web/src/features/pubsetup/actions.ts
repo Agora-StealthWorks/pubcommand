@@ -9,6 +9,7 @@ import { uploadedImageType } from "./image-type";
 import { logoColumns, storedLogos } from "./logo-upload";
 import { notifyBrandSites } from "../websites/api";
 import { refreshAllPublications } from "./teach";
+import { pushRegistryToSetup, registryPublicationIdOf, releaseEditorGuruLinks, warningText } from "../ispy/setup-sync";
 import { linkEditorRecord, linkedEditorIds as editorsOf, linkedPublicationIds as publicationsOf, roleOrLead, saveEditorRecord, savePublicationRecord, scheduleRefresh as refreshLater, unlinkEditorRecord, type PubsetupScope } from "./records";
 
 const PUB_BRANDING_FIELDS = BRANDING_FIELDS.filter((def) => def.key !== "tagline");
@@ -78,8 +79,17 @@ export async function setPublicationArchived(formData: FormData) {
     data: archive ? { deletedAt: new Date(), active: false, updatedById: ctx.actorId } : { deletedAt: null, active: pub.status !== "retired", updatedById: ctx.actorId },
   });
   await audit(ctx, archive ? "pubsetup.publication.archived" : "pubsetup.publication.restored", "calendar_publication", pub.id);
+  let synced: { name: string; warnings: string[] } = { name: pub.name, warnings: [] };
+  if (!archive) {
+    // Restored: names and codes changed in the registry while it was archived reach the record.
+    const registryId = await registryPublicationIdOf(pub.id).catch(() => null);
+    if (registryId) {
+      const report = await pushRegistryToSetup(registryId, ctx.actorId);
+      synced = { name: report.pair?.setup.name?.[1] ?? pub.name, warnings: warningText(report.warnings) };
+    }
+  }
   refreshLater(scopeOf(ctx), [pub.id], await editorsOf(ctx.resolved.id, pub.id));
-  redirect(withMessage(archive ? "/settings/publication-setup?show=archived" : `/settings/publication-setup/publications/${pub.id}`, "notice", `${pub.name} ${archive ? "archived" : "restored"}.`));
+  redirect(withMessage(archive ? "/settings/publication-setup?show=archived" : `/settings/publication-setup/publications/${pub.id}`, "notice", [`${synced.name} ${archive ? "archived" : "restored"}.`, ...synced.warnings].join(" ")));
 }
 
 export async function savePublicationBranding(formData: FormData) {
@@ -152,7 +162,10 @@ export async function setEditorArchived(formData: FormData) {
   if (!editor) redirect(withMessage("/settings/publication-setup/editors", "error", "That editor no longer exists."));
   await db.pubEditor.updateMany({ where: { id: editor.id }, data: { deletedAt: archive ? new Date() : null, updatedById: ctx.actorId } });
   await audit(ctx, archive ? "pubsetup.editor.archived" : "pubsetup.editor.restored", "pubsetup_editor", editor.id);
-  refreshLater(scopeOf(ctx), await publicationsOf(ctx.resolved.id, editor.id), [editor.id]);
+  const editorPublications = await publicationsOf(ctx.resolved.id, editor.id);
+  // Archived: the guru's automatic registry links for these publications go (or step down); restored: they come back.
+  await releaseEditorGuruLinks(editor.id, editorPublications, ctx.actorId);
+  refreshLater(scopeOf(ctx), editorPublications, [editor.id]);
   redirect(withMessage(archive ? "/settings/publication-setup/editors?show=archived" : `/settings/publication-setup/editors/${editor.id}`, "notice", `${editor.name} ${archive ? "archived" : "restored"}.`));
 }
 

@@ -10,7 +10,7 @@
  */
 import { appendOrgAudit, appendPlatformAudit, platformTx, type Prisma } from "@pubcommand/db";
 import {
-  autoLinksFromPublication, buildRegistryIndex, normalizeName, publicationFromCreativeCode, registryForOrg, resolveGurus, resolvePromoType, resolvePublication, resolvePublisher,
+  autoLinksFromPublication, buildRegistryIndex, guruPublisherIds, handoffLinks, normalizeName, publicationFromCreativeCode, publicationLabel, registryForOrg, resolveGurus, resolvePromoType, resolvePublication, resolvePublisher,
   type BucketSource, type Candidate, type RegistryIndex, type Resolution,
 } from "./registry-core";
 import { readBreakdown } from "./review-parse";
@@ -38,7 +38,7 @@ export async function readRegistryIndex(tx: Tx): Promise<RegistryIndex> {
       where: { deletedAt: null, publisher: { deletedAt: null } },
       select: { id: true, publisherId: true, name: true, aliases: true, code: true, funnel: true, gurus: { select: { guruId: true, role: true } } },
     }),
-    tx.ispyGuru.findMany({ where: { isIgnored: false }, select: { id: true, name: true, aliases: true, publisherId: true, secondaryPublisherIds: true, publications: { select: { publicationId: true, role: true } } } }),
+    tx.ispyGuru.findMany({ where: { isIgnored: false }, select: { id: true, name: true, aliases: true, publisherId: true, publications: { select: { publicationId: true, role: true } } } }),
   ]);
   const orgIds = [...new Set(publishers.map((p) => p.linkedOrganizationId).filter((x): x is string => Boolean(x)))];
   const orgs = orgIds.length ? await tx.organization.findMany({ where: { id: { in: orgIds } }, select: { id: true, name: true } }) : [];
@@ -52,7 +52,7 @@ export async function readRegistryIndex(tx: Tx): Promise<RegistryIndex> {
       guruIds: p.gurus.filter((g) => g.role === "editor").map((g) => g.guruId),
       editorIds: p.gurus.filter((g) => g.role === "editor").map((g) => g.guruId),
     })),
-    gurus: gurus.map((g) => ({ id: g.id, name: g.name, aliases: g.aliases, publisherId: g.publisherId, secondaryPublisherIds: g.secondaryPublisherIds, publicationIds: g.publications.filter((x) => x.role === "editor").map((x) => x.publicationId),
+    gurus: gurus.map((g) => ({ id: g.id, name: g.name, aliases: g.aliases, publisherId: g.publisherId, publicationIds: g.publications.filter((x) => x.role === "editor").map((x) => x.publicationId),
       contributorOnly: g.publications.length > 0 && !g.publications.some((x) => x.role === "editor") })),
   });
 }
@@ -152,26 +152,31 @@ type LinkRow = {
   publisherRefId: string | null;
   publicationRefId: string | null;
   registryLinkSource: string | null;
-  guruLinks: { guruId: string }[];
+  guruLinks: { guruId: string; source: string; role: string }[];
   codes: { codeKey: string }[];
 };
 
 const LINK_SELECT = {
   id: true, organizationId: true, publisher: true, product: true, gurus: true, promoCode: true, breakdown: true,
   publisherRefId: true, publicationRefId: true, registryLinkSource: true,
-  guruLinks: { select: { guruId: true } },
+  guruLinks: { select: { guruId: true, source: true, role: true } },
   codes: { where: { kind: "creative" }, orderBy: { createdAt: "asc" }, take: 1, select: { codeKey: true } },
 } as const;
 
 export type LinkCounts = { promos: number; publishersLinked: number; publicationsLinked: number; gurusLinked: number; reviewsOpened: number; typesChanged: number; skippedStaff: number };
 export const emptyLinkCounts = (): LinkCounts => ({ promos: 0, publishersLinked: 0, publicationsLinked: 0, gurusLinked: 0, reviewsOpened: 0, typesChanged: 0, skippedStaff: 0 });
 
-/** Extra text a finished review gives: the OFFER publisher, the product and the INTEL expert. */
-export type ReviewHints = { publisher?: string | null; product?: string | null; experts?: string[] };
+/**
+ * Extra text a finished review gives (the code-matched publisher and product, the OFFER publisher, the product and the
+ * INTEL expert). Several publisher or product texts are tried in order. Hints are never stored as promo text.
+ */
+export type ReviewHints = { publisher?: string | null | readonly (string | null)[]; product?: string | null | readonly (string | null)[]; experts?: string[] };
+const hintList = (value: string | null | undefined | readonly (string | null)[]): (string | null)[] => (value == null ? [] : typeof value === "string" ? [value] : [...value]);
 
 
 /**
- * Fill the promo's empty links from its text, never overwriting a link and never touching a promo whose links a
+ * Fill the promo's empty links from its text, never overwriting a link (except automatic guru links an expert the
+ * text names replaces) and never touching a promo whose links a
  * person set (registry_link_source = staff). Unmatched or ambiguous text opens a review row.
  */
 export async function linkPromoFromText(tx: Tx, fullIndex: RegistryIndex, promo: LinkRow, hints: ReviewHints = {}, options: { refreshTypes?: boolean } = {}): Promise<LinkCounts> {
@@ -193,7 +198,7 @@ export async function linkPromoFromText(tx: Tx, fullIndex: RegistryIndex, promo:
   // Publisher text: the promo's own field, then the review's OFFER publisher.
   let publisherMiss: { text: string; r: Resolution } | null = null;
   if (!publisherId) {
-    for (const text of [promo.publisher, hints.publisher]) {
+    for (const text of [promo.publisher, ...hintList(hints.publisher)]) {
       const r = resolvePublisher(index, text, { orgId: promo.organizationId });
       if (r.id) {
         publisherId = r.id;
@@ -207,7 +212,7 @@ export async function linkPromoFromText(tx: Tx, fullIndex: RegistryIndex, promo:
   // code it starts with, only under the known publisher or else the organization's own publishers).
   let publicationMiss: { text: string; r: Resolution } | null = null;
   if (!publicationId) {
-    for (const text of [promo.product, hints.product, breakdown?.product]) {
+    for (const text of [promo.product, ...hintList(hints.product), breakdown?.product]) {
       const r = resolvePublication(index, text, publisherId);
       if (r.id) {
         publicationId = r.id;
@@ -225,16 +230,31 @@ export async function linkPromoFromText(tx: Tx, fullIndex: RegistryIndex, promo:
   if (!publisherId && publisherMiss) reviews.push({ entityType: "publisher", rawText: publisherMiss.text, candidates: publisherMiss.r.candidates });
   if (!publicationId && publicationMiss) reviews.push({ entityType: "publication", rawText: publicationMiss.text, candidates: publicationMiss.r.candidates });
 
-  // Gurus: only when the promo has none linked yet.
+  // Gurus: when the promo has none linked yet, from its text (unmatched names open reviews). When it has some, an
+  // expert the text names that matches a registry guru replaces the automatic guru links (e.g. a hand-off promo's
+  // publication editor); links a person set (promo_gurus.source staff) are never touched.
   const guruIds: string[] = [];
+  const names = [...promo.gurus, ...(hints.experts ?? []), breakdown?.expert ?? ""].filter((n) => normalizeName(n));
   if (!promo.guruLinks.length) {
-    const names = [...promo.gurus, ...(hints.experts ?? []), breakdown?.expert ?? ""].filter((n) => normalizeName(n));
     for (const { name, resolution } of resolveGurus(index, names, { publisherId, publicationId })) {
       if (resolution.id) {
         if (!guruIds.includes(resolution.id)) guruIds.push(resolution.id);
       } else reviews.push({ entityType: "guru", rawText: name, candidates: resolution.candidates });
     }
     if (!guruIds.length && fromPublication?.guruIds.length) guruIds.push(...fromPublication.guruIds);
+  } else {
+    const auto = promo.guruLinks.filter((l) => l.source === "auto" && l.role === "guru").map((l) => l.guruId);
+    const staff = new Set(promo.guruLinks.filter((l) => l.source !== "auto").map((l) => l.guruId));
+    const matched: string[] = [];
+    for (const { resolution } of resolveGurus(index, names, { publisherId, publicationId })) {
+      if (resolution.id && !matched.includes(resolution.id)) matched.push(resolution.id);
+    }
+    const replace = auto.filter((id) => !matched.includes(id));
+    const added = matched.filter((id) => !auto.includes(id) && !staff.has(id));
+    if (auto.length && matched.length && (replace.length || added.length)) {
+      await tx.promoGuru.deleteMany({ where: { promoId: promo.id, guruId: { in: replace }, source: "auto" } });
+      guruIds.push(...matched.filter((id) => !staff.has(id)));
+    }
   }
 
   const data: Prisma.PromoUncheckedUpdateInput = {};
@@ -321,6 +341,99 @@ export async function runLinkRegistry(input: { actorId?: string | null; promoIds
 }
 
 // ---------------------------------------------------------------------------------------------------------
+// Promos made by a system hand-off (Intel email / video, iSpy Send to Analyzer).
+
+/**
+ * The live registry publication linked to a Publication Setup record (ispy_publications.linked_calendar_publication_id),
+ * when there is exactly one; else null.
+ */
+export async function registryPublicationForSetup(calendarPublicationId: string | null | undefined): Promise<string | null> {
+  if (!calendarPublicationId) return null;
+  const rows = await platformTx((tx) =>
+    tx.ispyPublication.findMany({ where: { linkedCalendarPublicationId: calendarPublicationId, deletedAt: null, publisher: { deletedAt: null } }, select: { id: true }, take: 2 }),
+  );
+  return rows.length === 1 ? rows[0]!.id : null;
+}
+
+export type HandoffGuruReview = { name: string; candidates: Candidate[] };
+
+/**
+ * The registry links a hand-off promo is created with (registry-core handoffLinks over what the organization may see):
+ * `data` is the promo create data (publisher_ref_id, publication_ref_id, registry_link_source "auto" and its
+ * promo_gurus); `guruReviews` are the named experts that matched no registry guru, for openHandoffGuruReviews once the
+ * promo exists. The legacy text columns are never written. The review's text fills what is still empty later
+ * (afterReview).
+ */
+export async function handoffPromoLinkData(
+  organizationId: string,
+  input: { publisherId?: string | null; publicationId?: string | null; calendarPublicationId?: string | null; experts?: readonly string[] },
+): Promise<{
+  data: { publisherRefId: string | null; publicationRefId: string | null; registryLinkSource: "auto" | null; guruLinks?: { create: { organizationId: string; guruId: string; source: string }[] } };
+  guruReviews: HandoffGuruReview[];
+}> {
+  const publicationId = input.publicationId ?? (await registryPublicationForSetup(input.calendarPublicationId));
+  const index = orgRegistry(await loadRegistryIndex(), organizationId);
+  const links = handoffLinks(index, { publisherId: input.publisherId, publicationId, experts: input.experts });
+  const any = Boolean(links.publisherId || links.publicationId || links.guruIds.length);
+  return {
+    data: {
+      publisherRefId: links.publisherId,
+      publicationRefId: links.publicationId,
+      registryLinkSource: any ? "auto" : null,
+      ...(links.guruIds.length ? { guruLinks: { create: links.guruIds.map((guruId) => ({ organizationId, guruId, source: "auto" })) } } : {}),
+    },
+    guruReviews: links.unmatchedExperts,
+  };
+}
+
+/**
+ * Open a guru review row (Publications → Unlinked promo fields) for each hand-off expert that matched no registry
+ * guru, right after the promo is created (the same rows linkPromoFromText opens). Never creates a registry record.
+ * Soft-fails; returns the number opened.
+ */
+export async function openHandoffGuruReviews(organizationId: string, promoId: string, reviews: readonly HandoffGuruReview[]): Promise<number> {
+  if (!reviews.length) return 0;
+  try {
+    return await platformTx(async (tx) => {
+      let opened = 0;
+      for (const r of reviews) if (await openReview(tx, { entityType: "guru", promoId, orgId: organizationId, rawText: r.name, candidates: r.candidates })) opened++;
+      return opened;
+    });
+  } catch (error) {
+    console.error("[promo-model] could not open hand-off guru reviews", error);
+    return 0;
+  }
+}
+
+/**
+ * A person changed the source's publisher (Intel: Set publisher on a captured email or video): its Promo Analyzer
+ * promo follows, by id. The promo's gurus stay; its links are marked as set by staff. Returns what was stored.
+ */
+export async function relinkHandoffPromo(promoId: string, input: { publisherId: string | null; calendarPublicationId: string | null }, actorId: string | null): Promise<ManualLinks | null> {
+  const publicationId = await registryPublicationForSetup(input.calendarPublicationId);
+  const index = await loadRegistryIndex({ fresh: true });
+  const stored = await platformTx(async (tx) => {
+    const promo = await tx.promo.findFirst({ where: { id: promoId, deletedAt: null }, select: { organizationId: true, guruLinks: { select: { guruId: true } } } });
+    if (!promo) return null;
+    // Only gurus of the new publisher stay (a capture moved to another publisher must not keep the old one's gurus);
+    // with none left, the publication's own guru comes in (handoffLinks).
+    const view = orgRegistry(index, promo.organizationId);
+    const kept = input.publisherId
+      ? promo.guruLinks.map((g) => g.guruId).filter((id) => {
+          const guru = view.guruById.get(id);
+          return guru ? guruPublisherIds(view, guru).has(input.publisherId!) : false;
+        })
+      : [];
+    const guruIds = kept.length ? kept : handoffLinks(view, { publisherId: input.publisherId, publicationId }).guruIds;
+    // Cleared to nothing: hand the promo back to automatic linking instead of pinning "no links" as staff-set.
+    const empty = !input.publisherId && !publicationId && !guruIds.length;
+    return setPromoLinks(tx, index, promoId, { publisherId: input.publisherId, publicationId, guruIds }, actorId, { source: empty ? null : "staff" });
+  });
+  clearRegistryCache();
+  return stored;
+}
+
+// ---------------------------------------------------------------------------------------------------------
 // A person sets the links (the promo record's pickers, the review list).
 
 export type ManualLinks = { publisherId: string | null; publicationId: string | null; guruIds: string[] };
@@ -330,7 +443,7 @@ export type ManualLinks = { publisherId: string | null; publicationId: string | 
  * it has exactly one and none was picked. Marks the promo's links as set by staff, so the job leaves them alone.
  * Returns what was stored.
  */
-export async function setPromoLinks(tx: Tx, fullIndex: RegistryIndex, promoId: string, links: ManualLinks, actorId: string | null): Promise<ManualLinks | null> {
+export async function setPromoLinks(tx: Tx, fullIndex: RegistryIndex, promoId: string, links: ManualLinks, actorId: string | null, options: { source?: "staff" | null } = {}): Promise<ManualLinks | null> {
   const promo = await tx.promo.findFirst({ where: { id: promoId, deletedAt: null }, select: { id: true, organizationId: true } });
   if (!promo) return null;
   // Ids outside what the promo's organization may see are dropped.
@@ -340,7 +453,7 @@ export async function setPromoLinks(tx: Tx, fullIndex: RegistryIndex, promoId: s
   const publisherId = auto?.publisherId ?? (links.publisherId && index.publisherById.has(links.publisherId) ? links.publisherId : null);
   let guruIds = [...new Set(links.guruIds.filter((id) => index.guruById.has(id)))];
   if (!guruIds.length && auto?.guruIds.length) guruIds = auto.guruIds;
-  await tx.promo.update({ where: { id: promo.id }, data: { publisherRefId: publisherId, publicationRefId: publicationId, registryLinkSource: "staff" } });
+  await tx.promo.update({ where: { id: promo.id }, data: { publisherRefId: publisherId, publicationRefId: publicationId, registryLinkSource: options.source === undefined ? "staff" : options.source } });
   await tx.promoGuru.deleteMany({ where: { promoId: promo.id, guruId: { notIn: guruIds } } });
   if (guruIds.length) {
     await tx.promoGuru.createMany({ data: guruIds.map((guruId) => ({ organizationId: promo.organizationId, promoId: promo.id, guruId, source: "staff" })), skipDuplicates: true });
@@ -446,4 +559,109 @@ export async function loadPromoLinks(promoIds: readonly string[]): Promise<Map<s
     tx.promo.findMany({ where: { id: { in: ids } }, select: { id: true, publisherRefId: true, publicationRefId: true, bucketSource: true, guruLinks: { select: { guruId: true } } } }),
   );
   return new Map(rows.map((r) => [r.id, { publisherId: r.publisherRefId, publicationId: r.publicationRefId, guruIds: r.guruLinks.map((g) => g.guruId), bucketSource: r.bucketSource }]));
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Names to show for a promo's publisher and gurus.
+
+export type PromoDisplayNames = { publisher: string | null; gurus: string[] };
+type DisplaySource = { publisher: string | null; gurus: string[]; publisherRefId: string | null; guruLinks: { guruId: string; role: string }[] };
+
+/**
+ * The publisher and guru names a page shows for a promo: read from the registry by id (promos.publisher_ref_id,
+ * promo_gurus with role guru). The old text columns are shown only when the promo has no link of that kind. A link
+ * the viewer's registry view does not hold (a hidden or removed record) shows nothing, never the old text.
+ */
+export function displayNamesOf(index: RegistryIndex, promo: DisplaySource): PromoDisplayNames {
+  const publisher = promo.publisherRefId ? (index.publisherById.get(promo.publisherRefId)?.name ?? null) : promo.publisher?.trim() || null;
+  const links = promo.guruLinks.filter((l) => l.role === "guru");
+  const gurus = promo.guruLinks.length
+    ? links.flatMap((l) => {
+        const g = index.guruById.get(l.guruId);
+        return g ? [g.name] : [];
+      })
+    : promo.gurus.map((g) => g.trim()).filter(Boolean);
+  return { publisher, gurus };
+}
+
+/** The promo columns displayNamesOf reads. */
+export const DISPLAY_SELECT = { publisher: true, gurus: true, publisherRefId: true, guruLinks: { select: { guruId: true, role: true } } } as const;
+
+/** displayNamesOf for many promos (platform read), as the viewer's organization sees the registry (null: the console). */
+export async function loadPromoDisplayNames(promoIds: readonly string[], viewerOrgId: string | null): Promise<Map<string, PromoDisplayNames>> {
+  const ids = [...new Set(promoIds)];
+  if (!ids.length) return new Map();
+  const [index, rows] = await Promise.all([loadRegistryIndex(), platformTx((tx) => tx.promo.findMany({ where: { id: { in: ids } }, select: { id: true, ...DISPLAY_SELECT } }))]);
+  const view = orgRegistry(index, viewerOrgId);
+  return new Map(rows.map((r) => [r.id, displayNamesOf(view, r)]));
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// What a promo's Brain notes say about its publisher, publication and gurus.
+
+/** The publisher, gurus and product lines of a promo's Brain notes, and its registry ids (null: nothing linked). */
+export type PromoBrainMeta = { publisher: string | null; gurus: string[]; product: string | null; registry: string | null };
+type BrainMetaSource = DisplaySource & { product: string | null; publicationRefId: string | null };
+/** Open review rows' text (Publications → Unlinked promo fields), by kind: what could not be linked yet. */
+export type UnlinkedTexts = { publisher: string[]; publication: string[]; guru: string[] };
+type BrainMetaFallback = { publisher?: string | null; gurus?: readonly string[]; product?: string | null; unlinked?: Partial<UnlinkedTexts> };
+
+/** How an open review's text is shown in a Brain note: it is not a registry record (yet). */
+export const UNLINKED_MARK = " (unlinked)";
+const unlinkedOf = (texts: readonly string[] | undefined) => (texts ?? []).map((t) => t.trim()).filter(Boolean).map((t) => `${t}${UNLINKED_MARK}`);
+
+/**
+ * A promo's Brain note details from its registry links: the publisher, guru and publication names read from the
+ * registry by id, and the ids as the registry's own Brain notes key them (`registry:<type>:<id>`, the
+ * publications.brain-sync notes), so the Brain can join the promo to the record. A kind with no link falls back to the
+ * text of its open review rows (marked " (unlinked)"), then the promo's legacy text, then the given (typed or detected)
+ * text; a kind that is linked never shows text. Only guru-role links count as linked gurus (a copywriter link does not).
+ */
+export function promoBrainMetaOf(index: RegistryIndex, promo: BrainMetaSource, fallback: BrainMetaFallback = {}): PromoBrainMeta {
+  const names = displayNamesOf(index, promo);
+  const unlinked = fallback.unlinked ?? {};
+  const publisher = promo.publisherRefId ? names.publisher : unlinkedOf(unlinked.publisher)[0] ?? (promo.publisher?.trim() || fallback.publisher?.trim() || null);
+  const guruLinked = promo.guruLinks.some((l) => l.role === "guru");
+  const reviewGurus = unlinkedOf(unlinked.guru);
+  const legacyGurus = promo.gurus.map((g) => g.trim()).filter(Boolean);
+  const gurus = guruLinked ? names.gurus : reviewGurus.length ? reviewGurus : legacyGurus.length ? legacyGurus : [...(fallback.gurus ?? [])].map((g) => g.trim()).filter(Boolean);
+  const publication = promo.publicationRefId ? index.publicationById.get(promo.publicationRefId) : undefined;
+  const product = promo.publicationRefId ? (publication ? publicationLabel(publication) : null) : unlinkedOf(unlinked.publication)[0] ?? (promo.product?.trim() || fallback.product?.trim() || null);
+  const key = (type: string, id: string) => `\`registry:${type}:${id}\``;
+  const ids = [
+    promo.publisherRefId && index.publisherById.has(promo.publisherRefId) ? `publisher ${key("publisher", promo.publisherRefId)}` : null,
+    publication ? `publication ${key("publication", publication.id)}` : null,
+    ...promo.guruLinks.filter((l) => l.role === "guru" && index.guruById.has(l.guruId)).map((l) => `guru ${key("guru", l.guruId)}`),
+  ].filter((x): x is string => Boolean(x));
+  return { publisher, gurus, product, registry: ids.length ? ids.join(", ") : null };
+}
+
+/** The open review rows' text of these promos, by promo and kind (platform read). */
+export async function loadUnlinkedTexts(promoIds: readonly string[]): Promise<Map<string, UnlinkedTexts>> {
+  const ids = [...new Set(promoIds)];
+  const out = new Map<string, UnlinkedTexts>();
+  if (!ids.length) return out;
+  const rows = await platformTx((tx) =>
+    tx.registryLinkReview.findMany({ where: { promoId: { in: ids }, status: "open" }, orderBy: { createdAt: "asc" }, select: { promoId: true, entityType: true, rawText: true } }),
+  );
+  for (const r of rows) {
+    const entry = out.get(r.promoId) ?? { publisher: [], publication: [], guru: [] };
+    if (r.entityType === "publisher" || r.entityType === "publication" || r.entityType === "guru") entry[r.entityType].push(r.rawText);
+    out.set(r.promoId, entry);
+  }
+  return out;
+}
+
+/** The columns promoBrainMetaOf reads. */
+export const BRAIN_META_SELECT = { ...DISPLAY_SELECT, product: true, publicationRefId: true } as const;
+
+/** promoBrainMetaOf for one promo (platform read), as its own organization sees the registry, with its open reviews. */
+export async function loadPromoBrainMeta(promoId: string, organizationId: string, fallback: BrainMetaFallback = {}): Promise<PromoBrainMeta> {
+  const [index, row, unlinked] = await Promise.all([
+    loadRegistryIndex(),
+    platformTx((tx) => tx.promo.findFirst({ where: { id: promoId }, select: BRAIN_META_SELECT })),
+    loadUnlinkedTexts([promoId]),
+  ]);
+  const empty = { publisher: null, gurus: [], product: null, publicationRefId: null, publisherRefId: null, guruLinks: [] };
+  return promoBrainMetaOf(orgRegistry(index, organizationId), row ?? empty, { ...fallback, unlinked: unlinked.get(promoId) });
 }

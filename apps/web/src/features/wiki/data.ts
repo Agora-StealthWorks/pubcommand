@@ -3,6 +3,7 @@ import { getBranding, getEditor, getEditors, getPublication, getPublications, ty
 import { approvedCounts, approvedForEditor, approvedForPublication, latestApproved } from "../testimonials/read";
 import { matchPublication } from "../../../../../modules/pubsetup/brain";
 import { OWNER_VISIBLE } from "../promo-model/visibility";
+import { ispyDb } from "../ispy/db";
 
 /**
  * The wiki's loaders. Publications, editors and branding come only from the
@@ -49,15 +50,18 @@ export async function wikiPublication(organizationId: string, brandId: string, r
           select: { id: true, title: true, mailDate: true, status: true, issueType: true },
         })
       : Promise.resolve([]),
-    options.promos
-      ? db.promo.findMany({ where: { brandId, deletedAt: null, mergedIntoId: null, product: { not: null }, AND: [OWNER_VISIBLE] }, orderBy: { createdAt: "desc" }, take: 500, select: { id: true, title: true, product: true, promoType: true, promoStatus: true } })
-      : Promise.resolve([]),
+    options.promos ? publicationPromos(organizationId, brandId, pub.id) : Promise.resolve([]),
     options.promos ? getPublications(organizationId, brandId) : Promise.resolve([]),
   ]);
   const videoRows = options.promos ? await assignedVideos(pub.id) : [];
   const byId = new Map(editors.map((e) => [e.id, e]));
   const team = pub.editors.map((ref) => ({ ...ref, editor: byId.get(ref.id) ?? null })).filter((x): x is typeof x & { editor: Editor } => Boolean(x.editor));
-  const promos = promoRows.filter((p) => matchPublication(p.product, allPubs)?.id === pub.id).slice(0, 8);
+  // Linked promos are this publication's by id; a promo with no registry link falls back to its old product text.
+  const promos = promoRows
+    .filter((p) => p.publicationRefId !== null || matchPublication(p.product, allPubs)?.id === pub.id)
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+    .slice(0, 8)
+    .map(({ id, title, promoType, promoStatus }) => ({ id, title, promoType, promoStatus }));
   const shown = new Set(promos.map((p) => p.id));
   // Video promos (VidRipper) set to this publication, from this brand's iSpy or the admin console.
   // A video captured in this brand links to its promo or video page; one captured elsewhere links to the page it was captured from.
@@ -85,6 +89,26 @@ export async function wikiEditor(organizationId: string, brandId: string, ref: s
   const pubs = slugMap(publications);
   const writes = editor.publications.map((p) => ({ ...p, pub: pubs.get(p.id) ?? null })).filter((p): p is typeof p & { pub: Publication } => Boolean(p.pub));
   return { editor, writes, testimonials, pubs };
+}
+
+/**
+ * A publication's promos: those linked by id to the registry publication (ispy_publications) whose
+ * linked_calendar_publication_id is this Publication Setup record, plus promos with no registry link
+ * (publication_ref_id null) whose legacy product text the caller matches. The registry is a platform table, so the
+ * linked ids are read under app.bypass_rls; the promos themselves through the tenant client.
+ */
+export async function publicationPromos(organizationId: string, brandId: string, calendarPublicationId: string) {
+  const db = tenantDb(organizationId);
+  const linked = await ispyDb((tx) => tx.ispyPublication.findMany({ where: { linkedCalendarPublicationId: calendarPublicationId, deletedAt: null }, select: { id: true } }));
+  const base = { brandId, deletedAt: null, mergedIntoId: null, AND: [OWNER_VISIBLE] };
+  const select = { id: true, title: true, product: true, publicationRefId: true, promoType: true, promoStatus: true, createdAt: true } as const;
+  const [byId, byText] = await Promise.all([
+    linked.length
+      ? db.promo.findMany({ where: { ...base, publicationRefId: { in: linked.map((p) => p.id) } }, orderBy: { createdAt: "desc" }, take: 8, select })
+      : Promise.resolve([]),
+    db.promo.findMany({ where: { ...base, publicationRefId: null, product: { not: null } }, orderBy: { createdAt: "desc" }, take: 500, select }),
+  ]);
+  return [...byId, ...byText];
 }
 
 /** Captured videos assigned to a publication. Videos can be captured in the admin console, so this reads across organizations (titles and links only). */

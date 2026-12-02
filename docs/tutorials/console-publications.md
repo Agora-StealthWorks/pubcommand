@@ -57,6 +57,8 @@ You land on the new record's page. A new publication of **one of our publishers*
 
 If a record with the same name, or another name it goes by, already exists, nothing is added: you see **Already exists:** with a link to it. A pub code that another publication of the same publisher already has is refused too.
 
+The same check runs when you add a new publisher, group, brand or guru from **Manage**: if one with that name (or one of the "also called" names you typed) already exists, nothing is added and a red message names the existing one, for example "The publisher Banyan Hill already exists. Open it instead of adding another." Open that record and edit it instead. Editing a record that already exists is not checked this way.
+
 A new **brand** of one of our publishers becomes a brand of that organization too, so it shows in the organization's **Settings → Brands** and its apps. If the organization already has a brand with that name, the two are linked instead of making a second one. The green message says **added to its organization's brands** (or **linked to its organization's brand**). Brands added before this worked are picked up when you link or save the publisher, and every night.
 
 It works the other way too. A brand the organization adds in its **Settings → Brands** appears under its publisher here. Renaming a brand on either side renames the other, and the old name is kept as an alias. If the organization removes a brand, the brand here stays but is no longer linked, and PubCommand does not add it back. If you unlink a brand on purpose (**Edit brand** → no PubCommand brand), it stays unlinked until you link it again. A brand linked to an organization's brand can't be removed here: unlink it first. Changing a publisher's organization in **Manage** works like **Link and sync** and **Unlink**.
@@ -73,7 +75,8 @@ What removing does:
 - **Publications** and **publishers** are taken out of the lists and pickers. **Gurus** are marked ignored. **Brands** are taken out and their publications stay, without a brand.
 - Nothing is erased for good, and nothing else is removed with them.
 - Promos linked to a removed publication, publisher or guru stay, but lose that link. They show up again in **Unlinked promo fields**, so you can link them to the right record.
-- A publisher that still has publications, brands, lists or gurus is skipped: remove or move its publications first. A publisher linked to a PubCommand organization is skipped too: unlink it first.
+- A publisher that still has publications, brands, lists or gurus is skipped: remove or move its publications first. A publisher linked to a PubCommand organization is skipped too: unlink it first. (A link to an organization that was permanently deleted does not count.)
+- A removed guru's Publication Setup editors are no longer linked to it. **Undo** links them again.
 - If the records have too many linked promos to undo safely, nothing is removed and you are asked to remove fewer at a time.
 - **Remove** on a publication in **Manage** does exactly the same thing.
 
@@ -107,6 +110,8 @@ The rules:
 - **Brands**: only brands of the same publisher can be merged, and never two brands linked to different PubCommand brands.
 - **Publications**: two publications linked to different Publication Setup records, different organizations or different PubCommand brands are two real publications and can't be merged. Publications under different publishers can be merged after you tick the box: their lists, mail and promos move to the kept one's publisher. The kept publication keeps its pub code (it takes another's only if it has none); the popup lists codes that are not kept.
 - **Gurus**: only gurus of the same feed (FinPub or Health). If both were on the same publication, the **Editor** role wins over Contributor. The kept guru keeps its publisher, or takes the other's if it has none. Publication Setup editors linked to the others are linked to the one you keep.
+- **Brands folding together**: the kept brand's publications take its PubCommand brand and organization.
+- The same rules apply to the merges on **Manage** and to AI agents that merge publishers.
 
 Lists are merged in **iSpy → Lists** (below).
 
@@ -126,6 +131,8 @@ The kept list takes the others' names as **Other names (synonyms)**, and their P
 1. Open the record's page.
 2. Click **Edit publisher** (or **Edit brand**, **Edit name, pub code and publication type**, **Edit guru**).
 3. Change what you need and click **Save**.
+
+If you rename a guru, the organization's Publication Setup editors linked to that guru take the new name too.
 
 For a publisher, **Also called** lists the other names it goes by, for example the name Reporting's sales data uses ("Oxford Financial Group" for The Oxford Group). Separate names with commas. If you rename a publisher, its old name is kept there.
 

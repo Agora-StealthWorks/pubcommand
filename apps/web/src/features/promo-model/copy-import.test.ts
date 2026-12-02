@@ -12,6 +12,7 @@ vi.mock("./pipeline", async (importOriginal) => {
 import { CopyImportBusyError, loadCopyImport, runCopyImport, type CopyImportEntry } from "./copy-import";
 import { cleanForModel, scorePromoVersion, shouldAutoScore, startScoring } from "./pipeline";
 import { copyHash } from "./readers/run";
+import { clearRegistryCache } from "./registry-links";
 
 /**
  * The promo-model.copy-import job against the local database: a version is added to a promo with no copy, a merged
@@ -23,7 +24,7 @@ process.env.DATABASE_URL ??= "postgresql://postgres:postgres@127.0.0.1:5432/pubc
 
 const suffix = randomBytes(4).toString("hex");
 const S = suffix.toUpperCase();
-const ids = { plan: "", org: "", brand: "", console: "", consoleBrand: "" };
+const ids = { plan: "", org: "", brand: "", console: "", consoleBrand: "", publisher: "" };
 const p: Record<string, string> = {};
 
 /** Distinct, deterministic copy: `n` words drawn from a seeded generator (seeded by the run, so no other row matches). */
@@ -39,7 +40,8 @@ function copy(seed: number, n = 400): string {
 
 const code = (letter: string) => `CI${letter}${S}-1`;
 const key = (letter: string) => `CI${letter}${S}1`;
-const entry = (letter: string, text: string, source: CopyImportEntry["source"] = "testbed_full"): CopyImportEntry => ({ code: code(letter), codeKey: key(letter), title: `Promo ${letter}`, publisher: null, source, text });
+const entry = (letter: string, text: string, source: CopyImportEntry["source"] = "testbed_full", publisher: string | null = null): CopyImportEntry => ({ code: code(letter), codeKey: key(letter), title: `Promo ${letter}`, publisher, source, text });
+const PUBLISHER = `Copy Import House ${S}`;
 
 const TEXT = { A: copy(1), B: copy(2), C: copy(3), Cold: copy(30), D: copy(4), E: copy(5), F: copy(6), G: copy(7), H: copy(8) };
 const ENTRIES = [
@@ -47,7 +49,7 @@ const ENTRIES = [
   entry("B", TEXT.B), // merged promo → version on the winner
   entry("C", TEXT.C), // existing promo with other copy → skipped, listed
   entry("D", TEXT.D), // existing promo with this copy → skipped
-  entry("E", TEXT.E, "promo_catalog"), // no promo, pull → console promo
+  entry("E", TEXT.E, "promo_catalog", `the copy import house ${S}`), // no promo, pull → console promo, linked to its publisher
   entry("F", TEXT.F), // no promo, no pull → skipped
   entry("G", TEXT.G), // no promo, pull, but a live promo already has this copy → skipped
 ];
@@ -86,6 +88,8 @@ describe("promo-model.copy-import", () => {
     const consoleOrg = await db.organization.create({ data: { name: `CI console ${suffix}`, slug: `ci-console-${suffix}`, planId: plan.id, seatLimit: 5 } });
     const consoleBrand = await db.brand.create({ data: { organizationId: consoleOrg.id, name: "Console", slug: `ci-c-${suffix}`, niche: "finance" } });
     Object.assign(ids, { plan: plan.id, org: org.id, brand: brand.id, console: consoleOrg.id, consoleBrand: consoleBrand.id });
+    ids.publisher = (await platformTx((tx) => tx.ispyPublisher.create({ data: { name: PUBLISHER, type: "COMPETITOR" } }))).id;
+    clearRegistryCache();
 
     const t = tenantDb(org.id);
     const base = { organizationId: org.id, brandId: brand.id };
@@ -113,6 +117,8 @@ describe("promo-model.copy-import", () => {
     await platformTx((tx) => tx.promoPull.deleteMany({ where: { codeKey: { in: ["A", "E", "G", "H"].map(key) } } }));
     await rawPrisma().organization.deleteMany({ where: { id: { in: [ids.org, ids.console] } } });
     await rawPrisma().plan.deleteMany({ where: { id: ids.plan } });
+    await platformTx((tx) => tx.ispyPublisher.deleteMany({ where: { id: ids.publisher } }));
+    clearRegistryCache();
   });
 
   const run = (dryRun: boolean) => runCopyImport({ dryRun, entries: ENTRIES, consoleOrganizationId: ids.console, ownerOrganizationId: null });
@@ -162,6 +168,8 @@ describe("promo-model.copy-import", () => {
     expect(made[0]!.versions[0]).toMatchObject({ source: "catalog_import", isPrimary: true, status: "live" });
     expect(made[0]!.currentVersionId).toBe(made[0]!.versions[0]!.id);
     expect(r.promoIds).toEqual([made[0]!.id]);
+    // The entry's publisher text links the promo to the registry by id; the legacy text column is not written.
+    expect(made[0]).toMatchObject({ publisher: null, product: null, gurus: [], publisherRefId: ids.publisher, registryLinkSource: "auto" });
     expect(await platformTx((tx) => tx.promoCode.count({ where: { codeKey: { in: [key("F"), key("G")] } } }))).toBe(0);
 
     // Audited once, with the counts.

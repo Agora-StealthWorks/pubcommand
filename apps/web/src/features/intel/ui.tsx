@@ -78,7 +78,7 @@ export function ExtractionView({ extraction, source = "email" }: { extraction: E
         <Row label="Price">{e.priceText ? <>{e.priceText} <span className="text-xs text-muted">(as stated in the {source === "video" ? "video or its page" : "email"})</span></> : null}</Row>
         <Row label="Discount">{e.discount}</Row>
         <Row label="Guarantee">{e.guarantee}</Row>
-        <Row label="Expert">{e.experts.length ? e.experts.join(", ") : null}</Row>
+        <Row label="Gurus (as written)">{e.experts.length ? e.experts.join(", ") : null}</Row>
         <Row label="Call to action">{e.cta}</Row>
         <Row label="Urgency">
           {e.urgency.level !== "none" || e.urgency.tactics.length ? (
@@ -166,10 +166,20 @@ export function LandingCard({
   );
 }
 
-/** Experts, list and topics an email or video is linked to; each links to the inbox filtered by it. */
-export function EntityChips({ entities, base = "/ispy/captures" }: { entities: Record<EntityKind, { id: string; name: string }[]>; base?: string }) {
+/**
+ * The registry list and gurus (Publications) and the topics an email or video is linked to; each links to the inbox
+ * filtered by it. Expert names that match no registry guru are shown as plain text: nothing is created for them.
+ */
+export function EntityChips({
+  entities,
+  base = "/ispy/captures",
+}: {
+  entities: Record<EntityKind, { id: string; name: string }[]> & { unmatchedExperts?: string[] };
+  base?: string;
+}) {
   const kinds = (["list", "expert", "topic"] as const).filter((kind) => entities[kind].length);
-  if (!kinds.length) return null;
+  const unmatched = entities.unmatchedExperts ?? [];
+  if (!kinds.length && !unmatched.length) return null;
   return (
     <dl className="mt-3 grid gap-1 text-sm">
       {kinds.map((kind) => (
@@ -184,6 +194,14 @@ export function EntityChips({ entities, base = "/ispy/captures" }: { entities: R
           </dd>
         </div>
       ))}
+      {unmatched.length ? (
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <dt className="text-muted">Not in Publications</dt>
+          <dd className="pc-break min-w-0 text-xs text-muted">
+            {unmatched.join(", ")} <span className="block">Add them as gurus in Publications to link them.</span>
+          </dd>
+        </div>
+      ) : null}
     </dl>
   );
 }

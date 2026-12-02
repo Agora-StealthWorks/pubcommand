@@ -1,6 +1,8 @@
 import { appendOrgAudit, tenantDb } from "@pubcommand/db";
 import { intelAccess } from "@/features/intel/context";
 import { inboxWhere, readFilters } from "@/features/intel/data";
+import { withCaptureNames } from "@/features/intel/names";
+import { loadIntelRegistry } from "@/features/intel/registry";
 import { readVideoFilters, videoWhere } from "@/features/intel/video-data";
 import { siteUrl } from "@/lib/request";
 import { emailExportCsv, exportFilename, videoExportCsv, type EmailExtraction } from "../../../../../../../../../modules/intel/index";
@@ -10,7 +12,7 @@ const MAX_ROWS = 10_000;
 /**
  * CSV of competitor emails (?kind=emails, the default) or captured videos
  * (?kind=videos) with their extractions, using the same filters as the pages:
- * competitor, type, from/to dates, search, and expert/list/topic.
+ * publisher, type, from/to dates, search, and guru/list/topic.
  */
 export async function GET(request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -39,19 +41,22 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
         placement: true,
         landingUrl: true,
         extraction: true,
-        competitor: { select: { name: true } },
+        ispyPublisherId: true,
         publisherName: true,
+        ispyListId: true,
         landingPage: { select: { title: true, status: true } },
-        entityRefs: { where: { entity: { kind: "list", deletedAt: null } }, take: 1, select: { entity: { select: { name: true } } } },
       },
     });
     rowsOut = rows.length;
+    // Publisher and list names come from the Publications registry records the email links to.
+    const [named, registry] = await Promise.all([withCaptureNames(rows), loadIntelRegistry(scope.organizationId)]);
+    const listName = new Map(registry.lists.map((list) => [list.id, list.name]));
     csv = emailExportCsv(
-      rows.map((row) => ({
+      named.map((row) => ({
         id: row.id,
         receivedAt: row.receivedAt,
-        competitor: row.publisherName ?? row.competitor?.name ?? null,
-        list: row.entityRefs[0]?.entity.name ?? null,
+        competitor: row.names.publisher,
+        list: row.ispyListId ? (listName.get(row.ispyListId) ?? null) : null,
         fromName: row.fromName,
         fromAddress: row.fromAddress,
         subject: row.subject,
@@ -69,16 +74,34 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
       where: videoWhere(scope.brand.id, filters),
       orderBy: { createdAt: "desc" },
       take: MAX_ROWS,
-      select: { id: true, createdAt: true, title: true, url: true, platform: true, durationSec: true, status: true, transcriptSource: true, transcript: true, extraction: true, headline: true, publisherName: true, assignedBrandName: true, assignedPublicationName: true },
+      select: {
+        id: true,
+        createdAt: true,
+        title: true,
+        url: true,
+        platform: true,
+        durationSec: true,
+        status: true,
+        transcriptSource: true,
+        transcript: true,
+        extraction: true,
+        headline: true,
+        ispyPublisherId: true,
+        publisherName: true,
+        assignedBrandId: true,
+        assignedBrandName: true,
+        assignedPublicationId: true,
+        assignedPublicationName: true,
+      },
     });
     rowsOut = rows.length;
     csv = videoExportCsv(
-      rows.map((row) => ({
+      (await withCaptureNames(rows)).map((row) => ({
         id: row.id,
         createdAt: row.createdAt,
-        publisher: row.publisherName,
-        brand: row.assignedBrandName,
-        publication: row.assignedPublicationName,
+        publisher: row.names.publisher,
+        brand: row.names.brand,
+        publication: row.names.publicationName,
         headline: row.headline,
         title: row.title,
         url: row.url,

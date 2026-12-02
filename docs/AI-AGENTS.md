@@ -310,7 +310,9 @@ with a `pca_` key.
     `registry_merge_publishers` (`features/agents/registry-merge-tool.ts`) folds a duplicate publisher
     into the one to keep, the console's Merge (`features/ispy/merge.ts` `mergePublishers`). Name each side
     by id (`from_publisher_id`, `into_publisher_id`) or by exact name or alias (`from_name`, `into_name`;
-    an ambiguous name is refused). Needs a `reason`. `dry_run` (default true) changes nothing and reports
+    an ambiguous name is refused). Needs a `reason`. Both the dry run and the merge refuse what the console's
+    Merge popup refuses (publishers of different organizations, a linked publisher that is not the one kept,
+    a group with a publisher, different feeds). `dry_run` (default true) changes nothing and reports
     what would move: brands (and how many fold into a same-named brand), publications, lists, gurus,
     promos (`promos.publisher_ref_id`), mail, inboxes and the aliases the survivor gains. With
     `dry_run: false` it merges: the loser is soft-deleted (never a hard delete or cascade), its name and

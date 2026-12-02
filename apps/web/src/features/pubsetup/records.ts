@@ -1,10 +1,10 @@
-import { appendOrgAudit, tenantDb, type Prisma } from "@pubcommand/db";
+import { appendOrgAudit, rawPrisma, tenantDb, withOrgContext, type Prisma } from "@pubcommand/db";
 import { after } from "next/server";
 import { EDITOR_FIELDS, EDITOR_ROLES, PUBLICATION_FIELDS, firstError, parseFields, uniqueSlug, type FieldDef, type FieldValues, type FormLike } from "../../../../../modules/pubsetup/fields";
 import { notifyBrandSites } from "../websites/api";
 import { refreshEditor, refreshPublication } from "./teach";
 import { provisionIspyPublication } from "../ispy/provision";
-import { linkEditorToGuru, pushSetupToRegistry, warningText } from "../ispy/setup-sync";
+import { linkEditorToGuru, pushSetupToRegistry, releaseEditorGuruLinks, repointPubCode, warningText } from "../ispy/setup-sync";
 
 /**
  * Saving publications and editors (gurus): the rules Settings → Publication Setup and AI agents
@@ -148,12 +148,13 @@ export async function savePublicationRecord(scope: PubsetupScope, formData: Reco
   let publicationId: string;
   let warnings: string[] = [];
   if (existing) {
-    await db.calendarPublication.updateMany({ where: { id: existing.id }, data: { ...data, ...images } });
-    if (existing.code !== code) {
-      // Issues point at a publication by code: keep them attached when the code changes.
-      await db.calendarIssue.updateMany({ where: { brandId: scope.brandId, publicationCode: existing.code }, data: { publicationCode: code } });
-    }
-    await audit(scope, "pubsetup.publication.updated", "calendar_publication", existing.id, existing.code !== code ? { from: existing.code, to: code } : undefined);
+    // Issues, list mappings and calendar promos point at a publication by code: a code change moves them with it,
+    // in the same transaction as the save.
+    const moved = await withOrgContext(rawPrisma(), scope.organizationId, async (tx) => {
+      await tx.calendarPublication.updateMany({ where: { id: existing.id, organizationId: scope.organizationId }, data: { ...data, ...images } });
+      return existing.code !== code ? repointPubCode(tx, scope.brandId, existing.code, code) : null;
+    });
+    await audit(scope, "pubsetup.publication.updated", "calendar_publication", existing.id, moved ? { from: existing.code, to: code, repointed: moved } : undefined);
     publicationId = existing.id;
     // Name and code are shared with the Publications registry record: it takes them (a clashing code is left there).
     // A failure says so in the notice; the nightly job ispy.sync-publication-setup repairs it.
@@ -237,9 +238,12 @@ export async function linkEditorRecord(scope: PubsetupScope, publicationId: stri
     db.pubEditor.findFirst({ where: { id: editorId, brandId: scope.brandId }, select: { id: true, name: true } }),
   ]);
   if (!pub || !editor) return { ok: false, error: "Pick a publication and an editor of this brand." };
-  const link = await db.pubPublicationEditor.findFirst({ where: { publicationId: pub.id, editorId: editor.id }, select: { id: true } });
-  if (link) await db.pubPublicationEditor.updateMany({ where: { id: link.id }, data: { role } });
-  else {
+  const link = await db.pubPublicationEditor.findFirst({ where: { publicationId: pub.id, editorId: editor.id }, select: { id: true, role: true } });
+  if (link) {
+    await db.pubPublicationEditor.updateMany({ where: { id: link.id }, data: { role } });
+    // Lead <-> contributor: the guru's automatic registry link follows (never a staff one).
+    if (link.role !== role) await releaseEditorGuruLinks(editor.id, [pub.id], scope.actorId);
+  } else {
     const count = await db.pubPublicationEditor.count({ where: { publicationId: pub.id } });
     await db.pubPublicationEditor.create({ data: { organizationId: scope.organizationId, publicationId: pub.id, editorId: editor.id, role, sortOrder: count } });
   }
@@ -254,6 +258,8 @@ export async function unlinkEditorRecord(scope: PubsetupScope, publicationId: st
   if (!pub) return false;
   await db.pubPublicationEditor.deleteMany({ where: { publicationId: pub.id, editorId } });
   await audit(scope, "pubsetup.editor.unlinked", "calendar_publication", pub.id, { editorId });
+  // The guru's automatic link to that registry publication goes too (unless another editor or its mail keeps it).
+  await releaseEditorGuruLinks(editorId, [pub.id], scope.actorId);
   scheduleRefresh(scope, [pub.id], [editorId]);
   return true;
 }

@@ -16,7 +16,7 @@ process.env.DATABASE_URL ??= "postgresql://postgres:postgres@127.0.0.1:5432/pubc
 const { readPromoVisibility, setPromoVisibility } = await import("./visibility");
 const { listDirectory, brandDirectoryRows, NO_FILTERS } = await import("./directory");
 const { loadSharedPromo } = await import("./shared");
-const { loadMarketPromoView, listMarketPromos } = await import("./market");
+const { loadMarketPromoView } = await import("./market");
 const { setPlatformSharing, PROMO_SHARING_SETTING } = await import("./sharing");
 const { clearRegistryCache } = await import("./registry-links");
 const { loadPromo } = await import("../promos/data");
@@ -280,17 +280,14 @@ describe("read paths", () => {
 
   it("market promos are shown to all organizations until a platform admin hides one", async () => {
     expect(await idsOf(list(ids.viewer, "market"))).toContain(promo.external);
-    expect(await loadMarketPromoView(promo.external)).not.toBeNull();
-    expect((await listMarketPromos({ query: tag })).items.map((i) => i.id)).toContain(promo.external);
+    expect(await loadMarketPromoView(promo.external, null, { viewerOrgId: ids.viewer })).not.toBeNull();
     await setPromoVisibility(promo.external, "platform", null);
     try {
       expect(await idsOf(list(ids.viewer, "market"))).not.toContain(promo.external);
-      expect(await loadMarketPromoView(promo.external)).toBeNull();
-      expect((await listMarketPromos({ query: tag })).items.map((i) => i.id)).not.toContain(promo.external);
+      expect(await loadMarketPromoView(promo.external, null, { viewerOrgId: ids.viewer })).toBeNull();
       // The console still reads it.
       expect(await idsOf(list(ids.console, "market", { console: true }))).toContain(promo.external);
       expect(await loadMarketPromoView(promo.external, null, { platform: true })).not.toBeNull();
-      expect((await listMarketPromos({ query: tag, platform: true })).items.map((i) => i.id)).toContain(promo.external);
     } finally {
       await setPromoVisibility(promo.external, null, null);
     }

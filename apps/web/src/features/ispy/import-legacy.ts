@@ -147,12 +147,12 @@ export async function importLegacyIspy(options: { dryRun: boolean; databaseUrl?:
       guruId.set(legacyId, created.id);
       add("gurus");
     }
-    const [secondaryPubs, secondaryVoices] = await Promise.all([q(`SELECT * FROM "GuruSecondaryPublisher"`).catch(() => []), q(`SELECT * FROM "SecondaryVoiceGuru"`).catch(() => [])]);
+    // Old secondary publishers ("GuruSecondaryPublisher") are not carried over: a guru has one publisher.
+    const secondaryVoices = await q(`SELECT * FROM "SecondaryVoiceGuru"`).catch(() => []);
     await ispyDb(async (tx) => {
       for (const [legacy, id] of guruId) {
-        const secondary = secondaryPubs.filter((r) => String(r.guruId) === legacy).map((r) => pubId.get(String(r.publisherId))).filter((x): x is string => !!x);
         const primaries = secondaryVoices.filter((r) => String(r.secondaryVoiceId) === legacy).map((r) => guruId.get(String(r.primaryGuruId))).filter((x): x is string => !!x);
-        if (secondary.length || primaries.length) await tx.ispyGuru.update({ where: { id }, data: { secondaryPublisherIds: secondary, primaryGuruIds: primaries } });
+        if (primaries.length) await tx.ispyGuru.update({ where: { id }, data: { primaryGuruIds: primaries } });
       }
       for (const gl of guruLists) {
         const g = guruId.get(String(gl.guruId));

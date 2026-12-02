@@ -1,15 +1,14 @@
 "use server";
 
-import { appendOrgAudit, tenantDb } from "@pubcommand/db";
+import { appendOrgAudit, rawPrisma, tenantDb, withOrgContext } from "@pubcommand/db";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { fromDay, isDay } from "../../../../../modules/editorial/dates";
 import { acceptOption, type OptionLists } from "../../../../../modules/editorial/options";
-import { nameList, promoChanges, type PromoSnapshot } from "../../../../../modules/editorial/promos";
-import { getPickerOptions } from "../pubsetup/read";
+import { nameList, pickPromoLinks, promoChanges, type PromoSnapshot } from "../../../../../modules/editorial/promos";
 import { calendarAction, field, optional, url, UUID, withMessage, type CalendarCtx } from "./context";
 import { loadOptions } from "./options";
-import { findPromo, logPromoActivity, syncLaunchEvent, teachPromo, type LoadedPromo } from "./promos";
+import { findPromo, getPromoPickerOptions, logPromoActivity, setPromoEditors, syncLaunchEvent, teachPromo, type LoadedPromo } from "./promos";
 
 function day(formData: FormData, key: string): string | null {
   const value = field(formData, key, 10);
@@ -17,18 +16,28 @@ function day(formData: FormData, key: string): string | null {
 }
 
 async function promoInput(ctx: CalendarCtx, formData: FormData, options: OptionLists, current: LoadedPromo | null) {
-  const picks = await getPickerOptions(ctx.resolved.id, ctx.brand.id);
-  const product = field(formData, "product", 40);
-  // Publication and editors come from Publication Setup; a value the promo already has is kept.
-  const productOk = !product || picks.publications.some((p) => p.code === product) || product === current?.product;
-  const gurus = formData.getAll("gurus").map((g) => String(g).trim()).filter((g) => g && (picks.editors.includes(g) || current?.gurus.includes(g)));
+  // Publication and editors link to Publication Setup records by id; names are read from them.
+  const picks = await getPromoPickerOptions(ctx.resolved.id, ctx.brand.id);
+  const links = pickPromoLinks(
+    {
+      publication: field(formData, "calendarPublicationId", 40),
+      editorIds: formData.getAll("editorIds").map((v) => String(v).trim()),
+      keepLegacyGurus: formData.getAll("legacyGurus").map((v) => String(v).trim()),
+    },
+    picks,
+    current,
+  );
   return {
     name: field(formData, "name", 200),
     promoType: optional(formData, "promoType", 60),
     stage: acceptOption("promo.stage", field(formData, "stage", 60), options, current?.stage ?? null, options["promo.stage"][0] ?? "Idea"),
     format: optional(formData, "format", 80),
-    product: productOk ? product || null : (current?.product ?? null),
-    gurus: [...new Set(gurus)].slice(0, 20),
+    calendarPublicationId: links.calendarPublicationId,
+    product: links.product,
+    // Only names that matched no editor stay as text; linked editors are saved as links.
+    gurus: links.legacyGurus,
+    editorIds: links.editorIds,
+    shownGurus: [...links.editorNames, ...links.legacyGurus],
     writers: nameList(field(formData, "writers", 600)),
     notes: optional(formData, "notes", 10_000),
     targetedDate: day(formData, "targetedDate"),
@@ -42,8 +51,16 @@ async function promoInput(ctx: CalendarCtx, formData: FormData, options: OptionL
 
 type PromoInput = Awaited<ReturnType<typeof promoInput>>;
 
+/** The calendar_promos columns of a form input (editor links are saved separately). */
+function promoRow(data: PromoInput) {
+  const { editorIds: _editorIds, shownGurus: _shown, ...row } = data;
+  return { ...row, targetedDate: fromDay(data.targetedDate), launchDate: fromDay(data.launchDate) };
+}
+
+/** What a person sees: the publication code and editor names read through the links. */
 function snapshot(p: PromoInput | LoadedPromo): PromoSnapshot {
-  return { name: p.name, stage: p.stage, promoType: p.promoType, format: p.format, product: p.product, writers: p.writers, gurus: p.gurus, launchDate: p.launchDate, launchEstimated: p.launchEstimated, targetedDate: p.targetedDate };
+  const gurus = "shownGurus" in p ? p.shownGurus : p.gurus;
+  return { name: p.name, stage: p.stage, promoType: p.promoType, format: p.format, product: p.product, writers: p.writers, gurus, launchDate: p.launchDate, launchEstimated: p.launchEstimated, targetedDate: p.targetedDate };
 }
 
 function savedLater(ctx: CalendarCtx, promoId: string) {
@@ -56,12 +73,22 @@ export async function createPromoAction(formData: FormData) {
   const options = await loadOptions(ctx.resolved.id, ctx.brand.id);
   const data = await promoInput(ctx, formData, options, null);
   if (!data.name) redirect(withMessage(back, "error", "Give the promo a name."));
-  const promo = await tenantDb(ctx.resolved.id).calendarPromo.create({
-    data: { organizationId: ctx.resolved.id, brandId: ctx.brand.id, ...data, targetedDate: fromDay(data.targetedDate), launchDate: fromDay(data.launchDate), createdById: ctx.actorId, updatedById: ctx.actorId },
-    select: { id: true },
+  const promo = await withOrgContext(rawPrisma(), ctx.resolved.id, async (tx) => {
+    const made = await tx.calendarPromo.create({
+      data: { organizationId: ctx.resolved.id, brandId: ctx.brand.id, ...promoRow(data), createdById: ctx.actorId, updatedById: ctx.actorId },
+      select: { id: true },
+    });
+    await setPromoEditors(ctx.resolved.id, made.id, data.editorIds, tx);
+    return made;
   });
   await logPromoActivity(ctx.resolved.id, promo.id, ctx.actorId, [{ kind: "created", toValue: data.stage }]);
-  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.actorId, action: "calendar.promo.created", targetType: "calendar_promo", targetId: promo.id });
+  await appendOrgAudit(ctx.resolved.id, {
+    actorId: ctx.actorId,
+    action: "calendar.promo.created",
+    targetType: "calendar_promo",
+    targetId: promo.id,
+    metadata: { calendarPublicationId: data.calendarPublicationId, editorIds: data.editorIds },
+  });
   const launch = await syncLaunchEvent({ organizationId: ctx.resolved.id, brandId: ctx.brand.id, promoId: promo.id, actorId: ctx.actorId, defaultEventStage: options["event.stage"][0] ?? "Idea" });
   savedLater(ctx, promo.id);
   redirect(withMessage(`/editorial/promos/${promo.id}`, "notice", launch ? "Promo saved. Its launch event is on the calendar." : "Promo saved."));
@@ -80,13 +107,19 @@ export async function updatePromoAction(formData: FormData) {
   const options = await loadOptions(ctx.resolved.id, ctx.brand.id);
   const data = await promoInput(ctx, formData, options, before);
   if (!data.name) redirect(withMessage(back, "error", "Give the promo a name."));
-  await tenantDb(ctx.resolved.id).calendarPromo.updateMany({
-    where: { id: before.id },
-    data: { ...data, targetedDate: fromDay(data.targetedDate), launchDate: fromDay(data.launchDate), updatedById: ctx.actorId },
+  await withOrgContext(rawPrisma(), ctx.resolved.id, async (tx) => {
+    await tx.calendarPromo.updateMany({ where: { id: before.id }, data: { ...promoRow(data), updatedById: ctx.actorId } });
+    await setPromoEditors(ctx.resolved.id, before.id, data.editorIds, tx);
   });
   const changes = promoChanges(snapshot(before), snapshot(data));
   await logPromoActivity(ctx.resolved.id, before.id, ctx.actorId, changes);
-  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.actorId, action: "calendar.promo.updated", targetType: "calendar_promo", targetId: before.id, metadata: { changed: changes.map((c) => c.field) } });
+  await appendOrgAudit(ctx.resolved.id, {
+    actorId: ctx.actorId,
+    action: "calendar.promo.updated",
+    targetType: "calendar_promo",
+    targetId: before.id,
+    metadata: { changed: changes.map((c) => c.field), calendarPublicationId: data.calendarPublicationId, editorIds: data.editorIds },
+  });
   const launch = await syncLaunchEvent({ organizationId: ctx.resolved.id, brandId: ctx.brand.id, promoId: before.id, actorId: ctx.actorId, defaultEventStage: options["event.stage"][0] ?? "Idea" });
   savedLater(ctx, before.id);
   redirect(withMessage(`/editorial/promos/${before.id}`, "notice", launch ? "Saved. Its launch event is on the calendar." : "Saved."));

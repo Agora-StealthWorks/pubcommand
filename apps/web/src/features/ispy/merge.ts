@@ -143,6 +143,7 @@ export async function mergePublisherInto(tx: IspyTx, fromId: string, intoId: str
       await tx.ispyPublication.updateMany({ where: { brandId: b.id }, data: { brandId: twin.id } });
       await tx.ispyBrand.update({ where: { id: b.id }, data: { deletedAt: new Date() } });
       if (!twin.linkedBrandId && b.linkedBrandId) await tx.ispyBrand.update({ where: { id: twin.id }, data: { linkedBrandId: b.linkedBrandId } });
+      await linkBrandPublications(tx, twin.id);
     } else await tx.ispyBrand.update({ where: { id: b.id }, data: target });
   }
   const pubs = await tx.ispyPublication.updateMany({ where: { publisherId: fromId }, data: target });
@@ -190,6 +191,8 @@ export async function planPublisherMerge(fromId: string, intoId: string): Promis
   return ispyDb(async (tx) => {
     const [from, into] = await Promise.all([tx.ispyPublisher.findUnique({ where: { id: fromId } }), tx.ispyPublisher.findUnique({ where: { id: intoId } })]);
     if (!from || from.deletedAt || !into || into.deletedAt) return { error: "One of those publishers no longer exists." };
+    const refusal = await (await import("../publications/merge-records")).mergeRefusal(tx, "publisher", fromId, intoId);
+    if (refusal) return { error: refusal };
     const intoBrands = await tx.ispyBrand.findMany({ where: { publisherId: intoId, deletedAt: null }, select: { name: true, linkedBrandId: true } });
     const fromBrands = await tx.ispyBrand.findMany({ where: { publisherId: fromId, deletedAt: null }, select: { name: true, linkedBrandId: true } });
     const folded = fromBrands.filter((b) => intoBrands.some((x) => (b.linkedBrandId && x.linkedBrandId === b.linkedBrandId) || canonListName(x.name) === canonListName(b.name)));
@@ -310,10 +313,13 @@ export async function mergePublications(fromId: string, intoId: string, actorId:
     const [from, into] = await Promise.all([tx.ispyPublication.findUnique({ where: { id: fromId }, select }), tx.ispyPublication.findUnique({ where: { id: intoId }, select })]);
     if (!from || from.deletedAt || !into || into.deletedAt) return { error: "One of those publications no longer exists." } as const;
     if (from.publisher.feed !== into.publisher.feed) return { error: FEED_REFUSAL } as const;
+    // The merge popup's rules on the live rows: never two Publication Setup records, organizations or PubCommand brands.
+    const refusal = await (await import("../publications/merge-records")).mergeRefusal(tx, "publication", fromId, intoId);
+    if (refusal) return { error: refusal } as const;
     await mergePublicationInto(tx, fromId, intoId);
     return { ok: true, fromName: from.name, intoName: into.name } as const;
   }, { timeout: 120_000 });
-  if (done.error) return { error: done.error };
+  if (done.error !== undefined) return { error: done.error };
   // The merged record is the target, the keeper in `into` (as the merge popup audits).
   await appendPlatformAudit({ actorId, action: "ispy.publication.merged", targetType: "ispy_publication", targetId: fromId, metadata: { into: intoId, intoName: done.intoName, fromName: done.fromName, why: "staff" } }).catch((error: unknown) =>
     console.error("[ispy] merge audit failed", fromId, error),
@@ -344,10 +350,13 @@ export async function mergePublishers(
     const [from, into] = await Promise.all([tx.ispyPublisher.findUnique({ where: { id: fromId }, select }), tx.ispyPublisher.findUnique({ where: { id: intoId }, select })]);
     if (!from || from.deletedAt || !into || into.deletedAt) return { error: "One of those publishers no longer exists." } as const;
     if (from.feed !== into.feed) return { error: FEED_REFUSAL } as const;
+    // The merge popup's rules on the live rows: never two organizations, a linked publisher is the keeper, no group into a publisher.
+    const refusal = await (await import("../publications/merge-records")).mergeRefusal(tx, "publisher", fromId, intoId);
+    if (refusal) return { error: refusal } as const;
     const moved = await mergePublisherInto(tx, fromId, intoId);
     return { ok: true, moved, fromName: from.name, intoName: into.name } as const;
   }, { timeout: 120_000 });
-  if (done.error) return { error: done.error };
+  if (done.error !== undefined) return { error: done.error };
   clearRegistryCache();
   // The merged record is the target, the keeper in `into` (as the merge popup audits).
   await appendPlatformAudit({
@@ -511,7 +520,20 @@ export async function mergeBrandInto(tx: IspyTx, fromId: string, intoId: string)
   await tx.ispyBrand.update({ where: { id: fromId }, data: { deletedAt: new Date() } });
   await tx.ispyBrand.update({ where: { id: intoId }, data: { aliases: [...into.aliases, ...added], linkedBrandId: into.linkedBrandId ?? from.linkedBrandId } });
   const pubs = await tx.ispyPublication.updateMany({ where: { brandId: fromId }, data: { brandId: intoId } });
+  await linkBrandPublications(tx, intoId);
   return { publications: pubs.count, aliasesAdded: added };
+}
+
+/**
+ * After a brand fold: the keeper brand's publications take its PubCommand brand link and that brand's organization
+ * (as a brand save does), so a publication never keeps the link of a brand it no longer belongs to. A keeper with no
+ * PubCommand brand changes nothing.
+ */
+export async function linkBrandPublications(tx: IspyTx, brandId: string): Promise<number> {
+  const brand = await tx.ispyBrand.findUnique({ where: { id: brandId }, select: { linkedBrandId: true } });
+  if (!brand?.linkedBrandId) return 0;
+  const pc = await tx.brand.findUnique({ where: { id: brand.linkedBrandId }, select: { organizationId: true } });
+  return (await tx.ispyPublication.updateMany({ where: { brandId }, data: { linkedBrandId: brand.linkedBrandId, linkedOrganizationId: pc?.organizationId ?? null } })).count;
 }
 
 const ROLE_RANK: Record<string, number> = { editor: 2, contributor: 1 };
@@ -540,8 +562,8 @@ export async function mergeGuruInto(
       aliases: [...into.aliases, ...added],
       ...(publisherTaken ? { publisherId: from.publisherId, publisherSource: from.publisherSource } : {}),
       notes: into.notes ?? from.notes,
-      // The duplicate's hand-set extras are kept: arrays united (never naming the keeper or the duplicate), the flag OR-ed.
-      secondaryPublisherIds: uniq([...into.secondaryPublisherIds, ...from.secondaryPublisherIds]).filter((x) => x !== (publisherTaken ? from.publisherId : into.publisherId)),
+      // The duplicate's hand-set extras are kept: primary gurus united (never naming the keeper or the duplicate), the
+      // flag OR-ed. secondary_publisher_ids is a leftover column: neither read nor written (one publisher per guru).
       primaryGuruIds: uniq([...into.primaryGuruIds, ...from.primaryGuruIds]).filter((x) => x !== intoId && x !== fromId),
       isSecondaryVoice: into.isSecondaryVoice || from.isSecondaryVoice,
     },

@@ -5,22 +5,23 @@ import { platformTx, rawPrisma, tenantDb } from "@pubcommand/db";
 
 /**
  * The market promo library: external promos every organization may read. Creates its own organizations, brands and
- * promos (no seed data), and checks that internal, merged and deleted promos never show and money never leaves.
+ * promos (no seed data), and checks that internal, merged and deleted promos never show, and that the publisher and
+ * gurus shown are the registry records' names (the old text only when the promo has no link).
  * Also checks that the organization's own promo lists leave merged promos out.
  */
 process.env.DATABASE_URL ??= "postgresql://postgres:postgres@127.0.0.1:5432/pubcommand";
 
-const { listMarketPromos, loadMarketPromoView } = await import("./market");
+const { loadMarketPromoView } = await import("./market");
+const { clearRegistryCache } = await import("./registry-links");
 const { listPromos } = await import("../promos/data");
 const { brandPromoData } = await import("../promos/insights");
 
 const suffix = randomBytes(4).toString("hex");
 const tag = `Mkt${suffix}`;
 const db = rawPrisma();
-const ids = { plan: "", owner: "", ownerBrand: "", reader: "", readerBrand: "", predictionId: "" };
-const promo = { external: "", internal: "", merged: "", deleted: "", winner: "", mergedOwn: "" };
+const ids = { plan: "", owner: "", ownerBrand: "", reader: "", readerBrand: "", predictionId: "", publisher: "", guru: "" };
+const promo = { external: "", internal: "", merged: "", deleted: "", winner: "", mergedOwn: "", linked: "" };
 const code = `ZZ${suffix.toUpperCase()}-1`;
-const MONEY = /revenue|orders|price|sales|sent|clicks/i;
 
 async function make(org: string, brand: string, data: Record<string, unknown>) {
   return (await tenantDb(org).promo.create({ data: { organizationId: org, brandId: brand, title: `${tag} promo`, sourceText: "Dear Reader, copy.", ...data } })).id;
@@ -45,6 +46,15 @@ beforeAll(async () => {
   promo.winner = await make(reader.id, readerBrand.id, { title: `${tag} Our winner` });
   promo.mergedOwn = await make(reader.id, readerBrand.id, { title: `${tag} Our duplicate`, mergedIntoId: promo.winner });
 
+  // A market promo linked to the registry: its old text is stale and must not be shown.
+  await platformTx(async (tx) => {
+    ids.publisher = (await tx.ispyPublisher.create({ data: { name: `Registry House ${suffix}`, type: "COMPETITOR" } })).id;
+    ids.guru = (await tx.ispyGuru.create({ data: { name: `Registry Guru ${suffix}`, publisherId: ids.publisher } })).id;
+  });
+  promo.linked = await make(owner.id, ownerBrand.id, { title: `${tag} Linked`, publisher: "Old Text House", gurus: ["Old Text Guru"], ownership: "external", publisherRefId: ids.publisher });
+  await tenantDb(owner.id).promoGuru.create({ data: { organizationId: owner.id, promoId: promo.linked, guruId: ids.guru } });
+  clearRegistryCache();
+
   const prediction = await platformTx((tx) =>
     tx.promoPrediction.create({
       data: {
@@ -64,6 +74,8 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await platformTx(async (tx) => {
+    await tx.ispyGuru.deleteMany({ where: { id: ids.guru } });
+    await tx.ispyPublisher.deleteMany({ where: { id: ids.publisher } });
     await tx.promoPrediction.deleteMany({ where: { id: ids.predictionId } });
     await tx.promoPull.deleteMany({ where: { creativeCode: code } });
   });
@@ -72,35 +84,15 @@ afterAll(async () => {
   await db.plan.deleteMany({ where: { id: ids.plan } });
 });
 
-describe("listMarketPromos", () => {
-  it("lists only external promos that are not merged or deleted, without money", async () => {
-    const { items, total } = await listMarketPromos({ query: tag });
-    expect(items.map((i) => i.id)).toEqual([promo.external]);
-    expect(total).toBe(1);
-    expect(items[0]).toEqual({
-      id: promo.external, title: `${tag} Project AI Clone`, publisher: "Paradigm", gurus: ["Altucher"], product: code.slice(0, 3), creativeCode: code,
-      bucket: "back_end", promoType: "Backend VSL", mailMonth: "2026-11", prediction: { band: "high", percentile: 0.81 }, pullRank: 0.57,
-    });
-    expect(Object.keys(items[0]!).filter((k) => MONEY.test(k) || k === "effectivenessScore")).toEqual([]);
-  });
-
-  it("filters by bucket, band, product and copy", async () => {
-    expect((await listMarketPromos({ query: tag, bucket: "back_end" })).total).toBe(1);
-    expect((await listMarketPromos({ query: tag, bucket: "front_end" })).total).toBe(0);
-    expect((await listMarketPromos({ query: tag, band: "high" })).total).toBe(1);
-    expect((await listMarketPromos({ query: tag, band: "low" })).total).toBe(0);
-    expect((await listMarketPromos({ query: tag, product: "zz" + suffix })).total).toBe(1);
-    expect((await listMarketPromos({ query: tag, hasCopy: true })).total).toBe(1);
-  });
-});
-
 describe("loadMarketPromoView", () => {
   it("loads an external promo read-only and refuses internal, merged and deleted ones", async () => {
-    const market = await loadMarketPromoView(promo.external);
+    const market = await loadMarketPromoView(promo.external, null, { viewerOrgId: ids.reader });
     expect(market).toMatchObject({ title: `${tag} Project AI Clone`, publisher: "Paradigm", gurus: ["Altucher"] });
     expect(market!.view).toMatchObject({ promoId: promo.external, bucket: "back_end", canScore: false });
     expect(market!.view.prediction).toMatchObject({ band: "high" });
-    for (const id of [promo.internal, promo.merged, promo.deleted, promo.winner, "not-a-uuid"]) expect(await loadMarketPromoView(id)).toBeNull();
+    // Linked: the registry names, never the old text.
+    expect(await loadMarketPromoView(promo.linked, null, { viewerOrgId: ids.reader })).toMatchObject({ publisher: `Registry House ${suffix}`, gurus: [`Registry Guru ${suffix}`] });
+    for (const id of [promo.internal, promo.merged, promo.deleted, promo.winner, "not-a-uuid"]) expect(await loadMarketPromoView(id, null, { viewerOrgId: ids.reader })).toBeNull();
   });
 });
 
@@ -110,5 +102,11 @@ describe("organization lists leave merged promos out", () => {
     expect(listed).toEqual([promo.winner]);
     const { promos } = await brandPromoData(ids.reader, ids.readerBrand);
     expect(promos.map((p) => p.id)).toEqual([promo.winner]);
+  });
+});
+
+describe("loadMarketPromoView without a viewer", () => {
+  it("returns nothing for an organization view that does not say who is looking", async () => {
+    expect(await loadMarketPromoView("00000000-0000-4000-8000-000000000000")).toBeNull();
   });
 });

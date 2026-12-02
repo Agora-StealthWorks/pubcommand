@@ -1,4 +1,5 @@
 import { aiConfigured, runStructured } from "@pubcommand/ai";
+import { handoffPromoLinkData, openHandoffGuruReviews } from "../promo-model/registry-links";
 import { brandProfile, brandPromptContext } from "@pubcommand/core";
 import { appendOrgAudit, Prisma, tenantDb } from "@pubcommand/db";
 import { logAiUsage } from "../ai/usage";
@@ -16,7 +17,6 @@ import {
   extractionPrompt,
   isCommercial,
   isoDay,
-  matchCompetitor,
   normalizeExtraction,
   normalizeNarrative,
   placementFromTakeoutLabels,
@@ -33,7 +33,9 @@ import {
 } from "../../../../../modules/intel/index";
 import type { IntelBrand } from "./context";
 import { captureEmailLanding, loadLanding } from "./landing";
-import { linkEmail, linkEntities, loadRegistry } from "./registry";
+import { captureNames, loadNameMaps, withCaptureNames } from "./names";
+import { linkEmail, loadIntelRegistry, loadTopics } from "./registry";
+import { captureExpertNames } from "./registry-resolve";
 import { readSettings } from "./settings";
 import { NO_PUBLISHER, senderPublisherMatcher } from "./video-publisher";
 
@@ -48,13 +50,6 @@ function isUniqueViolation(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
 }
 
-async function competitorMatchers(organizationId: string, brandId: string) {
-  return tenantDb(organizationId).intelCompetitor.findMany({
-    where: { brandId, deletedAt: null },
-    select: { id: true, name: true, senderAddresses: true, senderDomains: true, websites: true },
-  });
-}
-
 export type StoreResult = { added: number; duplicates: number; ids: string[] };
 
 /** Save prepared emails into the brand inbox: match the sender, skip duplicates, queue extraction. */
@@ -67,21 +62,17 @@ export async function storeEmails(input: {
   gmailAccountId?: string;
 }): Promise<StoreResult> {
   const db = tenantDb(input.organizationId);
-  const matchers = await competitorMatchers(input.organizationId, input.brandId);
   const publisherOf = await senderPublisherMatcher(input.organizationId);
   const queued = aiConfigured() ? "QUEUED" : "NONE";
   const result: StoreResult = { added: 0, duplicates: 0, ids: [] };
-  const registry = await loadRegistry(input.organizationId, input.brandId);
+  const context = { registry: await loadIntelRegistry(input.organizationId), topics: await loadTopics(input.organizationId, input.brandId) };
   for (const email of input.emails) {
-    const match = matchCompetitor(email.fromAddress, matchers);
     const publisher = publisherOf(email.fromAddress);
     try {
       const row = await db.intelEmail.create({
         data: {
           organizationId: input.organizationId,
           brandId: input.brandId,
-          competitorId: match?.competitorId ?? null,
-          matchedBy: match?.matchedBy ?? null,
           ...(publisher ? { ispyPublisherId: publisher.ispyPublisherId, publisherName: publisher.publisherName, publisherMatchedBy: publisher.publisherMatchedBy } : {}),
           source: input.source,
           gmailAccountId: input.gmailAccountId ?? null,
@@ -108,15 +99,8 @@ export async function storeEmails(input: {
       });
       result.added += 1;
       result.ids.push(row.id);
-      // The sender's list (registry). Never blocks storing the email.
-      await linkEntities({
-        organizationId: input.organizationId,
-        brandId: input.brandId,
-        target: { emailId: row.id },
-        registry,
-        competitorId: match?.competitorId ?? null,
-        sender: { fromName: email.fromName, fromAddress: email.fromAddress },
-      }).catch((error: unknown) => console.error("[intel] list link failed", error));
+      // The sender's registry list (Publications). Never blocks storing the email.
+      await linkEmail(input.organizationId, input.brandId, row.id, context).catch((error: unknown) => console.error("[intel] list link failed", error));
     } catch (error) {
       if (isUniqueViolation(error)) {
         result.duplicates += 1;
@@ -149,6 +133,7 @@ export async function rematchEmailPublishers(organizationId: string, brandId: st
     select: { id: true, fromAddress: true, ispyPublisherId: true, publisherName: true },
   });
   let changed = 0;
+  let context: { registry: Awaited<ReturnType<typeof loadIntelRegistry>> } | null = null;
   for (const row of rows) {
     const publisher = publisherOf(row.fromAddress);
     if ((publisher?.ispyPublisherId ?? null) === row.ispyPublisherId && (publisher?.publisherName ?? null) === row.publisherName) continue;
@@ -156,25 +141,9 @@ export async function rematchEmailPublishers(organizationId: string, brandId: st
       where: { id: row.id },
       data: publisher ? { ispyPublisherId: publisher.ispyPublisherId, publisherName: publisher.publisherName, publisherMatchedBy: publisher.publisherMatchedBy } : { ...NO_PUBLISHER },
     });
-    changed += 1;
-  }
-  return changed;
-}
-
-/** Re-run sender matching for emails nobody assigned by hand (after a competitor changes). */
-export async function rematchEmails(organizationId: string, brandId: string): Promise<number> {
-  const db = tenantDb(organizationId);
-  const matchers = await competitorMatchers(organizationId, brandId);
-  const rows = await db.intelEmail.findMany({
-    where: { brandId, deletedAt: null, OR: [{ matchedBy: null }, { matchedBy: { not: "manual" } }] },
-    select: { id: true, fromAddress: true, competitorId: true, matchedBy: true },
-  });
-  let changed = 0;
-  for (const row of rows) {
-    const match = matchCompetitor(row.fromAddress, matchers);
-    const competitorId = match?.competitorId ?? null;
-    if (competitorId === row.competitorId && (match?.matchedBy ?? null) === row.matchedBy) continue;
-    await db.intelEmail.updateMany({ where: { id: row.id }, data: { competitorId, matchedBy: match?.matchedBy ?? null } });
+    // Its gurus and list are looked up within its publisher: re-link them.
+    context ??= { registry: await loadIntelRegistry(organizationId) };
+    await linkEmail(organizationId, brandId, row.id, context).catch(() => undefined);
     changed += 1;
   }
   return changed;
@@ -210,9 +179,10 @@ export async function runEmailExtraction(input: { organizationId: string; brand:
   const db = tenantDb(input.organizationId);
   const email = await db.intelEmail.findFirst({
     where: { id: input.emailId, brandId: input.brand.id, deletedAt: null },
-    include: { competitor: { select: { name: true } } },
   });
   if (!email) return;
+  // The publisher's name is read from the registry record (the copied text only when no publisher is set).
+  const publisherName = captureNames(email, await loadNameMaps([email])).publisher;
   await db.intelEmail.updateMany({ where: { id: email.id }, data: { extractionStatus: "RUNNING", extractionError: null } });
   try {
     const links = contentLinks((email.links as unknown as EmailLink[]) ?? []).slice(0, 40);
@@ -230,7 +200,7 @@ export async function runEmailExtraction(input: { organizationId: string; brand:
           type: "text",
           text: extractionPrompt({
             brandContext: brandPromptContext(brandProfile(input.brand)),
-            competitorName: email.publisherName ?? email.competitor?.name ?? null,
+            competitorName: publisherName,
             fromName: email.fromName,
             fromAddress: email.fromAddress,
             subject: email.subject,
@@ -273,7 +243,7 @@ export async function runEmailExtraction(input: { organizationId: string; brand:
     await linkEmail(input.organizationId, input.brand.id, email.id).catch((error: unknown) => console.error("[intel] registry link failed", error));
     if (isCommercial(extraction.type)) {
       const note = emailBrainNote({
-        competitorName: email.publisherName ?? email.competitor?.name ?? null,
+        competitorName: publisherName,
         fromAddress: email.fromAddress,
         subject: email.subject,
         receivedAt: email.receivedAt,
@@ -308,30 +278,35 @@ export async function computeRadar(organizationId: string, brandId: string, week
   const end = weekEndOf(weekStart);
   const rows = await db.intelEmail.findMany({
     where: { brandId, deletedAt: null, receivedAt: { gte: weekStart, lt: end } },
-    select: { id: true, competitorId: true, ispyPublisherId: true, publisherName: true, fromAddress: true, subject: true, receivedAt: true, extraction: true, competitor: { select: { name: true } } },
+    select: { id: true, ispyPublisherId: true, publisherName: true, fromAddress: true, subject: true, receivedAt: true, extraction: true, ispyGuruIds: true },
     orderBy: { receivedAt: "asc" },
     take: 5000,
   });
   const earlier = await db.intelEmail.findMany({
     where: { brandId, deletedAt: null, receivedAt: { lt: weekStart, gte: new Date(weekStart.getTime() - 180 * 86_400_000) }, extractionStatus: "DONE" },
-    select: { competitorId: true, ispyPublisherId: true, fromAddress: true, subject: true, extraction: true },
+    select: { ispyPublisherId: true, fromAddress: true, subject: true, extraction: true },
     take: 20000,
   });
   const earlierKeys = new Set<string>();
   for (const row of earlier) {
     const extraction = asExtraction(row.extraction);
-    if (extraction && isCommercial(extraction.type)) earlierKeys.add(promoKey({ extraction, subject: row.subject, competitorKey: competitorKeyOf({ ...row, competitorId: row.ispyPublisherId ?? row.competitorId }) }));
+    if (extraction && isCommercial(extraction.type)) earlierKeys.add(promoKey({ extraction, subject: row.subject, competitorKey: competitorKeyOf({ ...row, competitorId: row.ispyPublisherId }) }));
   }
-  const emails: RadarEmail[] = rows.map((row) => ({
-    id: row.id,
-    // Grouped by the iSpy publisher (the one publisher list); the legacy competitor only when none is set.
-    competitorId: row.ispyPublisherId ?? row.competitorId,
-    competitorName: row.publisherName ?? row.competitor?.name ?? null,
-    fromAddress: row.fromAddress,
-    subject: row.subject,
-    receivedAt: row.receivedAt,
-    extraction: asExtraction(row.extraction),
-  }));
+  const [named, { index }] = await Promise.all([withCaptureNames(rows), loadIntelRegistry(organizationId)]);
+  const emails: RadarEmail[] = named.map((row) => {
+    const extraction = asExtraction(row.extraction);
+    return {
+      id: row.id,
+      // Grouped by the registry publisher, named by the registry; its experts are the registry gurus it is linked to.
+      competitorId: row.ispyPublisherId,
+      competitorName: row.names.publisher,
+      fromAddress: row.fromAddress,
+      subject: row.subject,
+      receivedAt: row.receivedAt,
+      // Extracted experts not in the registry stay, marked " (not in Publications)" (no record is created).
+      extraction: extraction ? { ...extraction, experts: captureExpertNames(index, row.ispyGuruIds, extraction.experts ?? [], row.ispyPublisherId) } : null,
+    };
+  });
   return buildRadar({ weekStart, emails, earlierPromoKeys: earlierKeys });
 }
 
@@ -422,7 +397,6 @@ export async function sendToPromoAnalyzer(input: { organizationId: string; brand
   const db = tenantDb(input.organizationId);
   const email = await db.intelEmail.findFirst({
     where: { id: input.emailId, brandId: input.brand.id, deletedAt: null },
-    include: { competitor: { select: { name: true } } },
   });
   if (!email) return { error: "That email no longer exists." };
   if (email.analyzerPromoId) {
@@ -431,16 +405,20 @@ export async function sendToPromoAnalyzer(input: { organizationId: string; brand
   }
   if (email.textBody.trim().length < 80) return { error: "This email has too little text to analyze." };
   const extraction = asExtraction(email.extraction);
-  const publisherName = email.publisherName ?? email.competitor?.name ?? null;
+  const names = captureNames(email, await loadNameMaps([email]));
+  const publisherName = names.publisher;
   const header = [
     `Email${publisherName ? ` from ${publisherName}` : ""} (${email.fromAddress}), sent ${isoDay(email.receivedAt)}.`,
-    email.assignedPublicationName ? `Publication: ${email.assignedPublicationCode ? `${email.assignedPublicationCode} (${email.assignedPublicationName})` : email.assignedPublicationName}` : null,
+    names.publicationName ? `Publication: ${names.publicationCode ? `${names.publicationCode} (${names.publicationName})` : names.publicationName}` : null,
     `Subject: ${email.subject}`,
     email.landingUrl ? `Landing page: ${email.landingUrl}` : null,
     "",
   ]
     .filter((line) => line !== null)
     .join("\n");
+  // Its publisher, publication and gurus are registry links by id (never text): the email's iSpy publisher, the
+  // registry publication of its Publication Setup record, and the extraction's experts among that publisher's gurus.
+  const { data: links, guruReviews } = await handoffPromoLinkData(input.organizationId, { publisherId: email.ispyPublisherId, calendarPublicationId: email.assignedPublicationId, experts: extraction?.experts ?? [] });
   const promo = await db.promo.create({
     data: {
       organizationId: input.organizationId,
@@ -448,10 +426,7 @@ export async function sendToPromoAnalyzer(input: { organizationId: string; brand
       title: `${publisherName ?? email.fromAddress}: ${email.subject}`.slice(0, 200),
       inputType: "text",
       sourceText: `${header}\n${email.textBody}`.slice(0, 400_000),
-      publisher: publisherName,
-      gurus: extraction?.experts ?? [],
-      // The pub code (WAR): the publication's wiki lists promos by product.
-      product: email.assignedPublicationCode ?? email.assignedPublicationName ?? extraction?.product ?? null,
+      ...links,
       source: `intel-email:${email.id}`,
       analysisStatus: "QUEUED",
       uploadedById: input.actorId,
@@ -459,6 +434,7 @@ export async function sendToPromoAnalyzer(input: { organizationId: string; brand
     select: { id: true },
   });
   await db.intelEmail.updateMany({ where: { id: email.id }, data: { analyzerPromoId: promo.id } });
+  await openHandoffGuruReviews(input.organizationId, promo.id, guruReviews);
   await appendOrgAudit(input.organizationId, { actorId: input.actorId, action: "promo.created", targetType: "promo", targetId: promo.id });
   return {
     promoId: promo.id,

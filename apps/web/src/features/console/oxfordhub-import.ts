@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { platformTx, tenantDb, type Prisma } from "@pubcommand/db";
+import { appendOrgAudit, platformTx, tenantDb, type Prisma } from "@pubcommand/db";
 import { componentSpec } from "../../../../../modules/promo-studio/packager";
 import { promoCodeKeys } from "../../../../../modules/promo-studio/performance";
 import { componentContent, kindForOldCategory, kindForOldSlug, lessonFromOld, matchPackagePromo, performanceFromOld, rawFromOldSections } from "../../../../../modules/promo-studio/oxfordhub";
@@ -9,6 +9,7 @@ import { ensureConsoleOrganization } from "@/lib/console-workspace";
 import { learnedKey } from "../../../../../modules/knowledge/main-brain";
 import { mainBrain } from "../main-brain/db";
 import { retier } from "../promos/insights";
+import { linkPromoRegistry, type ReviewHints } from "../promo-model/registry-links";
 
 /**
  * Bring the old OxfordHub Promo Analyzer and Packager into the admin console's
@@ -23,7 +24,11 @@ import { retier } from "../promos/insights";
  *   files/<reviewId>/supplemental.json + sup__<fileId>__<name>[.txt]
  *                                      supporting files (the Packager's training files) and their text
  *
- * Reviews keep their original analysis (no AI re-run). Supporting files become
+ * Reviews keep their original analysis (no AI re-run). The old review's publisher,
+ * product and gurus are never stored as promo text: they link the promo to the
+ * Publications registry by id (exact name, alias or pub code; never a new registry
+ * record), and what does not match goes to Publications → Unlinked promo fields.
+ * Supporting files become
  * promo files and Packager training examples; packages attach to their promo.
  * Idempotent: promos by `oxfordhub:<reviewId>`, examples by sourceRef, packages
  * by direction.oxfordhubId, performance by code, lessons by title.
@@ -104,9 +109,6 @@ export async function importOxfordHub(input: { dir: string; apply: boolean; onLi
         filename: r.filename,
         inputType: r.inputType ?? "text",
         sourceText,
-        publisher: r.publisher ?? null,
-        gurus: r.gurus ?? [],
-        product: r.product ?? null,
         promoType: r.promoType ?? null,
         promoStatus: r.promoStatus ?? null,
         promoCode: r.promoCode ?? null,
@@ -128,6 +130,8 @@ export async function importOxfordHub(input: { dir: string; apply: boolean; onLi
     await db.promoAnalysis.create({
       data: { organizationId, promoId: promo.id, version: 1, model: r.scoringModel ?? "claude (OxfordHub analyzer)", result: stored as unknown as Prisma.InputJsonValue, score: r.effectivenessScore ?? card.final, createdAt },
     });
+    await appendOrgAudit(organizationId, { action: "promo.created", targetType: "promo", targetId: promo.id, metadata: { via: "import-oxfordhub" } });
+    await linkPromoRegistry(promo.id, oxfordhubLinkHints(r)).catch((error: unknown) => log(`Registry link failed for ${r.id}: ${error instanceof Error ? error.message : String(error)}`));
     existing.set(r.id, promo.id);
     created += 1;
     if (!existsSync(folder)) continue;
@@ -248,6 +252,11 @@ export async function importOxfordHub(input: { dir: string; apply: boolean; onLi
 
   log("Done.");
   return { applied: true, lines };
+}
+
+/** The old review's publisher, product and gurus as registry link hints (never stored as promo text). */
+export function oxfordhubLinkHints(r: { publisher?: string | null; product?: string | null; gurus?: string[] | null }): ReviewHints {
+  return { publisher: r.publisher ?? null, product: r.product ?? null, experts: (r.gurus ?? []).map((g) => g.trim()).filter(Boolean) };
 }
 
 type OldPackage = { id: string; createdAt?: string; brief: Record<string, unknown>; components: { slug: string; items?: { text?: string }[] }[] };

@@ -6,7 +6,7 @@ import type { AgentContext } from "../agents/context";
 
 /**
  * "Platform admins only" is hidden from the owning organization on every path (visibility.ts#ownerWhere): the file
- * download route, the live-analysis route, brandPromoData (Publishers & gurus, lessons, gallery, training) and the
+ * download route, the live-analysis route, brandPromoData (lessons, gallery, training) and the
  * organization agents' promo_results IRIS rows. Platform agents still read it. Own organization, brand and promo
  * (no seed data).
  */

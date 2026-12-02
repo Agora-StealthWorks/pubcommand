@@ -1,5 +1,5 @@
 import { Button, Input, Textarea } from "@pubcommand/ui";
-import { PROMO_FORMATS, PROMO_TYPES } from "../../../../../modules/editorial/promos";
+import { KEEP_LEGACY_PUBLICATION, PROMO_FORMATS, PROMO_TYPES } from "../../../../../modules/editorial/promos";
 import { optionsWith } from "../../../../../modules/editorial/options";
 import type { LoadedPromo } from "./promos";
 import { Field } from "./ui";
@@ -8,15 +8,18 @@ type Props = {
   action: (formData: FormData) => Promise<void>;
   promo?: LoadedPromo;
   stages: string[];
-  publications: { code: string; name: string }[];
-  editors: string[];
+  publications: { id: string; code: string; name: string }[];
+  editors: { id: string; name: string }[];
 };
 
-/** Create / edit a calendar promo. Publication and editors come from Publication Setup. */
+/** Create / edit a calendar promo. Publication and editors are picked from Publication Setup records (saved by id). */
 export function PromoForm({ action, promo, stages, publications, editors }: Props) {
   const p = promo;
-  const pubs = p?.product && !publications.some((x) => x.code === p.product) ? [...publications, { code: p.product, name: "(not in Publication Setup)" }] : publications;
-  const editorNames = [...new Set([...editors, ...(p?.gurus ?? [])])];
+  // A linked record that is no longer in the picker (archived, inactive) stays selectable.
+  const pubs = p?.publication && !publications.some((x) => x.id === p.publication!.id) ? [...publications, p.publication] : publications;
+  const legacyProduct = !p?.publication && p?.product ? p.product : null;
+  const editorList = [...editors, ...(p?.editors ?? []).filter((e) => !editors.some((x) => x.id === e.id))];
+  const legacyGurus = p?.legacyGurus ?? [];
   return (
     <form action={action} className="space-y-5">
       {p ? <input type="hidden" name="promoId" value={p.id} /> : null}
@@ -51,10 +54,11 @@ export function PromoForm({ action, promo, stages, publications, editors }: Prop
         </datalist>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Publication" hint={publications.length ? undefined : "Add publications in Publication Setup."}>
-            <select name="product" className="pc-control w-full" defaultValue={p?.product ?? ""}>
+            <select name="calendarPublicationId" className="pc-control w-full" defaultValue={p?.publication?.id ?? (legacyProduct ? KEEP_LEGACY_PUBLICATION : "")}>
               <option value="">None</option>
+              {legacyProduct ? <option value={KEEP_LEGACY_PUBLICATION}>{legacyProduct} (old text – pick from the list)</option> : null}
               {pubs.map((x) => (
-                <option key={x.code} value={x.code}>
+                <option key={x.id} value={x.id}>
                   {x.code} · {x.name}
                 </option>
               ))}
@@ -66,13 +70,19 @@ export function PromoForm({ action, promo, stages, publications, editors }: Prop
         </div>
         <fieldset className="min-w-0">
           <legend className="text-sm font-medium text-ink">Editors</legend>
-          {editorNames.length ? (
+          {editorList.length || legacyGurus.length ? (
             <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-              {editorNames.map((name) => (
-                <label key={name} className="inline-flex min-h-11 items-center gap-2 text-sm">
-                  <input type="checkbox" name="gurus" value={name} defaultChecked={p?.gurus.includes(name)} /> {name}
+              {editorList.map((e) => (
+                <label key={e.id} className="inline-flex min-h-11 items-center gap-2 text-sm">
+                  <input type="checkbox" name="editorIds" value={e.id} defaultChecked={p?.editors.some((x) => x.id === e.id)} /> {e.name}
                 </label>
               ))}
+              {legacyGurus.map((name) => (
+                <label key={`legacy:${name}`} className="inline-flex min-h-11 items-center gap-2 text-sm text-muted">
+                  <input type="checkbox" name="legacyGurus" value={name} defaultChecked /> {name} (old text)
+                </label>
+              ))}
+              {legacyGurus.length ? <p className="w-full text-xs text-muted">Untick old names and tick the editor instead.</p> : null}
             </div>
           ) : (
             <p className="mt-1 text-xs text-muted">No editors yet. Add them in Publication Setup.</p>

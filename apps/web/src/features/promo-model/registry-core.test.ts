@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  autoLinksFromPublication, buildRegistryIndex, cascadeOptions, checkNewPromoLinks, NEW_PROMO_LINK_ERRORS, normalizeName, normalizePubCode, pickerOptions, publicationFromCreativeCode, registryForOrg, resolveGurus, resolvePromoType,
+  autoLinksFromPublication, buildRegistryIndex, cascadeOptions, checkNewPromoLinks, handoffLinks, NEW_PROMO_LINK_ERRORS, normalizeName, normalizePubCode, pickerOptions, publicationFromCreativeCode, registryForOrg, resolveGurus, resolvePromoType,
   resolvePublication, resolvePublisher, type RegistryIndex,
 } from "./registry-core";
 
@@ -25,11 +25,11 @@ const index: RegistryIndex = buildRegistryIndex({
     { id: "pc-daily-bh", publisherId: "pub-banyan", name: "Daily Edge", aliases: [], code: "DEB", funnel: null, guruIds: [] },
   ],
   gurus: [
-    { id: "g-alex", name: "Alexander Green", aliases: ["Alex Green"], publisherId: "pub-oxford", secondaryPublisherIds: [], publicationIds: ["pc-tpu", "pc-awn"] },
-    { id: "g-karim", name: "Karim Rahemtulla", aliases: [], publisherId: "pub-oxford", secondaryPublisherIds: [], publicationIds: ["pc-awn"] },
-    { id: "g-ted", name: "Ted Bauman", aliases: [], publisherId: "pub-banyan", secondaryPublisherIds: [], publicationIds: [] },
-    { id: "g-jim-a", name: "Jim Smith", aliases: [], publisherId: "pub-oxford", secondaryPublisherIds: [], publicationIds: ["pc-tpu"] },
-    { id: "g-jim-b", name: "Jim Smith", aliases: [], publisherId: "pub-banyan", secondaryPublisherIds: [], publicationIds: [] },
+    { id: "g-alex", name: "Alexander Green", aliases: ["Alex Green"], publisherId: "pub-oxford", publicationIds: ["pc-tpu", "pc-awn"] },
+    { id: "g-karim", name: "Karim Rahemtulla", aliases: [], publisherId: "pub-oxford", publicationIds: ["pc-awn"] },
+    { id: "g-ted", name: "Ted Bauman", aliases: [], publisherId: "pub-banyan", publicationIds: [] },
+    { id: "g-jim-a", name: "Jim Smith", aliases: [], publisherId: "pub-oxford", publicationIds: ["pc-tpu"] },
+    { id: "g-jim-b", name: "Jim Smith", aliases: [], publisherId: "pub-banyan", publicationIds: [] },
   ],
 });
 
@@ -247,7 +247,7 @@ describe("guru context beats a namesake", () => {
     const g = buildRegistryIndex({
       publishers: index.publishers,
       publications: index.publications,
-      gurus: [...index.gurus, { id: "g-alexg", name: "Alex Green", aliases: [], publisherId: "pub-banyan", secondaryPublisherIds: [], publicationIds: [] }],
+      gurus: [...index.gurus, { id: "g-alexg", name: "Alex Green", aliases: [], publisherId: "pub-banyan", publicationIds: [] }],
     });
     expect(resolveGurus(g, ["Alex Green"], { publisherId: "pub-oxford" })[0]!.resolution.id).toBe("g-alex");
     expect(resolveGurus(g, ["Alex Green"])[0]!.resolution.id).toBe("g-alexg");
@@ -259,11 +259,39 @@ describe("contributors are not offered as gurus", () => {
     const withHelper = buildRegistryIndex({
       publishers: index.publishers,
       publications: index.publications,
-      gurus: [...index.gurus, { id: "g-helper", name: "Sam Helper", aliases: [], publisherId: "pub-oxford", secondaryPublisherIds: [], publicationIds: [], contributorOnly: true }],
+      gurus: [...index.gurus, { id: "g-helper", name: "Sam Helper", aliases: [], publisherId: "pub-oxford", publicationIds: [], contributorOnly: true }],
     });
     expect(cascadeOptions(withHelper, {}).gurus.map((g) => g.id)).not.toContain("g-helper");
     expect(cascadeOptions(withHelper, { publisherId: "pub-oxford" }).gurus.map((g) => g.id)).not.toContain("g-helper");
     expect(pickerOptions(withHelper, {}, "sam").gurus).toEqual([]);
     expect(resolveGurus(withHelper, ["Sam Helper"])[0]!.resolution.id).toBeNull();
+  });
+});
+
+describe("hand-off links (Intel and iSpy promos sent to the Analyzer)", () => {
+  it("keeps known ids, and links experts only among the publisher's own gurus", () => {
+    // "Jim Smith" is a guru at Oxford and at Banyan: Banyan's promo links Banyan's.
+    expect(handoffLinks(index, { publisherId: "pub-banyan", experts: ["Jim Smith", "Alex Green", "Nobody"] })).toEqual({
+      publisherId: "pub-banyan",
+      publicationId: null,
+      guruIds: ["g-jim-b"],
+      unmatchedExperts: [{ name: "Alex Green", candidates: [] }, { name: "Nobody", candidates: [] }],
+    });
+    expect(handoffLinks(index, { publisherId: "pub-oxford", publicationId: "pc-awn", experts: ["Alex Green"] })).toEqual({ publisherId: "pub-oxford", publicationId: "pc-awn", guruIds: ["g-alex"], unmatchedExperts: [] });
+  });
+
+  it("a publication alone brings its publisher and its only guru; one under another publisher is dropped", () => {
+    expect(handoffLinks(index, { publicationId: "pc-tpu" })).toEqual({ publisherId: "pub-oxford", publicationId: "pc-tpu", guruIds: ["g-alex"], unmatchedExperts: [] });
+    expect(handoffLinks(index, { publisherId: "pub-banyan", publicationId: "pc-tpu", experts: [] })).toEqual({ publisherId: "pub-banyan", publicationId: null, guruIds: [], unmatchedExperts: [] });
+  });
+
+  it("links no guru without a publisher, and nothing from unknown ids", () => {
+    expect(handoffLinks(index, { publisherId: "nope", publicationId: "nope", experts: ["Alexander Green"] })).toEqual({ publisherId: null, publicationId: null, guruIds: [], unmatchedExperts: [{ name: "Alexander Green", candidates: [] }] });
+  });
+
+  it("named experts that all miss link no guru: never the publication's default editor in their place", () => {
+    expect(handoffLinks(index, { publicationId: "pc-tpu", experts: ["Somebody Else"] })).toEqual({ publisherId: "pub-oxford", publicationId: "pc-tpu", guruIds: [], unmatchedExperts: [{ name: "Somebody Else", candidates: [] }] });
+    // Blank names are not experts: the publication's guru still comes in.
+    expect(handoffLinks(index, { publicationId: "pc-tpu", experts: ["  "] }).guruIds).toEqual(["g-alex"]);
   });
 });

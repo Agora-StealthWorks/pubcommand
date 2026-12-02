@@ -6,16 +6,23 @@ import { syncAssignedLists } from "./assigned-lists";
 /** Publishing brands iSpy tracks even when their organization does not use the iSpy app. */
 const PUBLISHING_NICHES = new Set(["finance", "health"]);
 
+/** True when a live registry publisher is linked to the organization (Console → Organizations → Publisher). */
+export async function orgHasLinkedPublisher(organizationId: string): Promise<boolean> {
+  const row = await ispyDb((tx) => tx.ispyPublisher.findFirst({ where: { linkedOrganizationId: organizationId, deletedAt: null }, select: { id: true } }));
+  return Boolean(row);
+}
+
 /**
  * Called after Publication Setup creates a publication (form or import), and by the inbox
- * poll for any recent one that was missed. It applies to organizations with iSpy and to
- * every finance or health brand. Never throws.
+ * poll for any recent one that was missed. It applies to organizations with iSpy, to every
+ * finance or health brand, and to every organization linked to a registry publisher (Link to
+ * publisher works whatever the niche). Never throws.
  */
 export async function provisionIspyPublication(input: { organizationId: string; brandId: string; calendarPublicationId: string; name: string; actorId: string | null }): Promise<void> {
   try {
     const brand = await ispyDb((tx) => tx.brand.findUnique({ where: { id: input.brandId }, select: { niche: true } }));
     const niche = (brand?.niche ?? "").toLowerCase();
-    if (!PUBLISHING_NICHES.has(niche) && !(await organizationHasModule(input.organizationId, "intel"))) return;
+    if (!PUBLISHING_NICHES.has(niche) && !(await organizationHasModule(input.organizationId, "intel")) && !(await orgHasLinkedPublisher(input.organizationId))) return;
     const made = await provisionFromPublicationSetup({ ...input, niche: brand?.niche ?? null });
     // Its list assignments (Editorial → Stats) become its iSpy lists.
     await syncAssignedLists({ brandId: input.brandId }).catch((error: unknown) => console.error("[ispy] assigned lists failed", error));

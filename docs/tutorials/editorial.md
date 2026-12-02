@@ -36,9 +36,18 @@ summary: See everything your brand sends (live events, editorial issues and prom
 1. Open the **Promos** tab.
    *You'll see:* the **Promo pipeline**, every promo by stage.
 2. Click **+ Promo** and fill in the details.
-3. To see finished and parked promos too, click **Show finished and parked**.
+3. Under **Publication**, pick the publication from the list. Under **Editors**, tick each editor.
+   *You'll see:* only the publications and editors from **Publication Setup**.
+4. Click **Add promo** (or **Save** when editing).
+5. To see finished and parked promos too, click **Show finished and parked**.
 
 Change the stages under **Setup → Field options**.
+
+**Tips**
+
+- The publication and editors are linked to their Publication Setup records. If someone renames a publication or an editor there, your promo shows the new name by itself.
+- A publication or editor is missing from the list? Add it in **Publication Setup** first.
+- An older promo can show a publication or editor with **(old text – pick from the list)**. That name was typed in before and matches nothing in Publication Setup. Open the promo, click **Edit**, pick the right publication or tick the right editor, untick the old name and click **Save**.
 
 ## Repeat something
 

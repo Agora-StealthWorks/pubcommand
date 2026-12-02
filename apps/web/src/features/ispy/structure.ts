@@ -76,6 +76,14 @@ export async function ensureIspyBrand(tx: IspyTx, publisherId: string, pubcomman
   const elsewhere = await tx.ispyBrand.findFirst({ where: { linkedBrandId: pubcommandBrandId, deletedAt: null }, select: { id: true } });
   if (elsewhere) {
     await tx.ispyBrand.update({ where: { id: elsewhere.id }, data: { publisherId } });
+    // A publication's brand is always one of its own publisher's: publications left under the old publisher lose it
+    // (one with a Publication Setup record of this brand takes it again when it moves here with its record).
+    const left = await tx.ispyPublication.findMany({ where: { brandId: elsewhere.id, publisherId: { not: publisherId } }, select: { id: true } });
+    if (left.length) {
+      await tx.ispyPublication.updateMany({ where: { id: { in: left.map((p) => p.id) } }, data: { brandId: null, linkedBrandId: null, linkedOrganizationId: null } });
+      for (const p of left) await appendPlatformAudit({ actorId: null, action: "ispy.publication.brand_cleared", targetType: "ispy_publication", targetId: p.id, metadata: { ispyBrandId: elsewhere.id, reason: "brand_moved_publisher" } });
+      for (const p of left) await markCopiesStale(tx, { publicationId: p.id });
+    }
     return elsewhere.id;
   }
   return (await tx.ispyBrand.create({ data: { publisherId, name: brand.name, linkedBrandId: pubcommandBrandId }, select: { id: true } })).id;

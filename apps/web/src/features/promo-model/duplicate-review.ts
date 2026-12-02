@@ -14,6 +14,7 @@ import { appendPlatformAudit, platformTx, type Prisma } from "@pubcommand/db";
 import { foldPromo } from "./dedupe";
 import { cleanForModel, wordCount } from "./pipeline";
 import { copyHash } from "./readers/run";
+import { DISPLAY_SELECT, displayNamesOf, loadRegistryIndex } from "./registry-links";
 
 export const PREVIEW_WORDS = 300;
 export type FlagStatus = "open" | "merged" | "not_duplicate" | "variant";
@@ -74,6 +75,8 @@ export function suggestWinner(a: Pick<FlagSide, "id" | "creativeCodes" | "analys
 /** Open flags (default) or reviewed ones, newest first, with both promos. */
 export async function listDuplicateFlags(options: { show?: "open" | "resolved"; limit?: number } = {}): Promise<FlagCard[]> {
   const show = options.show ?? "open";
+  // Publisher names come from the registry record (promos.publisher_ref_id); the old text only for unlinked promos.
+  const registry = await loadRegistryIndex();
   return platformTx(async (tx) => {
     const flags = await tx.promoDuplicateFlag.findMany({
       where: show === "open" ? { status: "open" } : { status: { not: "open" } },
@@ -84,7 +87,7 @@ export async function listDuplicateFlags(options: { show?: "open" | "resolved"; 
     const promos = await tx.promo.findMany({
       where: { id: { in: promoIds } },
       select: {
-        id: true, title: true, publisher: true, sourceText: true, createdAt: true, mergedIntoId: true, organizationId: true, currentPredictionId: true,
+        id: true, title: true, ...DISPLAY_SELECT, sourceText: true, createdAt: true, mergedIntoId: true, organizationId: true, currentPredictionId: true,
         organization: { select: { name: true } }, brand: { select: { name: true } },
         versions: { where: { isPrimary: true }, select: { text: true, wordCount: true }, take: 1 },
         codes: { where: { kind: "creative" }, select: { code: true } },
@@ -106,7 +109,7 @@ export async function listDuplicateFlags(options: { show?: "open" | "resolved"; 
         return [
           p.id,
           {
-            id: p.id, mergedIntoId: p.mergedIntoId, title: p.title, organization: p.organization.name, organizationId: p.organizationId, brand: p.brand.name, publisher: p.publisher,
+            id: p.id, mergedIntoId: p.mergedIntoId, title: p.title, organization: p.organization.name, organizationId: p.organizationId, brand: p.brand.name, publisher: displayNamesOf(registry, p).publisher,
             creativeCodes: p.codes.map((c) => c.code), createdAt: p.createdAt, wordCount: primary?.wordCount || wordCount(p.sourceText), analyses: p._count.analyses,
             band: p.currentPredictionId ? (band.get(p.currentPredictionId) ?? null) : null, preview: preview.text, previewTruncated: preview.truncated,
           },

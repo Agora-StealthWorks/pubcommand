@@ -23,7 +23,7 @@ describe("organization sidebar: Promos", () => {
     for (const path of ["/promo-studio", "/promo-studio/9b1c2d3e-0000-4000-8000-000000000000", "/promo-studio/abc/package/new", "/promo-studio/market/abc"]) {
       expect(label(path), path).toBe("Promo Directory");
     }
-    for (const path of ["/promo-studio/new", "/promo-studio/copy-lab", "/promo-studio/copy-lab/x", "/promo-studio/performance", "/promo-studio/lessons", "/promo-studio/directory", "/promo-studio/bulk", "/promo-studio/training"]) {
+    for (const path of ["/promo-studio/new", "/promo-studio/copy-lab", "/promo-studio/copy-lab/x", "/promo-studio/performance", "/promo-studio/lessons", "/promo-studio/publishers", "/promo-studio/bulk", "/promo-studio/training"]) {
       expect(label(path), path).toBe("Promo Analyzer");
     }
     expect(label("/promo-studio/model")).toBe("Promo Model");

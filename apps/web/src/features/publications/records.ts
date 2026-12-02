@@ -88,7 +88,7 @@ export async function readRecordDirectory(): Promise<RecordDirectory> {
       tx.ispyBrand.findMany({ where: { deletedAt: null }, select: { id: true, name: true, aliases: true, publisherId: true, linkedBrandId: true } }),
       tx.ispyPublication.findMany({ where: { deletedAt: null }, select: { id: true, name: true, aliases: true, code: true, funnel: true, publisherId: true, brandId: true, linkedOrganizationId: true, linkedCalendarPublicationId: true } }),
       // Removed (ignored) gurus are not in the directories; Manage gurus still lists them.
-      tx.ispyGuru.findMany({ where: { isIgnored: false }, select: { id: true, name: true, aliases: true, feed: true, publisherId: true, publisherSource: true, secondaryPublisherIds: true } }),
+      tx.ispyGuru.findMany({ where: { isIgnored: false }, select: { id: true, name: true, aliases: true, feed: true, publisherId: true, publisherSource: true } }),
       tx.ispyGuruPublication.findMany({ select: { guruId: true, publicationId: true, role: true } }),
       tx.ispyGuruList.findMany({ where: { isIgnored: false }, select: { guruId: true, listId: true } }),
       orgIndex(tx),
@@ -229,7 +229,7 @@ export async function readRecordDirectory(): Promise<RecordDirectory> {
     const guruRows: GuruRow[] = gurus.map((g) => {
       const pubIds = pubsOfGuru.get(g.id) ?? [];
       const pubs = pubIds.map((id) => pubById.get(id)!).filter(Boolean);
-      const publisherIds = [...new Set([g.publisherId, ...g.secondaryPublisherIds, ...pubs.map((p) => p.publisherId)].filter((id): id is string => Boolean(id && publisherById.has(id))))];
+      const publisherIds = [...new Set([g.publisherId, ...pubs.map((p) => p.publisherId)].filter((id): id is string => Boolean(id && publisherById.has(id))))];
       const main = g.publisherId ? publisherById.get(g.publisherId) : undefined;
       const roles = pubs.map((p) => roleOf.get(`${g.id}:${p.id}`) ?? "contributor");
       return {
@@ -658,13 +658,13 @@ export async function loadGuruProfile(id: string, opts: ProfileOptions = {}): Pr
     const g = await tx.ispyGuru.findUnique({
       where: { id },
       select: {
-        id: true, name: true, aliases: true, feed: true, notes: true, isIgnored: true, isSecondaryVoice: true, publisherId: true, publisherSource: true, secondaryPublisherIds: true,
+        id: true, name: true, aliases: true, feed: true, notes: true, isIgnored: true, isSecondaryVoice: true, publisherId: true, publisherSource: true,
         publications: { select: { role: true, publication: { select: { id: true, name: true, code: true, deletedAt: true, publisher: { select: { id: true, name: true } } } } } },
         lists: { select: { isPrimary: true, isIgnored: true, list: { select: { id: true, name: true, deletedAt: true } } } },
       },
     });
     if (!g) return null;
-    const publisherIds = [...new Set([g.publisherId, ...g.secondaryPublisherIds].filter((x): x is string => Boolean(x)))];
+    const publisherIds = g.publisherId ? [g.publisherId] : [];
     const publishers = publisherIds.length ? await tx.ispyPublisher.findMany({ where: { id: { in: publisherIds }, deletedAt: null }, select: { id: true, name: true, type: true } }) : [];
     const main = publishers.find((p) => p.id === g.publisherId) ?? null;
     const lists = g.lists.filter((l) => !l.list.deletedAt).map((l) => ({ id: l.list.id, name: l.list.name, isPrimary: l.isPrimary, isIgnored: l.isIgnored }));

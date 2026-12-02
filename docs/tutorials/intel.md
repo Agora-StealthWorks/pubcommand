@@ -37,11 +37,33 @@ summary: Read the emails publishers send, spot new promos and reused copy, follo
 
 1. Open the email or promo.
 2. Click **Send to Promo Analyzer**.
+   *You'll see:* the new promo already linked to its publisher (and publication, when the email has one) from the
+   **Publications** list, and to any guru the email names who is on that publisher's list. Anything missing can be
+   picked on the promo's **Breakdown** tab.
 
 ## Keep your own captures
 
 **My captures** holds your brand's private uploads and Gmail. Only your brand sees them.
 For promo **videos**, use **VidRipper** (the **Videos** tab here opens it).
+
+1. Click **My captures**, then **Add emails** (upload or paste) or **Gmail** (connect an inbox).
+   *You'll see:* the emails in the **Inbox**, each with its publisher when iSpy knows the sender.
+2. To find emails, use the filters: **Publisher**, **Type**, dates, and under **List, guru and topic** the **List**,
+   **Guru** or **Topic**.
+3. Open an email to see its **List**, its **Gurus** and its topics. Names the AI found that are not a guru in
+   Publications are shown under **Not in Publications**.
+4. Wrong or missing publisher? Use **Set publisher** on the email.
+
+### Where publishers, gurus and lists come from
+
+Publishers, gurus and lists are the same ones every PubCommand app uses. They are kept in one place: the admin
+console, under **Publications**. iSpy never makes its own copy.
+
+- **Registry → Gurus** and **Registry → Lists** show the gurus and lists your captures name, with how many. Click a
+  number to see those emails. You can't edit them here.
+- A guru or list is missing, or has another spelling? Ask your PubCommand admin to add it (or the spelling as an alias)
+  in **Publications**. Then click **Rebuild links** on the Gurus page so older emails link to it.
+- **Registry → Topics** are iSpy's own: you can rename, merge or ignore them there.
 
 ## Good to know
 
@@ -54,3 +76,5 @@ For promo **videos**, use **VidRipper** (the **Videos** tab here opens it).
 | --- | --- |
 | No Send to Promo Analyzer button | Promo Analyzer must be on for your organization and you need permission. |
 | My publication's emails don't show as Internal | Its codes must be set in Publication Setup and linked in iSpy. Ask your admin. |
+| A guru I expected is under **Not in Publications**, not **Gurus** | That name is not a guru (or an alias) in Publications, or it is only an email contributor there. Ask your admin to add it, then click **Rebuild links**. |
+| I used to add competitors or experts here | That's gone: iSpy now uses the publishers, gurus and lists in Publications, so everyone sees the same ones. |

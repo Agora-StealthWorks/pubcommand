@@ -265,7 +265,7 @@ export async function getCopy(viewer: Viewer, id: string) {
     });
     if (!sends.length) return null;
     const pubs = await tx.ispyPublisher.findMany({ where: { id: { in: sends.map((s) => s.publisherId).filter((x): x is string => !!x) } }, select: { id: true, name: true, linkedOrganizationId: true } });
-    const promo = copy.promoId ? await tx.ispyPromo.findUnique({ where: { id: copy.promoId }, select: { id: true, headline: true, advertiserLabel: true, advertiser: { select: { label: true } } } }) : null;
+    const promo = copy.promoId ? await tx.ispyPromo.findUnique({ where: { id: copy.promoId }, select: { id: true, headline: true, advertiserLabel: true, advertiser: { select: { label: true, publisherId: true } } } }) : null;
     const pubMap = new Map(pubs.map((p) => [p.id, p]));
     const seenSubjects = new Set<string>();
     return {
@@ -278,7 +278,7 @@ export async function getCopy(viewer: Viewer, id: string) {
         seenSubjects.add(key);
         const p = s.publisherId ? pubMap.get(s.publisherId) : undefined;
         const kind = s.sendKind === "AFFILIATE" ? "AFFILIATE" : viewer.orgId && p?.linkedOrganizationId === viewer.orgId ? "INTERNAL" : s.sendKind;
-        return { id: s.id, receivedAt: s.receivedAt, subject: s.subject, kind, match: s.copyMatch, list: s.list?.name ?? null, publisher: p?.name ?? null, newSubject };
+        return { id: s.id, receivedAt: s.receivedAt, subject: s.subject, kind, match: s.copyMatch, list: s.list?.name ?? null, publisher: p?.name ?? null, publisherId: p ? s.publisherId : null, publicationId: p ? s.publicationId : null, newSubject };
       }),
     };
   });

@@ -6,6 +6,7 @@ import { rootDomain } from "@/lib/auth";
 import { sendEmail } from "@/lib/email";
 import type { IntelBrand } from "./context";
 import { allGmailAccounts, authSecret, brandsWithEmailSince, gmailEnv, loadBrand, syncGmailAccount, withIntel, type SyncOutcome } from "./gmail";
+import { withCaptureNames } from "./names";
 import { backfillLinks } from "./registry";
 import { buildRadarDigest, drainExtractions, runRadarNarrative } from "./server";
 import { readSettings, writeSettings } from "./settings";
@@ -85,11 +86,12 @@ async function weekVideos(organizationId: string, brandId: string, week: Date, s
     where: { brandId, deletedAt: null, status: "DONE", createdAt: { gte: week, lt: weekEndOf(week) } },
     orderBy: { createdAt: "asc" },
     take: 8,
-    select: { id: true, title: true, url: true, videoType: true, extraction: true, competitor: { select: { name: true } } },
+    select: { id: true, title: true, url: true, videoType: true, extraction: true, ispyPublisherId: true, publisherName: true },
   });
-  return rows.map((row) => ({
+  // Named by the registry publisher each video is set to.
+  return (await withCaptureNames(rows)).map((row) => ({
     title: row.title ?? row.url,
-    competitorName: row.competitor?.name ?? null,
+    competitorName: row.names.publisher,
     type: row.videoType,
     headline: (row.extraction as EmailExtraction | null)?.headline ?? null,
     url: orgUrl(slug, `/vidripper/${row.id}`),

@@ -49,6 +49,10 @@ The rule for coding agents is in `AGENTS.md` ("One record per real thing").
   least one guru (`registry-core.ts#checkNewPromoLinks`); the server refuses without them. System jobs that create
   records from data (copy import, results records, backfill, imports) are exempt and leave what they cannot link to
   the review lists. Older promos without links show "Add publisher and guru" and can still be edited.
+- **Pages show the registry's names.** Wherever a promo's publisher or gurus are shown (the Promo Analyzer's Bulk
+  re-analyze list, a market promo's page, Console → Promo model → Duplicates), the name comes from the linked record
+  (`registry-links.ts#displayNamesOf` / `loadPromoDisplayNames`); the old text shows only when the promo has no link of
+  that kind. The wiki finds a publication's promos by `publication_ref_id` (text only for unlinked promos).
 - Pickers and filters cascade from the registry relations: a publisher limits publications and gurus to its own; a
   publication sets its publisher and limits gurus to those linked to it; a guru limits publications to its own.
 - A promo's **front-end / back-end** is resolved in this order: a person's override on the promo → its publication's
@@ -77,6 +81,34 @@ The rule for coding agents is in `AGENTS.md` ("One record per real thing").
 Code: `apps/web/src/features/promo-model/registry-core.ts` (matching, cascading options, type order) and
 `registry-links.ts` (database side, the job). Tables: `promo_gurus` (organization table, tenant row-level security) and
 `registry_link_reviews` (platform table).
+
+## iSpy captures (Intel) and the registry
+
+An organization's own captured emails and videos (iSpy → My captures, VidRipper) use the same publishers, gurus and
+lists as everything else. Intel keeps no parallel records: the old per-brand competitor list (`intel_competitors`) and
+Intel's own expert and list entries (`intel_entities` of kind expert / list) are retired. Nothing reads or writes them;
+their rows stay in the database unused. Topics (`intel_entities` of kind topic) are Intel's own and stay.
+
+- **Publisher**: `intel_emails.ispy_publisher_id` / `intel_videos.ispy_publisher_id`, matched by sender address or
+  domain (emails) or page host (videos), or set by hand. Every filter, the Promo Radar and the digest group by it.
+- **Gurus**: `ispy_guru_ids` (emails and videos). Each expert name the AI reads is matched to a registry guru by exact
+  name or alias (the usual normalizing), editors only (contributor-only gurus never match), narrowed by the capture's
+  publisher. A name that matches none, or several, stays only as the extracted text (shown as "Not in Publications"); no guru is
+  ever created from it.
+- **List**: `intel_emails.ispy_list_id`. The registry list (lists live under their publication) whose name or synonym
+  equals the sender's display name, among the email's publisher's lists; with no publisher, only a unique match. No
+  list is created from a sender.
+- Matching uses only what the organization may see: lists and gurus of a publisher hidden from other organizations
+  are left out, as in the promo pickers. The links are recomputed when the email is stored or extracted, when its
+  publisher changes, by the backfill (`registry_linked_at` empty) and by **Rebuild links** after Publications changes.
+- **Names are read through the ids**: the publisher's name from `ispy_publishers`, the brand's from `brands`, the
+  publication's name and pub code from its registry publication (else its Publication Setup record). The copied text
+  columns (`publisher_name`, `assigned_brand_name`, `assigned_publication_name` / `_code`) are used only when there is
+  no id (a publisher outside PubCommand has a typed publication and pub code).
+- iSpy **Trends** count gurus the same way: a guru name on an iSpy email counts only when it is a registry guru (editor),
+  under the guru's registry name.
+
+Code: `apps/web/src/features/intel/registry-resolve.ts` (pure matching), `registry.ts` (database side) and `names.ts`.
 
 ## Reporting products: evidence, never records
 
@@ -110,7 +142,9 @@ because the Editorial calendar, send stats and many readers join on `calendar_pu
 identical both ways:
 
 - **Console → Publications saves a publication** (or a merge moves the link): its record takes the name and code. When
-  the code changes, the record's calendar issues are re-pointed to the new code (as a Publication Setup save does). A
+  the code changes, the record's calendar issues, list mappings (`calendar_list_mappings.pub_code`) and calendar promos
+  (`calendar_promos.product`) are re-pointed to the new code in the same transaction (as a Publication Setup save
+  does; `repointPubCode`). A
   code that another record of the brand already uses, or that does not fit Publication Setup's code format, is left as
   it was and the save shows a warning. Clearing a publication's code here keeps it cleared (the record's code is not
   written back). A merge only fills what is missing (it never renames either side) and its notice shows any warning.
@@ -176,10 +210,50 @@ unlinked; a guru is never created from an editor's name. A linked editor's guru 
 (`ispy_guru_publications`, platform audit `ispy.guru.publications_linked`) to the registry publication of every
 publication the editor writes for. The editor's page shows "Registry guru: <name>".
 
+These `auto` links follow Publication Setup (`releaseEditorGuruLinks` in `setup-sync.ts`): when an editor is unlinked
+from a record, its role changes (lead / co-editor ↔ contributor, analyst, guest), or it is archived or restored, the
+guru's `auto` link to that record's registry publication takes the best role among the organization's live editors
+linked to the same guru (lead / co-editor → editor, else contributor). With no such editor left, the link is removed,
+or kept as a contributor when the guru has a list of that publication (its mail still names it). A `staff` link is
+never touched; missing links are made by the editor link above. Audited `ispy.guru.publications_released` (platform,
+`ispy_guru`, metadata removed / downgraded / upgraded) and `pubsetup.editor.guru_links_updated` (organization,
+`pubsetup_editor`).
+
+**The guru owns the name.** Renaming a guru on its profile (`editGuru`) renames every Publication Setup editor linked to
+it (first 120 characters; the slug is kept), audited `pubsetup.editor.renamed` on the editor's organization, and its
+Brain note and the brand's websites are refreshed. Removing a guru (bulk remove) clears `pubsetup_editors.ispy_guru_id`
+on its editors (audited `pubsetup.editor.guru_unlinked`); Undo links them again where still unlinked.
+
+**Restoring an archived Publication Setup record** pushes the registry to it (`pushRegistryToSetup`), so a name or code
+changed in the registry while it was archived reaches the record; the restore notice shows any warning.
+
+**Provisioning.** A new or imported Publication Setup record is added to the registry (`provisionIspyPublication` in
+`features/ispy/provision.ts`, and the 14-day catch-up) for a finance or health brand, an organization with the Intel
+app, or an organization linked to a live registry publisher, whatever its niche.
+
 The Brain notes Publication Setup writes for publications and editors carry the registry id they are linked to
 (`Publications registry: publication <id>` / `guru <id>`, and `registry` in the facts JSON), so the Brain can join them.
 
 Code: `apps/web/src/features/ispy/setup-sync.ts`.
+
+## Calendar promos link Publication Setup by id
+
+The Editorial calendar's own promos (`calendar_promos`, separate from the universal `promos` record) link their
+publication and editors to Publication Setup by id:
+
+- **Publication:** `calendar_promos.calendar_publication_id` → `calendar_publications` (ON DELETE SET NULL).
+  `calendar_promos.product` is a cache of the linked record's code (the id sits beside it; it is rewritten on save
+  and re-pointed when a pub code changes). Readers show the record's code and name, not the cache.
+- **Editors:** `calendar_promo_editors` (promo id, `pubsetup_editors` id, sort order; organization table with tenant
+  row-level security). Names are read from the editor records.
+- **Legacy text:** a promo with no publication link keeps its typed `product`; names in `calendar_promos.gurus` are
+  only the ones that matched no editor. Both are shown "(not linked)" and are input only: they are never turned
+  into records. The migration linked exact, unique matches (code in the same organization and brand, editor name
+  ignoring case) and left the rest as text.
+- The promo forms pick from the brand's Publication Setup records and editors; the server accepts only those ids.
+
+Code: `apps/web/src/features/calendar/promos.ts`, `modules/editorial/promos.ts` (`resolvePromoLinks`,
+`pickPromoLinks`), `modules/editorial/README.md`.
 
 ## Guru roles and auto-mapping
 
@@ -206,8 +280,9 @@ its lead and co-editor become editor when the Setup sync links the editor's guru
 - **One publisher per guru.** `ispy_gurus.publisher_id` is the guru's one publisher. `publisher_source` says who set it:
   null (set before this existed and never saved by a person), `staff`, `auto` or `curated`. The migration marked `staff` every guru a person saved before (an `ispy.guru.created` / `ispy.guru.updated` audit other than a profile rename), whether the publisher was set or cleared. A person who picks or clears the publisher in Manage
   gurus sets `staff`. `auto` / `curated` show **Publisher set by mapping: check** on the profile until a person confirms
-  it (`ispy.guru.publisher_confirmed`), which makes it `staff`. The old `secondary_publisher_ids` column is still read
-  but nothing writes it.
+  it (`ispy.guru.publisher_confirmed`), which makes it `staff`. The old `secondary_publisher_ids` column is a leftover:
+  nothing reads or writes it (not the registry index, the directories, guru menus, editor linking, merges or the
+  legacy import). The column stays (no destructive migration).
 
 **The job `publications.auto-map`** (manual only, from Usage → Jobs or MCP `run_job`; `dryRun` decides everything and
 writes nothing) maps what the data makes clear and lists the rest. Code: `features/publications/auto-map-core.ts`
@@ -282,7 +357,9 @@ fields (publisher: name, type, feed, linked organization; brand: name, publisher
 pub code, funnel, editor; guru: name, its one publisher, the publications it edits). Before creating, it looks for a
 record with the same name or alias (`normalizeName`): publishers in every feed, brands and publications within their
 publisher, gurus within their feed (removed ones included). A match is never duplicated: the page shows "Already
-exists" with a link. A publication is saved by `saveRegistryPublication` (`features/ispy/registry-save.ts`, the same
+exists" with a link. Manage's create forms (Manage publishers, the Publications group and publisher forms, brands,
+Manage gurus) run the same check (`quick-add.ts#duplicateError`, over the name and any aliases typed) and come back
+with an error naming the existing record; editing an existing record does not. A publication is saved by `saveRegistryPublication` (`features/ispy/registry-save.ts`, the same
 code as Manage: per-publisher pub code uniqueness, the Publication Setup sync); a publisher with an organization goes
 through Link to publisher; an editor link is a staff link, and a guru without a publisher takes the publication's.
 Audited (`ispy.<type>.created`, `ispy.guru.linked`, metadata `via: quick_add`), the registry cache cleared and the
@@ -295,7 +372,7 @@ cascade: publications, brands and publishers are soft-deleted (`deleted_at`; a p
 the ones that never received mail deleted; a brand's publications lose the brand), gurus are ignored (`is_ignored`).
 A publisher is removed only when nothing live is under it (brands, publications, lists, gurus, publishers in its
 group: "remove or move its publications first") and it is not linked to an organization; otherwise it is skipped
-with the reason. Promos linked to a removed publication, publisher or guru keep their row; the link clears
+with the reason. A link to an organization that no longer exists (purged) counts as no link and is cleared. Promos linked to a removed publication, publisher or guru keep their row; the link clears
 (`publication_ref_id` / `publisher_ref_id` null, the `promo_gurus` row deleted) and so does `registry_link_source`,
 their type is recomputed, and the link job re-matches their text after the response (another record may fit;
 otherwise a review row opens in Unlinked promo fields). A removal that would clear more than 2,000 promo links on one
@@ -318,10 +395,11 @@ keeper's aliases (a list's synonyms); a pub code is never an alias: the keeper k
 merged one's when it has none and it is free in its publisher) and the others are reported. Refused: publishers linked
 to different organizations (and a linked publisher must be the keeper), a group with a publisher, brands of different
 publishers or of different PubCommand brands, publications or lists linked to different Publication Setup records (publications also: different organizations or PubCommand brands),
-and any records of different feeds (FinPub, Health; a publication or list counts its publisher's feed; Manage's merges check feeds too). The rules run again inside each merge's transaction on the live rows, so a stale preview never merges. Publications under different publishers and lists of different publications need an explicit
-tick (their mail, lists and promos move to the keeper's publisher / publication). A guru's links move with editor over
+and any records of different feeds (FinPub, Health; a publication or list counts its publisher's feed). Manage's pairwise merges (`mergePublications`, `mergePublishers`) and the AI agent's `registry_merge_publishers` (dry run and merge) apply the same refusals (`mergeRefusal` in `merge-records.ts`) inside their transaction. A keeper linked to the same organization as the duplicate may be kept. The rules run again inside each merge's transaction on the live rows, so a stale preview never merges. Publications under different publishers and lists of different publications need an explicit
+tick (their mail, lists and promos move to the keeper's publisher / publication). When brands fold (a brand merge, or a publisher merge whose brand has a twin at the keeper), the keeper brand's
+publications take its PubCommand brand and that brand's organization (`linkBrandPublications`), as a brand save does. A guru's links move with editor over
 contributor on a conflict, its promo links and list links move (a link the keeper has is kept), Publication Setup
-editors linked to it link to the keeper, the keeper keeps its publisher (or takes the duplicate's) and gains the duplicate's secondary publishers, primary gurus and secondary-voice flag. A publication merged across publishers takes its mail's promo sightings and type fixes to the keeper's publisher. Never a hard
+editors linked to it link to the keeper, the keeper keeps its publisher (or takes the duplicate's) and gains the duplicate's primary gurus and secondary-voice flag. A publication merged across publishers takes its mail's promo sightings and type fixes to the keeper's publisher. Never a hard
 delete and no Undo: the duplicate is soft-deleted (a guru ignored). Each merged record is audited
 (`ispy.<type>.merged`, target the merged record, metadata `into` and what moved; Manage and the AI agent's publisher merge audit the same way), the caches are cleared and the Brain
 notes rewritten. Permission: platform.ispy.manage. Code: `features/publications/merge-records.ts`, the merges in
@@ -345,7 +423,12 @@ every Publication Setup record (except deleted ones and ones staff removed from 
 publication linked to it, found or made with the registry's usual matching (no duplicates). Publications already
 under another publisher move across, with their promos' publisher. Linking again re-syncs and changes nothing else.
 Promos of the publisher's publications are given that publisher on every run (so a run cut short is repaired by the
-next). Audited as `organization.publisher_linked` / `organization.publisher_unlinked` (`organization`) on the platform
+next). A registry brand linked to the organization's brand that sits under another publisher moves to this one; that
+publisher's publications that stay behind lose the brand (a publication's brand is always one of its own publisher's).
+**Purging an organization** keeps the registry records and clears their links to it in the same transaction:
+`ispy_publishers.linked_organization_id` / `linked_brand_id`, `ispy_brands.linked_brand_id`, `ispy_publications`
+`linked_organization_id` / `linked_brand_id` / `linked_calendar_publication_id` and `ispy_lists.linked_calendar_publication_id`
+(counts in the `org.purged` audit, `registryLinksCleared`; `packages/db/src/lifecycle.ts`). Audited as `organization.publisher_linked` / `organization.publisher_unlinked` (`organization`) on the platform
 and the organization, plus `ispy.publisher.created` for a publisher it creates and `ispy.publisher.unlinked` for each
 publisher it lets go. A linked publisher cannot be retyped as a group or an affiliate. **Unlink sticks**: it is
 remembered (`ispy_settings` key `org-unlinked:<orgId>`), so syncs and Publication Setup saves neither re-link the

@@ -32,7 +32,7 @@ const PROMO_ANALYZER_PATHS = [
   "/promo-studio/copy-lab",
   "/promo-studio/performance",
   "/promo-studio/lessons",
-  "/promo-studio/directory",
+  "/promo-studio/publishers",
   "/promo-studio/bulk",
   "/promo-studio/training",
 ];

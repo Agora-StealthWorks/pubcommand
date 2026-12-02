@@ -197,11 +197,11 @@ promo keeps its row with `merged_into_id` set to the surviving promo.
   `/promo-studio/market/<id>`: the promo record, read-only, under the line "Market promo · captured by PubCommand staff ·
   read-only". It shows the headline, the prediction, the breakdown, copy factors and versions; no review, results, files
   or actions. In the console the row opens the full promo record instead (and the old market link redirects there).
-- **What a market read returns.** `features/promo-model/market.ts`: `listMarketPromos({ query, product, bucket, band,
-  hasCopy, limit, offset })` returns title, publisher, experts, product, creative code, bucket, promo type, first mail
-  month, the current prediction's band and percentile, and the newest pull rank of the creative code, plus the total.
-  It never returns money (revenue, orders, price, sales). `loadMarketPromoView(id)` loads the owner's record view with
-  scoring turned off, and only for an external promo. Both read through `platformTx` and only read.
+- **What a market read returns.** The Market list is the collection read (`?scope=market`). One market promo opens
+  through `features/promo-model/market.ts#loadMarketPromoView(id, version, { viewerOrgId })`: the owner's record view
+  with scoring turned off, only for an external promo, read through `platformTx`. Its publisher and gurus are the
+  registry records' names (`promos.publisher_ref_id`, `promo_gurus` with role guru) as the viewer's organization sees
+  the registry; the old text columns show only when the promo has no link of that kind.
 - **Merged promos are never listed.** Every promo list and count (the Promo Analyzer list, Directory, Lessons,
   Performance, best performers and real-world scores, the wiki's promos box, BrainChat's promo tools, the head-to-head
   groups, package examples) filters `merged_into_id IS NULL`. Opening a merged promo's own id still works.
@@ -472,6 +472,19 @@ until linked.
   fields). Idempotent, never overwrites a link, never touches a promo whose links a person set
   (`registry_link_source = staff`). Audited with its counts (`promo_model.registry_linked`).
 - **After a review** finishes, the review's OFFER publisher and product and its INTEL expert fill empty links the same way.
+  The review's Brain notes are written after this, and name the promo's publisher, publication and gurus from the links
+  with their registry ids (`registry:<type>:<id>`). A kind with no link shows the text of its open review rows marked
+  " (unlinked)", then the old text, then the detected text; only guru-role links count as linked gurus (a copywriter
+  link does not). The Master Brain sync (`knowledge.promo-sync`, `console/past-data.ts`) builds the same details.
+  When the review detects an expert that matches a registry guru, it replaces the promo's automatic guru links (a
+  hand-off promo's publication editor, for example); links a person set are never touched.
+- **Hand-off promos** (Intel, VidRipper, iSpy → Promo Analyzer, `handoffLinks`): the publication's one guru or editor
+  comes in only when the source named no expert. Named experts that match no guru link nothing and open guru review
+  rows when the promo is created.
+- **Imports never write the text fields.** The copy import, the console's OxfordHub import (the old review's publisher,
+  product and gurus) and the Brain-vault import (the organization and brand names, the folder's pub code) pass their
+  text to `linkPromoRegistry` as hints only: a match links by id, the rest opens a review row. None creates a registry
+  record.
 - **On the promo record** writers change the links with registry pickers (`promo.registry_linked`, organization audit).
 
 ## Jev decides the bucket when nothing else does
@@ -521,7 +534,7 @@ Many creative codes have measured results (`promo_pulls`) but no copy on their p
    - the same copy (same copy hash, or the same cleaned text by the dedupe rule): skipped;
    - different copy: skipped and listed by code. Copy is never overwritten.
    - A code that is the creative code of two live promos is skipped (`skippedAmbiguous`); one whose promo was merged into a promo that is gone, or deleted, is skipped (`skippedMerged`).
-2. **No promo, but the code has a `promo_pulls` row**: one new promo, placed as in "Where a code's promo goes" (its sales rows, then its pub-code prefix; with no organization, the console workspace `pubcommand-console`, its first brand, ownership `affiliate`, `external` or `internal`), with the organization's publisher and publication links set, the title and publisher text from the source, the promo code, `source` `import:<source>` (so any later scoring counts as a backtest), the mail month from the pull, a `creative` `promo_codes` row (source `copy_import`), the primary live version, and registry links (`linkPromoRegistry`). Before creating, the same checks as the clean-up (`dedupe.ts`) run against every live promo: if the code is already on another promo (an alias, or the Promo code field) or a live promo has the same cleaned copy, nothing is created and the code is listed. Near duplicates in the console brand or The Oxford Group (60%+ text similarity, or the same title) are created and flagged in `promo_duplicate_flags` for a person, exactly as the clean-up flags them. A promo whose publisher is The Oxford Club or Monument Traders Alliance then moves to The Oxford Group with the next clean-up, like any console promo.
+2. **No promo, but the code has a `promo_pulls` row**: one new promo, placed as in "Where a code's promo goes" (its sales rows, then its pub-code prefix; with no organization, the console workspace `pubcommand-console`, its first brand, ownership `affiliate`, `external` or `internal`), with the organization's publisher and publication links set, the title from the source (its publisher text is only a hint for the registry links, never stored on the promo), the promo code, `source` `import:<source>` (so any later scoring counts as a backtest), the mail month from the pull, a `creative` `promo_codes` row (source `copy_import`), the primary live version, and registry links (`linkPromoRegistry`). Before creating, the same checks as the clean-up (`dedupe.ts`) run against every live promo: if the code is already on another promo (an alias, or the Promo code field) or a live promo has the same cleaned copy, nothing is created and the code is listed. Near duplicates in the console brand or The Oxford Group (60%+ text similarity, or the same title) are created and flagged in `promo_duplicate_flags` for a person, exactly as the clean-up flags them. A promo whose publisher is The Oxford Club or Monument Traders Alliance then moves to The Oxford Group with the next clean-up, like any console promo.
 3. **No promo and no pull**: skipped (no results to learn from).
 
 A second run adds nothing. Imported promos are never analyzed or scored by the import (`analysis_status` stays `NONE` and `shouldAutoScore` never fires for them).

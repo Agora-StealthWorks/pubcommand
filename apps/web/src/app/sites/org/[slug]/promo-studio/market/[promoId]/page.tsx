@@ -25,7 +25,7 @@ export default async function MarketPromoPage({
   // The console opens every market promo with full controls on the promo record page.
   if (access.ctx.resolved.slug === CONSOLE_ORG_SLUG) redirect(`/promo-studio/${encodeURIComponent(promoId)}${query.version ? `?version=${encodeURIComponent(query.version)}` : ""}`);
   // Organizations read only the market promos shown to all organizations.
-  const market = await loadMarketPromoView(promoId, query.version);
+  const market = await loadMarketPromoView(promoId, query.version, { viewerOrgId: access.ctx.resolved.id });
   if (!market) notFound();
   const { tab } = resolveRecordTab(query.tab);
   const actions = { addDraft: readOnly, scoreNow: readOnly, updateBreakdown: readOnly, setPromoModelFields: readOnly };

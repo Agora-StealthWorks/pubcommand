@@ -16,7 +16,6 @@ import {
   isPrivateAddress,
   isSlackWebhookUrl,
   keyframeTimes,
-  matchVideoCompetitor,
   landingPromptBlock,
   maskWebhook,
   nameConflict,
@@ -26,7 +25,6 @@ import {
   parseProbeJson,
   planMerge,
   planRefMove,
-  resolveList,
   resolveNames,
   revAiTranscribe,
   runCapturePipeline,
@@ -243,14 +241,6 @@ describe("registry", () => {
     expect(resolveNames(entries, "topic", ["Retiring", "Gold Coins"])).toEqual({ ids: ["t1"], create: ["gold coins"] });
   });
 
-  it("matches a list by sender address first, then by display name, else proposes one", () => {
-    expect(resolveList(entries, { fromName: "Someone Else", fromAddress: "Edge@Rival.com" })).toEqual({ id: "l1" });
-    expect(resolveList(entries, { fromName: "\"Rival Alerts\"", fromAddress: "alerts@rival.com" })).toEqual({ id: "l2" });
-    expect(resolveList(entries, { fromName: "Gold Weekly", fromAddress: "gold@rival.com" })).toEqual({ create: { name: "Gold Weekly", aliases: ["gold@rival.com"] } });
-    expect(resolveList(entries, { fromName: null, fromAddress: "x@rival.com" })).toEqual({ create: { name: "x@rival.com", aliases: ["x@rival.com"] } });
-    expect(resolveList(entries, { fromName: "A", fromAddress: "not an address" })).toBeNull();
-  });
-
   it("plans a merge that folds the source's names into the target", () => {
     const plan = planMerge(entries[1]!, { ...entries[0]!, aliases: ["Jane Oneil", "sam lee"] });
     expect(plan).toEqual({ aliases: ["Jane Oneil", "sam lee"] });
@@ -365,17 +355,6 @@ show &amp; tell
     const probe = parseProbeJson(JSON.stringify({ title: " The Big Reset ", channel: "Rival TV", duration: 1834.6, thumbnail: "https://i.ytimg.com/x.jpg", description: "Order: https://offer.rival.com", automatic_captions: { "en-orig": [{}] } }));
     expect(probe).toEqual({ title: "The Big Reset", uploader: "Rival TV", durationSec: 1835, thumbnailUrl: "https://i.ytimg.com/x.jpg", description: "Order: https://offer.rival.com", hasCaptions: true });
     expect(parseProbeJson(JSON.stringify({ subtitles: { fr: [{}] } })).hasCaptions).toBe(false);
-  });
-
-  it("matches a video to a competitor by page host, then by channel name", () => {
-    const competitors = [
-      { id: "c1", name: "Rival Media", products: ["Rival TV"], websites: ["https://rival.com"], senderDomains: [] },
-      { id: "c2", name: "Other", products: [], websites: [], senderDomains: ["offers.rival.com"] },
-    ];
-    expect(matchVideoCompetitor({ pageUrl: "https://go.offers.rival.com/vsl", uploader: null }, competitors)).toEqual({ competitorId: "c2", matchedBy: "website" });
-    expect(matchVideoCompetitor({ pageUrl: "https://www.rival.com/watch", uploader: null }, competitors)).toEqual({ competitorId: "c1", matchedBy: "website" });
-    expect(matchVideoCompetitor({ pageUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", uploader: "rival tv" }, competitors)).toEqual({ competitorId: "c1", matchedBy: "channel" });
-    expect(matchVideoCompetitor({ pageUrl: "https://elsewhere.com/", uploader: "Nobody" }, competitors)).toBeNull();
   });
 
   it("reads limits from the environment with safe caps", () => {

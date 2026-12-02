@@ -12,7 +12,6 @@ import { loadPromo } from "@/features/promos/data";
 import { listPackages } from "@/features/packager/data";
 import { PackageTab } from "@/features/packager/views";
 import { PromoDetailsFields } from "@/features/promos/details-fields";
-import { getPickerOptions } from "@/features/pubsetup/read";
 import { bestPerformers, calibrationPoints, promoInsights, trainingPairs } from "@/features/promos/insights";
 import { BestPerformers, CalibrationChart, TierBadge, fmtMoney, fmtNumber, fmtPercent } from "@/features/promos/insights-view";
 import { TableScroll } from "@/components/table-scroll";
@@ -148,10 +147,9 @@ export default async function PromoPage({
     : null;
   // The console deleting a promo it does not own (another organization's, or a market promo) confirms the owner first.
   const deleteWarning = ownerDeleteWarning({ console: inConsole, ownerName: owner?.name ?? null, market: promo.ownership === "external" });
-  const [packages, insights, pickerOptions, view] = await Promise.all([
+  const [packages, insights, view] = await Promise.all([
     tab === "more" ? listPackages(orgId, promo.id) : Promise.resolve([]),
     promoInsights(orgId, brand.id, promo.id, { console: inConsole }),
-    tab === "more" ? getPickerOptions(orgId, brand.id) : Promise.resolve(null),
     loadPromoModelView(orgId, brand.id, promo.id, query.version),
   ]);
   // The registry pickers (editing the promo's publisher, publication and gurus): options cascade from the query.
@@ -446,7 +444,14 @@ export default async function PromoPage({
                 <Label htmlFor="title">Title</Label>
                 <Input id="title" name="title" defaultValue={promo.title} maxLength={200} />
               </div>
-              <PromoDetailsFields values={promo} options={pickerOptions ? { publishers: [brand.name], ...pickerOptions } : undefined} />
+              <p className="text-xs text-muted">
+                Publisher, publication and gurus:{" "}
+                <a href={`/promo-studio/${promo.id}?tab=breakdown&links=1#registry`} className="font-semibold text-accent hover:underline">
+                  change them on the Breakdown tab
+                </a>
+                .
+              </p>
+              <PromoDetailsFields values={promo} />
               <Button type="submit">Save details</Button>
             </form>
           ) : (

@@ -9,9 +9,7 @@
  */
 import MAIL_MONTHS from "../../../../../modules/promo-studio/model/artifacts/mail-months.json";
 import { platformTx, tenantDb } from "@pubcommand/db";
-import { resolveName } from "../../../../../modules/promo-studio/entities";
 import { promoCodeKeys } from "../../../../../modules/promo-studio/performance";
-import { loadOverrides } from "../promos/insights";
 import {
   filterRows, mailDateOf, optionsOf, pageRows, sortRows, tierOfRank,
   type DirectoryFilters, type DirectoryRow, type DirectoryScope, type DirectorySort,
@@ -24,7 +22,6 @@ import { bucketOf, productOf } from "./pipeline";
 import { loadReportingMailDates } from "./reporting-results";
 import { cascadeOptions, publicationLabel, type RegistryIndex, type RegistryOptions } from "./registry-core";
 import { loadPromoLinks, loadRegistryIndex, orgRegistry } from "./registry-links";
-import type { EntityOverride } from "../../../../../modules/promo-studio/entities";
 import type { PromoBand } from "./view-types";
 
 export * from "./directory-core";
@@ -129,21 +126,18 @@ export async function brandDirectoryRows(organizationId: string, brandId: string
   return enrichRows(await ourRows(organizationId, brandId, options.platform === true));
 }
 
-/** This brand's promos (not deleted, not merged), with publisher and guru names as the Directory tab resolves them. */
+/** This brand's promos (not deleted, not merged); enrichRows puts the registry's publisher and guru names on them. */
 async function ourRows(organizationId: string, brandId: string, platform: boolean): Promise<BaseRow[]> {
-  const [rows, overrides] = await Promise.all([
-    tenantDb(organizationId).promo.findMany({
-      where: { brandId, deletedAt: null, mergedIntoId: null, ...(platform ? {} : { AND: [OWNER_VISIBLE] }) },
-      orderBy: { createdAt: "desc" },
-      take: MAX_ROWS,
-      select: {
-        id: true, title: true, publisher: true, gurus: true, product: true, promoCode: true, bucket: true, promoType: true,
-        mailMonth: true, runStartDate: true, currentPredictionId: true, createdAt: true,
-        codes: { where: { kind: "creative" }, orderBy: { createdAt: "asc" }, take: 1, select: { code: true, codeKey: true } },
-      },
-    }),
-    loadOverrides(organizationId, brandId),
-  ]);
+  const rows = await tenantDb(organizationId).promo.findMany({
+    where: { brandId, deletedAt: null, mergedIntoId: null, ...(platform ? {} : { AND: [OWNER_VISIBLE] }) },
+    orderBy: { createdAt: "desc" },
+    take: MAX_ROWS,
+    select: {
+      id: true, title: true, publisher: true, gurus: true, product: true, promoCode: true, bucket: true, promoType: true,
+      mailMonth: true, runStartDate: true, currentPredictionId: true, createdAt: true,
+      codes: { where: { kind: "creative" }, orderBy: { createdAt: "asc" }, take: 1, select: { code: true, codeKey: true } },
+    },
+  });
   return rows.map((r) => {
     const creative = r.codes[0];
     const raw = creative?.code ?? ((r.promoCode ?? "").split(/[,;\n]+/).map((s) => s.trim()).find(Boolean) || null);
@@ -152,8 +146,8 @@ async function ourRows(organizationId: string, brandId: string, platform: boolea
       id: r.id,
       scope: "ours" as const,
       title: r.title,
-      gurus: r.gurus.map((g) => resolveName("guru", g, overrides)),
-      publisher: r.publisher ? resolveName("publisher", r.publisher, overrides) : null,
+      gurus: r.gurus,
+      publisher: r.publisher,
       publication: r.product?.trim() || productOf(codeKey) || null,
       creativeCode: raw,
       bucket: bucketOf(r),
@@ -212,12 +206,6 @@ export async function listDirectory(input: {
   const rows: CollectionRow[] = [...mine, ...shared.filter((r) => !hiddenFromViewer(r, fullIndex, index))];
   const own = (r: CollectionRow) => r.organizationId === input.organizationId;
 
-  // The owner's own corrections of legacy publisher and guru text (per brand), on its own rows only.
-  const overrides = new Map<string, EntityOverride[]>();
-  if (scope === "ours") {
-    const brands = [...new Set(mine.map((r) => r.brandId))];
-    await Promise.all(brands.map(async (b) => overrides.set(b, await loadOverrides(input.organizationId, b))));
-  }
   const facts = await loadRowFacts(rows);
   const all = toDirectoryRows(rows, facts, index, {
     scopeOf: (r) => (scope === "market" ? "market" : own(r) ? "ours" : r.ownership === "external" ? "market" : "shared"),
@@ -225,7 +213,6 @@ export async function listDirectory(input: {
     // guru" flag only on the viewer's own rows and in the console.
     showOwner: () => scope === "ours" || scope === "all" || (scope === "market" && input.console === true),
     showLinks: (r) => input.console === true || own(r),
-    legacyName: (r, kind, name) => (overrides.has(r.brandId) ? resolveName(kind, name, overrides.get(r.brandId)!) : name),
     withVisibility: input.console === true,
   });
 

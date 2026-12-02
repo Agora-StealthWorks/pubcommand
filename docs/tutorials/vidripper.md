@@ -45,6 +45,8 @@ Your captures are private to your brand. Other organizations never see them.
 2. Type a **Promo name** and the **Creative code**, then click **Save**.
    *You'll see:* with a creative code, the promo's **Real-world results** from Reporting (grade, lists, mail date, and orders and revenue for your own publications) as soon as Reporting has sales for that code. Spaces and dashes in the code don't matter: `IMCBLACK26-1` matches `IMCBLACK26 - 1`.
 3. Pick the **Publisher** (and brand or publication, if you know them), then click **Set publisher**.
+   *You'll see:* the video's Promo Analyzer promo moves to the same publisher and publication from the **Publications**
+   list. Its gurus stay as they were; change them on the promo's **Breakdown** tab.
 
 ## Send it to Promo Analyzer by hand
 

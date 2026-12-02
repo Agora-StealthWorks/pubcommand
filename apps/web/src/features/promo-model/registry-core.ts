@@ -43,7 +43,6 @@ export type RegistryGuru = {
   name: string;
   aliases: string[];
   publisherId: string | null;
-  secondaryPublisherIds: string[];
   /** Publications it is the editor of (ispy_guru_publications with role editor). */
   publicationIds: string[];
   /**
@@ -84,12 +83,9 @@ export function registryForOrg(index: RegistryIndex, orgId: string | null): Regi
   const publications = index.publications.filter((p) => !hidden.has(p.publisherId));
   const pubIds = new Set(publications.map((p) => p.id));
   const gurus = index.gurus.flatMap((g) => {
-    const owners = [g.publisherId, ...g.secondaryPublisherIds].filter((x): x is string => Boolean(x));
-    if (owners.length && owners.every((id) => hidden.has(id))) return [];
+    if (g.publisherId && hidden.has(g.publisherId)) return [];
     return [{
       ...g,
-      publisherId: g.publisherId && hidden.has(g.publisherId) ? null : g.publisherId,
-      secondaryPublisherIds: g.secondaryPublisherIds.filter((id) => !hidden.has(id)),
       publicationIds: g.publicationIds.filter((id) => pubIds.has(id)),
     }];
   });
@@ -213,7 +209,7 @@ export function resolveGurus(index: RegistryIndex, names: readonly string[], con
       resolution: decide(matches, [
         // The promo's own publication and publisher first; then a guru's own name beats another's alias.
         (g) => Boolean(context.publicationId) && g.publicationIds.includes(context.publicationId!),
-        (g) => Boolean(context.publisherId) && (g.publisherId === context.publisherId || g.secondaryPublisherIds.includes(context.publisherId!)),
+        (g) => Boolean(context.publisherId) && g.publisherId === context.publisherId,
         (g) => normalizeName(g.name) === key,
       ]),
     });
@@ -263,6 +259,38 @@ export function checkNewPromoLinks(
   return { ok: true, links: { publisherId, publicationId: publication?.id ?? null, guruIds } };
 }
 
+/**
+ * The links a promo made by a system hand-off starts with (Intel email or video → Promo Analyzer, iSpy Send to
+ * Analyzer), from ids the source already knows. `index` is the registry the promo's organization may see; ids outside
+ * it are dropped. A publication under another publisher than the known one is a conflict and is left out (never a
+ * silent cross-link); a publication alone brings its publisher. Experts link only by exact name or alias among that
+ * publisher's own gurus (its publisher, or the publisher of one of its publications); with no publisher, none link.
+ * When the source named no expert, a publication with one guru (or one editor) brings it; when it named experts and
+ * none matched, no guru is linked (never the publication's default editor in place of the named one) and the names
+ * are returned in `unmatchedExperts` for the review list. Never a new registry record.
+ */
+export function handoffLinks(
+  index: RegistryIndex,
+  input: { publisherId?: string | null; publicationId?: string | null; experts?: readonly string[] },
+): { publisherId: string | null; publicationId: string | null; guruIds: string[]; unmatchedExperts: { name: string; candidates: Candidate[] }[] } {
+  let publisherId = input.publisherId && index.publisherById.has(input.publisherId) ? input.publisherId : null;
+  const publication = input.publicationId ? index.publicationById.get(input.publicationId) : undefined;
+  const publicationId = publication && (!publisherId || publication.publisherId === publisherId) ? publication.id : null;
+  if (!publisherId && publication && publicationId) publisherId = publication.publisherId;
+  const guruIds: string[] = [];
+  const unmatchedExperts: { name: string; candidates: Candidate[] }[] = [];
+  const own = publisherId ? index.gurus.filter((g) => guruPublisherIds(index, g).has(publisherId!)) : [];
+  // With no publisher nothing links: every named expert goes to review.
+  for (const { name, resolution } of resolveGurus({ ...index, gurus: own }, input.experts ?? [], { publisherId, publicationId })) {
+    if (resolution.id) {
+      if (!guruIds.includes(resolution.id)) guruIds.push(resolution.id);
+    } else unmatchedExperts.push({ name, candidates: resolution.candidates });
+  }
+  const named = guruIds.length > 0 || unmatchedExperts.length > 0;
+  if (!named && publicationId) guruIds.push(...autoLinksFromPublication(index, publicationId).guruIds);
+  return { publisherId, publicationId, guruIds, unmatchedExperts };
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // Cascading options: every publisher / publication / guru picker and filter.
 
@@ -276,8 +304,9 @@ export type RegistryOptions = {
   gurus: RegistryOption[];
 };
 
-const guruPublisherIds = (index: RegistryIndex, g: RegistryGuru) =>
-  new Set([g.publisherId, ...g.secondaryPublisherIds, ...g.publicationIds.map((id) => index.publicationById.get(id)?.publisherId)].filter((x): x is string => Boolean(x)));
+/** The publishers a guru belongs to: its own and its publications' publishers. */
+export const guruPublisherIds = (index: RegistryIndex, g: RegistryGuru) =>
+  new Set([g.publisherId, ...g.publicationIds.map((id) => index.publicationById.get(id)?.publisherId)].filter((x): x is string => Boolean(x)));
 
 export const publicationLabel = (p: Pick<RegistryPublication, "name" | "code">) => (p.code ? `${p.name} (${p.code})` : p.name);
 const byLabel = (a: RegistryOption, b: RegistryOption) => a.label.localeCompare(b.label, "en", { sensitivity: "base" });
@@ -316,7 +345,7 @@ export function cascadeOptions(
     if (g.contributorOnly) return false;
     if (within?.guruIds && !within.guruIds.has(g.id)) return false;
     if (publication) return publication.guruIds.includes(g.id);
-    if (publisherId) return g.publisherId === publisherId || g.secondaryPublisherIds.includes(publisherId) || g.publicationIds.some((id) => publisherPubIds!.has(id));
+    if (publisherId) return g.publisherId === publisherId || g.publicationIds.some((id) => publisherPubIds!.has(id));
     return true;
   });
   return {
