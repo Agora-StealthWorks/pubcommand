@@ -176,17 +176,37 @@ function base64(buffer) {
 // The whole page, top to bottom: scroll a screen at a time and take each (Chrome allows two a second), hide
 // fixed and sticky bars after the first so they do not repeat, then stitch the screens into JPEG pieces.
 async function fullPage(tabId, windowId) {
+  // Smooth scrolling (Bootstrap pages) would move the page after we read its position: turn it off while capturing.
+  // Lazy images (most long sales pages) load only near the screen: scroll through once, ask for them all, and wait up
+  // to 10 seconds for them.
+  await inPage(tabId, async () => {
+    document.documentElement.setAttribute('data-pc-scroll', document.documentElement.style.scrollBehavior || '');
+    document.documentElement.style.setProperty('scroll-behavior', 'auto', 'important');
+    for (let y = 0; y < document.documentElement.scrollHeight && y < 60000; y += window.innerHeight) {
+      window.scrollTo({ top: y, behavior: 'instant' });
+      await new Promise((done) => setTimeout(done, 80));
+    }
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    const images = Array.from(document.images);
+    images.forEach((img) => { if (img.loading === 'lazy') img.loading = 'eager'; });
+    await Promise.race([
+      Promise.all(images.filter((img) => !img.complete).map((img) => new Promise((done) => { img.addEventListener('load', done, { once: true }); img.addEventListener('error', done, { once: true }); }))),
+      new Promise((done) => setTimeout(done, 10000)),
+    ]);
+  });
   const size = await inPage(tabId, () => {
-    window.scrollTo(0, 0);
+    window.scrollTo({ top: 0, behavior: 'instant' });
     const doc = document.documentElement, body = document.body || doc;
     return { height: Math.max(doc.scrollHeight, body.scrollHeight), view: window.innerHeight };
   });
   if (!size || !size.view) return [];
-  const total = Math.min(size.height, 40000);
+  const total = Math.min(size.height, 60000);
   const screens = [];
-  for (let y = 0; y < total && screens.length < 80; y += size.view) {
-    const top = await inPage(tabId, (to) => { window.scrollTo(0, to); return window.scrollY; }, [y]);
+  for (let y = 0; y < total && screens.length < 100; y += size.view) {
+    await inPage(tabId, (to) => window.scrollTo({ top: to, behavior: 'instant' }), [y]);
     await sleep(650);
+    // Where the page really is now (the last screen stops short of the end).
+    const top = await inPage(tabId, () => window.scrollY);
     try { screens.push({ top: top || 0, url: await chrome.tabs.captureVisibleTab(windowId, { format: 'jpeg', quality: 82 }) }); } catch (e) { break; }
     if (screens.length === 1) {
       await inPage(tabId, () => {
@@ -199,7 +219,10 @@ async function fullPage(tabId, windowId) {
   }
   await inPage(tabId, () => {
     document.querySelectorAll('[data-pc-hidden]').forEach((el) => { el.style.visibility = el.getAttribute('data-pc-hidden'); el.removeAttribute('data-pc-hidden'); });
-    window.scrollTo(0, 0);
+    const root = document.documentElement;
+    root.style.scrollBehavior = root.getAttribute('data-pc-scroll') || '';
+    root.removeAttribute('data-pc-scroll');
+    window.scrollTo({ top: 0, behavior: 'instant' });
   });
   if (!screens.length) return [];
   const bitmaps = [];

@@ -11,7 +11,7 @@ apps: [vidripper, intel]
   with `capture_kind = 'page'` and the copy as its transcript (`transcript_source = 'page'`): no download, and the same
   publisher match, headline block, AI read, Promo Analyzer hand-off and Reporting results as a video.
 - **Full page.** Every page capture from the extension scrolls and stitches the whole page in the browser (fixed and
-  sticky bars hidden after the first screen; JPEG pieces up to 1400 px wide, cut at 40,000 px). Stored in the new
+  sticky bars hidden after the first screen; JPEG pieces up to 1400 px wide, cut at 60,000 px; lazy images loaded first). Stored in the new
   `intel_page_shots` table (tenant RLS); shown as **Full page** on the capture with **Download PDF** (`/vidripper/<id>/pdf`,
   built with pdf-lib, one Letter-width page per piece).
 - **Word download.** **Download .docx** (`/vidripper/<id>/doc`, built with `docx`): the headline block as the original
