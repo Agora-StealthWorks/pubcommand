@@ -133,6 +133,8 @@ export function mailedAgainText(date: Pick<DirectoryMailDate, "later"> | null | 
 /** One row of the directory: one promo profile. No money fields. */
 export type DirectoryRow = {
   id: string;
+  /** No tier yet but sales in Reporting: the day the tier is due (first sale + 30 days), ISO. */
+  tierDue?: string | null;
   /** The viewer's own promo that no other organization can see (organization view only; the console sees every promo). */
   orgOnly?: boolean;
   scope: DirectoryScope;
@@ -194,6 +196,13 @@ export function promoTypeLabel(row: Pick<DirectoryRow, "publicationType" | "buck
 
 /** The Tier cell of a promo with no Reporting result yet: "Pending" (a Pro / ungraded type shows "Not graded"). */
 export const TIER_PENDING = { label: "Pending", title: "Tier comes from the first 30 days of sales in Reporting" } as const;
+
+/** The Pending tooltip: the day the tier is assigned when known (first sale + 30 days), else the general rule. */
+export function tierPendingTitle(due: string | null | undefined): string {
+  if (!due) return TIER_PENDING.title;
+  const day = new Date(`${due}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+  return `Tier will be assigned on ${day}`;
+}
 
 /** The secondary line under a promo's title in the directory: "Brand: <brand>" (null when the brand is unknown). */
 export const brandLine = (row: Pick<DirectoryRow, "brandName">): string | null => (row.brandName?.trim() ? `Brand: ${row.brandName.trim()}` : null);
@@ -381,4 +390,16 @@ export function pageRows<T>(rows: readonly T[], page: number, size = DIRECTORY_P
 /** Distinct, sorted values for a filter's options. */
 export function optionsOf(rows: readonly DirectoryRow[], pick: (r: DirectoryRow) => string | null): string[] {
   return [...new Set(rows.map(pick).filter((v): v is string => Boolean(v)))].sort((a, b) => a.localeCompare(b));
+}
+
+/**
+ * When a promo with sales but no tier yet gets one: 30 days after its codes' first sale in Reporting (the tier needs
+ * the first 30 days of sales). Null when the codes have no sale.
+ */
+export function tierDueOf(keys: readonly string[], firstSales: ReadonlyMap<string, string>): string | null {
+  const firsts = keys.map((k) => firstSales.get(k)).filter((d): d is string => Boolean(d)).sort();
+  if (!firsts.length) return null;
+  const due = new Date(`${firsts[0]}T00:00:00Z`);
+  due.setUTCDate(due.getUTCDate() + 30);
+  return due.toISOString().slice(0, 10);
 }
