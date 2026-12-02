@@ -56,6 +56,17 @@ With **Can make admin changes** on, a platform agent can:
 
 Each change needs a reason and is in the **Audit** page under the agent's name, just like your own changes in **Apps → Menu & icons** or **Organizations**.
 
+## Fix the Publications registry
+
+With **Can make admin changes** on, a platform agent can fix records in **Publications** the way you do on a record's page:
+
+- Rename a publisher, brand, publication or guru. The old name is kept as another name it goes by.
+- Change other names (aliases), a publication's pub code and whether it is front-end or back-end.
+- Add a mailing list under a publication, or change a list's name, type and other names.
+- Put a guru on a publication as editor or contributor, change that, or take them off.
+
+Each change needs a reason and shows in the **Audit** page under the agent's name. Merging and removing records stay with you.
+
 ## Write help guides
 
 With **Can make admin changes** on, a platform agent can publish a new Support guide, rewrite one, or take one down. New guides are live at once for the audience it picks. You can do the same yourself with **New tutorial** under **Platform Support**.
