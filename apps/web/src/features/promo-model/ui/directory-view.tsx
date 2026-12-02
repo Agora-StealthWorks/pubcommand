@@ -4,7 +4,7 @@ import Link from "next/link";
 import { TableScroll } from "@/components/table-scroll";
 import { Flash } from "@/components/ui";
 import {
-  DIRECTORY_TIERS, DIRECTORY_TIER_LABELS, DIRECTORY_TIER_TONE, NO_FILTERS, TIER_PENDING, brandLine, directoryHref, formatMailDate, mailDateLabel, promoTypeLabel,
+  DIRECTORY_TIERS, DIRECTORY_TIER_LABELS, DIRECTORY_TIER_TONE, NO_FILTERS, TIER_PENDING, tierPendingTitle, brandLine, directoryHref, formatMailDate, mailDateLabel, promoTypeLabel,
   type DirectoryFilters, type DirectoryQuery, type DirectoryRow, type DirectoryScope, type DirectorySort,
 } from "../directory-core";
 import { BUCKET_SOURCE_LABEL, type BucketSource, type RegistryOptions } from "../registry-core";
@@ -65,7 +65,7 @@ function TitleIcon({ row, layered = false }: { row: DirectoryRow; layered?: bool
 /** The Tier cell when there is no result: "Not graded" for a Pro / ungraded type, else "Pending" (new captures). */
 function NoTier({ row, small = false }: { row: DirectoryRow; small?: boolean }) {
   if (row.publicationType?.ungraded) return <span className={`${small ? "text-xs " : ""}text-muted`} title={row.publicationType.reason ?? undefined}>Not graded</span>;
-  return <span className={`${small ? "text-xs " : ""}text-muted`} title={TIER_PENDING.title}>{TIER_PENDING.label}</span>;
+  return <span className={`${small ? "text-xs " : ""}text-muted`} title={tierPendingTitle(row.tierDue)}>{TIER_PENDING.label}</span>;
 }
 
 /**
