@@ -6,9 +6,9 @@ export type ReportingAccess = { ok: true; organizationId: string } | { ok: false
 
 /**
  * The Reporting app (organization side): the organization has the app and the person has reporting.read, on a
- * finance brand (health and general brands never see it). Every page, action and route calls this. What they then
- * read is only their own publications' rows (SalesFilters.orgId / pubSizeReport({ orgId })); Sources stay in the
- * console.
+ * finance brand (health and general brands never see it). Every page, action and route calls this. Sales shows
+ * every organization's sales, like the console; Pub Size shows the organization's own publications by default with
+ * an "All" toggle (Stephen, 2026-12-02). Sources stay in the console.
  */
 export async function reportingAccess(slug?: string): Promise<ReportingAccess> {
   const request = await currentRequest();

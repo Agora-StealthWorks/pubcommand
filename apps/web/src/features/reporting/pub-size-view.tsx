@@ -35,14 +35,15 @@ const value = (r: PubSizeRow, s: Sort): string | number => {
 
 /**
  * The Pub Size table: every pub code's list size and growth. The console (`orgId` null) sees every code, with links
- * to the registry and the "Not in the registry" list; the Reporting app passes the organization and sees only its
- * own publications' codes.
+ * to the registry and the "Not in the registry" list. The Reporting app has an Org only / All toggle (`?scope=all`):
+ * Org only (the default) shows the organization's own publications, All shows every code.
  */
-export async function PubSizeReport({ query, orgId, basePath }: { query: { sort?: string; dir?: string }; orgId: string | null; basePath: string }) {
+export async function PubSizeReport({ query, orgId, basePath }: { query: { sort?: string; dir?: string; scope?: string }; orgId: string | null; basePath: string }) {
   const console = orgId === null;
+  const all = console || query.scope === "all";
   const sort: Sort = (SORTS as readonly string[]).includes(query.sort ?? "") ? (query.sort as Sort) : "size";
   const dir = query.dir === "asc" ? 1 : query.dir === "desc" ? -1 : sort === "name" || sort === "code" || sort === "type" || sort === "brand" ? 1 : -1;
-  const { date, rows } = await pubSizeReport({ orgId });
+  const { date, rows } = await pubSizeReport({ orgId: all ? null : orgId });
   const sorted = [...rows].sort((a, b) => {
     const x = value(a, sort);
     const y = value(b, sort);
@@ -55,7 +56,7 @@ export async function PubSizeReport({ query, orgId, basePath }: { query: { sort?
     const next = active && dir === -1 ? "asc" : active ? "desc" : key === "name" || key === "code" || key === "type" || key === "brand" ? "asc" : "desc";
     return (
       <th className={`${th} ${right ? "text-right" : ""}`} aria-sort={active ? (dir === 1 ? "ascending" : "descending") : undefined}>
-        <Link href={`${basePath}?sort=${key}&dir=${next}`} className={`inline-flex min-h-8 items-center gap-1 hover:text-ink ${active ? "text-ink" : ""}`}>
+        <Link href={`${basePath}?sort=${key}&dir=${next}${all && !console ? "&scope=all" : ""}`} className={`inline-flex min-h-8 items-center gap-1 hover:text-ink ${active ? "text-ink" : ""}`}>
           {label} <span aria-hidden>{active ? (dir === 1 ? "▲" : "▼") : "↕"}</span>
         </Link>
       </th>
@@ -70,9 +71,28 @@ export async function PubSizeReport({ query, orgId, basePath }: { query: { sort?
               List sizes (active unique customers) on {new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })} · {rows.length} publications · {total.toLocaleString("en-US")} in all. {console ? "Names, type and brand come from the Publications registry." : null}
             </>
           ) : (
-            console ? "No list sizes saved yet. Paste the daily list size sheet on Reporting → Sources." : "No list sizes for your publications yet."
+            console ? "No list sizes saved yet. Paste the daily list size sheet on Reporting → Sources." : all ? "No list sizes saved yet." : "No list sizes for your organization's publications yet. Switch to All to see every publication."
           )}
         </p>
+        {!console ? (
+          <nav className="flex rounded-lg border border-line bg-white p-0.5 text-sm" aria-label="Which publications">
+            {(
+              [
+                ["Org only", false],
+                ["All", true],
+              ] as const
+            ).map(([label, isAll]) => (
+              <Link
+                key={label}
+                href={`${basePath}?sort=${sort}&dir=${dir === 1 ? "asc" : "desc"}${isAll ? "&scope=all" : ""}`}
+                aria-current={all === isAll ? "page" : undefined}
+                className={`inline-flex min-h-9 items-center rounded-md px-3 font-semibold ${all === isAll ? "bg-accent text-white" : "text-ink hover:bg-canvas"}`}
+              >
+                {label}
+              </Link>
+            ))}
+          </nav>
+        ) : null}
         {console ? (
           <Link href="/reporting/publications/missing" className={`inline-flex min-h-10 items-center rounded-lg border px-3 text-sm font-semibold ${missing ? "border-[#fedf89] bg-[#fffaeb] text-[#93370d]" : "border-line bg-white"}`}>
             Not in the registry ({missing})

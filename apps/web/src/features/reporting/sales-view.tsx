@@ -28,15 +28,15 @@ function dayLabel(day: string | null): string {
 
 /**
  * The Sales report (filters, totals, the grouped table with breakdowns). The console shows every row
- * (`orgId` null); the Reporting app passes the organization so only its own publications' sales are read.
+ * Every organization sees every organization's sales, like the console (Stephen, 2026-12-02). `viewerOrgId` only limits the ◆ Promo Analyzer links to promos the viewer can open
+ * (null: the console, every organization's promos).
  */
-export async function SalesReport({ params, orgId, breakdown }: { params: Record<string, string | string[] | undefined>; orgId: string | null; breakdown: (query: string, group: Group, key: string) => Promise<BreakdownRow[]> }) {
+export async function SalesReport({ params, viewerOrgId, breakdown }: { params: Record<string, string | string[] | undefined>; viewerOrgId: string | null; breakdown: (query: string, group: Group, key: string) => Promise<BreakdownRow[]> }) {
   const view = parseView(params);
-  view.filters.orgId = orgId;
   const [{ rows, totals }, options, status] = await Promise.all([salesReport(view), filterOptions(view.filters), captureStatus()]);
   const creative = view.group === "creative";
   // Codes put through Promo Analyzer → their promo record, one query for the page. The console sees every organization's; an organization its own.
-  const linked = creative ? await promosForCreativeCodes(rows.map((row) => row.key), { organizationId: orgId }) : new Map<string, CodePromoLink>();
+  const linked = creative ? await promosForCreativeCodes(rows.map((row) => row.key), { organizationId: viewerOrgId }) : new Map<string, CodePromoLink>();
   const promoLinks: Record<string, CodePromoLink> = {};
   for (const row of rows) {
     const link = linked.get(normalizeCode(row.key));
