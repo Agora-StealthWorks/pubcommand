@@ -11,8 +11,8 @@
 import { appendOrgAudit, appendPlatformAudit, platformTx, type Prisma } from "@pubcommand/db";
 import { after } from "next/server";
 import {
-  autoLinksFromPublication, buildRegistryIndex, guruPublisherIds, handoffLinks, normalizeName, publicationFromCreativeCode, publicationLabel, registryForOrg, resolveGurus, resolvePromoType, resolvePublication, resolvePublisher,
-  type BucketSource, type Candidate, type RegistryIndex, type Resolution,
+  autoLinksFromPublication, buildRegistryIndex, guruPublisherIds, handoffLinks, normalizeName, publicationFromCreativeCode, publicationLabel, registryForOrg, resolveGurus, resolvePromoType, resolvePublication, resolvePublisher, retiredNamesOf,
+  type BucketSource, type Candidate, type MergePointer, type RegistryBrand, type RegistryIndex, type RemovedRecord, type Resolution, type RetiredName,
 } from "./registry-core";
 import { readBreakdown } from "./review-parse";
 import type { PromoBucket } from "./view-types";
@@ -44,7 +44,10 @@ export async function readRegistryIndex(tx: Tx): Promise<RegistryIndex> {
   const orgIds = [...new Set(publishers.map((p) => p.linkedOrganizationId).filter((x): x is string => Boolean(x)))];
   const orgs = orgIds.length ? await tx.organization.findMany({ where: { id: { in: orgIds } }, select: { id: true, name: true } }) : [];
   const orgName = new Map(orgs.map((o) => [o.id, o.name]));
+  const { brands, retired } = await readBrandsAndRetired(tx, new Set(publishers.map((p) => p.id)));
   return buildRegistryIndex({
+    brands,
+    retired,
     publishers: publishers.map((p) => ({ ...p, organizationName: p.linkedOrganizationId ? (orgName.get(p.linkedOrganizationId) ?? null) : null })),
     publications: publications.map((p) => ({
       id: p.id, publisherId: p.publisherId, name: p.name, aliases: p.aliases, code: p.code,
@@ -56,6 +59,40 @@ export async function readRegistryIndex(tx: Tx): Promise<RegistryIndex> {
     gurus: gurus.map((g) => ({ id: g.id, name: g.name, aliases: g.aliases, publisherId: g.publisherId, publicationIds: g.publications.filter((x) => x.role === "editor").map((x) => x.publicationId),
       contributorOnly: g.publications.length > 0 && !g.publications.some((x) => x.role === "editor") })),
   });
+}
+
+/** The platform audit actions that record a publisher or brand merged or folded into another (from → into). */
+const MERGE_ACTIONS = ["ispy.publisher.merged", "ispy.publisher.made_brand", "ispy.brand.merged"] as const;
+
+/**
+ * Live brands of live publishers, and the old names of removed publishers and brands that were merged or folded into
+ * another record (registry-core retiredNamesOf). The merge pointers come from the platform audit (the merged record is
+ * the target, the keeper in metadata `into` / `intoId`).
+ */
+async function readBrandsAndRetired(tx: Tx, livePublisherIds: ReadonlySet<string>): Promise<{ brands: RegistryBrand[]; retired: RetiredName[] }> {
+  const [allBrands, removedPublishers] = await Promise.all([
+    tx.ispyBrand.findMany({ select: { id: true, name: true, aliases: true, publisherId: true, deletedAt: true } }),
+    tx.ispyPublisher.findMany({ where: { deletedAt: { not: null } }, select: { id: true, name: true, aliases: true } }),
+  ]);
+  const brands = allBrands.filter((b) => !b.deletedAt && livePublisherIds.has(b.publisherId)).map((b) => ({ id: b.id, name: b.name, aliases: b.aliases, publisherId: b.publisherId }));
+  const removed: RemovedRecord[] = [
+    ...removedPublishers.map((p) => ({ kind: "publisher" as const, ...p })),
+    ...allBrands.filter((b) => b.deletedAt).map((b) => ({ kind: "brand" as const, id: b.id, name: b.name, aliases: b.aliases })),
+  ];
+  if (!removed.length) return { brands, retired: [] };
+  const audits = await tx.platformAuditLog.findMany({
+    where: { action: { in: [...MERGE_ACTIONS] }, targetId: { in: removed.map((r) => r.id) } },
+    orderBy: { createdAt: "asc" },
+    select: { action: true, targetId: true, metadata: true },
+  });
+  const pointers: MergePointer[] = audits.flatMap((a) => {
+    const meta = (a.metadata ?? {}) as { into?: unknown; intoId?: unknown };
+    const intoId = typeof meta.into === "string" ? meta.into : typeof meta.intoId === "string" ? meta.intoId : null;
+    if (!a.targetId || !intoId) return [];
+    return [{ kind: a.action === "ispy.brand.merged" ? ("brand" as const) : ("publisher" as const), fromId: a.targetId, intoId }];
+  });
+  const retired = retiredNamesOf({ livePublisherIds, liveBrandPublisher: new Map(brands.map((b) => [b.id, b.publisherId])), removed, pointers });
+  return { brands, retired };
 }
 
 const orgViews = new WeakMap<RegistryIndex, Map<string, RegistryIndex>>();
@@ -380,6 +417,228 @@ export async function runLinkRegistry(input: { actorId?: string | null; promoIds
       .catch((error: unknown) => console.error("[promo-model] re-teach after linking failed", error));
   }
   return counts;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Re-checking the review list (Publications → Unlinked promo fields) against the registry as it is now.
+
+export type RecheckCounts = {
+  /** Open review rows checked. */
+  reviews: number;
+  /** Rows whose text now names one record and that were (or in a dry run would be) closed as linked. */
+  resolved: number;
+  /** Promos that got (or would get) a new link. */
+  promosLinked: number;
+  publishersLinked: number;
+  publicationsLinked: number;
+  gurusLinked: number;
+  /** Rows of promos whose links a person set: left open for staff. */
+  skippedStaff: number;
+  /** Rows whose text now resolves to another record than the promo already links: left open for staff. */
+  conflicts: number;
+};
+export type RecheckResult = RecheckCounts & { dryRun: boolean; examples: { entityType: string; text: string; record: string }[] };
+
+type RecheckReview = { id: string; entityType: string; rawText: string };
+type RecheckPromo = {
+  id: string;
+  organizationId: string;
+  publisherRefId: string | null;
+  publicationRefId: string | null;
+  registryLinkSource: string | null;
+  guruIds: string[];
+};
+/** What re-checking one promo's open review rows would do (pure: planReviewRecheck). */
+export type RecheckPlan = {
+  promoId: string;
+  publisherId: string | null;
+  publicationId: string | null;
+  addGuruIds: string[];
+  /** Review rows closed as linked. */
+  closeIds: string[];
+  /** Kinds whose link is newly set: every open row of that kind on the promo closes (as the link job does). */
+  linkedKinds: EntityType[];
+  examples: { entityType: string; text: string; record: string }[];
+  skippedStaff: number;
+  conflicts: number;
+};
+
+const KIND_ORDER: Record<string, number> = { publisher: 0, publication: 1, guru: 2 };
+
+/**
+ * Re-resolve one promo's open review rows with the registry as the promo's organization sees it now (a brand name, an
+ * old name of a merged publisher, a record added since). Only empty links are filled; a promo whose links a person set
+ * (registry_link_source staff) is left alone, and text that now names another record than the one already linked stays
+ * open for staff. Publisher rows go first, so a publication or guru resolves under the publisher just found.
+ */
+export function planReviewRecheck(fullIndex: RegistryIndex, promo: RecheckPromo, reviews: readonly RecheckReview[]): RecheckPlan {
+  const plan: RecheckPlan = { promoId: promo.id, publisherId: null, publicationId: null, addGuruIds: [], closeIds: [], linkedKinds: [], examples: [], skippedStaff: 0, conflicts: 0 };
+  if (promo.registryLinkSource === "staff") {
+    plan.skippedStaff = reviews.length;
+    return plan;
+  }
+  const index = orgRegistry(fullIndex, promo.organizationId);
+  let publisherId = promo.publisherRefId && index.publisherById.has(promo.publisherRefId) ? promo.publisherRefId : null;
+  let publicationId = promo.publicationRefId && index.publicationById.has(promo.publicationRefId) ? promo.publicationRefId : null;
+  const gurus = new Set(promo.guruIds);
+  const addGuru = (id: string) => {
+    if (gurus.has(id)) return;
+    gurus.add(id);
+    plan.addGuruIds.push(id);
+  };
+  const close =(r: RecheckReview, record: string) => {
+    plan.closeIds.push(r.id);
+    plan.examples.push({ entityType: r.entityType, text: r.rawText, record });
+  };
+  for (const r of [...reviews].sort((a, b) => (KIND_ORDER[a.entityType] ?? 9) - (KIND_ORDER[b.entityType] ?? 9))) {
+    if (r.entityType === "publisher") {
+      const hit = resolvePublisher(index, r.rawText, { orgId: promo.organizationId }).id;
+      if (!hit) continue;
+      if (publisherId && publisherId !== hit) {
+        plan.conflicts++;
+        continue;
+      }
+      if (!publisherId) plan.publisherId = publisherId = hit;
+      close(r, index.publisherById.get(hit)?.name ?? hit);
+    } else if (r.entityType === "publication") {
+      const hit = resolvePublication(index, r.rawText, publisherId).id;
+      if (!hit) continue;
+      if (publicationId && publicationId !== hit) {
+        plan.conflicts++;
+        continue;
+      }
+      if (!publicationId) {
+        plan.publicationId = publicationId = hit;
+        const auto = autoLinksFromPublication(index, hit);
+        if (!publisherId && auto.publisherId) plan.publisherId = publisherId = auto.publisherId;
+        if (!gurus.size) for (const id of auto.guruIds) addGuru(id);
+      }
+      const pub = index.publicationById.get(hit);
+      close(r, pub ? publicationLabel(pub) : hit);
+    } else if (r.entityType === "guru") {
+      const hit = resolveGurus(index, [r.rawText], { publisherId, publicationId })[0]?.resolution.id;
+      if (!hit) continue;
+      addGuru(hit);
+      close(r, index.guruById.get(hit)?.name ?? hit);
+    }
+  }
+  if (plan.publisherId) plan.linkedKinds.push("publisher");
+  if (plan.publicationId) plan.linkedKinds.push("publication");
+  return plan;
+}
+
+/**
+ * Re-check the open rows of Publications → Unlinked promo fields against the registry as it is now (planReviewRecheck):
+ * text that now names one record (a brand name, an old name of a merged or folded publisher, a record added since)
+ * links the promo where that link is empty and closes the row. `texts`: only rows whose text is one of these names
+ * (normalized), after a record was added or renamed. Each promo that changed is audited on its organization
+ * (promo.registry_linked) and its Brain notes are re-taught; a run that closed rows is audited on the platform.
+ * Dry run: the counts and examples, nothing written.
+ */
+export async function recheckOpenReviews(input: { dryRun?: boolean; texts?: readonly string[]; actorId?: string | null; via?: string } = {}): Promise<RecheckResult> {
+  const dryRun = input.dryRun === true;
+  const result: RecheckResult = { dryRun, reviews: 0, resolved: 0, promosLinked: 0, publishersLinked: 0, publicationsLinked: 0, gurusLinked: 0, skippedStaff: 0, conflicts: 0, examples: [] };
+  const wanted = input.texts ? new Set(input.texts.map(normalizeName).filter(Boolean)) : null;
+  if (wanted && !wanted.size) return result;
+  const index = await loadRegistryIndex({ fresh: true });
+  const rows = await platformTx((tx) =>
+    tx.registryLinkReview.findMany({
+      where: { status: "open", promo: { deletedAt: null, mergedIntoId: null } },
+      orderBy: { id: "asc" },
+      select: {
+        id: true, entityType: true, rawText: true, promoId: true,
+        promo: { select: { organizationId: true, publisherRefId: true, publicationRefId: true, registryLinkSource: true, guruLinks: { select: { guruId: true } } } },
+      },
+    }),
+  );
+  const byPromo = new Map<string, typeof rows>();
+  for (const r of rows) {
+    if (wanted && !wanted.has(normalizeName(r.rawText))) continue;
+    result.reviews++;
+    byPromo.set(r.promoId, [...(byPromo.get(r.promoId) ?? []), r]);
+  }
+  const relinked: string[] = [];
+  for (const [promoId, reviews] of byPromo) {
+    const p = reviews[0]!.promo;
+    const promo: RecheckPromo = { id: promoId, organizationId: p.organizationId, publisherRefId: p.publisherRefId, publicationRefId: p.publicationRefId, registryLinkSource: p.registryLinkSource, guruIds: p.guruLinks.map((g) => g.guruId) };
+    const plan = planReviewRecheck(index, promo, reviews);
+    result.skippedStaff += plan.skippedStaff;
+    result.conflicts += plan.conflicts;
+    if (!plan.closeIds.length) continue;
+    if (dryRun) {
+      addPlan(result, plan);
+      continue;
+    }
+    const applied = await platformTx(async (tx) => {
+      // The promo as it is now: a link set meanwhile (by a person or the job) wins; the plan is dropped.
+      const now = await tx.promo.findFirst({ where: { id: promoId, deletedAt: null }, select: { publisherRefId: true, publicationRefId: true, registryLinkSource: true } });
+      if (!now || now.registryLinkSource === "staff" || now.publisherRefId !== promo.publisherRefId || now.publicationRefId !== promo.publicationRefId) return false;
+      const data: Prisma.PromoUncheckedUpdateInput = {};
+      if (plan.publisherId) data.publisherRefId = plan.publisherId;
+      if (plan.publicationId) data.publicationRefId = plan.publicationId;
+      if (Object.keys(data).length || plan.addGuruIds.length) await tx.promo.update({ where: { id: promoId }, data: { ...data, registryLinkSource: "auto" } });
+      if (plan.addGuruIds.length) await tx.promoGuru.createMany({ data: plan.addGuruIds.map((guruId) => ({ organizationId: promo.organizationId, promoId, guruId, source: "auto" })), skipDuplicates: true });
+      await tx.registryLinkReview.updateMany({ where: { id: { in: plan.closeIds }, status: "open" }, data: { status: "linked", reviewedById: input.actorId ?? null, reviewedAt: new Date() } });
+      await closeReviews(tx, promoId, plan.linkedKinds, input.actorId ?? null);
+      await refreshPromoTypes(tx, [promoId], input.actorId ?? null);
+      return true;
+    });
+    if (!applied) continue;
+    addPlan(result, plan);
+    const changed = Boolean(plan.publisherId || plan.publicationId || plan.addGuruIds.length);
+    if (changed) relinked.push(promoId);
+    await appendOrgAudit(promo.organizationId, {
+      actorId: input.actorId ?? null, action: "promo.registry_linked", targetType: "promo", targetId: promoId,
+      metadata: { from: "recheck", via: input.via ?? "job", reviewsClosed: plan.closeIds.length, publisherId: plan.publisherId, publicationId: plan.publicationId, guruIds: plan.addGuruIds },
+    }).catch((error: unknown) => console.error("[promo-model] re-check audit failed", promoId, error));
+  }
+  if (!dryRun && result.resolved) {
+    clearRegistryCache();
+    const counts: RecheckCounts = {
+      reviews: result.reviews, resolved: result.resolved, promosLinked: result.promosLinked, publishersLinked: result.publishersLinked,
+      publicationsLinked: result.publicationsLinked, gurusLinked: result.gurusLinked, skippedStaff: result.skippedStaff, conflicts: result.conflicts,
+    };
+    await appendPlatformAudit({ actorId: input.actorId ?? null, action: "promo_model.reviews_rechecked", targetType: "job", targetId: RECHECK_JOB, metadata: { ...counts, via: input.via ?? "job", ...(wanted ? { texts: wanted.size } : {}) } }).catch(
+      (error: unknown) => console.error("[promo-model] re-check audit failed", error),
+    );
+  }
+  if (relinked.length) {
+    await import("../promos/reteach")
+      .then((m) => m.reteachPromoNotes({ promoIds: relinked }, { actorId: input.actorId ?? null }))
+      .catch((error: unknown) => console.error("[promo-model] re-teach after re-check failed", error));
+  }
+  return result;
+}
+
+/** The manual job that runs recheckOpenReviews (dry run supported); the nightly link job runs it at its end too. */
+export const RECHECK_JOB = "promo-model.reresolve-reviews";
+
+function addPlan(result: RecheckResult, plan: RecheckPlan) {
+  result.resolved += plan.closeIds.length;
+  if (plan.publisherId || plan.publicationId || plan.addGuruIds.length) result.promosLinked++;
+  if (plan.publisherId) result.publishersLinked++;
+  if (plan.publicationId) result.publicationsLinked++;
+  result.gurusLinked += plan.addGuruIds.length;
+  for (const e of plan.examples) if (result.examples.length < 25) result.examples.push(e);
+}
+
+/**
+ * After a publisher or brand was added, renamed or given aliases: re-check the open review rows whose text is one of
+ * its names (recheckOpenReviews with `texts`). Runs after the response (or in the background outside a request) and
+ * never fails the save.
+ */
+export function recheckReviewsNamed(names: readonly (string | null | undefined)[], actorId: string | null, via: string): void {
+  const texts = names.filter((n): n is string => Boolean(n && normalizeName(n)));
+  if (!texts.length) return;
+  const run = () =>
+    recheckOpenReviews({ texts, actorId, via })
+      .then(() => undefined)
+      .catch((error: unknown) => console.error("[promo-model] re-check of unlinked promo fields failed", error));
+  try {
+    after(run);
+  } catch {
+    void run();
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------

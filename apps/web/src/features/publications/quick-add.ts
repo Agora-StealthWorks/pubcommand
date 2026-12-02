@@ -3,7 +3,7 @@ import { FEEDS, PUBLISHER_TYPES, isOneOf } from "../../../../../modules/ispy/ind
 import { ispyDb } from "../ispy/db";
 import { saveRegistryPublication } from "../ispy/registry-save";
 import { warningText } from "../ispy/setup-sync";
-import { clearRegistryCache, normalizeName } from "../promo-model/registry-links";
+import { clearRegistryCache, normalizeName, recheckReviewsNamed } from "../promo-model/registry-links";
 import { scheduleRecordNotes } from "./brain-notes";
 import { isContributorOnly } from "./guru-roles";
 import { linkOrganizationToPublisher } from "./link";
@@ -117,6 +117,8 @@ export async function quickAddPublisher(input: { name: string; type: string; fee
     const linked = await linkOrganizationToPublisher({ organizationId: input.organizationId, publisherId: made.id, actorId });
     notice = linked.ok ? `${name} added and linked to its organization (${linked.brands} brand${linked.brands === 1 ? "" : "s"}, ${linked.publications.created + linked.publications.linked} publication${linked.publications.created + linked.publications.linked === 1 ? "" : "s"}).` : `${name} added. Linking its organization failed: ${linked.error}`;
   }
+  // Unlinked promo fields that name it link now (after the response; never fails the save).
+  recheckReviewsNamed([name], actorId, "quick_add");
   return { ok: true, id: made.id, href: recordPath.publisher(made.id), notice };
 }
 
@@ -132,6 +134,8 @@ export async function quickAddBrand(input: { name: string; publisherId: string |
   const made = await ispyDb((tx) => tx.ispyBrand.create({ data: { name, publisherId, aliases: [] }, select: { id: true } }));
   clearRegistryCache();
   await audit(actorId, "ispy.brand.created", "ispy_brand", made.id, { linked: false, ...VIA });
+  // Unlinked promo fields that name the brand link to its publisher now (after the response; never fails the save).
+  recheckReviewsNamed([name], actorId, "quick_add");
   // A brand of a publisher linked to an organization is a brand of that organization too.
   const org = await ensureOrgBrandForRegistryBrand(made.id, actorId).catch((error: unknown) => {
     console.error("[publications] quick add brand → organization failed", error);

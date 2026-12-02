@@ -9,7 +9,7 @@ import { appendPlatformAudit } from "@pubcommand/db";
 import { redirect } from "next/navigation";
 import { requireIspyStaff } from "../ispy/console-auth";
 import { ispyDb } from "../ispy/db";
-import { clearRegistryCache, readRegistryIndex, reteachLinkedPromos, setOneLink } from "./registry-links";
+import { clearRegistryCache, readRegistryIndex, RECHECK_JOB, recheckOpenReviews, reteachLinkedPromos, setOneLink } from "./registry-links";
 
 const BACK = "/publications/unlinked";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -94,6 +94,22 @@ export async function dismissReviewAction(formData: FormData) {
   await ispyDb((tx) => tx.registryLinkReview.update({ where: { id: review!.id }, data: { status: "dismissed", reviewedById: staff.userId, reviewedAt: new Date() } }));
   await appendPlatformAudit({ actorId: staff.userId, action: "registry_link_review.dismissed", targetType: "registry_link_review", targetId: review!.id, metadata: { entityType: review!.entityType } });
   go({ notice: `Dismissed “${review!.rawText}”.` }, filter);
+}
+
+/**
+ * Re-check all: every open row is checked again against the registry as it is now (brand names, old names of merged
+ * publishers, records added since); what now names one record links the promo where that link is empty and closes.
+ * Links set by staff are never touched. Audited (each promo on its organization, the run on the platform).
+ */
+export async function recheckReviewsAction() {
+  const staff = await requireIspyStaff();
+  const r = await recheckOpenReviews({ actorId: staff.userId, via: "unlinked_page" });
+  await appendPlatformAudit({ actorId: staff.userId, action: "promo_model.reviews_recheck_run", targetType: "job", targetId: RECHECK_JOB, metadata: { reviews: r.reviews, resolved: r.resolved, promosLinked: r.promosLinked, conflicts: r.conflicts } });
+  go({
+    notice: r.resolved
+      ? `Re-checked ${r.reviews} open row${r.reviews === 1 ? "" : "s"}: ${r.resolved} now match${r.resolved === 1 ? "es" : ""} a record and ${r.resolved === 1 ? "is" : "are"} linked.`
+      : `Re-checked ${r.reviews} open row${r.reviews === 1 ? "" : "s"}: none match a record yet.`,
+  });
 }
 
 /** Link now: start the promo-model.link-registry job (fills empty links on every promo; idempotent). */

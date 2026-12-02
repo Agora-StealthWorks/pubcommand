@@ -465,12 +465,26 @@ A promo links to its publisher (`promos.publisher_ref_id`), publication (`promos
 there (`docs/DATA-MODEL.md`). The old text fields (`publisher`, `product`, `gurus`) are legacy input only, shown greyed
 until linked.
 - **Job `promo-model.link-registry`** (nightly, after each `promo-model.backfill`, and Usage → Jobs → Run now): for every
-  live, unmerged promo of every organization, fills empty links from the legacy text (publisher by name or its
-  organization's name; publication by pub code, name or alias, then the creative code's first three letters; gurus by
-  name or alias). A publication brings its publisher, and its guru when it has exactly one. Exact or alias matches
-  only: unmatched or ambiguous text opens a `registry_link_reviews` row (console → Publications → Unlinked promo
-  fields). Idempotent, never overwrites a link, never touches a promo whose links a person set
-  (`registry_link_source = staff`). Audited with its counts (`promo_model.registry_linked`).
+  live, unmerged promo of every organization, fills empty links from the legacy text (publisher by name, alias or its
+  organization's name, then by a brand's name or alias, then by an old name of a merged or folded publisher or brand;
+  publication by pub code, name or alias, then the creative code's first three letters; gurus by name or alias). A
+  publication brings its publisher, and its guru when it has exactly one. Exact or alias matches only: unmatched or
+  ambiguous text opens a `registry_link_reviews` row (console → Publications → Unlinked promo fields). Idempotent,
+  never overwrites a link, never touches a promo whose links a person set (`registry_link_source = staff`). Audited
+  with its counts (`promo_model.registry_linked`). At its end it re-checks the open review rows (below).
+- **Re-checking the review list** (`registry-links.ts#recheckOpenReviews`, plan in `planReviewRecheck`): every open
+  `registry_link_reviews` row is resolved again with the registry as the promo's organization sees it now (a brand
+  added since, an old publisher name, a record created since). Publisher rows go first, so a publication or guru
+  resolves under the publisher just found. A row whose text now names one record fills that link only when it is
+  empty (a publication brings its publisher, and its guru when the promo has none), closes as `linked`, and the
+  promo's type and Brain notes follow. Promos whose links a person set are skipped, and text that now names another
+  record than the one already linked stays open (a conflict for staff). Each promo that changed is audited on its
+  organization (`promo.registry_linked`, `from: recheck`); a run that closed rows is audited on the platform
+  (`promo_model.reviews_rechecked`). It runs at the end of the nightly link job, from the manual job
+  **`promo-model.reresolve-reviews`** (Usage → Jobs → Run now or MCP `run_job`; dry run: the counts and up to 25
+  examples, nothing written), from **Re-check all** on Unlinked promo fields (platform staff, audited
+  `promo_model.reviews_recheck_run`), and after a console save that adds, renames, aliases, merges or folds a
+  publisher or brand (only the rows whose text is one of its names; after the response, never failing the save).
 - **After a review** finishes, the review's OFFER publisher and product and its INTEL expert fill empty links the same way.
   The review's Brain notes are written after this, and name the promo's publisher, publication and gurus from the links
   with their registry ids (`registry:<type>:<id>`). A kind with no link shows the text of its open review rows marked
@@ -648,7 +662,7 @@ Nothing in the "Promo model" folder, and no result, lesson or Brain note, ever r
 ## Where things live
 
 - Code: `apps/web/src/features/promo-model` — `overview/` (How the model works), `playground/` (the reader playground), `pull.ts` and `run-pull.ts` (the result), `readers/` (blind readers and the firewall), `rules.ts` (the rules), `tracking.ts` (the report, pure), `brain-notes.ts` (note text), `run-brain.ts` (loading and writing notes), `actions.ts` (Update Brain notes), `artifacts.ts` (the model files and the production version), `versions.ts` (registering versions and experiments at boot).
-- Jobs: `promo-model.playground` (every minute; idle unless a playground run is queued), `promo-model.model-watch` (weekly), `promo-model.pull` (nightly, 11:13 PM Eastern), `promo-model.brain` (monthly, 1st at 6:47 AM Eastern), `promo-model.backfill` (manual only; `backfill.ts`; links the registry after), `promo-model.copy-import` (manual only, with a dry run; `copy-import.ts`), `promo-model.results-records` (manual only, with a dry run; `results-records.ts`), `promo-model.score-unscored` (every 10 minutes, idle unless a manual run started it; dry run; `score-unscored.ts`), `promo-model.link-registry` (nightly; `registry-links.ts`), `promo-model.reteach-notes` (weekly, with a dry run; no AI; `features/promos/reteach.ts`).
+- Jobs: `promo-model.playground` (every minute; idle unless a playground run is queued), `promo-model.model-watch` (weekly), `promo-model.pull` (nightly, 11:13 PM Eastern), `promo-model.brain` (monthly, 1st at 6:47 AM Eastern), `promo-model.backfill` (manual only; `backfill.ts`; links the registry after), `promo-model.copy-import` (manual only, with a dry run; `copy-import.ts`), `promo-model.results-records` (manual only, with a dry run; `results-records.ts`), `promo-model.score-unscored` (every 10 minutes, idle unless a manual run started it; dry run; `score-unscored.ts`), `promo-model.link-registry` (nightly; `registry-links.ts`; re-checks the review list at its end), `promo-model.reresolve-reviews` (manual only, with a dry run; `registry-links.ts#recheckOpenReviews`), `promo-model.reteach-notes` (weekly, with a dry run; no AI; `features/promos/reteach.ts`).
 - The complete collection and sharing: `collection.ts` (the directory's one read), `visibility.ts` (who sees a promo, the Visibility dropdown's save and audits; `visibility-actions.ts`), `sharing.ts` (the two switches), `shared.ts` (the read-only profile), `sharing-actions.ts`.
 - Pages: `apps/web/src/app/sites/admin/promo-model` (Tracking with How the model works, Rules, Duplicates, Playground, Sharing), in the console sidebar as **Promo model**; `/promo-studio/shared/<id>` (organization sites) for another organization's promo, read-only; the console opens every promo at `/promo-studio/<id>` with full controls (`features/promos/record-scope.ts`).
 - Tables: `promo_predictions`, `promo_pulls`, `promo_readings`, `promo_model_versions`, `promo_model_experiments` (platform tables, `docs/ARCHITECTURE.md`); notes in `main_brain_notes`.
