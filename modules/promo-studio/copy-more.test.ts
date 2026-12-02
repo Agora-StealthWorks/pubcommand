@@ -264,6 +264,22 @@ describe("training library retrieval", () => {
     expect(rankExamples(list, { kind: "space-ads", publication: "daily profits", niche: "finance" }, 3).map((e) => e.id)).toEqual(["pub", "best", "new"]);
   });
 
+  it("matches the publication by registry id first, and by legacy text only when either side has no link", () => {
+    const list = [
+      ex("best", { source: "best-performer" }),
+      ex("linked", { publicationRefId: "pubn-1", publication: null }),
+      ex("other-linked", { publicationRefId: "pubn-2", publication: "Daily Profits" }),
+      ex("text", { publication: "Daily Profits", updatedAt: new Date("2026-01-01T00:00:00Z") }),
+    ];
+    // Linked promo: the same id wins; another publication's example never matches on text.
+    expect(rankExamples(list, { kind: "space-ads", publicationRefId: "pubn-1", publication: "daily profits", niche: "finance" }, 2).map((e) => e.id)).toEqual(["linked", "text"]);
+    // Promo with no link: the text still matches.
+    expect(rankExamples(list, { kind: "space-ads", publicationRefId: null, publication: "daily profits", niche: "finance" }, 2).map((e) => e.id)).toEqual(["other-linked", "text"]);
+    // A linked component example keeps the id, not a copy of the name.
+    expect(exampleFromComponent({ componentId: "c1", kind: "space-ads", content: "copy", promoTitle: "Gold", promoId: "p1", publication: "Old Text", publicationRefId: "pubn-1", niche: "finance" })).toMatchObject({ publication: null, publicationRefId: "pubn-1" });
+    expect(exampleFromComponent({ componentId: "c1", kind: "space-ads", content: "copy", promoTitle: "Gold", promoId: "p1", publication: "Old Text", niche: "finance" })).toMatchObject({ publication: "Old Text", publicationRefId: null });
+  });
+
   it("builds the prompt block, the coverage counts and the examples from components and best performers", () => {
     const block = examplesBlock([ex("a")]);
     expect(block).toContain("<examples>");

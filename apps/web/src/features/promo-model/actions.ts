@@ -19,7 +19,7 @@ import { parseBucket, parseMonth, setCreativeCode } from "./codes";
 import { cleanForModel, isScoring, scorePromoVersion, wordCount, type ScoreTrigger } from "./pipeline";
 import { copyHash } from "./readers/run";
 import { readBreakdown } from "./review-parse";
-import { clearRegistryCache, loadRegistryIndex, refreshPromoTypes, setPromoLinks } from "./registry-links";
+import { clearRegistryCache, loadRegistryIndex, refreshPromoTypes, reteachLinkedPromos, setPromoLinks } from "./registry-links";
 import type { PromoBreakdown } from "./view-types";
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
@@ -206,6 +206,8 @@ export async function linkPromoRegistryAction(formData: FormData) {
   const index = await loadRegistryIndex({ fresh: true });
   const stored = await platformTx((tx) => setPromoLinks(tx, index, promo.id, links, ctx.auth.user.id));
   clearRegistryCache();
+  // Its Brain notes name the new links (re-taught from the stored analysis after the response; no AI).
+  if (stored) reteachLinkedPromos([promo.id], ctx.auth.user.id);
   await auditPromoWrite(scope, { action: "promo.registry_linked", targetType: "promo", targetId: promo.id,
     metadata: { publisherId: stored?.publisherId ?? null, publicationId: stored?.publicationId ?? null, gurus: stored?.guruIds.length ?? 0 },
   });

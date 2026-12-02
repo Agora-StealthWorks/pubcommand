@@ -60,6 +60,11 @@ The rule for coding agents is in `AGENTS.md` ("One record per real thing").
 - The job `promo-model.link-registry` (nightly, after each Promo Model backfill, and from Usage → Jobs) fills empty
   links on every promo, never overwrites a link and never touches links a person set; a promo is also linked right
   after its review finishes.
+- A promo's **Brain notes** name its publisher, publication and gurus from the links (with their `registry:<type>:<id>`
+  keys). When the links change, the notes are re-taught from the stored analysis without the AI (same keys, notes a
+  person edited kept); the weekly job `promo-model.reteach-notes` catches anything missed (`docs/PROMO-MODEL.md`).
+- A Packager **training example** links its publication by `promo_training_examples.publication_ref_id` and reads the
+  name from the registry; its old `publication` text is kept only for an example with no link.
 - A creative code links its publication only through the **longest** pub code it starts with ("AWN1…" is AWN1, not
   AWN), and only among the promo's known publisher or, when none is known, its organization's own publishers.
 - An organization only sees and links registry records it may see: a publisher marked "hide from other

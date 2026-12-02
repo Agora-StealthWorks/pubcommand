@@ -253,7 +253,7 @@ export async function runPackageGeneration(input: {
         await db.promoPackageComponent.updateMany({ where: { id: component.id }, data: { genStatus: "RUNNING", genError: null } });
         const query = `${spec.label} ${spec.itemName} ${promo.title} ${promo.product ?? ""} ${context.analysis?.bigIdea ?? ""} ${direction.angle}`;
         const previous = request.feedback != null && component.content.trim() ? { content: component.content, feedback: request.feedback } : null;
-        const picked = rankExamples(library, { kind: spec.kind, publication: promo.publisher, niche: profile.niche, excludeRefs });
+        const picked = rankExamples(library, { kind: spec.kind, publicationRefId: promo.publicationRefId, publication: promo.publisher, niche: profile.niche, excludeRefs });
         await db.promoPackageComponent.updateMany({ where: { id: component.id }, data: { examplesUsed: picked.map((e) => ({ id: e.id, title: e.title })) as unknown as Prisma.InputJsonValue } });
         const text = componentPrompt({
           brandContext,

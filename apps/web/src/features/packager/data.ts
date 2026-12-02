@@ -65,7 +65,7 @@ export async function loadPackage(organizationId: string, brandId: string, promo
   const db = tenantDb(organizationId);
   const pkg = await db.promoPackage.findFirst({ where: { id: packageId, promoId, brandId, deletedAt: null } });
   if (!pkg) return null;
-  const promo = await db.promo.findFirst({ where: { id: promoId, brandId, deletedAt: null }, select: { id: true, title: true, sourceText: true, publisher: true } });
+  const promo = await db.promo.findFirst({ where: { id: promoId, brandId, deletedAt: null }, select: { id: true, title: true, sourceText: true, publisher: true, publicationRefId: true } });
   if (!promo) return null;
   const rows = await db.promoPackageComponent.findMany({ where: { packageId }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] });
   const components: LoadedComponent[] = rows.map((row) => {

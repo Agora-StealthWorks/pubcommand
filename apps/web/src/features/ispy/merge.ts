@@ -81,6 +81,7 @@ export async function mergePublicationInto(tx: IspyTx, fromId: string, intoId: s
   await tx.ispyListCandidate.updateMany({ where: { publicationId: fromId }, data: target });
   // Promos link the registry by id: they follow the survivor (and its publisher).
   await tx.promo.updateMany({ where: { publicationRefId: fromId }, data: { publicationRefId: intoId, publisherRefId: into.publisherId } });
+  await tx.promoTrainingExample.updateMany({ where: { publicationRefId: fromId }, data: { publicationRefId: intoId } });
   if (from.publisherId !== into.publisherId) {
     // Mail moving to another publisher: its promo sightings and type fixes follow it.
     await tx.$executeRaw`UPDATE ispy_promo_sightings s SET publisher_id = ${into.publisherId}::uuid FROM ispy_emails e WHERE s.email_id = e.id AND e.publication_id = ${fromId}::uuid AND s.publisher_id IS DISTINCT FROM ${into.publisherId}::uuid`;

@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { componentSpec } from "../../../../../modules/promo-studio/packager";
 import { parseTags } from "../../../../../modules/promo-studio/training";
 import { promoAction } from "../promos/guard";
-import { syncBestPerformers } from "./training";
+import { resolveExamplePublication, syncBestPerformers } from "./training";
 
 const LIB = "/promo-studio/training";
 const field = (formData: FormData, key: string, max = 300) => String(formData.get(key) ?? "").trim().slice(0, max);
@@ -36,7 +36,8 @@ export async function saveExample(formData: FormData) {
     kind,
     title,
     content,
-    publication: field(formData, "publication", 120) || null,
+    // The typed publication links to the Publications registry when it names one (else the text is kept).
+    ...(await resolveExamplePublication(ctx.resolved.id, field(formData, "publication", 120))),
     tags: parseTags(field(formData, "tags", 400)),
     note: field(formData, "note", 500) || null,
   };

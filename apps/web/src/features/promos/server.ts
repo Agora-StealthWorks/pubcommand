@@ -8,9 +8,9 @@ import { getEditors, getPublications, publicationPromptBlock } from "../pubsetup
 import { brandScope, scopeWhere } from "../../../../../modules/knowledge/visibility";
 import { promoTypeFromPrice, readability } from "../../../../../modules/promo-studio/analysis";
 import { rankNotes } from "../../../../../modules/promo-studio/packager";
-import { parseAnalysis } from "../../../../../modules/promo-studio/parse";
 import { ANALYSIS_SYSTEM, analysisContext, analysisUserText, matchDirectory, type AnalysisContextInput } from "../../../../../modules/promo-studio/prompt";
-import { analysisDigest, brainNoteV2, buildStored, intelNote, sourceCopyNote, type StoredAnalysisV2 } from "../../../../../modules/promo-studio/stored";
+import { analysisDigest, buildStored, type StoredAnalysisV2 } from "../../../../../modules/promo-studio/stored";
+import { analysisNotes, type PromoNoteMeta } from "./analysis-notes";
 import { afterReview } from "../promo-model/pipeline";
 import { loadPromoBrainMeta } from "../promo-model/registry-links";
 import { mailDateLabel, mailDateOf } from "../promo-model/directory-core";
@@ -203,7 +203,6 @@ export async function runPromoAnalysis(input: {
     if (Object.keys(stored.sections).length === 0) {
       return void (await fail(answer.status === "truncated" ? `${answer.reason} Try again.` : "The AI answer was not in the expected format. Try again."));
     }
-    const parsed = parseAnalysis(stored.sections);
     const digest = analysisDigest(stored, input.brand.name)!;
     // Promo Model v1: the review no longer produces a 1-10 score. Old analyses keep theirs.
     const score = null;
@@ -258,7 +257,7 @@ export async function runPromoAnalysis(input: {
     const detected = { publisher: digest.detected.publisher, gurus: digest.detected.gurus, product: digest.detected.product };
     const links = await loadPromoBrainMeta(promo.id, input.organizationId, detected).catch(() => ({ ...detected, registry: null }));
     const meta = { ...links, promoCode: promo.promoCode, analyzedAt: new Date() };
-    await teachAnalysis({ organizationId: input.organizationId, brand: input.brand, promo, stored, fk, meta, intel: parsed.intel, score, actorId: input.actorId });
+    await teachAnalysis({ organizationId: input.organizationId, brand: input.brand, promo, stored, fk, meta, score, actorId: input.actorId });
   } catch (error) {
     await fail(error instanceof Error ? error.message : "The analysis failed.");
   } finally {
@@ -266,29 +265,24 @@ export async function runPromoAnalysis(input: {
   }
 }
 
-/** Teach the brand's Brain: the review, the facts the promo states, and the promo's own copy. Soft-fails. */
+/**
+ * Teach the brand's Brain: the review, the facts the promo states, and the promo's own copy (analysis-notes.ts, the
+ * same builder the no-AI re-teach uses). Soft-fails.
+ */
 async function teachAnalysis(input: {
   organizationId: string;
   brand: Brand;
   promo: PromoRow;
   stored: StoredAnalysisV2;
   fk: { ease: number; grade: number } | null;
-  meta: { publisher?: string | null; gurus?: readonly string[]; product?: string | null; promoCode?: string | null; registry?: string | null; analyzedAt: Date };
-  intel: ReturnType<typeof parseAnalysis>["intel"];
+  meta: PromoNoteMeta;
   score: number | null;
   actorId: string | null;
 }): Promise<void> {
-  const base = { organizationId: input.organizationId, brandId: input.promo.brandId, source: "promo-analyzer", actorId: input.actorId };
-  const review = brainNoteV2({ title: input.promo.title, brandName: input.brand.name, stored: input.stored, fk: input.fk, meta: input.meta });
-  await teachBrain({ ...base, sourceRef: `promo:${input.promo.id}`, title: review.title, body: review.body, folder: "Promo reviews" });
-  const facts = intelNote({ title: input.promo.title, intel: input.intel, score: input.score, analyzedAt: input.meta.analyzedAt });
-  if (facts) await teachBrain({ ...base, sourceRef: `promo-intel:${input.promo.id}`, title: facts.title, body: facts.body, folder: "Promo facts" });
-  const copy = sourceCopyNote({
-    title: input.promo.title,
-    text: input.promo.sourceText,
-    meta: [input.meta.publisher ? `Publisher: ${input.meta.publisher}` : "", input.meta.gurus?.length ? `Editor: ${input.meta.gurus.join(", ")}` : "", input.meta.promoCode ? `Promo code: ${input.meta.promoCode}` : "", input.meta.registry ? `Publications registry: ${input.meta.registry}` : "", input.score != null ? `Analyzer score: ${input.score.toFixed(1)}/10` : ""].filter(Boolean),
-  });
-  if (copy) await teachBrain({ ...base, sourceRef: `promo-copy:${input.promo.id}`, title: copy.title, body: copy.body, folder: "Promo copy" });
+  const notes = analysisNotes({ promo: input.promo, brandName: input.brand.name, stored: input.stored, fk: input.fk, meta: input.meta, score: input.score });
+  for (const note of notes) {
+    await teachBrain({ organizationId: input.organizationId, brandId: input.promo.brandId, source: "promo-analyzer", actorId: input.actorId, ...note });
+  }
 }
 
 export function isStale(status: string, updatedAt: Date): boolean {

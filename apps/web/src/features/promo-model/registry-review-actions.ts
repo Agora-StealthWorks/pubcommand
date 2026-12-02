@@ -9,7 +9,7 @@ import { appendPlatformAudit } from "@pubcommand/db";
 import { redirect } from "next/navigation";
 import { requireIspyStaff } from "../ispy/console-auth";
 import { ispyDb } from "../ispy/db";
-import { clearRegistryCache, readRegistryIndex, setOneLink } from "./registry-links";
+import { clearRegistryCache, readRegistryIndex, reteachLinkedPromos, setOneLink } from "./registry-links";
 
 const BACK = "/publications/unlinked";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -44,6 +44,8 @@ export async function linkReviewAction(formData: FormData) {
   });
   if (!ok) go({ error: "That record no longer exists." }, filter);
   clearRegistryCache();
+  // The promo's Brain notes name the new link (re-taught from its stored analysis after the response; no AI).
+  reteachLinkedPromos([review!.promoId], staff.userId);
   await appendPlatformAudit({ actorId: staff.userId, action: "promo.registry_linked", targetType: "promo", targetId: review!.promoId, metadata: { entityType, recordId: recordId!, from: "review" } });
   go({ notice: `Linked “${review!.rawText}”.` }, filter);
 }
@@ -77,6 +79,7 @@ export async function createFromReviewAction(formData: FormData) {
   if ("error" in result) go({ error: result.error }, filter);
   const made = result as { recordId: string; entityType: string };
   clearRegistryCache();
+  reteachLinkedPromos([review!.promoId], staff.userId);
   await appendPlatformAudit({ actorId: staff.userId, action: `ispy.${made.entityType}.created`, targetType: `ispy_${made.entityType}`, targetId: made.recordId, metadata: { from: "promo_review" } });
   await appendPlatformAudit({ actorId: staff.userId, action: "promo.registry_linked", targetType: "promo", targetId: review!.promoId, metadata: { entityType: made.entityType, recordId: made.recordId, from: "review_create" } });
   go({ notice: `Added ${name} to Publications and linked it.` }, filter);

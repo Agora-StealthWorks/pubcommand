@@ -9,7 +9,10 @@ import { componentSpec } from "./packager";
 export type TrainingExample = {
   id: string;
   kind: string;
+  /** The publication's name: from the registry when publicationRefId is set, else the legacy text. */
   publication: string | null;
+  /** The Publications registry publication (ispy_publications.id), when linked. */
+  publicationRefId?: string | null;
   niche: string;
   title: string;
   content: string;
@@ -32,23 +35,26 @@ const norm = (value: string | null | undefined) => (value ?? "").trim().toLowerC
 /**
  * Pick examples for one component: same component type and turned on, never
  * one from the package being written, and never another niche's copy (a health
- * brand should not learn from finance copy). Same publication ranks first,
- * then best performers, then the newest.
+ * brand should not learn from finance copy). Same publication ranks first
+ * (the same Publications registry id; the legacy text only for an example or
+ * promo with no link), then best performers, then the newest.
  */
 export function rankExamples<T extends TrainingExample>(
   examples: readonly T[],
-  want: { kind: string; publication: string | null; niche: string; excludeRefs?: readonly string[] },
+  want: { kind: string; publicationRefId?: string | null; publication: string | null; niche: string; excludeRefs?: readonly string[] },
   limit = EXAMPLES_PER_COMPONENT,
 ): T[] {
   const exclude = new Set(want.excludeRefs ?? []);
   const publication = norm(want.publication);
+  const samePublication = (example: T) =>
+    want.publicationRefId && example.publicationRefId ? example.publicationRefId === want.publicationRefId : Boolean(publication) && norm(example.publication) === publication;
   return examples
     .filter((example) => example.enabled && example.kind === want.kind && example.content.trim())
     .filter((example) => !example.sourceRef || !exclude.has(example.sourceRef))
     .filter((example) => norm(example.niche) === norm(want.niche) || norm(example.niche) === "general")
     .map((example) => {
       let score = 0;
-      if (publication && norm(example.publication) === publication) score += 4;
+      if (samePublication(example)) score += 4;
       if (example.source === "best-performer") score += 2;
       if (example.source === "manual" || example.source === "vault") score += 1;
       if (norm(example.niche) === norm(want.niche)) score += 1;
@@ -78,11 +84,13 @@ export function excludeRefsFor(componentIds: readonly string[], promoId: string)
 }
 
 /** An approved component as a library example. */
-export function exampleFromComponent(input: { componentId: string; kind: string; content: string; promoTitle: string; promoId: string; publication: string | null; niche: string }) {
+export function exampleFromComponent(input: { componentId: string; kind: string; content: string; promoTitle: string; promoId: string; publication: string | null; publicationRefId?: string | null; niche: string }) {
   const spec = componentSpec(input.kind);
   return {
     kind: input.kind,
-    publication: input.publication,
+    // Linked: the id only (the name is read from the registry). The text is kept only for a promo with no link.
+    publication: input.publicationRefId ? null : input.publication,
+    publicationRefId: input.publicationRefId ?? null,
     niche: input.niche,
     title: `${spec?.label ?? input.kind}: ${input.promoTitle}`.slice(0, 200),
     content: input.content.slice(0, 60000),
@@ -97,6 +105,7 @@ export function exampleFromBestPerformer(input: {
   promoId: string;
   title: string;
   publication: string | null;
+  publicationRefId?: string | null;
   niche: string;
   headline: { eyebrow?: string; headline: string; subhead?: string } | null;
   performance: string | null;
@@ -110,7 +119,8 @@ export function exampleFromBestPerformer(input: {
   ];
   return {
     kind: "alternative-headlines",
-    publication: input.publication,
+    publication: input.publicationRefId ? null : input.publication,
+    publicationRefId: input.publicationRefId ?? null,
     niche: input.niche,
     title: `Best performer: ${input.title}`.slice(0, 200),
     content: lines.join("\n\n"),
