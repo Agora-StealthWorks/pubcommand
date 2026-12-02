@@ -17,7 +17,7 @@ Given to the `owner` and `admin` roles by migration `20261119120000_websites`; p
 
 ## Publications come from Publication Setup
 
-Nothing about publications is copied. Posts (`web_posts.publication_id`) and products (`web_products.publication_ids`) hold `calendar_publications` ids. Free vs paid uses the Publication Setup funnel rule (`funnelGroup()`: tier "Free", or the legacy type "Free newsletter", = free). Publication logos, editors, bios and photos are read from Publication Setup and served by the site's own routes. Editor emails are never shown.
+Nothing about publications is copied. Posts (`web_posts.publication_id`) and products (`web_products.publication_ids`) hold `calendar_publications` ids. Free vs paid uses the Publication Setup funnel rule (`funnelGroup()`: tier "Free", or the legacy type "Free newsletter", = free). Publication logos, editors, bios and photos are read from Publication Setup and served by the site's own routes. Editor emails are never shown. Editors shown (site API `siteJson` and public pages `loadSite`, via `features/websites/editors.ts`): an editor added from Publications (`pubsetup_editors.source = 'publications_registry'`) shows on the brand's website once it has a short bio; editors linked to a contributor-only registry guru never show; staff-made editors show as before.
 
 **Lists are grouped and ordered by the brand's publication categories** (Publication Setup → Categories): category order, then the publication's order, then name; uncategorized publications last (`modules/pubsetup/categories.ts`). The internal funnel tier and the old Type are never shown on any public page.
 
