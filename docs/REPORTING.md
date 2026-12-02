@@ -12,7 +12,7 @@ Reporting is a tab in the admin console (`admin.<root>/reporting`) for PubComman
 
 Two Google Sheets, set on Reporting → Sources:
 
-- **Daily sales sheet.** Agora wipes it every morning; then it holds only yesterday's sales. PubCommand reads it every hour at :11 (Eastern time) and saves every day it sees, so the morning wipe cannot erase anything.
+- **Daily sales sheet.** Agora wipes it every morning; then it holds only yesterday's sales. PubCommand reads it every hour at :30 (Eastern time; so 7:30 AM, after the morning refresh, is a read) and saves every day it sees, so the morning wipe cannot erase anything.
   - Reading the same day again (a correction during the day) **replaces** that day's saved rows. It never adds to them.
   - Days that drop off the sheet are never touched again.
   - An empty sheet (mid-refresh) and an unchanged sheet change nothing. Saving a new column mapping reads the sheet again and replaces its day with the new mapping. A sheet that was already saved once is never saved again under a new date (for example after a mapping change).

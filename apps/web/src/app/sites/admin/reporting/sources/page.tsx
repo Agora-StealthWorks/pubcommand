@@ -94,7 +94,7 @@ export default async function ReportingSourcesPage({ searchParams }: { searchPar
             </div>
             <p className="mt-1 text-sm text-muted">
               {isDaily
-                ? "Wiped each morning, then holds yesterday's sales. PubCommand reads it every hour (at :11) and saves each day it sees. A day that drops off the sheet stays saved; reading the same day again replaces it."
+                ? "Wiped each morning, then holds yesterday's sales. PubCommand reads it every hour at :30 (7:30 AM Eastern is the first read after the morning refresh) and saves each day it sees. A day that drops off the sheet stays saved; reading the same day again replaces it."
                 : "Every sheet listed, and every tab in each, is imported one after another, 25,000 rows at a time (type a tab name to read only that tab of each sheet). Starting again removes the earlier history import first, so nothing is counted twice. Days the daily sheet saved are skipped. Tabs whose dates overlap, or that stop at exactly 50,000 rows, are flagged."}
             </p>
             <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
