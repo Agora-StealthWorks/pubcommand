@@ -10,6 +10,7 @@
  */
 import { appendOrgAudit, appendPlatformAudit, platformTx, type Prisma } from "@pubcommand/db";
 import { after } from "next/server";
+import { brandIdRedirects } from "../publications/one-brand";
 import {
   autoLinksFromPublication, buildRegistryIndex, guruPublisherIds, handoffLinks, normalizeName, publicationFromCreativeCode, publicationLabel, registryForOrg, resolveGurus, resolvePromoType, resolvePublication, resolvePublisher, retiredNamesOf,
   type BucketSource, type Candidate, type MergePointer, type RegistryBrand, type RegistryIndex, type RemovedRecord, type Resolution, type RetiredName,
@@ -87,11 +88,14 @@ async function readBrandsAndRetired(tx: Tx, livePublisherIds: ReadonlySet<string
     orderBy: { createdAt: "asc" },
     select: { action: true, targetId: true, metadata: true },
   });
+  const moved = await brandIdRedirects(tx);
   const pointers: MergePointer[] = audits.flatMap((a) => {
     const meta = (a.metadata ?? {}) as { into?: unknown; intoId?: unknown };
     const intoId = typeof meta.into === "string" ? meta.into : typeof meta.intoId === "string" ? meta.intoId : null;
     if (!a.targetId || !intoId) return [];
-    return [{ kind: a.action === "ispy.brand.merged" ? ("brand" as const) : ("publisher" as const), fromId: a.targetId, intoId }];
+    // A brand kept by a merge may have taken its organization brand's id since (one brand record).
+    const kind = a.action === "ispy.brand.merged" ? ("brand" as const) : ("publisher" as const);
+    return [{ kind, fromId: a.targetId, intoId: kind === "brand" ? (moved.get(intoId) ?? intoId) : intoId }];
   });
   const retired = retiredNamesOf({ livePublisherIds, liveBrandPublisher: new Map(brands.map((b) => [b.id, b.publisherId])), removed, pointers });
   return { brands, retired };

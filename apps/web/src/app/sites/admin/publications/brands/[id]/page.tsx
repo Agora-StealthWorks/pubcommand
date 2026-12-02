@@ -1,6 +1,7 @@
 import { loadPublicationTypes } from "@/features/publication-types/store";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { currentBrandId } from "@/features/publications/one-brand";
 import { Badge } from "@pubcommand/ui";
 import { Flash } from "@/components/ui";
 import { countsAsGuru } from "@/features/publications/guru-roles";
@@ -22,7 +23,12 @@ export default async function BrandProfilePage({ params, searchParams }: { param
   const query = await searchParams;
   if (!UUID.test(id)) notFound();
   const [b, links, noteId, targets] = await Promise.all([loadBrandProfile(id), recordLinks(), recordNoteId("brand", id), loadMoveTargets(id)]);
-  if (!b) notFound();
+  if (!b) {
+    // An old id (the brand took its organization brand's id: one brand record) lands on the brand's page.
+    const now = await currentBrandId(id);
+    if (now) redirect(`${recordPath.brand(now)}${query.notice ? `?notice=${encodeURIComponent(query.notice)}` : query.error ? `?error=${encodeURIComponent(query.error)}` : ""}`);
+    notFound();
+  }
   return (
     <div className="flex flex-col gap-4">
       <Flash error={query.error} notice={query.notice} />

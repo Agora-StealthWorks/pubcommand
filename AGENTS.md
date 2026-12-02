@@ -83,7 +83,8 @@ Every real-world thing has **exactly one canonical record** and **one place admi
 | Publishing group, publisher, brand/franchise, publication (pub code, front-end/back-end), list, guru | Publications registry: `ispy_publishers`, `ispy_brands`, `ispy_publications`, `ispy_lists`, `ispy_gurus` (+ `ispy_guru_publications`) | Console → **Publications** |
 | Publication type (Front-end, Back-end, Pro…) | `publication_types` (publications store its key) | Console → Admin Settings → **Publication types** |
 | Promo | the universal promo record: `promos` (+ `promo_codes`, `promo_versions`) | the promo record page (Promos) |
-| Organization, brand (tenancy) | `organizations`, `brands`; registry publishers/brands link to them (`linked_organization_id`, `linked_brand_id`) | Console → Organizations; organization Settings |
+| Organization | `organizations`; registry publishers link to it (`linked_organization_id`) | Console → Organizations; organization Settings |
+| Brand of an organization | **one record, one id**: its registry row (`ispy_brands`: publisher, aliases, publications) and its organization row (`brands`: tenant data) share the id (`ispy_brands.linked_brand_id = id`, one live registry brand per organization brand). Create, rename, move, fold and remove change both together (`features/publications/one-brand.ts`, `docs/DATA-MODEL.md` "One brand record"); never write one side alone | Console → **Publications** (organization Settings → Brands for its tenant settings) |
 | Publication Setup details (descriptions, offers, logos) | `calendar_publications`, linked from `ispy_publications.linked_calendar_publication_id` | Publication Setup |
 | Sales | Reporting `sales_records` | Reporting |
 | Promo results | `promo_pulls` | computed (Promo Model) |

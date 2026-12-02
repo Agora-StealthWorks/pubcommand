@@ -417,6 +417,22 @@ sales rows Reporting has for them. The Publications tab also lists **Reporting a
 suggestion and their sales rows: add the name to the right publisher's **Also called**) and **Reporting products with
 no publication** under a known publisher (no publication has their code or name, or several do).
 
+## One brand record
+
+A brand that belongs to a PubCommand organization is **one record with one id**. Its two rows share that id:
+
+- the **registry row** (`ispy_brands`): its publisher, its other names (aliases), its publications; edited in console → **Publications**;
+- the **organization row** (`brands`): what the organization's apps hang off (Publication Setup, the brand's Brain, editors, issues, forms, websites…); its tenant settings are edited in organization Settings → Brands.
+
+Rules:
+
+- `ispy_brands.linked_brand_id` equals the row's own `id` for every brand of an organization, and a unique index allows one live registry brand per organization brand (migration `20261202230000_one_brand_record`, which gave every existing linked registry brand its organization brand's id).
+- New pairs are made with the shared id (`ensureIspyBrand`, `ensureOrgBrandForRegistryBrand`). Linking an existing registry brand to an existing organization brand gives the registry row the organization brand's id (`reidentifyBrand`): its publications follow, its Brain note key and remembered choices are renamed, and `ispy.brand.id_changed` { from } is audited. The audit log is append-only, so readers map old ids through those rows (`brandIdRedirects`: merge pointers in the promo registry index, and an old brand page link redirects).
+- Renaming either side renames the other (the old name becomes an alias). Settings → Brands and the platform AI agent's brand tools both go through the same hooks (`onOrgBrandCreated` / `Renamed` / `Deleted`).
+- **Folding** a brand of an organization into another brand of the same organization (console → Publications, a brand's page) moves its Publication Setup records with their issues, send-stat lists, calendar promos, testimonials and Track Record service; moves its Brain notes, editors and Master Brain copies; and then removes both rows. If the organization brand still has its own data (forms, websites, promos, members limited to it…), the fold is refused and the message lists what is left. Set-up rows made with the brand (its workspace, branding, categories, settings) go with it.
+- Brands of publishers that are not on PubCommand (competitors, affiliates) are registry rows only.
+- The nightly `ispy.sync-publication-setup` job puts any pair that drifted back on one id (`unifyBrandIds`) and logs pairs it can't fix and names that differ (`brandDrift`).
+
 ## Record profiles, Link to publisher and Brain notes
 
 **Profiles.** Console → Publications has a directory and a profile page for each kind of record: Publishers
