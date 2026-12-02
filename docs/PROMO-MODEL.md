@@ -212,9 +212,20 @@ An organization's Promo Directory (`/promo-studio`) shows, by default, **its own
 every promo other organizations share with all organizations** in one list (`directory.ts#listDirectory`, scope
 `ours`: two collection reads, the second with `sharedFor`). There is no separate "Shared by other organizations" tab:
 
-- Rows from other organizations carry the **owner organization's name** (and brand) under the title, are marked
-  read-only and open `/promo-studio/shared/<id>`. Own rows open the promo record as before. An organization's list has
-  no Organization · Brand column and no Organization or Brand filter (the console keeps both); **Ours only** stays.
+- Under each title is one short line, **Brand: <brand name>** (no publisher, no organization; Stephen, 2 Dec 2026),
+  then the gurus (the table has no Guru column). When the console's Organization · Brand column is shown, the table
+  leaves the brand line out (the column has it); phone cards always show it. Rows from other organizations carry a
+  small **eye icon** right after the title, where the lock goes (tooltip "Another organization's promo: you can view
+  it, not change it"), and open `/promo-studio/shared/<id>`. Own rows open the promo record as before. An
+  organization's list has no Organization · Brand column and no Organization or Brand filter (the console keeps both);
+  **Ours only** stays.
+- **Publication type** column: the linked publication's type from Console → Admin Settings → Publication types (e.g.
+  Back-end, Pro), else the Promo Model bucket, else "—" (`directory-core.ts#promoTypeLabel`). It is never the
+  analyzer's offer format ("Mega-Bundle VSL"): the promo record shows that as a small **Format** detail.
+- **Mail date**: only the first mail date (Reporting's earliest, else the planned or approximate month). Re-mailings
+  are not listed in the directory; the promo record still says when it was mailed again.
+- **Tier**: a promo with no Reporting result yet shows a muted **Pending** (tooltip "Tier comes from the first 30 days
+  of sales in Reporting"); a Pro or other ungraded type shows **Not graded**.
 - A **lock** marks an own promo no other organization can see (`DirectoryRow.orgOnly`, organization view only): its
   visibility in effect is not "All organizations", or (for a promo of ours, not market) the platform sharing switch or
   the organization's own sharing is off. The list computes the default visibility for its own promos for this
@@ -295,7 +306,8 @@ Every promo has one **visibility** (`features/promo-model/visibility.ts`). It re
 
 - **Organization only** (`organization`): only the owning organization sees it (and the console).
 - **All organizations** (`all`): every organization sees it, read-only, in its Promo Directory's one list (marked
-  with the owner organization's name) and on `/promo-studio/shared/<id>` (market promos in the **Market** tab
+  with an eye icon) and on
+ `/promo-studio/shared/<id>` (market promos in the **Market** tab
   instead): no money, and the copy only when the owner shares it (**Include the copy**).
 - **Platform admins only** (`platform`): only the console sees it. It is hidden from every organization, **the owner
   included**: its own directory, the promo's page (and its Word export, files, live analysis and Package pages), the
@@ -306,13 +318,19 @@ Every promo has one **visibility** (`features/promo-model/visibility.ts`). It re
 **The default** (when no platform admin has chosen), in this order:
 1. a market promo (`ownership` external) → All organizations;
 2. a promo with a creative code (a `promo_codes` creative row) → All organizations;
-3. no publication and no publisher → Organization only;
-4. a linked publication or publisher the reader cannot see (row-level security, deleted, or the publication's
+3. a linked publication or publisher the reader cannot see (row-level security, deleted, or the publication's
    publisher missing) → Organization only: the rule fails closed, so a hidden or deleted registry row never makes a
    promo All organizations. A deleted publication or publisher counts as not linked;
-5. its publication (else its publisher) is linked to a PubCommand organization (registry `linked_organization_id`) →
+4. a **captured promo** (`promos.source` starts with `intel-video:` (VidRipper / Intel video), `intel-email:` (Intel
+   email Send to Promo Analyzer) or `ispy-` (iSpy Send to Promo Analyzer)) → All organizations: it already mailed
+   publicly, so it is shared even when its publication belongs to a PubCommand organization (migration
+   `20261202180000_capture_promo_default_visibility`, Stephen, 2 Dec 2026: "VidRipper promos should not be
+   organizational only");
+5. no publication and no publisher → Organization only;
+6. its publication (else its publisher) is linked to a PubCommand organization (registry `linked_organization_id`) →
    Organization only;
-6. otherwise (Brownstone, competitors and other houses that are not on PubCommand) → All organizations.
+7. otherwise (Brownstone, competitors and other houses that are not on PubCommand) → All organizations.
+
 
 Console-workspace promos follow the same rule (migration `20261201230100_console_promo_default_visibility`, Stephen,
 1 Dec 2026: "it doesn't need to be siloed unless those permissions are set that way"). The earlier special default
@@ -462,6 +480,60 @@ Scoring needs front-end or back-end (the bucket). It is resolved in this order (
 says who decided; the promo record shows it next to the type, and the Promo Directory's Type column and filter use it.
 It is recomputed when the promo's publication link or the publication's funnel changes, and before scoring; a changed
 bucket is audited (`promo.bucket_set` with its source). Choosing "Automatic" in Scoring details clears a staff override.
+
+## Publication types and the model's groups
+
+A publication's type comes from the site-wide list of publication types (`publication_types`, Console → Admin
+Settings → Publication types; `docs/DATA-MODEL.md`). Each type says how the Promo Model grades its promos
+("Graded by the Promo Model as", `publication_types.model_group`):
+
+| Type (seeded) | Graded as | What happens to its promos |
+| --- | --- | --- |
+| Front-end (`front_end`) | Front-end | Bucket `front_end`, as before |
+| Back-end (`back_end`) | Back-end | Bucket `back_end`, as before |
+| Pro (`pro`) | Separate (not graded yet) | No bucket and no grade: "Not graded yet: the Promo Model grades only Front-end and Back-end promos." |
+| (any other) | Front-end, Back-end, Separate (not graded yet) or Never graded | Front-end / Back-end: that bucket. Separate / Never graded: no bucket, no grade |
+
+The model keeps exactly two groups. Pro is its own thing: its promos are compared only with other Pro promos, never
+with front-end or back-end. The model cannot grade a third group yet, so Pro promos are **not graded yet**:
+
+- `resolvePromoType` gives a promo whose publication's type is its own group or not graded `bucket = null`,
+  `bucket_source = 'publication'`, ahead of every other rule (a staff override or Jev guess cannot put it in
+  front-end or back-end). `bucketOf` returns no bucket for such a promo (never its Analyzer type).
+- Scoring stops before any reading with "Not graded yet: the Promo Model grades only Front-end and Back-end promos."
+  (status skipped, nothing spent).
+- The nightly same-list pull leaves their codes out (`run-pull.ts#ungradedCodeKeys`: codes of promos with no bucket
+  and source `publication`), so they never get a front-end or back-end pull rank, and front-end and back-end ranks
+  are computed among those groups only. With no such promos the pull is exactly as before.
+- **Results and predictions recorded before a publication became ungraded never count.** Every read that ranks,
+  compares or tracks promos leaves out ungraded promos (`ungraded.ts`: promos with no bucket and source `publication`,
+  and every code of theirs): the head-to-head group of the product's own promos (`pipeline.ts#ownProductPromos`, which
+  also never maps an unknown bucket to front-end), the product average's measured results
+  (`extraPastPromos`), the playground's production promos, the tracking report and the backtest data
+  (`run-brain.ts#loadTrackedPredictions`, `loadPastResults`), and the nightly fill of predictions' pull ranks
+  (`run-pull.ts`: a prediction of an ungraded promo, by its promo or one of its codes, is never filled). With no
+  ungraded promos all of these are exactly as before.
+- A person cannot give such a promo a front-end or back-end bucket: Scoring details' save refuses it
+  (`registry-links.ts#setStaffBucket`, read in the same transaction) and the type is re-resolved after every write.
+- The promo record shows the type's name (Pro) with the reason once, in its header, and the "Publication type" field
+  is read-only ("Set by its publication's type (Publications)."). The Promo Directory's Tier cell shows "Not graded"
+  (the reason in its tooltip), on phones too. The Promo Directory shows Pro in its Type column, and its Type filter
+  lists every type (Front-end / Back-end filter by bucket; Pro by the publication's type, read at display time).
+  Agent tools (`promo_model_get`, the promo insight tools) add `not_graded` and `publication_type`.
+- Changing a type's grading in the console re-resolves the promos of every live publication with that type (audited
+  per promo as `promo.bucket_set`). A rename re-teaches the Brain notes of its publications and of their publishers
+  and brands; saving without a change re-teaches nothing.
+- **Cache lag.** The list is cached per process for a minute (`publication-types/store.ts#loadPublicationTypes`, on
+  `globalThis`); a change clears the cache of the process that made it. Other processes (the worker, another web
+  instance) can show the old names and gradings for up to 60 seconds. Paths that store a grade do not wait for it:
+  `refreshPromoTypes` and `setStaffBucket` read the list inside their own transaction, so a re-grade, a link change or
+  a staff choice always uses the current list.
+
+To grade Pro as its own group later the model needs: a Pro pull (Reporting files sales only as FRONTEND / BACKEND, so
+the pull would group by the promo's publication type instead of `sales_records.pub_type`, and decide orders vs sales
+for Pro), a third percentile distribution and tracking group (pipeline, `promo_predictions.bucket`, tracking and the
+backtest tables), and enough measured Pro promos to fit or at least check the model on them. Predictions and frozen
+30-day pulls made before a publication became Pro are kept as they were.
 
 ## Publisher, publication and gurus come from the Publications registry
 
@@ -667,7 +739,7 @@ Nothing in the "Promo model" folder, and no result, lesson or Brain note, ever r
 ## Where things live
 
 - Code: `apps/web/src/features/promo-model` — `overview/` (How the model works), `playground/` (the reader playground), `pull.ts` and `run-pull.ts` (the result), `readers/` (blind readers and the firewall), `rules.ts` (the rules), `tracking.ts` (the report, pure), `brain-notes.ts` (note text), `run-brain.ts` (loading and writing notes), `actions.ts` (Update Brain notes), `artifacts.ts` (the model files and the production version), `versions.ts` (registering versions and experiments at boot).
-- Jobs: `promo-model.playground` (every minute; idle unless a playground run is queued), `promo-model.model-watch` (weekly), `promo-model.pull` (nightly, 11:13 PM Eastern), `promo-model.brain` (monthly, 1st at 6:47 AM Eastern), `promo-model.backfill` (manual only; `backfill.ts`; links the registry after), `promo-model.copy-import` (manual only, with a dry run; `copy-import.ts`), `promo-model.results-records` (manual only, with a dry run; `results-records.ts`), `promo-model.score-unscored` (every 10 minutes, idle unless a manual run started it; dry run; `score-unscored.ts`), `promo-model.link-registry` (nightly; `registry-links.ts`; re-checks the review list at its end), `promo-model.reresolve-reviews` (manual only, with a dry run; `registry-links.ts#recheckOpenReviews`), `promo-model.reteach-notes` (weekly, with a dry run; no AI; `features/promos/reteach.ts`).
+- Jobs: `promo-model.playground` (every minute; idle unless a playground run is queued), `promo-model.model-watch` (weekly), `promo-model.pull` (nightly, 11:13 PM Eastern), `promo-model.brain` (monthly, 1st at 6:47 AM Eastern), `promo-model.backfill` (manual only; `backfill.ts`; links the registry after), `promo-model.copy-import` (manual only, with a dry run; `copy-import.ts`), `promo-model.results-records` (manual only, with a dry run; `results-records.ts`), `promo-model.score-unscored` (every 10 minutes, idle unless a manual run started it; dry run; `score-unscored.ts`), `promo-model.link-registry` (nightly; `registry-links.ts`; re-checks the review list at its end), `promo-model.reresolve-reviews` (manual only, with a dry run; `registry-links.ts#recheckOpenReviews`), `promo-model.retitle-captures` (manual only, with a dry run; `retitle-captures.ts`: renames VidRipper / Intel video and Intel email promos still titled by their headline to their creative code, audited `promo.updated`), `promo-model.reteach-notes` (weekly, with a dry run; no AI; `features/promos/reteach.ts`).
 - The complete collection and sharing: `collection.ts` (the directory's one read), `visibility.ts` (who sees a promo, the Visibility dropdown's save and audits; `visibility-actions.ts`), `sharing.ts` (the two switches), `shared.ts` (the read-only profile), `sharing-actions.ts`.
 - Pages: `apps/web/src/app/sites/admin/promo-model` (Tracking with How the model works, Rules, Duplicates, Playground, Sharing), in the console sidebar as **Promo model**; `/promo-studio/shared/<id>` (organization sites) for another organization's promo, read-only; the console opens every promo at `/promo-studio/<id>` with full controls (`features/promos/record-scope.ts`).
 - Tables: `promo_predictions`, `promo_pulls`, `promo_readings`, `promo_model_versions`, `promo_model_experiments` (platform tables, `docs/ARCHITECTURE.md`); notes in `main_brain_notes`.

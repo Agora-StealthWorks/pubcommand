@@ -1,0 +1,15 @@
+---
+title: "ChartBuilder: many more design options"
+date: 2026-12-02
+summary: ChartBuilder now has every design option the old OxfordHub Chart Builder had. You can pick from 8 fonts, style the background, line, grid and both axes, set a custom size, and add highlights, headlines and pointing callouts to your charts.
+apps: [charts]
+---
+
+- **Design panel** (`apps/web/src/features/charts/design-controls.tsx`, new): collapsible sections Background & spacing, Title, subtitle & footer, Line & fill, Grid, Y axis · prices, X axis · dates, Numbers. The editor (`editor.tsx`) mounts them; on desktop the controls column scrolls on its own so the chart preview stays in view.
+- **Spec** (`modules/charts/spec.ts`): new fields for background kind (solid / linear / radial / diagonal) with a second color, texture (dots / fine grid), chart border, padding (uniform or per side), per-text styles (font, weight, size, color, uppercase, italic, glow), title band, title accent bar, centered title, line thickness / smooth / dashed / glow / gradient (2-5 stops), area fill top/bottom color and opacity, plot card (fill, border, radius), grid options, Y axis (side right/left/none, decimals, prefix/suffix, label count, range fit/zero/custom, axis line, title, "Growth of $N"), X axis (auto / endpoints / none, format, count, title, own style), % decimals, `lossWord`, custom size (`size.preset = "custom"`), `lineLabels` + draggable `lineLabelPos` for compare charts. Older saved specs still parse with defaults (`modules/charts/charts-options.test.ts`).
+- **Periods**: `1D` (last session, switches the interval to 5-minute bars) and `5D` added to `CHART_PERIODS`; `apps/web/src/features/charts/market.ts` fetches the intraday bars.
+- **Headline**: "Headline style, box and sub-line" details panel (font/style, align, line spacing, box color/corners/padding/shadow, color by performance, sub-line with its own box). `**text**` renders bolder. New tokens in `modules/charts/tokens.ts`: `{days}`, `{grow:N}`, `{amount:N}`.
+- **Annotations**: new overlay types `band` (+ Highlight: shaded date range with edge lines) and `headline` (+ Headline). Callouts: box or plain text, optional pointer (line and dot, or arrow) at a bar picked as first/last/high/low, N bars from the end (`end-N`) or a date. Arrows: curve or straight, head filled/open/none, head size, taper, color by performance (flips down on a loss). Dots: hollow, halo, own center color.
+- **Fonts**: `modules/charts/font-catalog.ts` (new) lists the 8 bundled families (Inter, Open Sans, Barlow Condensed, Archivo Black, Roboto Condensed, Montserrat, Oswald, Permanent Marker); TTFs in `modules/charts/fonts/` under the OFL (`OFL-LICENSE.txt`). The charts layout builds `@font-face` CSS from the catalog; `/charts/fonts/[file]` serves them; `font-metrics.ts` measures them; `export.ts` embeds them in PNG, JPG, SVG + fonts, PDF and AI exports.
+- Rendering: `modules/charts/render.ts` draws all of the above. AI agent chart tool (`modules/charts/bot.ts`) accepts the new spec fields.
+- No database changes.

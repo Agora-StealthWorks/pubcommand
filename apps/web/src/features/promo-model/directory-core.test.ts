@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  directoryHref, filterRows, formatMailDate, mailDateJson, mailDateLabel, mailDateOf, mailedAgainText, NO_FILTERS, pageRows, parseDirectoryParams, sortRows, tierOfRank,
+  brandLine, directoryHref, filterRows, formatMailDate, mailDateJson, mailDateLabel, mailDateOf, mailedAgainText, NO_FILTERS, pageRows, parseDirectoryParams, promoTypeLabel, sortRows, tierOfRank, TIER_PENDING,
   type DirectoryRow,
 } from "./directory-core";
 
@@ -70,7 +70,7 @@ describe("parseDirectoryParams", () => {
     // The old "Shared by other organizations" tab is now the one list with the Organization filter "others".
     expect(parseDirectoryParams({ scope: "shared" })).toMatchObject({ scope: "ours", filters: { org: "others" } });
     expect(parseDirectoryParams({ org: "ours" }).filters.org).toBe("ours");
-    const bad = parseDirectoryParams({ scope: "x", type: "mid", tier: "best", band: "great", sort: "revenue", page: "-2", from: "2025-13" });
+    const bad = parseDirectoryParams({ scope: "x", type: "Mid Tier!", tier: "best", band: "great", sort: "revenue", page: "-2", from: "2025-13" });
     expect(bad).toEqual({ scope: "ours", filters: NO_FILTERS, sort: "mail_desc", page: 1 });
   });
   it("round-trips through directoryHref, resetting the page when a filter changes", () => {
@@ -99,6 +99,17 @@ describe("owner and copy filters", () => {
     const mixed = [row({ id: "own", scope: "ours" }), row({ id: "theirs", scope: "shared", organizationId: "o2" })];
     expect(filterRows(mixed, { ...NO_FILTERS, org: "ours" }).map((r) => r.id)).toEqual(["own"]);
     expect(filterRows(mixed, { ...NO_FILTERS, org: "others" }).map((r) => r.id)).toEqual(["theirs"]);
+  });
+  it("filters Front-end / Back-end by the model bucket and other publication types (Pro) by the publication's type", () => {
+    const typed = [
+      row({ id: "fe", bucket: "front_end", publicationType: { key: "front_end", label: "Front-end", ungraded: false } }),
+      row({ id: "pro", bucket: null, publicationType: { key: "pro", label: "Pro", ungraded: true } }),
+      row({ id: "be", bucket: "back_end", publicationType: null }),
+    ];
+    expect(filterRows(typed, { ...NO_FILTERS, type: "front_end" }).map((r) => r.id)).toEqual(["fe"]);
+    expect(filterRows(typed, { ...NO_FILTERS, type: "back_end" }).map((r) => r.id)).toEqual(["be"]);
+    expect(filterRows(typed, { ...NO_FILTERS, type: "pro" }).map((r) => r.id)).toEqual(["pro"]);
+    expect(parseDirectoryParams({ type: "pro" }).filters.type).toBe("pro");
   });
 });
 
@@ -162,5 +173,20 @@ describe("Publications registry filters", () => {
   it("carries no money fields on a row", () => {
     const keys = Object.keys(rows[0]!).join(" ");
     expect(keys).not.toMatch(/revenue|orders|price|sales|amount/i);
+  });
+});
+
+describe("promoTypeLabel, the Pending tier and the brand line", () => {
+  it("shows the publication type, else the bucket, never the analyzer's offer format", () => {
+    expect(promoTypeLabel(row({ bucket: "back_end", promoType: "Mega-Bundle VSL", publicationType: { key: "back_end", label: "Back-end", ungraded: false } }))).toBe("Back-end");
+    expect(promoTypeLabel(row({ bucket: null, publicationType: { key: "pro", label: "Pro", ungraded: true } }))).toBe("Pro");
+    expect(promoTypeLabel(row({ bucket: "front_end", promoType: "Mega-Bundle VSL" }))).toBe("Front-end");
+    expect(promoTypeLabel(row({ bucket: null, promoType: "Mega-Bundle VSL" }))).toBeNull();
+  });
+
+  it("explains a missing tier and puts only the brand under the title", () => {
+    expect(TIER_PENDING).toEqual({ label: "Pending", title: "Tier comes from the first 30 days of sales in Reporting" });
+    expect(brandLine(row({ brandName: " Banyan Hill ", organizationName: "Banyan", publisher: "Banyan Hill Publishing" }))).toBe("Brand: Banyan Hill");
+    expect(brandLine(row({ brandName: null }))).toBeNull();
   });
 });

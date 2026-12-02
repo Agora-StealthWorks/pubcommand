@@ -8,6 +8,7 @@ export { appendPlatformAudit, changeOrganizationSlug, resolveOrgBySlug, slugAvai
 export {
   activateInvitedMemberships,
   addOrganizationMember,
+  organizationHasOpenSeat,
   addStaffAsOrganizationAdmin,
   assignOrganizationPlan,
   changeOrganizationMemberRole,
@@ -29,7 +30,7 @@ export {
 export { createCatalogPlan, ensureDefaultPlans, insertPlanIfAbsent, setPlanArchived, updateCatalogPlan } from "./plans";
 export { readDefaultAppIds, readDefaultAppsByNiche, readDefaultAppsSetting, readDisabledApps, saveDefaultAppIds, setAppDisabledGlobally } from "./platform-settings";
 export { ensureSuperadmin } from "./superadmin";
-export { TenantIsolationError, createTenantClient, tenantDb, tenantModelNames, withOrgContext } from "./tenant";
+export { TenantIsolationError, createTenantClient, tenantDb, tenantModelNames, withOrgContext, type OrgContextOptions } from "./tenant";
 export {
   activeOrganizationIds,
   entitledFromState,

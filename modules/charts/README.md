@@ -8,14 +8,15 @@ JPG, SVG (optionally with embedded subset fonts), vector PDF or AI (Illustrator-
 ## Rules
 1. **One renderer.** `render.ts` turns `(ChartSpec, bars)` into SVG and is pure. The editor preview,
    saved-chart thumbnails and every export call it. Text is measured from `font-metrics.ts` (generated from
-   the bundled Inter files in `fonts/`), so the browser and the server lay out text identically. The
+   the bundled font files in `fonts/`), so the browser and the server lay out text identically. The
    server rasterizes the same SVG with resvg using only those fonts.
 2. **`spec.ts` is the contract.** `normalizeSpec()` is the only way untrusted JSON becomes a `ChartSpec`
    (clamped numbers, safe colors, escaped text). Templates store a `StyleSpec`; sizes are design units
    scaled to the canvas (`scaleFactor`), so one template works at every social size.
 3. **Numbers come from data, never from the AI.** `tokens.ts` resolves `{gain}`, `{gainRounded}` (rounded
-   DOWN to 2 significant figures), `{start}`, `{end}`, `{cagr}` (a year or more), `{span}`, `{ticker}`,
-   `{name}` from the closes drawn. A person may type a figure over the headline; the editor keeps showing
+   DOWN to 2 significant figures), `{start}`, `{end}`, `{cagr}` (a year or more), `{span}`, `{days}`,
+   `{grow:1000}` (what $1,000 at the first close is worth at the last; any amount), `{amount:1000}`,
+   `{ticker}`, `{name}` from the closes drawn. A person may type a figure over the headline; the editor keeps showing
    "Data says", the save marks `headline_overridden`, and the Brain note records both.
 4. **The server re-fetches the data on save** and stores the exact bars drawn (`charts.bars`), so every
    figure is traceable and downloads are reproducible.
@@ -33,6 +34,33 @@ JPG, SVG (optionally with embedded subset fonts), vector PDF or AI (Illustrator-
 - **Extended hours:** `data.extended` on hourly/5-minute charts adds 4:00-20:00 New York and shades it.
 - **Performance colors:** `perfColors` = `overall` (whole line by the total move) or `segments` (each step), in
   the theme's up/down colors.
+- **Periods:** 1D (the latest New York session; the editor switches to 5-minute bars), 5D, 1M … MAX, or dates.
+- **Fonts** (`font-catalog.ts`, all SIL OFL in `fonts/`): Inter, Open Sans, Barlow Condensed, Archivo Black,
+  Roboto Condensed, Montserrat, Oswald, Permanent Marker. Every text style has `font`, weight (snapped to the
+  family's bundled weights), size, color, capitals, `italic` and `glow`. `**two stars**` set a run bolder;
+  arrows and symbols a family lacks are set in Inter. PDF/AI and "SVG + fonts" embed each face used.
+- **Theme options** (`spec.ts` `Theme`): background `bgKind` (solid, linear fade, radial glow, diagonal) with
+  `background2`, a `pattern` texture (dots, fine grid), a canvas `border`; a title `header` band and centered
+  header, a `titleAccent` bar; line `smooth`, `glow`, `dashed`, a left-to-right `gradient` (2-5 stops); area fill
+  top/bottom colors and opacities; a plot card with fill, border and corners; grid horizontal / vertical / frame;
+  `yAxis` (prefix, suffix, decimals, label count, custom min → max (the series is clipped to the plot), axis line,
+  title, growth of $N); `xAxis` (spaced / first and last / hidden dates, format auto / short / long / day numbers,
+  density, title, own label style); `paddingSides`. Older charts without these fields render as before (a second
+  background color means a top-to-bottom fade).
+- **Annotations:** headline (font, align, line spacing, box with corners, padding and shadow, a sub-line that can have
+  its own box for a two-tier headline), text, callout (box or plain text; points at a bar with a line and dot or an
+  arrow), arrow (curve or straight, filled / open / no head, head size, taper), dot (hollow, center color, halo,
+  label style), highlight band (a shaded date range with edge lines), image. Bars are picked as first, last, high,
+  low, a date, or `end-N` / `start+N` (bars from that end, so the point follows new data). Headline, callout, dot and
+  arrow can follow the move (`perfColor`): the Up color on a gain, Down on a loss, and a losing arrow points down.
+- **Compare line labels:** `lineLabels` names each line at its right end; labels dragged in the editor keep their
+  spot (`lineLabelPos`).
+- **OxfordHub templates** (`oxfordhub-templates.ts`, converted by `oxfordhub.ts`): the old OxfordHub Chart Builder's
+  templates as they were live on 2026-12-02. Promo ones go to every organization; org-only ones carry `orgs`
+  (`templates.ts` `ORG_TARGETS`: `oxford-group` = organization name or slug "Oxford"; `mta` = organization or a brand
+  named Monument Traders Alliance / MTA). `startersFor()` picks an organization's starters; seeding stays create-only.
+  Old logos are not carried over. `theme.yAxis.fit = "tight"` is the old app's tight "Fit the data".
+- **Sizes:** the presets or a custom width × height (200-4000 px).
 - **Ticker search:** provider symbol search (Massive + Tiingo) plus built-in index and coin names, cached a day.
 
 ## Bot API (`/api/v1/charts` on the org host)

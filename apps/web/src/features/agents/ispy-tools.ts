@@ -442,7 +442,7 @@ const platformOnly: Tool[] = [
     name: "ispy_send_to_analyzer",
     title: "Send an iSpy promo or copy to Promo Analyzer",
     description:
-      "Platform agents with \"Can make admin changes\": copy an iSpy promo (landing page text, or the linked transcript) or copy (email text) into the console workspace's Promo Analyzer and start the analysis. Every new promo needs its publisher and at least one guru from the Publications registry: give publisher_id and guru_ids (ids from ispy_registry; publication_id is optional and brings its publisher). Without them nothing is created. Sending the same item again returns the first promo; then publisher_id and guru_ids are not needed (nothing new is created). Audited.",
+      "Platform agents with \"Can make admin changes\": copy an iSpy promo (landing page text, or the linked transcript) or copy (email text) into the console workspace's Promo Analyzer and start the analysis. Every new promo needs its publisher and at least one guru from the Publications registry: give publisher_id and guru_ids (ids from ispy_registry; publication_id is optional and brings its publisher). Without them nothing is created. The new promo is named by creative_code, else promo_name (never the headline): give one of them, or nothing is created. Sending the same item again returns the first promo; then publisher_id, guru_ids and a name are not needed (nothing new is created). Audited.",
     inputSchema: {
       type: "object",
       properties: {
@@ -451,6 +451,8 @@ const platformOnly: Tool[] = [
         publisher_id: { type: "string", description: "The registry publisher's id (ispy_registry). Required unless the item was already sent." },
         publication_id: { type: "string", description: "Optional: the registry publication's id; it brings its publisher." },
         guru_ids: { type: "array", items: { type: "string" }, description: "Registry guru ids (ispy_registry), at least one: the promo's editor. Required unless the item was already sent." },
+        creative_code: { type: "string", description: "The promo's creative code: its name and the key that links its stats. Give this or promo_name for a new promo." },
+        promo_name: { type: "string", description: "The promo's name when it has no creative code (not its headline)." },
       },
       required: ["target", "id"],
       additionalProperties: false,
@@ -480,8 +482,9 @@ const platformOnly: Tool[] = [
         return tx.brand.findUnique({ where: { id: brand.id }, select: { id: true, name: true, niche: true, audience: true, complianceNotes: true } });
       });
       if (!full) throw new ToolError("The console workspace brand was not found.");
-      const sent = await sendIspyToAnalyzer({ viewer: { orgId: ctx.organization.id, feeds: [...FEEDS] }, brand: full, targetType: target === "promo" ? "PROMO" : "COPY", targetId: id, actorId: ctx.agent.userId });
+      const sent = await sendIspyToAnalyzer({ viewer: { orgId: ctx.organization.id, feeds: [...FEEDS] }, brand: full, targetType: target === "promo" ? "PROMO" : "COPY", targetId: id, actorId: ctx.agent.userId, creativeCode: typeof args.creative_code === "string" ? args.creative_code.trim().slice(0, 120) || null : null, promoName: typeof args.promo_name === "string" ? args.promo_name.trim().slice(0, 200) || null : null });
       if ("error" in sent) throw new ToolError(sent.error);
+
       if (sent.created) {
         if (!checked.ok) throw new ToolError(`${checked.error} Pass publisher_id and guru_ids (ids from ispy_registry).`);
         await platformTx((tx) => setPromoLinks(tx, index, sent.promoId, checked.links, ctx.agent.userId));

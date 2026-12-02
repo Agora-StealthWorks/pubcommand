@@ -96,7 +96,10 @@ own organization and need the app's read permission in the brand; platform agent
     `pre_mail` or `backtest`), `results_tier` (Top 10%, Upper, Middle, Lower, Bottom 10% from the
     same-list pull rank; null with no result yet), `mail_month`, `mail_date` with `mail_date_source` (`reporting`: Reporting's earliest mail date for the creative code;
     `planned`; `approx`) and `mailed_again` (later mail months), bucket and creative code. `promo_get` and
-    `promo_model_get` carry the same mail-date fields.
+    `promo_model_get` carry the same mail-date fields. A promo whose publication's type is its own group or not
+    graded (Pro) has no bucket: `promo_get` and `promo_model_get` add `not_graded` ("Not graded yet: Pro is its own
+    group.") and `publication_type` ("Pro"), and the publication carries its `type` name. Saving a publication from
+    any tool checks its type against Console → Admin Settings → Publication types.
     `legacy_score` / `legacy_best_performer` appear only when the retired review had them.
   - `promo_get`: one promo's publisher, publication (name, pub code, funnel) and gurus from the Publications registry
     (`linked: false` when it is only the promo's old text), `bucket` with `bucket_source`, breakdown, prediction (band, percentile, parts with details, context,
@@ -178,11 +181,13 @@ generated articles cannot be changed. See `docs/SUPPORT-KB.md`.
 
 Code: `features/agents/org-registry-tools.ts`. An organization agent can manage its **own organization's**
 publications in the Publications registry (the one record of each publication: name, aliases, pub code,
-front-end/back-end funnel; `docs/DATA-MODEL.md`) and their mailing lists:
+publication type; `docs/DATA-MODEL.md`) and their mailing lists:
 `list_registry_publications`, `get_registry_publication` (with its lists and gurus),
 `create_registry_publication` (name, pub code, funnel, brand), `update_registry_publication` (name, aliases, pub
 code, funnel; send only what changes), `create_registry_list` and `update_registry_list` (name, editorial or
-dedicated, type, synonyms).
+dedicated, type, synonyms). `funnel` is the publication's type: a key or name from the site-wide list (Console →
+Admin Settings → Publication types: `front_end`, `back_end`, `pro`…), checked against that list (an unknown type is
+refused with the allowed names; `""` clears it).
 
 - **What "its own" means.** A registry publication belongs to the organization when its publisher is linked to the
   organization (Console → Organizations → Publisher), the publication is not linked to another organization, and its
@@ -275,7 +280,8 @@ publication and gurus must match Publication Setup records (never created from t
 `features/agents/chart-tools.ts`. The chart editor saves from the browser with a JSON server action, so these tools
 replace the page tools there:
 - `chart_options`: every allowed value (periods, intervals, sizes with pixels, chart types, performance colors, compare
-  modes, y-axis range, decimals, headline tokens), the organization's templates and the brand's projects.
+  modes, y-axis range, decimals, fonts, headline tokens, and which design fields a full spec can set), the
+  organization's templates and the brand's projects.
 - `list_charts` (filter by project or words) and `get_chart` (settings, figures computed from the data, warnings, the
   editor link and file links: PNG, JPG, SVG, PDF, AI on the organization's host; `include_spec` adds the full spec).
 - `create_chart` / `update_chart`: the bot API's short request (ticker or CSV data, template, period or from/to,
@@ -463,7 +469,7 @@ with a `pca_` key.
     approval). Behind **Can make admin changes**: `ispy_send_to_analyzer` (a promo or copy into
     the console workspace's Promo Analyzer, audited). Like every new promo it needs its registry publisher and at
     least one guru: `publisher_id` and `guru_ids` are required (`publication_id` optional, it brings its publisher), and
-    without them it refuses before creating anything (`docs/PROMO-MODEL.md`, "Publisher and guru are required").
+    without them it refuses before creating anything (`docs/PROMO-MODEL.md`, "Publisher and guru are required"). A new promo is named by `creative_code`, else `promo_name` (never the headline); with neither it refuses and creates nothing.
     Promo reads by organization agents (`promo_search`, `promo_get`, `promo_results`, `promo_best_performers`,
     `promo_model_get`) leave out promos set to **Platform admins only**; platform agents read them. Approving lists, merges and rule edits stay
     with people in Admin → iSpy.
@@ -521,6 +527,17 @@ with a `pca_` key.
     aliases become aliases of the survivor, everything above moves across (promos linked to a merged
     publication follow too), the platform audit log records `ispy.publisher.merged` with the reason, the
     agent and the counts, the registry cache is cleared and Brain notes are refreshed for both records.
+  - Publications registry edits, behind **Can make admin changes** (`features/agents/platform-registry-tools.ts`), each
+    with a `reason` (platform audit `agents.admin.registry.*`, plus the record's own audit): `registry_update_publisher`
+    (name, aliases, type, email domains), `registry_update_brand` (name, aliases), `registry_update_publication` (name,
+    aliases, pub code, funnel), `registry_update_guru` (name, aliases), `registry_save_list` (add a list under a
+    publication, or edit one: name, kind, category, synonyms), `registry_link_guru` (put a guru on a publication as
+    editor or contributor, or change the role; staff-set, so auto-map leaves it) and `registry_unlink_guru`. They run
+    the console's own edit code (`features/publications/edit.ts`, `features/ispy/registry-save.ts`): a rename keeps
+    the old name as an alias, pub codes stay unique per publisher, a publication's Publication Setup record takes its
+    new name and code, Publication Setup editors who are a renamed guru take the new name, and Brain notes follow.
+    Records are named by id (find them with `ispy_registry`). Deleting and merging stay with staff and
+    `registry_merge_publishers`.
   - Deliberately left out: deleting or purging organizations and users, deleting a brand that
     has content, passwords, 2FA, impersonation, staff changes and domains.
   - Read anything (`features/agents/platform-audit-tools.ts`): `describe_data` lists every model and

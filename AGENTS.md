@@ -81,6 +81,7 @@ Every real-world thing has **exactly one canonical record** and **one place admi
 | Real thing | Owner (the one record) | Where admins edit it |
 | --- | --- | --- |
 | Publishing group, publisher, brand/franchise, publication (pub code, front-end/back-end), list, guru | Publications registry: `ispy_publishers`, `ispy_brands`, `ispy_publications`, `ispy_lists`, `ispy_gurus` (+ `ispy_guru_publications`) | Console → **Publications** |
+| Publication type (Front-end, Back-end, Pro…) | `publication_types` (publications store its key) | Console → Admin Settings → **Publication types** |
 | Promo | the universal promo record: `promos` (+ `promo_codes`, `promo_versions`) | the promo record page (Promos) |
 | Organization, brand (tenancy) | `organizations`, `brands`; registry publishers/brands link to them (`linked_organization_id`, `linked_brand_id`) | Console → Organizations; organization Settings |
 | Publication Setup details (descriptions, offers, logos) | `calendar_publications`, linked from `ispy_publications.linked_calendar_publication_id` | Publication Setup |
@@ -171,6 +172,7 @@ Start of a session:
 
 1. Read the newest two or three notes in `docs/agent-log/` (open items and lessons).
 2. `git fetch origin main` and merge it into your branch before you change anything.
+3. `~/GitHub/pubcommand` is shared by several sessions and may hold someone else's uncommitted work: never switch branches or commit there. Work in your own worktree (`git worktree add ../pubcommand-wt-<topic> -b <branch> origin/main`, then `pnpm install` and `pnpm --filter @pubcommand/db generate`).
 
 End of a session (after shipping):
 

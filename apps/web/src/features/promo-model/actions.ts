@@ -19,7 +19,7 @@ import { parseBucket, parseMonth, setCreativeCode } from "./codes";
 import { cleanForModel, isScoring, scorePromoVersion, wordCount, type ScoreTrigger } from "./pipeline";
 import { copyHash } from "./readers/run";
 import { readBreakdown } from "./review-parse";
-import { clearRegistryCache, loadRegistryIndex, refreshPromoTypes, reteachLinkedPromos, setPromoLinks } from "./registry-links";
+import { clearRegistryCache, loadRegistryIndex, reteachLinkedPromos, setPromoLinks, setStaffBucket } from "./registry-links";
 import type { PromoBreakdown } from "./view-types";
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
@@ -166,14 +166,13 @@ export async function setPromoModelFields(formData: FormData) {
   const db = tenantDb(scope.organizationId);
   const data: Prisma.PromoUpdateManyMutationInput = {};
   if (formData.has("bucket")) {
-    // A person's choice overrides the publication's funnel; "Not set" clears the override (the type resolves again).
-    const bucket = parseBucket(formData.get("bucket"));
-    data.bucket = bucket;
-    data.bucketSource = bucket ? "staff" : null;
+    // A person's choice overrides the publication's type; "Not set" clears the override (the type resolves again).
+    // Refused for a promo of an ungraded type (Pro): it never gets a front-end or back-end bucket.
+    const set = await platformTx((tx) => setStaffBucket(tx, promo.id, parseBucket(formData.get("bucket")), ctx.auth.user.id));
+    if (!set.ok) redirect(page(promo.id, `tab=versions&error=${enc(set.error)}`));
   }
   if (formData.has("mailMonth")) data.mailMonth = parseMonth(field(formData, "mailMonth", 7));
   if (Object.keys(data).length) await db.promo.updateMany({ where: { id: promo.id }, data });
-  if (formData.has("bucket") && !data.bucket) await platformTx((tx) => refreshPromoTypes(tx, [promo.id], ctx.auth.user.id));
   if (formData.has("creativeCode")) {
     await setCreativeCode(scope.organizationId, promo.id, field(formData, "creativeCode", 80) || null);
     // A new code changes which results match the promo.

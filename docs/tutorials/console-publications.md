@@ -147,16 +147,45 @@ Moving a publication to another publisher and editing lists are done on **Manage
 3. Pick the publisher in **Link to publisher**, or pick **Create a new publisher with this organization's name**.
 4. Click **Link to publisher**.
 
-Its brands and all its Publication Setup publications appear under that publisher straight away. The publisher's page shows the organization, and the organization's page shows the publisher. An organization has one publisher: linking another one replaces it. Click **Link and sync** again any time to bring in new publications; **Unlink** removes the link but keeps the publications, and PubCommand will not link it again by itself until you do.
+Its brands and all its Publication Setup publications appear under that publisher straight away. It works the other way too: the publisher's publications that are already in Publications get their Publication Setup record (so they show in the organization's wiki), however old they are. Each one needs a **Pub code** and a **brand**; the green message lists any that are missing one. Add it and click **Link and sync** again. The publisher's page shows the organization, and the organization's page shows the publisher. An organization has one publisher: linking another one replaces it. Click **Link and sync** again any time to bring in new publications; **Unlink** removes the link but keeps the publications, and PubCommand will not link it again by itself until you do.
 
-## Set a publication's pub code and front-end or back-end
+Linking also brings the publisher's **editors** into the organization's Publication Setup and wiki. Every guru who is an **Editor** of one of the publisher's publications (or a guru of the publisher with no publications yet) gets an editor there:
+
+- in the brand of the publication they edit, and put on that publication (**Lead editor** if they are its only editor, otherwise **Co-editor**);
+- if none of their publications is in Publication Setup yet, they still get an editor, without a publication, in their publication's brand, the brand with the publisher's name, or the organization's first brand.
+
+**Contributors are never added.** If the organization already has an editor with the same name, that editor is used (no duplicate). The green message says how many editor gurus the publisher has, how many editors were added, how many were put on publications and how many contributors were skipped. Bios and titles are left for the organization to fill in.
+
+## Set a publication's pub code and publication type
 
 1. Open the publication's page (**Publications** → **Publications** → the publication).
 2. Click **Edit name, pub code and publication type**.
-3. Fill in **Pub code** (for example TPU) and pick **Front-end** or **Back-end**.
+3. Fill in **Pub code** (for example TPU) and pick its **Publication type** (for example **Front-end**, **Back-end** or **Pro**).
 4. Click **Save publication**.
 
-Every promo linked to that publication now shows that type ("from publication"), unless someone overrode it on the promo.
+Every promo linked to that publication now shows that type ("from publication"), unless someone overrode it on the promo. A **Pro** publication's promos are kept apart: they are never graded as front-end or back-end, and show "Not graded yet: Pro is its own group".
+
+## Publication types
+
+The list of types a publication can have is the same for every organization. You change it in one place.
+
+**Where:** console sidebar → **Admin Settings** → **Publication types** (there is also a link at the top of **Publications**).
+
+Each publication picks one of these types. Pickers list them in this order. In the wiki, a type other than Front-end or Back-end gets its own section after the type listed above it.
+
+1. **Add a type:** under **Add a type**, type a **Name** (for example "Pro"), choose **Graded by the Promo Model as**, and click **Add type**.
+2. **Rename a type:** click **Edit** under the type, change its **Name** and click **Save**. Every page shows the new name within a minute.
+3. **Choose how promos are graded:** click **Edit**, then pick **Front-end** or **Back-end** (its promos are compared with that group), **Separate (not graded yet)** (its promos are kept apart), or **Never graded**. Click **Save**. Only Front-end and Back-end promos get a grade today. The promos of its publications are re-graded at once.
+4. **Change the order:** use **↑** and **↓**.
+5. **Archive a type:** click **Archive**. It is no longer offered for other publications. Publications that already have it keep it, and you see how many.
+6. **Bring one back:** under **Archived**, click **Restore**.
+
+Tips:
+- **Front-end** and **Back-end** can be renamed and moved, but not archived, and their grading is fixed: they are the Promo Model's two groups.
+- **Pro** is its own type, graded **Separate (not graded yet)**. Pro promos are never counted as front-end or back-end, and the Promo Model does not grade them yet: their promo page says "Not graded yet" and the Promo Directory shows **Not graded**.
+- To use this page you need access to **Publications**.
+- In each organization's **Wiki**, every type gets its own section (Front-end, Back-end, Pro…).
+- Every change is recorded in the audit log.
 
 ## Editors and contributors
 
@@ -178,7 +207,7 @@ To change a role:
 1. Open the guru's page (or the publication's page).
 2. Next to the publication (or the guru), click **Make editor** or **Make contributor**.
 
-The change is saved straight away and logged. PubCommand never changes a role you set. In **Manage gurus** you can also click **make editor** / **make contributor** next to each publication, or pick **Editor** or **Contributor** when you link a guru to a publication.
+The change is saved straight away and logged. PubCommand never changes a role you set. When you make a guru an **Editor** of one of our publishers' publications, the guru also appears as an editor in that organization's Publication Setup and wiki (on the publication, if it has a Publication Setup record). The green message says so. In **Manage gurus** you can also click **make editor** / **make contributor** next to each publication, or pick **Editor** or **Contributor** when you link a guru to a publication.
 
 ## Needs mapping: gurus and publications to check
 

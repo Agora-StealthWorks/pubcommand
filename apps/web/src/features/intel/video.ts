@@ -6,6 +6,7 @@ import { logAiUsage } from "../ai/usage";
 import { teachBrain } from "../brain/teach";
 import { retier } from "../promos/insights";
 import { runPromoAnalysis } from "../promos/server";
+import { capturePromoTitle, NAME_NEEDED } from "../promo-model/capture-title";
 import {
   CaptureError,
   EXTRACTION_SCHEMA,
@@ -22,7 +23,6 @@ import {
   VIDEO_EXTRACTION_SYSTEM,
   checkUrlShape,
   cleanCreativeCode,
-  videoPromoName,
   contentLinks,
   emailBrainNote,
   extractLinks,
@@ -238,8 +238,7 @@ async function captureVideo(input: { organizationId: string; brand: IntelBrand; 
         mediaUrl: result.mediaUrl.slice(0, 2000),
         platform: result.platform,
         title: result.title ?? video.title,
-        // The promo's name defaults to its headline, else the video's title; a name someone typed stays.
-        ...(video.promoName ? {} : { promoName: headline.block.headline ?? result.title ?? video.title }),
+        // The promo's name is only what a person types (or its creative code names it): never the headline.
         uploader: result.uploader,
         durationSec: result.durationSec,
         thumbnailUrl: result.thumbnailUrl,
@@ -353,7 +352,8 @@ export async function runVideoExtraction(input: { organizationId: string; brand:
  * capture with a usable transcript becomes a promo there and is analyzed at
  * once (no button needed). Never throws: a failure leaves the video as it is.
  */
-async function autoAnalyzePromo(input: { organizationId: string; brand: IntelBrand; videoId: string; actorId: string | null; transcript: string }): Promise<void> {
+export async function autoAnalyzePromo(
+input: { organizationId: string; brand: IntelBrand; videoId: string; actorId: string | null; transcript: string }): Promise<void> {
   if (input.transcript.trim().length < 200) return;
   try {
     if (!(await organizationHasModule(input.organizationId, "promo-studio"))) return;
@@ -365,8 +365,12 @@ async function autoAnalyzePromo(input: { organizationId: string; brand: IntelBra
   }
 }
 
-/** Create a Promo Analyzer promo from a video transcript and start its analysis. */
-export async function sendVideoToPromoAnalyzer(input: { organizationId: string; brand: IntelBrand; videoId: string; actorId: string | null }): Promise<{ promoId: string; start: () => Promise<void> } | { error: string }> {
+/**
+ * Create a Promo Analyzer promo from a video transcript and start its analysis. Its title is the video's creative
+ * code, else the promo name a person gave it (capture-title.ts), never the headline: with neither, nothing is created
+ * and the error is NAME_NEEDED (`needsName`).
+ */
+export async function sendVideoToPromoAnalyzer(input: { organizationId: string; brand: IntelBrand; videoId: string; actorId: string | null }): Promise<{ promoId: string; start: () => Promise<void> } | { error: string; needsName?: boolean }> {
   const db = tenantDb(input.organizationId);
   const video = await db.intelVideo.findFirst({ where: { id: input.videoId, brandId: input.brand.id, deletedAt: null } });
   if (!video) return { error: "That video no longer exists." };
@@ -375,6 +379,8 @@ export async function sendVideoToPromoAnalyzer(input: { organizationId: string; 
     if (existing) return { promoId: existing.id, start: async () => undefined };
   }
   if (video.transcript.trim().length < 200) return { error: "This video has no usable transcript to analyze." };
+  const title = capturePromoTitle({ creativeCode: video.creativeCode, promoName: video.promoName, headline: video.headline, notNames: [video.title] });
+  if (!title) return { error: NAME_NEEDED, needsName: true };
   const extraction = video.extraction as EmailExtraction | null;
   const landing = await loadLanding(input.organizationId, video.landingPageId);
   const names = captureNames(video, await loadNameMaps([video]));
@@ -397,7 +403,7 @@ export async function sendVideoToPromoAnalyzer(input: { organizationId: string; 
     data: {
       organizationId: input.organizationId,
       brandId: input.brand.id,
-      title: (videoPromoName(video) ?? `${publisherName ?? hostOf(video.url) ?? "Video"}: video transcript`).slice(0, 200),
+      title,
       // The creative code links the promo's stats (Promo Analyzer matches performance rows on it).
       promoCode: video.creativeCode,
       inputType: "text",

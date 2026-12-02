@@ -114,7 +114,7 @@ async function backfillOrganization(organizationId: string, ctx: { mailMonths: M
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       select: {
         id: true, brandId: true, title: true, filename: true, inputType: true, sourceText: true, promoType: true, promoCode: true,
-        copiedFromId: true, deletedAt: true, bucket: true, mailMonth: true, currentVersionId: true,
+        copiedFromId: true, deletedAt: true, bucket: true, bucketSource: true, mailMonth: true, currentVersionId: true,
       },
     });
     if (!promos.length) break;

@@ -124,7 +124,7 @@ export async function savePublicationAction(formData: FormData) {
       brandId: uuidOrNull(formData.get("brandId")),
       aliases: list(formData, "aliases"),
       ...(formData.has("code") ? { code: text(formData, "code", 40) || null } : {}),
-      ...(formData.has("funnel") ? { funnel: funnelRaw === "front_end" || funnelRaw === "back_end" ? funnelRaw : null } : {}),
+      ...(formData.has("funnel") ? { funnel: funnelRaw || null } : {}),
     },
     staff.userId,
   );

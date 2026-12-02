@@ -1,9 +1,9 @@
-import { Prisma, appendOrgAudit, tenantDb } from "@pubcommand/db";
+import { Prisma, appendOrgAudit, rawPrisma, tenantDb } from "@pubcommand/db";
 import { teachBrain } from "@/features/brain/teach";
 import { BULK_CONCURRENCY, mapLimit, type BulkRow } from "../../../../../modules/charts/bulk";
 import { renderChart, type ChartMeta } from "../../../../../modules/charts/render";
-import { applyStyle, normalizeSpec, normalizeStyle, type ChartSpec, type HeadlineOverlay, type StyleSpec } from "../../../../../modules/charts/spec";
-import { STARTER_TEMPLATES, defaultSpec } from "../../../../../modules/charts/templates";
+import { applyStyle, normalizeOverlay, normalizeSpec, normalizeStyle, type ChartSpec, type HeadlineOverlay, type StyleSpec } from "../../../../../modules/charts/spec";
+import { defaultSpec, startersFor } from "../../../../../modules/charts/templates";
 import { claimPattern, displayText, isOverridden, literalFigures, type SeriesStats } from "../../../../../modules/charts/tokens";
 import { generateFileToken } from "../../../../../modules/charts/api-keys";
 import { loadSeries, packBars, packCompare, rangeOf, todayIso, unpackBars, unpackCompare, type LoadedSeries } from "./market";
@@ -12,12 +12,17 @@ export type Scope = { organizationId: string; brandId: string; brandName: string
 
 // ----------------------------------------------------------------------------- templates
 
-/** Create any missing starter by slug. Never touches an existing (or deleted) row. */
+/** Create any missing starter by slug (shared ones, plus the ones aimed at this organization). Never touches an existing (or deleted) row. */
 export async function ensureStarterTemplates(organizationId: string): Promise<void> {
   const db = tenantDb(organizationId);
-  const existing = await db.chartTemplate.findMany({ where: { slug: { in: STARTER_TEMPLATES.map((t) => t.slug) } }, select: { slug: true } });
+  const [org, brands] = await Promise.all([
+    rawPrisma().organization.findUnique({ where: { id: organizationId }, select: { name: true, slug: true } }),
+    db.brand.findMany({ where: { organizationId }, select: { name: true } }),
+  ]);
+  const starters = startersFor({ name: org?.name ?? "", slug: org?.slug ?? "", brands: brands.map((brand) => brand.name) });
+  const existing = await db.chartTemplate.findMany({ where: { slug: { in: starters.map((t) => t.slug) } }, select: { slug: true } });
   const have = new Set(existing.map((row) => row.slug));
-  for (const starter of STARTER_TEMPLATES) {
+  for (const starter of starters) {
     if (have.has(starter.slug)) continue;
     try {
       await db.chartTemplate.create({
@@ -221,8 +226,8 @@ export function bulkSpec(row: BulkRow, design: BulkDesign): ChartSpec {
   if (row.headline) {
     const head = firstHeadline(spec);
     if (head) head.text = row.headline;
-    else
-      spec.overlays.unshift({
+    else {
+      const added = normalizeOverlay({
         id: "headline",
         type: "headline",
         text: row.headline,
@@ -231,8 +236,9 @@ export function bulkSpec(row: BulkRow, design: BulkDesign): ChartSpec {
         style: { size: 104, weight: 800, color: "#0b1220", uppercase: true },
         align: "left",
         box: { fill: "#facc15", radius: 18, padX: 40, padY: 26 },
-        overridden: false,
       });
+      if (added) spec.overlays.unshift(added);
+    }
   }
   return spec;
 }

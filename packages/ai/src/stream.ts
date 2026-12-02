@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { IN_FLIGHT_MESSAGE, isInFlightBudgetError } from "./in-flight";
 import { aiInputBlock, type AiEffort, type AiInput, type AiUsage } from "./index";
 import { aiClient, aiKeyName, aiProvider, aiUnavailableReason, currentLane, providerExtras, providerModel, trackCost } from "./provider";
 import { currentFeature, logAiCall, runWithModelChoice, snapshotInput } from "./telemetry";
@@ -39,6 +40,7 @@ function readable(error: unknown): string {
   if (error instanceof Anthropic.AuthenticationError) return `The AI key was rejected. Check ${aiKeyName()} in Railway.`;
   if (error instanceof Anthropic.RateLimitError) return "The AI is busy (rate limited). Try again in a minute.";
   if (error instanceof Anthropic.BadRequestError) return `The AI rejected the request: ${error.message}`;
+  if (isInFlightBudgetError(error)) return IN_FLIGHT_MESSAGE;
   if (error instanceof Anthropic.APIError) return `AI error ${error.status ?? ""}: ${error.message}`.replace(/\s+/g, " ").trim();
   return error instanceof Error ? error.message : "Unknown AI error.";
 }

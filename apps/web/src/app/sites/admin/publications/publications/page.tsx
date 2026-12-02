@@ -1,3 +1,4 @@
+import { loadPublicationTypes } from "@/features/publication-types/store";
 import { Badge } from "@pubcommand/ui";
 import Link from "next/link";
 import { PUBLICATION_REVIEW_LABELS } from "@/features/publications/auto-map-core";
@@ -20,6 +21,7 @@ const tab = (active: boolean) =>
  * that match no publication, with their sales-row counts.
  */
 export default async function PublicationsDirectory({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const types = await loadPublicationTypes();
   const params = await searchParams;
   const filters = parseRecordFilters(params);
   const unmapped = params.unmapped === "1";
@@ -95,13 +97,13 @@ export default async function PublicationsDirectory({ searchParams }: { searchPa
               p.code ?? <span className="text-muted">—</span>,
               p.publisher.name,
               p.brand?.name ?? <span className="text-muted">—</span>,
-              funnelLabel(p.funnel),
+              funnelLabel(p.funnel, types),
               <span key="s" className={p.setupStatus ? "" : "text-muted"}>{setupStatusLabel(p.setupStatus)}</span>,
               p.editor?.name ?? <span className="text-muted">—</span>,
               p.counts.emails.toLocaleString("en-US"),
               p.counts.promos,
             ],
-            meta: [p.publisher.name, p.brand?.name ?? "", funnelLabel(p.funnel) === "—" ? "" : funnelLabel(p.funnel), p.editor ? `Editor ${p.editor.name}` : "", plural(p.counts.emails, "email"), plural(p.counts.promos, "promo")],
+            meta: [p.publisher.name, p.brand?.name ?? "", funnelLabel(p.funnel, types) === "—" ? "" : funnelLabel(p.funnel, types), p.editor ? `Editor ${p.editor.name}` : "", plural(p.counts.emails, "email"), plural(p.counts.promos, "promo")],
             badge: p.code ? <Badge tone="accent">{p.code}</Badge> : undefined,
           }))}
         />

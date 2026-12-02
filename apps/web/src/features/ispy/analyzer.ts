@@ -1,6 +1,9 @@
 import { appendOrgAudit, tenantDb } from "@pubcommand/db";
 import { runPromoAnalysis } from "../promos/server";
 import { handoffPromoLinkData, openHandoffGuruReviews } from "../promo-model/registry-links";
+import { capturePromoTitle, NAME_NEEDED } from "../promo-model/capture-title";
+import { cleanCreativeCode } from "../../../../../modules/intel/index";
+
 import type { IntelBrand } from "../intel/context";
 import { ispyDb } from "./db";
 import { getCopy, getPromo, type Viewer } from "./read";
@@ -9,9 +12,18 @@ import { getCopy, getPromo, type Viewer } from "./read";
  * Copy an iSpy promo (or copy) into this organization's Promo Analyzer and start the
  * analysis. Idempotent per organization: a second send opens the first promo.
  * The copy used is, in order: a transcript linked from the landing page, the landing
- * page text, else the email text.
+ * page text, else the email text. Its title is the creative code given, else the promo name given (capture-title.ts),
+ * never the headline or subject: with neither, nothing is created and the error is NAME_NEEDED (`needsName`).
  */
-export async function sendIspyToAnalyzer(input: { viewer: Viewer & { orgId: string }; brand: IntelBrand; targetType: "PROMO" | "COPY"; targetId: string; actorId: string }): Promise<{ promoId: string; created: boolean; start: () => Promise<void> } | { error: string }> {
+export async function sendIspyToAnalyzer(input: {
+  viewer: Viewer & { orgId: string };
+  brand: IntelBrand;
+  targetType: "PROMO" | "COPY";
+  targetId: string;
+  actorId: string;
+  creativeCode?: string | null;
+  promoName?: string | null;
+}): Promise<{ promoId: string; created: boolean; start: () => Promise<void> } | { error: string; needsName?: boolean }> {
   const db = tenantDb(input.viewer.orgId);
   const existing = await db.ispyAnalyzerSend.findFirst({ where: { targetType: input.targetType, targetId: input.targetId } });
   if (existing) {
@@ -19,7 +31,7 @@ export async function sendIspyToAnalyzer(input: { viewer: Viewer & { orgId: stri
     if (promo) return { promoId: promo.id, created: false, start: async () => undefined };
     await db.ispyAnalyzerSend.deleteMany({ where: { id: existing.id } });
   }
-  let title: string;
+  let headline: string | null;
   let sourceText: string;
   let publisher: string | null = null;
   let gurus: string[] = [];
@@ -34,7 +46,7 @@ export async function sendIspyToAnalyzer(input: { viewer: Viewer & { orgId: stri
     const body = landing?.transcriptText?.trim() || landing?.text?.trim() || firstCopy?.text || "";
     if (body.length < 80) return { error: "There is too little text on this promo's page to analyze. Rip the video to get a transcript first." };
     publisher = found.promo.advertiserLabel ?? found.promo.advertiser.label;
-    title = `${publisher}: ${found.promo.headline ?? found.promo.landingUrl}`.slice(0, 200);
+    headline = found.promo.headline ?? null;
     const source = landing?.transcriptText ? `transcript (${landing.transcriptUrl})` : landing?.text ? "landing page text" : "email text";
     sourceText = [`iSpy promo from ${publisher}. Landing page: ${found.promo.landingUrl}. First seen ${found.promo.firstSeenOn.toISOString().slice(0, 10)}, ${found.promo.daysDetected} days, ${found.promo.sendCount} sends. Copy below is the ${source}.`, "", body].join("\n");
     gurus = firstCopy?.copy.extraction?.gurus ?? [];
@@ -45,7 +57,7 @@ export async function sendIspyToAnalyzer(input: { viewer: Viewer & { orgId: stri
     if (!found) return { error: "That email is not in your feed." };
     if (found.text.trim().length < 80) return { error: "This email has too little text to analyze." };
     publisher = found.sends[0]?.publisher ?? null;
-    title = `${publisher ?? "iSpy"}: ${found.copy.title}`.slice(0, 200);
+    headline = found.copy.title;
     sourceText = [`iSpy email copy${publisher ? ` from ${publisher}` : ""}, sent ${found.sends.length} time(s), first ${found.sends[0]!.receivedAt.toISOString().slice(0, 10)}.`, `Subject: ${found.sends[0]!.subject}`, "", found.text].join("\n");
     gurus = found.copy.extraction?.gurus ?? [];
     // The promo's advertiser when the copy has one; else the first send that is not an affiliate's (its own publisher
@@ -54,6 +66,8 @@ export async function sendIspyToAnalyzer(input: { viewer: Viewer & { orgId: stri
     publisherId = found.promo?.advertiser.publisherId ?? own?.publisherId ?? null;
     publicationId = own && own.publisherId === publisherId ? own.publicationId : null;
   }
+  const title = capturePromoTitle({ creativeCode: cleanCreativeCode(input.creativeCode), promoName: input.promoName, headline, notNames: [publisher ? `${publisher}: ${headline ?? ""}` : null] });
+  if (!title) return { error: NAME_NEEDED, needsName: true };
   // Registry links by id, never text (AGENTS.md "One record per real thing"); gurus only by exact name or alias among
   // that publisher's gurus.
   const { data: links, guruReviews } = await handoffPromoLinkData(input.viewer.orgId, { publisherId, publicationId, experts: gurus });
@@ -62,6 +76,7 @@ export async function sendIspyToAnalyzer(input: { viewer: Viewer & { orgId: stri
       organizationId: input.viewer.orgId,
       brandId: input.brand.id,
       title,
+      promoCode: cleanCreativeCode(input.creativeCode),
       inputType: "text",
       sourceText: sourceText.slice(0, 400_000),
       ...links,

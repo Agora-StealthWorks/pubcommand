@@ -304,7 +304,11 @@ export default async function PromoPage({
           {/* Publisher, publication and gurus come from the Publications registry (PromoRecord shows them). The old
               Performance-sheet tier ("Middle 35%") is not shown here: next to the Promo Model's prediction it read as a
               second, contradicting grade. It stays under Results → Real-world results. */}
-          {promo.promoType && promo.promoType.toLowerCase().replace(/[^a-z]/g, "") !== view?.bucket?.replace("_", "") ? <Badge>{promo.promoType}</Badge> : null}
+          {/* The promo's type is its publication's type (the header badge). The analyzer's offer format ("Mega-Bundle VSL")
+              is a secondary detail, never shown as its type. */}
+          {promo.promoType && promo.promoType.toLowerCase().replace(/[^a-z]/g, "") !== view?.bucket?.replace("_", "") ? (
+            <span className="text-xs" title="The offer format the analysis found">Format: {promo.promoType}</span>
+          ) : null}
           {promo.promoStatus ? <Badge>{promo.promoStatus}</Badge> : null}
         </>
       }

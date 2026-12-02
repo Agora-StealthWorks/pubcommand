@@ -48,7 +48,7 @@ archive or merge; another organization's records are refused.
 | Table | What |
 | --- | --- |
 | `calendar_publications` (model `CalendarPublication`) | Publications. The Calendar's table, moved here unchanged and extended with Publication Setup columns. |
-| `pubsetup_editors` (`PubEditor`) | Editors / experts, photo as bytes. `ispy_guru_id` links the registry guru the editor is (found by name or alias; never created from the name). |
+| `pubsetup_editors` (`PubEditor`) | Editors / experts, photo as bytes. `ispy_guru_id` links the registry guru the editor is (found by name or alias; never created from the name). Registry editor gurus of the organization's publisher are brought in as editors automatically (below). |
 | `pubsetup_publication_editors` (`PubPublicationEditor`) | Who writes which publication, with a role (`lead`, `co-editor`, `contributor`, `analyst`, `guest`). In the Publications registry these become two roles: lead and co-editor are **Editor**, the rest **Contributor** (`docs/DATA-MODEL.md`). Cascades with either side. |
 | `pubsetup_brand_branding` (`PubBrandBranding`) | One row per brand: branding defaults publications inherit. |
 | `pubsetup_categories` (`PubCategory`) | A brand's publication categories (name, order). `calendar_publications.category_id` points at one (`ON DELETE SET NULL`). |
@@ -63,7 +63,14 @@ writes to a registry publication whose publisher is linked to this organization.
 ("Name and Code: shared with Publications (console)…") when the record is linked. The registry funnel fills an empty
 **Tier**. Editors link automatically to the registry guru with their name on this organization's registry publications
 or publishers, and the guru to the registry publications the editor
-writes for; the editor page shows "Registry guru: <name>". Those automatic guru links follow the editor: unlinking it
+writes for; the editor page shows "Registry guru: <name>". The other way round, every registry guru that is an
+editor of this organization's publisher (never a contributor-only or ignored guru) appears here as an editor: in the
+brand of the publication it edits and linked to it (lead when it is the only editor, else co-editor), or, when none of
+its publications is here yet, without a publication in its publication's brand, the brand named like the publisher or
+the first brand. An existing editor with the same name is reused, not duplicated; nothing staff removed, unlinked or
+archived comes back. This runs on Link to publisher, when a record is made from the registry, when console staff make
+a guru an editor, and nightly (`features/ispy/setup-editors.ts`). The wiki does not show editors that are
+contributor-only gurus. Those automatic guru links follow the editor: unlinking it
 from a publication removes the guru's link there, changing lead / co-editor to another role makes it a contributor
 (and back), archiving the editor removes or steps down its links and restoring brings them back. A link is kept as a
 contributor when the guru's mail is on that publication's lists, and staff links set in the console are never touched.
@@ -128,7 +135,8 @@ Each publication and the brand defaults have two logo slots, named by the backgr
 - `fields.ts`: **the field list** for publications, editors and branding (key, label, kind, group, limits, options). Forms, validation (`parseFields`), facts and Brain notes all read it. Add a field = one entry here + one column. It is a fixed schema, not a user field builder.
 - `branding.ts`: `resolveBranding(publication, brandDefaults, brandName)`: own value → brand default → platform default, with the source of each value. Logos follow the same rule (see Logos).
 - `logos.ts`: logo slots, `logoFor()`, artwork tone.
-- `groups.ts`: funnel order for publication lists, `groupByFunnel()`: Free newsletters, Text letters & alerts (type "Text letter (SMS)" or "Alert service"), Front-end, Mid-tier, Back-end, High-ticket, Lifetime / bundles, Bonus / complimentary, Other. Type "Free newsletter" or tier "Free" is free (the old name "Free / lead gen" is accepted on import and saved as "Free"). Within a group: sortOrder, then name. Used by the wiki list and home and the Publication Setup list.
+- `groups.ts`: funnel order for publication lists, `groupByFunnel()`: Free newsletters, Text letters & alerts (type "Text letter (SMS)" or "Alert service"), Front-end, Mid-tier, Back-end, High-ticket, Lifetime / bundles, Bonus / complimentary, Other. Type "Free newsletter" or tier "Free" is free (the old name "Free / lead gen" is accepted on import and saved as "Free"). Within a group: sortOrder, then name. Used by the wiki list and home and the Publication Setup list. With the site-wide publication types (Console → Admin Settings → Publication types, `publication_types`), each publication's type is read from its Publications registry record (`withPublicationTypes` in `features/publication-types/store.ts`): a type other than Front-end and Back-end (Pro…) gets its own section, placed right after the Front-end or Back-end type before it in the types list (Pro comes right after Back-end), and a publication the tier rules would put in Other takes Front-end / Back-end from its type. The Front-end and Back-end sections use the types' names.
+- **Publication type** (registry): the Edit page shows it read-only ("Publication type: Pro"), because PubCommand staff set it in the console's Publications. It decides the wiki section and how the Promo Model grades its promos; the record's **Tier** stays its own funnel detail and is only filled from Front-end / Back-end when empty.
 - `brain.ts`: facts, Brain notes, `publicationPromptContext()` for AI prompts, `matchPublication()` (promo product → publication by code, slug or name).
 
 ## Brain

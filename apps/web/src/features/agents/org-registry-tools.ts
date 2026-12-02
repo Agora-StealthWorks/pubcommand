@@ -8,6 +8,8 @@ import { normalizeName, normalizePubCode } from "../promo-model/registry-core";
 import { editPublicationIdentity } from "../publications/edit";
 import { scheduleRecordNotes } from "../publications/brain-notes";
 import { duplicateError, findExisting } from "../publications/quick-add";
+import { parseTypeInput } from "../publication-types/core";
+import { loadPublicationTypes } from "../publication-types/store";
 import { pubSizeReport, type Growth, type PubSizeRow } from "../reporting/pub-sizes";
 import { agentCan, pickBrand, scopeFor, type AgentContext } from "./context";
 import { platformOrganization } from "./insight-tools";
@@ -195,16 +197,21 @@ function publicationJson(ctx: AgentContext, p: OwnedPublication) {
   };
 }
 
-const FUNNELS = ["front_end", "back_end"] as const;
-
-/** A funnel argument: front_end, back_end, or "" / "none" to clear it; undefined when not sent. */
-function funnelArg(args: Record<string, unknown>): "front_end" | "back_end" | null | undefined {
+/**
+ * A publication type argument (the `funnel` field): a type's key or name from Console → Admin Settings → Publication
+ * types (front_end, back_end, pro, "Pro"…), or "" / "none" to clear it; undefined when not sent. `current` (the
+ * publication's stored type) stays valid even when that type is archived.
+ */
+async function funnelArg(args: Record<string, unknown>, current?: string | null): Promise<string | null | undefined> {
   if (args.funnel === undefined) return undefined;
-  const value = (str(args, "funnel", 20) ?? "").trim().toLowerCase();
-  if (!value || value === "none") return null;
-  if (!(FUNNELS as readonly string[]).includes(value)) throw new ToolError("funnel must be front_end, back_end, or \"\" to clear it.");
-  return value as "front_end" | "back_end";
+  const value = (str(args, "funnel", 80) ?? "").trim();
+  if (!value || value.toLowerCase() === "none") return null;
+  const parsed = parseTypeInput(await loadPublicationTypes(), value, current);
+  if ("error" in parsed) throw new ToolError(`${parsed.error} Send "" to clear it.`);
+  return parsed.key;
 }
+
+const FUNNEL_HELP = "The publication type: a key or name from the site-wide list (front_end, back_end, pro…; get_registry_publication and list_registry_publications show each publication's).";
 
 /** One of the organization's lists (under a publication this agent may manage). */
 async function findOwnList(ctx: AgentContext, listId: string) {
@@ -234,7 +241,7 @@ const REGISTRY_TOOLS: Tool[] = [
     name: "list_registry_publications",
     title: "List your registry publications",
     description:
-      "Your organization's publications in the Publications registry (the one record of each publication: name, aliases, pub code, front-end/back-end funnel, brand, publisher). Only your own organization's; other organizations' and unlinked records are never shown. Publication Setup details (descriptions, offers…) are in list_publications / get_publication.",
+      "Your organization's publications in the Publications registry (the one record of each publication: name, aliases, pub code, publication type (funnel: front_end, back_end, pro…), brand, publisher). Only your own organization's; other organizations' and unlinked records are never shown. Publication Setup details (descriptions, offers…) are in list_publications / get_publication.",
     inputSchema: { type: "object", properties: { search: { type: "string", description: "Words in the name, an alias or the pub code." } }, additionalProperties: false },
     readOnly: true,
     available: managesPublications,
@@ -283,7 +290,7 @@ const REGISTRY_TOOLS: Tool[] = [
       properties: {
         name: { type: "string" },
         pub_code: { type: "string", description: "The pub code (letters and digits, e.g. XAI). Unique under your publisher." },
-        funnel: { type: "string", enum: [...FUNNELS], description: "front_end or back_end." },
+        funnel: { type: "string", description: FUNNEL_HELP },
         brand: { type: "string", description: "Brand id, slug or name (see list_brands). Default: your first brand." },
       },
       required: ["name"],
@@ -311,7 +318,7 @@ const REGISTRY_TOOLS: Tool[] = [
       const codeClash = await codeUsedElsewhere(ctx.organization.id, code, null);
       if (codeClash) throw new ToolError(codeClash);
       const saved = await saveRegistryPublication(
-        { id: null, name, recordId: null, publisherId: publisher.id, brandId: registryBrand?.id ?? null, aliases: [], code: code || null, funnel: funnelArg(args) ?? null, via: VIA },
+        { id: null, name, recordId: null, publisherId: publisher.id, brandId: registryBrand?.id ?? null, aliases: [], code: code || null, funnel: (await funnelArg(args)) ?? null, via: VIA },
         ctx.agent.userId,
       );
       if (!saved.ok) throw new ToolError(saved.error);
@@ -325,7 +332,7 @@ const REGISTRY_TOOLS: Tool[] = [
     name: "update_registry_publication",
     title: "Update a registry publication",
     description:
-      "Change one of your organization's registry publications: name (the old name is kept as an alias), aliases (replaces them), pub code (\"\" clears it) and funnel (front_end, back_end, \"\" clears it). Send only what changes. Its Publication Setup record takes the new name and code. No delete, archive or merge (staff only).",
+      "Change one of your organization's registry publications: name (the old name is kept as an alias), aliases (replaces them), pub code (\"\" clears it) and funnel, its publication type (front_end, back_end, pro or another type's key or name; \"\" clears it). Send only what changes. Its Publication Setup record takes the new name and code. No delete, archive or merge (staff only).",
     inputSchema: {
       type: "object",
       properties: {
@@ -333,7 +340,7 @@ const REGISTRY_TOOLS: Tool[] = [
         name: { type: "string" },
         aliases: { type: "array", items: { type: "string" } },
         pub_code: { type: "string" },
-        funnel: { type: "string", enum: [...FUNNELS, ""] },
+        funnel: { type: "string", description: `${FUNNEL_HELP} "" clears it.` },
       },
       required: ["publication"],
       additionalProperties: false,
@@ -357,7 +364,7 @@ const REGISTRY_TOOLS: Tool[] = [
       const code = args.pub_code === undefined ? (p.code ?? "") : (str(args, "pub_code", 40) ?? "");
       const codeClash = await codeUsedElsewhere(ctx.organization.id, code, p.id);
       if (codeClash) throw new ToolError(codeClash);
-      const funnel = funnelArg(args);
+      const funnel = await funnelArg(args, p.funnel);
       const result = await editPublicationIdentity(ctx.agent.userId, p.id, {
         name,
         aliases,

@@ -25,7 +25,7 @@ export default async function PublicationsLayout({ children }: { children: React
     <div className="min-w-0">
       <div className="mb-3">
         <h1 className="text-2xl font-semibold tracking-tight">Publications</h1>
-        <p className="text-sm text-muted">One record per publisher, brand, publication and guru. Every app reads names, pub codes and front-end or back-end from here: edit them once, here. Every change is audited.</p>
+        <p className="text-sm text-muted">One record per publisher, brand, publication and guru. Every app reads names, pub codes and publication types from here: edit them once, here. Every change is audited. <Link href="/publication-types" className="text-accent hover:underline">Publication types</Link> (Front-end, Back-end, Pro…) are listed in Admin Settings.</p>
       </div>
       <nav aria-label="Publications" className="mb-5 flex gap-1 overflow-x-auto rounded-lg border border-line bg-white p-1">
         {TABS.map((t) => (

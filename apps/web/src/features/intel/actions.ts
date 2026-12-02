@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { currentRequest } from "@/lib/request";
 import {
   buildAuthUrl,
+  cleanCreativeCode,
   decryptToken,
   parseWeek,
   preparePaste,
@@ -139,7 +140,13 @@ export async function sendEmailToPromoAnalyzer(formData: FormData) {
   if (!UUID.test(emailId)) go("/ispy/captures");
   const refused = await promoAnalyzerRefusal();
   if (refused) go(`/ispy/emails/${emailId}`, { error: refused });
-  const result = await sendToPromoAnalyzer({ organizationId: scope.organizationId, brand: scope.brand, emailId, actorId: scope.actorId });
+  // Its name: the creative code, else the promo name typed on the form (never the subject line; capture-title.ts).
+  const typedCode = text(formData, "creativeCode", 120);
+  const creativeCode = cleanCreativeCode(typedCode);
+  if (typedCode && !creativeCode) go(`/ispy/emails/${emailId}`, { error: "The creative code can only have letters, digits and - _ . / (several codes: separate them with commas)." });
+  const promoName = text(formData, "promoName", 200) || null;
+  const result = await sendToPromoAnalyzer({ organizationId: scope.organizationId, brand: scope.brand, emailId, actorId: scope.actorId, creativeCode, promoName });
+
   if ("error" in result) go(`/ispy/emails/${emailId}`, { error: result.error });
   after(result.start);
   redirect(`/promo-studio/${result.promoId}`);

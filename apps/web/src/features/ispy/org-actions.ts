@@ -8,6 +8,7 @@ import { drainVideoQueue, queueVideo } from "../intel/video";
 import { deepAnalyzeCopy } from "./brain";
 import { getCopy, getPromo } from "./read";
 import { createReport, sendIspyToAnalyzer } from "./analyzer";
+import { cleanCreativeCode } from "../../../../../modules/intel/index";
 import { UUID, ispyOrgScope } from "./org-data";
 
 function go(path: string, flash?: { error?: string; notice?: string }): never {
@@ -37,7 +38,13 @@ export async function sendIspyToAnalyzerAction(formData: FormData) {
   const { scope, viewer } = found.value;
   const refused = await promoAnalyzerRefusal();
   if (refused) go(back, { error: refused });
-  const result = await sendIspyToAnalyzer({ viewer, brand: scope.brand, targetType, targetId, actorId: scope.actorId });
+  // Its name: the creative code, else the promo name typed on the form (never the headline; capture-title.ts).
+  const typedCode = text(formData, "creativeCode", 120);
+  const creativeCode = cleanCreativeCode(typedCode);
+  if (typedCode && !creativeCode) go(back, { error: "The creative code can only have letters, digits and - _ . / (several codes: separate them with commas)." });
+  const promoName = text(formData, "promoName", 200) || null;
+  const result = await sendIspyToAnalyzer({ viewer, brand: scope.brand, targetType, targetId, actorId: scope.actorId, creativeCode, promoName });
+
   if ("error" in result) go(back, { error: result.error });
   after(result.start);
   redirect(`/promo-studio/${result.promoId}`);

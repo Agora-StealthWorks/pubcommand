@@ -160,6 +160,11 @@ export type DirectoryRow = {
   legacy?: { publisher: boolean; publication: boolean; gurus: boolean };
   /** Who decided the bucket (registry-core BucketSource). */
   typeSource?: string | null;
+  /**
+   * The linked publication's type, read from the registry at read time (never stored on the promo). `ungraded`: its own
+   * group (Pro) or not graded, so the promo has no bucket and no grade; `reason` says why (the Tier cell's tooltip).
+   */
+  publicationType?: { key: string; label: string; ungraded: boolean; reason?: string | null } | null;
   /** The owner organization and brand (console rows, the viewer's own rows and other organizations' shared rows). */
   organizationId?: string | null;
   organizationName?: string | null;
@@ -175,6 +180,24 @@ export type DirectoryRow = {
 
 export type DirectoryPull = { rank: number; bucket: PromoBucket; lists: number; measured: string };
 
+/**
+ * A promo's type as people see it: its publication's type (publication_types, e.g. "Back-end", "Pro"), else its
+ * Promo Model bucket ("Front-end" / "Back-end"), else null. Never the analyzer's offer format ("Mega-Bundle VSL"):
+ * that is a secondary "Format" detail on the promo record.
+ */
+export function promoTypeLabel(row: Pick<DirectoryRow, "publicationType" | "bucket">): string | null {
+  if (row.publicationType?.label) return row.publicationType.label;
+  if (row.bucket === "front_end") return "Front-end";
+  if (row.bucket === "back_end") return "Back-end";
+  return null;
+}
+
+/** The Tier cell of a promo with no Reporting result yet: "Pending" (a Pro / ungraded type shows "Not graded"). */
+export const TIER_PENDING = { label: "Pending", title: "Tier comes from the first 30 days of sales in Reporting" } as const;
+
+/** The secondary line under a promo's title in the directory: "Brand: <brand>" (null when the brand is unknown). */
+export const brandLine = (row: Pick<DirectoryRow, "brandName">): string | null => (row.brandName?.trim() ? `Brand: ${row.brandName.trim()}` : null);
+
 export type DirectorySort = "mail_desc" | "mail_asc" | "title" | "tier";
 export const DIRECTORY_SORTS: readonly DirectorySort[] = ["mail_desc", "mail_asc", "title", "tier"];
 
@@ -186,7 +209,8 @@ export type DirectoryFilters = {
   publisherId: string;
   publicationId: string;
   guruId: string;
-  type: PromoBucket | "";
+  /** A publication type key: front_end / back_end filter by the promo's Promo Model bucket; any other key (pro) by its publication's type. */
+  type: string;
   /** A tier, "none" (no result yet), or "". */
   tier: DirectoryTier | "none" | "";
   /** A band, "none" (not predicted), or "". */
@@ -245,7 +269,7 @@ export function parseDirectoryParams(params: Params): DirectoryQuery {
       publisherId: uuidParam(read(params, "pid")),
       publicationId: uuidParam(read(params, "pubid")),
       guruId: uuidParam(read(params, "guru")),
-      type: type === "front_end" || type === "back_end" ? type : "",
+      type: /^[a-z][a-z0-9_]{0,39}$/.test(type) ? type : "",
       tier: (DIRECTORY_TIERS as readonly string[]).includes(tier) || tier === "none" ? (tier as DirectoryTier | "none") : "",
       band: band === "low" || band === "middle" || band === "high" || band === "none" ? band : "",
       from: monthParam(read(params, "from")),
@@ -305,7 +329,7 @@ export function filterRows(rows: readonly DirectoryRow[], f: DirectoryFilters): 
     if (f.publisherId && r.publisherId !== f.publisherId) return false;
     if (f.publicationId && r.publicationId !== f.publicationId) return false;
     if (f.guruId && !(r.guruIds ?? []).includes(f.guruId)) return false;
-    if (f.type && r.bucket !== f.type) return false;
+    if (f.type && (f.type === "front_end" || f.type === "back_end" ? r.bucket !== f.type : r.publicationType?.key !== f.type)) return false;
     if (f.tier && (f.tier === "none" ? r.tier !== null : r.tier !== f.tier)) return false;
     if (f.band && (f.band === "none" ? r.prediction !== null : r.prediction?.band !== f.band)) return false;
     if (f.org === "ours" ? r.scope !== "ours" : f.org === "others" ? r.scope !== "shared" : f.org && r.organizationId !== f.org) return false;

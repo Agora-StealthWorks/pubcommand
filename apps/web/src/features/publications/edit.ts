@@ -3,10 +3,13 @@ import { EDITOR_FIELDS, PUBLICATION_FIELDS, type FieldDef } from "../../../../..
 import { PUBLISHER_TYPES, isOneOf } from "../../../../../modules/ispy/index";
 import { ispyDb } from "../ispy/db";
 import { pushRegistryToSetup, setupRecordNotice, warningText } from "../ispy/setup-sync";
+import { ensureSetupEditorsForGuru, setupEditorsNotice } from "../ispy/setup-editors";
 import { clearRegistryCache, normalizeName, normalizePubCode, recheckReviewsNamed, refreshPromoTypes } from "../promo-model/registry-links";
 import { formFrom, saveEditorRecord, savePublicationRecord } from "../pubsetup/records";
 import { GURU_ROLE_LABELS, isGuruRole } from "./guru-roles";
 import { applyRegistryBrandLink, renameOrgBrandOf } from "./org-brand";
+import { parseTypeInput } from "../publication-types/core";
+import { loadPublicationTypes } from "../publication-types/store";
 
 /**
  * Editing a record from its profile (console → Publications → a publisher, brand, publication or guru). Every edit
@@ -106,8 +109,10 @@ export async function editPublicationIdentity(actorId: string, id: string, v: Va
   const p = await ispyDb((tx) => tx.ispyPublication.findFirst({ where: { id, deletedAt: null }, select: { name: true, code: true, funnel: true, publisherId: true, linkedOrganizationId: true, publisher: { select: { linkedOrganizationId: true } } } }));
   if (!p) return { ok: false, error: "That publication no longer exists." };
   const code = normalizePubCode(str(v, "code", 40)) || null;
-  const funnelRaw = str(v, "funnel");
-  const funnel = funnelRaw === "front_end" || funnelRaw === "back_end" ? funnelRaw : null;
+  // The publication type: a key from Console → Admin Settings → Publication types (its archived type stays valid).
+  const parsedType = parseTypeInput(await loadPublicationTypes(), str(v, "funnel"), p.funnel);
+  if ("error" in parsedType) return { ok: false, error: parsedType.error };
+  const funnel = parsedType.key;
   if (code) {
     const clash = await ispyDb((tx) => tx.ispyPublication.findFirst({ where: { publisherId: p.publisherId, code, deletedAt: null, NOT: { id } }, select: { name: true } }));
     if (clash) return { ok: false, error: `${clash.name} already has the pub code ${code} under this publisher.` };
@@ -219,6 +224,7 @@ export async function editGuruBio(actorId: string, guruId: string, editorId: str
 /**
  * Switch a guru's role on a publication (Editor ↔ Contributor) from the guru's or the publication's profile. The link
  * becomes the staff's (source staff), so the publications.auto-map job never changes it again. Audited on the guru.
+ * Made an editor: the guru becomes an editor of the publication's Publication Setup record (setup-editors.ts).
  */
 export async function setGuruPublicationRole(actorId: string, guruId: string, publicationId: string, role: string): Promise<EditResult> {
   if (!isGuruRole(role)) return { ok: false, error: "Pick Editor or Contributor." };
@@ -234,7 +240,8 @@ export async function setGuruPublicationRole(actorId: string, guruId: string, pu
   await ispyDb((tx) => tx.ispyGuruPublication.update({ where: { guruId_publicationId: { guruId, publicationId } }, data: { role, source: "staff" } }));
   clearRegistryCache();
   await audit(actorId, "ispy.guru.role_changed", "ispy_guru", guruId, link.guru.publisher?.linkedOrganizationId ?? null, { publicationId, from: link.role, to: role, via: "profile" });
-  return { ok: true, notice: `${link.guru.name} is now ${label} on ${link.publication.name}.` };
+  const editors = role === "editor" ? setupEditorsNotice(await ensureSetupEditorsForGuru(guruId, actorId, "guru_made_editor")) : null;
+  return { ok: true, notice: [`${link.guru.name} is now ${label} on ${link.publication.name}.`, editors].filter(Boolean).join(" ") };
 }
 
 /** A person confirms a publisher the publications.auto-map job set (publisher_source auto or curated → staff). */
