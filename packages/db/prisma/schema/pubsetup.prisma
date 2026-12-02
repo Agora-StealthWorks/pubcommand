@@ -127,6 +127,9 @@ model PubEditor {
   /// The Publications registry guru this editor is (resolved from the name; never created from it). Null = not matched.
   ispyGuruId       String?                @map("ispy_guru_id") @db.Uuid
   ispyGuru         IspyGuru?              @relation(fields: [ispyGuruId], references: [id], onDelete: SetNull)
+  /// Where it came from: null = staff; "publications_registry" = made from a registry guru (setup-editors sync).
+  /// Brand websites leave registry-made editors out until they have a short bio.
+  source           String?
   createdById      String?                @map("created_by_id") @db.Uuid
   updatedById      String?                @map("updated_by_id") @db.Uuid
   createdAt        DateTime               @default(now()) @map("created_at")

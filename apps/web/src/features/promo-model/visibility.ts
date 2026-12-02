@@ -10,9 +10,9 @@
  * 20261201200000_promo_visibility), so it follows every change of links, creative codes and registry organization
  * links with no cache to recompute (migration 20261201230100 removed the console-workspace special case: console promos
  * follow the same rule). The rule, in order: a market promo (external) → all;
- * a creative code → all; no publication and no publisher →
- * organization; a linked publication or publisher the reader cannot see (RLS) or that is deleted → organization (fail
- * closed); its publication (else its publisher) linked to a PubCommand organization → organization; otherwise (not on
+ * a creative code → all; a linked publication or publisher the reader cannot see (RLS) or that is deleted →
+ * organization (fail closed); a capture of a public mailing (source intel-video:, intel-email: or ispy-, migration
+ * 20261202170000) → all; no publication and no publisher → organization; its publication (else its publisher) linked to a PubCommand organization → organization; otherwise (not on
  * PubCommand) → all.
  */
 import { appendOrgAudit, appendPlatformAudit, platformTx, type Prisma } from "@pubcommand/db";

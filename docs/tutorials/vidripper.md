@@ -24,11 +24,11 @@ Your captures are private to your brand. Other organizations never see them.
    *You'll see:* a **Capture a video** box at the top and your list of captures below.
 
 2. Paste the page or video link. It can be a sales page, a webinar replay, or a YouTube, Vimeo, Wistia, Vidalytics or Brightcove video.
-3. Optional: type the **Creative code**.
+3. Type the **Creative code** if you have it. It becomes the promo's name in Promo Analyzer.
 4. Click **Capture**.
    *You'll see:* the video in the list as **Queued**, then **Capturing**, then **Done**. Long videos can take several minutes, and only one capture runs at a time. The page updates by itself.
 
-**What happens in the background:** VidRipper finds the video, writes the transcript, takes 12 screenshots and writes an AI summary. If Promo Analyzer is turned on for your organization, the transcript is **sent there for a review automatically**.
+**What happens in the background:** VidRipper finds the video, writes the transcript, takes 12 screenshots and writes an AI summary. If Promo Analyzer is turned on for your organization and the video has a **creative code** or a **promo name**, the transcript is **sent there for a review automatically**. The promo is named by its creative code (or the promo name you typed), never by its headline. Without either, the video's page says **Name this promo (or add its creative code) to send it to the Promo Analyzer.** Promos sent from VidRipper are shown to all organizations, because they already mailed publicly.
 
 **Link didn't work?** Pages behind a sign-in, robot-protected pages and click-to-load players can't be read from a link. Use the Chrome extension instead (see "Install the PubCommand Extension for Chrome").
 
@@ -42,7 +42,8 @@ Your captures are private to your brand. Other organizations never see them.
 ## Name it and set the publisher
 
 1. Open the video.
-2. Type a **Promo name** and the **Creative code**, then click **Save**.
+2. Type a **Promo name** and the **Creative code**, then click **Save**. Use the name your team uses, not the headline.
+   *You'll see:* if the video was waiting for a name, it is sent to Promo Analyzer now. The promo there is named by the creative code, or by the promo name when there is no code.
    *You'll see:* with a creative code, the promo's **Real-world results** from Reporting (grade, lists, mail date, and orders and revenue for your own publications) as soon as Reporting has sales for that code. Spaces and dashes in the code don't matter: `IMCBLACK26-1` matches `IMCBLACK26 - 1`.
 3. Pick the **Publisher** (and brand or publication, if you know them), then click **Set publisher**.
    *You'll see:* the video's Promo Analyzer promo moves to the same publisher and publication from the **Publications**
@@ -50,7 +51,8 @@ Your captures are private to your brand. Other organizations never see them.
 
 ## Send it to Promo Analyzer by hand
 
-If it wasn't sent automatically, open the video and click **Send transcript to Promo Analyzer**.
+If it wasn't sent automatically, open the video and click **Send transcript to Promo Analyzer**. If the video has no creative code and no promo name yet, type a **Promo name** in the box above the button first.
+
 
 ## Find a video
 

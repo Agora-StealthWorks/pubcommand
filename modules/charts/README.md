@@ -55,6 +55,11 @@ JPG, SVG (optionally with embedded subset fonts), vector PDF or AI (Illustrator-
   arrow can follow the move (`perfColor`): the Up color on a gain, Down on a loss, and a losing arrow points down.
 - **Compare line labels:** `lineLabels` names each line at its right end; labels dragged in the editor keep their
   spot (`lineLabelPos`).
+- **OxfordHub templates** (`oxfordhub-templates.ts`, converted by `oxfordhub.ts`): the old OxfordHub Chart Builder's
+  templates as they were live on 2026-12-02. Promo ones go to every organization; org-only ones carry `orgs`
+  (`templates.ts` `ORG_TARGETS`: `oxford-group` = organization name or slug "Oxford"; `mta` = organization or a brand
+  named Monument Traders Alliance / MTA). `startersFor()` picks an organization's starters; seeding stays create-only.
+  Old logos are not carried over. `theme.yAxis.fit = "tight"` is the old app's tight "Fit the data".
 - **Sizes:** the presets or a custom width × height (200-4000 px).
 - **Ticker search:** provider symbol search (Massive + Tiingo) plus built-in index and coin names, cached a day.
 

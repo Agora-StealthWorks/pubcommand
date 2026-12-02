@@ -80,7 +80,7 @@ export type PromoReportingResult = {
    * publication of the viewer's organization (a publisher or publication linked to it). Null when no row qualifies or
    * no viewer was given: typing another organization's creative code never reveals its money.
    */
-  money: { orders: number; revenue: number } | null;
+  money: { orders: number; revenue: number; /** All time: every sale of the codes (same own-publication rule). */ ordersAll: number; revenueAll: number } | null;
 };
 
 /**
@@ -95,7 +95,7 @@ export async function loadReportingResult(codeKeys: Iterable<string | null | und
   const moneyAll = options.moneyAll === true;
   const { summary, pulls } = await platformTx(async (tx) => {
     const [summary, pulls] = await Promise.all([
-      tx.$queryRaw<{ rows: number; firstSale: Date; lastSale: Date; mailDates: Date[]; lists: number; ownRows: number; orders30: number; revenue30Cents: number; codes: string[] }[]>`
+      tx.$queryRaw<{ rows: number; firstSale: Date; lastSale: Date; mailDates: Date[]; lists: number; ownRows: number; orders30: number; revenue30Cents: number; ordersAll: number; revenueAllCents: number; codes: string[] }[]>`
         WITH own_codes AS (
           -- The viewer's pub codes: publications of a publisher (or publication) linked to the viewer's organization,
           -- the same join as orgReportsThroughReporting. Empty when there is no viewer.
@@ -115,6 +115,8 @@ export async function loadReportingResult(codeKeys: Iterable<string | null | und
           (count(*) FILTER (WHERE s.own))::int AS "ownRows",
           COALESCE(sum(s.orders) FILTER (WHERE s.own AND s.sale_date < f.first + 30), 0)::float8 AS orders30,
           COALESCE(sum(s.revenue_cents) FILTER (WHERE s.own AND s.sale_date < f.first + 30), 0)::float8 AS "revenue30Cents",
+          COALESCE(sum(s.orders) FILTER (WHERE s.own), 0)::float8 AS "ordersAll",
+          COALESCE(sum(s.revenue_cents) FILTER (WHERE s.own), 0)::float8 AS "revenueAllCents",
           array_agg(DISTINCT s.creative_code ORDER BY s.creative_code) AS codes
         FROM s CROSS JOIN f
         GROUP BY f.first`,
@@ -145,7 +147,7 @@ export async function loadReportingResult(codeKeys: Iterable<string | null | und
     mailMonths,
     lists: summary.lists,
     pull,
-    money: (moneyAll || moneyFor) && summary.ownRows > 0 ? { orders: Number(summary.orders30), revenue: Number(summary.revenue30Cents) / 100 } : null,
+    money: (moneyAll || moneyFor) && summary.ownRows > 0 ? { orders: Number(summary.orders30), revenue: Number(summary.revenue30Cents) / 100, ordersAll: Number(summary.ordersAll), revenueAll: Number(summary.revenueAllCents) / 100 } : null,
   };
 }
 

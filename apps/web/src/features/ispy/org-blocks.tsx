@@ -2,6 +2,8 @@ import Link from "next/link";
 import type { PromoAnalyzerBlock } from "../intel/promo-analyzer-access";
 import { PromoAnalyzerBlockedNotice } from "../intel/promo-analyzer-notice";
 import { reportIspyAction, sendIspyToAnalyzerAction } from "./org-actions";
+import { NAME_NEEDED } from "../promo-model/capture-title";
+
 
 const button = "inline-flex min-h-10 items-center justify-center rounded-md border px-3 text-sm font-semibold";
 
@@ -21,6 +23,17 @@ export function AnalyzerPanel({ targetType, targetId, feed, back, existingPromoI
       <input type="hidden" name="targetId" value={targetId} />
       <input type="hidden" name="feed" value={feed} />
       <input type="hidden" name="back" value={back} />
+      <div className="mb-2 grid min-w-0 gap-2 sm:grid-cols-2">
+        <label className="block min-w-0 text-xs font-medium text-ink">
+          Creative code
+          <input name="creativeCode" maxLength={120} placeholder="e.g. WBIL6B01" className="mt-1 block min-h-10 w-full min-w-0 rounded-md border border-line bg-white px-2 font-mono text-sm" />
+        </label>
+        <label className="block min-w-0 text-xs font-medium text-ink">
+          Promo name
+          <input name="promoName" maxLength={200} placeholder="The name your team uses" className="mt-1 block min-h-10 w-full min-w-0 rounded-md border border-line bg-white px-2 text-sm" />
+        </label>
+      </div>
+      <p className="mb-2 text-xs text-muted">{NAME_NEEDED}</p>
       <button type="submit" className={`${button} border-accent bg-accent text-white hover:bg-[#1e40af]`}>
         Send to Promo Analyzer
       </button>

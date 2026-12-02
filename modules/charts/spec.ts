@@ -182,6 +182,8 @@ export type YAxis = {
   line: boolean;
   /** Growth of $N: plot what N invested at the first bar would be worth. null = the price. */
   growth: number | null;
+  /** Fit the data: nice = round out to clean numbers; tight = hug the high and low so the move fills the plot. */
+  fit: "nice" | "tight";
 };
 
 /** The date (x) axis. */
@@ -498,7 +500,7 @@ export const DEFAULT_TEXT_STYLE: TextStyle = { size: 48, weight: 700, color: "#f
 export const DEFAULT_CALLOUT_STYLE: TextStyle = { size: 40, weight: 700, color: "#0b1220", uppercase: false };
 export const DEFAULT_DOT_LABEL_STYLE: TextStyle = { size: 36, weight: 700, color: "#ffffff", uppercase: false };
 
-export const DEFAULT_Y_AXIS: YAxis = { prefix: null, suffix: "", min: null, max: null, ticks: 5, decimals: -1, title: "", line: false, growth: null };
+export const DEFAULT_Y_AXIS: YAxis = { prefix: null, suffix: "", min: null, max: null, ticks: 5, decimals: -1, title: "", line: false, growth: null, fit: "nice" };
 export const DEFAULT_X_AXIS: XAxis = { dates: "auto", style: null, format: "auto", density: 1, title: "" };
 
 export const DEFAULT_THEME: Theme = {
@@ -612,6 +614,7 @@ export function normalizeTheme(value: unknown, base: Theme = DEFAULT_THEME): The
       title: str(y.title, by.title, 80),
       line: bool(y.line, by.line),
       growth: nullableNum(y.growth, by.growth, 0.01, 1e12),
+      fit: pick(y.fit, ["nice", "tight"] as const, by.fit ?? "nice"),
     },
     xAxis: {
       dates: pick(x.dates, DATE_LABELS, bx.dates),

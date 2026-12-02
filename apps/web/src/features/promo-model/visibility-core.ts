@@ -10,7 +10,7 @@ export const VISIBILITY_LABEL: Record<PromoVisibility, string> = {
 
 /** The rule in plain words (console Sharing page, organization Settings, docs). */
 export const VISIBILITY_RULE =
-  "By default a promo with a creative code, or from a publisher that is not on PubCommand, is shown to all organizations; a promo of a PubCommand organization's publication without a creative code stays with its organization. Platform admins can change each promo.";
+  "By default a promo with a creative code, a promo captured from a public mailing (VidRipper, Intel or iSpy), or a promo from a publisher that is not on PubCommand, is shown to all organizations; a promo of a PubCommand organization's publication without a creative code stays with its organization. Platform admins can change each promo.";
 
 export const isVisibility = (value: unknown): value is PromoVisibility => typeof value === "string" && (PROMO_VISIBILITIES as readonly string[]).includes(value);
 

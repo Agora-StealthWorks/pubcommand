@@ -19,7 +19,8 @@ import { linkEmail, linkVideo, loadTopics, mergeEntities, relinkAll } from "./re
 import { lastCompleteWeek, sendBrandDigest } from "./scheduled";
 import { drainExtractions, rematchEmailPublishers } from "./server";
 import { readSettings, writeSettings } from "./settings";
-import { drainVideoQueue, queueVideo, runVideoExtraction, sendVideoToPromoAnalyzer } from "./video";
+import { autoAnalyzePromo, drainVideoQueue, queueVideo, runVideoExtraction, sendVideoToPromoAnalyzer } from "./video";
+import { capturePromoTitle, typedPromoName } from "../promo-model/capture-title";
 import { retier } from "../promos/insights";
 import { resolvePublisherAssignment, type PublisherAssignment } from "./video-publisher";
 import { relinkHandoffPromo } from "../promo-model/registry-links";
@@ -69,10 +70,12 @@ export async function updateVideoPromo(formData: FormData) {
   if (typed && !creativeCode) go(`/vidripper/${video.id}`, { error: "The creative code can only have letters, digits and - _ . / (several codes: separate them with commas)." });
   const db = tenantDb(scope.organizationId);
   await db.intelVideo.updateMany({ where: { id: video.id }, data: { promoName, creativeCode } });
+  // The promo's title: the creative code, else the name typed here (never the headline; capture-title.ts).
+  const title = capturePromoTitle({ creativeCode, promoName, headline: video.headline, notNames: [video.title] });
   if (video.analyzerPromoId) {
     await db.promo.updateMany({
       where: { id: video.analyzerPromoId, deletedAt: null },
-      data: { ...(promoName ? { title: promoName } : {}), promoCode: creativeCode },
+      data: { ...(title ? { title } : {}), promoCode: creativeCode },
     });
     await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "promo.updated", targetType: "promo", targetId: video.analyzerPromoId });
     if (creativeCode !== video.creativeCode) await retier(scope.organizationId, scope.brand.id).catch(() => undefined);
@@ -84,6 +87,10 @@ export async function updateVideoPromo(formData: FormData) {
     targetId: video.id,
     metadata: { promoName, creativeCode },
   });
+  // A capture that waited for a name or a creative code is sent to Promo Analyzer now (as new captures are).
+  if (!video.analyzerPromoId && title && video.transcript.trim().length >= 200) {
+    after(() => autoAnalyzePromo({ organizationId: scope.organizationId, brand: scope.brand, videoId: video.id, actorId: scope.actorId, transcript: video.transcript }));
+  }
   go(`/vidripper/${video.id}`, { notice: creativeCode && creativeCode !== video.creativeCode ? `Saved. Creative code ${creativeCode} links this promo's stats.` : "Saved." });
 }
 
@@ -216,7 +223,14 @@ export async function sendVideoToAnalyzer(formData: FormData) {
   const video = await ownVideo(scope, text(formData, "videoId", 40));
   const refused = await promoAnalyzerRefusal();
   if (refused) go(`/vidripper/${video.id}`, { error: refused });
-  const result = await sendVideoToPromoAnalyzer({ organizationId: scope.organizationId, brand: scope.brand, videoId: video.id, actorId: scope.actorId });
+  // A promo name typed on the send form (the capture had no creative code and no name) is saved on the capture first.
+  const typedName = typedPromoName(text(formData, "promoName", 200), [video.headline, video.title]);
+  if (typedName) {
+    await tenantDb(scope.organizationId).intelVideo.updateMany({ where: { id: video.id }, data: { promoName: typedName } });
+    await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "intel.video.updated", targetType: "intel_video", targetId: video.id, metadata: { promoName: typedName } });
+  }
+  const result = await sendVideoToPromoAnalyzer(
+{ organizationId: scope.organizationId, brand: scope.brand, videoId: video.id, actorId: scope.actorId });
   if ("error" in result) go(`/vidripper/${video.id}`, { error: result.error });
   after(result.start);
   redirect(`/promo-studio/${result.promoId}`);

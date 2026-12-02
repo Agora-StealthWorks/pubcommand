@@ -36,3 +36,14 @@ arrow, label drag offset, date grid and smaller items.
 - No formatter is configured in the repo: running prettier with defaults rewraps files to 80 columns. Use
   `--print-width 180` if you must format.
 - `pnpm` is not on PATH in the desktop shell; `npx -y pnpm@10.33.4` works for `pnpm turbo …`.
+
+## Follow-up: OxfordHub templates imported (same day)
+- 30 templates from the live OxfordHub app: 19 promo to every organization, Oxford Club Clean to the Oxford Group,
+  10 to MTA (incl. the team's own: MTA Dark, First Move, Matt's Private Wire, Early Opportunities Light…).
+  Matched by organization/brand name (`ORG_TARGETS`) because production org ids were not reachable.
+- Added `yAxis.fit = "tight"` (the old app's tight "Fit the data") so the imported looks match.
+- **Lessons:** the old app's Postgres has no public proxy and `railway ssh` into containers is blocked here; its own
+  `/api/templates` (signed in through the user's Chrome, read with Claude in Chrome) was the way in. The app's
+  built-in browser pane has its own sign-ins, separate from Chrome. Check live rows, not code: 8 of the 22 built-in
+  templates had been edited in the old app after seeding (one renamed to "DPS Purple").
+- **Open:** logos from the old templates (MTA, First Move, Matt's Private Wire, XAI…) need re-adding with + Image.

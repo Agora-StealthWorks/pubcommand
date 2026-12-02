@@ -152,7 +152,8 @@ index; counts are the filtered length, no per-row queries), with the pure parts 
 - **Scopes** in the filter bar (`?scope=`): **Promos** (default) = every brand of the organization (a member limited
   to one brand sees only that brand; `membershipBrandId`) AND every promo other organizations share with all
   organizations (visibility "all", while the platform switch is on and the owner has not opted out; `sharing.ts`), in
-  one list. Other organizations' rows show the owner organization and brand, are marked read-only and open
+  one list. Other organizations' rows carry a small eye icon right after the title (where the "only your
+  organization" lock goes; tooltip "Another organization's promo: you can view it, not change it") and open
   `/promo-studio/shared/<id>`. **Organization** filter (`org`): all, `ours`, each organization with shared promos, or
   `others`; the **Ours only** button toggles `org=ours`; **Brand** (`brand`) follows the chosen organization. There
   is no separate shared tab any more: `?scope=shared` opens the list with `org=others`. **Market** (`market`) =
@@ -164,12 +165,18 @@ index; counts are the filtered length, no per-row queries), with the pure parts 
   promo record `/promo-studio/<id>` with every control (below, "The console has every control").
 - **Copy** filter (`copy=has|missing`): has copy = a promo version or source text. Rows without copy show
   "Copy needed".
-- Columns: Promo (title + gurus), Publisher, Pub, Creative code, Type, Mail date, Tier, Predicted. Publisher, Pub (the
+- Columns: Promo (title, then **Brand: <brand name>**, then gurus), Publisher, Pub, Creative code, Publication type,
+  Mail date, Tier, Predicted. The line under the title is the brand only (no publisher, no organization); in the
+  console table, where the Organization · Brand column has it, the brand line is left out. Publisher, Pub (the
   publication's pub code) and gurus come from the **Publications registry** links (`promos.publisher_ref_id`,
   `publication_ref_id`, `promo_gurus`); a promo not linked yet shows its legacy text greyed in italics (product, else
-  the creative code's first three letters). Type is the resolved bucket (staff override → publication funnel → promo
-  type → Jev), its source in the tooltip. A promo whose publication's type is its own group or not graded (**Pro**)
-  shows the type's name instead, read from the linked publication at display time (never stored on the promo). The
+  the creative code's first three letters). **Publication type** is the linked publication's type (Console → Admin
+  Settings → Publication types, e.g. "Back-end", "Pro"), else the resolved bucket (staff override → publication
+  funnel → promo type → Jev; its source in the tooltip), else "—" (`directory-core.ts#promoTypeLabel`). It is never the
+  analyzer's offer format ("Mega-Bundle VSL", `promos.promo_type`): the promo record shows that as a small
+  **Format: …** detail next to the type badge (and the shared profile as a Format row). A promo whose publication's
+  type is its own group or not graded (**Pro**) shows the type's name, read from the linked publication at display
+  time (never stored on the promo). The
   Type filter lists every publication type (Console → Admin Settings → Publication types): Front-end / Back-end
   filter by the bucket, other types (Pro) by the publication's type.
 - **Pro and other own-group types**: their promos have no bucket, are not scored ("Not graded yet: the Promo
@@ -178,14 +185,16 @@ index; counts are the filtered length, no per-row queries), with the pure parts 
   types and the model's groups"). The promo record shows the type and the reason; its Publication type override is
   read-only (a posted front-end / back-end choice is refused). The Directory's Tier cell shows "Not graded".
 - **Mail date**: Reporting's earliest `mail_date` across the promo's creative codes (`sales_records`, computed at read
-  time, `reporting-results.ts#loadReportingMailDates`), with later distinct mail dates shown as "again Sep 2025";
-  else the planned mail month (`promos.mail_month`, "planned"), else the testbed mail month
+  time, `reporting-results.ts#loadReportingMailDates`); the directory shows only this first mail date (re-mailings
+  are listed on the promo record, not in the table or cards); else the planned mail month (`promos.mail_month`, "planned"), else the testbed mail month
   (`model/artifacts/mail-months.json`) or the old run start date ("approx.", greyed). The sort uses the same date.
 - **Tier**: the current same-list pull (`promo_pulls`, `kind = current`, the promo's bucket; Reporting wins over the
-  testbed) → `pull_rank`: Top 10% ≥ 0.9, Upper 0.65–0.9, Middle 0.35–0.65, Lower 0.1–0.35, Bottom 10% < 0.1; "—"
-  with no result.
+  testbed) → `pull_rank`: Top 10% ≥ 0.9, Upper 0.65–0.9, Middle 0.35–0.65, Lower 0.1–0.35, Bottom 10% < 0.1. With no
+  result yet (new captures), a muted **Pending** with the tooltip "Tier comes from the first 30 days of sales in
+  Reporting" (`directory-core.ts#TIER_PENDING`); a Pro / ungraded type shows "Not graded" instead.
 - **Predicted**: the current prediction's band, with "backtest" unless its context is `pre_mail`.
-- Below 768px each promo is a tappable card (title + gurus; publisher · pub · code · type · mail date; tier and
+- Below 768px each promo is a tappable card (title with its lock or eye icon, Brand: <brand>, gurus; pub · code ·
+  type · mail date; tier (or Pending) and
   predicted badges on the right) instead of the table, and the filter bar is a two-column grid (search, Ours/Market,
   the mail-month range and Apply full width; selects two per row). No sideways scroll at 390px. From 768px: the table.
 - Filter bar directly above the table, one row that wraps on narrower desktops: search (`q`: title, publisher, guru, publication,
@@ -270,6 +279,22 @@ platform and the organization. "Platform admins only" hides a promo from its own
 Word export, the Analyzer list, the wiki's promos box, organization agents). Organizations see no new control.
 
 ### Promos sent from Intel, VidRipper and iSpy
+
+**Their name** (`promo-model/capture-title.ts#capturePromoTitle`, Stephen, 2 Dec 2026): the creative code when the
+capture has one; else a promo name a person gave it (the video's Promo name field; the **Creative code** / **Promo
+name** fields on the Intel email page's and iSpy's Send to Promo Analyzer); never the headline or the subject line (a
+typed name equal to the headline, ignoring case and spacing, does not count). With neither, no promo is created: the
+send returns "Name this promo (or add its creative code) to send it to the Promo Analyzer." (shown on the capture
+page), and VidRipper's automatic send waits until someone saves a name or a creative code on the video's page, then
+sends it. The iSpy agent tool `ispy_send_to_analyzer` takes `creative_code` / `promo_name` the same way. Older promos
+still titled by their headline are renamed to their creative code by the manual job `promo-model.retitle-captures`
+(dry run supported; audited `promo.updated` per organization; a promo with no creative code keeps its title).
+
+**Who sees them**: a captured promo (`source` `intel-video:`, `intel-email:` or `ispy-`) is **All organizations** by
+default, even for a PubCommand organization's own publication: it already mailed publicly (`docs/PROMO-MODEL.md`, "Who
+sees a promo"). A platform admin's choice still wins, and a linked publisher or publication the reader cannot see
+keeps it Organization only.
+
 
 Promos made by **Send to Promo Analyzer** (Intel emails `intel/server.ts#sendToPromoAnalyzer`, VidRipper videos
 `intel/video.ts#sendVideoToPromoAnalyzer`, iSpy promos and copies `ispy/analyzer.ts#sendIspyToAnalyzer`) are created

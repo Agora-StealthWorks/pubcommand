@@ -542,10 +542,11 @@ export function DesignSections({ spec, update }: { spec: ChartSpec; update: Upda
         <Range label="How many labels" value={y.ticks} min={2} max={12} onChange={(v) => theme((th) => void (th.yAxis.ticks = v))} />
         <Select
           label="Range"
-          value={customRange ? "custom" : t.startAtZero ? "zero" : "fit"}
+          value={customRange ? "custom" : t.startAtZero ? "zero" : y.fit === "tight" ? "tight" : "fit"}
           options={
             [
-              ["fit", "Fit the data"],
+              ["fit", "Fit the data (round numbers)"],
+            ["tight", "Fit the data (tight)"],
               ["zero", "Start at 0"],
               ["custom", "Custom (min → max)"],
             ] as const
@@ -553,6 +554,7 @@ export function DesignSections({ spec, update }: { spec: ChartSpec; update: Upda
           onChange={(mode) =>
             theme((th) => {
               th.startAtZero = mode === "zero";
+              th.yAxis.fit = mode === "tight" ? "tight" : "nice";
               if (mode === "custom") {
                 th.yAxis.min = th.yAxis.min ?? 0;
                 th.yAxis.max = th.yAxis.max ?? 100;

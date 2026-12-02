@@ -41,6 +41,6 @@ summary: "Publish articles and pages on your brand's public site, and control wh
 
 ## Good to know
 
-- Publications, editors and logos come from Publication Setup.
+- Publications, editors and logos come from Publication Setup. An editor added from Publications shows on the website once it has a **Short bio** in Publication Setup.
 - **Homepage**, **Menus** and **Settings** control how the site looks and works.
 - **Members**, **Products & access** and **Free sign-ups** control who reads what.

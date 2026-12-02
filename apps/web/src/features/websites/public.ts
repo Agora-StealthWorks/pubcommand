@@ -9,6 +9,7 @@ import { resolveCustomHost } from "@/features/domains/resolve";
 import { getCategories, getEditors, getPublications, type Editor, type Publication, type PublicationCategory } from "@/features/pubsetup/read";
 import { menuFrom, publicBaseFor, sitePath, themeFrom, viewerFor, type MenuItem, type SiteTheme, type Viewer } from "../../../../../modules/websites/content";
 import { isFreePublication, orgTimezone, type SiteRow } from "./data";
+import { forWebsite } from "./editors";
 import { sortByCategory } from "../../../../../modules/pubsetup/categories";
 import { readMember, type SignedInMember } from "./members";
 
@@ -70,12 +71,12 @@ export const loadSite = cache(async (orgSlug: string, siteSlug: string): Promise
   // Signed-in staff, or a signed preview link for this site (works on a custom domain, where the sign-in cookie is not sent).
   const staff = (await requestHasPreviewToken(org.id, `website:${site.id}`)) || (await isStaffPreviewer(orgSlug));
   if (site.status !== "live" && !staff) return null;
-  const [brand, branding, timeZone, unsorted, editors, request, categories] = await Promise.all([
+  const [brand, branding, timeZone, { publications: unsorted, editors }, request, categories] = await Promise.all([
     db.brand.findFirst({ where: { id: site.brandId }, select: { name: true } }),
     db.pubBrandBranding.findFirst({ where: { brandId: site.brandId }, select: { logoMime: true, logoOnDarkMime: true } }),
     orgTimezone(org.id),
-    getPublications(org.id, site.brandId, { activeOnly: true }),
-    getEditors(org.id, site.brandId, { activeOnly: true }),
+    // Editors added from Publications show once they have a short bio; contributor-only gurus never (./editors).
+    Promise.all([getPublications(org.id, site.brandId, { activeOnly: true }), getEditors(org.id, site.brandId, { activeOnly: true })]).then(([pubs, eds]) => forWebsite(org.id, eds, pubs)),
     currentRequest(),
     getCategories(org.id, site.brandId),
   ]);

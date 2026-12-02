@@ -212,9 +212,20 @@ An organization's Promo Directory (`/promo-studio`) shows, by default, **its own
 every promo other organizations share with all organizations** in one list (`directory.ts#listDirectory`, scope
 `ours`: two collection reads, the second with `sharedFor`). There is no separate "Shared by other organizations" tab:
 
-- Rows from other organizations carry the **owner organization's name** (and brand) under the title, are marked
-  read-only and open `/promo-studio/shared/<id>`. Own rows open the promo record as before. An organization's list has
-  no Organization · Brand column and no Organization or Brand filter (the console keeps both); **Ours only** stays.
+- Under each title is one short line, **Brand: <brand name>** (no publisher, no organization; Stephen, 2 Dec 2026),
+  then the gurus (the table has no Guru column). When the console's Organization · Brand column is shown, the table
+  leaves the brand line out (the column has it); phone cards always show it. Rows from other organizations carry a
+  small **eye icon** right after the title, where the lock goes (tooltip "Another organization's promo: you can view
+  it, not change it"), and open `/promo-studio/shared/<id>`. Own rows open the promo record as before. An
+  organization's list has no Organization · Brand column and no Organization or Brand filter (the console keeps both);
+  **Ours only** stays.
+- **Publication type** column: the linked publication's type from Console → Admin Settings → Publication types (e.g.
+  Back-end, Pro), else the Promo Model bucket, else "—" (`directory-core.ts#promoTypeLabel`). It is never the
+  analyzer's offer format ("Mega-Bundle VSL"): the promo record shows that as a small **Format** detail.
+- **Mail date**: only the first mail date (Reporting's earliest, else the planned or approximate month). Re-mailings
+  are not listed in the directory; the promo record still says when it was mailed again.
+- **Tier**: a promo with no Reporting result yet shows a muted **Pending** (tooltip "Tier comes from the first 30 days
+  of sales in Reporting"); a Pro or other ungraded type shows **Not graded**.
 - A **lock** marks an own promo no other organization can see (`DirectoryRow.orgOnly`, organization view only): its
   visibility in effect is not "All organizations", or (for a promo of ours, not market) the platform sharing switch or
   the organization's own sharing is off. The list computes the default visibility for its own promos for this
@@ -295,7 +306,8 @@ Every promo has one **visibility** (`features/promo-model/visibility.ts`). It re
 
 - **Organization only** (`organization`): only the owning organization sees it (and the console).
 - **All organizations** (`all`): every organization sees it, read-only, in its Promo Directory's one list (marked
-  with the owner organization's name) and on `/promo-studio/shared/<id>` (market promos in the **Market** tab
+  with an eye icon) and on
+ `/promo-studio/shared/<id>` (market promos in the **Market** tab
   instead): no money, and the copy only when the owner shares it (**Include the copy**).
 - **Platform admins only** (`platform`): only the console sees it. It is hidden from every organization, **the owner
   included**: its own directory, the promo's page (and its Word export, files, live analysis and Package pages), the
@@ -306,13 +318,19 @@ Every promo has one **visibility** (`features/promo-model/visibility.ts`). It re
 **The default** (when no platform admin has chosen), in this order:
 1. a market promo (`ownership` external) → All organizations;
 2. a promo with a creative code (a `promo_codes` creative row) → All organizations;
-3. no publication and no publisher → Organization only;
-4. a linked publication or publisher the reader cannot see (row-level security, deleted, or the publication's
+3. a linked publication or publisher the reader cannot see (row-level security, deleted, or the publication's
    publisher missing) → Organization only: the rule fails closed, so a hidden or deleted registry row never makes a
    promo All organizations. A deleted publication or publisher counts as not linked;
-5. its publication (else its publisher) is linked to a PubCommand organization (registry `linked_organization_id`) →
+4. a **captured promo** (`promos.source` starts with `intel-video:` (VidRipper / Intel video), `intel-email:` (Intel
+   email Send to Promo Analyzer) or `ispy-` (iSpy Send to Promo Analyzer)) → All organizations: it already mailed
+   publicly, so it is shared even when its publication belongs to a PubCommand organization (migration
+   `20261202180000_capture_promo_default_visibility`, Stephen, 2 Dec 2026: "VidRipper promos should not be
+   organizational only");
+5. no publication and no publisher → Organization only;
+6. its publication (else its publisher) is linked to a PubCommand organization (registry `linked_organization_id`) →
    Organization only;
-6. otherwise (Brownstone, competitors and other houses that are not on PubCommand) → All organizations.
+7. otherwise (Brownstone, competitors and other houses that are not on PubCommand) → All organizations.
+
 
 Console-workspace promos follow the same rule (migration `20261201230100_console_promo_default_visibility`, Stephen,
 1 Dec 2026: "it doesn't need to be siloed unless those permissions are set that way"). The earlier special default
@@ -721,7 +739,7 @@ Nothing in the "Promo model" folder, and no result, lesson or Brain note, ever r
 ## Where things live
 
 - Code: `apps/web/src/features/promo-model` — `overview/` (How the model works), `playground/` (the reader playground), `pull.ts` and `run-pull.ts` (the result), `readers/` (blind readers and the firewall), `rules.ts` (the rules), `tracking.ts` (the report, pure), `brain-notes.ts` (note text), `run-brain.ts` (loading and writing notes), `actions.ts` (Update Brain notes), `artifacts.ts` (the model files and the production version), `versions.ts` (registering versions and experiments at boot).
-- Jobs: `promo-model.playground` (every minute; idle unless a playground run is queued), `promo-model.model-watch` (weekly), `promo-model.pull` (nightly, 11:13 PM Eastern), `promo-model.brain` (monthly, 1st at 6:47 AM Eastern), `promo-model.backfill` (manual only; `backfill.ts`; links the registry after), `promo-model.copy-import` (manual only, with a dry run; `copy-import.ts`), `promo-model.results-records` (manual only, with a dry run; `results-records.ts`), `promo-model.score-unscored` (every 10 minutes, idle unless a manual run started it; dry run; `score-unscored.ts`), `promo-model.link-registry` (nightly; `registry-links.ts`; re-checks the review list at its end), `promo-model.reresolve-reviews` (manual only, with a dry run; `registry-links.ts#recheckOpenReviews`), `promo-model.reteach-notes` (weekly, with a dry run; no AI; `features/promos/reteach.ts`).
+- Jobs: `promo-model.playground` (every minute; idle unless a playground run is queued), `promo-model.model-watch` (weekly), `promo-model.pull` (nightly, 11:13 PM Eastern), `promo-model.brain` (monthly, 1st at 6:47 AM Eastern), `promo-model.backfill` (manual only; `backfill.ts`; links the registry after), `promo-model.copy-import` (manual only, with a dry run; `copy-import.ts`), `promo-model.results-records` (manual only, with a dry run; `results-records.ts`), `promo-model.score-unscored` (every 10 minutes, idle unless a manual run started it; dry run; `score-unscored.ts`), `promo-model.link-registry` (nightly; `registry-links.ts`; re-checks the review list at its end), `promo-model.reresolve-reviews` (manual only, with a dry run; `registry-links.ts#recheckOpenReviews`), `promo-model.retitle-captures` (manual only, with a dry run; `retitle-captures.ts`: renames VidRipper / Intel video and Intel email promos still titled by their headline to their creative code, audited `promo.updated`), `promo-model.reteach-notes` (weekly, with a dry run; no AI; `features/promos/reteach.ts`).
 - The complete collection and sharing: `collection.ts` (the directory's one read), `visibility.ts` (who sees a promo, the Visibility dropdown's save and audits; `visibility-actions.ts`), `sharing.ts` (the two switches), `shared.ts` (the read-only profile), `sharing-actions.ts`.
 - Pages: `apps/web/src/app/sites/admin/promo-model` (Tracking with How the model works, Rules, Duplicates, Playground, Sharing), in the console sidebar as **Promo model**; `/promo-studio/shared/<id>` (organization sites) for another organization's promo, read-only; the console opens every promo at `/promo-studio/<id>` with full controls (`features/promos/record-scope.ts`).
 - Tables: `promo_predictions`, `promo_pulls`, `promo_readings`, `promo_model_versions`, `promo_model_experiments` (platform tables, `docs/ARCHITECTURE.md`); notes in `main_brain_notes`.
