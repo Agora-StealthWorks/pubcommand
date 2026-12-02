@@ -9,7 +9,7 @@ import { rawPrisma, tenantDb, TenantIsolationError } from "@pubcommand/db";
 import { approveCandidate, previewRuleOnRecent } from "./admin";
 import { ispyDb } from "./db";
 import { ingestAndProcess } from "./pipeline";
-import { feedCounts, feedFacets, getCopy, getEmail, listFeed } from "./read";
+import { countFeed, feedCounts, feedFacets, getCopy, getEmail, listFeed } from "./read";
 
 process.env.DATABASE_URL ??= "postgresql://postgres:postgres@127.0.0.1:5432/pubcommand";
 delete process.env.ANTHROPIC_API_KEY;
@@ -135,6 +135,13 @@ describe("iSpy shared data", () => {
     expect(affiliate.rows[0]!.reuse).toContain("first sent internal");
     const other = await listFeed({ orgId: null, feeds: ["FINPUB"] }, { kind: "INTERNAL", publisherId: ids.mta });
     expect(other.total).toBe(1);
+    // The console Inbox: "From pubs" is every non-affiliate send; affiliate sends stay on their own tab.
+    const staff = { orgId: null, feeds: ["FINPUB" as const] };
+    const pubs = await listFeed(staff, { kind: "PUBS", publisherId: ids.mta });
+    expect(pubs.rows.length).toBeGreaterThanOrEqual(1);
+    expect(pubs.rows.every((r) => r.kind !== "AFFILIATE")).toBe(true);
+    expect(await countFeed(staff, { kind: "PUBS", publisherId: ids.mb })).toBe(0);
+    expect(await countFeed(staff, { kind: "AFFILIATE", publisherId: ids.mb })).toBeGreaterThanOrEqual(1);
     const facets = await feedFacets(viewer, { publicationId: ids.totd });
     expect(facets.lists.map((l) => l.id)).toEqual([ids.free]);
     // Organizations never see where mail comes from; staff (platform view) do.

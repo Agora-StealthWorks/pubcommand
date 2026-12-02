@@ -121,7 +121,17 @@ export const ADMIN_NAV: AdminNavEntry[] = [
       { href: "/publications/manage", label: "Manage", description: "The full editor: groups, publishers, brands, publications, lists, inboxes and merging.", permissions: [PLATFORM_PERMISSIONS.manageIspy] },
     ],
   },
-  { href: "/ispy", label: "iSpy", permissions: [PLATFORM_PERMISSIONS.manageIspy] },
+  // iSpy: the mail itself (Inbox: from publications, and affiliate lists), its lists, and the settings pages
+  // (inboxes and routing, mail log, approvals, promos, copies, access, import, settings).
+  {
+    id: "ispy",
+    label: "iSpy",
+    children: [
+      { href: "/ispy/inbox", label: "Inbox", description: "Every email iSpy received: from publications (internal and external) and from affiliate lists.", permissions: [PLATFORM_PERMISSIONS.manageIspy] },
+      { href: "/ispy/lists", label: "Lists", description: "Every mailing list iSpy reads, with merging of duplicates.", permissions: [PLATFORM_PERMISSIONS.manageIspy] },
+      { href: "/ispy", label: "Settings", description: "Inboxes and routing, mail log, new lists, reports, promos, copies, access, import and providers.", permissions: [PLATFORM_PERMISSIONS.manageIspy] },
+    ],
+  },
   { href: "/track-record", label: "Track Record", permissions: [PLATFORM_PERMISSIONS.viewOrgs] },
   // Reporting: Agora sales, publication list sizes ("Pub Size") and, for reporting managers, the source sheets.
   {
@@ -212,7 +222,8 @@ export function parseAdminMenuLayout(value: unknown): AdminMenuLayout | null {
   if (raw.children && typeof raw.children === "object" && !Array.isArray(raw.children)) {
     for (const [id, list] of Object.entries(raw.children as Record<string, unknown>)) if (KEY.test(id)) children[id] = keyList(list);
   }
-  return { order: keyList(raw.order), children };
+  // iSpy was a single link before it became a group: keep its saved place.
+  return { order: [...new Set(keyList(raw.order).map((key) => (key === "/ispy" ? "group:ispy" : key)))], children };
 }
 
 function bySaved<T>(items: readonly T[], saved: readonly string[] | undefined, key: (item: T) => string): T[] {
