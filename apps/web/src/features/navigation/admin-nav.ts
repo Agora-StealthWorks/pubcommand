@@ -46,11 +46,25 @@ export const ADMIN_NAV: AdminNavEntry[] = [
     alsoActive: (pathname) => pathname === "/staff",
   },
   { href: "/domains", label: "Domains", permissions: [PLATFORM_PERMISSIONS.manageDomains] },
+  // Apps: switch apps on or off and set their cards; Menu & icons orders every organization's sidebar.
   {
-    href: "/apps",
+    id: "apps",
     label: "Apps",
-    permissions: [PLATFORM_PERMISSIONS.manageModules],
-    alsoActive: (pathname) => pathname === "/app-cards" || pathname === "/plans",
+    children: [
+      {
+        href: "/apps",
+        label: "App settings",
+        description: "Turn apps on or off for everyone, their dashboard cards, and the apps a new organization starts with.",
+        permissions: [PLATFORM_PERMISSIONS.manageModules],
+        alsoActive: (pathname) => pathname === "/app-cards" || pathname === "/plans",
+      },
+      {
+        href: "/apps/menu",
+        label: "Menu & icons",
+        description: "Drag to reorder the organization sidebar's sections and apps, and upload round icons for light and dark mode.",
+        permissions: [PLATFORM_PERMISSIONS.manageModules],
+      },
+    ],
   },
   { href: "/roles", label: "Roles & groups", permissions: [PLATFORM_PERMISSIONS.manageStaff], superAdminOnly: true },
   {

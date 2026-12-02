@@ -1,6 +1,6 @@
 import type { PlatformRole } from "@pubcommand/core";
-import { BrandLogo } from "./brand";
 import { AppFrame } from "./app-frame";
+import { SidebarLogo } from "./nav-icon";
 import { CommandPalette } from "./command-palette";
 import { SiteSwitcher } from "./site-switcher";
 import { UserMenu } from "./user-menu";
@@ -30,9 +30,9 @@ export function AdminShell({
       <AppFrame
         sidebar={
           <div className="px-3 py-4">
-            <a href={userMenu.homeHref} className="block px-1" aria-label="PubCommand home: choose an organization">
-              <BrandLogo fill className="w-full" />
-            </a>
+            <div className="px-1">
+              <SidebarLogo href={userMenu.homeHref} />
+            </div>
             {/* Phone menu only: on wider screens the switcher sits in the top bar. */}
             <div className="mt-3 px-1 md:hidden">
               <SiteSwitcher model={switcher} variant="inline" />

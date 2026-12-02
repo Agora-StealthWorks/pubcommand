@@ -50,6 +50,7 @@ export default async function AppsPage({
         tabs={[
           { id: "apps", href: "/apps", label: "Apps" },
           { id: "defaults", href: "/apps?tab=defaults", label: "Defaults by niche" },
+          { id: "menu", href: "/apps/menu", label: "Menu & icons" },
         ]}
         active={tab}
       />

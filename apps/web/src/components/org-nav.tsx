@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { activeSubHref, underPath as under, type OrgSubNavItem } from "@/features/navigation/org-nav-items";
+import { NavIcon } from "./nav-icon";
 import { SidebarApp } from "./sidebar-app";
 
 /**
@@ -11,8 +12,12 @@ import { SidebarApp } from "./sidebar-app";
  * read from the browser (usePathname), not from the layout's request.
  */
 
-export type OrgNavApp = { moduleId: string; name: string; icon: string; href: string; subnav: OrgSubNavItem[] };
+/** Uploaded round icons (light and dark theme versions), or null for the built-in emoji. */
+export type NavIconImages = { light: string | null; dark: string | null };
+export type OrgNavApp = { moduleId: string; name: string; icon: string; images: NavIconImages; href: string; subnav: OrgSubNavItem[] };
 export type OrgNavGroup = { category: string; apps: OrgNavApp[] };
+/** Icons for the menu items that are not apps. */
+export type FixedNavIcons = Record<"dashboard" | "agents" | "settings", NavIconImages>;
 
 function currentApp(groups: readonly OrgNavGroup[], pathname: string): OrgNavApp | null {
   for (const group of groups) for (const app of group.apps) if (under(pathname, app.href)) return app;
@@ -20,24 +25,37 @@ function currentApp(groups: readonly OrgNavGroup[], pathname: string): OrgNavApp
 }
 
 export function orgNavClass(active: boolean) {
-  return `flex min-h-10 items-center gap-2 rounded-md px-3 text-sm font-medium ${active ? "bg-[#e0e7ff] text-[#1e3a8a]" : "text-ink hover:bg-canvas"}`;
+  return `pc-nav-item flex min-h-10 items-center gap-2 rounded-md px-3 text-sm font-medium ${active ? "bg-[#e0e7ff] text-[#1e3a8a]" : "text-ink hover:bg-canvas"}`;
 }
 
-export function OrgNav({ groups, settingsHref, showSettings }: { groups: OrgNavGroup[]; settingsHref: string; showSettings: boolean }) {
+export function OrgNav({
+  groups,
+  settingsHref,
+  showSettings,
+  fixedIcons,
+}: {
+  groups: OrgNavGroup[];
+  settingsHref: string;
+  showSettings: boolean;
+  fixedIcons?: FixedNavIcons;
+}) {
   const pathname = usePathname() ?? "/";
   const current = currentApp(groups, pathname);
   return (
     <>
       <nav className="flex-1 px-2 pb-4" aria-label="Apps">
-        <Link className={orgNavClass(pathname === "/")} href="/" aria-current={pathname === "/" ? "page" : undefined}>
-          <span aria-hidden className="w-5 text-center">
-            🏠
-          </span>
-          Dashboard
+        <Link className={orgNavClass(pathname === "/")} href="/" title="Dashboard" aria-current={pathname === "/" ? "page" : undefined}>
+          <NavIcon emoji="🏠" {...fixedIcons?.dashboard} />
+          <span className="pc-hide-collapsed truncate">Dashboard</span>
         </Link>
         {groups.map((group) => (
           <div key={group.category} className={group.category === "Pinned" ? "" : "mt-4"}>
-            {group.category === "Pinned" ? null : <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted">{group.category}</p>}
+            {group.category === "Pinned" ? null : (
+              <>
+                <p className="pc-hide-collapsed px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted">{group.category}</p>
+                <hr className="pc-show-collapsed mx-3 mb-2 border-line" />
+              </>
+            )}
             {group.apps.map((app) => {
               const open = current?.moduleId === app.moduleId;
               return (
@@ -46,6 +64,7 @@ export function OrgNav({ groups, settingsHref, showSettings }: { groups: OrgNavG
                   id={app.moduleId}
                   name={app.name}
                   icon={app.icon}
+                  images={app.images}
                   href={app.href}
                   open={open}
                   subnav={app.subnav}
@@ -59,18 +78,14 @@ export function OrgNav({ groups, settingsHref, showSettings }: { groups: OrgNavG
       </nav>
       <div className="border-t border-line px-2 py-3">
         {/* Every member can connect their own AI agents; admins (agents.manage) see all of them. */}
-        <Link className={orgNavClass(under(pathname, "/agents"))} href="/agents">
-          <span aria-hidden className="w-5 text-center">
-            🤖
-          </span>
-          AI Agents
+        <Link className={orgNavClass(under(pathname, "/agents"))} href="/agents" title="AI Agents">
+          <NavIcon emoji="🤖" {...fixedIcons?.agents} />
+          <span className="pc-hide-collapsed truncate">AI Agents</span>
         </Link>
         {showSettings ? (
-          <Link className={orgNavClass(under(pathname, "/settings"))} href={settingsHref}>
-            <span aria-hidden className="w-5 text-center">
-              ⚙️
-            </span>
-            Settings
+          <Link className={orgNavClass(under(pathname, "/settings"))} href={settingsHref} title="Settings">
+            <NavIcon emoji="⚙️" {...fixedIcons?.settings} />
+            <span className="pc-hide-collapsed truncate">Settings</span>
           </Link>
         ) : null}
       </div>

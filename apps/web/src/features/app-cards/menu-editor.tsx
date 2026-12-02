@@ -1,0 +1,207 @@
+"use client";
+
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  TouchSensor,
+  closestCenter,
+  closestCorners,
+  pointerWithin,
+  useSensor,
+  useSensors,
+  type CollisionDetection,
+  type DragEndEvent,
+  type DragOverEvent,
+} from "@dnd-kit/core";
+import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { Button } from "@pubcommand/ui";
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import { NavIcon } from "@/components/nav-icon";
+import { saveMenuOrder } from "@/server/menu-actions";
+
+export type MenuEditorApp = { moduleId: string; name: string; emoji: string; light: string | null; dark: string | null };
+export type MenuEditorSection = { id: string; apps: string[] };
+
+const SECTION = "section:";
+const APP = "app:";
+
+/**
+ * Console → Apps → Menu & icons: drag sections, and apps within and between sections, then Save.
+ * Grab the ⋮⋮ handle (or focus it and use Space and the arrow keys).
+ */
+export function MenuEditor({ initial, apps }: { initial: MenuEditorSection[]; apps: Record<string, MenuEditorApp> }) {
+  const router = useRouter();
+  const [sections, setSections] = useState(initial);
+  const [dirty, setDirty] = useState(false);
+  const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const [saving, startSaving] = useTransition();
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  const containerOf = (id: string): string | null => {
+    if (id.startsWith(SECTION)) return id.slice(SECTION.length);
+    const moduleId = id.slice(APP.length);
+    return sections.find((section) => section.apps.includes(moduleId))?.id ?? null;
+  };
+
+  // Sections only collide with sections; apps prefer the app under the pointer, else the section.
+  const collisions: CollisionDetection = (args) => {
+    const activeId = String(args.active.id);
+    if (activeId.startsWith(SECTION)) {
+      return closestCenter({ ...args, droppableContainers: args.droppableContainers.filter((item) => String(item.id).startsWith(SECTION)) });
+    }
+    const within = pointerWithin(args);
+    const overApp = within.filter((item) => String(item.id).startsWith(APP));
+    if (overApp.length) return overApp;
+    if (within.length) return within;
+    return closestCorners(args);
+  };
+
+  const onDragOver = ({ active, over }: DragOverEvent) => {
+    const activeId = String(active.id);
+    if (!over || !activeId.startsWith(APP)) return;
+    const from = containerOf(activeId);
+    const to = containerOf(String(over.id));
+    if (!from || !to || from === to) return;
+    const moduleId = activeId.slice(APP.length);
+    setSections((current) =>
+      current.map((section) => {
+        if (section.id === from) return { ...section, apps: section.apps.filter((app) => app !== moduleId) };
+        if (section.id !== to) return section;
+        const overId = String(over.id);
+        const index = overId.startsWith(APP) ? section.apps.indexOf(overId.slice(APP.length)) : -1;
+        const apps = [...section.apps];
+        apps.splice(index === -1 ? apps.length : index, 0, moduleId);
+        return { ...section, apps };
+      }),
+    );
+    setDirty(true);
+  };
+
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    if (!over) return;
+    const activeId = String(active.id);
+    const overId = String(over.id);
+    if (activeId.startsWith(SECTION)) {
+      const from = sections.findIndex((section) => SECTION + section.id === activeId);
+      const to = sections.findIndex((section) => section.id === containerOf(overId));
+      if (from !== -1 && to !== -1 && from !== to) {
+        setSections(arrayMove(sections, from, to));
+        setDirty(true);
+      }
+      return;
+    }
+    const container = containerOf(activeId);
+    if (!container || container !== containerOf(overId) || !overId.startsWith(APP)) return;
+    setSections((current) =>
+      current.map((section) => {
+        if (section.id !== container) return section;
+        const from = section.apps.indexOf(activeId.slice(APP.length));
+        const to = section.apps.indexOf(overId.slice(APP.length));
+        return from === -1 || to === -1 || from === to ? section : { ...section, apps: arrayMove(section.apps, from, to) };
+      }),
+    );
+    if (activeId !== overId) setDirty(true);
+  };
+
+  const save = () =>
+    startSaving(async () => {
+      setMessage(null);
+      const result = await saveMenuOrder({ sections });
+      if (result.ok) {
+        setDirty(false);
+        setMessage({ tone: "ok", text: "Menu saved. Every organization's sidebar now uses this order." });
+        router.refresh();
+      } else {
+        setMessage({ tone: "error", text: result.error });
+      }
+    });
+
+  return (
+    <div className="space-y-3">
+      <DndContext id="sidebar-menu" sensors={sensors} collisionDetection={collisions} onDragOver={onDragOver} onDragEnd={onDragEnd}>
+        <SortableContext items={sections.map((section) => SECTION + section.id)} strategy={verticalListSortingStrategy}>
+          <ol className="space-y-3" data-testid="menu-editor">
+            {sections.map((section) => (
+              <SortableSection key={section.id} section={section} apps={apps} />
+            ))}
+          </ol>
+        </SortableContext>
+      </DndContext>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="button" onClick={save} disabled={!dirty || saving}>
+          {saving ? "Saving…" : "Save menu order"}
+        </Button>
+        {dirty ? <span className="text-sm text-muted">Unsaved changes</span> : null}
+        {message ? (
+          <span role="status" className={`text-sm ${message.tone === "ok" ? "text-[#067647]" : "text-[#b42318]"}`}>
+            {message.text}
+          </span>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function SortableSection({ section, apps }: { section: MenuEditorSection; apps: Record<string, MenuEditorApp> }) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: SECTION + section.id });
+  const label = section.id === "Pinned" ? "Pinned (right under Dashboard, no heading)" : section.id;
+  return (
+    <li
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={`rounded-xl border border-line bg-white ${isDragging ? "relative z-10 shadow-lg" : ""}`}
+    >
+      <div className="flex items-center gap-2 border-b border-line px-2 py-2">
+        <button
+          type="button"
+          ref={setActivatorNodeRef}
+          {...attributes}
+          {...listeners}
+          aria-label={`Drag to move the ${section.id} section`}
+          className="flex h-9 w-9 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted hover:bg-canvas active:cursor-grabbing"
+        >
+          ⋮⋮
+        </button>
+        <h3 className="min-w-0 truncate text-sm font-semibold">{label}</h3>
+        <span className="ml-auto pr-2 text-xs text-muted">{section.apps.length === 1 ? "1 app" : `${section.apps.length} apps`}</span>
+      </div>
+      <SortableContext items={section.apps.map((app) => APP + app)} strategy={verticalListSortingStrategy}>
+        <ul className="min-h-12 space-y-1 p-2">
+          {section.apps.length === 0 ? <li className="px-2 py-2 text-xs text-muted">Drop apps here. Empty sections don&apos;t show in the menu.</li> : null}
+          {section.apps.map((moduleId) => (apps[moduleId] ? <SortableApp key={moduleId} app={apps[moduleId]} /> : null))}
+        </ul>
+      </SortableContext>
+    </li>
+  );
+}
+
+function SortableApp({ app }: { app: MenuEditorApp }) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: APP + app.moduleId });
+  return (
+    <li
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={`flex min-h-11 items-center gap-2 rounded-md border border-line bg-white pr-3 ${isDragging ? "relative z-10 shadow-lg" : ""}`}
+    >
+      <button
+        type="button"
+        ref={setActivatorNodeRef}
+        {...attributes}
+        {...listeners}
+        aria-label={`Drag to move ${app.name}`}
+        className="flex h-11 w-9 shrink-0 cursor-grab touch-none items-center justify-center rounded-l-md text-muted hover:bg-canvas active:cursor-grabbing"
+      >
+        ⋮⋮
+      </button>
+      <NavIcon emoji={app.emoji} light={app.light} dark={app.dark} />
+      <span className="min-w-0 truncate text-sm font-medium">{app.name}</span>
+    </li>
+  );
+}

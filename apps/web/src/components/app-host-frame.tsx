@@ -5,6 +5,7 @@ import { readSession, readStaff, rootDomain, staffReady } from "@/lib/auth";
 import { currentRequest } from "@/lib/request";
 import { AdminNav } from "./admin-nav";
 import { AppFrame } from "./app-frame";
+import { SidebarLogo } from "./nav-icon";
 import { BrandLogo } from "./brand";
 import { SiteSwitcher } from "./site-switcher";
 import { UserMenu } from "./user-menu";
@@ -49,10 +50,10 @@ export async function AppHostShell({ userMenu, children }: { userMenu: UserMenuM
   const switcher = await loadSwitcher({ userId: auth.user.id, session: auth.session, here: { kind: "app" } });
   const sidebar = (
     <div className="px-3 py-4">
-      <a href={userMenu.homeHref} className="block px-1" aria-label="PubCommand home: choose an organization">
-        <BrandLogo fill className="w-full" />
-      </a>
-      <div className="mt-3 px-1">
+      <div className="px-1">
+        <SidebarLogo href={userMenu.homeHref} />
+      </div>
+      <div className="pc-hide-collapsed mt-3 px-1">
         <SiteSwitcher model={switcher} variant="inline" />
       </div>
       <AdminNav role={staff.role} base={consoleBase} />

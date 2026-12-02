@@ -4,8 +4,61 @@ import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { UsageBeacon } from "@/features/usage/beacon";
 import { OwnerFooter } from "./brand";
+import { SidebarStateProvider, THEME_SCRIPT, useSidebar } from "./sidebar-state";
 
-export function AppFrame({
+/**
+ * The buttons at the bottom of the sidebar: dark/light theme, and (wider screens) collapse the
+ * sidebar to its icons. Both are remembered on this browser.
+ */
+function SidebarControls({ desktop }: { desktop: boolean }) {
+  const { collapsed, setCollapsed, dark, setDark } = useSidebar();
+  const button =
+    "pc-nav-item flex min-h-10 w-full items-center gap-2 rounded-md px-3 text-sm font-medium text-muted hover:bg-canvas hover:text-ink";
+  return (
+    <div className="shrink-0 space-y-1 border-t border-line bg-white px-2 py-2">
+      <button
+        type="button"
+        className={button}
+        onClick={() => setDark(!dark)}
+        aria-pressed={dark}
+        title={dark ? "Switch to light mode" : "Switch to dark mode"}
+        data-testid="theme-toggle"
+      >
+        <span aria-hidden className="w-6 text-center">
+          {dark ? "☀" : "☾"}
+        </span>
+        <span className="pc-hide-collapsed truncate">{dark ? "Light mode" : "Dark mode"}</span>
+      </button>
+      {desktop ? (
+        <button
+          type="button"
+          className={button}
+          onClick={() => setCollapsed(!collapsed)}
+          aria-expanded={!collapsed}
+          title={collapsed ? "Expand the menu" : "Collapse the menu to icons"}
+          data-testid="sidebar-collapse"
+        >
+          <span aria-hidden className="w-6 text-center">
+            {collapsed ? "»" : "«"}
+          </span>
+          <span className="pc-hide-collapsed truncate">Collapse menu</span>
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+export function AppFrame(props: Parameters<typeof Frame>[0]) {
+  return (
+    <SidebarStateProvider>
+      {/* Applies the remembered theme and collapsed menu before the first paint. */}
+      <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      <Frame {...props} />
+    </SidebarStateProvider>
+  );
+}
+
+function Frame({
   sidebar,
   header,
   banner,
@@ -30,8 +83,11 @@ export function AppFrame({
     <div className="min-h-screen max-w-full bg-canvas text-ink">
       <UsageBeacon />
       {banner}
-      <div className="md:grid md:min-h-screen md:grid-cols-[240px_minmax(0,1fr)]">
-        <aside className="hidden border-r border-line bg-white md:sticky md:top-0 md:block md:h-screen md:overflow-y-auto">{sidebar}</aside>
+      <div className="pc-frame md:grid md:min-h-screen">
+        <aside className="pc-aside-desktop hidden border-r border-line bg-white md:sticky md:top-0 md:flex md:h-screen md:flex-col">
+          <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">{sidebar}</div>
+          <SidebarControls desktop />
+        </aside>
         {open ? (
           <div className="fixed inset-0 z-40 md:hidden">
             <button
@@ -57,6 +113,9 @@ export function AppFrame({
                 }}
               >
                 {sidebar}
+              </div>
+              <div className="mt-auto">
+                <SidebarControls desktop={false} />
               </div>
             </aside>
           </div>

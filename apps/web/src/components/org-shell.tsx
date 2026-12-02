@@ -1,11 +1,12 @@
 import type { AccessSubject } from "@pubcommand/core";
 import { brandProfile, can } from "@pubcommand/core";
-import { CATEGORY_ORDER, visibleApps, type AppCardSettings } from "@/lib/apps";
+import { CATEGORY_ORDER, FIXED_NAV_ITEMS, navIconImages, visibleApps, type AppCardSettings } from "@/lib/apps";
+import { applyMenuLayout, type MenuLayout } from "@/features/navigation/menu-layout";
 import { canManagePublications } from "@/features/pubsetup/module";
 import { stopImpersonation } from "@/server/platform-actions";
 import { AppFrame } from "./app-frame";
-import { OrgNav, OrgPageTitle, type OrgNavGroup } from "./org-nav";
-import { BrandLogo } from "./brand";
+import { OrgNav, OrgPageTitle, type FixedNavIcons, type OrgNavGroup } from "./org-nav";
+import { SidebarLogo } from "./nav-icon";
 import { BrandSwitcher } from "./brand-switcher";
 import { CommandPalette } from "./command-palette";
 import { SiteSwitcher } from "./site-switcher";
@@ -17,7 +18,9 @@ type Brand = { id: string; name: string; niche?: string | null };
 
 /**
  * Sidebar: PubCommand's logo (to the app home), the current brand's logo under it, the apps
- * grouped by area, and one Settings link at the bottom (everything administrative lives there).
+ * grouped by area in the order staff set (Console → Apps → Menu & icons), and one Settings link at
+ * the bottom (everything administrative lives there). It collapses to icons and has the dark-mode
+ * button at the bottom (AppFrame).
  * Top bar: the page title, then your user menu, the organization switcher and the brand picker
  * (on small screens the two pickers move into the phone menu).
  */
@@ -31,6 +34,7 @@ export function OrgShell({
   userMenu,
   brandLogos = {},
   cardSettings = {},
+  menuLayout = null,
   children,
 }: {
   organization: { id: string; name: string; slug: string };
@@ -47,6 +51,8 @@ export function OrgShell({
   brandLogos?: Record<string, { src: string; background: string | null }>;
   /** Staff app-card settings (Admin → Apps (Configure)): app names and apps added under "More apps". */
   cardSettings?: AppCardSettings;
+  /** The sidebar's order (Console → Apps → Menu & icons); null keeps the built-in order. */
+  menuLayout?: MenuLayout | null;
   children: React.ReactNode;
 }) {
   const scope = { organizationId: organization.id, brandId: subject.membershipBrandId ?? brand?.id ?? null };
@@ -57,24 +63,28 @@ export function OrgShell({
   const settingsHref = canSettings ? "/settings" : "/settings/publication-setup";
   const showSettings = canSettings || canPublications;
   const brandLogo = brand ? brandLogos[brand.id] ?? null : null;
-  const groups = CATEGORY_ORDER.map((category) => ({ category, apps: apps.filter((app) => app.category === category) })).filter(
-    (group) => group.apps.length > 0,
-  );
+  const groups = applyMenuLayout(apps, CATEGORY_ORDER, menuLayout);
   // Plain data for the client nav (it reads the current page in the browser).
   const navGroups: OrgNavGroup[] = groups.map((group) => ({
     category: group.category,
-    apps: group.apps.map((app) => ({ moduleId: app.moduleId, name: app.name, icon: app.icon, href: app.href, subnav: app.subnav })),
+    apps: group.apps.map((app) => ({
+      moduleId: app.moduleId,
+      name: app.name,
+      icon: app.icon,
+      images: navIconImages(app.moduleId, cardSettings[app.moduleId]),
+      href: app.href,
+      subnav: app.subnav,
+    })),
   }));
+  const fixedIcons = Object.fromEntries(FIXED_NAV_ITEMS.map((item) => [item.key, navIconImages(item.moduleId, cardSettings[item.moduleId])])) as FixedNavIcons;
 
   const sidebar = (
     <div className="flex min-h-full flex-col">
       <div className="space-y-3 px-4 py-4">
-        <a href={userMenu.homeHref} className="block" aria-label="PubCommand home: choose an organization">
-          <BrandLogo fill className="w-full" />
-        </a>
+        <SidebarLogo href={userMenu.homeHref} />
         {brand && brandLogo ? (
           <div
-            className="flex items-center justify-center rounded-lg border border-line px-2 py-2"
+            className="pc-hide-collapsed flex items-center justify-center rounded-lg border border-line px-2 py-2"
             style={brandLogo.background ? { background: brandLogo.background } : undefined}
             data-testid="sidebar-brand-logo"
           >
@@ -87,7 +97,7 @@ export function OrgShell({
           <BrandSwitcher brands={brands} current={brand?.id ?? null} />
         </div>
       </div>
-      <OrgNav groups={navGroups} settingsHref={settingsHref} showSettings={showSettings} />
+      <OrgNav groups={navGroups} settingsHref={settingsHref} showSettings={showSettings} fixedIcons={fixedIcons} />
     </div>
   );
 

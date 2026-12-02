@@ -144,6 +144,9 @@ export type AppCardSetting = {
   position: number | null;
   /** When an uploaded image exists: its version (updated time), for the image URL. */
   imageVersion: number | null;
+  /** When a round sidebar icon was uploaded (light / dark theme): its version, for the icon URL. */
+  iconLightVersion?: number | null;
+  iconDarkVersion?: number | null;
 };
 export type AppCardSettings = Record<string, AppCardSetting>;
 
@@ -168,6 +171,36 @@ const NOT_APPS = new Set(["settings", "example", "pubsetup"]);
 export function appCardImage(moduleId: string, setting?: AppCardSetting | null): string | null {
   if (setting?.imageVersion) return `/api/app-cards/${encodeURIComponent(moduleId)}?v=${setting.imageVersion}`;
   return DEFAULT_CARD_IMAGES[moduleId] ?? null;
+}
+
+/**
+ * Sidebar items that are not apps but can still get a round icon (Console → Apps → Menu & icons).
+ * Their ids are stored in app_cards next to the apps' module ids.
+ */
+export const FIXED_NAV_ITEMS = [
+  { moduleId: "nav-dashboard", key: "dashboard", name: "Dashboard", icon: "🏠" },
+  { moduleId: "nav-agents", key: "agents", name: "AI Agents", icon: "🤖" },
+  { moduleId: "nav-settings", key: "settings", name: "Settings", icon: "⚙️" },
+] as const;
+
+/** The uploaded round sidebar icons of an app or fixed item, or nulls for its emoji. */
+export function navIconImages(moduleId: string, setting?: AppCardSetting | null): { light: string | null; dark: string | null } {
+  const url = (theme: "light" | "dark", version: number | null | undefined) =>
+    version ? `/api/app-cards/${encodeURIComponent(moduleId)}/icon/${theme}?v=${version}` : null;
+  return { light: url("light", setting?.iconLightVersion), dark: url("dark", setting?.iconDarkVersion) };
+}
+
+/** The apps that can be in the organization sidebar (built-in ones, and ones staff put on the dashboard), with their section. */
+export function menuApps(settings: AppCardSettings = {}): { moduleId: string; name: string; category: string }[] {
+  const categories = new Map(appCatalog().map((card) => [card.moduleId, card.category]));
+  return cardableApps()
+    .filter((app) => app.builtIn || settings[app.moduleId]?.onDashboard === true)
+    .map((app) => ({ moduleId: app.moduleId, name: settings[app.moduleId]?.name?.trim() || app.name, category: categories.get(app.moduleId) ?? "More apps" }));
+}
+
+/** Every built-in app's emoji, for the Menu & icons editor. Apps staff added use 🧩. */
+export function appEmoji(moduleId: string): string {
+  return CARDS.find((card) => card.moduleId === moduleId)?.icon ?? "🧩";
 }
 
 /** Built-in dashboard position: category order, then the order in CARDS. */
