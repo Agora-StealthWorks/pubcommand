@@ -16,6 +16,8 @@ import { AdvancedTab, DelegatesTab, SmsFormsTab } from "@/features/funnels/more-
 import { LinksTab, type FunnelLink } from "@/features/funnels/links-tab";
 import { loadFunnelsSettings } from "@/features/funnels/tracking-data";
 import { listSmsForms, type SmsFormRow } from "@/features/funnels/sms-data";
+import { PUBLICATION_SMS_SELECT } from "@/features/funnels/sms-deliver";
+import { publicationSmsReady } from "../../../../../../../../../modules/funnels/sms";
 import { checkFunnel } from "../../../../../../../../../modules/funnels/checks";
 import { PROGRESSIONS, PROGRESSION_LABELS, SITE_TYPE_LABELS, keyUnlocks, type Progression } from "../../../../../../../../../modules/funnels/state";
 import { utcToZonedLocal, zoneLabel } from "../../../../../../../../../modules/funnels/time";
@@ -326,10 +328,16 @@ async function linksTab(organizationId: string, funnel: FunnelRow, days: DayRow[
 
 async function smsTab(organizationId: string, funnel: FunnelRow, forms: SmsFormRow[], canWrite: boolean, canPublish: boolean, openId?: string) {
   const db = tenantDb(organizationId);
-  const rows = await db.funnelSmsOptin.findMany({ where: { funnelId: funnel.id }, select: { id: true, formId: true, phone: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 5000 });
+  const [rows, failed, pubs] = await Promise.all([
+    db.funnelSmsOptin.findMany({ where: { funnelId: funnel.id }, select: { id: true, formId: true, phone: true, createdAt: true, deliveryStatus: true }, orderBy: { createdAt: "desc" }, take: 5000 }),
+    db.funnelSmsOptin.count({ where: { funnelId: funnel.id, deliveryStatus: "failed" } }),
+    // This brand's publications, with whether each one's SMS integration is on and complete.
+    db.calendarPublication.findMany({ where: { brandId: funnel.brandId, deletedAt: null }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, code: true, name: true, ...PUBLICATION_SMS_SELECT } }),
+  ]);
   const counts = new Map<string, number>();
   for (const row of rows) counts.set(row.formId, (counts.get(row.formId) ?? 0) + 1);
-  return <SmsFormsTab funnel={funnel} forms={forms} counts={counts} recent={rows.slice(0, 200)} openId={openId} canWrite={canWrite} canPublish={canPublish} />;
+  const publications = pubs.map((pub) => ({ id: pub.id, code: pub.code, name: pub.name, ready: publicationSmsReady(pub), enabled: pub.smsEnabled }));
+  return <SmsFormsTab funnel={funnel} forms={forms} counts={counts} recent={rows.slice(0, 200)} failed={failed} publications={publications} openId={openId} canWrite={canWrite} canPublish={canPublish} />;
 }
 
 async function delegatesTab(organizationId: string, funnel: FunnelRow) {

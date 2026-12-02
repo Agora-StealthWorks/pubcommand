@@ -83,6 +83,32 @@ them. Unsubscribe links in emails sent earlier still work (`/l/<funnel>/unsubscr
 
 Every module also shows its **force-unlock link** (`/day-<n>?k=<key>`, opens that module early for whoever clicks it), with the same copy options. It only works once force-unlock links are on (Progression & messages) or with link-key progression; the tab says so.
 
+## SMS forms: where sign-ups go
+
+An SMS form (SMS forms tab) collects a mobile number, optionally an email, and the exact consent text shown.
+Every sign-up is stored in `funnel_sms_optins` and in the SMS CSV. To send sign-ups to a texting list, the form picks a
+**publication** under **Send sign-ups to** (`funnel_sms_forms.publication_id`, one of the funnel brand's publications).
+That publication's own SMS account is set in **Publication Setup → Integrations** (`calendar_publications.sms_*`).
+There is no organization-wide or platform-wide SMS account: each publication has its own.
+
+- **Contract**: the Oxford Group "OG SMS Signup" WordPress plugin's API, the same one OxfordHub PLF uses
+  (`POST <api> { system, phoneNumber: "1"+10 digits, emailAddress, sourceUrl, consentText, sourceCode, campaignName,
+  ipAddress, userAgent, listCode | listCodes[] }` → `{ status: "success" | "failed", message }`). With `system: iterablev2`
+  the sign-up lands in Iterable. Pure code in `modules/funnels/sms.ts` (`effectiveSmsTarget`, `smsSignupPayload`,
+  `readSmsSignupAnswer`, tested in `sms-signup.test.ts`); sending in `apps/web/src/features/funnels/sms-deliver.ts`.
+- **What a form sends**: the form's list code(s), source code and campaign name when filled, else the publication's
+  defaults. `?sourcecode=` and `?campaignname=` on the page's address win, as on the plugin.
+- **When it is sent**: only when the publication's SMS signup is switched on and complete (API address, system, a list
+  code). Otherwise the sign-up is kept in PubCommand only. Previews send nothing.
+- **Delivery status**: each opt-in stores `delivery_status` (`sent`, `failed`, or empty = not sent anywhere) and the
+  system's message. If the system refuses the phone number, the visitor sees its message and nothing is stored. Other
+  failures still show the visitor the thank-you, are kept, and are counted on the SMS forms tab with **Retry failed
+  sign-ups** (`funnels.publish`, audited `funnels.sms_optins.retried`). The CSV has `sms_delivery` columns.
+- **Safety**: the API address must be public `https://`; the server refuses private network addresses at connect time
+  and never follows redirects.
+- **Consent defaults**: when a form picks a publication, its blank company, program, privacy and terms fields take the
+  publication's SMS consent defaults on save.
+
 ## Public URLs (org host, no sign-in)
 
 `/l/<funnel>`, `/l/<funnel>/day-<n>`, `/l/<funnel>/p/<page>`. `middleware.ts` rewrites `/l/*` to `apps/web/src/app/sites/public/[slug]/l/…`. **Custom domains** come from Settings → Domains: a domain whose target is `/l/<funnel>` serves the front door at `/` and modules at `/day-<n>`; `publicBase` returns `""` for that host so every link stays on the domain.

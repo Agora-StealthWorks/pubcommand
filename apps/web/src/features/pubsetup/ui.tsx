@@ -191,6 +191,7 @@ export function SubNav() {
     ["publications", "/settings/publication-setup", "Publications"],
     ["editors", "/settings/publication-setup/editors", "Editors"],
     ["categories", "/settings/publication-setup/categories", "Categories"],
+    ["integrations", "/settings/publication-setup/integrations", "Integrations"],
     ["import", "/settings/publication-setup/import", "Import"],
   ] as const;
   return (
