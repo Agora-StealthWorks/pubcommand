@@ -60,6 +60,8 @@ JPG, SVG (optionally with embedded subset fonts), vector PDF or AI (Illustrator-
   (`templates.ts` `ORG_TARGETS`: `oxford-group` = organization name or slug "Oxford"; `mta` = organization or a brand
   named Monument Traders Alliance / MTA). `startersFor()` picks an organization's starters; seeding stays create-only.
   Old logos are not carried over. `theme.yAxis.fit = "tight"` is the old app's tight "Fit the data".
+- **Editor handles:** a selected overlay gets an outline and a corner handle that scales it (images, headline/text/callout
+  sizes, dots); arrows have end handles; the selected item's settings show under the preview.
 - **Sizes:** the presets or a custom width × height (200-4000 px).
 - **Ticker search:** provider symbol search (Massive + Tiingo) plus built-in index and coin names, cached a day.
 
