@@ -9,7 +9,7 @@ import { getPortfolio } from "@/features/trackrecord/server";
 export default async function NewPositionPage({ params, searchParams }: { params: Promise<{ slug: string; portfolioId: string }>; searchParams: Promise<{ error?: string }> }) {
   const { slug, portfolioId } = await params;
   const query = await searchParams;
-  const access = await trackAccess("performance.write", slug);
+  const access = await trackAccess("performance.positions.edit", slug);
   if (!access.ok) return <Denied title={access.error} />;
   const portfolio = await getPortfolio(access.scope, portfolioId);
   if (!portfolio) notFound();

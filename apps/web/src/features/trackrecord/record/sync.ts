@@ -1,11 +1,13 @@
 /**
  * Publication track records: read each publication's source and replace its stored trades. The source is the
  * record, so a row corrected or removed there is corrected or removed here on the next sync. Nothing is ever
- * written back to Airtable or the sheet.
+ * written back to Airtable or the sheet. Live portfolios that follow the publication are refreshed after each
+ * successful sync (../live.ts).
  */
 import { rawPrisma, tenantDb, withOrgContext } from "@pubcommand/db";
 import { isoDate } from "@pubcommand/market";
 import { market } from "@/features/charts/market";
+import { syncLivePortfoliosForService } from "../live";
 import { marketConnected } from "../prices";
 import { readAirtablePositions, tradesByPosition, type PortfolioChoice } from "../../../../../../modules/performance/record-airtable";
 import { readSheetWorkbook, type DetectedTab, type SheetField } from "../../../../../../modules/performance/record-sheet";
@@ -154,5 +156,6 @@ export async function syncService(organizationId: string, service: ServiceRow, f
     where: { id: service.id },
     data: { lastSyncAt: new Date(), lastSyncOk: true, lastSyncMessage: message, lastSyncIssues: read.issues.slice(0, 300), ...(read.tabs ? { detectedTabs: read.tabs } : {}) },
   });
+  await syncLivePortfoliosForService(organizationId, service.id);
   return { ok: true, trades: rows.length, issues: read.issues.length, message };
 }

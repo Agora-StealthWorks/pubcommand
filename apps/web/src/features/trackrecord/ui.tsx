@@ -119,6 +119,11 @@ export function PositionTable({ rows, portfolioId, kind, canWrite }: { rows: Pos
                 ) : (
                   <span className="font-semibold">{view.symbol}</span>
                 )}
+                {view.editedAt ? (
+                  <Badge tone="warn" className="ml-1" title="Changed in PubCommand: the hourly refresh keeps this version">
+                    Edited
+                  </Badge>
+                ) : null}
                 <span className="block max-w-[14rem] truncate text-xs text-muted">{view.name || describeInstrument(view)}</span>
                 {view.gain.splitNote ? <span className="block text-xs text-muted">{view.gain.splitNote}</span> : null}
                 {view.splitSource === "unknown" ? <span className="block text-xs text-[#b54708]">Entry price does not match the market on that date. Check it or set the split.</span> : null}
@@ -241,4 +246,9 @@ export function PublicTrackRecordView({ record, title, subtitle, asOf }: { recor
       </p>
     </div>
   );
+}
+
+/** Private (kept in PubCommand) or Live (follows a publication's Track Record source). */
+export function KindBadge({ kind, source }: { kind: string; source?: string }) {
+  return kind === "LIVE" ? <Badge tone="ok">Live{source ? ` · ${source}` : ""}</Badge> : <Badge tone="neutral">Private</Badge>;
 }
