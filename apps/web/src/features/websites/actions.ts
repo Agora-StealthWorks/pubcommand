@@ -392,7 +392,7 @@ export async function savePost(formData: FormData) {
 }
 
 export async function trashPost(formData: FormData) {
-  await assertAgentMay("delete");
+  await assertAgentMay("delete", "websites");
   const postId = text(formData, "postId", 40);
   const back = text(formData, "back", 200).startsWith("/websites") ? text(formData, "back", 200) : "/websites/posts";
   const ctx = await websitesAction(back, "websites.write");

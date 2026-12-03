@@ -1,5 +1,6 @@
 "use server";
 
+import { assertAgentMay } from "@/lib/auth";
 import {
   adjustableModule,
   buildSiteUrl,
@@ -252,6 +253,7 @@ export async function updateBrand(formData: FormData) {
  * and while members or roles are limited to the brand (they would be left pointing at nothing).
  */
 export async function deleteBrand(formData: FormData) {
+  await assertAgentMay("delete", "settings");
   const ctx = await orgMutation("settings.manage");
   const brandId = String(formData.get("brandId") ?? "");
   const confirm = String(formData.get("confirmName") ?? "").trim();

@@ -107,7 +107,7 @@ export async function closeCubRoundAction(formData: FormData) {
 }
 
 export async function deleteCubRoundAction(formData: FormData) {
-  await assertAgentMay("delete");
+  await assertAgentMay("delete", "editorial");
   const ctx = await calendarAction("editorial.write", "/editorial/cub");
   if (!CUB_COLLECTOR_ENABLED) redirect("/editorial");
   const id = field(formData, "roundId", 40);

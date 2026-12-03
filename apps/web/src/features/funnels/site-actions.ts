@@ -152,6 +152,7 @@ export async function saveDesign(funnelId: string, payload: unknown): Promise<Re
 
 /** Throw away an unsaved preview draft (the design or the home page). */
 export async function discardDrafts(funnelId: string, which: "design" | "home" | "offer"): Promise<Result> {
+  await assertAgentMay("delete", "funnels");
   const access = await writeAccess(funnelId);
   if ("error" in access) return { ok: false, error: access.error ?? "Not allowed." };
   await tenantDb(access.organizationId).funnel.updateMany({
@@ -292,7 +293,7 @@ export async function moveHost(formData: FormData) {
 }
 
 export async function deleteHost(formData: FormData) {
-  await assertAgentMay("delete");
+  await assertAgentMay("delete", "funnels");
   const funnelId = text(formData, "funnelId", 40);
   const back = `/funnels/${funnelId}?tab=hosts`;
   const ctx = await funnelAction(back, funnelId, "funnels.write");
@@ -425,7 +426,7 @@ export async function moveNavItem(formData: FormData) {
 }
 
 export async function deleteNavItem(formData: FormData) {
-  await assertAgentMay("delete");
+  await assertAgentMay("delete", "funnels");
   const funnelId = text(formData, "funnelId", 40);
   const back = `/funnels/${funnelId}?tab=pages`;
   const ctx = await funnelAction(back, funnelId, "funnels.write");

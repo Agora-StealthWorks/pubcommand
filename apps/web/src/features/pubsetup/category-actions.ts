@@ -1,5 +1,6 @@
 "use server";
 
+import { assertAgentMay } from "@/lib/auth";
 import { appendOrgAudit, tenantDb } from "@pubcommand/db";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
@@ -80,6 +81,7 @@ export async function moveCategory(formData: FormData) {
 
 /** Delete a category. Its publications move to another category, or become uncategorized. */
 export async function deleteCategory(formData: FormData) {
+  await assertAgentMay("delete", "pubsetup");
   const ctx = await pubsetupAction(BACK);
   const category = await ownCategory(ctx, String(formData.get("categoryId") ?? ""));
   const db = tenantDb(ctx.resolved.id);

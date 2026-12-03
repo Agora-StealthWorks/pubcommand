@@ -67,7 +67,6 @@ function context(scope: AgentContext["scope"], seen?: Set<string>): AgentContext
     scope,
     level: scope === "platform" ? "platform_admin" : "org_admin",
     effects: ALL_EFFECTS,
-    allowAdminActions: scope === "platform",
     organization: { id: ORG_ID, slug: "catalog", name: "Catalog" },
     origin: "https://catalog.invalid",
     host: "catalog.invalid",

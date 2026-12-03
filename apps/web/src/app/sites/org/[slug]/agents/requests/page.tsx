@@ -24,13 +24,21 @@ export default async function LevelRequestsPage({ params, searchParams }: { para
     db.aiAgentLevelRequest.findMany({ where: { status: "pending", agent: { scope: "organization", removedAt: null } }, include: { agent: true }, orderBy: { createdAt: "asc" } }),
     db.aiAgentLevelRequest.findMany({ where: { status: { not: "pending" }, agent: { scope: "organization" } }, include: { agent: true }, orderBy: { decidedAt: "desc" }, take: 10 }),
   ]);
-  // Names of this organization's people only; a decision made from the console shows as the PubCommand team.
-  const members = await db.membership.findMany({
-    where: { userId: { in: [...new Set([...pending, ...decided].flatMap((row) => [row.requestedById, row.decidedById]).filter((id): id is string => Boolean(id)))] } },
-    select: { userId: true, user: { select: { name: true, email: true } } },
-  });
+  // Names of this organization's people only. A decision shows as the PubCommand team only when its
+  // audit entry says it was made from the console (via: "console"); anyone else not here is a former member.
+  const [members, decisions] = await Promise.all([
+    db.membership.findMany({
+      where: { userId: { in: [...new Set([...pending, ...decided].flatMap((row) => [row.requestedById, row.decidedById]).filter((id): id is string => Boolean(id)))] } },
+      select: { userId: true, user: { select: { name: true, email: true } } },
+    }),
+    decided.length
+      ? db.auditLog.findMany({ where: { targetType: "ai_agent_level_request", targetId: { in: decided.map((row) => row.id) }, action: { in: ["agents.level.request_approved", "agents.level.request_denied"] } }, select: { targetId: true, metadata: true } })
+      : Promise.resolve([]),
+  ]);
   const memberName = new Map(members.map((member) => [member.userId, member.user.name || member.user.email]));
-  const nameOf = { get: (id: string) => memberName.get(id) ?? PLATFORM_TEAM_NAME };
+  const fromConsole = new Set(decisions.filter((entry) => (entry.metadata as { via?: unknown } | null)?.via === "console").map((entry) => entry.targetId));
+  const nameOf = { get: (id: string) => memberName.get(id) ?? "a former member" };
+  const decidedBy = (request: { id: string; decidedById: string | null }) => (fromConsole.has(request.id) ? PLATFORM_TEAM_NAME : request.decidedById ? nameOf.get(request.decidedById) : null);
   const catalog = toolCatalog();
   const entitled = ctx.subject.entitledModuleIds;
   const gains = (agent: { level: string; customAccess: unknown; accessFromRole: boolean }, requested: string) => {
@@ -104,7 +112,7 @@ export default async function LevelRequestsPage({ params, searchParams }: { para
                 <span className="text-muted">asked for {agentLevelLabel(request.requestedLevel)}</span>
                 <Badge tone={request.status === "approved" ? "ok" : "neutral"}>{request.status === "approved" ? "Approved" : "Denied"}</Badge>
                 <span className="text-muted">
-                  {request.decidedById ? `by ${nameOf.get(request.decidedById)} · ` : ""}
+                  {decidedBy(request) ? `by ${decidedBy(request)} · ` : ""}
                   {when(request.decidedAt)}
                 </span>
               </li>

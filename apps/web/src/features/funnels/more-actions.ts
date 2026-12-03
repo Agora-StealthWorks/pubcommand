@@ -98,7 +98,7 @@ export async function saveSmsForm(formData: FormData) {
 }
 
 export async function deleteSmsForm(formData: FormData) {
-  await assertAgentMay("delete");
+  await assertAgentMay("delete", "funnels");
   const funnelId = text(formData, "funnelId", 40);
   const formId = text(formData, "formId", 40);
   const back = tab(funnelId, "sms");
@@ -148,7 +148,7 @@ export async function addDelegate(formData: FormData) {
 }
 
 export async function removeDelegate(formData: FormData) {
-  await assertAgentMay("delete");
+  await assertAgentMay("delete", "funnels");
   const funnelId = text(formData, "funnelId", 40);
   const back = tab(funnelId, "delegates");
   const ctx = await funnelsAction(back, "funnels.publish");

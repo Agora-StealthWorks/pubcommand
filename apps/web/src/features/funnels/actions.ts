@@ -505,7 +505,7 @@ export async function moveDay(formData: FormData) {
 }
 
 export async function deleteDay(formData: FormData) {
-  await assertAgentMay("delete");
+  await assertAgentMay("delete", "funnels");
   const funnelId = text(formData, "funnelId", 40);
   const ctx = await funnelAction(builder(funnelId, "days"), funnelId, "funnels.write");
   const funnel = await ownFunnel(ctx, funnelId);
@@ -547,7 +547,7 @@ export async function publishFunnel(formData: FormData) {
 }
 
 export async function deleteFunnel(formData: FormData) {
-  await assertAgentMay("delete");
+  await assertAgentMay("delete", "funnels");
   const funnelId = text(formData, "funnelId", 40);
   const ctx = await funnelsAction(builder(funnelId, "publish"), "funnels.publish");
   const funnel = await ownFunnel(ctx, funnelId);

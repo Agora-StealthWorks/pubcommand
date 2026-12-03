@@ -38,6 +38,8 @@ vi.mock("@/lib/auth", () => ({
   readStaff: async () => (actor.kind === "console" && actor.role ? { role: actor.role, totpConfirmedAt: null } : null),
   readSession: async () => ({ user: { id: ids.user }, session: { id: "s", mfaVerified: true } }),
   staffReady: () => true,
+  // People, not AI agents: the agent guard on destructive actions does nothing.
+  assertAgentMay: async () => undefined,
 }));
 
 // The packager's own context (lib/org): the console workspace or the other organization, with every permission.

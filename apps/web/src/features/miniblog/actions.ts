@@ -148,7 +148,7 @@ export async function setSiteStatus(formData: FormData) {
 }
 
 export async function deleteSite(formData: FormData) {
-  await assertAgentMay("delete");
+  await assertAgentMay("delete", "miniblog");
   const siteId = text(formData, "siteId", 40);
   const ctx = await miniblogAction(`/mini-blog/${siteId}?tab=settings`, "miniblog.manage");
   const site = await ownSite(ctx, siteId);
@@ -252,7 +252,7 @@ export async function savePost(formData: FormData) {
 }
 
 export async function deletePost(formData: FormData) {
-  await assertAgentMay("delete");
+  await assertAgentMay("delete", "miniblog");
   const siteId = text(formData, "siteId", 40);
   const postId = text(formData, "postId", 40);
   const ctx = await miniblogAction(`/mini-blog/${siteId}`, "miniblog.write");

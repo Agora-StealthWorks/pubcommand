@@ -180,6 +180,7 @@ export const PUBLICATION_TOOLS: Tool[] = [
     description: "Add a publication to a brand. Required: name, code, status (active, launching, paused, retired) and color (#rrggbb). Other fields optional (see publication_fields). pub_type: its Pub type, set once its Publications record is made.",
     inputSchema: { type: "object", properties: { ...where, ...fieldsArg, ...pubTypeArg }, required: ["fields"], additionalProperties: false },
     effect: "admin",
+    permission: "pubsetup.manage",
     available: availableToChange,
     run: async (ctx, args) => {
       const t = await target(ctx, args, true);
@@ -195,6 +196,7 @@ export const PUBLICATION_TOOLS: Tool[] = [
     description: "Change a publication. Send only the fields to change; the rest keep their values. pub_type changes its Pub type (on its Publications record).",
     inputSchema: { type: "object", properties: { ...where, publication: { type: "string" }, ...fieldsArg, ...pubTypeArg }, required: ["publication"], additionalProperties: false },
     effect: "admin",
+    permission: "pubsetup.manage",
     available: availableToChange,
     run: async (ctx, args) => {
       const t = await target(ctx, args, true);
@@ -211,6 +213,7 @@ export const PUBLICATION_TOOLS: Tool[] = [
     description: "Archive a publication (it leaves every picker; old issues and stats keep it) or restore it.",
     inputSchema: { type: "object", properties: { ...where, publication: { type: "string" }, archived: { type: "boolean" } }, required: ["publication", "archived"], additionalProperties: false },
     effect: "delete",
+    permission: "pubsetup.manage",
     undo: "archive_publication with archived: false",
     available: availableToChange,
     run: async (ctx, args) => {
@@ -266,6 +269,7 @@ export const PUBLICATION_TOOLS: Tool[] = [
     description: "Add a guru (editor / expert) to a brand, with an optional photo_url. Required fields: name and status (active or inactive). Then link_guru to put them on publications.",
     inputSchema: { type: "object", properties: { ...where, ...fieldsArg, ...photoArg }, required: ["fields"], additionalProperties: false },
     effect: "admin",
+    permission: "pubsetup.manage",
     available: availableToChange,
     run: async (ctx, args) => {
       const t = await target(ctx, args, true);
@@ -281,6 +285,7 @@ export const PUBLICATION_TOOLS: Tool[] = [
     description: "Change a guru: send only the fields to change (the rest keep their values), and/or photo_url to set the photo.",
     inputSchema: { type: "object", properties: { ...where, guru: { type: "string" }, ...fieldsArg, ...photoArg }, required: ["guru"], additionalProperties: false },
     effect: "admin",
+    permission: "pubsetup.manage",
     available: availableToChange,
     run: async (ctx, args) => {
       const t = await target(ctx, args, true);
@@ -297,6 +302,7 @@ export const PUBLICATION_TOOLS: Tool[] = [
     description: "Make a guru write for a publication, with a role (lead, co-editor, contributor, analyst, guest). Linking again changes the role.",
     inputSchema: { type: "object", properties: { ...where, publication: { type: "string" }, guru: { type: "string" }, role: { type: "string", enum: [...EDITOR_ROLES] } }, required: ["publication", "guru"], additionalProperties: false },
     effect: "admin",
+    permission: "pubsetup.manage",
     available: availableToChange,
     run: async (ctx, args) => {
       const t = await target(ctx, args, true);
@@ -312,6 +318,7 @@ export const PUBLICATION_TOOLS: Tool[] = [
     description: "Remove a guru from a publication (the guru and the publication stay).",
     inputSchema: { type: "object", properties: { ...where, publication: { type: "string" }, guru: { type: "string" } }, required: ["publication", "guru"], additionalProperties: false },
     effect: "admin",
+    permission: "pubsetup.manage",
     available: availableToChange,
     run: async (ctx, args) => {
       const t = await target(ctx, args, true);

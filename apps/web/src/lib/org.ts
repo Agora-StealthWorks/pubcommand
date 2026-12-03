@@ -53,10 +53,9 @@ export const getOrgContext = cache(async (slug: string) => {
   if (requestAgent && agentPass) {
     const modules = moduleRegistry.permissionModules();
     const { agent } = requestAgent;
-    // A platform agent's read-only browsing (screenshots, QA) sees pages as a Platform Admin would:
-    // the pass never runs a server action or sends anything (lib/auth.ts).
-    const access = agent.scope === "platform" && agentPass.v ? { ...agent, level: "platform_admin", accessFromRole: false } : agent;
-    const own = await loadAgentSubject(resolved.id, { userId: auth.user.id, ...access }, modules);
+    // Read-only browsing (screenshots, QA) uses the agent's own level too (a Platform Viewer sees
+    // what a viewer sees); the pass never runs a server action or sends anything (lib/auth.ts).
+    const own = await loadAgentSubject(resolved.id, { userId: auth.user.id, ...agent }, modules);
     // Viewing the app as a role (platform agents, read-only): that role's access, narrowed to the
     // agent's own, never more.
     subject = agentPass.r ? narrowSubject(await loadRoleSubject(resolved.id, auth.user.id, agentPass.r, modules), own) : own;

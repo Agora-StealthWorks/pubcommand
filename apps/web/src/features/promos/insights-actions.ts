@@ -1,5 +1,6 @@
 "use server";
 
+import { assertAgentMay } from "@/lib/auth";
 import { appendOrgAudit, tenantDb, type Prisma } from "@pubcommand/db";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
@@ -77,6 +78,7 @@ export async function confirmPerformanceImport(formData: FormData) {
 }
 
 export async function discardPerformanceImport(formData: FormData) {
+  await assertAgentMay("delete", "promo-studio");
   const ctx = await promoAction("promo.write", PERF);
   await tenantDb(ctx.resolved.id).promoPerformanceImport.deleteMany({ where: { id: field(formData, "importId", 40), brandId: ctx.brand.id, status: { in: ["MAPPING", "FAILED"] } } });
   go(PERF, "notice", "Upload discarded.");
@@ -151,6 +153,7 @@ export async function toggleLesson(formData: FormData) {
 }
 
 export async function deleteLesson(formData: FormData) {
+  await assertAgentMay("delete", "promo-studio");
   const ctx = await promoAction("promo.write", LESSONS);
   const lesson = await ownLesson(ctx, field(formData, "lessonId", 40));
   await tenantDb(ctx.resolved.id).promoLesson.deleteMany({ where: { id: lesson.id } });

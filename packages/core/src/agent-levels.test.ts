@@ -4,6 +4,7 @@ import {
   AGENT_NEVER_PERMISSIONS,
   ORG_LEVELS,
   TOOL_EFFECTS,
+  agentAllowsIn,
   agentEffects,
   agentLevelPermissions,
   customEffects,
@@ -115,5 +116,25 @@ describe("agent levels", () => {
 
   it("only covers the apps it is given", () => {
     expect(perms("org_admin", { moduleIds: ["websites"] })).toEqual(["websites.publish", "websites.read", "websites.settings", "websites.write"]);
+  });
+});
+
+describe("agentAllowsIn (a Custom agent's deletes and admin changes stay in the apps it manages)", () => {
+  const custom = { level: "custom" as const, scope: "organization" as const, customAccess: { apps: { charts: "MANAGE" as const, editorial: "EDIT" as const } } };
+
+  it("needs MANAGE on the action's own app for delete and admin", () => {
+    expect(agentAllowsIn(custom, "delete", "charts")).toBe(true);
+    expect(agentAllowsIn(custom, "admin", "charts")).toBe(true);
+    expect(agentAllowsIn(custom, "delete", "editorial")).toBe(false);
+    expect(agentAllowsIn(custom, "admin", "editorial")).toBe(false);
+    expect(agentAllowsIn(custom, "delete", null)).toBe(false);
+    expect(agentAllowsIn(custom, "write", "editorial")).toBe(true);
+  });
+
+  it("leaves levels, platform Custom and role-kept agents as they were", () => {
+    expect(agentAllowsIn({ level: "org_admin", scope: "organization" }, "delete", null)).toBe(true);
+    expect(agentAllowsIn({ level: "org_editor", scope: "organization" }, "delete", "charts")).toBe(false);
+    expect(agentAllowsIn({ level: "custom", scope: "organization", accessFromRole: true }, "delete", "editorial")).toBe(true);
+    expect(agentAllowsIn({ level: "custom", scope: "platform", customAccess: { platform: ["delete"] } }, "delete", "editorial")).toBe(true);
   });
 });

@@ -162,7 +162,11 @@ export function parseCustomAccess(value: unknown): CustomAgentAccess {
   return { ...(Object.keys(apps).length ? { apps } : {}), ...(platform.length ? { platform } : {}) };
 }
 
-/** The effects a Custom agent gets from its custom access (read is always allowed). */
+/**
+ * The effects a Custom agent gets from its custom access (read is always allowed). For an
+ * organization Custom agent, delete and admin here only mean "on some app": each delete or admin
+ * tool and server action also needs MANAGE on its own app (agentAllowsIn).
+ */
 export function customEffects(scope: "organization" | "platform", custom: CustomAgentAccess | null | undefined): ToolEffect[] {
   const out = new Set<ToolEffect>(["read"]);
   if (scope === "platform") {
@@ -193,6 +197,22 @@ export function levelAllows(level: AgentLevel, effect: ToolEffect, custom?: { sc
   return agentEffects({ level, scope: custom?.scope ?? "organization", customAccess: custom?.access, accessFromRole: custom?.accessFromRole }).includes(effect);
 }
 
+/** What agentAllowsIn needs to know of an agent. */
+export type AgentEffectInput = { level: AgentLevel; scope: "organization" | "platform"; customAccess?: CustomAgentAccess | null; accessFromRole?: boolean };
+
+/**
+ * True when an agent may use an effect on one app (moduleId). Same as its effects for every
+ * level, except an organization Custom agent (not kept from its role): delete and admin need
+ * MANAGE on that app, so MANAGE on Charts never lets it delete in the calendar. A delete or admin
+ * with no known app is refused for such an agent.
+ */
+export function agentAllowsIn(input: AgentEffectInput, effect: ToolEffect, moduleId: string | null | undefined): boolean {
+  if (!agentEffects(input).includes(effect)) return false;
+  if (input.level !== "custom" || input.scope !== "organization" || input.accessFromRole) return true;
+  if (effect !== "delete" && effect !== "admin") return true;
+  return Boolean(moduleId) && input.customAccess?.apps?.[moduleId!] === "MANAGE";
+}
+
 /** The lowest level of each audience that allows an effect (for the Permissions page). */
 export function minimumLevel(effect: ToolEffect, audience: AgentLevelAudience): AgentLevel {
   const order: AgentLevel[] = audience === "org" ? ["org_viewer", "org_editor", "org_admin"] : ["platform_viewer", "platform_editor", "platform_admin"];
@@ -200,21 +220,24 @@ export function minimumLevel(effect: ToolEffect, audience: AgentLevelAudience): 
 }
 
 /**
- * Things no AI agent ever does, whatever its level: managing agents and agent users, people's
- * accounts and passwords, 2FA, impersonation, platform staff, domains, billing, and purging
- * organizations or users. The permission keys below are taken out of every level's subject
- * (role-based agents are additionally kept off these pages by the page bridge).
+ * Things no AI agent ever does, whatever its level: change people's passwords, 2FA or sign-ins;
+ * change people's roles or remove people; impersonate; manage platform staff, agents or agent
+ * users, domains or billing; purge organizations or users. Inviting a person into an
+ * organization is a Platform Admin tool only (audited, needs a reason); no organization agent
+ * manages people. The permission keys in AGENT_NEVER_PERMISSIONS are taken out of every agent's
+ * subject, including agents kept from their role (loadAgentSubject), and the page bridge keeps
+ * every agent off the people, roles, groups, agents, billing and domains pages.
  */
 export const AGENT_NEVER: readonly { key: string; what: string }[] = [
   { key: "agents.manage", what: "Manage AI agents, their levels and their users" },
-  { key: "settings.users.manage", what: "Invite or change people, their roles and their passwords" },
+  { key: "settings.users.manage", what: "Change people's roles or remove people (inviting someone into an organization is a Platform Admin tool only, audited and with a reason)" },
   { key: "settings.roles.manage", what: "Change what roles can do" },
   { key: "domains.manage", what: "Buy, connect or remove domains" },
   { key: "billing", what: "Billing and plan payments" },
-  { key: "passwords", what: "Set or reset passwords" },
-  { key: "two-factor", what: "Two-factor sign-in" },
+  { key: "passwords", what: "Set or reset people's passwords" },
+  { key: "two-factor", what: "Change people's two-factor sign-in or how they sign in" },
   { key: "impersonation", what: "Sign in as someone else" },
-  { key: "platform.staff", what: "Platform staff changes" },
+  { key: "platform.staff", what: "Manage platform staff" },
   { key: "purge", what: "Purge organizations or users" },
 ];
 

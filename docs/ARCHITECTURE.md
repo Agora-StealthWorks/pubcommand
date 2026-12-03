@@ -40,7 +40,7 @@ AI agents never get a person's or a super admin's subject. `loadAgentSubject()`
 (`packages/core/src/agent-levels.ts`: Org/Platform Viewer = each app's View, Editor = Edit,
 Admin = Manage, Custom = per-app levels), minus the permissions no agent ever gets
 (`AGENT_NEVER_PERMISSIONS`). Organization agents set up before levels (`access_from_role`) get
-exactly `loadAccessSubject`. The MCP server (`features/agents/context.ts`) and the page bridge
+`loadAccessSubject` minus `AGENT_NEVER_PERMISSIONS`. The MCP server (`features/agents/context.ts`) and the page bridge
 (`getOrgContext` in `lib/org.ts`) both use it, and the MCP tools are gated once by effect
 (`toolOffered` in `features/agents/tools.ts`). See `docs/AI-AGENTS.md`.
 

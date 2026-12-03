@@ -30,6 +30,9 @@ export async function middleware(request: NextRequest) {
   requestHeaders.set("x-pc-search", search);
   requestHeaders.set("x-pc-site", site.kind);
   requestHeaders.set("x-pc-rewrite", "1");
+  // The HTTP method, for checks made where the request itself is not at hand (an AI agent's
+  // read-only pass is good for GET and HEAD only, lib/auth.ts).
+  requestHeaders.set("x-pc-method", request.method);
 
   if (pathname === "/viewport" || pathname.startsWith("/viewport/")) {
     return NextResponse.next({ request: { headers: requestHeaders } });

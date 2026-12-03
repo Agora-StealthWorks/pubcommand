@@ -50,6 +50,7 @@ export async function customDomainResponse(request: NextRequest, host: string, r
   headers.set("x-pc-search", search);
   headers.set("x-pc-site", "org");
   headers.set("x-pc-rewrite", "1");
+  headers.set("x-pc-method", request.method);
   headers.set(CUSTOM_HOST_HEADER, host);
   headers.set(CUSTOM_ORG_HEADER, resolved.orgSlug);
   const url = request.nextUrl.clone();

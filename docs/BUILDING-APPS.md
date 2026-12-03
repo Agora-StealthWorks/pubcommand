@@ -131,9 +131,13 @@ bridge). Four things keep that safe:
 2. **`available(ctx)` checks only app access**: the app is on, the agent can read it in one of its
    brands, the permission, and whether the tool is platform-only or organization-only. Never check
    the level there or in `run`: the gate in `features/agents/tools.ts` (`toolOffered`) does that
-   once. If a tool must check again inside `run`, use `requireEffect(ctx, effect)`.
-3. **Destructive server actions call `await assertAgentMay("delete")`** first (`lib/auth.ts`; a
-   no-op for people), so an agent below Admin cannot delete through the page.
+   once. If a tool must check again inside `run`, use `requireEffect(ctx, effect)`. Give every
+   `delete` or `admin` tool organizations get a `permission` (or an `area` that is its app): a
+   Custom agent needs Manage on that app to use it (the catalog test checks this).
+3. **Destructive server actions call `await assertAgentMay("delete", "<app id>")`** first, outside
+   any try/catch (`lib/auth.ts`; a no-op for people): deletes, discards, removals, merges, unlinks,
+   revokes and archives (not restores). An agent below Admin, or a Custom agent without Manage on
+   that app, is sent back to the page with `?error=`, which the page bridge reports.
 4. **Run the catalog test** (`features/agents/catalog.test.ts`): it fails when a tool has no effect
    or title, a delete or admin tool has no reason, or a delete tool has no undo, and its level ×
    tool snapshot shows who gets your new tool. Update the snapshot on purpose (`vitest -u`).

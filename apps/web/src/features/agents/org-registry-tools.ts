@@ -297,6 +297,7 @@ const REGISTRY_TOOLS: Tool[] = [
       additionalProperties: false,
     },
     effect: "admin",
+    permission: "pubsetup.manage",
     available: managesPublications,
     run: async (ctx, args) => {
       refuseDestructive(args);
@@ -346,6 +347,7 @@ const REGISTRY_TOOLS: Tool[] = [
       additionalProperties: false,
     },
     effect: "admin",
+    permission: "pubsetup.manage",
     available: managesPublications,
     run: async (ctx, args) => {
       refuseDestructive(args);
@@ -383,6 +385,7 @@ const REGISTRY_TOOLS: Tool[] = [
     description: "Add a mailing list (editorial or dedicated) under one of your organization's registry publications. Refused when the publication already has a list with that name or synonym.",
     inputSchema: { type: "object", properties: { publication: { type: "string", description: "Id, pub code, name or alias." }, ...listFields }, required: ["publication", "name"], additionalProperties: false },
     effect: "admin",
+    permission: "pubsetup.manage",
     available: managesPublications,
     run: async (ctx, args) => {
       refuseDestructive(args);
@@ -401,6 +404,7 @@ const REGISTRY_TOOLS: Tool[] = [
     description: "Change a list of one of your organization's registry publications: name, kind, type (category) or synonyms. Send only what changes. It stays under its publication.",
     inputSchema: { type: "object", properties: { list_id: { type: "string", description: "From get_registry_publication." }, ...listFields }, required: ["list_id"], additionalProperties: false },
     effect: "admin",
+    permission: "pubsetup.manage",
     available: managesPublications,
     run: async (ctx, args) => {
       refuseDestructive(args);

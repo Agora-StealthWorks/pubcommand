@@ -1,5 +1,6 @@
 "use server";
 
+import { assertAgentMay } from "@/lib/auth";
 import { appendOrgAudit, platformTx, tenantDb } from "@pubcommand/db";
 import { auditPromoWrite, isConsoleContext, ownerDeleteWarning, ownerNameOf, promoScope, type PromoScope } from "./record-scope";
 import { after } from "next/server";
@@ -185,6 +186,7 @@ export async function updatePromoDetails(formData: FormData) {
 }
 
 export async function deletePromo(formData: FormData) {
+  await assertAgentMay("delete", "promo-studio");
   const ctx = await promoContext("promo.write");
   const { scope, promo } = await ownPromo(ctx, text(formData, "promoId", 40));
   // The console deleting another organization's promo, or a market promo, must confirm the owner first.
@@ -222,6 +224,7 @@ export async function addPromoFile(formData: FormData) {
 }
 
 export async function removePromoFile(formData: FormData) {
+  await assertAgentMay("delete", "promo-studio");
   const ctx = await promoContext("promo.write");
   const { scope, promo } = await ownPromo(ctx, text(formData, "promoId", 40));
   const fileId = text(formData, "fileId", 40);

@@ -44,6 +44,7 @@ export async function saveTemplateAction(formData: FormData) {
 }
 
 export async function resetTemplateAction(formData: FormData) {
+  await assertAgentMay("delete", "editorial");
   const ctx = await calendarAction("editorial.write", SETUP);
   if (!CUB_COLLECTOR_ENABLED) redirect(SETUP);
   const kind = field(formData, "kind", 40);
@@ -122,7 +123,7 @@ export async function saveListMappingAction(formData: FormData) {
 }
 
 export async function deleteListMappingAction(formData: FormData) {
-  await assertAgentMay("delete");
+  await assertAgentMay("delete", "editorial");
   const ctx = await calendarAction("editorial.write", "/editorial/stats");
   if (!SEND_STATS_ENABLED) redirect(SETUP);
   const id = field(formData, "mappingId", 40);
@@ -134,7 +135,7 @@ export async function deleteListMappingAction(formData: FormData) {
 // ── Trash ───────────────────────────────────────────────────────────────────
 
 export async function trashSeriesAction(formData: FormData) {
-  await assertAgentMay("delete");
+  await assertAgentMay("delete", "editorial");
   const ctx = await calendarAction("editorial.write");
   const seriesId = field(formData, "seriesId", 40);
   if (!UUID.test(seriesId)) redirect("/editorial");
@@ -156,7 +157,7 @@ export async function restoreAction(formData: FormData) {
 }
 
 export async function purgeAction(formData: FormData) {
-  await assertAgentMay("delete");
+  await assertAgentMay("delete", "editorial");
   const ctx = await calendarAction("editorial.write", `${SETUP}?tab=trash`);
   const kind = field(formData, "kind", 10);
   const id = field(formData, "id", 40);

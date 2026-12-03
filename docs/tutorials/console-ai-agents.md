@@ -30,7 +30,7 @@ summary: "Connect platform AI agents, give every agent a level, decide organizat
 | **Platform Admin** | console only | Platform-wide admin changes, each with a reason and in the Audit page, with undoable deletes and merges. |
 | **Custom** | both | Organizations: **None**, **View**, **Edit** or **Manage** per app, set by their admins. Platform: the switches you turn on. |
 
-No agent, at any level, manages AI agents, staff, people's passwords or 2FA, domains, billing, impersonation, or deletes organizations or users. Organizations never see platform levels or platform agents: a platform agent's work shows to them as "PubCommand team".
+No agent, at any level, changes people's passwords, 2FA or sign-ins, changes people's roles or removes people, signs in as someone else, manages staff, AI agents, domains or billing, or purges organizations or users. Inviting a person into an organization is a **Platform Admin** tool only: it needs a reason and is in the Audit page. Agents can never open an organization's **Users**, **Roles** or **Groups** settings. Organizations never see platform levels or platform agents: a platform agent's work shows to them as "PubCommand team".
 
 Agents made before levels kept their access: organization agents show **Custom (kept from role …)**; platform agents became **Platform Admin** if "Can make admin changes" was on, otherwise **Platform Viewer**.
 

@@ -82,11 +82,18 @@ describe("loadAgentSubject (the one place an agent's access is built)", () => {
     expect([...allows(all)].every((key) => admin.has(key))).toBe(true);
   });
 
-  it("keeps a migrated agent's role access exactly", async () => {
+  it("keeps a migrated agent's role access, minus what no agent ever does", async () => {
     const agent = await orgAgent();
     expect(agent).toMatchObject({ level: "custom", accessFromRole: true });
     const fromRole = await loadAccessSubject(organizationId, agent.userId, modules);
-    expect(await loadAgentSubject(organizationId, agent, modules)).toEqual(fromRole);
+    const never = new Set(AGENT_NEVER_PERMISSIONS);
+    // The agent copied its owner's role (Owner here), which can manage people, roles and agents.
+    expect(fromRole!.grants.some((grant) => never.has(grant.permission))).toBe(true);
+    const subject = await loadAgentSubject(organizationId, agent, modules);
+    expect(subject).toEqual({ ...fromRole, grants: fromRole!.grants.filter((grant) => !never.has(grant.permission)) });
+    const scope = { organizationId, brandId: null };
+    for (const key of AGENT_NEVER_PERMISSIONS) expect(can(subject!, key, scope), key).toBe(false);
+    expect(can(subject!, "settings.manage", scope)).toBe(true);
   });
 
   it("gives a platform agent its level in an organization, not the super admin subject", async () => {

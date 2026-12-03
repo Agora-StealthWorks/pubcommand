@@ -59,7 +59,7 @@ describe("BrainChat agent tools", () => {
 
 describe("insight tools for organization agents", () => {
   const subject = { userId: "u", organizationId: "org-1", roleId: "r", membershipBrandId: null, membershipWorkspaceId: null, grants: [], exclusions: [], entitledModuleIds: [], permissionModules: {} };
-  const org = { scope: "organization", level: "custom", effects: ["read", "write", "delete", "admin"], allowAdminActions: false, organization: { id: "org-1", slug: "acme", name: "Acme" }, brands: [{ id: "b1", name: "Brand", slug: "brand" }], subject, agent: { id: "a", userId: "u" } } as unknown as AgentContext;
+  const org = { scope: "organization", level: "custom", effects: ["read", "write", "delete", "admin"], accessFromRole: true, organization: { id: "org-1", slug: "acme", name: "Acme" }, brands: [{ id: "b1", name: "Brand", slug: "brand" }], subject, agent: { id: "a", userId: "u" } } as unknown as AgentContext;
   const tool = (name: string) => INSIGHT_TOOLS.find((t) => t.name === name)!;
 
   it("refuses another organization", async () => {

@@ -1,5 +1,5 @@
 import { tenantDb } from "@pubcommand/db";
-import { bridgeAgent, canSubmit } from "./app-tools";
+import { bridgeAgent } from "./app-tools";
 import type { AgentContext } from "./context";
 import { callAgentApi, type BridgeAgent } from "./page-bridge";
 import { ToolError, UUID, oneOf, str, type Tool } from "./tool-kit";
@@ -81,7 +81,7 @@ export const BUILDER_TOOLS: Tool[] = [
       additionalProperties: false,
     },
     effect: "write",
-    available: canSubmit,
+    available: () => true,
     run: async (ctx, args) => {
       const { agent, id } = await recordAgent(ctx, args, true, "form");
       if (args.fields === undefined && args.endRules === undefined && args.settings === undefined) throw new ToolError("Send fields, endRules and/or settings.");
@@ -167,7 +167,7 @@ export const BUILDER_TOOLS: Tool[] = [
       additionalProperties: false,
     },
     effect: "write",
-    available: canSubmit,
+    available: () => true,
     run: async (ctx, args) => {
       const { agent, id } = await recordAgent(ctx, args, true, "project");
       const kind = oneOf(args, "kind", ["text", "url", "file", "youtube", "x"] as const, "text")!;
@@ -198,7 +198,7 @@ export const BUILDER_TOOLS: Tool[] = [
       additionalProperties: false,
     },
     effect: "write",
-    available: canSubmit,
+    available: () => true,
     run: async (ctx, args) => {
       const { agent, id } = await recordAgent(ctx, args, true, "project");
       if (!Array.isArray(args.ops) || !args.ops.length) throw new ToolError("ops must be a list of outline changes.");

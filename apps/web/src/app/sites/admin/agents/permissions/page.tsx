@@ -63,7 +63,7 @@ export default async function AgentPermissionsPage() {
           </div>
           <div>
             <h3 className="text-sm font-semibold">Pages agents cannot open</h3>
-            <p className="mt-1 text-sm text-muted">{PERMISSION_LEVELS.organization.cannot} Below Admin, page buttons that delete, remove, archive, merge or purge are refused.</p>
+            <p className="mt-1 text-sm text-muted">{PERMISSION_LEVELS.organization.cannot} Below Admin, page buttons that delete, remove, discard, archive, merge, purge, clear, reset, unlink, retire or revoke are refused.</p>
             <p className="mt-2 flex flex-wrap gap-1">
               {BLOCKED_PAGES.map((page) => (
                 <code key={page} className="rounded bg-canvas px-1 font-mono text-xs">

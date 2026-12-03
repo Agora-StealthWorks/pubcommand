@@ -48,7 +48,11 @@ Platform Admin when "Can make admin changes" was on, else Platform Viewer.
 **Effects.** Every MCP tool declares an `effect`: `read`, `write` (create, edit, publish),
 `delete` (delete, retire, merge, restore) or `admin` (organization or platform admin functions).
 Viewers get `read`; Editors `read` and `write`; Admins all four. Custom gets what its access
-reaches (any Manage app: all four; any Edit app: `write`). The check is made in one place,
+reaches (any Manage app: all four; any Edit app: `write`), but an organization Custom agent's
+`delete` and `admin` tools also need **Manage on that tool's own app** (`agentAllowsIn` in
+`packages/core/src/agent-levels.ts`; the tool's app is its `permission`'s app, else its `area`,
+`toolModule()`), so Manage on Charts never lets it delete in the calendar. A delete or admin tool
+with no app is never offered to such an agent. The check is made in one place,
 `toolOffered()` in `features/agents/tools.ts`: a tool is listed and callable only when the level
 allows its effect **and** its own `available(ctx)` (the app is on and readable, the permission,
 platform-only or organization-only) says yes. `delete` and `admin` tools always take a `reason`
@@ -64,18 +68,43 @@ bridge (`getOrgContext` in `lib/org.ts`):
   admin-class or `*.manage` permission), Admin = Manage.
 - Platform levels, in any organization (no membership): Viewer = View, Editor = Edit, Admin =
   Manage. Platform agents never get the super admin subject.
+- Organization agents set up before levels (`access_from_role`): their membership role, per-app
+  access and groups, **minus** `AGENT_NEVER_PERMISSIONS` (an agent that copied an Owner or Admin
+  role still never manages people, roles, agents or domains).
 - Never, at any level: `agents.manage`, `settings.users.manage`, `settings.roles.manage`,
-  `domains.manage` (`AGENT_NEVER_PERMISSIONS`), nor billing, passwords, 2FA, impersonation,
-  staff changes or purging organizations and users (`AGENT_NEVER`).
+  `domains.manage` (`AGENT_NEVER_PERMISSIONS`, taken out of every agent's subject). `AGENT_NEVER`
+  says it in words: no agent changes people's passwords, 2FA or sign-ins, changes people's roles
+  or removes people, impersonates, manages platform staff, agents or agent users, domains or
+  billing, or purges organizations or users. Inviting a person into an organization is a
+  Platform Admin tool only (`add_organization_member`: audited, needs a reason); no
+  organization agent manages people.
 
 **Page bridge.** The agent pass carries the level (`l`); the app re-reads the level from the
-agent's row. Below Admin, `submit_form` refuses a form whose button, title or intent field says
-delete, remove, archive, merge, purge or trash; an Admin's such submit is logged with target
-type `page_delete`. Delete server actions in the apps also call `assertAgentMay("delete")`
-(`lib/auth.ts`, a no-op for people): forms, funnels, the calendar (delete, trash, purge),
-charts, website posts, Mini-Blog, research projects, sources, cards and shares, and
-testimonials. A platform agent's read-only browsing (screenshots, QA) renders pages as a
-Platform Admin would; the pass can never run an action.
+agent's row. Every agent is kept off `/agents`, `/account`, `/billing`, `/settings/domains`,
+`/settings/users`, `/settings/roles` and `/settings/groups` (`BLOCKED_PAGES`); read-only browsing
+may view roles and groups but never the people list. Below Admin, `submit_form` refuses a form
+whose button (its text, `aria-label` or `title`, so icon-only "×" buttons count), title or intent
+field says delete, remove, discard, archive, merge, purge, trash, clear, reset, unlink, retire or
+revoke; an Admin's such submit is logged with target type `page_delete`.
+
+Destructive server actions reachable from organization pages also call
+`assertAgentMay("delete", "<app>")` (`lib/auth.ts`, a no-op for people) at their top: forms,
+funnels (including discarding drafts), the calendar (delete, trash, purge, reset a template),
+charts (including revoking API keys), website posts, Mini-Blog, research, testimonials, Track
+Record (portfolios, positions, experts, categories, calls, files, fills, sources), Promo Packager
+(components, packages, training examples), the Brain (notes, vault imports, attachments), iSpy
+(emails, entities and merges, the Slack webhook), VidRipper videos, Publication Setup (categories,
+unlinking an editor, archiving a publication or editor; restoring is not guarded), Promos (promos,
+files, performance imports, lessons), Support profiles, deleting a brand and removing the Resend
+key. A Custom agent needs Manage on that app. A refusal sends the request back to its page with
+`?error=` (the agent sees "This AI agent's level does not allow that…"); without a page it throws
+`AgentRefusedError` (`features/agents/agent-guard.ts`), which the bridge also recognizes.
+
+**Read-only passes** (`v`: screenshots, QA, viewing as a role) use the agent's **own** level (a
+Platform Viewer sees what a viewer sees; viewing as a role narrows it further). They are refused on
+any request that is not GET or HEAD (middleware sets `x-pc-method`) or that sends a body, and
+never open exports or downloads of people's details (opt-ins, SMS opt-ins, sign-up and form
+exports, form reports, support bundles: `VIEW_BLOCKED_SEGMENT`).
 
 **MCP annotations.** `tools/list` sends `title`, `readOnlyHint` (effect `read`),
 `destructiveHint` (`delete` or `admin`), `idempotentHint` (reads) and `openWorldHint: false`

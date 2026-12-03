@@ -1,4 +1,5 @@
-import { agentLevelLabel, agentPlatformLabel, TOOL_EFFECT_LABELS } from "@pubcommand/core";
+import { agentAllowsIn, agentLevelLabel, agentPlatformLabel, TOOL_EFFECT_LABELS } from "@pubcommand/core";
+import { moduleRegistry } from "@pubcommand/modules";
 import { rawPrisma, tenantDb } from "@pubcommand/db";
 import { agentAllows, agentCan, pickBrand, type AgentContext } from "./context";
 import { agentSettings } from "./data";
@@ -675,12 +676,25 @@ export function allTools(): Tool[] {
   return [...ORG_TOOLS.map(forOrganizations), ...BRAIN_TOOLS, ...PLATFORM_TOOLS, ...USAGE_TOOLS, ...PLATFORM_AUDIT_TOOLS, ...PLATFORM_ORG_TOOLS, ...PUBLICATION_TOOLS, ...APP_TOOLS, ...ISPY_TOOLS, ...SUPPORT_TOOLS, ...REPORTING_TOOLS, ...INSIGHT_TOOLS, ...PROMO_MODEL_TOOLS, ...PROMO_DEDUPE_TOOLS, ...REGISTRY_MERGE_TOOLS, ...ORG_REGISTRY_TOOLS, ...CONSOLE_TOOLS, ...CALENDAR_TOOLS, ...CHART_TOOLS, ...BUILDER_TOOLS, ...BROWSE_TOOLS, ...PLATFORM_REGISTRY_TOOLS, ...ADVISOR_TOOLS].map(withReasonRule);
 }
 
+/** The app a tool belongs to: its `permission`'s app, else its `area` when that is an app. Null when neither. */
+export function toolModule(tool: Pick<Tool, "permission" | "area">): string | null {
+  const modules = moduleRegistry.permissionModules();
+  if (tool.permission && modules[tool.permission]) return modules[tool.permission]!;
+  if (tool.area && Object.values(modules).includes(tool.area)) return tool.area;
+  return null;
+}
+
 /**
  * THE tool gate: a tool is offered (and can be called) only when the agent's level allows its
  * effect and the tool's own `available` (app, permission, scope) says yes. No tool checks levels itself.
+ * An organization Custom agent's delete and admin tools also need MANAGE on the tool's own app
+ * (toolModule; agentAllowsIn), so MANAGE on one app never opens deletes everywhere.
  */
 export function toolOffered(ctx: AgentContext, tool: Tool): boolean {
-  return agentAllows(ctx, tool.effect) && tool.available(ctx);
+  if (!agentAllows(ctx, tool.effect)) return false;
+  const customOrgAgent = ctx.level === "custom" && ctx.scope === "organization" && !ctx.accessFromRole;
+  if (customOrgAgent && !agentAllowsIn({ level: "custom", scope: "organization", customAccess: ctx.customAccess }, tool.effect, toolModule(tool))) return false;
+  return tool.available(ctx);
 }
 
 /** MCP tool annotations, from the tool's effect (Claude's and ChatGPT's directories require them). */

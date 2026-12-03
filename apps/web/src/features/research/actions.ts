@@ -80,7 +80,7 @@ export async function updateProject(formData: FormData) {
 }
 
 export async function deleteProject(formData: FormData) {
-  await assertAgentMay("delete");
+  await assertAgentMay("delete", "research");
   const { viewer, project } = await projectOrBack(text(formData, "projectId", 40), "manage");
   if (text(formData, "confirm", 160) !== project.name) go(`/research/${project.id}?tab=settings`, { error: "Type the project name exactly to delete it." });
   await tenantDb(viewer.organizationId).researchProject.updateMany({ where: { id: project.id }, data: { deletedAt: new Date(), publicEnabled: false } });
@@ -105,7 +105,7 @@ export async function addShare(formData: FormData) {
 }
 
 export async function removeShare(formData: FormData) {
-  await assertAgentMay("delete");
+  await assertAgentMay("delete", "research");
   const { viewer, project } = await projectOrBack(text(formData, "projectId", 40), "manage");
   const shareId = text(formData, "shareId", 40);
   const share = project.shares.find((row) => row.id === shareId);
@@ -246,7 +246,7 @@ export async function rerunSource(formData: FormData) {
 }
 
 export async function deleteSource(formData: FormData) {
-  await assertAgentMay("delete");
+  await assertAgentMay("delete", "research");
   const { viewer, project } = await projectOrBack(text(formData, "projectId", 40), "edit");
   const sourceId = text(formData, "sourceId", 40);
   const db = tenantDb(viewer.organizationId);
@@ -336,7 +336,7 @@ export async function updateCard(formData: FormData) {
 }
 
 export async function deleteCard(formData: FormData) {
-  await assertAgentMay("delete");
+  await assertAgentMay("delete", "research");
   const { viewer, project } = await projectOrBack(text(formData, "projectId", 40), "edit");
   const cardId = text(formData, "cardId", 40);
   await tenantDb(viewer.organizationId).researchCard.deleteMany({ where: { id: cardId, projectId: project.id } });

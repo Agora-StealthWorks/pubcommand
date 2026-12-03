@@ -1,5 +1,6 @@
 "use server";
 
+import { assertAgentMay } from "@/lib/auth";
 import { appendOrgAudit, tenantDb, type Prisma } from "@pubcommand/db";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
@@ -91,6 +92,7 @@ export async function moveNote(formData: FormData) {
 }
 
 export async function deleteNote(formData: FormData) {
+  await assertAgentMay("delete", "knowledge");
   const ctx = await brainAction("write");
   const note = await editableNote(ctx, formData);
   await tenantDb(ctx.resolved.id).knowledgePage.updateMany({ where: { id: note.id }, data: { deletedAt: new Date(), updatedById: ctx.auth.user.id } });
@@ -200,6 +202,7 @@ export async function confirmVaultImport(formData: FormData) {
 }
 
 export async function discardVaultImport(formData: FormData) {
+  await assertAgentMay("delete", "knowledge");
   const ctx = await brainAction("write");
   await tenantDb(ctx.resolved.id).knowledgeImport.deleteMany({ where: { id: field(formData, "importId", 40), brandId: ctx.scopeBrand.id, status: { in: ["DRY_RUN", "FAILED"] } } });
   redirect(brainHref("/knowledge/import", { notice: "Upload discarded. Nothing was imported." }));
@@ -252,6 +255,7 @@ export async function uploadAttachment(formData: FormData) {
 }
 
 export async function deleteAttachment(formData: FormData) {
+  await assertAgentMay("delete", "knowledge");
   const ctx = await brainAction("write");
   const note = await editableNote(ctx, formData);
   const id = field(formData, "attachmentId", 40);
