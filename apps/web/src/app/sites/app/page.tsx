@@ -21,8 +21,10 @@ const CARD_BRANDS = 4;
  * the platform console for staff, What's new and quick links.
  *
  * Super admins see every organization (they can open any of them without being a member); everyone
- * else sees the ones they belong to. Each card carries the organization's branding: the logo and
- * primary color of the organization's own branding (Settings → General), else of its first branded brand.
+ * else sees the ones they belong to. Each card shows the organization's logo (its own branding in Settings → General,
+ * else its first branded brand's). The cards look the same everywhere else: a black line under the logo and the
+ * platform's blue Open button, whatever the organization's brand color. The brand color only fills the logo area
+ * when there is no logo for a light background.
  *
  * Someone who is not platform staff and is in exactly one organization never sees this page: it
  * always sends them straight into that organization. Platform staff get the console's sidebar here;
@@ -164,10 +166,10 @@ export default async function AppHomePage() {
             <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {organizations.map((org) => (
                 <li key={org.id} className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-white">
-                  {/* The organization's branding: its brand color as the banner, its logo on top. */}
+                  {/* The organization's logo; the same black line under every logo. */}
                   <div
-                    className="flex h-24 items-center justify-center px-4"
-                    style={{ background: org.logo && !org.logo.onColor ? "#ffffff" : org.color ?? "#1f2a44", borderBottom: org.color ? `4px solid ${org.color}` : undefined }}
+                    className="flex h-24 items-center justify-center border-b-4 border-black px-4"
+                    style={{ background: org.logo && !org.logo.onColor ? "#ffffff" : org.color ?? "#1f2a44" }}
                   >
                     {org.logo ? (
                       <img src={org.logo.src} alt={org.logo.alt} className="max-h-16 max-w-full object-contain" loading="lazy" />
@@ -190,8 +192,7 @@ export default async function AppHomePage() {
                     ) : null}
                     <a
                       href={org.href}
-                      className="mt-4 inline-flex min-h-11 items-center justify-center rounded-md px-4 text-sm font-semibold text-white sm:mt-auto sm:self-start"
-                      style={{ background: org.color ?? "var(--accent, #1d4ed8)" }}
+                      className="mt-4 inline-flex min-h-11 items-center justify-center rounded-md bg-accent px-4 text-sm font-semibold text-white sm:mt-auto sm:self-start"
                     >
                       Open<span className="sr-only"> {org.name}</span>
                       <span aria-hidden className="ml-1">

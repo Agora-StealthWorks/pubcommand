@@ -110,8 +110,10 @@ describe("registry sync repairs", () => {
 
   it("brand folds give the publications the keeper's PubCommand brand and organization", async () => {
     // mergeBrandInto: an unlinked duplicate brand's publication.
+    // One brand record: the keeper is the registry side of its own organization brand (same id).
+    const foldPc = await rawPrisma().brand.create({ data: { organizationId: ids.org!, name: `Fold Keep ${S}`, slug: `rr-fk-${suffix}`, niche: "general" } });
     const [keep, dup, pub] = await platformTx(async (tx) => {
-      const k = (await tx.ispyBrand.create({ data: { publisherId: ids.publisher!, name: `Fold Keep ${S}`, linkedBrandId: ids.brand } })).id;
+      const k = (await tx.ispyBrand.create({ data: { id: foldPc.id, publisherId: ids.publisher!, name: `Fold Keep ${S}`, linkedBrandId: foldPc.id } })).id;
       const d = (await tx.ispyBrand.create({ data: { publisherId: ids.publisher!, name: `Fold Dup ${S}` } })).id;
       const p = (await tx.ispyPublication.create({ data: { publisherId: ids.publisher!, brandId: d, name: `Fold Letter ${S}` } })).id;
       return [k, d, p];
@@ -120,7 +122,7 @@ describe("registry sync repairs", () => {
     expect(done.ok).toBe(true);
     expect(await platformTx((tx) => tx.ispyPublication.findUnique({ where: { id: pub }, select: { brandId: true, linkedBrandId: true, linkedOrganizationId: true } }))).toEqual({
       brandId: keep,
-      linkedBrandId: ids.brand,
+      linkedBrandId: foldPc.id,
       linkedOrganizationId: ids.org,
     });
 
@@ -136,7 +138,7 @@ describe("registry sync repairs", () => {
     expect(await platformTx((tx) => tx.ispyPublication.findUnique({ where: { id: twinPub }, select: { publisherId: true, brandId: true, linkedBrandId: true, linkedOrganizationId: true } }))).toEqual({
       publisherId: ids.publisher,
       brandId: keep,
-      linkedBrandId: ids.brand,
+      linkedBrandId: foldPc.id,
       linkedOrganizationId: ids.org,
     });
   });
@@ -152,8 +154,10 @@ describe("registry sync repairs", () => {
       return [a, b, brand, l];
     });
     const brandId = await platformTx((tx) => ensureIspyBrand(tx, newPublisher, pcBrand.id));
-    expect(brandId).toBe(moved);
-    expect(await platformTx((tx) => tx.ispyBrand.findUnique({ where: { id: moved }, select: { publisherId: true } }))).toEqual({ publisherId: newPublisher });
+    // One brand record: the moved registry brand now has its organization brand's id.
+    expect(brandId).toBe(pcBrand.id);
+    expect(await platformTx((tx) => tx.ispyBrand.findUnique({ where: { id: moved }, select: { id: true } }))).toBeNull();
+    expect(await platformTx((tx) => tx.ispyBrand.findUnique({ where: { id: pcBrand.id }, select: { publisherId: true } }))).toEqual({ publisherId: newPublisher });
     expect(await platformTx((tx) => tx.ispyPublication.findUnique({ where: { id: left }, select: { publisherId: true, brandId: true } }))).toEqual({ publisherId: oldPublisher, brandId: null });
   });
 

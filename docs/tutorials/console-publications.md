@@ -107,13 +107,33 @@ The rules:
 
 - **Every type**: records of different feeds (FinPub and Health) can't be merged. The rules are checked again just before each one is merged, so if something changed after you opened the popup, it stops with the reason.
 - **Publishers**: publishers linked to two different organizations can't be merged. If one is linked to an organization, keep that one. A publishing group and a publisher can't be merged.
-- **Brands**: only brands of the same publisher can be merged, and never two brands linked to different PubCommand brands.
+- **Brands**: only brands of the same publisher can be merged, and never two brands linked to different PubCommand brands. To empty a brand into one under another publisher, use **Move a brand's publications to another brand** (below).
 - **Publications**: two publications linked to different Publication Setup records, different organizations or different PubCommand brands are two real publications and can't be merged. Publications under different publishers can be merged after you tick the box: their lists, mail and promos move to the kept one's publisher. The kept publication keeps its pub code (it takes another's only if it has none); the popup lists codes that are not kept.
 - **Gurus**: only gurus of the same feed (FinPub or Health). If both were on the same publication, the **Editor** role wins over Contributor. The kept guru keeps its publisher, or takes the other's if it has none. Publication Setup editors linked to the others are linked to the one you keep.
 - **Brands folding together**: the kept brand's publications take its PubCommand brand and organization.
 - The same rules apply to the merges on **Manage** and to AI agents that merge publishers.
 
 Lists are merged in **iSpy → Lists** (below).
+
+## Move a brand's publications to another brand
+
+Use this when a brand's publications belong under another brand (for example, a brand that was folded into another one). It works across publishers too.
+
+1. Open **Brands**, search for the brand and open it.
+2. Click **Move publications to another brand (N)**.
+3. Under **New brand**, pick the brand. Each brand shows its publisher in brackets.
+4. Leave **Then remove … and keep its name as another name of the new brand** ticked if the old brand should disappear (most of the time).
+5. Tick **Yes, move all N publications and their lists, emails and promos**.
+6. Click **Move N publications**.
+
+What it does:
+
+- Every publication of the brand moves to the brand you picked, with its lists, emails, inboxes and promos. If the new brand is under another publisher, they move to that publisher too.
+- Each publication keeps its name, pub code and Publication Setup record. If its Publication Setup record is in another PubCommand brand of the same organization, the record moves too, with its issues, send-stat lists, calendar promos, testimonials, Track Record service, its editors (when they edit nothing else) and its notes in the brand's Brain. If the new brand isn't linked to a PubCommand brand yet, it is linked to the organization's brand with the same name when there is exactly one.
+- With **Then remove …** ticked and everything moved, the old brand is removed and its name becomes an **Also called** name of the new brand. Reporting's Affiliate, promos and the Brain then show the new brand wherever the old name appears, including sales sheets that still use it. You land on the new brand's page.
+- Unticked (or if some publications could not move), the old brand stays. A brand with no publications shows **Fold into another brand** instead: pick the brand and click **Fold … in** to do the same later.
+- A brand of a PubCommand organization is one record with its organization brand: folding it into another brand of the same organization also moves its Publication Setup publications, Brain notes and editors, and removes its organization brand. If that organization brand still has other things (forms, websites, promos, members limited to it…), the message lists them: move or remove them in the organization first.
+- The green message says how many moved and names any that didn't, with the reason. Possible reasons: its **Publication Setup** record is in another organization, the new brand has no PubCommand brand (pick one under **Edit brand** and move again), or its pub code is already used under the new publisher or brand.
 
 ## Merge duplicate lists (iSpy → Lists)
 

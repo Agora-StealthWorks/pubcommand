@@ -42,7 +42,7 @@ Amounts are saved in US dollars (cents). Rows with a currency other than USD are
 - **Pub type** buttons: **All** (default), **Front-End**, **Back-End**, **Product**, from the sheet's Pub Type column (matched ignoring case, spaces and dashes).
 - **Group by Creative code** (default): columns Creative code, Mail date (the earliest mail month of that creative code's sales, from the sheet's **Month(Promo Mail Date)** column, e.g. "Dec 2021": when the promo code was created; shown as a month), Pub (pub code · publication name), Orders, Batch revenue, AOV. Opening a row shows a breakdown by IRIS Page 1, Vendor and IRIS link (clickable), with orders, revenue and AOV. A small green **◆** next to a creative code means the code has been put through Promo Analyzer: it links to that promo's record (`/promo-studio/<id>`, tooltip "In Promo Analyzer — open promo: <title>"). The code is resolved to the universal promo record at read time through `promo_codes` (creative and alias rows, matched with case, spaces and punctuation ignored), in one query per page of rows (`features/reporting/promo-links.ts`); deleted and merged-away promos are left out, nothing is copied, and a code with no promo shows nothing. Reporting is console-only, so it links promos of every organization; the helper takes an organization scope for organization views.
 - **Group by Pub**: no Creative code column. Opening a row shows that pub's creative codes.
-- **Group by Affiliate**: one row per affiliate (no Pub column). Opening a row shows that affiliate's sales by pub.
+- **Group by Affiliate**: one row per affiliate (no Pub column). Opening a row shows that affiliate's sales by pub. The affiliate is read from the Publications registry, not only the sheet: its text (without "AF: ", case and spaces ignored) is matched to a live publisher's name or alias, else a live brand's, and shown as that record's name with the prefix kept; unmatched text shows as written (`features/reporting/queries.ts` `SALES`). The Affiliate filter and the reporting AI tool use the same names. The rows themselves are never rewritten.
 - Totals above the table: Orders, Batch revenue, Average order value, and how many creative codes or pubs.
 - Every column sorts (on the server, across all rows); 100 rows per page.
 - **AOV** = Batch revenue ÷ Orders ("—" when there are no orders).
@@ -98,6 +98,40 @@ The sheets give the month each promo code was created in **Month(Promo Mail Date
 A super admin's platform AI agent can do the same through PubCommand's MCP tools (`docs/AI-AGENTS.md`): read the setup and the sales (`reporting_status`, `reporting_sales`), and, when the agent may make admin changes, set the sheet links and mapping, read the daily sheet now, and start, stop or clear the history import. Each change needs a reason and is in the platform audit log.
 
 `pub_sizes` reads Pub Size (list sizes and growth over 1, 7, 30 and 365 days, from the same report as the page). Platform agents see every pub code, or one organization's with `organization`. Organization agents (with `performance.read`) see **only their own organization's publications**: the pub codes of the registry publications whose publisher is linked to that organization (`features/agents/org-registry-tools.ts`). They never get sales.
+
+## Joe's Live Boards (live order feeds)
+
+Today's order flow per group, refreshed once a minute: **Reporting → Joe's Live Boards** in the console and in
+every organization's Reporting app. It rebuilds Joe's Sandlot dashboards ("Agora Dash" and the Oxford "Live Order
+Tracker") inside PubCommand.
+
+- **One source per group** in `live_report_sources` (platform table, platform_only RLS): `maha`, `banyan`, `paradigm`,
+  `oxford`, `crowdability`, `validea`, seeded **not connected**. Each links to its **Publications registry publisher**
+  (`publisher_id`) and shows the registry name; `name` is only a fallback label for a group not in the registry yet.
+  Super admins set each one on **Reporting → Sources → Joe's Live Boards**: how it is read (`kind`), the feed address or
+  Keen project ID, the access key (AES-256-GCM with AUTH_SECRET, only a hint is shown), the card label, the publisher,
+  the organization, **Show this board** and **Lock board**, with the key header, totals group name and Keen field names
+  under **Advanced**. **Save and test** saves, then reads that group's feed once and reports orders and revenue.
+  Changes and tests are audited (`reporting.live_source.updated` / `.tested`, target `live_report_source`; never the key).
+- **Kinds.** `sandlot_board`: a URL that returns a full board in Joe's format (`revenue, orders, hours[24],
+  publications, offers, promos[{campaign, code, url, source, method, orders, revenue}], checked_at`), token sent as
+  `Authorization: Bearer …` (or another header named on Sources). `sandlot_group`: a URL that returns every group's
+  totals (`groups[{key, name, ok, orders, revenue, note}]`); the group's key defaults to its id. `keen`: the group's
+  Keen order stream (a copy of Iterable orders) read directly: 9 queries for "today" in America/New_York (sum, count,
+  hourly sum, publication, offer, promo code groupings). Property names are set under **Keen fields**
+  (defaults: collection `orders`, `revenue`, `publication`, `offer`, `promo_code`, `campaign`, `promo_url`, `source`,
+  `method`). `trackasaurus`: not built yet (needs Trackasaurus API access). `none`: the card shows "Coming online".
+- **Cache.** Each feed is read at most once a minute however many people have the page open, and a failed read is
+  remembered for 30 seconds so a feed that is down is not hit by every open page (`features/live-reporting/cache.ts`,
+  on `globalThis`). The source's status is written only when it changes.
+- **Access.** Everyone with Reporting sees every card and every board. **Locked** boards show only their top-line
+  numbers (revenue and orders today) to everyone else; their hourly numbers count in the all-groups chart but are not
+  sent on their own, and the full board opens only for members of the linked organization (and in the console).
+  Locking needs a linked organization.
+- **Promo codes** are matched to the universal promo record at view time (`promosForCreativeCodes`); nothing is stored.
+- **Nightly snapshot.** Job `reporting.live-snapshot` (11:55 PM Eastern) saves each connected group's board, or its
+  totals, to `live_order_snapshots` (one row per group per Eastern day), keeping each day's offers, promo codes,
+  sources and hours. Nothing reads the snapshots into the Brain yet.
 
 ## Rules
 

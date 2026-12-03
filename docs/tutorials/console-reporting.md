@@ -24,7 +24,7 @@ summary: "How to read Agora's daily sales in the console, and how the daily shee
 3. Use the other dropdowns to narrow it down: **Affiliate**, **Item code**, **Creative code**, **Channel type**, **Channel**, **Vendor**. Each has a search box. Tick as many as you like.
    - Grouped by creative code, a small green **◆** next to a code means it has been put through Promo Analyzer. Click it to open that promo. No mark means no promo has that code yet.
    - Grouped by creative code, **Mail date** is the earliest mail month of that creative code (when the promo code was created, e.g. Dec 2021). Click it to sort by it.
-4. Under **Group by**, choose **Creative code** (the default), **Pub** or **Affiliate**.
+4. Under **Group by**, choose **Creative code** (the default), **Pub** or **Affiliate**. Affiliates show by their name in **Publications**: a sheet name that is another name (Also called) of a publisher or brand shows under that record, with "AF: " kept for affiliate sales.
 5. Under **Pub type**, choose **All** (the default), **Front-End**, **Back-End** or **Product**.
 6. Click a column name to sort by it. Click it again to flip the order.
 7. Click a row to open its breakdown:
@@ -49,6 +49,15 @@ summary: "How to read Agora's daily sales in the console, and how the daily shee
 5. On the daily sheet, click **Read now** to save yesterday right away.
 6. Under the history sheets, click **Import history**. It reads every sheet and every tab in it, in the background; reload the page to see each tab's progress.
 7. When it is done, check the table: a tab marked **dates overlap** or **cut off at 50,000?** needs fixing in Google Sheets, then click **Import again from the top**.
+
+## Connect Joe's Live Boards (super admins)
+
+1. Open **Reporting → Sources** and scroll to **Joe's Live Boards**. Click a group to open it.
+2. Under **How orders are read**, pick the feed: a board endpoint or group totals endpoint (Joe's Sandlot format), or a Keen order stream.
+3. Paste the **Feed address (URL)** (or the Keen project ID) and the **Access key**. For Keen, open **Advanced** and set the field names if they differ from the ones shown.
+4. Pick the group's **Publisher** (from Publications: its name is shown on the board) and its **Organization**. Tick **Lock board** if only that organization should open the full board (everyone else still sees the card's total).
+5. Click **Save and test**. The message shows today's orders and revenue, or what went wrong.
+6. Open **Reporting → Joe's Live Boards** to see it live.
 
 ## Tips
 

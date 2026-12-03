@@ -3,6 +3,7 @@ import { FEEDS, isOneOf } from "../../../../../modules/ispy/index";
 import { applyRegistryBrandLink, ensureOrgBrandForRegistryBrand, renameOrgBrandOf } from "../publications/org-brand";
 import { scheduleRecordNotes } from "../publications/brain-notes";
 import { duplicateError } from "../publications/quick-add";
+import { unifyBrandIds } from "../publications/one-brand";
 import { recheckReviewsNamed } from "../promo-model/registry-links";
 import { ispyDb } from "./db";
 import { ensureSetupEditorsForGuru, setupEditorsNotice } from "./setup-editors";
@@ -65,17 +66,23 @@ export async function saveRegistryBrand(input: BrandSaveInput, actorId: string):
   });
   if ("error" in row) return { ok: false, error: row.error };
   if (row.renamed) await appendOrgAudit(row.renamed.organizationId, { actorId, action: "brand.updated", targetType: "brand", targetId: row.renamed.brandId, metadata: { via: "registry", name } });
-  scheduleRecordNotes("ispy_brand", row.id);
   await appendPlatformAudit({ actorId, action: id ? "ispy.brand.updated" : "ispy.brand.created", targetType: "ispy_brand", targetId: row.id, metadata: { linked: Boolean(linkedBrandId), ...(input.via ? { via: input.via } : {}) } });
+  // Linked: the registry row takes the organization brand's id (one brand record).
+  let brandId = row.id;
+  if (linkedBrandId) {
+    const changed = await ispyDb((tx) => unifyBrandIds(tx, actorId, [row.id]));
+    brandId = changed.find((c) => c.from === row.id)?.to ?? row.id;
+  }
+  scheduleRecordNotes("ispy_brand", brandId);
   // Unlinked promo fields that name the brand link to its publisher now (after the response; never fails the save).
   recheckReviewsNamed([name, ...data.aliases], actorId, "registry_form");
   // No PubCommand brand picked: under a publisher linked to an organization, it gets (or makes) that organization's brand.
-  const org = linkedBrandId || id ? null : await ensureOrgBrandForRegistryBrand(row.id, actorId).catch((error: unknown) => {
+  const org = linkedBrandId || id ? null : await ensureOrgBrandForRegistryBrand(brandId, actorId).catch((error: unknown) => {
     console.error("[publications] brand → organization failed", error);
     return null;
   });
   const notice = org?.status === "created" ? `${name} saved, and added to its organization's brands.` : org?.status === "linked" ? `${name} saved and linked to its organization's brand.` : `${name} saved.`;
-  return { ok: true, id: row.id, notice };
+  return { ok: true, id: brandId, notice };
 }
 
 export type GuruSaveInput = {

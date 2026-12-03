@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
 import { pubsetupPage } from "@/features/pubsetup/guard";
 import { getPublications } from "@/features/pubsetup/read";
-import { withPublicationTypes } from "@/features/publication-types/store";
+import { loadPublicationTypes } from "@/features/publication-types/store";
 import { PubChip, PubLogoTile, StatusBadge } from "@/features/pubsetup/ui";
 import { EDITOR_ROLE_LABELS } from "@/features/pubsetup/module";
 import { groupByFunnel } from "../../../../../../../../../modules/pubsetup/groups";
@@ -20,8 +20,9 @@ export default async function PublicationsPage({ params, searchParams }: { param
   const archivedCount = all.filter((p) => p.archived).length;
   const publications = all.filter((p) => p.archived === showArchived);
   // Each publication type (Front-end, Back-end, Pro…) gets its own section, read from the Publications registry.
-  const typed = await withPublicationTypes(publications);
-  const groups = groupByFunnel(typed.publications, typed.types);
+  // getPublications already carries each one's Pub type (publicationType): only the list's order and names are needed.
+  const types = (await loadPublicationTypes()).map((t) => ({ key: t.key, label: t.label }));
+  const groups = groupByFunnel(publications, types);
 
   return (
     <div className="space-y-4">
@@ -60,7 +61,7 @@ export default async function PublicationsPage({ params, searchParams }: { param
                       </span>
                       {pub.tagline || pub.description ? <span className="mt-1 line-clamp-2 block text-sm text-muted">{pub.tagline || pub.description}</span> : null}
                       <span className="mt-2 block text-xs text-muted [overflow-wrap:anywhere]">
-                        {[pub.category?.name, pub.tier, pub.frequency, lead ? `${lead.name} (${EDITOR_ROLE_LABELS[lead.role] ?? lead.role})` : "No editor yet"].filter(Boolean).join(" · ")}
+                        {[pub.category?.name, pub.typeLabel, pub.frequency, lead ? `${lead.name} (${EDITOR_ROLE_LABELS[lead.role] ?? lead.role})` : "No editor yet"].filter(Boolean).join(" · ")}
                       </span>
                     </span>
                   </Link>

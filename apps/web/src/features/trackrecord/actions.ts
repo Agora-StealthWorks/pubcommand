@@ -42,6 +42,13 @@ async function writer(back = "/performance/portfolios"): Promise<TrackScope> {
   return access.scope;
 }
 
+/** Closing, updating and adding positions: performance.positions.edit (everyone by default) or performance.write. */
+async function positionEditor(back = "/performance/portfolios"): Promise<TrackScope> {
+  const access = await trackAccess("performance.positions.edit");
+  if (!access.ok) go(back, { error: access.error });
+  return access.scope;
+}
+
 // ----------------------------------------------------------------------------- portfolios
 
 export async function createPortfolio(formData: FormData) {
@@ -72,7 +79,8 @@ export async function updatePortfolio(formData: FormData) {
   const defaultEditorId = formData.has("defaultEditorId") ? await brandEditorId(scope, text(formData, "defaultEditorId", 40)) : portfolio.defaultEditorId;
   await tenantDb(scope.organizationId).trackPortfolio.updateMany({
     where: { id: portfolio.id },
-    data: { name, publication: text(formData, "publication", 120), description: text(formData, "description", 1000), defaultEditorId },
+    // A Live portfolio's publication comes from Track Record, so none is stored for it.
+    data: { name, ...(portfolio.kind === "LIVE" ? {} : { publication: text(formData, "publication", 120) }), description: text(formData, "description", 1000), defaultEditorId },
   });
   await auditTrack(scope, "trackrecord.portfolio.updated", "track_portfolio", portfolio.id);
   go(`/performance/${portfolio.id}?tab=settings`, { notice: "Saved." });
@@ -140,7 +148,7 @@ function rawFromForm(formData: FormData): RawPosition {
 }
 
 export async function savePosition(formData: FormData) {
-  const scope = await writer();
+  const scope = await positionEditor();
   const portfolio = await getPortfolio(scope, text(formData, "portfolioId", 40));
   if (!portfolio) go("/performance/portfolios", { error: "That portfolio no longer exists." });
   const positionId = text(formData, "positionId", 40);
@@ -181,7 +189,8 @@ export async function savePosition(formData: FormData) {
     const clearSplit = draft.splitFactor == null && existing.splitSource === "manual" && formData.get("splitFactor") === "";
     await db.trackPosition.updateMany({
       where: { id: positionId },
-      data: { ...data, peakCheckedAt: null, ...(clearSplit ? { splitFactor: 1, splitSource: "none" } : {}) },
+      // A Live position changed here is kept as it is by the sync (edited_at).
+      data: { ...data, peakCheckedAt: null, ...(clearSplit ? { splitFactor: 1, splitSource: "none" } : {}), ...(existing.sourceKey ? { editedAt: new Date() } : {}) },
     });
     // Fills are the record for a position tracked by fills: entry, exit and status come back from them.
     if (existing.fillCount > 0) await syncPositionFromFills(scope.organizationId, positionId);
@@ -198,7 +207,7 @@ export async function savePosition(formData: FormData) {
 }
 
 export async function closePosition(formData: FormData) {
-  const scope = await writer();
+  const scope = await positionEditor();
   const portfolio = await getPortfolio(scope, text(formData, "portfolioId", 40));
   if (!portfolio) go("/performance/portfolios", { error: "That portfolio no longer exists." });
   const positionId = text(formData, "positionId", 40);
@@ -218,6 +227,7 @@ export async function closePosition(formData: FormData) {
   } else {
     await db.trackPosition.updateMany({ where: { id: position.id }, data: { status: "CLOSED", exitPrice, exitDate, peakCheckedAt: null } });
   }
+  if (position.sourceKey) await db.trackPosition.updateMany({ where: { id: position.id }, data: { editedAt: new Date() } });
   await auditTrack(scope, "trackrecord.position.closed", "track_position", position.id);
   after(() => afterPositionsChanged(scope, [portfolio.id], [position.id]));
   go(`/performance/${portfolio.id}`, { notice: `${position.symbol} closed.` });

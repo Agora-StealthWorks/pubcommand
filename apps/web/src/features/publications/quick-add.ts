@@ -145,7 +145,8 @@ export async function quickAddBrand(input: { name: string; publisherId: string |
     return null;
   });
   const notice = org?.status === "created" ? `${name} added, and added to its organization's brands.` : org?.status === "linked" ? `${name} added and linked to its organization's brand.` : `${name} added.`;
-  return { ok: true, id: made.id, href: recordPath.brand(made.id), notice };
+  const id = org && org.status !== "skipped" ? org.registryId : made.id;
+  return { ok: true, id, href: recordPath.brand(id), notice };
 }
 
 /** Gurus who count as gurus (editors): not removed and not contributor-only. Used by the editor pickers. */

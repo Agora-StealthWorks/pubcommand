@@ -110,6 +110,8 @@ model TrackRecordConnection {
   checkedAt          DateTime? @map("checked_at")
   checkOk            Boolean?  @map("check_ok")
   checkMessage       String?   @map("check_message")
+  /// Send position changes made in Live portfolios back to Airtable / Google Sheets. Platform-wide, off by default.
+  writeBackEnabled   Boolean   @default(false) @map("write_back_enabled")
   updatedById        String?   @map("updated_by_id") @db.Uuid
   updatedAt          DateTime  @default(now()) @updatedAt @map("updated_at")
 

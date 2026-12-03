@@ -15,6 +15,20 @@ export function parseMonth(value: unknown): Date | null {
   return m ? new Date(`${m[1]}-${m[2]}-01T00:00:00Z`) : null;
 }
 
+/** The codes in promos.promo_code, de-duplicated by key, in order: [{ code, codeKey }]. */
+export function splitPromoCodes(promoCode: string | null | undefined): { code: string; codeKey: string }[] {
+  const out: { code: string; codeKey: string }[] = [];
+  const seen = new Set<string>();
+  for (const raw of (promoCode ?? "").split(/[,;\n]+/)) {
+    const code = raw.trim().slice(0, 80);
+    const codeKey = normalizeCode(code);
+    if (!codeKey || seen.has(codeKey)) continue;
+    seen.add(codeKey);
+    out.push({ code, codeKey });
+  }
+  return out;
+}
+
 /** promos.promo_code with the creative code first (other codes kept after it). */
 export function withCreativeFirst(promoCode: string | null, code: string): string {
   const key = normalizeCode(code);
@@ -36,4 +50,32 @@ export async function setCreativeCode(organizationId: string, promoId: string, c
   if (!existing) await db.promoCode.create({ data: { organizationId, promoId, kind: "creative", code: clean, codeKey: key, source: "manual" } });
   const promo = await db.promo.findFirst({ where: { id: promoId }, select: { promoCode: true } });
   await db.promo.updateMany({ where: { id: promoId }, data: { promoCode: withCreativeFirst(promo?.promoCode ?? null, clean) } });
+}
+
+/**
+ * Register the codes a capture or iSpy hand-off wrote to promos.promo_code as the promo's code records, so Reporting,
+ * Promo Model and stats find the promo by them (Reporting's ◆ reads promo_codes, never promos.promo_code). The first
+ * code is the one creative code; the others are aliases (source "promo_code"). Aliases this text added before and no
+ * longer lists are removed; codes from other sources (performance, copy import, manual aliases) are left alone. Empty
+ * text removes the creative row. Idempotent.
+ */
+export async function syncCodesFromPromoCode(organizationId: string, promoId: string, promoCode: string | null): Promise<void> {
+  const db = tenantDb(organizationId);
+  const codes = splitPromoCodes(promoCode);
+  const [creative, ...aliases] = codes;
+  const aliasKeys = aliases.map((c) => c.codeKey);
+  await db.promoCode.deleteMany({ where: { promoId, kind: "creative", ...(creative ? { NOT: { codeKey: creative.codeKey } } : {}) } });
+  await db.promoCode.deleteMany({ where: { promoId, kind: "alias", source: "promo_code", codeKey: { notIn: aliasKeys } } });
+  if (!creative) return;
+  const existing = await db.promoCode.findMany({ where: { promoId, kind: { in: ["creative", "alias"] }, codeKey: { in: codes.map((c) => c.codeKey) } }, select: { kind: true, codeKey: true } });
+  const has = (kind: string, codeKey: string) => existing.some((row) => row.kind === kind && row.codeKey === codeKey);
+  // A save racing this one may have just made the same row: the unique key (promo, kind, code key) keeps one.
+  const add = (kind: "creative" | "alias", c: { code: string; codeKey: string }) =>
+    has(kind, c.codeKey) ? undefined : db.promoCode.create({ data: { organizationId, promoId, kind, code: c.code, codeKey: c.codeKey, source: "promo_code" } }).catch(ignoreDuplicate);
+  await add("creative", creative);
+  for (const alias of aliases) await add("alias", alias);
+}
+
+function ignoreDuplicate(error: unknown): void {
+  if ((error as { code?: string } | null)?.code !== "P2002") throw error;
 }

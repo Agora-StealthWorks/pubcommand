@@ -9,13 +9,14 @@ export default async function ReportingLayout({ children }: { children: React.Re
   const staff = auth.user ? await readStaff(auth.user.id) : null;
   if (!staff || !platformCan(staff.role, PLATFORM_PERMISSIONS.viewReporting)) return <Denied />;
   const tabs = [
+    { href: "/reporting/live", label: "Joe's Live Boards", show: true },
     { href: "/reporting", label: "Sales", show: true },
     { href: "/reporting/publications", label: "Pub Size", show: true },
     { href: "/reporting/sources", label: "Sources", show: platformCan(staff.role, PLATFORM_PERMISSIONS.manageReporting) },
   ].filter((tab) => tab.show);
   return (
     <div className="min-w-0">
-      <PageHeader title="Reporting" description="Agora sales from the daily sales sheet. Amounts in USD, dates in Eastern time." />
+      <PageHeader title="Reporting" description="Live order boards and Agora sales. Amounts in USD, times in Eastern." />
       {tabs.length > 1 ? (
         <nav className="mb-5 flex flex-wrap items-center gap-1 border-b border-line pb-2" aria-label="Reporting">
           {tabs.map((tab) => (

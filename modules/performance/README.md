@@ -4,7 +4,8 @@ Route `/performance`, finance brands only (the nav hides it elsewhere and `track
 general brands are left out of Track Record completely: the console's master view and its bulk actions, the hourly
 sync, the Wiki box and the Brain notes all skip them (`features/trackrecord/record/scope.ts`).
 Permissions: `performance.read` (view everything), `performance.write` (add/edit/close/import, archive, public links,
-publication sources).
+publication sources, portfolios), `performance.positions.edit` (close, update and add positions in Private and Live
+portfolios; classified as read so everyone who can see Track Record has it until a role takes it away).
 
 Track Record has two parts, both under one sidebar entry with sub-pages Overview, Portfolio Manager, Sync & data
 checks and Settings:
@@ -12,7 +13,8 @@ checks and Settings:
 1. **Publication records** (the Overview, `/performance`): the OxfordHub Track Record, for every brand. Each
    publication's closed trades are read from its source and shown with the publisher's own summary table.
 2. **Portfolio Manager** (`/performance/portfolios` and the tabs Portfolios, Call archive, Import, Weekly report):
-   portfolios and recommendations kept in PubCommand itself, described under "Pieces" below.
+   **Private** portfolios kept only in PubCommand and **Live** portfolios that follow a publication's record (below),
+   both described under "Portfolio Manager pieces".
 
 ## Publication records
 
@@ -86,6 +88,28 @@ checks and Settings:
 Read-only agent tools `track_record_publications` (each tracked publication's record by period, from `statsByPeriod`) and `track_record_trades` (one publication's trades with filters and a `computeStats` summary) live in `apps/web/src/features/agents/insight-tools.ts`. They need `performance.read` in the brand. Platform agents and console BrainChat name the organization. See `docs/AI-AGENTS.md`.
 
 ## Portfolio Manager pieces
+- **Private and Live portfolios** (`track_portfolios.kind`). Both work the same way (gain engine, stats, public link,
+  widget, CSV export, weekly report, Brain note, editors).
+  - **Private**: kept only in PubCommand; recommendations added by hand or imported.
+  - **Live** (`features/trackrecord/live.ts`, pure planning `live.ts` here): follows one tracked publication
+    (`service_id` → `track_record_services`) and optionally one of its source portfolios (`source_portfolio`; empty =
+    all). Positions are copied from the publication's stored trades (`track_record_trades`) after every successful
+    Track Record sync, on **Sync now**, and when the portfolio is added. Each position remembers its trade
+    (`track_positions.source_key`). Editors in the source are matched to Publication Setup editors by exact name or
+    slug. A trade with no entry price (open) or no price and no return (closed) is skipped and counted, never
+    guessed; a closed trade with only a return gets entry 100 and an exit that gives exactly that return, and is
+    not priced against the market. A failed publication sync keeps every position.
+  - **Changing Live positions.** People with `performance.positions.edit` close, update and add positions (and
+    fills). A changed source position gets `edited_at` and the sync never overwrites or removes it; **Undo my
+    changes** clears it and re-copies the source. A deleted position stays deleted. Positions added in PubCommand
+    have no `source_key` and are never touched by the sync. **Make it Private** stops following the source and keeps
+    every position.
+  - **Nothing goes back to Airtable or the sheet.** The platform-wide switch `track_record_connection.write_back_enabled`
+    (console → Track Record, "Send portfolio changes back to the source") is off and cannot be turned on yet: the
+    writer is not built. The publication records on the Overview still come only from the source.
+  - **Adding existing ones.** The Portfolios page lists every source portfolio of the brand's tracked publications
+    that is not in Portfolio Manager yet, with **Add** and **Add all**; the New portfolio box has a Live form
+    (publication and portfolio picker) and a Private form.
 - **Portfolios and recommendations**: symbol, direction, asset type (stock, ETF, option by OCC symbol, other),
   entry/stop/target/exit, weight, notes. Manual add/edit/close, plus CSV import with a dry run (`planImport`).
 - **One gain engine** (`gain.ts` `computeGain`): TODAY, PEAK, EXIT (frozen), NONE. Shorts invert. Market prices

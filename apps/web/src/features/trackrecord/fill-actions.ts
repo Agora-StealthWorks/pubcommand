@@ -21,9 +21,9 @@ function go(path: string, message?: { error?: string; notice?: string }): never 
   redirect(`${path}${query}`);
 }
 
-/** The writer's scope and the position named in the form, or a redirect with the reason. */
+/** The editor's scope and the position named in the form, or a redirect with the reason. */
 async function positionFrom(formData: FormData): Promise<{ scope: TrackScope; position: PositionRow; back: string }> {
-  const access = await trackAccess("performance.write");
+  const access = await trackAccess("performance.positions.edit");
   if (!access.ok) go("/performance/portfolios", { error: access.error });
   const portfolio = await getPortfolio(access.scope, text(formData, "portfolioId", 40));
   if (!portfolio) go("/performance/portfolios", { error: "That portfolio no longer exists." });
@@ -35,7 +35,9 @@ async function positionFrom(formData: FormData): Promise<{ scope: TrackScope; po
   return { scope: access.scope, position, back: `/performance/${portfolio.id}/positions/${position.id}` };
 }
 
-function done(scope: TrackScope, position: PositionRow) {
+/** A Live position someone changed is kept as it is by the sync. */
+async function done(scope: TrackScope, position: PositionRow) {
+  if (position.sourceKey) await tenantDb(scope.organizationId).trackPosition.updateMany({ where: { id: position.id }, data: { editedAt: new Date() } });
   after(() => afterPositionsChanged(scope, [position.portfolioId], [position.id]));
 }
 
@@ -73,7 +75,7 @@ export async function startFills(formData: FormData) {
   }
   await syncPositionFromFills(scope.organizationId, position.id);
   await auditTrack(scope, "trackrecord.position.fills.started", "track_position", position.id, { quantity });
-  done(scope, position);
+  await done(scope, position);
   go(back, { notice: "This position now tracks fills. Add buys and sells to scale in and out." });
 }
 
@@ -112,7 +114,7 @@ export async function addLeg(formData: FormData) {
   });
   await syncPositionFromFills(scope.organizationId, position.id);
   await auditTrack(scope, "trackrecord.position.leg.added", "track_leg", leg.id, { positionId: position.id });
-  done(scope, position);
+  await done(scope, position);
   go(back, { notice: `Leg ${legIndex + 1} added.` });
 }
 
@@ -133,7 +135,7 @@ export async function addFill(formData: FormData) {
   });
   await syncPositionFromFills(scope.organizationId, position.id);
   await auditTrack(scope, "trackrecord.position.fill.added", "track_fill", created.id, { positionId: position.id, intent: draft.intent });
-  done(scope, position);
+  await done(scope, position);
   go(back, { notice: draft.intent === "OPEN" ? "Buy recorded." : "Exit recorded." });
 }
 
@@ -152,6 +154,6 @@ export async function deleteFill(formData: FormData) {
   if (empty.length) await db.trackLeg.deleteMany({ where: { id: { in: empty }, positionId: position.id } });
   await syncPositionFromFills(scope.organizationId, position.id);
   await auditTrack(scope, "trackrecord.position.fill.deleted", "track_fill", fillId, { positionId: position.id });
-  done(scope, position);
+  await done(scope, position);
   go(back, { notice: "Fill removed." });
 }

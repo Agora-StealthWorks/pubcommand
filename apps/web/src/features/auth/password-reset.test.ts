@@ -69,9 +69,9 @@ describe("password reset tokens", () => {
       expect(crossSite.headers.get("location")).toContain("/login?error=");
     }
     expect(await db.magicLink.count({ where: { id: row!.id, consumedAt: null } })).toBe(1);
-    // A newer invite voids the older one.
+    // A newer invite leaves the older email working (people click whichever arrives first).
     await createInviteLink(users.active);
-    expect(await db.magicLink.count({ where: { id: row!.id, consumedAt: null } })).toBe(0);
+    expect(await db.magicLink.count({ where: { id: row!.id, consumedAt: null } })).toBe(1);
   });
 
   it("an Email-me-a-link token cannot reset a password", async () => {
@@ -90,14 +90,15 @@ describe("password reset tokens", () => {
     expect(row?.passwordHash).toBeNull();
   });
 
-  it("expires after 30 minutes, works once, and a newer link voids the older one", async () => {
+  it("expires after 30 minutes, works once, and using one link retires the others", async () => {
     const first = (await issuePasswordReset(email("active")))!;
     expect(first.expiresAt.getTime() - Date.now()).toBeGreaterThan(29 * 60_000);
     expect(first.expiresAt.getTime() - Date.now()).toBeLessThanOrEqual(30 * 60_000);
     const second = (await issuePasswordReset(email("active")))!;
-    expect(await checkPasswordReset(first.token)).toBeNull();
+    expect(await checkPasswordReset(first.token)).not.toBeNull();
     expect(await consumePasswordReset(second.token)).toEqual({ userId: users.active });
     expect(await consumePasswordReset(second.token)).toBeNull();
+    expect(await checkPasswordReset(first.token)).toBeNull();
     const expired = (await issuePasswordReset(email("active")))!;
     await db.magicLink.updateMany({ where: { tokenHash: { not: "" }, userId: users.active, consumedAt: null }, data: { expiresAt: new Date(Date.now() - 1000) } });
     expect(await checkPasswordReset(expired.token)).toBeNull();

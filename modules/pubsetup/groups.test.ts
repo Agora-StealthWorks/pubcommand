@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FUNNEL_GROUPS, funnelGroup, groupByFunnel, sortByFunnel } from "./groups";
+import { FUNNEL_GROUPS, funnelGroup, groupByFunnel, isFreeType, sectionOf, sortByFunnel } from "./groups";
 import { PUBLICATION_TIERS, PUBLICATION_TYPES } from "./fields";
 
 describe("funnel grouping", () => {
@@ -65,5 +65,25 @@ describe("funnel grouping", () => {
   it("leaves out empty groups", () => {
     expect(groupByFunnel([{ name: "A", tier: "Mid-tier" }]).map((g) => g.key)).toEqual(["mid"]);
     expect(groupByFunnel([])).toEqual([]);
+  });
+
+  it("lets the Publications type (Pub type) decide before the old Tier and Type", () => {
+    expect(funnelGroup({ tier: "Back-end", publicationType: "front_end" })).toBe("front");
+    expect(funnelGroup({ pubType: "Free newsletter", tier: "Free", publicationType: "back_end" })).toBe("back");
+    expect(funnelGroup({ tier: "Front-end", publicationType: "free" })).toBe("free");
+    expect(funnelGroup({ tier: "Front-end", publicationType: "free_letters", typeLabel: "Free" })).toBe("free");
+    // No registry type: the old Tier still places it.
+    expect(funnelGroup({ tier: "Free", publicationType: null })).toBe("free");
+    // A text letter stays with text letters and alerts.
+    expect(funnelGroup({ pubType: "Text letter (SMS)", publicationType: "front_end" })).toBe("text");
+  });
+
+  it("gives other types their own section only when the list names them, and Free goes to Free newsletters", () => {
+    const types = [{ key: "front_end", label: "Front-end" }, { key: "pro", label: "Pro" }, { key: "free", label: "Free" }];
+    expect(sectionOf({ tier: "Front-end", publicationType: "pro" }, types)).toBe("type:pro");
+    expect(sectionOf({ tier: "Mid-tier", publicationType: "free" }, types)).toBe("free");
+    expect(sectionOf({ tier: "Mid-tier", publicationType: "pro" })).toBe("mid");
+    expect(isFreeType(null, null)).toBe(false);
+    expect(isFreeType("other", " free ")).toBe(true);
   });
 });

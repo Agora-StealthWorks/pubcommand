@@ -111,3 +111,69 @@ model PubSizeSnapshot {
   @@index([itemCode, snapDate])
   @@map("pub_size_snapshots")
 }
+
+// Live Reporting: today's order flow per group (Oxford Group, Crowdability, MAHA, Banyan Hill, Paradigm, Validea),
+// the boards first built on Joe's Sandlot. Platform tables like the rest of Reporting (platform_only RLS).
+
+/// One live order source per group. id is the group key ("oxford", "crowdability", "maha", "banyan", "paradigm",
+/// "validea"). kind says how PubCommand reads it: none (not connected yet), sandlot_board (a full board endpoint),
+/// sandlot_group (one group's totals from a totals endpoint), keen (Keen order stream), trackasaurus (not built yet).
+model LiveReportSource {
+  id                   String    @id
+  name                 String
+  kind                 String    @default("none")
+  /// How the group's orders arrive, shown on the console card ("Order stream", "Trackasaurus batch"…).
+  feedLabel            String    @default("") @map("feed_label")
+  /// The group in the Publications registry (Console → Publications). Its name is shown when linked; `name` is only
+  /// the label for a group that is not in the registry yet (one record per real thing: never edit the name here).
+  publisherId          String?   @map("publisher_id") @db.Uuid
+  /// The organization whose members can open the board when it is locked.
+  linkedOrganizationId String?   @map("linked_organization_id") @db.Uuid
+  /// sandlot_*: the endpoint URL. keen: the Keen project id.
+  endpoint             String    @default("")
+  /// sandlot_*: bearer token. keen: read key. AES-256-GCM with a key from AUTH_SECRET; never shown again.
+  secretEnc            String?   @map("secret_enc")
+  /// Last characters of the secret, so staff can tell which one is saved.
+  secretHint           String?   @map("secret_hint")
+  /// keen: { collection, revenue, publication, offer, campaign, code, url, source, method } property names.
+  settings             Json?
+  enabled              Boolean   @default(true)
+  /// Locked: people outside the linked organization see only the card's top-line numbers, not the full board.
+  /// Off by default: everyone with Reporting sees every board.
+  locked               Boolean   @default(false)
+  sortOrder            Int       @default(0) @map("sort_order")
+  /// OK | FAILED | IDLE
+  status               String    @default("IDLE")
+  lastOkAt             DateTime? @map("last_ok_at")
+  lastError            String?   @map("last_error")
+  updatedById          String?   @map("updated_by_id") @db.Uuid
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime  @updatedAt @map("updated_at")
+
+  linkedOrganization Organization?       @relation("LiveReportSourceOrganization", fields: [linkedOrganizationId], references: [id], onDelete: SetNull)
+  publisher          IspyPublisher?       @relation("LiveReportSourcePublisher", fields: [publisherId], references: [id], onDelete: SetNull)
+  snapshots          LiveOrderSnapshot[]
+
+  @@index([linkedOrganizationId])
+  @@index([publisherId])
+  @@map("live_report_sources")
+}
+
+/// The end-of-day board of a live source (one per source per Eastern day), kept so the Brain and later reports can
+/// learn which offers, promo codes and hours sell.
+model LiveOrderSnapshot {
+  id           String   @id @default(uuid()) @db.Uuid
+  sourceId     String   @map("source_id")
+  /// The Eastern day, YYYY-MM-DD.
+  day          String
+  orders       Int      @default(0)
+  revenueCents BigInt   @default(0) @map("revenue_cents")
+  /// The board as read: hours, publications, offers, promos (or only totals for a group source).
+  board        Json
+  capturedAt   DateTime @default(now()) @map("captured_at")
+
+  source LiveReportSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceId, day])
+  @@map("live_order_snapshots")
+}

@@ -4,6 +4,7 @@ import { canonListName } from "../../../../../modules/ispy/index";
 import { ispyDb } from "../ispy/db";
 import { ensureIspyBrand, ensurePublisherForOrg } from "../ispy/structure";
 import { clearRegistryCache } from "../promo-model/registry-links";
+import { reidentifyBrand } from "./one-brand";
 
 /**
  * A registry brand (console → Publications) under a publisher linked to an organization is a brand of that
@@ -19,7 +20,7 @@ import { clearRegistryCache } from "../promo-model/registry-links";
  *
  * Groups and affiliates are never organizations' publishers, so their brands are left alone. Idempotent.
  */
-export type OrgBrandResult = { status: "created" | "linked"; brandId: string; organizationId: string } | { status: "skipped"; reason: string };
+export type OrgBrandResult = { status: "created" | "linked"; brandId: string; organizationId: string; /** The registry brand's id now (the organization brand's: one brand record). */ registryId: string } | { status: "skipped"; reason: string };
 
 const nicheOfFeed = (feed: string | null | undefined) => (feed === "HEALTH" ? "health" : "finance");
 
@@ -54,21 +55,25 @@ export async function ensureOrgBrandForRegistryBrand(ispyBrandId: string, actorI
       let slug = base;
       for (let n = 2; taken.has(slug); n += 1) slug = `${base.slice(0, 36)}-${n}`;
       const niche = org.brands.find((brand) => brand.niche && brand.niche !== "general")?.niche ?? nicheOfFeed(b.publisher.feed);
-      const made = await tx.brand.create({ data: { organizationId: org.id, name: b.name.slice(0, 80), slug, niche }, select: { id: true } });
+      // One brand record: the organization brand is made with the registry brand's id.
+      const free = !(await tx.brand.findUnique({ where: { id: b.id }, select: { id: true } }));
+      const made = await tx.brand.create({ data: { ...(free ? { id: b.id } : {}), organizationId: org.id, name: b.name.slice(0, 80), slug, niche }, select: { id: true } });
       await tx.workspace.create({ data: { organizationId: org.id, brandId: made.id, name: "General", slug: "general" } });
       brandId = made.id;
       status = "created";
     }
     await tx.ispyBrand.update({ where: { id: b.id }, data: { linkedBrandId: brandId } });
     await tx.ispyPublication.updateMany({ where: { brandId: b.id, deletedAt: null }, data: { linkedBrandId: brandId, linkedOrganizationId: org.id } });
-    return { status, brandId, organizationId: org.id };
+    // Linked to an existing organization brand: the registry row takes its id (one brand record).
+    const registryId = (await reidentifyBrand(tx, b.id, brandId, actorId)) ? brandId : b.id;
+    return { status, brandId, organizationId: org.id, registryId };
   });
   if (result.status === "skipped") return result;
   clearRegistryCache();
   if (result.status === "created") {
     await appendOrgAudit(result.organizationId, { actorId, action: "brand.created", targetType: "brand", targetId: result.brandId, metadata: { via: "registry", ispyBrandId } });
   }
-  await appendPlatformAudit({ actorId, action: "ispy.brand.linked", targetType: "ispy_brand", targetId: ispyBrandId, metadata: { brandId: result.brandId, organizationId: result.organizationId, created: result.status === "created" } });
+  await appendPlatformAudit({ actorId, action: "ispy.brand.linked", targetType: "ispy_brand", targetId: result.registryId, metadata: { brandId: result.brandId, organizationId: result.organizationId, created: result.status === "created" } });
   return result;
 }
 

@@ -6,6 +6,7 @@ import { logAiUsage } from "../ai/usage";
 import { teachBrain } from "../brain/teach";
 import { runPromoAnalysis } from "../promos/server";
 import { capturePromoTitle, NAME_NEEDED } from "../promo-model/capture-title";
+import { syncCodesFromPromoCode } from "../promo-model/codes";
 import {
   EXTRACTION_SCHEMA,
   EXTRACTION_SYSTEM,
@@ -448,6 +449,7 @@ export async function sendToPromoAnalyzer(input: {
     },
     select: { id: true },
   });
+  await syncCodesFromPromoCode(input.organizationId, promo.id, cleanCreativeCode(input.creativeCode));
   await db.intelEmail.updateMany({ where: { id: email.id }, data: { analyzerPromoId: promo.id } });
   await openHandoffGuruReviews(input.organizationId, promo.id, guruReviews);
   await appendOrgAudit(input.organizationId, { actorId: input.actorId, action: "promo.created", targetType: "promo", targetId: promo.id });

@@ -83,7 +83,8 @@ Every real-world thing has **exactly one canonical record** and **one place admi
 | Publishing group, publisher, brand/franchise, publication (pub code, front-end/back-end), list, guru | Publications registry: `ispy_publishers`, `ispy_brands`, `ispy_publications`, `ispy_lists`, `ispy_gurus` (+ `ispy_guru_publications`) | Console → **Publications** |
 | Publication type (Front-end, Back-end, Pro…) | `publication_types` (publications store its key) | Console → Admin Settings → **Publication types** |
 | Promo | the universal promo record: `promos` (+ `promo_codes`, `promo_versions`) | the promo record page (Promos) |
-| Organization, brand (tenancy) | `organizations`, `brands`; registry publishers/brands link to them (`linked_organization_id`, `linked_brand_id`) | Console → Organizations; organization Settings |
+| Organization | `organizations`; registry publishers link to it (`linked_organization_id`) | Console → Organizations; organization Settings |
+| Brand of an organization | **one record, one id**: its registry row (`ispy_brands`: publisher, aliases, publications) and its organization row (`brands`: tenant data) share the id (`ispy_brands.linked_brand_id = id`, one live registry brand per organization brand). Create, rename, move, fold and remove change both together (`features/publications/one-brand.ts`, `docs/DATA-MODEL.md` "One brand record"); never write one side alone | Console → **Publications** (organization Settings → Brands for its tenant settings) |
 | Publication Setup details (descriptions, offers, logos) | `calendar_publications`, linked from `ispy_publications.linked_calendar_publication_id` | Publication Setup |
 | Sales | Reporting `sales_records` | Reporting |
 | Promo results | `promo_pulls` | computed (Promo Model) |
@@ -148,7 +149,7 @@ details in audit metadata.
   default `DATABASE_URL` matches it). Elsewhere use the one from `README.md`. If none can start,
   database tests may fail with a connection error: say so in the PR and let CI run them. Do not
   spend time setting one up.
-- CI (`.github/workflows/ci.yml`) runs the full suite on every push: lint, typecheck, every test
+- CI (`.github/workflows/ci.yml`) runs on every pull request and every push to `main` (a branch push alone does not run it; open the PR). A newer push to a PR cancels its older run. Three parallel jobs: lint + typecheck, every test
   against Postgres, and the web build. CI green is the gate for merging to `main`.
 - Merging to `main` deploys the `pubcommand` service on Railway. Migrations run on boot.
 - Database changes need a migration in `packages/db/prisma/schema/migrations/`.
@@ -163,6 +164,8 @@ details in audit metadata.
 - Tabs or menus drawn by a `layout.tsx` must highlight themselves in the browser: use `TabLink` (`apps/web/src/components/tab-link.tsx`), never an `active` worked out from `currentRequest()`. Layouts are not re-rendered when someone moves between their pages, so a server-computed highlight stays on the first page.
 - Module-level state set from `instrumentation.ts` (boot) is not seen by pages or server actions: Next.js bundles them separately. Keep process-wide singletons (registries, caches, AsyncLocalStorage) on `globalThis` under a `Symbol.for(...)` key.
 - With middleware on the Node.js runtime (Next 15.5), a route that awaits anything that yields to the event loop (a token or DB check, even a 1 ms timer) before reading its request body gets a cut-off body on slow uploads: Next swaps in the buffered body without awaiting it. Export every `POST`/`PUT`/`PATCH`/`DELETE` route handler wrapped: `export const POST = withBufferedBody(handlePost)` (`apps/web/src/lib/buffered-body.ts`); `features/request-body/buffered-body.test.ts` fails otherwise. Only `/api/extension/*` (outside the middleware matcher) is exempt. Server actions are not affected.
+- An `ispyDb`/`platformTx` callback that returns `{ ok: false }` still commits what it already wrote: throw (and catch outside) to roll back a refusal that comes after writes.
+- `tenantDb()` supports only find*, count, create, updateMany and deleteMany: `createMany`, `groupBy`, `upsert` and friends throw `TenantIsolationError` at run time though typecheck passes. Use `withOrgContext(rawPrisma(), organizationId, (tx) => …)` for those.
 - When a change makes an argument required or changes a function's contract, grep every caller, tests included: test files are not typechecked, so only CI catches them.
 - The Brain should always be learning and evaluating.
 

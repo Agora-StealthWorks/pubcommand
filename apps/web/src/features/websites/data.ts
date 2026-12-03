@@ -12,7 +12,7 @@ export async function orgTimezone(organizationId: string): Promise<string> {
   return safeZone(settings?.timezone);
 }
 
-export function isFreePublication(pub: Pick<Publication, "pubType" | "tier">): boolean {
+export function isFreePublication(pub: Pick<Publication, "pubType" | "tier" | "publicationType" | "typeLabel">): boolean {
   return funnelGroup(pub) === "free";
 }
 

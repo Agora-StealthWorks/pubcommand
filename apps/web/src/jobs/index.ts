@@ -54,6 +54,7 @@ import { promoModelResultsRecords } from "./promo-model-results-records";
 import { publicationsBrainSync } from "./publications-brain-sync";
 import { reportingMailDateBackfill } from "./reporting-mail-date-backfill";
 import { reportingPubSizes } from "./reporting-pub-sizes";
+import { liveReportingSnapshot } from "./live-reporting-snapshot";
 import { reportingSalesCapture } from "./reporting-sales-capture";
 import { reportingSalesHistory } from "./reporting-sales-history";
 import { supportPlatformSync } from "./support-platform-sync";
@@ -126,6 +127,7 @@ export const JOBS: JobDefinition[] = [
   promoSheetsSync,
   reportingMailDateBackfill,
   reportingPubSizes,
+  liveReportingSnapshot,
   reportingSalesCapture,
   reportingSalesHistory,
   supportPlatformSync,

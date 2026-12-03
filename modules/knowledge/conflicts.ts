@@ -72,6 +72,7 @@ export const FACT_LABELS: Record<string, string> = {
   tagline: "Tagline",
   pubType: "Type",
   tier: "Tier",
+  type: "Pub type",
   description: "Short description",
   longDescription: "Long description",
   positioning: "Positioning",

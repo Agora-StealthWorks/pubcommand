@@ -6,6 +6,16 @@ import { formFrom, linkEditorRecord, linkedEditorIds, roleOrLead, saveEditorReco
 import { pickBrand, scopeFor, type AgentContext } from "./context";
 import { imageFromInput } from "./remote-image";
 import { ToolError, UUID, str, type Tool } from "./tool-kit";
+import { typeLabel } from "../publication-types/core";
+import { loadPublicationTypes, typesOfSetupRecords } from "../publication-types/store";
+
+/** Pub type: a name or key from Console → Admin Settings → Publication types. Saved to the publication's Publications record. */
+const pubTypeArg = { pub_type: { type: "string", description: "Its Pub type: a publication type name (Front-end, Back-end, Pro, Free…). Saved to its Publications record; an empty string clears it." } };
+
+function withPubType(form: FormData, args: Record<string, unknown>): FormData {
+  if (typeof args.pub_type === "string") form.set("publicationType", args.pub_type);
+  return form;
+}
 
 /**
  * Publications and gurus (editors / experts) in Publication Setup, for AI agents.
@@ -128,6 +138,9 @@ export const PUBLICATION_TOOLS: Tool[] = [
       const db = tenantDb(t.scope.organizationId);
       const pubs = await db.calendarPublication.findMany({ where: { brandId: t.scope.brandId, ...(args.include_archived === true ? {} : { deletedAt: null }) }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] });
       const links = await db.pubPublicationEditor.findMany({ where: { publicationId: { in: pubs.map((p) => p.id) } }, include: { editor: { select: { name: true } } } });
+      // Pub type: the Publications record's type name, never a Publication Setup copy.
+      const [typeKeys, types] = await Promise.all([typesOfSetupRecords(pubs.map((p) => p.id)), loadPublicationTypes()]);
+      const pubTypes = new Map([...typeKeys].map(([id, key]) => [id, typeLabel(types, key)]));
       return {
         data: {
           brand: `${t.organizationName} · ${t.brandName}`,
@@ -137,7 +150,7 @@ export const PUBLICATION_TOOLS: Tool[] = [
             name: p.name,
             url_name: p.slug,
             status: p.status,
-            tier: p.tier,
+            pub_type: pubTypes.get(p.id) ?? null,
             frequency: p.frequency,
             archived: Boolean(p.deletedAt),
             gurus: links.filter((l) => l.publicationId === p.id).map((l) => `${l.editor.name} (${l.role})`),
@@ -157,20 +170,21 @@ export const PUBLICATION_TOOLS: Tool[] = [
       const t = await target(ctx, args, false);
       const pub = await findPublication(t, args.publication);
       const links = await tenantDb(t.scope.organizationId).pubPublicationEditor.findMany({ where: { publicationId: pub.id }, include: { editor: { select: { id: true, name: true } } }, orderBy: { sortOrder: "asc" } });
-      return { data: { id: pub.id, archived: Boolean(pub.deletedAt), fields: values(PUBLICATION_FIELDS, pub as unknown as Record<string, unknown>), gurus: links.map((l) => ({ id: l.editor.id, name: l.editor.name, role: l.role })) }, targetType: "calendar_publication", targetId: pub.id };
+      const [typeKey, types] = await Promise.all([typesOfSetupRecords([pub.id]).then((m) => m.get(pub.id) ?? null), loadPublicationTypes()]);
+      return { data: { id: pub.id, archived: Boolean(pub.deletedAt), fields: values(PUBLICATION_FIELDS, pub as unknown as Record<string, unknown>), pub_type: typeKey ? typeLabel(types, typeKey) : null, gurus: links.map((l) => ({ id: l.editor.id, name: l.editor.name, role: l.role })) }, targetType: "calendar_publication", targetId: pub.id };
     },
   },
   {
     name: "create_publication",
     title: "Create a publication",
-    description: "Add a publication to a brand. Required: name, code, status (active, launching, paused, retired) and color (#rrggbb). Other fields optional (see publication_fields).",
-    inputSchema: { type: "object", properties: { ...where, ...fieldsArg }, required: ["fields"], additionalProperties: false },
+    description: "Add a publication to a brand. Required: name, code, status (active, launching, paused, retired) and color (#rrggbb). Other fields optional (see publication_fields). pub_type: its Pub type, set once its Publications record is made.",
+    inputSchema: { type: "object", properties: { ...where, ...fieldsArg, ...pubTypeArg }, required: ["fields"], additionalProperties: false },
     readOnly: false,
     available: availableToChange,
     run: async (ctx, args) => {
       const t = await target(ctx, args, true);
       const sent = sentFields(args, PUBLICATION_FIELDS);
-      const result = await savePublicationRecord(t.scope, formFrom(PUBLICATION_FIELDS, { status: "active", color: "#1f2a44" }, sent), null);
+      const result = await savePublicationRecord(t.scope, withPubType(formFrom(PUBLICATION_FIELDS, { status: "active", color: "#1f2a44" }, sent), args), null);
       if (!result.ok) throw new ToolError(result.error);
       return { data: { id: result.id, name: result.name, brand: `${t.organizationName} · ${t.brandName}`, message: "Publication created." }, targetType: "calendar_publication", targetId: result.id };
     },
@@ -178,17 +192,17 @@ export const PUBLICATION_TOOLS: Tool[] = [
   {
     name: "update_publication",
     title: "Update a publication",
-    description: "Change a publication. Send only the fields to change; the rest keep their values.",
-    inputSchema: { type: "object", properties: { ...where, publication: { type: "string" }, ...fieldsArg }, required: ["publication", "fields"], additionalProperties: false },
+    description: "Change a publication. Send only the fields to change; the rest keep their values. pub_type changes its Pub type (on its Publications record).",
+    inputSchema: { type: "object", properties: { ...where, publication: { type: "string" }, ...fieldsArg, ...pubTypeArg }, required: ["publication"], additionalProperties: false },
     readOnly: false,
     available: availableToChange,
     run: async (ctx, args) => {
       const t = await target(ctx, args, true);
       const pub = await findPublication(t, args.publication);
-      const sent = sentFields(args, PUBLICATION_FIELDS);
-      const result = await savePublicationRecord(t.scope, formFrom(PUBLICATION_FIELDS, pub as unknown as Record<string, unknown>, sent), pub.id);
+      const sent = args.fields === undefined && typeof args.pub_type === "string" ? {} : sentFields(args, PUBLICATION_FIELDS);
+      const result = await savePublicationRecord(t.scope, withPubType(formFrom(PUBLICATION_FIELDS, pub as unknown as Record<string, unknown>, sent), args), pub.id);
       if (!result.ok) throw new ToolError(result.error);
-      return { data: { id: result.id, name: result.name, message: "Publication saved." }, targetType: "calendar_publication", targetId: result.id };
+      return { data: { id: result.id, name: result.name, message: "Publication saved.", ...(result.warnings?.length ? { warnings: result.warnings } : {}) }, targetType: "calendar_publication", targetId: result.id };
     },
   },
   {

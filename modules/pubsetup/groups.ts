@@ -2,12 +2,14 @@
  * Funnel order: how publication lists are grouped and sorted (wiki and Publication Setup).
  * One rule, here, unit tested in groups.test.ts.
  *
- * 0. With the site-wide publication types list (Console → Admin Settings → Publication types): a publication whose
- *    Publications registry type is a type other than Front-end / Back-end (Pro…) goes in that type's own section.
- *    A publication the rules below would put in Other takes Front-end / Back-end from its registry type.
- * 1. Type "Text letter (SMS)" or "Alert service" → Text letters & alerts.
- * 2. Type "Free newsletter" or tier "Free" (old name "Free / lead gen") → Free newsletters.
- * 3. Otherwise the tier decides. No tier (or an unknown one) → Other.
+ * Its Publications registry type (its Pub type; Console → Admin Settings → Publication types) is the publication's
+ * one type. Publication Setup's old Tier is no longer edited and only places a publication with no such type.
+ * 1. A registry type other than Free / Front-end / Back-end (Pro…) → that type's own section (when the types list is
+ *    given).
+ * 2. Old Type "Text letter (SMS)" or "Alert service" → Text letters & alerts.
+ * 3. Registry type Free → Free newsletters; Front-end / Back-end → those sections.
+ * 4. Otherwise (no registry type, or one the list was not given for): the old Type "Free newsletter" or the old Tier.
+ *    No tier (or an unknown one) → Other.
  * Within a group: sortOrder, then name.
  *
  * Sections follow the funnel order below. A publication type's own section comes right after the section of the
@@ -52,26 +54,32 @@ export type FunnelSortable = {
   tier?: string | null;
   /** Its Publications registry publication type key (front_end, back_end, pro…), when it has a registry record. */
   publicationType?: string | null;
+  /** That type's name (Free, Front-end…), when known. */
+  typeLabel?: string | null;
 };
+
+/** The registry type that means a free newsletter: key "free" or the name "Free". */
+export const isFreeType = (key: string | null | undefined, label?: string | null): boolean => key === "free" || (label ?? "").trim().toLowerCase() === "free";
 
 /** A publication type from the site-wide list, in list order: key and name. */
 export type SectionType = { key: string; label: string };
 
-export function funnelGroup(pub: Pick<FunnelSortable, "pubType" | "tier">): FunnelGroupKey {
+export function funnelGroup(pub: Pick<FunnelSortable, "pubType" | "tier" | "publicationType" | "typeLabel">): FunnelGroupKey {
   const type = (pub.pubType ?? "").trim().toLowerCase();
   if (TEXT_TYPES.has(type)) return "text";
+  const key = pub.publicationType ?? "";
+  if (isFreeType(key, pub.typeLabel)) return "free";
+  if (TYPE_GROUP.has(key)) return TYPE_GROUP.get(key)!;
   if (type === "free newsletter") return "free";
   return TIER_GROUP[(pub.tier ?? "").trim().toLowerCase()] ?? "other";
 }
 
 /** The section key of a publication: `type:<key>` for its own publication type section, else a funnel group. */
-export function sectionOf(pub: Pick<FunnelSortable, "pubType" | "tier" | "publicationType">, types: readonly SectionType[] = []): string {
+export function sectionOf(pub: Pick<FunnelSortable, "pubType" | "tier" | "publicationType" | "typeLabel">, types: readonly SectionType[] = []): string {
   const key = pub.publicationType ?? "";
-  if (key && !TYPE_GROUP.has(key) && types.some((t) => t.key === key)) return `type:${key}`;
-  const group = funnelGroup(pub);
-  // No tier that places it (Other): Front-end / Back-end from its registry type.
-  if (group === "other" && TYPE_GROUP.has(key)) return TYPE_GROUP.get(key)!;
-  return group;
+  const typeLabel = pub.typeLabel ?? types.find((t) => t.key === key)?.label ?? null;
+  if (key && !TYPE_GROUP.has(key) && !isFreeType(key, typeLabel) && types.some((t) => t.key === key)) return `type:${key}`;
+  return funnelGroup({ ...pub, typeLabel });
 }
 
 /** Every section in order: the funnel groups, with each publication type's own section placed after its anchor. */

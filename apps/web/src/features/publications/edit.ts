@@ -10,6 +10,7 @@ import { GURU_ROLE_LABELS, isGuruRole } from "./guru-roles";
 import { applyRegistryBrandLink, renameOrgBrandOf } from "./org-brand";
 import { parseTypeInput } from "../publication-types/core";
 import { loadPublicationTypes } from "../publication-types/store";
+import { unifyBrandIds } from "./one-brand";
 
 /**
  * Editing a record from its profile (console → Publications → a publisher, brand, publication or guru). Every edit
@@ -96,6 +97,8 @@ export async function editBrand(actorId: string, id: string, v: Values): Promise
   if (!step.ok) return step;
   clearRegistryCache();
   await audit(actorId, "ispy.brand.updated", "ispy_brand", id, b.publisher.linkedOrganizationId, { via: "profile", linked: Boolean(linkedBrandId) });
+  // Linked: the registry row takes the organization brand's id (one brand record); the old id redirects.
+  if (linkedBrandId) await ispyDb((tx) => unifyBrandIds(tx, actorId, [id]));
   // Unlinked promo fields that name the brand (its name or an alias) link to its publisher now (never fails the save).
   recheckReviewsNamed([name, ...aliases], actorId, "profile");
   if (step.renamed) await appendOrgAudit(step.renamed.organizationId, { actorId, action: "brand.updated", targetType: "brand", targetId: step.renamed.brandId, metadata: { via: "registry", name } });

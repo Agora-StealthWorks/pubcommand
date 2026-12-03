@@ -23,7 +23,7 @@ export function classifyPermissions(manifests: readonly ModuleManifest[]): Class
 }
 
 export const BUILT_IN_MEMBER_ROLES = [
-  { slug: "user", name: "User", description: "Read-only: can look at every app the organization has, but not change anything." },
+  { slug: "user", name: "User", description: "Can look at every app the organization has. The only change it allows is closing, updating and adding Track Record positions." },
   { slug: "editor", name: "Editor", description: "Everything a User has, plus writing and editing website posts, pages, media, categories and tags." },
 ] as const;
 

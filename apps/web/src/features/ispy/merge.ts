@@ -490,7 +490,11 @@ export async function foldPublisherIntoBrand(tx: IspyTx, fromId: string, intoId:
   const ownBrands = await tx.ispyBrand.findMany({ where: { publisherId: fromId, deletedAt: null }, select: { id: true, name: true, aliases: true, linkedBrandId: true } });
   const pubcommandBrand = ownBrands.length === 1 ? ownBrands[0]!.linkedBrandId : null;
   const existing = (await tx.ispyBrand.findMany({ where: { publisherId: intoId, deletedAt: null }, select: { id: true, name: true, linkedBrandId: true } })).find((b) => (pubcommandBrand && b.linkedBrandId === pubcommandBrand) || canonListName(b.name) === canonListName(from.name));
-  const brandId = existing?.id ?? (await tx.ispyBrand.create({ data: { publisherId: intoId, name: from.name, linkedBrandId: pubcommandBrand }, select: { id: true } })).id;
+  // One brand record: a single linked brand moves across as itself (it keeps its id, its organization brand's), never
+  // a second row linked to the same organization brand.
+  const single = !existing && pubcommandBrand ? ownBrands[0]! : null;
+  if (single) await tx.ispyBrand.update({ where: { id: single.id }, data: { publisherId: intoId, name: from.name } });
+  const brandId = existing?.id ?? single?.id ?? (await tx.ispyBrand.create({ data: { publisherId: intoId, name: from.name, linkedBrandId: pubcommandBrand }, select: { id: true } })).id;
   await tx.ispyPublication.updateMany({ where: { publisherId: fromId }, data: { brandId } });
   // The folded publisher's own brands' names stay findable as aliases of the brand they became (text naming them links).
   const target = await tx.ispyBrand.findUniqueOrThrow({ where: { id: brandId }, select: { name: true, aliases: true } });

@@ -9,7 +9,7 @@ import { moduleRegistry } from "./index";
  */
 const READ = [
   "charts.read", "editorial.read", "example.view", "forms.read", "funnels.read", "intel.read", "knowledge.read", "miniblog.read",
-  "performance.read", "promo.read", "reporting.read", "research.read", "support.read", "testimonials.read", "vidripper.read", "websites.read", "wiki.read",
+  "performance.positions.edit", "performance.read", "promo.read", "reporting.read", "research.read", "support.read", "testimonials.read", "vidripper.read", "websites.read", "wiki.read",
 ];
 const ADMIN = [
   "agents.manage", "domains.manage", "miniblog.manage", "pubsetup.manage", "settings.audit.read", "settings.manage", "settings.modules.manage", "settings.roles.manage", "settings.users.manage", "websites.settings",
@@ -41,8 +41,14 @@ describe("permission classification of the real manifests", () => {
     // charts.read was added to existing User/Editor roles by the later migration below, and
     // vidripper.read by 20261129210000_user_profiles (to every role that had intel.read);
     // billing.read was removed with the Billing app (20261130120000_remove_billing_app); reporting.read was
-    // given to every role that had performance.read by 20261202140000_reporting_app.
-    expect([...list.matchAll(/'([^']+)'/g)].map((m) => m[1]).filter((key) => key !== "billing.read").concat("charts.read", "vidripper.read", "reporting.read").sort()).toEqual(READ);
+    // given to every role that had performance.read by 20261202140000_reporting_app, and
+    // performance.positions.edit (on for everyone, Stephen 2026-12-03) by 20261203120000_live_portfolios.
+    expect(
+      [...list.matchAll(/'([^']+)'/g)].map((m) => m[1]).filter((key) => key !== "billing.read").concat("charts.read", "vidripper.read", "reporting.read", "performance.positions.edit").sort(),
+    ).toEqual(READ);
+    const live = readFileSync(new URL("../../packages/db/prisma/schema/migrations/20261203120000_live_portfolios/migration.sql", import.meta.url), "utf8");
+    expect(live).toMatch(/INSERT INTO role_permissions[\s\S]*'performance\.positions\.edit'[\s\S]*WHERE permission = 'performance\.read'/);
+    expect(live).toMatch(/INSERT INTO platform_role_template_grants[\s\S]*'performance\.positions\.edit'/);
   });
 
   it("the follow-up migration gives existing built-in roles the same additions", () => {

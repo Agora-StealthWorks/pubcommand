@@ -7,6 +7,7 @@ import { teachBrain } from "../brain/teach";
 import { retier } from "../promos/insights";
 import { runPromoAnalysis } from "../promos/server";
 import { capturePromoTitle, NAME_NEEDED } from "../promo-model/capture-title";
+import { syncCodesFromPromoCode } from "../promo-model/codes";
 import {
   CaptureError,
   EXTRACTION_SCHEMA,
@@ -462,6 +463,8 @@ export async function sendVideoToPromoAnalyzer(input: { organizationId: string; 
     },
     select: { id: true },
   });
+  // Its creative code becomes the promo's code record, so Reporting and stats find the promo by it.
+  await syncCodesFromPromoCode(input.organizationId, promo.id, video.creativeCode);
   await db.intelVideo.updateMany({ where: { id: video.id }, data: { analyzerPromoId: promo.id } });
   await openHandoffGuruReviews(input.organizationId, promo.id, guruReviews);
   if (video.creativeCode) await retier(input.organizationId, input.brand.id).catch((error: unknown) => console.error("[intel] retier after video promo failed", error));

@@ -21,6 +21,7 @@ import { drainExtractions, rematchEmailPublishers } from "./server";
 import { readSettings, writeSettings } from "./settings";
 import { autoAnalyzePromo, drainVideoQueue, queueVideo, runVideoExtraction, sendVideoToPromoAnalyzer } from "./video";
 import { capturePromoTitle, typedPromoName } from "../promo-model/capture-title";
+import { syncCodesFromPromoCode } from "../promo-model/codes";
 import { retier } from "../promos/insights";
 import { resolvePublisherAssignment, type PublisherAssignment } from "./video-publisher";
 import { relinkHandoffPromo } from "../promo-model/registry-links";
@@ -76,10 +77,12 @@ export async function updateVideoPromo(formData: FormData) {
   // The promo's title: the creative code, else the name typed here (never the headline; capture-title.ts).
   const title = capturePromoTitle({ creativeCode, promoName, headline: video.headline, notNames: [video.title] });
   if (video.analyzerPromoId) {
-    await db.promo.updateMany({
+    const updated = await db.promo.updateMany({
       where: { id: video.analyzerPromoId, deletedAt: null },
       data: { ...(title ? { title } : {}), promoCode: creativeCode },
     });
+    // The promo's code records follow (Reporting and stats find the promo by them).
+    if (updated.count) await syncCodesFromPromoCode(scope.organizationId, video.analyzerPromoId, creativeCode);
     await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "promo.updated", targetType: "promo", targetId: video.analyzerPromoId });
     if (creativeCode !== video.creativeCode) await retier(scope.organizationId, scope.brand.id).catch(() => undefined);
   }
