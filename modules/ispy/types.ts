@@ -4,6 +4,24 @@ export const FEEDS = ["FINPUB", "HEALTH"] as const;
 export type Feed = (typeof FEEDS)[number];
 export const FEED_LABELS: Record<Feed, string> = { FINPUB: "FinPub", HEALTH: "Health" };
 
+/**
+ * A publisher's niches. A publishing group can have several (Agora: FinPub and Health), kept in feeds; every other
+ * publisher has one, its feed. A group with an empty feeds list has just its feed.
+ */
+export function publisherFeeds(p: { type: string; feed: string; feeds?: readonly string[] | null }): string[] {
+  return p.type === "GROUP" && p.feeds && p.feeds.length ? [...p.feeds] : [p.feed];
+}
+
+/** The niches picked in a form, in FEEDS order, without unknown values or repeats. */
+export function cleanFeeds(values: readonly unknown[]): Feed[] {
+  return FEEDS.filter((f) => values.includes(f));
+}
+
+/** Prisma filter: publishers in this feed, groups included when the feed is one of their niches. */
+export function inFeedWhere(feed: string) {
+  return { OR: [{ feed }, { type: "GROUP", feeds: { has: feed } }] };
+}
+
 export const PUBLISHER_TYPES = ["INTERNAL", "COMPETITOR", "AFFILIATE", "UNKNOWN", "GROUP"] as const;
 export type PublisherType = (typeof PUBLISHER_TYPES)[number];
 export const PUBLISHER_TYPE_LABELS: Record<PublisherType, string> = {

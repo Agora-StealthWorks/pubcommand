@@ -27,7 +27,7 @@ export const MAX_PROMOS = 6000;
 const MAX_MARKET_PROMOS = 1500;
 const CONSOLE_SLUG = "pubcommand-console";
 
-const PUBLISHER_SELECT = { id: true, name: true, aliases: true, parentId: true, type: true, feed: true, linkedOrganizationId: true, hideFromOtherOrgs: true } as const;
+const PUBLISHER_SELECT = { id: true, name: true, aliases: true, parentId: true, type: true, feed: true, feeds: true, linkedOrganizationId: true, hideFromOtherOrgs: true } as const;
 const PROMO_SELECT = {
   id: true,
   title: true,

@@ -21,6 +21,8 @@ type Filterable = {
   aliases: string[];
   codes: string[];
   feed: string;
+  /** Every feed it is in, when more than its feed (a group with several niches). */
+  niches?: string[];
   /** The publisher types this row belongs to (its own type for a publisher, its publisher's for the rest). */
   types: string[];
   /** Publishers this row belongs to (its own id for a publisher). */
@@ -29,7 +31,7 @@ type Filterable = {
   org: OrgRef | null;
 };
 
-export type PublisherRow = Filterable & { kind: "publisher"; type: string; parent: Ref | null; domains: string[]; counts: RecordCounts };
+export type PublisherRow = Filterable & { kind: "publisher"; type: string; /** Its niches: a group can have several (Agora: FINPUB, HEALTH). */ niches: string[]; parent: Ref | null; domains: string[]; counts: RecordCounts };
 export type BrandRow = Filterable & { kind: "brand"; publisher: Ref; linkedBrand: Ref | null; counts: RecordCounts };
 export type PublicationRow = Filterable & {
   kind: "publication";
@@ -150,7 +152,7 @@ export function filterRecords<T extends Filterable>(rows: readonly T[], f: Recor
   const q = canonSearch(f.q);
   return rows
     .filter((r) => {
-      if (f.feed && r.feed !== f.feed) return false;
+      if (f.feed && !(r.niches ?? [r.feed]).includes(f.feed)) return false;
       if (f.publisher && !r.publisherIds.includes(f.publisher)) return false;
       if (f.type && !r.types.includes(f.type)) return false;
       if (f.linked === "yes" && !r.org) return false;

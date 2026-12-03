@@ -1,6 +1,7 @@
 import type { Prisma } from "@pubcommand/db";
 import { revalidateTag, unstable_cache } from "next/cache";
 import { promoCodeKeys } from "../../../../../modules/promo-studio/performance";
+import { publisherFeeds } from "../../../../../modules/ispy/index";
 import { ispyDb, type IspyTx } from "../ispy/db";
 import { enrichRows } from "../promo-model/directory";
 import { bucketOf } from "../promo-model/pipeline";
@@ -84,7 +85,7 @@ export function clearRecordDirectoryCache(): void {
 export async function readRecordDirectory(): Promise<RecordDirectory> {
   return ispyDb(async (tx) => {
     const [publishers, brands, publications, gurus, guruPubs, guruLists, orgs] = await Promise.all([
-      tx.ispyPublisher.findMany({ where: { deletedAt: null }, select: { id: true, name: true, aliases: true, type: true, feed: true, domains: true, parentId: true, linkedOrganizationId: true } }),
+      tx.ispyPublisher.findMany({ where: { deletedAt: null }, select: { id: true, name: true, aliases: true, type: true, feed: true, feeds: true, domains: true, parentId: true, linkedOrganizationId: true } }),
       tx.ispyBrand.findMany({ where: { deletedAt: null }, select: { id: true, name: true, aliases: true, publisherId: true, linkedBrandId: true } }),
       tx.ispyPublication.findMany({ where: { deletedAt: null }, select: { id: true, name: true, aliases: true, code: true, funnel: true, publisherId: true, brandId: true, linkedOrganizationId: true, linkedCalendarPublicationId: true } }),
       // Removed (ignored) gurus are not in the directories; Manage gurus still lists them.
@@ -166,6 +167,7 @@ export async function readRecordDirectory(): Promise<RecordDirectory> {
         aliases: [...p.aliases, ...p.domains],
         codes: pubs.map((x) => x.code).filter((c): c is string => Boolean(c)),
         feed: p.feed,
+        niches: publisherFeeds(p),
         type: p.type,
         types: [p.type],
         publisherIds: [p.id],
@@ -409,7 +411,7 @@ async function linkedOrganization(tx: IspyTx, organizationId: string | null): Pr
 }
 
 export type PublisherProfile = {
-  publisher: { id: string; name: string; aliases: string[]; type: string; feed: string; domains: string[]; fromAddresses: string[]; website: string | null; notes: string | null; hideFromOtherOrgs: boolean };
+  publisher: { id: string; name: string; aliases: string[]; type: string; feed: string; feeds: string[]; domains: string[]; fromAddresses: string[]; website: string | null; notes: string | null; hideFromOtherOrgs: boolean };
   parent: Ref | null;
   children: Ref[];
   organization: LinkedOrganization | null;
@@ -425,7 +427,7 @@ export async function loadPublisherProfile(id: string, opts: ProfileOptions = {}
   const data = await ispyDb(async (tx) => {
     const p = await tx.ispyPublisher.findFirst({
       where: { id, deletedAt: null },
-      select: { id: true, name: true, aliases: true, type: true, feed: true, domains: true, fromAddresses: true, website: true, notes: true, hideFromOtherOrgs: true, parentId: true, linkedOrganizationId: true },
+      select: { id: true, name: true, aliases: true, type: true, feed: true, feeds: true, domains: true, fromAddresses: true, website: true, notes: true, hideFromOtherOrgs: true, parentId: true, linkedOrganizationId: true },
     });
     if (!p) return null;
     const [parent, children, brands, publications, lists, organization, emails] = await Promise.all([

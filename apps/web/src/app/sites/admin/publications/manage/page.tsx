@@ -2,7 +2,7 @@ import { pickerTypes, typeLabel, type PublicationType } from "@/features/publica
 import { loadPublicationTypes } from "@/features/publication-types/store";
 import Link from "next/link";
 import { Flash } from "@/components/ui";
-import { FEED_LABELS, FEEDS, LIST_CATEGORIES, LIST_CATEGORY_LABELS, PUBLISHER_TYPE_LABELS, PUBLISHER_TYPES, isOneOf, type Feed, type ListCategory } from "../../../../../../../../modules/ispy/index";
+import { FEED_LABELS, FEEDS, LIST_CATEGORIES, LIST_CATEGORY_LABELS, PUBLISHER_TYPE_LABELS, PUBLISHER_TYPES, isOneOf, publisherFeeds, type Feed, type ListCategory } from "../../../../../../../../modules/ispy/index";
 import { loadCalendarPublications, loadOrgOptions, loadRegistry, type Registry } from "@/features/ispy/console-data";
 import { CreateInboxButton, DeleteListButton, DeletePublicationButton, DeletePublisherButton, MergeIntoForm, type CalOption, type OrgOption } from "@/features/ispy/console-forms";
 import { Back, ago, btnDanger, btnPrimary, btnSm, card, input, label, Pill, statusTone } from "@/features/ispy/console-ui";
@@ -101,6 +101,7 @@ export default async function PublicationsPage({ searchParams }: { searchParams:
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-base font-semibold">{g.name}</h3>
               <Pill>group</Pill>
+              {publisherFeeds(g).length > 1 ? <span className="text-xs text-muted">{publisherFeeds(g).map((f) => FEED_LABELS[f as Feed] ?? f).join(" + ")}</span> : null}
               <span className="text-xs text-muted">{members.length} publisher{members.length === 1 ? "" : "s"}</span>
               <span className="ml-auto">
                 <Popup label="Settings" title={`${g.name} (group)`}>
@@ -183,16 +184,18 @@ function GroupForm({ ctx, group }: { ctx: Ctx; group?: Publisher }) {
         Group name
         <input name="name" required defaultValue={group?.name} placeholder="e.g. Agora" className={input} />
       </label>
-      <label className={label}>
-        Feed
-        <select name="feed" defaultValue={group?.feed ?? ctx.feed} className={input}>
+      <fieldset className="flex flex-col gap-1">
+        <legend className="text-sm font-semibold">Niches</legend>
+        <p className="text-xs text-muted">Tick every niche the group publishes in. It shows in each of those feeds (Agora: FinPub and Health).</p>
+        <div className="flex flex-wrap gap-4">
           {FEEDS.map((f) => (
-            <option key={f} value={f}>
+            <label key={f} className="inline-flex min-h-11 items-center gap-2 text-sm">
+              <input type="checkbox" name="feeds" value={f} defaultChecked={(group ? publisherFeeds(group) : [ctx.feed]).includes(f)} className="h-4 w-4" />
               {FEED_LABELS[f]}
-            </option>
+            </label>
           ))}
-        </select>
-      </label>
+        </div>
+      </fieldset>
       <button type="submit" className={btnPrimary}>{group ? "Save group" : "Add group"}</button>
     </form>
   );

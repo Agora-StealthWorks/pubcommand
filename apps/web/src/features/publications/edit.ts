@@ -59,6 +59,8 @@ export async function editPublisher(actorId: string, id: string, v: Values): Pro
     type: isOneOf(PUBLISHER_TYPES, type) ? type : before.type,
     domains: [...new Set(listOf(v, "domains").map((d) => d.toLowerCase()))],
     notes: str(v, "notes", 2000) || null,
+    // Only a group has several niches: a publisher that stops being a group drops them (its feed stays).
+    ...(isOneOf(PUBLISHER_TYPES, type) && type !== "GROUP" ? { feeds: [] as string[] } : {}),
   };
   await ispyDb((tx) => tx.ispyPublisher.update({ where: { id }, data }));
   clearRegistryCache();
