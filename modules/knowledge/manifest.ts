@@ -10,7 +10,7 @@ export const manifest = defineModule({
     { path: "/knowledge", title: "Brain" },
     { path: "/knowledge/ask", title: "Ask the Brain" },
     { path: "/knowledge/import", title: "Import a vault" },
-    { path: "/knowledge/graph", title: "Graph" },
+    { path: "/knowledge/map", title: "Brain Map" },
   ],
   permissions: [
     { key: "knowledge.read", description: "Read Brain notes" },
