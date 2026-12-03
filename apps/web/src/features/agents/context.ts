@@ -65,20 +65,22 @@ async function ownerIsSuperAdmin(userId: string): Promise<boolean> {
   return Boolean(staff && !staff.disabledAt && hasFullPlatformAccess(staff.role) && !staff.user.disabledAt && !staff.user.deletedAt);
 }
 
-/**
- * The one address for every organization (app.<root>/api/mcp, used by the GrokBot plugin):
- * the token names the organization. It must be an organization agent's token; platform agents
- * work only on the admin host.
- */
+/** The organization a presented token belongs to (any organization, the console workspace included), or null. */
 export async function organizationOfToken(tokenHash: string): Promise<string | null> {
   const row = await platformTx((tx) => tx.aiAgentToken.findFirst({ where: { tokenHash }, select: { organizationId: true } }));
   return row?.organizationId ?? null;
 }
 
+/**
+ * The one address for every organization (app.<root>/api/mcp, used by the GrokBot plugin and the Claude and
+ * ChatGPT connectors): the token names the organization. A token of the console workspace is a platform agent's,
+ * so the app host then serves it as the admin host would (the agent's scope is checked against it below).
+ */
 async function appHostOrganization(organizationId: string) {
   const request = await currentRequest();
-  const org = await rawPrisma().organization.findFirst({ where: { id: organizationId, deletedAt: null, NOT: { slug: CONSOLE_ORG_SLUG } }, select: { id: true, name: true, slug: true, suspendedAt: true } });
-  return org ? { resolved: { ...org, redirected: false }, request, platform: false as const } : null;
+  const org = await rawPrisma().organization.findFirst({ where: { id: organizationId, deletedAt: null }, select: { id: true, name: true, slug: true, suspendedAt: true } });
+  if (!org) return null;
+  return { resolved: { ...org, redirected: false }, request, platform: org.slug === CONSOLE_ORG_SLUG };
 }
 
 /** True on hosts that serve the MCP server: organization hosts, the admin host and the app host. */
@@ -113,7 +115,7 @@ export async function authenticateAgent(request: Request): Promise<{ ok: true; c
   }
   const agent = await db.aiAgent.findFirst({ where: { id: token.agentId } });
   if (!agent || agent.removedAt) return { ok: false, status: 401, error: "This agent was removed." };
-  // A platform agent works only on the admin host, an organization agent only on its organization's.
+  // A platform agent works on the admin host or the app host, an organization agent on its organization's (or the app host).
   if ((agent.scope === "platform") !== host.platform) return { ok: false, status: 401, error: "That token is not valid, expired, or was revoked." };
   if (agent.pausedAt) return { ok: false, status: 403, error: "This agent is paused. Ask an admin to resume it in AI Agents MCP.", agentId: agent.id, organizationId: resolved.id };
   const user = await rawPrisma().user.findUnique({ where: { id: agent.userId }, select: { disabledAt: true, deletedAt: true } });

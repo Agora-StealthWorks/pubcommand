@@ -213,12 +213,18 @@ export async function organizationOfGrant(form: URLSearchParams): Promise<string
   const value = grant === "authorization_code" ? form.get("code") : grant === "refresh_token" ? form.get("refresh_token") : form.get("token");
   if (!value) return null;
   const hash = hashToken(value);
-  const organizationId = await platformTx(async (tx) =>
+  const row = await platformTx(async (tx) =>
     grant === "authorization_code"
-      ? (await tx.aiAgentOauthCode.findFirst({ where: { codeHash: hash }, select: { organizationId: true } }))?.organizationId
-      : (await tx.aiAgentToken.findFirst({ where: { tokenHash: hash }, select: { organizationId: true } }))?.organizationId,
+      ? tx.aiAgentOauthCode.findFirst({ where: { codeHash: hash }, select: { organizationId: true, agentId: true } })
+      : tx.aiAgentToken.findFirst({ where: { tokenHash: hash }, select: { organizationId: true, agentId: true } }),
   );
-  if (!organizationId) return null;
-  const org = await rawPrisma().organization.findFirst({ where: { id: organizationId, deletedAt: null, suspendedAt: null, NOT: { slug: CONSOLE_ORG_SLUG } }, select: { id: true } });
-  return org?.id ?? null;
+  if (!row) return null;
+  const org = await rawPrisma().organization.findFirst({ where: { id: row.organizationId, deletedAt: null, suspendedAt: null }, select: { id: true, slug: true } });
+  if (!org) return null;
+  // The console workspace holds platform agents: its grants are served here only for a platform agent.
+  if (org.slug === CONSOLE_ORG_SLUG) {
+    const agent = await platformTx((tx) => tx.aiAgent.findFirst({ where: { id: row.agentId }, select: { scope: true } }));
+    return agent?.scope === "platform" ? org.id : null;
+  }
+  return org.id;
 }

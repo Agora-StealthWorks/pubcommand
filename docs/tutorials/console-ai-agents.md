@@ -12,7 +12,7 @@ summary: "Connect platform AI agents, give every agent a level, decide organizat
 **Who it's for:** super admins · **Where:** the console, **Admin Settings → AI Agents MCP** (tabs **Agents · Requests · Permissions · Connectors**)
 
 > **Words to know**
-> - **PubCommand MCP**: the server AI assistants connect to, by Agora StealthWorks. Organizations use `app.<root>/api/mcp`; platform agents use `admin.<root>/api/mcp`.
+> - **PubCommand MCP**: the server AI assistants connect to, by Agora StealthWorks. Everyone uses the same address, `app.<root>/api/mcp` (platform agents can also use `admin.<root>/api/mcp`).
 > - **Platform agent**: an AI assistant (GrokBot, Claude, ChatGPT or a script) that belongs to a super admin and works on the whole platform.
 > - **Organization agent**: an AI assistant connected to one organization. It belongs to a member there.
 > - **Level**: how much an agent may do. Every agent has exactly one.
@@ -37,7 +37,7 @@ Agents made before levels kept their access: organization agents show **Custom (
 ## Connect a platform agent
 
 1. Open **Admin Settings → AI Agents MCP** (the **Agents** tab).
-2. Under **Connect a platform agent**, pick the **Claude**, **ChatGPT** or **GrokBot** card and follow its steps, then sign in to the console as a super admin and approve. On the approval screen, pick its level. For scripts, use **With an API key (Grok API, OpenAI API, scripts)**; the key is shown once, so copy it straight away.
+2. Under **Connect a platform agent**, pick the **Claude**, **ChatGPT** or **GrokBot** card and follow its steps. You can use the same address as everyone else (`app.pubcommand.com/api/mcp`): on the sign-in screen click **Connect as a platform agent (all organizations)**, then sign in to the console as a super admin and approve. On the approval screen, pick its level. For scripts, use **With an API key (Grok API, OpenAI API, scripts)**; the key is shown once, so copy it straight away.
 3. Start with **Platform Viewer**. You can raise it later.
    *You'll see:* the agent under **Platform agents**, with its owner, level, calls and last activity.
 

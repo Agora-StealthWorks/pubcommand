@@ -7,6 +7,7 @@ import { ConsentHeader } from "@/features/agents/consent-header";
 import { LevelFields } from "@/features/agents/level-fields";
 import { STARTING_ORG_LEVELS, canManageAgentsIn, levelOptions } from "@/features/agents/levels";
 import { checkAuthorizeRequest } from "@/features/agents/oauth";
+import { canConnectPlatformAgent } from "@/features/agents/platform-access";
 import { readSession, rootDomain } from "@/lib/auth";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
 import { currentRequest } from "@/lib/request";
@@ -48,6 +49,20 @@ export default async function ConnectFromAppPage({ searchParams }: { searchParam
     ? await platformTx((tx) => tx.aiAgent.findMany({ where: { ownerUserId: auth.user!.id, scope: "organization", removedAt: null, organizationId: { in: memberships.map((m) => m.organizationId) } }, orderBy: { createdAt: "asc" } }))
     : [];
   const orgName = new Map(memberships.map((m) => [m.organizationId, m.organization.name]));
+  // Super admins may connect a platform agent through the same address: the console's sign-in page (staff session
+  // and 2FA checked there) issues the code, and this host's token endpoint and MCP server accept it.
+  const platformUrl = (await canConnectPlatformAgent(auth.user.id))
+    ? buildSiteUrl({ rootDomain: rootDomain(), requestHost: request.host, site: { kind: "admin" }, pathname: "/agents/connect", search: request.search })
+    : null;
+  const platformChoice = platformUrl ? (
+    <div className="mt-5 rounded-lg border border-line bg-canvas p-4">
+      <p className="text-sm font-semibold">PubCommand staff</p>
+      <p className="mt-1 text-sm text-muted">Connect it as your platform agent instead: every organization, the Master Brain and the console tools, at the level you pick.</p>
+      <a href={platformUrl} className="mt-3 inline-flex min-h-10 items-center rounded-md border border-line bg-white px-3 text-sm font-semibold hover:bg-canvas">
+        Connect as a platform agent (all organizations)
+      </a>
+    </div>
+  ) : null;
   // Admins of at least one of their organizations may pick a level; the server keeps Org Viewer unless they manage agents in the chosen one.
   const adminOrgs = (await Promise.all(memberships.map(async (m) => ((await canManageAgentsIn(m.organizationId, auth.user!.id)) ? m.organization.name : null)))).filter((name): name is string => Boolean(name));
   const hidden = (
@@ -66,8 +81,9 @@ export default async function ConnectFromAppPage({ searchParams }: { searchParam
       <div className="rounded-xl border border-line bg-white p-6">
         <ConsentHeader appName={appName} logoUri={oauth.clientLogoUri} eyebrow={`Connect ${appName}`} />
         {query.error ? <p className="mt-3 rounded-md border border-[#fecdca] bg-[#fef3f2] px-3 py-2 text-sm text-[#912018]">{query.error}</p> : null}
+        {platformChoice}
         {memberships.length === 0 ? (
-          <p className="mt-3 text-sm text-muted">You are not a member of any organization yet. Ask your admin for an invite, then connect again.</p>
+          platformChoice ? null : <p className="mt-3 text-sm text-muted">You are not a member of any organization yet. Ask your admin for an invite, then connect again.</p>
         ) : (
           <form action={approveAppConnection} className="mt-5 space-y-4">
             {hidden}

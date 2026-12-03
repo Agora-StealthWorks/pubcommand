@@ -124,8 +124,14 @@ links are in `features/agents/mcp-brand.ts` (`MCP_NAME`, `mcpPublicLinks`).
 which organization: on the app host the token is looked up across organizations (its own
 organization then applies, exactly as on that organization's host), and the OAuth login screen
 (`app.<root>/agents/connect`) asks which of the person's organizations to connect. Each
-organization's own host (`<org>.<root>/api/mcp`) keeps working. Platform agents use the console
-host (`admin.<root>/api/mcp`).
+organization's own host (`<org>.<root>/api/mcp`) keeps working. Platform agents use the same address: on the
+app host's login screen, full-access platform staff also see **Connect as a platform agent (all organizations)**
+(`canConnectPlatformAgent`, `features/agents/platform-access.ts`). It opens the console's consent page
+(`admin.<root>/agents/connect`, which checks the staff session and 2FA and picks the platform level) with the same
+OAuth request. The console issues the code, and the app host's token, revoke and MCP endpoints accept it: a token or
+grant of the console workspace is served as a platform agent, and only when the agent's scope is `platform`
+(`appHostOrganization` in `context.ts`, `organizationOfGrant` in `oauth.ts`). The console host
+(`admin.<root>/api/mcp`) keeps working for platform agents too.
 
 **Connect an assistant** (`/agents/setup` in an organization; the main button on the Agents
 page) shows three cards, built by `features/agents/connect-cards.tsx`. Every card offers the

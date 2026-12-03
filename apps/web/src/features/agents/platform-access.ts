@@ -14,3 +14,12 @@ export async function superAdminCtx() {
   return { userId: auth.user.id, email: auth.user.email, request, consoleOrganizationId: await ensureConsoleOrganization() };
 }
 
+
+/**
+ * May this person connect a platform agent? Full-access platform staff only (the console's consent page then
+ * checks the staff session and 2FA again). Used by the app-host sign-in page to offer "platform agent".
+ */
+export async function canConnectPlatformAgent(userId: string): Promise<boolean> {
+  const staff = await readStaff(userId);
+  return Boolean(staff && !staff.disabledAt && hasFullPlatformAccess(staff.role));
+}
