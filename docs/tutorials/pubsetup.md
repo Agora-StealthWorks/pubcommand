@@ -49,13 +49,28 @@ archive them, PubCommand does not add them back.
 - When a publication had no editors, the first editor added this way (A to Z by name) becomes its **Lead editor** and
   the others **Co-editors**. You can change the roles any time.
 
-## Name and code are shared with Publications
+## Name, code and Pub type are shared with Publications
 
-Your publication's **Name** and **Code** are the same everywhere: in Publication Setup and in the console's
-**Publications** list that the Promo Model and iSpy use.
+Your publication's **Name**, **Code** and **Pub type** are the same everywhere: in Publication Setup and in the
+console's **Publications** list that the Promo Model, Reporting and iSpy use.
 
-- When you change the name or code here and click **Save publication**, the publication record everywhere updates too.
-  The edit form reminds you: "Name and Code: shared with Publications (console)".
+**Pub type** says what kind of publication it is: **Front-end**, **Back-end**, **Pro**, **Free** and the other types
+PubCommand staff list in the console. To change it:
+
+1. Open the publication and click **Edit details**.
+2. Under **Basics**, pick the **Pub type** (next to **Category**).
+3. Click **Save publication**.
+   *You'll see:* the new type next to the publication in the list, the Wiki and the publication's page.
+
+- Pub type decides where the publication sits in the Wiki and on this page, whether your website treats it as a free
+  newsletter, and how the Promo Model grades its promos.
+- It replaced the old **Tier** field. If a publication had a Tier but no type yet, PubCommand gave it the matching type
+  (Free, Front-end or Back-end) overnight.
+- If the Pub type is shown as text you can't change, the publication belongs to another organization in Publications:
+  ask PubCommand staff. "Not in Publications yet" means staff have not added it to Publications yet.
+
+- When you change the name, code or Pub type here and click **Save publication**, the publication record everywhere
+  updates too. The edit form reminds you: "Name, Code and Pub type: shared with Publications (console)".
 - If the platform team changes them in **Publications**, you see the new name and code here.
 - When a code changes (here or in **Publications**), everything that uses it moves with it: Calendar issues, the
   Calendar's list mappings (which list belongs to which publication) and promos in the Calendar's promo pipeline. You

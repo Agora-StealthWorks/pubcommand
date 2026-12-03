@@ -81,6 +81,8 @@ export function publicationFacts(input: {
   const fields = collect(PUBLICATION_FIELDS, input.record);
   const category = input.record.category as { name?: unknown } | null | undefined;
   if (category && typeof category.name === "string" && category.name) fields.category = category.name;
+  // Its Pub type: the Publications record's type name (Front-end, Free…), read from there.
+  if (typeof input.record.typeLabel === "string" && input.record.typeLabel) fields.type = input.record.typeLabel;
   if (input.editors.length) fields.editors = input.editors.map((e) => `${e.name} (${EDITOR_ROLE_LABELS[e.role] ?? e.role})`);
   if (input.archived) fields.archived = "yes";
   return { version: 1, kind: "publication", ref: `pub:${input.id}`, brand: input.brandName, updatedAt: (input.now ?? new Date()).toISOString(), fields, ...(input.registryPublicationId ? { registry: { publicationId: input.registryPublicationId } } : {}) };
@@ -118,7 +120,7 @@ export function publicationNote(facts: Facts): { title: string; body: string } {
   const name = String(f.name ?? "Publication");
   const code = f.code ? ` (${String(f.code)})` : "";
   const status = PUBLICATION_STATUS_LABELS[String(f.status ?? "active")] ?? String(f.status ?? "");
-  const line = [f.category, f.tier, f.frequency, status, f.launchDate ? `launched ${String(f.launchDate)}` : ""].filter(Boolean).join(" · ");
+  const line = [f.category, f.type, f.frequency, status, f.launchDate ? `launched ${String(f.launchDate)}` : ""].filter(Boolean).join(" · ");
   const lines = [
     `${name}${code} is a ${facts.brand} publication.${f.archived ? " It is archived and no longer offered." : ""}`,
     line ? `${line}` : "",

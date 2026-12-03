@@ -73,7 +73,7 @@ export default async function WikiPublicationPage({ params }: { params: Promise<
               <span className="ml-1 text-xs font-normal text-muted">({new Date(`${listSize.date}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })})</span>
             </span>
           ) : null}
-          {[pub.tier, pub.frequency, pub.launchDate ? `Since ${pub.launchDate}` : null].filter(Boolean).map((x) => (
+          {[pub.typeLabel, pub.frequency, pub.launchDate ? `Since ${pub.launchDate}` : null].filter(Boolean).map((x) => (
             <span key={String(x)} className="text-muted">
               {x}
             </span>

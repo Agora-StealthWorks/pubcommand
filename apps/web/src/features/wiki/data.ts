@@ -4,7 +4,7 @@ import { approvedCounts, approvedForEditor, approvedForPublication, latestApprov
 import { matchPublication } from "../../../../../modules/pubsetup/brain";
 import { OWNER_VISIBLE } from "../promo-model/visibility";
 import { ispyDb } from "../ispy/db";
-import { withPublicationTypes } from "../publication-types/store";
+import { loadPublicationTypes } from "../publication-types/store";
 import { isContributorOnly } from "../publications/guru-roles";
 
 /**
@@ -33,14 +33,15 @@ async function wikiEditors<T extends { id: string }>(editors: T[]): Promise<T[]>
 }
 
 export async function wikiLists(organizationId: string, brandId: string) {
-  const [setup, editors, counts] = await Promise.all([
+  const [publications, editors, counts, allTypes] = await Promise.all([
     getPublications(organizationId, brandId),
     getEditors(organizationId, brandId).then(wikiEditors),
     approvedCounts(organizationId, brandId),
+    loadPublicationTypes(),
   ]);
-  // Each publication's type (Front-end, Back-end, Pro…) from its Publications registry record, read now: the wiki
-  // gives each type its own section (groupByFunnel with `types`).
-  const { publications, types } = await withPublicationTypes(setup);
+  // Each publication carries its Pub type from its Publications registry record (getPublications): the wiki gives
+  // each type its own section (groupByFunnel with `types`, the list's order and names).
+  const types = allTypes.map((t) => ({ key: t.key, label: t.label }));
   return { publications, editors, counts, types };
 }
 

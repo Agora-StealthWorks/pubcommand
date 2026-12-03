@@ -39,7 +39,6 @@ export async function addPublicationToSetup(publicationId: string, brandId: stri
     form.set("name", found.pub.name.slice(0, 120));
     form.set("code", code);
     form.set("status", "active");
-    form.set("tier", "Free");
     form.set("color", "#7f77dd");
     saved = await savePublicationRecord(scope, form, null);
     if (saved.ok || !/already used/.test(saved.error)) break;

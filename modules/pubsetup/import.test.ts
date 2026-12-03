@@ -82,23 +82,11 @@ describe("planImport", () => {
   });
 });
 
-describe("tier names in the import", () => {
-  it("maps the old tier name to Free and keeps the new one", () => {
-    const parsed = parseImport(
-      JSON.stringify({
-        format: IMPORT_FORMAT,
-        publications: [
-          { code: "OLD", name: "Old Daily", tier: "Free / lead gen" },
-          { code: "NEW", name: "New Daily", tier: "Free" },
-          { code: "ODD", name: "Odd Daily", tier: "Free-ish" },
-        ],
-      }),
-    );
+describe("Tier in the import", () => {
+  it("is no longer imported (Pub type is the Publications record's)", () => {
+    const parsed = parseImport(JSON.stringify({ format: IMPORT_FORMAT, publications: [{ code: "NEW", name: "New Daily", tier: "Free" }] }));
     if (!parsed.ok) throw new Error(parsed.error);
-    const [oldPub, newPub] = parsed.file.publications;
-    expect(oldPub!.values.tier).toBe("Free");
-    expect(newPub!.values.tier).toBe("Free");
-    expect(parsed.file.warnings.join("\n")).toMatch(/Odd Daily/);
+    expect(parsed.file.publications[0]!.values).not.toHaveProperty("tier");
   });
 });
 
@@ -122,7 +110,6 @@ describe("pricing and logo slots in the import", () => {
     expect(pro!.values).toMatchObject({ retailPrice: "$7,500/yr", lifetimePrice: "$25,000 one-time", salePrice: "$4,995", pricingNotes: "Renews at list." });
     expect(pro!.logos.light?.filename).toBe("pro-on-light.png");
     expect(pro!.logos.dark?.filename).toBe("pro-on-dark.png");
-    expect(auto!.values).toMatchObject({ tier: "Bonus / complimentary" });
     // The legacy type is kept (internal funnel rule) and names the category when none is given.
     expect(auto!.pubType).toBe("Text letter (SMS)");
     expect(auto!.category).toBe("Text letter (SMS)");

@@ -1,3 +1,4 @@
+import { Fragment, type ReactNode } from "react";
 import { HexColorInput } from "@/components/hex-color-input";
 import { Badge, Input, Label, Textarea } from "@pubcommand/ui";
 import { TabLink } from "@/components/tab-link";
@@ -102,8 +103,8 @@ function PairsInput({ def, value }: { def: FieldDef; value: unknown }) {
 
 const WIDE = new Set(["textarea", "list", "pairs"]);
 
-/** Renders every field in the list, grouped, from the shared field definitions. */
-export function FieldSections({ defs, values = {}, categories }: { defs: readonly FieldDef[]; values?: FormValues; categories?: readonly CategoryOption[] }) {
+/** Renders every field in the list, grouped, from the shared field definitions. `extra`: one more field, placed right after the field `after`. */
+export function FieldSections({ defs, values = {}, categories, extra }: { defs: readonly FieldDef[]; values?: FormValues; categories?: readonly CategoryOption[]; extra?: { after: string; node: ReactNode } }) {
   return (
     <div className="space-y-5">
       {fieldGroups(defs).map(({ group, fields }) => (
@@ -111,14 +112,17 @@ export function FieldSections({ defs, values = {}, categories }: { defs: readonl
           <legend className="px-1 text-sm font-semibold">{group}</legend>
           <div className="grid gap-4 sm:grid-cols-2">
             {fields.map((def) => (
-              <div key={def.key} className={WIDE.has(def.kind) ? "sm:col-span-2" : ""}>
-                <Label htmlFor={def.kind === "pairs" ? undefined : `f-${def.key}`}>
-                  {def.label}
-                  {def.required ? <span className="text-[#b42318]"> *</span> : null}
-                </Label>
-                <div className="mt-1">{def.kind === "pairs" ? <PairsInput def={def} value={values[def.key]} /> : <FieldInput def={def} value={values[def.key]} categories={categories} />}</div>
-                {def.hint ? <p className="mt-1 text-xs text-muted">{def.hint}</p> : null}
-              </div>
+              <Fragment key={def.key}>
+                <div className={WIDE.has(def.kind) ? "sm:col-span-2" : ""}>
+                  <Label htmlFor={def.kind === "pairs" ? undefined : `f-${def.key}`}>
+                    {def.label}
+                    {def.required ? <span className="text-[#b42318]"> *</span> : null}
+                  </Label>
+                  <div className="mt-1">{def.kind === "pairs" ? <PairsInput def={def} value={values[def.key]} /> : <FieldInput def={def} value={values[def.key]} categories={categories} />}</div>
+                  {def.hint ? <p className="mt-1 text-xs text-muted">{def.hint}</p> : null}
+                </div>
+                {extra?.after === def.key ? <div>{extra.node}</div> : null}
+              </Fragment>
             ))}
           </div>
         </fieldset>

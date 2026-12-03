@@ -309,7 +309,7 @@ describe("iSpy shared data", () => {
     });
     expect(await addPublicationToSetup(made.pub.id, brand.id, ids.org)).toMatchObject({ ok: true, code: "TSD2" });
     const record = await t.calendarPublication.findFirst({ where: { brandId: brand.id, code: "TSD2" } });
-    expect(record).toMatchObject({ name: "Tim Sykes Daily", tier: "Free", status: "active" });
+    expect(record).toMatchObject({ name: "Tim Sykes Daily", tier: null, status: "active" });
     for (const fn of pendingAfter.splice(0)) await Promise.resolve(fn()).catch(() => undefined);
     // One publication (the one we had), now linked; its list carries the new code.
     expect(await ispyDb((tx) => tx.ispyPublication.findMany({ where: { linkedCalendarPublicationId: record!.id, deletedAt: null }, select: { id: true } }))).toEqual([{ id: made.pub.id }]);

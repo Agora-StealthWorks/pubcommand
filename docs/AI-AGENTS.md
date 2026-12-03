@@ -61,7 +61,9 @@ The MCP server is `POST /api/mcp`: Streamable HTTP, stateless, JSON responses. C
 `get_publication`, `create_publication`, `update_publication`, `archive_publication`, `list_gurus`,
 `get_guru`, `create_guru`, `update_guru`, `link_guru`, `unlink_guru`; organization agents need
 `pubsetup.manage`, platform agents work in any organization and change things only with
-"Can make admin changes"; a guru's photo can be given as `photo_url`; see
+"Can make admin changes"; a guru's photo can be given as `photo_url`; a publication's Pub type is
+`pub_type` (read in `list_publications` / `get_publication`, set with `create_publication` / `update_publication`,
+saved to its Publications record); see
 `modules/pubsetup/README.md`) and the Brain (`search_brain`, `read_brain_note`, `list_brain_notes`,
 `save_brain_note`).
 

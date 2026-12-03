@@ -14,6 +14,8 @@ export type WikiPublication = {
   pubType: string | null;
   category?: { name: string } | null;
   tier: string | null;
+  /** Its Pub type's name (the Publications record's type). */
+  typeLabel?: string | null;
   frequency: string | null;
   status: string;
   archived: boolean;
@@ -67,7 +69,7 @@ export function filterPublications<T extends WikiPublication>(pubs: readonly T[]
     if (pub.archived) return false;
     if (status === "active" && !isCurrent(pub)) return false;
     if (status === "retired" && pub.status !== "retired") return false;
-    return matchesAll([pub.name, pub.code, pub.tagline, pub.description, pub.category?.name, pub.tier, pub.frequency, ...pub.editors.map((e) => e.name)], options.q ?? "");
+    return matchesAll([pub.name, pub.code, pub.tagline, pub.description, pub.category?.name, pub.typeLabel, pub.frequency, ...pub.editors.map((e) => e.name)], options.q ?? "");
   });
 }
 

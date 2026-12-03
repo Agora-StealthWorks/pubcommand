@@ -4,7 +4,7 @@ import { clearRegistryCache, normalizeName, normalizePubCode, refreshPromoTypes 
 import { scheduleRecordNotes } from "../publications/brain-notes";
 import { ispyDb } from "./db";
 import { syncListsToAssignments } from "./merge";
-import { pushRegistryToSetup, setupRecordNotice, type SyncWarning } from "./setup-sync";
+import { pushRegistryToSetup, refreshRecord, setupRecordNotice, type SyncWarning } from "./setup-sync";
 import { ensureIspyBrand, ensurePublisherForOrg, markCopiesStale, placeListUnder } from "./structure";
 import { parseTypeInput } from "../publication-types/core";
 import { loadPublicationTypes } from "../publication-types/store";
@@ -63,11 +63,13 @@ export async function saveRegistryPublication(input: PublicationSaveInput, actor
   // The publication type: a key (or label) from Console → Admin Settings → Publication types. Its current type stays
   // valid even when archived; anything else not on the list is refused.
   let funnel: string | null | undefined = undefined;
+  let typeChanged = false;
   if (input.funnel !== undefined) {
     const current = id ? (await ispyDb((tx) => tx.ispyPublication.findUnique({ where: { id }, select: { funnel: true } })))?.funnel ?? null : null;
     const parsed = parseTypeInput(await loadPublicationTypes(), input.funnel ?? "", current);
     if ("error" in parsed) return { ok: false, error: parsed.error };
     funnel = parsed.key;
+    typeChanged = !id || funnel !== current;
   }
   if (code) {
     const clash = await ispyDb((tx) => tx.ispyPublication.findFirst({ where: { publisherId: owner, code, deletedAt: null, ...(id ? { NOT: { id } } : {}) }, select: { name: true } }));
@@ -110,6 +112,11 @@ export async function saveRegistryPublication(input: PublicationSaveInput, actor
   // Its Publication Setup record caches the name and code: they follow (a clashing code is left, with a warning), and
   // the Brain and the brand's websites are refreshed. A failure says so; the nightly job repairs it.
   const synced = await pushRegistryToSetup(row.id, actorId);
+  // Publication Setup shows the type (its Pub type) but keeps no copy: a changed type re-teaches its Brain note and
+  // refreshes its brand's websites (free / paid), which the push only does when the record itself changed.
+  if (typeChanged && synced.pair && !Object.keys(synced.pair.setup).length) {
+    await refreshRecord(synced.pair.organizationId, synced.pair.brandId, synced.pair.calendarPublicationId, actorId);
+  }
   await syncListsToAssignments().catch(() => undefined);
   const notice = setupRecordNotice(synced.setupRecord);
   return { ok: true, id: row.id, warnings: synced.warnings, notices: notice ? [notice] : [] };

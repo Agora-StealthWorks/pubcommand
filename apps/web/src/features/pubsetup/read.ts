@@ -4,6 +4,8 @@ import { resolveBranding, type ResolvedBranding } from "../../../../../modules/p
 import { asPairs, type Pair } from "../../../../../modules/pubsetup/fields";
 import type { LogoSlots } from "../../../../../modules/pubsetup/logos";
 import { sortLegacyLogos } from "./logo-tone";
+import { typeLabel as typeName } from "../publication-types/core";
+import { loadPublicationTypes, typesOfSetupRecords } from "../publication-types/store";
 
 /**
  * The read API every app uses for publications, editors and branding. Publication Setup
@@ -24,8 +26,14 @@ export type Publication = {
   name: string;
   dedicatedCode: string | null;
   tagline: string | null;
+  /** The old Type (no longer edited). */
   pubType: string | null;
+  /** The old Tier: no longer edited (Pub type replaced it). Only places a publication with no Publications type. */
   tier: string | null;
+  /** Its Pub type: the key of its Publications record's type (front_end, back_end, pro, free…). Null: none. */
+  publicationType: string | null;
+  /** That type's name (Front-end, Free…). Null: none. */
+  typeLabel: string | null;
   frequency: string | null;
   /** "active" | "launching" | "paused" | "retired" */
   status: string;
@@ -217,7 +225,7 @@ function pick<K extends string>(rows: Pair[], keys: readonly K[]): Record<K, str
   return rows.map((row) => Object.fromEntries(keys.map((k) => [k, row[k] ?? ""])) as Record<K, string>);
 }
 
-function toPublication(row: PubRow): Publication {
+function toPublication(row: PubRow): Omit<Publication, "publicationType" | "typeLabel"> {
   const { logoMime, logoOnDarkMime, coverMime, deletedAt, editorLinks, launchDate, offers, sampleIssues, faq, slug, ...rest } = row;
   return {
     ...rest,
@@ -281,7 +289,17 @@ export async function getPublications(organizationId: string, brandId: string, o
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     select: PUB_SELECT,
   });
-  return rows.map(toPublication);
+  return withTypes(rows.map(toPublication));
+}
+
+/** Each publication's Pub type, read from its Publications record (never stored in Publication Setup). */
+async function withTypes(pubs: Omit<Publication, "publicationType" | "typeLabel">[]): Promise<Publication[]> {
+  if (!pubs.length) return [];
+  const [byRecord, types] = await Promise.all([typesOfSetupRecords(pubs.map((p) => p.id)).catch(() => new Map<string, string>()), loadPublicationTypes()]);
+  return pubs.map((p) => {
+    const key = byRecord.get(p.id) ?? null;
+    return { ...p, publicationType: key, typeLabel: key ? typeName(types, key) : null };
+  });
 }
 
 /** A brand's publication categories, in display order (sortOrder, then name). */
@@ -301,7 +319,7 @@ export async function getPublication(organizationId: string, brandId: string, re
     { code: value.toUpperCase() },
   ];
   const row = await tenantDb(organizationId).calendarPublication.findFirst({ where: { brandId, OR: or }, select: PUB_SELECT });
-  return row ? toPublication(row) : null;
+  return row ? (await withTypes([toPublication(row)]))[0]! : null;
 }
 
 /** A brand's editors, in display order. */
