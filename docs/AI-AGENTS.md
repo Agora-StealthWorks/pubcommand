@@ -128,7 +128,8 @@ organization's own host (`<org>.<root>/api/mcp`) keeps working. Platform agents 
 app host's login screen, full-access platform staff also see **Connect as a platform agent (all organizations)**
 (`canConnectPlatformAgent`, `features/agents/platform-access.ts`). It opens the console's consent page
 (`admin.<root>/agents/connect`, which checks the staff session and 2FA and picks the platform level) with the same
-OAuth request. The console issues the code, and the app host's token, revoke and MCP endpoints accept it: a token or
+OAuth request (plus `via=app`). The console issues the code and answers with the app host's issuer as `iss`
+(RFC 9207, `responseIssuer` in `oauth.ts`), since the client read the app host's metadata. The app host's token, revoke and MCP endpoints accept it: a token or
 grant of the console workspace is served as a platform agent, and only when the agent's scope is `platform`
 (`appHostOrganization` in `context.ts`, `organizationOfGrant` in `oauth.ts`). The console host
 (`admin.<root>/api/mcp`) keeps working for platform agents too.

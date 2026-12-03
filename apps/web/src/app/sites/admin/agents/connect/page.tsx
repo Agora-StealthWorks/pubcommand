@@ -32,6 +32,7 @@ export default async function ConnectPlatformAgentPage({ searchParams }: { searc
       <input type="hidden" name="code_challenge" value={request.codeChallenge} />
       <input type="hidden" name="code_challenge_method" value="S256" />
       <input type="hidden" name="response_type" value="code" />
+      {query.via === "app" ? <input type="hidden" name="via" value="app" /> : null}
     </>
   );
   return (

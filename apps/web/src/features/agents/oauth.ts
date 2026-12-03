@@ -228,3 +228,12 @@ export async function organizationOfGrant(form: URLSearchParams): Promise<string
   }
   return org.id;
 }
+
+/**
+ * The issuer to put in an authorization response (RFC 9207 `iss`). A platform sign-in that started on the app host
+ * (its metadata, so its issuer) and was approved on the console answers with the app host's origin, or the client
+ * refuses the mismatch. Only the two server-known origins are ever returned.
+ */
+export function responseIssuer(via: unknown, ownOrigin: string, appOrigin: string): string {
+  return via === "app" ? appOrigin : ownOrigin;
+}

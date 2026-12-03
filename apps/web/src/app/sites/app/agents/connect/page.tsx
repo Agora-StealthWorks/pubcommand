@@ -52,7 +52,7 @@ export default async function ConnectFromAppPage({ searchParams }: { searchParam
   // Super admins may connect a platform agent through the same address: the console's sign-in page (staff session
   // and 2FA checked there) issues the code, and this host's token endpoint and MCP server accept it.
   const platformUrl = (await canConnectPlatformAgent(auth.user.id))
-    ? buildSiteUrl({ rootDomain: rootDomain(), requestHost: request.host, site: { kind: "admin" }, pathname: "/agents/connect", search: request.search })
+    ? buildSiteUrl({ rootDomain: rootDomain(), requestHost: request.host, site: { kind: "admin" }, pathname: "/agents/connect", search: `${request.search || "?"}${request.search ? "&" : ""}via=app` })
     : null;
   const platformChoice = platformUrl ? (
     <div className="mt-5 rounded-lg border border-line bg-canvas p-4">

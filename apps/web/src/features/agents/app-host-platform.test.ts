@@ -14,7 +14,7 @@ vi.mock("@/lib/request", () => ({ currentRequest: async () => ({ site: { kind: "
 
 const { ensureConsoleOrganization } = await import("@/lib/console-workspace");
 const { authenticateAgent } = await import("./context");
-const { organizationOfGrant } = await import("./oauth");
+const { organizationOfGrant, responseIssuer } = await import("./oauth");
 const { canConnectPlatformAgent } = await import("./platform-access");
 const { generateToken } = await import("./tokens");
 
@@ -103,5 +103,11 @@ describe("platform agents on the app host", () => {
   it("offers 'platform agent' on the sign-in page to full-access staff only", async () => {
     expect(await canConnectPlatformAgent(ids.owner)).toBe(true);
     expect(await canConnectPlatformAgent(ids.plain)).toBe(false);
+  });
+
+  it("answers a sign-in forwarded from the app host with the app host's issuer", () => {
+    expect(responseIssuer("app", "https://admin.example.test", "https://app.example.test")).toBe("https://app.example.test");
+    expect(responseIssuer(null, "https://admin.example.test", "https://app.example.test")).toBe("https://admin.example.test");
+    expect(responseIssuer("https://evil.example", "https://admin.example.test", "https://app.example.test")).toBe("https://admin.example.test");
   });
 });

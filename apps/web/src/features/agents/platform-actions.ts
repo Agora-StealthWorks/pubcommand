@@ -1,13 +1,22 @@
 "use server";
 
-import { agentLevelLabel, isAgentLevel, isAgentPlatform, isToolEffect, platformFromClientName, defaultAgentName, PLATFORM_LEVELS, type AgentLevel, type CustomAgentAccess, type ToolEffect } from "@pubcommand/core";
+import { agentLevelLabel, buildSiteUrl, isAgentLevel, isAgentPlatform, isToolEffect, platformFromClientName, defaultAgentName, PLATFORM_LEVELS, type AgentLevel, type CustomAgentAccess, type ToolEffect } from "@pubcommand/core";
 import { agentLevelColumns, appendPlatformAudit, createPlatformAgent, rawPrisma, removeAgentMember, tenantDb } from "@pubcommand/db";
 import { redirect } from "next/navigation";
 import { superAdminCtx } from "./platform-access";
 import type { NewKeyState } from "./actions";
 import { issueAgentToken } from "./data";
 import { LevelError, decideAgentLevelRequest, setOrgAgentLevel } from "./levels";
-import { checkAuthorizeRequest, issueAuthorizationCode, oauthRedirect } from "./oauth";
+import { checkAuthorizeRequest, issueAuthorizationCode, oauthRedirect, responseIssuer } from "./oauth";
+import { rootDomain } from "@/lib/auth";
+import { currentRequest } from "@/lib/request";
+
+/** The issuer for this sign-in's answer: the app host's when the request was forwarded from there (via=app). */
+async function connectionIssuer(formData: FormData): Promise<string> {
+  const request = await currentRequest();
+  const appOrigin = new URL(buildSiteUrl({ rootDomain: rootDomain(), requestHost: request.host, site: { kind: "app" }, pathname: "/" })).origin;
+  return responseIssuer(formData.get("via"), request.origin, appOrigin);
+}
 import { restoreNotes } from "./platform-org-tools";
 
 /**
@@ -168,14 +177,14 @@ export async function approvePlatformConnection(formData: FormData) {
   }
   const code = await issueAuthorizationCode({ organizationId: ctx.consoleOrganizationId, agentId, request });
   await appendPlatformAudit({ actorId: ctx.userId, action: "agents.platform_agent.connected", targetType: "ai_agent", targetId: agentId, metadata: { client: request.clientName } });
-  redirect(oauthRedirect(request.redirectUri, { code, state: request.state, iss: ctx.request.origin }));
+  redirect(oauthRedirect(request.redirectUri, { code, state: request.state, iss: await connectionIssuer(formData) }));
 }
 
 export async function denyPlatformConnection(formData: FormData) {
   await requireSuperAdmin();
   const checked = await checkAuthorizeRequest(oauthParams(formData));
   if (!checked.ok) redirect("redirect" in checked ? checked.redirect : "/agents");
-  redirect(oauthRedirect(checked.request.redirectUri, { error: "access_denied", error_description: "The PubCommand staff member declined.", state: checked.request.state }));
+  redirect(oauthRedirect(checked.request.redirectUri, { error: "access_denied", error_description: "The PubCommand staff member declined.", state: checked.request.state, iss: await connectionIssuer(formData) }));
 }
 
 /** Admin console → AI Agents MCP → "Notes deleted by AI agents": restore one delete batch. */
