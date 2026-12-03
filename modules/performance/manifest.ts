@@ -22,7 +22,13 @@ export const manifest = defineModule({
   ],
   permissions: [
     { key: "performance.read", description: "See portfolios, positions, stats and the call archive" },
-    { key: "performance.write", description: "Add, edit, close and import recommendations; manage the call archive and public links" },
+    { key: "performance.write", description: "Add, edit, close and import recommendations; manage portfolios, the call archive and public links" },
+    {
+      key: "performance.positions.edit",
+      description: "Close, update and add positions in Private and Live portfolios (everyone who can see Track Record has it by default)",
+      // Classified as read so the built-in read-only User role keeps it: on for everyone until a role takes it away.
+      access: "read",
+    },
   ],
   events: [{ name: "performance.position.closed", description: "A recommendation was closed" }],
   jobs: [

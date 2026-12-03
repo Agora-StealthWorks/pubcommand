@@ -21,6 +21,15 @@ model TrackPortfolio {
   /// Publication Setup editor (pubsetup_editors.id) credited with positions that name no editor. FK in SQL.
   defaultEditorId   String?         @map("default_editor_id") @db.Uuid
   sortOrder         Int             @default(100) @map("sort_order")
+  /// PRIVATE (kept in PubCommand) | LIVE (positions come from a publication's Track Record source: the shared
+  /// Airtable or its Google Sheet, re-read on every Track Record sync).
+  kind              String          @default("PRIVATE")
+  /// LIVE only: the publication's Track Record settings (track_record_services.id). FK in SQL (SET NULL).
+  serviceId         String?         @map("service_id") @db.Uuid
+  /// LIVE only: the source portfolio (Airtable portfolio or sheet tab portfolio) to follow. Null = all of them.
+  sourcePortfolio   String?         @map("source_portfolio")
+  lastSyncAt        DateTime?       @map("last_sync_at")
+  lastSyncMessage   String?         @map("last_sync_message")
   createdById       String?         @map("created_by_id") @db.Uuid
   createdAt         DateTime        @default(now()) @map("created_at")
   updatedAt         DateTime        @updatedAt @map("updated_at")
@@ -29,6 +38,7 @@ model TrackPortfolio {
 
   @@index([organizationId, brandId, deletedAt])
   @@index([defaultEditorId])
+  @@index([serviceId])
   @@map("track_portfolios")
 }
 
@@ -83,6 +93,11 @@ model TrackPosition {
   /// Publication Setup editor (pubsetup_editors.id) who made this recommendation. Null = the portfolio default,
   /// else the publication's only editor (see attribution.ts). FK in SQL.
   editorId       String?        @map("editor_id") @db.Uuid
+  /// LIVE portfolios: the source trade this position mirrors (track_record_trades.source_key). Null = added in
+  /// PubCommand.
+  sourceKey      String?        @map("source_key")
+  /// LIVE portfolios: when a person last changed this source position in PubCommand. Set = the sync leaves it alone.
+  editedAt       DateTime?      @map("edited_at")
   portfolio      TrackPortfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
   legs           TrackLeg[]
   fills          TrackFill[]
@@ -91,6 +106,7 @@ model TrackPosition {
   @@index([portfolioId, status, deletedAt])
   @@index([priceSymbol])
   @@index([editorId])
+  @@index([portfolioId, sourceKey])
   @@map("track_positions")
 }
 

@@ -307,6 +307,15 @@ export default async function MasterTrackRecord({ searchParams }: { searchParams
           <p className="mt-2 text-sm text-muted">{connection?.airtableBase ? `Base ${connection.airtableBase}.` : "Not connected."} Only staff who manage apps can change it.</p>
         )}
       </section>
+      <section className="rounded-xl border border-line bg-white p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold">Send portfolio changes back to Airtable and Google Sheets</h2>
+          <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${connection?.writeBackEnabled ? "bg-[#ecfdf3] text-[#067647]" : "bg-canvas text-muted"}`}>
+            {connection?.writeBackEnabled ? "On" : "Off for every organization"}
+          </span>
+        </div>
+        <p className="mt-2 text-sm text-muted">Positions people change in Live portfolios stay in PubCommand. Sending them back is not built yet.</p>
+      </section>
     </div>
   );
 }

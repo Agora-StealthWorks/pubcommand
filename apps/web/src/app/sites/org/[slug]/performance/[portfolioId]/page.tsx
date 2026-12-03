@@ -5,10 +5,13 @@ import { after } from "next/server";
 import { Denied, Flash } from "@/components/ui";
 import { deletePortfolio, refreshPortfolioPrices, teachPortfolioWeek, updatePortfolio, updatePublicLink, updateWidget } from "@/features/trackrecord/actions";
 import { trackAccess } from "@/features/trackrecord/context";
+import { liveSourceOptions, writeBackEnabled } from "@/features/trackrecord/live";
+import { stopFollowingSource, syncLiveNow } from "@/features/trackrecord/live-actions";
 import { marketConnected } from "@/features/trackrecord/prices";
 import { editorOptions } from "@/features/trackrecord/editor-profile";
 import { getPortfolio, positionViews, refreshPositionHistory, toStat } from "@/features/trackrecord/server";
-import { MarketBanner, PositionTable, StatsGrid } from "@/features/trackrecord/ui";
+import { KindBadge, MarketBanner, PositionTable, StatsGrid } from "@/features/trackrecord/ui";
+import { SyncState } from "@/features/trackrecord/record/ui";
 import { currentRequest } from "@/lib/request";
 import { historyDue } from "@/features/trackrecord/prices";
 import { computeStats, isoWeek } from "../../../../../../../../../modules/performance/stats";
@@ -42,6 +45,9 @@ export default async function PortfolioPage({
   const connected = marketConnected();
   const due = views.filter((v) => v.priceSymbol && historyDue(v.peakCheckedAt, v.status === "CLOSED"));
   if (connected && due.length) after(() => refreshPositionHistory(scope.organizationId, due.slice(0, 25)).then(() => undefined));
+  const isLive = portfolio.kind === "LIVE";
+  const live = isLive && portfolio.serviceId ? (await liveSourceOptions(scope.organizationId, scope.brandId, portfolio.serviceId))[0] : undefined;
+  const sendsBack = isLive ? await writeBackEnabled() : false;
   const editorChoices = tab === "settings" && scope.canWrite ? await editorOptions(scope, portfolio.publication, [portfolio.defaultEditorId]) : null;
   const request = await currentRequest();
   const publicUrl = portfolio.publicToken ? `${request.origin}/p/track-record/${portfolio.publicToken}` : null;
@@ -55,10 +61,21 @@ export default async function PortfolioPage({
             ← All portfolios
           </Link>
           <h2 className="mt-1 break-words text-xl font-semibold">{portfolio.name}</h2>
-          <p className="text-sm text-muted">{portfolio.publication || "No publication set"}</p>
+          <p className="text-sm text-muted">
+            {isLive ? (
+              <>
+                <KindBadge kind="LIVE" source={live?.sourceLabel} />{" "}
+                {live ? `${live.publicationName}${portfolio.sourcePortfolio ? ` · ${portfolio.sourcePortfolio}` : " (all portfolios)"}` : "Publication no longer tracked"}
+              </>
+            ) : (
+              <>
+                <KindBadge kind="PRIVATE" /> {portfolio.publication || "No publication set"}
+              </>
+            )}
+          </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {scope.canWrite ? (
+          {scope.canEditPositions ? (
             <Link href={`/performance/${portfolio.id}/positions/new`} className="inline-flex min-h-11 items-center rounded-md bg-accent px-3.5 text-sm font-semibold text-white">
               + Add recommendation
             </Link>
@@ -69,6 +86,22 @@ export default async function PortfolioPage({
         </div>
       </div>
       <Flash error={query.error} notice={query.notice} />
+      {isLive ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-canvas px-4 py-3 text-sm text-muted">
+          <span>
+            Refreshes from Track Record every hour · <SyncState ok={portfolio.lastSyncAt ? true : null} at={portfolio.lastSyncAt} message={portfolio.lastSyncMessage} />.{" "}
+            {sendsBack ? "Changes you make here are also sent back." : "Changes you make here are kept and are not sent back to Track Record."}
+          </span>
+          {scope.canEditPositions ? (
+            <form action={syncLiveNow}>
+              <input type="hidden" name="portfolioId" value={portfolio.id} />
+              <Button type="submit" variant="secondary" size="sm">
+                Sync now
+              </Button>
+            </form>
+          ) : null}
+        </div>
+      ) : null}
       <nav className="flex flex-wrap gap-1 border-b border-line" aria-label="Portfolio">
         {TABS.map((t) => (
           <Link
@@ -105,11 +138,11 @@ export default async function PortfolioPage({
                 </div>
               ) : null}
             </div>
-            <PositionTable rows={open} portfolioId={portfolio.id} kind="open" canWrite={scope.canWrite} />
+            <PositionTable rows={open} portfolioId={portfolio.id} kind="open" canWrite={scope.canEditPositions} />
           </section>
           <section>
             <h3 className="mb-2 text-sm font-semibold">Closed positions · {closed.length}</h3>
-            <PositionTable rows={closed} portfolioId={portfolio.id} kind="closed" canWrite={scope.canWrite} />
+            <PositionTable rows={closed} portfolioId={portfolio.id} kind="closed" canWrite={scope.canEditPositions} />
           </section>
           <p className="text-xs text-muted">
             Open gains run from entry to the latest quote; closed gains are frozen at exit. Shorts gain when the price falls. Prices from market data are split-adjusted
@@ -261,10 +294,12 @@ export default async function PortfolioPage({
                 <Label htmlFor="pf-name">Name</Label>
                 <Input id="pf-name" name="name" defaultValue={portfolio.name} maxLength={120} required />
               </div>
-              <div>
-                <Label htmlFor="pf-pub">Publication</Label>
-                <Input id="pf-pub" name="publication" defaultValue={portfolio.publication} maxLength={120} />
-              </div>
+              {isLive ? null : (
+                <div>
+                  <Label htmlFor="pf-pub">Publication</Label>
+                  <Input id="pf-pub" name="publication" defaultValue={portfolio.publication} maxLength={120} />
+                </div>
+              )}
               {editorChoices ? (
                 <div>
                   <Label htmlFor="pf-editor">Default editor</Label>
@@ -288,6 +323,19 @@ export default async function PortfolioPage({
               </div>
               <Button type="submit">Save</Button>
             </form>
+            {isLive ? (
+              <form action={stopFollowingSource} className="space-y-3 rounded-xl border border-line bg-white p-4">
+                <input type="hidden" name="portfolioId" value={portfolio.id} />
+                <h3 className="text-sm font-semibold">Stop following Track Record</h3>
+                <p className="text-sm text-muted">
+                  This portfolio becomes Private. Every position is kept as it is now and nothing refreshes from Track Record any more. You can add it again as Live
+                  from Portfolio Manager.
+                </p>
+                <Button type="submit" variant="secondary">
+                  Make it Private
+                </Button>
+              </form>
+            ) : null}
             <form action={deletePortfolio} className="space-y-3 rounded-xl border border-[#fecdca] bg-white p-4">
               <input type="hidden" name="portfolioId" value={portfolio.id} />
               <h3 className="text-sm font-semibold text-[#b42318]">Delete this portfolio</h3>
@@ -299,7 +347,7 @@ export default async function PortfolioPage({
             </form>
           </div>
         ) : (
-          <p className="rounded-xl border border-line bg-white p-4 text-sm text-muted">Only people with performance.write can change settings.</p>
+          <p className="rounded-xl border border-line bg-white p-4 text-sm text-muted">Only Track Record editors can change settings.</p>
         )
       ) : null}
     </div>

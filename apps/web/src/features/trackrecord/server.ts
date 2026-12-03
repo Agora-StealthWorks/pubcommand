@@ -78,16 +78,33 @@ export function toStat(view: PositionView): StatPosition {
   };
 }
 
+/**
+ * A Live portfolio stores no publication text: its publication is the one its Track Record settings belong to, read
+ * here (Publication Setup name) so editor credit, Brain notes and pages see it. Never written back to the row.
+ */
+async function withLivePublication(organizationId: string, rows: PortfolioRow[]): Promise<PortfolioRow[]> {
+  const serviceIds = [...new Set(rows.filter((r) => r.kind === "LIVE" && r.serviceId).map((r) => r.serviceId as string))];
+  if (!serviceIds.length) return rows;
+  const db = tenantDb(organizationId);
+  const services = await db.trackRecordService.findMany({ where: { id: { in: serviceIds } }, select: { id: true, publicationId: true } });
+  const publications = await db.calendarPublication.findMany({ where: { id: { in: services.map((s) => s.publicationId) } }, select: { id: true, name: true } });
+  const names = new Map(publications.map((p) => [p.id, p.name]));
+  const byService = new Map(services.map((s) => [s.id, names.get(s.publicationId) ?? ""]));
+  return rows.map((r) => (r.kind === "LIVE" && r.serviceId && byService.get(r.serviceId) ? { ...r, publication: byService.get(r.serviceId)! } : r));
+}
+
 export async function listPortfolios(scope: Pick<TrackScope, "organizationId" | "brandId">): Promise<PortfolioRow[]> {
-  return tenantDb(scope.organizationId).trackPortfolio.findMany({
+  const rows = await tenantDb(scope.organizationId).trackPortfolio.findMany({
     where: { brandId: scope.brandId, deletedAt: null },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
   });
+  return withLivePublication(scope.organizationId, rows);
 }
 
 export async function getPortfolio(scope: Pick<TrackScope, "organizationId" | "brandId">, portfolioId: string): Promise<PortfolioRow | null> {
   if (!/^[0-9a-f-]{36}$/i.test(portfolioId)) return null;
-  return tenantDb(scope.organizationId).trackPortfolio.findFirst({ where: { id: portfolioId, brandId: scope.brandId, deletedAt: null } });
+  const row = await tenantDb(scope.organizationId).trackPortfolio.findFirst({ where: { id: portfolioId, brandId: scope.brandId, deletedAt: null } });
+  return row ? ((await withLivePublication(scope.organizationId, [row]))[0] ?? null) : null;
 }
 
 /** Legs and active fills for positions tracked by fills, grouped by position id. */
@@ -157,6 +174,9 @@ export async function refreshPositionHistory(organizationId: string, positions: 
     });
     if (!result.ok) {
       errors.push(`${position.symbol}: ${result.error}`);
+      // A closed position that cannot be loaded (expired option, delisted symbol) is not retried on every run,
+      // where it would take the slots of positions that can be checked.
+      if (closed) await db.trackPosition.updateMany({ where: { id: position.id }, data: { peakCheckedAt: new Date() } });
       continue;
     }
     await db.trackPosition.updateMany({

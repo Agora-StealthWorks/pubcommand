@@ -14,7 +14,7 @@ describe("manifest", () => {
     expect(manifest.slug).toBe("performance");
     expect(manifest.name).toBe("Track Record");
     expect(manifest.planEntitlement).toBe("performance");
-    expect(manifest.permissions.map((p) => p.key)).toEqual(["performance.read", "performance.write"]);
+    expect(manifest.permissions.map((p) => p.key)).toEqual(["performance.read", "performance.write", "performance.positions.edit"]);
   });
 });
 

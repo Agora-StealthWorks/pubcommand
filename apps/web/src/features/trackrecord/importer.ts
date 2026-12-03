@@ -70,6 +70,8 @@ export async function applyImportPlan(scope: TrackWorkScope, plan: ImportPlan, v
       } else {
         await db.trackPosition.updateMany({ where: { id: existing.id, status: "OPEN" }, data: { status: "CLOSED", exitDate: draft.exitDate, exitPrice: draft.exitPrice, peakCheckedAt: null } });
       }
+      // A Live position closed by an import is a person's change: the Track Record sync keeps it.
+      if (existing.sourceKey) await db.trackPosition.updateMany({ where: { id: existing.id }, data: { editedAt: new Date() } });
       touchedPositions.push(existing.id);
       closed += 1;
       continue;

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
 import { closePosition, deletePosition } from "@/features/trackrecord/actions";
 import { trackAccess } from "@/features/trackrecord/context";
+import { undoLiveChanges } from "@/features/trackrecord/live-actions";
 import { PositionForm } from "@/features/trackrecord/position-form";
 import { FillsPanel } from "@/features/trackrecord/fills-panel";
 import { positionEditorPicker } from "@/features/trackrecord/editor-profile";
@@ -20,7 +21,7 @@ export default async function PositionPage({
 }) {
   const { slug, portfolioId, positionId } = await params;
   const query = await searchParams;
-  const access = await trackAccess("performance.write", slug);
+  const access = await trackAccess("performance.positions.edit", slug);
   if (!access.ok) return <Denied title={access.error} />;
   const portfolio = await getPortfolio(access.scope, portfolioId);
   if (!portfolio || !/^[0-9a-f-]{36}$/i.test(positionId)) notFound();
@@ -49,6 +50,26 @@ export default async function PositionPage({
         </div>
       </div>
       <Flash error={query.error} notice={query.notice} />
+      {portfolio.kind === "LIVE" ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-[#f9fafb] px-4 py-3 text-sm text-muted">
+          <span>
+            {!position.sourceKey
+              ? "Added in PubCommand. The hourly refresh from Track Record leaves it alone."
+              : position.editedAt
+                ? `From Track Record, changed in PubCommand. The hourly refresh keeps your version.${position.fills.length ? " Remove the fills to undo." : ""}`
+                : "From Track Record. If you change it here, the hourly refresh keeps your version."}
+          </span>
+          {position.sourceKey && position.editedAt && !position.fills.length ? (
+            <form action={undoLiveChanges}>
+              <input type="hidden" name="portfolioId" value={portfolio.id} />
+              <input type="hidden" name="positionId" value={position.id} />
+              <Button type="submit" variant="secondary" size="sm">
+                Undo my changes
+              </Button>
+            </form>
+          ) : null}
+        </div>
+      ) : null}
       <dl className="grid grid-cols-2 gap-2 rounded-xl border border-line bg-white p-4 text-sm sm:grid-cols-4">
         <div>
           <dt className="text-xs text-muted">Entry</dt>
@@ -88,14 +109,18 @@ export default async function PositionPage({
       <h3 className="text-sm font-semibold">Edit</h3>
       {position.fills.length ? <p className="text-xs text-muted">Entry, exit and status follow the fills above; edit the fills to change them.</p> : null}
       <PositionForm portfolioId={portfolio.id} position={position} editors={editors} />
-      <form action={deletePosition} className="rounded-xl border border-[#fecdca] bg-white p-4">
-        <input type="hidden" name="portfolioId" value={portfolio.id} />
-        <input type="hidden" name="positionId" value={position.id} />
-        <p className="mb-2 text-sm text-muted">Delete only a recommendation entered by mistake. A real losing trade stays in the internal record.</p>
-        <Button type="submit" variant="danger">
-          Delete recommendation
-        </Button>
-      </form>
+      {access.scope.canWrite ? (
+        <form action={deletePosition} className="rounded-xl border border-[#fecdca] bg-white p-4">
+          <input type="hidden" name="portfolioId" value={portfolio.id} />
+          <input type="hidden" name="positionId" value={position.id} />
+          <p className="mb-2 text-sm text-muted">Delete only a recommendation entered by mistake. A real losing trade stays in the internal record.</p>
+          <Button type="submit" variant="danger">
+            Delete recommendation
+          </Button>
+        </form>
+      ) : (
+        <p className="text-xs text-muted">To delete this recommendation, ask a Track Record editor.</p>
+      )}
     </div>
   );
 }
