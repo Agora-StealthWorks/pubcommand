@@ -59,8 +59,10 @@ export default async function IspyEmailPage({ params, searchParams }: { params: 
   const auth = (email.authResults ?? null) as { spf?: string | null; dkim?: string | null; dmarc?: string | null } | null;
   const dupResults = search.dupq ? await searchDuplicateTargets(viewer, "PROMO", search.dupq, email.promoId ?? "") : [];
   // Agora's results for the send this email is a copy of, in the email's own market (Financial or Health).
-  const sends = await sendsForEmail(email.id, email.feed === "HEALTH" ? "health" : "financial");
-  const canOpenReport = sends.length ? (await reportingAccess(slug)).ok : false;
+  // Only people with Reporting see Agora's numbers, and only in the organization's own Reporting market.
+  const reporting = await reportingAccess(slug);
+  const emailMarket = email.feed === "HEALTH" ? "health" : "financial";
+  const sends = reporting.ok && (reporting.market === "all" || reporting.market === emailMarket) ? await sendsForEmail(email.id, emailMarket) : [];
 
   return (
     <div className="min-w-0">
@@ -143,7 +145,7 @@ export default async function IspyEmailPage({ params, searchParams }: { params: 
         </section>
 
         <aside className="flex min-w-0 flex-[1_1_300px] flex-col gap-4">
-          <SendResultsCard sends={sends} emailId={email.id} back={back} canReview={Boolean(staff)} canOpenReport={canOpenReport} />
+          <SendResultsCard sends={sends} emailId={email.id} back={back} canReview={Boolean(staff)} canOpenReport />
           {staff && email.copy ? (
             <div className="rounded-xl border border-line bg-white p-4 text-sm">
               <h3 className="text-sm font-semibold text-ink">Fix type (iSpy staff)</h3>

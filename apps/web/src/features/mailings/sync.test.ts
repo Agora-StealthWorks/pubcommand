@@ -2,6 +2,8 @@ import { execSync } from "node:child_process";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { platformTx } from "@pubcommand/db";
 import { matchMailingsToIspy } from "./ispy-match";
+import { mailingsReport, parseMailView } from "./queries";
+import { loadSend } from "./send";
 import { captureMailings, MAILINGS_SOURCE, relinkMailings } from "./sync";
 
 /** Reporting → Mailings: saving the sheet, replacing a day without losing iSpy matches, linking and matching. Uses far-future dates. */
@@ -90,5 +92,23 @@ describe("mailings capture", () => {
     expect(after[0]).toMatchObject({ id: sends[0]!.id, revenueCents: 40000n, listId });
     expect(after[0]!.offers).toHaveLength(1);
     expect(after[0]!.matches).toHaveLength(1);
+
+    // The next morning's window starts after this send: its match is not this pass's to remove.
+    csv = [HEAD, line("03/02/2099", "Big news inside today", `${LIST} - Mailing Test List`, `${CODE} ONE - first offer`, 400, 1000), line("03/03/2099", "Nothing alike whatsoever", `${LIST} - Mailing Test List`, `${CODE} ONE - first offer`, 10, 800)].join("\n");
+    expect((await captureMailings({ fetchImpl: fakeFetch })).status).toBe("SAVED");
+    await matchMailingsToIspy({ since: "2099-03-03", until: "2099-03-03" });
+    expect(await platformTx((tx) => tx.mailingIspyMatch.count({ where: { sendId: sends[0]!.id, ispyEmailId: emailId } }))).toBe(1);
+  });
+
+  it("keeps an organization in its own market", async () => {
+    const send = await platformTx((tx) => tx.mailingSend.findFirstOrThrow({ where: { mailDate: new Date("2099-03-02") } }));
+    // The test publisher is not in the Health feed, so its sends are Financial.
+    expect(await loadSend(send.id, "financial")).toMatchObject({ id: send.id, market: "financial" });
+    expect(await loadSend(send.id, "health")).toBeNull();
+    const locked = parseMailView({ mkt: "all", from: "2099-03-01", to: "2099-03-05" }, { market: "health", lockMarket: true });
+    expect(locked.filters.market).toBe("health");
+    expect((await mailingsReport(locked)).totals.sends).toBe(0);
+    const open = parseMailView({ mkt: "all", from: "2099-03-01", to: "2099-03-05" }, { market: "all" });
+    expect((await mailingsReport(open)).totals.sends).toBe(2);
   });
 });

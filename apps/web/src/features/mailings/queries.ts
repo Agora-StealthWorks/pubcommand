@@ -128,7 +128,7 @@ const ORDER: Record<MailSortKey, string> = {
   rpm: `(revenue::numeric / NULLIF(mailed, 0))`,
 };
 
-function groupSql(group: MailGroup, filter: string): string {
+function groupSql(group: MailGroup, filter: string, offerFilter = "TRUE"): string {
   const sums = `SUM(mails.mailed)::bigint AS mailed, SUM(mails.opens)::bigint AS opens, SUM(mails.clicks)::bigint AS clicks`;
   switch (group) {
     case "send":
@@ -160,18 +160,23 @@ function groupSql(group: MailGroup, filter: string): string {
       return `SELECT o.offer_code AS key, MAX(o.offer_raw) AS label, MAX(${OWNER}) AS detail, MAX(mails.mail_date) AS date,
                 COUNT(DISTINCT mails.id)::bigint AS sends, ${sums}, SUM(o.revenue_cents)::bigint AS revenue, COUNT(DISTINCT mails.id) FILTER (WHERE mails.seen > 0)::bigint AS seen
               FROM ${MAILS} JOIN mailing_offers o ON o.send_id = mails.id LEFT JOIN ispy_publishers op ON op.id = o.item_publisher_id
-              WHERE ${filter} GROUP BY o.offer_code`;
+              WHERE ${filter} AND ${offerFilter} GROUP BY o.offer_code`;
   }
 }
 
 export async function mailingsReport(view: MailView): Promise<{ rows: MailRow[]; totals: MailTotals }> {
   const values: unknown[] = [];
   const filter = where(view.filters, values);
+  // Grouped by offer, the Offer and Offer owner filters also pick which offer lines count, not only which sends.
+  const offerParts: string[] = [];
+  if (view.filters.off.length) offerParts.push(`o.offer_code = ANY($${values.push(view.filters.off)}::text[])`);
+  if (view.filters.own.length) offerParts.push(`${OWNER} = ANY($${values.push(view.filters.own)}::text[])`);
+  const offerFilter = offerParts.join(" AND ") || "TRUE";
   const dir = view.dir === "asc" ? "ASC NULLS FIRST" : "DESC NULLS LAST";
   const offset = (view.page - 1) * MAIL_PAGE_SIZE;
   return platformTx(async (tx) => {
     const rows = await tx.$queryRawUnsafe<Raw[]>(
-      `SELECT * FROM (${groupSql(view.group, filter)}) g ORDER BY ${ORDER[view.sort]} ${dir}, label ASC, key ASC LIMIT ${MAIL_PAGE_SIZE} OFFSET ${offset}`,
+      `SELECT * FROM (${groupSql(view.group, filter, offerFilter)}) g ORDER BY ${ORDER[view.sort]} ${dir}, label ASC, key ASC LIMIT ${MAIL_PAGE_SIZE} OFFSET ${offset}`,
       ...values,
     );
     const [sum] = await tx.$queryRawUnsafe<{ sends: bigint; mailed: bigint | null; opens: bigint | null; clicks: bigint | null; revenue: bigint | null; seen: bigint }[]>(
@@ -180,7 +185,7 @@ export async function mailingsReport(view: MailView): Promise<{ rows: MailRow[];
        FROM ${MAILS} WHERE ${filter}`,
       ...values,
     );
-    const [count] = view.group === "send" ? [{ groups: sum?.sends ?? 0n }] : await tx.$queryRawUnsafe<{ groups: bigint }[]>(`SELECT COUNT(*)::bigint AS groups FROM (${groupSql(view.group, filter)}) g`, ...values);
+    const [count] = view.group === "send" ? [{ groups: sum?.sends ?? 0n }] : await tx.$queryRawUnsafe<{ groups: bigint }[]>(`SELECT COUNT(*)::bigint AS groups FROM (${groupSql(view.group, filter, offerFilter)}) g`, ...values);
     return {
       rows: rows.map((r) => ({
         key: r.key,

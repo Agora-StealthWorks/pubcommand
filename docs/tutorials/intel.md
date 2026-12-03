@@ -88,7 +88,7 @@ console, under **Publications**. iSpy never makes its own copy.
 
 | What's happening | What to do |
 | --- | --- |
-| No **Send results (Agora)** card | The email is not matched to an Agora send yet (matching runs each morning for the last 10 days), or it was not an Agora send. |
+| No **Send results (Agora)** card | The email is not matched to an Agora send yet (matching runs each morning for the last 10 days), or it was not an Agora send. You also need the Reporting app to see Agora's numbers. |
 | No Send to Promo Analyzer button | Promo Analyzer must be on for your organization and you need permission. |
 | My publication's emails don't show as Internal | Its codes must be set in Publication Setup and linked in iSpy. Ask your admin. |
 | A guru I expected is under **Not in Publications**, not **Gurus** | That name is not a guru (or an alias) in Publications, or it is only an email contributor there. Ask your admin to add it, then click **Rebuild links**. |

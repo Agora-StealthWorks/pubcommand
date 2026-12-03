@@ -125,7 +125,8 @@ our offers perform, and the same numbers appear on the matching iSpy email.
   else same publication, else same publisher, and the subject similarity sets the score and breaks ties. Above the
   method's threshold the match is **auto**; a little below, it is a **possible match**; each email keeps only its best
   send (`mailing_ispy_matches`). The iSpy email page shows a **Send results (Agora)** card (console: every send;
-  organizations: their market only). iSpy or Reporting staff press **Right send** (confirmed) or **Wrong send**
+  organizations: only people with Reporting, and only in their Reporting market; the send page's iSpy list only for
+  people with iSpy). **Link lists again** re-matches every saved send, 14 days at a time. iSpy or Reporting staff press **Right send** (confirmed) or **Wrong send**
   (rejected: never matched again, unless staff press **Put back** on the send page). Confirmed and rejected matches are never changed by the job.
 - **Audit.** `reporting.mailings.captured` / `.run` / `.relinked` (`sales_capture`, `report_source`) and
   `reporting.mailings.match_confirmed` / `.match_rejected` / `.match_restored` (`mailing_ispy_match`).

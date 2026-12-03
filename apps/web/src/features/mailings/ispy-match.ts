@@ -68,10 +68,28 @@ export function pairSends(sends: readonly SendRef[], emails: readonly EmailRef[]
   return [...best.values()];
 }
 
-/** Match sends mailed on or after `since` (YYYY-MM-DD). Saves new pairs and refreshes auto/review ones. */
-export async function matchMailingsToIspy(options: { since: string; until?: string }): Promise<{ sends: number; emails: number; auto: number; review: number }> {
+type MatchCounts = { sends: number; emails: number; auto: number; review: number };
+
+/**
+ * Match sends mailed on or after `since` (YYYY-MM-DD). Saves new pairs and refreshes auto/review ones. Long ranges
+ * (Link lists again) run 14 days at a time, each in its own transaction, so no one pass compares months of mail.
+ */
+export async function matchMailingsToIspy(options: { since: string; until?: string }): Promise<MatchCounts> {
+  const bounds = await reportingTx((tx) => tx.mailingSend.aggregate({ where: { mailDate: { gte: new Date(`${options.since}T00:00:00Z`), ...(options.until ? { lte: new Date(`${options.until}T00:00:00Z`) } : {}) } }, _min: { mailDate: true }, _max: { mailDate: true } }));
+  if (!bounds._min.mailDate || !bounds._max.mailDate) return { sends: 0, emails: 0, auto: 0, review: 0 };
+  const last = bounds._max.mailDate.toISOString().slice(0, 10);
+  const total: MatchCounts = { sends: 0, emails: 0, auto: 0, review: 0 };
+  for (let start = bounds._min.mailDate.toISOString().slice(0, 10); start <= last; start = addDays(start, 14)) {
+    const end = addDays(start, 13) < last ? addDays(start, 13) : last;
+    const part = await matchWindow(start, end);
+    for (const key of Object.keys(total) as (keyof MatchCounts)[]) total[key] += part[key];
+  }
+  return total;
+}
+
+async function matchWindow(since: string, until: string): Promise<MatchCounts> {
   return reportingTx(async (tx: Prisma.TransactionClient) => {
-    const until = options.until ?? "9999-12-31";
+    const options = { since };
     const sendRows = await tx.mailingSend.findMany({
       where: { mailDate: { gte: new Date(`${options.since}T00:00:00Z`), lte: new Date(`${until}T00:00:00Z`) }, OR: [{ listId: { not: null } }, { publicationId: { not: null } }, { publisherId: { not: null } }] },
       select: { id: true, mailDate: true, subjectKey: true, listId: true, publicationId: true, publisherId: true },
@@ -79,7 +97,8 @@ export async function matchMailingsToIspy(options: { since: string; until?: stri
     if (!sendRows.length) return { sends: 0, emails: 0, auto: 0, review: 0 };
     const sends: SendRef[] = sendRows.map((s) => ({ ...s, mailDate: s.mailDate.toISOString().slice(0, 10) }));
     const dates = sends.map((s) => s.mailDate).sort();
-    const from = new Date(`${addDays(dates[0]!, -1)}T00:00:00-05:00`);
+    // A day wider than the -1 / +2 day rule on each side: the offset below is EST, and EDT days start an hour earlier.
+    const from = new Date(`${addDays(dates[0]!, -2)}T00:00:00-05:00`);
     const to = new Date(`${addDays(dates.at(-1)!, 3)}T00:00:00-05:00`);
     const publisherIds = [...new Set(sends.map((s) => s.publisherId).filter((x): x is string => Boolean(x)))];
     const publicationIds = [...new Set(sends.map((s) => s.publicationId).filter((x): x is string => Boolean(x)))];
@@ -99,8 +118,12 @@ export async function matchMailingsToIspy(options: { since: string; until?: stri
     const confirmedEmails = new Set(existing.filter((m) => m.status === "confirmed").map((m) => m.ispyEmailId));
     const pairs = pairSends(sends, emails.filter((e) => !confirmedEmails.has(e.id)), blocked);
     const keep = new Set(pairs.map((p) => `${p.sendId}|${p.emailId}`));
-    // An automatic pair the new pass no longer picks (a better send appeared) is removed; staff decisions stay.
-    const stale = existing.filter((m) => (m.status === "auto" || m.status === "review") && !keep.has(`${m.sendId}|${m.ispyEmailId}`) && emails.some((e) => e.id === m.ispyEmailId));
+    // An automatic pair the new pass no longer picks is removed: its send was looked at again, or its email now has
+    // another send. A pair whose send is outside this pass (an older send) and whose email kept no new send stays.
+    // Staff decisions always stay.
+    const sendIds = new Set(sends.map((s) => s.id));
+    const pairedEmails = new Set(pairs.map((p) => p.emailId));
+    const stale = existing.filter((m) => (m.status === "auto" || m.status === "review") && !keep.has(`${m.sendId}|${m.ispyEmailId}`) && (sendIds.has(m.sendId) || pairedEmails.has(m.ispyEmailId)));
     if (stale.length) await tx.mailingIspyMatch.deleteMany({ where: { id: { in: stale.map((m) => m.id) } } });
     for (const pair of pairs) {
       await tx.mailingIspyMatch.upsert({

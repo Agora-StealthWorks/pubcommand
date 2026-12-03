@@ -26,8 +26,8 @@ apps: [reporting, ispy]
 - **Send page** `/reporting/mailings/[sendId]` (`send-view.tsx`, `send.ts`): Results tiles with ▲/▼ against the same
   list's other sends in the 30 days before; Offers in this send with the ◆ Promo Analyzer mark (`promosForCreativeCodes`,
   limited to promos the viewer can open); Seen in iSpy (matched / possible match / confirmed); From the mailing sheet.
-- **iSpy "Send results (Agora)" card** (`results-card.tsx`) on the console and organization iSpy email pages, only in the
-  email's own market. Matching (`ispy-match.ts`): an iSpy email received from the day before the mail date to two days after, on the same list, publication or publisher, with subject
+- **iSpy "Send results (Agora)" card** (`results-card.tsx`) on the console and organization iSpy email pages; in an organization only for
+  people with Reporting, and only when the email's market is the organization's Reporting market. Matching (`ispy-match.ts`): an iSpy email received from the day before the mail date to two days after, on the same list, publication or publisher, with subject
   similarity deciding; thresholds per method (`THRESHOLDS`). Unsure pairs are saved as `review` and shown as
   "possible match". iSpy or Reporting staff (`manageIspy` or `manageReporting`) can press **Right send** / **Wrong send**
   (`reviewMailingMatchAction`, audited as `reporting.mailings.match_confirmed|rejected|restored` on `mailing_ispy_match`).

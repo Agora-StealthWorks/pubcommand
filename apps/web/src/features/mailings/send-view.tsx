@@ -30,7 +30,7 @@ const STATUS: Record<string, [string, string]> = {
  * Reporting → Mailings → one send: its numbers against its list's last 30 days, its offer lines, the facts from the
  * sheet, and the copies iSpy caught. `market` is the viewer's market ("all" in the console); other sends are not found.
  */
-export async function MailingSendPage({ id, market, viewerOrgId, query }: { id: string; market: MarketKey; viewerOrgId: string | null; query: Record<string, string | undefined> }) {
+export async function MailingSendPage({ id, market, viewerOrgId, query, showIspy = true }: { id: string; market: MarketKey; viewerOrgId: string | null; query: Record<string, string | undefined>; showIspy?: boolean }) {
   const send = await loadSend(id, market);
   if (!send) notFound();
   const canReview = Boolean(await matchReviewer());
@@ -77,6 +77,7 @@ export async function MailingSendPage({ id, market, viewerOrgId, query }: { id: 
         </section>
 
         <aside className="flex min-w-0 flex-[1_1_300px] flex-col gap-4">
+          {showIspy ? (
           <div className="rounded-xl border border-line bg-white p-4">
             <h3 className="text-sm font-semibold text-ink">Seen in iSpy</h3>
             {send.matches.length ? (
@@ -110,6 +111,7 @@ export async function MailingSendPage({ id, market, viewerOrgId, query }: { id: 
               <p className="mt-2 text-sm text-muted">No iSpy inbox has caught this send yet. Matching runs every morning for the last 10 days.</p>
             )}
           </div>
+          ) : null}
           <div className="rounded-xl border border-line bg-white p-4">
             <h3 className="text-sm font-semibold text-ink">From the mailing sheet</h3>
             <dl className="mt-1">
