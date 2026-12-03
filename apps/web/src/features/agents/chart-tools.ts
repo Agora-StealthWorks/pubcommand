@@ -44,7 +44,7 @@ async function target(ctx: AgentContext, args: Record<string, unknown>, write: b
   if (!ctx.subject.entitledModuleIds.includes("charts")) throw new ToolError("ChartBuilder is turned off for this organization.");
   const brand = pickBrand(ctx, args.brand);
   if (!brand) throw new ToolError(args.brand ? "No brand by that name you can work in. Call list_brands." : "This organization has no brands yet.");
-  if (!usable(ctx, brand.id)) throw new ToolError("You do not have access to ChartBuilder (charts.read). Ask an admin to change your access in AI Agents.");
+  if (!usable(ctx, brand.id)) throw new ToolError("You do not have access to ChartBuilder (charts.read). Ask an admin to change your access in AI Agents MCP.");
   return { scope: { organizationId: ctx.organization.id, brandId: brand.id, brandName: brand.name, actorId: ctx.agent.userId }, organizationName: ctx.organization.name, slug: ctx.organization.slug };
 }
 

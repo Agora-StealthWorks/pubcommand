@@ -1,4 +1,4 @@
-import { AGENT_PLATFORMS, agentPlatformLabel, buildSiteUrl, can } from "@pubcommand/core";
+import { AGENT_PLATFORMS, agentLevelLabel, agentPlatformLabel, buildSiteUrl, ORG_LEVELS } from "@pubcommand/core";
 import { rootDomain } from "@/lib/auth";
 import { rawPrisma, tenantDb } from "@pubcommand/db";
 import { Badge, Button, Input, Label } from "@pubcommand/ui";
@@ -6,7 +6,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { TableScroll } from "@/components/table-scroll";
 import { Denied, Flash } from "@/components/ui";
-import { newAgentKey, removeAgent, revokeAgentToken, setAgentPaused, updateAgent } from "@/features/agents/actions";
+import { changeAgentLevel, decideLevelRequest, newAgentKey, removeAgent, requestLevel, revokeAgentToken, setAgentPaused, updateAgent } from "@/features/agents/actions";
+import { orgCanDo } from "@/features/agents/can-do";
+import { LevelBadge } from "@/features/agents/level-badge";
+import { LevelFields } from "@/features/agents/level-fields";
+import { agentLevelText, levelOptions, nextRequestableLevel } from "@/features/agents/levels";
 import { AgentKeyForm } from "@/features/agents/key-form";
 import { agentsPage, when } from "@/features/agents/page-access";
 
@@ -20,17 +24,18 @@ export default async function AgentPage({ params, searchParams }: { params: Prom
   if (!access) notFound();
   const { ctx, canManage, me } = access;
   const db = tenantDb(ctx.resolved.id);
-  const agent = await db.aiAgent.findFirst({ where: { id: agentId, removedAt: null } });
+  const agent = await db.aiAgent.findFirst({ where: { id: agentId, scope: "organization", removedAt: null } });
   if (!agent) notFound();
   if (!canManage && agent.ownerUserId !== me) return <Denied title="This agent belongs to someone else" />;
 
-  const [owner, membership, tokens, calls, webPosts, textPosts] = await Promise.all([
+  const [owner, membership, tokens, calls, webPosts, textPosts, pending] = await Promise.all([
     rawPrisma().user.findUnique({ where: { id: agent.ownerUserId }, select: { name: true, email: true } }),
     db.membership.findFirst({ where: { userId: agent.userId }, include: { role: true } }),
     db.aiAgentToken.findMany({ where: { agentId: agent.id, revokedAt: null, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] }, orderBy: { createdAt: "desc" } }),
     db.aiAgentCall.findMany({ where: { agentId: agent.id }, orderBy: { createdAt: "desc" }, take: 50 }),
     db.webPost.findMany({ where: { deletedAt: null, OR: [{ createdById: agent.userId }, { updatedById: agent.userId }] }, orderBy: { updatedAt: "desc" }, take: 10 }),
     db.textPost.findMany({ where: { deletedAt: null, createdById: agent.userId }, orderBy: { updatedAt: "desc" }, take: 10 }),
+    db.aiAgentLevelRequest.findFirst({ where: { agentId: agent.id, status: "pending" } }),
   ]);
   const keys = tokens.filter((token) => token.kind === "key");
   // OAuth connections: one per connector (client), live while a refresh token is.
@@ -38,7 +43,11 @@ export default async function AgentPage({ params, searchParams }: { params: Prom
   const clients = clientIds.length ? await rawPrisma().agentOauthClient.findMany({ where: { id: { in: clientIds } } }) : [];
   const lastUse = (clientId: string) =>
     tokens.filter((token) => token.clientId === clientId).reduce<Date | null>((latest, token) => (token.lastUsedAt && (!latest || token.lastUsedAt > latest) ? token.lastUsedAt : latest), null);
-  const canEditAccess = can(ctx.subject, "settings.users.manage", ctx.scope);
+  const roleName = membership?.role.name ?? null;
+  const fromRole = agent.level === "custom" && agent.accessFromRole;
+  const lists = fromRole ? null : orgCanDo({ level: agent.level as (typeof ORG_LEVELS)[number], customAccess: agent.customAccess, entitled: ctx.subject.entitledModuleIds });
+  const next = nextRequestableLevel(agent);
+  const isOwner = agent.ownerUserId === me;
   const mcpUrl = buildSiteUrl({ rootDomain: rootDomain(), requestHost: ctx.request.host, site: { kind: "app" }, pathname: "/api/mcp" });
 
   return (
@@ -51,6 +60,7 @@ export default async function AgentPage({ params, searchParams }: { params: Prom
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-xl font-semibold">{agent.name}</h2>
           <Badge tone="accent">{agentPlatformLabel(agent.platform)}</Badge>
+          <LevelBadge level={agent.level} accessFromRole={agent.accessFromRole} roleName={roleName} />
           {agent.pausedAt ? <Badge tone="warn">Paused</Badge> : <Badge tone="ok">Active</Badge>}
         </div>
         <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
@@ -63,15 +73,8 @@ export default async function AgentPage({ params, searchParams }: { params: Prom
             <dd className="font-medium">{AGENT_PLATFORMS.find((platform) => platform.id === agent.platform)?.vendor ?? "Other"}</dd>
           </div>
           <div>
-            <dt className="text-muted">Access</dt>
-            <dd className="font-medium">
-              {membership?.role.name ?? "—"}
-              {canEditAccess ? (
-                <Link href={`/settings/users/${agent.userId}`} className="ml-2 font-semibold text-accent">
-                  Change role or app access
-                </Link>
-              ) : null}
-            </dd>
+            <dt className="text-muted">Level</dt>
+            <dd className="font-medium">{agentLevelText(agent, roleName)}</dd>
           </div>
           <div>
             <dt className="text-muted">Last active</dt>
@@ -87,6 +90,98 @@ export default async function AgentPage({ params, searchParams }: { params: Prom
             </Button>
           </form>
         </div>
+      </section>
+
+      <section className="rounded-xl border border-line bg-white p-4">
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">What it can do</h3>
+        {lists ? (
+          <div className="mt-2 grid gap-4 sm:grid-cols-2">
+            <div>
+              <p className="text-sm font-semibold text-[#067647]">Can</p>
+              <ul className="mt-1 space-y-1 text-sm">
+                {lists.can.length ? (
+                  lists.can.map((line) => (
+                    <li key={line.area}>
+                      <span className="font-semibold">{line.area}:</span> {line.what}
+                    </li>
+                  ))
+                ) : (
+                  <li className="text-muted">Nothing yet.</li>
+                )}
+              </ul>
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-[#b42318]">Can&apos;t</p>
+              <ul className="mt-1 space-y-1 text-sm">
+                {lists.cannot.map((line) => (
+                  <li key={line.area}>
+                    <span className="font-semibold">{line.area}:</span> {line.what}
+                  </li>
+                ))}
+                <li className="text-muted">Never: manage AI agents, people, roles, domains, billing or passwords.</li>
+              </ul>
+            </div>
+          </div>
+        ) : (
+          <p className="mt-2 text-sm">
+            It was set up before levels, so it keeps exactly the access of its role{roleName ? ` (${roleName})` : ""}. {canManage ? "Switch it to a level, or turn that access into custom access you can edit." : "An admin can switch it to a level."}
+          </p>
+        )}
+
+        {canManage ? (
+          <div className="mt-4 space-y-3 border-t border-line pt-4">
+            {pending ? (
+              <div className="rounded-md border border-[#fedf89] bg-[#fffaeb] p-3 text-sm">
+                <p>
+                  <span className="font-semibold">{isOwner ? "You asked" : "Its owner asked"} for {agentLevelLabel(pending.requestedLevel)}</span> · {when(pending.createdAt)}
+                </p>
+                {pending.note ? <p className="mt-1 text-muted">“{pending.note}”</p> : null}
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {(["approve", "deny"] as const).map((decision) => (
+                    <form key={decision} action={decideLevelRequest}>
+                      <input type="hidden" name="requestId" value={pending.id} />
+                      <input type="hidden" name="decision" value={decision} />
+                      <input type="hidden" name="back" value={`/agents/${agent.id}`} />
+                      <Button type="submit" variant={decision === "approve" ? "primary" : "secondary"} size="sm">
+                        {decision === "approve" ? "Approve" : "Deny"}
+                      </Button>
+                    </form>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            <form action={changeAgentLevel} className="grid max-w-xl gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
+              <input type="hidden" name="agentId" value={agent.id} />
+              <LevelFields id="change-level" label="Change level" levels={levelOptions(ORG_LEVELS)} defaultLevel={agent.level === "custom" && !fromRole ? "custom" : fromRole ? "org_viewer" : agent.level} />
+              <Button type="submit" variant="secondary">
+                {fromRole ? "Switch to this level" : "Save level"}
+              </Button>
+            </form>
+            <Link href={`/agents/${agent.id}/access`} className="inline-flex min-h-11 items-center text-sm font-semibold text-accent">
+              {fromRole ? "Edit custom access (starts from its role's access)" : agent.level === "custom" ? "Edit custom access" : "Custom access: pick each app"}
+            </Link>
+          </div>
+        ) : isOwner ? (
+          <div className="mt-4 border-t border-line pt-4">
+            {pending ? (
+              <p className="text-sm">
+                <span className="font-semibold">You asked for {agentLevelLabel(pending.requestedLevel)}</span> on {when(pending.createdAt)}. An admin will approve or deny it.
+              </p>
+            ) : next ? (
+              <form action={requestLevel} className="max-w-xl space-y-2">
+                <input type="hidden" name="agentId" value={agent.id} />
+                <input type="hidden" name="level" value={next} />
+                <Label htmlFor="request-note">Why does it need more? (optional)</Label>
+                <Input id="request-note" name="note" maxLength={500} placeholder="e.g. It drafts our Mini-Blog posts" />
+                <Button type="submit" variant="secondary">
+                  Request {agentLevelLabel(next)} access
+                </Button>
+              </form>
+            ) : (
+              <p className="text-sm text-muted">This is the highest level you can ask for.</p>
+            )}
+          </div>
+        ) : null}
       </section>
 
       <section className="rounded-xl border border-line bg-white p-4">

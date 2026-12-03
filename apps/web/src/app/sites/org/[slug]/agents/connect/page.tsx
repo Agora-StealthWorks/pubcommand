@@ -4,6 +4,8 @@ import { Button, Input, Label } from "@pubcommand/ui";
 import { notFound, redirect } from "next/navigation";
 import { approveConnection, denyConnection } from "@/features/agents/actions";
 import { ConsentHeader } from "@/features/agents/consent-header";
+import { LevelFields } from "@/features/agents/level-fields";
+import { STARTING_ORG_LEVELS, levelOptions } from "@/features/agents/levels";
 import { checkAuthorizeRequest } from "@/features/agents/oauth";
 import { agentsPage } from "@/features/agents/page-access";
 
@@ -28,11 +30,10 @@ export default async function ConnectAgentPage({ params, searchParams }: { param
     );
   }
   const { request } = checked;
-  const { ctx, me } = access;
+  const { ctx, me, canManage } = access;
   const user = await rawPrisma().user.findUnique({ where: { id: me }, select: { name: true, email: true } });
   const guessed = platformFromClientName(request.clientName);
-  const mine = await tenantDb(ctx.resolved.id).aiAgent.findMany({ where: { ownerUserId: me, removedAt: null }, orderBy: { createdAt: "asc" } });
-  const role = (await tenantDb(ctx.resolved.id).membership.findFirst({ where: { userId: me }, include: { role: true } }))?.role.name ?? "your role";
+  const mine = await tenantDb(ctx.resolved.id).aiAgent.findMany({ where: { ownerUserId: me, scope: "organization", removedAt: null }, orderBy: { createdAt: "asc" } });
   const hidden = (
     <>
       <input type="hidden" name="client_id" value={request.clientId} />
@@ -48,8 +49,8 @@ export default async function ConnectAgentPage({ params, searchParams }: { param
       <div className="rounded-xl border border-line bg-white p-6">
         <ConsentHeader appName={request.clientName} logoUri={request.clientLogoUri} eyebrow={`Connect an AI agent to ${ctx.resolved.name}`} />
         <p className="mt-3 text-sm text-muted">
-          It will act as your agent, with the same access you have ({role}), in {ctx.resolved.name} only. Its AI usage stays on your {agentPlatformLabel(guessed === "other" ? "other" : guessed)} account. You can
-          pause, narrow or remove it any time in AI Agents.
+          It will be your agent in {ctx.resolved.name} only. A new agent starts as an Org Viewer: it reads the organization&apos;s apps and changes nothing{canManage ? " (as an admin you can pick another level below)" : "; ask an admin for more on its page"}. Its AI usage stays on your{" "}
+          {agentPlatformLabel(guessed === "other" ? "other" : guessed)} account. You can pause or remove it any time in AI Agents MCP.
         </p>
         <form action={approveConnection} className="mt-5 space-y-4">
           {hidden}
@@ -85,6 +86,7 @@ export default async function ConnectAgentPage({ params, searchParams }: { param
               </select>
             </div>
           </div>
+          {canManage ? <LevelFields id="connect-level" label="Level (for a new agent)" levels={levelOptions(STARTING_ORG_LEVELS)} defaultLevel="org_viewer" /> : null}
           <div className="flex flex-wrap gap-2">
             <Button type="submit">Approve</Button>
           </div>

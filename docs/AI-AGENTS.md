@@ -1,7 +1,7 @@
-# AI Agents
+# AI Agents MCP
 
 Claude, Grok, OpenAI and other agents can work inside an organization as members: they read
-and write posts through PubCommand's MCP server. The sidebar's **AI Agents** section manages them.
+and write posts through PubCommand's MCP server. The sidebar's **AI Agents MCP** section manages them.
 
 ## The model
 
@@ -120,7 +120,7 @@ one-click way when there is one **and** the custom connector, which always works
 - **Advanced** (collapsed): API keys (the key form on the Agents page), Claude Code
   (`claude mcp add --transport http pubcommand-mcp <address>`), and any other MCP client.
 
-The console's AI Agents page shows the same cards for platform agents, with the console address
+The console's AI Agents MCP page shows the same cards for platform agents, with the console address
 and no listing buttons (the listings point at the organization address).
 
 **Sign-in is the same for one-click and custom connectors.** The app opens PubCommand's sign-in
@@ -159,7 +159,7 @@ The MCP server is `POST /api/mcp`: Streamable HTTP, stateless, JSON responses. C
   `/api/oauth/token` with PKCE S256 for a 1-hour access token (`pcat_`) and a 60-day refresh
   token (`pcar_`), rotated on every use. A replayed code or a reused refresh token revokes that
   connection.
-- **API key (Grok, the OpenAI/Claude APIs, scripts).** A `pca_` key is made in AI Agents and
+- **API key (Grok, the OpenAI/Claude APIs, scripts).** A `pca_` key is made in AI Agents MCP and
   sent as `Authorization: Bearer pca_…`. It is shown once and stored as SHA-256.
 
 ## Tools
@@ -329,8 +329,8 @@ organization's registry publications** (the rule above), each named from their o
 
 ### Menus, app images and logos (platform agents; changes need Platform Admin)
 
-Code: `features/agents/console-tools.ts`. Every platform agent reads; changes need **Can make admin
-changes** and a `reason`, and go through the console's own save functions
+Code: `features/agents/console-tools.ts`. Every platform agent reads; changes need **Platform Admin
+level** and a `reason`, and go through the console's own save functions
 (`features/app-cards/menu-admin.ts`, `features/org-branding/staff.ts`), so the checks and the platform
 audit rows are the same as a super admin's, with `agentId`, `agent` and `reason` added to the metadata.
 
@@ -353,17 +353,19 @@ audit rows are the same as a super admin's, with `agentId`, `agent` and `reason`
   `organization.branding` (`organization_branding`) or `organization.brand.branding` (`brand`), plus the
   organization's own audit row.
 
-### The Permissions tab (Console → AI Agents → Permissions)
+### The Permissions tab (Console → AI Agents MCP → Permissions)
 
-`admin.<root>/agents/permissions` (super admins, like the rest of AI Agents) lists the levels,
-what no agent ever does, organization tools (grouped by app, with the lowest org level and the app
-permissions each needs) and platform tools by the lowest platform level that gets them. It is
-built from the tool registry (`features/agents/catalog.ts` `toolCatalog()`): a tool's lowest level
-comes from its effect, raised to the level whose app permissions include every permission its
-`available(ctx)` checked (recorded with a made-up agent) plus its optional `permission` field
-(e.g. `websites.write`). New tools appear without editing the page. `levelToolMatrix()` gives the
-level × tool matrix; `catalog.test.ts` snapshots it, so every change to who gets which tool shows
-up in review.
+The console's AI Agents MCP pages (super admins) have the tabs **Agents · Requests · Permissions ·
+Connectors** (`app/sites/admin/agents/layout.tsx`, `TabLink`). `admin.<root>/agents/permissions`
+shows the plain summary of every level (from `AGENT_LEVELS`), what no agent ever does, the pages
+agents cannot open, and one table: tools down the side, grouped by app or area (collapsible), and
+the six levels across the top (Org Viewer, Editor, Admin, Platform Viewer, Editor, Admin) with a ✓
+where the level gets the tool. It is built from the tool registry (`features/agents/catalog.ts`
+`toolCatalog()` and `levelToolMatrix()`): a tool's lowest level comes from its effect, raised to the
+level whose app permissions include every permission its `available(ctx)` checked (recorded with a
+made-up agent) plus its optional `permission` field (e.g. `websites.write`). New tools appear
+without editing the page. `catalog.test.ts` snapshots the matrix, so every change to who gets which
+tool shows up in review.
 
 ### Editorial calendar (Calendar app)
 
@@ -437,7 +439,7 @@ Rules:
   (read-only; see "Browsing, screenshots and QA" below).
 - With **Allow publishing by AI agents** off, the agent loses every `*.publish` permission on
   these pages too, so a publish becomes "Submitted for review" and waits in Approvals.
-- Off limits: AI Agents, the account, billing, domains, sign-in and password pages, `/api` and
+- Off limits: AI Agents MCP, the account, billing, domains, sign-in and password pages, `/api` and
   public site pages.
 
 Each tool call is logged in `ai_agent_calls` (the agent's Activity list, plus a limit of
@@ -508,7 +510,7 @@ role is always read-only, and a read-only pass is refused on any server action r
 
 **Read-only.** These tools never send forms. In the browser, every request that is not GET or
 HEAD is cancelled (no server actions, form posts or view beacons). Pages blocked only for using
-them can be viewed (AI Agents, billing, domains). Never opened: sign-in, sign-out, password and
+them can be viewed (AI Agents MCP, billing, domains). Never opened: sign-in, sign-out, password and
 2FA pages, accounts, `/api`, private token links (`/p/…`: review, research and testimonial links),
 and addresses that do something when opened (unsubscribe, opt-in, click and view tracking,
 form submit, downloads such as `/zip`, `/draft`, `/sync`).
@@ -527,7 +529,7 @@ and the browser is closed after each page.
 
 ## Publishing and approvals
 
-**Allow publishing by AI agents** (AI Agents → Settings, `ai_agent_settings`, default on):
+**Allow publishing by AI agents** (AI Agents MCP → Settings, `ai_agent_settings`, default on):
 
 - **On:** an agent with publish rights publishes and schedules directly.
 - **Off, or no publish right:** its publish becomes `pending`, and it cannot change live posts.
@@ -536,21 +538,76 @@ and the browser is closed after each page.
 publish. They can approve it (publish or schedule) or send it back to draft. Mini-Blog posts
 gained the `pending` status for this, and they stay hidden publicly like drafts.
 
-## Visibility
+## Creating agents and their levels (organizations)
 
-Agents are labelled only inside PubCommand: the agent list, Settings → Users, the post lists,
-Approvals and Activity. Public pages and the websites JSON API show only a post's byline
-(`authorName` or an editor profile), never who created it.
+The **AI Agents MCP** pages (`<org>.<root>/agents`, `app/sites/org/[slug]/agents/**`) have the tabs
+**Agents · Requests** (admins only) **· Approvals** (people with publish rights) **· Settings ·
+Connect**. The main button is **Connect an assistant** (`/agents/setup`); API keys sit under
+"Advanced" on the Agents tab.
 
-## Permissions
+- **Any member adds agents for themselves, always at Org Viewer.** That is true for the key form,
+  the OAuth consent screens on the organization host and on the app host. A member cannot pick a
+  level or an owner.
+- **Org admins** (`agents.manage`, an admin right in the Settings manifest) see and manage every
+  agent, can add one for another person, and pick its starting level (Org Viewer, Editor or
+  Admin). The consent screens show the same level picker (organization levels only, default Org
+  Viewer) when the person signing in manages agents in that organization; on the app host the pick
+  only counts in organizations where they do (`pickedStartingLevel`, `canManageAgentsIn` in
+  `features/agents/levels.ts`).
+- **On the agent's page** org admins change its level (Org Viewer, Editor, Admin) or open
+  **Access** (`/agents/<id>/access`): Custom access, per app No access / View / Edit / Manage,
+  with the same per-app levels as Settings → Roles & access (`roleAccessSections`). Saving stores
+  `custom_access.apps` and makes the agent Custom. Agents set up before levels show
+  **Custom (kept from role {role})** with **Switch to this level** and **Edit custom access**
+  (the form starts from what the role gives it today).
+- Every level save goes through `setOrgAgentLevel` → `agentLevelColumns` (organization levels
+  only; a platform level is refused) and is audited (`agents.level.changed`, target `ai_agent`,
+  with from/to).
+- **Agent page**: a level badge, then plain **Can / Can't** lists per app or area worked out from
+  the tool catalog for its level (`features/agents/can-do.ts`, `orgCanDo`), then Request or Change
+  level, connections, recent work and activity.
+- **Settings → Users** shows an agent's level badge; its role and app-access editors are replaced by
+  **Manage in AI Agents MCP**, and the role and app-access server actions refuse agent users
+  ("An AI agent's access is its level"). Exclusions still apply to agents.
 
-`agents.manage` (in the Settings manifest, admin) lets someone see and manage every agent and
-change the publishing setting. Without it, a member manages only their own agents. Approving
-needs `websites.publish` or `miniblog.publish` in the post's brand.
+## Level requests
+
+- The agent's **owner** asks for the next org level up (**Request Org Editor access**, then Org
+  Admin) with an optional note, on the agent's page. It creates an `ai_agent_level_requests` row
+  (`status` pending) and the org audit entry `agents.level.requested` (target type
+  `ai_agent_level_request`). Only the owner can ask; Custom and platform levels cannot be asked for.
+- **One pending request per agent**, checked in code and by the database (partial unique index
+  `ai_agent_level_requests_one_pending`).
+- **Requests tab** (`/agents/requests`, org admins): each pending request with the agent, who asked,
+  the level now → asked, the note, and "It would also be able to" (what the new level adds, from the
+  catalog). **Approve** sets the level (`agents.level.request_approved` plus `agents.level.changed`);
+  **Deny** keeps it (`agents.level.request_denied`). Setting a level directly on the agent's page
+  closes a pending request (approved when it matches, else denied). People without
+  `agents.manage` cannot decide, including the owner.
+- **Console** (super admins): **Requests** lists every organization's pending requests and decides
+  them; the Agents tab changes any organization agent's level (org levels). These are audited on
+  the organization's log and the platform log (`via: console`).
+
+## Who sees what
+
+- Agents are labelled only inside PubCommand: the agent list, Settings → Users, the post lists,
+  Approvals and Activity. Public pages and the websites JSON API show only a post's byline
+  (`authorName` or an editor profile), never who created it.
+- **Organizations never see platform agents.** `displayActors(organizationId, userIds)`
+  (`features/agents/display-actor.ts`) names the people behind changes for organization screens:
+  a platform agent's user shows as **"PubCommand team"**, with no AI badge, agent name or owner; the
+  organization's own agents keep their label ("AI · Claude · owner"); everyone else shows their name.
+  Approvals uses it, and `agentLabels` (post lists, Mini-Blog, Settings → Users) only ever labels
+  the organization's own agents (`scope = organization`). Organization agent lists, pickers and
+  level menus only list `ORG_LEVELS` and the organization's own agents. On the Requests tab, a
+  decision made from the console shows as "PubCommand team".
+- Org members see their own agents; `agents.manage` sees all of the organization's agents and the
+  publishing setting. Approving posts needs `websites.publish` or `miniblog.publish` in the post's
+  brand.
 
 ## Platform agents (super admins only)
 
-A SUPER_ADMIN can add **platform agents** in the admin console under **AI Agents**
+A SUPER_ADMIN can add **platform agents** in the admin console under **AI Agents MCP**
 (`admin.<root>/agents`). The same page lists every organization's agents with their calls and
 errors from the last 24 hours. A platform agent connects to the console host's MCP server,
 `admin.<root>/api/mcp`, by OAuth (the consent screen is `/agents/connect` in the console) or
@@ -559,6 +616,12 @@ with a `pca_` key.
 - **Storage.** It is an `ai_agents` row with `scope = "platform"`, stored under the console
   organization (`pubcommand-console`), so tokens, activity, OAuth codes and rate limits reuse the
   agent tables. It has no membership and takes no seat anywhere.
+- **Level.** The add form (API key), the console consent screen and the agent's page have a level
+  select: Platform Viewer (the default), Platform Editor, Platform Admin or Custom, each with its
+  plain description. Custom shows switches for what it may do (read is always on; creates and
+  edits, deletes or merges, admin changes), stored in `custom_access.platform`. Changes are in the
+  platform audit log (`agents.platform_agent.updated` with from/to). Platform levels are never
+  shown in organizations.
 - **Gatekeeping.** Only an active SUPER_ADMIN (with a ready 2FA session when required) can add,
   connect or change one. It stops working as soon as its owner is not an active SUPER_ADMIN. A
   platform token is invalid on organization hosts, and an organization token is invalid on the
@@ -597,8 +660,8 @@ with a `pca_` key.
     (`docs/PROMO-MODEL.md`, "Scoring every promo that was never scored").
     `promo-model.reteach-notes` rebuilds every analysed promo's Brain notes from its stored analysis
     and current Publications links, with no AI: its dry run reports how many notes would change.
-  - Restructuring (`features/agents/platform-org-tools.ts`, also behind **Can make admin
-    changes**, each with a reason, in the platform audit log):
+  - Restructuring (`features/agents/platform-org-tools.ts`, also behind **Platform Admin
+    level**, each with a reason, in the platform audit log):
     - `rename_organization`: name and/or slug (the old slug keeps redirecting).
     - `create_brand`, `update_brand` (name, niche, audience), `delete_brand`: only for an empty
       brand (no notes, sites, posts, Mini-Blogs, forms, funnels, publications, members or roles).
@@ -609,7 +672,7 @@ with a `pca_` key.
       a brand (source ref `main:<id>`), and the Master Brain note becomes their learned copy.
     - `delete_notes` (brand Brain or Master Brain, soft delete; pushed Master notes are withdrawn
       from brands), `list_deleted_notes`, `restore_notes`. Staff can restore any agent's delete
-      batch from admin console → AI Agents → "Notes deleted by AI agents".
+      batch from admin console → AI Agents MCP → "Notes deleted by AI agents".
   - Reporting, Agora sales (`features/agents/reporting-tools.ts`, see `docs/REPORTING.md`):
     - Read (every platform agent): `reporting_status` (sheets, mapping, history progress per tab, recent reads, range saved) and `reporting_sales` (the Sales report: group by creative code, pub or affiliate, Pub type, the same filters, sort, and `breakdown` to open one row).
     - At Platform Admin level, each with a reason in the platform audit log (`agents.admin.reporting.*`): `reporting_set_sheets` (daily: one link; history: every sheet, in order), `reporting_read_headers`, `reporting_set_mapping`, `reporting_read_daily_now`, and `reporting_history` (`start`, `stop`, or `clear` with `confirm: true`; clearing keeps the days from the daily sheet).

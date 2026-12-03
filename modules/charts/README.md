@@ -75,7 +75,7 @@ Files are served at `/api/v1/charts/files/<token>.<png|jpg|svg|pdf|ai>` by a 144
 The in-app page `/charts/api` is the reference.
 
 ## AI agents
-Agents connected in AI Agents make and change charts with their own tools (`apps/web/src/features/agents/chart-tools.ts`),
+Agents connected in AI Agents MCP make and change charts with their own tools (`apps/web/src/features/agents/chart-tools.ts`),
 because the editor saves through a JSON server action the page tools cannot use: `chart_options` (every allowed value,
 the templates and projects), `list_charts`, `get_chart` (settings, figures, warnings, editor and file links; `include_spec`
 for the full spec), `create_chart` and `update_chart`. They take the bot API's short request (`bot.ts`: `botSpec` for a

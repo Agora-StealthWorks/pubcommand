@@ -16,7 +16,7 @@ import { siteEditors } from "../websites/data";
 import { agentSettings } from "./data";
 
 /**
- * Writing posts for AI agents (MCP tools) and approving their posts (AI Agents → Approvals).
+ * Writing posts for AI agents (MCP tools) and approving their posts (AI Agents MCP → Approvals).
  * Same rules as the editors: sanitized HTML, unique slugs, audit entries, public cache refresh.
  * An agent's "publish" becomes "pending" when the organization turned off
  * "Allow publishing by AI agents" (or the agent has no publish right).

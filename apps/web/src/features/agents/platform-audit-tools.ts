@@ -280,7 +280,7 @@ export const PLATFORM_AUDIT_TOOLS: Tool[] = [
       else add("info", `All ${rls.length} organization tables have forced row-level security.`);
       if (disabledWithSessions) add("high", `${disabledWithSessions} disabled account(s) still have live sessions.`);
       add("info", `${sessions} live sessions; ${liveMagicLinks} unused sign-in/reset links not yet expired.`);
-      if (oldUnusedKeys) add("medium", `${oldUnusedKeys} AI agent API key(s) unused for a long time (never used in 30 days, or idle 90 days): revoke them in AI Agents.`);
+      if (oldUnusedKeys) add("medium", `${oldUnusedKeys} AI agent API key(s) unused for a long time (never used in 30 days, or idle 90 days): revoke them in AI Agents MCP.`);
       if (adminAgents.length) add("info", `Platform agents allowed to make admin changes: ${adminAgents.map((a) => a.name).join(", ")}.`);
       if (ownerless.length) add("low", `Agents whose owner is no longer an active member (they are refused, but still listed): ${ownerless.map((a) => `${a.name} (${a.org})`).join(", ")}.`);
       const noPrivacy = openForms.filter((form) => !form.theme?.privacyPolicyUrl);

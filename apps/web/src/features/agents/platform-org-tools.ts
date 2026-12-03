@@ -16,7 +16,7 @@ import { onOrgBrandCreated, onOrgBrandDeleted, onOrgBrandRenamed } from "../publ
  * Moving keeps notes flowing up: a moved note's Master Brain copy is re-pointed to its new
  * organization and brand (and re-keyed), so nothing is duplicated and the Master Brain files it
  * under its new home. Deletes are soft (deletedAt) and every batch is audited with its note ids,
- * so it can be restored by the agent (restore_notes) or by staff (admin console → AI Agents).
+ * so it can be restored by the agent (restore_notes) or by staff (admin console → AI Agents MCP).
  */
 
 /** Platform-only tools; the level gate (tools.ts) checks the effect. */
@@ -368,7 +368,7 @@ export const PLATFORM_ORG_TOOLS: Tool[] = [
     name: "delete_notes",
     title: "Delete notes",
     description:
-      "Delete notes from a brand's Brain (kind brain, with organization) or from the Master Brain (kind master). Deletes can be undone: restore_notes, or staff in the admin console → AI Agents. Master Brain notes are also withdrawn from brands they were pushed to. Use dry_run first. Up to 1000 per call. Needs a reason.",
+      "Delete notes from a brand's Brain (kind brain, with organization) or from the Master Brain (kind master). Deletes can be undone: restore_notes, or staff in the admin console → AI Agents MCP. Master Brain notes are also withdrawn from brands they were pushed to. Use dry_run first. Up to 1000 per call. Needs a reason.",
     inputSchema: {
       type: "object",
       properties: { kind: { type: "string", enum: ["brain", "master"] }, organization: { type: "string", description: "For kind brain." }, brand: { type: "string", description: "For kind brain: only this brand." }, ...selectionProps, reason: { type: "string" } },
@@ -376,7 +376,7 @@ export const PLATFORM_ORG_TOOLS: Tool[] = [
       additionalProperties: false,
     },
     effect: "delete",
-    undo: "restore_notes (or Console → AI Agents → Deleted notes)",
+    undo: "restore_notes (or Console → AI Agents MCP → Deleted notes)",
     available: admin,
     run: async (ctx, args) => {
       const reason = reasonOf(args);

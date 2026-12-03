@@ -1,10 +1,11 @@
-import { rawPrisma, tenantDb } from "@pubcommand/db";
+import { tenantDb } from "@pubcommand/db";
 import { Badge, Button, Input } from "@pubcommand/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
 import { decidePendingPost } from "@/features/agents/actions";
 import { agentLabels } from "@/features/agents/data";
+import { displayActors } from "@/features/agents/display-actor";
 import { agentsPage, when } from "@/features/agents/page-access";
 
 type Row = {
@@ -72,8 +73,8 @@ export default async function ApprovalsPage({ params, searchParams }: { params: 
       updatedAt: post.updatedAt,
     })),
   ].sort((a, b) => a.updatedAt.getTime() - b.updatedAt.getTime());
-  const people = await rawPrisma().user.findMany({ where: { id: { in: rows.map((row) => row.authorId).filter((id): id is string => Boolean(id) && !labels.has(id!)) } }, select: { id: true, name: true, email: true } });
-  const personName = new Map(people.map((person) => [person.id, person.name || person.email]));
+  // Platform agents show as "PubCommand team" (no AI badge); the organization's own agents keep theirs.
+  const actors = await displayActors(ctx.resolved.id, rows.flatMap((row) => [row.authorId, row.createdById]), labels);
   const brandName = new Map(ctx.brands.map((brand) => [brand.id, brand.name]));
   const multiBrand = ctx.brands.length > 1;
 
@@ -85,7 +86,7 @@ export default async function ApprovalsPage({ params, searchParams }: { params: 
       ) : (
         rows.map((row) => {
           // An agent's post stays marked as one even after a person edits it.
-          const agent = (row.createdById ? labels.get(row.createdById) : undefined) ?? (row.authorId ? labels.get(row.authorId) : undefined);
+          const agent = (row.createdById ? actors.get(row.createdById)?.agent : undefined) ?? (row.authorId ? actors.get(row.authorId)?.agent : undefined);
           const future = row.requestedAt && row.requestedAt > new Date();
           return (
             <article key={`${row.kind}-${row.id}`} className="rounded-xl border border-line bg-white p-4">
@@ -101,7 +102,7 @@ export default async function ApprovalsPage({ params, searchParams }: { params: 
               </div>
               <p className="mt-1 text-xs text-muted">
                 {row.where}
-                {multiBrand ? ` · ${brandName.get(row.brandId) ?? ""}` : ""} · by {agent ? agent.name : row.authorId ? personName.get(row.authorId) ?? "someone" : "someone"} · submitted {when(row.updatedAt)}
+                {multiBrand ? ` · ${brandName.get(row.brandId) ?? ""}` : ""} · by {agent ? agent.name : row.authorId ? actors.get(row.authorId)?.name ?? "someone" : "someone"} · submitted {when(row.updatedAt)}
                 {future ? ` · asks to go live ${when(row.requestedAt)}` : ""}
               </p>
               {row.preview ? <p className="mt-2 text-sm text-ink">{row.preview}</p> : null}

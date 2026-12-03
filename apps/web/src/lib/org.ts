@@ -45,7 +45,7 @@ export const getOrgContext = cache(async (slug: string) => {
   }
   // An AI agent using the app (MCP page bridge). Its access is built from its level by the one
   // choke point, loadAgentSubject (never the super admin subject); an agent never publishes when
-  // the organization holds AI agents' posts for approval (AI Agents → Settings).
+  // the organization holds AI agents' posts for approval (AI Agents MCP → Settings).
   const requestAgent = await readAgentFromRequest();
   const agentPass = requestAgent?.pass ?? null;
   if (agentPass && agentPass.o !== resolved.id) return { kind: "forbidden" as const, request, resolved, auth, impersonatingHere };

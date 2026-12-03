@@ -39,7 +39,7 @@ type Target = { scope: CalendarScope; organizationName: string; brandName: strin
 const KINDS = ["event", "issue", "promo"] as const;
 type Kind = (typeof KINDS)[number];
 
-const NO_WRITE = "You do not have permission to change the calendar (editorial.write). Ask an admin to change your access in AI Agents.";
+const NO_WRITE = "You do not have permission to change the calendar (editorial.write). Ask an admin to change your access in AI Agents MCP.";
 
 async function target(ctx: AgentContext, args: Record<string, unknown>, write: boolean): Promise<Target> {
   if (ctx.scope === "platform") {
@@ -58,7 +58,7 @@ async function target(ctx: AgentContext, args: Record<string, unknown>, write: b
   if (!ctx.subject.entitledModuleIds.includes("editorial")) throw new ToolError("The Calendar is not turned on for this organization.");
   const brand = pickBrand(ctx, args.brand);
   if (!brand) throw new ToolError(args.brand ? "No brand by that name you can work in. Call list_brands." : "This organization has no brands yet.");
-  if (!agentCan(ctx, "editorial.read", brand.id)) throw new ToolError("You do not have permission to see the calendar (editorial.read). Ask an admin to change your access in AI Agents.");
+  if (!agentCan(ctx, "editorial.read", brand.id)) throw new ToolError("You do not have permission to see the calendar (editorial.read). Ask an admin to change your access in AI Agents MCP.");
   if (write && !agentCan(ctx, "editorial.write", brand.id)) throw new ToolError(NO_WRITE);
   return { scope: { organizationId: ctx.organization.id, brandId: brand.id, actorId: ctx.agent.userId }, organizationName: ctx.organization.name, brandName: brand.name };
 }

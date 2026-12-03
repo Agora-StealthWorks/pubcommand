@@ -87,7 +87,7 @@ Tips:
 - On a computer, the settings column scrolls on its own, so the chart stays in view while you work.
 - Save charts into **Projects**. Use **Bulk** to make many at once and **Templates** for your house styles.
 - ChartBuilder shows only for finance brands.
-- An AI assistant connected to PubCommand (see **AI Agents**) can make and edit charts for you. Ask it, for example, "Make a 1-year chart of NVDA in our house style".
+- An AI assistant connected to PubCommand (see **AI Agents MCP**) can make and edit charts for you. Ask it, for example, "Make a 1-year chart of NVDA in our house style".
 
 ## Common questions
 

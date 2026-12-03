@@ -201,7 +201,7 @@ export default async function MiniBlogPage({ params, searchParams }: { params: P
                             {post.calendarIssueId ? " · on the Calendar" : ""}
                           </span>
                           {post.category ? <span className="mr-1 mt-1 inline-flex items-center rounded-full bg-canvas px-2 py-0.5 text-xs font-semibold text-ink">{post.category}</span> : null}
-                          {/* Internal only: posts an AI agent wrote, and posts waiting in AI Agents → Approvals. */}
+                          {/* Internal only: posts an AI agent wrote, and posts waiting in AI Agents MCP → Approvals. */}
                           {post.createdById && agents.has(post.createdById) ? (
                             <span className="mt-1 inline-flex items-center rounded-full bg-[#dbe7ff] px-2 py-0.5 text-xs font-semibold text-[#1e3a8a]" title={agents.get(post.createdById)!.name}>
                               AI · {agents.get(post.createdById)!.platformLabel}

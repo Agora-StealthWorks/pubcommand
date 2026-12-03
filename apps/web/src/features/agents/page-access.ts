@@ -2,7 +2,7 @@ import { can } from "@pubcommand/core";
 import { getOrgContext } from "@/lib/org";
 
 /**
- * AI Agents pages. Every member can add and manage their own agents. agents.manage sees and
+ * AI Agents MCP pages. Every member can add and manage their own agents. agents.manage sees and
  * manages all of them and the organization setting; anyone with publish rights in Websites or
  * Mini-Blog can work the Approvals queue for those apps.
  */

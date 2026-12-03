@@ -27,7 +27,7 @@ export function appIdentity(raw: string): { id: string; name: string } {
   const modules = moduleRegistry.all();
   const found = modules.find((item) => item.slug === key || item.id === key || item.id.replace(/-/g, "") === key.replace(/-/g, ""));
   if (found) return { id: found.id, name: appCatalog().find((card) => card.moduleId === found.id)?.name ?? found.name };
-  const special: Record<string, string> = { dashboard: "Dashboard", account: "Account", search: "Search", agents: "AI Agents", settings: "Settings", org: "Organization", brand: "Brands", members: "Members", platform: "Platform" };
+  const special: Record<string, string> = { dashboard: "Dashboard", account: "Account", search: "Search", agents: "AI Agents MCP", settings: "Settings", org: "Organization", brand: "Brands", members: "Members", platform: "Platform" };
   return { id: key, name: special[key] ?? key.replace(/[-_]/g, " ").replace(/^./, (c) => c.toUpperCase()) };
 }
 

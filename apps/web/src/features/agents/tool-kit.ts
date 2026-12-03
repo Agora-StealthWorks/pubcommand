@@ -41,7 +41,7 @@ export type Tool = {
   undo?: string;
   /**
    * The app permission an organization agent needs to run it, when it is more than reading the app
-   * (e.g. "websites.write"). Shown on Console → AI Agents → Permissions; the read permission is
+   * (e.g. "websites.write"). Shown on Console → AI Agents MCP → Permissions; the read permission is
    * found from `available` (features/agents/catalog.ts). The tool still checks it in `run`.
    */
   permission?: string;
