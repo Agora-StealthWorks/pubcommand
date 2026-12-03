@@ -4,19 +4,20 @@ app: console
 category: Platform staff
 audience: platform-admin
 order: 12
-summary: Chat with the Master Brain and the apps' live data (Track Record, promos, sales, iSpy, publications), ask for ideas, and teach the Brain new things.
+summary: Chat with the Master Brain and the apps' live data (Track Record, promos, sales, email sends, iSpy, publications), ask for ideas, and teach the Brain new things.
 ---
 
 # BrainChat (staff)
 
 ## What it is
 
-BrainChat is a chat in the console that knows the Master Brain and can look at live data from the apps: Track Record, the Promo Analyzer, Agora sales, iSpy and Publication Setup. Ask it questions in plain words, as you would ask a colleague.
+BrainChat is a chat in the console that knows the Master Brain and can look at live data from the apps: Track Record, the Promo Analyzer, Agora sales, Agora email send results (Reporting → Mailings), iSpy and Publication Setup. Ask it questions in plain words, as you would ask a colleague.
 
 ## When to use it
 
 - To answer a question fast: "How did XAI's closed trades do this year?"
 - To compare things: "Which promos drove the most revenue last month, and what did they have in common?"
+- To check email sends: "What were XAI's best subject lines by click rate last month?"
 - To find ideas when you ask for them: "What topics are hot this week, and what email angles would you test?"
 - To teach the Brain: "Remember that …" or upload a file.
 
@@ -41,6 +42,8 @@ BrainChat is a chat in the console that knows the Master Brain and can look at l
 ## Tips
 
 - Asking about promos ("What are our best promos?", "How did this promo do?") uses the Promo Model: the real results tier (how a promo sold against others sent to the same lists) comes first, then the prediction (Low, Middle or High). The old 1-10 score is retired.
+- Asking about email sends ("How did yesterday's sends do?", "Which offers earn the most per 1,000 mailed on the XAI editorial list?") reads Agora's mailing results, the same numbers as **Reporting → Mailings**. Name the list, publication or dates when you can.
+- Every Monday the Master Brain also writes **Send results** notes from those numbers: one for each list, one for each publication, and a "what good looks like" note for each market (Financial and Health). Open them in the Master Brain, folder **Send results**. If you edit one, it is never overwritten.
 - Asking about a stock ("Which editors recommended NVIDIA?") checks the track records, the editors' bios and promo claims all at once. Recorded trades come first; claims from promo copy are labelled as claims.
 
 - Short questions get short answers. Ask for "more detail" or "a table" when you want it.
@@ -49,7 +52,7 @@ BrainChat is a chat in the console that knows the Master Brain and can look at l
 
 ## Common questions
 
-**Why can't I see sales numbers?** Agora sales are only shown to staff who can open Reporting. Ask a super admin to change your console role.
+**Why can't I see sales or email send numbers?** Agora sales and email send results are only shown to staff who can open Reporting. Ask a super admin to change your console role.
 
 **Why did it skip some data?** BrainChat picks the data each question needs, so simple questions are faster. If it missed something, ask again and name it ("check the Track Record too").
 
