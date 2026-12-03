@@ -167,7 +167,7 @@ details in audit metadata.
 - An `ispyDb`/`platformTx` callback that returns `{ ok: false }` still commits what it already wrote: throw (and catch outside) to roll back a refusal that comes after writes.
 - `tenantDb()` supports only find*, count, create, updateMany and deleteMany: `createMany`, `groupBy`, `upsert` and friends throw `TenantIsolationError` at run time though typecheck passes. Use `withOrgContext(rawPrisma(), organizationId, (tx) => …)` for those.
 - When a change makes an argument required or changes a function's contract, grep every caller, tests included: test files are not typechecked, so only CI catches them.
-- AI agent tools declare an `effect` (read, write, delete, admin) and their `available` checks only app access; destructive server actions call `assertAgentMay("delete")`; `features/agents/catalog.test.ts` must pass (see "Making a feature agent-ready" in `docs/BUILDING-APPS.md`).
+- AI agent tools declare an `effect` (read, write, delete, admin) and their `available` checks only app access; every server action that deletes, discards, removes, merges, unlinks, revokes or archives calls `assertAgentMay("delete", "<app id>")` first; org delete/admin tools set `permission` so Custom agents need Manage on that app; `features/agents/catalog.test.ts` must pass (see "Making a feature agent-ready" in `docs/BUILDING-APPS.md`).
 - The Brain should always be learning and evaluating.
 
 ## Session protocol
