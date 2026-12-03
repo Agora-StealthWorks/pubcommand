@@ -12,9 +12,9 @@ export type CanDoLine = { area: string; what: string };
 
 const EFFECT_WORDS: Record<ToolEffect, string> = {
   read: "read",
-  write: "create and edit",
-  delete: "delete or merge (undoable, with a reason)",
-  admin: "admin changes",
+  write: "add and change",
+  delete: "delete or merge (can be undone)",
+  admin: "admin settings",
 };
 
 export function areaName(area: string): string {
@@ -25,8 +25,8 @@ export function areaName(area: string): string {
 
 function words(effects: ToolEffect[]): string {
   const list = TOOL_EFFECTS.filter((effect) => effects.includes(effect)).map((effect) => EFFECT_WORDS[effect]);
-  if (list.length <= 1) return list[0] ?? "";
-  return `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
+  // Commas only: the phrases themselves contain "and"/"or" ("add and change, delete or merge").
+  return list.join(", ");
 }
 
 const APP_TO_LEVEL = { VIEW: "org_viewer", EDIT: "org_editor", MANAGE: "org_admin" } as const;

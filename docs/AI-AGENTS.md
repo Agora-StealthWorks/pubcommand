@@ -579,7 +579,7 @@ Connect**. The main button is **Connect an assistant** (`/agents/setup`); API ke
 - **One pending request per agent**, checked in code and by the database (partial unique index
   `ai_agent_level_requests_one_pending`).
 - **Requests tab** (`/agents/requests`, org admins): each pending request with the agent, who asked,
-  the level now → asked, the note, and "It would also be able to" (what the new level adds, from the
+  the level now → asked, the note, and "Once approved it could" (what the new level adds, from the
   catalog). **Approve** sets the level (`agents.level.request_approved` plus `agents.level.changed`);
   **Deny** keeps it (`agents.level.request_denied`). Setting a level directly on the agent's page
   closes a pending request (approved when it matches, else denied). People without

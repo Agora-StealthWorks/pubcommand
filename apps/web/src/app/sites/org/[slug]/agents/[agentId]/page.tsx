@@ -10,7 +10,7 @@ import { changeAgentLevel, decideLevelRequest, newAgentKey, removeAgent, request
 import { orgCanDo } from "@/features/agents/can-do";
 import { LevelBadge } from "@/features/agents/level-badge";
 import { LevelFields } from "@/features/agents/level-fields";
-import { agentLevelText, levelOptions, nextRequestableLevel } from "@/features/agents/levels";
+import { levelOptions, nextRequestableLevel } from "@/features/agents/levels";
 import { AgentKeyForm } from "@/features/agents/key-form";
 import { agentsPage, when } from "@/features/agents/page-access";
 
@@ -69,12 +69,8 @@ export default async function AgentPage({ params, searchParams }: { params: Prom
             <dd className="font-medium">{agent.ownerUserId === me ? "You" : owner?.name || owner?.email || "Unknown"}</dd>
           </div>
           <div>
-            <dt className="text-muted">AI platform</dt>
+            <dt className="text-muted">Runs on</dt>
             <dd className="font-medium">{AGENT_PLATFORMS.find((platform) => platform.id === agent.platform)?.vendor ?? "Other"}</dd>
-          </div>
-          <div>
-            <dt className="text-muted">Level</dt>
-            <dd className="font-medium">{agentLevelText(agent, roleName)}</dd>
           </div>
           <div>
             <dt className="text-muted">Last active</dt>

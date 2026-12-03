@@ -25,7 +25,7 @@ const rate = (part: number, whole: number) => (whole ? `${Math.round((part / who
 const count = (n: number) => n.toLocaleString("en-US");
 
 function Badge({ severity }: { severity: AdvisorSeverity }) {
-  return <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${SEVERITY[severity].className}`}>{SEVERITY[severity].label}</span>;
+  return <span className={`inline-flex shrink-0 self-start items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${SEVERITY[severity].className}`}>{SEVERITY[severity].label}</span>;
 }
 
 function Findings({ findings }: { findings: AdvisorFinding[] }) {
@@ -58,7 +58,7 @@ function Advice({ advice }: { advice: AdvisorAdvice }) {
                 <Badge severity={action.priority} />
                 <div className="min-w-0">
                   <p className="font-medium">{action.title}</p>
-                  {action.why && action.why !== action.title ? <p className="mt-0.5 text-muted">Why: {action.why}</p> : null}
+                  {action.why && action.why.replace(/\.$/, "") !== action.title.replace(/\.$/, "") ? <p className="mt-0.5 text-muted">Why: {action.why}</p> : null}
                   {action.how ? <p className="mt-0.5">How: {action.how}</p> : null}
                 </div>
               </li>

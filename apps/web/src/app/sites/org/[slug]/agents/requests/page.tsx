@@ -66,7 +66,7 @@ export default async function LevelRequestsPage({ params, searchParams }: { para
               {request.note ? <p className="mt-2 text-sm">“{request.note}”</p> : null}
               {added.length ? (
                 <div className="mt-2 text-sm">
-                  <p className="font-semibold">It would also be able to:</p>
+                  <p className="font-semibold">Once approved it could:</p>
                   <ul className="mt-1 list-disc space-y-0.5 pl-5">
                     {added.map((line) => (
                       <li key={`${line.area}-${line.what}`}>

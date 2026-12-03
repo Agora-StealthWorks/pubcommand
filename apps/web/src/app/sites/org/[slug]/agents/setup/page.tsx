@@ -19,11 +19,11 @@ export default async function ConnectAssistantPage({ params }: { params: Promise
   return (
     <div className="min-w-0 space-y-4">
       <h2 className="text-lg font-semibold">Connect an assistant</h2>
+      <ConnectCards mcpUrl={links.appMcpUrl} listings={listings} apiKeyHref="/agents#api-key" />
       <p className="max-w-3xl text-sm text-muted">
         A new agent starts as an <span className="font-semibold text-ink">Org Viewer</span>: it can read the organization&apos;s apps but not change anything. Need more? Open the agent and ask for Org Editor access; an
         admin approves it.
       </p>
-      <ConnectCards mcpUrl={links.appMcpUrl} listings={listings} apiKeyHref="/agents#api-key" />
       <p className="text-sm text-muted">
         More set-ups (OpenAI and Grok APIs, the Claude API):{" "}
         <Link href="/agents/help" className="font-semibold text-accent">

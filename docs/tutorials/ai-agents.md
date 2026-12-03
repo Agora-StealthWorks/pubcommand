@@ -66,7 +66,7 @@ Open your agent (click its name) to see in plain words what it **Can** and **Can
 
 You need the right to manage AI agents (an organization admin right).
 
-1. **Answer requests**: open **AI Agents MCP → Requests**. Each request shows the agent, who asked, their note and what the agent **would also be able to** do. Click **Approve** or **Deny**.
+1. **Answer requests**: open **AI Agents MCP → Requests**. Each request shows the agent, who asked, their note and what the agent **could do once approved**. Click **Approve** or **Deny**.
 2. **Set a level yourself**: open the agent, pick a level under **Change level** and click **Save level**.
 3. **Custom access**: on the agent's page click **Custom access: pick each app**, choose **None**, **View**, **Edit** or **Manage** for each app and click **Save custom access**.
 4. **Add an agent for someone else**: on the **Agents** tab, use **Advanced: with an API key** and pick the owner and starting level. When you connect an assistant yourself, the sign-in screen also lets you pick its starting level.

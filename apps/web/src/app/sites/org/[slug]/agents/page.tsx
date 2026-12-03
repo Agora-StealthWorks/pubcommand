@@ -58,7 +58,7 @@ export default async function AgentsPage({ params, searchParams }: { params: Pro
         {agents.length ? (
           <TableScroll>
             <table className="mt-3 w-full min-w-[760px] text-left text-sm">
-              <thead className="text-xs uppercase tracking-wider text-muted">
+              <thead className="whitespace-nowrap text-xs uppercase tracking-wider text-muted">
                 <tr>
                   <th className="py-2 pr-3">Agent</th>
                   <th className="py-2 pr-3">Platform</th>
@@ -82,7 +82,7 @@ export default async function AgentsPage({ params, searchParams }: { params: Pro
                         </Badge>
                       ) : null}
                     </td>
-                    <td className="py-2 pr-3">
+                    <td className="py-2 pr-3 whitespace-nowrap">
                       <Badge tone="accent">{agentPlatformLabel(agent.platform)}</Badge>
                     </td>
                     <td className="py-2 pr-3">{agent.ownerUserId === me ? "You" : ownerName.get(agent.ownerUserId) ?? "Unknown"}</td>
