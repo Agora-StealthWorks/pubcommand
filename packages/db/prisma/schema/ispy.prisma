@@ -44,6 +44,8 @@ model IspyPublisher {
   rules                IspyRoutingRule[]
   promos               Promo[]              @relation("PromoPublisherRef")
   liveReportSources    LiveReportSource[]   @relation("LiveReportSourcePublisher")
+  mailingSends         MailingSend[]        @relation("MailingSendPublisher")
+  mailingOffers        MailingOffer[]       @relation("MailingOfferPublisher")
 
   @@index([feed, type])
   @@index([parentId])
@@ -98,6 +100,7 @@ model IspyPublication {
   gurus                       IspyGuruPublication[]
   rules                       IspyRoutingRule[]
   promos                      Promo[]               @relation("PromoPublicationRef")
+  mailingSends                MailingSend[]         @relation("MailingSendPublication")
 
   @@index([publisherId])
   @@index([linkedOrganizationId])
@@ -131,6 +134,7 @@ model IspyList {
   inboxes          IspyInbox[]
   gurus            IspyGuruList[]
   emails           IspyEmail[]
+  mailingSends     MailingSend[]     @relation("MailingSendList")
 
   @@index([publisherId])
   @@index([publicationId])
@@ -343,6 +347,7 @@ model IspyEmail {
   list             IspyList?        @relation(fields: [listId], references: [id], onDelete: SetNull)
   copy             IspyCopy?        @relation(fields: [copyId], references: [id], onDelete: SetNull)
   promo            IspyPromo?       @relation(fields: [promoId], references: [id], onDelete: SetNull)
+  mailingMatches   MailingIspyMatch[] @relation("MailingMatchEmail")
 
   @@index([feed, receivedAt])
   @@index([publisherId, receivedAt])

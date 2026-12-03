@@ -10,7 +10,9 @@ import { EXPORT_ROW_LIMIT, overlaps, readProgress, type HistoryProgress } from "
 import { DAILY_SOURCE, HISTORY_SOURCE } from "@/features/reporting/sync";
 import { loadConnection } from "@/features/trackrecord/record/connection";
 import { LiveSourcesSettings } from "@/features/live-reporting/sources-settings";
-import { captureDailyNow, checkReportHeaders, clearHistoryAction, saveReportMapping, saveReportSource, startHistory, stopHistory } from "@/server/reporting-actions";
+import { mailingsStatus } from "@/features/mailings/status";
+import { MAILINGS_SOURCE } from "@/features/mailings/sync";
+import { captureDailyNow, captureMailingsNow, checkReportHeaders, clearHistoryAction, relinkMailingsAction, saveReportMapping, saveReportSource, startHistory, stopHistory } from "@/server/reporting-actions";
 
 export const dynamic = "force-dynamic";
 
@@ -40,15 +42,17 @@ export default async function ReportingSourcesPage({ searchParams }: { searchPar
   const auth = await readSession();
   const staff = auth.user ? await readStaff(auth.user.id) : null;
   if (!staff || !platformCan(staff.role, PLATFORM_PERMISSIONS.manageReporting)) return <Denied />;
-  const [sources, captures, connection, saved] = await Promise.all([
+  const [sources, captures, connection, saved, mailingsInfo] = await Promise.all([
     platformTx((tx) => tx.reportSource.findMany({ orderBy: { id: "asc" } })),
     platformTx((tx) => tx.salesCapture.findMany({ orderBy: { capturedAt: "desc" }, take: 30, select: { id: true, sourceId: true, capturedAt: true, dates: true, rowCount: true, orders: true, revenueCents: true, status: true, note: true, trigger: true } })),
     loadConnection(),
     platformTx((tx) => tx.$queryRaw<{ last: Date | null }[]>`SELECT MAX(sale_date) AS last FROM sales_records`),
+    mailingsStatus(),
   ]);
   const daily = sources.find((s) => s.id === DAILY_SOURCE);
   const history = sources.find((s) => s.id === HISTORY_SOURCE);
   const pubSizes = sources.find((s) => s.id === "pub_sizes");
+  const mailings = sources.find((s) => s.id === MAILINGS_SOURCE);
   const now = new Date();
   const lastDay = saved[0]?.last ? saved[0].last.toISOString().slice(0, 10) : null;
   const hourET = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(now));
@@ -223,6 +227,91 @@ export default async function ReportingSourcesPage({ searchParams }: { searchPar
               <button className={btn}>Save sheet</button>
             </div>
           </form>
+        </section>
+      ) : null}
+
+      {mailings ? (
+        <section className={card}>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-base font-semibold">{mailings.label}</h2>
+            <Status value={mailings.status} />
+          </div>
+          <p className="mt-1 text-sm text-muted">
+            Agora&apos;s results for every email send (Mailed, opens, clicks and revenue for each offer). Read each morning at 6:15 AM Eastern: each mail date in the sheet replaces what was saved for that day. Each send is then linked to its list in Console → Publications and matched to the iSpy emails that caught it. Shown on Reporting → Mailings and on matched iSpy emails.
+          </p>
+          {mailings.lastError ? <p className="mt-2 text-sm text-[#912018]">{mailings.lastError}</p> : null}
+          <p className="mt-2 text-sm">
+            {mailingsInfo.sends.toLocaleString("en-US")} sends saved{mailingsInfo.firstDate ? ` (${mailingsInfo.firstDate} to ${mailingsInfo.lastDate})` : ""} · {mailingsInfo.linked.toLocaleString("en-US")} linked to a list or publication · {mailingsInfo.matched.toLocaleString("en-US")} seen in iSpy
+            {mailingsInfo.review ? ` · ${mailingsInfo.review} iSpy matches to review` : ""} · last read {et(mailings.lastSyncAt)}
+          </p>
+          <form action={saveReportSource} className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] sm:items-end">
+            <input type="hidden" name="id" value={MAILINGS_SOURCE} />
+            <label className={label}>
+              Google Sheet link or id
+              <input name="sheet" className="pc-control" defaultValue={mailings.spreadsheetId ? sheetLink(mailings.spreadsheetId) : ""} placeholder="https://docs.google.com/spreadsheets/d/…" required />
+            </label>
+            <label className={label}>
+              Tab
+              <input name="tab" className="pc-control" defaultValue={mailings.tab} maxLength={100} placeholder="First tab" />
+            </label>
+            <label className="flex min-h-10 items-center gap-2 text-sm">
+              <input type="checkbox" name="enabled" defaultChecked={mailings.enabled} /> Read automatically
+            </label>
+            <div className="sm:col-span-3">
+              <button className={btn}>Save sheet</button>
+            </div>
+          </form>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <form action={captureMailingsNow}>
+              <button className={btnPrimary}>Read now</button>
+            </form>
+            <form action={relinkMailingsAction}>
+              <button className={btn}>Link again</button>
+            </form>
+          </div>
+          {mailingsInfo.unlinked.length ? (
+            <details className="mt-4">
+              <summary className="cursor-pointer text-sm font-semibold">
+                Lists not in the registry ({mailingsInfo.unlinked.length})
+              </summary>
+              <p className="mt-2 text-sm text-muted">
+                Add each code to the right list&apos;s synonyms (or set its editorial or dedicated pub code) in{" "}
+                <Link href="/publications/manage" className="text-accent underline">
+                  Publications → Manage
+                </Link>
+                , then click Link again. A code like SKODED also links when its publication&apos;s pub code is SKO.
+              </p>
+              <div className="mt-2">
+                <TableScroll>
+                  <table className="w-full min-w-[36rem] border-collapse text-sm">
+                    <thead className="border-b border-line text-left text-xs text-muted">
+                      <tr>
+                        <th className="px-3 py-2 font-semibold">Code</th>
+                        <th className="px-3 py-2 font-semibold">Sheet name</th>
+                        <th className="px-3 py-2 font-semibold">Sender</th>
+                        <th className="px-3 py-2 text-right font-semibold">Sends</th>
+                        <th className="px-3 py-2 font-semibold">Last sent</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {mailingsInfo.unlinked.map((u) => (
+                        <tr key={u.listCode} className="border-b border-line last:border-b-0">
+                          <td className="px-3 py-2 font-semibold">
+                            {u.listCode}
+                            {u.status === "ambiguous" ? <span className="ml-2"><Status value="WARN" text="more than one match" /></span> : null}
+                          </td>
+                          <td className="px-3 py-2">{u.elist}</td>
+                          <td className="px-3 py-2">{u.sender}</td>
+                          <td className="px-3 py-2 text-right">{u.sends}</td>
+                          <td className="px-3 py-2">{u.lastDate}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </TableScroll>
+              </div>
+            </details>
+          ) : null}
         </section>
       ) : null}
 

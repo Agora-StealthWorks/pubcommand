@@ -28,7 +28,7 @@ function yesterday(): string {
   return shift(today, -1);
 }
 
-function presets(): { label: string; from: string; to: string }[] {
+export function presets(): { label: string; from: string; to: string }[] {
   const y = yesterday();
   const [yy, mm] = y.split("-");
   const lastMonthEnd = shift(`${yy}-${mm}-01`, -1);
@@ -46,7 +46,7 @@ function presets(): { label: string; from: string; to: string }[] {
 const pill = "inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-sm";
 const menu = "absolute left-0 z-30 mt-1 w-72 max-w-[calc(100vw-2rem)] rounded-lg border border-line bg-white p-2 shadow-lg";
 
-function MultiSelect({ label, options, selected, onChange }: { label: string; options: FilterOption[]; selected: string[]; onChange: (values: string[]) => void }) {
+export function MultiSelect({ label, options, selected, onChange }: { label: string; options: FilterOption[]; selected: string[]; onChange: (values: string[]) => void }) {
   const [query, setQuery] = useState("");
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -90,9 +90,51 @@ function dayLabel(day: string): string {
 /** Filters, date range and the Creative code / Pub toggle. Every change updates the URL, and the page re-queries. */
 export function SalesFilterBar({ view, options, status }: { view: ViewState; options: Record<FilterKey, FilterOption[]>; status: { text: string; warn: boolean } }) {
   const router = useRouter();
-  const bar = useRef<HTMLDivElement>(null);
+  const bar = useOneOpen();
+  const [pending, startTransition] = useTransition();
+  const [state, setState] = useState(view);
 
-  // One dropdown open at a time; Esc or a click outside closes it.
+  function go(next: ViewState) {
+    setState(next);
+    const params = new URLSearchParams({ from: next.from, to: next.to });
+    if (next.ptype !== "all") params.set("ptype", next.ptype);
+    params.set("mkt", next.market);
+    for (const f of FILTERS) for (const value of next.selected[f.key] ?? []) params.append(f.key, value);
+    if (next.group !== "creative") params.set("group", next.group);
+    params.set("sort", next.group === "pub" && next.sort === "key" ? "pub" : next.group === "affiliate" && next.sort === "pub" ? "key" : next.sort);
+    params.set("dir", next.dir);
+    startTransition(() => router.replace(`/reporting?${params}`, { scroll: false }));
+  }
+
+  const anyFilter = FILTERS.some((f) => (state.selected[f.key] ?? []).length > 0);
+  return (
+    <div ref={bar} className={`rounded-xl border border-line bg-white ${pending ? "opacity-70" : ""}`} aria-busy={pending}>
+      <div className="flex flex-wrap gap-2 p-3">
+        <DateRangeFilter from={state.from} to={state.to} onChange={(from, to) => go({ ...state, from, to })} />
+        {FILTERS.map((f) => (
+          <MultiSelect key={f.key} label={f.label} options={options[f.key] ?? []} selected={state.selected[f.key] ?? []} onChange={(values) => go({ ...state, selected: { ...state.selected, [f.key]: values } })} />
+        ))}
+        {anyFilter ? (
+          <button type="button" className="min-h-10 px-2 text-sm font-semibold text-accent" onClick={() => go({ ...state, selected: {} })}>
+            Clear filters
+          </button>
+        ) : null}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-line px-3 py-2">
+        <div className="flex flex-wrap items-center gap-3">
+          <Segmented id="market" label="Market" options={MARKETS} value={state.market} onChange={(market) => go({ ...state, market, selected: {} })} />
+          <Segmented id="group-by" label="Group by" options={GROUPS} value={state.group} onChange={(group) => go({ ...state, group })} />
+          <Segmented id="pub-type" label="Pub type" options={PUB_TYPES} value={state.ptype} onChange={(ptype) => go({ ...state, ptype })} />
+        </div>
+        <span className={`text-xs ${status.warn ? "font-semibold text-[#93370d]" : "text-muted"}`}>{status.text}</span>
+      </div>
+    </div>
+  );
+}
+
+/** A filter bar's ref: one dropdown open at a time; Esc or a click outside closes it. */
+export function useOneOpen() {
+  const bar = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const root = bar.current;
     if (!root) return;
@@ -117,93 +159,53 @@ export function SalesFilterBar({ view, options, status }: { view: ViewState; opt
       document.removeEventListener("keydown", onKey);
     };
   }, []);
-  const [pending, startTransition] = useTransition();
-  const [state, setState] = useState(view);
+  return bar;
+}
 
-  function go(next: ViewState) {
-    setState(next);
-    const params = new URLSearchParams({ from: next.from, to: next.to });
-    if (next.ptype !== "all") params.set("ptype", next.ptype);
-    params.set("mkt", next.market);
-    for (const f of FILTERS) for (const value of next.selected[f.key] ?? []) params.append(f.key, value);
-    if (next.group !== "creative") params.set("group", next.group);
-    params.set("sort", next.group === "pub" && next.sort === "key" ? "pub" : next.group === "affiliate" && next.sort === "pub" ? "key" : next.sort);
-    params.set("dir", next.dir);
-    startTransition(() => router.replace(`/reporting?${params}`, { scroll: false }));
-  }
-
-  const anyFilter = FILTERS.some((f) => (state.selected[f.key] ?? []).length > 0);
+/** The Date dropdown: quick ranges and a from/to pair. */
+export function DateRangeFilter({ from, to, onChange, ranges = presets() }: { from: string; to: string; onChange: (from: string, to: string) => void; ranges?: { label: string; from: string; to: string }[] }) {
   return (
-    <div ref={bar} className={`rounded-xl border border-line bg-white ${pending ? "opacity-70" : ""}`} aria-busy={pending}>
-      <div className="flex flex-wrap gap-2 p-3">
-        <details className="relative min-w-0">
-          <summary className={`${pill} cursor-pointer list-none border-line bg-white [&::-webkit-details-marker]:hidden`}>
-            Date <span className="font-semibold">{state.from === state.to ? dayLabel(state.from) : `${dayLabel(state.from)} – ${dayLabel(state.to)}`}</span>
-            <span aria-hidden>▾</span>
-          </summary>
-          <div className={menu}>
-            <div className="flex flex-wrap gap-1">
-              {presets().map((p) => (
-                <button key={p.label} type="button" onClick={() => go({ ...state, from: p.from, to: p.to })} className={`rounded-md border px-2 py-1 text-xs ${state.from === p.from && state.to === p.to ? "border-[#9db4ff] bg-[#eef2ff] font-semibold text-[#1e3a8a]" : "border-line hover:bg-canvas"}`}>
-                  {p.label}
-                </button>
-              ))}
-            </div>
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              <label className="flex min-w-0 flex-col gap-1 text-xs font-semibold text-muted">
-                From
-                <input type="date" className="pc-control" value={state.from} max={state.to} onChange={(e) => e.target.value && go({ ...state, from: e.target.value })} />
-              </label>
-              <label className="flex min-w-0 flex-col gap-1 text-xs font-semibold text-muted">
-                To
-                <input type="date" className="pc-control" value={state.to} min={state.from} onChange={(e) => e.target.value && go({ ...state, to: e.target.value })} />
-              </label>
-            </div>
-          </div>
-        </details>
-        {FILTERS.map((f) => (
-          <MultiSelect key={f.key} label={f.label} options={options[f.key] ?? []} selected={state.selected[f.key] ?? []} onChange={(values) => go({ ...state, selected: { ...state.selected, [f.key]: values } })} />
-        ))}
-        {anyFilter ? (
-          <button type="button" className="min-h-10 px-2 text-sm font-semibold text-accent" onClick={() => go({ ...state, selected: {} })}>
-            Clear filters
-          </button>
-        ) : null}
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-line px-3 py-2">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2">
-            <span className="text-sm text-muted" id="market">Market</span>
-            <div role="group" aria-labelledby="market" className="inline-flex overflow-hidden rounded-lg border border-line">
-              {MARKETS.map((m) => (
-                <button key={m.key} type="button" aria-pressed={state.market === m.key} onClick={() => go({ ...state, market: m.key, selected: {} })} className={`min-h-9 px-3 text-sm font-semibold ${state.market === m.key ? "bg-ink text-white" : "bg-white text-muted hover:bg-canvas"}`}>
-                  {m.label}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-sm text-muted" id="group-by">Group by</span>
-            <div role="group" aria-labelledby="group-by" className="inline-flex overflow-hidden rounded-lg border border-line">
-              {GROUPS.map((g) => (
-                <button key={g.key} type="button" aria-pressed={state.group === g.key} onClick={() => go({ ...state, group: g.key })} className={`min-h-9 px-3 text-sm font-semibold ${state.group === g.key ? "bg-ink text-white" : "bg-white text-muted hover:bg-canvas"}`}>
-                  {g.label}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-sm text-muted" id="pub-type">Pub type</span>
-            <div role="group" aria-labelledby="pub-type" className="inline-flex overflow-hidden rounded-lg border border-line">
-              {PUB_TYPES.map((t) => (
-                <button key={t.key} type="button" aria-pressed={state.ptype === t.key} onClick={() => go({ ...state, ptype: t.key })} className={`min-h-9 px-3 text-sm font-semibold ${state.ptype === t.key ? "bg-ink text-white" : "bg-white text-muted hover:bg-canvas"}`}>
-                  {t.label}
-                </button>
-              ))}
-            </div>
-          </div>
+    <details className="relative min-w-0">
+      <summary className={`${pill} cursor-pointer list-none border-line bg-white [&::-webkit-details-marker]:hidden`}>
+        Date <span className="font-semibold">{from === to ? dayLabel(from) : `${dayLabel(from)} – ${dayLabel(to)}`}</span>
+        <span aria-hidden>▾</span>
+      </summary>
+      <div className={menu}>
+        <div className="flex flex-wrap gap-1">
+          {ranges.map((p) => (
+            <button key={p.label} type="button" onClick={() => onChange(p.from, p.to)} className={`rounded-md border px-2 py-1 text-xs ${from === p.from && to === p.to ? "border-[#9db4ff] bg-[#eef2ff] font-semibold text-[#1e3a8a]" : "border-line hover:bg-canvas"}`}>
+              {p.label}
+            </button>
+          ))}
         </div>
-        <span className={`text-xs ${status.warn ? "font-semibold text-[#93370d]" : "text-muted"}`}>{status.text}</span>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <label className="flex min-w-0 flex-col gap-1 text-xs font-semibold text-muted">
+            From
+            <input type="date" className="pc-control" value={from} max={to} onChange={(e) => e.target.value && onChange(e.target.value, to)} />
+          </label>
+          <label className="flex min-w-0 flex-col gap-1 text-xs font-semibold text-muted">
+            To
+            <input type="date" className="pc-control" value={to} min={from} onChange={(e) => e.target.value && onChange(from, e.target.value)} />
+          </label>
+        </div>
+      </div>
+    </details>
+  );
+}
+
+/** A labelled row of buttons where one is chosen (Market, Group by, Pub type). */
+export function Segmented<K extends string>({ id, label, options, value, onChange }: { id: string; label: string; options: readonly { key: K; label: string }[]; value: K; onChange: (key: K) => void }) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="text-sm text-muted" id={id}>
+        {label}
+      </span>
+      <div role="group" aria-labelledby={id} className="inline-flex overflow-hidden rounded-lg border border-line">
+        {options.map((o) => (
+          <button key={o.key} type="button" aria-pressed={value === o.key} onClick={() => onChange(o.key)} className={`min-h-9 px-3 text-sm font-semibold ${value === o.key ? "bg-ink text-white" : "bg-white text-muted hover:bg-canvas"}`}>
+            {o.label}
+          </button>
+        ))}
       </div>
     </div>
   );

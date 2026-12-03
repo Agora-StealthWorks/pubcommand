@@ -8,6 +8,8 @@ import { FixTypeForm } from "@/features/ispy/console-forms";
 import { UUID, ispyOrgScope, qs, searchDuplicateTargets } from "@/features/ispy/org-data";
 import { IspyTypeBadge, KindBadge, formatDay } from "@/features/ispy/org-ui";
 import { getEmail } from "@/features/ispy/read";
+import { SendResultsCard } from "@/features/mailings/results-card";
+import { sendsForEmail } from "@/features/mailings/send";
 import { currentRequest } from "@/lib/request";
 import { hostOf, isUtilityLink, type EmailLink } from "../../../../../../../../../../modules/intel/index";
 import { LIST_CATEGORY_LABELS, kindForViewer, type ListCategory } from "../../../../../../../../../../modules/ispy/index";
@@ -55,6 +57,8 @@ export default async function IspyEmailPage({ params, searchParams }: { params: 
   const links = (Array.isArray(email.links) ? (email.links as unknown as EmailLink[]) : []).filter((l) => !isUtilityLink(l));
   const auth = (email.authResults ?? null) as { spf?: string | null; dkim?: string | null; dmarc?: string | null } | null;
   const dupResults = search.dupq ? await searchDuplicateTargets(viewer, "PROMO", search.dupq, email.promoId ?? "") : [];
+  // Agora's results for the send this email is a copy of, in the email's own market (Financial or Health).
+  const sends = await sendsForEmail(email.id, email.feed === "HEALTH" ? "health" : "financial");
 
   return (
     <div className="min-w-0">
@@ -137,6 +141,7 @@ export default async function IspyEmailPage({ params, searchParams }: { params: 
         </section>
 
         <aside className="flex min-w-0 flex-[1_1_300px] flex-col gap-4">
+          <SendResultsCard sends={sends} emailId={email.id} back={back} canReview={Boolean(staff)} />
           {staff && email.copy ? (
             <div className="rounded-xl border border-line bg-white p-4 text-sm">
               <h3 className="text-sm font-semibold text-ink">Fix type (iSpy staff)</h3>

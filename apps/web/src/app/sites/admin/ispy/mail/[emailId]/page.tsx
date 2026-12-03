@@ -8,6 +8,8 @@ import { ispyEmailDocument, ispyEmailHtml } from "@/features/ispy/email-view";
 import { currentRequest } from "@/lib/request";
 import { Flash } from "@/components/ui";
 import { FixTypeForm } from "@/features/ispy/console-forms";
+import { SendResultsCard } from "@/features/mailings/results-card";
+import { sendsForEmail } from "@/features/mailings/send";
 
 export const metadata = { title: "iSpy · Email" };
 
@@ -37,6 +39,7 @@ export default async function ConsoleEmailPage({ params, searchParams }: { param
     ]),
   );
   const { origin } = await currentRequest();
+  const sends = await sendsForEmail(e.id, "all");
   const view = query.view === "raw" || query.view === "headers" || query.view === "text" ? query.view : e.htmlBody ? "email" : "text";
   const rendered = view === "email" && e.htmlBody ? ispyEmailHtml(e.htmlBody, origin) : null;
   const source = sourceOf(e);
@@ -81,6 +84,7 @@ export default async function ConsoleEmailPage({ params, searchParams }: { param
           {view === "raw" ? <pre className="max-h-[70vh] overflow-auto bg-ink p-4 text-xs leading-relaxed text-[#e8ecf3]">{JSON.stringify(e.providerMeta ?? { provider: e.legacyId ? "iSpy import" : "none recorded" }, null, 2)}</pre> : null}
         </section>
         <aside className="flex min-w-0 flex-[1_1_320px] flex-col gap-4">
+          <SendResultsCard sends={sends} emailId={e.id} back={`/ispy/mail/${e.id}${query.view ? `?view=${query.view}` : ""}`} canReview />
           {e.copy ? (
             <div className={`${card} p-4 text-sm`}>
               <h3 className="font-semibold">Fix type</h3>
