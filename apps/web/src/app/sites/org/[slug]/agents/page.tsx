@@ -7,7 +7,7 @@ import { TableScroll } from "@/components/table-scroll";
 import { Flash } from "@/components/ui";
 import { createAgentWithKey } from "@/features/agents/actions";
 import { AgentKeyForm } from "@/features/agents/key-form";
-import { cursorInstallLink } from "@/features/agents/cursor";
+import { MCP_NAME } from "@/features/agents/mcp-brand";
 import { rootDomain } from "@/lib/auth";
 import { agentsPage, when } from "@/features/agents/page-access";
 
@@ -86,33 +86,20 @@ export default async function AgentsPage({ params, searchParams }: { params: Pro
         )}
       </section>
 
-      <section className="rounded-xl border border-line bg-white p-4">
-        <h2 className="text-base font-semibold">GrokBot</h2>
-        <p className="mt-1 max-w-3xl text-sm text-muted">
-          Add PubCommand to GrokBot in one click, then log in with your PubCommand account and pick this organization. Your GrokBot agent is created for you and starts with your access.
-        </p>
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          <a href={cursorInstallLink("PubCommand", appMcpUrl)} className="inline-flex min-h-11 items-center rounded-md bg-accent px-4 text-sm font-semibold text-white">
-            Add to GrokBot
-          </a>
-          <Link href="/agents/help" className="inline-flex min-h-11 items-center text-sm font-semibold text-accent">
-            Other ways to set it up
-          </Link>
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white p-4">
+        <div className="min-w-0 max-w-3xl">
+          <h2 className="text-base font-semibold">Connect an assistant</h2>
+          <p className="mt-1 text-sm text-muted">
+            Add the {MCP_NAME} to Claude, ChatGPT or GrokBot, then sign in with your PubCommand account and pick this organization. Your agent is created for you.
+          </p>
         </div>
+        <Link href="/agents/setup" className="inline-flex min-h-11 items-center rounded-md bg-accent px-4 text-sm font-semibold text-white">
+          Connect an assistant
+        </Link>
       </section>
 
-      <section className="grid min-w-0 gap-4 xl:grid-cols-2">
-        <div className="min-w-0 rounded-xl border border-line bg-white p-4">
-          <h2 className="text-base font-semibold">Claude or ChatGPT</h2>
-          <p className="mt-1 text-sm text-muted">
-            Add PubCommand as a custom connector with this address. The app opens PubCommand, you log in, pick the organization and approve. The agent is created for you and starts with your access.
-          </p>
-          <code className="mt-3 block break-all rounded bg-canvas px-2 py-2 font-mono text-xs text-ink">{appMcpUrl}</code>
-          <Link href="/agents/help" className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-accent">
-            Step-by-step for each AI app
-          </Link>
-        </div>
-        <div className="min-w-0 rounded-xl border border-line bg-white p-4">
+      <section id="api-key" className="min-w-0 scroll-mt-4">
+        <div className="min-w-0 max-w-3xl rounded-xl border border-line bg-white p-4">
           <h2 className="text-base font-semibold">With an API key (Grok API, OpenAI API, scripts)</h2>
           <p className="mb-3 mt-1 text-sm text-muted">For agents you run through an API, where you paste the MCP address and a key. The AI usage stays on that AI account.</p>
           <AgentKeyForm

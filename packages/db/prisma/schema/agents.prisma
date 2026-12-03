@@ -123,6 +123,9 @@ model AgentOauthClient {
   id           String    @id
   name         String
   redirectUris String[]  @map("redirect_uris")
+  /// The connecting app's icon and home page from registration, kept only when https and short (shown on the consent page).
+  logoUri      String?   @map("logo_uri")
+  clientUri    String?   @map("client_uri")
   createdAt    DateTime  @default(now()) @map("created_at")
   lastUsedAt   DateTime? @map("last_used_at")
 

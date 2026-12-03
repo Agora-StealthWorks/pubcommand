@@ -24,31 +24,82 @@ and write posts through PubCommand's MCP server. The sidebar's **AI Agents** sec
 
 ## Connecting
 
+**The server is the PubCommand MCP, by Agora StealthWorks.** That name is used everywhere the
+server is named: `serverInfo.title` on `initialize`, the OAuth `resource_name`, the Cursor
+deeplink, the Connect page, the consent screens and the directory listings. `initialize` also
+returns `websiteUrl` (the public page `<root>/mcp`) and `icons` (absolute addresses of
+`/brand/icon-512.png`, 512×512 PNG, and `/brand/icon.svg`, built from the request's root domain),
+and the server instructions start "PubCommand MCP by Agora StealthWorks." The shared names and
+links are in `features/agents/mcp-brand.ts` (`MCP_NAME`, `mcpPublicLinks`).
+
 **One address for every organization: `https://app.<root>/api/mcp`.** A key or a login says
 which organization: on the app host the token is looked up across organizations (its own
 organization then applies, exactly as on that organization's host), and the OAuth login screen
 (`app.<root>/agents/connect`) asks which of the person's organizations to connect. Each
-organization's own host (`<org>.<root>/api/mcp`) keeps working.
+organization's own host (`<org>.<root>/api/mcp`) keeps working. Platform agents use the console
+host (`admin.<root>/api/mcp`).
 
-**GrokBot.** In PubCommand, Cursor (the AI code editor) is called GrokBot (platform id
-`cursor`). The AI Agents page has an **Add to GrokBot** button: a Cursor install link
-(`cursor://anysphere.cursor-deeplink/mcp/install?name=…&config=<base64 {"url": …}>`, see
-`features/agents/cursor.ts`) that adds the one address; GrokBot then opens the login. GrokBot
-signs in with `cursor://anysphere.cursor-mcp/oauth/callback` or `http://localhost:8787/callback`,
-so editor app links (`cursor:`, `vscode:`, `vscode-insiders:`, `windsurf:`) are accepted as
-OAuth redirect addresses. The help page also shows the `mcp.json` entry, with or without a key.
+**Connect an assistant** (`/agents/setup` in an organization; the main button on the Agents
+page) shows three cards, built by `features/agents/connect-cards.tsx`. Every card offers the
+one-click way when there is one **and** the custom connector, which always works:
+
+- **Claude.** "Add to Claude" while the Claude directory listing is live (see Listings below);
+  always "Open Claude connectors" (claude.ai/settings/connectors), a copy-address button and three
+  steps: Customize → Connectors → Add custom connector, name it "PubCommand MCP", paste the
+  address, sign in with PubCommand. On Team and Enterprise an owner adds it once for everyone.
+- **ChatGPT.** "Add to ChatGPT" while the ChatGPT listing is live; always the custom connector
+  steps: Settings → Apps & Connectors (Developer mode may need to be on), add a connector with the
+  address and OAuth sign-in, then sign in with PubCommand.
+- **GrokBot.** In PubCommand, Cursor (the AI code editor) is called GrokBot (platform id
+  `cursor`). **Add to GrokBot** is a Cursor install link named "PubCommand MCP"
+  (`cursor://anysphere.cursor-deeplink/mcp/install?name=…&config=<base64 {"url": …}>`, see
+  `features/agents/cursor.ts`) that adds the one address; GrokBot then opens the login. The card
+  also shows the `mcp.json` entry to add by hand. GrokBot signs in with
+  `cursor://anysphere.cursor-mcp/oauth/callback` or `http://localhost:8787/callback`, so editor
+  app links (`cursor:`, `vscode:`, `vscode-insiders:`, `windsurf:`) are accepted as OAuth
+  redirect addresses.
+- **Advanced** (collapsed): API keys (the key form on the Agents page), Claude Code
+  (`claude mcp add --transport http pubcommand-mcp <address>`), and any other MCP client.
+
+The console's AI Agents page shows the same cards for platform agents, with the console address
+and no listing buttons (the listings point at the organization address).
+
+**Sign-in is the same for one-click and custom connectors.** The app opens PubCommand's sign-in
+page; the person logs in with their own PubCommand account, picks the organization if they have
+several, and approves. The consent screens (org, app and admin hosts) show the PubCommand logo,
+"{app} wants to connect to the PubCommand MCP", the connecting app's icon when it registered a
+safe one, and the "by Agora StealthWorks" footer.
+
+**Listings (console → `/agents/connectors`, super admins).** The Claude and ChatGPT directory
+listing addresses are the platform setting `mcp_listings` (`{ claudeUrl?, chatgptUrl? }`,
+`features/agents/mcp-listings.ts`). Addresses must be https on claude.ai / claude.com or
+chatgpt.com / openai.com; a bad stored value is ignored. Saving is audited
+(`agents.mcp_listings.updated`, target `platform_setting` / `mcp_listings`). As soon as an
+address is saved, every Connect page shows the one-click button: no deploy. The page also shows
+the listing kit's links and the cards as organization members see them. The submission texts are
+in `docs/MCP-CONNECTOR-LISTING.md`.
+
+**Public pages (root domain).** `<root>/mcp` explains the PubCommand MCP, the address, how to
+connect in each assistant and the organization levels in plain words (the listings'
+documentation link and `websiteUrl`). `<root>/privacy` is the privacy policy for data collected
+through the MCP (the listings' privacy link and `op_policy_uri`). There is no terms page yet, so
+`op_tos_uri` is left out.
 
 The MCP server is `POST /api/mcp`: Streamable HTTP, stateless, JSON responses. Code:
 `apps/web/src/features/agents/mcp.ts` and `tools.ts`.
 
 - **OAuth (Claude and ChatGPT connectors).** The connector gets a 401 with
-  `resource_metadata`, reads `/.well-known/oauth-protected-resource` and
-  `/.well-known/oauth-authorization-server` (the middleware rewrites these to `/api/oauth/*` on
-  organization hosts), and registers itself (`/api/oauth/register`). It then sends the person to
-  `/agents/connect`, where they sign in with their PubCommand account and approve. The code is
-  traded at `/api/oauth/token` with PKCE S256 for a 1-hour access token (`pcat_`) and a 60-day
-  refresh token (`pcar_`), rotated on every use. A replayed code or a reused refresh token
-  revokes that connection.
+  `resource_metadata`, reads `/.well-known/oauth-protected-resource` (`resource_name`
+  "PubCommand MCP") and `/.well-known/oauth-authorization-server` (with
+  `service_documentation` = `<root>/mcp` and `op_policy_uri` = `<root>/privacy`; the middleware
+  rewrites these to `/api/oauth/*` on organization, app and admin hosts), and registers itself
+  (`/api/oauth/register`, dynamic client registration). Its `logo_uri` and `client_uri` are kept
+  only when they are https addresses of 300 characters or fewer (`agent_oauth_clients.logo_uri`,
+  `client_uri`); anything else is ignored. It then sends the person to `/agents/connect`, where
+  they sign in with their PubCommand account and approve. The code is traded at
+  `/api/oauth/token` with PKCE S256 for a 1-hour access token (`pcat_`) and a 60-day refresh
+  token (`pcar_`), rotated on every use. A replayed code or a reused refresh token revokes that
+  connection.
 - **API key (Grok, the OpenAI/Claude APIs, scripts).** A `pca_` key is made in AI Agents and
   sent as `Authorization: Bearer pca_…`. It is shown once and stored as SHA-256.
 

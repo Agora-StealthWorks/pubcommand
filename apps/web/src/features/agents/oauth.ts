@@ -1,6 +1,7 @@
 import { platformTx, rawPrisma, tenantDb } from "@pubcommand/db";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
 import { issueAgentToken } from "./data";
+import { MCP_NAME, safeClientUri, type McpPublicLinks } from "./mcp-brand";
 import { ACCESS_TOKEN_TTL_SECONDS, OAUTH_CODE_TTL_SECONDS, hashToken, isAllowedRedirectUri, pkceMatches, randomValue, tokenKind } from "./tokens";
 
 /**
@@ -16,7 +17,10 @@ import { ACCESS_TOKEN_TTL_SECONDS, OAUTH_CODE_TTL_SECONDS, hashToken, isAllowedR
 
 export type OAuthError = { error: string; error_description: string };
 
-export function authorizationServerMetadata(origin: string) {
+/** The public pages the metadata links to (mcpPublicLinks): documentation, privacy, and terms when one exists. */
+export type MetadataLinks = Pick<McpPublicLinks, "docsUrl" | "privacyUrl" | "termsUrl">;
+
+export function authorizationServerMetadata(origin: string, links?: MetadataLinks) {
   return {
     issuer: origin,
     authorization_endpoint: `${origin}/agents/connect`,
@@ -29,7 +33,9 @@ export function authorizationServerMetadata(origin: string) {
     token_endpoint_auth_methods_supported: ["none"],
     revocation_endpoint_auth_methods_supported: ["none"],
     scopes_supported: ["pubcommand"],
-    service_documentation: `${origin}/agents/help`,
+    service_documentation: links?.docsUrl ?? `${origin}/agents/help`,
+    ...(links ? { op_policy_uri: links.privacyUrl } : {}),
+    ...(links?.termsUrl ? { op_tos_uri: links.termsUrl } : {}),
   };
 }
 
@@ -39,7 +45,7 @@ export function protectedResourceMetadata(origin: string) {
     authorization_servers: [origin],
     bearer_methods_supported: ["header"],
     scopes_supported: ["pubcommand"],
-    resource_name: "PubCommand",
+    resource_name: MCP_NAME,
   };
 }
 
@@ -57,13 +63,18 @@ export async function registerClient(body: unknown): Promise<{ ok: true; client:
   }
   const name = typeof input.client_name === "string" && input.client_name.trim() ? input.client_name.trim().slice(0, 100) : "MCP client";
   const id = randomValue("pcoc_");
-  const created = await rawPrisma().agentOauthClient.create({ data: { id, name, redirectUris: uris as string[] } });
+  // The app's icon and home page are kept only as short https addresses (shown on the consent page); anything else is ignored.
+  const logoUri = safeClientUri(input.logo_uri);
+  const clientUri = safeClientUri(input.client_uri);
+  const created = await rawPrisma().agentOauthClient.create({ data: { id, name, redirectUris: uris as string[], logoUri, clientUri } });
   return {
     ok: true,
     client: {
       client_id: created.id,
       client_name: created.name,
       redirect_uris: created.redirectUris,
+      ...(created.logoUri ? { logo_uri: created.logoUri } : {}),
+      ...(created.clientUri ? { client_uri: created.clientUri } : {}),
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],
       token_endpoint_auth_method: "none",
@@ -77,6 +88,9 @@ export async function registerClient(body: unknown): Promise<{ ok: true; client:
 export type AuthorizeRequest = {
   clientId: string;
   clientName: string;
+  /** The app's icon and home page from registration (https only), or null. */
+  clientLogoUri: string | null;
+  clientUri: string | null;
   redirectUri: string;
   state: string | null;
   codeChallenge: string;
@@ -99,7 +113,7 @@ export async function checkAuthorizeRequest(params: Record<string, string | unde
   if (params.response_type !== "code") return back("unsupported_response_type", "Only response_type=code is supported.");
   if (!params.code_challenge || params.code_challenge_method !== "S256") return back("invalid_request", "PKCE with code_challenge_method=S256 is required.");
   if (!/^[A-Za-z0-9_-]{43}$/.test(params.code_challenge)) return back("invalid_request", "code_challenge is malformed.");
-  return { ok: true, request: { clientId: client.id, clientName: client.name, redirectUri, state, codeChallenge: params.code_challenge } };
+  return { ok: true, request: { clientId: client.id, clientName: client.name, clientLogoUri: client.logoUri, clientUri: client.clientUri, redirectUri, state, codeChallenge: params.code_challenge } };
 }
 
 export function oauthRedirect(redirectUri: string, values: Record<string, string | null | undefined>): string {

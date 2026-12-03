@@ -3,6 +3,7 @@ import { rawPrisma, tenantDb } from "@pubcommand/db";
 import { Button, Input, Label } from "@pubcommand/ui";
 import { notFound, redirect } from "next/navigation";
 import { approveConnection, denyConnection } from "@/features/agents/actions";
+import { ConsentHeader } from "@/features/agents/consent-header";
 import { checkAuthorizeRequest } from "@/features/agents/oauth";
 import { agentsPage } from "@/features/agents/page-access";
 
@@ -45,11 +46,8 @@ export default async function ConnectAgentPage({ params, searchParams }: { param
   return (
     <div className="mx-auto max-w-xl space-y-4">
       <div className="rounded-xl border border-line bg-white p-6">
-        <p className="text-xs font-semibold uppercase tracking-wider text-muted">Connect an AI agent</p>
-        <h1 className="mt-1 text-xl font-semibold">
-          {request.clientName} wants to work in {ctx.resolved.name}
-        </h1>
-        <p className="mt-2 text-sm text-muted">
+        <ConsentHeader appName={request.clientName} logoUri={request.clientLogoUri} eyebrow={`Connect an AI agent to ${ctx.resolved.name}`} />
+        <p className="mt-3 text-sm text-muted">
           It will act as your agent, with the same access you have ({role}), in {ctx.resolved.name} only. Its AI usage stays on your {agentPlatformLabel(guessed === "other" ? "other" : guessed)} account. You can
           pause, narrow or remove it any time in AI Agents.
         </p>

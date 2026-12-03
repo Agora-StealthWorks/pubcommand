@@ -2,8 +2,8 @@ import { AGENT_PLATFORMS, agentPlatformLabel, buildSiteUrl, defaultAgentName, is
 import { platformTx, rawPrisma } from "@pubcommand/db";
 import { Button, Input, Label } from "@pubcommand/ui";
 import { redirect } from "next/navigation";
-import { BrandLogo } from "@/components/brand";
 import { approveAppConnection, denyAppConnection } from "@/features/agents/app-actions";
+import { ConsentHeader } from "@/features/agents/consent-header";
 import { checkAuthorizeRequest } from "@/features/agents/oauth";
 import { readSession, rootDomain } from "@/lib/auth";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
@@ -59,10 +59,8 @@ export default async function ConnectFromAppPage({ searchParams }: { searchParam
 
   return (
     <main className="mx-auto w-full max-w-xl px-4 py-12">
-      <BrandLogo className="h-8 w-auto" />
-      <div className="mt-6 rounded-xl border border-line bg-white p-6">
-        <p className="text-xs font-semibold uppercase tracking-wider text-muted">Connect {appName}</p>
-        <h1 className="mt-1 text-xl font-semibold">{appName} wants to work in PubCommand</h1>
+      <div className="rounded-xl border border-line bg-white p-6">
+        <ConsentHeader appName={appName} logoUri={oauth.clientLogoUri} eyebrow={`Connect ${appName}`} />
         {query.error ? <p className="mt-3 rounded-md border border-[#fecdca] bg-[#fef3f2] px-3 py-2 text-sm text-[#912018]">{query.error}</p> : null}
         {memberships.length === 0 ? (
           <p className="mt-3 text-sm text-muted">You are not a member of any organization yet. Ask your admin for an invite, then connect again.</p>
