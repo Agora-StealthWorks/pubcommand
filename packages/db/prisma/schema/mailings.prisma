@@ -1,0 +1,106 @@
+// Reporting → Mailings: Agora's per-send email results (the ThoughtSpot "Agora Mailing Data" sheet), read each
+// morning at 6:15 AM Eastern. Platform tables like the rest of Reporting (platform_only RLS, read through platformTx).
+// The sheet is one row per send × offer code; it is saved as one send (Mailed, opens and clicks once) with its offer
+// lines (revenue per offer). Publishers, lists and publications are linked by id to the Publications registry; the
+// sheet's text is kept only as evidence for what is not linked yet (one record per real thing, docs/DATA-MODEL.md).
+
+/// One email send: a mail date, a list ("Mailing e-List") and a subject.
+model MailingSend {
+  id            String   @id @default(uuid()) @db.Uuid
+  mailDate      DateTime @map("mail_date") @db.Date
+  subject       String
+  /// The subject for matching: merge tags ({{…}}), emoji, punctuation and case removed.
+  subjectKey    String   @map("subject_key")
+  /// "Mailing e-List" as the sheet writes it ("WEALTHRE - Wealthy Retirement"): evidence only.
+  elistRaw      String   @map("elist_raw")
+  /// The code part of the e-list, upper case (WEALTHRE, SKODED).
+  listCode      String   @map("list_code")
+  /// eLetter Issue, Blast, Internal Dedicated, Paid Freebie, Paid Alert, Paid Editorial, Dedicated.
+  campaignType  String   @default("") @map("campaign_type")
+  /// FREE | PAID ("Mailing e-List Type").
+  listType      String   @default("") @map("list_type")
+  /// "Affiliate" (who sent it) as the sheet writes it: evidence only, the name shown is the linked publisher's.
+  affiliateRaw  String   @default("") @map("affiliate_raw")
+  mailed        Int      @default(0)
+  opens         Int      @default(0)
+  /// Unique clickers: "Clicked % (Delivered)" × Mailed, rounded.
+  clicks        Int      @default(0)
+  /// The sheet's own ratios (0.27 = 27%), kept for display; reports re-derive weighted rates from the counts.
+  openRate      Float?   @map("open_rate")
+  clickRate     Float?   @map("click_rate")
+  clickToOpen   Float?   @map("click_to_open")
+  /// Sum of the offer lines' revenue, USD cents.
+  revenueCents  BigInt   @default(0) @map("revenue_cents")
+  publisherId   String?  @map("publisher_id") @db.Uuid
+  listId        String?  @map("list_id") @db.Uuid
+  publicationId String?  @map("publication_id") @db.Uuid
+  /// linked | unmatched | ambiguous: how the list was resolved to the registry.
+  linkStatus    String   @default("unmatched") @map("link_status")
+  captureId     String?  @map("capture_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  publisher   IspyPublisher?     @relation("MailingSendPublisher", fields: [publisherId], references: [id], onDelete: SetNull)
+  list        IspyList?          @relation("MailingSendList", fields: [listId], references: [id], onDelete: SetNull)
+  publication IspyPublication?   @relation("MailingSendPublication", fields: [publicationId], references: [id], onDelete: SetNull)
+  capture     SalesCapture?      @relation("MailingSendCapture", fields: [captureId], references: [id], onDelete: SetNull)
+  offers      MailingOffer[]
+  matches     MailingIspyMatch[]
+
+  @@unique([mailDate, listCode, subjectKey, mailed])
+  @@index([listId, mailDate])
+  @@index([publicationId, mailDate])
+  @@index([publisherId, mailDate])
+  @@index([listCode, mailDate])
+  @@index([captureId])
+  @@map("mailing_sends")
+}
+
+/// One offer promoted in a send ("Offer Code") and the revenue it brought.
+model MailingOffer {
+  id               String  @id @default(uuid()) @db.Uuid
+  sendId           String  @map("send_id") @db.Uuid
+  /// "Offer Code" as the sheet writes it ("XAI CHESS - Chess 99/129/59 + LT"): evidence only.
+  offerRaw         String  @map("offer_raw")
+  /// The code part ("XAI CHESS").
+  offerCode        String  @map("offer_code")
+  /// normalizeCode(offerCode): upper-case letters and digits. Joins promo_codes.code_key and sales creative codes.
+  codeKey          String  @map("code_key")
+  /// "Affiliate (Item)": whose offer it is, as written. Evidence only.
+  itemAffiliateRaw String  @default("") @map("item_affiliate_raw")
+  itemPublisherId  String? @map("item_publisher_id") @db.Uuid
+  revenueCents     BigInt  @default(0) @map("revenue_cents")
+  /// "Total Clicked (Link)": raw link clicks on this offer (bots and repeat clicks included). Never used in rates.
+  linkClicks       Int     @default(0) @map("link_clicks")
+
+  send          MailingSend    @relation(fields: [sendId], references: [id], onDelete: Cascade)
+  itemPublisher IspyPublisher? @relation("MailingOfferPublisher", fields: [itemPublisherId], references: [id], onDelete: SetNull)
+
+  @@unique([sendId, codeKey])
+  @@index([codeKey])
+  @@index([itemPublisherId])
+  @@map("mailing_offers")
+}
+
+/// An iSpy email that is a copy of a send (several seed inboxes can each catch one send).
+model MailingIspyMatch {
+  id           String    @id @default(uuid()) @db.Uuid
+  sendId       String    @map("send_id") @db.Uuid
+  ispyEmailId  String    @map("ispy_email_id") @db.Uuid
+  /// list | publication | subject: what tied them.
+  method       String
+  /// 0..1: subject similarity, used to break ties.
+  score        Float     @default(0)
+  /// auto | review | confirmed | rejected. Rejected matches stay so they are never made again.
+  status       String    @default("auto")
+  reviewedById String?   @map("reviewed_by_id") @db.Uuid
+  reviewedAt   DateTime? @map("reviewed_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  send  MailingSend @relation(fields: [sendId], references: [id], onDelete: Cascade)
+  email IspyEmail   @relation("MailingMatchEmail", fields: [ispyEmailId], references: [id], onDelete: Cascade)
+
+  @@unique([sendId, ispyEmailId])
+  @@index([ispyEmailId])
+  @@map("mailing_ispy_matches")
+}

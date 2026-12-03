@@ -11,6 +11,7 @@ export default async function ReportingLayout({ children }: { children: React.Re
   const tabs = [
     { href: "/reporting/live", label: "Joe's Live Boards", show: true },
     { href: "/reporting", label: "Sales", show: true },
+    { href: "/reporting/mailings", label: "Mailings", show: true },
     { href: "/reporting/publications", label: "Pub Size", show: true },
     { href: "/reporting/sources", label: "Sources", show: platformCan(staff.role, PLATFORM_PERMISSIONS.manageReporting) },
   ].filter((tab) => tab.show);

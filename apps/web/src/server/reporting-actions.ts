@@ -5,10 +5,12 @@ import { appendPlatformAudit, platformTx } from "@pubcommand/db";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { readSession, readStaff, staffReady } from "@/lib/auth";
-import { SALES_FIELDS, type SalesMapping } from "@/features/reporting/fields";
+import { nyDate, SALES_FIELDS, type SalesMapping } from "@/features/reporting/fields";
 import { GROUPS, parseView, salesBreakdown, type BreakdownRow, type Group } from "@/features/reporting/queries";
 import { captureDaily, checkSourceHeaders, clearHistory, DAILY_SOURCE, HISTORY_SOURCE, startHistoryImport, stepHistoryImport } from "@/features/reporting/sync";
 import { saveRegistryPublication } from "@/features/ispy/registry-save";
+import { matchMailingsToIspy } from "@/features/mailings/ispy-match";
+import { captureMailings, MAILINGS_SOURCE, relinkMailings } from "@/features/mailings/sync";
 import { parseSpreadsheetId } from "../../../../modules/promo-studio/sheets";
 
 /** Admin console → Reporting. Reading needs viewReporting; changing sources needs manageReporting. */
@@ -34,7 +36,7 @@ function back(flash: { error?: string; notice?: string }): never {
   redirect(`/reporting/sources?${params.toString()}`);
 }
 
-const SOURCE_IDS = new Set([DAILY_SOURCE, HISTORY_SOURCE, "pub_sizes"]);
+const SOURCE_IDS = new Set([DAILY_SOURCE, HISTORY_SOURCE, "pub_sizes", MAILINGS_SOURCE]);
 
 function sourceId(formData: FormData): string {
   const id = String(formData.get("id") ?? "");
@@ -103,6 +105,26 @@ export async function captureDailyNow() {
   const result = await captureDaily({ trigger: "manual" });
   await appendPlatformAudit({ actorId, action: "reporting.capture.run", targetType: "report_source", targetId: DAILY_SOURCE, metadata: { status: result.status, rows: result.rows } });
   back(result.status === "FAILED" ? { error: result.message } : { notice: result.message });
+}
+
+/** Reporting → Sources → Mailings: read the sheet now, then link and match the last 10 days to iSpy. */
+export async function captureMailingsNow() {
+  const actorId = await manager();
+  const result = await captureMailings({ trigger: "manual" });
+  const relinked = result.status === "FAILED" ? null : await relinkMailings();
+  const matched = result.status === "FAILED" ? null : await matchMailingsToIspy({ since: nyDate(new Date(), -10) });
+  await appendPlatformAudit({ actorId, action: "reporting.mailings.run", targetType: "report_source", targetId: MAILINGS_SOURCE, metadata: { status: result.status, sends: result.sends, linked: relinked?.linked ?? 0, matched: matched?.auto ?? 0 } });
+  if (result.status === "FAILED") back({ error: result.message });
+  back({ notice: `${result.message} ${matched ? `iSpy: ${matched.auto} emails matched, ${matched.review} to review.` : ""}`.trim() });
+}
+
+/** Link sends again after a list synonym or pub code was added on Publications, and re-match every send to iSpy. */
+export async function relinkMailingsAction() {
+  const actorId = await manager();
+  const relinked = await relinkMailings();
+  const matched = await matchMailingsToIspy({ since: "2000-01-01" });
+  await appendPlatformAudit({ actorId, action: "reporting.mailings.relinked", targetType: "report_source", targetId: MAILINGS_SOURCE, metadata: { checked: relinked.checked, linked: relinked.linked, matched: matched.auto, review: matched.review } });
+  back({ notice: `Checked ${relinked.checked} unlinked sends: ${relinked.linked} now linked. iSpy: ${matched.auto} emails matched, ${matched.review} to review.` });
 }
 
 export async function startHistory() {

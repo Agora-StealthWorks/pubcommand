@@ -1,10 +1,10 @@
 # Reporting (admin console)
 
-Reporting is a tab in the admin console (`admin.<root>/reporting`) for PubCommand's own reports. Today it holds **Agora sales**: every day's sales from Agora's sales sheet, kept in PubCommand's own database so they can be filtered, sorted and kept for good.
+Reporting is a tab in the admin console (`admin.<root>/reporting`) for PubCommand's own reports. It holds **Agora sales** (every day's sales from Agora's sales sheet) and **Mailings** (Agora's results for every email send), kept in PubCommand's own database so they can be filtered, sorted and kept for good.
 
 ## Who can use it
 
-- **Sales** (read the reports): super admins and Ops staff (`platform.reporting.view`).
+- **Sales** and **Mailings** (read the reports): super admins and Ops staff (`platform.reporting.view`).
 - **Sources** (which sheets feed Reporting, column mapping, history import): super admins only (`platform.reporting.manage`).
 - Organizations never see these console pages or Sources. They see the reports in the **Reporting** app (`modules/reporting/README.md`): Sales shows every organization's sales, like the console; Pub Size starts on the organization's own publications (rows whose pub code belongs to a registry publication of a publisher, or publication, linked to it) with an **All** toggle. The tables have no organization and row-level security only lets server code read them. The Promo Analyzer shows organizations per-promo aggregates computed on the server (below, "Promo results from Reporting").
 
@@ -82,6 +82,56 @@ The Promo Analyzer reads a promo's real results from these sales rows (`apps/web
 ## Mail date
 
 The sheets give the month each promo code was created in **Month(Promo Mail Date)** ("Dec 2021"). It is saved as the 1st of that month (`sales_records.mail_date`) and shown as "Dec 2021". A promo's **Mail date** in the Promo Analyzer is the earliest of these across its creative codes; later distinct ones are shown as "Mailed again". Rows saved before that column was read kept it with their other columns; the job `reporting.mail-date-backfill` (every 10 minutes, 50,000 rows at a time) copies it over, and does nothing once every row has one.
+
+## Mailings (Agora's results for every email send)
+
+**Reporting → Mailings** (`/reporting/mailings`, console and organizations) shows Agora's numbers for every email
+send from Agora's daily mailing sheet ("Agora Mailing Data", a ThoughtSpot export), so staff can see how our sends and
+our offers perform, and the same numbers appear on the matching iSpy email.
+
+- **Where it comes from.** The sheet link is on Reporting → Sources (Mailings card, `report_sources` id `mailings`).
+  Job `reporting.mailings` reads it **every morning at 6:15 AM Eastern**, and **Read now** reads it at once. Same
+  rules as the daily sales sheet: an unchanged sheet changes nothing, each mail date on the sheet **replaces** that
+  date's saved sends (never adds to them), dates that drop off the sheet stay, two reads at once cannot both save, and
+  each saved read keeps a compressed copy of the cells (`sales_captures`). Columns are matched by header name
+  (Day(Mail Date), Mailing Subject, Mailing e-List, Mailing Campaign Type, Affiliate, Offer Code, Affiliate (Item),
+  Mailing e-List Type, Mailed, Opened %, Clicked % (Delivered), Total Opened, Total Gross Revenue, Total Clicked (Link)…).
+- **One send, its offer lines.** The sheet has one row per send and offer code. PubCommand saves one **send**
+  (`mailing_sends`: mail date, subject, e-list, campaign type, list type, sender, Mailed, opens, unique clickers,
+  revenue) and one **offer line** per offer code (`mailing_offers`: offer code, offer owner, revenue, link clicks), so
+  Mailed is never counted twice. A send is the mail date + list code + subject + Mailed.
+- **Numbers.** Open rate = total opens ÷ total mailed; click rate = unique clickers (Clicked % (Delivered) × Mailed) ÷
+  total mailed; revenue per 1,000 mailed. Totals and groups are always weighted (sums divided), never averages of
+  percentages. **Link clicks** (Total Clicked (Link)) are raw clicks on an offer's links, repeat clicks and link
+  scanners included, and are shown on offer lines only, never in rates. (The sheet's Mapping tab calls Opened %
+  "clicks / mailed"; the data shows it is opens ÷ delivered.)
+- **Linked to the Publications registry, never copied.** The sender ("AF: Paradigm Press") and the offer owner are
+  matched to registry publishers like Sales affiliates. The e-list code ("WEALTHRE - …", "SKODED", "XAI") is matched
+  to a registry list by its editorial or dedicated pub code, then by list name or synonym, then to a publication by
+  pub code (or the code without DED), narrowed to the sender's publisher; more than one match is "ambiguous". Unmatched
+  lists show in **Lists not in the registry** on the Sources card; staff add the list, or add the code as a synonym on
+  the list, in Publications, then press **Link lists again**. Nothing is created from the sheet. Offer codes link to Promo
+  Analyzer at read time (◆ mark, `promo_codes`).
+- **Market.** A send is Health when its sender publisher is in the Health feed (or under a Health group), otherwise
+  Financial (unmatched senders too), the same rule as Sales. **Organizations see every sender's sends in their own
+  market only** (Stephen, 2026-12-03); the console sees all, with All / Financial / Health.
+- **The report.** Filters: dates (default the last 7 days through yesterday), market, sender, list, publication,
+  campaign type, list type, offer, offer owner, Seen in iSpy. Group by send (default), list, publication, sender,
+  offer or day; every column sorts; 100 rows a page. A send row opens its offer lines; its subject opens the **send
+  page** (`/reporting/mailings/<id>`): results with ▲/▼ against the same list's sends in the 30 days before, offer
+  lines, the iSpy copies that caught it and the sheet's facts. Merge tags (`{{…}}`) are hidden from subjects.
+- **iSpy match.** After each read, `matchMailingsToIspy` pairs sends with iSpy emails received from the day before the
+  mail date to two days after (last 10 days each morning; all days on **Link lists again**): same registry list (strong),
+  else same publication, else same publisher, and the subject similarity sets the score and breaks ties. Above the
+  method's threshold the match is **auto**; a little below, it is a **possible match**; each email keeps only its best
+  send (`mailing_ispy_matches`). The iSpy email page shows a **Send results (Agora)** card (console: every send;
+  organizations: only people with Reporting, and only in their Reporting market; the send page's iSpy list only for
+  people with iSpy). **Link lists again** re-matches every saved send, 14 days at a time. iSpy or Reporting staff press **Right send** (confirmed) or **Wrong send**
+  (rejected: never matched again, unless staff press **Put back** on the send page). Confirmed and rejected matches are never changed by the job.
+- **Audit.** `reporting.mailings.captured` / `.run` / `.relinked` (`sales_capture`, `report_source`) and
+  `reporting.mailings.match_confirmed` / `.match_rejected` / `.match_restored` (`mailing_ispy_match`).
+- Code: `apps/web/src/features/mailings` (`parse.ts`, `link.ts`, `sync.ts`, `ispy-match.ts`, `queries.ts`,
+  `send.ts`, `status.ts`, the views), job `apps/web/src/jobs/reporting-mailings.ts`.
 
 ## Publication size (Pub Size)
 

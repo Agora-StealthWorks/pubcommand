@@ -60,6 +60,8 @@ export async function mergePublicationInto(tx: IspyTx, fromId: string, intoId: s
     const twin = intoLists.find((x) => canonListName(x.name) === canonListName(l.name));
     if (!twin) continue;
     await tx.ispyEmail.updateMany({ where: { listId: l.id }, data: { listId: twin.id, ...target } });
+    // Mailing sends keep their sender as publisher (the sheet's affiliate): only the list and publication move.
+    await tx.mailingSend.updateMany({ where: { listId: l.id }, data: { listId: twin.id, publicationId: intoId } });
     await tx.ispyInbox.updateMany({ where: { listId: l.id }, data: { listId: twin.id, ...target } });
     await tx.ispyRoutingRule.updateMany({ where: { listId: l.id }, data: { listId: twin.id, ...target } });
     for (const g of await tx.ispyGuruList.findMany({ where: { listId: l.id } })) {
@@ -88,6 +90,7 @@ export async function mergePublicationInto(tx: IspyTx, fromId: string, intoId: s
     await tx.$executeRaw`UPDATE ispy_type_corrections c SET publisher_id = ${into.publisherId}::uuid FROM ispy_emails e WHERE c.email_id = e.id AND e.publication_id = ${fromId}::uuid AND c.publisher_id IS DISTINCT FROM ${into.publisherId}::uuid`;
   }
   const emails = await tx.ispyEmail.updateMany({ where: { publicationId: fromId }, data: target });
+  await tx.mailingSend.updateMany({ where: { publicationId: fromId }, data: { publicationId: intoId } });
   for (const g of await tx.ispyGuruPublication.findMany({ where: { publicationId: fromId } })) {
     const has = await tx.ispyGuruPublication.findUnique({ where: { guruId_publicationId: { guruId: g.guruId, publicationId: intoId } } });
     if (!has) await tx.ispyGuruPublication.create({ data: { ...g, publicationId: intoId } });
@@ -161,6 +164,8 @@ export async function mergePublisherInto(tx: IspyTx, fromId: string, intoId: str
   await tx.ispyTypeCorrection.updateMany({ where: { publisherId: fromId }, data: target });
   await tx.ispyPublisher.updateMany({ where: { parentId: fromId }, data: { parentId: intoId } });
   const emails = await tx.ispyEmail.updateMany({ where: { publisherId: fromId }, data: target });
+  await tx.mailingSend.updateMany({ where: { publisherId: fromId }, data: { publisherId: intoId } });
+  await tx.mailingOffer.updateMany({ where: { itemPublisherId: fromId }, data: { itemPublisherId: intoId } });
   // Catch-all inboxes: keep those with mail, retire the empty ones.
   const inboxes = await tx.ispyInbox.findMany({ where: { publisherId: fromId }, select: { id: true, level: true, lastMessageAt: true } });
   const withMail = await inboxesWithMail(tx, inboxes.map((i) => i.id));
@@ -640,6 +645,7 @@ export async function mergeListInto(
   // Mail that changes publication: its copies' Brain notes are rewritten.
   if (from.publicationId !== into.publicationId) await markCopiesStale(tx, { listId: fromId });
   const emails = await tx.ispyEmail.updateMany({ where: { listId: fromId }, data: target });
+  await tx.mailingSend.updateMany({ where: { listId: fromId }, data: { listId: intoId, publicationId: into.publicationId } });
   const inboxes = await tx.ispyInbox.updateMany({ where: { listId: fromId }, data: target });
   const rules = await tx.ispyRoutingRule.updateMany({ where: { listId: fromId }, data: target });
   await tx.ispyListCandidate.updateMany({ where: { resultListId: fromId }, data: { resultListId: intoId } });
