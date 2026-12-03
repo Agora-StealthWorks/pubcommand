@@ -18,6 +18,8 @@ export const viewportRoutes = [
   { path: "/viewport/org/performance", surface: "performance" },
   { path: "/viewport/org/intel", surface: "intel" },
   { path: "/viewport/org/promo-studio", surface: "promo-studio" },
+  { path: "/viewport/admin/brain-map", surface: "admin-brain-map" },
+  { path: "/viewport/org/brain-map", surface: "brain-map" },
   { path: "/viewport/org/forms", surface: "forms" },
   { path: "/viewport/org/charts", surface: "charts" },
   { path: "/viewport/org/search", surface: "search" },

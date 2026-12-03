@@ -4,13 +4,16 @@ export const manifest = defineModule({
   id: "knowledge",
   slug: "knowledge",
   name: "Brain",
-  description: "Each brand's Brain: notes, search, graph, attachments, Ask the Brain and vault import.",
-  nav: [{ label: "Brain", href: "/knowledge", permission: "knowledge.read" }],
+  description: "Each brand's Brain: notes, search, the Brain Map, attachments, Ask the Brain and vault import.",
+  nav: [
+    { label: "Brain", href: "/knowledge", permission: "knowledge.read" },
+    { label: "Brain Map", href: "/knowledge/map", permission: "knowledge.read" },
+  ],
   routes: [
     { path: "/knowledge", title: "Brain" },
     { path: "/knowledge/ask", title: "Ask the Brain" },
     { path: "/knowledge/import", title: "Import a vault" },
-    { path: "/knowledge/graph", title: "Graph" },
+    { path: "/knowledge/map", title: "Brain Map" },
   ],
   permissions: [
     { key: "knowledge.read", description: "Read Brain notes" },

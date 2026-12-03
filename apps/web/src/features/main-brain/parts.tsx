@@ -1,4 +1,5 @@
 import { Badge } from "@pubcommand/ui";
+import { TabLink } from "@/components/tab-link";
 import Link from "next/link";
 import { originText, type MainOrigin } from "../../../../../modules/knowledge/main-brain";
 import { sourceLabel } from "../../../../../modules/knowledge/visibility";
@@ -50,27 +51,34 @@ export function MainNoteList({ notes, names, empty, snippets }: { notes: MainNot
   );
 }
 
-export function BrainSubnav({ path }: { path: string }) {
-  const item = (href: string, label: string, active: boolean) => (
-    <Link
-      key={href}
-      href={href}
-      className={`inline-flex min-h-9 items-center rounded-md px-3 text-sm font-medium ${active ? "bg-[#eef2ff] text-[#1e3a8a]" : "text-ink hover:bg-canvas"}`}
-    >
-      {label}
-    </Link>
-  );
+const BRAIN_TABS = [
+  { href: "/brain", label: "Notes" },
+  { href: "/brain/ops", label: "Operations" },
+  { href: "/brain/chat", label: "BrainChat" },
+  { href: "/brain/conflicts", label: "Conflicts" },
+  { href: "/brain/map", label: "Map" },
+  { href: "/brain/library", label: "Library" },
+  { href: "/brain/import", label: "Import" },
+  { href: "/brain/past", label: "Past promos & videos" },
+  { href: "/brain/new", label: "+ New note" },
+] as const;
+
+/** The main Brain's tabs. Highlighted in the browser (TabLink): the Brain layout is not re-rendered between its pages. */
+export function BrainSubnav() {
   return (
     <nav className="mb-5 flex flex-wrap gap-1 border-b border-line pb-2" aria-label="Main Brain">
-      {item("/brain", "Notes", path === "/brain" || (/^\/brain\/[0-9a-f-]{36}/i.test(path) && !path.includes("/ask")))}
-      {item("/brain/ops", "Operations", path.startsWith("/brain/ops"))}
-      {item("/brain/chat", "BrainChat", path.startsWith("/brain/chat"))}
-      {item("/brain/conflicts", "Conflicts", path.startsWith("/brain/conflicts"))}
-      {item("/brain/graph", "Graph", path.startsWith("/brain/graph"))}
-      {item("/brain/library", "Library", path.startsWith("/brain/library"))}
-      {item("/brain/import", "Import", path.startsWith("/brain/import"))}
-      {item("/brain/past", "Past promos & videos", path.startsWith("/brain/past"))}
-      {item("/brain/new", "+ New note", path === "/brain/new")}
+      {BRAIN_TABS.map((tab) => (
+        <TabLink
+          key={tab.href}
+          href={tab.href}
+          group={BRAIN_TABS}
+          className="inline-flex min-h-9 items-center rounded-md px-3 text-sm font-medium"
+          activeClassName="bg-[#eef2ff] text-[#1e3a8a]"
+          inactiveClassName="text-ink hover:bg-canvas"
+        >
+          {tab.label}
+        </TabLink>
+      ))}
     </nav>
   );
 }

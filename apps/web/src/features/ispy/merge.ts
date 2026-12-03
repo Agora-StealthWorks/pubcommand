@@ -1,5 +1,5 @@
 import { appendOrgAudit, appendPlatformAudit } from "@pubcommand/db";
-import { canonListName, pickSurvivor } from "../../../../../modules/ispy/index";
+import { canonListName, cleanFeeds, pickSurvivor, publisherFeeds } from "../../../../../modules/ispy/index";
 import { clearRegistryCache } from "../promo-model/registry-links";
 import { ispyDb, type IspyTx } from "./db";
 import { pushRegistryToSetup, warningText } from "./setup-sync";
@@ -132,6 +132,8 @@ export async function mergePublisherInto(tx: IspyTx, fromId: string, intoId: str
       website: into.website ?? from.website,
       notes: into.notes ?? from.notes,
       isConfirmed: into.isConfirmed || from.isConfirmed,
+      // Two groups merged: the kept group keeps every niche either had (Agora: FinPub and Health).
+      ...(into.type === "GROUP" && from.type === "GROUP" ? { feeds: cleanFeeds([...publisherFeeds(into), ...publisherFeeds(from)]) } : {}),
       ...(linked && (into.type === "COMPETITOR" || into.type === "UNKNOWN") ? { type: "INTERNAL" } : {}),
     },
   });

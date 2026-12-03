@@ -2,11 +2,19 @@ import { describe, expect, it } from "vitest";
 import { canonSearch, countMap, filterRecords, guruNames, mainEditorId, parseRecordFilters, promoHref, recordsHref, sumOver, type PublisherRow } from "./records-core";
 
 const row = (over: Partial<PublisherRow>): PublisherRow => ({
+  niches: [over.feed ?? "FINPUB"],
   kind: "publisher", id: "a", name: "X", aliases: [], codes: [], feed: "FINPUB", type: "INTERNAL", types: ["INTERNAL"], publisherIds: ["a"], org: null,
   parent: null, domains: [], counts: { emails: 0, promos: 0 }, ...over,
 });
 
 describe("publication records (pure)", () => {
+  it("lists a group with several niches under each feed filter", () => {
+    const agora = row({ id: "g", name: "Agora", type: "GROUP", niches: ["FINPUB", "HEALTH"] });
+    const health = parseRecordFilters({ feed: "HEALTH" });
+    expect(filterRecords([agora, row({})], health).map((r) => r.id)).toEqual(["g"]);
+    expect(filterRecords([agora], parseRecordFilters({ feed: "FINPUB" })).map((r) => r.id)).toEqual(["g"]);
+  });
+
   it("picks a publication's main editor: the Setup lead, else an editor, never a contributor", () => {
     const zoe = { guruId: "z", name: "Zoe", role: "editor" as const };
     const amy = { guruId: "a", name: "Amy", role: "contributor" as const };

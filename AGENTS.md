@@ -12,13 +12,13 @@ The goal of PubCommand is two-fold.
 
 ## Hierarchy and Alternative Terms
 
-| --- | Publishing Group (Example: Agora)
+| --- | Publishing Group (Example: Agora). A group can span several niches (Agora: FinPub and Health)
 
 | --- | --- | Publisher / Affiliate / "Organization"  (Example: The Oxford Group)
 
 | --- | --- | --- | --- | Brand / Franchise  (Example: The Monument Traders Alliance)
 
-| --- | --- | --- | --- | --- | Publications / Newsletters / Products / Services (Example: The McCall Innovation Report) (Signified by a pub code... ie: XAI)
+| --- | --- | --- | --- | --- | Publications / Newsletters / Products / Services, supplements included (Example: The McCall Innovation Report) (Signified by a pub code... ie: XAI)
 
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | Lists (Example: The McCall Innovation Report Editorial or Dedicated lists)
 

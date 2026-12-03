@@ -5,7 +5,7 @@ import { nyDate } from "./fields";
 import { SalesFilterBar } from "./filter-bar";
 import { aovCents, formatUsd } from "./format";
 import { promosForCreativeCodes, type CodePromoLink } from "./promo-links";
-import { captureStatus, FILTER_KEYS, GROUPS, filterOptions, PAGE_SIZE, parseView, salesReport, viewParams, type BreakdownRow, type Group, type SalesView, type SortKey } from "./queries";
+import { captureStatus, FILTER_KEYS, GROUPS, filterOptions, type MarketKey, PAGE_SIZE, parseView, salesReport, viewParams, type BreakdownRow, type Group, type SalesView, type SortKey } from "./queries";
 import { SalesRows } from "./sales-rows";
 
 const th = "whitespace-nowrap px-3 py-2 text-left text-xs font-semibold text-muted";
@@ -31,8 +31,8 @@ function dayLabel(day: string | null): string {
  * Every organization sees every organization's sales, like the console (Stephen, 2026-12-02). `viewerOrgId` only limits the ◆ Promo Analyzer links to promos the viewer can open
  * (null: the console, every organization's promos).
  */
-export async function SalesReport({ params, viewerOrgId, breakdown }: { params: Record<string, string | string[] | undefined>; viewerOrgId: string | null; breakdown: (query: string, group: Group, key: string) => Promise<BreakdownRow[]> }) {
-  const view = parseView(params);
+export async function SalesReport({ params, viewerOrgId, defaultMarket = "all", breakdown }: { params: Record<string, string | string[] | undefined>; viewerOrgId: string | null; defaultMarket?: MarketKey; breakdown: (query: string, group: Group, key: string) => Promise<BreakdownRow[]> }) {
+  const view = parseView(params, new Date(), defaultMarket);
   const [{ rows, totals }, options, status] = await Promise.all([salesReport(view), filterOptions(view.filters), captureStatus()]);
   const creative = view.group === "creative";
   // Codes put through Promo Analyzer → their promo record, one query for the page. The console sees every organization's; an organization its own.
@@ -56,7 +56,7 @@ export async function SalesReport({ params, viewerOrgId, breakdown }: { params: 
   return (
     <div className="min-w-0">
       <SalesFilterBar
-        view={{ from: view.filters.from, to: view.filters.to, ptype: view.filters.ptype, group: view.group, sort: view.sort, dir: view.dir, selected: Object.fromEntries(FILTER_KEYS.map((f) => [f.key, view.filters[f.key]])) }}
+        view={{ from: view.filters.from, to: view.filters.to, ptype: view.filters.ptype, market: view.filters.market, group: view.group, sort: view.sort, dir: view.dir, selected: Object.fromEntries(FILTER_KEYS.map((f) => [f.key, view.filters[f.key]])) }}
         options={options}
         status={{
           text: status.lastDate

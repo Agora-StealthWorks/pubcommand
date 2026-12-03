@@ -3,7 +3,7 @@ import { after } from "next/server";
 import { effectiveMapping, SALES_FIELDS, type SalesMapping } from "../reporting/fields";
 import { aovCents } from "../reporting/format";
 import { readProgress } from "../reporting/history-tabs";
-import { FILTER_KEYS, GROUPS, PUB_TYPES, captureStatus, parseView, salesBreakdown, salesReport } from "../reporting/queries";
+import { FILTER_KEYS, GROUPS, MARKETS, PUB_TYPES, captureStatus, parseView, salesBreakdown, salesReport } from "../reporting/queries";
 import { captureDaily, checkSourceHeaders, clearHistory, DAILY_SOURCE, HISTORY_SOURCE, startHistoryImport, stepHistoryImport } from "../reporting/sync";
 import { parseSpreadsheetId } from "../../../../../modules/promo-studio/sheets";
 import type { AgentContext } from "./context";
@@ -90,6 +90,7 @@ export const REPORTING_TOOLS: Tool[] = [
         to: { type: "string", description: "YYYY-MM-DD (default = from)." },
         group: { type: "string", enum: GROUPS.map((g) => g.key) },
         pub_type: { type: "string", enum: PUB_TYPES.map((t) => t.key) },
+        market: { type: "string", enum: MARKETS.map((m) => m.key), description: "all (default), financial or health: the affiliate's publisher in Publications." },
         affiliate: { type: "array", items: { type: "string" } },
         item_code: { type: "array", items: { type: "string" } },
         creative_code: { type: "array", items: { type: "string" } },
@@ -112,6 +113,7 @@ export const REPORTING_TOOLS: Tool[] = [
         to: str(args, "to", 10) ?? str(args, "from", 10),
         group: str(args, "group", 20),
         ptype: str(args, "pub_type", 20),
+        mkt: str(args, "market", 20),
         sort: str(args, "sort", 20),
         dir: str(args, "dir", 4),
       };
@@ -145,6 +147,7 @@ export const REPORTING_TOOLS: Tool[] = [
           range: { from: view.filters.from, to: view.filters.to },
           group: view.group,
           pub_type: view.filters.ptype,
+          market: view.filters.market,
           totals: { orders: totals.orders, revenue_usd: usd(totals.revenueCents), aov_usd: totals.orders ? usd(totals.revenueCents / totals.orders) : null, rows: totals.groups },
           rows: rows.slice(0, take).map((r) => ({
             [view.group === "creative" ? "creative_code" : view.group === "pub" ? "pub_code" : "affiliate"]: r.key,

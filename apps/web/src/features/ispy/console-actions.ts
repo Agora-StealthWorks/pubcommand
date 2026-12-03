@@ -96,10 +96,13 @@ export async function savePublisher(formData: FormData) {
     hideFromOtherOrgs: checked(formData, "hideFromOtherOrgs"),
     isConfirmed: true,
   };
-  const before = id ? await ispyDb((tx) => tx.ispyPublisher.findUnique({ where: { id }, select: { linkedOrganizationId: true } })) : null;
+  const before = id ? await ispyDb((tx) => tx.ispyPublisher.findUnique({ where: { id }, select: { linkedOrganizationId: true, feeds: true } })) : null;
+  // This form has one feed. A group keeps its other niches while that feed is one of them; otherwise it has just this
+  // feed. A publisher that is not a group has no niche list.
+  const feeds = type === "GROUP" && before?.feeds.includes(feed) ? before.feeds : type === "GROUP" ? [feed] : [];
   const row = id
-    ? await ispyDb((tx) => tx.ispyPublisher.update({ where: { id }, data, select: { id: true } }))
-    : await ispyDb((tx) => tx.ispyPublisher.create({ data, select: { id: true } }));
+    ? await ispyDb((tx) => tx.ispyPublisher.update({ where: { id }, data: { ...data, feeds }, select: { id: true } }))
+    : await ispyDb((tx) => tx.ispyPublisher.create({ data: { ...data, feeds }, select: { id: true } }));
   await audit(staff.userId, id ? "ispy.publisher.updated" : "ispy.publisher.created", "ispy_publisher", row.id, { type, feed, linked: Boolean(linkedOrganizationId) });
   // A changed organization goes through Link / Unlink (brands, Publication Setup records, the unlink memory); a kept
   // one still gets its registry brands made organization brands.

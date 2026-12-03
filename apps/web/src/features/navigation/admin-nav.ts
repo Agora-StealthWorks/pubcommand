@@ -72,6 +72,7 @@ export const ADMIN_NAV: AdminNavEntry[] = [
     label: "Master Brain",
     children: [
       { href: "/brain", label: "Brain", permissions: [PLATFORM_PERMISSIONS.manageBrain] },
+      { href: "/brain/map", label: "Brain Map", permissions: [PLATFORM_PERMISSIONS.manageBrain] },
       { href: "/brain/chat", label: "BrainChat", permissions: [PLATFORM_PERMISSIONS.manageBrain] },
     ],
   },
