@@ -9,8 +9,8 @@ summary: See everything PubCommand's Master Brain knows as a 3D star map, and co
 
 # The Brain Map in the console (staff)
 
-**Who it's for:** platform staff with Master Brain access · **Where:** console → **Master Brain** → **Brain** → **Map**
-tab (`/brain/map`)
+**Who it's for:** platform staff with Master Brain access · **Where:** console menu → **Master Brain** → **Brain Map**
+(`/brain/map`), or the **Map** tab inside Master Brain → Brain
 
 ## What it is
 
@@ -20,7 +20,7 @@ the middle, then niches, publishing groups, publishers and everything inside the
 
 ## Steps
 
-1. Open **Master Brain** → **Brain** and click the **Map** tab.
+1. In the console menu, open **Master Brain** and click **Brain Map**.
 2. Drag to spin, scroll to zoom, click a star (or search) to fly to it.
 3. The panel shows **Who has this**: every organization, the named organizations, or **Master Brain only**.
 4. Click **Organization access** (next to **Color by**) to color the map by who has each area.
