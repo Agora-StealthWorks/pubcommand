@@ -15,7 +15,7 @@ The rule for coding agents is in `AGENTS.md` ("One record per real thing").
 | Publication type (Front-end, Back-end, Pro…) | `publication_types` (key, label, how the Promo Model grades it, order, archived). `ispy_publications.funnel` stores the key (a foreign key) | Console → Admin Settings → **Publication types** |
 | Promo | The universal promo record: `promos` (with `promo_codes`, `promo_versions`) | The promo record page (console and organization sites, under Promos) |
 | Organization and brand (who uses PubCommand, tenancy) | `organizations`, `brands`. Registry publishers and brands point at them (`linked_organization_id`, `linked_brand_id`) | Console → Organizations (with **Link to publisher**); organization Settings |
-| Publication Setup details (description, offers, logo, tier) | `calendar_publications`. A registry publication points at its record (`linked_calendar_publication_id`); the record's name and code are a cache of the registry's, kept in sync both ways (below) | Publication Setup (name and code: either place) |
+| Publication Setup details (description, offers, logo) | `calendar_publications`. A registry publication points at its record (`linked_calendar_publication_id`); the record's name and code are a cache of the registry's, kept in sync both ways (below) | Publication Setup (name and code: either place) |
 | Sales | Reporting's `sales_records` | Console → Reporting |
 | Promo results | `promo_pulls` (computed from sales) | Computed by the Promo Model |
 | Staff and users | `users` (with `platform_staff` and organization memberships) | Console → Users; organization Settings |
@@ -210,7 +210,7 @@ identical both ways:
   linked to an organization and which has no record, one is made in that organization
   (`ensureSetupRecord` in `features/ispy/setup-sync.ts`): its brand is the registry brand's linked PubCommand brand,
   else the publisher's linked brand, else the organization's only brand; it takes the name (first 120 characters), the
-  pub code and the funnel as its tier, and the registry publication is linked to it (`linked_calendar_publication_id`,
+  pub code (its type stays the registry's), and the registry publication is linked to it (`linked_calendar_publication_id`,
   `linked_brand_id`, `linked_organization_id`). A live record of that brand with the same pub code or name (or alias)
   is linked instead (never a duplicate). Skipped with a typed warning shown in the save's notice: no brand
   (`setup_no_brand`), no pub code or one Publication Setup cannot hold (`setup_no_code`), a matching record another
@@ -233,13 +233,22 @@ identical both ways:
 - **Names**: the registry allows 200 characters, Publication Setup 120. They are compared on the first 120 characters;
   a longer registry name is written to Publication Setup cut, and the cut name is never pushed back.
 - **A registry publication that is renamed keeps its old name as an alias**, so promo text naming it still matches.
-- **Funnel**: the registry's front-end / back-end type fills the record's **Tier** ("Front-end" / "Back-end") only when the
-  tier is empty. The tier (Free, Mid-tier, High-ticket…) and `pub_type` (Free newsletter, Alert service…) say more
-  than the funnel, so they are never overwritten. Other types (Pro…) leave the tier alone: Publication Setup shows the
-  type read-only on its Edit page, and the wiki and Publication Setup's list give it its own section.
+- **Pub type (one owner: the registry)**: a publication's type (Front-end, Back-end, Pro, Free…; Console → Admin
+  Settings → Publication types) is only `ispy_publications.funnel`. Publication Setup keeps no copy: its Edit page's
+  **Pub type** field (where the old Tier was) shows the registry type and a save writes it back to the registry record
+  (`features/publication-types/setup-type.ts`, audited `ispy.publication.updated` with `via: publication_setup` on the
+  platform and `pubsetup.publication.type_changed` on the organization; linked promos take the new type in the same
+  transaction). Only for a registry publication whose publisher is linked to the record's organization; otherwise it
+  is shown read-only. Every reader (Publication Setup's list and page, the wiki, websites' free / paid, Brain notes, AI
+  tools) reads the type through `features/pubsetup/read.ts` (`publicationType`, `typeLabel`). The record's old
+  `tier` column is no longer edited or filled. It only places a publication that has no registry type (not in
+  Publications), and once, while its registry publication has no type, a Tier that names a type ("Free", "Front-end",
+  "Back-end"; old "Free / lead gen") gives it that type (fill / repair, owned publications only). `pub_type` (the old
+  Type) is left as it is.
 - **The job `ispy.sync-publication-setup`** (nightly, and from Usage → Jobs) first gives recent registry publications of
   an organization's publisher their Publication Setup record (above), then fills what is missing on every linked
-  pair (a registry publication with no code takes the record's; an empty tier takes the funnel). A record whose
+  pair (a registry publication with no code takes the record's; one with no type takes its record's old Tier when that
+  names a type). A record whose
   Publication Setup update failed (platform audit `ispy.publication.setup_push_failed`, newer than the record's last
   successful sync) and whose name or code differs is pushed to the registry, under the same rules. Nothing else is
   pushed: a name that differs for any other reason is fixed by a person. Other names that differ are listed in the job's log and never overwritten;

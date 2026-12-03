@@ -5,6 +5,7 @@ import { notifyBrandSites } from "../websites/api";
 import { refreshEditor, refreshPublication } from "./teach";
 import { provisionIspyPublication } from "../ispy/provision";
 import { linkEditorToGuru, pushSetupToRegistry, releaseEditorGuruLinks, repointPubCode, warningText } from "../ispy/setup-sync";
+import { setSetupRecordType } from "../publication-types/setup-type";
 
 /**
  * Saving publications and editors (gurus): the rules Settings → Publication Setup and AI agents
@@ -109,6 +110,10 @@ export async function savePublicationRecord(scope: PubsetupScope, formData: Reco
     return { ok: false, error: "That category no longer exists. Pick another." };
   }
 
+  // Pub type: owned by the Publications record (never stored here). Only when the form sends the field.
+  const typeInput = formData.get("publicationType");
+  const publicationType = typeof typeInput === "string" ? typeInput : null;
+
   const status = str(v, "status") ?? "active";
   // pub_type (the old Type) is no longer edited here: it is left as it is.
   const data = {
@@ -118,7 +123,6 @@ export async function savePublicationRecord(scope: PubsetupScope, formData: Reco
     dedicatedCode: str(v, "dedicatedCode"),
     tagline: str(v, "tagline"),
     categoryId,
-    tier: str(v, "tier"),
     frequency: str(v, "frequency"),
     status,
     active: status !== "retired" && !existing?.deletedAt,
@@ -159,6 +163,10 @@ export async function savePublicationRecord(scope: PubsetupScope, formData: Reco
     // Name and code are shared with the Publications registry record: it takes them (a clashing code is left there).
     // A failure says so in the notice; the nightly job ispy.sync-publication-setup repairs it.
     warnings = warningText((await pushSetupToRegistry(existing.id, scope.actorId)).warnings);
+    if (publicationType !== null) {
+      const typed = await setSetupRecordType(existing.id, publicationType, scope);
+      if (!typed.ok) warnings = [...warnings, typed.error];
+    }
   } else {
     const created = await db.calendarPublication.create({ data: { organizationId: scope.organizationId, brandId: scope.brandId, ...data, ...images, createdById: scope.actorId }, select: { id: true } });
     publicationId = created.id;
@@ -170,6 +178,7 @@ export async function savePublicationRecord(scope: PubsetupScope, formData: Reco
     after(async () => {
       await provisionIspyPublication({ organizationId: scope.organizationId, brandId: scope.brandId, calendarPublicationId: created.id, name, actorId: scope.actorId });
       await pushSetupToRegistry(created.id, scope.actorId, "fill", { auditWarnings: true });
+      if (publicationType) await setSetupRecordType(created.id, publicationType, scope).catch((error: unknown) => console.error("[pubsetup] pub type on create failed", error));
     });
   }
   scheduleRefresh(scope, [publicationId], await linkedEditorIds(scope.organizationId, publicationId));

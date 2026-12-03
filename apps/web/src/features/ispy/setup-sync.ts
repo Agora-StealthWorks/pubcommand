@@ -1,5 +1,7 @@
 import { appendOrgAudit, appendPlatformAudit, Prisma } from "@pubcommand/db";
-import { clearRegistryCache, loadRegistryIndex, normalizeName, normalizePubCode, readRegistryIndex, registryForOrg, type RegistryIndex } from "../promo-model/registry-links";
+import { clearRegistryCache, loadRegistryIndex, normalizeName, normalizePubCode, readRegistryIndex, refreshPromoTypes, registryForOrg, type RegistryIndex } from "../promo-model/registry-links";
+import { parseTypeInput } from "../publication-types/core";
+import { loadPublicationTypes } from "../publication-types/store";
 import { normalizeGuruRole } from "../publications/guru-roles";
 import { slugify, uniqueSlug } from "../../../../../modules/pubsetup/fields";
 import { ispyDb, type IspyTx } from "./db";
@@ -18,7 +20,8 @@ import { ensureSetupEditorsForOrganization, ensureSetupEditorsForRecord, type Se
  *   A registry name that changes keeps the old one as an alias, so promo text naming it still matches. Publication
  *   Setup only writes to a registry publication whose publisher is linked to the record's organization.
  * - "fill" (merges, provisioning): only missing values are filled (a registry publication with no code takes the
- *   record's code; a record with no tier takes the funnel). Names that differ are reported, never overwritten.
+ *   record's code; a registry publication with no type takes its record's old Tier when that names a type). Names
+ *   that differ are reported, never overwritten.
  * - "repair" (the nightly job ispy.sync-publication-setup): "fill", except that a record whose Publication Setup push
  *   failed (platform audit ispy.publication.setup_push_failed newer than its last successful sync) and whose name or
  *   code differs is pushed to the registry. Nothing is decided by updatedAt.
@@ -26,9 +29,11 @@ import { ensureSetupEditorsForOrganization, ensureSetupEditorsForRecord, type Se
  * Names: the registry allows 200 characters, Publication Setup 120. They are compared on the first 120 characters: a
  * longer registry name is written to Publication Setup cut, and the cut name is never pushed back.
  *
- * The funnel (front_end | back_end) is written to the record's tier ("Front-end" / "Back-end") only when the tier is
- * empty: the tier is Publication Setup's richer funnel field (Free, Mid-tier, High-ticket...) and pub_type holds a
- * kind of publication (Free newsletter, Alert service), not a funnel position, so neither is overwritten.
+ * The publication type (Front-end, Back-end, Pro, Free…) is the registry's alone (ispy_publications.funnel): Publication
+ * Setup's Pub type field reads and writes it there (features/publication-types/setup-type.ts) and never keeps a copy.
+ * The record's old Tier column is no longer edited or filled. Once, while the registry publication has no type, a Tier
+ * that names a type ("Free", "Front-end", "Back-end"; old name "Free / lead gen") gives it that type (fill / repair,
+ * only into a publication the record's organization owns). pub_type (the old Type) is left as it is.
  *
  * Editors (pubsetup_editors) link to the registry guru they are (ispy_guru_id), resolved by name or alias among the
  * gurus on the organization's linked publications or publishers. A guru is never created from editor text; no match
@@ -57,7 +62,8 @@ export type SyncWarning = { kind: SyncWarningKind; message: string };
 const SETUP_CODE = /^[A-Z0-9][A-Z0-9_-]{0,19}$/;
 const NAME_MAX = 120;
 
-const TIER_OF_FUNNEL: Record<string, string> = { front_end: "Front-end", back_end: "Back-end" };
+/** Old Tier names that name a publication type differently. */
+const LEGACY_TIER_TYPE: Record<string, string> = { "free / lead gen": "Free" };
 
 export const FAILED_MESSAGE = "Publications record not updated; it will be retried tonight.";
 
@@ -137,8 +143,8 @@ export async function syncPair(
   if (!pair) return null;
   const { pub, record } = pair;
   const out: PairSync = { organizationId: record.organizationId, brandId: record.brandId, calendarPublicationId: record.id, ispyPublicationId: pub.id, setup: {}, registry: {}, issuesRepointed: 0, listMappingsRepointed: 0, calendarPromosRepointed: 0, nameMismatch: null, repaired: false, warnings: [] };
-  const setupData: { name?: string; code?: string; tier?: string } = {};
-  const registryData: { name?: string; aliases?: string[]; code?: string } = {};
+  const setupData: { name?: string; code?: string } = {};
+  const registryData: { name?: string; aliases?: string[]; code?: string; funnel?: string } = {};
 
   const registryName = pub.name.trim();
   const setupName = record.name.trim();
@@ -192,8 +198,12 @@ export async function syncPair(
     out.warnings.push({ kind: "code_mismatch", message: `${record.name} has code ${record.code} in Publication Setup and ${registryCode} in Publications.` });
   }
 
-  // Funnel → tier, only into an empty tier.
-  if (pub.funnel && TIER_OF_FUNNEL[pub.funnel] && !(record.tier ?? "").trim()) setupData.tier = TIER_OF_FUNNEL[pub.funnel];
+  // Old Tier → type, only into a registry publication with no type (never when staff saved the registry side).
+  const tier = (record.tier ?? "").trim();
+  if (!pub.funnel && tier && direction !== "registry" && ownsRegistry) {
+    const parsed = parseTypeInput(await loadPublicationTypes(), LEGACY_TIER_TYPE[tier.toLowerCase()] ?? tier);
+    if ("key" in parsed && parsed.key) registryData.funnel = parsed.key;
+  }
 
   if (Object.keys(setupData).length) {
     await tx.calendarPublication.update({ where: { id: record.id }, data: setupData });
@@ -205,12 +215,17 @@ export async function syncPair(
     }
     if (setupData.name) out.setup.name = [record.name, setupData.name];
     if (setupData.code) out.setup.code = [record.code, setupData.code];
-    if (setupData.tier) out.setup.tier = [record.tier, setupData.tier];
   }
   if (Object.keys(registryData).length) {
     await tx.ispyPublication.update({ where: { id: pub.id }, data: registryData });
     if (registryData.name) out.registry.name = [pub.name, registryData.name];
     if (registryData.code) out.registry.code = [pub.code, registryData.code];
+    if (registryData.funnel) {
+      out.registry.funnel = [pub.funnel, registryData.funnel];
+      // Promos linked to it take the new type (front-end / back-end, graded or not).
+      const promos = await tx.promo.findMany({ where: { publicationRefId: pub.id }, select: { id: true } });
+      await refreshPromoTypes(tx, promos.map((p) => p.id));
+    }
   }
   return out;
 }
@@ -243,7 +258,7 @@ async function auditWarnings(targetType: string, targetId: string, warnings: Syn
   );
 }
 
-/** After a sync changed a record's name, code or tier: re-teach the Brain and refresh the brand's websites (as a Setup save does). */
+/** After a sync changed a record's name or code: re-teach the Brain and refresh the brand's websites (as a Setup save does). */
 async function refreshSetupSide(r: PairSync, actorId: string | null): Promise<void> {
   if (!Object.keys(r.setup).length) return;
   await refreshRecord(r.organizationId, r.brandId, r.calendarPublicationId, actorId);
@@ -283,7 +298,7 @@ const skipped = (kind: SyncWarningKind, message: string): SetupRecordResult => (
  *   second one (one record per real thing). One that another registry publication already holds: skipped
  *   (setup_record_taken: use Merge). A same-name record with a different pub code is not surely the same publication:
  *   skipped (code_mismatch), so a later push never overwrites that record's code.
- * - Otherwise a record is made with the name (first 120 characters), the pub code and the funnel as its tier. Publication
+ * - Otherwise a record is made with the name (first 120 characters) and the pub code (its type stays the registry's). Publication
  *   Setup needs a code: none (or one that does not fit its format) is skipped (setup_no_code). A code an archived record
  *   of the brand holds is skipped (calendar_code_clash: restore that record instead).
  *
@@ -351,7 +366,7 @@ export async function ensureSetupRecordInTx(tx: IspyTx, ispyPublicationId: strin
   if (archived) return skipped("calendar_code_clash", `${code} belongs to the archived Publication Setup record ${archived.name}: restore it there instead.`);
   const slug = uniqueSlug(slugify(pub.name) || "publication", records.map((r) => r.slug).filter((s): s is string => Boolean(s)));
   const created = await tx.calendarPublication.create({
-    data: { organizationId, brandId, code, name: setupNameOf(pub.name), slug, tier: pub.funnel ? (TIER_OF_FUNNEL[pub.funnel] ?? null) : null, createdById: actorId },
+    data: { organizationId, brandId, code, name: setupNameOf(pub.name), slug, createdById: actorId },
     select: { id: true },
   });
   await link(created.id);
@@ -411,7 +426,7 @@ export function setupRecordNotice(r: SetupRecordResult | undefined): string | nu
 
 /**
  * Console → Publications saved a registry publication ("push"), or a merge moved its link ("fill"): its record takes
- * the name, code and (empty) tier; the Brain and the brand's websites are refreshed when the record changed. On a push
+ * the name and code; the Brain and the brand's websites are refreshed when the record changed. On a push
  * a person made, a publication of an organization's publisher that has no record first gets one (ensureSetupRecord).
  * Automatic pushes (the auto-map job) pass `createSetupRecord: false`: they only update a record that exists, so an
  * old publication left out of Publication Setup on purpose is not given one (only the nightly 14-day catch-up does).
@@ -650,7 +665,8 @@ export async function registryPublicationIdOf(calendarPublicationId: string): Pr
 export type ReconcileCounts = {
   pairs: number;
   registryCodesFilled: number;
-  tiersFilled: number;
+  /** Registry publications with no type that took their record's old Tier. */
+  typesFilled: number;
   repaired: number;
   issuesRepointed: number;
   nameMismatches: number;
@@ -716,7 +732,7 @@ export async function failedPushRecords(tx: IspyTx): Promise<Set<string>> {
 /**
  * Job ispy.sync-publication-setup: registry publications of an organization's publisher made in the last 14 days with
  * no Publication Setup record get one (ensureSetupRecord); every linked pair fills its missing values (a registry publication with no code
- * takes the record's; an empty tier takes the funnel); a record whose Publication Setup push failed (and has not synced
+ * takes the record's; one with no type takes its record's old Tier when that names a type); a record whose Publication Setup push failed (and has not synced
  * since) and whose name or code differs is pushed to the registry; other name differences are listed, never
  * overwritten. Every editor guru of an organization's linked publisher becomes a Setup editor there (setup-editors.ts). Every
  * editor without a guru is resolved and linked to its publications' registry records. Idempotent:
@@ -727,7 +743,7 @@ export async function reconcilePublicationSetup(input: { actorId?: string | null
   const result: ReconcileResult = {
     pairs: 0,
     registryCodesFilled: 0,
-    tiersFilled: 0,
+    typesFilled: 0,
     repaired: 0,
     issuesRepointed: 0,
     nameMismatches: 0,
@@ -789,7 +805,7 @@ export async function reconcilePublicationSetup(input: { actorId?: string | null
     if (r.repaired) result.repaired++;
     else if (r.registry.code) result.registryCodesFilled++;
     if (Object.keys(r.registry).length) registryChanged = true;
-    if (r.setup.tier) result.tiersFilled++;
+    if (r.registry.funnel) result.typesFilled++;
     result.issuesRepointed += r.issuesRepointed;
     if (r.nameMismatch) {
       result.nameMismatches++;

@@ -17,14 +17,14 @@ Analyzer by their registry link.
 
 Publication lists are grouped with `modules/pubsetup/groups.ts#groupByFunnel` (the same rule as Publication Setup's
 list): Free newsletters, Text letters & alerts, Front-end, Mid-tier, Back-end, High-ticket, Lifetime / bundles, Bonus /
-complimentary, Other, from each record's type and tier.
+complimentary, Other, from each record's Pub type (its Publications type), else its old Type and Tier.
 
 Each publication's **publication type** (Front-end, Back-end, Pro…) is read at display time from its Publications
 registry record (`ispy_publications.funnel` of the registry publication linked to the Publication Setup record;
 `features/wiki/data.ts#wikiLists` via `withPublicationTypes`), with the site-wide list of types (Console → Admin
 Settings → Publication types). Every type other than Front-end and Back-end gets **its own section** with the type's
-name, in the list's order: Pro comes right after Back-end. The Front-end and Back-end sections take the types' names. A
-publication with no tier that places it takes Front-end / Back-end from its type. Archived types keep their section
+name, in the list's order: Pro comes right after Back-end. The Front-end and Back-end sections take the types' names, and
+the Free type goes to Free newsletters. Only a publication with no registry type is placed by its old Tier. Archived types keep their section
 while publications still have them.
 
 ## Rules

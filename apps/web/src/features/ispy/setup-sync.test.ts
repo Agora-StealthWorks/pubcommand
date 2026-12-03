@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { platformTx, rawPrisma, tenantDb } from "@pubcommand/db";
 import { clearRegistryCache } from "../promo-model/registry-links";
 import { ensureSetupRecord, linkEditorToGuru, pushRegistryToSetup, pushSetupToRegistry, reconcilePublicationSetup } from "./setup-sync";
+import { setSetupRecordType, setupRecordType } from "../publication-types/setup-type";
 
 /**
  * Publication Setup ↔ the Publications registry against the local database: a registry save updates the linked
@@ -89,11 +90,11 @@ describe("publication setup ↔ registry sync", () => {
   const setRegistry = (id: string, data: { name?: string; code?: string | null }) => platformTx((tx) => tx.ispyPublication.update({ where: { id }, data }));
   const setCalendar = (id: string, data: { name?: string; code?: string }) => tenantDb(ids.org).calendarPublication.updateMany({ where: { id }, data });
 
-  it("a registry save updates the record's name and code, re-points its issues and fills an empty tier", async () => {
+  it("a registry save updates the record's name and code and re-points its issues; the type is never copied into Tier", async () => {
     await setRegistry(ids.pubA, { name: `Alpha Renamed ${S}`, code: code("N") });
     const r = await pushRegistryToSetup(ids.pubA, null);
     expect(r.warnings).toEqual([]);
-    expect(await calendar(ids.calA)).toMatchObject({ name: `Alpha Renamed ${S}`, code: code("N"), tier: "Front-end", pubType: null });
+    expect(await calendar(ids.calA)).toMatchObject({ name: `Alpha Renamed ${S}`, code: code("N"), tier: null, pubType: null });
     const issue = await tenantDb(ids.org).calendarIssue.findFirst({ where: { id: ids.issue }, select: { publicationCode: true } });
     expect(issue?.publicationCode).toBe(code("N"));
     // List mappings and calendar promos point at the publication by code too: they move with it.
@@ -159,6 +160,42 @@ describe("publication setup ↔ registry sync", () => {
     expect((await registry(ids.pubE)).code).toBeNull();
   });
 
+  it("Pub type: a Publication Setup save writes the Publications record's type, only for the organization's own publisher", async () => {
+    const funnel = (id: string) => platformTx((tx) => tx.ispyPublication.findUniqueOrThrow({ where: { id }, select: { funnel: true } })).then((r) => r.funnel);
+    const scope = { organizationId: ids.org, actorId: null };
+    expect(await setupRecordType(ids.calA, ids.org)).toEqual({ key: "front_end", editable: true });
+    expect(await setSetupRecordType(ids.calA, "Back-end", scope)).toEqual({ ok: true, changed: true });
+    expect(await funnel(ids.pubA)).toBe("back_end");
+    expect(await setSetupRecordType(ids.calA, "back_end", scope)).toEqual({ ok: true, changed: false });
+    expect(await setSetupRecordType(ids.calA, "Mid-tier", scope)).toMatchObject({ ok: false, error: expect.stringContaining("is not a publication type") });
+    expect(await setSetupRecordType(ids.calA, "front_end", scope)).toEqual({ ok: true, changed: true });
+    // Another organization's publisher: shown, not editable, never changed.
+    expect(await setupRecordType(ids.calD, ids.org)).toEqual({ key: null, editable: false });
+    expect(await setSetupRecordType(ids.calD, "Back-end", scope)).toMatchObject({ ok: false, error: expect.stringContaining("another organization") });
+    expect(await funnel(ids.pubD)).toBeNull();
+    // Not in Publications: nothing to show, and a type cannot be set.
+    const lone = await tenantDb(ids.org).calendarPublication.create({ data: { organizationId: ids.org, brandId: ids.brand, code: code("Z"), name: `Lone ${S}`, slug: code("Z").toLowerCase() } });
+    expect(await setupRecordType(lone.id, ids.org)).toBeNull();
+    expect(await setSetupRecordType(lone.id, "", scope)).toEqual({ ok: true, changed: false });
+    expect(await setSetupRecordType(lone.id, "Back-end", scope)).toMatchObject({ ok: false });
+    // The shared reader shows the registry type, never the old Tier.
+    const { getPublication } = await import("../pubsetup/read");
+    expect(await getPublication(ids.org, ids.brand, ids.calA)).toMatchObject({ publicationType: "front_end", typeLabel: "Front-end" });
+  });
+
+  it("an old Tier gives a registry publication with no type its type, once, and never overwrites one", async () => {
+    const funnel = (id: string) => platformTx((tx) => tx.ispyPublication.findUniqueOrThrow({ where: { id }, select: { funnel: true } })).then((r) => r.funnel);
+    await tenantDb(ids.org).calendarPublication.updateMany({ where: { id: ids.calB }, data: { tier: "Back-end" } });
+    const r = await pushSetupToRegistry(ids.calB, null, "fill");
+    expect(r.pair?.registry.funnel).toEqual([null, "back_end"]);
+    expect(await funnel(ids.pubB)).toBe("back_end");
+    await tenantDb(ids.org).calendarPublication.updateMany({ where: { id: ids.calB }, data: { tier: "Front-end" } });
+    expect((await pushSetupToRegistry(ids.calB, null, "fill")).pair?.registry.funnel).toBeUndefined();
+    expect(await funnel(ids.pubB)).toBe("back_end");
+    await platformTx((tx) => tx.ispyPublication.update({ where: { id: ids.pubB }, data: { funnel: null } }));
+    await tenantDb(ids.org).calendarPublication.updateMany({ where: { id: ids.calB }, data: { tier: null } });
+  });
+
   it("a new publication of the organization's publisher gets its Publication Setup record (wiki, VidRipper)", async () => {
     const made = await platformTx(async (tx) => ({
       withCode: (await tx.ispyPublication.create({ data: { publisherId: ids.publisher, name: `Microcap ${S}`, code: code("M"), funnel: "back_end" } })).id,
@@ -169,7 +206,7 @@ describe("publication setup ↔ registry sync", () => {
     const pub = await platformTx((tx) => tx.ispyPublication.findUniqueOrThrow({ where: { id: made.withCode }, select: { linkedCalendarPublicationId: true, linkedOrganizationId: true, linkedBrandId: true } }));
     expect(pub).toMatchObject({ linkedOrganizationId: ids.org, linkedBrandId: ids.brand });
     const record = await tenantDb(ids.org).calendarPublication.findFirst({ where: { id: pub.linkedCalendarPublicationId! }, select: { name: true, code: true, tier: true, active: true } });
-    expect(record).toEqual({ name: `Microcap ${S}`, code: code("M"), tier: "Back-end", active: true });
+    expect(record).toEqual({ name: `Microcap ${S}`, code: code("M"), tier: null, active: true });
     // The organization's wiki and VidRipper's publication list read Publication Setup: it is there now.
     const { getPublications } = await import("../pubsetup/read");
     expect((await getPublications(ids.org, ids.brand)).map((p) => p.code)).toContain(code("M"));
@@ -218,7 +255,7 @@ describe("publication setup ↔ registry sync", () => {
     expect(first.names.map((n) => n.calendarPublicationId)).toContain(ids.calD);
     expect((await registry(ids.pubD)).name).toBe(`Delta Letter ${S}`);
     const second = await reconcilePublicationSetup();
-    expect(second).toMatchObject({ registryCodesFilled: 0, tiersFilled: 0, repaired: 0, issuesRepointed: 0, editorsLinked: 0, guruPublicationsAdded: 0 });
+    expect(second).toMatchObject({ registryCodesFilled: 0, typesFilled: 0, repaired: 0, issuesRepointed: 0, editorsLinked: 0, guruPublicationsAdded: 0 });
     expect(second.names).toContainEqual({ calendarPublicationId: ids.calC, calendarName: `Gamma Calendar Name ${S}`, registryName: `Gamma Registry Name ${S}` });
     const audit = await platformTx((tx) => tx.platformAuditLog.findFirst({ where: { action: "ispy.publication_setup.reconciled" }, orderBy: { createdAt: "desc" }, select: { targetType: true } }));
     expect(audit?.targetType).toBe("job");

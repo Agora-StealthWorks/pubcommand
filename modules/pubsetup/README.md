@@ -61,8 +61,10 @@ by `linked_calendar_publication_id`). Saving either side updates the other; a co
 unchanged with a warning, and a renamed registry publication keeps its old name as an alias. Publication Setup only
 writes to a registry publication whose publisher is linked to this organization. If the update fails, the save says
 "Publications record not updated; it will be retried tonight" and the nightly job pushes it. The edit form says so
-("Name and Code: shared with Publications (console)…") when the record is linked. The registry funnel fills an empty
-**Tier**. Editors link automatically to the registry guru with their name on this organization's registry publications
+("Name, Code and Pub type: shared with Publications (console)…") when the record is linked. **Pub type** (where Tier
+used to be) is the registry record's publication type: the Edit page shows it and saving writes it there (only for
+this organization's own publisher; otherwise read-only). Publication Setup keeps no copy, and the old Tier is no
+longer edited. Editors link automatically to the registry guru with their name on this organization's registry publications
 or publishers, and the guru to the registry publications the editor
 writes for; the editor page shows "Registry guru: <name>". The other way round, every registry guru that is an
 editor of this organization's publisher (never a contributor-only or ignored guru) appears here as an editor: in the
@@ -81,8 +83,8 @@ registry's current name and code. The nightly job `ispy.sync-publication-setup` 
 missing and lists name differences (never overwrites names).
 
 It works the other way too: a publication staff add (or save) in Console → Publications under the publisher linked to
-this organization, with a pub code and no Publication Setup record, gets one here straight away (name, code, the funnel
-as its tier; in the registry brand's linked brand, the publisher's linked brand or the organization's only brand), so
+this organization, with a pub code and no Publication Setup record, gets one here straight away (name and code; its
+type stays the registry's; in the registry brand's linked brand, the publisher's linked brand or the organization's only brand), so
 it appears in the Wiki, VidRipper's Publication list and every app that reads Publication Setup. A record of the brand
 with the same code or name is linked instead of adding a second one. The nightly job does the same for registry
 publications added in the last 14 days. Audited `pubsetup.publication.created` (metadata `via: publications_registry`).
@@ -136,8 +138,8 @@ Each publication and the brand defaults have two logo slots, named by the backgr
 - `fields.ts`: **the field list** for publications, editors and branding (key, label, kind, group, limits, options). Forms, validation (`parseFields`), facts and Brain notes all read it. Add a field = one entry here + one column. It is a fixed schema, not a user field builder.
 - `branding.ts`: `resolveBranding(publication, brandDefaults, brandName)`: own value → brand default → platform default, with the source of each value. Logos follow the same rule (see Logos).
 - `logos.ts`: logo slots, `logoFor()`, artwork tone.
-- `groups.ts`: funnel order for publication lists, `groupByFunnel()`: Free newsletters, Text letters & alerts (type "Text letter (SMS)" or "Alert service"), Front-end, Mid-tier, Back-end, High-ticket, Lifetime / bundles, Bonus / complimentary, Other. Type "Free newsletter" or tier "Free" is free (the old name "Free / lead gen" is accepted on import and saved as "Free"). Within a group: sortOrder, then name. Used by the wiki list and home and the Publication Setup list. With the site-wide publication types (Console → Admin Settings → Publication types, `publication_types`), each publication's type is read from its Publications registry record (`withPublicationTypes` in `features/publication-types/store.ts`): a type other than Front-end and Back-end (Pro…) gets its own section, placed right after the Front-end or Back-end type before it in the types list (Pro comes right after Back-end), and a publication the tier rules would put in Other takes Front-end / Back-end from its type. The Front-end and Back-end sections use the types' names.
-- **Publication type** (registry): the Edit page shows it read-only ("Publication type: Pro"), because PubCommand staff set it in the console's Publications. It decides the wiki section and how the Promo Model grades its promos; the record's **Tier** stays its own funnel detail and is only filled from Front-end / Back-end when empty.
+- `groups.ts`: funnel order for publication lists, `groupByFunnel()`: Free newsletters, Text letters & alerts (type "Text letter (SMS)" or "Alert service"), Front-end, Mid-tier, Back-end, High-ticket, Lifetime / bundles, Bonus / complimentary, Other. The registry type (Pub type) decides first: Free is free, Front-end / Back-end go to those sections; only a publication with no registry type falls back to the old Type "Free newsletter" or the old Tier (no longer edited or imported). Within a group: sortOrder, then name. Used by the wiki list and home and the Publication Setup list. With the site-wide publication types (Console → Admin Settings → Publication types, `publication_types`), each publication's type is read from its Publications registry record (`withPublicationTypes` in `features/publication-types/store.ts`): a type other than Front-end and Back-end (Pro…) gets its own section, placed right after the Front-end or Back-end type before it in the types list (Pro comes right after Back-end), and Front-end / Back-end / Free come from the type before any old Tier. The Front-end and Back-end sections use the types' names.
+- **Pub type** (registry, `features/publication-types/setup-type.ts`): the Edit page's picker (in Tier's old place) reads and writes the registry publication's type; a new publication's type is set once its registry record is made. Read-only when the registry publication belongs to another organization's publisher; "Not in Publications yet" when there is none. It decides the wiki section, websites' free / paid, and how the Promo Model grades its promos. `read.ts` returns it as `publicationType` (key) and `typeLabel`. The old `tier` column is kept only as a fallback for publications with no registry type, and fills an empty registry type once (nightly job).
 - `brain.ts`: facts, Brain notes, `publicationPromptContext()` for AI prompts, `matchPublication()` (promo product → publication by code, slug or name).
 
 ## Brain
