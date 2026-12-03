@@ -33,7 +33,7 @@ model AiAgent {
   customAccess   Json?     @map("custom_access")
   /// Organization agents set up before levels: they keep their membership role's access exactly
   /// (loadAccessSubject) until someone gives them a level.
-  accessFromRole Boolean   @default(false) @map("access_from_role")
+  accessFromRole Boolean   @default(true) @map("access_from_role")
   /// Paused agents cannot call the MCP server; their tokens are kept.
   pausedAt       DateTime? @map("paused_at")
   /// Removed agents: membership disabled, tokens revoked. The row stays so authored content keeps its label.
@@ -93,7 +93,7 @@ model AiAgentCall {
 
   @@index([agentId, createdAt])
   @@index([organizationId, createdAt])
-  @@index([tool, createdAt])
+  @@index([createdAt])
   @@map("ai_agent_calls")
 }
 

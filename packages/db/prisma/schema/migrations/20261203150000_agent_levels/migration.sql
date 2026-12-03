@@ -1,9 +1,10 @@
 -- AI Agents MCP: agent levels (packages/core/src/agent-levels.ts), level requests, and an index
--- for per-tool activity (the MCP Advisor reads ai_agent_calls by tool).
+-- on ai_agent_calls(created_at) (the MCP Advisor, the audit tools and the retention job read by date).
 
 ALTER TABLE "ai_agents" ADD COLUMN "level" TEXT NOT NULL DEFAULT 'custom';
 ALTER TABLE "ai_agents" ADD COLUMN "custom_access" JSONB;
-ALTER TABLE "ai_agents" ADD COLUMN "access_from_role" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "ai_agents" ADD COLUMN "access_from_role" BOOLEAN NOT NULL DEFAULT true;
+-- Default true: an agent written by the old code during the deploy keeps its role access (the new code always sets it).
 
 -- Existing agents keep their exact access:
 --   organization agents keep their membership role (Custom, kept from their role);
@@ -28,7 +29,7 @@ CREATE TABLE "ai_agent_level_requests" (
 
 CREATE INDEX "ai_agent_level_requests_organization_id_status_idx" ON "ai_agent_level_requests"("organization_id", "status");
 CREATE INDEX "ai_agent_level_requests_agent_id_idx" ON "ai_agent_level_requests"("agent_id");
-CREATE INDEX "ai_agent_calls_tool_created_at_idx" ON "ai_agent_calls"("tool", "created_at");
+CREATE INDEX "ai_agent_calls_created_at_idx" ON "ai_agent_calls"("created_at");
 
 ALTER TABLE "ai_agent_level_requests" ADD CONSTRAINT "ai_agent_level_requests_agent_id_fkey" FOREIGN KEY ("agent_id") REFERENCES "ai_agents"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 -- Hand-written foreign keys (Prisma relations to core tables are not declared in the schema).
