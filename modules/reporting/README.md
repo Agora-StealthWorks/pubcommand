@@ -1,6 +1,6 @@
 # Reporting (module `reporting`)
 
-The organization side of Reporting: **Joe's Live Boards** (`/reporting/live`), **Sales** (`/reporting`) and **Pub Size** (`/reporting/pub-size`). Finance and
+The organization side of Reporting: **Joe's Live Boards** (`/reporting/live`), **Sales** (`/reporting`), **Mailings** (`/reporting/mailings`) and **Pub Size** (`/reporting/pub-size`). Finance and
 health brands (the app card is finance and health, and `reportingAccess()` refuses general brands), so health brands get
 Joe's Live Boards and Pub Size too. Permission `reporting.read`; plan
 entitlement `reporting`. It is on wherever Track Record is (the migration that added it copied Track Record's plans,
@@ -25,6 +25,12 @@ switches and role grants); admins change it per role and per person like any app
   Details form (`setCreativeCode`), and VidRipper/Intel captures, Intel emails, iSpy hand-offs and the OxfordHub import
   (`syncCodesFromPromoCode`, `features/promo-model/codes.ts`: first code creative, the rest aliases, source `promo_code`).
   Promos captured before 2026-12-02 get theirs from Console → Promo model → Fill promo record.
+- **Mailings: Agora's results for every email send, in the organization's own market** (Stephen, 2026-12-03): every
+  sender's sends (Oxford, Paradigm, Banyan Hill…) for a finance brand's Financial market or a health brand's Health
+  market, with no market switch. Same report as the console: tiles (Sends, Mailed, Open rate, Click rate, Revenue,
+  Revenue per 1,000 mailed), filters, Group by send / list / publication / sender / offer / day, offer lines, and the
+  send page (`/reporting/mailings/<id>`) with ▲/▼ against the list's last 30 days and the iSpy copies that caught it.
+  How it is read, linked and matched: `docs/REPORTING.md` (Mailings). Code: `features/mailings`.
 - **Pub Size: Org only (default) or All.** A toggle above the table: **Org only** shows the pub codes of registry
   publications of a publisher, or a publication, linked to the organization (Console → Publications); **All**
   (`?scope=all`) shows every code. No registry links and no "Not in the registry" list (console only).

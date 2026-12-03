@@ -53,6 +53,7 @@ model SalesCapture {
 
   source  ReportSource  @relation(fields: [sourceId], references: [id], onDelete: Restrict)
   records SalesRecord[]
+  mailingSends MailingSend[] @relation("MailingSendCapture")
 
   @@index([sourceId, capturedAt])
   @@map("sales_captures")

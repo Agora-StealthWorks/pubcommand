@@ -10,6 +10,7 @@ export default async function OrgReportingLayout({ children, params }: { childre
   const tabs = [
     { href: "/reporting/live", label: "Joe's Live Boards" },
     { href: "/reporting", label: "Sales" },
+    { href: "/reporting/mailings", label: "Mailings" },
     { href: "/reporting/pub-size", label: "Pub Size" },
   ];
   return (
