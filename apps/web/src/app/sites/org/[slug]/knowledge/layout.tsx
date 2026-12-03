@@ -44,7 +44,6 @@ export default async function BrainLayout({ children, params }: { children: Reac
           {navItem("/knowledge", "Home", { exact: true, query: { folder: null, shared: null } })}
           {navItem("/knowledge/ask", "Ask the Brain")}
           {navItem("/knowledge/map", "Map")}
-          {navItem("/knowledge/graph", "Graph")}
           {ctx.canWrite ? navItem("/knowledge/new", "+ New note", { exact: true }) : null}
           {ctx.canWrite ? navItem("/knowledge/import", "Import") : null}
         </nav>

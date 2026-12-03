@@ -41,7 +41,8 @@ Console page `/brain/conflicts` (`platform.brain.manage`). Publication Setup fac
 
 ## Brain Map
 
-A 3D star map of the Brain (`apps/web/src/features/brain-map`). Organizations open it at Brain → **Map**
+A 3D star map of the Brain (`apps/web/src/features/brain-map`). It replaced the old Graph tab (note-to-note
+[[links]] drawing); `/knowledge/graph` and `/brain/graph` now redirect to the map. Organizations open it at Brain → **Map**
 (`/knowledge/map`); platform staff open the PubCommand-wide map at console **Master Brain → Brain → Map** (`/brain/map`,
 `platform.brain.manage`).
 

@@ -42,16 +42,6 @@ export async function sharedNotes(organizationId: string, scope: BrainScope, tak
   });
 }
 
-/** Notes with bodies for the graph view (same visibility rule). */
-export async function graphNotes(organizationId: string, scope: BrainScope, folder: string | null, take = 3000) {
-  return tenantDb(organizationId).knowledgePage.findMany({
-    where: { AND: [scopeWhere(scope), folder ? { OR: [{ folder }, { folder: { startsWith: `${folder}/` } }] } : {}] },
-    select: { id: true, title: true, folder: true, brandId: true, visibility: true, body: true },
-    orderBy: { updatedAt: "desc" },
-    take,
-  });
-}
-
 /** Attachments of a note the caller may already see (list only, no bytes). */
 export async function noteAttachments(organizationId: string, noteId: string) {
   return tenantDb(organizationId).knowledgeAttachment.findMany({

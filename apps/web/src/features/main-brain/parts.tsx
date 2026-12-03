@@ -57,7 +57,6 @@ const BRAIN_TABS = [
   { href: "/brain/chat", label: "BrainChat" },
   { href: "/brain/conflicts", label: "Conflicts" },
   { href: "/brain/map", label: "Map" },
-  { href: "/brain/graph", label: "Graph" },
   { href: "/brain/library", label: "Library" },
   { href: "/brain/import", label: "Import" },
   { href: "/brain/past", label: "Past promos & videos" },

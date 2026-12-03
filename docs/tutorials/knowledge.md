@@ -18,7 +18,7 @@ summary: Keep what your team knows (style guides, offers, what worked) in one pl
 
 ## Find your way around
 
-*You'll see:* your brand's folders on the left with note counts, **Ask the Brain** at the top, and **Recently updated** notes. Tabs: **Home**, **Ask the Brain**, **Map**, **Graph**, **+ New note**, **Import**. **Map** shows everything your Brain knows as a 3D star map (see "See how your Brain connects with the Brain Map").
+*You'll see:* your brand's folders on the left with note counts, **Ask the Brain** at the top, and **Recently updated** notes. Tabs: **Home**, **Ask the Brain**, **Map**, **+ New note**, **Import**. **Map** shows everything your Brain knows as a 3D star map (see "See how your Brain connects with the Brain Map").
 
 ## Add a note
 
@@ -40,7 +40,7 @@ Use **Import** to upload a whole folder of Markdown notes (for example an Obsidi
 ## Good to know
 
 - Other apps add notes for you as you work, for example Promo Analyzer reviews, Track Record results and Calendar issues.
-- **Graph** shows how notes link to each other.
+- **Map** shows how everything in your Brain connects: publications, gurus, promos and notes.
 - **Shared across brands** shows notes other brands shared.
 
 ## Troubleshooting
