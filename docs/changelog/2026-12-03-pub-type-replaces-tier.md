@@ -21,5 +21,8 @@ apps: [pubsetup, wiki, websites]
   places a publication with no registry type.
 - **Sync.** The registry type is no longer copied into Tier (new records made from Publications get no Tier). The
   nightly `ispy.sync-publication-setup` fills an empty registry type once from the record's old Tier when it names a
-  type (Free, Front-end, Back-end; "Free / lead gen" = Free) and reports `typesFilled`. Imports no longer read `tier`.
+  type (Free, Front-end, Back-end; "Free / lead gen" = Free), then clears the Tier (choosing a type in Publication Setup
+  clears it too), and reports `typesFilled`. Imports no longer read `tier`. A type change (Setup or console) re-teaches
+  the record's Brain note and refreshes the brand's websites; a type that could not be set on a new publication is
+  audited `pubsetup.publication.type_not_set`.
 - The `calendar_publications.tier` column stays (no migration) as that fallback.

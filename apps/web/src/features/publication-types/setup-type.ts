@@ -1,5 +1,6 @@
 import { appendOrgAudit, appendPlatformAudit } from "@pubcommand/db";
 import { ispyDb } from "../ispy/db";
+import { refreshRecord } from "../ispy/setup-sync";
 import { clearRegistryCache, refreshPromoTypes } from "../promo-model/registry-links";
 import { scheduleRecordNotes } from "../publications/brain-notes";
 import { parseTypeInput } from "./core";
@@ -11,7 +12,8 @@ import { loadPublicationTypes } from "./store";
  * copy: its Edit page shows the registry type and a save writes it back to the registry record, the same way the
  * record's Name and Code are shared. Only into a registry publication whose publisher belongs to the record's
  * organization (as Name and Code). Promos linked to the publication take the new type (front-end / back-end, graded or
- * not) in the same transaction.
+ * not) in the same transaction. The record's old Tier is cleared (it is never used once the type is set here), and the
+ * record's Brain note and the brand's websites are refreshed when the type changed.
  */
 
 export type SetupTypeResult = { ok: true; changed: boolean } | { ok: false; error: string };
@@ -24,6 +26,10 @@ export async function setSetupRecordType(recordId: string, value: unknown, scope
       select: { id: true, name: true, funnel: true, publisher: { select: { linkedOrganizationId: true } } },
     }),
   );
+  // The old Tier: cleared once the type is chosen here, so the nightly sync never brings a cleared type back from it.
+  if (pub && pub.publisher.linkedOrganizationId === scope.organizationId) {
+    await ispyDb((tx) => tx.calendarPublication.updateMany({ where: { id: recordId, organizationId: scope.organizationId, tier: { not: null } }, data: { tier: null } }));
+  }
   if (!pub) return text ? { ok: false, error: "This publication is not in Publications yet, so its Pub type could not be set. PubCommand staff can add it." } : { ok: true, changed: false };
   const parsed = parseTypeInput(await loadPublicationTypes(), text, pub.funnel);
   if ("error" in parsed) return { ok: false, error: parsed.error };
@@ -41,6 +47,8 @@ export async function setSetupRecordType(recordId: string, value: unknown, scope
   const change = { from: pub.funnel, to: parsed.key };
   await appendPlatformAudit({ actorId: scope.actorId, action: "ispy.publication.updated", targetType: "ispy_publication", targetId: pub.id, metadata: { funnel: change, via: "publication_setup", calendarPublicationId: recordId } });
   await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "pubsetup.publication.type_changed", targetType: "calendar_publication", targetId: recordId, metadata: { registryPublicationId: pub.id, ...change } });
+  const record = await ispyDb((tx) => tx.calendarPublication.findUnique({ where: { id: recordId }, select: { brandId: true } }));
+  if (record) await refreshRecord(scope.organizationId, record.brandId, recordId, scope.actorId);
   return { ok: true, changed: true };
 }
 

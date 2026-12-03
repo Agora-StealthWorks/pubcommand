@@ -168,6 +168,12 @@ describe("publication setup ↔ registry sync", () => {
     expect(await funnel(ids.pubA)).toBe("back_end");
     expect(await setSetupRecordType(ids.calA, "back_end", scope)).toEqual({ ok: true, changed: false });
     expect(await setSetupRecordType(ids.calA, "Mid-tier", scope)).toMatchObject({ ok: false, error: expect.stringContaining("is not a publication type") });
+    // Choosing a type clears the old Tier, so "Not set" sticks.
+    await tenantDb(ids.org).calendarPublication.updateMany({ where: { id: ids.calA }, data: { tier: "Back-end" } });
+    expect(await setSetupRecordType(ids.calA, "", scope)).toEqual({ ok: true, changed: true });
+    expect((await calendar(ids.calA)).tier).toBeNull();
+    expect(await funnel(ids.pubA)).toBeNull();
+    expect((await pushSetupToRegistry(ids.calA, null, "fill")).pair?.registry.funnel).toBeUndefined();
     expect(await setSetupRecordType(ids.calA, "front_end", scope)).toEqual({ ok: true, changed: true });
     // Another organization's publisher: shown, not editable, never changed.
     expect(await setupRecordType(ids.calD, ids.org)).toEqual({ key: null, editable: false });
@@ -183,12 +189,14 @@ describe("publication setup ↔ registry sync", () => {
     expect(await getPublication(ids.org, ids.brand, ids.calA)).toMatchObject({ publicationType: "front_end", typeLabel: "Front-end" });
   });
 
-  it("an old Tier gives a registry publication with no type its type, once, and never overwrites one", async () => {
+  it("an old Tier gives a registry publication with no type its type, once, then is cleared, and never overwrites one", async () => {
     const funnel = (id: string) => platformTx((tx) => tx.ispyPublication.findUniqueOrThrow({ where: { id }, select: { funnel: true } })).then((r) => r.funnel);
     await tenantDb(ids.org).calendarPublication.updateMany({ where: { id: ids.calB }, data: { tier: "Back-end" } });
     const r = await pushSetupToRegistry(ids.calB, null, "fill");
     expect(r.pair?.registry.funnel).toEqual([null, "back_end"]);
     expect(await funnel(ids.pubB)).toBe("back_end");
+    // Used once: the Tier is cleared, so a type cleared later is never brought back from it.
+    expect((await calendar(ids.calB)).tier).toBeNull();
     await tenantDb(ids.org).calendarPublication.updateMany({ where: { id: ids.calB }, data: { tier: "Front-end" } });
     expect((await pushSetupToRegistry(ids.calB, null, "fill")).pair?.registry.funnel).toBeUndefined();
     expect(await funnel(ids.pubB)).toBe("back_end");

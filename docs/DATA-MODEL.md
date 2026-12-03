@@ -243,8 +243,10 @@ identical both ways:
   tools) reads the type through `features/pubsetup/read.ts` (`publicationType`, `typeLabel`). The record's old
   `tier` column is no longer edited or filled. It only places a publication that has no registry type (not in
   Publications), and once, while its registry publication has no type, a Tier that names a type ("Free", "Front-end",
-  "Back-end"; old "Free / lead gen") gives it that type (fill / repair, owned publications only). `pub_type` (the old
-  Type) is left as it is.
+  "Back-end"; old "Free / lead gen") gives it that type (fill / repair, owned publications only); the Tier is then
+  cleared (also when the type is chosen in Publication Setup), so a type someone clears is never brought back from it.
+  A type changed in the console re-teaches the record's Brain note and refreshes the brand's websites. `pub_type` (the
+  old Type) is left as it is.
 - **The job `ispy.sync-publication-setup`** (nightly, and from Usage → Jobs) first gives recent registry publications of
   an organization's publisher their Publication Setup record (above), then fills what is missing on every linked
   pair (a registry publication with no code takes the record's; one with no type takes its record's old Tier when that

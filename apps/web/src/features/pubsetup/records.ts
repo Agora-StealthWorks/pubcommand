@@ -162,11 +162,10 @@ export async function savePublicationRecord(scope: PubsetupScope, formData: Reco
     publicationId = existing.id;
     // Name and code are shared with the Publications registry record: it takes them (a clashing code is left there).
     // A failure says so in the notice; the nightly job ispy.sync-publication-setup repairs it.
+    // Pub type first: it clears the old Tier, so the push below never fills a type from it.
+    const typed = publicationType !== null ? await setSetupRecordType(existing.id, publicationType, scope) : null;
     warnings = warningText((await pushSetupToRegistry(existing.id, scope.actorId)).warnings);
-    if (publicationType !== null) {
-      const typed = await setSetupRecordType(existing.id, publicationType, scope);
-      if (!typed.ok) warnings = [...warnings, typed.error];
-    }
+    if (typed && !typed.ok) warnings = [...warnings, typed.error];
   } else {
     const created = await db.calendarPublication.create({ data: { organizationId: scope.organizationId, brandId: scope.brandId, ...data, ...images, createdById: scope.actorId }, select: { id: true } });
     publicationId = created.id;
@@ -178,7 +177,11 @@ export async function savePublicationRecord(scope: PubsetupScope, formData: Reco
     after(async () => {
       await provisionIspyPublication({ organizationId: scope.organizationId, brandId: scope.brandId, calendarPublicationId: created.id, name, actorId: scope.actorId });
       await pushSetupToRegistry(created.id, scope.actorId, "fill", { auditWarnings: true });
-      if (publicationType) await setSetupRecordType(created.id, publicationType, scope).catch((error: unknown) => console.error("[pubsetup] pub type on create failed", error));
+      if (publicationType) {
+        // Nobody sees a notice here: a type that could not be set (no Publications record made) is audited.
+        const typed = await setSetupRecordType(created.id, publicationType, scope).catch((error: unknown) => ({ ok: false as const, error: String(error) }));
+        if (!typed.ok) await audit(scope, "pubsetup.publication.type_not_set", "calendar_publication", created.id, { publicationType, reason: typed.error.slice(0, 200) });
+      }
     });
   }
   scheduleRefresh(scope, [publicationId], await linkedEditorIds(scope.organizationId, publicationId));

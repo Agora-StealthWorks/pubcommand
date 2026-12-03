@@ -143,7 +143,7 @@ export async function syncPair(
   if (!pair) return null;
   const { pub, record } = pair;
   const out: PairSync = { organizationId: record.organizationId, brandId: record.brandId, calendarPublicationId: record.id, ispyPublicationId: pub.id, setup: {}, registry: {}, issuesRepointed: 0, listMappingsRepointed: 0, calendarPromosRepointed: 0, nameMismatch: null, repaired: false, warnings: [] };
-  const setupData: { name?: string; code?: string } = {};
+  const setupData: { name?: string; code?: string; tier?: null } = {};
   const registryData: { name?: string; aliases?: string[]; code?: string; funnel?: string } = {};
 
   const registryName = pub.name.trim();
@@ -198,11 +198,15 @@ export async function syncPair(
     out.warnings.push({ kind: "code_mismatch", message: `${record.name} has code ${record.code} in Publication Setup and ${registryCode} in Publications.` });
   }
 
-  // Old Tier → type, only into a registry publication with no type (never when staff saved the registry side).
+  // Old Tier → type, once: only into a registry publication with no type (never when staff saved the registry side),
+  // then the Tier is cleared, so a type someone clears later is never brought back from it.
   const tier = (record.tier ?? "").trim();
-  if (!pub.funnel && tier && direction !== "registry" && ownsRegistry) {
-    const parsed = parseTypeInput(await loadPublicationTypes(), LEGACY_TIER_TYPE[tier.toLowerCase()] ?? tier);
-    if ("key" in parsed && parsed.key) registryData.funnel = parsed.key;
+  if (tier && ownsRegistry) {
+    if (!pub.funnel && direction !== "registry") {
+      const parsed = parseTypeInput(await loadPublicationTypes(), LEGACY_TIER_TYPE[tier.toLowerCase()] ?? tier);
+      if ("key" in parsed && parsed.key) registryData.funnel = parsed.key;
+    }
+    setupData.tier = null;
   }
 
   if (Object.keys(setupData).length) {
@@ -215,6 +219,7 @@ export async function syncPair(
     }
     if (setupData.name) out.setup.name = [record.name, setupData.name];
     if (setupData.code) out.setup.code = [record.code, setupData.code];
+    if (setupData.tier === null) out.setup.tier = [record.tier, null];
   }
   if (Object.keys(registryData).length) {
     await tx.ispyPublication.update({ where: { id: pub.id }, data: registryData });
@@ -258,13 +263,13 @@ async function auditWarnings(targetType: string, targetId: string, warnings: Syn
   );
 }
 
-/** After a sync changed a record's name or code: re-teach the Brain and refresh the brand's websites (as a Setup save does). */
+/** After a sync changed a record's name, code or old Tier: re-teach the Brain and refresh the brand's websites (as a Setup save does). */
 async function refreshSetupSide(r: PairSync, actorId: string | null): Promise<void> {
   if (!Object.keys(r.setup).length) return;
   await refreshRecord(r.organizationId, r.brandId, r.calendarPublicationId, actorId);
 }
 
-async function refreshRecord(organizationId: string, brandId: string, calendarPublicationId: string, actorId: string | null): Promise<void> {
+export async function refreshRecord(organizationId: string, brandId: string, calendarPublicationId: string, actorId: string | null): Promise<void> {
   try {
     const [{ refreshPublication }, { notifyBrandSites }] = await Promise.all([import("../pubsetup/teach"), import("../websites/api")]);
     await refreshPublication({ organizationId, brandId, publicationId: calendarPublicationId, actorId });
