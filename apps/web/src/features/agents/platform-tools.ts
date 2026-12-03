@@ -573,7 +573,8 @@ export const PLATFORM_TOOLS: Tool[] = [
     description: "Invite a person (by email) to an organization with a role (role slug or name; default User). They sign in with a sign-in link or 'Forgot your password?'. Uses a seat. Needs a reason.",
     inputSchema: { type: "object", properties: { ...orgArgRequired, email: { type: "string" }, role: { type: "string" }, ...reasonArg }, required: ["organization", "email", "reason"], additionalProperties: false },
     effect: "admin",
-    available: admin,
+    // Platform Admin only (not a Custom platform agent): the one people tool any agent has (AGENT_NEVER).
+    available: (ctx) => admin(ctx) && ctx.level === "platform_admin",
     run: async (ctx, args) => {
       const org = await findOrganization(str(args, "organization", 100));
       const email = str(args, "email", 200)?.trim() ?? "";

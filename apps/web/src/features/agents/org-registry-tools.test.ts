@@ -49,7 +49,7 @@ function subject(orgId: string, permissions: string[], membershipBrandId: string
 const orgCtx = (permissions = ["pubsetup.manage", "performance.read"]) =>
   ({
     scope: "organization",
-    level: "custom", effects: ["read", "write", "delete", "admin"], allowAdminActions: false,
+    level: "custom", effects: ["read", "write", "delete", "admin"], accessFromRole: true,
     organization: { id: ids.orgA, slug: `ora-${S.toLowerCase()}`, name: `Org A ${S}` },
     agent: { id: "agent-a", name: "Org A agent", platform: "claude", userId: ids.agentUser, ownerUserId: ids.agentUser },
     subject: subject(ids.orgA, permissions),

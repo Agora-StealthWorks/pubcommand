@@ -29,11 +29,8 @@ export type AgentContext = {
   effects: readonly ToolEffect[];
   /** Custom level only: its stored custom access (cleaned). */
   customAccess?: CustomAgentAccess | null;
-  /**
-   * Derived, kept for older code: a platform agent whose level allows admin changes.
-   * @deprecated Use agentAllows(ctx, "admin").
-   */
-  allowAdminActions: boolean;
+  /** Organization agents set up before levels: access kept from their membership role. */
+  accessFromRole?: boolean;
   organization: { id: string; slug: string; name: string };
   origin: string;
   host: string;
@@ -156,11 +153,12 @@ export async function authenticateAgent(request: Request): Promise<{ ok: true; c
 }
 
 /** The level fields of an AgentContext, from an ai_agents row. */
-export function agentLevelFields(row: { scope: "organization" | "platform"; level: string; customAccess?: unknown; accessFromRole?: boolean }): Pick<AgentContext, "level" | "effects" | "customAccess" | "allowAdminActions"> {
+export function agentLevelFields(row: { scope: "organization" | "platform"; level: string; customAccess?: unknown; accessFromRole?: boolean }): Pick<AgentContext, "level" | "effects" | "customAccess" | "accessFromRole"> {
   const level: AgentLevel = isAgentLevel(row.level) ? row.level : "custom";
   const customAccess = level === "custom" ? parseCustomAccess(row.customAccess) : null;
-  const effects = agentEffects({ level, scope: row.scope, customAccess, accessFromRole: row.scope === "organization" && row.accessFromRole === true });
-  return { level, effects, customAccess, allowAdminActions: row.scope === "platform" && effects.includes("admin") };
+  const accessFromRole = row.scope === "organization" && row.accessFromRole === true;
+  const effects = agentEffects({ level, scope: row.scope, customAccess, accessFromRole });
+  return { level, effects, customAccess, accessFromRole };
 }
 
 export { agentAllows };

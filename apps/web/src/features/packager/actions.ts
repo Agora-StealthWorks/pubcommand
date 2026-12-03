@@ -1,5 +1,6 @@
 "use server";
 
+import { assertAgentMay } from "@/lib/auth";
 import { brandProfile, can } from "@pubcommand/core";
 import { tenantDb, type Prisma } from "@pubcommand/db";
 import { after } from "next/server";
@@ -265,6 +266,7 @@ export async function restoreVersion(formData: FormData) {
 }
 
 export async function removeComponent(formData: FormData) {
+  await assertAgentMay("delete", "promo-studio");
   const { ctx, loaded, back } = await target(formData, "promo.write");
   const component = componentOf(loaded, formData);
   if (!component) redirect(back);
@@ -305,6 +307,7 @@ export async function reopenPackage(formData: FormData) {
 }
 
 export async function deletePackage(formData: FormData) {
+  await assertAgentMay("delete", "promo-studio");
   const { ctx, loaded } = await target(formData, "promo.write");
   await tenantDb(ctx.resolved.id).promoPackage.updateMany({ where: { id: loaded.pkg.id }, data: { deletedAt: new Date() } });
   await auditPromoWrite(ctx.scope, { action: "package.deleted", targetType: "promo_package", targetId: loaded.pkg.id });

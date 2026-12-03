@@ -255,7 +255,7 @@ export async function setFormStatus(formData: FormData) {
 }
 
 export async function deleteForm(formData: FormData) {
-  await assertAgentMay("delete");
+  await assertAgentMay("delete", "forms");
   const ctx = await formsContext("forms.write");
   const form = await ownForm(ctx, text(formData, "formId", 40));
   if (text(formData, "confirm", 200) !== form.title) redirect(`/forms/${form.id}?tab=settings&error=Type the form's title to delete it.`);
@@ -356,7 +356,7 @@ export async function saveTheme(formData: FormData) {
 }
 
 export async function deleteTheme(formData: FormData) {
-  await assertAgentMay("delete");
+  await assertAgentMay("delete", "forms");
   const ctx = await formsContext("forms.write");
   const db = tenantDb(ctx.resolved.id);
   const themeId = text(formData, "themeId", 40);
@@ -394,7 +394,7 @@ export async function updateFolder(formData: FormData) {
 }
 
 export async function deleteFolder(formData: FormData) {
-  await assertAgentMay("delete");
+  await assertAgentMay("delete", "forms");
   const ctx = await formsContext("forms.write");
   const folderId = text(formData, "folderId", 40);
   if (!UUID_RE.test(folderId)) redirect("/forms");
@@ -410,7 +410,7 @@ export async function deleteFolder(formData: FormData) {
 
 /** The ONLY path that destroys respondent data. Admin tier (forms.export), explicit scope, title echo for "all". */
 export async function deleteResponses(formData: FormData) {
-  await assertAgentMay("delete");
+  await assertAgentMay("delete", "forms");
   const ctx = await formsContext("forms.read", "forms.export");
   const form = await ownForm(ctx, text(formData, "formId", 40));
   const back = `/forms/${form.id}/results`;
@@ -547,7 +547,7 @@ export async function saveMirror(formData: FormData) {
 }
 
 export async function deleteMirror(formData: FormData) {
-  await assertAgentMay("delete");
+  await assertAgentMay("delete", "forms");
   const ctx = await formsContext("forms.write", "forms.export");
   const form = await ownForm(ctx, text(formData, "formId", 40));
   const db = tenantDb(ctx.resolved.id);

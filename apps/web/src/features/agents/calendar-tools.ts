@@ -574,6 +574,7 @@ export const CALENDAR_TOOLS: Tool[] = [
       "Delete an event or issue: it goes to the brand's trash (calendar_trash) and can be restored with calendar_restore. For a repeating event, series_scope following also trashes every later occurrence and ends the series there. A deleted promo leaves the pipeline (events and issues keep their dates) and cannot be restored here.",
     inputSchema: { type: "object", properties: { ...where, ...kindArg, id: { type: "string" }, ...seriesScopeArg }, required: ["kind", "id"], additionalProperties: false },
     effect: "delete",
+    permission: "editorial.write",
     undo: "calendar_restore (it waits in the Calendar Trash)",
     available: canWrite,
     run: async (ctx, args) => {
@@ -613,6 +614,7 @@ export const CALENDAR_TOOLS: Tool[] = [
     description: "Bring back a deleted event, issue or repeating series (with the occurrences trashed with it), as Setup → Trash → Restore does.",
     inputSchema: { type: "object", properties: { ...where, kind: { type: "string", enum: ["event", "issue", "series"] }, id: { type: "string" } }, required: ["kind", "id"], additionalProperties: false },
     effect: "delete",
+    permission: "editorial.write",
     undo: "calendar_delete puts it back in the Trash",
     available: canWrite,
     run: async (ctx, args) => {

@@ -110,7 +110,7 @@ export async function aiCheckAction(formData: FormData) {
 }
 
 export async function deleteTestimonialAction(formData: FormData) {
-  await assertAgentMay("delete");
+  await assertAgentMay("delete", "testimonials");
   const id = text(formData, "id", 40);
   const ctx = await testimonialsAction("testimonials.write", `/testimonials/${id}`);
   if (!isUuid(id)) redirect("/testimonials");
@@ -120,7 +120,7 @@ export async function deleteTestimonialAction(formData: FormData) {
 }
 
 export async function deleteFileAction(formData: FormData) {
-  await assertAgentMay("delete");
+  await assertAgentMay("delete", "testimonials");
   const id = text(formData, "id", 40);
   const back = `/testimonials/${id}`;
   const ctx = await testimonialsAction("testimonials.write", back);
@@ -138,7 +138,7 @@ export async function saveViewAction(formData: FormData) {
 }
 
 export async function deleteViewAction(formData: FormData) {
-  await assertAgentMay("delete");
+  await assertAgentMay("delete", "testimonials");
   const ctx = await testimonialsAction("testimonials.write");
   await deleteView(ctx.resolved.id, ctx.brand.id, text(formData, "viewId", 40), ctx.actorId);
   redirect(withMessage("/testimonials", "notice", "View removed."));

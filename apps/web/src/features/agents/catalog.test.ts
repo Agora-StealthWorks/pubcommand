@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { levelAllows, TOOL_EFFECTS } from "@pubcommand/core";
 import { levelToolMatrix, toolCatalog } from "./catalog";
-import { allTools, toolAnnotations, toolOffered } from "./tools";
+import { allTools, toolAnnotations, toolModule, toolOffered } from "./tools";
 import type { AgentContext } from "./context";
 
 describe("toolCatalog (Console → AI Agents → Permissions)", () => {
@@ -26,6 +26,13 @@ describe("toolCatalog (Console → AI Agents → Permissions)", () => {
       expect(properties, tool.name).toHaveProperty("reason");
     }
     for (const tool of allTools().filter((t) => t.effect === "delete")) expect(tool.undo?.trim(), tool.name).toBeTruthy();
+  });
+
+  it("every delete and admin tool organizations get names its app (a Custom agent needs Manage there)", () => {
+    for (const tool of catalog.filter((t) => t.organization && (t.effect === "delete" || t.effect === "admin"))) {
+      const registered = allTools().find((t) => t.name === tool.name)!;
+      expect(toolModule(registered), `${tool.name}: set its permission (or area) to its app`).toBeTruthy();
+    }
   });
 
   it("refuses a delete or admin call without a reason before the tool runs", async () => {

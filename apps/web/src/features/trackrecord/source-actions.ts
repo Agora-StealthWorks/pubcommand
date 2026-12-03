@@ -1,5 +1,6 @@
 "use server";
 
+import { assertAgentMay } from "@/lib/auth";
 import { tenantDb } from "@pubcommand/db";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
@@ -97,6 +98,7 @@ export async function updateSource(formData: FormData) {
 }
 
 export async function deleteSource(formData: FormData) {
+  await assertAgentMay("delete", "performance");
   const { scope, source } = await sourceFrom(formData);
   await tenantDb(scope.organizationId).trackImportSource.updateMany({ where: { id: source.id }, data: { deletedAt: new Date(), tokenEnc: null, autoSync: false } });
   await auditTrack(scope, "trackrecord.source.deleted", "track_import_source", source.id);

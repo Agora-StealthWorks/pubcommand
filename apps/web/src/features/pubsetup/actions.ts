@@ -1,5 +1,6 @@
 "use server";
 
+import { assertAgentMay } from "@/lib/auth";
 import { appendOrgAudit, syncBrandLook, tenantDb, type Prisma } from "@pubcommand/db";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
@@ -67,6 +68,7 @@ export async function savePublication(formData: FormData) {
 }
 
 export async function setPublicationArchived(formData: FormData) {
+  if (formData.get("archive") === "1") await assertAgentMay("delete", "pubsetup");
   const id = idOf(formData, "publicationId");
   const archive = formData.get("archive") === "1";
   const ctx = await pubsetupAction(`/settings/publication-setup/publications/${id}`);
@@ -154,6 +156,7 @@ export async function saveEditor(formData: FormData) {
 }
 
 export async function setEditorArchived(formData: FormData) {
+  if (formData.get("archive") === "1") await assertAgentMay("delete", "pubsetup");
   const id = idOf(formData, "editorId");
   const archive = formData.get("archive") === "1";
   const ctx = await pubsetupAction(`/settings/publication-setup/editors/${id}`);
@@ -183,6 +186,7 @@ export async function linkEditor(formData: FormData) {
 }
 
 export async function unlinkEditor(formData: FormData) {
+  await assertAgentMay("delete", "pubsetup");
   const publicationId = idOf(formData, "publicationId");
   const editorId = idOf(formData, "editorId");
   const back = String(formData.get("back") ?? "") === "editor" ? `/settings/publication-setup/editors/${editorId}` : `/settings/publication-setup/publications/${publicationId}`;

@@ -30,7 +30,7 @@ function orgCtx(permissions: string[], org: "A" | "B" = "A"): AgentContext {
   const brand = org === "A" ? { id: ids.brandA, name: "Alpha Trader", slug: `alpha-${suffix}` } : { id: ids.brandB, name: "Beta Trader", slug: `beta-${suffix}` };
   return {
     scope: "organization",
-    level: "custom", effects: ["read", "write", "delete", "admin"], allowAdminActions: false,
+    level: "custom", effects: ["read", "write", "delete", "admin"], accessFromRole: true,
     organization: { id: organizationId, slug: `cal-${org.toLowerCase()}-${suffix}`, name: `Cal ${org}` },
     origin: "http://localhost:3000",
     host: "localhost:3000",

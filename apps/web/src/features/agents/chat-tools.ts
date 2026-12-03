@@ -62,7 +62,6 @@ export async function staffChatContext(staff: { userId: string; email: string })
     // Reads only: BrainChat never changes anything.
     level: "platform_viewer",
     effects: ["read"],
-    allowAdminActions: false,
     organization: { id: organizationId, slug: CONSOLE_ORG_SLUG, name: CONSOLE_ORG_NAME },
     origin: "",
     host: "",

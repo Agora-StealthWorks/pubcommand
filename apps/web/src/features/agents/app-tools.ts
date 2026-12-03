@@ -18,9 +18,6 @@ import { newBlockId } from "../../../../../modules/funnels/blocks";
  * access of their level (loadAgentSubject); submitting needs a level that allows changes.
  */
 
-/** Changing tools: offered to every agent whose level allows changes (the gate in tools.ts); the app checks its access. */
-export const canSubmit = (): boolean => true;
-
 export async function bridgeAgent(ctx: AgentContext, args: Record<string, unknown>, submitting: boolean): Promise<BridgeAgent & { brands: { id: string; name: string; slug: string; niche: string | null }[] }> {
   const base = { userId: ctx.agent.userId, agentId: ctx.agent.id, tokenId: ctx.tokenId, homeOrganizationId: ctx.organization.id };
   if (ctx.scope === "platform") {
@@ -41,7 +38,6 @@ export async function bridgeAgent(ctx: AgentContext, args: Record<string, unknow
   const brands = await tenantDb(ctx.organization.id).brand.findMany({ where: { id: { in: ctx.brands.map((x) => x.id) } }, orderBy: { name: "asc" }, select: { id: true, name: true, slug: true, niche: true } });
   return { ...base, organizationId: ctx.organization.id, organizationSlug: ctx.organization.slug, brandId: brand?.id ?? null, level: ctx.level, effects: ctx.effects, anyBrand: false, brands };
 }
-
 
 /** The funnel's own brand (an organization agent must have access to it). */
 async function funnelAgent(ctx: AgentContext, args: Record<string, unknown>, submitting: boolean): Promise<{ agent: BridgeAgent; funnelId: string }> {
@@ -140,7 +136,7 @@ export const APP_TOOLS: Tool[] = [
       additionalProperties: false,
     },
     effect: "write",
-    available: canSubmit,
+    available: () => true,
     run: async (ctx, args) => {
       const agent = await bridgeAgent(ctx, args, true);
       const form = typeof args.form === "number" ? args.form : typeof args.form === "string" ? args.form : 0;
@@ -177,7 +173,7 @@ export const APP_TOOLS: Tool[] = [
       additionalProperties: false,
     },
     effect: "write",
-    available: canSubmit,
+    available: () => true,
     run: async (ctx, args) => {
       const { agent, funnelId } = await funnelAgent(ctx, args, true);
       const part = String(args.part ?? "");
@@ -217,7 +213,7 @@ export const APP_TOOLS: Tool[] = [
       additionalProperties: false,
     },
     effect: "write",
-    available: canSubmit,
+    available: () => true,
     run: async (ctx, args) => {
       const { agent, funnelId } = await funnelAgent(ctx, args, true);
       const imageUrl = (str(args, "image_url", 8_000_000) ?? "").trim();

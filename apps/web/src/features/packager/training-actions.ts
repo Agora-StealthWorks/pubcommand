@@ -1,5 +1,6 @@
 "use server";
 
+import { assertAgentMay } from "@/lib/auth";
 import { brandProfile } from "@pubcommand/core";
 import { appendOrgAudit, tenantDb } from "@pubcommand/db";
 import { redirect } from "next/navigation";
@@ -68,6 +69,7 @@ export async function toggleExample(formData: FormData) {
 }
 
 export async function deleteExample(formData: FormData) {
+  await assertAgentMay("delete", "promo-studio");
   const ctx = await promoAction("promo.write", LIB);
   const example = await ownExample(ctx, field(formData, "exampleId", 40));
   await tenantDb(ctx.resolved.id).promoTrainingExample.deleteMany({ where: { id: example.id } });

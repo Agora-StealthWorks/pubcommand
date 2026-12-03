@@ -1,5 +1,6 @@
 "use server";
 
+import { assertAgentMay } from "@/lib/auth";
 import { aiConfigured } from "@pubcommand/ai";
 import { appendOrgAudit, tenantDb } from "@pubcommand/db";
 import { after } from "next/server";
@@ -215,6 +216,7 @@ export async function matchEmailPublishersAction() {
 }
 
 export async function deleteVideo(formData: FormData) {
+  await assertAgentMay("delete", "vidripper");
   const scope = await writeScope("/vidripper");
   const video = await ownVideo(scope, text(formData, "videoId", 40));
   const db = tenantDb(scope.organizationId);
@@ -312,6 +314,7 @@ export async function toggleEntityIgnored(formData: FormData) {
 }
 
 export async function mergeEntityAction(formData: FormData) {
+  await assertAgentMay("delete", "intel");
   const scope = await writeScope(TOPICS);
   const source = await ownTopic(scope, text(formData, "entityId", 40));
   const targetId = text(formData, "targetId", 40);
@@ -321,6 +324,7 @@ export async function mergeEntityAction(formData: FormData) {
 }
 
 export async function deleteEntity(formData: FormData) {
+  await assertAgentMay("delete", "intel");
   const scope = await writeScope(TOPICS);
   const entity = await ownTopic(scope, text(formData, "entityId", 40));
   const db = tenantDb(scope.organizationId);
@@ -361,6 +365,7 @@ export async function saveDigestSettings(formData: FormData) {
 }
 
 export async function removeSlackWebhook() {
+  await assertAgentMay("delete", "intel");
   const scope = await writeScope("/ispy/settings");
   await writeSettings(scope.organizationId, scope.brand.id, { slackWebhookEnc: null });
   await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "intel.settings.slack-removed", targetType: "intel_settings", targetId: scope.brand.id });

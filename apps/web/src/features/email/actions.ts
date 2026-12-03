@@ -1,5 +1,6 @@
 "use server";
 
+import { assertAgentMay } from "@/lib/auth";
 import { can } from "@pubcommand/core";
 import { tenantDb } from "@pubcommand/db";
 import { redirect } from "next/navigation";
@@ -46,6 +47,7 @@ export async function connectResendKeyAction(formData: FormData) {
 }
 
 export async function removeResendKeyAction() {
+  await assertAgentMay("delete", "settings");
   const ctx = await settingsContext({ keyChange: true });
   await removeResendKey(ctx.resolved.id, ctx.auth.user.id);
   back(EMAIL_HREF, "notice", "Resend key removed. Emails now go through PubCommand's address.");

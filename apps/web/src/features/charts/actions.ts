@@ -66,7 +66,7 @@ export async function renameProjectForm(formData: FormData) {
 }
 
 export async function deleteProjectForm(formData: FormData) {
-  await assertAgentMay("delete");
+  await assertAgentMay("delete", "charts");
   const access = await chartsAccess();
   if (!access.ok) redirect(`/charts/projects?error=${encodeURIComponent(access.error)}`);
   const id = field(formData, "projectId", 40);
@@ -82,7 +82,7 @@ export async function deleteProjectForm(formData: FormData) {
 }
 
 export async function deleteChartForm(formData: FormData) {
-  await assertAgentMay("delete");
+  await assertAgentMay("delete", "charts");
   const access = await chartsAccess();
   if (!access.ok) redirect(`/charts/projects?error=${encodeURIComponent(access.error)}`);
   const id = field(formData, "chartId", 40);
@@ -146,7 +146,7 @@ export async function updateTemplateAction(input: { templateId: string; name: st
 }
 
 export async function deleteTemplateForm(formData: FormData) {
-  await assertAgentMay("delete");
+  await assertAgentMay("delete", "charts");
   const access = await chartsAccess();
   if (!access.ok) redirect(`/charts/templates?error=${encodeURIComponent(access.error)}`);
   const id = field(formData, "templateId", 40);
@@ -271,6 +271,7 @@ export async function createApiKeyAction(_previous: ApiKeyState, formData: FormD
 }
 
 export async function revokeApiKeyForm(formData: FormData) {
+  await assertAgentMay("delete", "charts");
   const access = await chartsAccess();
   if (!access.ok) redirect(`/charts/api?error=${encodeURIComponent(access.error)}`);
   if (!access.canManage) redirect("/charts/api?error=Only ChartBuilder admins (charts.write) can revoke API keys.");

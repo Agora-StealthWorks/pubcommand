@@ -44,7 +44,7 @@ export async function movePromoStageAction(formData: FormData) {
 }
 
 export async function deletePromoAction(formData: FormData) {
-  await assertAgentMay("delete");
+  await assertAgentMay("delete", "editorial");
   const ctx = await calendarAction("editorial.write", "/editorial/promos");
   const promo = await ownPromo(ctx, field(formData, "promoId", 40));
   await deletePromoRecord(scopeOf(ctx), promo);

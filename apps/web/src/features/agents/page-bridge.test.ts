@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { makeAgentPass, readAgentPass } from "./assertion";
-import { checkPath, describeForm, destructiveSubmit, readPage, type PageForm } from "./page-bridge";
+import { checkPath, describeForm, destructiveSubmit, readPage, viewPathAllowed, type PageForm } from "./page-bridge";
 import { ToolError } from "./tool-kit";
 
 const previous = process.env.AUTH_SECRET;
@@ -32,6 +32,21 @@ describe("page bridge", () => {
     for (const path of ["/agents", "/agents/approvals", "/account", "/billing", "/settings/domains", "/api/mcp", "/sites/org/x", "//evil.example.com", "funnels"]) {
       expect(() => checkPath(path)).toThrow(ToolError);
     }
+  });
+
+  it("keeps every agent (even one that copied an Owner role) off people, roles and groups", () => {
+    for (const path of ["/settings/users", "/settings/users/abc", "/settings/roles", "/settings/roles/new", "/settings/groups"]) {
+      expect(() => checkPath(path), path).toThrow(ToolError);
+    }
+    expect(checkPath("/settings")).toBe("/settings");
+    expect(viewPathAllowed("/settings/users")).toBe(false);
+  });
+
+  it("read-only browsing never downloads opt-ins, exports, reports or bundles", () => {
+    for (const path of ["/funnels/f1/optins", "/funnels/f1/sms-optins", "/mini-blog/s1/optins", "/websites/signups/export", "/forms/f1/report", "/forms/f1/export", "/support/agents/a1/bundle", "/intel/export"]) {
+      expect(viewPathAllowed(path), path).toBe(false);
+    }
+    for (const path of ["/funnels/f1", "/reporting", "/forms/f1", "/brain"]) expect(viewPathAllowed(path), path).toBe(true);
   });
 
   it("reads a page's text, links and action forms without exposing internal action fields", () => {
@@ -84,5 +99,29 @@ describe("destructive forms (below Admin, the bridge refuses them)", () => {
     expect(destructiveSubmit(form("Post", [go]), go, {})).toBe(true);
     expect(destructiveSubmit(form("Post", [save]), save, { intent: "trash" })).toBe(true);
     expect(destructiveSubmit(form("Post", [save], [["action", "delete_post"]]), save, {})).toBe(true);
+  });
+
+  it("spots discard, clear, reset, unlink, retire and revoke too", () => {
+    for (const label of ["Discard this upload", "Clear", "Reset", "Unlink", "Retire", "Revoke key"]) {
+      const button = { label, name: null, value: null };
+      expect(destructiveSubmit(form("Import", [button]), button, {}), label).toBe(true);
+    }
+  });
+
+  it("reads an icon-only button's aria-label or title, and refuses it when it deletes", () => {
+    const html = `<main>
+      <form><input type="hidden" name="$ACTION_ID_x" value="" /><h2>Discard this upload</h2><button type="submit">Discard this upload</button></form>
+      <form><input type="hidden" name="$ACTION_ID_y" value="" /><input type="hidden" name="id" value="f1" /><button type="submit" aria-label="Delete">×</button></form>
+      <form><input type="hidden" name="$ACTION_ID_z" value="" /><button type="submit" title="Remove file">🗑</button></form>
+    </main>`;
+    const page = readPage("/promos/p1", 200, html);
+    expect(page.forms).toHaveLength(3);
+    const [discard, cross, bin] = page.forms;
+    expect(destructiveSubmit(discard!, discard!.buttons[0]!, {})).toBe(true);
+    expect(cross!.buttons[0]).toMatchObject({ label: "Delete", hint: "Delete" });
+    expect(destructiveSubmit(cross!, cross!.buttons[0]!, {})).toBe(true);
+    // Even when a hint is not the label, it still counts.
+    expect(destructiveSubmit(cross!, { label: "×", name: null, value: null, hint: "Delete" }, {})).toBe(true);
+    expect(destructiveSubmit(bin!, bin!.buttons[0]!, {})).toBe(true);
   });
 });

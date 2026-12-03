@@ -1,4 +1,5 @@
 import {
+  AGENT_NEVER_PERMISSIONS,
   agentLevelPermissions,
   classifyPermissions,
   isAgentLevel,
@@ -161,8 +162,9 @@ export type AgentAccessInput = {
 /**
  * THE one place an AI agent's access in an organization is built (MCP tools and the page bridge).
  *
- * - access_from_role (organization agents set up before levels): exactly loadAccessSubject, the
- *   agent's own membership role, per-app access and groups.
+ * - access_from_role (organization agents set up before levels): loadAccessSubject, the agent's
+ *   own membership role, per-app access and groups, minus AGENT_NEVER_PERMISSIONS (an agent that
+ *   copied an Owner or Admin role still never manages agents, people, roles or domains).
  * - Organization levels (Org Viewer / Editor / Admin, Custom): the agent's own membership must be
  *   active (its brand or workspace limit applies); grants are the level's app permissions over the
  *   organization's entitled apps (agentLevelPermissions: VIEW / EDIT / MANAGE, never agents,
@@ -179,7 +181,12 @@ export async function loadAgentSubject(
   permissionModules: Readonly<Record<string, string>>,
 ): Promise<AccessSubject | null> {
   const platform = agent.scope === "platform";
-  if (!platform && agent.accessFromRole) return loadAccessSubject(organizationId, agent.userId, permissionModules);
+  if (!platform && agent.accessFromRole) {
+    const subject = await loadAccessSubject(organizationId, agent.userId, permissionModules);
+    if (!subject) return null;
+    const never = new Set(AGENT_NEVER_PERMISSIONS);
+    return { ...subject, grants: subject.grants.filter((grant) => !never.has(grant.permission)) };
+  }
   const level: AgentLevel = isAgentLevel(agent.level) ? agent.level : "custom";
   // A level never crosses audiences: an organization agent with a platform level reads nothing.
   if (!platform && isPlatformLevel(level)) return null;

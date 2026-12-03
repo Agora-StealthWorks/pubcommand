@@ -4,6 +4,7 @@ type AnyNode = ReturnType<typeof parseDocument>["children"][number];
 type Element = Extract<AnyNode, { name: string; attribs: Record<string, string> }>;
 import { rootDomain } from "@/lib/auth";
 import { AGENT_HEADER, makeAgentPass } from "./assertion";
+import { AGENT_REFUSED_MESSAGE } from "./agent-guard";
 import { imageFromInput } from "./remote-image";
 import type { AgentLevel, ToolEffect } from "@pubcommand/core";
 import { ToolError } from "./tool-kit";
@@ -38,8 +39,12 @@ export type BridgeAgent = {
   viewOnly?: boolean;
 };
 
-/** Pages agents never use: their own management and approvals, people's accounts, billing and domain purchases. */
-export const BLOCKED_PAGES = ["/agents", "/account", "/billing", "/settings/domains", "/api", "/login", "/logout", "/reset-password", "/sites", "/2fa"];
+/**
+ * Pages agents never use: their own management and approvals, people's accounts, people, roles
+ * and groups (no agent changes who is in an organization or what they may do), billing and
+ * domain purchases.
+ */
+export const BLOCKED_PAGES = ["/agents", "/account", "/billing", "/settings/domains", "/settings/users", "/settings/roles", "/settings/groups", "/api", "/login", "/logout", "/reset-password", "/sites", "/2fa"];
 
 export function checkPath(path: string): string {
   const value = path.trim();
@@ -51,13 +56,14 @@ export function checkPath(path: string): string {
 
 /**
  * Read-only browsing (platform agents): pages that are only blocked for using them (agents,
- * billing, domains) can be viewed. Never sign-in, sign-out, password or 2FA pages, people's
+ * billing, domains, roles and groups) can be viewed; the people list (/settings/users) cannot. Never sign-in, sign-out, password or 2FA pages, people's
  * accounts, the API, token links (/p/...: someone's private review or research link), or any
  * address that does something when opened (unsubscribe, opt-in, click and view tracking,
- * downloads that mark a link used).
+ * downloads that mark a link used), and no exports or downloads of people's details (opt-ins,
+ * sign-ups, form reports, support bundles).
  */
-const VIEW_BLOCKED = ["/account", "/api", "/login", "/logout", "/reset-password", "/sites", "/2fa", "/p", "/.well-known", "/agent-api"];
-const VIEW_BLOCKED_SEGMENT = /\/(sign-in|sign-out|set-password|verify|magic-link|unsubscribe|optin|sms|sync|go|px|submit|progress|zip|draft)(\/|$)/;
+const VIEW_BLOCKED = ["/account", "/settings/users", "/api", "/login", "/logout", "/reset-password", "/sites", "/2fa", "/p", "/.well-known", "/agent-api"];
+const VIEW_BLOCKED_SEGMENT = /\/(sign-in|sign-out|set-password|verify|magic-link|unsubscribe|optins?|sms-optins|sms|sync|go|px|submit|progress|zip|draft|export|report|bundle|download)(\/|$)/;
 
 /** True when a read-only browser may load this path (pages, and their images, styles and scripts). */
 export function viewPathAllowed(pathname: string): boolean {
@@ -154,7 +160,8 @@ function clean(text: string): string {
 const attr = (element: Element, name: string) => element.attribs?.[name];
 
 type FormField = { name: string; type: string; label: string | null; value?: string | string[] | null; checked?: boolean; required?: boolean; options?: { value: string; label: string; selected: boolean }[]; multiple?: boolean };
-export type FormButton = { label: string; name: string | null; value: string | null };
+/** hint: the button's aria-label and title (icon-only buttons, e.g. a "×" whose aria-label is "Delete"). */
+export type FormButton = { label: string; name: string | null; value: string | null; hint?: string | null };
 export type PageForm = { index: number; title: string; fields: FormField[]; buttons: FormButton[]; hidden: [string, string][]; actionFields: [string, string][] };
 
 function labelFor(root: AnyNode[], element: Element): string | null {
@@ -189,7 +196,11 @@ function readForms(dom: AnyNode[]): PageForm[] {
       }
       if (el.name === "button" || type === "submit") {
         if (type === "button" || type === "reset") continue;
-        buttons.push({ label: clean(DomUtils.textContent(el)) || attr(el, "value") || attr(el, "aria-label") || "Submit", name: name || null, value: attr(el, "value") ?? null });
+        const text = clean(DomUtils.textContent(el));
+        const hint = [attr(el, "aria-label"), attr(el, "title")].filter(Boolean).join(" ").trim() || null;
+        // Icon-only buttons ("×", "🗑") are named by their aria-label or title.
+        const label = (/\p{L}/u.test(text) ? text : null) || hint || attr(el, "value") || text || "Submit";
+        buttons.push({ label, name: name || null, value: attr(el, "value") ?? null, ...(hint ? { hint } : {}) });
         continue;
       }
       if (!name) continue;
@@ -270,7 +281,7 @@ export function describeForm(form: PageForm) {
 // ── Submitting a form ───────────────────────────────────────────────────────
 
 /** Words that mark a destructive form, button or intent. Below Admin, the bridge refuses them. */
-export const DESTRUCTIVE = /\b(delete|deleted|deletes|remove|removed|archive|merge|purge|trash)\b/i;
+export const DESTRUCTIVE = /\b(delete|deleted|deletes|remove|removed|removes|archive|merge|purge|trash|discard|discards|clear|reset|unlink|retire|revoke|revokes)\b/i;
 
 /** Field names whose value says what a form does (an editor's intent buttons, hidden action fields). */
 const INTENT_FIELDS = /^(intent|action|_action|op|mode|do)$/i;
@@ -281,7 +292,7 @@ const INTENT_FIELDS = /^(intent|action|_action|op|mode|do)$/i;
  * or an intent-like field's value says so.
  */
 export function destructiveSubmit(form: PageForm, button: FormButton | null, fields: Record<string, unknown>): boolean {
-  const words = [form.title, button?.label, button?.name, button?.value];
+  const words = [form.title, button?.label, button?.hint, button?.name, button?.value];
   for (const [name, value] of [...form.hidden, ...Object.entries(fields)]) if (INTENT_FIELDS.test(name)) words.push(typeof value === "string" ? value : String(value ?? ""));
   return words.some((word) => typeof word === "string" && DESTRUCTIVE.test(word.replace(/[_-]+/g, " ")));
 }
@@ -374,7 +385,7 @@ async function submitFormNow(agent: BridgeAgent, rawPath: string, input: SubmitI
   // Deletes, removals, archives, merges and purges are for Admin levels only.
   const destructive = destructiveSubmit(form, pressed, input.fields ?? {});
   if (destructive && !agent.effects.includes("delete")) {
-    throw new ToolError("This agent's level cannot delete, remove, archive, merge or purge things. Ask an admin in AI Agents MCP to give it an Admin level, or ask a person to do it.");
+    throw new ToolError("This agent's level cannot delete, remove, discard, archive, merge or purge things. Ask an admin in AI Agents MCP to give it an Admin level, or ask a person to do it.");
   }
   if (pressed?.name) body.append(pressed.name, pressed.value ?? "");
   for (const [name, url] of Object.entries(input.files ?? {})) {
@@ -404,9 +415,14 @@ async function submitFormNow(agent: BridgeAgent, rawPath: string, input: SubmitI
       page: { title: after?.title ?? "", text: (after?.text ?? "").slice(0, 4000), links: after?.links.slice(0, 40) ?? [], forms: (after?.forms ?? []).map(describeForm) },
     };
   }
-  if (response.status >= 500) throw new ToolError(`The app could not do that (${response.status}), so the change may not be saved. Open the page to check, then send it again (one form at a time).`);
+  const responseText = await response.text();
+  if (response.status >= 500) {
+    // An action that refused the agent (assertAgentMay) without a page to go back to.
+    if (responseText.includes(AGENT_REFUSED_MESSAGE)) throw new ToolError(AGENT_REFUSED_MESSAGE);
+    throw new ToolError(`The app could not do that (${response.status}), so the change may not be saved. Open the page to check, then send it again (one form at a time).`);
+  }
   // No redirect: the page was shown again (e.g. a form that reports its result in place).
-  const shown = readPage(page.path, response.status, await response.text());
+  const shown = readPage(page.path, response.status, responseText);
   return { result: "shown", message: shown.message.error ?? shown.message.notice ?? null, ...(destructive ? { effect: "delete" as const } : {}), now_at: page.path, page: { title: shown.title, text: shown.text.slice(0, 4000), links: shown.links.slice(0, 40), forms: shown.forms.map(describeForm) } };
 }
 
@@ -421,6 +437,12 @@ export async function callAgentApi(agent: BridgeAgent, path: string, method: "GE
     redirect: "manual",
     signal: AbortSignal.timeout(60_000),
   });
+  // A refused action (assertAgentMay) answers with a redirect carrying ?error=.
+  const location = response.headers.get("location");
+  if (response.status >= 300 && response.status < 400 && location) {
+    const error = new URL(location, "http://x").searchParams.get("error");
+    throw new ToolError(error ?? `The app answered ${response.status}.`);
+  }
   const data = (await response.json().catch(() => null)) as Record<string, unknown> | null;
   if (!response.ok || !data) throw new ToolError(typeof data?.error === "string" ? data.error : `The app answered ${response.status}.`);
   return data;

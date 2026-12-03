@@ -1,5 +1,6 @@
 "use server";
 
+import { assertAgentMay } from "@/lib/auth";
 import { tenantDb } from "@pubcommand/db";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
@@ -140,6 +141,7 @@ export async function addFill(formData: FormData) {
 }
 
 export async function deleteFill(formData: FormData) {
+  await assertAgentMay("delete", "performance");
   const { scope, position, back } = await positionFrom(formData);
   const db = tenantDb(scope.organizationId);
   const fillId = text(formData, "fillId", 40);
