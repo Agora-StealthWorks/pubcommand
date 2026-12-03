@@ -11,7 +11,7 @@ import { askJev, type AiEffort, type ChatActivity, type JevQuestion } from "@pub
 export const TOOL_GROUPS = {
   track_record: { label: "Track Record", tools: ["track_record_publications", "track_record_trades"], question: "Does answering need stock picks or recommendations (who recommended, bought, sold or holds a stock or ticker), trades, open positions, win rates, returns or track records of publications or editors?" },
   promos: { label: "Promos", tools: ["promo_search", "promo_get", "promo_results", "promo_best_performers", "promo_lessons", "promo_model_get"], question: "Does answering need promos, sales letters, promo copy, how promos actually sold (same-list results tier), the best promos, copy lessons (Promo Analyzer) or a Promo Model prediction (band, breakdown, copy factors)?" },
-  sales: { label: "Sales", tools: ["sales_report", "sales_breakdown"], question: "Does answering need sales, orders, revenue or average order value figures?" },
+  sales: { label: "Sales", tools: ["sales_report", "sales_breakdown", "mailings_report", "mailing_send"], question: "Does answering need sales, orders, revenue or average order value figures, or how email sends did (mailed, open or click rates, subject lines, list or offer results)?" },
   ispy: {
     label: "iSpy",
     tools: ["ispy_feed", "ispy_email", "ispy_copy", "ispy_promo", "ispy_promos", "ispy_trends", "ispy_registry", "ispy_routing", "ispy_alerts", "ispy_unsorted", "ispy_list_candidates"],

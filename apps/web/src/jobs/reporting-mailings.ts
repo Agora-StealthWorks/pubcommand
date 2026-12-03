@@ -2,6 +2,7 @@ import { defineJob } from "@/lib/jobs/types";
 import { nyDate } from "@/features/reporting/fields";
 import { matchMailingsToIspy } from "@/features/mailings/ispy-match";
 import { captureMailings, relinkMailings } from "@/features/mailings/sync";
+import { ensureMailingsNotes } from "@/features/mailings/teach";
 
 /**
  * Reporting → Mailings: read the Agora mailing data sheet at 6:15 AM Eastern, link sends that are not linked yet, and
@@ -17,6 +18,12 @@ export const reportingMailings = defineJob({
     if (capture.status === "FAILED") throw new Error(capture.message);
     const relinked = await relinkMailings();
     const matched = await matchMailingsToIspy({ since: nyDate(new Date(), -10) });
-    return { capture: capture.status, sends: capture.sends, relinked: relinked.linked, matched };
+    // The first read teaches the Brain at once; after that the Monday job (mailings.teach) keeps the notes current.
+    // Never fails the read: the sends are saved already, and the Monday job tries again.
+    const taught = await ensureMailingsNotes().catch((error: unknown) => {
+      ctx.log(`First Send results notes failed: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    });
+    return { capture: capture.status, sends: capture.sends, relinked: relinked.linked, matched, taught: taught?.notes ?? null };
   },
 });

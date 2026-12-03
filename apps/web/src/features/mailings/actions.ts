@@ -20,7 +20,11 @@ export async function reviewMailingMatchAction(formData: FormData) {
   if (!/^[0-9a-f-]{36}$/i.test(id) || !["confirmed", "rejected", "review"].includes(decision)) redirect(`${back}${join}error=${encodeURIComponent("Unknown match.")}`);
   const match = await platformTx(async (tx) => {
     const found = await tx.mailingIspyMatch.findUnique({ where: { id }, select: { id: true, sendId: true, ispyEmailId: true } });
-    if (found) await tx.mailingIspyMatch.update({ where: { id }, data: { status: decision, reviewedById: actorId, reviewedAt: new Date() } });
+    if (found) {
+      await tx.mailingIspyMatch.update({ where: { id }, data: { status: decision, reviewedById: actorId, reviewedAt: new Date() } });
+      // The copy's Brain note shows (or drops) this send's results on the next catch-up.
+      await tx.$executeRawUnsafe(`UPDATE ispy_copies SET brain_synced_at = NULL WHERE id = (SELECT copy_id FROM ispy_emails WHERE id = $1::uuid)`, found.ispyEmailId);
+    }
     return found;
   });
   // The morning job can replace a match while the page is open.

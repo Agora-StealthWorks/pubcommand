@@ -43,6 +43,8 @@ export const BRAINCHAT_AGENT_TOOLS = [
   "promo_model_get",
   "sales_report",
   "sales_breakdown",
+  "mailings_report",
+  "mailing_send",
   "support_tutorials_search",
   "support_tutorial_get",
   "changelog_list",

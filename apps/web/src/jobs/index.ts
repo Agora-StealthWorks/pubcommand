@@ -57,6 +57,7 @@ import { publicationsBrainSync } from "./publications-brain-sync";
 import { reportingMailDateBackfill } from "./reporting-mail-date-backfill";
 import { reportingPubSizes } from "./reporting-pub-sizes";
 import { reportingMailings } from "./reporting-mailings";
+import { mailingsTeach } from "./mailings-teach";
 import { liveReportingSnapshot } from "./live-reporting-snapshot";
 import { reportingSalesCapture } from "./reporting-sales-capture";
 import { reportingSalesHistory } from "./reporting-sales-history";
@@ -133,6 +134,7 @@ export const JOBS: JobDefinition[] = [
   reportingMailDateBackfill,
   reportingPubSizes,
   reportingMailings,
+  mailingsTeach,
   liveReportingSnapshot,
   reportingSalesCapture,
   reportingSalesHistory,

@@ -126,6 +126,8 @@ export async function decideCopyType(copyId: string): Promise<void> {
 
 type NoteContext = {
   note: { title: string; body: string };
+  /** The same note for brand Brains: without Agora's results (they need Reporting access). */
+  brandNote: { title: string; body: string };
   feed: string;
   folderKind: string;
   publisherName: string;
@@ -160,6 +162,20 @@ async function noteContext(copyId: string): Promise<NoteContext | null> {
       copy.promoId ? tx.ispyPromo.findUnique({ where: { id: copy.promoId }, select: { advertiserLabel: true, advertiser: { select: { label: true } } } }) : null,
     ]);
     const firstPublisher = publishers.find((p) => p.id === first.publisherId);
+    // Agora's results for the sends this copy matched (Reporting → Mailings), once final: a week after the mail date.
+    const cutoff = new Date(Date.now() - 7 * 86_400_000);
+    const matched = await tx.mailingIspyMatch.findMany({
+      where: { status: { in: ["auto", "confirmed"] }, email: { copyId }, send: { mailDate: { lte: cutoff } } },
+      select: { send: { select: { id: true, mailDate: true, listCode: true, mailed: true, opens: true, clicks: true, revenueCents: true, list: { select: { name: true } } } } },
+    });
+    const results = [...new Map(matched.map((m) => [m.send.id, m.send])).values()].map((s) => ({
+      date: s.mailDate.toISOString().slice(0, 10),
+      list: s.list?.name ?? s.listCode,
+      mailed: s.mailed,
+      opens: s.opens,
+      clicks: s.clicks,
+      revenueCents: Number(s.revenueCents),
+    }));
     const linked: NoteContext["linked"] = [];
     // Group → Publisher (organization) → Brand → Publication: the copy teaches the PubCommand brand
     // of its publication's brand (or the publication's own link), in that brand's organization.
@@ -172,7 +188,7 @@ async function noteContext(copyId: string): Promise<NoteContext | null> {
       if (orgId && !linked.some((l) => l.organizationId === orgId && l.brandId === brandId)) linked.push({ organizationId: orgId, brandId, publication: pub.name });
     }
     for (const p of publishers) if (p.linkedOrganizationId && !linked.some((l) => l.organizationId === p.linkedOrganizationId)) linked.push({ organizationId: p.linkedOrganizationId, brandId: p.linkedBrandId, publication: p.name });
-    const note = copyNote({
+    const noteInput = {
       title: copy.title,
       feed: copy.feed,
       emailType: copy.emailType,
@@ -181,12 +197,16 @@ async function noteContext(copyId: string): Promise<NoteContext | null> {
       extraction: asCopyExtraction(copy.extraction),
       sends: copy.emails.map((e) => ({ date: e.receivedAt, list: e.list?.name ?? null, kind: e.sendKind, subject: e.subject })),
       text: first.textBody,
-    });
+      results,
+    };
+    const note = copyNote(noteInput);
+    // Brand Brains are read by everyone in the organization; Agora's results need Reporting access, so they stay out.
+    const brandNote = results.length ? copyNote({ ...noteInput, results: [] }) : note;
     const kind = first.sendKind === "AFFILIATE" ? "Affiliate" : firstPublisher?.type === "INTERNAL" || linked.length ? "Internal" : "External";
     const firstPublication = publications.find((p) => p.id === first.publicationId);
     const clean = (v: string) => v.replace(/[/\\]/g, "-");
     const path = [firstPublisher?.name ?? "Unknown", firstPublication?.brand?.name, firstPublication?.name].filter((x): x is string => !!x).map(clean).join("/");
-    return { note, feed: copy.feed, folderKind: kind, publisherName: path, linked };
+    return { note, brandNote, feed: copy.feed, folderKind: kind, publisherName: path, linked };
   });
 }
 
@@ -216,8 +236,8 @@ export async function syncCopyNote(copyId: string): Promise<void> {
         organizationId: target.organizationId,
         brandId: target.brandId,
         sourceRef: `ispy-copy:${copyId}`,
-        title: ctx.note.title,
-        body: ctx.note.body,
+        title: ctx.brandNote.title,
+        body: ctx.brandNote.body,
         folder: `Our publications/${target.publication.replace(/[/\\]/g, "-")}`,
         source: "ispy",
         actorId: null,

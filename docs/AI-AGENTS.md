@@ -267,6 +267,10 @@ own organization and need the app's read permission in the brand; platform agent
 - Agora sales (platform callers only; never listed for organization agents): `sales_report`
   (Reporting → Sales grouped by creative code, pub or affiliate for New York dates, with totals; optional `market` all, financial or health; same
   filters as the Reporting page) and `sales_breakdown` (one row broken down).
+- Agora email sends (platform callers only, same Reporting permission as sales): `mailings_report` (Reporting →
+  Mailings for mail dates, grouped by send, list, pub, sender, offer or day: mailed, open and click rates, revenue and
+  revenue per 1,000 mailed, with totals; optional `market` and the page's filters) and `mailing_send` (one send: its
+  offers, its list's last 30 days and the iSpy emails matched to it). BrainChat's router sends both with the sales tools.
 
 **BrainChat** (console, `/brain/chat`) uses these agent tools as well as its own Master Brain tools.
 `features/agents/chat-tools.ts` builds a read-only platform context for the signed-in staff member

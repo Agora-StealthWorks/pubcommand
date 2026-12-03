@@ -13,7 +13,7 @@ import { MAIL_FILTERS, MAIL_GROUPS, MAIL_SEEN, MAIL_SORTS, type MailFilterKey, t
 
 export const MAILS = `(
   WITH RECURSIVE health AS (
-    SELECT p.id FROM ispy_publishers p WHERE p.feed = 'HEALTH' AND p.deleted_at IS NULL
+    SELECT p.id FROM ispy_publishers p WHERE p.feed = 'HEALTH' AND p.deleted_at IS NULL AND NOT (p.type = 'GROUP' AND 'FINPUB' = ANY(p.feeds))
     UNION SELECT c.id FROM ispy_publishers c JOIN health h ON c.parent_id = h.id WHERE c.deleted_at IS NULL
   )
   SELECT s.id, s.mail_date, s.subject, s.list_code, s.elist_raw, s.campaign_type, s.list_type, s.mailed, s.opens, s.clicks,

@@ -7,6 +7,9 @@ export type NoteSend = { date: Date; list: string | null; kind: string; subject:
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const cell = (v: string) => v.replace(/\|/g, "/").replace(/\s+/g, " ").trim();
 
+/** revenueCents null: the note goes to a brand Brain, where revenue is left out (it needs Reporting access). */
+export type SendResult = { date: string; list: string; mailed: number; opens: number; clicks: number; revenueCents: number | null };
+
 export function copyNote(input: {
   title: string;
   feed: string;
@@ -17,6 +20,8 @@ export function copyNote(input: {
   sends: readonly NoteSend[];
   text: string;
   maxTextChars?: number;
+  /** Agora's final results for the sends this copy was matched to (Reporting → Mailings), a week after mailing. */
+  results?: readonly SendResult[];
 }): { title: string; body: string } {
   const sends = [...input.sends].sort((a, b) => a.date.getTime() - b.date.getTime());
   const first = sends[0];
@@ -36,6 +41,18 @@ export function copyNote(input: {
   if (sends.length) {
     lines.push("", "## Sends", "| date | list | kind | subject |", "| --- | --- | --- | --- |");
     for (const s of sends.slice(-50)) lines.push(`| ${day(s.date)} | ${cell(s.list ?? "—")} | ${s.kind.toLowerCase()} | ${cell(s.subject)} |`);
+  }
+  if (input.results?.length) {
+    const results = [...input.results].sort((a, b) => a.date.localeCompare(b.date) || a.list.localeCompare(b.list));
+    const pct = (part: number, whole: number) => (whole > 0 ? `${(Math.round((part / whole) * 1000) / 10).toFixed(1)}%` : "—");
+    const usd = (cents: number) => `$${Math.round(cents / 100).toLocaleString("en-US")}`;
+    const money = results.every((r) => r.revenueCents != null);
+    lines.push("", "## Agora send results", "Agora's results for this copy, from its mailing data (opens and unique clickers ÷ mailed).");
+    lines.push(money ? "| mail date | list | mailed | open | click | revenue | per 1,000 mailed |" : "| mail date | list | mailed | open | click |", money ? "| --- | --- | --- | --- | --- | --- | --- |" : "| --- | --- | --- | --- | --- |");
+    for (const r of results.slice(-20)) {
+      const base = `| ${r.date} | ${cell(r.list)} | ${r.mailed.toLocaleString("en-US")} | ${pct(r.opens, r.mailed)} | ${pct(r.clicks, r.mailed)} |`;
+      lines.push(money && r.revenueCents != null ? `${base} ${usd(r.revenueCents)} | ${r.mailed > 0 ? usd((r.revenueCents / r.mailed) * 1000) : "—"} |` : base);
+    }
   }
   const max = input.maxTextChars ?? 12_000;
   lines.push("", "## Copy", input.text.length > max ? `${input.text.slice(0, max)}\n\n[…cut]` : input.text);

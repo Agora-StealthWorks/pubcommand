@@ -47,6 +47,7 @@ summary: "How to read Agora's daily sales and email send results in the console,
 2. Under **Market**, choose **All** (the default), **Financial** or **Health**. Organizations only see their own market.
 3. Filter, group, sort and open sends the same way as in an organization (see the Reporting tutorial): **Group by** Send, List, Publication, Sender, Offer or Day; click a row for its offers, its subject for the send's page.
 4. On a send's page, **Seen in iSpy** lists the iSpy emails matched to it: **matched**, **confirmed**, or **possible match** (not sure yet).
+5. To ask questions about sends in plain words, use **Master Brain → BrainChat** (for example "Which lists had the best click rate last month?").
 
 ## Check iSpy matches
 
@@ -87,6 +88,7 @@ PubCommand matches each send to the iSpy emails that caught it: an email receive
 
 - AOV is Batch revenue divided by Orders.
 - All amounts are US dollars. Dates are Eastern time.
+- The Master Brain learns from Mailings: every Monday it writes notes in the **Send results** folder (each list's last 90 days against the 90 days before, best subject lines, best-earning offers, and what a good send looks like in each market). An iSpy email matched to a send also shows that send's results in its Brain note once the send is a week old.
 - If yesterday is missing after 11 AM, the Sources page says so. Check the sheet was refreshed and that it is still shared.
 
 ## Common questions

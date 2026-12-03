@@ -34,7 +34,8 @@ export const AI_OFF_NOTE = "The AI check did not run (no AI key is set). Only th
  */
 export async function entityNotes(record: EntityRecord): Promise<(ConflictNote & { updatedAt: Date; folder: string | null; origin: string; source: string })[]> {
   const hits = await listMainBrainNotesByEntity(record.name, { aliases: record.entity.aliases, limit: 60 });
-  const allowed = hits.filter((hit) => !hit.originOrganizationId || (hit.originOrganizationId === record.organizationId && (!hit.originBrandId || hit.originBrandId === record.brandId)));
+  // Send results notes (Reporting → Mailings) are weekly statistics, not facts about the record: never compared.
+  const allowed = hits.filter((hit) => hit.source !== "mailings" && (!hit.originOrganizationId || (hit.originOrganizationId === record.organizationId && (!hit.originBrandId || hit.originBrandId === record.brandId))));
   if (!allowed.length) return [];
   const flagged = await supersededNoteIds(allowed.map((hit) => hit.id));
   const live = allowed.filter((hit) => !flagged.has(hit.id));
