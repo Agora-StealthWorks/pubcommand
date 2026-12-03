@@ -134,13 +134,14 @@ export const ADMIN_NAV: AdminNavEntry[] = [
     ],
   },
   { href: "/track-record", label: "Track Record", permissions: [PLATFORM_PERMISSIONS.viewOrgs] },
-  // Reporting: Agora sales, publication list sizes ("Pub Size") and, for reporting managers, the source sheets.
+  // Reporting: Agora sales, publication list sizes ("Pub Size"), email send results ("Mailings") and, for reporting managers, the source sheets.
   {
     id: "reporting",
     label: "Reporting",
     children: [
       { href: "/reporting", label: "Sales", description: "Agora sales from the daily sales sheet.", permissions: [PLATFORM_PERMISSIONS.viewReporting] },
       { href: "/reporting/publications", label: "Pub Size", description: "Each publication's list size and its growth.", permissions: [PLATFORM_PERMISSIONS.viewReporting] },
+      { href: "/reporting/mailings", label: "Mailings", description: "Agora's results for every email send.", permissions: [PLATFORM_PERMISSIONS.viewReporting] },
       { href: "/reporting/sources", label: "Sources", description: "Which sheets feed Reporting.", permissions: [PLATFORM_PERMISSIONS.manageReporting] },
     ],
   },

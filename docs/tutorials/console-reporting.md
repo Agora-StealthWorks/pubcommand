@@ -43,7 +43,7 @@ summary: "How to read Agora's daily sales and email send results in the console,
 
 ## See email send results (Mailings)
 
-1. Open **Reporting → Mailings**. It shows every send from Agora's daily mailing sheet, for the last 7 days up to yesterday.
+1. Open **Reporting → Mailings** (in the left menu under Reporting, below Pub Size, or the **Mailings** tab). It shows every send from Agora's daily mailing sheet, for the last 7 days up to yesterday.
 2. Under **Market**, choose **All** (the default), **Financial** or **Health**. Organizations only see their own market.
 3. Filter, group, sort and open sends the same way as in an organization (see the Reporting tutorial): **Group by** Send, List, Publication, Sender, Offer or Day; click a row for its offers, its subject for the send's page.
 4. On a send's page, **Seen in iSpy** lists the iSpy emails matched to it: **matched**, **confirmed**, or **possible match** (not sure yet).

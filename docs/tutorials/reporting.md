@@ -39,7 +39,7 @@ The numbers come from PubCommand's daily reports; nobody in your organization ne
 5. Click a row to see its breakdown. Click a column name to sort.
 
 ## See how email sends did (Mailings)
-1. Open **Reporting**, then **Mailings**. It starts on the last 7 days up to yesterday.
+1. Open **Reporting**, then **Mailings** (in the menu under Reporting, below Pub Size). It starts on the last 7 days up to yesterday.
 2. The tiles at the top add up everything you picked: **Sends**, **Mailed**, **Open rate**, **Click rate**, **Revenue** and **Per 1,000 mailed**.
 3. Pick the dates, and any of the filters: **Sender**, **List**, **Publication**, **Campaign type**, **List type**, **Offer** and **Offer owner**. Each has a search box; tick as many as you like. **Clear filters** takes them all back.
 4. Under **iSpy**, pick **Seen** to see only sends an iSpy inbox caught, or **Not seen** for the others.
