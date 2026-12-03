@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 import { strictSafeSchema } from "@pubcommand/ai";
 import type { AgentContext } from "./context";
 import { ISPY_TOOLS } from "./ispy-tools";
+import { toolOffered } from "./tools";
 
 function ctx(input: { scope: "organization" | "platform"; modules?: string[]; grants?: string[]; admin?: boolean }): AgentContext {
   return {
     scope: input.scope,
     allowAdminActions: input.admin ?? false,
+    level: input.admin ? "platform_admin" : input.scope === "platform" ? "platform_viewer" : "custom",
+    effects: input.admin || input.scope !== "platform" ? ["read", "write", "delete", "admin"] : ["read"],
     organization: { id: "00000000-0000-0000-0000-000000000001", slug: "acme", name: "Acme" },
     origin: "https://acme.example.com",
     host: "acme.example.com",
@@ -17,13 +20,13 @@ function ctx(input: { scope: "organization" | "platform"; modules?: string[]; gr
   } as AgentContext;
 }
 
-const names = (c: AgentContext) => ISPY_TOOLS.filter((t) => t.available(c)).map((t) => t.name);
+const names = (c: AgentContext) => ISPY_TOOLS.filter((t) => toolOffered(c, t)).map((t) => t.name);
 
 describe("iSpy agent tools", () => {
   it("have unique names and are read-only except the console send", () => {
     const all = ISPY_TOOLS.map((t) => t.name);
     expect(new Set(all).size).toBe(all.length);
-    expect(ISPY_TOOLS.filter((t) => !t.readOnly).map((t) => t.name)).toEqual(["ispy_send_to_analyzer"]);
+    expect(ISPY_TOOLS.filter((t) => t.effect !== "read").map((t) => t.name)).toEqual(["ispy_send_to_analyzer"]);
   });
 
   it("are hidden from organizations without iSpy", () => {

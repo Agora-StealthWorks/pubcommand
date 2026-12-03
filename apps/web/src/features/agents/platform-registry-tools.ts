@@ -19,7 +19,7 @@ import { reasonOf } from "./platform-org-tools";
 import { ToolError, UUID, str, strings, type Tool } from "./tool-kit";
 
 /**
- * The Publications registry for platform agents with "Can make admin changes": rename publishers, brands,
+ * The Publications registry for Platform Admin agents: rename publishers, brands,
  * publications and gurus, set their aliases, pub codes and funnels, add and edit lists, and link or unlink gurus and
  * publications. Each tool runs the console's own edit code (features/publications/edit.ts, features/ispy/registry-save.ts),
  * so a rename keeps the old name as an alias, pub codes stay unique per publisher, Publication Setup and the Brain
@@ -27,7 +27,8 @@ import { ToolError, UUID, str, strings, type Tool } from "./tool-kit";
  * Find ids with ispy_registry. Deleting and merging records stay with registry_merge_publishers and staff.
  */
 
-const admin = (ctx: AgentContext) => ctx.scope === "platform" && ctx.allowAdminActions;
+/** Platform-only tools; the level gate (tools.ts) checks the effect. */
+const admin = (ctx: AgentContext) => ctx.scope === "platform";
 const platform = (ctx: AgentContext) => ctx.scope === "platform";
 const optionalId = (args: Record<string, unknown>, key: string): string | null => (args[key] === undefined || args[key] === null || args[key] === "" ? null : id(args, key));
 const KINDS = ["EDITORIAL", "DEDICATED"] as const;
@@ -62,7 +63,7 @@ const EDIT_TOOLS: Tool[] = [
       required: ["publisher_id", "reason"],
       additionalProperties: false,
     },
-    readOnly: false,
+    effect: "admin",
     available: admin,
     run: async (ctx, args) => {
       const why = reasonOf(args);
@@ -92,7 +93,7 @@ const EDIT_TOOLS: Tool[] = [
       required: ["brand_id", "reason"],
       additionalProperties: false,
     },
-    readOnly: false,
+    effect: "admin",
     available: admin,
     run: async (ctx, args) => {
       const why = reasonOf(args);
@@ -116,7 +117,7 @@ const EDIT_TOOLS: Tool[] = [
       required: ["publication_id", "reason"],
       additionalProperties: false,
     },
-    readOnly: false,
+    effect: "admin",
     available: admin,
     run: async (ctx, args) => {
       const why = reasonOf(args);
@@ -143,7 +144,7 @@ const EDIT_TOOLS: Tool[] = [
     title: "Edit a registry guru",
     description: "Rename a guru in the Publications registry and/or set their aliases, as their console profile does. The old name stays an alias, and Publication Setup editors who are this guru take the new name. Find the id with ispy_registry. Needs a reason.",
     inputSchema: { type: "object", properties: { guru_id: { type: "string" }, name: { type: "string" }, aliases: aliasProp, reason }, required: ["guru_id", "reason"], additionalProperties: false },
-    readOnly: false,
+    effect: "admin",
     available: admin,
     run: async (ctx, args) => {
       const why = reasonOf(args);
@@ -175,7 +176,7 @@ const EDIT_TOOLS: Tool[] = [
       required: ["reason"],
       additionalProperties: false,
     },
-    readOnly: false,
+    effect: "admin",
     available: admin,
     run: async (ctx, args) => {
       const why = reasonOf(args);
@@ -200,7 +201,7 @@ const EDIT_TOOLS: Tool[] = [
     title: "Link a guru to a publication",
     description: "Put a guru on a registry publication as editor or contributor (or change their role there), as Console → Publications → Manage gurus does. A link set this way is staff-set, so the auto-map job never changes it. Needs a reason.",
     inputSchema: { type: "object", properties: { guru_id: { type: "string" }, publication_id: { type: "string" }, role: { type: "string", enum: ["editor", "contributor"] }, reason }, required: ["guru_id", "publication_id", "reason"], additionalProperties: false },
-    readOnly: false,
+    effect: "admin",
     available: admin,
     run: async (ctx, args) => {
       const why = reasonOf(args);
@@ -237,7 +238,7 @@ const EDIT_TOOLS: Tool[] = [
     title: "Take a guru off a publication",
     description: "Remove a guru's link to a registry publication (the guru and the publication stay), as Manage gurus does. Needs a reason.",
     inputSchema: { type: "object", properties: { guru_id: { type: "string" }, publication_id: { type: "string" }, reason }, required: ["guru_id", "publication_id", "reason"], additionalProperties: false },
-    readOnly: false,
+    effect: "admin",
     available: admin,
     run: async (ctx, args) => {
       const why = reasonOf(args);
@@ -267,7 +268,7 @@ const MORE_TOOLS: Tool[] = [
       required: ["name", "reason"],
       additionalProperties: false,
     },
-    readOnly: false,
+    effect: "admin",
     available: admin,
     run: async (ctx, args) => {
       const why = reasonOf(args);
@@ -301,7 +302,7 @@ const MORE_TOOLS: Tool[] = [
       required: ["publication_id", "reason"],
       additionalProperties: false,
     },
-    readOnly: false,
+    effect: "admin",
     available: admin,
     run: async (ctx, args) => {
       const why = reasonOf(args);
@@ -325,7 +326,8 @@ const MORE_TOOLS: Tool[] = [
     description:
       "Remove (retire) a publication from the Publications registry, the same removal as the console's Remove: a soft delete, its promos lose the link (they show under Unlinked promo fields), its inboxes are retired. Returns an undo batch id: registry_restore with it brings everything back (within 12 hours). For two records of one publication, merge instead (staff). Needs a reason.",
     inputSchema: { type: "object", properties: { publication_id: { type: "string" }, reason }, required: ["publication_id", "reason"], additionalProperties: false },
-    readOnly: false,
+    effect: "delete",
+    undo: "registry_restore with the returned undo_batch (12 hours)",
     available: admin,
     run: async (ctx, args) => {
       const why = reasonOf(args);
@@ -342,7 +344,8 @@ const MORE_TOOLS: Tool[] = [
     title: "Undo a registry removal",
     description: "Undo a registry_retire_publication by its undo_batch (within 12 hours, by the same agent): the publication, its promo links and inboxes come back. Needs a reason.",
     inputSchema: { type: "object", properties: { undo_batch: { type: "string" }, reason }, required: ["undo_batch", "reason"], additionalProperties: false },
-    readOnly: false,
+    effect: "delete",
+    undo: "registry_retire_publication",
     available: admin,
     run: async (ctx, args) => {
       const why = reasonOf(args);
@@ -359,7 +362,7 @@ const MORE_TOOLS: Tool[] = [
     description:
       "Add a brand (franchise) under a registry publisher, optionally linked to a PubCommand brand (linked_brand_id, one of the publisher's organization's brands). With none given, a publisher linked to an organization links it to (or makes) that organization's brand, as the console does. Refused when the publisher already has a brand with that name or alias. Needs a reason.",
     inputSchema: { type: "object", properties: { publisher_id: { type: "string" }, name: { type: "string" }, aliases: aliasProp, linked_brand_id: { type: "string" }, reason }, required: ["publisher_id", "name", "reason"], additionalProperties: false },
-    readOnly: false,
+    effect: "admin",
     available: admin,
     run: async (ctx, args) => {
       const why = reasonOf(args);
@@ -380,7 +383,7 @@ const MORE_TOOLS: Tool[] = [
       required: ["name", "feed", "reason"],
       additionalProperties: false,
     },
-    readOnly: false,
+    effect: "admin",
     available: admin,
     run: async (ctx, args) => {
       const why = reasonOf(args);
@@ -398,7 +401,7 @@ const MORE_TOOLS: Tool[] = [
     title: "List publication types",
     description: "The publication types (Console → Admin Settings → Publication types): key, name, how the Promo Model grades it (front_end, back_end, own, none) and whether it is archived. A publication's type is one of these keys.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async () => {
       const types = sortTypes(await loadPublicationTypes({ fresh: true }));
@@ -416,7 +419,7 @@ const MORE_TOOLS: Tool[] = [
       required: ["reason"],
       additionalProperties: false,
     },
-    readOnly: false,
+    effect: "admin",
     available: admin,
     run: async (ctx, args) => {
       const why = reasonOf(args);

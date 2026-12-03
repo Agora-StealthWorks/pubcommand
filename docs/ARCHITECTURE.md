@@ -33,6 +33,17 @@ The settings module is always entitled so an organization cannot lock itself out
 
 Platform permissions are separate. `platformCan(role, permission)` reads the staff role. An organization role never grants them, even when the email matches the super admin.
 
+### AI agents' access
+
+AI agents never get a person's or a super admin's subject. `loadAgentSubject()`
+(`packages/db/src/access.ts`) is the one choke point: it builds an agent's subject from its level
+(`packages/core/src/agent-levels.ts`: Org/Platform Viewer = each app's View, Editor = Edit,
+Admin = Manage, Custom = per-app levels), minus the permissions no agent ever gets
+(`AGENT_NEVER_PERMISSIONS`). Organization agents set up before levels (`access_from_role`) get
+exactly `loadAccessSubject`. The MCP server (`features/agents/context.ts`) and the page bridge
+(`getOrgContext` in `lib/org.ts`) both use it, and the MCP tools are gated once by effect
+(`toolOffered` in `features/agents/tools.ts`). See `docs/AI-AGENTS.md`.
+
 ### Roles and groups
 
 The grants in an access subject (`loadAccessSubject` in `packages/db/src/access.ts`) come from three places, and `can()` still makes the only decision:

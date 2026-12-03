@@ -1,4 +1,16 @@
-import { agentEmail, hasFullPlatformAccess, isAgentEmail, isAgentPlatform, type AgentPlatform } from "@pubcommand/core";
+import {
+  agentEffects,
+  agentEmail,
+  hasFullPlatformAccess,
+  isAgentEmail,
+  isAgentPlatform,
+  levelsForScope,
+  parseCustomAccess,
+  type AgentLevel,
+  type AgentPlatform,
+  type CustomAgentAccess,
+} from "@pubcommand/core";
+import { Prisma } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import { rawPrisma } from "./client";
 
@@ -12,9 +24,32 @@ import { rawPrisma } from "./client";
 export type CreatedAgent = { agentId: string; userId: string; roleId: string };
 
 /**
- * Add an agent for `ownerUserId`, an active (human) member of the organization. The agent
- * starts with its owner's role (full access as that person) unless `roleId` names another
- * role of the organization; admins narrow it afterwards in AI Agents or Settings → Users.
+ * The stored level columns for an agent (ai_agents.level, custom_access, access_from_role and the
+ * derived allow_admin_actions), checked against its scope. Every save of a level goes through here
+ * so allow_admin_actions stays in step (true only when a platform agent's level allows admin changes).
+ */
+export function agentLevelColumns(input: { scope: "organization" | "platform"; level: AgentLevel; customAccess?: CustomAgentAccess | null }): {
+  level: AgentLevel;
+  customAccess: CustomAgentAccess | typeof Prisma.DbNull;
+  accessFromRole: false;
+  allowAdminActions: boolean;
+} {
+  if (!levelsForScope(input.scope).includes(input.level)) throw new Error("That level is not available for this agent.");
+  const custom = input.level === "custom" ? parseCustomAccess(input.customAccess) : null;
+  const effects = agentEffects({ level: input.level, scope: input.scope, customAccess: custom });
+  return {
+    level: input.level,
+    customAccess: custom ?? Prisma.DbNull,
+    accessFromRole: false,
+    allowAdminActions: input.scope === "platform" && effects.includes("admin"),
+  };
+}
+
+/**
+ * Add an agent for `ownerUserId`, an active (human) member of the organization. With `level`
+ * (normally "org_viewer") the agent gets that level's access (loadAgentSubject). Without it, the
+ * agent keeps the old behaviour: its access comes from its membership role (access_from_role),
+ * its owner's role unless `roleId` names another role of the organization.
  */
 export async function createAgentMember(input: {
   organizationId: string;
@@ -23,8 +58,11 @@ export async function createAgentMember(input: {
   platform: AgentPlatform;
   connection: "oauth" | "key";
   roleId?: string | null;
+  level?: AgentLevel;
+  customAccess?: CustomAgentAccess | null;
   actorId: string;
 }): Promise<CreatedAgent> {
+  const levelColumns = input.level ? agentLevelColumns({ scope: "organization", level: input.level, customAccess: input.customAccess }) : null;
   if (!isAgentPlatform(input.platform)) throw new Error("Choose the agent's AI platform.");
   const name = input.name.trim().replace(/\s+/g, " ").slice(0, 80);
   if (!name) throw new Error("Give the agent a name.");
@@ -54,6 +92,7 @@ export async function createAgentMember(input: {
         name,
         platform: input.platform,
         connection: input.connection,
+        ...(levelColumns ?? { level: "custom", accessFromRole: true }),
         createdById: input.actorId,
       },
     });
@@ -64,7 +103,7 @@ export async function createAgentMember(input: {
         action: "agents.agent.created",
         targetType: "ai_agent",
         targetId: agentId,
-        metadata: { name, platform: input.platform, owner: input.ownerUserId, connection: input.connection },
+        metadata: { name, platform: input.platform, owner: input.ownerUserId, connection: input.connection, level: levelColumns?.level ?? "custom (from role)" },
       },
     });
     return { agentId, userId: user.id, roleId };
@@ -99,9 +138,12 @@ export async function createPlatformAgent(input: {
   name: string;
   platform: AgentPlatform;
   connection: "oauth" | "key";
-  allowAdminActions: boolean;
+  /** platform_viewer | platform_editor | platform_admin | custom. */
+  level: AgentLevel;
+  customAccess?: CustomAgentAccess | null;
   actorId: string;
 }): Promise<{ agentId: string; userId: string }> {
+  const levelColumns = agentLevelColumns({ scope: "platform", level: input.level, customAccess: input.customAccess });
   if (!isAgentPlatform(input.platform)) throw new Error("Choose the agent's AI platform.");
   const name = input.name.trim().replace(/\s+/g, " ").slice(0, 80);
   if (!name) throw new Error("Give the agent a name.");
@@ -121,12 +163,12 @@ export async function createPlatformAgent(input: {
         platform: input.platform,
         connection: input.connection,
         scope: "platform",
-        allowAdminActions: input.allowAdminActions,
+        ...levelColumns,
         createdById: input.actorId,
       },
     });
     await tx.platformAuditLog.create({
-      data: { actorId: input.actorId, action: "agents.platform_agent.created", targetType: "ai_agent", targetId: agentId, metadata: { name, platform: input.platform, allowAdminActions: input.allowAdminActions } },
+      data: { actorId: input.actorId, action: "agents.platform_agent.created", targetType: "ai_agent", targetId: agentId, metadata: { name, platform: input.platform, level: levelColumns.level } },
     });
     return { agentId, userId: user.id };
   });

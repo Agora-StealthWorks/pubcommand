@@ -1,10 +1,10 @@
 import { can, type AccessScope } from "@pubcommand/core";
-import { loadAccessSubject, loadRoleSubject, loadSuperAdminSubject, rawPrisma, resolveOrgBySlug, tenantDb } from "@pubcommand/db";
+import { loadAccessSubject, loadAgentSubject, loadRoleSubject, loadSuperAdminSubject, rawPrisma, resolveOrgBySlug, tenantDb } from "@pubcommand/db";
 import { moduleRegistry } from "@pubcommand/modules";
 import { cookies } from "next/headers";
 import { cache } from "react";
 import { hasFullPlatformAccess, PLATFORM_PERMISSIONS, platformCan } from "@pubcommand/core";
-import { readAgentPassFromRequest, readImpersonation, readSession, readStaff, staffReady } from "./auth";
+import { readAgentFromRequest, readImpersonation, readSession, readStaff, staffReady } from "./auth";
 import { agentSettings } from "@/features/agents/data";
 import { narrowSubject } from "@/features/agents/view-as";
 import { CONSOLE_ORG_SLUG, ensureConsoleOrganization } from "./console-workspace";
@@ -43,26 +43,33 @@ export const getOrgContext = cache(async (slug: string) => {
   if (resolved.suspendedAt) {
     return { kind: "suspended" as const, request, resolved, auth, impersonatingHere };
   }
-  let subject = await loadAccessSubject(resolved.id, effectiveUserId, moduleRegistry.permissionModules());
-  if (!subject && !impersonatingHere) {
-    // Platform super admins and admins can open every organization without being a member.
-    const staff = await readStaff(auth.user.id);
-    if (hasFullPlatformAccess(staff?.role) && staffReady(staff, auth.session)) {
-      subject = await loadSuperAdminSubject(resolved.id, auth.user.id, moduleRegistry.permissionModules());
+  // An AI agent using the app (MCP page bridge). Its access is built from its level by the one
+  // choke point, loadAgentSubject (never the super admin subject); an agent never publishes when
+  // the organization holds AI agents' posts for approval (AI Agents → Settings).
+  const requestAgent = await readAgentFromRequest();
+  const agentPass = requestAgent?.pass ?? null;
+  if (agentPass && agentPass.o !== resolved.id) return { kind: "forbidden" as const, request, resolved, auth, impersonatingHere };
+  let subject: Awaited<ReturnType<typeof loadAccessSubject>> = null;
+  if (requestAgent && agentPass) {
+    const modules = moduleRegistry.permissionModules();
+    const { agent } = requestAgent;
+    // A platform agent's read-only browsing (screenshots, QA) sees pages as a Platform Admin would:
+    // the pass never runs a server action or sends anything (lib/auth.ts).
+    const access = agent.scope === "platform" && agentPass.v ? { ...agent, level: "platform_admin", accessFromRole: false } : agent;
+    const own = await loadAgentSubject(resolved.id, { userId: auth.user.id, ...access }, modules);
+    // Viewing the app as a role (platform agents, read-only): that role's access, narrowed to the
+    // agent's own, never more.
+    subject = agentPass.r ? narrowSubject(await loadRoleSubject(resolved.id, auth.user.id, agentPass.r, modules), own) : own;
+  } else {
+    subject = await loadAccessSubject(resolved.id, effectiveUserId, moduleRegistry.permissionModules());
+    if (!subject && !impersonatingHere) {
+      // Platform super admins and admins can open every organization without being a member.
+      const staff = await readStaff(auth.user.id);
+      if (hasFullPlatformAccess(staff?.role) && staffReady(staff, auth.session)) {
+        subject = await loadSuperAdminSubject(resolved.id, auth.user.id, moduleRegistry.permissionModules());
+      }
     }
   }
-  // An AI agent using the app (MCP page bridge): a platform agent with admin changes works with
-  // full access in the organization; an agent never publishes when the organization holds AI
-  // agents' posts for approval (AI Agents → Settings).
-  const agentPass = await readAgentPassFromRequest();
-  if (agentPass && agentPass.o !== resolved.id) return { kind: "forbidden" as const, request, resolved, auth, impersonatingHere };
-  if (agentPass?.r) {
-    // A platform agent viewing the app as a role (read-only): that role's access, narrowed to the
-    // agent's full access, never its own membership or more.
-    const modules = moduleRegistry.permissionModules();
-    const [role, full] = await Promise.all([loadRoleSubject(resolved.id, auth.user.id, agentPass.r, modules), loadSuperAdminSubject(resolved.id, auth.user.id, modules)]);
-    subject = narrowSubject(role, full);
-  } else if (!subject && agentPass?.s) subject = await loadSuperAdminSubject(resolved.id, auth.user.id, moduleRegistry.permissionModules());
   if (subject && agentPass && !(await agentSettings(resolved.id)).allowPublishing) subject = withoutPublishing(subject);
   if (!subject) return { kind: "forbidden" as const, request, resolved, auth, impersonatingHere };
   const brands = await tenantDb(resolved.id).brand.findMany({

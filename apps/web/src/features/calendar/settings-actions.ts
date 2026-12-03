@@ -1,5 +1,6 @@
 "use server";
 
+import { assertAgentMay } from "@/lib/auth";
 import { appendOrgAudit, tenantDb, type Prisma } from "@pubcommand/db";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
@@ -121,6 +122,7 @@ export async function saveListMappingAction(formData: FormData) {
 }
 
 export async function deleteListMappingAction(formData: FormData) {
+  await assertAgentMay("delete");
   const ctx = await calendarAction("editorial.write", "/editorial/stats");
   if (!SEND_STATS_ENABLED) redirect(SETUP);
   const id = field(formData, "mappingId", 40);
@@ -132,6 +134,7 @@ export async function deleteListMappingAction(formData: FormData) {
 // ── Trash ───────────────────────────────────────────────────────────────────
 
 export async function trashSeriesAction(formData: FormData) {
+  await assertAgentMay("delete");
   const ctx = await calendarAction("editorial.write");
   const seriesId = field(formData, "seriesId", 40);
   if (!UUID.test(seriesId)) redirect("/editorial");
@@ -153,6 +156,7 @@ export async function restoreAction(formData: FormData) {
 }
 
 export async function purgeAction(formData: FormData) {
+  await assertAgentMay("delete");
   const ctx = await calendarAction("editorial.write", `${SETUP}?tab=trash`);
   const kind = field(formData, "kind", 10);
   const id = field(formData, "id", 40);

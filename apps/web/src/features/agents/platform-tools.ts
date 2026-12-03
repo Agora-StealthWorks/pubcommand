@@ -26,14 +26,15 @@ import { ToolError, UUID, limit, oneOf, str, uuid, type Tool } from "./tool-kit"
  * Tools only platform agents get: a SUPER_ADMIN's agent on the admin console host.
  * - Master Brain: search, read, list, save (the same Master Brain staff use in the console).
  * - Platform monitoring (read-only): organizations, users, audit logs, jobs, AI usage, agents.
- * - Admin actions, only when the agent's "Can make admin changes" is on. Each one needs a reason
+ * - Admin actions, only for Platform Admin agents. Each one needs a reason
  *   and is in the platform audit log under the agent. Nothing irreversible or security-sensitive
  *   (no deletes or purges, passwords, 2FA, impersonation, staff changes, domains).
  */
 
 const NOTE_NICHES: readonly NoteNiche[] = ["finance", "health", "general"];
 const platform = (ctx: AgentContext) => ctx.scope === "platform";
-const admin = (ctx: AgentContext) => ctx.scope === "platform" && ctx.allowAdminActions;
+/** Platform-only tools; the level gate (tools.ts) checks the effect. */
+const admin = (ctx: AgentContext) => ctx.scope === "platform";
 const DAY = 86_400_000;
 const notAgent = { email: { not: { endsWith: `@${AGENT_EMAIL_DOMAIN}` } } };
 
@@ -81,7 +82,7 @@ export const PLATFORM_TOOLS: Tool[] = [
       required: ["query"],
       additionalProperties: false,
     },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async (_ctx, args) => {
       const query = str(args, "query", 300)?.trim();
@@ -115,7 +116,7 @@ export const PLATFORM_TOOLS: Tool[] = [
     title: "Read a Master Brain note",
     description: "One Master Brain note in full.",
     inputSchema: { type: "object", properties: { note_id: { type: "string" } }, required: ["note_id"], additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async (_ctx, args) => {
       const note = await getMainNote(uuid(args, "note_id")!);
@@ -143,7 +144,7 @@ export const PLATFORM_TOOLS: Tool[] = [
     title: "List the Master Brain",
     description: "Without folder: totals, folders and sources of the Master Brain. With folder: its newest notes.",
     inputSchema: { type: "object", properties: { folder: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 100 } }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async (_ctx, args) => {
       const folder = str(args, "folder", 200)?.trim();
@@ -178,7 +179,7 @@ export const PLATFORM_TOOLS: Tool[] = [
       required: ["title", "body"],
       additionalProperties: false,
     },
-    readOnly: false,
+    effect: "write",
     available: platform,
     run: async (ctx, args) => {
       const title = str(args, "title", 200)?.replace(/\s+/g, " ").trim();
@@ -224,7 +225,7 @@ export const PLATFORM_TOOLS: Tool[] = [
     title: "Platform overview",
     description: "Health of the whole platform: organizations, people, staff, AI agents, failed jobs, AI usage and the Master Brain.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async () => {
       const since = new Date(Date.now() - DAY);
@@ -264,7 +265,7 @@ export const PLATFORM_TOOLS: Tool[] = [
       properties: { search: { type: "string" }, status: { type: "string", enum: ["active", "suspended", "deleted", "all"] }, limit: { type: "integer", minimum: 1, maximum: 100 } },
       additionalProperties: false,
     },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async (_ctx, args) => {
       const status = oneOf(args, "status", ["active", "suspended", "deleted", "all"] as const, "active");
@@ -300,7 +301,7 @@ export const PLATFORM_TOOLS: Tool[] = [
     title: "Get an organization",
     description: "One organization in detail: plan, apps it has, people and their roles, AI agents, brands, AI usage (30 days) and its latest activity.",
     inputSchema: { type: "object", properties: { ...orgArgRequired }, required: ["organization"], additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async (_ctx, args) => {
       const org = await findOrganization(str(args, "organization", 100));
@@ -346,7 +347,7 @@ export const PLATFORM_TOOLS: Tool[] = [
     title: "List users",
     description: "People on the platform (not agents), with their organizations and staff role. Filter by words in the email or name.",
     inputSchema: { type: "object", properties: { search: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 100 } }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async (_ctx, args) => {
       const search = str(args, "search", 100)?.trim();
@@ -377,7 +378,7 @@ export const PLATFORM_TOOLS: Tool[] = [
     title: "Platform audit log",
     description: "What staff (and platform agents) did on the platform, newest first. Filter by an action prefix, e.g. org., staff., agents.",
     inputSchema: { type: "object", properties: { action: { type: "string" }, days: { type: "integer", minimum: 1, maximum: 365 }, limit: { type: "integer", minimum: 1, maximum: 100 } }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async (_ctx, args) => {
       const action = str(args, "action", 80)?.trim();
@@ -397,7 +398,7 @@ export const PLATFORM_TOOLS: Tool[] = [
     title: "Organization activity",
     description: "An organization's own activity log, newest first.",
     inputSchema: { type: "object", properties: { ...orgArgRequired, action: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 100 } }, required: ["organization"], additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async (_ctx, args) => {
       const org = await findOrganization(str(args, "organization", 100));
@@ -413,7 +414,7 @@ export const PLATFORM_TOOLS: Tool[] = [
     title: "Background jobs",
     description: "The scheduled background jobs and their recent runs. Filter by job name or status (running, done, failed, skipped). With a job name, each run includes its result summary (details).",
     inputSchema: { type: "object", properties: { job: { type: "string" }, status: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 100 } }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async (_ctx, args) => {
       const job = str(args, "job", 100)?.trim();
@@ -435,7 +436,7 @@ export const PLATFORM_TOOLS: Tool[] = [
     title: "AI usage",
     description: "PubCommand's own AI usage (tokens) by organization and app over the last N days. AI agents' usage is on their owners' accounts and is not here.",
     inputSchema: { type: "object", properties: { days: { type: "integer", minimum: 1, maximum: 365 }, organization: { type: "string", description: "Only this organization (slug or id)." } }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async (_ctx, args) => {
       const days = Math.min(Math.max(Number(args.days ?? 30) || 30, 1), 365);
@@ -465,7 +466,7 @@ export const PLATFORM_TOOLS: Tool[] = [
     title: "List AI agents",
     description: "Every AI agent on the platform (organization agents and platform agents): owner, platform, status, last activity and calls in the last 24 hours.",
     inputSchema: { type: "object", properties: { organization: { type: "string", description: "Only this organization (slug or id)." } }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async (_ctx, args) => {
       const org = args.organization ? await findOrganization(str(args, "organization", 100)) : null;
@@ -503,13 +504,13 @@ export const PLATFORM_TOOLS: Tool[] = [
     },
   },
 
-  // ── Admin actions (platform agents with "Can make admin changes") ─────────
+  // ── Admin actions (Platform Admin agents) ─────────
   {
     name: "suspend_organization",
     title: "Suspend or resume an organization",
     description: "Suspend an organization (its people cannot use it; nothing is deleted) or resume it. Needs a reason.",
     inputSchema: { type: "object", properties: { ...orgArgRequired, suspend: { type: "boolean", description: "true to suspend, false to resume." }, ...reasonArg }, required: ["organization", "suspend", "reason"], additionalProperties: false },
-    readOnly: false,
+    effect: "admin",
     available: admin,
     run: async (ctx, args) => {
       const org = await findOrganization(str(args, "organization", 100));
@@ -525,7 +526,7 @@ export const PLATFORM_TOOLS: Tool[] = [
     title: "Change an organization's plan",
     description: "Move an organization to another plan (by plan key or name). Needs a reason.",
     inputSchema: { type: "object", properties: { ...orgArgRequired, plan: { type: "string", description: "Plan key or name." }, ...reasonArg }, required: ["organization", "plan", "reason"], additionalProperties: false },
-    readOnly: false,
+    effect: "admin",
     available: admin,
     run: async (ctx, args) => {
       const org = await findOrganization(str(args, "organization", 100));
@@ -549,7 +550,7 @@ export const PLATFORM_TOOLS: Tool[] = [
       required: ["organization", "app", "access", "reason"],
       additionalProperties: false,
     },
-    readOnly: false,
+    effect: "admin",
     available: admin,
     run: async (ctx, args) => {
       const org = await findOrganization(str(args, "organization", 100));
@@ -571,7 +572,7 @@ export const PLATFORM_TOOLS: Tool[] = [
     title: "Invite a person to an organization",
     description: "Invite a person (by email) to an organization with a role (role slug or name; default User). They sign in with a sign-in link or 'Forgot your password?'. Uses a seat. Needs a reason.",
     inputSchema: { type: "object", properties: { ...orgArgRequired, email: { type: "string" }, role: { type: "string" }, ...reasonArg }, required: ["organization", "email", "reason"], additionalProperties: false },
-    readOnly: false,
+    effect: "admin",
     available: admin,
     run: async (ctx, args) => {
       const org = await findOrganization(str(args, "organization", 100));
@@ -601,7 +602,7 @@ export const PLATFORM_TOOLS: Tool[] = [
       required: ["job", "reason"],
       additionalProperties: false,
     },
-    readOnly: false,
+    effect: "admin",
     available: admin,
     run: async (ctx, args) => {
       const job = str(args, "job", 100)?.trim() ?? "";

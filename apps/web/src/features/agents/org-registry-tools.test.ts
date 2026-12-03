@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { platformTx, rawPrisma, tenantDb } from "@pubcommand/db";
 import type { AccessSubject } from "@pubcommand/core";
 import type { AgentContext } from "./context";
+import { toolOffered } from "./tools";
 
 // Outside a request: work scheduled for after the response is dropped (Brain notes, websites).
 vi.mock("next/server", () => ({ after: () => undefined }));
@@ -48,14 +49,14 @@ function subject(orgId: string, permissions: string[], membershipBrandId: string
 const orgCtx = (permissions = ["pubsetup.manage", "performance.read"]) =>
   ({
     scope: "organization",
-    allowAdminActions: false,
+    level: "custom", effects: ["read", "write", "delete", "admin"], allowAdminActions: false,
     organization: { id: ids.orgA, slug: `ora-${S.toLowerCase()}`, name: `Org A ${S}` },
     agent: { id: "agent-a", name: "Org A agent", platform: "claude", userId: ids.agentUser, ownerUserId: ids.agentUser },
     subject: subject(ids.orgA, permissions),
     brands: [{ id: ids.brandA, name: `Brand A ${S}`, slug: `ora-${S.toLowerCase()}` }],
   }) as unknown as AgentContext;
 
-const platformCtx = { scope: "platform", allowAdminActions: false, brands: [], organization: { id: "c", slug: "pubcommand-console", name: "Console" }, agent: { id: "p", name: "Platform", platform: "claude", userId: "u", ownerUserId: "u" } } as unknown as AgentContext;
+const platformCtx = { scope: "platform", level: "platform_viewer", effects: ["read"], allowAdminActions: false, brands: [], organization: { id: "c", slug: "pubcommand-console", name: "Console" }, agent: { id: "p", name: "Platform", platform: "claude", userId: "u", ownerUserId: "u" } } as unknown as AgentContext;
 
 const run = async (name: string, args: Record<string, unknown>, ctx: AgentContext = orgCtx()) => (await tool(name).run(ctx, args)).data as Record<string, unknown>;
 
@@ -115,12 +116,12 @@ describe("organization agents and the Publications registry", () => {
   it("is only for organization agents with Publication Setup admin rights, and has no delete or merge tool", () => {
     const names = ORG_REGISTRY_TOOLS.map((t) => t.name);
     expect(names.filter((n) => /delete|remove|merge|archive/.test(n))).toEqual([]);
-    expect(tool("list_registry_publications").available(orgCtx())).toBe(true);
-    expect(tool("create_registry_publication").available(orgCtx(["performance.read"]))).toBe(false);
-    expect(tool("update_registry_publication").available(platformCtx)).toBe(false);
-    expect(tool("pub_sizes").available(orgCtx(["pubsetup.manage"]))).toBe(false);
-    expect(tool("pub_sizes").available(orgCtx(["performance.read"]))).toBe(true);
-    expect(tool("pub_sizes").available(platformCtx)).toBe(true);
+    expect(toolOffered(orgCtx(), tool("list_registry_publications"))).toBe(true);
+    expect(toolOffered(orgCtx(["performance.read"]), tool("create_registry_publication"))).toBe(false);
+    expect(toolOffered(platformCtx, tool("update_registry_publication"))).toBe(false);
+    expect(toolOffered(orgCtx(["pubsetup.manage"]), tool("pub_sizes"))).toBe(false);
+    expect(toolOffered(orgCtx(["performance.read"]), tool("pub_sizes"))).toBe(true);
+    expect(toolOffered(platformCtx, tool("pub_sizes"))).toBe(true);
   });
 
   it("lists and reads only its own organization's publications", async () => {

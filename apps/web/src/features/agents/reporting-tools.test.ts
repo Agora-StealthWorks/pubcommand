@@ -5,6 +5,7 @@ import { platformTx, Prisma } from "@pubcommand/db";
 import type { AgentContext } from "./context";
 import { REPORTING_TOOLS } from "./reporting-tools";
 import { ToolError } from "./tool-kit";
+import { toolOffered } from "./tools";
 
 /**
  * Platform agents and Reporting: they read the setup and the sales; with "Can make admin changes" they set the sheet
@@ -15,7 +16,7 @@ import { ToolError } from "./tool-kit";
 process.env.DATABASE_URL ??= "postgresql://postgres:postgres@127.0.0.1:5432/pubcommand";
 
 const ctx = (allowAdminActions: boolean, scope: "platform" | "organization" = "platform") =>
-  ({ scope, allowAdminActions, agent: { id: randomUUID(), name: "Test agent", platform: "claude", userId: randomUUID(), ownerUserId: randomUUID() } }) as unknown as AgentContext;
+  ({ scope, allowAdminActions, level: allowAdminActions ? "platform_admin" : "platform_viewer", effects: allowAdminActions ? ["read", "write", "delete", "admin"] : ["read"], agent: { id: randomUUID(), name: "Test agent", platform: "claude", userId: randomUUID(), ownerUserId: randomUUID() } }) as unknown as AgentContext;
 const tool = (name: string) => REPORTING_TOOLS.find((t) => t.name === name)!;
 let saved: { id: string; spreadsheetId: string; sheets: string[]; tab: string; headers: string[]; mapping: Prisma.JsonValue }[] = [];
 const A = "1abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNO1";
@@ -48,9 +49,9 @@ afterAll(async () => {
 
 describe("Reporting tools for platform agents", () => {
   it("are platform-only, and the changing ones need admin changes", () => {
-    expect(REPORTING_TOOLS.every((t) => !t.available(ctx(true, "organization")))).toBe(true);
-    expect(REPORTING_TOOLS.filter((t) => t.available(ctx(false))).map((t) => t.name)).toEqual(["reporting_status", "reporting_sales"]);
-    expect(REPORTING_TOOLS.filter((t) => t.available(ctx(true))).length).toBe(REPORTING_TOOLS.length);
+    expect(REPORTING_TOOLS.every((t) => !toolOffered(ctx(true, "organization"), t))).toBe(true);
+    expect(REPORTING_TOOLS.filter((t) => toolOffered(ctx(false), t)).map((t) => t.name)).toEqual(["reporting_status", "reporting_sales"]);
+    expect(REPORTING_TOOLS.filter((t) => toolOffered(ctx(true), t)).length).toBe(REPORTING_TOOLS.length);
   });
 
   it("read the sales, grouped and opened", async () => {

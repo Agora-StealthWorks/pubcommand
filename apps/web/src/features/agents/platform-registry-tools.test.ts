@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { rawPrisma } from "@pubcommand/db";
 import type { AgentContext } from "./context";
+import { toolOffered } from "./tools";
 
 /**
  * The registry tools for platform agents with admin changes: rename a publication (old name kept as an alias) and set
@@ -21,7 +22,7 @@ const S = randomBytes(4).toString("hex");
 const ids = { publisher: "", pub: "", guru: "", list: "", agentUser: randomUUID() };
 const made = { pubs: [] as string[], brands: [] as string[], gurus: [] as string[], types: [] as string[] };
 const ctx = (allowAdminActions: boolean, scope: "platform" | "organization" = "platform") =>
-  ({ scope, allowAdminActions, agent: { id: randomUUID(), name: "Registry agent", platform: "grok", userId: ids.agentUser, ownerUserId: "o" } }) as unknown as AgentContext;
+  ({ scope, allowAdminActions, level: allowAdminActions ? "platform_admin" : "platform_viewer", effects: allowAdminActions ? ["read", "write", "delete", "admin"] : ["read"], agent: { id: randomUUID(), name: "Registry agent", platform: "grok", userId: ids.agentUser, ownerUserId: "o" } }) as unknown as AgentContext;
 const run = async (name: string, args: Record<string, unknown>) => (await tool(name).run(ctx(true), args)).data as Record<string, unknown>;
 
 beforeAll(async () => {
@@ -51,9 +52,9 @@ afterAll(async () => {
 describe("registry tools for platform agents", () => {
   it("are only for platform agents with admin changes, and need a reason", async () => {
     for (const t of PLATFORM_REGISTRY_TOOLS) {
-      expect(t.available(ctx(false))).toBe(t.readOnly);
-      expect(t.available(ctx(true, "organization"))).toBe(false);
-      expect(t.available(ctx(true))).toBe(true);
+      expect(toolOffered(ctx(false), t)).toBe(t.effect === "read");
+      expect(toolOffered(ctx(true, "organization"), t)).toBe(false);
+      expect(toolOffered(ctx(true), t)).toBe(true);
     }
     await expect(run("registry_update_publication", { publication_id: ids.pub, name: "x" })).rejects.toThrow(/reason/);
     await expect(run("registry_update_publication", { publication_id: "ABH", reason: "fix the name" })).rejects.toThrow(/id/);

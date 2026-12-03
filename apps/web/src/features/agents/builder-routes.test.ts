@@ -20,7 +20,7 @@ const ALL = ["forms.read", "forms.write", "forms.export", "research.read", "rese
 
 vi.mock("@/lib/auth", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  readAgentPassFromRequest: async () => (state.pass ? { u: ids.user, o: state.actingAs?.id, b: state.actingAs?.brandId, s: false } : null),
+  readAgentPassFromRequest: async () => (state.pass ? { u: ids.user, o: state.actingAs?.id, b: state.actingAs?.brandId, l: "org_editor" } : null),
 }));
 vi.mock("@/lib/request", () => ({ currentRequest: async () => ({ site: { kind: "org", slug: state.actingAs!.slug }, origin: "http://localhost", host: "localhost", pathname: "/" }) }));
 vi.mock("@/lib/org", () => ({

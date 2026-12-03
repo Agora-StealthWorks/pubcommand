@@ -87,7 +87,7 @@ const TRACK_RECORD_TOOLS: Tool[] = [
     description:
       "A brand's tracked publications (Track Record) with their record: trades opened and closed, win rate, average and weighted return, days held, benchmark and best trade, this week, last week, month to date, year to date and since inception. Returns are percentages.",
     inputSchema: { type: "object", properties: { ...orgArgs }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: readableFor("performance.read"),
     run: async (ctx, args) => {
       const t = await target(ctx, args, "performance.read");
@@ -127,7 +127,7 @@ const TRACK_RECORD_TOOLS: Tool[] = [
       required: ["publication"],
       additionalProperties: false,
     },
-    readOnly: true,
+    effect: "read",
     available: readableFor("performance.read"),
     run: async (ctx, args) => {
       const t = await target(ctx, args, "performance.read");
@@ -208,7 +208,7 @@ const PROMO_TOOLS: Tool[] = [
     description:
       "A brand's promos (merged duplicates left out), newest first. Each row: predicted (Promo Model v1 band low/middle/high, percentile 0-100 in its front-end or back-end bucket, context pre_mail or backtest; null if never scored), results_tier (the real-results tier from the same-list pull rank: Top 10%, Upper, Middle, Lower, Bottom 10%; null when no result yet), mail_month, bucket, creative code, publisher and gurus. legacy_score is the retired 1-10 score, only when an old analysis had one. Search by title, publisher, publication, creative code or guru. No sales or revenue.",
     inputSchema: { type: "object", properties: { ...orgArgs, query: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 100, description: "Default 25." } }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: readableFor("promo.read"),
     run: async (ctx, args) => {
       const t = await target(ctx, args, "promo.read");
@@ -250,7 +250,7 @@ const PROMO_TOOLS: Tool[] = [
     description:
       "One promo with Promo Model v1 data: breakdown (big idea, mechanism, offer...), prediction (band, percentile, the copy / product-average / head-to-head parts with details, pre_mail or backtest, late, model version), results from the same-list pull (rank 0-100, tier, lists, measured), the top 8 held copy factors that moved the prediction (helps or hurts), versions and codes. iris_results are the imported IRIS result rows. legacy_review is the retired 1-10 review, only for old analyses that still have a scorecard. Merged duplicates point to the promo they were merged into.",
     inputSchema: { type: "object", properties: { ...orgArgs, promo_id: { type: "string" } }, required: ["promo_id"], additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: readableFor("promo.read"),
     run: async (ctx, args) => {
       const t = await target(ctx, args, "promo.read");
@@ -311,7 +311,7 @@ const PROMO_TOOLS: Tool[] = [
       },
       additionalProperties: false,
     },
-    readOnly: true,
+    effect: "read",
     available: readableFor("promo.read"),
     run: async (ctx, args) => {
       const t = await target(ctx, args, "promo.read");
@@ -363,7 +363,7 @@ const PROMO_TOOLS: Tool[] = [
     description:
       "A brand's best promos (merged duplicates left out): first those whose same-list results are Top 10% or Upper, by pull rank (basis \"results\"); then promos with no result yet that the Promo Model predicts High, by percentile (basis \"predicted\"). Each with headline, bucket, tier, prediction and mail month. Promos starred as best performers in the old Analyzer follow as a separate legacy_starred list. Never uses the retired 1-10 score.",
     inputSchema: { type: "object", properties: { ...orgArgs, limit: { type: "integer", minimum: 1, maximum: 50, description: "Default 12." } }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: readableFor("promo.read"),
     run: async (ctx, args) => {
       const t = await target(ctx, args, "promo.read");
@@ -404,7 +404,7 @@ const PROMO_TOOLS: Tool[] = [
     title: "Promo Analyzer: lessons",
     description: "The brand's copy lessons from the Promo Analyzer's Lessons page (what works and what to fix, learned from reviews and results), pinned first.",
     inputSchema: { type: "object", properties: { ...orgArgs, limit: { type: "integer", minimum: 1, maximum: 100, description: "Default 30." } }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: readableFor("promo.read"),
     run: async (ctx, args) => {
       const t = await target(ctx, args, "promo.read");
@@ -447,7 +447,7 @@ const SALES_TOOLS: Tool[] = [
     description:
       "Agora sales (Reporting → Sales) for a date range, grouped by creative code, pub (item code) or affiliate, highest revenue first: orders, revenue (dollars) and average order value, with totals. Platform only.",
     inputSchema: { type: "object", properties: { ...salesFilterArgs, ...groupArg, limit: { type: "integer", minimum: 1, maximum: 100, description: "Groups to list (default 25); totals cover every group." } }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: (ctx) => ctx.scope === "platform",
     run: async (_ctx, args) => {
       const view = salesView(args);
@@ -468,7 +468,7 @@ const SALES_TOOLS: Tool[] = [
     title: "Agora sales breakdown",
     description: "One row of sales_report broken down: a creative code by IRIS page, vendor and link; a pub by creative code; an affiliate by pub. Same date and filters as sales_report. Platform only.",
     inputSchema: { type: "object", properties: { ...salesFilterArgs, ...groupArg, key: { type: "string", description: "The creative code, item code or affiliate to break down." } }, required: ["key"], additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: (ctx) => ctx.scope === "platform",
     run: async (_ctx, args) => {
       const view = salesView(args);
@@ -506,7 +506,7 @@ const TICKER_TOOLS: Tool[] = [
       required: ["symbol"],
       additionalProperties: false,
     },
-    readOnly: true,
+    effect: "read",
     available: readableFor("performance.read"),
     run: async (ctx, args) => {
       const symbol = (str(args, "symbol", 12) ?? "").trim().toUpperCase().replace(/^\$/, "");

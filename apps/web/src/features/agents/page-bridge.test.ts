@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { makeAgentPass, readAgentPass } from "./assertion";
-import { checkPath, describeForm, readPage } from "./page-bridge";
+import { checkPath, describeForm, destructiveSubmit, readPage, type PageForm } from "./page-bridge";
 import { ToolError } from "./tool-kit";
 
 const previous = process.env.AUTH_SECRET;
@@ -11,7 +11,7 @@ afterAll(() => {
   process.env.AUTH_SECRET = previous;
 });
 
-const pass = { u: "user", o: "org", h: "org", a: "agent", t: "token", b: null, s: false };
+const pass = { u: "user", o: "org", h: "org", a: "agent", t: "token", b: null, l: "org_viewer" };
 
 describe("agent passes", () => {
   it("round-trip, and refuse tampering and expiry", () => {
@@ -19,7 +19,7 @@ describe("agent passes", () => {
     expect(readAgentPass(value, 1_000_500)).toMatchObject(pass);
     expect(readAgentPass(value, 1_000_000 + 121_000)).toBeNull();
     const [body, signature] = value.split(".");
-    const forged = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(body!, "base64url").toString()), s: true })).toString("base64url");
+    const forged = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(body!, "base64url").toString()), l: "org_admin" })).toString("base64url");
     expect(readAgentPass(`${forged}.${signature}`, 1_000_500)).toBeNull();
     expect(readAgentPass("garbage", 1_000_500)).toBeNull();
     expect(readAgentPass(null)).toBeNull();
@@ -63,5 +63,26 @@ describe("page bridge", () => {
     expect(form.buttons).toEqual([{ label: "Create", name: "intent", value: "create" }]);
     expect(form.hidden).toEqual({ siteId: "s1" });
     expect(JSON.stringify(form)).not.toContain("$ACTION");
+  });
+});
+
+describe("destructive forms (below Admin, the bridge refuses them)", () => {
+  const form = (title: string, buttons: PageForm["buttons"], hidden: PageForm["hidden"] = []): PageForm => ({ index: 0, title, fields: [], buttons, hidden, actionFields: [["$ACTION_ID_1", ""]] });
+  const save = { label: "Save", name: "intent", value: "save" };
+
+  it("spots delete, remove, archive, merge, purge and trash in a button, the form or an intent", () => {
+    expect(destructiveSubmit(form("Edit funnel", [save]), save, {})).toBe(false);
+    // Words in ordinary content never count.
+    expect(destructiveSubmit(form("Edit funnel", [save]), save, { body: "Remove the old intro and merge the two paragraphs." })).toBe(false);
+    for (const label of ["Delete", "Remove page", "Archive", "Merge into…", "Purge", "Move to trash"]) {
+      const button = { label, name: null, value: null };
+      expect(destructiveSubmit(form("Funnel", [button]), button, {}), label).toBe(true);
+    }
+    const confirm = { label: "Confirm", name: null, value: null };
+    expect(destructiveSubmit(form("Delete this form", [confirm]), confirm, {})).toBe(true);
+    const go = { label: "Go", name: "intent", value: "delete" };
+    expect(destructiveSubmit(form("Post", [go]), go, {})).toBe(true);
+    expect(destructiveSubmit(form("Post", [save]), save, { intent: "trash" })).toBe(true);
+    expect(destructiveSubmit(form("Post", [save], [["action", "delete_post"]]), save, {})).toBe(true);
   });
 });

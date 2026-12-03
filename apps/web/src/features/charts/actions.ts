@@ -1,5 +1,6 @@
 "use server";
 
+import { assertAgentMay } from "@/lib/auth";
 import { appendOrgAudit, tenantDb, type Prisma } from "@pubcommand/db";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
@@ -65,6 +66,7 @@ export async function renameProjectForm(formData: FormData) {
 }
 
 export async function deleteProjectForm(formData: FormData) {
+  await assertAgentMay("delete");
   const access = await chartsAccess();
   if (!access.ok) redirect(`/charts/projects?error=${encodeURIComponent(access.error)}`);
   const id = field(formData, "projectId", 40);
@@ -80,6 +82,7 @@ export async function deleteProjectForm(formData: FormData) {
 }
 
 export async function deleteChartForm(formData: FormData) {
+  await assertAgentMay("delete");
   const access = await chartsAccess();
   if (!access.ok) redirect(`/charts/projects?error=${encodeURIComponent(access.error)}`);
   const id = field(formData, "chartId", 40);
@@ -143,6 +146,7 @@ export async function updateTemplateAction(input: { templateId: string; name: st
 }
 
 export async function deleteTemplateForm(formData: FormData) {
+  await assertAgentMay("delete");
   const access = await chartsAccess();
   if (!access.ok) redirect(`/charts/templates?error=${encodeURIComponent(access.error)}`);
   const id = field(formData, "templateId", 40);

@@ -59,6 +59,9 @@ export async function staffChatContext(staff: { userId: string; email: string })
   if (!subject) return null;
   return {
     scope: "platform",
+    // Reads only: BrainChat never changes anything.
+    level: "platform_viewer",
+    effects: ["read"],
     allowAdminActions: false,
     organization: { id: organizationId, slug: CONSOLE_ORG_SLUG, name: CONSOLE_ORG_NAME },
     origin: "",
@@ -110,6 +113,6 @@ export function agentChatTools(ctx: AgentContext, options: { staffRole: Platform
   return (options.names ?? BRAINCHAT_AGENT_TOOLS).flatMap((name) => {
     if (!sales && SALES_TOOL_NAMES.includes(name)) return [];
     const tool = findTool(ctx, name);
-    return tool && tool.readOnly ? [toChatTool(tool, ctx)] : [];
+    return tool && tool.effect === "read" ? [toChatTool(tool, ctx)] : [];
   });
 }

@@ -1,11 +1,11 @@
 import { brandProfile } from "@pubcommand/core";
-import { loadSuperAdminSubject, rawPrisma, tenantDb } from "@pubcommand/db";
+import { loadAgentSubject, rawPrisma, tenantDb } from "@pubcommand/db";
 import { moduleRegistry } from "@pubcommand/modules";
 import { visibleApps } from "@/lib/apps";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
 import { pickBrand, scopeFor, type AgentContext } from "./context";
 import { callAgentApi, describeForm, openPage, submitForm, type BridgeAgent } from "./page-bridge";
-import { ToolError, UUID, str, type Tool } from "./tool-kit";
+import { ToolError, requireEffect, UUID, str, type Tool } from "./tool-kit";
 import { roleSlugIn } from "./view-as";
 import { unknownEditorFields } from "../../../../../modules/funnels/editor-fields";
 import { newBlockId } from "../../../../../modules/funnels/blocks";
@@ -14,17 +14,17 @@ import { newBlockId } from "../../../../../modules/funnels/blocks";
  * Using the apps: list_app_pages, open_page and submit_form let an agent work in any app the way a
  * person does (funnels, forms, calendar, testimonials, research, …), through the app's own pages
  * and server actions (features/agents/page-bridge.ts). Organization agents work in their own
- * organization with their own access. Platform agents name an organization and work there with
- * full access; submitting needs "Can make admin changes".
+ * organization with their own access. Platform agents name an organization and work there with the
+ * access of their level (loadAgentSubject); submitting needs a level that allows changes.
  */
 
-/** Changing tools: every organization agent (the app checks its access); platform agents only with "Can make admin changes". */
-export const canSubmit = (ctx: AgentContext) => ctx.scope === "organization" || ctx.allowAdminActions;
+/** Changing tools: offered to every agent whose level allows changes (the gate in tools.ts); the app checks its access. */
+export const canSubmit = (): boolean => true;
 
 export async function bridgeAgent(ctx: AgentContext, args: Record<string, unknown>, submitting: boolean): Promise<BridgeAgent & { brands: { id: string; name: string; slug: string; niche: string | null }[] }> {
   const base = { userId: ctx.agent.userId, agentId: ctx.agent.id, tokenId: ctx.tokenId, homeOrganizationId: ctx.organization.id };
   if (ctx.scope === "platform") {
-    if (submitting && !ctx.allowAdminActions) throw new ToolError('This platform agent is read-only. A super admin can turn on "Can make admin changes" in the console.');
+    if (submitting) requireEffect(ctx, "write");
     const wanted = (str(args, "organization", 100) ?? "").trim().toLowerCase();
     if (!wanted) throw new ToolError("organization is required (slug or id).");
     const org = await rawPrisma().organization.findFirst({ where: { deletedAt: null, suspendedAt: null, NOT: { slug: CONSOLE_ORG_SLUG }, OR: [{ slug: wanted }, ...(UUID.test(wanted) ? [{ id: wanted }] : [])] }, select: { id: true, slug: true } });
@@ -33,13 +33,13 @@ export async function bridgeAgent(ctx: AgentContext, args: Record<string, unknow
     const b = str(args, "brand", 100)?.trim().toLowerCase();
     const brand = b ? brands.find((x) => x.id === b || x.slug === b || x.name.toLowerCase() === b) : brands[0];
     if (b && !brand) throw new ToolError(`No brand "${b}" there. Brands: ${brands.map((x) => x.name).join(", ")}.`);
-    return { ...base, organizationId: org.id, organizationSlug: org.slug, brandId: brand?.id ?? null, fullAccess: true, brands };
+    return { ...base, organizationId: org.id, organizationSlug: org.slug, brandId: brand?.id ?? null, level: ctx.level, effects: ctx.effects, anyBrand: true, brands };
   }
   if (args.organization) throw new ToolError("organization is only for platform agents. You work in your own organization.");
   const brand = args.brand ? pickBrand(ctx, args.brand) : (ctx.brands[0] ?? null);
   if (args.brand && !brand) throw new ToolError("No brand by that name you can work in. Call list_brands.");
   const brands = await tenantDb(ctx.organization.id).brand.findMany({ where: { id: { in: ctx.brands.map((x) => x.id) } }, orderBy: { name: "asc" }, select: { id: true, name: true, slug: true, niche: true } });
-  return { ...base, organizationId: ctx.organization.id, organizationSlug: ctx.organization.slug, brandId: brand?.id ?? null, fullAccess: false, brands };
+  return { ...base, organizationId: ctx.organization.id, organizationSlug: ctx.organization.slug, brandId: brand?.id ?? null, level: ctx.level, effects: ctx.effects, anyBrand: false, brands };
 }
 
 
@@ -49,7 +49,7 @@ async function funnelAgent(ctx: AgentContext, args: Record<string, unknown>, sub
   const funnelId = (str(args, "funnel", 40) ?? "").trim().toLowerCase();
   if (!UUID.test(funnelId)) throw new ToolError("funnel must be the funnel's id (from /funnels or its page address).");
   const row = await tenantDb(agent.organizationId).funnel.findFirst({ where: { id: funnelId, deletedAt: null }, select: { brandId: true } });
-  if (!row || (!agent.fullAccess && !ctx.brands.some((b) => b.id === row.brandId))) throw new ToolError("No funnel with that id you can work on.");
+  if (!row || (!agent.anyBrand && !ctx.brands.some((b) => b.id === row.brandId))) throw new ToolError("No funnel with that id you can work on.");
   return { agent: { ...agent, brandId: row.brandId }, funnelId };
 }
 
@@ -66,11 +66,14 @@ export const APP_TOOLS: Tool[] = [
     title: "List the apps",
     description: "The apps you can use in the organization (funnels, forms, calendar, websites, research…) and their pages. Open one with open_page.",
     inputSchema: { type: "object", properties: { ...where }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: () => true,
     run: async (ctx, args) => {
       const agent = await bridgeAgent(ctx, args, false);
-      const subject = ctx.scope === "platform" ? await loadSuperAdminSubject(agent.organizationId, ctx.agent.userId, moduleRegistry.permissionModules()) : ctx.subject;
+      const subject =
+        ctx.scope === "platform"
+          ? await loadAgentSubject(agent.organizationId, { userId: ctx.agent.userId, scope: "platform", level: ctx.level, customAccess: ctx.customAccess }, moduleRegistry.permissionModules())
+          : ctx.subject;
       if (!subject) throw new ToolError("That organization is not available.");
       const brand = agent.brands.find((b) => b.id === agent.brandId) ?? null;
       const scope = ctx.scope === "platform" ? { organizationId: agent.organizationId, brandId: agent.brandId } : scopeFor(ctx, agent.brandId);
@@ -100,7 +103,7 @@ export const APP_TOOLS: Tool[] = [
       required: ["path"],
       additionalProperties: false,
     },
-    readOnly: true,
+    effect: "read",
     available: () => true,
     run: async (ctx, args) => {
       const asRole = args.as_role !== undefined && args.as_role !== null && args.as_role !== "";
@@ -136,7 +139,7 @@ export const APP_TOOLS: Tool[] = [
       required: ["path", "form"],
       additionalProperties: false,
     },
-    readOnly: false,
+    effect: "write",
     available: canSubmit,
     run: async (ctx, args) => {
       const agent = await bridgeAgent(ctx, args, true);
@@ -145,7 +148,8 @@ export const APP_TOOLS: Tool[] = [
       const files = args.files && typeof args.files === "object" && !Array.isArray(args.files) ? Object.fromEntries(Object.entries(args.files as Record<string, unknown>).map(([k, v]) => [k, String(v)])) : undefined;
       const result = await submitForm(agent, str(args, "path", 500) ?? "", { form, fields, button: str(args, "button", 100), files });
       if (result.result === "error") throw new ToolError(`The app said: ${result.message}`);
-      return { data: result, targetType: "page", targetId: result.now_at.slice(0, 200) };
+      // A destructive form (admins only) is logged as such in the agent's activity.
+      return { data: result, targetType: result.effect === "delete" ? "page_delete" : "page", targetId: result.now_at.slice(0, 200) };
     },
   },
   {
@@ -154,7 +158,7 @@ export const APP_TOOLS: Tool[] = [
     description:
       "The funnel builder's Design tab (header, page, content box, tiles, footer, fonts, logo, legal links, Forms theme), Home page blocks and Offer section blocks as JSON, plus the choices they can use (forms, SMS forms, module and page targets, themes, fonts: the keys design.page.font and design.page.headingFont accept, with their names, headingFont null = same as body; design_options and block_options: the allowed values of every option field) and every block type with its fields. Also returns preview_links: signed links that show the draft without signing in (open them in a browser to check or screenshot your work). Change what you need and send it back with save_funnel_editor.",
     inputSchema: { type: "object", properties: { funnel: { type: "string", description: "The funnel id." }, organization: where.organization }, required: ["funnel"], additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: () => true,
     run: async (ctx, args) => {
       const { agent, funnelId } = await funnelAgent(ctx, args, false);
@@ -172,7 +176,7 @@ export const APP_TOOLS: Tool[] = [
       required: ["funnel", "part", "data"],
       additionalProperties: false,
     },
-    readOnly: false,
+    effect: "write",
     available: canSubmit,
     run: async (ctx, args) => {
       const { agent, funnelId } = await funnelAgent(ctx, args, true);
@@ -212,7 +216,7 @@ export const APP_TOOLS: Tool[] = [
       required: ["funnel"],
       additionalProperties: false,
     },
-    readOnly: false,
+    effect: "write",
     available: canSubmit,
     run: async (ctx, args) => {
       const { agent, funnelId } = await funnelAgent(ctx, args, true);

@@ -4,9 +4,10 @@ import { BRAINCHAT_AGENT_TOOLS, agentChatTools, toChatTool } from "./chat-tools"
 import type { AgentContext } from "./context";
 import { INSIGHT_TOOLS, SALES_TOOL_NAMES } from "./insight-tools";
 import { ALWAYS_TOOLS, TOOL_GROUPS } from "../brain-chat/router";
+import { toolOffered } from "./tools";
 
 /** A platform context: every platform tool is available (the subject is never consulted for these). */
-const platform = { scope: "platform", allowAdminActions: false, brands: [], organization: { id: "o", slug: "pubcommand-console", name: "Console" }, agent: { id: "brainchat", name: "BrainChat", platform: "brainchat", userId: "u", ownerUserId: "u" } } as unknown as AgentContext;
+const platform = { scope: "platform", level: "platform_viewer", effects: ["read"], allowAdminActions: false, brands: [], organization: { id: "o", slug: "pubcommand-console", name: "Console" }, agent: { id: "brainchat", name: "BrainChat", platform: "brainchat", userId: "u", ownerUserId: "u" } } as unknown as AgentContext;
 
 describe("BrainChat agent tools", () => {
   it("makes every property required but nullable and drops nulls before the call", async () => {
@@ -17,7 +18,7 @@ describe("BrainChat agent tools", () => {
         title: "T",
         description: "d",
         inputSchema: { type: "object", properties: { a: { type: "string", description: "A" }, n: { type: "integer", minimum: 1 } }, additionalProperties: false },
-        readOnly: true,
+        effect: "read",
         available: () => true,
         run: async (_ctx, args) => {
           seen = args;
@@ -32,7 +33,7 @@ describe("BrainChat agent tools", () => {
   });
 
   it("returns tool errors to the model instead of throwing", async () => {
-    const tool = toChatTool({ name: "t", title: "T", description: "d", inputSchema: { type: "object", properties: {} }, readOnly: true, available: () => true, run: async () => Promise.reject(new Error("nope")) }, platform);
+    const tool = toChatTool({ name: "t", title: "T", description: "d", inputSchema: { type: "object", properties: {} }, effect: "read", available: () => true, run: async () => Promise.reject(new Error("nope")) }, platform);
     expect(await tool.run({})).toEqual({ error: "nope" });
   });
 
@@ -47,18 +48,18 @@ describe("BrainChat agent tools", () => {
     const grouped = new Set([...ALWAYS_TOOLS, ...Object.values(TOOL_GROUPS).flatMap((g) => g.tools)]);
     for (const name of BRAINCHAT_AGENT_TOOLS) expect(grouped.has(name), name).toBe(true);
     for (const tool of INSIGHT_TOOLS) {
-      expect(tool.readOnly, tool.name).toBe(true);
+      expect(tool.effect, tool.name).toBe("read");
       expect(JSON.stringify(strictSafeSchema(tool.inputSchema)), tool.name).not.toMatch(/"(minimum|maximum)"/);
     }
     // Sales stay console-only.
     const org = { ...platform, scope: "organization" } as AgentContext;
-    for (const tool of INSIGHT_TOOLS.filter((t) => SALES_TOOL_NAMES.includes(t.name))) expect(tool.available(org)).toBe(false);
+    for (const tool of INSIGHT_TOOLS.filter((t) => SALES_TOOL_NAMES.includes(t.name))) expect(toolOffered(org, tool)).toBe(false);
   });
 });
 
 describe("insight tools for organization agents", () => {
   const subject = { userId: "u", organizationId: "org-1", roleId: "r", membershipBrandId: null, membershipWorkspaceId: null, grants: [], exclusions: [], entitledModuleIds: [], permissionModules: {} };
-  const org = { scope: "organization", allowAdminActions: false, organization: { id: "org-1", slug: "acme", name: "Acme" }, brands: [{ id: "b1", name: "Brand", slug: "brand" }], subject, agent: { id: "a", userId: "u" } } as unknown as AgentContext;
+  const org = { scope: "organization", level: "custom", effects: ["read", "write", "delete", "admin"], allowAdminActions: false, organization: { id: "org-1", slug: "acme", name: "Acme" }, brands: [{ id: "b1", name: "Brand", slug: "brand" }], subject, agent: { id: "a", userId: "u" } } as unknown as AgentContext;
   const tool = (name: string) => INSIGHT_TOOLS.find((t) => t.name === name)!;
 
   it("refuses another organization", async () => {
@@ -66,7 +67,7 @@ describe("insight tools for organization agents", () => {
   });
 
   it("refuses when the agent cannot read the app in any brand, and hides the tool", async () => {
-    expect(tool("promo_search").available(org)).toBe(false);
+    expect(toolOffered(org, tool("promo_search"))).toBe(false);
     await expect(tool("promo_search").run(org, {})).rejects.toThrow("promo.read");
   });
 });

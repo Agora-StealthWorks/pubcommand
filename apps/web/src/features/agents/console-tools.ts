@@ -5,7 +5,7 @@ import { saveBrandBrandingAsStaff, saveOrganizationBrandingAsStaff } from "../or
 import type { AgentContext } from "./context";
 import { brand as findBrand, org as findOrg, reasonOf } from "./platform-org-tools";
 import { imageFromInput } from "./remote-image";
-import { ToolError, oneOf, str, type Tool } from "./tool-kit";
+import { ToolError, agentAllows, oneOf, str, type Tool } from "./tool-kit";
 
 /**
  * Console settings for platform agents (features/agents/console-tools.ts):
@@ -14,17 +14,18 @@ import { ToolError, oneOf, str, type Tool } from "./tool-kit";
  *   app cards' order, names and images, and each sidebar item's round icon (light and dark).
  * - Logos (Console → Organizations → an organization): the organization's own logo and its brands' logos.
  *
- * Every platform agent can read them; changes need "Can make admin changes" and a `reason`. Each
+ * Every platform agent can read them; changes need the Platform Admin level and a `reason`. Each
  * change goes through the console's own save functions (features/app-cards/menu-admin.ts,
  * features/org-branding/staff.ts), so validation and the platform audit rows are the same as a
  * super admin's, with the agent and the reason added to the audit metadata.
  */
 
 const platform = (ctx: AgentContext) => ctx.scope === "platform";
-const admin = (ctx: AgentContext) => ctx.scope === "platform" && ctx.allowAdminActions;
+/** Platform-only tools; the level gate (tools.ts) checks the effect. */
+const admin = (ctx: AgentContext) => ctx.scope === "platform";
 
 function adminOnly(ctx: AgentContext): void {
-  if (!admin(ctx)) throw new ToolError('Only a platform agent with "Can make admin changes" can change console settings. A super admin turns it on in the console (AI Agents).');
+  if (!admin(ctx) || !agentAllows(ctx, "admin")) throw new ToolError("Only a Platform Admin agent can change console settings. A super admin sets agent levels in the console (AI Agents MCP).");
 }
 
 function via(ctx: AgentContext, reason: string): Via {
@@ -67,7 +68,7 @@ export const CONSOLE_TOOLS: Tool[] = [
     description:
       "How the menus look today, as set in Console → Apps: the organization sidebar's sections and apps in order (one order for every organization), the console sidebar's entries and pages in order, the dashboard app cards (order, name, on the dashboard or not, image), and each sidebar item's round icon (light and dark, else its emoji). Use the ids here with menu_set_order, app_image_set and app_card_update.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async () => ({ data: await menuSnapshot() }),
   },
@@ -75,7 +76,7 @@ export const CONSOLE_TOOLS: Tool[] = [
     name: "menu_set_order",
     title: "Reorder a menu",
     description:
-      'Platform agents with "Can make admin changes": reorder a menu, like dragging it in Console → Apps → Menu & icons (or the app cards in App settings). menu=organization_sidebar: `sections` [{id, apps:[app ids]}] in order (section ids and app ids from menu_get; apps can move between sections; it applies to every organization). menu=console_sidebar: `order` (entry keys from menu_get) and `children` {group id: [page keys]} (pages stay in their group). menu=app_cards: `app_ids` in dashboard order (apps left out keep their order after them). Anything not mentioned keeps its place. reset=true goes back to the built-in order (not for app_cards). Needs a reason; audited.',
+      'Platform Admin agents: reorder a menu, like dragging it in Console → Apps → Menu & icons (or the app cards in App settings). menu=organization_sidebar: `sections` [{id, apps:[app ids]}] in order (section ids and app ids from menu_get; apps can move between sections; it applies to every organization). menu=console_sidebar: `order` (entry keys from menu_get) and `children` {group id: [page keys]} (pages stay in their group). menu=app_cards: `app_ids` in dashboard order (apps left out keep their order after them). Anything not mentioned keeps its place. reset=true goes back to the built-in order (not for app_cards). Needs a reason; audited.',
     inputSchema: {
       type: "object",
       properties: {
@@ -90,7 +91,7 @@ export const CONSOLE_TOOLS: Tool[] = [
       required: ["menu", "reason"],
       additionalProperties: false,
     },
-    readOnly: false,
+    effect: "admin",
     available: admin,
     run: async (ctx, args) => {
       adminOnly(ctx);
@@ -140,7 +141,7 @@ export const CONSOLE_TOOLS: Tool[] = [
     name: "app_image_set",
     title: "Set an app's image or icon",
     description:
-      'Platform agents with "Can make admin changes": set or remove an app\'s artwork, like Console → Apps. slot=card: the app\'s dashboard card image (PNG, JPEG or WebP, up to 2 MB; remove goes back to the default artwork). slot=icon_light / icon_dark: the round sidebar icon for light or dark mode (square PNG, JPEG or WebP, up to 512 KB; without one the emoji is shown). `app` is an id from menu_get (apps, and for icons also nav-dashboard, nav-agents, nav-settings). Send `image` or remove=true. Needs a reason; audited.',
+      'Platform Admin agents: set or remove an app\'s artwork, like Console → Apps. slot=card: the app\'s dashboard card image (PNG, JPEG or WebP, up to 2 MB; remove goes back to the default artwork). slot=icon_light / icon_dark: the round sidebar icon for light or dark mode (square PNG, JPEG or WebP, up to 512 KB; without one the emoji is shown). `app` is an id from menu_get (apps, and for icons also nav-dashboard, nav-agents, nav-settings). Send `image` or remove=true. Needs a reason; audited.',
     inputSchema: {
       type: "object",
       properties: {
@@ -153,7 +154,7 @@ export const CONSOLE_TOOLS: Tool[] = [
       required: ["app", "slot", "reason"],
       additionalProperties: false,
     },
-    readOnly: false,
+    effect: "admin",
     available: admin,
     run: async (ctx, args) => {
       adminOnly(ctx);
@@ -179,14 +180,14 @@ export const CONSOLE_TOOLS: Tool[] = [
     name: "app_card_update",
     title: "Rename an app card or show/hide it",
     description:
-      'Platform agents with "Can make admin changes": an app card\'s name on dashboards (an empty name goes back to the app\'s own name) and whether it shows on the dashboard of every organization that has the app, like Console → Apps → App settings. Needs a reason; audited.',
+      'Platform Admin agents: an app card\'s name on dashboards (an empty name goes back to the app\'s own name) and whether it shows on the dashboard of every organization that has the app, like Console → Apps → App settings. Needs a reason; audited.',
     inputSchema: {
       type: "object",
       properties: { app: { type: "string" }, name: { type: "string", maxLength: 60 }, on_dashboard: { type: "boolean" }, reason: { type: "string" } },
       required: ["app", "reason"],
       additionalProperties: false,
     },
-    readOnly: false,
+    effect: "admin",
     available: admin,
     run: async (ctx, args) => {
       adminOnly(ctx);
@@ -207,7 +208,7 @@ export const CONSOLE_TOOLS: Tool[] = [
     description:
       "An organization's own logo (for light and dark backgrounds) and main color, and each brand's logos and color, as set in Console → Organizations → the organization (or the organization's Settings). `organization` is a slug or id.",
     inputSchema: { type: "object", properties: { organization: { type: "string" } }, required: ["organization"], additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async (_ctx, args) => {
       const target = await findOrg(args.organization);
@@ -235,7 +236,7 @@ export const CONSOLE_TOOLS: Tool[] = [
     name: "organization_logo_set",
     title: "Set an organization's or brand's logo",
     description:
-      'Platform agents with "Can make admin changes": set an organization\'s own logo, or one of its brands\' logos (with `brand`), like Console → Organizations → the organization. slot=auto (default) files the logo by its artwork (dark artwork for light backgrounds, light artwork for dark ones); light / dark put it in that slot. PNG, JPG, GIF, WebP or SVG up to 2 MB. remove=light|dark|both removes logos; color sets the main color (#rrggbb, empty string clears it; left out keeps it). Needs a reason; audited.',
+      'Platform Admin agents: set an organization\'s own logo, or one of its brands\' logos (with `brand`), like Console → Organizations → the organization. slot=auto (default) files the logo by its artwork (dark artwork for light backgrounds, light artwork for dark ones); light / dark put it in that slot. PNG, JPG, GIF, WebP or SVG up to 2 MB. remove=light|dark|both removes logos; color sets the main color (#rrggbb, empty string clears it; left out keeps it). Needs a reason; audited.',
     inputSchema: {
       type: "object",
       properties: {
@@ -250,7 +251,7 @@ export const CONSOLE_TOOLS: Tool[] = [
       required: ["organization", "reason"],
       additionalProperties: false,
     },
-    readOnly: false,
+    effect: "admin",
     available: admin,
     run: async (ctx, args) => {
       adminOnly(ctx);

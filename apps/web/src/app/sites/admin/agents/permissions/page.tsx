@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { agentLevel, TOOL_EFFECT_LABELS } from "@pubcommand/core";
 import { moduleRegistry } from "@pubcommand/modules";
 import { Badge } from "@pubcommand/ui";
 import { CONSOLE_AGENTS_TABS, SubTabs } from "@/components/sub-tabs";
@@ -18,8 +19,7 @@ export default async function AgentPermissionsPage() {
   if (!ctx) return <Denied title="Only super admins can manage platform AI agents" />;
   const catalog = toolCatalog();
   const orgTools = catalog.filter((tool) => tool.organization);
-  const readTools = catalog.filter((tool) => tool.platform === "read");
-  const adminTools = catalog.filter((tool) => tool.platform === "admin");
+  const platformTools = (level: "platform_viewer" | "platform_editor" | "platform_admin") => catalog.filter((tool) => tool.platform?.minLevel === level);
 
   // Organization tools grouped by the app their permission belongs to.
   const modules = moduleRegistry.permissionModules();
@@ -37,6 +37,18 @@ export default async function AgentPermissionsPage() {
       <PageHeader title="AI Agents" description="What each kind of AI agent can do, tool by tool. This list is read from the tools themselves, so it is always current." />
       <SubTabs tabs={CONSOLE_AGENTS_TABS} active="permissions" />
 
+      <section aria-labelledby="levels" className="min-w-0 rounded-xl border border-line bg-white p-4">
+        <h2 id="levels" className="text-lg font-semibold">Levels</h2>
+        <ul className="mt-2 space-y-1 text-sm">
+          {PERMISSION_LEVELS.levels.map((level) => (
+            <li key={level.id}>
+              <span className="font-semibold">{level.label}</span> <span className="text-muted">({level.audience === "platform" ? "console only" : level.audience === "org" ? "organizations" : "both"})</span>: {level.description}
+            </li>
+          ))}
+        </ul>
+        <p className="mt-2 text-sm text-muted">No agent ever: {PERMISSION_LEVELS.never.map((item) => item.what.toLowerCase()).join("; ")}.</p>
+      </section>
+
       <Level id="org" title={PERMISSION_LEVELS.organization.title} can={PERMISSION_LEVELS.organization.can} count={orgTools.length}>
         <p className="mt-2 text-sm text-muted">
           {PERMISSION_LEVELS.organization.cannot} {BLOCKED_PAGES.map((page) => <code key={page} className="mr-1 rounded bg-canvas px-1 font-mono text-xs">{page}</code>)}
@@ -49,15 +61,12 @@ export default async function AgentPermissionsPage() {
         ))}
       </Level>
 
-      <Level id="platform-read" title={PERMISSION_LEVELS.platformRead.title} can={PERMISSION_LEVELS.platformRead.can} count={readTools.length}>
-        <p className="mt-2 text-sm text-muted">{PERMISSION_LEVELS.platformRead.cannot}</p>
-        <ToolTable tools={readTools} />
-      </Level>
-
-      <Level id="platform-admin" title={PERMISSION_LEVELS.platformAdmin.title} can={PERMISSION_LEVELS.platformAdmin.can} count={adminTools.length}>
-        <p className="mt-2 text-sm text-muted">{PERMISSION_LEVELS.platformAdmin.cannot}</p>
-        <ToolTable tools={adminTools} />
-      </Level>
+      {(["platform_viewer", "platform_editor", "platform_admin"] as const).map((level) => (
+        <Level key={level} id={level} title={level === "platform_viewer" ? agentLevel(level).label : `${agentLevel(level).label} adds`} can={agentLevel(level).description} count={platformTools(level).length}>
+          {level === "platform_viewer" ? <p className="mt-2 text-sm text-muted">{PERMISSION_LEVELS.platform.can}</p> : null}
+          <ToolTable tools={platformTools(level)} />
+        </Level>
+      ))}
     </div>
   );
 }
@@ -99,13 +108,14 @@ function ToolTable({ tools, showPermission = false }: { tools: CatalogTool[]; sh
                 <span className="block font-mono text-xs text-muted">{tool.name}</span>
               </td>
               <td className="py-2 pr-3">
-                <Badge tone={tool.readOnly ? "neutral" : "warn"} className="mr-2">
-                  {tool.readOnly ? "Reads" : "Changes"}
+                <Badge tone={tool.effect === "read" ? "neutral" : "warn"} className="mr-2">
+                  {TOOL_EFFECT_LABELS[tool.effect]}
                 </Badge>
                 {short(tool.description)}
               </td>
               {showPermission ? (
                 <td className="py-2 pr-3 whitespace-nowrap">
+                  {tool.organization ? <span className="block text-xs font-semibold">{agentLevel(tool.organization.minLevel).label}+</span> : null}
                   {tool.organization?.permissions.length ? tool.organization.permissions.map((permission) => <code key={permission} className="mr-1 block font-mono text-xs">{permission}</code>) : <span className="text-muted">Nothing extra</span>}
                 </td>
               ) : null}
