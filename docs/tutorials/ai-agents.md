@@ -4,65 +4,104 @@ app: ai-agents
 category: AI & tools
 audience: platform-wide
 order: 10
-summary: Let Claude, ChatGPT, Grok or GrokBot draft posts, look things up and update records in PubCommand for you, with only the access you choose.
+summary: Connect Claude, ChatGPT or GrokBot to PubCommand so it can look things up, draft posts and update records for you. It starts by only reading; an admin decides if it may do more.
 ---
 
 # Connect an AI assistant to PubCommand
 
-**Who it's for:** everyone (admins control access) · **Where:** left menu → **AI Agents MCP**
+**Who it's for:** everyone (admins decide how much each assistant may do) · **Where:** left menu → **AI Agents MCP**
 
 > **Words to know**
-> - **AI agent**: an AI assistant connected to PubCommand. It works like a team member of one organization.
+> - **PubCommand MCP**: the connection that lets an AI assistant work in PubCommand. It is made by Agora StealthWorks.
+> - **AI agent**: an AI assistant connected to PubCommand. It belongs to you and works in one organization.
+> - **Level**: how much an agent may do (see below). Every agent has one.
 > - **Connector**: the place in Claude or ChatGPT where you add outside tools.
 > - **API key**: a secret code that lets a tool act for you. Treat it like a password.
 > - **GrokBot**: PubCommand's name for the Cursor AI editor.
 
+## What it is
+
+The PubCommand MCP lets your own AI assistant (Claude, ChatGPT or GrokBot) work in PubCommand for you. You ask it in plain words, and it reads or changes things in your organization, but only what its level allows.
+
+## When to use it
+
+- You want quick answers from your own data: "How did XAI do this year?", "What's on the calendar next week?"
+- You want help with routine work: drafting a post, adding issues to the calendar, building a form.
+
 ## Connect your assistant
 
-1. Open **AI Agents MCP** in the left menu.
-2. Pick your assistant:
+1. Open **AI Agents MCP** in the left menu and click **Connect an assistant**.
+2. Pick your assistant's card:
+   - **Claude**: click **Add to Claude** if you see it. Otherwise click **Open Claude connectors**, choose **Add custom connector**, name it **PubCommand MCP**, paste the address (use **Copy address**) and click **Connect**.
+   - **ChatGPT**: click **Add to ChatGPT** if you see it. Otherwise open **Settings → Apps & Connectors** in ChatGPT, choose **Create**, name it **PubCommand MCP**, paste the address and pick **OAuth** sign-in. (Some plans need **Developer mode** turned on first, under Advanced settings.)
    - **GrokBot**: click **Add to GrokBot**. GrokBot opens and asks you to sign in.
-   - **Claude or ChatGPT**: add PubCommand as a connector using the address on the page, then sign in with your PubCommand account.
-   - **Other tools**: make an **API key** and paste it into the tool. *The key is shown only once*, so copy it straight away.
-3. When asked, pick the organization to connect and approve.
-   *You'll see:* your agent listed on the AI Agents MCP page.
+3. When asked, **sign in with your PubCommand account**, pick the organization and approve.
+   *You'll see:* your agent on the **Agents** tab of AI Agents MCP, at the **Org Viewer** level.
 
-## Decide what it can do
+The one-click buttons (**Add to Claude**, **Add to ChatGPT**) appear once PubCommand is listed in those apps. The custom connector steps always work.
 
-1. A new agent starts with **your** role.
-2. An admin can narrow or widen its access in **Settings → Users**, just like for a person.
-3. To check what it writes before it goes live, use **AI Agents MCP → Approvals**.
-4. To decide whether agents may publish on their own, an admin opens **AI Agents MCP → Settings** and turns **Allow publishing by AI agents** on or off. When it is off, anything an agent publishes waits in **Approvals** for a person.
+**For scripts and API tools** (Grok API, OpenAI API, Claude API): open **Advanced: with an API key** at the bottom of the **Agents** tab, make a key and paste it into the tool. *The key is shown only once*, so copy it straight away.
+
+## The levels
+
+| Level | What the agent can do |
+| --- | --- |
+| **Org Viewer** | Reads everything your organization has: the Brain, the calendar, Track Record, Reporting, funnels and the other apps. It changes nothing. Every new agent starts here. |
+| **Org Editor** | Everything a Viewer does, plus creating, editing and publishing. It can't delete, merge or change settings. |
+| **Org Admin** | Everything an Editor does, plus your organization's admin work, including deleting and merging. Each delete or merge needs a reason and can be undone. |
+| **Custom** | An admin picks, app by app: **None**, **View**, **Edit** or **Manage**. |
+
+No agent, at any level, can manage AI agents, people, roles, domains, billing or passwords.
+
+Open your agent (click its name) to see in plain words what it **Can** and **Can't** do.
+
+## Ask for more access
+
+1. Open **AI Agents MCP** and click your agent's name.
+2. Under **Why does it need more? (optional)**, say what you want it to do (for example "It drafts our Mini-Blog posts").
+3. Click **Request Org Editor access**.
+   *You'll see:* "You asked for Org Editor". An admin approves or denies it. Once it is an Org Editor, you can ask for Org Admin the same way.
+
+## For admins: decide what agents may do
+
+You need the right to manage AI agents (an organization admin right).
+
+1. **Answer requests**: open **AI Agents MCP → Requests**. Each request shows the agent, who asked, their note and what the agent **would also be able to** do. Click **Approve** or **Deny**.
+2. **Set a level yourself**: open the agent, pick a level under **Change level** and click **Save level**.
+3. **Custom access**: on the agent's page click **Custom access: pick each app**, choose **None**, **View**, **Edit** or **Manage** for each app and click **Save custom access**.
+4. **Add an agent for someone else**: on the **Agents** tab, use **Advanced: with an API key** and pick the owner and starting level. When you connect an assistant yourself, the sign-in screen also lets you pick its starting level.
+5. **Publishing**: open **AI Agents MCP → Settings** and turn **Allow publishing by AI agents** on or off. When it is off, anything an agent publishes waits in **AI Agents MCP → Approvals** for a person.
+
+Agents set up before levels existed kept exactly the access they had. They show as **Custom (kept from role …)**. On the agent's page you can click **Switch to this level** to give it a level, or **Edit custom access** to fine-tune it.
+
+In **Settings → Users**, agents show their level. Their access is changed only in AI Agents MCP (click **Manage in AI Agents MCP**).
 
 ## What it can do for you
 
-An agent can only do what its access allows, and only in your organization. Ask it in plain words. It can:
+Ask in plain words. Depending on its level, an agent can:
 
-- **Publications**: add and edit your organization's own publications and their mailing lists (name, other names, pub code, front-end or back-end). It can't delete, merge or move them, and it never sees other organizations' publications. Needs Publication Setup admin rights.
-- **Pub Size**: tell you how big your publications' lists are and how they grew over the last day, week, month and year. Only your own publications.
-- **Editorial calendar**: add, edit and move events, issues and promos, put them in the trash and bring them back.
-- **ChartBuilder**: make and edit charts.
-- **Forms**: build a form (questions, logic rules and settings) and read the answers.
-- **Research**: add sources, read the cards and build the outline.
-- **Track Record and Promo Analyzer**: look up your publications' records and how your promos did (see below).
-- **Any other app** you can use: through the same pages and with the same permissions as you.
+- **Read and answer**: your Brain, the calendar, Track Record, Promo Analyzer, Reporting, list sizes (Pub Size) and these Support guides.
+- **Editorial calendar** (Editor): add, edit and move events, issues and promos.
+- **ChartBuilder, Forms, Research, Websites, Mini-Blog** (Editor): make and edit charts, forms, research outlines and posts.
+- **Publications** (Admin, or Manage on Publication Setup): add and edit your own publications and their mailing lists. It never sees other organizations' publications.
+- **Delete or merge** (Admin only): always with a reason, and it can be undone.
 
-Try asking: "Add Thursday's issue of XAI to the calendar", "How much did our lists grow this month?", or "Build a sign-up form with name, email and a question about their main interest".
+Try asking: "Add Thursday's issue of XAI to the calendar", "How much did our lists grow this month?", or "What are our best promos and why?"
 
-## Good to know
+## Tips
 
-- The agent runs on **your own** AI account. PubCommand doesn't charge for it.
-- Agents don't use a seat.
-- Agents can't sign in through a browser and can't reach other organizations.
-- If you leave the organization, your agents stop working.
-- Agents can also read these Support guides and the list of what changed.
-- Agents can look up your **Track Record** (each publication's record and trades) and your **Promo Analyzer** promos: what the Promo Model predicts (Low, Middle or High), how each promo really sold against other promos sent to the same lists (Top 10% down to Bottom 10%), what the promo is about, the copy points that helped or hurt it, and your copy lessons. The old 1-10 score is retired; agents mention it only if you ask, and say it is retired. Ask things like "How did XAI do this year?" or "What are our best promos and why?". They only see brands and apps their access allows.
+- Start with Org Viewer. Ask for Org Editor only when you want it to make things.
+- The agent runs on **your own** AI account. PubCommand doesn't charge for it, and agents don't use a seat.
 - Every change an agent makes is in your organization's activity log, under the agent's name.
+- On Claude Team and Enterprise, an owner can add the connector once for everyone; each person then connects and signs in with their own PubCommand account.
+- More about the PubCommand MCP, and its privacy policy, is on the public **PubCommand MCP** page (pubcommand.com/mcp).
 
-## Troubleshooting
+## Common questions
 
-| What's happening | What to do |
+| Question | Answer |
 | --- | --- |
-| The agent says it has no access | Check its access in **Settings → Users**. It can't do more than its role allows. |
+| The agent says it has no access | Its level doesn't allow that. Open the agent to see what it **Can** do, then ask for more access. |
+| Who decides my request? | An admin of your organization who manages AI agents. They see it under **AI Agents MCP → Requests**. |
 | The agent stopped working | Its owner may have left the organization, or the agent was paused. Ask your admin. |
-| I lost my API key | Make a new one in **AI Agents MCP** and replace it in the tool. |
+| I lost my API key | Open your agent and make a new key, then replace it in the tool. |
+| Can it reach other organizations? | No. It works only in the organization you picked when you signed in. |

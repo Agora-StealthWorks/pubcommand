@@ -50,7 +50,7 @@ Generated guides (**Which apps each organization has**, **How PubCommand links w
 A platform AI agent (for example GrokBot connected to the console) can write new guides, rewrite guides and take them down for you.
 
 1. Open **Admin Settings → AI Agents MCP** and open the agent.
-2. Turn on **Can make admin changes** and save.
+2. Set its level to **Platform Admin** and click **Save**.
 3. Ask the agent to write a new guide or improve one. It reads the guide, then saves its rewrite, or publishes the new one.
    *You'll see:* the new guide in the list, or the guide's **Last updated** date change. Every change is in the audit log.
 

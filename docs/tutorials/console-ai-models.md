@@ -57,6 +57,10 @@ Comparisons don't change anything in the app and are left out of the feature's n
 
 Click the time of a request under **Recent requests** to see exactly what was sent and answered, and send just that request to up to three models.
 
+## MCP Advisor (super admins)
+
+AI Models has two tabs: **Dashboard** (everything above) and **MCP Advisor**. The MCP Advisor shows how AI agents use the PubCommand MCP: what fails, what is refused, what is slow and what is unused, with a suggested fix for each finding. Click **Ask the advisor** for a short AI report; a new one is also written every night. See the guide "Connect and control AI agents on the PubCommand MCP (staff)" for more.
+
 ## Tips
 
 - Test a model on a few real requests before you switch.
