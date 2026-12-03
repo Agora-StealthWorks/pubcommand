@@ -1,6 +1,6 @@
 import { buildSiteUrl } from "@pubcommand/core";
 import { notFound } from "next/navigation";
-import { cursorInstallLink, cursorMcpJson } from "@/features/agents/cursor";
+import { cursorInstallLink, cursorMcpJson, cursorWebInstallLink } from "@/features/agents/cursor";
 import { MCP_NAME, MCP_SLUG } from "@/features/agents/mcp-brand";
 import { rootDomain } from "@/lib/auth";
 import { agentsPage } from "@/features/agents/page-access";
@@ -42,15 +42,19 @@ export default async function AgentsHelpPage({ params }: { params: Promise<{ slu
         <ol className="list-decimal space-y-1 pl-5">
           <li>
             Click{" "}
-            <a href={cursorInstallLink(MCP_NAME, url)} className="font-semibold text-accent">
+            <a href={cursorWebInstallLink(MCP_NAME, url)} target="_blank" rel="noopener noreferrer" className="font-semibold text-accent">
               Add to GrokBot
-            </a>{" "}
-            and confirm in GrokBot.
+            </a>
+            . A page opens and asks to open GrokBot: confirm. (Or{" "}
+            <a href={cursorInstallLink(MCP_NAME, url)} className="font-semibold text-accent">
+              open GrokBot directly
+            </a>
+            .)
           </li>
           <li>GrokBot opens PubCommand: log in with your PubCommand account, pick the organization, and approve.</li>
           <li>Done. Ask GrokBot to &quot;call whoami&quot; to check. The agent appears in the Agents tab as yours.</li>
         </ol>
-        <p className="text-muted">To set it up by hand, add this to GrokBot&apos;s MCP settings (mcp.json). It asks you to log in the first time:</p>
+        <p className="text-muted">If GrokBot doesn&apos;t open: in GrokBot open Settings → MCP, add a custom MCP server and paste this (mcp.json). It asks you to log in the first time:</p>
         <Code>{cursorMcpJson(MCP_NAME, url)}</Code>
         <p className="text-muted">Or with an API key from the Agents tab instead of logging in:</p>
         <Code>{cursorMcpJson(MCP_NAME, url, "pca_…")}</Code>

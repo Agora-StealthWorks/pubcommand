@@ -34,7 +34,7 @@ The PubCommand MCP lets your own AI assistant (Claude, ChatGPT or GrokBot) work 
 2. Pick your assistant's card:
    - **Claude**: click **Add to Claude** if you see it. Otherwise click **Open Claude connectors**, choose **Add custom connector**, name it **PubCommand MCP**, paste the address (use **Copy address**) and click **Connect**.
    - **ChatGPT**: click **Add to ChatGPT** if you see it. Otherwise open **Settings → Apps & Connectors** in ChatGPT, choose **Create**, name it **PubCommand MCP**, paste the address and pick **OAuth** sign-in. (Some plans need **Developer mode** turned on first, under Advanced settings.)
-   - **GrokBot**: click **Add to GrokBot**. GrokBot opens and asks you to sign in.
+   - **GrokBot**: click **Add to GrokBot**. A page opens and asks to open GrokBot: confirm, and GrokBot asks you to sign in. If nothing opens, click **Or open GrokBot directly**, or follow **If GrokBot doesn't open** on the card: in GrokBot open **Settings → MCP**, add a custom MCP server, paste what the card shows and click **Connect**.
 3. When asked, **sign in with your PubCommand account**, pick the organization and approve.
    *You'll see:* your agent on the **Agents** tab of AI Agents MCP, at the **Org Viewer** level.
 

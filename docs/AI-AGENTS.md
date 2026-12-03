@@ -146,10 +146,13 @@ one-click way when there is one **and** the custom connector, which always works
   steps: Settings → Apps & Connectors (Developer mode may need to be on), add a connector with the
   address and OAuth sign-in, then sign in with PubCommand.
 - **GrokBot.** In PubCommand, Cursor (the AI code editor) is called GrokBot (platform id
-  `cursor`). **Add to GrokBot** is a Cursor install link named "PubCommand MCP"
-  (`cursor://anysphere.cursor-deeplink/mcp/install?name=…&config=<base64 {"url": …}>`, see
-  `features/agents/cursor.ts`) that adds the one address; GrokBot then opens the login. The card
-  also shows the `mcp.json` entry to add by hand. GrokBot signs in with
+  `cursor`). **Add to GrokBot** opens Cursor's web install page in a new tab
+  (`https://cursor.com/en/install-mcp?name=PubCommand MCP&config=<base64 {"url": …}>`, `cursorWebInstallLink`),
+  which asks to open GrokBot and adds the one address; GrokBot then opens the login. Browsers often drop a click
+  on the custom-scheme link silently, so that one is the small **Or open GrokBot directly** link
+  (`cursor://anysphere.cursor-deeplink/mcp/install?…`, `cursorInstallLink`); both share `cursorConfigParam`
+  (`features/agents/cursor.ts`). The card also shows "If GrokBot doesn't open" steps (Settings → MCP → add a custom
+  MCP server) with the `mcp.json` entry to paste. Everything people see says GrokBot, never Cursor. GrokBot signs in with
   `cursor://anysphere.cursor-mcp/oauth/callback` or `http://localhost:8787/callback`, so editor
   app links (`cursor:`, `vscode:`, `vscode-insiders:`, `windsurf:`) are accepted as OAuth
   redirect addresses.

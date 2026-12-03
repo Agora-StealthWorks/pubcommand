@@ -100,7 +100,7 @@ export default async function McpPublicPage() {
         </ol>
       </Section>
 
-      <Section title="Connect in GrokBot (Cursor)">
+      <Section title="Connect in GrokBot">
         <p>In PubCommand, open AI Agents MCP → Connect an assistant and click Add to GrokBot. Or add this to GrokBot&apos;s mcp.json; it asks you to sign in the first time:</p>
         <Code>{JSON.stringify({ mcpServers: { [MCP_NAME]: { url } } }, null, 2)}</Code>
       </Section>

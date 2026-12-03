@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { OWNER_NAME } from "@/components/brand";
 import { CopyButton } from "./copy-button";
-import { cursorInstallLink, cursorMcpJson } from "./cursor";
+import { cursorInstallLink, cursorMcpJson, cursorWebInstallLink } from "./cursor";
 import { MCP_NAME, MCP_SLUG } from "./mcp-brand";
 import type { McpListings } from "./mcp-listings";
 
@@ -129,13 +129,31 @@ export function ConnectCards({
           <Address url={mcpUrl} />
         </Card>
 
-        <Card title="GrokBot" tagline="GrokBot (Cursor) and its models: Grok, Claude, GPT">
-          <a href={cursorInstallLink(cursorName, mcpUrl)} className={primary}>
+        <Card title="GrokBot" tagline="GrokBot and its models: Grok, Claude, GPT">
+          <a href={cursorWebInstallLink(cursorName, mcpUrl)} target="_blank" rel="noopener noreferrer" className={primary}>
             Add to GrokBot
           </a>
-          <p className="text-muted">GrokBot asks you to confirm, then opens PubCommand: {signIn}.</p>
-          <p className="font-semibold">Or add it by hand</p>
-          <p className="text-muted">Add this to GrokBot&apos;s MCP settings (mcp.json). It asks you to sign in the first time.</p>
+          <p className="text-muted">
+            A page opens and asks to open GrokBot; confirm, then {signIn}.{" "}
+            <a href={cursorInstallLink(cursorName, mcpUrl)} className="font-semibold text-accent">
+              Or open GrokBot directly
+            </a>
+            .
+          </p>
+          <p className="font-semibold">If GrokBot doesn&apos;t open</p>
+          <Steps
+            items={[
+              <>
+                In GrokBot, open <strong>Settings → MCP</strong> (Tools &amp; MCP).
+              </>,
+              <>
+                Choose <strong>Add a custom MCP server</strong> and paste this (or just the address).
+              </>,
+              <>
+                Click <strong>Connect</strong>, then {signIn}.
+              </>,
+            ]}
+          />
           <Snippet value={cursorMcpJson(cursorName, mcpUrl)} label="Copy mcp.json" />
         </Card>
       </div>
