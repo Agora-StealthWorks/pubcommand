@@ -50,6 +50,20 @@ function input(overrides: Partial<BuildInput> = {}): BuildInput {
 const byId = (nodes: MapNode[]) => new Map(nodes.map((n) => [n.id, n]));
 
 describe("buildBrainMap", () => {
+  it("puts a group with several niches in each, members under their own niche", () => {
+    const base = input();
+    const publishers = [
+      { ...base.publishers[0]!, feeds: ["FINPUB", "HEALTH"] },
+      ...base.publishers.slice(1),
+      { id: "maha", name: "MAHA Movie", aliases: [], parentId: "agora", type: "COMPETITOR", feed: "HEALTH", linkedOrganizationId: null },
+    ];
+    const map = byId(buildBrainMap(input({ publishers })).nodes);
+    expect(map.get("publisher:agora")).toMatchObject({ k: "group", p: "niche:finance" });
+    expect(map.get("publisher:agora:health")).toMatchObject({ k: "group", n: "Agora", p: "niche:health" });
+    expect(map.get("publisher:oxford")?.p).toBe("publisher:agora");
+    expect(map.get("publisher:maha")?.p).toBe("publisher:agora:health");
+  });
+
   it("builds the tree from the industry core down to promos", () => {
     const map = byId(buildBrainMap(input()).nodes);
     expect(map.get(ROOT_ID)?.p).toBeNull();

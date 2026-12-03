@@ -1,5 +1,5 @@
 import { withNicheFrontmatter } from "../../../../../modules/knowledge/main-brain";
-import { FEED_LABELS, FEEDS, LIST_CATEGORY_LABELS, PUBLISHER_TYPE_LABELS, type ListCategory, type PublisherType } from "../../../../../modules/ispy/index";
+import { FEED_LABELS, FEEDS, LIST_CATEGORY_LABELS, inFeedWhere, publisherFeeds, type Feed, PUBLISHER_TYPE_LABELS, type ListCategory, type PublisherType } from "../../../../../modules/ispy/index";
 import { mainBrain } from "../main-brain/db";
 import { uniqueMainSlug } from "../main-brain/learn";
 import { ispyDb } from "./db";
@@ -13,7 +13,7 @@ import { ispyDb } from "./db";
  */
 export async function buildRegistryMarkdown(feed: string): Promise<{ title: string; body: string }> {
   const data = await ispyDb(async (tx) => {
-    const publishers = await tx.ispyPublisher.findMany({ where: { deletedAt: null, feed }, orderBy: { name: "asc" }, select: { id: true, name: true, type: true, parentId: true, linkedOrganizationId: true, domains: true } });
+    const publishers = await tx.ispyPublisher.findMany({ where: { deletedAt: null, ...inFeedWhere(feed) }, orderBy: { name: "asc" }, select: { id: true, name: true, type: true, feed: true, feeds: true, parentId: true, linkedOrganizationId: true, domains: true } });
     const ids = publishers.map((p) => p.id);
     const [brands, publications, lists, orgs] = await Promise.all([
       tx.ispyBrand.findMany({ where: { deletedAt: null, publisherId: { in: ids } }, orderBy: { name: "asc" }, select: { id: true, publisherId: true, name: true, linkedBrandId: true } }),
@@ -56,7 +56,9 @@ export async function buildRegistryMarkdown(feed: string): Promise<{ title: stri
   const sections: string[] = [];
   for (const g of groups) {
     const members = real.filter((p) => p.parentId === g.id);
-    sections.push(`## ${g.name} (publishing group)\n\n${members.length ? members.map((p) => publisherBlock(p, "")).join("\n") : "No publishers yet."}`);
+    const niches = publisherFeeds(g);
+    const also = niches.length > 1 ? `, niches: ${niches.map((f) => FEED_LABELS[f as Feed] ?? f).join(" and ")}` : "";
+    sections.push(`## ${g.name} (publishing group${also})\n\n${members.length ? members.map((p) => publisherBlock(p, "")).join("\n") : "No publishers yet."}`);
   }
   const ungrouped = real.filter((p) => !p.parentId || !groups.some((g) => g.id === p.parentId));
   if (ungrouped.length) sections.push(`## Not in a publishing group\n\n${ungrouped.map((p) => publisherBlock(p, "")).join("\n")}`);

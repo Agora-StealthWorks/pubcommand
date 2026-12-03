@@ -25,7 +25,8 @@ export const FILTER_KEYS = [
  * current name (the prefix kept). Unmatched text shows as written. So a renamed publisher, or a brand folded into
  * another (its name kept as an alias, features/publications/move-brand.ts), shows under the one record everywhere
  * Reporting groups or filters by affiliate. The same match gives each row its market: "health" when that publisher
- * (a brand's: its publisher) has the Health feed, or sits anywhere under a live Health group; else "financial", unmatched rows
+ * (a brand's: its publisher) has the Health feed, or sits anywhere under a live Health-only group (a group
+ * with several niches, like Agora with FinPub and Health, passes nothing down: each member keeps its own feed); else "financial", unmatched rows
  * included. Text, not Prisma.sql fragments (AGENTS.md); used as `FROM ${SALES}` with the same column names as
  * sales_records, plus market.
  */
@@ -38,7 +39,7 @@ export const SALES = `(
       UNION ALL SELECT lower(btrim(a)), b.name, b.publisher_id, 3, b.created_at FROM ispy_brands b, unnest(b.aliases) AS a WHERE b.deleted_at IS NULL
     ) x WHERE n <> '' ORDER BY n, rank, created_at
   ), health AS (
-    SELECT p.id FROM ispy_publishers p WHERE p.feed = 'HEALTH' AND p.deleted_at IS NULL
+    SELECT p.id FROM ispy_publishers p WHERE p.feed = 'HEALTH' AND p.deleted_at IS NULL AND NOT (p.type = 'GROUP' AND 'FINPUB' = ANY(p.feeds))
     UNION SELECT c.id FROM ispy_publishers c JOIN health h ON c.parent_id = h.id WHERE c.deleted_at IS NULL
   )
   SELECT r.sale_date, r.item_code, r.item_name, r.creative_code, r.channel_type, r.channel, r.vendor, r.pub_type, r.mail_date,

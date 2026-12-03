@@ -12,8 +12,11 @@
 model IspyPublisher {
   id                   String               @id @default(uuid()) @db.Uuid
   parentId             String?              @map("parent_id") @db.Uuid
-  /// FINPUB | HEALTH
+  /// FINPUB | HEALTH. A group's first niche (its full list is feeds).
   feed                 String               @default("FINPUB")
+  /// Groups only: every niche the group publishes in (Agora: FINPUB and HEALTH). It shows in each of
+  /// those feeds. Empty means just feed. Other publishers have one niche: feed.
+  feeds                String[]             @default([])
   name                 String
   /// Other names it goes by (Reporting's affiliate name, an old name). Matching uses them.
   aliases              String[]             @default([])

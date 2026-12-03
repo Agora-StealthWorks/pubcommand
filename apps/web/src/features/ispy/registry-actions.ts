@@ -4,7 +4,7 @@ import { appendOrgAudit, appendPlatformAudit } from "@pubcommand/db";
 import { applyPublisherOrganization, applyRegistryBrandLink, ensureOrgBrandForRegistryBrand, renameOrgBrandOf } from "../publications/org-brand";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
-import { FEEDS, PUBLISHER_TYPES, isOneOf } from "../../../../../modules/ispy/index";
+import { FEEDS, PUBLISHER_TYPES, cleanFeeds, isOneOf } from "../../../../../modules/ispy/index";
 import { requireIspyStaff } from "./console-auth";
 import { backPath, list, optional, text, uuidOrNull } from "./console-form";
 import { ispyDb } from "./db";
@@ -48,18 +48,20 @@ export async function saveGroupAction(formData: FormData) {
   const back = backPath(formData, "/publications");
   const id = uuidOrNull(formData.get("id"));
   const name = text(formData, "name", 200);
-  const feed = text(formData, "feed");
+  // A group can publish in several niches (Agora: FinPub and Health). feed keeps the first one.
+  const feeds = cleanFeeds(formData.getAll("feeds"));
+  const feed = feeds[0];
   if (!name) go(back, { error: "Give the group a name." });
-  if (!isOneOf(FEEDS, feed)) go(back, { error: "Pick a feed." });
+  if (!feed) go(back, { error: "Pick at least one niche." });
   // A new record is refused when one with this name or alias exists (the same check as Quick add).
   if (!id) {
     const duplicate = await duplicateError("publisher", [name]);
     if (duplicate) go(back, { error: duplicate });
   }
   const row = id
-    ? await ispyDb((tx) => tx.ispyPublisher.update({ where: { id }, data: { name, feed }, select: { id: true } }))
-    : await ispyDb((tx) => tx.ispyPublisher.create({ data: { name, feed, type: "GROUP", isConfirmed: true }, select: { id: true } }));
-  await audit(staff.userId, id ? "ispy.publisher.updated" : "ispy.publisher.created", "ispy_publisher", row.id, { type: "GROUP" });
+    ? await ispyDb((tx) => tx.ispyPublisher.update({ where: { id }, data: { name, feed, feeds }, select: { id: true } }))
+    : await ispyDb((tx) => tx.ispyPublisher.create({ data: { name, feed, feeds, type: "GROUP", isConfirmed: true }, select: { id: true } }));
+  await audit(staff.userId, id ? "ispy.publisher.updated" : "ispy.publisher.created", "ispy_publisher", row.id, { type: "GROUP", feeds: feeds.join(",") });
   go(back, { notice: `${name} saved.` });
 }
 
@@ -296,7 +298,7 @@ export async function groupToPublisherAction(formData: FormData) {
   const made = await ispyDb(async (tx) => {
     const group = await tx.ispyPublisher.findUnique({ where: { id }, select: { id: true } });
     if (!group) return null;
-    await tx.ispyPublisher.update({ where: { id }, data: { type, parentId: parentId && parentId !== id ? parentId : null } });
+    await tx.ispyPublisher.update({ where: { id }, data: { type, feeds: [], parentId: parentId && parentId !== id ? parentId : null } });
     const members = await tx.ispyPublisher.findMany({ where: { parentId: id, deletedAt: null, type: { notIn: ["GROUP", "AFFILIATE"] } }, select: { id: true } });
     for (const m of members) await foldPublisherIntoBrand(tx, m.id, id);
     return members.length;

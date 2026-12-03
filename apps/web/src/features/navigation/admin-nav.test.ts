@@ -10,7 +10,7 @@ describe("platform console sidebar", () => {
     expect(hrefs).not.toContain("/staff");
     expect(hrefs).not.toContain("/app-cards");
     expect(hrefs).not.toContain("/brain/chat");
-    expect(group("brain").children.map((child) => child.href)).toEqual(["/brain", "/brain/chat"]);
+    expect(group("brain").children.map((child) => child.href)).toEqual(["/brain", "/brain/map", "/brain/chat"]);
   });
 
   it("puts Admin Settings at the bottom of the menu", () => {
@@ -111,7 +111,9 @@ describe("platform console sidebar", () => {
 
   it("marks the deepest matching page active and opens its group", () => {
     const brain = group("brain");
-    const [main, chat] = brain.children;
+    const [main, map, chat] = brain.children;
+    expect(adminLinkActive("/brain/map", map!, brain.children)).toBe(true);
+    expect(adminLinkActive("/brain/map", main!, brain.children)).toBe(false);
     expect(adminLinkActive("/brain/chat/abc", chat!, brain.children)).toBe(true);
     expect(adminLinkActive("/brain/chat/abc", main!, brain.children)).toBe(false);
     expect(adminLinkActive("/brain/ops", main!, brain.children)).toBe(true);

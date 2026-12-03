@@ -1,4 +1,5 @@
 import type { CalOption, OrgOption } from "./console-forms";
+import { inFeedWhere } from "../../../../../modules/ispy/index";
 import { ispyDb } from "./db";
 
 /** Reads used by several iSpy console pages. */
@@ -21,9 +22,9 @@ export async function loadCalendarPublications(brandIds: string[]): Promise<CalO
 export async function loadRegistry(feed: string) {
   return ispyDb(async (tx) => {
     const publishers = await tx.ispyPublisher.findMany({
-      where: { deletedAt: null, feed },
+      where: { deletedAt: null, ...inFeedWhere(feed) },
       orderBy: { name: "asc" },
-      select: { id: true, name: true, type: true, feed: true, parentId: true, domains: true, fromAddresses: true, website: true, notes: true, excludeBrands: true, linkedOrganizationId: true, linkedBrandId: true, hideFromOtherOrgs: true },
+      select: { id: true, name: true, type: true, feed: true, feeds: true, parentId: true, domains: true, fromAddresses: true, website: true, notes: true, excludeBrands: true, linkedOrganizationId: true, linkedBrandId: true, hideFromOtherOrgs: true },
     });
     const ids = publishers.map((p) => p.id);
     const [brands, publications, lists, inboxes, gurus, listCounts] = await Promise.all([
