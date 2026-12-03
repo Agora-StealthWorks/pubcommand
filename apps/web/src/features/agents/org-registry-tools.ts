@@ -305,7 +305,7 @@ const REGISTRY_TOOLS: Tool[] = [
       if (!name) throw new ToolError("name is required.");
       const brand = pickBrand(ctx, args.brand);
       if (!brand) throw new ToolError(args.brand ? "No brand by that name you can work in. Call list_brands." : "This organization has no brands yet.");
-      if (!mayUse(ctx, brand.id, canManage(ctx))) throw new ToolError("You do not have permission for that (pubsetup.manage, an admin right) in that brand. Ask an admin to change your access in AI Agents.");
+      if (!mayUse(ctx, brand.id, canManage(ctx))) throw new ToolError("You do not have permission for that (pubsetup.manage, an admin right) in that brand. Ask an admin to change your access in AI Agents MCP.");
       const publisher = await ownPublisher(ctx.organization.id);
       // No duplicates: the same check as Console → Publications' create forms, over every publisher of the organization.
       const owners = await ispyDb((tx) => tx.ispyPublisher.findMany({ where: { linkedOrganizationId: ctx.organization.id, deletedAt: null }, select: { id: true } }));

@@ -187,7 +187,7 @@ export function appCardImage(moduleId: string, setting?: AppCardSetting | null):
  */
 export const FIXED_NAV_ITEMS = [
   { moduleId: "nav-dashboard", key: "dashboard", name: "Dashboard", icon: "🏠" },
-  { moduleId: "nav-agents", key: "agents", name: "AI Agents", icon: "🤖" },
+  { moduleId: "nav-agents", key: "agents", name: "AI Agents MCP", icon: "🤖" },
   { moduleId: "nav-settings", key: "settings", name: "Settings", icon: "⚙️" },
 ] as const;
 

@@ -184,7 +184,7 @@ async function bulkAddToOrganization(actorId: string, organizationId: string, de
     organizationName: organization.name,
     organizationId,
     addOne: async (entry) => {
-      if (isAgentEmail(entry.email)) return { kind: "skipped", email: entry.email, reason: "AI agents are added from AI Agents" };
+      if (isAgentEmail(entry.email)) return { kind: "skipped", email: entry.email, reason: "AI agents are added from AI Agents MCP" };
       const role = entry.role ? matchInviteRole(entry.role, roles) : defaultRole;
       if (!role) return { kind: "skipped", email: entry.email, reason: `No role called "${entry.role}"` };
       const existing = await rawPrisma().user.findFirst({ where: { email: { equals: entry.email, mode: "insensitive" } }, select: { disabledAt: true } });

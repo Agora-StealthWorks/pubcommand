@@ -577,7 +577,7 @@ export const PLATFORM_TOOLS: Tool[] = [
     run: async (ctx, args) => {
       const org = await findOrganization(str(args, "organization", 100));
       const email = str(args, "email", 200)?.trim() ?? "";
-      if (isAgentEmail(email)) throw new ToolError("That is an agent address. Agents are added from AI Agents.");
+      if (isAgentEmail(email)) throw new ToolError("That is an agent address. Agents are added from AI Agents MCP.");
       const roles = await platformTx((tx) => tx.role.findMany({ where: { organizationId: org.id }, select: { id: true, slug: true, name: true } }));
       const wanted = (str(args, "role", 60)?.trim() || "user").toLowerCase();
       const role = roles.find((item) => item.slug === wanted || item.name.toLowerCase() === wanted);

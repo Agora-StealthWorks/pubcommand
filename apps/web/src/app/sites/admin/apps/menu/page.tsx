@@ -255,7 +255,7 @@ async function OrgMenu() {
         <p className="mb-3 text-sm text-muted">
           Drag a section or an app by its ⋮⋮ handle; apps can move between
           sections. Click the pencil to rename one. Dashboard stays at the top,
-          AI Agents and Settings at the bottom. Applies to every organization.
+          AI Agents MCP and Settings at the bottom. Applies to every organization.
         </p>
         <MenuEditor
           initial={sections}

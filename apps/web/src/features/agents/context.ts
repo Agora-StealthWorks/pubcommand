@@ -92,7 +92,7 @@ export async function agentHostOrigin(): Promise<string | null> {
 }
 
 export async function authenticateAgent(request: Request): Promise<{ ok: true; ctx: AgentContext } | AgentAuthFailure> {
-  const signIn = "Sign in to PubCommand: connect this agent from AI Agents, or send its API key as Authorization: Bearer pca_…";
+  const signIn = "Sign in to PubCommand: connect this agent from AI Agents MCP, or send its API key as Authorization: Bearer pca_…";
   const presented = bearerToken(request.headers);
   const kind = presented ? tokenKind(presented) : null;
   const appHost = (await currentRequest()).site.kind === "app";
@@ -118,7 +118,7 @@ export async function authenticateAgent(request: Request): Promise<{ ok: true; c
   if (!agent || agent.removedAt) return { ok: false, status: 401, error: "This agent was removed." };
   // A platform agent works only on the admin host, an organization agent only on its organization's.
   if ((agent.scope === "platform") !== host.platform) return { ok: false, status: 401, error: "That token is not valid, expired, or was revoked." };
-  if (agent.pausedAt) return { ok: false, status: 403, error: "This agent is paused. Ask an admin to resume it in AI Agents.", agentId: agent.id, organizationId: resolved.id };
+  if (agent.pausedAt) return { ok: false, status: 403, error: "This agent is paused. Ask an admin to resume it in AI Agents MCP.", agentId: agent.id, organizationId: resolved.id };
   const user = await rawPrisma().user.findUnique({ where: { id: agent.userId }, select: { disabledAt: true, deletedAt: true } });
   if (!user || user.disabledAt || user.deletedAt) return { ok: false, status: 401, error: "This agent's account is turned off." };
   // The owner must still have their access: an agent never outlives its person's.

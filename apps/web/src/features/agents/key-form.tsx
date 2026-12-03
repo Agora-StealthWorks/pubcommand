@@ -3,6 +3,7 @@
 import { Button, Input, Label } from "@pubcommand/ui";
 import { useActionState, useState } from "react";
 import type { NewKeyState } from "./actions";
+import { LevelFields, type EffectOption, type LevelOption } from "./level-fields";
 
 type Option = { id: string; label: string };
 
@@ -13,21 +14,24 @@ export function AgentKeyForm({
   agentId,
   platforms,
   owners,
-  roles,
+  levels,
+  defaultLevel,
+  effects,
   me,
-  adminToggle,
 }: {
   action: (previous: NewKeyState, formData: FormData) => Promise<NewKeyState>;
   mcpUrl: string;
   /** Set: make a new key for this agent. Unset: add a new agent. */
   agentId?: string;
   platforms?: Option[];
-  /** Only for admins (agents.manage): choose the owner and the role. */
+  /** Only for admins (agents.manage): choose the owner. */
   owners?: Option[];
-  roles?: Option[];
+  /** Admins (and the console): choose the starting level. Without it the agent starts at Org Viewer. */
+  levels?: LevelOption[];
+  defaultLevel?: string;
+  /** Platform agents: the effect switches shown for Custom. */
+  effects?: EffectOption[];
   me?: string;
-  /** Platform agents: the "Can make admin changes" switch. */
-  adminToggle?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(action, null);
   const [copied, setCopied] = useState(false);
@@ -82,40 +86,25 @@ export function AgentKeyForm({
                 <Input id="agent-name" name="name" maxLength={80} placeholder="e.g. Market Desk GrokBot" className="mt-1" />
               </div>
             </div>
-            {owners?.length ? (
+            {owners?.length || levels?.length ? (
               <div className="grid gap-3 sm:grid-cols-2">
-                <div className="min-w-0">
-                  <Label htmlFor="agent-owner">Whose agent</Label>
-                  <select id="agent-owner" name="ownerUserId" defaultValue={me} className="pc-control mt-1 w-full">
-                    {owners.map((owner) => (
-                      <option key={owner.id} value={owner.id}>
-                        {owner.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="min-w-0">
-                  <Label htmlFor="agent-role">Access</Label>
-                  <select id="agent-role" name="roleId" defaultValue="" className="pc-control mt-1 w-full">
-                    <option value="">Same as its owner (full access)</option>
-                    {(roles ?? []).map((role) => (
-                      <option key={role.id} value={role.id}>
-                        {role.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                {owners?.length ? (
+                  <div className="min-w-0">
+                    <Label htmlFor="agent-owner">Whose agent</Label>
+                    <select id="agent-owner" name="ownerUserId" defaultValue={me} className="pc-control mt-1 w-full">
+                      {owners.map((owner) => (
+                        <option key={owner.id} value={owner.id}>
+                          {owner.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : null}
+                {levels?.length ? <LevelFields levels={levels} defaultLevel={defaultLevel ?? levels[0]!.id} effects={effects} /> : null}
               </div>
-            ) : null}
-            {adminToggle ? (
-              <label className="flex items-start gap-2 text-sm">
-                <input type="checkbox" name="allowAdminActions" defaultChecked className="mt-1 h-4 w-4" />
-                <span>
-                  <span className="font-semibold">Can make admin changes</span>
-                  <span className="block text-muted">Suspend or resume organizations, change plans and app access, invite people, run jobs. Each needs a reason and is audited.</span>
-                </span>
-              </label>
-            ) : null}
+            ) : (
+              <p className="text-xs text-muted">It starts as an Org Viewer: it can read, not change anything. You can ask an admin for more on its page.</p>
+            )}
           </>
         )}
         <Button type="submit" disabled={pending} className="w-full sm:w-auto">

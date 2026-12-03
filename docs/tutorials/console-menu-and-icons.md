@@ -36,7 +36,7 @@ One page with two tabs:
 3. When you're happy, click **Save menu order**.
    *You'll see:* "Menu saved. Every organization's sidebar now uses this order." The save bar stays at the bottom of the screen while you drag.
 
-**Dashboard** always stays at the top, and **AI Agents** and **Settings** always stay at the bottom.
+**Dashboard** always stays at the top, and **AI Agents MCP** and **Settings** always stay at the bottom.
 
 ## Rename an app or a section
 
@@ -66,7 +66,7 @@ To undo everything, click **Back to the built-in order** (in the save bar).
 
 ## Add a round icon (organizations menu)
 
-1. Scroll to **Icons**. There is a row for **Dashboard**, **AI Agents**, **Settings** and every app.
+1. Scroll to **Icons**. There is a row for **Dashboard**, **AI Agents MCP**, **Settings** and every app.
 2. In the item's row, choose a file next to the light circle, and (optional) one next to the dark circle for dark mode.
 3. Click **Save icons**.
 4. To take an icon away, click **Remove light** or **Remove dark**.

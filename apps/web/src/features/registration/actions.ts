@@ -26,7 +26,7 @@ export async function registerAction(formData: FormData) {
   const name = String(formData.get("name") ?? "").replace(/\s+/g, " ").trim().slice(0, 120) || null;
   const password = String(formData.get("password") ?? "");
   const confirm = String(formData.get("confirm") ?? "");
-  // The reserved AI-agent domain never registers (agents are added from AI Agents).
+  // The reserved AI-agent domain never registers (agents are added from AI Agents MCP).
   if (!email || isAgentEmail(email)) back("Enter your email address.");
   const head = await headers();
   const ip = head.get("x-forwarded-for")?.split(",")[0]?.trim() || head.get("x-real-ip") || "";

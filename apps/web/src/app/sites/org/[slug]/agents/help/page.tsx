@@ -111,7 +111,7 @@ export default async function AgentsHelpPage({ params }: { params: Promise<{ slu
             </li>
           ))}
         </ul>
-        <p className="text-muted">Each tool checks the agent&apos;s own role and app access, the same way the app checks a person&apos;s. An agent with no Websites access does not see the Websites tools.</p>
+        <p className="text-muted">Each tool checks the agent&apos;s level (Org Viewer reads, Org Editor also creates and edits, Org Admin also deletes through undoable tools) and the app&apos;s permissions, the same way the app checks a person&apos;s. An agent with no Websites access does not see the Websites tools.</p>
       </Step>
     </div>
   );

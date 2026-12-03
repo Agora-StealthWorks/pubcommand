@@ -21,7 +21,7 @@ export default async function AgentSettingsPage({ params, searchParams }: { para
           <span>
             <span className="font-semibold">Allow publishing by AI agents</span>
             <span className="block text-muted">
-              On: an agent with publish rights publishes and schedules directly, like a person with the same role. Off: everything an agent publishes waits in Approvals until someone with publish
+              On: an agent with publish rights publishes and schedules directly, like a person with the same rights. Off: everything an agent publishes waits in Approvals until someone with publish
               rights approves it, and agents cannot change posts that are already live.
             </span>
           </span>
@@ -36,7 +36,7 @@ export default async function AgentSettingsPage({ params, searchParams }: { para
         <h2 className="text-base font-semibold">How agents work here</h2>
         <ul className="list-disc space-y-1 pl-5 text-muted">
           <li>An agent is a member of this organization only. It can never see or change another organization&apos;s content.</li>
-          <li>It starts with the same access as the person it belongs to. Change its role or narrow its app access in Settings → Users, like anyone else&apos;s.</li>
+          <li>It starts as an Org Viewer: it reads the organization&apos;s apps and changes nothing. Its owner can ask for Org Editor on its page; admins decide under Requests, or set Org Editor, Org Admin or Custom (per app) themselves.</li>
           <li>It does not take a seat, and it cannot sign in to the PubCommand website: it works only through the MCP server with its own connection.</li>
           <li>Its AI runs on its owner&apos;s Claude, Grok or OpenAI account. PubCommand does not pay for or meter that usage.</li>
           <li>Everything it does is in its Activity list and the organization&apos;s Activity log. Pause or remove it at any time.</li>

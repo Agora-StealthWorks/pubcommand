@@ -1,5 +1,4 @@
 import { Badge, Button, Input, Label } from "@pubcommand/ui";
-import Link from "next/link";
 import { OWNER_NAME } from "@/components/brand";
 import { Denied, Flash, PageHeader } from "@/components/ui";
 import { ConnectCards } from "@/features/agents/connect-cards";
@@ -36,11 +35,6 @@ export default async function McpConnectorsPage({ searchParams }: { searchParams
         title={`${MCP_NAME} connectors`}
         description="How people add the PubCommand MCP to Claude, ChatGPT and GrokBot. Once a directory listing is live, paste its address here and every Connect page switches to one-click."
       />
-      <p className="text-sm">
-        <Link href="/agents" className="inline-flex min-h-11 items-center font-semibold text-accent">
-          ← AI Agents MCP
-        </Link>
-      </p>
       <Flash error={query.error} notice={query.notice} />
 
       <section className="max-w-3xl rounded-xl border border-line bg-white p-4">

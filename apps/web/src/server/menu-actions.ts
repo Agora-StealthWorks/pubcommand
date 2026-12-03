@@ -83,7 +83,7 @@ export async function resetAdminMenuOrder() {
   back({ notice: "The console menu is back to the built-in order and names." }, undefined, "console");
 }
 
-/** An organization menu item (app, Dashboard, AI Agents, Settings) or a console menu entry/page ("admin-…"). */
+/** An organization menu item (app, Dashboard, AI Agents MCP, Settings) or a console menu entry/page ("admin-…"). */
 function readItem(formData: FormData) {
   const moduleId = String(formData.get("moduleId") ?? "");
   const item = menuItem(moduleId);

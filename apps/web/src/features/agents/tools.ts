@@ -56,7 +56,7 @@ function readable(ctx: AgentContext, moduleId: string) {
 
 function need(ctx: AgentContext, moduleId: string, permission: string, brandId: string, what: string) {
   if (!entitled(ctx, moduleId)) throw new ToolError(`${what} is not turned on for this organization.`);
-  if (!agentCan(ctx, `${moduleId}.read`, brandId) || !agentCan(ctx, permission, brandId)) throw new ToolError(`You do not have permission for that (${permission}). Ask an admin to change your access in AI Agents.`);
+  if (!agentCan(ctx, `${moduleId}.read`, brandId) || !agentCan(ctx, permission, brandId)) throw new ToolError(`You do not have permission for that (${permission}). Ask an admin to change your access in AI Agents MCP.`);
 }
 
 function brandIds(ctx: AgentContext) {
@@ -118,7 +118,7 @@ function webPostJson(post: { id: string; siteId: string; kind: string; title: st
 }
 
 function savedMessage(result: { status: string; heldForApproval: boolean }) {
-  if (result.heldForApproval) return "Saved and submitted for approval. A person with publish rights approves it in AI Agents → Approvals.";
+  if (result.heldForApproval) return "Saved and submitted for approval. A person with publish rights approves it in AI Agents MCP → Approvals.";
   if (result.status === "published") return "Published.";
   if (result.status === "scheduled") return "Scheduled.";
   if (result.status === "pending") return "Submitted for review.";
@@ -191,7 +191,7 @@ const ORG_TOOLS: Tool[] = [
             ? {
                 brands: ctx.brands.map((item) => ({ id: item.id, name: item.name, slug: item.slug })),
                 apps: [...apps, ...(entitled(ctx, "knowledge") ? [{ app: "Brain", read: agentCan(ctx, "knowledge.read", brand), write: agentCan(ctx, "knowledge.write", brand), publish: false }] : [])],
-                publishing: allowPublishing ? "Your publishes go live (if you have publish rights)." : "Your publishes wait for a person's approval in AI Agents → Approvals.",
+                publishing: allowPublishing ? "Your publishes go live (if you have publish rights)." : "Your publishes wait for a person's approval in AI Agents MCP → Approvals.",
               }
             : {}),
         },
@@ -518,7 +518,7 @@ async function brainTarget(ctx: AgentContext, args: Record<string, unknown>): Pr
   if (wantedOrg) throw new ToolError("organization is only for platform agents. You work in your own organization.");
   const brand = brandOrFail(ctx, args);
   if (!entitled(ctx, "knowledge")) throw new ToolError("The Brain is not turned on for this organization.");
-  if (!agentCan(ctx, "knowledge.read", brand.id)) throw new ToolError("You do not have permission for that (knowledge.read). Ask an admin to change your access in AI Agents.");
+  if (!agentCan(ctx, "knowledge.read", brand.id)) throw new ToolError("You do not have permission for that (knowledge.read). Ask an admin to change your access in AI Agents MCP.");
   return { organizationId: ctx.organization.id, organizationName: ctx.organization.name, brandId: brand.id, brandName: brand.name, own: true };
 }
 
@@ -623,7 +623,7 @@ const BRAIN_TOOLS: Tool[] = [
     available: (ctx) => ctx.scope === "organization" && readable(ctx, "knowledge"),
     run: async (ctx, args) => {
       const target = await brainTarget(ctx, { ...args, organization: undefined });
-      if (!agentCan(ctx, "knowledge.write", target.brandId)) throw new ToolError("You do not have permission for that (knowledge.write). Ask an admin to change your access in AI Agents.");
+      if (!agentCan(ctx, "knowledge.write", target.brandId)) throw new ToolError("You do not have permission for that (knowledge.write). Ask an admin to change your access in AI Agents MCP.");
       const title = str(args, "title", 200)?.replace(/\s+/g, " ").trim();
       const body = str(args, "body", 200_000)?.trim();
       if (!title || !body) throw new ToolError("title and body are required.");
@@ -670,7 +670,7 @@ export function withReasonRule(tool: Tool): Tool {
   };
 }
 
-/** Every tool, before the per-agent filter (`available`). Console → AI Agents → Permissions lists them (catalog.ts). */
+/** Every tool, before the per-agent filter (`available`). Console → AI Agents MCP → Permissions lists them (catalog.ts). */
 export function allTools(): Tool[] {
   return [...ORG_TOOLS.map(forOrganizations), ...BRAIN_TOOLS, ...PLATFORM_TOOLS, ...USAGE_TOOLS, ...PLATFORM_AUDIT_TOOLS, ...PLATFORM_ORG_TOOLS, ...PUBLICATION_TOOLS, ...APP_TOOLS, ...ISPY_TOOLS, ...SUPPORT_TOOLS, ...REPORTING_TOOLS, ...INSIGHT_TOOLS, ...PROMO_MODEL_TOOLS, ...PROMO_DEDUPE_TOOLS, ...REGISTRY_MERGE_TOOLS, ...ORG_REGISTRY_TOOLS, ...CONSOLE_TOOLS, ...CALENDAR_TOOLS, ...CHART_TOOLS, ...BUILDER_TOOLS, ...BROWSE_TOOLS, ...PLATFORM_REGISTRY_TOOLS, ...ADVISOR_TOOLS].map(withReasonRule);
 }

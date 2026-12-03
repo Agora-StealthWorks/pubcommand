@@ -11,7 +11,7 @@ summary: "Manage users, organizations, apps, roles and PubCommand's own emails a
 
 **Who it's for:** PubCommand staff · **Where:** the console (`admin.pubcommand.com`)
 
-You only see the pages your staff role allows. Some (Roles & groups, AI Agents, editing emails) are for super admins.
+You only see the pages your staff role allows. Some (Roles & groups, AI Agents MCP, editing emails) are for super admins.
 
 ## The menu
 
@@ -22,7 +22,7 @@ The menu starts with a small **Admin Panel:** label. **Admin Settings** is at th
 - **Promo Analyzer**, **VidRipper**, **Track Record**
 - **iSpy**: **Inbox** (every email iSpy received, in two tabs: **From pubs** for publications' own sends, internal and external, and **Affiliate lists**), **Lists** (every list iSpy reads; tick two and **Merge**) and **Settings** (inboxes and routing, mail log, new lists, reports, promos, copies, access, import, providers and alerts)
 - **Reporting**: **Sales**, **Pub Size** (each publication's list size) and **Sources**
-- **Admin Settings**: **Overview**, **Emails**, **Usage** (with Activity, Audit and Jobs), **AI Models**, **AI Agents** (with a **Permissions** tab), **Changelog**, **Platform Support**
+- **Admin Settings**: **Overview**, **Emails**, **Usage** (with Activity, Audit and Jobs), **AI Models**, **AI Agents MCP** (with a **Permissions** tab), **Changelog**, **Platform Support**
 
 Press **Ctrl + K** (**Cmd + K** on a Mac) and type a page name, such as "Emails", to jump there.
 
@@ -115,7 +115,7 @@ Tip: opens and clicks show "—" until the Resend webhook is set up (an engineer
 
 | What's happening | What to do |
 | --- | --- |
-| I can't see Roles & groups or AI Agents | They're for super admins. |
+| I can't see Roles & groups or AI Agents MCP | They're for super admins. |
 | An organization's card on Home has no logo | Open the organization → **Organization logo** and upload one (or ask its admin: **Settings → General**). |
 | An organization says an app is missing | Check **Apps** first (is it off for everyone?), then the organization's plan on its **Edit** page, then its own **Settings → Apps** switch. |
 

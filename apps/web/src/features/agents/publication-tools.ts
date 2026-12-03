@@ -43,7 +43,7 @@ async function target(ctx: AgentContext, args: Record<string, unknown>, write: b
   if (args.organization) throw new ToolError("organization is only for platform agents. You work in your own organization.");
   const brand = pickBrand(ctx, args.brand);
   if (!brand) throw new ToolError(args.brand ? "No brand by that name you can work in. Call list_brands." : "This organization has no brands yet.");
-  if (!canManagePublications(ctx.subject, scopeFor(ctx, brand.id))) throw new ToolError("You do not have permission for Publication Setup (pubsetup.manage, an admin right). Ask an admin to change your access in AI Agents.");
+  if (!canManagePublications(ctx.subject, scopeFor(ctx, brand.id))) throw new ToolError("You do not have permission for Publication Setup (pubsetup.manage, an admin right). Ask an admin to change your access in AI Agents MCP.");
   return { scope: { organizationId: ctx.organization.id, brandId: brand.id, actorId: ctx.agent.userId }, organizationName: ctx.organization.name, brandName: brand.name };
 }
 

@@ -50,7 +50,7 @@ Every public form needs a theme with your logo and privacy-policy link.
 
 Put forms into folders. Type a **New folder name** and click **Add**.
 
-An AI assistant connected to PubCommand (see **AI Agents**) can build a form for you (questions, rules and settings) and read the answers, if your access allows it.
+An AI assistant connected to PubCommand (see **AI Agents MCP**) can build a form for you (questions, rules and settings) and read the answers, if your access allows it.
 
 ## Troubleshooting
 

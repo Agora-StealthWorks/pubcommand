@@ -9,7 +9,7 @@ summary: "Connect an AI assistant to the whole platform, see exactly what every 
 
 # Connect and control platform AI agents (staff)
 
-**Who it's for:** super admins · **Where:** the console, **Admin Settings → AI Agents**
+**Who it's for:** super admins · **Where:** the console, **Admin Settings → AI Agents MCP**
 
 > **Words to know**
 > - **Platform agent**: an AI assistant (GrokBot, Claude, ChatGPT or a script) that belongs to a super admin and works on the whole platform.
@@ -19,14 +19,14 @@ summary: "Connect an AI assistant to the whole platform, see exactly what every 
 
 ## Connect a platform agent
 
-1. Open **Admin Settings → AI Agents**.
+1. Open **Admin Settings → AI Agents MCP**.
 2. Under **Connect a platform AI agent**, pick **Log in (GrokBot, Claude, ChatGPT)** or **With an API key (Grok API, OpenAI API, scripts)**. An API key is shown once; copy it straight away.
 3. Leave **Can make admin changes** off unless the agent needs to change things. You can turn it on later.
    *You'll see:* the agent under **Platform agents**, with its owner, calls and last activity.
 
 ## See what every agent may do
 
-1. Open **Admin Settings → AI Agents** and click the **Permissions** tab.
+1. Open **Admin Settings → AI Agents MCP** and click the **Permissions** tab.
 2. The page has three parts:
    - **Organization agent**: every tool, grouped by app, with the permission a person would need in **Needs**.
    - **Platform agent (read only)**: what a platform agent can read.

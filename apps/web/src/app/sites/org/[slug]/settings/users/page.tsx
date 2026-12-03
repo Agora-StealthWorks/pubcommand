@@ -1,5 +1,6 @@
 import { buildSiteUrl, can, defaultMemberRoleId } from "@pubcommand/core";
 import { agentLabels } from "@/features/agents/data";
+import { LevelBadge } from "@/features/agents/level-badge";
 import Link from "next/link";
 import { Button } from "@pubcommand/ui";
 import { BulkInviteForm } from "@/components/bulk-invite-form";
@@ -32,7 +33,7 @@ export default async function UsersPage({
   const registrationOpen = Boolean(settings?.registrationEnabled);
   const registerUrl = buildSiteUrl({ rootDomain: rootDomain(), requestHost: ctx.request.host, site: { kind: "org", slug: ctx.resolved.slug }, pathname: "/register" });
   const permissions = moduleRegistry.all().flatMap((manifest) => manifest.permissions);
-  // AI agents are members too (role, app access, exclusions); they are labelled here and managed in AI Agents.
+  // AI agents are members too; they are labelled here and their access is managed in AI Agents MCP (their level).
   const agents = await agentLabels(ctx.resolved.id);
   return (
     <div>
@@ -84,7 +85,13 @@ export default async function UsersPage({
                   </span>
                 ) : null}
               </td>
-              <td>{membership.role.name}</td>
+              <td>
+                {agents.has(membership.userId) ? (
+                  <LevelBadge level={agents.get(membership.userId)!.level} accessFromRole={agents.get(membership.userId)!.accessFromRole} roleName={membership.role.name} />
+                ) : (
+                  membership.role.name
+                )}
+              </td>
               <td>{membership.status}</td>
               <td className="py-2 pr-3">
                 <form action={addExclusion} className="pc-form-row">

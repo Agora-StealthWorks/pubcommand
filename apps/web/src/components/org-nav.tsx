@@ -79,9 +79,9 @@ export function OrgNav({
       </nav>
       <div className="border-t border-line px-2 py-3">
         {/* Every member can connect their own AI agents; admins (agents.manage) see all of them. */}
-        <Link className={orgNavClass(under(pathname, "/agents"))} href="/agents" title="AI Agents">
+        <Link className={orgNavClass(under(pathname, "/agents"))} href="/agents" title="AI Agents MCP">
           <NavIcon emoji="🤖" {...fixedIcons?.agents} />
-          <span className="pc-hide-collapsed truncate">AI Agents</span>
+          <span className="pc-hide-collapsed truncate">AI Agents MCP</span>
         </Link>
         {showSettings ? (
           <Link className={orgNavClass(under(pathname, "/settings"))} href={settingsHref} title="Settings">
@@ -97,6 +97,6 @@ export function OrgNav({
 export function OrgPageTitle({ groups }: { groups: OrgNavGroup[] }) {
   const pathname = usePathname() ?? "/";
   const current = currentApp(groups, pathname);
-  const title = current ? current.name : under(pathname, "/settings") ? "Settings" : under(pathname, "/agents") ? "AI Agents" : "Dashboard";
+  const title = current ? current.name : under(pathname, "/settings") ? "Settings" : under(pathname, "/agents") ? "AI Agents MCP" : "Dashboard";
   return <p className="min-w-0 truncate text-sm font-semibold">{title}</p>;
 }

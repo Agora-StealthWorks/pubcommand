@@ -9,7 +9,7 @@ summary: Let Claude, ChatGPT, Grok or GrokBot draft posts, look things up and up
 
 # Connect an AI assistant to PubCommand
 
-**Who it's for:** everyone (admins control access) · **Where:** left menu → **AI Agents**
+**Who it's for:** everyone (admins control access) · **Where:** left menu → **AI Agents MCP**
 
 > **Words to know**
 > - **AI agent**: an AI assistant connected to PubCommand. It works like a team member of one organization.
@@ -19,20 +19,20 @@ summary: Let Claude, ChatGPT, Grok or GrokBot draft posts, look things up and up
 
 ## Connect your assistant
 
-1. Open **AI Agents** in the left menu.
+1. Open **AI Agents MCP** in the left menu.
 2. Pick your assistant:
    - **GrokBot**: click **Add to GrokBot**. GrokBot opens and asks you to sign in.
    - **Claude or ChatGPT**: add PubCommand as a connector using the address on the page, then sign in with your PubCommand account.
    - **Other tools**: make an **API key** and paste it into the tool. *The key is shown only once*, so copy it straight away.
 3. When asked, pick the organization to connect and approve.
-   *You'll see:* your agent listed on the AI Agents page.
+   *You'll see:* your agent listed on the AI Agents MCP page.
 
 ## Decide what it can do
 
 1. A new agent starts with **your** role.
 2. An admin can narrow or widen its access in **Settings → Users**, just like for a person.
-3. To check what it writes before it goes live, use **AI Agents → Approvals**.
-4. To decide whether agents may publish on their own, an admin opens **AI Agents → Settings** and turns **Allow publishing by AI agents** on or off. When it is off, anything an agent publishes waits in **Approvals** for a person.
+3. To check what it writes before it goes live, use **AI Agents MCP → Approvals**.
+4. To decide whether agents may publish on their own, an admin opens **AI Agents MCP → Settings** and turns **Allow publishing by AI agents** on or off. When it is off, anything an agent publishes waits in **Approvals** for a person.
 
 ## What it can do for you
 
@@ -65,4 +65,4 @@ Try asking: "Add Thursday's issue of XAI to the calendar", "How much did our lis
 | --- | --- |
 | The agent says it has no access | Check its access in **Settings → Users**. It can't do more than its role allows. |
 | The agent stopped working | Its owner may have left the organization, or the agent was paused. Ask your admin. |
-| I lost my API key | Make a new one in **AI Agents** and replace it in the tool. |
+| I lost my API key | Make a new one in **AI Agents MCP** and replace it in the tool. |

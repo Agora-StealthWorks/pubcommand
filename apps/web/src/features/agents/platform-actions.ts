@@ -1,16 +1,17 @@
 "use server";
 
-import { isAgentLevel, isAgentPlatform, platformFromClientName, defaultAgentName, PLATFORM_LEVELS, type AgentLevel } from "@pubcommand/core";
+import { agentLevelLabel, isAgentLevel, isAgentPlatform, isToolEffect, platformFromClientName, defaultAgentName, PLATFORM_LEVELS, type AgentLevel, type CustomAgentAccess, type ToolEffect } from "@pubcommand/core";
 import { agentLevelColumns, appendPlatformAudit, createPlatformAgent, rawPrisma, removeAgentMember, tenantDb } from "@pubcommand/db";
 import { redirect } from "next/navigation";
 import { superAdminCtx } from "./platform-access";
 import type { NewKeyState } from "./actions";
 import { issueAgentToken } from "./data";
+import { LevelError, decideAgentLevelRequest, setOrgAgentLevel } from "./levels";
 import { checkAuthorizeRequest, issueAuthorizationCode, oauthRedirect } from "./oauth";
 import { restoreNotes } from "./platform-org-tools";
 
 /**
- * Platform agents (admin console → AI Agents). Only an active SUPER_ADMIN with a ready session
+ * Platform agents (admin console → AI Agents MCP). Only an active SUPER_ADMIN with a ready session
  * (2FA when required) can add, change or connect one. Every change is in the platform audit log.
  */
 
@@ -36,13 +37,17 @@ async function platformAgent(consoleOrganizationId: string, agentId: string) {
 }
 
 /**
- * The platform level a console form picked: a `level` field (platform_viewer, platform_editor,
- * platform_admin), else the older "Can make admin changes" checkbox (Platform Admin or Viewer).
+ * The platform level a console form picked (`level`: platform_viewer, platform_editor,
+ * platform_admin or custom; default Platform Viewer). Custom takes its platform effects from the
+ * `effect` checkboxes (read is always on); in an organization it gets View, Edit or Manage from them.
  */
-function platformLevelFromForm(formData: FormData): AgentLevel {
+function platformLevelFromForm(formData: FormData): { level: AgentLevel; customAccess: CustomAgentAccess | null } {
   const wanted = String(formData.get("level") ?? "");
-  if (isAgentLevel(wanted) && PLATFORM_LEVELS.includes(wanted) && wanted !== "custom") return wanted;
-  return formData.get("allowAdminActions") === "on" ? "platform_admin" : "platform_viewer";
+  const level: AgentLevel = isAgentLevel(wanted) && PLATFORM_LEVELS.includes(wanted) ? wanted : "platform_viewer";
+  if (level !== "custom") return { level, customAccess: null };
+  const platform = new Set<ToolEffect>(["read"]);
+  for (const value of formData.getAll("effect")) if (isToolEffect(String(value))) platform.add(String(value) as ToolEffect);
+  return { level, customAccess: { platform: [...platform] } };
 }
 
 export async function createPlatformAgentWithKey(_previous: NewKeyState, formData: FormData): Promise<NewKeyState> {
@@ -59,7 +64,7 @@ export async function createPlatformAgentWithKey(_previous: NewKeyState, formDat
       name,
       platform,
       connection: "key",
-      level: platformLevelFromForm(formData),
+      ...platformLevelFromForm(formData),
       actorId: ctx.userId,
     });
     const key = await issueAgentToken({ organizationId: ctx.consoleOrganizationId, agentId: created.agentId, kind: "key", createdById: ctx.userId });
@@ -111,10 +116,15 @@ export async function updatePlatformAgent(formData: FormData) {
   const name = text(formData, "name", 80).replace(/\s+/g, " ");
   const platform = text(formData, "platform", 20);
   if (!name || !isAgentPlatform(platform)) redirect(back(path, "error", "Give it a name and a platform."));
-  const levelColumns = agentLevelColumns({ scope: "platform", level: platformLevelFromForm(formData) });
+  let levelColumns: ReturnType<typeof agentLevelColumns>;
+  try {
+    levelColumns = agentLevelColumns({ scope: "platform", ...platformLevelFromForm(formData) });
+  } catch (error) {
+    redirect(back(path, "error", error instanceof Error ? error.message : "Choose a platform level."));
+  }
   await db.aiAgent.updateMany({ where: { id: agent.id }, data: { name, platform, ...levelColumns } });
   await rawPrisma().user.update({ where: { id: agent.userId }, data: { name } });
-  await appendPlatformAudit({ actorId: ctx.userId, action: "agents.platform_agent.updated", targetType: "ai_agent", targetId: agent.id, metadata: { name, platform, level: levelColumns.level } });
+  await appendPlatformAudit({ actorId: ctx.userId, action: "agents.platform_agent.updated", targetType: "ai_agent", targetId: agent.id, metadata: { name, platform, from: agent.level, level: levelColumns.level } });
   redirect(back(path, "notice", "Saved."));
 }
 
@@ -148,7 +158,7 @@ export async function approvePlatformConnection(formData: FormData) {
           name: text(formData, "name", 80) || `${defaultAgentName(me?.name, ctx.email, platform)} (Platform)`,
           platform,
           connection: "oauth",
-          level: platformLevelFromForm(formData),
+          ...platformLevelFromForm(formData),
           actorId: ctx.userId,
         })
       ).agentId;
@@ -168,7 +178,7 @@ export async function denyPlatformConnection(formData: FormData) {
   redirect(oauthRedirect(checked.request.redirectUri, { error: "access_denied", error_description: "The PubCommand staff member declined.", state: checked.request.state }));
 }
 
-/** Admin console → AI Agents → "Notes deleted by AI agents": restore one delete batch. */
+/** Admin console → AI Agents MCP → "Notes deleted by AI agents": restore one delete batch. */
 export async function restoreAgentDeletedNotes(formData: FormData) {
   const ctx = await requireSuperAdmin();
   const auditId = text(formData, "auditId", 40);
@@ -179,4 +189,40 @@ export async function restoreAgentDeletedNotes(formData: FormData) {
   const restored = await restoreNotes({ kind: meta.kind, organizationId: meta.organizationId ?? null, noteIds });
   await appendPlatformAudit({ actorId: ctx.userId, action: "agents.notes.restored_by_staff", targetType: row.targetType, targetId: row.targetId, metadata: { batch: row.id, restored } });
   redirect(back("/agents", "notice", `Restored ${restored} note${restored === 1 ? "" : "s"}.`));
+}
+
+// ── Organization agents from the console (super admins) ────────────────────
+
+/** Approve or deny any organization's level request (audited on the platform and organization logs). */
+export async function decideOrgLevelRequest(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  const organizationId = text(formData, "organizationId", 40);
+  const requestId = text(formData, "requestId", 40);
+  if (!UUID.test(organizationId) || !UUID.test(requestId)) redirect(back("/agents/requests", "error", "That request was not found."));
+  let message: string;
+  try {
+    const result = await decideAgentLevelRequest({ organizationId, requestId, decision: text(formData, "decision", 10) === "approve" ? "approve" : "deny", actorId: ctx.userId, canManage: true, by: "console" });
+    message = result.status === "approved" ? `Approved: now ${agentLevelLabel(result.level)}.` : "Denied.";
+  } catch (error) {
+    if (error instanceof LevelError) redirect(back("/agents/requests", "error", error.message));
+    throw error;
+  }
+  redirect(back("/agents/requests", "notice", message));
+}
+
+/** Change any organization agent's level (org levels only; Custom keeps per-app access set in the organization). */
+export async function changeOrgAgentLevel(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  const organizationId = text(formData, "organizationId", 40);
+  const agentId = text(formData, "agentId", 40);
+  const level = text(formData, "level", 20);
+  if (!UUID.test(organizationId) || !UUID.test(agentId)) redirect(back("/agents", "error", "That agent was not found."));
+  if (level === "custom") redirect(back("/agents", "error", "Custom access is set per app by the organization's admins (AI Agents MCP → the agent → Access)."));
+  try {
+    await setOrgAgentLevel({ organizationId, agentId, level, actorId: ctx.userId, canManage: true, by: "console" });
+  } catch (error) {
+    if (error instanceof LevelError) redirect(back("/agents", "error", error.message));
+    throw error;
+  }
+  redirect(back("/agents", "notice", `Level changed to ${agentLevelLabel(level)}.`));
 }

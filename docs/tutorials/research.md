@@ -45,7 +45,7 @@ Some sites block readers or need your login. Click **Get the bookmarklet →**, 
 
 Share it with a teammate by email, with view or edit rights.
 
-An AI assistant connected to PubCommand (see **AI Agents**) can add sources, read the cards and build the outline for you, in projects you can open.
+An AI assistant connected to PubCommand (see **AI Agents MCP**) can add sources, read the cards and build the outline for you, in projects you can open.
 
 ## Troubleshooting
 

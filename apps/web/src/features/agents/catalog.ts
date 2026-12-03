@@ -6,7 +6,7 @@ import type { Tool } from "./tool-kit";
 import { allTools, toolAnnotations } from "./tools";
 
 /**
- * What every AI agent level can do (Console → AI Agents → Permissions, the agent pages' "Can do"
+ * What every AI agent level can do (Console → AI Agents MCP → Permissions, the agent pages' "Can do"
  * lists), built from the tool registry itself so it never goes stale. Two facts decide a tool:
  *   - its effect (read, write, delete, admin): the lowest org and platform level that allows it
  *     (packages/core/src/agent-levels.ts);

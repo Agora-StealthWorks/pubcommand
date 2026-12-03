@@ -42,7 +42,7 @@ is platform-level and kept apart from every organization's data. Alongside it ru
   with the same checks as an edit and a new slug. It has no repository file (`source_path`
   `(console)`), so the sync keeps it; if a file with the same slug is added later, that file waits
   for review like any edited guide. Audited as `platform_support.article.created`.
-- Platform AI agents with "Can make admin changes" (for example GrokBot connected to the console)
+- Platform AI agents at Platform Admin level (for example GrokBot connected to the console)
   edit guides with `support_tutorial_update`, the same as a console edit
   (`features/platform-support/editing.ts`). Their edits live in the database: the repository file is
   not changed, so a later repository change to that file is flagged for review as with any edit.

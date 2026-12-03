@@ -162,7 +162,7 @@ export function buildAdvisorFacts(input: AdvisorInput): AdvisorFacts {
 
   // ── Overview ──────────────────────────────────────────────────────────────
   if (totals.calls === 0) {
-    add("info", "overview", `No agent calls in the last ${days} days.`, input.agents.length ? "Check that the agents' connectors still work: open AI Agents and look at Last active." : null, { agents: input.agents.length });
+    add("info", "overview", `No agent calls in the last ${days} days.`, input.agents.length ? "Check that the agents' connectors still work: open AI Agents MCP and look at Last active." : null, { agents: input.agents.length });
   } else {
     add(
       "info",
@@ -204,13 +204,13 @@ export function buildAdvisorFacts(input: AdvisorInput): AdvisorFacts {
     const label = `${agent.name} (${agent.organization})`;
     const rate = pct(agent.errors, agent.calls);
     if (agent.calls >= 10 && rate >= 25)
-      add("medium", "errors", `${label} hit errors on ${rate}% of its calls (${agent.errors} of ${agent.calls}).`, "Look at its recent calls in AI Agents: it may be using a tool the wrong way or an old connector.", { agent: label, calls: agent.calls, errors: agent.errors });
+      add("medium", "errors", `${label} hit errors on ${rate}% of its calls (${agent.errors} of ${agent.calls}).`, "Look at its recent calls in AI Agents MCP: it may be using a tool the wrong way or an old connector.", { agent: label, calls: agent.calls, errors: agent.errors });
     if (agent.denied >= 3)
       add(
         agent.denied >= 15 ? "high" : "medium",
         "permissions",
         `${label} was refused ${plural(agent.denied, "time")} for lack of access${agent.deniedTools.length ? `, mostly on ${list(agent.deniedTools, 3)}` : ""}.`,
-        "If it should do this work, raise its level (or have its owner request one in AI Agents). If not, tell its owner so the agent stops trying.",
+        "If it should do this work, raise its level (or have its owner request one in AI Agents MCP). If not, tell its owner so the agent stops trying.",
         { agent: label, denied: agent.denied, calls: agent.calls },
       );
     if (agent.rateLimited > 0)
@@ -238,7 +238,7 @@ export function buildAdvisorFacts(input: AdvisorInput): AdvisorFacts {
       "medium",
       "agents",
       `${plural(refused.length, "agent")} will be refused at sign-in because the owner left (or is no longer a super admin) or the agent's account is off: ${list(refused.map((agent) => `${agent.name} (${agent.organization})`))}.`,
-      "Remove them in AI Agents, or have a current member set up a new agent.",
+      "Remove them in AI Agents MCP, or have a current member set up a new agent.",
       { agents: refused.length },
     );
   const idle = live.filter((agent) => agent.canSignIn && (agent.lastActiveAt ? now.getTime() - agent.lastActiveAt.getTime() > 30 * DAY : now.getTime() - agent.createdAt.getTime() > 14 * DAY));
@@ -251,7 +251,7 @@ export function buildAdvisorFacts(input: AdvisorInput): AdvisorFacts {
   // ── Keys and connectors ───────────────────────────────────────────────────
   const oldKeys = input.keys.filter((key) => (key.lastUsedAt ? now.getTime() - key.lastUsedAt.getTime() > 30 * DAY : now.getTime() - key.createdAt.getTime() > 30 * DAY));
   if (oldKeys.length)
-    add("low", "keys", `${plural(oldKeys.length, "API key")} not used for 30 days or more: ${list(oldKeys.map((key) => `${key.prefix}… of ${agentLabel(key.agentId)}`), 6)}.`, "Revoke them in AI Agents → the agent → Keys. A new key takes a minute to make.", { keys: oldKeys.length });
+    add("low", "keys", `${plural(oldKeys.length, "API key")} not used for 30 days or more: ${list(oldKeys.map((key) => `${key.prefix}… of ${agentLabel(key.agentId)}`), 6)}.`, "Revoke them in AI Agents MCP → the agent → Keys. A new key takes a minute to make.", { keys: oldKeys.length });
   const neverUsed = input.oauthClients.filter((client) => !client.lastUsedAt && now.getTime() - client.createdAt.getTime() > 7 * DAY);
   if (neverUsed.length)
     add("info", "connections", `${plural(neverUsed.length, "connector registration")} never finished signing in (${list(neverUsed.map((client) => client.name), 5)}).`, "Usually a cancelled connection; nothing to do unless someone says they cannot connect.", { connectors: neverUsed.length });
@@ -279,7 +279,7 @@ export function buildAdvisorFacts(input: AdvisorInput): AdvisorFacts {
   if (totals.calls > 0 && unusedTools.length)
     add("info", "tools", `${plural(unusedTools.length, "tool")} of ${input.toolNames.length} were not called in the last ${days} days: ${list(unusedTools, 12)}.`, "Normal for rarely needed tools. A tool unused for months may need a clearer description, or may not be needed.", { unused: unusedTools.length, tools: input.toolNames.length });
   if (input.pendingLevelRequests > 0)
-    add("medium", "requests", `${plural(input.pendingLevelRequests, "agent level request")} waiting for a decision.`, "Approve or deny them in AI Agents.", { pending: input.pendingLevelRequests });
+    add("medium", "requests", `${plural(input.pendingLevelRequests, "agent level request")} waiting for a decision.`, "Approve or deny them in AI Agents MCP.", { pending: input.pendingLevelRequests });
 
   findings.sort((a, b) => ORDER[a.severity] - ORDER[b.severity]);
   return {
@@ -405,7 +405,7 @@ export const ADVISOR_SYSTEM = `You advise the super admins of PubCommand on its 
 You get facts worked out from the agent call log: totals, the busiest tools and agents, error and refusal rates, slow tools, idle agents, unused keys and connectors, and findings with a severity.
 Write for a busy, non-technical owner:
 - summary: two to four plain sentences on how the MCP server is doing and the one thing that matters most.
-- actions: at most 6, most important first. Each has a priority, a short title, why (cite the numbers from the facts), and how (the concrete step, naming the console screen: AI Agents, AI Models, Usage).
+- actions: at most 6, most important first. Each has a priority, a short title, why (cite the numbers from the facts), and how (the concrete step, naming the console screen: AI Agents MCP, AI Models, Usage).
 - risks: at most 4 short sentences on security or reliability risks you see. An empty list when there are none.
 Rules: use only the facts given; never invent tools, agents or numbers. Prefer fixing a tool's description or input rules over telling people to change their agents. Do not repeat information-only findings as actions.`;
 
