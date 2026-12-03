@@ -5,8 +5,8 @@ const keys = () => ADMIN_NAV.map(adminEntryKey);
 const group = (entries: ReturnType<typeof applyAdminMenuLayout>, id: string) => entries.find((entry) => isAdminNavGroup(entry) && entry.id === id) as AdminNavGroup;
 
 describe("console menu order", () => {
-  it("has Pub Size under Sales in Reporting", () => {
-    expect(group(ADMIN_NAV, "reporting").children.map((child) => child.label)).toEqual(["Sales", "Pub Size", "Sources"]);
+  it("has Pub Size under Sales, then Mailings, in Reporting", () => {
+    expect(group(ADMIN_NAV, "reporting").children.map((child) => child.label)).toEqual(["Sales", "Pub Size", "Mailings", "Sources"]);
   });
 
   it("keeps the built-in order with no saved layout", () => {
@@ -18,7 +18,7 @@ describe("console menu order", () => {
     const entries = applyAdminMenuLayout(layout);
     expect(entries.slice(0, 2).map(adminEntryKey)).toEqual(["group:reporting", "/domains"]);
     expect(entries.map(adminEntryKey).sort()).toEqual(keys().sort());
-    expect(group(entries, "reporting").children.map((child) => child.href)).toEqual(["/reporting/publications", "/reporting", "/reporting/sources"]);
+    expect(group(entries, "reporting").children.map((child) => child.href)).toEqual(["/reporting/publications", "/reporting", "/reporting/mailings", "/reporting/sources"]);
   });
 
   it("rejects malformed values", () => {
@@ -34,7 +34,7 @@ describe("renamed console entries", () => {
     expect(layout?.labels).toEqual({ "group:reporting": "Numbers", "/reporting/publications": "List sizes" });
     const reporting = group(applyAdminMenuLayout(layout), "reporting");
     expect(reporting.label).toBe("Numbers");
-    expect(reporting.children.map((child) => child.label)).toEqual(["Sales", "List sizes", "Sources"]);
+    expect(reporting.children.map((child) => child.label)).toEqual(["Sales", "List sizes", "Mailings", "Sources"]);
     expect(group(applyAdminMenuLayout(layout), "brain").label).toBe("Master Brain");
   });
 });
