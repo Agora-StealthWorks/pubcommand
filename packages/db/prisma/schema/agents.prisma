@@ -128,3 +128,26 @@ model AgentOauthClient {
 
   @@map("agent_oauth_clients")
 }
+
+/// One MCP Advisor report (Console → AI Models → MCP Advisor): the facts worked out from the agent call log,
+/// then the AI's advice. Platform table (no organizationId): reachable only inside platformTx.
+model McpAdvisorReport {
+  id          String   @id @default(uuid()) @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+  /// The super admin who asked; null for the nightly job.
+  createdById String?  @map("created_by_id") @db.Uuid
+  /// 7 or 30.
+  periodDays  Int      @map("period_days")
+  /// queued | running | done | failed
+  status      String   @default("queued")
+  /// The deterministic findings (features/agents/advisor.ts), saved before the AI runs.
+  facts       Json     @default("{}")
+  /// The AI's advice: { summary, actions[], risks[] }. Null until done, or when no AI is available.
+  advice      Json?
+  model       String?
+  error       String?
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@index([createdAt])
+  @@map("mcp_advisor_reports")
+}

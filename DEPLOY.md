@@ -66,6 +66,13 @@ The worker does not need `DATABASE_URL`, `AUTH_SECRET`, or the `S3_*` variables 
 
 No new environment variables. The `pubcommand` web service runs the `reporting.sales-capture` (hourly at :11 ET) and `reporting.sales-history` (every 5 minutes, only while an import runs) jobs. They read Google Sheets with the service account saved in Admin → Track Record, or the public CSV when a sheet is shared "anyone with the link". `docs.google.com` and `sheets.googleapis.com` must be reachable from Railway (they are). It also runs `promo-model.pull` nightly (11:13 PM ET), which recomputes the Promo Model's same-list pull from the saved sales, and `promo-model.brain` monthly (1st, 6:47 AM ET, and once on boot if its notes are missing), which writes the Promo model Master Brain notes; no variables.
 
+## AI Agents MCP jobs
+
+No new environment variables. The `pubcommand` web service runs `agents.mcp-advisor` nightly (5:23 AM ET:
+the MCP Advisor's 7-day report in Console → AI Models → MCP Advisor; it uses the AI key, background lane, and
+falls back to a findings-only report without one) and `agents.calls-retention` nightly (4:41 AM ET: removes
+`ai_agent_calls` rows older than 180 days in batches, and MCP Advisor reports older than a year).
+
 ## iSpy service
 
 iSpy's background work (MachineMail polling, legacy Gmail sync, following email links to landing pages, trends, digest, the iSpy import) runs on its own Railway service so it never slows the web app. Same repository, same image, same Postgres and bucket.

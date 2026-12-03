@@ -50,6 +50,7 @@ export const AI_FEATURES: AiFeatureInfo[] = [
   { id: "ispy.trends", label: "iSpy trends", area: "iSpy (background)", codeModel: OPUS },
   { id: "track-record.backup-read", label: "Track record backup reading", area: "Track Record", codeModel: OPUS, claudeOnly: true },
   { id: "usage.insights", label: "Usage insights", area: "Operations Brain (background)", codeModel: OPUS },
+  { id: "agents.mcp-advisor", label: "MCP Advisor", area: "AI Agents MCP", codeModel: OPUS },
   {
     id: "promo-model.reader",
     label: "Promo Model readers",

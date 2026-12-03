@@ -570,3 +570,39 @@ with a `pca_` key.
     public link, problems found) and `audit_page` (loads a public page on the PubCommand domain,
     its subdomains or an active custom domain, and checks status, speed, title, description,
     headings, alt text, security headers and up to 25 of its own links, four at a time).
+
+## MCP Advisor (super admins)
+
+**Console → AI Models → MCP Advisor** (`admin.<root>/ai-models/mcp-advisor`) shows how agents use the
+MCP server, for the last 7 or 30 days. Only super admins see the tab and open the page; other staff
+with AI Models access see only the Dashboard tab. Code: `features/agents/advisor.ts`.
+
+- **Numbers:** calls, error rate, calls refused for lack of access, rate-limited calls and active agents,
+  plus the busiest tools (calls, errors, refusals, average time).
+- **Findings** (worked out in code from `ai_agent_calls`, agents, keys and connectors, never by the AI),
+  each with a severity (high, medium, low, info), a suggested fix and the numbers behind it:
+  - a tool that fails on 20% or more of at least 5 calls (high from 50%), with its most common
+    messages (email addresses hidden); all calls failing at 10% or more (of at least 20);
+  - a tool refused for access on 30% or more of its calls (at least 5 refusals);
+  - an agent with errors on 25% or more of at least 10 calls; an agent refused for access 3 times or
+    more ("needs permission": raise its level or have its owner request one; high from 15);
+    an agent that was rate-limited (medium from 10 times);
+  - slow tools (average 5 seconds or more over 3 calls; low when one call took 20 seconds);
+  - agents that will be refused at sign-in (the owner left, is no longer a super admin, or the agent's
+    account is off); agents unused for 30 days (or never used after 14); agents paused for 30 days;
+  - API keys unused for 30 days; connector registrations that never finished signing in (after 7 days);
+  - live agents by client (Claude, ChatGPT/OpenAI, GrokBot, other) with signed-in connectors and API keys;
+  - tools nobody called in the period; agent level requests waiting for a decision.
+  Failed sign-ins with a bad or revoked token are not logged (the agent is unknown then), so they are
+  not counted.
+- **Ask the advisor** saves a report (`mcp_advisor_reports`, platform table) and works in the background:
+  the facts are saved first, then the AI (`agents.mcp-advisor` on Console → AI Models) writes a short
+  summary, up to six prioritized actions (priority, title, why, how) and up to four risks, from the facts
+  only. Without an AI key the report is made from the findings (marked "no AI"). One report runs at a
+  time; one stuck for 10 minutes no longer blocks a new one. Each ask is in the platform audit log
+  (`agents.mcp_advisor.asked`, target `mcp_advisor_report`). The page lists the last 8 reports.
+- **Nightly:** the `agents.mcp-advisor` job writes a 7-day report at 5:23 AM New York time (once a day).
+- **Platform agents** read the same facts and the latest report with the read-only tool `mcp_advisor`
+  (`days` 7 or 30; `features/agents/advisor-tools.ts`).
+- **Retention:** `agents.calls-retention` (nightly, 4:41 AM New York time) removes agent call records older
+  than 180 days in batches of 5,000, and advisor reports older than a year.
