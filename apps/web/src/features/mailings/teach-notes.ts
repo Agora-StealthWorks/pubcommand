@@ -71,7 +71,8 @@ const usd = (cents: number | null) => (cents == null ? "—" : `$${Math.round(ce
 const usd100 = (cents: number) => `$${(Math.round(cents / 10_000) * 100).toLocaleString("en-US")}`;
 const count = (n: number) => n.toLocaleString("en-US");
 const cell = (s: string) => s.replace(/\|/g, "/").replace(/\s+/g, " ").trim() || "—";
-const clean = (s: string) => s.replace(/[/\\]/g, "-").trim() || "Unknown";
+/** Safe in a folder path and in a [[link]]: no / \ # | [ ]. */
+const clean = (s: string) => s.replace(/[/\\#|[\]]/g, "-").replace(/\s+/g, " ").trim() || "Unknown";
 
 /** "▲ 0.4 pts" against the prior window, or "new" when there was nothing before. */
 function change(now: number | null, before: number | null, unit: "pts" | "usd"): string {
@@ -164,7 +165,7 @@ export function listNote(list: TeachList, sends: readonly TeachSend[], offers: r
   const now = mine.filter((s) => inWindow(s, w.start, w.end));
   if (now.length < MIN_LIST_SENDS) return null;
   const before = mine.filter((s) => inWindow(s, w.priorStart, w.priorEnd));
-  const title = `Send results: ${list.name}${list.pubCode ? ` (${list.pubCode})` : ""}`;
+  const title = `Send results (list): ${clean(list.name)}${list.pubCode ? ` (${clean(list.pubCode)})` : ""}`;
   const lines = [
     `list: ${list.name} · publication: ${list.publicationName || "—"}${list.pubCode ? ` (${list.pubCode})` : ""} · publisher: ${list.publisherName}`,
     `window: ${w.start} to ${w.end} (90 days), compared with ${w.priorStart} to ${w.priorEnd}`,
@@ -220,7 +221,7 @@ export function publicationNote(pub: TeachPublication, lists: readonly TeachList
     pub.recordNoteTitle ? `Publication record: [[${pub.recordNoteTitle}]]` : "",
     HOW,
   ].filter((line, i, all) => line !== "" || all[i - 1] !== "");
-  return { key: publicationKey(pub.id), title: `Send results: ${pub.name}${pub.code ? ` (${pub.code})` : ""}`, folder: `${TEACH_FOLDER}/${clean(pub.publisherName)}`, niche: pub.niche, body: lines.join("\n"), meta: { window: w, sends: now.length } };
+  return { key: publicationKey(pub.id), title: `Send results (publication): ${clean(pub.name)}${pub.code ? ` (${clean(pub.code)})` : ""}`, folder: `${TEACH_FOLDER}/${clean(pub.publisherName)}`, niche: pub.niche, body: lines.join("\n"), meta: { window: w, sends: now.length } };
 }
 
 /** "What good looks like": rates by campaign type × list type, and by sender, for one market. */
@@ -255,7 +256,12 @@ export function benchmarksNote(market: "financial" | "health", sends: readonly T
   return { key: benchmarksKey(market), title: `Send results: what good looks like (${name})`, folder: TEACH_FOLDER, niche: market === "health" ? "health" : "finance", body: lines.join("\n"), meta: { window: w, sends: now.length } };
 }
 
-/** The short body a list or publication note gets when it has no sends in the window any more. */
+export const QUIET_BODY = `Fewer than ${MIN_LIST_SENDS} sends in the last 90 days, so there are no current results to learn from. The note comes back with numbers when there are more sends.\n\n${HOW}`;
+
+/**
+ * The body a list or publication note gets when it has too few sends in the window. It carries no dates, so a quiet
+ * note is written once and then left alone.
+ */
 export function quietNote(previous: { key: string; title: string; folder: string | null; niche: string }, w: Window): NoteDraft {
-  return { key: previous.key, title: previous.title, folder: previous.folder ?? TEACH_FOLDER, niche: previous.niche, body: `No sends in ${w.start} to ${w.end} (90 days), so there is nothing new to learn here.\n\n${HOW}`, meta: { window: w, sends: 0 } };
+  return { key: previous.key, title: previous.title, folder: previous.folder ?? TEACH_FOLDER, niche: previous.niche, body: QUIET_BODY, meta: { quietSince: w.end, sends: 0 } };
 }

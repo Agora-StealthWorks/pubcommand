@@ -7,7 +7,8 @@ export type NoteSend = { date: Date; list: string | null; kind: string; subject:
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const cell = (v: string) => v.replace(/\|/g, "/").replace(/\s+/g, " ").trim();
 
-export type SendResult = { date: string; list: string; mailed: number; opens: number; clicks: number; revenueCents: number };
+/** revenueCents null: the note goes to a brand Brain, where revenue is left out (it needs Reporting access). */
+export type SendResult = { date: string; list: string; mailed: number; opens: number; clicks: number; revenueCents: number | null };
 
 export function copyNote(input: {
   title: string;
@@ -45,8 +46,13 @@ export function copyNote(input: {
     const results = [...input.results].sort((a, b) => a.date.localeCompare(b.date) || a.list.localeCompare(b.list));
     const pct = (part: number, whole: number) => (whole > 0 ? `${(Math.round((part / whole) * 1000) / 10).toFixed(1)}%` : "—");
     const usd = (cents: number) => `$${Math.round(cents / 100).toLocaleString("en-US")}`;
-    lines.push("", "## Agora send results", "Our results for this copy, from Agora's mailing data (opens and unique clickers ÷ mailed).", "| mail date | list | mailed | open | click | revenue | per 1,000 mailed |", "| --- | --- | --- | --- | --- | --- | --- |");
-    for (const r of results.slice(-20)) lines.push(`| ${r.date} | ${cell(r.list)} | ${r.mailed.toLocaleString("en-US")} | ${pct(r.opens, r.mailed)} | ${pct(r.clicks, r.mailed)} | ${usd(r.revenueCents)} | ${r.mailed > 0 ? usd((r.revenueCents / r.mailed) * 1000) : "—"} |`);
+    const money = results.every((r) => r.revenueCents != null);
+    lines.push("", "## Agora send results", "Agora's results for this copy, from its mailing data (opens and unique clickers ÷ mailed).");
+    lines.push(money ? "| mail date | list | mailed | open | click | revenue | per 1,000 mailed |" : "| mail date | list | mailed | open | click |", money ? "| --- | --- | --- | --- | --- | --- | --- |" : "| --- | --- | --- | --- | --- |");
+    for (const r of results.slice(-20)) {
+      const base = `| ${r.date} | ${cell(r.list)} | ${r.mailed.toLocaleString("en-US")} | ${pct(r.opens, r.mailed)} | ${pct(r.clicks, r.mailed)} |`;
+      lines.push(money && r.revenueCents != null ? `${base} ${usd(r.revenueCents)} | ${r.mailed > 0 ? usd((r.revenueCents / r.mailed) * 1000) : "—"} |` : base);
+    }
   }
   const max = input.maxTextChars ?? 12_000;
   lines.push("", "## Copy", input.text.length > max ? `${input.text.slice(0, max)}\n\n[…cut]` : input.text);

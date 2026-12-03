@@ -3,6 +3,8 @@
  * iSpy copies whose matched sends just became final so their notes are rewritten with the results. No AI.
  */
 import { platformTx, type Prisma } from "@pubcommand/db";
+import { frameNote } from "../../../../../modules/knowledge/industry-lens";
+import { withNicheFrontmatter, type NoteNiche } from "../../../../../modules/knowledge/main-brain";
 import { mainBrain } from "../main-brain/db";
 import { uniqueMainSlug } from "../main-brain/learn";
 import { recordNoteKey } from "../publications/brain-notes";
@@ -12,6 +14,7 @@ import { MAILS, offersOfSends } from "./queries";
 import {
   benchmarksKey,
   benchmarksNote,
+  publicationKey,
   listNote,
   publicationNote,
   quietNote,
@@ -26,7 +29,10 @@ import {
 export type NoteWrite = "created" | "updated" | "unchanged" | "kept";
 
 /** Write one keyed Master Brain note. A note staff edited or deleted is kept as it is. */
-export async function upsertTeachNote(draft: NoteDraft): Promise<NoteWrite> {
+export async function upsertTeachNote(input: NoteDraft): Promise<NoteWrite> {
+  // As every Master Brain writer: the niche in the note's own frontmatter, and the industry lens applied before comparing.
+  const framed = frameNote({ title: input.title, body: input.body, folder: input.folder });
+  const draft = { ...input, title: framed.title, folder: framed.folder ?? input.folder, body: withNicheFrontmatter(framed.body, input.niche as NoteNiche) };
   return mainBrain(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${draft.key}))`;
     const existing = await tx.mainBrainNote.findUnique({ where: { key: draft.key }, select: { id: true, title: true, body: true, folder: true, niche: true, editedAt: true, deletedAt: true } });
@@ -34,11 +40,11 @@ export async function upsertTeachNote(draft: NoteDraft): Promise<NoteWrite> {
     if (existing) {
       if (existing.editedAt || existing.deletedAt) return "kept";
       if (existing.title === draft.title && existing.body === draft.body && existing.folder === draft.folder && existing.niche === draft.niche) return "unchanged";
-      await tx.mainBrainNote.update({ where: { id: existing.id }, data: { title: draft.title, body: draft.body, folder: draft.folder, niche: draft.niche, originMeta: meta, learnedAt: new Date() } });
+      await tx.mainBrainNote.update({ where: { id: existing.id }, data: { title: draft.title, body: draft.body, folder: draft.folder, niche: draft.niche, originMeta: meta, originSourceRef: draft.key, learnedAt: new Date() } });
       return "updated";
     }
     await tx.mainBrainNote.create({
-      data: { key: draft.key, title: draft.title, slug: await uniqueMainSlug(tx, draft.title), body: draft.body, folder: draft.folder, niche: draft.niche, origin: "IMPORTED", source: TEACH_SOURCE, originMeta: meta, learnedAt: new Date() },
+      data: { key: draft.key, title: draft.title, slug: await uniqueMainSlug(tx, draft.title), body: draft.body, folder: draft.folder, niche: draft.niche, origin: "IMPORTED", source: TEACH_SOURCE, originSourceRef: draft.key, originMeta: meta, learnedAt: new Date() },
     });
     return "created";
   });
@@ -114,9 +120,13 @@ export async function runMailingsTeach(options: { now?: Date } = {}): Promise<Te
     const note = publicationNote(pub, lists, sends, w);
     if (note) drafts.push(note);
   }
-  const pubNoteTitle = new Map(drafts.map((d) => [d.key, d.title]));
+  // A list note links its publication note by title: a note staff edited keeps its own title, so link to that.
+  const keptTitles = new Map(
+    (await mainBrain((tx) => tx.mainBrainNote.findMany({ where: { key: { in: drafts.map((d) => d.key) }, OR: [{ editedAt: { not: null } }, { deletedAt: { not: null } }] }, select: { key: true, title: true, deletedAt: true } }))).map((n) => [n.key, n.deletedAt ? null : n.title]),
+  );
+  const pubNoteTitle = new Map(drafts.map((d) => [d.key, keptTitles.has(d.key) ? keptTitles.get(d.key)! : frameNote({ title: d.title, body: "", folder: null }).title]));
   for (const list of lists) {
-    const note = listNote(list, sends, offers, promoTitles, w, list.publicationId ? (pubNoteTitle.get(`mailings:publication:${list.publicationId}`) ?? null) : null);
+    const note = listNote(list, sends, offers, promoTitles, w, list.publicationId ? (pubNoteTitle.get(publicationKey(list.publicationId)) ?? null) : null);
     if (note) drafts.push(note);
   }
   for (const market of ["financial", "health"] as const) {
@@ -134,9 +144,10 @@ export async function runMailingsTeach(options: { now?: Date } = {}): Promise<Te
   return { window: { start: w.start, end: w.end }, sends: current.length, notes, copiesMarked };
 }
 
-/** Sends are final 7 days after their mail date: rewrite the notes of iSpy copies matched to sends that became final this week. */
+/** Sends are final 7 days after their mail date: rewrite the notes of iSpy copies matched to sends that became final in the last three weeks. */
 export async function markFinalCopies(today: string): Promise<number> {
-  const from = nyDate(new Date(`${today}T12:00:00Z`), -13);
+  // Three weeks back, not one: a Monday run that failed is caught up the next week (the rewrite is idempotent).
+  const from = nyDate(new Date(`${today}T12:00:00Z`), -27);
   const to = nyDate(new Date(`${today}T12:00:00Z`), -7);
   return platformTx((tx) =>
     tx.$executeRawUnsafe(

@@ -242,6 +242,10 @@ describe("notes and headers", () => {
     const withResults = copyNote({ title: "AI", feed: "FINPUB", emailType: "INTERNAL", publisher: "Oxford", advertiser: null, extraction: x, sends: [], text: "Body", results: [{ date: "2026-11-03", list: "Oxford Wealth", mailed: 20_000, opens: 6_000, clicks: 400, revenueCents: 1_000_000 }] });
     expect(withResults.body).toContain("## Agora send results");
     expect(withResults.body).toContain("| 2026-11-03 | Oxford Wealth | 20,000 | 30.0% | 2.0% | $10,000 | $500 |");
+    // The brand Brain copy leaves revenue out.
+    const forBrand = copyNote({ title: "AI", feed: "FINPUB", emailType: "INTERNAL", publisher: "Oxford", advertiser: null, extraction: x, sends: [], text: "Body", results: [{ date: "2026-11-03", list: "Oxford Wealth", mailed: 20_000, opens: 6_000, clicks: 400, revenueCents: null }] });
+    expect(forBrand.body).toContain("| 2026-11-03 | Oxford Wealth | 20,000 | 30.0% | 2.0% |");
+    expect(forBrand.body).not.toContain("revenue");
   });
 
   it("reads sender facts from headers and buckets prices", () => {

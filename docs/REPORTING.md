@@ -135,11 +135,14 @@ our offers perform, and the same numbers appear on the matching iSpy email.
   2,000 or more mailed, and the offers that earn most per 1,000 mailed on that list, with their promo), one per
   publication (`mailings:publication:<id>`: its lists side by side, linked to its Publications record note) and one
   "what good looks like" note per market (`mailings:benchmarks:financial|health`: by campaign type × list type and
-  by sender). The 90 days end on the last Sunday at least 4 days back, so late revenue has settled. A note with no
-  sends left says so instead of keeping old numbers. A note staff edited or deleted is never rewritten. Numbers are
-  rounded so an unchanged week rewrites nothing. The same job refreshes the notes of iSpy copies whose matched sends
-  became final that week (a week after the mail date): a copy note then shows an **Agora send results** table
-  (`modules/ispy/README.md`). BrainChat reads the live numbers with `mailings_report` and `mailing_send`
+  by sender). Titles say which kind: "Send results (list): …", "Send results (publication): …". The 90 days end on
+  the last Sunday at least 4 days back, so late revenue has settled. A list or publication with fewer than 3 sends
+  gets a short note saying so (no dates, so it is written once) instead of keeping old numbers. A note staff edited
+  or deleted is never rewritten. The Brain's conflict check never compares these notes with Publication Setup facts
+  (they are statistics). The same job refreshes the notes of iSpy copies whose matched sends
+  became final in the last three weeks (a week after the mail date): a copy note then shows an **Agora send results**
+  table (`modules/ispy/README.md`); the copy taught to a brand's Brain leaves revenue out, because everyone in the
+  organization reads it and revenue needs Reporting access. BrainChat reads the live numbers with `mailings_report` and `mailing_send`
   (`docs/AI-AGENTS.md`). Code: `features/mailings/teach-notes.ts` (pure) and `teach.ts`.
 - **Audit.** `reporting.mailings.captured` / `.run` / `.relinked` (`sales_capture`, `report_source`) and
   `reporting.mailings.match_confirmed` / `.match_rejected` / `.match_restored` (`mailing_ispy_match`).

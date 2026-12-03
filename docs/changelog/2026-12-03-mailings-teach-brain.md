@@ -17,12 +17,17 @@ apps: [knowledge, reporting, ispy]
   - one "what good looks like" note per market (`mailings:benchmarks:financial|health`): by campaign type × list type
     and by sender.
 - The 90-day window ends on the last Sunday at least 4 days back, so late revenue has settled. Numbers are rounded, so
-  an unchanged week rewrites nothing. A note with no sends left says so instead of keeping old numbers. A note staff
-  edited or deleted is never rewritten. Lists and publications are linked by registry id; names are read from the
+  an unchanged week rewrites nothing. Titles say the kind ("Send results (list): …", "Send results (publication): …")
+  and are safe for [[links]]. A list or publication with fewer than 3 sends gets a short undated note saying so. Notes
+  carry their niche in frontmatter and pass the industry lens. The Brain conflict check skips them (statistics, not
+  facts), so the weekly rewrite costs no AI. A note staff edited or deleted is never rewritten. Lists and publications are linked by registry id; names are read from the
   registry.
 - **iSpy copy notes** (`modules/ispy/markdown.ts`, `features/ispy/brain.ts`): when a copy is matched to an Agora send
   and the send is a week old, the copy's note gets an **Agora send results** table (mail date, list, mailed, open and
-  click rates, revenue, per 1,000 mailed). The Monday job marks those copies for a rewrite.
+  click rates, revenue, per 1,000 mailed). The copy taught to a brand's Brain leaves revenue out (revenue needs
+  Reporting access). The Monday job marks copies whose sends became final in the last three weeks for a rewrite.
+- **Market rule:** Reporting → Mailings now treats a publishing group with both niches like Sales does: its companies
+  are not Health just because the group's first niche is Health.
 - **BrainChat tools** (`features/agents/insight-tools.ts`, `chat-tools.ts`): `mailings_report` (Reporting → Mailings
   grouped by send, list, pub, sender, offer or day, with totals; optional `market` and the page's filters) and
   `mailing_send` (one send: offers, the list's 30 days before, matched iSpy emails). Platform callers with Reporting

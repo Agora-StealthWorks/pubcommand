@@ -126,6 +126,8 @@ export async function decideCopyType(copyId: string): Promise<void> {
 
 type NoteContext = {
   note: { title: string; body: string };
+  /** The same note for brand Brains: Agora's revenue left out. */
+  brandNote: { title: string; body: string };
   feed: string;
   folderKind: string;
   publisherName: string;
@@ -186,7 +188,7 @@ async function noteContext(copyId: string): Promise<NoteContext | null> {
       if (orgId && !linked.some((l) => l.organizationId === orgId && l.brandId === brandId)) linked.push({ organizationId: orgId, brandId, publication: pub.name });
     }
     for (const p of publishers) if (p.linkedOrganizationId && !linked.some((l) => l.organizationId === p.linkedOrganizationId)) linked.push({ organizationId: p.linkedOrganizationId, brandId: p.linkedBrandId, publication: p.name });
-    const note = copyNote({
+    const noteInput = {
       title: copy.title,
       feed: copy.feed,
       emailType: copy.emailType,
@@ -196,12 +198,15 @@ async function noteContext(copyId: string): Promise<NoteContext | null> {
       sends: copy.emails.map((e) => ({ date: e.receivedAt, list: e.list?.name ?? null, kind: e.sendKind, subject: e.subject })),
       text: first.textBody,
       results,
-    });
+    };
+    const note = copyNote(noteInput);
+    // Brand Brains are read by everyone in the organization: their copy of the note leaves Agora's revenue out.
+    const brandNote = results.length ? copyNote({ ...noteInput, results: results.map((r) => ({ ...r, revenueCents: null })) }) : note;
     const kind = first.sendKind === "AFFILIATE" ? "Affiliate" : firstPublisher?.type === "INTERNAL" || linked.length ? "Internal" : "External";
     const firstPublication = publications.find((p) => p.id === first.publicationId);
     const clean = (v: string) => v.replace(/[/\\]/g, "-");
     const path = [firstPublisher?.name ?? "Unknown", firstPublication?.brand?.name, firstPublication?.name].filter((x): x is string => !!x).map(clean).join("/");
-    return { note, feed: copy.feed, folderKind: kind, publisherName: path, linked };
+    return { note, brandNote, feed: copy.feed, folderKind: kind, publisherName: path, linked };
   });
 }
 
@@ -231,8 +236,8 @@ export async function syncCopyNote(copyId: string): Promise<void> {
         organizationId: target.organizationId,
         brandId: target.brandId,
         sourceRef: `ispy-copy:${copyId}`,
-        title: ctx.note.title,
-        body: ctx.note.body,
+        title: ctx.brandNote.title,
+        body: ctx.brandNote.body,
         folder: `Our publications/${target.publication.replace(/[/\\]/g, "-")}`,
         source: "ispy",
         actorId: null,

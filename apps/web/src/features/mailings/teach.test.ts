@@ -50,9 +50,10 @@ describe("mailings.teach", () => {
 
     const notes = await mainBrain((tx) => tx.mainBrainNote.findMany({ where: { key: { in: keys() } }, select: { key: true, title: true, folder: true, niche: true, source: true, body: true } }));
     const list = notes.find((n) => n.key === listKey(listId))!;
-    expect(list).toMatchObject({ title: `Send results: Teach Test List ${stamp} (TT${stamp})`, folder: `Send results/Teach Test Publisher ${stamp}`, niche: "finance", source: "mailings" });
+    expect(list).toMatchObject({ title: `Send results (list): Teach Test List ${stamp} (TT${stamp})`, folder: `Send results/Teach Test Publisher ${stamp}`, niche: "finance", source: "mailings" });
     expect(list.body.indexOf("Strong subject")).toBeLessThan(list.body.indexOf("Middle subject"));
-    expect(list.body).toContain(`[[Send results: Teach Test Letter ${stamp} (TT${stamp})]]`);
+    expect(list.body).toContain(`[[Send results (publication): Teach Test Letter ${stamp} (TT${stamp})]]`);
+    expect(list.body.startsWith("---\nniche: finance\n---")).toBe(true);
     expect(notes.some((n) => n.key === benchmarksKey("financial"))).toBe(true);
     expect(notes.some((n) => n.key === benchmarksKey("health"))).toBe(false);
 

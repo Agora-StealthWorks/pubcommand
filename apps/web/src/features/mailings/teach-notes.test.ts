@@ -45,7 +45,7 @@ describe("list note", () => {
 
   it("summarises the list's window against the 90 days before, with its best subjects and offers", () => {
     const note = listNote(list, sends, offers, new Map([["OXLCHESS", "Chess promo"]]), w, "Send results: The Oxford Letter (OXL)")!;
-    expect(note).toMatchObject({ key: "mailings:list:L1", title: "Send results: Oxford Wealth (OXL)", folder: "Send results/Oxford Financial Group", niche: "finance" });
+    expect(note).toMatchObject({ key: "mailings:list:L1", title: "Send results (list): Oxford Wealth (OXL)", folder: "Send results/Oxford Financial Group", niche: "finance" });
     // 3 sends in the window (the July send is the prior window; L2 is another list).
     expect(note.body).toContain("3 sends, 20,500 mailed");
     expect(note.body).toContain("| Blast |");
@@ -68,13 +68,18 @@ describe("list note", () => {
 
   it("writes the publication and the market benchmarks", () => {
     const p = publicationNote(pub, [list], sends, w)!;
-    expect(p).toMatchObject({ key: "mailings:publication:P1", title: "Send results: The Oxford Letter (OXL)" });
+    expect(p).toMatchObject({ key: "mailings:publication:P1", title: "Send results (publication): The Oxford Letter (OXL)" });
     expect(p.body).toContain("| Oxford Wealth | 3 |");
     expect(p.body).toContain("[[The Oxford Letter (OXL)]]");
     const b = benchmarksNote("financial", sends, w)!;
     expect(b).toMatchObject({ key: "mailings:benchmarks:financial", niche: "finance" });
     expect(b.body).toContain("| Blast · FREE |");
     expect(benchmarksNote("health", sends, w)).toBeNull();
-    expect(quietNote({ key: "mailings:list:L9", title: "Send results: Old", folder: "Send results/X", niche: "finance" }, w).body).toContain("No sends in 2026-09-01 to 2026-11-29");
+    // A quiet note has no dates, so it is written once and then left alone.
+    const quiet = quietNote({ key: "mailings:list:L9", title: "Send results (list): Old", folder: "Send results/X", niche: "finance" }, w);
+    expect(quiet.body).toContain("Fewer than 3 sends in the last 90 days");
+    expect(quietNote({ key: "mailings:list:L9", title: "Send results (list): Old", folder: "Send results/X", niche: "finance" }, teachWindows("2027-03-01")).body).toBe(quiet.body);
+    // Names are made safe for folders and [[links]].
+    expect(listNote({ ...list, name: "Wealth / Daily #1 | Free" }, sends, offers, new Map(), w, null)!.title).toBe("Send results (list): Wealth - Daily -1 - Free (OXL)");
   });
 });
