@@ -84,7 +84,7 @@ export default async function ConsoleEmailPage({ params, searchParams }: { param
           {view === "raw" ? <pre className="max-h-[70vh] overflow-auto bg-ink p-4 text-xs leading-relaxed text-[#e8ecf3]">{JSON.stringify(e.providerMeta ?? { provider: e.legacyId ? "iSpy import" : "none recorded" }, null, 2)}</pre> : null}
         </section>
         <aside className="flex min-w-0 flex-[1_1_320px] flex-col gap-4">
-          <SendResultsCard sends={sends} emailId={e.id} back={`/ispy/mail/${e.id}${query.view ? `?view=${query.view}` : ""}`} canReview />
+          <SendResultsCard sends={sends} emailId={e.id} back={`/ispy/mail/${e.id}${query.view ? `?view=${query.view}` : ""}`} canReview cardClass={`${card} p-4`} />
           {e.copy ? (
             <div className={`${card} p-4 text-sm`}>
               <h3 className="font-semibold">Fix type</h3>

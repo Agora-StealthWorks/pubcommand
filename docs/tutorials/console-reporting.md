@@ -4,12 +4,12 @@ app: console
 category: Platform staff
 audience: platform-admin
 order: 20
-summary: "How to read Agora's daily sales in the console, and how the daily sheet is saved before it refreshes."
+summary: "How to read Agora's daily sales and email send results in the console, and how the daily sheets are saved and linked."
 ---
 
 # Reporting: Agora sales (staff)
 
-**Reporting** in the admin console shows Agora's sales. PubCommand saves the daily sales sheet every morning, before Agora wipes it, so every day is kept.
+**Reporting** in the admin console shows Agora's sales and the results of every Agora email send (**Mailings**). PubCommand saves the daily sales sheet every morning, before Agora wipes it, so every day is kept.
 
 ## When to use it
 
@@ -40,6 +40,29 @@ summary: "How to read Agora's daily sales in the console, and how the daily shee
 2. Each pub code shows its **List size** and its growth over **1 day**, **7 days**, **30 days** and **1 year** (number and percent). Growth appears once that many days have been saved.
 3. Click a column name to sort. Click a publication's name to open its record in Console → Publications, where its list size is shown too. Each publication's page in the organization's wiki shows it as well.
 4. Click **Not in the registry** to see pub codes PubCommand does not know yet. Check the name, publisher and brand, then click **Add to registry**.
+
+## See email send results (Mailings)
+
+1. Open **Reporting → Mailings**. It shows every send from Agora's daily mailing sheet, for the last 7 days up to yesterday.
+2. Under **Market**, choose **All** (the default), **Financial** or **Health**. Organizations only see their own market.
+3. Filter, group, sort and open sends the same way as in an organization (see the Reporting tutorial): **Group by** Send, List, Publication, Sender, Offer or Day; click a row for its offers, its subject for the send's page.
+4. On a send's page, **Seen in iSpy** lists the iSpy emails matched to it: **matched**, **confirmed**, or **possible match** (not sure yet).
+
+## Check iSpy matches
+
+PubCommand matches each send to the iSpy emails that caught it: an email received around the mail date, on the same list (or publication, or publisher), with a similar subject. Unsure ones show **possible match**.
+
+1. Open the iSpy email (from the send's **Seen in iSpy** list, or from iSpy). The **Send results (Agora)** card shows the send.
+2. Click **Right send** to confirm it, or **Wrong send** to remove it. A wrong send is never matched to that email again. Clicked it by mistake? Open the send in Reporting → Mailings: under **Seen in iSpy** the email shows **marked wrong**; click **Put back**.
+3. Only iSpy or Reporting staff see these buttons.
+
+## Set up Mailings (super admins)
+
+1. Open **Reporting → Sources** and scroll to **Mailings**.
+2. Paste the mailing sheet's link (and its **Tab**, if it is not the first one), keep **Read automatically** ticked and click **Save sheet**. Share the sheet as **Viewer** with the email shown under **Google access**.
+3. Click **Read now** to read it right away. Otherwise it is read every morning at 6:15 AM Eastern; each mail date in the sheet replaces what was saved for that day.
+4. The card shows how many sends are saved, how many are linked to a list or publication, how many were seen in iSpy and how many iSpy matches need review.
+5. Open **Lists not in the registry** to see the list codes PubCommand could not link (or that match more than one list). For each, open **Publications → Manage**, add the code as a synonym of the right list (or set the list's editorial or dedicated pub code), then click **Link lists again**.
 
 ## Set up the sheets (super admins)
 
@@ -75,5 +98,7 @@ summary: "How to read Agora's daily sales in the console, and how the daily shee
 **What if I run the history import twice?** The second run removes the first one's rows before importing again.
 
 **Why several history sheets?** Agora's reporting tool exports at most 50,000 rows, about 3–4 months of sales. Export one sheet per quarter (or per month when it is busy) and paste every link.
+
+**Why are open and click rates different from Agora's averages?** PubCommand adds up opens (or clickers) and divides by everyone mailed, so big sends weigh more. "Link clicks" on an offer are raw clicks (repeats and link scanners included) and are not used in any rate.
 
 **Can Support staff see Reporting?** No. Only super admins and Ops staff.

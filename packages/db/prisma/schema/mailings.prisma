@@ -48,11 +48,11 @@ model MailingSend {
   matches     MailingIspyMatch[]
 
   @@unique([mailDate, listCode, subjectKey, mailed])
-  @@index([mailDate])
   @@index([listId, mailDate])
   @@index([publicationId, mailDate])
   @@index([publisherId, mailDate])
-  @@index([listCode])
+  @@index([listCode, mailDate])
+  @@index([captureId])
   @@map("mailing_sends")
 }
 
@@ -102,6 +102,5 @@ model MailingIspyMatch {
 
   @@unique([sendId, ispyEmailId])
   @@index([ispyEmailId])
-  @@index([status])
   @@map("mailing_ispy_matches")
 }

@@ -3,7 +3,9 @@ import { notFound } from "next/navigation";
 import { Flash } from "@/components/ui";
 import { promosForCreativeCodes } from "../reporting/promo-links";
 import type { MarketKey } from "../reporting/view-options";
+import { reviewMailingMatchAction } from "./actions";
 import { OfferTable } from "./mailing-rows";
+import { matchReviewer } from "./review-auth";
 import { SendStats } from "./results-card";
 import { loadSend } from "./send";
 
@@ -21,6 +23,7 @@ const STATUS: Record<string, [string, string]> = {
   auto: ["matched", "bg-[#d6f5df] text-[#14532d]"],
   confirmed: ["confirmed", "bg-[#d6f5df] text-[#14532d]"],
   review: ["possible match", "bg-[#fff1c2] text-[#6b4700]"],
+  rejected: ["marked wrong", "bg-[#eef0f3] text-[#3e4a5c]"],
 };
 
 /**
@@ -30,6 +33,7 @@ const STATUS: Record<string, [string, string]> = {
 export async function MailingSendPage({ id, market, viewerOrgId, query }: { id: string; market: MarketKey; viewerOrgId: string | null; query: Record<string, string | undefined> }) {
   const send = await loadSend(id, market);
   if (!send) notFound();
+  const canReview = Boolean(await matchReviewer());
   const links = Object.fromEntries(await promosForCreativeCodes(send.offers.map((o) => o.codeKey), { organizationId: viewerOrgId }));
   const day = new Date(`${send.mailDate}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
   return (
@@ -87,7 +91,17 @@ export async function MailingSendPage({ id, market, viewerOrgId, query }: { id: 
                       <span className="pc-break block text-xs text-muted">
                         {m.fromAddress} · {m.receivedAt.toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} ET
                       </span>
-                      <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${tone}`}>{label}</span>
+                      <span className="mt-1 flex flex-wrap items-center gap-2">
+                        <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${tone}`}>{label}</span>
+                        {canReview && m.status === "rejected" ? (
+                          <form action={reviewMailingMatchAction}>
+                            <input type="hidden" name="matchId" value={m.id} />
+                            <input type="hidden" name="decision" value="review" />
+                            <input type="hidden" name="back" value={`/reporting/mailings/${send.id}`} />
+                            <button className="text-xs font-semibold text-accent underline">Put back</button>
+                          </form>
+                        ) : null}
+                      </span>
                     </li>
                   );
                 })}

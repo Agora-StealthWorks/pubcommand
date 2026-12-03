@@ -27,6 +27,17 @@ summary: Read the emails publishers send, spot new promos and reused copy, follo
 3. Click an email to read it.
    *You'll see:* tags like **New promo** and **seen 3× · 2 subjects** when the same copy went out several times.
 
+## See how an Agora email did
+
+When an email in iSpy is a copy of an Agora send, the email's page shows a **Send results (Agora)** card: how many it was mailed to, the open and click rates, the revenue and the offers, with a green ▲ or red ▼ against that list's last 30 days.
+
+1. Open an email in iSpy.
+2. Look for **Send results (Agora)** on the right. **possible match** means PubCommand is not sure it is the right send.
+3. Click **Open in Reporting → Mailings** to see the whole send (you need Reporting access).
+4. iSpy staff: click **Right send** to confirm the match or **Wrong send** to remove it. To undo a wrong send, open the send in Reporting → Mailings and click **Put back**.
+
+You only see sends in the email's own market (Financial or Health).
+
 ## Spot new promos and trends
 
 - **Promo Radar**: every promo seen this week, one row per landing page. New ones are flagged.
@@ -77,6 +88,7 @@ console, under **Publications**. iSpy never makes its own copy.
 
 | What's happening | What to do |
 | --- | --- |
+| No **Send results (Agora)** card | The email is not matched to an Agora send yet (matching runs each morning for the last 10 days), or it was not an Agora send. |
 | No Send to Promo Analyzer button | Promo Analyzer must be on for your organization and you need permission. |
 | My publication's emails don't show as Internal | Its codes must be set in Publication Setup and linked in iSpy. Ask your admin. |
 | A guru I expected is under **Not in Publications**, not **Gurus** | That name is not a guru (or an alias) in Publications, or it is only an email contributor there. Ask your admin to add it, then click **Rebuild links**. |

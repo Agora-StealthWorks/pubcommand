@@ -266,7 +266,7 @@ export default async function ReportingSourcesPage({ searchParams }: { searchPar
               <button className={btnPrimary}>Read now</button>
             </form>
             <form action={relinkMailingsAction}>
-              <button className={btn}>Link again</button>
+              <button className={btn}>Link lists again</button>
             </form>
           </div>
           {mailingsInfo.unlinked.length ? (
@@ -279,7 +279,7 @@ export default async function ReportingSourcesPage({ searchParams }: { searchPar
                 <Link href="/publications/manage" className="text-accent underline">
                   Publications → Manage
                 </Link>
-                , then click Link again. A code like SKODED also links when its publication&apos;s pub code is SKO.
+                , then click Link lists again. A code like SKODED also links when its publication&apos;s pub code is SKO.
               </p>
               <div className="mt-2">
                 <TableScroll>

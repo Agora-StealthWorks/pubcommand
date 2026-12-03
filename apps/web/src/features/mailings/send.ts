@@ -93,7 +93,7 @@ async function loadSends(where: string, value: string, market: MarketKey): Promi
     offersOfSends(ids),
     platformTx((tx) =>
       tx.mailingIspyMatch.findMany({
-        where: { sendId: { in: ids }, status: { not: "rejected" } },
+        where: { sendId: { in: ids } },
         orderBy: [{ score: "desc" }, { createdAt: "asc" }],
         select: { id: true, sendId: true, method: true, score: true, status: true, email: { select: { id: true, subject: true, receivedAt: true, fromAddress: true } } },
       }),

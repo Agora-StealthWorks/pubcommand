@@ -24,7 +24,7 @@ export type MailFilterKey = (typeof MAIL_FILTERS)[number]["key"];
 
 export const MAIL_SEEN = [
   { key: "all", label: "All" },
-  { key: "yes", label: "Seen in iSpy" },
+  { key: "yes", label: "Seen" },
   { key: "no", label: "Not seen" },
 ] as const;
 export type MailSeenKey = (typeof MAIL_SEEN)[number]["key"];

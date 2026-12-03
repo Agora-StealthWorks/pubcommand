@@ -5,7 +5,7 @@ import { rpm } from "./mailing-rows";
 import type { Benchmark, SendDetail } from "./send";
 import { pct } from "./view-options";
 
-const button = "inline-flex min-h-9 items-center justify-center rounded-lg border border-line bg-white px-3 text-sm font-semibold text-ink hover:bg-canvas";
+const button = "inline-flex min-h-9 items-center justify-center rounded-md border border-line bg-white px-3 text-sm font-semibold text-ink hover:bg-canvas";
 
 /** "▲ 0.9 pts vs list" / "▼ …": a send's rate against its list's 30-day rate. */
 function Versus({ value, base, unit }: { value: number | null; base: number | null; unit: "pts" | "x" }) {
@@ -47,17 +47,18 @@ export function SendStats({ send, benchmark }: { send: Pick<SendDetail, "mailed"
  * The "Send results" card on an iSpy email: Agora's numbers for the send this email is a copy of. Staff can confirm
  * or reject the match. Shown only when the viewer can see the send's market.
  */
-export function SendResultsCard({ sends, emailId, back, canReview }: { sends: SendDetail[]; emailId: string; back: string; canReview: boolean }) {
+export function SendResultsCard({ sends, emailId, back, canReview, canOpenReport = true, cardClass = "rounded-xl border border-line bg-white p-4" }: { sends: SendDetail[]; emailId: string; back: string; canReview: boolean; canOpenReport?: boolean; cardClass?: string }) {
   if (!sends.length) return null;
   return (
     <>
       {sends.map((send) => {
-        const match = send.matches.find((m) => m.emailId === emailId) ?? send.matches[0];
+        const live = send.matches.filter((m) => m.status !== "rejected");
+        const match = live.find((m) => m.emailId === emailId) ?? live[0];
         return (
-          <div key={send.id} className="rounded-xl border border-line bg-white p-4">
+          <div key={send.id} className={cardClass}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-ink">Send results (Agora)</h3>
-              {match?.status === "review" ? <span className="inline-flex min-h-6 items-center rounded-full bg-[#fff1c2] px-2 text-xs font-bold text-[#6b4700]">possible match</span> : null}
+              {match?.status === "review" ? <span className="inline-flex rounded-full bg-[#fff1c2] px-2 py-0.5 text-xs font-semibold text-[#6b4700]">possible match</span> : null}
             </div>
             <p className="mt-1 text-xs text-muted">
               {new Date(`${send.mailDate}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })} · {send.listCode} {send.listName} · {send.sender}
@@ -82,11 +83,13 @@ export function SendResultsCard({ sends, emailId, back, canReview }: { sends: Se
               {send.benchmark.sends ? `Compared with the list's ${send.benchmark.sends} other sends in the 30 days before. ` : ""}
               {match ? `Matched on ${match.method === "list" ? "list" : match.method === "publication" ? "publication" : "publisher"} and mail date, subject ${Math.round(match.score * 100)}% alike.` : ""}
             </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Link href={`/reporting/mailings/${send.id}`} className="text-sm font-semibold text-accent underline">
-                Open in Reporting → Mailings
-              </Link>
-            </div>
+            {canOpenReport ? (
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Link href={`/reporting/mailings/${send.id}`} className="text-sm font-semibold text-accent underline">
+                  Open in Reporting → Mailings
+                </Link>
+              </div>
+            ) : null}
             {canReview && match ? (
               <div className="mt-3 flex flex-wrap gap-2 border-t border-line pt-3">
                 {match.status !== "confirmed" ? (

@@ -47,7 +47,7 @@ export async function MailingsReport({ params, viewerOrgId, market = "all", lock
     ["Open rate", pct(totals.mailed ? totals.opens / totals.mailed : null)],
     ["Click rate", pct(totals.mailed ? totals.clicks / totals.mailed : null, 2)],
     ["Revenue", formatUsd(totals.revenueCents)],
-    ["Revenue per 1,000 mailed", rpm(totals.revenueCents, totals.mailed)],
+    ["Per 1,000 mailed", rpm(totals.revenueCents, totals.mailed)],
   ];
   const firstColumn = send ? "Date" : view.group === "day" ? "Date" : "Sends";
   return (
@@ -77,7 +77,7 @@ export async function MailingsReport({ params, viewerOrgId, market = "all", lock
                 <SortHead view={view} sortKey="open" label="Open rate" right />
                 <SortHead view={view} sortKey="click" label="Click rate" right />
                 <SortHead view={view} sortKey="revenue" label="Revenue" right />
-                <SortHead view={view} sortKey="rpm" label="Per 1,000" right />
+                <SortHead view={view} sortKey="rpm" label="Per 1,000 mailed" right />
                 <th scope="col" className={th}>
                   {send ? "iSpy" : "Seen in iSpy"}
                 </th>

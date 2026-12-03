@@ -181,6 +181,22 @@ from them, and no product name is stored anywhere else.
 
 Code: `apps/web/src/features/promo-model/reporting-products.ts` (pure) and `reporting-products-db.ts` (the grouped SQL).
 
+## Mailings: sheet text is evidence, links are ids
+
+Agora's mailing sheet (`mailing_sends`, `mailing_offers`, `docs/REPORTING.md` Mailings) keeps the sheet's own text as
+evidence (`elist_raw`, `list_code`, `affiliate_raw`, `offer_raw`, `item_affiliate_raw`) and links each send to the
+registry by id: `publisher_id` (sender), `list_id` and `publication_id` (from the e-list code), and each offer line's
+`item_publisher_id` (offer owner). Names shown in Reporting are read from the registry at read time; the sheet text is
+shown only when nothing is linked.
+
+- **Sender / offer owner → publisher:** the same rule as Reporting affiliates above (no "AF: ", exact name or alias).
+- **E-list code → list:** a registry list whose editorial or dedicated pub code is the code; else whose name or
+  synonym is the code or the e-list name; else a publication whose pub code is the code (or the code without "DED").
+  Narrowed to the sender's publisher; two or more left is `ambiguous`, none is `unmatched`. Nothing is created: staff
+  add the list or the code as a list synonym in Publications, then **Link lists again** (Sources).
+- **Offer code → promo:** at read time through `promo_codes.code_key` (◆ mark), never stored.
+- **Send → iSpy email:** `mailing_ispy_matches` (send id, email id, score, auto / review / confirmed / rejected).
+
 ## Publication Setup and the registry
 
 A brand's own publications exist twice on purpose, as one record and its cache: the registry publication

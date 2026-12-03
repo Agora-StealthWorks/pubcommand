@@ -61,7 +61,7 @@ CREATE TABLE "mailing_ispy_matches" (
 );
 
 -- CreateIndex
-CREATE INDEX "mailing_sends_mail_date_idx" ON "mailing_sends"("mail_date");
+CREATE INDEX "mailing_sends_capture_id_idx" ON "mailing_sends"("capture_id");
 
 -- CreateIndex
 CREATE INDEX "mailing_sends_list_id_mail_date_idx" ON "mailing_sends"("list_id", "mail_date");
@@ -73,7 +73,7 @@ CREATE INDEX "mailing_sends_publication_id_mail_date_idx" ON "mailing_sends"("pu
 CREATE INDEX "mailing_sends_publisher_id_mail_date_idx" ON "mailing_sends"("publisher_id", "mail_date");
 
 -- CreateIndex
-CREATE INDEX "mailing_sends_list_code_idx" ON "mailing_sends"("list_code");
+CREATE INDEX "mailing_sends_list_code_mail_date_idx" ON "mailing_sends"("list_code", "mail_date");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "mailing_sends_mail_date_list_code_subject_key_mailed_key" ON "mailing_sends"("mail_date", "list_code", "subject_key", "mailed");
@@ -89,9 +89,6 @@ CREATE UNIQUE INDEX "mailing_offers_send_id_code_key_key" ON "mailing_offers"("s
 
 -- CreateIndex
 CREATE INDEX "mailing_ispy_matches_ispy_email_id_idx" ON "mailing_ispy_matches"("ispy_email_id");
-
--- CreateIndex
-CREATE INDEX "mailing_ispy_matches_status_idx" ON "mailing_ispy_matches"("status");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "mailing_ispy_matches_send_id_ispy_email_id_key" ON "mailing_ispy_matches"("send_id", "ispy_email_id");

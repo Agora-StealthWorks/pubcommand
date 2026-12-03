@@ -196,11 +196,11 @@ export function DateRangeFilter({ from, to, onChange, ranges = presets() }: { fr
 /** A labelled row of buttons where one is chosen (Market, Group by, Pub type). */
 export function Segmented<K extends string>({ id, label, options, value, onChange }: { id: string; label: string; options: readonly { key: K; label: string }[]; value: K; onChange: (key: K) => void }) {
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
       <span className="text-sm text-muted" id={id}>
         {label}
       </span>
-      <div role="group" aria-labelledby={id} className="inline-flex overflow-hidden rounded-lg border border-line">
+      <div role="group" aria-labelledby={id} className="inline-flex max-w-full overflow-x-auto rounded-lg border border-line">
         {options.map((o) => (
           <button key={o.key} type="button" aria-pressed={value === o.key} onClick={() => onChange(o.key)} className={`min-h-9 px-3 text-sm font-semibold ${value === o.key ? "bg-ink text-white" : "bg-white text-muted hover:bg-canvas"}`}>
             {o.label}

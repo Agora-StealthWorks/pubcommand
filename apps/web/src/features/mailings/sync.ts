@@ -171,7 +171,17 @@ export async function relinkMailings(): Promise<{ checked: number; linked: numbe
   return reportingTx(async (tx) => {
     const lists = await loadListIndex(tx);
     const open = await tx.mailingSend.findMany({
-      where: { OR: [{ linkStatus: { not: "linked" } }, { publisherId: null }] },
+      // Not linked yet, no sender, a link cleared by a hard delete, or a link to a record that was merged away.
+      where: {
+        OR: [
+          { linkStatus: { not: "linked" } },
+          { publisherId: null },
+          { listId: null, publicationId: null },
+          { publisher: { deletedAt: { not: null } } },
+          { list: { deletedAt: { not: null } } },
+          { publication: { deletedAt: { not: null } } },
+        ],
+      },
       select: { id: true, affiliateRaw: true, listCode: true, elistRaw: true, publisherId: true, listId: true, publicationId: true, linkStatus: true },
     });
     let linked = 0;
@@ -183,7 +193,7 @@ export async function relinkMailings(): Promise<{ checked: number; linked: numbe
         await tx.mailingSend.update({ where: { id: send.id }, data: links });
       }
     }
-    const offers = await tx.mailingOffer.findMany({ where: { itemPublisherId: null, itemAffiliateRaw: { not: "" } }, select: { id: true, itemAffiliateRaw: true } });
+    const offers = await tx.mailingOffer.findMany({ where: { itemAffiliateRaw: { not: "" }, OR: [{ itemPublisherId: null }, { itemPublisher: { deletedAt: { not: null } } }] }, select: { id: true, itemAffiliateRaw: true } });
     for (const offer of offers) {
       const id = resolveAffiliate(registry, offer.itemAffiliateRaw);
       if (id) await tx.mailingOffer.update({ where: { id: offer.id }, data: { itemPublisherId: id } });
