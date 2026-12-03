@@ -128,6 +128,19 @@ our offers perform, and the same numbers appear on the matching iSpy email.
   organizations: only people with Reporting, and only in their Reporting market; the send page's iSpy list only for
   people with iSpy). **Link lists again** re-matches every saved send, 14 days at a time. iSpy or Reporting staff press **Right send** (confirmed) or **Wrong send**
   (rejected: never matched again, unless staff press **Put back** on the send page). Confirmed and rejected matches are never changed by the job.
+- **The Brain learns from it** (Stephen's sign-off, 2026-12-03). Job `mailings.teach` (Mondays 6:40 AM Eastern; also
+  right after the first mailing read, when the Brain has none of these notes yet) writes Master Brain notes in the
+  **Send results** folder, with no AI: one per registry list with at least 3 sends (`mailings:list:<list id>`:
+  the 90 days against the 90 days before, rates by campaign type, the 10 best subjects by click rate among sends of
+  2,000 or more mailed, and the offers that earn most per 1,000 mailed on that list, with their promo), one per
+  publication (`mailings:publication:<id>`: its lists side by side, linked to its Publications record note) and one
+  "what good looks like" note per market (`mailings:benchmarks:financial|health`: by campaign type × list type and
+  by sender). The 90 days end on the last Sunday at least 4 days back, so late revenue has settled. A note with no
+  sends left says so instead of keeping old numbers. A note staff edited or deleted is never rewritten. Numbers are
+  rounded so an unchanged week rewrites nothing. The same job refreshes the notes of iSpy copies whose matched sends
+  became final that week (a week after the mail date): a copy note then shows an **Agora send results** table
+  (`modules/ispy/README.md`). BrainChat reads the live numbers with `mailings_report` and `mailing_send`
+  (`docs/AI-AGENTS.md`). Code: `features/mailings/teach-notes.ts` (pure) and `teach.ts`.
 - **Audit.** `reporting.mailings.captured` / `.run` / `.relinked` (`sales_capture`, `report_source`) and
   `reporting.mailings.match_confirmed` / `.match_rejected` / `.match_restored` (`mailing_ispy_match`).
 - Code: `apps/web/src/features/mailings` (`parse.ts`, `link.ts`, `sync.ts`, `ispy-match.ts`, `queries.ts`,
@@ -186,6 +199,6 @@ Tracker") inside PubCommand.
 
 ## Rules
 
-- Sales data may teach the Master Brain (Stephen's sign-off, 2026-11-29). Console BrainChat reads it live with `sales_report` / `sales_breakdown` (staff with `platform.reporting.view` only), and what staff learn from it in chats can be saved to the Brain. Organization users and agents have no sales tools. A sales finding saved as a Master Brain note reaches organizations only if that note is pushed down to them, like any other note.
+- Sales data may teach the Master Brain (Stephen's sign-off, 2026-11-29). Console BrainChat reads it live with `sales_report` / `sales_breakdown` (staff with `platform.reporting.view` only), and what staff learn from it in chats can be saved to the Brain. Organization users and agents have no sales or mailing tools. A sales finding saved as a Master Brain note reaches organizations only if that note is pushed down to them, like any other note.
 - Deleting a source or a read is blocked while rows still point at it. Every change on Sources and every saved read is in the platform audit log (`report_source`, `sales_capture`), with counts only.
 - Code: `apps/web/src/features/reporting` (parsing, capture, history tabs, queries, the filter bar and table), `apps/web/src/server/reporting-actions.ts`, pages in `apps/web/src/app/sites/admin/reporting`, jobs `reporting.sales-capture` and `reporting.sales-history`; the same-list pull in `apps/web/src/features/promo-model` (job `promo-model.pull`). How the model is tracked against it: `docs/PROMO-MODEL.md`.

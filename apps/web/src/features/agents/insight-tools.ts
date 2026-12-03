@@ -11,6 +11,9 @@ import { OWNER_VISIBLE } from "../promo-model/visibility";
 import { currentAnalysisRow } from "../promos/current";
 import { latestResults, listPerformance } from "../promos/insights";
 import { FILTER_KEYS, GROUPS, MARKETS, PUB_TYPES, parseView, salesBreakdown, salesReport, type Group } from "../reporting/queries";
+import { mailingsReport, parseMailView } from "../mailings/queries";
+import { loadSend } from "../mailings/send";
+import { MAIL_FILTERS, MAIL_GROUPS, MAIL_SORTS } from "../mailings/view-options";
 import { brandServices, statInput, tradesFor, trackedEntries } from "../trackrecord/record/data";
 import { agentCan, pickBrand, type AgentContext } from "./context";
 import { movingFactors, pct100, predictionJson, pullJson, registryJson, tierLabelOfRank } from "./promo-model-json";
@@ -482,6 +485,106 @@ const SALES_TOOLS: Tool[] = [
   },
 ];
 
+const MAIL_FILTER_HELP: Record<string, string> = {
+  snd: "Sender names (Paradigm Press, Oxford Financial Group…).",
+  lst: "List codes from the sheet (WEALTHRE, OXFDED…).",
+  pub: "Pub codes of registry publications.",
+  ct: "Campaign types (eLetter Issue, Blast, Internal Dedicated, Paid Freebie, Paid Alert, Paid Editorial, Dedicated).",
+  lt: "List types (FREE, PAID).",
+  off: "Offer codes.",
+  own: "Offer owners (publisher names).",
+};
+const mailArgs = {
+  from: { type: "string", description: "YYYY-MM-DD mail date. Default: 7 days before yesterday." },
+  to: { type: "string", description: "YYYY-MM-DD mail date. Default: yesterday (New York)." },
+  market: { type: "string", enum: MARKETS.map((m) => m.key), description: "all (default), financial or health: the sender's publisher in Publications." },
+  group: { type: "string", enum: MAIL_GROUPS.map((g) => g.key), description: "send (default: one row per send), list, pub (publication), sender, offer or day." },
+  ...Object.fromEntries(MAIL_FILTERS.map((f) => [f.key, { type: "array", items: { type: "string" }, description: `Only these values. ${MAIL_FILTER_HELP[f.key] ?? ""}`.trim() }])),
+};
+
+function mailView(args: Record<string, unknown>) {
+  const sort = str(args, "sort", 20);
+  const params: Record<string, string | string[] | undefined> = { from: str(args, "from", 10), to: str(args, "to", 10), mkt: str(args, "market", 20), group: str(args, "group", 20), sort: sort && (MAIL_SORTS as readonly string[]).includes(sort) ? sort : "revenue", dir: "desc" };
+  for (const f of MAIL_FILTERS) {
+    const v = args[f.key];
+    if (Array.isArray(v)) params[f.key] = v.filter((x): x is string => typeof x === "string");
+  }
+  return parseMailView(params);
+}
+
+const rate1 = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 10_000) / 100 : null);
+const perThousand = (cents: number, mailed: number) => (mailed > 0 ? Math.round((cents / mailed) * 1000) / 100 : null);
+
+const MAILING_TOOLS: Tool[] = [
+  {
+    name: "mailings_report",
+    title: "Agora mailing results",
+    description:
+      "Agora's results for email sends (Reporting → Mailings) for a mail-date range: mailed, open rate %, click rate % (unique clickers ÷ mailed), revenue (dollars) and revenue per 1,000 mailed, with totals. Group by send (subject, list, sender), list, pub, sender, offer or day; sort by revenue (default), rpm, click, open, mailed or date. Use for subject lines, list and offer performance, and how our sends did. Platform only.",
+    inputSchema: { type: "object", properties: { ...mailArgs, sort: { type: "string", enum: [...MAIL_SORTS], description: "Default revenue." }, limit: { type: "integer", minimum: 1, maximum: 100, description: "Rows to list (default 25); totals cover every row." } }, additionalProperties: false },
+    readOnly: true,
+    available: (ctx) => ctx.scope === "platform",
+    run: async (_ctx, args) => {
+      const view = mailView(args);
+      const { rows, totals } = await mailingsReport({ ...view, page: 1 });
+      return {
+        data: {
+          from: view.filters.from,
+          to: view.filters.to,
+          market: view.filters.market,
+          group: view.group,
+          totals: { sends: totals.sends, mailed: totals.mailed, open_rate: rate1(totals.opens, totals.mailed), click_rate: rate1(totals.clicks, totals.mailed), revenue: dollars(totals.revenueCents), per_1000_mailed: perThousand(totals.revenueCents, totals.mailed), rows: totals.groups },
+          rows: rows.slice(0, limit(args, 25)).map((r) => ({
+            ...(view.group === "send" ? { send_id: r.key, date: r.date, subject: r.label } : { key: r.key, label: r.label, sends: r.sends }),
+            detail: r.detail || undefined,
+            mailed: r.mailed,
+            open_rate: rate1(r.opens, r.mailed),
+            click_rate: rate1(r.clicks, r.mailed),
+            revenue: dollars(r.revenueCents),
+            per_1000_mailed: perThousand(r.revenueCents, r.mailed),
+            seen_in_ispy: r.seen,
+          })),
+        },
+      };
+    },
+  },
+  {
+    name: "mailing_send",
+    title: "One Agora send",
+    description: "One send from mailings_report (by send_id): its numbers, its offers (revenue and owner), the same list's weighted rates over the 30 days before, and the iSpy emails matched to it. Platform only.",
+    inputSchema: { type: "object", properties: { send_id: { type: "string", description: "send_id from mailings_report." } }, required: ["send_id"], additionalProperties: false },
+    readOnly: true,
+    available: (ctx) => ctx.scope === "platform",
+    run: async (_ctx, args) => {
+      const id = str(args, "send_id", 40)?.trim() ?? "";
+      if (!UUID.test(id)) throw new ToolError("send_id must be a send id from mailings_report.");
+      const send = await loadSend(id, "all");
+      if (!send) throw new ToolError("No send with that id.");
+      const b = send.benchmark;
+      return {
+        data: {
+          send_id: send.id,
+          date: send.mailDate,
+          subject: send.subject,
+          list: `${send.listCode} ${send.listName}`.trim(),
+          publication: send.pubCode ? `${send.pubCode} ${send.pubName}`.trim() : null,
+          sender: send.sender,
+          market: send.market,
+          campaign_type: send.campaignType,
+          list_type: send.listType,
+          mailed: send.mailed,
+          open_rate: rate1(send.opens, send.mailed),
+          click_rate: rate1(send.clicks, send.mailed),
+          revenue: dollars(send.revenueCents),
+          per_1000_mailed: perThousand(send.revenueCents, send.mailed),
+          list_last_30_days: b.sends ? { sends: b.sends, open_rate: b.openRate == null ? null : Math.round(b.openRate * 10_000) / 100, click_rate: b.clickRate == null ? null : Math.round(b.clickRate * 10_000) / 100, per_1000_mailed: b.rpmCents == null ? null : b.rpmCents / 100 } : null,
+          offers: send.offers.map((o) => ({ offer: o.offerCode, description: o.offerRaw, owner: o.owner, revenue: dollars(o.revenueCents), link_clicks: o.linkClicks })),
+          ispy_emails: send.matches.filter((m) => m.status !== "rejected").map((m) => ({ email_id: m.emailId, subject: m.subject, received: m.receivedAt.toISOString(), status: m.status })),
+        },
+      };
+    },
+  },
+];
 
 /**
  * "Who recommended NVDA?" in one call: every Track Record trade of the ticker (across all tracked
@@ -589,6 +692,6 @@ const TICKER_TOOLS: Tool[] = [
   },
 ];
 
-export const INSIGHT_TOOLS: Tool[] = [...TICKER_TOOLS, ...TRACK_RECORD_TOOLS, ...PROMO_TOOLS, ...SALES_TOOLS];
+export const INSIGHT_TOOLS: Tool[] = [...TICKER_TOOLS, ...TRACK_RECORD_TOOLS, ...PROMO_TOOLS, ...SALES_TOOLS, ...MAILING_TOOLS];
 /** Tools that need the Reporting permission (platform.reporting.view) for console staff. */
-export const SALES_TOOL_NAMES = SALES_TOOLS.map((t) => t.name);
+export const SALES_TOOL_NAMES = [...SALES_TOOLS, ...MAILING_TOOLS].map((t) => t.name);

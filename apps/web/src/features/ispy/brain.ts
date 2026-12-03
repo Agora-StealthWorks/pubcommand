@@ -160,6 +160,20 @@ async function noteContext(copyId: string): Promise<NoteContext | null> {
       copy.promoId ? tx.ispyPromo.findUnique({ where: { id: copy.promoId }, select: { advertiserLabel: true, advertiser: { select: { label: true } } } }) : null,
     ]);
     const firstPublisher = publishers.find((p) => p.id === first.publisherId);
+    // Agora's results for the sends this copy matched (Reporting → Mailings), once final: a week after the mail date.
+    const cutoff = new Date(Date.now() - 7 * 86_400_000);
+    const matched = await tx.mailingIspyMatch.findMany({
+      where: { status: { in: ["auto", "confirmed"] }, email: { copyId }, send: { mailDate: { lte: cutoff } } },
+      select: { send: { select: { id: true, mailDate: true, listCode: true, mailed: true, opens: true, clicks: true, revenueCents: true, list: { select: { name: true } } } } },
+    });
+    const results = [...new Map(matched.map((m) => [m.send.id, m.send])).values()].map((s) => ({
+      date: s.mailDate.toISOString().slice(0, 10),
+      list: s.list?.name ?? s.listCode,
+      mailed: s.mailed,
+      opens: s.opens,
+      clicks: s.clicks,
+      revenueCents: Number(s.revenueCents),
+    }));
     const linked: NoteContext["linked"] = [];
     // Group → Publisher (organization) → Brand → Publication: the copy teaches the PubCommand brand
     // of its publication's brand (or the publication's own link), in that brand's organization.
@@ -181,6 +195,7 @@ async function noteContext(copyId: string): Promise<NoteContext | null> {
       extraction: asCopyExtraction(copy.extraction),
       sends: copy.emails.map((e) => ({ date: e.receivedAt, list: e.list?.name ?? null, kind: e.sendKind, subject: e.subject })),
       text: first.textBody,
+      results,
     });
     const kind = first.sendKind === "AFFILIATE" ? "Affiliate" : firstPublisher?.type === "INTERNAL" || linked.length ? "Internal" : "External";
     const firstPublication = publications.find((p) => p.id === first.publicationId);

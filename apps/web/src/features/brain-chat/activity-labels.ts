@@ -20,6 +20,8 @@ const LABELS: Record<string, (entry: Activity) => string> = {
   promo_lessons: (e) => `Read the copy lessons${inOrg(e.input)}`,
   sales_report: (e) => `Read Agora sales${e.input.from ? ` from ${String(e.input.from)}` : ""}${e.input.to ? ` to ${String(e.input.to)}` : ""}`,
   sales_breakdown: (e) => `Broke down sales for ${String(e.input.key ?? "a row")}`,
+  mailings_report: (e) => `Read Agora mailing results${e.input.from ? ` from ${String(e.input.from)}` : ""}${e.input.to ? ` to ${String(e.input.to)}` : ""}`,
+  mailing_send: () => "Opened one Agora send",
   publication_fields: () => "Looked at the publication fields",
   list_publications: (e) => `Listed publications${inOrg(e.input)}`,
   get_publication: () => "Read a publication",
