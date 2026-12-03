@@ -503,8 +503,7 @@ const mailArgs = {
 };
 
 function mailView(args: Record<string, unknown>) {
-  const sort = str(args, "sort", 20);
-  const params: Record<string, string | string[] | undefined> = { from: str(args, "from", 10), to: str(args, "to", 10), mkt: str(args, "market", 20), group: str(args, "group", 20), sort: sort && (MAIL_SORTS as readonly string[]).includes(sort) ? sort : "revenue", dir: "desc" };
+  const params: Record<string, string | string[] | undefined> = { from: str(args, "from", 10), to: str(args, "to", 10), mkt: str(args, "market", 20), group: str(args, "group", 20), sort: str(args, "sort", 20) ?? "revenue", dir: str(args, "dir", 4) ?? "desc" };
   for (const f of MAIL_FILTERS) {
     const v = args[f.key];
     if (Array.isArray(v)) params[f.key] = v.filter((x): x is string => typeof x === "string");
@@ -521,7 +520,7 @@ const MAILING_TOOLS: Tool[] = [
     title: "Agora mailing results",
     description:
       "Agora's results for email sends (Reporting → Mailings) for a mail-date range: mailed, open rate %, click rate % (unique clickers ÷ mailed), revenue (dollars) and revenue per 1,000 mailed, with totals. Group by send (subject, list, sender), list, pub, sender, offer or day; sort by revenue (default), rpm, click, open, mailed or date. Use for subject lines, list and offer performance, and how our sends did. Platform only.",
-    inputSchema: { type: "object", properties: { ...mailArgs, sort: { type: "string", enum: [...MAIL_SORTS], description: "Default revenue." }, limit: { type: "integer", minimum: 1, maximum: 100, description: "Rows to list (default 25); totals cover every row." } }, additionalProperties: false },
+    inputSchema: { type: "object", properties: { ...mailArgs, sort: { type: "string", enum: [...MAIL_SORTS], description: "revenue (default), rpm (per 1,000 mailed), click, open, mailed, sends, date, or key (the subject or name)." }, dir: { type: "string", enum: ["desc", "asc"], description: "Default desc (highest first)." }, limit: { type: "integer", minimum: 1, maximum: 100, description: "Rows to list (default 25); totals cover every row." } }, additionalProperties: false },
     readOnly: true,
     available: (ctx) => ctx.scope === "platform",
     run: async (_ctx, args) => {
@@ -577,7 +576,7 @@ const MAILING_TOOLS: Tool[] = [
           click_rate: rate1(send.clicks, send.mailed),
           revenue: dollars(send.revenueCents),
           per_1000_mailed: perThousand(send.revenueCents, send.mailed),
-          list_last_30_days: b.sends ? { sends: b.sends, open_rate: b.openRate == null ? null : Math.round(b.openRate * 10_000) / 100, click_rate: b.clickRate == null ? null : Math.round(b.clickRate * 10_000) / 100, per_1000_mailed: b.rpmCents == null ? null : b.rpmCents / 100 } : null,
+          list_last_30_days: b.sends ? { sends: b.sends, open_rate: b.openRate == null ? null : Math.round(b.openRate * 10_000) / 100, click_rate: b.clickRate == null ? null : Math.round(b.clickRate * 10_000) / 100, per_1000_mailed: b.rpmCents == null ? null : Math.round(b.rpmCents) / 100 } : null,
           offers: send.offers.map((o) => ({ offer: o.offerCode, description: o.offerRaw, owner: o.owner, revenue: dollars(o.revenueCents), link_clicks: o.linkClicks })),
           ispy_emails: send.matches.filter((m) => m.status !== "rejected").map((m) => ({ email_id: m.emailId, subject: m.subject, received: m.receivedAt.toISOString(), status: m.status })),
         },

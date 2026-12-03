@@ -1,4 +1,5 @@
 import { defineJob } from "@/lib/jobs/types";
+import { appendPlatformAudit } from "@pubcommand/db";
 import { runMailingsTeach } from "@/features/mailings/teach";
 
 /**
@@ -11,6 +12,9 @@ export const mailingsTeach = defineJob({
   schedule: "40 6 * * 1",
   timeoutMs: 10 * 60_000,
   async run() {
-    return runMailingsTeach();
+    const summary = await runMailingsTeach();
+    // Counts only (no results or revenue).
+    await appendPlatformAudit({ action: "reporting.mailings.taught", targetType: "job", targetId: "mailings.teach", metadata: { window: summary.window, sends: summary.sends, ...summary.notes, copiesMarked: summary.copiesMarked } });
+    return summary;
   },
 });

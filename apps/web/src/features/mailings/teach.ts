@@ -52,12 +52,12 @@ export async function upsertTeachNote(input: NoteDraft): Promise<NoteWrite> {
 
 type RawSend = { id: string; mail_date: Date; subject: string; list_id: string | null; publication_id: string | null; sender: string; market: "financial" | "health"; campaign_type: string; list_type: string; mailed: number; opens: number; clicks: number; revenue_cents: bigint };
 
-const nicheOf = (publisher: { feed: string; feeds: string[]; type: string } | null): "finance" | "health" =>
-  publisher && publisher.feed === "HEALTH" && !(publisher.type === "GROUP" && publisher.feeds.includes("FINPUB")) ? "health" : "finance";
+/** A list's or publication's niche: the market of its sends (Reporting → Mailings' rule), Health only if most are Health. */
+const nicheOfSends = (sends: readonly TeachSend[]): "finance" | "health" => (sends.filter((s) => s.market === "health").length * 2 > sends.length ? "health" : "finance");
 
 export type TeachSummary = { window: { start: string; end: string }; sends: number; notes: Record<NoteWrite, number>; copiesMarked: number };
 
-export async function runMailingsTeach(options: { now?: Date } = {}): Promise<TeachSummary> {
+export async function runMailingsTeach(options: { now?: Date; allFinalCopies?: boolean; quietOthers?: boolean } = {}): Promise<TeachSummary> {
   const today = nyDate(options.now ?? new Date());
   const w = teachWindows(today);
   const raw = await platformTx((tx) =>
@@ -111,9 +111,9 @@ export async function runMailingsTeach(options: { now?: Date } = {}): Promise<Te
     publicationName: l.publication?.name ?? "",
     pubCode: l.publication?.code ?? "",
     publisherName: l.publisher?.name ?? "Unknown",
-    niche: nicheOf(l.publisher),
+    niche: nicheOfSends(current.filter((s) => s.listId === l.id)),
   }));
-  const pubs: TeachPublication[] = pubRows.map((p) => ({ id: p.id, name: p.name, code: p.code ?? "", publisherName: p.publisher?.name ?? "Unknown", niche: nicheOf(p.publisher), recordNoteTitle: recordTitle.get(recordNoteKey("publication", p.id)) ?? null }));
+  const pubs: TeachPublication[] = pubRows.map((p) => ({ id: p.id, name: p.name, code: p.code ?? "", publisherName: p.publisher?.name ?? "Unknown", niche: nicheOfSends(current.filter((s) => s.publicationId === p.id)), recordNoteTitle: recordTitle.get(recordNoteKey("publication", p.id)) ?? null }));
 
   const drafts: NoteDraft[] = [];
   for (const pub of pubs) {
@@ -136,18 +136,19 @@ export async function runMailingsTeach(options: { now?: Date } = {}): Promise<Te
   // Notes from earlier weeks that have no sends now say so, rather than keep old numbers as if current.
   const written = new Set(drafts.map((d) => d.key));
   const earlier = await mainBrain((tx) => tx.mainBrainNote.findMany({ where: { source: TEACH_SOURCE, deletedAt: null, editedAt: null }, select: { key: true, title: true, folder: true, niche: true } }));
-  for (const note of earlier) if (!written.has(note.key) && note.key !== benchmarksKey("financial") && note.key !== benchmarksKey("health")) drafts.push(quietNote(note, w));
+  for (const note of options.quietOthers === false ? [] : earlier) if (!written.has(note.key) && note.key !== benchmarksKey("financial") && note.key !== benchmarksKey("health")) drafts.push(quietNote(note, w));
 
   const notes: Record<NoteWrite, number> = { created: 0, updated: 0, unchanged: 0, kept: 0 };
   for (const draft of drafts) notes[await upsertTeachNote(draft)] += 1;
-  const copiesMarked = await markFinalCopies(today);
+  const copiesMarked = await markFinalCopies(today, { all: options.allFinalCopies });
   return { window: { start: w.start, end: w.end }, sends: current.length, notes, copiesMarked };
 }
 
 /** Sends are final 7 days after their mail date: rewrite the notes of iSpy copies matched to sends that became final in the last three weeks. */
-export async function markFinalCopies(today: string): Promise<number> {
-  // Three weeks back, not one: a Monday run that failed is caught up the next week (the rewrite is idempotent).
-  const from = nyDate(new Date(`${today}T12:00:00Z`), -27);
+export async function markFinalCopies(today: string, options: { all?: boolean } = {}): Promise<number> {
+  // Three weeks back, not one: a Monday run that failed is caught up the next week (the rewrite is idempotent). The
+  // first run takes every final send, so copies matched before the Brain learned from mailings get their results too.
+  const from = options.all ? "2000-01-01" : nyDate(new Date(`${today}T12:00:00Z`), -27);
   const to = nyDate(new Date(`${today}T12:00:00Z`), -7);
   return platformTx((tx) =>
     tx.$executeRawUnsafe(
@@ -163,5 +164,5 @@ export async function markFinalCopies(today: string): Promise<number> {
 /** After the first mailing read: write the notes at once if the Brain has none yet (the Monday job keeps them current). */
 export async function ensureMailingsNotes(): Promise<TeachSummary | null> {
   const any = await mainBrain((tx) => tx.mainBrainNote.findFirst({ where: { source: TEACH_SOURCE }, select: { id: true } }));
-  return any ? null : runMailingsTeach();
+  return any ? null : runMailingsTeach({ allFinalCopies: true });
 }

@@ -126,7 +126,7 @@ export async function decideCopyType(copyId: string): Promise<void> {
 
 type NoteContext = {
   note: { title: string; body: string };
-  /** The same note for brand Brains: Agora's revenue left out. */
+  /** The same note for brand Brains: without Agora's results (they need Reporting access). */
   brandNote: { title: string; body: string };
   feed: string;
   folderKind: string;
@@ -200,8 +200,8 @@ async function noteContext(copyId: string): Promise<NoteContext | null> {
       results,
     };
     const note = copyNote(noteInput);
-    // Brand Brains are read by everyone in the organization: their copy of the note leaves Agora's revenue out.
-    const brandNote = results.length ? copyNote({ ...noteInput, results: results.map((r) => ({ ...r, revenueCents: null })) }) : note;
+    // Brand Brains are read by everyone in the organization; Agora's results need Reporting access, so they stay out.
+    const brandNote = results.length ? copyNote({ ...noteInput, results: [] }) : note;
     const kind = first.sendKind === "AFFILIATE" ? "Affiliate" : firstPublisher?.type === "INTERNAL" || linked.length ? "Internal" : "External";
     const firstPublication = publications.find((p) => p.id === first.publicationId);
     const clean = (v: string) => v.replace(/[/\\]/g, "-");

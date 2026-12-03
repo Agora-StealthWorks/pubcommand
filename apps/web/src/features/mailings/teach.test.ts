@@ -14,9 +14,12 @@ let publisherId = "";
 let publicationId = "";
 let listId = "";
 const keys = () => [listKey(listId), publicationKey(publicationId), benchmarksKey("financial"), benchmarksKey("health")];
+// Benchmark notes are shared: the test removes only the ones it created.
+let hadBenchmarks: string[] = [];
 
 beforeAll(async () => {
   execSync("pnpm exec prisma migrate deploy --schema prisma/schema", { cwd: new URL("../../../../../packages/db", import.meta.url).pathname, env: process.env, stdio: "ignore" });
+  hadBenchmarks = (await mainBrain((tx) => tx.mainBrainNote.findMany({ where: { key: { in: [benchmarksKey("financial"), benchmarksKey("health")] } }, select: { key: true } }))).map((n) => n.key);
   await platformTx(async (tx) => {
     publisherId = (await tx.ispyPublisher.create({ data: { name: `Teach Test Publisher ${stamp}`, type: "INTERNAL" } })).id;
     publicationId = (await tx.ispyPublication.create({ data: { publisherId, name: `Teach Test Letter ${stamp}`, code: `TT${stamp}` } })).id;
@@ -32,7 +35,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await mainBrain((tx) => tx.mainBrainNote.deleteMany({ where: { key: { in: keys() } } }));
+  await mainBrain((tx) => tx.mainBrainNote.deleteMany({ where: { key: { in: keys().filter((k) => !hadBenchmarks.includes(k)) } } }));
   await platformTx(async (tx) => {
     await tx.mailingSend.deleteMany({ where: { publisherId } });
     await tx.ispyList.deleteMany({ where: { publisherId } });
@@ -43,10 +46,11 @@ afterAll(async () => {
 
 describe("mailings.teach", () => {
   it("writes list, publication and benchmark notes, changes nothing on a rerun, and keeps a staff edit", async () => {
-    const first = await runMailingsTeach({ now: NOW });
+    // quietOthers: false leaves every other Send results note in this database alone.
+    const first = await runMailingsTeach({ now: NOW, quietOthers: false });
     expect(first.window).toEqual({ start: "2099-01-06", end: "2099-04-05" });
     expect(first.sends).toBe(3);
-    expect(first.notes.created).toBe(3);
+    expect(first.notes.created + first.notes.updated).toBe(3);
 
     const notes = await mainBrain((tx) => tx.mainBrainNote.findMany({ where: { key: { in: keys() } }, select: { key: true, title: true, folder: true, niche: true, source: true, body: true } }));
     const list = notes.find((n) => n.key === listKey(listId))!;
@@ -57,10 +61,10 @@ describe("mailings.teach", () => {
     expect(notes.some((n) => n.key === benchmarksKey("financial"))).toBe(true);
     expect(notes.some((n) => n.key === benchmarksKey("health"))).toBe(false);
 
-    expect((await runMailingsTeach({ now: NOW })).notes).toMatchObject({ created: 0, updated: 0, unchanged: 3 });
+    expect((await runMailingsTeach({ now: NOW, quietOthers: false })).notes).toMatchObject({ created: 0, updated: 0, unchanged: 3 });
 
     await mainBrain((tx) => tx.mainBrainNote.update({ where: { key: listKey(listId) }, data: { body: "Staff wrote this.", editedAt: new Date() } }));
-    expect((await runMailingsTeach({ now: NOW })).notes.kept).toBe(1);
+    expect((await runMailingsTeach({ now: NOW, quietOthers: false })).notes.kept).toBe(1);
     expect((await mainBrain((tx) => tx.mainBrainNote.findUniqueOrThrow({ where: { key: listKey(listId) } }))).body).toBe("Staff wrote this.");
   });
 });

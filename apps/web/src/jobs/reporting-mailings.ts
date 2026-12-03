@@ -19,7 +19,11 @@ export const reportingMailings = defineJob({
     const relinked = await relinkMailings();
     const matched = await matchMailingsToIspy({ since: nyDate(new Date(), -10) });
     // The first read teaches the Brain at once; after that the Monday job (mailings.teach) keeps the notes current.
-    const taught = await ensureMailingsNotes();
+    // Never fails the read: the sends are saved already, and the Monday job tries again.
+    const taught = await ensureMailingsNotes().catch((error: unknown) => {
+      ctx.log(`First Send results notes failed: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    });
     return { capture: capture.status, sends: capture.sends, relinked: relinked.linked, matched, taught: taught?.notes ?? null };
   },
 });

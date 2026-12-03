@@ -112,8 +112,8 @@ our offers perform, and the same numbers appear on the matching iSpy email.
   lists show in **Lists not in the registry** on the Sources card; staff add the list, or add the code as a synonym on
   the list, in Publications, then press **Link lists again**. Nothing is created from the sheet. Offer codes link to Promo
   Analyzer at read time (◆ mark, `promo_codes`).
-- **Market.** A send is Health when its sender publisher is in the Health feed (or under a Health group), otherwise
-  Financial (unmatched senders too), the same rule as Sales. **Organizations see every sender's sends in their own
+- **Market.** A send is Health when its sender publisher is in the Health feed (or under a Health-only group; a group with
+  several niches passes nothing down), otherwise Financial (unmatched senders too), the same rule as Sales. **Organizations see every sender's sends in their own
   market only** (Stephen, 2026-12-03); the console sees all, with All / Financial / Health.
 - **The report.** Filters: dates (default the last 7 days through yesterday), market, sender, list, publication,
   campaign type, list type, offer, offer owner, Seen in iSpy. Group by send (default), list, publication, sender,
@@ -139,10 +139,12 @@ our offers perform, and the same numbers appear on the matching iSpy email.
   the last Sunday at least 4 days back, so late revenue has settled. A list or publication with fewer than 3 sends
   gets a short note saying so (no dates, so it is written once) instead of keeping old numbers. A note staff edited
   or deleted is never rewritten. The Brain's conflict check never compares these notes with Publication Setup facts
-  (they are statistics). The same job refreshes the notes of iSpy copies whose matched sends
+  (they are statistics). Notes carry their 90-day dates, so they are rewritten every Monday. A note's niche is the
+  market of its sends. Each run is audited as `reporting.mailings.taught` (counts only). The same job refreshes the notes of iSpy copies whose matched sends
   became final in the last three weeks (a week after the mail date): a copy note then shows an **Agora send results**
-  table (`modules/ispy/README.md`); the copy taught to a brand's Brain leaves revenue out, because everyone in the
-  organization reads it and revenue needs Reporting access. BrainChat reads the live numbers with `mailings_report` and `mailing_send`
+  table (`modules/ispy/README.md`); the copy taught to a brand's Brain leaves the results out, because everyone in the
+  organization reads it and those numbers need Reporting access. The first run (and a staff **Right send** or **Put
+  back**) refreshes every copy matched to a final send. BrainChat reads the live numbers with `mailings_report` and `mailing_send`
   (`docs/AI-AGENTS.md`). Code: `features/mailings/teach-notes.ts` (pure) and `teach.ts`.
 - **Audit.** `reporting.mailings.captured` / `.run` / `.relinked` (`sales_capture`, `report_source`) and
   `reporting.mailings.match_confirmed` / `.match_rejected` / `.match_restored` (`mailing_ispy_match`).

@@ -4,7 +4,7 @@
  * which list. Pure: the job (`teach.ts`) loads the rows and writes the notes.
  *
  * Numbers are rounded (rates to 0.1 point, revenue per 1,000 to the dollar, revenue to $100) and every table is
- * sorted with a tiebreak, so a week with no real change rewrites nothing.
+ * sorted with a tiebreak, so the same rows always give the same note. Notes carry their window dates, so they change weekly.
  */
 import { displaySubject } from "./parse";
 
