@@ -13,6 +13,8 @@ import { UserDetail, UsersList } from "@/components/users-console";
 import { SubTabs } from "@/components/sub-tabs";
 import { TableScroll } from "@/components/table-scroll";
 import { PageHeader } from "@/components/ui";
+import { BrainMapView } from "@/features/brain-map/brain-map-view";
+import { sampleBrainMap } from "@/features/brain-map/sample";
 import { buildSwitcher } from "@/features/navigation/switcher";
 import { buildUserMenu } from "@/features/navigation/user-menu";
 import { VIEWPORT_ORG_ID, viewportSubject } from "./subject";
@@ -531,6 +533,18 @@ export async function ViewportSurface({
         )}
       </div>
     );
+  }
+
+  if (route === "admin/brain-map" || route === "org/brain-map") {
+    // Made-up sample: the real map reads Postgres (features/brain-map/load.ts).
+    const master = route === "admin/brain-map";
+    const map = (
+      <div className="min-w-0">
+        <h1 className="mb-3 text-2xl font-semibold tracking-tight">Brain Map</h1>
+        <BrainMapView data={sampleBrainMap(master ? "master" : "org")} intro="Sample data for the viewport check." />
+      </div>
+    );
+    return <div data-surface={master ? "admin-brain-map" : "brain-map"}>{master ? adminFrame("/brain/map", map) : orgFrame("/knowledge/map", map)}</div>;
   }
 
   if (route === "org/promo-studio") {
