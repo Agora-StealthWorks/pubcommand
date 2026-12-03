@@ -5,19 +5,10 @@ import { Fragment, useState } from "react";
 import { formatUsd } from "../reporting/format";
 import type { CodePromoLink } from "../reporting/promo-links";
 import type { MailOffer, MailRow } from "./queries";
-import { pct, type MailGroup } from "./view-options";
+import { dayShort, pct, rpm, type MailGroup } from "./view-options";
 
 const td = "px-3 py-2.5 align-top";
 const num = "px-3 py-2.5 text-right tabular-nums whitespace-nowrap";
-
-export function dayShort(day: string | null): string {
-  return day ? new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : "—";
-}
-
-/** Revenue per 1,000 mailed. */
-export function rpm(revenueCents: number, mailed: number): string {
-  return mailed > 0 ? formatUsd(Math.round((revenueCents / mailed) * 1000)) : "—";
-}
 
 /** The small "in Promo Analyzer" mark next to an offer code (same as Sales). */
 function PromoMark({ link }: { link: CodePromoLink }) {

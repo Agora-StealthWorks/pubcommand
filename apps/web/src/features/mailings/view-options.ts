@@ -1,5 +1,7 @@
 /** Reporting → Mailings: group-by, filter and sort choices, shared by the server page and the browser (no server imports). */
 
+import { formatUsd } from "../reporting/format";
+
 export type MailGroup = "send" | "list" | "pub" | "sender" | "offer" | "day";
 export const MAIL_GROUPS: { key: MailGroup; label: string; plural: string }[] = [
   { key: "send", label: "Send", plural: "Sends" },
@@ -35,4 +37,14 @@ export const MAIL_SORTS: readonly MailSortKey[] = ["key", "date", "sends", "mail
 /** 0.2735 → "27.4%". */
 export function pct(value: number | null, digits = 1): string {
   return value == null ? "—" : `${(value * 100).toFixed(digits)}%`;
+}
+
+// Plain helpers live here, not in the "use client" rows file: a server page cannot call a function from a client file.
+export function dayShort(day: string | null): string {
+  return day ? new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : "—";
+}
+
+/** Revenue per 1,000 mailed. */
+export function rpm(revenueCents: number, mailed: number): string {
+  return mailed > 0 ? formatUsd(Math.round((revenueCents / mailed) * 1000)) : "—";
 }

@@ -4,7 +4,8 @@ import { formatUsd } from "../reporting/format";
 import { promosForCreativeCodes, type CodePromoLink } from "../reporting/promo-links";
 import type { MarketKey } from "../reporting/view-options";
 import { MailingsFilterBar } from "./filter-bar";
-import { MailingRows, rpm } from "./mailing-rows";
+import { MailingRows } from "./mailing-rows";
+import { rpm } from "./view-options";
 import { MAIL_PAGE_SIZE, mailFilterOptions, mailingsReport, mailingsSaved, mailViewParams, offersOfSends, parseMailView, type MailOffer, type MailView } from "./queries";
 import { MAIL_FILTERS, MAIL_GROUPS, pct, type MailSortKey } from "./view-options";
 

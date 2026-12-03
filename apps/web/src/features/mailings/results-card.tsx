@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { formatUsd } from "../reporting/format";
 import { reviewMailingMatchAction } from "./actions";
-import { rpm } from "./mailing-rows";
+import { rpm } from "./view-options";
 import type { Benchmark, SendDetail } from "./send";
 import { pct } from "./view-options";
 
