@@ -1,5 +1,6 @@
 "use server";
 
+import { assertAgentMay } from "@/lib/auth";
 import { randomBytes } from "node:crypto";
 import { Prisma, tenantDb } from "@pubcommand/db";
 import { after } from "next/server";
@@ -124,6 +125,7 @@ export async function updateWidget(formData: FormData) {
 }
 
 export async function deletePortfolio(formData: FormData) {
+  await assertAgentMay("delete", "performance");
   const scope = await writer();
   const portfolio = await getPortfolio(scope, text(formData, "portfolioId", 40));
   if (!portfolio) go("/performance/portfolios", { error: "That portfolio no longer exists." });
@@ -234,6 +236,7 @@ export async function closePosition(formData: FormData) {
 }
 
 export async function deletePosition(formData: FormData) {
+  await assertAgentMay("delete", "performance");
   const scope = await writer();
   const portfolio = await getPortfolio(scope, text(formData, "portfolioId", 40));
   if (!portfolio) go("/performance/portfolios", { error: "That portfolio no longer exists." });
@@ -366,6 +369,7 @@ async function expertFromEditor(scope: TrackScope, editorId: string): Promise<st
 }
 
 export async function deleteExpert(formData: FormData) {
+  await assertAgentMay("delete", "performance");
   const scope = await writer("/performance/archive/manage");
   const id = text(formData, "expertId", 40);
   const db = tenantDb(scope.organizationId);
@@ -397,6 +401,7 @@ export async function saveCategory(formData: FormData) {
 }
 
 export async function deleteCategory(formData: FormData) {
+  await assertAgentMay("delete", "performance");
   const scope = await writer("/performance/archive/manage");
   const id = text(formData, "categoryId", 40);
   if (!UUID.test(id)) go("/performance/archive/manage");
@@ -550,6 +555,7 @@ export async function saveCall(formData: FormData) {
 }
 
 export async function deleteCall(formData: FormData) {
+  await assertAgentMay("delete", "performance");
   const scope = await writer("/performance/archive");
   const callId = text(formData, "callId", 40);
   const db = tenantDb(scope.organizationId);
@@ -561,6 +567,7 @@ export async function deleteCall(formData: FormData) {
 }
 
 export async function deleteCallFile(formData: FormData) {
+  await assertAgentMay("delete", "performance");
   const scope = await writer("/performance/archive");
   const callId = text(formData, "callId", 40);
   const fileId = text(formData, "fileId", 40);

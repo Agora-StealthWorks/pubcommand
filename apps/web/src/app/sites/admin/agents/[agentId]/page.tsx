@@ -1,4 +1,4 @@
-import { AGENT_PLATFORMS, agentPlatformLabel } from "@pubcommand/core";
+import { AGENT_PLATFORMS, agentLevelLabel, agentPlatformLabel, parseCustomAccess, PLATFORM_LEVELS } from "@pubcommand/core";
 import { rawPrisma, tenantDb } from "@pubcommand/db";
 import { Badge, Button, Input, Label } from "@pubcommand/ui";
 import Link from "next/link";
@@ -6,6 +6,9 @@ import { notFound } from "next/navigation";
 import { TableScroll } from "@/components/table-scroll";
 import { Denied, Flash } from "@/components/ui";
 import { AgentKeyForm } from "@/features/agents/key-form";
+import { LevelBadge } from "@/features/agents/level-badge";
+import { LevelFields } from "@/features/agents/level-fields";
+import { PLATFORM_EFFECT_OPTIONS, levelOptions } from "@/features/agents/levels";
 import { when } from "@/features/agents/page-access";
 import { superAdminCtx } from "@/features/agents/platform-access";
 import { newPlatformAgentKey, updatePlatformAgent } from "@/features/agents/platform-actions";
@@ -47,10 +50,11 @@ export default async function PlatformAgentPage({ params, searchParams }: { para
           <h1 className="text-xl font-semibold">{agent.name}</h1>
           <Badge tone="accent">{agentPlatformLabel(agent.platform)}</Badge>
           <Badge>Platform agent</Badge>
+          <LevelBadge level={agent.level} />
           {agent.pausedAt ? <Badge tone="warn">Paused</Badge> : <Badge tone="ok">Active</Badge>}
         </div>
         <p className="mt-2 text-sm text-muted">
-          Belongs to {agent.ownerUserId === ctx.userId ? "you" : owner?.name || owner?.email}. Admin changes: {agent.allowAdminActions ? "allowed" : "not allowed (read-only)"}. Last active {when(agent.lastActiveAt)}. It stops working if its owner stops being an active super admin.
+          Belongs to {agent.ownerUserId === ctx.userId ? "you" : owner?.name || owner?.email}. Level: {agentLevelLabel(agent.level)}. Last active {when(agent.lastActiveAt)}. It stops working if its owner stops being an active super admin.
         </p>
         <form action={updatePlatformAgent} className="mt-3">
           {hidden(agent.pausedAt ? "resume" : "pause")}
@@ -145,13 +149,12 @@ export default async function PlatformAgentPage({ params, searchParams }: { para
               ))}
             </select>
           </div>
-          <label className="flex items-start gap-2 text-sm">
-            <input type="checkbox" name="allowAdminActions" defaultChecked={agent.allowAdminActions} className="mt-1 h-4 w-4" />
-            <span>
-              <span className="font-semibold">Can make admin changes</span>
-              <span className="block text-muted">Suspend or resume organizations, change plans and app access, invite people, run jobs. Never deletes, passwords, 2FA, impersonation, staff or domains.</span>
-            </span>
-          </label>
+          <LevelFields levels={levelOptions(PLATFORM_LEVELS)} defaultLevel={agent.level} effects={PLATFORM_EFFECT_OPTIONS} defaultEffects={parseCustomAccess(agent.customAccess).platform ?? []} />
+          <p className="text-xs text-muted">
+            <Link href="/agents/permissions" className="font-semibold text-accent">
+              See every level&apos;s tools
+            </Link>
+          </p>
           <Button type="submit" variant="secondary">
             Save
           </Button>

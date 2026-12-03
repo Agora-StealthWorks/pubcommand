@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { readSession } from "@/lib/auth";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
 import { currentRequest } from "@/lib/request";
+import { canManageAgentsIn, pickedStartingLevel } from "./levels";
 import { checkAuthorizeRequest, issueAuthorizationCode, oauthRedirect } from "./oauth";
 
 /**
@@ -61,6 +62,8 @@ export async function approveAppConnection(formData: FormData) {
         name: text(formData, "name", 80) || defaultAgentName(membership.user.name, membership.user.email, platform),
         platform,
         connection: "oauth",
+        // Org Viewer, unless the person is an admin of that organization and picked another org level.
+        level: pickedStartingLevel(text(formData, "level", 20), await canManageAgentsIn(organizationId, userId)),
         actorId: userId,
       })
     ).agentId;

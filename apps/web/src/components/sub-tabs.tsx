@@ -12,12 +12,6 @@ export const CONSOLE_ROLES_TABS = [
   { id: "groups", href: "/roles?tab=groups", label: "Groups" },
 ] as const;
 
-/** Admin console → AI Agents. */
-export const CONSOLE_AGENTS_TABS = [
-  { id: "agents", href: "/agents", label: "Agents" },
-  { id: "permissions", href: "/agents/permissions", label: "Permissions" },
-] as const;
-
 /** Small tab row inside a page (e.g. Roles | Groups). */
 export function SubTabs({ tabs, active }: { tabs: readonly { href: string; label: string; id: string }[]; active: string }) {
   return (

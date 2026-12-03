@@ -137,7 +137,7 @@ export function OrgShell({
         items={[
           { label: "Dashboard", href: "/", group: "Apps" },
           ...apps.map((app) => ({ label: app.name, href: app.href, group: "Apps" })),
-          { label: "AI Agents", href: "/agents", group: "Apps" },
+          { label: "AI Agents MCP", href: "/agents", group: "Apps" },
           ...(showSettings ? [{ label: "Settings", href: settingsHref, group: "Apps" }] : []),
           ...(canPublications ? [{ label: "Publication Setup", href: "/settings/publication-setup", group: "Apps" }] : []),
           ...switcherPaletteItems(switcher),

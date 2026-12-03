@@ -1,4 +1,15 @@
-import { classifyPermissions, memberAppAccessRules, type AccessSubject } from "@pubcommand/core";
+import {
+  AGENT_NEVER_PERMISSIONS,
+  agentLevelPermissions,
+  classifyPermissions,
+  isAgentLevel,
+  isPlatformLevel,
+  memberAppAccessRules,
+  ORG_LEVELS,
+  parseCustomAccess,
+  type AccessSubject,
+  type AgentLevel,
+} from "@pubcommand/core";
 import { moduleRegistry } from "@pubcommand/modules";
 import type { Prisma } from "@prisma/client";
 import { entitledFromState, loadEntitlementState, superAdminEntitledFromState } from "./entitlements";
@@ -135,6 +146,81 @@ export async function loadRoleSubject(
       workspaceId: exclusion.workspaceId,
     })),
     entitledModuleIds: entitledFromState(state),
+    permissionModules,
+  };
+}
+
+/** What loadAgentSubject needs of an ai_agents row. */
+export type AgentAccessInput = {
+  userId: string;
+  scope: "organization" | "platform" | string;
+  level: AgentLevel | string;
+  customAccess?: unknown;
+  accessFromRole?: boolean;
+};
+
+/**
+ * THE one place an AI agent's access in an organization is built (MCP tools and the page bridge).
+ *
+ * - access_from_role (organization agents set up before levels): loadAccessSubject, the agent's
+ *   own membership role, per-app access and groups, minus AGENT_NEVER_PERMISSIONS (an agent that
+ *   copied an Owner or Admin role still never manages agents, people, roles or domains).
+ * - Organization levels (Org Viewer / Editor / Admin, Custom): the agent's own membership must be
+ *   active (its brand or workspace limit applies); grants are the level's app permissions over the
+ *   organization's entitled apps (agentLevelPermissions: VIEW / EDIT / MANAGE, never agents,
+ *   people, roles or domains). The organization's exclusions still apply.
+ * - Platform levels (platform agents, in any organization, no membership): Platform Viewer gets
+ *   VIEW, Editor EDIT, Admin MANAGE, Custom its platform effects; never the super admin subject.
+ *   Apps follow the super admin rule (no plan limit; staff blocks and org switches apply).
+ *
+ * Null when the organization is gone, or an organization agent has no active membership there.
+ */
+export async function loadAgentSubject(
+  organizationId: string,
+  agent: AgentAccessInput,
+  permissionModules: Readonly<Record<string, string>>,
+): Promise<AccessSubject | null> {
+  const platform = agent.scope === "platform";
+  if (!platform && agent.accessFromRole) {
+    const subject = await loadAccessSubject(organizationId, agent.userId, permissionModules);
+    if (!subject) return null;
+    const never = new Set(AGENT_NEVER_PERMISSIONS);
+    return { ...subject, grants: subject.grants.filter((grant) => !never.has(grant.permission)) };
+  }
+  const level: AgentLevel = isAgentLevel(agent.level) ? agent.level : "custom";
+  // A level never crosses audiences: an organization agent with a platform level reads nothing.
+  if (!platform && isPlatformLevel(level)) return null;
+  if (platform && ORG_LEVELS.includes(level) && level !== "custom") return null;
+  const db = tenantDb(organizationId);
+  const membership = platform ? null : await db.membership.findFirst({ where: { userId: agent.userId, status: "ACTIVE" }, select: { brandId: true, workspaceId: true } });
+  if (!platform && !membership) return null;
+  const state = await loadEntitlementState(organizationId);
+  if (!state || state.deleted) return null;
+  const entitledModuleIds = platform ? superAdminEntitledFromState(state, [...new Set(Object.values(permissionModules))]) : entitledFromState(state);
+  const roleId = `agent-level:${level}`;
+  const keys = agentLevelPermissions({
+    level,
+    scope: platform ? "platform" : "organization",
+    customAccess: parseCustomAccess(agent.customAccess),
+    classified: classifyPermissions(moduleRegistry.all()),
+    moduleIds: entitledModuleIds,
+  }).filter((permission) => permission in permissionModules);
+  const exclusions = await db.exclusion.findMany();
+  return {
+    userId: agent.userId,
+    organizationId,
+    roleId,
+    membershipBrandId: membership?.brandId ?? null,
+    membershipWorkspaceId: membership?.workspaceId ?? null,
+    grants: keys.map((permission) => ({ permission, effect: "allow" as const, brandId: null, workspaceId: null, roleId })),
+    exclusions: exclusions.map((exclusion) => ({
+      permission: exclusion.permission,
+      userId: exclusion.userId,
+      roleId: exclusion.roleId,
+      brandId: exclusion.brandId,
+      workspaceId: exclusion.workspaceId,
+    })),
+    entitledModuleIds,
     permissionModules,
   };
 }

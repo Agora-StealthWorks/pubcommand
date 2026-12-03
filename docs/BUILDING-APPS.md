@@ -119,6 +119,32 @@ Before you finish:
 - Screenshots at 1360px and 375px of each main screen; at 375px `document.documentElement.scrollWidth` must be 375.
 - Commit to your branch in your worktree with a clear message. **Do not push. Do not touch `main`.**
 
+## Making a feature agent-ready
+
+AI agents (AI Agents MCP) use your feature through MCP tools and through its own pages (the page
+bridge). Four things keep that safe:
+
+1. **Declare the tool's `effect`** (`features/agents/tool-kit.ts`): `read`, `write` (create, edit,
+   publish), `delete` (delete, retire, merge, restore) or `admin` (organization or platform admin
+   functions). Give `delete` tools an `undo` (how to bring it back) and an undoable implementation;
+   `delete` and `admin` tools always take a `reason`.
+2. **`available(ctx)` checks only app access**: the app is on, the agent can read it in one of its
+   brands, the permission, and whether the tool is platform-only or organization-only. Never check
+   the level there or in `run`: the gate in `features/agents/tools.ts` (`toolOffered`) does that
+   once. If a tool must check again inside `run`, use `requireEffect(ctx, effect)`. Give every
+   `delete` or `admin` tool organizations get a `permission` (or an `area` that is its app): a
+   Custom agent needs Manage on that app to use it (the catalog test checks this).
+3. **Destructive server actions call `await assertAgentMay("delete", "<app id>")`** first, outside
+   any try/catch (`lib/auth.ts`; a no-op for people): deletes, discards, removals, merges, unlinks,
+   revokes and archives (not restores). An agent below Admin, or a Custom agent without Manage on
+   that app, is sent back to the page with `?error=`, which the page bridge reports.
+4. **Run the catalog test** (`features/agents/catalog.test.ts`): it fails when a tool has no effect
+   or title, a delete or admin tool has no reason, or a delete tool has no undo, and its level ×
+   tool snapshot shows who gets your new tool. Update the snapshot on purpose (`vitest -u`).
+
+An agent's access is built only by `loadAgentSubject()` (`packages/db/src/access.ts`); never build
+an agent's subject another way (no `loadSuperAdminSubject` for agents).
+
 ## Scheduled jobs
 
 Background work that runs on a schedule (syncs, reminders, digests, cleanups) is a job:

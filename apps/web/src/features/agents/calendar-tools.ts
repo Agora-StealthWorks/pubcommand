@@ -23,13 +23,13 @@ import {
 } from "../calendar/records";
 import { listTrash } from "../calendar/trash";
 import { agentCan, pickBrand, type AgentContext } from "./context";
-import { ToolError, UUID, oneOf, str, strings, type Tool } from "./tool-kit";
+import { ToolError, agentAllows, requireEffect, UUID, oneOf, str, strings, type Tool } from "./tool-kit";
 
 /**
  * The editorial calendar (Calendar app: events, issues and promos) for AI agents.
  * Organization agents work in their own organization's brands with the permissions a person needs:
  * editorial.read to read, editorial.write to add, change, move, trash and restore. Platform agents
- * name the organization and change things only with "Can make admin changes". Every save goes
+ * name the organization and change things only at a level that allows changes (Platform Editor or Admin). Every save goes
  * through the calendar's own save functions (features/calendar/records.ts), so checks, the audit log,
  * promo history, launch events and Brain notes are the same as for a person.
  */
@@ -39,11 +39,11 @@ type Target = { scope: CalendarScope; organizationName: string; brandName: strin
 const KINDS = ["event", "issue", "promo"] as const;
 type Kind = (typeof KINDS)[number];
 
-const NO_WRITE = "You do not have permission to change the calendar (editorial.write). Ask an admin to change your access in AI Agents.";
+const NO_WRITE = "You do not have permission to change the calendar (editorial.write). Ask an admin to change your access in AI Agents MCP.";
 
 async function target(ctx: AgentContext, args: Record<string, unknown>, write: boolean): Promise<Target> {
   if (ctx.scope === "platform") {
-    if (write && !ctx.allowAdminActions) throw new ToolError("This platform agent cannot make admin changes (read-only). A super admin can turn on \"Can make admin changes\" in the console.");
+    if (write) requireEffect(ctx, "write");
     const wanted = (str(args, "organization", 100) ?? "").trim().toLowerCase();
     if (!wanted) throw new ToolError("organization is required (slug or id).");
     const org = await rawPrisma().organization.findFirst({ where: { deletedAt: null, suspendedAt: null, NOT: { slug: CONSOLE_ORG_SLUG }, OR: [{ slug: wanted }, ...(UUID.test(wanted) ? [{ id: wanted }] : [])] }, select: { id: true, name: true } });
@@ -58,7 +58,7 @@ async function target(ctx: AgentContext, args: Record<string, unknown>, write: b
   if (!ctx.subject.entitledModuleIds.includes("editorial")) throw new ToolError("The Calendar is not turned on for this organization.");
   const brand = pickBrand(ctx, args.brand);
   if (!brand) throw new ToolError(args.brand ? "No brand by that name you can work in. Call list_brands." : "This organization has no brands yet.");
-  if (!agentCan(ctx, "editorial.read", brand.id)) throw new ToolError("You do not have permission to see the calendar (editorial.read). Ask an admin to change your access in AI Agents.");
+  if (!agentCan(ctx, "editorial.read", brand.id)) throw new ToolError("You do not have permission to see the calendar (editorial.read). Ask an admin to change your access in AI Agents MCP.");
   if (write && !agentCan(ctx, "editorial.write", brand.id)) throw new ToolError(NO_WRITE);
   return { scope: { organizationId: ctx.organization.id, brandId: brand.id, actorId: ctx.agent.userId }, organizationName: ctx.organization.name, brandName: brand.name };
 }
@@ -67,7 +67,8 @@ function orgCan(ctx: AgentContext, permission: string) {
   return ctx.subject.entitledModuleIds.includes("editorial") && ctx.brands.some((brand) => agentCan(ctx, permission, brand.id));
 }
 const canRead = (ctx: AgentContext) => ctx.scope === "platform" || orgCan(ctx, "editorial.read");
-const canWrite = (ctx: AgentContext) => (ctx.scope === "platform" ? ctx.allowAdminActions : orgCan(ctx, "editorial.read") && orgCan(ctx, "editorial.write"));
+/** Changes: platform agents by their level (the gate in tools.ts); organization agents with editorial.write. */
+const canWrite = (ctx: AgentContext) => (ctx.scope === "platform" ? true : orgCan(ctx, "editorial.read") && orgCan(ctx, "editorial.write"));
 
 // ── fields: what an agent sends, as the calendar's own form fields ───────────
 
@@ -376,7 +377,7 @@ export const CALENDAR_TOOLS: Tool[] = [
     description:
       "What the editorial calendar accepts in a brand: the field keys of an event, an issue and a promo; the brand's event stages, types and formats, issue statuses and types, promo stages; its publications (pub codes), channels and gurus; and the repeat choices. Call this before calendar_create / calendar_update.",
     inputSchema: { type: "object", properties: { ...where }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: canRead,
     run: async (ctx, args) => {
       const t = await target(ctx, args, false);
@@ -388,7 +389,7 @@ export const CALENDAR_TOOLS: Tool[] = [
       return {
         data: {
           brand: `${t.organizationName} · ${t.brandName}`,
-          can_change: ctx.scope === "platform" ? ctx.allowAdminActions : agentCan(ctx, "editorial.write", t.scope.brandId),
+          can_change: agentAllows(ctx, "write") && (ctx.scope === "platform" || agentCan(ctx, "editorial.write", t.scope.brandId)),
           fields: { event: EVENT_FIELDS, issue: ISSUE_FIELDS, promo: PROMO_FIELDS },
           required: { event: ["name"], issue: ["title", "publicationCode"], promo: ["name"] },
           choices: {
@@ -429,7 +430,7 @@ export const CALENDAR_TOOLS: Tool[] = [
       },
       additionalProperties: false,
     },
-    readOnly: true,
+    effect: "read",
     available: canRead,
     run: async (ctx, args) => {
       const t = await target(ctx, args, false);
@@ -466,7 +467,7 @@ export const CALENDAR_TOOLS: Tool[] = [
     title: "Get a calendar item",
     description: "One event (with its series), issue (with its body and send stats) or promo of the brand, with every field.",
     inputSchema: { type: "object", properties: { ...where, ...kindArg, id: { type: "string" } }, required: ["kind", "id"], additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: canRead,
     run: async (ctx, args) => {
       const t = await target(ctx, args, false);
@@ -481,7 +482,7 @@ export const CALENDAR_TOOLS: Tool[] = [
     description:
       "Add an event, an issue or a promo to a brand's calendar, as the calendar's own New forms do. Required: an event's name; an issue's title and publicationCode; a promo's name. An event with repeat (weekly, biweekly, monthly, quarterly) and an eventDate becomes a repeating series.",
     inputSchema: { type: "object", properties: { ...where, ...kindArg, ...fieldsArg }, required: ["kind", "fields"], additionalProperties: false },
-    readOnly: false,
+    effect: "write",
     available: canWrite,
     run: async (ctx, args) => {
       const t = await target(ctx, args, true);
@@ -512,7 +513,7 @@ export const CALENDAR_TOOLS: Tool[] = [
     description:
       "Change an event, issue or promo: send only the fields to change; the rest keep their values. For an event in a repeating series, series_scope decides whether later occurrences change too.",
     inputSchema: { type: "object", properties: { ...where, ...kindArg, id: { type: "string" }, ...fieldsArg, ...seriesScopeArg }, required: ["kind", "id", "fields"], additionalProperties: false },
-    readOnly: false,
+    effect: "write",
     available: canWrite,
     run: async (ctx, args) => {
       const t = await target(ctx, args, true);
@@ -541,7 +542,7 @@ export const CALENDAR_TOOLS: Tool[] = [
       required: ["kind", "id", "date"],
       additionalProperties: false,
     },
-    readOnly: false,
+    effect: "write",
     available: canWrite,
     run: async (ctx, args) => {
       const t = await target(ctx, args, true);
@@ -572,7 +573,9 @@ export const CALENDAR_TOOLS: Tool[] = [
     description:
       "Delete an event or issue: it goes to the brand's trash (calendar_trash) and can be restored with calendar_restore. For a repeating event, series_scope following also trashes every later occurrence and ends the series there. A deleted promo leaves the pipeline (events and issues keep their dates) and cannot be restored here.",
     inputSchema: { type: "object", properties: { ...where, ...kindArg, id: { type: "string" }, ...seriesScopeArg }, required: ["kind", "id"], additionalProperties: false },
-    readOnly: false,
+    effect: "delete",
+    permission: "editorial.write",
+    undo: "calendar_restore (it waits in the Calendar Trash)",
     available: canWrite,
     run: async (ctx, args) => {
       const t = await target(ctx, args, true);
@@ -597,7 +600,7 @@ export const CALENDAR_TOOLS: Tool[] = [
     title: "The calendar's trash",
     description: "The brand's deleted events, issues and repeating series, newest first, with why one cannot be restored on its own.",
     inputSchema: { type: "object", properties: { ...where }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: canRead,
     run: async (ctx, args) => {
       const t = await target(ctx, args, false);
@@ -610,7 +613,9 @@ export const CALENDAR_TOOLS: Tool[] = [
     title: "Restore from the calendar's trash",
     description: "Bring back a deleted event, issue or repeating series (with the occurrences trashed with it), as Setup → Trash → Restore does.",
     inputSchema: { type: "object", properties: { ...where, kind: { type: "string", enum: ["event", "issue", "series"] }, id: { type: "string" } }, required: ["kind", "id"], additionalProperties: false },
-    readOnly: false,
+    effect: "delete",
+    permission: "editorial.write",
+    undo: "calendar_delete puts it back in the Trash",
     available: canWrite,
     run: async (ctx, args) => {
       const t = await target(ctx, args, true);

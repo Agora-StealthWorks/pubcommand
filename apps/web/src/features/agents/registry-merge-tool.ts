@@ -1,11 +1,11 @@
 import { ispyDb } from "../ispy/db";
 import { mergePublishers, planPublisherMerge } from "../ispy/merge";
 import { scheduleRecordNotes } from "../publications/brain-notes";
-import { ToolError, str, uuid, type Tool } from "./tool-kit";
+import { ToolError, requireEffect, str, uuid, type Tool } from "./tool-kit";
 
 /**
  * `registry_merge_publishers`: fold one Publications-registry publisher into another (the console's Merge, features/ispy
- * merge.ts mergePublishers). Platform agents with "Can make admin changes" only. dry_run (the default) reports what
+ * merge.ts mergePublishers). Platform Admin agents only. dry_run (the default) reports what
  * would move; a real run merges: the loser is soft-deleted (never a hard delete or cascade), its name becomes an alias of
  * the survivor, its brands, publications, lists, gurus and promos (promos.publisher_ref_id) move across, the platform
  * audit log records it, the registry cache is cleared and Brain notes are scheduled for both records.
@@ -37,7 +37,7 @@ export const REGISTRY_MERGE_TOOLS: Tool[] = [
     name: "registry_merge_publishers",
     title: "Publications: merge two publishers",
     description:
-      'Platform agents with "Can make admin changes": merge a duplicate publisher in the Publications registry INTO the one to keep. Name each by id (from_publisher_id, into_publisher_id) or by exact name or alias (from_name, into_name). dry_run (default true) reports what would move: brands, publications, lists, gurus, promos (publisher_ref_id), mail, and the aliases the survivor gains. With dry_run false it merges: the loser is soft-deleted (never hard-deleted), its name becomes an alias of the survivor, everything above moves across, it is audited with your reason, the registry cache is cleared and Brain notes are refreshed for both. Needs a reason.',
+      'Platform Admin agents: merge a duplicate publisher in the Publications registry INTO the one to keep. Name each by id (from_publisher_id, into_publisher_id) or by exact name or alias (from_name, into_name). dry_run (default true) reports what would move: brands, publications, lists, gurus, promos (publisher_ref_id), mail, and the aliases the survivor gains. With dry_run false it merges: the loser is soft-deleted (never hard-deleted), its name becomes an alias of the survivor, everything above moves across, it is audited with your reason, the registry cache is cleared and Brain notes are refreshed for both. Needs a reason.',
     inputSchema: {
       type: "object",
       properties: {
@@ -51,10 +51,12 @@ export const REGISTRY_MERGE_TOOLS: Tool[] = [
       required: ["reason"],
       additionalProperties: false,
     },
-    readOnly: false,
-    available: (ctx) => ctx.scope === "platform" && ctx.allowAdminActions,
+    effect: "delete",
+    undo: "The merged publisher is soft-deleted (kept, not removed): bringing it back is a staff database task (no tool yet)",
+    available: (ctx) => ctx.scope === "platform",
     run: async (ctx, args) => {
-      if (ctx.scope !== "platform" || !ctx.allowAdminActions) throw new ToolError('This platform agent cannot make admin changes (read-only). A super admin can turn on "Can make admin changes" in the console.');
+      if (ctx.scope !== "platform") throw new ToolError("This tool is for platform agents.");
+      requireEffect(ctx, "delete");
       const reason = str(args, "reason", 500)?.trim();
       if (!reason || reason.length < 5) throw new ToolError("reason is required: say briefly why (it goes in the audit log).");
       if (args.dry_run !== undefined && typeof args.dry_run !== "boolean") throw new ToolError("dry_run must be true or false.");

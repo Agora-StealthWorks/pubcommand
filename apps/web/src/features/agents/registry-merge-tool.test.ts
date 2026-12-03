@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { rawPrisma, tenantDb } from "@pubcommand/db";
 import type { AgentContext } from "./context";
 import { ToolError } from "./tool-kit";
+import { toolOffered } from "./tools";
 
 /**
  * registry_merge_publishers against the local database: admin-only; the dry run reports what would move and changes
@@ -23,7 +24,7 @@ const S = randomBytes(4).toString("hex");
 const db = rawPrisma();
 const ids = { org: "", plan: "", brand: "", keep: "", dup: "", pub: "", list: "", guru: "", ibrand: "", promo: "", agentUser: "" };
 const ctx = (allowAdminActions: boolean, scope: "platform" | "organization" = "platform") =>
-  ({ scope, allowAdminActions, agent: { id: "a", name: "Merge agent", platform: "claude", userId: ids.agentUser, ownerUserId: "o" } }) as unknown as AgentContext;
+  ({ scope, allowAdminActions, level: allowAdminActions ? "platform_admin" : "platform_viewer", effects: allowAdminActions ? ["read", "write", "delete", "admin"] : ["read"], agent: { id: "a", name: "Merge agent", platform: "claude", userId: ids.agentUser, ownerUserId: "o" } }) as unknown as AgentContext;
 
 beforeAll(async () => {
   execSync("pnpm exec prisma migrate deploy --schema prisma/schema", { cwd: new URL("../../../../../packages/db", import.meta.url).pathname, env: process.env, stdio: "ignore" });
@@ -59,10 +60,10 @@ beforeEach(() => scheduleRecordNotes.mockReset());
 
 describe("registry_merge_publishers", () => {
   it("is only for platform agents that can make admin changes", async () => {
-    expect(tool.readOnly).toBe(false);
-    expect(tool.available(ctx(false))).toBe(false);
-    expect(tool.available(ctx(true, "organization"))).toBe(false);
-    expect(tool.available(ctx(true))).toBe(true);
+    expect(tool.effect).not.toBe("read");
+    expect(toolOffered(ctx(false), tool)).toBe(false);
+    expect(toolOffered(ctx(true, "organization"), tool)).toBe(false);
+    expect(toolOffered(ctx(true), tool)).toBe(true);
     await expect(tool.run(ctx(false), { from_publisher_id: ids.dup, into_publisher_id: ids.keep, reason: "duplicate", dry_run: true })).rejects.toBeInstanceOf(ToolError);
     await expect(tool.run(ctx(true), { from_publisher_id: ids.dup, into_publisher_id: ids.keep })).rejects.toThrow(/reason/);
     await expect(tool.run(ctx(true), { from_name: `Nobody ${S}`, into_publisher_id: ids.keep, reason: "duplicate" })).rejects.toThrow(/No live publisher/);

@@ -243,7 +243,7 @@ const REGISTRY_TOOLS: Tool[] = [
     description:
       "Your organization's publications in the Publications registry (the one record of each publication: name, aliases, pub code, publication type (funnel: front_end, back_end, pro…), brand, publisher). Only your own organization's; other organizations' and unlinked records are never shown. Publication Setup details (descriptions, offers…) are in list_publications / get_publication.",
     inputSchema: { type: "object", properties: { search: { type: "string", description: "Words in the name, an alias or the pub code." } }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: managesPublications,
     run: async (ctx, args) => {
       refuseDestructive(args);
@@ -258,7 +258,7 @@ const REGISTRY_TOOLS: Tool[] = [
     title: "Get a registry publication",
     description: "One of your organization's registry publications with its lists (editorial and dedicated) and gurus.",
     inputSchema: { type: "object", properties: { publication: { type: "string", description: "Id, pub code, name or alias." } }, required: ["publication"], additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: managesPublications,
     run: async (ctx, args) => {
       refuseDestructive(args);
@@ -296,7 +296,8 @@ const REGISTRY_TOOLS: Tool[] = [
       required: ["name"],
       additionalProperties: false,
     },
-    readOnly: false,
+    effect: "admin",
+    permission: "pubsetup.manage",
     available: managesPublications,
     run: async (ctx, args) => {
       refuseDestructive(args);
@@ -305,7 +306,7 @@ const REGISTRY_TOOLS: Tool[] = [
       if (!name) throw new ToolError("name is required.");
       const brand = pickBrand(ctx, args.brand);
       if (!brand) throw new ToolError(args.brand ? "No brand by that name you can work in. Call list_brands." : "This organization has no brands yet.");
-      if (!mayUse(ctx, brand.id, canManage(ctx))) throw new ToolError("You do not have permission for that (pubsetup.manage, an admin right) in that brand. Ask an admin to change your access in AI Agents.");
+      if (!mayUse(ctx, brand.id, canManage(ctx))) throw new ToolError("You do not have permission for that (pubsetup.manage, an admin right) in that brand. Ask an admin to change your access in AI Agents MCP.");
       const publisher = await ownPublisher(ctx.organization.id);
       // No duplicates: the same check as Console → Publications' create forms, over every publisher of the organization.
       const owners = await ispyDb((tx) => tx.ispyPublisher.findMany({ where: { linkedOrganizationId: ctx.organization.id, deletedAt: null }, select: { id: true } }));
@@ -345,7 +346,8 @@ const REGISTRY_TOOLS: Tool[] = [
       required: ["publication"],
       additionalProperties: false,
     },
-    readOnly: false,
+    effect: "admin",
+    permission: "pubsetup.manage",
     available: managesPublications,
     run: async (ctx, args) => {
       refuseDestructive(args);
@@ -382,7 +384,8 @@ const REGISTRY_TOOLS: Tool[] = [
     title: "Add a list to a registry publication",
     description: "Add a mailing list (editorial or dedicated) under one of your organization's registry publications. Refused when the publication already has a list with that name or synonym.",
     inputSchema: { type: "object", properties: { publication: { type: "string", description: "Id, pub code, name or alias." }, ...listFields }, required: ["publication", "name"], additionalProperties: false },
-    readOnly: false,
+    effect: "admin",
+    permission: "pubsetup.manage",
     available: managesPublications,
     run: async (ctx, args) => {
       refuseDestructive(args);
@@ -400,7 +403,8 @@ const REGISTRY_TOOLS: Tool[] = [
     title: "Update a registry list",
     description: "Change a list of one of your organization's registry publications: name, kind, type (category) or synonyms. Send only what changes. It stays under its publication.",
     inputSchema: { type: "object", properties: { list_id: { type: "string", description: "From get_registry_publication." }, ...listFields }, required: ["list_id"], additionalProperties: false },
-    readOnly: false,
+    effect: "admin",
+    permission: "pubsetup.manage",
     available: managesPublications,
     run: async (ctx, args) => {
       refuseDestructive(args);
@@ -487,7 +491,7 @@ const PUB_SIZE_TOOLS: Tool[] = [
       },
       additionalProperties: false,
     },
-    readOnly: true,
+    effect: "read",
     available: (ctx) => ctx.scope === "platform" || ctx.brands.some((b) => agentCan(ctx, SIZE_READ, b.id)),
     run: async (ctx, args) => {
       const code = normalizePubCode(str(args, "pub_code", 40) ?? "");

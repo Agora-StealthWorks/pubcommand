@@ -14,21 +14,22 @@ export async function setAllowPublishing(organizationId: string, allowPublishing
   if (updated.count === 0) await db.aiAgentSettings.create({ data: { organizationId, allowPublishing, updatedById: actorId } });
 }
 
-export type AgentLabel = { agentId: string; name: string; platform: string; platformLabel: string; ownerName: string };
+export type AgentLabel = { agentId: string; name: string; platform: string; platformLabel: string; ownerName: string; level: string; accessFromRole: boolean };
 
 /**
  * Internal labels for agent users of an organization, keyed by user id: used to mark agent
- * activity in lists ("AI · Claude · Stephen's"). Never used on public pages.
+ * activity in lists ("AI · Claude · Stephen's"). Never used on public pages. Only the
+ * organization's own agents: platform agents are shown as "PubCommand team" (display-actor.ts).
  */
 export async function agentLabels(organizationId: string): Promise<Map<string, AgentLabel>> {
-  const agents = await tenantDb(organizationId).aiAgent.findMany({ select: { id: true, userId: true, name: true, platform: true, ownerUserId: true } });
+  const agents = await tenantDb(organizationId).aiAgent.findMany({ where: { scope: "organization" }, select: { id: true, userId: true, name: true, platform: true, ownerUserId: true, level: true, accessFromRole: true } });
   if (agents.length === 0) return new Map();
   const owners = await rawPrisma().user.findMany({ where: { id: { in: [...new Set(agents.map((agent) => agent.ownerUserId))] } }, select: { id: true, name: true, email: true } });
   const ownerName = new Map(owners.map((owner) => [owner.id, owner.name || owner.email]));
   return new Map(
     agents.map((agent) => [
       agent.userId,
-      { agentId: agent.id, name: agent.name, platform: agent.platform, platformLabel: agentPlatformLabel(agent.platform), ownerName: ownerName.get(agent.ownerUserId) ?? "Unknown" },
+      { agentId: agent.id, name: agent.name, platform: agent.platform, platformLabel: agentPlatformLabel(agent.platform), ownerName: ownerName.get(agent.ownerUserId) ?? "Unknown", level: agent.level, accessFromRole: agent.accessFromRole },
     ]),
   );
 }

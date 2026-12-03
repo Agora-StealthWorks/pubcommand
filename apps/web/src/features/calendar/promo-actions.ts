@@ -1,5 +1,6 @@
 "use server";
 
+import { assertAgentMay } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { calendarAction, field, UUID, withMessage, type CalendarCtx } from "./context";
 import { findPromo, type LoadedPromo } from "./promos";
@@ -43,6 +44,7 @@ export async function movePromoStageAction(formData: FormData) {
 }
 
 export async function deletePromoAction(formData: FormData) {
+  await assertAgentMay("delete", "editorial");
   const ctx = await calendarAction("editorial.write", "/editorial/promos");
   const promo = await ownPromo(ctx, field(formData, "promoId", 40));
   await deletePromoRecord(scopeOf(ctx), promo);

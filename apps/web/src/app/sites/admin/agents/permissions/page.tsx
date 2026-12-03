@@ -1,118 +1,138 @@
-import type { ReactNode } from "react";
-import { moduleRegistry } from "@pubcommand/modules";
+import { agentLevel, TOOL_EFFECT_LABELS, type AgentLevel } from "@pubcommand/core";
 import { Badge } from "@pubcommand/ui";
-import { CONSOLE_AGENTS_TABS, SubTabs } from "@/components/sub-tabs";
-import { TableScroll } from "@/components/table-scroll";
-import { Denied, PageHeader } from "@/components/ui";
-import { BLOCKED_PAGES, PERMISSION_LEVELS, toolCatalog, type CatalogTool } from "@/features/agents/catalog";
+import { Denied } from "@/components/ui";
+import { areaName } from "@/features/agents/can-do";
+import { BLOCKED_PAGES, levelToolMatrix, PERMISSION_LEVELS, toolCatalog, type CatalogTool } from "@/features/agents/catalog";
 import { superAdminCtx } from "@/features/agents/platform-access";
 
 export const metadata = { title: "AI agent permissions" };
 
+type FixedLevel = Exclude<AgentLevel, "custom">;
+const COLUMNS: FixedLevel[] = ["org_viewer", "org_editor", "org_admin", "platform_viewer", "platform_editor", "platform_admin"];
+const SHORT: Record<FixedLevel, string> = {
+  org_viewer: "Org Viewer",
+  org_editor: "Org Editor",
+  org_admin: "Org Admin",
+  platform_viewer: "Platform Viewer",
+  platform_editor: "Platform Editor",
+  platform_admin: "Platform Admin",
+};
+
 /**
- * Admin console → AI Agents → Permissions: what each kind of AI agent can do, tool by tool. Built
- * from the tool registry (features/agents/catalog.ts), so new tools show up here by themselves.
+ * Console → AI Agents MCP → Permissions: one table, levels across the top and every tool down the
+ * side (grouped by app or area), ✓ where the level gets it. Built from the tool registry
+ * (features/agents/catalog.ts: toolCatalog, levelToolMatrix), so new tools show up by themselves.
  */
 export default async function AgentPermissionsPage() {
   const ctx = await superAdminCtx();
-  if (!ctx) return <Denied title="Only super admins can manage platform AI agents" />;
+  if (!ctx) return <Denied title="Only super admins can manage AI agents" />;
   const catalog = toolCatalog();
-  const orgTools = catalog.filter((tool) => tool.organization);
-  const readTools = catalog.filter((tool) => tool.platform === "read");
-  const adminTools = catalog.filter((tool) => tool.platform === "admin");
-
-  // Organization tools grouped by the app their permission belongs to.
-  const modules = moduleRegistry.permissionModules();
-  const appName = (moduleId: string) => moduleRegistry.all().find((manifest) => manifest.id === moduleId)?.name ?? moduleId;
+  const matrix = levelToolMatrix(catalog);
+  const gets = Object.fromEntries(COLUMNS.map((level) => [level, new Set(matrix[level])])) as Record<FixedLevel, Set<string>>;
   const groups = new Map<string, CatalogTool[]>();
-  for (const tool of orgTools) {
-    const first = tool.organization!.permissions[0];
-    const key = first ? appName(modules[first] ?? first.split(".")[0]!) : "Every organization agent";
-    groups.set(key, [...(groups.get(key) ?? []), tool]);
+  for (const tool of catalog) {
+    const name = areaName(tool.area);
+    groups.set(name, [...(groups.get(name) ?? []), tool]);
   }
-  const orgGroups = [...groups.entries()].sort(([a], [b]) => (a === "Every organization agent" ? -1 : b === "Every organization agent" ? 1 : a.localeCompare(b)));
+  const ordered = [...groups.entries()].sort(([a], [b]) => (a === "Everywhere" ? -1 : b === "Everywhere" ? 1 : a === "Platform" ? 1 : b === "Platform" ? -1 : a.localeCompare(b)));
 
   return (
     <div className="min-w-0 space-y-4">
-      <PageHeader title="AI Agents" description="What each kind of AI agent can do, tool by tool. This list is read from the tools themselves, so it is always current." />
-      <SubTabs tabs={CONSOLE_AGENTS_TABS} active="permissions" />
-
-      <Level id="org" title={PERMISSION_LEVELS.organization.title} can={PERMISSION_LEVELS.organization.can} count={orgTools.length}>
-        <p className="mt-2 text-sm text-muted">
-          {PERMISSION_LEVELS.organization.cannot} {BLOCKED_PAGES.map((page) => <code key={page} className="mr-1 rounded bg-canvas px-1 font-mono text-xs">{page}</code>)}
-        </p>
-        {orgGroups.map(([group, tools]) => (
-          <div key={group} className="mt-4">
-            <h3 className="text-sm font-semibold">{group}</h3>
-            <ToolTable tools={tools} showPermission />
+      <section aria-labelledby="levels" className="min-w-0 rounded-xl border border-line bg-white p-4">
+        <h2 id="levels" className="text-lg font-semibold">The levels</h2>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {PERMISSION_LEVELS.levels.map((level) => (
+            <div key={level.id} className="rounded-lg border border-line p-3">
+              <p className="flex flex-wrap items-center gap-2 font-semibold">
+                {level.label}
+                <Badge>{level.audience === "platform" ? "console only" : level.audience === "org" ? "organizations" : "both"}</Badge>
+                {level.id !== "custom" ? <span className="text-xs font-normal text-muted">{matrix[level.id as FixedLevel].length} tools</span> : null}
+              </p>
+              <p className="mt-1 text-sm text-muted">{level.description}</p>
+            </div>
+          ))}
+        </div>
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+          <div>
+            <h3 className="text-sm font-semibold">No agent ever, at any level</h3>
+            <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm">
+              {PERMISSION_LEVELS.never.map((item) => (
+                <li key={item.key}>{item.what}</li>
+              ))}
+            </ul>
           </div>
-        ))}
-      </Level>
+          <div>
+            <h3 className="text-sm font-semibold">Pages agents cannot open</h3>
+            <p className="mt-1 text-sm text-muted">{PERMISSION_LEVELS.organization.cannot} Below Admin, page buttons that delete, remove, discard, archive, merge, purge, clear, reset, unlink, retire or revoke are refused.</p>
+            <p className="mt-2 flex flex-wrap gap-1">
+              {BLOCKED_PAGES.map((page) => (
+                <code key={page} className="rounded bg-canvas px-1 font-mono text-xs">
+                  {page}
+                </code>
+              ))}
+            </p>
+          </div>
+        </div>
+      </section>
 
-      <Level id="platform-read" title={PERMISSION_LEVELS.platformRead.title} can={PERMISSION_LEVELS.platformRead.can} count={readTools.length}>
-        <p className="mt-2 text-sm text-muted">{PERMISSION_LEVELS.platformRead.cannot}</p>
-        <ToolTable tools={readTools} />
-      </Level>
-
-      <Level id="platform-admin" title={PERMISSION_LEVELS.platformAdmin.title} can={PERMISSION_LEVELS.platformAdmin.can} count={adminTools.length}>
-        <p className="mt-2 text-sm text-muted">{PERMISSION_LEVELS.platformAdmin.cannot}</p>
-        <ToolTable tools={adminTools} />
-      </Level>
+      <section aria-labelledby="matrix" className="min-w-0 rounded-xl border border-line bg-white p-4">
+        <h2 id="matrix" className="text-lg font-semibold">
+          Tools by level <span className="text-sm font-normal text-muted">· {catalog.length} tools</span>
+        </h2>
+        <p className="mt-1 text-sm text-muted">✓ means the level gets the tool (organization agents also need the app to be on). Custom agents get what their per-app access or platform switches reach. Open a group to see its tools.</p>
+        <div className="mt-3 space-y-2">
+          {ordered.map(([group, tools], index) => (
+            <details key={group} open={index === 0} className="rounded-lg border border-line">
+              <summary className="flex min-h-11 cursor-pointer items-center gap-2 px-3 text-sm font-semibold">
+                {group} <span className="font-normal text-muted">· {tools.length}</span>
+              </summary>
+              <div className="pc-scroll border-t border-line">
+                <table className="w-full min-w-[760px] text-left text-sm">
+                  <thead className="bg-canvas text-xs text-muted">
+                    <tr>
+                      <th scope="col" className="px-3 py-2 font-semibold">
+                        Tool
+                      </th>
+                      {COLUMNS.map((level) => (
+                        <th key={level} scope="col" className="px-2 py-2 text-center font-semibold">
+                          {SHORT[level]}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {tools.map((tool) => (
+                      <tr key={tool.name} className="align-top">
+                        <th scope="row" className="px-3 py-2 text-left font-normal">
+                          <span className="font-semibold">{tool.title}</span>{" "}
+                          <Badge tone={tool.effect === "read" ? "neutral" : tool.effect === "write" ? "accent" : "warn"} className="ml-1">
+                            {TOOL_EFFECT_LABELS[tool.effect]}
+                          </Badge>
+                          <span className="block font-mono text-xs text-muted">{tool.name}</span>
+                          <span className="block text-xs text-muted">{short(tool.description)}</span>
+                          {tool.organization?.permissions.length ? <span className="block text-[11px] text-muted">Needs {tool.organization.permissions.join(", ")}</span> : null}
+                          {tool.undo ? <span className="block text-[11px] text-muted">Undo: {tool.undo}</span> : null}
+                        </th>
+                        {COLUMNS.map((level) => (
+                          <td key={level} className="px-2 py-2 text-center" aria-label={`${agentLevel(level).label}: ${gets[level].has(tool.name) ? "yes" : "no"}`}>
+                            {gets[level].has(tool.name) ? <span className="font-semibold text-[#067647]">✓</span> : <span className="text-line">·</span>}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          ))}
+        </div>
+      </section>
     </div>
-  );
-}
-
-function Level({ id, title, can, count, children }: { id: string; title: string; can: string; count: number; children: ReactNode }) {
-  return (
-    <section aria-labelledby={id} className="min-w-0 rounded-xl border border-line bg-white p-4">
-      <h2 id={id} className="text-lg font-semibold">
-        {title} <span className="text-sm font-normal text-muted">· {count} tools</span>
-      </h2>
-      <p className="mt-1 text-sm">{can}</p>
-      {children}
-    </section>
   );
 }
 
 /** The first sentence of a tool's description. */
 function short(description: string): string {
   const first = description.split(/(?<=[.!?])\s/)[0] ?? description;
-  return first.length > 220 ? `${first.slice(0, 217)}…` : first;
-}
-
-function ToolTable({ tools, showPermission = false }: { tools: CatalogTool[]; showPermission?: boolean }) {
-  return (
-    <TableScroll>
-      <table className="mt-2 w-full min-w-[640px] text-left text-sm">
-        <thead className="text-xs uppercase tracking-wider text-muted">
-          <tr>
-            <th className="py-2 pr-3">Tool</th>
-            <th className="py-2 pr-3">What it does</th>
-            {showPermission ? <th className="py-2 pr-3">Needs</th> : null}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-line">
-          {tools.map((tool) => (
-            <tr key={tool.name} className="align-top">
-              <td className="py-2 pr-3">
-                <span className="font-semibold">{tool.title}</span>
-                <span className="block font-mono text-xs text-muted">{tool.name}</span>
-              </td>
-              <td className="py-2 pr-3">
-                <Badge tone={tool.readOnly ? "neutral" : "warn"} className="mr-2">
-                  {tool.readOnly ? "Reads" : "Changes"}
-                </Badge>
-                {short(tool.description)}
-              </td>
-              {showPermission ? (
-                <td className="py-2 pr-3 whitespace-nowrap">
-                  {tool.organization?.permissions.length ? tool.organization.permissions.map((permission) => <code key={permission} className="mr-1 block font-mono text-xs">{permission}</code>) : <span className="text-muted">Nothing extra</span>}
-                </td>
-              ) : null}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </TableScroll>
-  );
+  return first.length > 160 ? `${first.slice(0, 157)}…` : first;
 }

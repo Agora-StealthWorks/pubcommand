@@ -23,8 +23,17 @@ model AiAgent {
   /// under the console organization (pubcommand-console) but is no member of anything: it gets the
   /// Master Brain, platform monitoring and, with allowAdminActions, a few audited admin actions.
   scope          String    @default("organization")
-  /// Platform agents only: may make admin changes (suspend, plan, app access, invite, run jobs).
+  /// Kept in step with `level` by the save code (true for platform_admin, or custom with the admin effect).
+  /// Read `level` instead; this column stays for one release.
   allowAdminActions Boolean @default(false) @map("allow_admin_actions")
+  /// What the agent may do (packages/core/src/agent-levels.ts): org_viewer | org_editor | org_admin |
+  /// platform_viewer | platform_editor | platform_admin | custom.
+  level          String    @default("custom")
+  /// Custom level only: { apps: { moduleId: NONE|VIEW|EDIT|MANAGE }, platform: ToolEffect[] }.
+  customAccess   Json?     @map("custom_access")
+  /// Organization agents set up before levels: they keep their membership role's access exactly
+  /// (loadAccessSubject) until someone gives them a level.
+  accessFromRole Boolean   @default(true) @map("access_from_role")
   /// Paused agents cannot call the MCP server; their tokens are kept.
   pausedAt       DateTime? @map("paused_at")
   /// Removed agents: membership disabled, tokens revoked. The row stays so authored content keeps its label.
@@ -34,8 +43,9 @@ model AiAgent {
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
 
-  tokens AiAgentToken[]
-  calls  AiAgentCall[]
+  tokens        AiAgentToken[]
+  calls         AiAgentCall[]
+  levelRequests AiAgentLevelRequest[]
 
   @@index([organizationId])
   @@index([organizationId, ownerUserId])
@@ -83,7 +93,30 @@ model AiAgentCall {
 
   @@index([agentId, createdAt])
   @@index([organizationId, createdAt])
+  @@index([createdAt])
   @@map("ai_agent_calls")
+}
+
+/// A request to give an agent another level (e.g. an Org Viewer's owner asks for Org Editor).
+/// Org admins (agents.manage) approve or deny it; platform admins can too, from the console.
+model AiAgentLevelRequest {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  agentId        String    @map("agent_id") @db.Uuid
+  /// An org level (agent-levels.ts ORG_LEVELS).
+  requestedLevel String    @map("requested_level")
+  note           String?
+  requestedById  String    @map("requested_by_id") @db.Uuid
+  /// pending | approved | denied
+  status         String    @default("pending")
+  decidedById    String?   @map("decided_by_id") @db.Uuid
+  decidedAt      DateTime? @map("decided_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  agent          AiAgent   @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, status])
+  @@index([agentId])
+  @@map("ai_agent_level_requests")
 }
 
 /// Organization-wide agent settings. Missing row = defaults.
@@ -123,8 +156,34 @@ model AgentOauthClient {
   id           String    @id
   name         String
   redirectUris String[]  @map("redirect_uris")
+  /// The connecting app's icon and home page from registration, kept only when https and short (shown on the consent page).
+  logoUri      String?   @map("logo_uri")
+  clientUri    String?   @map("client_uri")
   createdAt    DateTime  @default(now()) @map("created_at")
   lastUsedAt   DateTime? @map("last_used_at")
 
   @@map("agent_oauth_clients")
+}
+
+/// One MCP Advisor report (Console → AI Models → MCP Advisor): the facts worked out from the agent call log,
+/// then the AI's advice. Platform table (no organizationId): reachable only inside platformTx.
+model McpAdvisorReport {
+  id          String   @id @default(uuid()) @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+  /// The super admin who asked; null for the nightly job.
+  createdById String?  @map("created_by_id") @db.Uuid
+  /// 7 or 30.
+  periodDays  Int      @map("period_days")
+  /// queued | running | done | failed
+  status      String   @default("queued")
+  /// The deterministic findings (features/agents/advisor.ts), saved before the AI runs.
+  facts       Json     @default("{}")
+  /// The AI's advice: { summary, actions[], risks[] }. Null until done, or when no AI is available.
+  advice      Json?
+  model       String?
+  error       String?
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@index([createdAt])
+  @@map("mcp_advisor_reports")
 }

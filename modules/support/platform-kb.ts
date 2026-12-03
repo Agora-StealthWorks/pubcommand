@@ -63,7 +63,7 @@ export const KB_FEATURES = [
   { key: "account", name: "Signing in & your account" },
   { key: "dashboard", name: "Dashboard & switching" },
   { key: "getting-help", name: "Getting help" },
-  { key: "ai-agents", name: "AI Agents" },
+  { key: "ai-agents", name: "AI Agents MCP" },
   { key: "extension", name: "PubCommand Extension" },
   { key: "console", name: "Platform console" },
 ] as const;
@@ -400,7 +400,7 @@ export function linksArticle(input: { root: string; apps: readonly LinkApp[] }):
         "5. If the page says they have no access, their organization admin can give it in Settings. If the app is missing, it isn't enabled for their organization.",
       ].join("\n"),
       "## Every organization",
-      [`- Dashboard (all your apps): ${org}/`, `- AI Agents (connect your own AI agents): ${org}/agents`].join("\n"),
+      [`- Dashboard (all your apps): ${org}/`, `- AI Agents MCP (connect your own AI agents): ${org}/agents`].join("\n"),
       ...(apps.length ? apps : ["No apps yet."]),
     ].join("\n\n"),
   };

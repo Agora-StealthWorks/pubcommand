@@ -1,8 +1,11 @@
-import { AGENT_PLATFORMS, agentPlatformLabel, defaultAgentName, platformFromClientName } from "@pubcommand/core";
+import { AGENT_PLATFORMS, agentPlatformLabel, defaultAgentName, PLATFORM_LEVELS, platformFromClientName } from "@pubcommand/core";
 import { rawPrisma, tenantDb } from "@pubcommand/db";
 import { Button, Input, Label } from "@pubcommand/ui";
 import { redirect } from "next/navigation";
 import { Denied } from "@/components/ui";
+import { ConsentHeader } from "@/features/agents/consent-header";
+import { LevelFields } from "@/features/agents/level-fields";
+import { PLATFORM_EFFECT_OPTIONS, levelOptions } from "@/features/agents/levels";
 import { checkAuthorizeRequest } from "@/features/agents/oauth";
 import { superAdminCtx } from "@/features/agents/platform-access";
 import { approvePlatformConnection, denyPlatformConnection } from "@/features/agents/platform-actions";
@@ -34,10 +37,9 @@ export default async function ConnectPlatformAgentPage({ searchParams }: { searc
   return (
     <div className="mx-auto max-w-xl space-y-4">
       <div className="rounded-xl border border-line bg-white p-6">
-        <p className="text-xs font-semibold uppercase tracking-wider text-muted">Connect a platform AI agent</p>
-        <h1 className="mt-1 text-xl font-semibold">{request.clientName} wants platform access</h1>
-        <p className="mt-2 text-sm text-muted">
-          It will be your platform agent: the Master Brain, every organization&apos;s Brain, platform monitoring, and, if you allow it below, audited admin changes. Its AI usage stays on your own account.
+        <ConsentHeader appName={request.clientName} logoUri={request.clientLogoUri} eyebrow="Connect a platform AI agent" />
+        <p className="mt-3 text-sm text-muted">
+          It will be your platform agent: the Master Brain, every organization&apos;s Brain and platform monitoring; its level below says whether it may also make changes (each audited). Its AI usage stays on your own account.
         </p>
         <form action={approvePlatformConnection} className="mt-5 space-y-4">
           {hidden}
@@ -72,13 +74,7 @@ export default async function ConnectPlatformAgentPage({ searchParams }: { searc
               </select>
             </div>
           </div>
-          <label className="flex items-start gap-2 text-sm">
-            <input type="checkbox" name="allowAdminActions" defaultChecked className="mt-1 h-4 w-4" />
-            <span>
-              <span className="font-semibold">Can make admin changes</span>
-              <span className="block text-muted">For a new agent. Suspend or resume organizations, change plans and app access, invite people, run jobs; each needs a reason and is audited.</span>
-            </span>
-          </label>
+          <LevelFields id="connect-level" label="Level (for a new agent)" levels={levelOptions(PLATFORM_LEVELS)} defaultLevel="platform_viewer" effects={PLATFORM_EFFECT_OPTIONS} />
           <Button type="submit">Approve</Button>
         </form>
         <form action={denyPlatformConnection} className="mt-2">

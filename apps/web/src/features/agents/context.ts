@@ -1,25 +1,36 @@
-import { can, hasFullPlatformAccess, type AccessScope, type AccessSubject } from "@pubcommand/core";
-import { loadAccessSubject, loadSuperAdminSubject, platformTx, rawPrisma, resolveOrgBySlug, tenantDb } from "@pubcommand/db";
+import { agentEffects, can, hasFullPlatformAccess, isAgentLevel, parseCustomAccess, type AccessScope, type AccessSubject, type AgentLevel, type CustomAgentAccess, type ToolEffect } from "@pubcommand/core";
+import { loadAgentSubject, platformTx, rawPrisma, resolveOrgBySlug, tenantDb } from "@pubcommand/db";
 import { moduleRegistry } from "@pubcommand/modules";
 import { CONSOLE_ORG_SLUG, ensureConsoleOrganization } from "@/lib/console-workspace";
 import { currentRequest } from "@/lib/request";
+import { agentAllows } from "./tool-kit";
 import { RATE_WINDOW_MS, bearerToken, hashToken, rateAllowed, tokenKind } from "./tokens";
 
 /**
  * The organization an agent works in comes from the host it calls (acme.pubcommand.com/api/mcp),
  * and its token must belong to that same organization: a token of another organization is
  * simply not found. Every read and write then goes through tenantDb(organizationId), and every
- * permission check through the agent's own membership (its role, per-app access, exclusions).
+ * permission check through the agent's subject, built from its level by loadAgentSubject
+ * (packages/db/src/access.ts; agents set up before levels keep their membership role).
  *
  * Platform agents (scope "platform") call the admin console host instead (admin.<root>/api/mcp).
  * They belong to a SUPER_ADMIN, are stored under the console organization, and get the console
- * workspace's apps with full access plus the platform tools (features/agents/platform-tools.ts).
+ * workspace's apps at their level plus the platform tools (features/agents/platform-tools.ts).
+ *
+ * The level (packages/core/src/agent-levels.ts) decides which tool effects the agent may use
+ * (`effects`, checked once in tools.ts); the subject decides which apps and permissions.
  */
 export type AgentContext = {
   /** "platform": a super admin's agent on the admin host. */
   scope: "organization" | "platform";
-  /** Platform agents: may make admin changes. */
-  allowAdminActions: boolean;
+  /** The agent's level (agent-levels.ts). */
+  level: AgentLevel;
+  /** The tool effects its level allows (read, write, delete, admin). Use agentAllows(ctx, effect). */
+  effects: readonly ToolEffect[];
+  /** Custom level only: its stored custom access (cleaned). */
+  customAccess?: CustomAgentAccess | null;
+  /** Organization agents set up before levels: access kept from their membership role. */
+  accessFromRole?: boolean;
   organization: { id: string; slug: string; name: string };
   origin: string;
   host: string;
@@ -78,7 +89,7 @@ export async function agentHostOrigin(): Promise<string | null> {
 }
 
 export async function authenticateAgent(request: Request): Promise<{ ok: true; ctx: AgentContext } | AgentAuthFailure> {
-  const signIn = "Sign in to PubCommand: connect this agent from AI Agents, or send its API key as Authorization: Bearer pca_…";
+  const signIn = "Sign in to PubCommand: connect this agent from AI Agents MCP, or send its API key as Authorization: Bearer pca_…";
   const presented = bearerToken(request.headers);
   const kind = presented ? tokenKind(presented) : null;
   const appHost = (await currentRequest()).site.kind === "app";
@@ -104,7 +115,7 @@ export async function authenticateAgent(request: Request): Promise<{ ok: true; c
   if (!agent || agent.removedAt) return { ok: false, status: 401, error: "This agent was removed." };
   // A platform agent works only on the admin host, an organization agent only on its organization's.
   if ((agent.scope === "platform") !== host.platform) return { ok: false, status: 401, error: "That token is not valid, expired, or was revoked." };
-  if (agent.pausedAt) return { ok: false, status: 403, error: "This agent is paused. Ask an admin to resume it in AI Agents.", agentId: agent.id, organizationId: resolved.id };
+  if (agent.pausedAt) return { ok: false, status: 403, error: "This agent is paused. Ask an admin to resume it in AI Agents MCP.", agentId: agent.id, organizationId: resolved.id };
   const user = await rawPrisma().user.findUnique({ where: { id: agent.userId }, select: { disabledAt: true, deletedAt: true } });
   if (!user || user.disabledAt || user.deletedAt) return { ok: false, status: 401, error: "This agent's account is turned off." };
   // The owner must still have their access: an agent never outlives its person's.
@@ -114,10 +125,10 @@ export async function authenticateAgent(request: Request): Promise<{ ok: true; c
     const owner = await db.membership.findFirst({ where: { userId: agent.ownerUserId, status: "ACTIVE" }, select: { id: true } });
     if (!owner) return { ok: false, status: 403, error: "This agent's owner is no longer an active member.", agentId: agent.id, organizationId: resolved.id };
   }
-  // Platform agents get the console workspace with every permission, like super admins in the console.
-  const subject = host.platform
-    ? await loadSuperAdminSubject(resolved.id, agent.userId, moduleRegistry.permissionModules())
-    : await loadAccessSubject(resolved.id, agent.userId, moduleRegistry.permissionModules());
+  // The one choke point: the level (or, for agents set up before levels, the membership role).
+  const scope = host.platform ? ("platform" as const) : ("organization" as const);
+  const levelRow = { scope, level: agent.level, customAccess: agent.customAccess, accessFromRole: agent.accessFromRole };
+  const subject = await loadAgentSubject(resolved.id, { userId: agent.userId, ...levelRow }, moduleRegistry.permissionModules());
   if (!subject) return { ok: false, status: 403, error: "This agent is not an active member of the organization.", agentId: agent.id, organizationId: resolved.id };
   const recent = await db.aiAgentCall.count({ where: { agentId: agent.id, createdAt: { gte: new Date(Date.now() - RATE_WINDOW_MS) }, status: { not: "rate_limited" } } });
   if (!rateAllowed(recent)) return { ok: false, status: 429, error: "Too many requests. Slow down and try again in a minute.", agentId: agent.id, organizationId: resolved.id };
@@ -128,8 +139,8 @@ export async function authenticateAgent(request: Request): Promise<{ ok: true; c
   return {
     ok: true,
     ctx: {
-      scope: host.platform ? "platform" : "organization",
-      allowAdminActions: host.platform && agent.allowAdminActions,
+      scope,
+      ...agentLevelFields(levelRow),
       organization: { id: resolved.id, slug: resolved.slug, name: resolved.name },
       origin: host.request.origin,
       host: host.request.host,
@@ -140,6 +151,17 @@ export async function authenticateAgent(request: Request): Promise<{ ok: true; c
     },
   };
 }
+
+/** The level fields of an AgentContext, from an ai_agents row. */
+export function agentLevelFields(row: { scope: "organization" | "platform"; level: string; customAccess?: unknown; accessFromRole?: boolean }): Pick<AgentContext, "level" | "effects" | "customAccess" | "accessFromRole"> {
+  const level: AgentLevel = isAgentLevel(row.level) ? row.level : "custom";
+  const customAccess = level === "custom" ? parseCustomAccess(row.customAccess) : null;
+  const accessFromRole = row.scope === "organization" && row.accessFromRole === true;
+  const effects = agentEffects({ level, scope: row.scope, customAccess, accessFromRole });
+  return { level, effects, customAccess, accessFromRole };
+}
+
+export { agentAllows };
 
 /** The brand a tool works in: the one named (id, slug or name), else the agent's only/first brand. */
 export function pickBrand(ctx: AgentContext, wanted: unknown): { id: string; name: string; slug: string } | null {

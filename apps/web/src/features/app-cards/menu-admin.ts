@@ -127,7 +127,7 @@ export async function applyCardOrder(input: { moduleIds: string[]; actorId: stri
 
 /**
  * An item that can get a round icon, or null: an app, a fixed organization sidebar item
- * (Dashboard, AI Agents, Settings) or a console menu entry/page ("admin-…", `console: true`).
+ * (Dashboard, AI Agents MCP, Settings) or a console menu entry/page ("admin-…", `console: true`).
  */
 export function menuItem(moduleId: string): { moduleId: string; name: string; console?: true } | null {
   return (
@@ -202,7 +202,7 @@ export async function menuSnapshot() {
   };
   return {
     organization_sidebar: {
-      applies_to: "Every organization's sidebar. Dashboard stays at the top, AI Agents and Settings at the bottom.",
+      applies_to: "Every organization's sidebar. Dashboard stays at the top, AI Agents MCP and Settings at the bottom.",
       customized: Boolean(layout),
       sections: menuEditorSections(apps, CATEGORY_ORDER, layout).map((section) => ({ id: section.category, apps: section.apps.map((app) => app.moduleId) })),
       section_ids: [...CATEGORY_ORDER],

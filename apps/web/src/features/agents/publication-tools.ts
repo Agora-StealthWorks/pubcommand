@@ -5,7 +5,7 @@ import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
 import { formFrom, linkEditorRecord, linkedEditorIds, roleOrLead, saveEditorRecord, savePublicationRecord, scheduleRefresh, unlinkEditorRecord, type PubsetupScope } from "../pubsetup/records";
 import { pickBrand, scopeFor, type AgentContext } from "./context";
 import { imageFromInput } from "./remote-image";
-import { ToolError, UUID, str, type Tool } from "./tool-kit";
+import { ToolError, requireEffect, UUID, str, type Tool } from "./tool-kit";
 import { typeLabel } from "../publication-types/core";
 import { loadPublicationTypes, typesOfSetupRecords } from "../publication-types/store";
 
@@ -21,7 +21,7 @@ function withPubType(form: FormData, args: Record<string, unknown>): FormData {
  * Publications and gurus (editors / experts) in Publication Setup, for AI agents.
  * Organization agents: in their organization, with Publication Setup admin rights
  * (pubsetup.manage), like a person. Platform agents: in any organization (organization
- * argument); changes need "Can make admin changes". Saves go through the same rules as
+ * argument); changes need the Platform Admin level. Saves go through the same rules as
  * Settings → Publication Setup (features/pubsetup/records.ts); images are set on those pages.
  */
 
@@ -29,7 +29,7 @@ type Target = { scope: PubsetupScope; organizationName: string; brandName: strin
 
 async function target(ctx: AgentContext, args: Record<string, unknown>, write: boolean): Promise<Target> {
   if (ctx.scope === "platform") {
-    if (write && !ctx.allowAdminActions) throw new ToolError("This platform agent cannot make admin changes (read-only). A super admin can turn on \"Can make admin changes\" in the console.");
+    if (write) requireEffect(ctx, "admin");
     const wanted = (str(args, "organization", 100) ?? "").trim().toLowerCase();
     if (!wanted) throw new ToolError("organization is required (slug or id).");
     const org = await rawPrisma().organization.findFirst({ where: { deletedAt: null, NOT: { slug: CONSOLE_ORG_SLUG }, OR: [{ slug: wanted }, ...(UUID.test(wanted) ? [{ id: wanted }] : [])] }, select: { id: true, name: true } });
@@ -43,15 +43,15 @@ async function target(ctx: AgentContext, args: Record<string, unknown>, write: b
   if (args.organization) throw new ToolError("organization is only for platform agents. You work in your own organization.");
   const brand = pickBrand(ctx, args.brand);
   if (!brand) throw new ToolError(args.brand ? "No brand by that name you can work in. Call list_brands." : "This organization has no brands yet.");
-  if (!canManagePublications(ctx.subject, scopeFor(ctx, brand.id))) throw new ToolError("You do not have permission for Publication Setup (pubsetup.manage, an admin right). Ask an admin to change your access in AI Agents.");
+  if (!canManagePublications(ctx.subject, scopeFor(ctx, brand.id))) throw new ToolError("You do not have permission for Publication Setup (pubsetup.manage, an admin right). Ask an admin to change your access in AI Agents MCP.");
   return { scope: { organizationId: ctx.organization.id, brandId: brand.id, actorId: ctx.agent.userId }, organizationName: ctx.organization.name, brandName: brand.name };
 }
 
 const available = (ctx: AgentContext) =>
   ctx.scope === "platform" || (ctx.subject.entitledModuleIds.includes("pubsetup") && ctx.brands.some((brand) => canManagePublications(ctx.subject, scopeFor(ctx, brand.id))));
 
-/** Changes: platform agents only with "Can make admin changes" (target() refuses the rest too). */
-const availableToChange = (ctx: AgentContext) => (ctx.scope === "platform" ? ctx.allowAdminActions : available(ctx));
+/** Changes: Publication Setup is admin work, so the level gate (tools.ts) asks for the admin effect; target() checks again. */
+const availableToChange = available;
 
 const where = {
   organization: { type: "string", description: "Platform agents only: the organization (slug or id)." },
@@ -122,7 +122,7 @@ export const PUBLICATION_TOOLS: Tool[] = [
     title: "Publication and guru fields",
     description: "The fields of a publication and of a guru (editor / expert) in Publication Setup: keys, kinds, required ones, choices, and row columns. Use these keys in create_/update_ publication and guru.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available,
     run: async () => ({ data: { publication: fieldsJson(PUBLICATION_FIELDS), guru: fieldsJson(EDITOR_FIELDS), guru_roles: EDITOR_ROLES } }),
   },
@@ -131,7 +131,7 @@ export const PUBLICATION_TOOLS: Tool[] = [
     title: "List publications",
     description: "A brand's publications (newsletters, services) in Publication Setup, with their gurus.",
     inputSchema: { type: "object", properties: { ...where, include_archived: { type: "boolean" } }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available,
     run: async (ctx, args) => {
       const t = await target(ctx, args, false);
@@ -164,7 +164,7 @@ export const PUBLICATION_TOOLS: Tool[] = [
     title: "Get a publication",
     description: "One publication with every field and its gurus.",
     inputSchema: { type: "object", properties: { ...where, publication: { type: "string", description: "Id, code, URL name or name." } }, required: ["publication"], additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available,
     run: async (ctx, args) => {
       const t = await target(ctx, args, false);
@@ -179,7 +179,8 @@ export const PUBLICATION_TOOLS: Tool[] = [
     title: "Create a publication",
     description: "Add a publication to a brand. Required: name, code, status (active, launching, paused, retired) and color (#rrggbb). Other fields optional (see publication_fields). pub_type: its Pub type, set once its Publications record is made.",
     inputSchema: { type: "object", properties: { ...where, ...fieldsArg, ...pubTypeArg }, required: ["fields"], additionalProperties: false },
-    readOnly: false,
+    effect: "admin",
+    permission: "pubsetup.manage",
     available: availableToChange,
     run: async (ctx, args) => {
       const t = await target(ctx, args, true);
@@ -194,7 +195,8 @@ export const PUBLICATION_TOOLS: Tool[] = [
     title: "Update a publication",
     description: "Change a publication. Send only the fields to change; the rest keep their values. pub_type changes its Pub type (on its Publications record).",
     inputSchema: { type: "object", properties: { ...where, publication: { type: "string" }, ...fieldsArg, ...pubTypeArg }, required: ["publication"], additionalProperties: false },
-    readOnly: false,
+    effect: "admin",
+    permission: "pubsetup.manage",
     available: availableToChange,
     run: async (ctx, args) => {
       const t = await target(ctx, args, true);
@@ -210,7 +212,9 @@ export const PUBLICATION_TOOLS: Tool[] = [
     title: "Archive or restore a publication",
     description: "Archive a publication (it leaves every picker; old issues and stats keep it) or restore it.",
     inputSchema: { type: "object", properties: { ...where, publication: { type: "string" }, archived: { type: "boolean" } }, required: ["publication", "archived"], additionalProperties: false },
-    readOnly: false,
+    effect: "delete",
+    permission: "pubsetup.manage",
+    undo: "archive_publication with archived: false",
     available: availableToChange,
     run: async (ctx, args) => {
       const t = await target(ctx, args, true);
@@ -230,7 +234,7 @@ export const PUBLICATION_TOOLS: Tool[] = [
     title: "List gurus",
     description: "A brand's gurus (editors, experts) in Publication Setup, with the publications they write for.",
     inputSchema: { type: "object", properties: { ...where, include_archived: { type: "boolean" } }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available,
     run: async (ctx, args) => {
       const t = await target(ctx, args, false);
@@ -250,7 +254,7 @@ export const PUBLICATION_TOOLS: Tool[] = [
     title: "Get a guru",
     description: "One guru (editor / expert) with every field and their publications.",
     inputSchema: { type: "object", properties: { ...where, guru: { type: "string", description: "Id, URL name or name." } }, required: ["guru"], additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available,
     run: async (ctx, args) => {
       const t = await target(ctx, args, false);
@@ -264,7 +268,8 @@ export const PUBLICATION_TOOLS: Tool[] = [
     title: "Create a guru",
     description: "Add a guru (editor / expert) to a brand, with an optional photo_url. Required fields: name and status (active or inactive). Then link_guru to put them on publications.",
     inputSchema: { type: "object", properties: { ...where, ...fieldsArg, ...photoArg }, required: ["fields"], additionalProperties: false },
-    readOnly: false,
+    effect: "admin",
+    permission: "pubsetup.manage",
     available: availableToChange,
     run: async (ctx, args) => {
       const t = await target(ctx, args, true);
@@ -279,7 +284,8 @@ export const PUBLICATION_TOOLS: Tool[] = [
     title: "Update a guru",
     description: "Change a guru: send only the fields to change (the rest keep their values), and/or photo_url to set the photo.",
     inputSchema: { type: "object", properties: { ...where, guru: { type: "string" }, ...fieldsArg, ...photoArg }, required: ["guru"], additionalProperties: false },
-    readOnly: false,
+    effect: "admin",
+    permission: "pubsetup.manage",
     available: availableToChange,
     run: async (ctx, args) => {
       const t = await target(ctx, args, true);
@@ -295,7 +301,8 @@ export const PUBLICATION_TOOLS: Tool[] = [
     title: "Put a guru on a publication",
     description: "Make a guru write for a publication, with a role (lead, co-editor, contributor, analyst, guest). Linking again changes the role.",
     inputSchema: { type: "object", properties: { ...where, publication: { type: "string" }, guru: { type: "string" }, role: { type: "string", enum: [...EDITOR_ROLES] } }, required: ["publication", "guru"], additionalProperties: false },
-    readOnly: false,
+    effect: "admin",
+    permission: "pubsetup.manage",
     available: availableToChange,
     run: async (ctx, args) => {
       const t = await target(ctx, args, true);
@@ -310,7 +317,8 @@ export const PUBLICATION_TOOLS: Tool[] = [
     title: "Take a guru off a publication",
     description: "Remove a guru from a publication (the guru and the publication stay).",
     inputSchema: { type: "object", properties: { ...where, publication: { type: "string" }, guru: { type: "string" } }, required: ["publication", "guru"], additionalProperties: false },
-    readOnly: false,
+    effect: "admin",
+    permission: "pubsetup.manage",
     available: availableToChange,
     run: async (ctx, args) => {
       const t = await target(ctx, args, true);

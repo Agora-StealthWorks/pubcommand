@@ -1,9 +1,25 @@
+import type { ToolEffect } from "@pubcommand/core";
 import type { AgentContext } from "./context";
 import type { ToolImage } from "./mcp";
 
 /** Shared pieces of the MCP tools: the tool shape, its error, and argument readers. */
 
 export class ToolError extends Error {}
+
+/** True when the agent's level allows a tool effect. The tool gate (tools.ts) uses it; a tool's run may check again. */
+export function agentAllows(ctx: Pick<AgentContext, "effects">, effect: ToolEffect): boolean {
+  return ctx.effects.includes(effect);
+}
+
+const EFFECT_WORDS: Record<ToolEffect, string> = { read: "read", write: "make changes", delete: "delete or merge", admin: "make admin changes" };
+
+/**
+ * A second check inside a tool's run (the gate in tools.ts already hides tools the level does not
+ * allow): refuses when the agent's level does not allow the effect.
+ */
+export function requireEffect(ctx: Pick<AgentContext, "effects">, effect: ToolEffect): void {
+  if (!agentAllows(ctx, effect)) throw new ToolError(`This agent's level does not let it ${EFFECT_WORDS[effect]}. An admin can change its level in AI Agents MCP.`);
+}
 
 type JsonSchema = Record<string, unknown>;
 export type ToolResult = { data: unknown; targetType?: string; targetId?: string; /** Images returned with the result (MCP image content), e.g. a screenshot. */ images?: ToolImage[] };
@@ -12,14 +28,28 @@ export type Tool = {
   title: string;
   description: string;
   inputSchema: JsonSchema;
-  readOnly: boolean;
+  /**
+   * What the tool does: read, write (create, edit, publish), delete (delete, retire, merge,
+   * restore: always undoable, with a reason) or admin (organization or platform admin functions,
+   * with a reason). The agent's level decides which effects it may use; that check is made once,
+   * in tools.ts (toolsFor / findTool), so `available` and `run` never check levels themselves.
+   */
+  effect: ToolEffect;
+  /** Group on the Permissions page when it is not the tool's app (e.g. "registry", "platform"). */
+  area?: string;
+  /** Delete tools: how to undo it, in a few words (e.g. "restore_notes", "Calendar → Trash"). */
+  undo?: string;
   /**
    * The app permission an organization agent needs to run it, when it is more than reading the app
-   * (e.g. "websites.write"). Shown on Console → AI Agents → Permissions; the read permission is
+   * (e.g. "websites.write"). Shown on Console → AI Agents MCP → Permissions; the read permission is
    * found from `available` (features/agents/catalog.ts). The tool still checks it in `run`.
    */
   permission?: string;
-  /** Shown in tools/list only when this returns true. */
+  /**
+   * Shown in tools/list only when this returns true (and the level allows `effect`). Check only
+   * the app (entitled, readable by the agent), the permission and the scope (platform-only or
+   * organization-only tools); never the level.
+   */
   available: (ctx: AgentContext) => boolean;
   run: (ctx: AgentContext, args: Record<string, unknown>) => Promise<ToolResult>;
 };

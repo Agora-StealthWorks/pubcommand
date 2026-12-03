@@ -15,11 +15,13 @@ import {
   verifyPassword,
   type MagicLinkStore,
 } from "@pubcommand/auth";
-import { buildSiteUrl, isAgentEmail, platformCan, PLATFORM_PERMISSIONS, safeNextUrl, sessionIdleExpired, sessionNeedsTouch, staffTwoFactorRequiredBy, type PlatformRole } from "@pubcommand/core";
+import { buildSiteUrl, isAgentEmail, platformCan, PLATFORM_PERMISSIONS, safeNextUrl, sessionIdleExpired, sessionNeedsTouch, staffTwoFactorRequiredBy, type PlatformRole, type ToolEffect } from "@pubcommand/core";
 import { activateInvitedMemberships, rawPrisma, tenantDb } from "@pubcommand/db";
 import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { cache } from "react";
 import { AGENT_HEADER, readAgentPass, type AgentPass } from "@/features/agents/assertion";
+import { AgentRefusedError, agentRefusal, refusalLocation } from "@/features/agents/agent-guard";
 import { recordLogin, type LoginMethod } from "@/features/usage/record";
 
 const lucia = createLucia(rawPrisma());
@@ -68,24 +70,60 @@ const magicLinks: MagicLinkStore = {
  * The AI agent a page request acts for, from the page bridge's signed pass (x-pc-agent), after
  * re-checking that the agent and its token are still live. Null for every other request.
  */
-export const readAgentPassFromRequest = cache(async (): Promise<AgentPass | null> => {
+export const readAgentPassFromRequest = cache(async (): Promise<AgentPass | null> => (await readAgentFromRequest())?.pass ?? null);
+
+/** The agent behind a page request's pass, with its live level (re-read from its row), or null. */
+export type RequestAgent = {
+  pass: AgentPass;
+  agent: { scope: "organization" | "platform"; level: string; customAccess: unknown; accessFromRole: boolean };
+};
+
+export const readAgentFromRequest = cache(async (): Promise<RequestAgent | null> => {
   const requestHeaders = await headers();
   const pass = readAgentPass(requestHeaders.get(AGENT_HEADER));
   if (!pass) return null;
-  // A read-only pass (browsing, screenshots) never runs a server action or sends anything: a
-  // request with a body (a no-JS form post, an /agent-api write) has a content type.
-  if (pass.v && (requestHeaders.get("next-action") || requestHeaders.get("content-type") || Number(requestHeaders.get("content-length") ?? 0) > 0)) return null;
+  // A read-only pass (browsing, screenshots) never runs a server action or sends anything: only
+  // GET and HEAD (middleware sets x-pc-method), and never a body (a no-JS form post, an
+  // /agent-api write has a content type).
+  if (pass.v) {
+    const method = requestHeaders.get("x-pc-method");
+    if (method && method !== "GET" && method !== "HEAD") return null;
+    if (requestHeaders.get("next-action") || requestHeaders.get("content-type") || Number(requestHeaders.get("content-length") ?? 0) > 0) return null;
+  }
   const db = tenantDb(pass.h);
   const [agent, token] = await Promise.all([
-    db.aiAgent.findFirst({ where: { id: pass.a, userId: pass.u }, select: { pausedAt: true, removedAt: true, scope: true, allowAdminActions: true } }),
+    db.aiAgent.findFirst({ where: { id: pass.a, userId: pass.u }, select: { pausedAt: true, removedAt: true, scope: true, level: true, customAccess: true, accessFromRole: true } }),
     db.aiAgentToken.findFirst({ where: { id: pass.t, agentId: pass.a }, select: { revokedAt: true, expiresAt: true } }),
   ]);
   if (!agent || agent.pausedAt || agent.removedAt || !token || token.revokedAt || (token.expiresAt && token.expiresAt <= new Date())) return null;
-  // An organization agent works only in its own organization; only a platform agent gets full access.
+  // An organization agent works only in its own organization.
   // Viewing as a role, read-only browsing and other hosts are for platform agents only.
-  if (agent.scope !== "platform" && (pass.o !== pass.h || pass.s || pass.r || pass.v)) return null;
-  return pass;
+  if (agent.scope !== "platform" && (pass.o !== pass.h || pass.r || pass.v)) return null;
+  return {
+    pass,
+    agent: { scope: agent.scope === "platform" ? "platform" : "organization", level: agent.level, customAccess: agent.customAccess, accessFromRole: agent.accessFromRole },
+  };
 });
+
+/**
+ * Guard for destructive server actions (deletes, trash, archive, merge): an AI agent using the
+ * app through the page bridge may run one only when its level allows the effect (Admin levels for
+ * "delete" and "admin"; a Custom agent needs MANAGE on `moduleId`, the action's app). A no-op
+ * for people. Call it at the top of every delete, discard, remove, merge or archive action.
+ * A refusal sends the request back to its page with ?error= (the bridge reports it to the agent).
+ */
+export async function assertAgentMay(effect: ToolEffect, moduleId: string): Promise<void> {
+  const request = await readAgentFromRequest();
+  if (!request) return;
+  const message = agentRefusal(request.agent, effect, moduleId);
+  if (!message) return;
+  // Back to the page with ?error=, so the page bridge reports the refusal like any form error
+  // (a thrown error would reach the agent as a bare 500).
+  const requestHeaders = await headers();
+  const location = refusalLocation(requestHeaders.get("x-pc-pathname"), requestHeaders.get("x-pc-search"), message);
+  if (location) redirect(location);
+  throw new AgentRefusedError(message);
+}
 
 export async function readSession(options: { touch?: boolean } = {}) {
   // An AI agent using the app through the MCP page bridge: it is its own user, with no session row.

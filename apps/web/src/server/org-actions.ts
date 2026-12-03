@@ -1,5 +1,6 @@
 "use server";
 
+import { assertAgentMay } from "@/lib/auth";
 import {
   adjustableModule,
   buildSiteUrl,
@@ -127,7 +128,7 @@ export async function inviteUser(formData: FormData) {
     organizationName: ctx.resolved.name,
     organizationId: ctx.resolved.id,
     addOne: async (entry) => {
-      if (isAgentEmail(entry.email)) return { kind: "skipped", email: entry.email, reason: "AI agents are added from AI Agents" };
+      if (isAgentEmail(entry.email)) return { kind: "skipped", email: entry.email, reason: "AI agents are added from AI Agents MCP" };
       const role = entry.role ? matchInviteRole(entry.role, roles) : defaultRole;
       if (!role) return { kind: "skipped", email: entry.email, reason: `No role called "${entry.role}"` };
       const existing = await rawPrisma().user.findFirst({ where: { email: { equals: entry.email, mode: "insensitive" } } });
@@ -252,6 +253,7 @@ export async function updateBrand(formData: FormData) {
  * and while members or roles are limited to the brand (they would be left pointing at nothing).
  */
 export async function deleteBrand(formData: FormData) {
+  await assertAgentMay("delete", "settings");
   const ctx = await orgMutation("settings.manage");
   const brandId = String(formData.get("brandId") ?? "");
   const confirm = String(formData.get("confirmName") ?? "").trim();
@@ -296,6 +298,9 @@ function memberHref(userId: string): string {
   return /^[0-9a-f-]{36}$/i.test(userId) ? `/settings/users/${userId}` : "/settings/users";
 }
 
+/** AI agents' access is their level, managed in one place (AI Agents MCP), never through role or app access. */
+const AGENT_ACCESS_ELSEWHERE = "An AI agent's access is its level. Change it in AI Agents MCP.";
+
 export async function setMemberAppAccess(formData: FormData) {
   const ctx = await orgMutation("settings.users.manage");
   const userId = String(formData.get("userId") ?? "");
@@ -306,6 +311,7 @@ export async function setMemberAppAccess(formData: FormData) {
   const db = tenantDb(ctx.resolved.id);
   const member = await db.membership.findFirst({ where: { userId, status: { in: ["ACTIVE", "INVITED"] } } });
   if (!member) redirect("/settings/users?error=Unknown member.");
+  if (await db.aiAgent.count({ where: { userId } })) redirect(`${href}?error=${encodeURIComponent(AGENT_ACCESS_ELSEWHERE)}`);
   const classified = classifyPermissions(moduleRegistry.all());
   const blocked = memberAccessChangeBlocked({
     actorUserId: ctx.effectiveUserId,
@@ -338,6 +344,7 @@ export async function changeMemberRole(formData: FormData) {
     db.role.findFirst({ where: { id: roleId } }),
   ]);
   if (!member || !role) redirect(`${href}?error=Unknown member or role.`);
+  if (await db.aiAgent.count({ where: { userId } })) redirect(`${href}?error=${encodeURIComponent(AGENT_ACCESS_ELSEWHERE)}`);
   if (member.roleId === role.id) redirect(href);
   const adminSlugs = ["owner", "admin"];
   if (adminSlugs.includes(member.role.slug) && !adminSlugs.includes(role.slug)) {

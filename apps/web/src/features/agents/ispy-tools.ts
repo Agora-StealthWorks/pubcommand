@@ -7,7 +7,7 @@ import { checkNewPromoLinks, clearRegistryCache, loadRegistryIndex, setPromoLink
 import { ispyDb } from "../ispy/db";
 import { alerts, feedFacets, FEED_SORTS, getCopy, getEmail, getPromo, listFeed, orgFeeds, promoRadar, RADAR_SORTS, trendWeek, type Viewer } from "../ispy/read";
 import { agentCan, type AgentContext } from "./context";
-import { ToolError, date, limit, oneOf, str, uuid, type Tool } from "./tool-kit";
+import { ToolError, requireEffect, date, limit, oneOf, str, uuid, type Tool } from "./tool-kit";
 
 /**
  * iSpy for AI agents: the shared feed of what every publisher mails. Read-only.
@@ -89,7 +89,7 @@ const shared: Tool[] = [
       },
       additionalProperties: false,
     },
-    readOnly: true,
+    effect: "read",
     available,
     run: async (ctx, args) => {
       const viewer = await viewerFor(ctx);
@@ -144,7 +144,7 @@ const shared: Tool[] = [
     title: "iSpy email",
     description: "One email from the iSpy feed: text, links, type, sender and deliverability facts (email platform, campaign id, List-Id, SPF/DKIM/DMARC, spam score), its copy and its promo. Platform agents also get where it came from (inbox, provider) and how it was routed.",
     inputSchema: { type: "object", properties: { ...idProp("email") }, required: ["id"], additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available,
     run: async (ctx, args) => {
       const viewer = await viewerFor(ctx);
@@ -185,7 +185,7 @@ const shared: Tool[] = [
     title: "iSpy copy (sent before?)",
     description: "One copy: the same email body however many times it was sent and under whatever subjects. Returns every send (date, list, publisher, kind, subject, whether the subject was new, how it matched), key takeaways, the offer, topics and gurus, and the copy text.",
     inputSchema: { type: "object", properties: { ...idProp("copy") }, required: ["id"], additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available,
     run: async (ctx, args) => {
       const viewer = await viewerFor(ctx);
@@ -224,7 +224,7 @@ const shared: Tool[] = [
     title: "iSpy promo",
     description: "One promo (one landing page, however many tracking links reached it): advertiser, headline, kind (VSL, lead-gen, equity raise, event), first and last seen, days detected, sends, the other URLs merged into it, whether a transcript or text version is linked from the page, every sighting (date, publisher, list, kind, subject) and the copies that pushed it.",
     inputSchema: { type: "object", properties: { ...idProp("promo") }, required: ["id"], additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available,
     run: async (ctx, args) => {
       const viewer = await viewerFor(ctx);
@@ -265,7 +265,7 @@ const shared: Tool[] = [
       properties: { ...feedProp, ...weekProp, sort: { type: "string", enum: [...RADAR_SORTS], description: "Default first." }, dir: { type: "string", enum: [...DIRS] }, only_new: { type: "boolean" }, limit: { type: "integer", minimum: 1, maximum: 100 } },
       additionalProperties: false,
     },
-    readOnly: true,
+    effect: "read",
     available,
     run: async (ctx, args) => {
       const viewer = await viewerFor(ctx);
@@ -288,7 +288,7 @@ const shared: Tool[] = [
     title: "iSpy niche trends",
     description: "Niche-wide trends for one feed and week: hot topics (share of emails, vs the week before), new promos, most-lifted advertisers, affiliate drops, offer and price mix, share of voice by publisher and guru, longest-running promos and most re-sent copy, plus a short written read.",
     inputSchema: { type: "object", properties: { ...feedProp, ...weekProp }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available,
     run: async (ctx, args) => {
       const viewer = await viewerFor(ctx);
@@ -309,7 +309,7 @@ const shared: Tool[] = [
       properties: { q: { type: "string" }, publisher_id: { type: "string" }, publication_id: { type: "string" }, list_id: { type: "string" }, guru_id: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 100 } },
       additionalProperties: false,
     },
-    readOnly: true,
+    effect: "read",
     available,
     run: async (ctx, args) => {
       const viewer = await viewerFor(ctx);
@@ -348,7 +348,7 @@ const shared: Tool[] = [
     title: "iSpy routing rules",
     description: "Platform agents: the routing rules that decide which list an email belongs to, for one publisher or publication (first match by priority wins): what each rule checks, what it does, which list it routes to, and how many emails it matched. Read-only; staff edit rules in the console.",
     inputSchema: { type: "object", properties: { publisher_id: { type: "string" }, publication_id: { type: "string" } }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async (ctx, args) => {
       const viewer = await viewerFor(ctx);
@@ -382,7 +382,7 @@ const shared: Tool[] = [
     title: "iSpy alerts",
     description: "Recent alerts: copy first sent on a publisher's own list and now mailed through an affiliate, copy re-sent with a new subject, promos with a frequency spike (5+ sends in two days), and inboxes that went silent.",
     inputSchema: { type: "object", properties: { ...feedProp }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available,
     run: async (ctx, args) => {
       const viewer = await viewerFor(ctx);
@@ -405,7 +405,7 @@ const platformOnly: Tool[] = [
     title: "iSpy Unsorted queue",
     description: "Platform agents: emails iSpy could not place on a list (UNSORTED) or that wait on a new-list candidate (CANDIDATE), newest first, with the reason.",
     inputSchema: { type: "object", properties: { ...feedProp, status: { type: "string", enum: ["UNSORTED", "CANDIDATE"] }, limit: { type: "integer", minimum: 1, maximum: 100 } }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async (_ctx, args) => {
       const feed = oneOf(args, "feed", FEEDS);
@@ -426,7 +426,7 @@ const platformOnly: Tool[] = [
     title: "iSpy lists waiting for approval",
     description: "Platform agents: lists iSpy detected but that wait for staff approval (iSpy never creates a list on its own): proposed name and type, publisher, signals, proposed rule and how many emails wait. Staff approve, merge or reject them in the console.",
     inputSchema: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 100 } }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async (_ctx, args) => {
       const rows = await ispyDb(async (tx) => {
@@ -442,7 +442,7 @@ const platformOnly: Tool[] = [
     name: "ispy_send_to_analyzer",
     title: "Send an iSpy promo or copy to Promo Analyzer",
     description:
-      "Platform agents with \"Can make admin changes\": copy an iSpy promo (landing page text, or the linked transcript) or copy (email text) into the console workspace's Promo Analyzer and start the analysis. Every new promo needs its publisher and at least one guru from the Publications registry: give publisher_id and guru_ids (ids from ispy_registry; publication_id is optional and brings its publisher). Without them nothing is created. The new promo is named by creative_code, else promo_name (never the headline): give one of them, or nothing is created. Sending the same item again returns the first promo; then publisher_id, guru_ids and a name are not needed (nothing new is created). Audited.",
+      "Platform Editor and Admin agents: copy an iSpy promo (landing page text, or the linked transcript) or copy (email text) into the console workspace's Promo Analyzer and start the analysis. Every new promo needs its publisher and at least one guru from the Publications registry: give publisher_id and guru_ids (ids from ispy_registry; publication_id is optional and brings its publisher). Without them nothing is created. The new promo is named by creative_code, else promo_name (never the headline): give one of them, or nothing is created. Sending the same item again returns the first promo; then publisher_id, guru_ids and a name are not needed (nothing new is created). Audited.",
     inputSchema: {
       type: "object",
       properties: {
@@ -457,10 +457,11 @@ const platformOnly: Tool[] = [
       required: ["target", "id"],
       additionalProperties: false,
     },
-    readOnly: false,
-    available: (ctx) => ctx.scope === "platform" && ctx.allowAdminActions,
+    effect: "write",
+    available: (ctx) => ctx.scope === "platform",
     run: async (ctx, args) => {
-      if (ctx.scope !== "platform" || !ctx.allowAdminActions) throw new ToolError("This platform agent cannot make admin changes (read-only).");
+      if (ctx.scope !== "platform") throw new ToolError("This tool is for platform agents.");
+      requireEffect(ctx, "write");
       const target = oneOf(args, "target", ["promo", "copy"] as const)!;
       const id = uuid(args, "id")!;
       // Every new promo needs its publisher and a guru (checked before anything is created). An item sent before

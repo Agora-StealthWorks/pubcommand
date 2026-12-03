@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { RPC, handleMessage, negotiateVersion, toolContent, type McpHandlers } from "./mcp";
+import { RPC, SERVER_INSTRUCTIONS, handleMessage, negotiateVersion, serverInfoFor, toolContent, type McpHandlers } from "./mcp";
+import { mcpPublicLinks } from "./mcp-brand";
 
 const handlers: McpHandlers = {
   listTools: () => [{ name: "whoami" }],
@@ -10,6 +11,25 @@ describe("MCP JSON-RPC", () => {
   it("initializes with a supported protocol version", async () => {
     const reply = await handleMessage({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "claude" } } }, handlers);
     expect(reply?.result).toMatchObject({ protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "pubcommand" } });
+  });
+
+  it("names itself the PubCommand MCP, with its website and absolute icon addresses", async () => {
+    const links = mcpPublicLinks({ rootDomain: "pubcommand.com", requestHost: "app.pubcommand.com" });
+    const reply = await handleMessage({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-11-25" } }, { ...handlers, serverInfo: serverInfoFor(links) });
+    expect(reply?.result).toMatchObject({
+      protocolVersion: "2025-11-25",
+      serverInfo: {
+        name: "pubcommand",
+        title: "PubCommand MCP",
+        websiteUrl: "https://pubcommand.com/mcp",
+        icons: [
+          { src: "https://pubcommand.com/brand/icon-512.png", mimeType: "image/png", sizes: ["512x512"] },
+          { src: "https://pubcommand.com/brand/icon.svg", mimeType: "image/svg+xml" },
+        ],
+      },
+    });
+    expect((reply?.result as { instructions: string }).instructions.startsWith("PubCommand MCP by Agora StealthWorks.")).toBe(true);
+    expect(SERVER_INSTRUCTIONS).toMatch(/^PubCommand MCP by Agora StealthWorks\. /);
   });
 
   it("falls back to the newest version it knows", () => {

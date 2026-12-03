@@ -2,7 +2,7 @@ import { listChangelog } from "../changelog/load";
 import { getArticle, listArticles, listAudiences, searchArticles, type ReadFilter } from "../platform-support/data";
 import { loadUserContext } from "../platform-support/user-context";
 import type { AgentContext } from "./context";
-import { ToolError, limit, str, type Tool } from "./tool-kit";
+import { ToolError, agentAllows, limit, str, type Tool } from "./tool-kit";
 import { AGENTS_ONLY, KB_CATEGORIES } from "../../../../../modules/support/platform-kb";
 import { createArticle, editArticle, retireArticle, type ArticleEdit } from "../platform-support/editing";
 
@@ -10,12 +10,12 @@ import { createArticle, editArticle, retireArticle, type ArticleEdit } from "../
  * Platform Support and the changelog for every agent (read-only): how to use PubCommand,
  * in plain language, and what changed lately. Platform agents read every audience; an organization's
  * agent reads the audiences its agent user qualifies for and only tutorials for apps its organization has.
- * Platform agents with "Can make admin changes" can also edit guides and take them down (audited,
+ * Platform Admin agents can also edit guides and take them down (audited,
  * like a super admin's edit in the console).
  */
 
 function editor(ctx: AgentContext): void {
-  if (ctx.scope !== "platform" || !ctx.allowAdminActions) throw new ToolError('Only a platform agent with "Can make admin changes" can edit Platform Support guides. A super admin turns it on in the console (AI Agents).');
+  if (ctx.scope !== "platform" || !agentAllows(ctx, "admin")) throw new ToolError("Only a Platform Admin agent can edit Platform Support guides. A super admin sets agent levels in the console (AI Agents MCP).");
 }
 
 /** Platform agents read every audience; an organization's agent reads what its own user qualifies for, limited to the apps of its organizations. */
@@ -36,7 +36,7 @@ export const SUPPORT_TOOLS: Tool[] = [
       properties: { query: { type: "string", description: "The question, in plain words. Leave out to list every tutorial." }, limit: { type: "integer", minimum: 1, maximum: 100 } },
       additionalProperties: false,
     },
-    readOnly: true,
+    effect: "read",
     available: () => true,
     run: async (ctx, args) => {
       const query = str(args, "query", 300)?.trim();
@@ -54,7 +54,7 @@ export const SUPPORT_TOOLS: Tool[] = [
     title: "Read a Platform Support tutorial",
     description: "One Platform Support tutorial in full (Markdown), by slug from support_tutorials_search.",
     inputSchema: { type: "object", properties: { slug: { type: "string", description: "The tutorial's slug, e.g. forms or signing-in." } }, required: ["slug"], additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: () => true,
     run: async (ctx, args) => {
       const slug = str(args, "slug", 120)?.trim().toLowerCase();
@@ -72,7 +72,7 @@ export const SUPPORT_TOOLS: Tool[] = [
     name: "support_tutorial_create",
     title: "Publish a new Platform Support tutorial",
     description:
-      'Platform agents with "Can make admin changes": publish a NEW Platform Support tutorial, live at once for its audience (the same as Console → Platform Support → New tutorial). Check support_tutorials_search first so there is never a second guide for the same thing (edit that one with support_tutorial_update instead). Write for non-technical people: what it is, when to use it, numbered steps with the exact button names, tips, common questions. Audited.',
+      'Platform Admin agents: publish a NEW Platform Support tutorial, live at once for its audience (the same as Console → Platform Support → New tutorial). Check support_tutorials_search first so there is never a second guide for the same thing (edit that one with support_tutorial_update instead). Write for non-technical people: what it is, when to use it, numbered steps with the exact button names, tips, common questions. Audited.',
     inputSchema: {
       type: "object",
       properties: {
@@ -88,8 +88,8 @@ export const SUPPORT_TOOLS: Tool[] = [
       required: ["slug", "title", "summary", "text"],
       additionalProperties: false,
     },
-    readOnly: false,
-    available: (ctx) => ctx.scope === "platform" && ctx.allowAdminActions,
+    effect: "admin",
+    available: (ctx) => ctx.scope === "platform",
     run: async (ctx, args) => {
       editor(ctx);
       const article: ArticleEdit = {
@@ -110,7 +110,7 @@ export const SUPPORT_TOOLS: Tool[] = [
     name: "support_tutorial_update",
     title: "Edit a Platform Support tutorial",
     description:
-      'Platform agents with "Can make admin changes": rewrite a Platform Support tutorial. Send the slug and only the fields to change (title, summary, text as Markdown, audience, app, section, order). The edit is live at once, is kept when the repository syncs, and is audited. Write for non-technical people: what it is, when to use it, numbered steps with the exact button names, tips. Generated articles cannot be edited.',
+      'Platform Admin agents: rewrite a Platform Support tutorial. Send the slug and only the fields to change (title, summary, text as Markdown, audience, app, section, order). The edit is live at once, is kept when the repository syncs, and is audited. Write for non-technical people: what it is, when to use it, numbered steps with the exact button names, tips. Generated articles cannot be edited.',
     inputSchema: {
       type: "object",
       properties: {
@@ -126,8 +126,8 @@ export const SUPPORT_TOOLS: Tool[] = [
       required: ["slug"],
       additionalProperties: false,
     },
-    readOnly: false,
-    available: (ctx) => ctx.scope === "platform" && ctx.allowAdminActions,
+    effect: "admin",
+    available: (ctx) => ctx.scope === "platform",
     run: async (ctx, args) => {
       editor(ctx);
       const slug = str(args, "slug", 120)?.trim().toLowerCase();
@@ -156,10 +156,11 @@ export const SUPPORT_TOOLS: Tool[] = [
     name: "support_tutorial_retire",
     title: "Take a Platform Support tutorial down or restore it",
     description:
-      'Platform agents with "Can make admin changes": take a tutorial down (hidden from people and support agents; the repository sync leaves it down) or, with restore=true, bring it back. Audited.',
+      'Platform Admin agents: take a tutorial down (hidden from people and support agents; the repository sync leaves it down) or, with restore=true, bring it back. Audited.',
     inputSchema: { type: "object", properties: { slug: { type: "string" }, restore: { type: "boolean" } }, required: ["slug"], additionalProperties: false },
-    readOnly: false,
-    available: (ctx) => ctx.scope === "platform" && ctx.allowAdminActions,
+    effect: "delete",
+    undo: "support_tutorial_retire with restore: true",
+    available: (ctx) => ctx.scope === "platform",
     run: async (ctx, args) => {
       editor(ctx);
       const slug = str(args, "slug", 120)?.trim().toLowerCase();
@@ -184,7 +185,7 @@ export const SUPPORT_TOOLS: Tool[] = [
       },
       additionalProperties: false,
     },
-    readOnly: true,
+    effect: "read",
     available: () => true,
     run: async (_ctx, args) => {
       const app = str(args, "app", 60)?.trim().toLowerCase() || undefined;

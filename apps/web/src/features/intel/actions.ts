@@ -1,5 +1,6 @@
 "use server";
 
+import { assertAgentMay } from "@/lib/auth";
 import { aiConfigured } from "@pubcommand/ai";
 import { appendOrgAudit, tenantDb } from "@pubcommand/db";
 import { after } from "next/server";
@@ -126,6 +127,7 @@ export async function extractAllPending() {
 }
 
 export async function deleteEmail(formData: FormData) {
+  await assertAgentMay("delete", "intel");
   const scope = await writeScope();
   const emailId = text(formData, "emailId", 40);
   if (!UUID.test(emailId)) go("/ispy/captures");

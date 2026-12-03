@@ -1,5 +1,5 @@
 import { tenantDb } from "@pubcommand/db";
-import { bridgeAgent, canSubmit } from "./app-tools";
+import { bridgeAgent } from "./app-tools";
 import type { AgentContext } from "./context";
 import { callAgentApi, type BridgeAgent } from "./page-bridge";
 import { ToolError, UUID, oneOf, str, type Tool } from "./tool-kit";
@@ -23,7 +23,7 @@ async function recordAgent(ctx: AgentContext, args: Record<string, unknown>, sub
   if (!UUID.test(id)) throw new ToolError(kind === "form" ? "form must be the form's id (from /forms or its page address /forms/<id>)." : "project must be the project's id (from /research or its page address /research/<id>).");
   const db = tenantDb(agent.organizationId);
   const row = kind === "form" ? await db.form.findFirst({ where: { id, deletedAt: null }, select: { brandId: true } }) : await db.researchProject.findFirst({ where: { id, deletedAt: null }, select: { brandId: true } });
-  if (!row || (!agent.fullAccess && !ctx.brands.some((b) => b.id === row.brandId))) throw new ToolError(`No ${kind} with that id you can work on.`);
+  if (!row || (!agent.anyBrand && !ctx.brands.some((b) => b.id === row.brandId))) throw new ToolError(`No ${kind} with that id you can work on.`);
   return { agent: { ...agent, brandId: row.brandId }, id };
 }
 
@@ -56,7 +56,7 @@ export const BUILDER_TOOLS: Tool[] = [
     description:
       "One form as the Forms builder holds it: its fields (questions, in order, with config, show/hide and skip rules), endRules (ending rules), settings (title, link name, layout, thank-you, theme, folder, opensAt / closesAt, response limit…), status, public link and publish_problems (what would stop Publish). Also every field type with its config keys and defaults, the choices (themes, folders, layouts) and a guide to rules. Change what you need and send it with save_form_builder. To create a form: submit_form on /forms (form \"Create and open the builder\", fields title and starter); to publish or close it: submit_form on /forms/<id> with the \"Publish\" or \"Close form\" button.",
     inputSchema: { type: "object", properties: { form: { type: "string", description: "The form id." }, organization }, required: ["form"], additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: () => true,
     run: async (ctx, args) => {
       const { agent, id } = await recordAgent(ctx, args, false, "form");
@@ -80,8 +80,8 @@ export const BUILDER_TOOLS: Tool[] = [
       required: ["form"],
       additionalProperties: false,
     },
-    readOnly: false,
-    available: canSubmit,
+    effect: "write",
+    available: () => true,
     run: async (ctx, args) => {
       const { agent, id } = await recordAgent(ctx, args, true, "form");
       if (args.fields === undefined && args.endRules === undefined && args.settings === undefined) throw new ToolError("Send fields, endRules and/or settings.");
@@ -118,7 +118,7 @@ export const BUILDER_TOOLS: Tool[] = [
       required: ["form"],
       additionalProperties: false,
     },
-    readOnly: true,
+    effect: "read",
     available: () => true,
     run: async (ctx, args) => {
       const { agent, id } = await recordAgent(ctx, args, false, "form");
@@ -139,7 +139,7 @@ export const BUILDER_TOOLS: Tool[] = [
     description:
       "Everything in one Research Extractor project: its sources (with status: QUEUED / RUNNING while the AI extracts cards, DONE, FAILED with the error), the index cards (topic, summary, details, key points with their location, type, group, source), topic groups, the outline (sections → bullets → card ids), the Markdown export, and `working` (true while extraction, grouping or condensing is still running: read again in a minute). Projects are listed on /research; start one with submit_form on /research. Add sources with add_research_source; change the outline with edit_research_outline. Suggest groups, Condense, cards, groups, sharing and settings are forms on the project's pages (open_page / submit_form).",
     inputSchema: { type: "object", properties: { project: { type: "string", description: "The project id." }, organization }, required: ["project"], additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: () => true,
     run: async (ctx, args) => {
       const { agent, id } = await recordAgent(ctx, args, false, "project");
@@ -166,8 +166,8 @@ export const BUILDER_TOOLS: Tool[] = [
       required: ["project", "kind"],
       additionalProperties: false,
     },
-    readOnly: false,
-    available: canSubmit,
+    effect: "write",
+    available: () => true,
     run: async (ctx, args) => {
       const { agent, id } = await recordAgent(ctx, args, true, "project");
       const kind = oneOf(args, "kind", ["text", "url", "file", "youtube", "x"] as const, "text")!;
@@ -197,8 +197,8 @@ export const BUILDER_TOOLS: Tool[] = [
       required: ["project", "ops"],
       additionalProperties: false,
     },
-    readOnly: false,
-    available: canSubmit,
+    effect: "write",
+    available: () => true,
     run: async (ctx, args) => {
       const { agent, id } = await recordAgent(ctx, args, true, "project");
       if (!Array.isArray(args.ops) || !args.ops.length) throw new ToolError("ops must be a list of outline changes.");

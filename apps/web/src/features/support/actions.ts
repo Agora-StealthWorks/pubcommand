@@ -1,5 +1,6 @@
 "use server";
 
+import { assertAgentMay } from "@/lib/auth";
 import { appendOrgAudit, tenantDb, type Prisma } from "@pubcommand/db";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
@@ -251,6 +252,7 @@ export async function saveProfileAction(formData: FormData) {
 }
 
 export async function deleteProfileAction(formData: FormData) {
+  await assertAgentMay("delete", "support");
   const id = idOf(formData, "profileId");
   const ctx = await supportAction("support.publish", `/support/agents/${id}`);
   await tenantDb(ctx.resolved.id).supportAgentProfile.updateMany({ where: { id, brandId: ctx.brand.id }, data: { deletedAt: new Date(), active: false, keyHash: null } });

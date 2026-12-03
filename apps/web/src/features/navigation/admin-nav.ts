@@ -188,7 +188,7 @@ export const ADMIN_NAV: AdminNavEntry[] = [
       },
       {
         href: "/agents",
-        label: "AI Agents",
+        label: "AI Agents MCP",
         description: "Platform AI agents, their access and MCP connections.",
         permissions: [PLATFORM_PERMISSIONS.manageStaff],
         superAdminOnly: true,

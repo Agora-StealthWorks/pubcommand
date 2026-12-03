@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { platformTx, rawPrisma } from "@pubcommand/db";
 import type { AgentContext } from "./context";
 import { ToolError } from "./tool-kit";
+import { toolOffered } from "./tools";
 
 /**
  * Promo Model agent tools against the local database, with the scoring pipeline's start mocked: promo_model_score is an
@@ -32,6 +33,7 @@ const ctx = (allowAdminActions: boolean, scope: "platform" | "organization" = "p
   ({
     scope,
     allowAdminActions,
+    level: allowAdminActions ? "platform_admin" : "platform_viewer", effects: allowAdminActions ? ["read", "write", "delete", "admin"] : ["read"],
     organization: { id: ids.org, slug: `pm-${suffix}`, name: "PM" },
     brands: scope === "organization" ? [{ id: ids.brand, name: "Test Trader", slug: `pm-${suffix}` }] : [],
     subject: { entitledModuleIds: ["promo-studio"], grants: [] },
@@ -77,10 +79,10 @@ beforeEach(() => {
 describe("promo_model_score", () => {
   it("is only for platform agents with admin changes (never BrainChat or organization agents)", async () => {
     const score = tool("promo_model_score");
-    expect(score.readOnly).toBe(false);
-    expect(score.available(ctx(false))).toBe(false);
-    expect(score.available(ctx(true, "organization"))).toBe(false);
-    expect(score.available(ctx(true))).toBe(true);
+    expect(score.effect).not.toBe("read");
+    expect(toolOffered(ctx(false), score)).toBe(false);
+    expect(toolOffered(ctx(true, "organization"), score)).toBe(false);
+    expect(toolOffered(ctx(true), score)).toBe(true);
     await expect(score.run(ctx(false), { organization: `pm-${suffix}`, promo_id: ids.promo, reason: "Backtest check" })).rejects.toBeInstanceOf(ToolError);
     expect(startScoring).not.toHaveBeenCalled();
   });
@@ -115,8 +117,8 @@ describe("promo_model_score", () => {
 describe("promo_model_get", () => {
   it("returns the view shape without copy text or money", async () => {
     const get = tool("promo_model_get");
-    expect(get.readOnly).toBe(true);
-    expect(get.available(ctx(false))).toBe(true);
+    expect(get.effect).toBe("read");
+    expect(toolOffered(ctx(false), get)).toBe(true);
     const data = (await get.run(ctx(false), { organization: `pm-${suffix}`, promo_id: ids.promo })).data as Record<string, unknown>;
     expect(data).toMatchObject({
       promo_id: ids.promo,
@@ -134,7 +136,7 @@ describe("promo_model_get", () => {
 
   it("organization agents need promo.read and stay in their own organization", async () => {
     const get = tool("promo_model_get");
-    expect(get.available(ctx(false, "organization"))).toBe(false);
+    expect(toolOffered(ctx(false, "organization"), get)).toBe(false);
     await expect(get.run(ctx(false, "organization"), { promo_id: ids.promo })).rejects.toThrow(/permission/);
     await expect(get.run(ctx(false, "organization"), { organization: "someone-else", promo_id: ids.promo })).rejects.toThrow(/own organization/);
   });

@@ -1,11 +1,12 @@
 "use server";
 
-import { can, defaultAgentName, isAgentEmail, isAgentPlatform, platformFromClientName } from "@pubcommand/core";
+import { agentLevelLabel, can, defaultAgentName, isAgentEmail, isAgentPlatform, isRoleAppLevel, platformFromClientName, type AgentLevel, type RoleAppLevel } from "@pubcommand/core";
 import { appendOrgAudit, createAgentMember, rawPrisma, removeAgentMember, tenantDb } from "@pubcommand/db";
 import { redirect } from "next/navigation";
 import { getOrgContext } from "@/lib/org";
 import { currentRequest } from "@/lib/request";
 import { issueAgentToken, setAllowPublishing } from "./data";
+import { LevelError, decideAgentLevelRequest, pickedStartingLevel, requestAgentLevel, setOrgAgentLevel } from "./levels";
 import { checkAuthorizeRequest, issueAuthorizationCode, oauthRedirect } from "./oauth";
 import { PostError, approveTextPost, approveWebPost, rejectPendingPost } from "./posts";
 
@@ -35,9 +36,17 @@ type Ctx = Awaited<ReturnType<typeof agentsCtx>>;
 
 /** An agent this person may manage: their own, or any with agents.manage. */
 async function manageableAgent(ctx: Ctx, agentId: string) {
-  const agent = UUID.test(agentId) ? await tenantDb(ctx.resolved.id).aiAgent.findFirst({ where: { id: agentId, removedAt: null } }) : null;
+  const agent = UUID.test(agentId) ? await tenantDb(ctx.resolved.id).aiAgent.findFirst({ where: { id: agentId, scope: "organization", removedAt: null } }) : null;
   if (!agent || (!ctx.canManage && agent.ownerUserId !== ctx.actorId)) return null;
   return agent;
+}
+
+/**
+ * The level a new agent starts at: Org Viewer, unless an org admin (agents.manage) picked another
+ * fixed org level. Custom is set afterwards on the agent's Access page.
+ */
+function startingLevel(ctx: Ctx, formData: FormData): AgentLevel {
+  return pickedStartingLevel(text(formData, "level", 20), ctx.canManage);
 }
 
 export type NewKeyState = { ok: true; key: string; name: string; agentId: string } | { ok: false; error: string } | null;
@@ -51,9 +60,8 @@ export async function createAgentWithKey(_previous: NewKeyState, formData: FormD
   const owner = await rawPrisma().user.findUnique({ where: { id: ownerUserId }, select: { name: true, email: true } });
   if (!owner || isAgentEmail(owner.email)) return { ok: false, error: "Choose a person as the owner." };
   const name = text(formData, "name", 80) || defaultAgentName(owner.name, owner.email, platform);
-  const roleId = ctx.canManage && UUID.test(text(formData, "roleId", 40)) ? text(formData, "roleId", 40) : null;
   try {
-    const created = await createAgentMember({ organizationId: ctx.resolved.id, ownerUserId, name, platform, connection: "key", roleId, actorId: ctx.actorId });
+    const created = await createAgentMember({ organizationId: ctx.resolved.id, ownerUserId, name, platform, connection: "key", level: startingLevel(ctx, formData), actorId: ctx.actorId });
     const key = await issueAgentToken({ organizationId: ctx.resolved.id, agentId: created.agentId, kind: "key", createdById: ctx.actorId });
     await appendOrgAudit(ctx.resolved.id, { actorId: ctx.actorId, action: "agents.key.created", targetType: "ai_agent", targetId: created.agentId });
     return { ok: true, key, name, agentId: created.agentId };
@@ -128,6 +136,83 @@ export async function saveAgentSettings(formData: FormData) {
   redirect(withMessage("/agents/settings", "notice", allow ? "AI agents with publish rights now publish directly." : "AI agent posts now wait for approval."));
 }
 
+// ── Levels and level requests ───────────────────────────────────────────────
+
+/** The owner asks for a higher org level (Request Org Editor access). */
+export async function requestLevel(formData: FormData) {
+  const ctx = await agentsCtx();
+  const agentId = text(formData, "agentId", 40);
+  const path = UUID.test(agentId) ? `/agents/${agentId}` : "/agents";
+  let message: string;
+  try {
+    const created = await requestAgentLevel({ organizationId: ctx.resolved.id, agentId, requestedLevel: text(formData, "level", 20), note: text(formData, "note", 500), actorId: ctx.actorId });
+    message = `Request for ${agentLevelLabel(created.requestedLevel)} sent. An admin decides it under Requests.`;
+  } catch (error) {
+    if (error instanceof LevelError) redirect(withMessage(path, "error", error.message));
+    throw error;
+  }
+  redirect(withMessage(path, "notice", message));
+}
+
+/** Org admins: approve or deny a level request. */
+export async function decideLevelRequest(formData: FormData) {
+  const ctx = await agentsCtx();
+  const wanted = text(formData, "back", 80);
+  const back = /^\/agents(\/[a-z0-9-]+)?$/i.test(wanted) ? wanted : "/agents/requests";
+  let message: string;
+  try {
+    const result = await decideAgentLevelRequest({
+      organizationId: ctx.resolved.id,
+      requestId: UUID.test(text(formData, "requestId", 40)) ? text(formData, "requestId", 40) : "00000000-0000-0000-0000-000000000000",
+      decision: text(formData, "decision", 10) === "approve" ? "approve" : "deny",
+      actorId: ctx.actorId,
+      canManage: ctx.canManage,
+    });
+    message = result.status === "approved" ? `Approved. The agent is now ${agentLevelLabel(result.level)}.` : "Denied. The agent keeps its level.";
+  } catch (error) {
+    if (error instanceof LevelError) redirect(withMessage(back, "error", error.message));
+    throw error;
+  }
+  redirect(withMessage(back, "notice", message));
+}
+
+/** Org admins: set an agent's org level (Viewer, Editor, Admin; Custom opens the Access page). */
+export async function changeAgentLevel(formData: FormData) {
+  const ctx = await agentsCtx();
+  const agentId = text(formData, "agentId", 40);
+  const path = UUID.test(agentId) ? `/agents/${agentId}` : "/agents";
+  const level = text(formData, "level", 20);
+  if (level === "custom") redirect(`${path}/access`);
+  try {
+    await setOrgAgentLevel({ organizationId: ctx.resolved.id, agentId, level, actorId: ctx.actorId, canManage: ctx.canManage });
+  } catch (error) {
+    if (error instanceof LevelError) redirect(withMessage(path, "error", error.message));
+    throw error;
+  }
+  redirect(withMessage(path, "notice", `Level changed to ${agentLevelLabel(level)}.`));
+}
+
+/** Org admins: Custom access, per app None / View / Edit / Manage. */
+export async function saveCustomAccess(formData: FormData) {
+  const ctx = await agentsCtx();
+  const agentId = text(formData, "agentId", 40);
+  const path = UUID.test(agentId) ? `/agents/${agentId}` : "/agents";
+  const apps: Record<string, RoleAppLevel> = {};
+  for (const [key, value] of formData.entries()) {
+    if (!key.startsWith("app:")) continue;
+    const moduleId = key.slice(4);
+    const level = String(value);
+    if (ctx.subject.entitledModuleIds.includes(moduleId) && isRoleAppLevel(level) && level !== "NONE") apps[moduleId] = level;
+  }
+  try {
+    await setOrgAgentLevel({ organizationId: ctx.resolved.id, agentId, level: "custom", customAccess: { apps }, actorId: ctx.actorId, canManage: ctx.canManage });
+  } catch (error) {
+    if (error instanceof LevelError) redirect(withMessage(`${path}/access`, "error", error.message));
+    throw error;
+  }
+  redirect(withMessage(path, "notice", "Custom access saved."));
+}
+
 // ── Approvals ───────────────────────────────────────────────────────────────
 
 export async function decidePendingPost(formData: FormData) {
@@ -176,7 +261,7 @@ export async function approveConnection(formData: FormData) {
   if (!me || isAgentEmail(me.email)) redirect("/agents");
   let agentId = text(formData, "agentId", 40);
   if (agentId && agentId !== "new") {
-    const agent = UUID.test(agentId) ? await tenantDb(ctx.resolved.id).aiAgent.findFirst({ where: { id: agentId, ownerUserId: ctx.actorId, removedAt: null } }) : null;
+    const agent = UUID.test(agentId) ? await tenantDb(ctx.resolved.id).aiAgent.findFirst({ where: { id: agentId, ownerUserId: ctx.actorId, scope: "organization", removedAt: null } }) : null;
     if (!agent) redirect(withMessage("/agents", "error", "That agent is not yours or was removed."));
     await tenantDb(ctx.resolved.id).aiAgent.updateMany({ where: { id: agent.id }, data: { connection: "oauth" } });
   } else {
@@ -184,7 +269,7 @@ export async function approveConnection(formData: FormData) {
     const platform = isAgentPlatform(wanted) ? wanted : platformFromClientName(request.clientName);
     const name = text(formData, "name", 80) || defaultAgentName(me.name, me.email, platform);
     try {
-      agentId = (await createAgentMember({ organizationId: ctx.resolved.id, ownerUserId: ctx.actorId, name, platform, connection: "oauth", actorId: ctx.actorId })).agentId;
+      agentId = (await createAgentMember({ organizationId: ctx.resolved.id, ownerUserId: ctx.actorId, name, platform, connection: "oauth", level: startingLevel(ctx, formData), actorId: ctx.actorId })).agentId;
     } catch (error) {
       redirect(withMessage("/agents", "error", error instanceof Error ? error.message : "Could not add the agent."));
     }

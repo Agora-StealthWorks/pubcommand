@@ -2,8 +2,10 @@ import { AGENT_PLATFORMS, agentPlatformLabel, buildSiteUrl, defaultAgentName, is
 import { platformTx, rawPrisma } from "@pubcommand/db";
 import { Button, Input, Label } from "@pubcommand/ui";
 import { redirect } from "next/navigation";
-import { BrandLogo } from "@/components/brand";
 import { approveAppConnection, denyAppConnection } from "@/features/agents/app-actions";
+import { ConsentHeader } from "@/features/agents/consent-header";
+import { LevelFields } from "@/features/agents/level-fields";
+import { STARTING_ORG_LEVELS, canManageAgentsIn, levelOptions } from "@/features/agents/levels";
 import { checkAuthorizeRequest } from "@/features/agents/oauth";
 import { readSession, rootDomain } from "@/lib/auth";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
@@ -46,6 +48,8 @@ export default async function ConnectFromAppPage({ searchParams }: { searchParam
     ? await platformTx((tx) => tx.aiAgent.findMany({ where: { ownerUserId: auth.user!.id, scope: "organization", removedAt: null, organizationId: { in: memberships.map((m) => m.organizationId) } }, orderBy: { createdAt: "asc" } }))
     : [];
   const orgName = new Map(memberships.map((m) => [m.organizationId, m.organization.name]));
+  // Admins of at least one of their organizations may pick a level; the server keeps Org Viewer unless they manage agents in the chosen one.
+  const adminOrgs = (await Promise.all(memberships.map(async (m) => ((await canManageAgentsIn(m.organizationId, auth.user!.id)) ? m.organization.name : null)))).filter((name): name is string => Boolean(name));
   const hidden = (
     <>
       <input type="hidden" name="client_id" value={oauth.clientId} />
@@ -59,10 +63,8 @@ export default async function ConnectFromAppPage({ searchParams }: { searchParam
 
   return (
     <main className="mx-auto w-full max-w-xl px-4 py-12">
-      <BrandLogo className="h-8 w-auto" />
-      <div className="mt-6 rounded-xl border border-line bg-white p-6">
-        <p className="text-xs font-semibold uppercase tracking-wider text-muted">Connect {appName}</p>
-        <h1 className="mt-1 text-xl font-semibold">{appName} wants to work in PubCommand</h1>
+      <div className="rounded-xl border border-line bg-white p-6">
+        <ConsentHeader appName={appName} logoUri={oauth.clientLogoUri} eyebrow={`Connect ${appName}`} />
         {query.error ? <p className="mt-3 rounded-md border border-[#fecdca] bg-[#fef3f2] px-3 py-2 text-sm text-[#912018]">{query.error}</p> : null}
         {memberships.length === 0 ? (
           <p className="mt-3 text-sm text-muted">You are not a member of any organization yet. Ask your admin for an invite, then connect again.</p>
@@ -78,7 +80,7 @@ export default async function ConnectFromAppPage({ searchParams }: { searchParam
                   </option>
                 ))}
               </select>
-              <p className="mt-1 text-xs text-muted">It works in this organization only, with the same access you have there.</p>
+              <p className="mt-1 text-xs text-muted">It works in this organization only. A new agent starts as an Org Viewer: it reads, it changes nothing. You can ask an admin for more later.</p>
             </div>
             {mine.length ? (
               <div>
@@ -112,6 +114,12 @@ export default async function ConnectFromAppPage({ searchParams }: { searchParam
                 </select>
               </div>
             </div>
+            {adminOrgs.length ? (
+              <div>
+                <LevelFields id="connect-level" label="Level (for a new agent)" levels={levelOptions(STARTING_ORG_LEVELS)} defaultLevel="org_viewer" />
+                <p className="mt-1 text-xs text-muted">Only applies where you manage AI agents ({adminOrgs.join(", ")}); elsewhere it starts as an Org Viewer.</p>
+              </div>
+            ) : null}
             <Button type="submit">Approve</Button>
           </form>
         )}

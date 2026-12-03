@@ -1,5 +1,6 @@
 "use server";
 
+import { assertAgentMay } from "@/lib/auth";
 import { appendOrgAudit, tenantDb } from "@pubcommand/db";
 import { redirect } from "next/navigation";
 import { CUB_SCORES, parseScore, safeFilename, zonedToUtc } from "../../../../../modules/editorial/cub";
@@ -106,6 +107,7 @@ export async function closeCubRoundAction(formData: FormData) {
 }
 
 export async function deleteCubRoundAction(formData: FormData) {
+  await assertAgentMay("delete", "editorial");
   const ctx = await calendarAction("editorial.write", "/editorial/cub");
   if (!CUB_COLLECTOR_ENABLED) redirect("/editorial");
   const id = field(formData, "roundId", 40);

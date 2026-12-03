@@ -1,5 +1,6 @@
 "use server";
 
+import { assertAgentMay } from "@/lib/auth";
 import { appendOrgAudit, tenantDb, type Prisma } from "@pubcommand/db";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -391,6 +392,7 @@ export async function savePost(formData: FormData) {
 }
 
 export async function trashPost(formData: FormData) {
+  await assertAgentMay("delete", "websites");
   const postId = text(formData, "postId", 40);
   const back = text(formData, "back", 200).startsWith("/websites") ? text(formData, "back", 200) : "/websites/posts";
   const ctx = await websitesAction(back, "websites.write");

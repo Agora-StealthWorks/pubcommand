@@ -22,11 +22,14 @@ export type AgentPass = {
   t: string;
   /** Brand to work in. */
   b: string | null;
-  /** Platform agent with admin changes: acts with full access in that organization. */
-  s: boolean;
+  /**
+   * The agent's level when the pass was made (agent-levels.ts). The app re-reads the level from the
+   * agent's row and builds its access with loadAgentSubject (lib/org.ts); this copy is for logs.
+   */
+  l: string;
   /**
    * Platform agents only, read-only browsing: view the organization as a member with this role
-   * (role slug), never with more access than the full-access pass (lib/org.ts narrows it).
+   * (role slug), never with more access than the agent's own level (lib/org.ts narrows it).
    */
   r?: string | null;
   /** Read-only pass (browsing and screenshots): it never runs a server action. */
@@ -61,10 +64,10 @@ export function readAgentPass(value: string | null | undefined, now = Date.now()
   try {
     const pass = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as AgentPass;
     if (typeof pass.e !== "number" || pass.e < now || pass.e > now + TTL_MS + 5_000) return null;
-    if (![pass.u, pass.o, pass.h, pass.a, pass.t].every((v) => typeof v === "string" && v.length > 0)) return null;
+    if (![pass.u, pass.o, pass.h, pass.a, pass.t, pass.l].every((v) => typeof v === "string" && v.length > 0)) return null;
     if (pass.r !== undefined && pass.r !== null && (typeof pass.r !== "string" || !pass.r)) return null;
-    // Viewing as a role is always read-only and never full access.
-    if (pass.r && (!pass.v || pass.s)) return null;
+    // Viewing as a role is always read-only.
+    if (pass.r && !pass.v) return null;
     return pass;
   } catch {
     return null;

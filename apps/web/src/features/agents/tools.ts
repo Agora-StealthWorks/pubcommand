@@ -1,6 +1,7 @@
-import { agentPlatformLabel } from "@pubcommand/core";
+import { agentAllowsIn, agentLevelLabel, agentPlatformLabel, TOOL_EFFECT_LABELS } from "@pubcommand/core";
+import { moduleRegistry } from "@pubcommand/modules";
 import { rawPrisma, tenantDb } from "@pubcommand/db";
-import { agentCan, pickBrand, type AgentContext } from "./context";
+import { agentAllows, agentCan, pickBrand, type AgentContext } from "./context";
 import { agentSettings } from "./data";
 import { PLATFORM_TOOLS } from "./platform-tools";
 import { PLATFORM_AUDIT_TOOLS } from "./platform-audit-tools";
@@ -22,6 +23,7 @@ import { PLATFORM_REGISTRY_TOOLS } from "./platform-registry-tools";
 import { CALENDAR_TOOLS } from "./calendar-tools";
 import { CHART_TOOLS } from "./chart-tools";
 import { BROWSE_TOOLS } from "./browse-tools";
+import { ADVISOR_TOOLS } from "./advisor-tools";
 import { ToolError, UUID, date, limit, oneOf, str, strings, uuid, type Tool } from "./tool-kit";
 import { PostError, saveTextPostAsAgent, saveWebPostAsAgent } from "./posts";
 import { siteEditors } from "../websites/data";
@@ -55,7 +57,7 @@ function readable(ctx: AgentContext, moduleId: string) {
 
 function need(ctx: AgentContext, moduleId: string, permission: string, brandId: string, what: string) {
   if (!entitled(ctx, moduleId)) throw new ToolError(`${what} is not turned on for this organization.`);
-  if (!agentCan(ctx, `${moduleId}.read`, brandId) || !agentCan(ctx, permission, brandId)) throw new ToolError(`You do not have permission for that (${permission}). Ask an admin to change your access in AI Agents.`);
+  if (!agentCan(ctx, `${moduleId}.read`, brandId) || !agentCan(ctx, permission, brandId)) throw new ToolError(`You do not have permission for that (${permission}). Ask an admin to change your access in AI Agents MCP.`);
 }
 
 function brandIds(ctx: AgentContext) {
@@ -117,7 +119,7 @@ function webPostJson(post: { id: string; siteId: string; kind: string; title: st
 }
 
 function savedMessage(result: { status: string; heldForApproval: boolean }) {
-  if (result.heldForApproval) return "Saved and submitted for approval. A person with publish rights approves it in AI Agents → Approvals.";
+  if (result.heldForApproval) return "Saved and submitted for approval. A person with publish rights approves it in AI Agents MCP → Approvals.";
   if (result.status === "published") return "Published.";
   if (result.status === "scheduled") return "Scheduled.";
   if (result.status === "pending") return "Submitted for review.";
@@ -155,7 +157,7 @@ const ORG_TOOLS: Tool[] = [
     title: "Who am I",
     description: "Your agent identity in PubCommand: the organization, your owner, your brands, what you can do in each app, and whether your publishing goes live or waits for approval. Call this first.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: () => true,
     run: async (ctx) => {
       const owner = await rawPrisma().user.findUnique({ where: { id: ctx.agent.ownerUserId }, select: { name: true, email: true } });
@@ -177,18 +179,20 @@ const ORG_TOOLS: Tool[] = [
           ...(ctx.scope === "platform"
             ? {
                 kind: "Platform agent (PubCommand staff). You see the whole platform: Master Brain, organizations, users, audit logs, jobs, AI usage. You can read any organization's Brain (organization argument).",
-                admin_changes: ctx.allowAdminActions ? "Allowed (each needs a reason and is audited): suspend/resume organizations, plans, app access, invite people, run jobs; rename organizations; add, change and remove empty brands; move Brain and Master Brain notes; delete and restore notes; create and update publications and gurus (with photos) and link them; reorder the sidebars and app cards, set app images, icons and organization/brand logos; publish and edit Platform Support tutorials." : "Not allowed for this agent (read-only).",
+                admin_changes: agentAllows(ctx, "admin") ? "Allowed (each needs a reason and is audited): suspend/resume organizations, plans, app access, invite people, run jobs; rename organizations; add, change and remove empty brands; move Brain and Master Brain notes; delete and restore notes; create and update publications and gurus (with photos) and link them; reorder the sidebars and app cards, set app images, icons and organization/brand logos; publish and edit Platform Support tutorials." : "Not allowed for this agent (read-only).",
               }
             : {}),
           organization: ctx.scope === "platform" ? "PubCommand platform" : ctx.organization.name,
           agent: ctx.agent.name,
+          level: agentLevelLabel(ctx.level),
+          can: ctx.effects.map((effect) => TOOL_EFFECT_LABELS[effect]),
           platform: agentPlatformLabel(ctx.agent.platform),
           owner: owner?.name || owner?.email || null,
           ...(ctx.scope === "organization"
             ? {
                 brands: ctx.brands.map((item) => ({ id: item.id, name: item.name, slug: item.slug })),
                 apps: [...apps, ...(entitled(ctx, "knowledge") ? [{ app: "Brain", read: agentCan(ctx, "knowledge.read", brand), write: agentCan(ctx, "knowledge.write", brand), publish: false }] : [])],
-                publishing: allowPublishing ? "Your publishes go live (if you have publish rights)." : "Your publishes wait for a person's approval in AI Agents → Approvals.",
+                publishing: allowPublishing ? "Your publishes go live (if you have publish rights)." : "Your publishes wait for a person's approval in AI Agents MCP → Approvals.",
               }
             : {}),
         },
@@ -200,7 +204,7 @@ const ORG_TOOLS: Tool[] = [
     title: "List brands",
     description: "The brands (publishing businesses) of this organization you can work in.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: () => true,
     run: async (ctx) => ({ data: { brands: ctx.brands.map((brand) => ({ id: brand.id, name: brand.name, slug: brand.slug })) } }),
   },
@@ -211,7 +215,7 @@ const ORG_TOOLS: Tool[] = [
     title: "List websites",
     description: "The websites of a brand (Websites app). Use a site_id from here to list or create posts.",
     inputSchema: { type: "object", properties: { ...brandArg }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: (ctx) => readable(ctx, "websites"),
     run: async (ctx, args) => {
       const brand = brandOrFail(ctx, args);
@@ -225,7 +229,7 @@ const ORG_TOOLS: Tool[] = [
     title: "List editors",
     description: "The brand's editor profiles, for the byline of a website post (author_editor_id).",
     inputSchema: { type: "object", properties: { ...brandArg }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: (ctx) => readable(ctx, "websites"),
     run: async (ctx, args) => {
       const brand = brandOrFail(ctx, args);
@@ -250,7 +254,7 @@ const ORG_TOOLS: Tool[] = [
       required: ["site_id"],
       additionalProperties: false,
     },
-    readOnly: true,
+    effect: "read",
     available: (ctx) => readable(ctx, "websites"),
     run: async (ctx, args) => {
       const db = tenantDb(ctx.organization.id);
@@ -272,7 +276,7 @@ const ORG_TOOLS: Tool[] = [
     title: "Get a website post",
     description: "One website post with its full body.",
     inputSchema: { type: "object", properties: { post_id: { type: "string" } }, required: ["post_id"], additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: (ctx) => readable(ctx, "websites"),
     run: async (ctx, args) => {
       const { post, site } = await postSite(ctx, uuid(args, "post_id")!);
@@ -296,7 +300,7 @@ const ORG_TOOLS: Tool[] = [
       required: ["site_id", "title", "body_html"],
       additionalProperties: false,
     },
-    readOnly: false,
+    effect: "write",
     permission: "websites.write",
     available: (ctx) => readable(ctx, "websites"),
     run: async (ctx, args) => {
@@ -325,7 +329,7 @@ const ORG_TOOLS: Tool[] = [
       required: ["post_id"],
       additionalProperties: false,
     },
-    readOnly: false,
+    effect: "write",
     permission: "websites.write",
     available: (ctx) => readable(ctx, "websites"),
     run: async (ctx, args) => {
@@ -351,7 +355,7 @@ const ORG_TOOLS: Tool[] = [
     title: "List Mini-Blogs",
     description: "The Mini-Blogs (short text-alert blogs) of a brand.",
     inputSchema: { type: "object", properties: { ...brandArg }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: (ctx) => readable(ctx, "miniblog"),
     run: async (ctx, args) => {
       const brand = brandOrFail(ctx, args);
@@ -370,7 +374,7 @@ const ORG_TOOLS: Tool[] = [
       required: ["site_id"],
       additionalProperties: false,
     },
-    readOnly: true,
+    effect: "read",
     available: (ctx) => readable(ctx, "miniblog"),
     run: async (ctx, args) => {
       const db = tenantDb(ctx.organization.id);
@@ -392,7 +396,7 @@ const ORG_TOOLS: Tool[] = [
     title: "Get a Mini-Blog post",
     description: "One Mini-Blog post with its body.",
     inputSchema: { type: "object", properties: { post_id: { type: "string" } }, required: ["post_id"], additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: (ctx) => readable(ctx, "miniblog"),
     run: async (ctx, args) => {
       const { post, site } = await textPostSite(ctx, uuid(args, "post_id")!);
@@ -439,7 +443,7 @@ const ORG_TOOLS: Tool[] = [
         required: mode === "create" ? ["site_id", "title", "body_html"] : ["post_id"],
         additionalProperties: false,
       },
-      readOnly: false,
+      effect: "write",
       permission: "miniblog.write",
       available: (ctx) => readable(ctx, "miniblog"),
       run: async (ctx, args) => {
@@ -515,7 +519,7 @@ async function brainTarget(ctx: AgentContext, args: Record<string, unknown>): Pr
   if (wantedOrg) throw new ToolError("organization is only for platform agents. You work in your own organization.");
   const brand = brandOrFail(ctx, args);
   if (!entitled(ctx, "knowledge")) throw new ToolError("The Brain is not turned on for this organization.");
-  if (!agentCan(ctx, "knowledge.read", brand.id)) throw new ToolError("You do not have permission for that (knowledge.read). Ask an admin to change your access in AI Agents.");
+  if (!agentCan(ctx, "knowledge.read", brand.id)) throw new ToolError("You do not have permission for that (knowledge.read). Ask an admin to change your access in AI Agents MCP.");
   return { organizationId: ctx.organization.id, organizationName: ctx.organization.name, brandId: brand.id, brandName: brand.name, own: true };
 }
 
@@ -537,7 +541,7 @@ const BRAIN_TOOLS: Tool[] = [
       required: ["query"],
       additionalProperties: false,
     },
-    readOnly: true,
+    effect: "read",
     available: (ctx) => ctx.scope === "platform" || readable(ctx, "knowledge"),
     run: async (ctx, args) => {
       const target = await brainTarget(ctx, args);
@@ -565,7 +569,7 @@ const BRAIN_TOOLS: Tool[] = [
     title: "Read a Brain note",
     description: "One Brain note in full (Markdown body).",
     inputSchema: { type: "object", properties: { note_id: { type: "string" }, ...brandArg, ...orgArg }, required: ["note_id"], additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: (ctx) => ctx.scope === "platform" || readable(ctx, "knowledge"),
     run: async (ctx, args) => {
       const target = await brainTarget(ctx, args);
@@ -579,7 +583,7 @@ const BRAIN_TOOLS: Tool[] = [
     title: "List Brain notes",
     description: "The newest notes of a brand's Brain, or the notes of one folder, plus the folder list with counts.",
     inputSchema: { type: "object", properties: { ...brandArg, folder: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 100 }, ...orgArg }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: (ctx) => ctx.scope === "platform" || readable(ctx, "knowledge"),
     run: async (ctx, args) => {
       const target = await brainTarget(ctx, args);
@@ -615,12 +619,12 @@ const BRAIN_TOOLS: Tool[] = [
       required: ["title", "body"],
       additionalProperties: false,
     },
-    readOnly: false,
+    effect: "write",
     permission: "knowledge.write",
     available: (ctx) => ctx.scope === "organization" && readable(ctx, "knowledge"),
     run: async (ctx, args) => {
       const target = await brainTarget(ctx, { ...args, organization: undefined });
-      if (!agentCan(ctx, "knowledge.write", target.brandId)) throw new ToolError("You do not have permission for that (knowledge.write). Ask an admin to change your access in AI Agents.");
+      if (!agentCan(ctx, "knowledge.write", target.brandId)) throw new ToolError("You do not have permission for that (knowledge.write). Ask an admin to change your access in AI Agents MCP.");
       const title = str(args, "title", 200)?.replace(/\s+/g, " ").trim();
       const body = str(args, "body", 200_000)?.trim();
       if (!title || !body) throw new ToolError("title and body are required.");
@@ -645,21 +649,71 @@ const BRAIN_TOOLS: Tool[] = [
 /** Organization content tools are for organization agents; platform agents get whoami and the Brain/platform tools. */
 const forOrganizations = (tool: Tool): Tool => (tool.name === "whoami" ? tool : { ...tool, available: (ctx) => ctx.scope === "organization" && tool.available(ctx) });
 
-/** Every tool, before the per-agent filter (`available`). Console → AI Agents → Permissions lists them (catalog.ts). */
+const REASON = { type: "string", description: "Why you are making this change (kept in the audit log)." };
+
+/**
+ * Delete and admin tools always take a reason: it is added to the input schema when a tool does
+ * not declare one, and a call without one is refused before the tool runs.
+ */
+export function withReasonRule(tool: Tool): Tool {
+  if (tool.effect !== "delete" && tool.effect !== "admin") return tool;
+  const schema = tool.inputSchema as { properties?: Record<string, unknown>; required?: string[] };
+  const properties = schema.properties ?? {};
+  const inputSchema = "reason" in properties ? tool.inputSchema : { ...tool.inputSchema, properties: { ...properties, reason: REASON } };
+  return {
+    ...tool,
+    inputSchema,
+    run: async (ctx, args) => {
+      const reason = typeof args.reason === "string" ? args.reason.trim() : "";
+      if (reason.length < 3) throw new ToolError(`reason is required: say in a few words why (${tool.effect === "delete" ? "deletes and merges" : "admin changes"} are audited).`);
+      return tool.run(ctx, args);
+    },
+  };
+}
+
+/** Every tool, before the per-agent filter (`available`). Console → AI Agents MCP → Permissions lists them (catalog.ts). */
 export function allTools(): Tool[] {
-  return [...ORG_TOOLS.map(forOrganizations), ...BRAIN_TOOLS, ...PLATFORM_TOOLS, ...USAGE_TOOLS, ...PLATFORM_AUDIT_TOOLS, ...PLATFORM_ORG_TOOLS, ...PUBLICATION_TOOLS, ...APP_TOOLS, ...ISPY_TOOLS, ...SUPPORT_TOOLS, ...REPORTING_TOOLS, ...INSIGHT_TOOLS, ...PROMO_MODEL_TOOLS, ...PROMO_DEDUPE_TOOLS, ...REGISTRY_MERGE_TOOLS, ...ORG_REGISTRY_TOOLS, ...CONSOLE_TOOLS, ...CALENDAR_TOOLS, ...CHART_TOOLS, ...BUILDER_TOOLS, ...BROWSE_TOOLS, ...PLATFORM_REGISTRY_TOOLS];
+  return [...ORG_TOOLS.map(forOrganizations), ...BRAIN_TOOLS, ...PLATFORM_TOOLS, ...USAGE_TOOLS, ...PLATFORM_AUDIT_TOOLS, ...PLATFORM_ORG_TOOLS, ...PUBLICATION_TOOLS, ...APP_TOOLS, ...ISPY_TOOLS, ...SUPPORT_TOOLS, ...REPORTING_TOOLS, ...INSIGHT_TOOLS, ...PROMO_MODEL_TOOLS, ...PROMO_DEDUPE_TOOLS, ...REGISTRY_MERGE_TOOLS, ...ORG_REGISTRY_TOOLS, ...CONSOLE_TOOLS, ...CALENDAR_TOOLS, ...CHART_TOOLS, ...BUILDER_TOOLS, ...BROWSE_TOOLS, ...PLATFORM_REGISTRY_TOOLS, ...ADVISOR_TOOLS].map(withReasonRule);
+}
+
+/** The app a tool belongs to: its `permission`'s app, else its `area` when that is an app. Null when neither. */
+export function toolModule(tool: Pick<Tool, "permission" | "area">): string | null {
+  const modules = moduleRegistry.permissionModules();
+  if (tool.permission && modules[tool.permission]) return modules[tool.permission]!;
+  if (tool.area && Object.values(modules).includes(tool.area)) return tool.area;
+  return null;
+}
+
+/**
+ * THE tool gate: a tool is offered (and can be called) only when the agent's level allows its
+ * effect and the tool's own `available` (app, permission, scope) says yes. No tool checks levels itself.
+ * An organization Custom agent's delete and admin tools also need MANAGE on the tool's own app
+ * (toolModule; agentAllowsIn), so MANAGE on one app never opens deletes everywhere.
+ */
+export function toolOffered(ctx: AgentContext, tool: Tool): boolean {
+  if (!agentAllows(ctx, tool.effect)) return false;
+  const customOrgAgent = ctx.level === "custom" && ctx.scope === "organization" && !ctx.accessFromRole;
+  if (customOrgAgent && !agentAllowsIn({ level: "custom", scope: "organization", customAccess: ctx.customAccess }, tool.effect, toolModule(tool))) return false;
+  return tool.available(ctx);
+}
+
+/** MCP tool annotations, from the tool's effect (Claude's and ChatGPT's directories require them). */
+export function toolAnnotations(tool: Pick<Tool, "title" | "effect">) {
+  return {
+    title: tool.title,
+    readOnlyHint: tool.effect === "read",
+    destructiveHint: tool.effect === "delete" || tool.effect === "admin",
+    idempotentHint: tool.effect === "read",
+    openWorldHint: false,
+  };
 }
 
 export function toolsFor(ctx: AgentContext) {
-  return allTools().filter((tool) => tool.available(ctx)).map((tool) => ({
-    name: tool.name,
-    title: tool.title,
-    description: tool.description,
-    inputSchema: tool.inputSchema,
-    annotations: { title: tool.title, readOnlyHint: tool.readOnly, destructiveHint: false, openWorldHint: false },
-  }));
+  return allTools()
+    .filter((tool) => toolOffered(ctx, tool))
+    .map((tool) => ({ name: tool.name, title: tool.title, description: tool.description, inputSchema: tool.inputSchema, annotations: toolAnnotations(tool) }));
 }
 
 export function findTool(ctx: AgentContext, name: string): Tool | null {
-  return allTools().find((tool) => tool.name === name && tool.available(ctx)) ?? null;
+  return allTools().find((tool) => tool.name === name && toolOffered(ctx, tool)) ?? null;
 }

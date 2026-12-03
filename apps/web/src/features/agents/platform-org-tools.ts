@@ -9,17 +9,18 @@ import { ToolError, UUID, str, type Tool } from "./tool-kit";
 import { onOrgBrandCreated, onOrgBrandDeleted, onOrgBrandRenamed } from "../publications/org-brand";
 
 /**
- * Platform agents with "Can make admin changes": restructure organizations and their Brains.
+ * Platform Admin agents: restructure organizations and their Brains.
  * Rename an organization, add, change or remove (empty) brands, move Brain notes between brands
  * and organizations, move Master Brain notes into a brand, and delete or restore notes.
  *
  * Moving keeps notes flowing up: a moved note's Master Brain copy is re-pointed to its new
  * organization and brand (and re-keyed), so nothing is duplicated and the Master Brain files it
  * under its new home. Deletes are soft (deletedAt) and every batch is audited with its note ids,
- * so it can be restored by the agent (restore_notes) or by staff (admin console → AI Agents).
+ * so it can be restored by the agent (restore_notes) or by staff (admin console → AI Agents MCP).
  */
 
-const admin = (ctx: AgentContext) => ctx.scope === "platform" && ctx.allowAdminActions;
+/** Platform-only tools; the level gate (tools.ts) checks the effect. */
+const admin = (ctx: AgentContext) => ctx.scope === "platform";
 const MAX_NOTES = 1000;
 
 export type NoteKind = "brain" | "master";
@@ -147,7 +148,7 @@ export const PLATFORM_ORG_TOOLS: Tool[] = [
     title: "Rename an organization",
     description: "Change an organization's name and/or its web address (slug). The old address keeps redirecting. Needs a reason.",
     inputSchema: { type: "object", properties: { organization: { type: "string" }, name: { type: "string" }, slug: { type: "string" }, reason: { type: "string" } }, required: ["organization", "reason"], additionalProperties: false },
-    readOnly: false,
+    effect: "admin",
     available: admin,
     run: async (ctx, args) => {
       const target = await org(args.organization);
@@ -181,7 +182,7 @@ export const PLATFORM_ORG_TOOLS: Tool[] = [
       required: ["organization", "name", "reason"],
       additionalProperties: false,
     },
-    readOnly: false,
+    effect: "admin",
     available: admin,
     run: async (ctx, args) => {
       const target = await org(args.organization);
@@ -215,7 +216,7 @@ export const PLATFORM_ORG_TOOLS: Tool[] = [
       required: ["organization", "brand", "reason"],
       additionalProperties: false,
     },
-    readOnly: false,
+    effect: "admin",
     available: admin,
     run: async (ctx, args) => {
       const target = await org(args.organization);
@@ -239,7 +240,8 @@ export const PLATFORM_ORG_TOOLS: Tool[] = [
     title: "Remove an empty brand",
     description: "Remove a brand that has nothing in it (no Brain notes, websites, posts, Mini-Blogs, forms, funnels, publications, members or roles). Refused otherwise, and for an organization's last brand. Needs a reason.",
     inputSchema: { type: "object", properties: { organization: { type: "string" }, brand: { type: "string" }, reason: { type: "string" } }, required: ["organization", "brand", "reason"], additionalProperties: false },
-    readOnly: false,
+    effect: "delete",
+    undo: "create_brand (only empty brands can be removed)",
     available: admin,
     run: async (ctx, args) => {
       const target = await org(args.organization);
@@ -278,7 +280,7 @@ export const PLATFORM_ORG_TOOLS: Tool[] = [
       required: ["organization", "to_brand", "reason"],
       additionalProperties: false,
     },
-    readOnly: false,
+    effect: "admin",
     available: admin,
     run: async (ctx, args) => {
       const from = await org(args.organization);
@@ -326,7 +328,7 @@ export const PLATFORM_ORG_TOOLS: Tool[] = [
       required: ["to_organization", "to_brand", "reason"],
       additionalProperties: false,
     },
-    readOnly: false,
+    effect: "admin",
     available: admin,
     run: async (ctx, args) => {
       const to = await org(args.to_organization);
@@ -366,14 +368,15 @@ export const PLATFORM_ORG_TOOLS: Tool[] = [
     name: "delete_notes",
     title: "Delete notes",
     description:
-      "Delete notes from a brand's Brain (kind brain, with organization) or from the Master Brain (kind master). Deletes can be undone: restore_notes, or staff in the admin console → AI Agents. Master Brain notes are also withdrawn from brands they were pushed to. Use dry_run first. Up to 1000 per call. Needs a reason.",
+      "Delete notes from a brand's Brain (kind brain, with organization) or from the Master Brain (kind master). Deletes can be undone: restore_notes, or staff in the admin console → AI Agents MCP. Master Brain notes are also withdrawn from brands they were pushed to. Use dry_run first. Up to 1000 per call. Needs a reason.",
     inputSchema: {
       type: "object",
       properties: { kind: { type: "string", enum: ["brain", "master"] }, organization: { type: "string", description: "For kind brain." }, brand: { type: "string", description: "For kind brain: only this brand." }, ...selectionProps, reason: { type: "string" } },
       required: ["kind", "reason"],
       additionalProperties: false,
     },
-    readOnly: false,
+    effect: "delete",
+    undo: "restore_notes (or Console → AI Agents MCP → Deleted notes)",
     available: admin,
     run: async (ctx, args) => {
       const reason = reasonOf(args);
@@ -406,7 +409,7 @@ export const PLATFORM_ORG_TOOLS: Tool[] = [
     title: "List deleted notes",
     description: "Deleted notes that can be restored: a brand Brain's (kind brain, with organization) or the Master Brain's (kind master), newest first.",
     inputSchema: { type: "object", properties: { kind: { type: "string", enum: ["brain", "master"] }, organization: { type: "string" }, search: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 200 } }, required: ["kind"], additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: admin,
     run: async (_ctx, args) => {
       const take = Math.min(Math.max(Number(args.limit ?? 50) || 50, 1), 200);
@@ -426,7 +429,8 @@ export const PLATFORM_ORG_TOOLS: Tool[] = [
     title: "Restore deleted notes",
     description: "Bring deleted notes back: kind brain (with organization) or master, by note_ids (from delete_notes or list_deleted_notes). Needs a reason.",
     inputSchema: { type: "object", properties: { kind: { type: "string", enum: ["brain", "master"] }, organization: { type: "string" }, note_ids: { type: "array", items: { type: "string" } }, reason: { type: "string" } }, required: ["kind", "note_ids", "reason"], additionalProperties: false },
-    readOnly: false,
+    effect: "delete",
+    undo: "delete_notes",
     available: admin,
     run: async (ctx, args) => {
       const reason = reasonOf(args);

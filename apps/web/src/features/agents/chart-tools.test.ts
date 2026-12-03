@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { rawPrisma } from "@pubcommand/db";
 import type { AgentContext } from "./context";
 import { ToolError } from "./tool-kit";
+import { toolOffered } from "./tools";
 
 /**
  * ChartBuilder tools against the local database, on pasted CSV data (no market data provider): an
@@ -28,7 +29,7 @@ function orgCtx(permissions: string[], org: "A" | "B" = "A"): AgentContext {
   const brand = org === "A" ? { id: ids.brandA, name: "Alpha Trader", slug: `alpha-${suffix}` } : { id: ids.brandB, name: "Beta Trader", slug: `beta-${suffix}` };
   return {
     scope: "organization",
-    allowAdminActions: false,
+    level: "custom", effects: ["read", "write", "delete", "admin"], accessFromRole: true,
     organization: { id: organizationId, slug: `ch-${org.toLowerCase()}-${suffix}`, name: `Charts ${org}` },
     origin: "http://localhost:3000",
     host: "localhost:3000",
@@ -49,7 +50,7 @@ function orgCtx(permissions: string[], org: "A" | "B" = "A"): AgentContext {
   };
 }
 
-const platformCtx = (allowAdminActions: boolean): AgentContext => ({ ...orgCtx([]), scope: "platform", allowAdminActions, brands: [] });
+const platformCtx = (allowAdminActions: boolean): AgentContext => ({ ...orgCtx([]), scope: "platform", allowAdminActions, level: allowAdminActions ? "platform_admin" : "platform_viewer", effects: allowAdminActions ? ["read", "write", "delete", "admin"] : ["read"], brands: [] });
 
 beforeAll(async () => {
   execSync("pnpm exec prisma migrate deploy --schema prisma/schema", { cwd: new URL("../../../../../packages/db", import.meta.url).pathname, env: process.env, stdio: "ignore" });
@@ -71,20 +72,20 @@ afterAll(async () => {
 
 describe("chart tools", () => {
   it("are listed for anyone who can open ChartBuilder; platform agents change things only with admin changes", () => {
-    expect(CHART_TOOLS.every((t) => t.available(orgCtx(["charts.read"])))).toBe(true);
-    expect(CHART_TOOLS.every((t) => t.available(orgCtx(["charts.write"])))).toBe(true);
-    expect(CHART_TOOLS.some((t) => t.available(orgCtx([])))).toBe(false);
+    expect(CHART_TOOLS.every((t) => toolOffered(orgCtx(["charts.read"]), t))).toBe(true);
+    expect(CHART_TOOLS.every((t) => toolOffered(orgCtx(["charts.write"]), t))).toBe(true);
+    expect(CHART_TOOLS.some((t) => toolOffered(orgCtx([]), t))).toBe(false);
     const off = orgCtx(["charts.read"]);
     off.subject = { ...off.subject, entitledModuleIds: [] };
-    expect(CHART_TOOLS.some((t) => t.available(off))).toBe(false);
-    expect(CHART_TOOLS.filter((t) => t.available(platformCtx(false))).map((t) => t.name).sort()).toEqual(["chart_options", "get_chart", "list_charts"]);
-    expect(CHART_TOOLS.every((t) => t.available(platformCtx(true)))).toBe(true);
+    expect(CHART_TOOLS.some((t) => toolOffered(off, t))).toBe(false);
+    expect(CHART_TOOLS.filter((t) => toolOffered(platformCtx(false), t)).map((t) => t.name).sort()).toEqual(["chart_options", "get_chart", "list_charts"]);
+    expect(CHART_TOOLS.every((t) => toolOffered(platformCtx(true), t))).toBe(true);
   });
 
   it("refuses without access, and an organization argument from an organization agent", async () => {
     await expect(tool("create_chart").run(orgCtx([]), { ticker: "CSV", csv: CSV })).rejects.toThrow(/charts.read/);
     await expect(tool("list_charts").run(orgCtx(["charts.read"]), { organization: `ch-b-${suffix}` })).rejects.toThrow(/only for platform agents/);
-    await expect(tool("create_chart").run(platformCtx(false), { organization: `ch-a-${suffix}`, ticker: "CSV", csv: CSV })).rejects.toThrow(/admin changes/);
+    await expect(tool("create_chart").run(platformCtx(false), { organization: `ch-a-${suffix}`, ticker: "CSV", csv: CSV })).rejects.toThrow(/level does not let it make changes/);
   });
 
   it("lists the allowed values and the templates", async () => {

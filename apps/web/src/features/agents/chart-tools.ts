@@ -11,13 +11,13 @@ import { listProjects } from "../charts/data";
 import { todayIso } from "../charts/market";
 import { listTemplates, saveChart, type Scope } from "../charts/server";
 import { agentCan, pickBrand, type AgentContext } from "./context";
-import { ToolError, UUID, limit, str, type Tool } from "./tool-kit";
+import { ToolError, requireEffect, UUID, limit, str, type Tool } from "./tool-kit";
 
 /**
  * ChartBuilder (the charts app) for AI agents: list, read, make and change stock and data charts, and
  * get their file links. Organization agents work in their own organization's brands with the access a
  * person needs (charts.read or charts.write: everyone who can open ChartBuilder makes and saves charts).
- * Platform agents name the organization and save only with "Can make admin changes".
+ * Platform agents name the organization and save only at a level that allows changes (Platform Editor or Admin).
  *
  * The browser editor saves through a JSON server action, so the page tools cannot use it. These tools
  * take the bot API's short request (modules/charts/bot.ts: ticker, template, period, headline, …) or a
@@ -29,7 +29,7 @@ type Target = { scope: Scope & { actorId: string }; organizationName: string; sl
 
 async function target(ctx: AgentContext, args: Record<string, unknown>, write: boolean): Promise<Target> {
   if (ctx.scope === "platform") {
-    if (write && !ctx.allowAdminActions) throw new ToolError("This platform agent cannot make admin changes (read-only). A super admin can turn on \"Can make admin changes\" in the console.");
+    if (write) requireEffect(ctx, "write");
     const wanted = (str(args, "organization", 100) ?? "").trim().toLowerCase();
     if (!wanted) throw new ToolError("organization is required (slug or id).");
     const org = await rawPrisma().organization.findFirst({ where: { deletedAt: null, suspendedAt: null, NOT: { slug: CONSOLE_ORG_SLUG }, OR: [{ slug: wanted }, ...(UUID.test(wanted) ? [{ id: wanted }] : [])] }, select: { id: true, name: true, slug: true } });
@@ -44,7 +44,7 @@ async function target(ctx: AgentContext, args: Record<string, unknown>, write: b
   if (!ctx.subject.entitledModuleIds.includes("charts")) throw new ToolError("ChartBuilder is turned off for this organization.");
   const brand = pickBrand(ctx, args.brand);
   if (!brand) throw new ToolError(args.brand ? "No brand by that name you can work in. Call list_brands." : "This organization has no brands yet.");
-  if (!usable(ctx, brand.id)) throw new ToolError("You do not have access to ChartBuilder (charts.read). Ask an admin to change your access in AI Agents.");
+  if (!usable(ctx, brand.id)) throw new ToolError("You do not have access to ChartBuilder (charts.read). Ask an admin to change your access in AI Agents MCP.");
   return { scope: { organizationId: ctx.organization.id, brandId: brand.id, brandName: brand.name, actorId: ctx.agent.userId }, organizationName: ctx.organization.name, slug: ctx.organization.slug };
 }
 
@@ -53,7 +53,8 @@ function usable(ctx: AgentContext, brandId: string) {
   return agentCan(ctx, "charts.read", brandId) || agentCan(ctx, "charts.write", brandId);
 }
 const canRead = (ctx: AgentContext) => ctx.scope === "platform" || (ctx.subject.entitledModuleIds.includes("charts") && ctx.brands.some((brand) => usable(ctx, brand.id)));
-const canWrite = (ctx: AgentContext) => (ctx.scope === "platform" ? ctx.allowAdminActions : canRead(ctx));
+/** Changes: platform agents by their level (the gate in tools.ts); organization agents who can use Charts. */
+const canWrite = (ctx: AgentContext) => (ctx.scope === "platform" ? true : canRead(ctx));
 
 /** A link on the organization's own host: file links answer only there. */
 function orgUrl(ctx: AgentContext, slug: string, pathname: string, search?: string): string {
@@ -185,7 +186,7 @@ export const CHART_TOOLS: Tool[] = [
     description:
       "Everything create_chart and update_chart accept: periods, intervals, sizes (pixels), chart types, performance colors, compare modes, headline tokens, the organization's templates and the brand's projects, plus the rules for figures.",
     inputSchema: { type: "object", properties: { ...where }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: canRead,
     run: async (ctx, args) => {
       const t = await target(ctx, args, false);
@@ -227,7 +228,7 @@ export const CHART_TOOLS: Tool[] = [
       properties: { ...where, project: { type: "string", description: "Only this project (id or name)." }, search: { type: "string", description: "Words in the name or ticker." }, limit: { type: "integer", minimum: 1, maximum: 100 } },
       additionalProperties: false,
     },
-    readOnly: true,
+    effect: "read",
     available: canRead,
     run: async (ctx, args) => {
       const t = await target(ctx, args, false);
@@ -260,7 +261,7 @@ export const CHART_TOOLS: Tool[] = [
     title: "Get a chart",
     description: "One chart: its settings (ticker, period, template, type, size, title, headline…), the figures the data produced, warnings, the editor link and file links (PNG, JPG, SVG, PDF). include_spec adds the full chart spec.",
     inputSchema: { type: "object", properties: { ...where, chart_id: { type: "string" }, include_spec: { type: "boolean" } }, required: ["chart_id"], additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: canRead,
     run: async (ctx, args) => {
       const t = await target(ctx, args, false);
@@ -274,7 +275,7 @@ export const CHART_TOOLS: Tool[] = [
     description:
       "Make and save a chart in ChartBuilder from a ticker and a template plus optional fields (see chart_options), or from a full spec. PubCommand fetches the market data, computes every figure and returns them with the file links.",
     inputSchema: { type: "object", properties: { ...where, ...chartFields, spec: { type: "object", description: "Instead of the fields: a full chart spec (from get_chart include_spec)." } }, additionalProperties: false },
-    readOnly: false,
+    effect: "write",
     available: canWrite,
     run: async (ctx, args) => {
       const t = await target(ctx, args, true);
@@ -293,7 +294,7 @@ export const CHART_TOOLS: Tool[] = [
     description:
       "Change a saved chart: send only the fields to change (the rest keep their values), a template to restyle it, or a full spec. The data is fetched again and every figure recomputed.",
     inputSchema: { type: "object", properties: { ...where, chart_id: { type: "string" }, ...chartFields, spec: { type: "object", description: "Instead of the fields: the whole new chart spec." } }, required: ["chart_id"], additionalProperties: false },
-    readOnly: false,
+    effect: "write",
     available: canWrite,
     run: async (ctx, args) => {
       const t = await target(ctx, args, true);

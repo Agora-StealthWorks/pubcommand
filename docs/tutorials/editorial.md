@@ -59,7 +59,7 @@ Change the stages under **Setup → Field options**.
 - Upload a CSV of send results to see open and click rates by week or month.
 - **What's working** ranks your best recent sends.
 
-An AI assistant connected to PubCommand (see **AI Agents**) can also add, move, edit and remove events, issues and promos for you, with the same rights you have.
+An AI assistant connected to PubCommand (see **AI Agents MCP**) can also add, move, edit and remove events, issues and promos for you, with the same rights you have.
 
 ## Troubleshooting
 

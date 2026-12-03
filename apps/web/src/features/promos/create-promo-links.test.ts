@@ -117,7 +117,8 @@ describe("agent tools that create promos", () => {
   const send = ISPY_TOOLS.find((t) => t.name === "ispy_send_to_analyzer")!;
   const ctx = {
     scope: "platform",
-    allowAdminActions: true,
+    level: "platform_admin",
+    effects: ["read", "write", "delete", "admin"],
     organization: { id: "00000000-0000-4000-8000-000000000001", slug: "pubcommand-console", name: "Console" },
     brands: [{ id: "00000000-0000-4000-8000-000000000002", name: "PubCommand", slug: "pubcommand" }],
     agent: { id: "a", name: "Agent", platform: "claude", userId: "u", ownerUserId: "u" },
