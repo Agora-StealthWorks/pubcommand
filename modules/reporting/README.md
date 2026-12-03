@@ -1,7 +1,8 @@
 # Reporting (module `reporting`)
 
-The organization side of Reporting: **Joe's Live Boards** (`/reporting/live`), **Sales** (`/reporting`) and **Pub Size** (`/reporting/pub-size`). Finance brands
-only (the app card is finance-only and `reportingAccess()` refuses other brands). Permission `reporting.read`; plan
+The organization side of Reporting: **Joe's Live Boards** (`/reporting/live`), **Sales** (`/reporting`) and **Pub Size** (`/reporting/pub-size`). Finance and
+health brands (the app card is finance and health, and `reportingAccess()` refuses general brands), so health brands get
+Joe's Live Boards and Pub Size too. Permission `reporting.read`; plan
 entitlement `reporting`. It is on wherever Track Record is (the migration that added it copied Track Record's plans,
 switches and role grants); admins change it per role and per person like any app.
 
@@ -13,9 +14,12 @@ switches and role grants); admins change it per role and per person like any app
   codes that are in Promo Analyzer link to the promo. Pages refresh once a minute. **Everyone with Reporting sees every
   board** by default; a board that is **locked** (Sources) shows its top-line numbers to everyone and its full board only
   to members of its linked organization. Code: `features/live-reporting`; how feeds are read: `docs/REPORTING.md`.
-- **Sales: every organization's sales**, like the console (Stephen, 2026-12-02): the same report (filters, Pub type
-  buttons, Group by Creative code / Pub / Affiliate, totals, sortable columns, row breakdowns). The ◆ Promo Analyzer
+- **Sales: every organization's sales**, like the console (Stephen, 2026-12-02): the same report (filters, Market and
+  Pub type buttons, Group by Creative code / Pub / Affiliate, totals, sortable columns, row breakdowns). The ◆ Promo Analyzer
   mark links only the organization's own promos (the ones it can open).
+- **Sales opens on the organization's market** (Stephen, 2026-12-03): a finance brand on **Financial**, a health brand on
+  **Health** (`reportingAccess()` returns it from the brand's niche), with **All** and the other market one click away.
+  The console opens on All. How a row's market is decided: `docs/REPORTING.md`.
 - **The ◆ Promo Analyzer mark reads the promo's code records** (`promo_codes`, creative or alias; `features/reporting/promo-links.ts`),
   never the free-text `promos.promo_code`. Every way a promo gets a creative code writes those records: the upload and
   Details form (`setCreativeCode`), and VidRipper/Intel captures, Intel emails, iSpy hand-offs and the OxfordHub import

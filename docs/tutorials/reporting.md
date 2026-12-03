@@ -32,8 +32,9 @@ The numbers come from PubCommand's daily reports; nobody in your organization ne
 ## See sales
 1. Open **Reporting** in the sidebar. **Sales** opens.
 2. Pick the dates at the top (it starts on **Yesterday**), and any filters you want.
-3. Choose **Group by**: Creative code, Pub or Affiliate. Affiliates show by their name in **Publications**: a sheet name that is another name of a publisher or brand (for example a brand that was folded into another) shows under that record.
-4. Click a row to see its breakdown. Click a column name to sort.
+3. Under **Market**, pick **Financial**, **Health** or **All**. It starts on your organization's own market: financial brands see Financial sales, health brands see Health sales. Click **All** to see everything.
+4. Choose **Group by**: Creative code, Pub or Affiliate. Affiliates show by their name in **Publications**: a sheet name that is another name of a publisher or brand (for example a brand that was folded into another) shows under that record.
+5. Click a row to see its breakdown. Click a column name to sort.
 
 ## See list sizes
 1. Open **Reporting**, then **Pub Size**.
@@ -52,5 +53,7 @@ The numbers come from PubCommand's daily reports; nobody in your organization ne
 **Why isn't my publication under Org only?** Org only shows publications linked to your organization in PubCommand's Publications registry. Click **All** to find it, and ask PubCommand support to link it.
 
 **A promo is in Promo Analyzer but has no ◆. Why?** Make sure the report is grouped by **Creative code** (the ◆ only shows there) and that the promo has that creative code saved (on the promo's **Details**, or on its VidRipper page). Spaces and dashes don't matter. Promos captured before December 2, 2026 may need a platform admin to run **Fill promo record** once.
+
+**Why do I only see financial (or health) sales?** Sales starts on your organization's market. Click **All** under **Market** to see every sale, or the other market to see only that one.
 
 **Can I change where the numbers come from?** No. The sources are set up by the PubCommand team for everyone.

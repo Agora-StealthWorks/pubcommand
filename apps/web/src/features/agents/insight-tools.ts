@@ -10,7 +10,7 @@ import { loadPromoModelView } from "../promo-model/view";
 import { OWNER_VISIBLE } from "../promo-model/visibility";
 import { currentAnalysisRow } from "../promos/current";
 import { latestResults, listPerformance } from "../promos/insights";
-import { FILTER_KEYS, GROUPS, PUB_TYPES, parseView, salesBreakdown, salesReport, type Group } from "../reporting/queries";
+import { FILTER_KEYS, GROUPS, MARKETS, PUB_TYPES, parseView, salesBreakdown, salesReport, type Group } from "../reporting/queries";
 import { brandServices, statInput, tradesFor, trackedEntries } from "../trackrecord/record/data";
 import { agentCan, pickBrand, type AgentContext } from "./context";
 import { movingFactors, pct100, predictionJson, pullJson, registryJson, tierLabelOfRank } from "./promo-model-json";
@@ -419,6 +419,7 @@ const salesFilterArgs = {
   from: { type: "string", description: "YYYY-MM-DD (New York). Default: yesterday." },
   to: { type: "string", description: "YYYY-MM-DD (New York). Default: same as from." },
   pub_type: { type: "string", enum: PUB_TYPES.map((p) => p.key), description: "all, front (Front-End), back (Back-End) or product." },
+  market: { type: "string", enum: MARKETS.map((m) => m.key), description: "all (default), financial or health: the affiliate's publisher in Publications." },
   ...Object.fromEntries(FILTER_KEYS.map((f) => [f.key, { type: "array", items: { type: "string" }, description: `Only these ${f.label} values.` }])),
 };
 
@@ -427,6 +428,7 @@ function salesView(args: Record<string, unknown>) {
     from: str(args, "from", 10),
     to: str(args, "to", 10),
     ptype: str(args, "pub_type", 20),
+    mkt: str(args, "market", 20),
     group: str(args, "group", 20),
     sort: "revenue",
     dir: "desc",
