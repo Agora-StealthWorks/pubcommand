@@ -18,7 +18,7 @@ summary: Keep what your team knows (style guides, offers, what worked) in one pl
 
 ## Find your way around
 
-*You'll see:* your brand's folders on the left with note counts, **Ask the Brain** at the top, and **Recently updated** notes. Tabs: **Home**, **Ask the Brain**, **Graph**, **+ New note**, **Import**.
+*You'll see:* your brand's folders on the left with note counts, **Ask the Brain** at the top, and **Recently updated** notes. Tabs: **Home**, **Ask the Brain**, **Map**, **Graph**, **+ New note**, **Import**. **Map** shows everything your Brain knows as a 3D star map (see "See how your Brain connects with the Brain Map").
 
 ## Add a note
 

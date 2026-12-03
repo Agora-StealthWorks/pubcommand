@@ -39,6 +39,36 @@ Console page `/brain/conflicts` (`platform.brain.manage`). Publication Setup fac
 - **Rectify**: correct the passage inline, or an AI rewrite of the note a person reviews and saves (both set `editedAt`, re-sync push-down, re-check); mark the note outdated (kept, flagged on its page, skipped by Ask and checks; restorable); dismiss with a reason; or "Setup is wrong": a link to the entity in the org's Publication Setup plus the existing impersonation form. The console never edits org data.
 - **AI usage**: console checks belong to no organization, so like main-Brain Ask they are not written to an org's usage log; usage is stored on `main_brain_conflict_checks.ai_usage` and logged to the server log.
 
+## Brain Map
+
+A 3D star map of the Brain (`apps/web/src/features/brain-map`). Organizations open it at Brain → **Map**
+(`/knowledge/map`); platform staff open the PubCommand-wide map at console **Master Brain → Brain → Map** (`/brain/map`,
+`platform.brain.manage`).
+
+- **Tree.** Publishing industry (center) → niches (Finance, Health, General) → publishing groups (registry publishers
+  of type `GROUP`; a publisher's group is its nearest `GROUP` ancestor, else **External** in its feed's niche) →
+  publishers → brands → publications → gurus (any editor role) and contributors (contributor only), promos and notes.
+  Every name is read from its record; nothing is copied or created.
+- **Notes** sit on the record their title or folder names (`NameIndex`: longest registry name or alias; pub codes only
+  in capitals), else on the note's brand's registry brand (`ispy_brands.linked_brand_id`), else their niche.
+- **Promos** sit on `publication_ref_id`, else `publisher_ref_id`, else **Needs review**. Result colors come from the
+  Promo Model tier (`reportingPerformance`): top/upper → Winning, middle → Average, lower/bottom → Under-performing,
+  unmeasured → Not measured yet (best performers count as Winning); `ownership = external` → Market promo.
+- **Organization map** (`loadOrgMap`): the brand scope's notes (`scopeWhere`), its own promos (`ownerWhere`), market
+  promos it may read (`MARKET_WHERE` + `MARKET_VISIBLE`, top 1,500), registry publishers and publications linked to the
+  organization or to those promos (plus their group chain), minus publishers hidden from other organizations. It never
+  names or counts the Master Brain and carries no access data.
+- **Console map** (`loadMasterMap`): the whole registry, every promo (newest 6,000) and every Master Brain note
+  (newest 8,000), each with **who has it**: registry rows by `linked_organization_id`; gurus by their publications;
+  promos by owner, effective visibility `all` → every organization, `platform` → Master Brain only; notes by push
+  scope (`ALL` → organizations with a brand in the niche, General → everyone; `SELECTED` → target organizations) plus
+  the origin organization. **Color by → Organization access** colors it; clicking an organization lights up its area.
+- **Live.** The page polls a version stamp (`masterMapVersion` / `orgMapVersion`: counts and last `updated_at` of
+  notes, promos and registry rows) every 30 seconds while visible and refreshes when it changes. Positions are seeded
+  by record id, so stars keep their place.
+- **Pure builder** `build.ts` (`buildBrainMap`, `noteAccess`, `resultOfTier`), tested in `build.test.ts`. Local
+  viewport check: `/viewport/admin/brain-map` and `/viewport/org/brain-map` (made-up sample, `sample.ts`).
+
 ## Pure code here (unit tested)
 - `visibility.ts`: the brand rule, best-practice marker, labels.
 - `main-brain.ts`: keys, learn-up decision, push targets and plan, provenance text, entity matching.
