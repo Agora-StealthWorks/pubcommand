@@ -521,7 +521,7 @@ const MAILING_TOOLS: Tool[] = [
     description:
       "Agora's results for email sends (Reporting → Mailings) for a mail-date range: mailed, open rate %, click rate % (unique clickers ÷ mailed), revenue (dollars) and revenue per 1,000 mailed, with totals. Group by send (subject, list, sender), list, pub, sender, offer or day; sort by revenue (default), rpm, click, open, mailed or date. Use for subject lines, list and offer performance, and how our sends did. Platform only.",
     inputSchema: { type: "object", properties: { ...mailArgs, sort: { type: "string", enum: [...MAIL_SORTS], description: "revenue (default), rpm (per 1,000 mailed), click, open, mailed, sends, date, or key (the subject or name)." }, dir: { type: "string", enum: ["desc", "asc"], description: "Default desc (highest first)." }, limit: { type: "integer", minimum: 1, maximum: 100, description: "Rows to list (default 25); totals cover every row." } }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: (ctx) => ctx.scope === "platform",
     run: async (_ctx, args) => {
       const view = mailView(args);
@@ -552,7 +552,7 @@ const MAILING_TOOLS: Tool[] = [
     title: "One Agora send",
     description: "One send from mailings_report (by send_id): its numbers, its offers (revenue and owner), the same list's weighted rates over the 30 days before, and the iSpy emails matched to it. Platform only.",
     inputSchema: { type: "object", properties: { send_id: { type: "string", description: "send_id from mailings_report." } }, required: ["send_id"], additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: (ctx) => ctx.scope === "platform",
     run: async (_ctx, args) => {
       const id = str(args, "send_id", 40)?.trim() ?? "";
