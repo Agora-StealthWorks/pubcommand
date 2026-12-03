@@ -8,12 +8,12 @@ import type { ScoringState } from "../promo-model/view-types";
 import { agentCan, type AgentContext } from "./context";
 import { platformOrganization } from "./insight-tools";
 import { predictionJson, topFactors } from "./promo-model-json";
-import { ToolError, UUID, str, type Tool } from "./tool-kit";
+import { ToolError, requireEffect, UUID, str, type Tool } from "./tool-kit";
 
 /**
  * Promo Model v1 for AI agents. `promo_model_get` reads a promo's prediction, copy factors, versions and codes (platform
  * callers and organization agents with promo.read; never sales or revenue). `promo_model_score` starts a Score now run
- * in the background: platform agents with "Can make admin changes" only, with a reason in the platform audit log.
+ * in the background: Platform Admin agents only, with a reason in the platform audit log.
  */
 
 const TOP_FACTORS = 15;
@@ -65,7 +65,7 @@ export const PROMO_MODEL_TOOLS: Tool[] = [
       required: ["promo_id"],
       additionalProperties: false,
     },
-    readOnly: true,
+    effect: "read",
     available: (ctx) => ctx.scope === "platform" || ctx.brands.some((brand) => agentCan(ctx, "promo.read", brand.id)),
     run: async (ctx, args) => {
       const found = await findPromo(ctx, args, promoIdOf(args), "promo.read");
@@ -104,17 +104,18 @@ export const PROMO_MODEL_TOOLS: Tool[] = [
     name: "promo_model_score",
     title: "Promo Model: score a promo now",
     description:
-      "Platform agents with \"Can make admin changes\": start a Score now run of a promo (or one of its versions) in the background, like the Score now button. The pipeline decides pre_mail vs backtest (a promo that already mailed is a backtest). Returns at once with started true, or false when this promo is already being scored; read the result later with promo_model_get. Needs a reason (platform audit log).",
+      "Platform Admin agents: start a Score now run of a promo (or one of its versions) in the background, like the Score now button. The pipeline decides pre_mail vs backtest (a promo that already mailed is a backtest). Returns at once with started true, or false when this promo is already being scored; read the result later with promo_model_get. Needs a reason (platform audit log).",
     inputSchema: {
       type: "object",
       properties: { ...orgArg, promo_id: { type: "string", description: "The promo's id (promo_search)." }, version_id: { type: "string", description: "Optional: the version to score. Default: the current version." }, reason: { type: "string", description: "Why (kept in the platform audit log)." } },
       required: ["organization", "promo_id", "reason"],
       additionalProperties: false,
     },
-    readOnly: false,
-    available: (ctx) => ctx.scope === "platform" && ctx.allowAdminActions,
+    effect: "admin",
+    available: (ctx) => ctx.scope === "platform",
     run: async (ctx, args) => {
-      if (ctx.scope !== "platform" || !ctx.allowAdminActions) throw new ToolError('This platform agent cannot make admin changes (read-only). A super admin can turn on "Can make admin changes" in the console.');
+      if (ctx.scope !== "platform") throw new ToolError("This tool is for platform agents.");
+      requireEffect(ctx, "admin");
       const reason = str(args, "reason", 500)?.trim();
       if (!reason || reason.length < 5) throw new ToolError("reason is required: say briefly why (it goes in the audit log).");
       const found = await findPromo(ctx, args, promoIdOf(args), null);

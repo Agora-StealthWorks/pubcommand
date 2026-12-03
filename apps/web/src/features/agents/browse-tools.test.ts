@@ -91,19 +91,20 @@ describe("viewing as a role only ever narrows access", () => {
 });
 
 describe("read-only passes", () => {
-  const base = { u: "user", o: "org", h: "console", a: "agent", t: "token", b: null };
+  const base = { u: "user", o: "org", h: "console", a: "agent", t: "token", b: null, l: "platform_viewer" };
 
-  it("carry the role only read-only and never with full access", () => {
-    expect(readAgentPass(makeAgentPass({ ...base, s: false, r: "user", v: true }))).toMatchObject({ r: "user", v: true, s: false });
-    expect(readAgentPass(makeAgentPass({ ...base, s: true, r: "user", v: true }))).toBeNull();
-    expect(readAgentPass(makeAgentPass({ ...base, s: false, r: "user" }))).toBeNull();
-    expect(readAgentPass(makeAgentPass({ ...base, s: false, r: "", v: true }))).toBeNull();
+  it("carry the role only read-only, and always the level", () => {
+    expect(readAgentPass(makeAgentPass({ ...base, r: "user", v: true }))).toMatchObject({ r: "user", v: true, l: "platform_viewer" });
+    expect(readAgentPass(makeAgentPass({ ...base, r: "user" }))).toBeNull();
+    expect(readAgentPass(makeAgentPass({ ...base, r: "", v: true }))).toBeNull();
+    expect(readAgentPass(makeAgentPass({ ...base, l: "" }))).toBeNull();
   });
 
-  it("the bridge drops full access when viewing as a role", () => {
-    const agent: BridgeAgent = { userId: "user", agentId: "agent", tokenId: "token", homeOrganizationId: "console", organizationId: "org", organizationSlug: "acme", brandId: null, fullAccess: true, role: "editor" };
-    expect(readAgentPass(agentPassFor(agent))).toMatchObject({ s: false, r: "editor", v: true });
-    expect(readAgentPass(agentPassFor({ ...agent, role: null, viewOnly: true }))).toMatchObject({ s: true, v: true });
+  it("the bridge makes viewing as a role read-only and sends the level, never full access", () => {
+    const agent: BridgeAgent = { userId: "user", agentId: "agent", tokenId: "token", homeOrganizationId: "console", organizationId: "org", organizationSlug: "acme", brandId: null, level: "platform_admin", effects: ["read", "write", "delete", "admin"], anyBrand: true, role: "editor" };
+    expect(readAgentPass(agentPassFor(agent))).toMatchObject({ l: "platform_admin", r: "editor", v: true });
+    expect(readAgentPass(agentPassFor(agent))).not.toHaveProperty("s");
+    expect(readAgentPass(agentPassFor({ ...agent, role: null, viewOnly: true }))).toMatchObject({ l: "platform_admin", v: true });
     expect(readAgentPass(agentPassFor({ ...agent, role: null }))?.v).toBeUndefined();
   });
 });
@@ -125,6 +126,8 @@ describe("what read-only browsing may open", () => {
 const ctx = (scope: "organization" | "platform") =>
   ({
     scope,
+    level: scope === "platform" ? "platform_viewer" : "org_viewer",
+    effects: ["read"],
     allowAdminActions: false,
     organization: { id: "org", slug: "acme", name: "Acme" },
     origin: "http://acme.localhost",
@@ -145,7 +148,7 @@ describe("browse tools", () => {
       expect(orgTools).not.toContain(name);
       expect(platformTools).toContain(name);
     }
-    expect(BROWSE_TOOLS.every((tool) => tool.readOnly)).toBe(true);
+    expect(BROWSE_TOOLS.every((tool) => tool.effect === "read")).toBe(true);
   });
 
   it("refuse organization agents even when called directly, and as_role on open_page", async () => {

@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { rawPrisma } from "@pubcommand/db";
 import type { AgentContext } from "./context";
 import { ToolError } from "./tool-kit";
+import { toolOffered } from "./tools";
 
 /**
  * The calendar tools against the local database: an organization agent works only in its own
@@ -29,7 +30,7 @@ function orgCtx(permissions: string[], org: "A" | "B" = "A"): AgentContext {
   const brand = org === "A" ? { id: ids.brandA, name: "Alpha Trader", slug: `alpha-${suffix}` } : { id: ids.brandB, name: "Beta Trader", slug: `beta-${suffix}` };
   return {
     scope: "organization",
-    allowAdminActions: false,
+    level: "custom", effects: ["read", "write", "delete", "admin"], allowAdminActions: false,
     organization: { id: organizationId, slug: `cal-${org.toLowerCase()}-${suffix}`, name: `Cal ${org}` },
     origin: "http://localhost:3000",
     host: "localhost:3000",
@@ -51,7 +52,7 @@ function orgCtx(permissions: string[], org: "A" | "B" = "A"): AgentContext {
 }
 
 function platformCtx(allowAdminActions: boolean): AgentContext {
-  return { ...orgCtx([]), scope: "platform", allowAdminActions, brands: [] };
+  return { ...orgCtx([]), scope: "platform", allowAdminActions, level: allowAdminActions ? "platform_admin" : "platform_viewer", effects: allowAdminActions ? ["read", "write", "delete", "admin"] : ["read"], brands: [] };
 }
 
 const RW = ["editorial.read", "editorial.write"];
@@ -83,21 +84,21 @@ beforeEach(() => {
 describe("calendar tools: who gets them", () => {
   it("are listed by permission: read tools with editorial.read, changes with editorial.write", () => {
     const reader = orgCtx(["editorial.read"]);
-    expect(CALENDAR_TOOLS.filter((t) => t.available(reader)).map((t) => t.name).sort()).toEqual(["calendar_get", "calendar_list", "calendar_options", "calendar_trash"]);
-    expect(CALENDAR_TOOLS.every((t) => t.available(orgCtx(RW)))).toBe(true);
-    expect(CALENDAR_TOOLS.some((t) => t.available(orgCtx([])))).toBe(false);
+    expect(CALENDAR_TOOLS.filter((t) => toolOffered(reader, t)).map((t) => t.name).sort()).toEqual(["calendar_get", "calendar_list", "calendar_options", "calendar_trash"]);
+    expect(CALENDAR_TOOLS.every((t) => toolOffered(orgCtx(RW), t))).toBe(true);
+    expect(CALENDAR_TOOLS.some((t) => toolOffered(orgCtx([]), t))).toBe(false);
     const off = orgCtx(RW);
     off.subject = { ...off.subject, entitledModuleIds: [] };
-    expect(CALENDAR_TOOLS.some((t) => t.available(off))).toBe(false);
-    expect(CALENDAR_TOOLS.filter((t) => t.available(platformCtx(false))).every((t) => t.readOnly)).toBe(true);
-    expect(CALENDAR_TOOLS.every((t) => t.available(platformCtx(true)))).toBe(true);
+    expect(CALENDAR_TOOLS.some((t) => toolOffered(off, t))).toBe(false);
+    expect(CALENDAR_TOOLS.filter((t) => toolOffered(platformCtx(false), t)).every((t) => t.effect === "read")).toBe(true);
+    expect(CALENDAR_TOOLS.every((t) => toolOffered(platformCtx(true), t))).toBe(true);
   });
 
   it("refuses changes without editorial.write, and an organization argument from an organization agent", async () => {
     await expect(tool("calendar_create").run(orgCtx(["editorial.read"]), { kind: "event", fields: { name: "Nope" } })).rejects.toThrow(/editorial.write/);
     await expect(tool("calendar_list").run(orgCtx([]), {})).rejects.toThrow(/editorial.read/);
     await expect(tool("calendar_list").run(orgCtx(RW), { organization: `cal-b-${suffix}` })).rejects.toThrow(/only for platform agents/);
-    await expect(tool("calendar_create").run(platformCtx(false), { organization: `cal-a-${suffix}`, kind: "event", fields: { name: "Nope" } })).rejects.toThrow(/admin changes/);
+    await expect(tool("calendar_create").run(platformCtx(false), { organization: `cal-a-${suffix}`, kind: "event", fields: { name: "Nope" } })).rejects.toThrow(/level does not let it make changes/);
     expect(await db.calendarEvent.count({ where: { organizationId: ids.orgA, name: "Nope" } })).toBe(0);
   });
 

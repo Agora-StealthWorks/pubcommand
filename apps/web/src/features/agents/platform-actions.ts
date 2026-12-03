@@ -1,7 +1,7 @@
 "use server";
 
-import { isAgentPlatform, platformFromClientName, defaultAgentName } from "@pubcommand/core";
-import { appendPlatformAudit, createPlatformAgent, rawPrisma, removeAgentMember, tenantDb } from "@pubcommand/db";
+import { isAgentLevel, isAgentPlatform, platformFromClientName, defaultAgentName, PLATFORM_LEVELS, type AgentLevel } from "@pubcommand/core";
+import { agentLevelColumns, appendPlatformAudit, createPlatformAgent, rawPrisma, removeAgentMember, tenantDb } from "@pubcommand/db";
 import { redirect } from "next/navigation";
 import { superAdminCtx } from "./platform-access";
 import type { NewKeyState } from "./actions";
@@ -35,6 +35,16 @@ async function platformAgent(consoleOrganizationId: string, agentId: string) {
   return tenantDb(consoleOrganizationId).aiAgent.findFirst({ where: { id: agentId, scope: "platform", removedAt: null } });
 }
 
+/**
+ * The platform level a console form picked: a `level` field (platform_viewer, platform_editor,
+ * platform_admin), else the older "Can make admin changes" checkbox (Platform Admin or Viewer).
+ */
+function platformLevelFromForm(formData: FormData): AgentLevel {
+  const wanted = String(formData.get("level") ?? "");
+  if (isAgentLevel(wanted) && PLATFORM_LEVELS.includes(wanted) && wanted !== "custom") return wanted;
+  return formData.get("allowAdminActions") === "on" ? "platform_admin" : "platform_viewer";
+}
+
 export async function createPlatformAgentWithKey(_previous: NewKeyState, formData: FormData): Promise<NewKeyState> {
   const ctx = await superAdminCtx();
   if (!ctx) return { ok: false, error: "Only super admins can add platform agents." };
@@ -49,7 +59,7 @@ export async function createPlatformAgentWithKey(_previous: NewKeyState, formDat
       name,
       platform,
       connection: "key",
-      allowAdminActions: formData.get("allowAdminActions") === "on",
+      level: platformLevelFromForm(formData),
       actorId: ctx.userId,
     });
     const key = await issueAgentToken({ organizationId: ctx.consoleOrganizationId, agentId: created.agentId, kind: "key", createdById: ctx.userId });
@@ -101,10 +111,10 @@ export async function updatePlatformAgent(formData: FormData) {
   const name = text(formData, "name", 80).replace(/\s+/g, " ");
   const platform = text(formData, "platform", 20);
   if (!name || !isAgentPlatform(platform)) redirect(back(path, "error", "Give it a name and a platform."));
-  const allowAdminActions = formData.get("allowAdminActions") === "on";
-  await db.aiAgent.updateMany({ where: { id: agent.id }, data: { name, platform, allowAdminActions } });
+  const levelColumns = agentLevelColumns({ scope: "platform", level: platformLevelFromForm(formData) });
+  await db.aiAgent.updateMany({ where: { id: agent.id }, data: { name, platform, ...levelColumns } });
   await rawPrisma().user.update({ where: { id: agent.userId }, data: { name } });
-  await appendPlatformAudit({ actorId: ctx.userId, action: "agents.platform_agent.updated", targetType: "ai_agent", targetId: agent.id, metadata: { name, platform, allowAdminActions } });
+  await appendPlatformAudit({ actorId: ctx.userId, action: "agents.platform_agent.updated", targetType: "ai_agent", targetId: agent.id, metadata: { name, platform, level: levelColumns.level } });
   redirect(back(path, "notice", "Saved."));
 }
 
@@ -138,7 +148,7 @@ export async function approvePlatformConnection(formData: FormData) {
           name: text(formData, "name", 80) || `${defaultAgentName(me?.name, ctx.email, platform)} (Platform)`,
           platform,
           connection: "oauth",
-          allowAdminActions: formData.get("allowAdminActions") === "on",
+          level: platformLevelFromForm(formData),
           actorId: ctx.userId,
         })
       ).agentId;

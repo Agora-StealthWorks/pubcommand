@@ -46,7 +46,7 @@ export const USAGE_TOOLS: Tool[] = [
     description:
       "How PubCommand is used across every organization over the last N days: active people (today, 7d, 30d), sign-ins, time in the app, page views, things made or changed, bandwidth, the most popular apps, the most active people and organizations, and the daily trend.",
     inputSchema: { type: "object", properties: { ...daysArg }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async (_ctx, args) => {
       const days = clampDays(args.days);
@@ -67,7 +67,7 @@ export const USAGE_TOOLS: Tool[] = [
     title: "Usage by app",
     description: "Every app (and console page) ranked by time spent: people, views, things made or changed, AI tokens, bandwidth and the busiest pages. Filter by organization.",
     inputSchema: { type: "object", properties: { ...daysArg, ...orgArg }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async (_ctx, args) => {
       const org = await orgFilter(str(args, "organization", 100));
@@ -79,7 +79,7 @@ export const USAGE_TOOLS: Tool[] = [
     title: "Most active people",
     description: "People ranked by time in the app: sign-ins, days active, time, page views, things made or changed, top apps and last seen. Filter by organization.",
     inputSchema: { type: "object", properties: { ...daysArg, ...orgArg, limit: { type: "integer", minimum: 1, maximum: 100 } }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async (_ctx, args) => {
       const org = await orgFilter(str(args, "organization", 100));
@@ -91,7 +91,7 @@ export const USAGE_TOOLS: Tool[] = [
     title: "One person's usage",
     description: "One person's sign-ins (all time and in range, recent ones with method and device), days active, time per app, things made, last active, and their idle sign-out time.",
     inputSchema: { type: "object", properties: { user: { type: "string", description: "Email or user id." }, ...daysArg }, required: ["user"], additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async (_ctx, args) => {
       const person = await personFilter(str(args, "user", 200));
@@ -121,7 +121,7 @@ export const USAGE_TOOLS: Tool[] = [
       },
       additionalProperties: false,
     },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async (_ctx, args) => {
       const [org, person] = await Promise.all([orgFilter(str(args, "organization", 100)), personFilter(str(args, "user", 200))]);
@@ -143,7 +143,7 @@ export const USAGE_TOOLS: Tool[] = [
     title: "Servers and storage",
     description: "Web server memory and CPU (latest sample per instance, average and peak over the range, hourly peaks), the database size and its largest tables.",
     inputSchema: { type: "object", properties: { days: { type: "integer", minimum: 1, maximum: 30 } }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async (_ctx, args) => {
       const health = await serverHealth(clampDays(args.days, 7));
@@ -155,7 +155,7 @@ export const USAGE_TOOLS: Tool[] = [
     title: "Search the Operations Brain",
     description: "Full-text search of the Operations Brain: strategic notes about how the business runs (marketing tactics, copy, strategy trends, how people work), written nightly from usage, plus the Reference notes on how PubCommand works today (every app, the platform, AI agents, usage). Separate from the Master Brain's marketing notes.",
     inputSchema: { type: "object", properties: { query: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 50 } }, required: ["query"], additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async (_ctx, args) => {
       const query = str(args, "query", 300)?.trim();
@@ -169,7 +169,7 @@ export const USAGE_TOOLS: Tool[] = [
     title: "List Operations Brain notes",
     description: "Operations Brain notes, newest period first: daily reads, weekly strategy notes and notes by staff or agents. kind=reference lists how PubCommand works (synced from its docs, in folders: Start here, Platform, Apps, AI agents, Usage & insights); start with \"How PubCommand works (start here)\".",
     inputSchema: { type: "object", properties: { kind: { type: "string", enum: [...OPS_KINDS] }, limit: { type: "integer", minimum: 1, maximum: 100 } }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async (_ctx, args) => {
       const kind = oneOf(args, "kind", OPS_KINDS);
@@ -182,7 +182,7 @@ export const USAGE_TOOLS: Tool[] = [
     title: "Read an Operations Brain note",
     description: "One Operations Brain note in full, with the numbers it was written from.",
     inputSchema: { type: "object", properties: { note_id: { type: "string" } }, required: ["note_id"], additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async (_ctx, args) => {
       const note = await getOpsNote(uuid(args, "note_id")!);
@@ -195,7 +195,7 @@ export const USAGE_TOOLS: Tool[] = [
     title: "Save an Operations Brain note",
     description: "Add a strategic note to the Operations Brain (marketing, copy, strategy, how people work), or update one (note_id). Updating a nightly note stops the job from rewriting it.",
     inputSchema: { type: "object", properties: { title: { type: "string" }, body: { type: "string", description: "Markdown." }, note_id: { type: "string" } }, required: ["title", "body"], additionalProperties: false },
-    readOnly: false,
+    effect: "write",
     available: platform,
     run: async (ctx, args) => {
       const title = str(args, "title", 200)?.trim();

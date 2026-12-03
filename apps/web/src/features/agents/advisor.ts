@@ -77,12 +77,9 @@ const DAY = 86_400_000;
 export const RATE_LIMITED_TOOL = "(rate limited)";
 const ORDER: Record<AdvisorSeverity, number> = { high: 0, medium: 1, low: 2, info: 3 };
 
-/**
- * TODO(merge, Builder A): count `ai_agent_level_requests` with status "pending" once that table exists
- * (platformTx((tx) => tx.aiAgentLevelRequest.count({ where: { status: "pending" } }))).
- */
+/** Level requests (Org Viewer → Org Editor…) still waiting for an org admin. */
 export async function pendingLevelRequests(): Promise<number> {
-  return 0;
+  return platformTx((tx) => tx.aiAgentLevelRequest.count({ where: { status: "pending" } }));
 }
 
 /** Error messages can quote what the agent sent: hide email addresses and cut them short. */

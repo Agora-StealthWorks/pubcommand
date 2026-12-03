@@ -10,13 +10,14 @@ import type { AgentContext } from "./context";
 import { ToolError, limit, oneOf, str, type Tool } from "./tool-kit";
 
 /**
- * Reporting (Agora sales) for platform agents: read the report and the sources; with "Can make admin changes" also set
+ * Reporting (Agora sales) for platform agents: read the report and the sources; at Platform Admin level also set
  * the sheet links, the column mapping, read the daily sheet now, and start, stop or clear the history import. The same
  * actions as Reporting → Sources in the console; each change needs a reason and is in the platform audit log.
  */
 
 const platform = (ctx: AgentContext) => ctx.scope === "platform";
-const admin = (ctx: AgentContext) => ctx.scope === "platform" && ctx.allowAdminActions;
+/** Platform-only tools; the level gate (tools.ts) checks the effect. */
+const admin = (ctx: AgentContext) => ctx.scope === "platform";
 const SOURCES = ["daily", "history", "pub_sizes"] as const;
 const sourceId = (value: (typeof SOURCES)[number]) => (value === "daily" ? DAILY_SOURCE : value === "history" ? HISTORY_SOURCE : "pub_sizes");
 const sheetLink = (id: string) => `https://docs.google.com/spreadsheets/d/${id}/edit`;
@@ -48,7 +49,7 @@ export const REPORTING_TOOLS: Tool[] = [
     description:
       "The Agora sales Reporting setup: the daily sheet and the history sheets (links, tab, on/off, status, last read, warnings), their column headers and mapping, the history import's per-tab progress (dates, rows, done), the last reads saved, and the range of sales saved.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async () => {
       const [sources, reads, saved] = await Promise.all([
@@ -102,7 +103,7 @@ export const REPORTING_TOOLS: Tool[] = [
       },
       additionalProperties: false,
     },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async (_ctx, args) => {
       const names: Record<string, string> = { aff: "affiliate", item: "item_code", cc: "creative_code", ct: "channel_type", ch: "channel", ven: "vendor" };
@@ -175,7 +176,7 @@ export const REPORTING_TOOLS: Tool[] = [
       required: ["source", "links", "reason"],
       additionalProperties: false,
     },
-    readOnly: false,
+    effect: "admin",
     available: admin,
     run: async (ctx, args) => {
       const id = source(args);
@@ -206,7 +207,7 @@ export const REPORTING_TOOLS: Tool[] = [
     title: "Reporting: read column headers",
     description: "Read a source's header row (for history, its first sheet) and match columns to fields by name. Returns the headers and the mapping. Needs a reason.",
     inputSchema: { type: "object", properties: { ...sourceArg, ...reasonArg }, required: ["source", "reason"], additionalProperties: false },
-    readOnly: false,
+    effect: "admin",
     available: admin,
     run: async (ctx, args) => {
       const id = source(args);
@@ -226,7 +227,7 @@ export const REPORTING_TOOLS: Tool[] = [
     description:
       "Set which sheet column feeds each field (see reporting_status mapping_fields and headers). `mapping` is { field: header }; use \"\" for a field that is not in the sheet. Fields left out keep matching by name. Needs a reason.",
     inputSchema: { type: "object", properties: { ...sourceArg, mapping: { type: "object", additionalProperties: { type: "string" } }, ...reasonArg }, required: ["source", "mapping", "reason"], additionalProperties: false },
-    readOnly: false,
+    effect: "admin",
     available: admin,
     run: async (ctx, args) => {
       const id = source(args);
@@ -252,7 +253,7 @@ export const REPORTING_TOOLS: Tool[] = [
     title: "Reporting: read the daily sheet now",
     description: "Read the daily sales sheet now and save the day it holds (an unchanged or empty sheet changes nothing). Needs a reason.",
     inputSchema: { type: "object", properties: { ...reasonArg }, required: ["reason"], additionalProperties: false },
-    readOnly: false,
+    effect: "admin",
     available: admin,
     run: async (ctx, args) => {
       const reason = reasonOf(args);
@@ -273,7 +274,7 @@ export const REPORTING_TOOLS: Tool[] = [
       required: ["action", "reason"],
       additionalProperties: false,
     },
-    readOnly: false,
+    effect: "admin",
     available: admin,
     run: async (ctx, args) => {
       const action = oneOf(args, "action", ["start", "stop", "clear"] as const);

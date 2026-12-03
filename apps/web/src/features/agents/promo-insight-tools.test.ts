@@ -16,7 +16,7 @@ const CODE = `Q${suffix.toUpperCase()}`;
 const db = rawPrisma();
 const ids = { org: "", plan: "", brand: "", top: "", predicted: "", merged: "", low: "" };
 const tool = (name: string) => INSIGHT_TOOLS.find((t) => t.name === name)!;
-const platform = { scope: "platform", allowAdminActions: false, brands: [], organization: { id: "o", slug: "pubcommand-console", name: "Console" }, agent: { id: "brainchat", name: "BrainChat", platform: "brainchat", userId: "u", ownerUserId: "u" } } as unknown as AgentContext;
+const platform = { scope: "platform", level: "platform_viewer", effects: ["read"], allowAdminActions: false, brands: [], organization: { id: "o", slug: "pubcommand-console", name: "Console" }, agent: { id: "brainchat", name: "BrainChat", platform: "brainchat", userId: "u", ownerUserId: "u" } } as unknown as AgentContext;
 const run = async (name: string, args: Record<string, unknown> = {}) => (await tool(name).run(platform, { organization: `pi-${suffix}`, ...args })).data as Record<string, unknown>;
 
 beforeAll(async () => {

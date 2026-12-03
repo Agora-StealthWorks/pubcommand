@@ -140,7 +140,7 @@ export const PLATFORM_AUDIT_TOOLS: Tool[] = [
     title: "Describe the data",
     description: "Without model: every kind of record on the platform (models) with its field count. With model: its readable fields and relations, for query_records.",
     inputSchema: { type: "object", properties: { model: { type: "string" } }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async (_ctx, args) => {
       const name = str(args, "model", 80)?.trim();
@@ -177,7 +177,7 @@ export const PLATFORM_AUDIT_TOOLS: Tool[] = [
       required: ["model"],
       additionalProperties: false,
     },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async (_ctx, args) => {
       const model = findModel(str(args, "model", 80) ?? "");
@@ -215,7 +215,7 @@ export const PLATFORM_AUDIT_TOOLS: Tool[] = [
     title: "Count records",
     description: "How many records of a model match a filter (same where as query_records), optionally for one organization.",
     inputSchema: { type: "object", properties: { model: { type: "string" }, organization: { type: "string" }, where: { type: "object" } }, required: ["model"], additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async (_ctx, args) => {
       const model = findModel(str(args, "model", 80) ?? "");
@@ -233,7 +233,7 @@ export const PLATFORM_AUDIT_TOOLS: Tool[] = [
     title: "Security review",
     description: "Reviews the platform's security: settings, staff 2FA, row-level security on every organization table, sign-in exposure, AI agent keys, compliance gaps on public forms, and recent sensitive staff actions. Returns findings by severity.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async () => {
       const findings: Finding[] = [];
@@ -258,7 +258,7 @@ export const PLATFORM_AUDIT_TOOLS: Tool[] = [
         db.user.count({ where: { disabledAt: { not: null }, sessions: { some: { expiresAt: { gt: now } } } } }),
         db.session.count({ where: { expiresAt: { gt: now } } }),
         platformTx((tx) => tx.aiAgentToken.count({ where: { kind: "key", revokedAt: null, OR: [{ lastUsedAt: null, createdAt: { lt: new Date(now.getTime() - 30 * DAY) } }, { lastUsedAt: { lt: new Date(now.getTime() - 90 * DAY) } }] } })),
-        platformTx((tx) => tx.aiAgent.findMany({ where: { scope: "platform", removedAt: null, allowAdminActions: true }, select: { name: true } })),
+        platformTx((tx) => tx.aiAgent.findMany({ where: { scope: "platform", removedAt: null, OR: [{ level: "platform_admin" }, { level: "custom", allowAdminActions: true }] }, select: { name: true } })),
         platformTx((tx) => tx.$queryRaw<{ name: string; org: string }[]>`
           SELECT a.name, o.slug AS org FROM ai_agents a JOIN organizations o ON o.id = a.organization_id
           WHERE a.scope = 'organization' AND a.removed_at IS NULL AND a.paused_at IS NULL
@@ -296,7 +296,7 @@ export const PLATFORM_AUDIT_TOOLS: Tool[] = [
     title: "Performance review",
     description: "The app's performance: database size, largest and most-scanned tables, unused indexes, connections and long-running queries, background job durations and failures, AI agent tool latency, and the server process.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async () => {
       const db = rawPrisma();
@@ -368,7 +368,7 @@ export const PLATFORM_AUDIT_TOOLS: Tool[] = [
     title: "Audit a form",
     description: "One form in any organization (slug or id): its settings, theme, fields, response counts, public link, and problems found.",
     inputSchema: { type: "object", properties: { organization: { type: "string" }, form: { type: "string", description: "Form slug or id." } }, required: ["organization", "form"], additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async (_ctx, args) => {
       const org = await rawPrisma().organization.findFirst({ where: { OR: [{ slug: (str(args, "organization", 100) ?? "").toLowerCase() }, ...(UUID.test(str(args, "organization", 100) ?? "") ? [{ id: str(args, "organization", 100)! }] : [])], NOT: { slug: CONSOLE_ORG_SLUG } }, select: { id: true, slug: true } });
@@ -418,7 +418,7 @@ export const PLATFORM_AUDIT_TOOLS: Tool[] = [
     title: "Audit a funnel",
     description: "One launch funnel / video series in any organization (slug or id): its schedule, days and videos, opt-ins, look, public link, and problems found.",
     inputSchema: { type: "object", properties: { organization: { type: "string" }, funnel: { type: "string", description: "Funnel slug or id." } }, required: ["organization", "funnel"], additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async (_ctx, args) => {
       const orgValue = (str(args, "organization", 100) ?? "").trim().toLowerCase();
@@ -469,7 +469,7 @@ export const PLATFORM_AUDIT_TOOLS: Tool[] = [
     description:
       "Loads one public PubCommand page (any organization's site, blog, form or funnel, or a connected custom domain) and checks it: status and speed, title and description, headings, images without alt text, security headers, and up to 25 of its own links.",
     inputSchema: { type: "object", properties: { url: { type: "string", description: "Full address, e.g. https://acme.pubcommand.com/w/site/post" } }, required: ["url"], additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async (_ctx, args) => {
       const url = await allowedPageUrl(str(args, "url", 2000) ?? "");

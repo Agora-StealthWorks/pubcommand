@@ -1,5 +1,6 @@
 "use server";
 
+import { assertAgentMay } from "@/lib/auth";
 import { appendOrgAudit, tenantDb, type Prisma } from "@pubcommand/db";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
@@ -291,6 +292,7 @@ export async function moveHost(formData: FormData) {
 }
 
 export async function deleteHost(formData: FormData) {
+  await assertAgentMay("delete");
   const funnelId = text(formData, "funnelId", 40);
   const back = `/funnels/${funnelId}?tab=hosts`;
   const ctx = await funnelAction(back, funnelId, "funnels.write");
@@ -423,6 +425,7 @@ export async function moveNavItem(formData: FormData) {
 }
 
 export async function deleteNavItem(formData: FormData) {
+  await assertAgentMay("delete");
   const funnelId = text(formData, "funnelId", 40);
   const back = `/funnels/${funnelId}?tab=pages`;
   const ctx = await funnelAction(back, funnelId, "funnels.write");

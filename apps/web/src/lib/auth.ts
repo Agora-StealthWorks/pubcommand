@@ -15,7 +15,7 @@ import {
   verifyPassword,
   type MagicLinkStore,
 } from "@pubcommand/auth";
-import { buildSiteUrl, isAgentEmail, platformCan, PLATFORM_PERMISSIONS, safeNextUrl, sessionIdleExpired, sessionNeedsTouch, staffTwoFactorRequiredBy, type PlatformRole } from "@pubcommand/core";
+import { agentEffects, buildSiteUrl, isAgentEmail, isAgentLevel, parseCustomAccess, platformCan, PLATFORM_PERMISSIONS, safeNextUrl, sessionIdleExpired, sessionNeedsTouch, staffTwoFactorRequiredBy, type PlatformRole, type ToolEffect } from "@pubcommand/core";
 import { activateInvitedMemberships, rawPrisma, tenantDb } from "@pubcommand/db";
 import { cookies, headers } from "next/headers";
 import { cache } from "react";
@@ -68,7 +68,15 @@ const magicLinks: MagicLinkStore = {
  * The AI agent a page request acts for, from the page bridge's signed pass (x-pc-agent), after
  * re-checking that the agent and its token are still live. Null for every other request.
  */
-export const readAgentPassFromRequest = cache(async (): Promise<AgentPass | null> => {
+export const readAgentPassFromRequest = cache(async (): Promise<AgentPass | null> => (await readAgentFromRequest())?.pass ?? null);
+
+/** The agent behind a page request's pass, with its live level (re-read from its row), or null. */
+export type RequestAgent = {
+  pass: AgentPass;
+  agent: { scope: "organization" | "platform"; level: string; customAccess: unknown; accessFromRole: boolean };
+};
+
+export const readAgentFromRequest = cache(async (): Promise<RequestAgent | null> => {
   const requestHeaders = await headers();
   const pass = readAgentPass(requestHeaders.get(AGENT_HEADER));
   if (!pass) return null;
@@ -77,15 +85,32 @@ export const readAgentPassFromRequest = cache(async (): Promise<AgentPass | null
   if (pass.v && (requestHeaders.get("next-action") || requestHeaders.get("content-type") || Number(requestHeaders.get("content-length") ?? 0) > 0)) return null;
   const db = tenantDb(pass.h);
   const [agent, token] = await Promise.all([
-    db.aiAgent.findFirst({ where: { id: pass.a, userId: pass.u }, select: { pausedAt: true, removedAt: true, scope: true, allowAdminActions: true } }),
+    db.aiAgent.findFirst({ where: { id: pass.a, userId: pass.u }, select: { pausedAt: true, removedAt: true, scope: true, level: true, customAccess: true, accessFromRole: true } }),
     db.aiAgentToken.findFirst({ where: { id: pass.t, agentId: pass.a }, select: { revokedAt: true, expiresAt: true } }),
   ]);
   if (!agent || agent.pausedAt || agent.removedAt || !token || token.revokedAt || (token.expiresAt && token.expiresAt <= new Date())) return null;
-  // An organization agent works only in its own organization; only a platform agent gets full access.
+  // An organization agent works only in its own organization.
   // Viewing as a role, read-only browsing and other hosts are for platform agents only.
-  if (agent.scope !== "platform" && (pass.o !== pass.h || pass.s || pass.r || pass.v)) return null;
-  return pass;
+  if (agent.scope !== "platform" && (pass.o !== pass.h || pass.r || pass.v)) return null;
+  return {
+    pass,
+    agent: { scope: agent.scope === "platform" ? "platform" : "organization", level: agent.level, customAccess: agent.customAccess, accessFromRole: agent.accessFromRole },
+  };
 });
+
+/**
+ * Guard for destructive server actions (deletes, trash, archive, merge): an AI agent using the
+ * app through the page bridge may run one only when its level allows the effect (Admin levels for
+ * "delete" and "admin"). A no-op for people. Call it at the top of every delete action.
+ */
+export async function assertAgentMay(effect: ToolEffect): Promise<void> {
+  const request = await readAgentFromRequest();
+  if (!request) return;
+  const { agent } = request;
+  const level = isAgentLevel(agent.level) ? agent.level : "custom";
+  const allowed = agentEffects({ level, scope: agent.scope, customAccess: parseCustomAccess(agent.customAccess), accessFromRole: agent.scope === "organization" && agent.accessFromRole });
+  if (!allowed.includes(effect)) throw new Error("This AI agent's level does not allow that. An admin can change its level in AI Agents MCP.");
+}
 
 export async function readSession(options: { touch?: boolean } = {}) {
   // An AI agent using the app through the MCP page bridge: it is its own user, with no session row.

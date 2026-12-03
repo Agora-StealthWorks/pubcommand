@@ -5,6 +5,7 @@ type Element = Extract<AnyNode, { name: string; attribs: Record<string, string> 
 import { rootDomain } from "@/lib/auth";
 import { AGENT_HEADER, makeAgentPass } from "./assertion";
 import { imageFromInput } from "./remote-image";
+import type { AgentLevel, ToolEffect } from "@pubcommand/core";
 import { ToolError } from "./tool-kit";
 
 /**
@@ -23,7 +24,12 @@ export type BridgeAgent = {
   organizationId: string;
   organizationSlug: string;
   brandId: string | null;
-  fullAccess: boolean;
+  /** The agent's level (sent in the pass; the app re-reads it from the agent's row and builds the subject with loadAgentSubject). */
+  level: AgentLevel;
+  /** The tool effects its level allows (from AgentContext.effects). Below delete, destructive buttons are refused. */
+  effects: readonly ToolEffect[];
+  /** Platform agents working in another organization: every brand there (their level decides what they may do). */
+  anyBrand: boolean;
   /** Platform agents, read-only browsing: another host than the organization's (the app host, a custom domain). */
   site?: { host: string; proto: string };
   /** Platform agents, read-only browsing: view as a member with this role (never full access). */
@@ -77,11 +83,11 @@ export function siteOf(agent: BridgeAgent): { host: string; proto: string } {
   return agent.site ?? orgHost(agent.organizationSlug);
 }
 
-/** The pass a request carries: viewing as a role is read-only and never full access. */
+/** The pass a request carries: viewing as a role is always read-only. */
 export function agentPassFor(agent: BridgeAgent): string {
   const role = agent.role ?? null;
   const viewOnly = Boolean(agent.viewOnly || role);
-  return makeAgentPass({ u: agent.userId, o: agent.organizationId, h: agent.homeOrganizationId, a: agent.agentId, t: agent.tokenId, b: agent.brandId, s: role ? false : agent.fullAccess, ...(role ? { r: role } : {}), ...(viewOnly ? { v: true } : {}) });
+  return makeAgentPass({ u: agent.userId, o: agent.organizationId, h: agent.homeOrganizationId, a: agent.agentId, t: agent.tokenId, b: agent.brandId, l: agent.level, ...(role ? { r: role } : {}), ...(viewOnly ? { v: true } : {}) });
 }
 
 export function bridgeHeaders(agent: BridgeAgent): Record<string, string> {
@@ -148,7 +154,7 @@ function clean(text: string): string {
 const attr = (element: Element, name: string) => element.attribs?.[name];
 
 type FormField = { name: string; type: string; label: string | null; value?: string | string[] | null; checked?: boolean; required?: boolean; options?: { value: string; label: string; selected: boolean }[]; multiple?: boolean };
-type FormButton = { label: string; name: string | null; value: string | null };
+export type FormButton = { label: string; name: string | null; value: string | null };
 export type PageForm = { index: number; title: string; fields: FormField[]; buttons: FormButton[]; hidden: [string, string][]; actionFields: [string, string][] };
 
 function labelFor(root: AnyNode[], element: Element): string | null {
@@ -263,6 +269,23 @@ export function describeForm(form: PageForm) {
 
 // ── Submitting a form ───────────────────────────────────────────────────────
 
+/** Words that mark a destructive form, button or intent. Below Admin, the bridge refuses them. */
+export const DESTRUCTIVE = /\b(delete|deleted|deletes|remove|removed|archive|merge|purge|trash)\b/i;
+
+/** Field names whose value says what a form does (an editor's intent buttons, hidden action fields). */
+const INTENT_FIELDS = /^(intent|action|_action|op|mode|do)$/i;
+
+/**
+ * True when submitting this form (with this button and these fields) would delete, remove,
+ * archive, merge, purge or trash something: the button's label, name or value, the form's title,
+ * or an intent-like field's value says so.
+ */
+export function destructiveSubmit(form: PageForm, button: FormButton | null, fields: Record<string, unknown>): boolean {
+  const words = [form.title, button?.label, button?.name, button?.value];
+  for (const [name, value] of [...form.hidden, ...Object.entries(fields)]) if (INTENT_FIELDS.test(name)) words.push(typeof value === "string" ? value : String(value ?? ""));
+  return words.some((word) => typeof word === "string" && DESTRUCTIVE.test(word.replace(/[_-]+/g, " ")));
+}
+
 export type SubmitInput = { form: number | string; fields: Record<string, unknown>; button?: string; files?: Record<string, string> };
 
 function pickForm(forms: PageForm[], wanted: number | string): PageForm {
@@ -277,7 +300,7 @@ function pickForm(forms: PageForm[], wanted: number | string): PageForm {
   return matches[0]!;
 }
 
-type SubmitResult = { result: "done" | "error" | "shown"; message: string | null; warning?: string; now_at: string; page: Pick<PageView, "title" | "text" | "links"> & { forms: ReturnType<typeof describeForm>[] } };
+type SubmitResult = { result: "done" | "error" | "shown"; message: string | null; warning?: string; /** "delete": the form deleted, removed, archived, merged or purged something (admins only). */ effect?: "delete"; now_at: string; page: Pick<PageView, "title" | "text" | "links"> & { forms: ReturnType<typeof describeForm>[] } };
 
 /**
  * One agent's form submissions run one after another (in this process): several saves fired
@@ -341,15 +364,19 @@ async function submitFormNow(agent: BridgeAgent, rawPath: string, input: SubmitI
   const body = new FormData();
   for (const [name, list] of values) for (const v of list) body.append(name, v);
   for (const [name, value] of form.actionFields) body.append(name, value);
+  let pressed: FormButton | null = null;
   if (input.button) {
     const w = input.button.toLowerCase();
     const button = form.buttons.find((b) => b.label.toLowerCase() === w || b.value?.toLowerCase() === w) ?? form.buttons.find((b) => b.label.toLowerCase().includes(w));
     if (!button) throw new ToolError(`No button "${input.button}". Buttons: ${form.buttons.map((b) => b.label).join(", ")}.`);
-    if (button.name) body.append(button.name, button.value ?? "");
-  } else {
-    const first = form.buttons[0];
-    if (first?.name) body.append(first.name, first.value ?? "");
+    pressed = button;
+  } else pressed = form.buttons[0] ?? null;
+  // Deletes, removals, archives, merges and purges are for Admin levels only.
+  const destructive = destructiveSubmit(form, pressed, input.fields ?? {});
+  if (destructive && !agent.effects.includes("delete")) {
+    throw new ToolError("This agent's level cannot delete, remove, archive, merge or purge things. Ask an admin in AI Agents MCP to give it an Admin level, or ask a person to do it.");
   }
+  if (pressed?.name) body.append(pressed.name, pressed.value ?? "");
   for (const [name, url] of Object.entries(input.files ?? {})) {
     if (!form.fields.some((f) => f.name === name && f.type === "file")) throw new ToolError(`The form has no file field "${name}".`);
     const image = await imageFromInput(url, 10);
@@ -371,6 +398,7 @@ async function submitFormNow(agent: BridgeAgent, rawPath: string, input: SubmitI
     return {
       result: error ? "error" : "done",
       message: error ?? notice ?? null,
+      ...(destructive ? { effect: "delete" as const } : {}),
       ...(extra.length ? { warning: `Not saved: ${extra.join(", ")} ${extra.length === 1 ? "is" : "are"} not a field of this form, so ${extra.length === 1 ? "it was" : "they were"} ignored. Check the field names with open_page.` } : {}),
       now_at: next.pathname + next.search,
       page: { title: after?.title ?? "", text: (after?.text ?? "").slice(0, 4000), links: after?.links.slice(0, 40) ?? [], forms: (after?.forms ?? []).map(describeForm) },
@@ -379,7 +407,7 @@ async function submitFormNow(agent: BridgeAgent, rawPath: string, input: SubmitI
   if (response.status >= 500) throw new ToolError(`The app could not do that (${response.status}), so the change may not be saved. Open the page to check, then send it again (one form at a time).`);
   // No redirect: the page was shown again (e.g. a form that reports its result in place).
   const shown = readPage(page.path, response.status, await response.text());
-  return { result: "shown", message: shown.message.error ?? shown.message.notice ?? null, now_at: page.path, page: { title: shown.title, text: shown.text.slice(0, 4000), links: shown.links.slice(0, 40), forms: shown.forms.map(describeForm) } };
+  return { result: "shown", message: shown.message.error ?? shown.message.notice ?? null, ...(destructive ? { effect: "delete" as const } : {}), now_at: page.path, page: { title: shown.title, text: shown.text.slice(0, 4000), links: shown.links.slice(0, 40), forms: shown.forms.map(describeForm) } };
 }
 
 /** JSON endpoints made for agents (app/sites/org/[slug]/agent-api), for editors that have no HTML form. */

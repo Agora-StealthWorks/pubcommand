@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentContext } from "./context";
 import { ToolError } from "./tool-kit";
+import { toolOffered } from "./tools";
 
 /** promo_dedupe: admin-only, dry run returns the plan with its hash, apply refuses a stale hash. The dedupe itself is mocked. */
 const planDedupe = vi.fn();
@@ -16,7 +17,7 @@ vi.mock("@pubcommand/db", async (importOriginal) => ({ ...(await importOriginal<
 const { PROMO_DEDUPE_TOOLS } = await import("./promo-dedupe-tool");
 const tool = PROMO_DEDUPE_TOOLS.find((t) => t.name === "promo_dedupe")!;
 const ctx = (allowAdminActions: boolean, scope: "platform" | "organization" = "platform") =>
-  ({ scope, allowAdminActions, agent: { id: "a", name: "Agent", platform: "claude", userId: "u", ownerUserId: "o" } }) as unknown as AgentContext;
+  ({ scope, allowAdminActions, level: allowAdminActions ? "platform_admin" : "platform_viewer", effects: allowAdminActions ? ["read", "write", "delete", "admin"] : ["read"], agent: { id: "a", name: "Agent", platform: "claude", userId: "u", ownerUserId: "o" } }) as unknown as AgentContext;
 const place = { orgId: "c", org: "pubcommand-console", brandId: "b", brand: "Console" };
 const plan = { createdAt: "", consoleOrgId: "c", ownerOrgId: "o", counts: { set_ownership: 1 }, lines: [{ action: "set_ownership", promoId: "p", title: "T", from: place, to: null, winnerId: null, rule: "market_publisher", ownership: "external" }], hash: "abc123" };
 
@@ -28,10 +29,10 @@ describe("promo_dedupe", () => {
   });
 
   it("is only for platform agents that can make admin changes", async () => {
-    expect(tool.readOnly).toBe(false);
-    expect(tool.available(ctx(false))).toBe(false);
-    expect(tool.available(ctx(true, "organization"))).toBe(false);
-    expect(tool.available(ctx(true))).toBe(true);
+    expect(tool.effect).not.toBe("read");
+    expect(toolOffered(ctx(false), tool)).toBe(false);
+    expect(toolOffered(ctx(true, "organization"), tool)).toBe(false);
+    expect(toolOffered(ctx(true), tool)).toBe(true);
     await expect(tool.run(ctx(false), { mode: "dry_run", reason: "cleanup run" })).rejects.toBeInstanceOf(ToolError);
   });
 

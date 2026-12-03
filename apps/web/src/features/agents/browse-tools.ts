@@ -37,7 +37,7 @@ type Target = { agent: BridgeAgent; path: string; where: string };
 export async function browseTarget(ctx: AgentContext, args: Record<string, unknown>): Promise<Target> {
   if (!platform(ctx)) throw new ToolError("Browsing the platform is for platform agents.");
   const base = { userId: ctx.agent.userId, agentId: ctx.agent.id, tokenId: ctx.tokenId, homeOrganizationId: ctx.organization.id };
-  const home: BridgeAgent = { ...base, organizationId: ctx.organization.id, organizationSlug: CONSOLE_ORG_SLUG, brandId: null, fullAccess: false, viewOnly: true };
+  const home: BridgeAgent = { ...base, organizationId: ctx.organization.id, organizationSlug: CONSOLE_ORG_SLUG, brandId: null, level: ctx.level, effects: ctx.effects, anyBrand: false, viewOnly: true };
   const rawUrl = str(args, "url", 2000)?.trim();
   const site = oneOf(args, "site", ["app", "marketing"] as const);
   let organization = str(args, "organization", 100)?.trim();
@@ -81,7 +81,7 @@ export async function browseTarget(ctx: AgentContext, args: Record<string, unkno
   if (kind === "custom" && customOrg) {
     const org = await rawPrisma().organization.findFirst({ where: { id: customOrg.id, deletedAt: null, suspendedAt: null }, select: { id: true, slug: true } });
     if (!org) throw new ToolError("That custom domain's organization is not active.");
-    const agent: BridgeAgent = { ...base, organizationId: org.id, organizationSlug: org.slug, brandId: null, fullAccess: true, viewOnly: true, site: fixed! };
+    const agent: BridgeAgent = { ...base, organizationId: org.id, organizationSlug: org.slug, brandId: null, level: ctx.level, effects: ctx.effects, anyBrand: true, viewOnly: true, site: fixed! };
     if (asRole) agent.role = await roleSlugIn(org.id, asRole);
     return { agent, path: checkViewPath(path), where: `${fixed!.host} (custom domain of ${org.slug})` };
   }
@@ -148,7 +148,7 @@ export const BROWSE_TOOLS: Tool[] = [
     description:
       "Open any page a user can reach, read-only: an organization's app pages (full access, or as_role to see exactly what a member with that role sees), its public pages (/l/ funnels, /f/ forms, /b/ mini-blogs, /w/ websites), the app host (site: \"app\": /support, /whats-new, /downloads) or a connected custom domain (url). Returns the page's status, text, links and forms (to read; nothing is sent). Not the admin console, sign-in pages, people's accounts or private token links.",
     inputSchema: { type: "object", properties: browseArgs, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async (ctx, args) => {
       const target = await browseTarget(ctx, args);
@@ -167,7 +167,7 @@ export const BROWSE_TOOLS: Tool[] = [
     description:
       "Render a page in a real browser (headless Chromium) as you, or as_role as a member with that role, and return a PNG screenshot plus the browser's console errors and failed requests. Same pages as browse_page. viewport desktop or mobile; full_page for the whole page (up to 8000 px tall). Read-only: the browser never sends a form or any change. One screenshot at a time, 30 seconds at most.",
     inputSchema: { type: "object", properties: { ...browseArgs, viewport: VIEWPORT, full_page: { type: "boolean", description: "Capture the whole page, not just the first screen." } }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async (ctx, args) => {
       const target = await browseTarget(ctx, args);
@@ -202,7 +202,7 @@ export const BROWSE_TOOLS: Tool[] = [
     description:
       "Check a page as you, or as_role as a member with that role: status and load time, console errors and failed requests in a real browser, up to 20 of its links (broken, or sending that role to sign in), images without alt text, form fields without labels, title and headings. Same pages as browse_page. Read-only.",
     inputSchema: { type: "object", properties: { ...browseArgs, viewport: VIEWPORT }, additionalProperties: false },
-    readOnly: true,
+    effect: "read",
     available: platform,
     run: async (ctx, args) => {
       const target = await browseTarget(ctx, args);

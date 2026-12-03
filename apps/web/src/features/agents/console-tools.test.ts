@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { platformTx, rawPrisma, tenantDb } from "@pubcommand/db";
 import type { AgentContext } from "./context";
 import { ToolError, type Tool } from "./tool-kit";
+import { toolOffered } from "./tools";
 
 /**
  * Platform agents' console tools against the local database: menus and app images (menu_get,
@@ -25,7 +26,7 @@ const ids = { org: "", plan: "", brand: "", agentUser: randomUUID() };
 const db = rawPrisma();
 
 const ctx = (allowAdminActions: boolean) =>
-  ({ scope: "platform", allowAdminActions, subject: { entitledModuleIds: [] }, brands: [], agent: { id: `agent-${S}`, name: "Console agent", platform: "claude", userId: ids.agentUser, ownerUserId: ids.agentUser } }) as unknown as AgentContext;
+  ({ scope: "platform", allowAdminActions, level: allowAdminActions ? "platform_admin" : "platform_viewer", effects: allowAdminActions ? ["read", "write", "delete", "admin"] : ["read"], subject: { entitledModuleIds: [] }, brands: [], agent: { id: `agent-${S}`, name: "Console agent", platform: "claude", userId: ids.agentUser, ownerUserId: ids.agentUser } }) as unknown as AgentContext;
 const tool = (name: string): Tool => [...CONSOLE_TOOLS, ...SUPPORT_TOOLS].find((t) => t.name === name)!;
 const audits = (action: string) => db.platformAuditLog.findMany({ where: { actorId: ids.agentUser, action } });
 
@@ -46,11 +47,11 @@ afterAll(async () => {
 describe("console tools need admin changes", () => {
   it("are offered only to platform agents with admin changes (reads to every platform agent) and refuse otherwise", async () => {
     for (const name of ["menu_set_order", "app_image_set", "app_card_update", "organization_logo_set", "support_tutorial_create"]) {
-      expect(tool(name).available(ctx(false))).toBe(false);
-      expect(tool(name).available(ctx(true))).toBe(true);
+      expect(toolOffered(ctx(false), tool(name))).toBe(false);
+      expect(toolOffered(ctx(true), tool(name))).toBe(true);
     }
-    expect(tool("menu_get").available(ctx(false))).toBe(true);
-    expect(tool("organization_branding_get").available(ctx(false))).toBe(true);
+    expect(toolOffered(ctx(false), tool("menu_get"))).toBe(true);
+    expect(toolOffered(ctx(false), tool("organization_branding_get"))).toBe(true);
     await expect(tool("menu_set_order").run(ctx(false), { menu: "app_cards", app_ids: ["forms"], reason: "Testing refusal" })).rejects.toBeInstanceOf(ToolError);
     await expect(tool("support_tutorial_create").run(ctx(false), { slug: `x-${S}`, title: "x", summary: "x", text: "x".repeat(30) })).rejects.toBeInstanceOf(ToolError);
     // A reason is required.

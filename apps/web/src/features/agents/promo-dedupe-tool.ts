@@ -1,9 +1,9 @@
 import { appendPlatformAudit } from "@pubcommand/db";
 import { applyDedupe, jevSameCreative, planDedupe, summarizePlan } from "../promo-model/dedupe";
-import { ToolError, oneOf, str, type Tool } from "./tool-kit";
+import { ToolError, requireEffect, oneOf, str, type Tool } from "./tool-kit";
 
 /**
- * `promo_dedupe`: one promo, one row (docs/PROMO-MODEL.md). Platform agents with "Can make admin changes" only
+ * `promo_dedupe`: one promo, one row (docs/PROMO-MODEL.md). Platform Admin agents only
  * (never BrainChat: it is not read-only). dry_run returns the plan (counts, up to 300 lines and plan_hash);
  * apply needs that plan_hash, plans again and applies only when nothing changed since. Both are audited.
  */
@@ -12,7 +12,7 @@ export const PROMO_DEDUPE_TOOLS: Tool[] = [
     name: "promo_dedupe",
     title: "Promos: remove duplicate promos",
     description:
-      'Platform agents with "Can make admin changes": clean up duplicate promos so one real promo is one row. mode "dry_run" returns the plan: console copies folded into their originals, The Oxford Club / Monument Traders Alliance promos moved from the console into The Oxford Group (or merged into the same promo already there), exact duplicates folded, near duplicates flagged for review (never merged), and ownership (external market promos stay in the console). It returns counts, up to 300 lines and plan_hash. mode "apply" needs plan_hash from the dry run: it plans again and applies only when the plan is unchanged. Merged promos are soft-deleted and their old links lead to the winner. Needs a reason (platform audit log).',
+      'Platform Admin agents: clean up duplicate promos so one real promo is one row. mode "dry_run" returns the plan: console copies folded into their originals, The Oxford Club / Monument Traders Alliance promos moved from the console into The Oxford Group (or merged into the same promo already there), exact duplicates folded, near duplicates flagged for review (never merged), and ownership (external market promos stay in the console). It returns counts, up to 300 lines and plan_hash. mode "apply" needs plan_hash from the dry run: it plans again and applies only when the plan is unchanged. Merged promos are soft-deleted and their old links lead to the winner. Needs a reason (platform audit log).',
     inputSchema: {
       type: "object",
       properties: {
@@ -23,10 +23,12 @@ export const PROMO_DEDUPE_TOOLS: Tool[] = [
       required: ["mode", "reason"],
       additionalProperties: false,
     },
-    readOnly: false,
-    available: (ctx) => ctx.scope === "platform" && ctx.allowAdminActions,
+    effect: "delete",
+    undo: "Merged promos are soft-deleted, not removed: staff can bring one back from the database (no tool yet)",
+    available: (ctx) => ctx.scope === "platform",
     run: async (ctx, args) => {
-      if (ctx.scope !== "platform" || !ctx.allowAdminActions) throw new ToolError('This platform agent cannot make admin changes (read-only). A super admin can turn on "Can make admin changes" in the console.');
+      if (ctx.scope !== "platform") throw new ToolError("This tool is for platform agents.");
+      requireEffect(ctx, "delete");
       const mode = oneOf(args, "mode", ["dry_run", "apply"] as const);
       if (!mode) throw new ToolError('mode is required: "dry_run" or "apply".');
       const reason = str(args, "reason", 500)?.trim();

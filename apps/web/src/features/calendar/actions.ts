@@ -1,5 +1,6 @@
 "use server";
 
+import { assertAgentMay } from "@/lib/auth";
 import { runText } from "@pubcommand/ai";
 import { brandProfile, brandPromptContext } from "@pubcommand/core";
 import { appendOrgAudit, tenantDb } from "@pubcommand/db";
@@ -96,6 +97,7 @@ export async function updateEventAction(formData: FormData) {
 }
 
 export async function deleteEventAction(formData: FormData) {
+  await assertAgentMay("delete");
   const ctx = await calendarAction("editorial.write");
   const event = await ownEvent(ctx, field(formData, "eventId", 40));
   const count = await deleteEventRecord(scopeOf(ctx), event, field(formData, "scope", 20));
@@ -124,6 +126,7 @@ export async function updateIssueAction(formData: FormData) {
 }
 
 export async function deleteIssueAction(formData: FormData) {
+  await assertAgentMay("delete");
   const ctx = await calendarAction("editorial.write");
   const issue = await ownIssue(ctx, field(formData, "issueId", 40));
   await deleteIssueRecord(scopeOf(ctx), issue);
@@ -149,6 +152,7 @@ export async function saveChannelAction(formData: FormData) {
 }
 
 export async function deleteChannelAction(formData: FormData) {
+  await assertAgentMay("delete");
   const ctx = await calendarAction("editorial.write", "/editorial/setup");
   const id = field(formData, "channelId", 40);
   if (!UUID.test(id)) redirect("/editorial/setup");

@@ -8,8 +8,9 @@ and write posts through PubCommand's MCP server. The sidebar's **AI Agents** sec
 - **An agent is a member of one organization.** It has its own `users` row (email
   `agent-…@agents.pubcommand.invalid`, no password), an ACTIVE membership with a role, and an
   `ai_agents` row naming its **owner** (a person in the organization) and its **platform**.
-- **Same permission system as people.** It starts with its owner's role. Narrow it or add
-  access in Settings → Users like for anyone (role, per-app access, exclusions).
+- **A level decides what it can do** (see **Levels and effects** below). Agents set up before
+  levels keep exactly their membership role's access ("Custom, kept from their role") until
+  someone gives them a level.
 - **No seat.** Seat counts skip agent users (`occupyingSeats` in `packages/db/src/provision.ts`
   and the console counts).
 - **No browser sign-in.** `establishSession` refuses agent users. `readSession` ignores them, and
@@ -21,6 +22,64 @@ and write posts through PubCommand's MCP server. The sidebar's **AI Agents** sec
 - **AI usage is the owner's.** Agents run on their own Claude, Grok or OpenAI account. PubCommand
   only serves the tools and never calls an LLM for them. Publishing a Mini-Blog post still runs
   the usual Brain/Calendar hooks, the same as when a person publishes.
+
+## Levels and effects
+
+Every agent has one **level** (`ai_agents.level`, defined once in
+`packages/core/src/agent-levels.ts`):
+
+| Level | Who sees it | What it can do |
+|---|---|---|
+| Org Viewer | organizations and console | Reads every app the organization has. No changes. |
+| Org Editor | organizations and console | Viewer, plus create, edit and publish content (publishing still follows "Allow publishing by AI agents"). No deletes, merges, settings or admin. |
+| Org Admin | organizations and console | Editor, plus the organization's admin functions, with deletes and merges only through undoable tools that need a reason. |
+| Platform Viewer | console only | Reads any organization's Brain, calendar, track record and reporting, plus monitoring, usage and the Master Brain. |
+| Platform Editor | console only | Platform Viewer, plus content changes in any organization. |
+| Platform Admin | console only | Platform-wide admin changes (what "Can make admin changes" used to allow), with undoable deletes and merges. |
+| Custom | both | Organization part: None / View / Edit / Manage per app (`custom_access.apps`). Platform part: the platform effects a platform admin turns on (`custom_access.platform`). |
+
+Organization pickers only ever list the org levels (`ORG_LEVELS`). Agents that existed before
+levels were migrated: organization agents became Custom with `access_from_role = true` (their
+membership role, per-app access and groups apply exactly as before), platform agents became
+Platform Admin when "Can make admin changes" was on, else Platform Viewer.
+`allow_admin_actions` is still stored and kept in step by the save code (`agentLevelColumns` in
+`packages/db/src/agents.ts`); read the level instead.
+
+**Effects.** Every MCP tool declares an `effect`: `read`, `write` (create, edit, publish),
+`delete` (delete, retire, merge, restore) or `admin` (organization or platform admin functions).
+Viewers get `read`; Editors `read` and `write`; Admins all four. Custom gets what its access
+reaches (any Manage app: all four; any Edit app: `write`). The check is made in one place,
+`toolOffered()` in `features/agents/tools.ts`: a tool is listed and callable only when the level
+allows its effect **and** its own `available(ctx)` (the app is on and readable, the permission,
+platform-only or organization-only) says yes. `delete` and `admin` tools always take a `reason`
+(added to the schema when a tool does not declare one, and refused without it), and every
+`delete` tool names its undo path (`undo`).
+
+**The agent's access in an organization** is built in one place, `loadAgentSubject()`
+(`packages/db/src/access.ts`), used by the MCP server (`authenticateAgent`) and by the page
+bridge (`getOrgContext` in `lib/org.ts`):
+
+- Org levels: the agent's own active membership (its brand limit applies) with the level's app
+  permissions over the organization's apps: Viewer = each app's View, Editor = Edit (never an
+  admin-class or `*.manage` permission), Admin = Manage.
+- Platform levels, in any organization (no membership): Viewer = View, Editor = Edit, Admin =
+  Manage. Platform agents never get the super admin subject.
+- Never, at any level: `agents.manage`, `settings.users.manage`, `settings.roles.manage`,
+  `domains.manage` (`AGENT_NEVER_PERMISSIONS`), nor billing, passwords, 2FA, impersonation,
+  staff changes or purging organizations and users (`AGENT_NEVER`).
+
+**Page bridge.** The agent pass carries the level (`l`); the app re-reads the level from the
+agent's row. Below Admin, `submit_form` refuses a form whose button, title or intent field says
+delete, remove, archive, merge, purge or trash; an Admin's such submit is logged with target
+type `page_delete`. Delete server actions in the apps also call `assertAgentMay("delete")`
+(`lib/auth.ts`, a no-op for people): forms, funnels, the calendar (delete, trash, purge),
+charts, website posts, Mini-Blog, research projects, sources, cards and shares, and
+testimonials. A platform agent's read-only browsing (screenshots, QA) renders pages as a
+Platform Admin would; the pass can never run an action.
+
+**MCP annotations.** `tools/list` sends `title`, `readOnlyHint` (effect `read`),
+`destructiveHint` (`delete` or `admin`), `idempotentHint` (reads) and `openWorldHint: false`
+(`toolAnnotations`).
 
 ## Connecting
 
@@ -111,8 +170,8 @@ The MCP server is `POST /api/mcp`: Streamable HTTP, stateless, JSON responses. C
 `update_miniblog_post`), Publication Setup (`publication_fields`, `list_publications`,
 `get_publication`, `create_publication`, `update_publication`, `archive_publication`, `list_gurus`,
 `get_guru`, `create_guru`, `update_guru`, `link_guru`, `unlink_guru`; organization agents need
-`pubsetup.manage`, platform agents work in any organization and change things only with
-"Can make admin changes"; a guru's photo can be given as `photo_url`; a publication's Pub type is
+`pubsetup.manage`, platform agents work in any organization and change things only at Platform Admin level
+(Publication Setup is admin work); a guru's photo can be given as `photo_url`; a publication's Pub type is
 `pub_type` (read in `list_publications` / `get_publication`, set with `create_publication` / `update_publication`,
 saved to its Publications record); see
 `modules/pubsetup/README.md`) and the Brain (`search_brain`, `read_brain_note`, `list_brain_notes`,
@@ -210,7 +269,7 @@ learn up into the Master Brain like any taught note. An agent can update only no
 itself. No tool calls PubCommand's LLM: the agent's own AI reads the search results. An app's tools are listed only when the app is on and the agent can
 read it. Each call checks the agent's permission in the post's brand.
 
-### Platform Support and the changelog (every agent reads; platform agents with admin changes edit)
+### Platform Support and the changelog (every agent reads; Platform Admin agents edit)
 
 `support_tutorials_search` (search PubCommand's own how-to tutorials; with no query it lists them),
 `support_tutorial_get` (one tutorial in full, by slug) and `changelog_list` (what changed in
@@ -219,7 +278,7 @@ PubCommand, newest first: date, title, plain summary, apps, and with `details=tr
 audience; an organization's agent reads the audiences its own agent user qualifies for
 (Platform Wide, plus Org Admin when its role has `settings.manage`) and only tutorials for apps its
 organizations have. A search that finds nothing is kept as an unanswered question in the console's
-Support page. Platform agents with **Can make admin changes** also get `support_tutorial_create`
+Support page. Platform Admin agents also get `support_tutorial_create`
 (publish a NEW tutorial: `slug` (new, lowercase words joined by hyphens), title, summary, `text` in
 Markdown, audience (default platform-wide), app, section (default Apps), order (default 100); live at
 once, audited as `platform_support.article.created`), `support_tutorial_update` (rewrite a tutorial:
@@ -268,7 +327,7 @@ organization's registry publications** (the rule above), each named from their o
 `codes_without_size` (their pub codes not in the daily sheet). Platform agents see every pub code, or pass
 `organization` for one organization's. Organization agents still get no Agora sales tools. A Pub Size row counts as the organization's only when the registry publication the report matched to that code is one of its own (pub codes are unique only per publisher), and agents cannot give their publications a pub code that a publication outside their organization already uses.
 
-### Menus, app images and logos (platform agents; changes need admin changes)
+### Menus, app images and logos (platform agents; changes need Platform Admin)
 
 Code: `features/agents/console-tools.ts`. Every platform agent reads; changes need **Can make admin
 changes** and a `reason`, and go through the console's own save functions
@@ -296,16 +355,15 @@ audit rows are the same as a super admin's, with `agentId`, `agent` and `reason`
 
 ### The Permissions tab (Console → AI Agents → Permissions)
 
-`admin.<root>/agents/permissions` (super admins, like the rest of AI Agents) lists every tool by level:
-organization agent (grouped by app, with the app permission each needs), platform agent read-only,
-and platform agent with **Can make admin changes**, each with a plain summary of what it can and
-cannot do (the pages agents never open, and what is deliberately left out). It is built from the
-tool registry (`features/agents/catalog.ts` `toolCatalog()`): each tool's `available(ctx)` is asked
-with three made-up agents, and the permissions an organization tool needs are the ones `available`
-checked plus the tool's optional `permission` field (e.g. `websites.write`), so new tools appear
-without editing the page. A tool that changes things should hide itself (`available`) from agents
-that would be refused, so the tab stays true: publication and guru changes, `submit_form` and the
-funnel editor's save tools are offered to platform agents only with admin changes.
+`admin.<root>/agents/permissions` (super admins, like the rest of AI Agents) lists the levels,
+what no agent ever does, organization tools (grouped by app, with the lowest org level and the app
+permissions each needs) and platform tools by the lowest platform level that gets them. It is
+built from the tool registry (`features/agents/catalog.ts` `toolCatalog()`): a tool's lowest level
+comes from its effect, raised to the level whose app permissions include every permission its
+`available(ctx)` checked (recorded with a made-up agent) plus its optional `permission` field
+(e.g. `websites.write`). New tools appear without editing the page. `levelToolMatrix()` gives the
+level × tool matrix; `catalog.test.ts` snapshots it, so every change to who gets which tool shows
+up in review.
 
 ### Editorial calendar (Calendar app)
 
@@ -323,7 +381,7 @@ funnel editor's save tools are offered to platform agents only with admin change
   promo cannot be restored here.
 
 Organization agents work only in their own organization's brands: `editorial.read` to read, `editorial.write` to change.
-Platform agents name the `organization` and change things only with "Can make admin changes". Saves go through the
+Platform agents name the `organization` and change things only at Platform Editor level or above (deletes and restores: Admin). Saves go through the
 calendar's own save functions (`features/calendar/records.ts`), so validation, the audit log, promo history, launch
 events and Brain notes are those of a person's save. Stages and statuses must be from the brand's lists; a promo's
 publication and gurus must match Publication Setup records (never created from text). See `modules/editorial/README.md`.
@@ -342,7 +400,7 @@ replace the page tools there:
   spec. An update changes only the fields sent; a template restyles the chart and keeps its data and words.
 
 Organization agents need `charts.read` or `charts.write` in the brand (everyone who can open ChartBuilder makes charts);
-platform agents name the `organization` and save only with "Can make admin changes". Saves go through ChartBuilder's
+platform agents name the `organization` and save only at Platform Editor level or above. Saves go through ChartBuilder's
 `saveChart`: the server fetches the data again, every figure comes from it, and the audit log and Brain note are the same
 as a person's. See `modules/charts/README.md`.
 
@@ -374,7 +432,7 @@ actions.
 Rules:
 
 - Organization agents work only in their own organization. Platform agents must name an
-  `organization` and work there with full access; submitting needs "Can make admin changes".
+  `organization` and work there with their level's access (`loadAgentSubject`); submitting needs Platform Editor or above.
   Platform agents can add `as_role` to `open_page` to see a page as a member with that role
   (read-only; see "Browsing, screenshots and QA" below).
 - With **Allow publishing by AI agents** off, the agent loses every `*.publish` permission on
@@ -388,7 +446,7 @@ Each tool call is logged in `ai_agent_calls` (the agent's Activity list, plus a 
 ### Forms builder and Research Extractor (the browser-only parts)
 
 Code: `features/agents/builder-tools.ts`. Every organization agent and every platform agent (with
-`organization`; saving needs "Can make admin changes") gets them; the endpoints check the same
+`organization`; saving needs Platform Editor or above) gets them; the endpoints check the same
 permissions as the pages (`forms.read` / `forms.write` / `forms.export`, `research.read` /
 `research.write` plus the project's own access: owner, admin, shared edit or view). Organization
 agents reach only forms and projects of their own organization's brands they may work in.
@@ -438,12 +496,13 @@ PubCommand or on a connected custom domain.
 **As a role.** `as_role` (a role slug of that organization, such as `user`, `editor` or `owner`)
 renders the page with what a member with that role gets: the role's grants, the organization's
 exclusions and the plan's apps (no person's own app access or groups). Without it, a platform
-agent sees the organization with full access. The signed agent pass carries the role (`r`) and a
-read-only flag (`v`); `getOrgContext` (`lib/org.ts`) loads the role with `loadRoleSubject`
-(`packages/db/src/access.ts`) and narrows it to the agent's full access (`narrowSubject`,
-`features/agents/view-as.ts`), so it can only ever take access away. A pass with a role is never
-a full-access pass, only platform agents' passes may carry either flag, and a read-only pass is
-refused on any server action request (the `next-action` header).
+agent's read-only browsing sees the organization as a Platform Admin would (`loadAgentSubject`).
+The signed agent pass carries the level (`l`), the role (`r`) and a read-only flag (`v`);
+`getOrgContext` (`lib/org.ts`) loads the role with `loadRoleSubject` (`packages/db/src/access.ts`)
+and narrows it to the agent's own subject (`narrowSubject`, `features/agents/view-as.ts`), so it
+can only ever take access away. Only platform agents' passes may carry `r` or `v`, a pass with a
+role is always read-only, and a read-only pass is refused on any server action request (the
+`next-action` header).
 
 **The pass in the screenshot browser.** Only the page itself (the top-level document) and its static files (styles, scripts, images, fonts, media) are loaded with the agent's pass. Requests a page's scripts make (fetch/XHR) and pages inside frames go without it, so a script on a page cannot read other pages with the agent's access. Requests to other hosts never carry the pass, and every redirect hop is checked: private networks are refused. A read-only pass is refused on any request that sends a body (a server action, a no-JavaScript form post or an `/agent-api` write).
 
@@ -519,15 +578,14 @@ with a `pca_` key.
     `read_operations_note`, `save_operations_note`.
   - iSpy: the same `ispy_*` read tools over both feeds, plus `ispy_routing` (routing rules, with hits), the source of each email in `ispy_email` (inbox, provider), `ispy_unsorted` (emails no rule
     placed, and candidate lists' mail) and `ispy_list_candidates` (new lists waiting for
-    approval). Behind **Can make admin changes**: `ispy_send_to_analyzer` (a promo or copy into
+    approval). At Platform Editor level or above: `ispy_send_to_analyzer` (a promo or copy into
     the console workspace's Promo Analyzer, audited). Like every new promo it needs its registry publisher and at
     least one guru: `publisher_id` and `guru_ids` are required (`publication_id` optional, it brings its publisher), and
     without them it refuses before creating anything (`docs/PROMO-MODEL.md`, "Publisher and guru are required"). A new promo is named by `creative_code`, else `promo_name` (never the headline); with neither it refuses and creates nothing.
     Promo reads by organization agents (`promo_search`, `promo_get`, `promo_results`, `promo_best_performers`,
     `promo_model_get`) leave out promos set to **Platform admins only**; platform agents read them. Approving lists, merges and rule edits stay
     with people in Admin → iSpy.
-  - Admin changes, only when the agent's **Can make admin changes** is on (default on, can be
-    switched off per agent): `suspend_organization` (and resume), `change_organization_plan`,
+  - Admin changes, only for Platform Admin agents: `suspend_organization` (and resume), `change_organization_plan`,
     `set_organization_app_access`, `add_organization_member` and `run_job`. Each one needs a
     `reason` and is written to the platform audit log under the agent's name. `run_job` takes
     `dryRun: true` for jobs that support it (`list_job_runs` marks them `accepts_dry_run`, e.g.
@@ -554,20 +612,20 @@ with a `pca_` key.
       batch from admin console → AI Agents → "Notes deleted by AI agents".
   - Reporting, Agora sales (`features/agents/reporting-tools.ts`, see `docs/REPORTING.md`):
     - Read (every platform agent): `reporting_status` (sheets, mapping, history progress per tab, recent reads, range saved) and `reporting_sales` (the Sales report: group by creative code, pub or affiliate, Pub type, the same filters, sort, and `breakdown` to open one row).
-    - Behind **Can make admin changes**, each with a reason in the platform audit log (`agents.admin.reporting.*`): `reporting_set_sheets` (daily: one link; history: every sheet, in order), `reporting_read_headers`, `reporting_set_mapping`, `reporting_read_daily_now`, and `reporting_history` (`start`, `stop`, or `clear` with `confirm: true`; clearing keeps the days from the daily sheet).
-  - Promo Model, behind **Can make admin changes** (never BrainChat): `promo_model_score` starts a
+    - At Platform Admin level, each with a reason in the platform audit log (`agents.admin.reporting.*`): `reporting_set_sheets` (daily: one link; history: every sheet, in order), `reporting_read_headers`, `reporting_set_mapping`, `reporting_read_daily_now`, and `reporting_history` (`start`, `stop`, or `clear` with `confirm: true`; clearing keeps the days from the daily sheet).
+  - Promo Model, at Platform Admin level (never BrainChat): `promo_model_score` starts a
     Score now run of a promo (or one `version_id`) in the background, in any organization or the console
     workspace, and returns at once with `started` and the scoring state. The pipeline's own rules decide
     `pre_mail` vs `backtest` (a promo that already mailed is a backtest), and its guard applies: a promo
     already being scored returns `started: false`, and at most two runs go at once per server (the rest
     wait). Needs a `reason`; written to the platform audit log as `promo_model.score_requested`
     (target the promo, with the organization and reason). Read the result later with `promo_model_get`.
-  - Duplicate promos, behind **Can make admin changes** (never BrainChat): `promo_dedupe` with `mode`
+  - Duplicate promos, at Platform Admin level (never BrainChat): `promo_dedupe` with `mode`
     `dry_run` or `apply` and a `reason`. It works only on the console workspace and The Oxford Group. The dry run returns the cleanup plan (counts, up to 300 lines and
     `plan_hash`; see `docs/PROMO-MODEL.md`, "One promo, one row"); `apply` needs that `plan_hash`, plans
     again and applies only when the plan is unchanged, and returns what was done. Audited as
     `promo.dedupe_planned` / `promo.dedupe_applied`, plus one entry per merged, moved or re-owned promo.
-  - Publications registry, behind **Can make admin changes** (never BrainChat):
+  - Publications registry, at Platform Admin level (never BrainChat):
     `registry_merge_publishers` (`features/agents/registry-merge-tool.ts`) folds a duplicate publisher
     into the one to keep, the console's Merge (`features/ispy/merge.ts` `mergePublishers`). Name each side
     by id (`from_publisher_id`, `into_publisher_id`) or by exact name or alias (`from_name`, `into_name`;
@@ -580,7 +638,7 @@ with a `pca_` key.
     aliases become aliases of the survivor, everything above moves across (promos linked to a merged
     publication follow too), the platform audit log records `ispy.publisher.merged` with the reason, the
     agent and the counts, the registry cache is cleared and Brain notes are refreshed for both records.
-  - Publications registry, behind **Can make admin changes** (`features/agents/platform-registry-tools.ts`), each
+  - Publications registry, at Platform Admin level (`features/agents/platform-registry-tools.ts`), each
     with a `reason` (platform audit `agents.admin.registry.*`, plus the record's own audit). Records are named by id
     (find them with `ispy_registry`). They run the console's own save code, so the same rules apply: no duplicate
     names or aliases, a rename keeps the old name as an alias, pub codes unique per publisher, Publication Setup and

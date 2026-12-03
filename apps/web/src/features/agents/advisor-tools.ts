@@ -14,8 +14,6 @@ export const ADVISOR_TOOLS: Tool[] = [
     description:
       "How the AI Agents MCP server is doing over the last 7 or 30 days: calls, error, refusal and rate-limit rates by tool and by agent, slow tools, idle agents, unused keys and connectors, connections by client, tools never used, with findings by severity and a suggested fix each. Also returns the latest saved advisor report (the AI's prioritized actions and risks).",
     inputSchema: { type: "object", properties: { days: { type: "integer", enum: [7, 30], description: "The period: 7 (default) or 30 days." } }, additionalProperties: false },
-    readOnly: true,
-    // TODO(merge, Builder A): Tool gets `effect`; then drop the `as Tool` cast below.
     effect: "read",
     available: platform,
     run: async (_ctx, args) => {
@@ -31,5 +29,5 @@ export const ADVISOR_TOOLS: Tool[] = [
         },
       };
     },
-  } as Tool,
+  },
 ];
