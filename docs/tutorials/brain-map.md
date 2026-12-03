@@ -9,7 +9,7 @@ summary: The Brain Map shows everything your Brain knows as a 3D star map, from 
 
 # See how your Brain connects with the Brain Map
 
-**Who it's for:** everyone who can use the Brain · **Where:** left menu → **Brain** → **Map** (`/knowledge/map`)
+**Who it's for:** everyone who can use the Brain · **Where:** left menu → **Brain** → **Brain Map** (`/knowledge/map`), or the **Map** tab inside the Brain
 
 ## What it is
 
@@ -28,7 +28,7 @@ market promos shared with you.
 
 ## Find your way around
 
-1. Open **Brain** in the left menu and click the **Map** tab.
+1. In the left menu, open **Brain** and click **Brain Map** under it (or click the **Map** tab inside the Brain).
 2. **Drag** the map to spin it. **Scroll** to zoom in and out.
 3. **Click a star** to fly to it. The panel on the right shows its name, what it is and a few numbers about it.
 4. In the panel, click any name under **Publications**, **Gurus**, **Contributors** or **Promos** to fly there.

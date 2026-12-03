@@ -35,7 +35,7 @@ describe("manifest and permissions", () => {
     expect(manifest.id).toBe("knowledge");
     expect(manifest.slug).toBe("knowledge");
     expect(manifest.planEntitlement).toBe("knowledge");
-    expect(manifest.nav.map((item) => item.href)).toEqual(["/knowledge"]);
+    expect(manifest.nav.map((item) => item.href)).toEqual(["/knowledge", "/knowledge/map"]);
     expect(manifest.permissions.map((item) => item.key)).toEqual(["knowledge.read", "knowledge.write", "knowledge.share"]);
   });
 
