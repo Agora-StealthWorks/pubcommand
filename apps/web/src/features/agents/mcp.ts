@@ -1,14 +1,24 @@
 /**
- * PubCommand's MCP server (Model Context Protocol, Streamable HTTP transport, stateless).
+ * The PubCommand MCP, by Agora StealthWorks: PubCommand's MCP server (Model Context Protocol, Streamable HTTP transport, stateless).
  * One server for every agent: POST /api/mcp on the organization's host. Claude, ChatGPT/OpenAI
  * and other connectors sign in with OAuth (the person logs in with their PubCommand account
  * and approves the agent); Grok/OpenAI/Claude API calls can send an agent API key instead.
  * Responses are plain JSON (no SSE streams): every tool finishes within the request.
  */
 
+import { OWNER_NAME } from "@/components/brand";
+import { MCP_NAME, type McpPublicLinks } from "./mcp-brand";
+
 export const SUPPORTED_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"] as const;
-export const SERVER_INFO = { name: "pubcommand", title: "PubCommand", version: "1.0.0" };
+export const SERVER_INFO = { name: "pubcommand", title: MCP_NAME, version: "1.1.0" };
+
+/** serverInfo for initialize: the base identity plus the public page and absolute icon addresses for this deployment. */
+export function serverInfoFor(links?: Pick<McpPublicLinks, "docsUrl" | "icons">) {
+  return links ? { ...SERVER_INFO, websiteUrl: links.docsUrl, icons: links.icons } : SERVER_INFO;
+}
+
 export const SERVER_INSTRUCTIONS =
+  `${MCP_NAME} by ${OWNER_NAME}. ` +
   "You are working inside PubCommand, a publishing platform, as a member of one organization. " +
   "Call whoami first to see your brands and permissions. Use list_ tools to find ids before creating or updating. " +
   "Write post bodies as clean HTML. Publishing may be held for human approval; the tool result says so. " +
@@ -25,6 +35,8 @@ export const RPC = { parse: -32700, invalidRequest: -32600, methodNotFound: -326
 export type McpHandlers = {
   listTools: () => unknown[];
   callTool: (name: string, args: Record<string, unknown>) => Promise<{ content: ToolContentItem[]; structuredContent?: unknown; isError?: boolean } | null>;
+  /** serverInfo for initialize (serverInfoFor(links)); SERVER_INFO when not given. */
+  serverInfo?: ReturnType<typeof serverInfoFor>;
 };
 
 export function negotiateVersion(requested: unknown): string {
@@ -54,7 +66,7 @@ export async function handleMessage(message: unknown, handlers: McpHandlers): Pr
         result: {
           protocolVersion: negotiateVersion(params.protocolVersion),
           capabilities: { tools: { listChanged: false } },
-          serverInfo: SERVER_INFO,
+          serverInfo: handlers.serverInfo ?? SERVER_INFO,
           instructions: SERVER_INSTRUCTIONS,
         },
       };

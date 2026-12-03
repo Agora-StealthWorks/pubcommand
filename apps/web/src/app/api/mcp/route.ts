@@ -1,7 +1,10 @@
 import { agentHostOrigin, authenticateAgent, logAgentCall, type AgentContext } from "@/features/agents/context";
-import { RPC, handleMessage, toolContent, type JsonRpcResponse } from "@/features/agents/mcp";
+import { RPC, handleMessage, serverInfoFor, toolContent, type JsonRpcResponse } from "@/features/agents/mcp";
+import { mcpPublicLinks } from "@/features/agents/mcp-brand";
 import { ToolError, findTool, toolsFor } from "@/features/agents/tools";
+import { rootDomain } from "@/lib/auth";
 import { withBufferedBody } from "@/lib/buffered-body";
+import { currentRequest } from "@/lib/request";
 
 export const dynamic = "force-dynamic";
 
@@ -58,7 +61,9 @@ async function handlePost(request: Request) {
   } catch {
     return json(400, { jsonrpc: "2.0", id: null, error: { code: RPC.parse, message: "The body is not valid JSON." } });
   }
-  const handlers = { listTools: () => toolsFor(ctx), callTool: (name: string, args: Record<string, unknown>) => callTool(ctx, name, args) };
+  // Name, website and icons (absolute addresses on this deployment's root) for initialize.
+  const serverInfo = serverInfoFor(mcpPublicLinks({ rootDomain: rootDomain(), requestHost: (await currentRequest()).host }));
+  const handlers = { listTools: () => toolsFor(ctx), callTool: (name: string, args: Record<string, unknown>) => callTool(ctx, name, args), serverInfo };
   if (Array.isArray(body)) {
     if (body.length === 0 || body.length > 20) return json(400, { jsonrpc: "2.0", id: null, error: { code: RPC.invalidRequest, message: "Send 1 to 20 messages." } });
     const replies: JsonRpcResponse[] = [];

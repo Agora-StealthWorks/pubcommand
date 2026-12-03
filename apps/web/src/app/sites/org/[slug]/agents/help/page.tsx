@@ -1,6 +1,7 @@
 import { buildSiteUrl } from "@pubcommand/core";
 import { notFound } from "next/navigation";
 import { cursorInstallLink, cursorMcpJson } from "@/features/agents/cursor";
+import { MCP_NAME, MCP_SLUG } from "@/features/agents/mcp-brand";
 import { rootDomain } from "@/lib/auth";
 import { agentsPage } from "@/features/agents/page-access";
 
@@ -41,7 +42,7 @@ export default async function AgentsHelpPage({ params }: { params: Promise<{ slu
         <ol className="list-decimal space-y-1 pl-5">
           <li>
             Click{" "}
-            <a href={cursorInstallLink("PubCommand", url)} className="font-semibold text-accent">
+            <a href={cursorInstallLink(MCP_NAME, url)} className="font-semibold text-accent">
               Add to GrokBot
             </a>{" "}
             and confirm in GrokBot.
@@ -50,9 +51,9 @@ export default async function AgentsHelpPage({ params }: { params: Promise<{ slu
           <li>Done. Ask GrokBot to &quot;call whoami&quot; to check. The agent appears in the Agents tab as yours.</li>
         </ol>
         <p className="text-muted">To set it up by hand, add this to GrokBot&apos;s MCP settings (mcp.json). It asks you to log in the first time:</p>
-        <Code>{cursorMcpJson("pubcommand", url)}</Code>
+        <Code>{cursorMcpJson(MCP_NAME, url)}</Code>
         <p className="text-muted">Or with an API key from the Agents tab instead of logging in:</p>
-        <Code>{cursorMcpJson("pubcommand", url, "pca_…")}</Code>
+        <Code>{cursorMcpJson(MCP_NAME, url, "pca_…")}</Code>
       </Step>
       <Step title="The address">
         <p>Every agent uses the same PubCommand address:</p>
@@ -64,15 +65,15 @@ export default async function AgentsHelpPage({ params }: { params: Promise<{ slu
       </Step>
       <Step title="Claude (claude.ai, Claude Desktop, Claude Code)">
         <ol className="list-decimal space-y-1 pl-5">
-          <li>In Claude, open Settings → Connectors and add a custom connector. On Team and Enterprise plans an owner may need to add it first.</li>
-          <li>Paste the address above and connect.</li>
+          <li>In Claude, open Customize → Connectors and choose Add custom connector. On Team and Enterprise plans an owner adds it once for everyone.</li>
+          <li>Name it {MCP_NAME}, paste the address above and connect.</li>
           <li>Claude opens PubCommand. Log in, pick the organization, and approve. It appears in the Agents tab as yours.</li>
         </ol>
-        <p className="text-muted">Claude Code: <code className="font-mono text-xs">claude mcp add --transport http pubcommand {url}</code>, then run /mcp to log in.</p>
+        <p className="text-muted">Claude Code: <code className="font-mono text-xs">claude mcp add --transport http {MCP_SLUG} {url}</code>, then run /mcp to log in.</p>
       </Step>
       <Step title="ChatGPT and OpenAI agents">
         <ol className="list-decimal space-y-1 pl-5">
-          <li>In ChatGPT, add a custom connector (app) with the address above, using OAuth sign-in. Some plans need developer mode turned on first.</li>
+          <li>In ChatGPT, open Settings → Apps &amp; Connectors and add a connector named {MCP_NAME} with the address above, using OAuth sign-in. Some plans need developer mode turned on first.</li>
           <li>Log in to PubCommand when asked, pick the organization and approve.</li>
         </ol>
         <p>With the OpenAI Responses API, add PubCommand as a remote MCP tool with an API key from the Agents tab:</p>

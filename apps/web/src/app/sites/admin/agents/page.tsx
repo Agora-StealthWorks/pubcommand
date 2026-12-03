@@ -7,7 +7,8 @@ import { CONSOLE_AGENTS_TABS, SubTabs } from "@/components/sub-tabs";
 import { TableScroll } from "@/components/table-scroll";
 import { Denied, Flash, PageHeader } from "@/components/ui";
 import { AgentKeyForm } from "@/features/agents/key-form";
-import { cursorInstallLink } from "@/features/agents/cursor";
+import { ConnectCards } from "@/features/agents/connect-cards";
+import { MCP_NAME } from "@/features/agents/mcp-brand";
 import { when } from "@/features/agents/page-access";
 import { superAdminCtx } from "@/features/agents/platform-access";
 import { createPlatformAgentWithKey, restoreAgentDeletedNotes } from "@/features/agents/platform-actions";
@@ -105,21 +106,20 @@ export default async function PlatformAgentsPage({ searchParams }: { searchParam
         )}
       </section>
 
-      <section className="grid min-w-0 gap-4 xl:grid-cols-2">
-        <div className="min-w-0 rounded-xl border border-line bg-white p-4">
-          <h2 className="text-base font-semibold">Log in (GrokBot, Claude, ChatGPT)</h2>
-          <p className="mt-1 text-sm text-muted">The app opens the console; log in as a super admin and approve. Its AI usage stays on your own AI account.</p>
-          <a href={cursorInstallLink("PubCommand Platform", mcpUrl)} className="mt-3 inline-flex min-h-11 items-center rounded-md bg-accent px-4 text-sm font-semibold text-white">
-            Add to GrokBot
-          </a>
-          <p className="mt-3 text-sm text-muted">For Claude or ChatGPT, add this address as a custom connector:</p>
-          <code className="mt-1 block break-all rounded bg-canvas px-2 py-2 font-mono text-xs text-ink">{mcpUrl}</code>
+      <section className="min-w-0 space-y-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-lg font-semibold">Connect a platform agent</h2>
+          <Link href="/agents/connectors" className="inline-flex min-h-11 items-center text-sm font-semibold text-accent">
+            Connectors and directory listings
+          </Link>
         </div>
-        <div className="min-w-0 rounded-xl border border-line bg-white p-4">
-          <h2 className="text-base font-semibold">With an API key (Grok API, OpenAI API, scripts)</h2>
-          <p className="mb-3 mt-1 text-sm text-muted">Send the key as Authorization: Bearer pca_… to the address on the left.</p>
-          <AgentKeyForm action={createPlatformAgentWithKey} mcpUrl={mcpUrl} platforms={AGENT_PLATFORMS.map((platform) => ({ id: platform.id, label: platform.label }))} adminToggle />
-        </div>
+        <ConnectCards mcpUrl={mcpUrl} apiKeyHref="#api-key" cursorName={`${MCP_NAME} Platform`} signIn="sign in to the console as a super admin and approve" />
+      </section>
+
+      <section id="api-key" className="min-w-0 max-w-3xl scroll-mt-4 rounded-xl border border-line bg-white p-4">
+        <h2 className="text-base font-semibold">With an API key (Grok API, OpenAI API, scripts)</h2>
+        <p className="mb-3 mt-1 text-sm text-muted">Send the key as Authorization: Bearer pca_… to {mcpUrl}.</p>
+        <AgentKeyForm action={createPlatformAgentWithKey} mcpUrl={mcpUrl} platforms={AGENT_PLATFORMS.map((platform) => ({ id: platform.id, label: platform.label }))} adminToggle />
       </section>
 
       <section className="rounded-xl border border-line bg-white p-4">
