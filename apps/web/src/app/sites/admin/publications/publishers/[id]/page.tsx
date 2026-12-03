@@ -1,6 +1,7 @@
 import { loadPublicationTypes } from "@/features/publication-types/store";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { publisherFeeds } from "../../../../../../../../../modules/ispy/index";
 import { Badge } from "@pubcommand/ui";
 import { Flash } from "@/components/ui";
 import { countsAsGuru } from "@/features/publications/guru-roles";
@@ -23,13 +24,15 @@ export default async function PublisherProfilePage({ params, searchParams }: { p
   const [p, links, noteId] = await Promise.all([loadPublisherProfile(id), recordLinks(), recordNoteId("publisher", id)]);
   if (!p) notFound();
   const org = p.organization;
+  // A group can publish in several niches (Agora: FinPub + Health).
+  const niches = publisherFeeds(p.publisher).map(feedLabel).join(" + ");
   return (
     <div className="flex flex-col gap-4">
       <Flash error={query.error} notice={query.notice} />
       <ProfileHeader
         kind="Publisher"
         title={p.publisher.name}
-        sub={[typeLabel(p.publisher.type), feedLabel(p.publisher.feed), p.parent ? `in ${p.parent.name}` : null].filter(Boolean).join(" · ")}
+        sub={[typeLabel(p.publisher.type), niches, p.parent ? `in ${p.parent.name}` : null].filter(Boolean).join(" · ")}
         actions={
           <>
             {noteId ? <Link href={`/brain/${noteId}`} className={btnSm}>Brain note</Link> : null}
@@ -44,7 +47,7 @@ export default async function PublisherProfilePage({ params, searchParams }: { p
           <Facts
             items={[
               ["Type", typeLabel(p.publisher.type)],
-              ["Feed", feedLabel(p.publisher.feed)],
+              [publisherFeeds(p.publisher).length > 1 ? "Niches" : "Feed", niches],
               ["Publishing group", p.parent ? <Link href={recordPath.publisher(p.parent.id)} className={linkCls}>{p.parent.name}</Link> : "—"],
               ["Sending domains", p.publisher.domains.join(", ") || "—"],
               ["Website", p.publisher.website],

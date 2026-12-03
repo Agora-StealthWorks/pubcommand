@@ -11,7 +11,7 @@ The rule for coding agents is in `AGENTS.md` ("One record per real thing").
 
 | Real thing | Owner (the one record) | Where admins edit it |
 | --- | --- | --- |
-| Publishing group, publisher, brand / franchise, publication (pub code, publication type), list, guru | The **Publications registry**: `ispy_publishers` (groups are publishers of type GROUP), `ispy_brands`, `ispy_publications`, `ispy_lists`, `ispy_gurus`, `ispy_guru_publications` | Console → **Publications**: each record's profile (Publishers, Brands, Publications, Gurus) and **Manage** (the full editor) |
+| Publishing group, publisher, brand / franchise, publication (pub code, publication type), list, guru | The **Publications registry**: `ispy_publishers` (groups are publishers of type GROUP; a group can have several niches in `feeds`, e.g. Agora: FinPub and Health), `ispy_brands`, `ispy_publications`, `ispy_lists`, `ispy_gurus`, `ispy_guru_publications` | Console → **Publications**: each record's profile (Publishers, Brands, Publications, Gurus) and **Manage** (the full editor) |
 | Publication type (Front-end, Back-end, Pro…) | `publication_types` (key, label, how the Promo Model grades it, order, archived). `ispy_publications.funnel` stores the key (a foreign key) | Console → Admin Settings → **Publication types** |
 | Promo | The universal promo record: `promos` (with `promo_codes`, `promo_versions`) | The promo record page (console and organization sites, under Promos) |
 | Organization and brand (who uses PubCommand, tenancy) | `organizations`, `brands`. Registry publishers and brands point at them (`linked_organization_id`, `linked_brand_id`) | Console → Organizations (with **Link to publisher**); organization Settings |
@@ -61,7 +61,7 @@ edited in Console → Admin Settings → **Publication types** (`/publication-ty
 linked from Publications). Each type has a fixed **key** (`front_end`, `back_end`, `pro`: what publications store), a
 **label** (renamable), **Graded by the Promo Model as** (`model_group`: `front_end` | `back_end` | `own` = its own group
 | `none` = not graded), a **position** (the list order: pickers and the wiki's sections follow it) and `archived_at`.
-Seeded: Front-end (graded front-end), Back-end (back-end), Pro (its own group).
+Seeded: Front-end (graded front-end), Back-end (back-end), Pro (its own group), Supplement (its own group: supplements are products, recorded as publications like a newsletter).
 
 - `ispy_publications.funnel` stores the key, with a foreign key to `publication_types.key` (it replaced the old
   front_end / back_end check; existing values stayed as they were).

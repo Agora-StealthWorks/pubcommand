@@ -60,7 +60,7 @@ export type BrainMapData = {
 
 export type Niche = "finance" | "health" | "general";
 
-export type RegistryPublisher = { id: string; name: string; aliases: string[]; parentId: string | null; type: string; feed: string; linkedOrganizationId: string | null };
+export type RegistryPublisher = { id: string; name: string; aliases: string[]; parentId: string | null; type: string; feed: string; feeds?: string[]; linkedOrganizationId: string | null };
 export type RegistryBrand = { id: string; publisherId: string; name: string; aliases: string[]; linkedBrandId: string | null };
 export type RegistryPublication = { id: string; publisherId: string; brandId: string | null; name: string; aliases: string[]; code: string | null; linkedOrganizationId: string | null };
 export type RegistryGuru = { id: string; name: string; aliases: string[]; publisherId: string | null; publications: { publicationId: string; role: string }[] };
@@ -242,21 +242,26 @@ export function buildBrainMap(input: BuildInput): BrainMapData {
     }
     return null;
   };
-  const groupNode = (g: RegistryPublisher) => {
-    const n = niche(nicheOfFeed(g.feed));
-    return nodes.get(pid(g.id)) ?? add({ id: pid(g.id), k: "group", n: g.name, p: n.id, href: href(`/publications/publishers/${g.id}`), all: master ? true : undefined });
+  // A group can span several niches (Agora: finance and health). It has a node in each: its first niche's node is
+  // publisher:<id>, the others publisher:<id>:<niche>. A member sits under the node of its own niche.
+  const groupNiches = (g: RegistryPublisher): Niche[] => [...new Set((g.feeds?.length ? g.feeds : [g.feed]).map(nicheOfFeed))];
+  const groupNode = (g: RegistryPublisher, memberNiche?: Niche) => {
+    const all = groupNiches(g);
+    const target = memberNiche && all.includes(memberNiche) ? memberNiche : all[0]!;
+    const id = target === all[0] ? pid(g.id) : `${pid(g.id)}:${target}`;
+    return nodes.get(id) ?? add({ id, k: "group", n: g.name, p: niche(target).id, href: href(`/publications/publishers/${g.id}`), all: master ? true : undefined });
   };
   const external = (n: Niche) => nodes.get(externalId(n)) ?? add({ id: externalId(n), k: "group", n: "External", p: niche(n).id, all: master ? true : undefined });
 
   const index = new NameIndex();
   for (const p of input.publishers) {
     if (p.type === "GROUP" && !groupOf(p)) {
-      groupNode(p);
+      for (const n of groupNiches(p)) groupNode(p, n);
       index.add(pid(p.id), "publisher", [p.name, ...p.aliases]);
       continue;
     }
     const g = groupOf(p);
-    const parent = g ? groupNode(g).id : external(nicheOfFeed(p.feed)).id;
+    const parent = g ? groupNode(g, nicheOfFeed(p.feed)).id : external(nicheOfFeed(p.feed)).id;
     add({ id: pid(p.id), k: "publisher", n: p.name, p: parent, href: href(`/publications/publishers/${p.id}`) });
     grant(pid(p.id), p.linkedOrganizationId);
     index.add(pid(p.id), "publisher", [p.name, ...p.aliases]);

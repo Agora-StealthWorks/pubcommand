@@ -36,7 +36,7 @@ export default async function PublishersDirectory({ searchParams }: { searchPara
           id: p.id,
           href: recordPath.publisher(p.id),
           title: p.name,
-          sub: [feedLabel(p.feed), p.parent ? `in ${p.parent.name}` : null, p.codes.length ? p.codes.slice(0, 6).join(", ") + (p.codes.length > 6 ? "…" : "") : null].filter(Boolean).join(" · "),
+          sub: [p.niches.map(feedLabel).join(" + "), p.parent ? `in ${p.parent.name}` : null, p.codes.length ? p.codes.slice(0, 6).join(", ") + (p.codes.length > 6 ? "…" : "") : null].filter(Boolean).join(" · "),
           cells: [
             typeLabel(p.type),
             p.org ? p.org.name : <span className="text-muted">—</span>,

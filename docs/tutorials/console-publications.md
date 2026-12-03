@@ -49,7 +49,7 @@ You can add a record straight from its list, without going into **Manage**.
 3. Fill in the few boxes:
    - **Publisher**: its name, **Type** (ours, competitor, affiliate…), **Feed** and, if it is one of ours, its **Linked organization**.
    - **Brand**: its name and its **Publisher**.
-   - **Publication**: its name, its **Publisher** (required), its **Brand** (optional), its **Pub code**, **Publication type** (front-end or back-end) and its **Editor** (optional; only editors are listed).
+   - **Publication**: its name, its **Publisher** (required), its **Brand** (optional), its **Pub code**, **Publication type** (front-end, back-end, Pro or Supplement) and its **Editor** (optional; only editors are listed).
    - **Guru**: their name, their **Publisher** (required: a guru has one publisher) and the publications they are **Editor of** (optional).
 4. Click **Add publisher** (or **Add brand**, **Add publication**, **Add guru**).
 
@@ -180,10 +180,21 @@ Linking also brings the publisher's **editors** into the organization's Publicat
 
 1. Open the publication's page (**Publications** → **Publications** → the publication).
 2. Click **Edit name, pub code and publication type**.
-3. Fill in **Pub code** (for example TPU) and pick its **Publication type** (for example **Front-end**, **Back-end** or **Pro**).
+3. Fill in **Pub code** (for example TPU) and pick its **Publication type** (for example **Front-end**, **Back-end**, **Pro** or **Supplement**). Supplements are products too: add a supplement as a publication of its brand and pick **Supplement**.
 4. Click **Save publication**.
 
 Every promo linked to that publication now shows that type ("from publication"), unless someone overrode it on the promo. A **Pro** publication's promos are kept apart: they are never graded as front-end or back-end, and show "Not graded yet: Pro is its own group".
+
+## Give a group more than one niche
+
+A publishing group can publish in more than one niche. Agora, for example, has financial publishers and health ones (MAHA Movie, NewMarket Health).
+
+1. Open **Publications** → **Manage**.
+2. Find the group and click its **Settings** (or click **+ Group** to add one).
+3. Under **Niches**, tick every niche it publishes in: **FinPub**, **Health** or both.
+4. Click **Save group**.
+
+The group now shows on both the **FinPub** and the **Health** tabs of **Manage**, so you can put publishers of either niche in it (a publisher's **Settings** → **In group**). Each publisher keeps its own niche: in Reporting, MAHA Movie's sales count as Health and Agora's financial publishers stay Financial.
 
 ## Publication types
 
@@ -202,6 +213,7 @@ Each publication picks one of these types. Pickers list them in this order. In t
 
 Tips:
 - **Front-end** and **Back-end** can be renamed and moved, but not archived, and their grading is fixed: they are the Promo Model's two groups.
+- **Supplement** is for supplements and other health products. Like Pro, its promos are kept apart and not graded yet.
 - **Pro** is its own type, graded **Separate (not graded yet)**. Pro promos are never counted as front-end or back-end, and the Promo Model does not grade them yet: their promo page says "Not graded yet" and the Promo Directory shows **Not graded**.
 - To use this page you need access to **Publications**.
 - In each organization's **Wiki**, every type gets its own section (Front-end, Back-end, Pro…).
