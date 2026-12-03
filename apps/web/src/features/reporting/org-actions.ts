@@ -9,6 +9,6 @@ export async function orgReportingBreakdown(query: string, group: Group, key: st
   if (!access.ok) throw new Error(access.error);
   const params: Record<string, string[]> = {};
   for (const [name, value] of new URLSearchParams(query.slice(0, 20_000))) (params[name] ??= []).push(value);
-  const view = parseView(params);
+  const view = parseView(params, new Date(), access.market);
   return salesBreakdown(view.filters, GROUPS.some((g) => g.key === group) ? group : "creative", String(key).slice(0, 300));
 }

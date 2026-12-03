@@ -1,7 +1,7 @@
 import type { AccessSubject } from "@pubcommand/core";
 import { moduleRegistry } from "@pubcommand/modules";
 import { describe, expect, it } from "vitest";
-import { appCardImage, cardableApps, cardOnDashboard, dashboardCards, sortByCardPosition, visibleApps, type AppCardSettings } from "@/lib/apps";
+import { appCardImage, appFitsNiche, cardableApps, cardOnDashboard, dashboardCards, sortByCardPosition, visibleApps, type AppCardSettings } from "@/lib/apps";
 
 const scope = { organizationId: "00000000-0000-4000-8000-000000000001", brandId: null };
 
@@ -24,6 +24,12 @@ function subject(entitled: string[]): AccessSubject {
 const setting = (value: Partial<AppCardSettings[string]>): AppCardSettings[string] => ({ name: null, onDashboard: null, position: null, imageVersion: null, ...value });
 
 describe("app cards", () => {
+  it("shows Reporting to finance and health brands, not general ones", () => {
+    expect(appFitsNiche("reporting", "finance")).toBe(true);
+    expect(appFitsNiche("reporting", "health")).toBe(true);
+    expect(appFitsNiche("reporting", "general")).toBe(false);
+  });
+
   it("lists built-in apps first, then modules with pages and no card, never Settings", () => {
     const apps = cardableApps();
     expect(apps.find((app) => app.moduleId === "forms")?.builtIn).toBe(true);

@@ -25,13 +25,14 @@ summary: "How to read Agora's daily sales in the console, and how the daily shee
    - Grouped by creative code, a small green **◆** next to a code means it has been put through Promo Analyzer. Click it to open that promo. No mark means no promo has that code yet.
    - Grouped by creative code, **Mail date** is the earliest mail month of that creative code (when the promo code was created, e.g. Dec 2021). Click it to sort by it.
 4. Under **Group by**, choose **Creative code** (the default), **Pub** or **Affiliate**. Affiliates show by their name in **Publications**: a sheet name that is another name (Also called) of a publisher or brand shows under that record, with "AF: " kept for affiliate sales.
-5. Under **Pub type**, choose **All** (the default), **Front-End**, **Back-End** or **Product**.
-6. Click a column name to sort by it. Click it again to flip the order.
-7. Click a row to open its breakdown:
+5. Under **Market**, choose **All** (the default), **Financial** or **Health**. Health is every sale whose affiliate is a Health publisher in **Publications** (for example Agora Health and its companies); everything else is Financial. If a health company's sales show under Financial, open **Publications**, find that publisher (or add the sheet's name to its **Also called**) and set its feed to **Health**.
+6. Under **Pub type**, choose **All** (the default), **Front-End**, **Back-End** or **Product**.
+7. Click a column name to sort by it. Click it again to flip the order.
+8. Click a row to open its breakdown:
    - for a creative code: by **IRIS Page 1**, **Vendor** and **IRIS link** (click the link to open the page);
    - for a pub: by creative code;
    - for an affiliate: by pub.
-8. **Clear filters** takes every dropdown back to "All".
+9. **Clear filters** takes every dropdown back to "All".
 
 ## See list sizes
 

@@ -3,6 +3,7 @@ import { cleanMapping, effectiveMapping, guessMapping, parseMailDate, missingReq
 import { aovCents, formatUsd, pubLabel } from "./format";
 import { cutOff, overlaps, tabLabel, tabsFromHtmlview } from "./history-tabs";
 import { parseView, viewParams } from "./queries";
+import { marketOfNiche } from "./view-options";
 
 const HEADERS = ["Date", "Affiliate", "Item Code", "Item", "Creative Code", "Channel Type", "Channel", "Vendor", "Channel Category", "IRIS Page 1", "IRIS Link", "Orders", "#Sales", "Notes"];
 
@@ -104,6 +105,16 @@ describe("parseView", () => {
     expect(view).toMatchObject({ group: "creative", sort: "revenue", dir: "desc", page: 1, filters: { from: "2026-11-28", to: "2026-11-28", ptype: "all", aff: [] } });
     expect(parseView({ ptype: "nope", group: "nope" })).toMatchObject({ group: "creative", filters: { ptype: "all" } });
     expect(parseView({ group: "affiliate", sort: "pub" })).toMatchObject({ group: "affiliate", sort: "key" });
+  });
+  it("opens on the given market (console All, an organization its niche) and keeps a chosen one", () => {
+    expect(parseView({}).filters.market).toBe("all");
+    expect(parseView({}, new Date(), "health").filters.market).toBe("health");
+    expect(parseView({ mkt: "all" }, new Date(), "financial").filters.market).toBe("all");
+    expect(parseView({ mkt: "nope" }, new Date(), "financial").filters.market).toBe("financial");
+    expect(viewParams(parseView({}, new Date(), "health")).get("mkt")).toBe("health");
+    expect(marketOfNiche("finance")).toBe("financial");
+    expect(marketOfNiche("health")).toBe("health");
+    expect(marketOfNiche("general")).toBe("all");
   });
   it("ignores unknown sorts and keeps repeated filter values through the URL", () => {
     const view = parseView({ sort: "drop table", cc: ["A", "B"], group: "pub", from: "2026-11-30", to: "2026-11-01" });

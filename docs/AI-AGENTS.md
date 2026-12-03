@@ -126,7 +126,7 @@ own organization and need the app's read permission in the brand; platform agent
   whether they help or hurt; the versions with label, status and band; the codes). It never returns the
   copy text, sales or revenue. Platform callers name the `organization`; BrainChat has it too.
 - Agora sales (platform callers only; never listed for organization agents): `sales_report`
-  (Reporting → Sales grouped by creative code, pub or affiliate for New York dates, with totals; same
+  (Reporting → Sales grouped by creative code, pub or affiliate for New York dates, with totals; optional `market` all, financial or health; same
   filters as the Reporting page) and `sales_breakdown` (one row broken down).
 
 **BrainChat** (console, `/brain/chat`) uses these agent tools as well as its own Master Brain tools.
@@ -502,7 +502,7 @@ with a `pca_` key.
       from brands), `list_deleted_notes`, `restore_notes`. Staff can restore any agent's delete
       batch from admin console → AI Agents → "Notes deleted by AI agents".
   - Reporting, Agora sales (`features/agents/reporting-tools.ts`, see `docs/REPORTING.md`):
-    - Read (every platform agent): `reporting_status` (sheets, mapping, history progress per tab, recent reads, range saved) and `reporting_sales` (the Sales report: group by creative code, pub or affiliate, Pub type, the same filters, sort, and `breakdown` to open one row).
+    - Read (every platform agent): `reporting_status` (sheets, mapping, history progress per tab, recent reads, range saved) and `reporting_sales` (the Sales report: group by creative code, pub or affiliate, Pub type, `market` (all, financial or health), the same filters, sort, and `breakdown` to open one row).
     - Behind **Can make admin changes**, each with a reason in the platform audit log (`agents.admin.reporting.*`): `reporting_set_sheets` (daily: one link; history: every sheet, in order), `reporting_read_headers`, `reporting_set_mapping`, `reporting_read_daily_now`, and `reporting_history` (`start`, `stop`, or `clear` with `confirm: true`; clearing keeps the days from the daily sheet).
   - Promo Model, behind **Can make admin changes** (never BrainChat): `promo_model_score` starts a
     Score now run of a promo (or one `version_id`) in the background, in any organization or the console

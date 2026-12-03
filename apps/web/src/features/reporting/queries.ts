@@ -4,9 +4,9 @@
  */
 import { platformTx } from "@pubcommand/db";
 import { nyDate, pubLabel } from "./fields";
-import { GROUPS, PUB_TYPES, type Group, type PubTypeKey } from "./view-options";
+import { GROUPS, MARKETS, PUB_TYPES, type Group, type MarketKey, type PubTypeKey } from "./view-options";
 
-export { GROUPS, PUB_TYPES, type Group, type PubTypeKey };
+export { GROUPS, MARKETS, PUB_TYPES, type Group, type MarketKey, type PubTypeKey };
 
 export const FILTER_KEYS = [
   { key: "aff", label: "Affiliate", column: "affiliate" },
@@ -24,21 +24,27 @@ export const FILTER_KEYS = [
  * is matched to a live publisher's name or alias, else a live brand's name or alias, and shown as that record's
  * current name (the prefix kept). Unmatched text shows as written. So a renamed publisher, or a brand folded into
  * another (its name kept as an alias, features/publications/move-brand.ts), shows under the one record everywhere
- * Reporting groups or filters by affiliate. Text, not Prisma.sql fragments (AGENTS.md); used as `FROM ${SALES}` with
- * the same column names as sales_records.
+ * Reporting groups or filters by affiliate. The same match gives each row its market: "health" when that publisher
+ * (a brand's: its publisher) has the Health feed, or sits anywhere under a live Health group; else "financial", unmatched rows
+ * included. Text, not Prisma.sql fragments (AGENTS.md); used as `FROM ${SALES}` with the same column names as
+ * sales_records, plus market.
  */
 export const SALES = `(
-  WITH names AS (
-    SELECT DISTINCT ON (n) n, name FROM (
-      SELECT lower(btrim(p.name)) AS n, p.name, 0 AS rank, p.created_at FROM ispy_publishers p WHERE p.deleted_at IS NULL
-      UNION ALL SELECT lower(btrim(a)), p.name, 1, p.created_at FROM ispy_publishers p, unnest(p.aliases) AS a WHERE p.deleted_at IS NULL
-      UNION ALL SELECT lower(btrim(b.name)), b.name, 2, b.created_at FROM ispy_brands b WHERE b.deleted_at IS NULL
-      UNION ALL SELECT lower(btrim(a)), b.name, 3, b.created_at FROM ispy_brands b, unnest(b.aliases) AS a WHERE b.deleted_at IS NULL
+  WITH RECURSIVE names AS (
+    SELECT DISTINCT ON (n) n, name, publisher_id FROM (
+      SELECT lower(btrim(p.name)) AS n, p.name, p.id AS publisher_id, 0 AS rank, p.created_at FROM ispy_publishers p WHERE p.deleted_at IS NULL
+      UNION ALL SELECT lower(btrim(a)), p.name, p.id, 1, p.created_at FROM ispy_publishers p, unnest(p.aliases) AS a WHERE p.deleted_at IS NULL
+      UNION ALL SELECT lower(btrim(b.name)), b.name, b.publisher_id, 2, b.created_at FROM ispy_brands b WHERE b.deleted_at IS NULL
+      UNION ALL SELECT lower(btrim(a)), b.name, b.publisher_id, 3, b.created_at FROM ispy_brands b, unnest(b.aliases) AS a WHERE b.deleted_at IS NULL
     ) x WHERE n <> '' ORDER BY n, rank, created_at
+  ), health AS (
+    SELECT p.id FROM ispy_publishers p WHERE p.feed = 'HEALTH' AND p.deleted_at IS NULL
+    UNION SELECT c.id FROM ispy_publishers c JOIN health h ON c.parent_id = h.id WHERE c.deleted_at IS NULL
   )
   SELECT r.sale_date, r.item_code, r.item_name, r.creative_code, r.channel_type, r.channel, r.vendor, r.pub_type, r.mail_date,
          r.iris_page_1, r.iris_link, r.orders, r.revenue_cents,
-         CASE WHEN nm.name IS NULL THEN r.affiliate WHEN r.affiliate ~* '^\\s*AF:' THEN 'AF: ' || nm.name ELSE nm.name END AS affiliate
+         CASE WHEN nm.name IS NULL THEN r.affiliate WHEN r.affiliate ~* '^\\s*AF:' THEN 'AF: ' || nm.name ELSE nm.name END AS affiliate,
+         CASE WHEN nm.publisher_id IN (SELECT id FROM health) THEN 'health' ELSE 'financial' END AS market
   FROM sales_records r
   LEFT JOIN names nm ON r.affiliate <> '' AND nm.n = lower(btrim(regexp_replace(r.affiliate, '^\\s*AF:\\s*', '', 'i')))
 ) sales_records`;
@@ -47,7 +53,7 @@ export type FilterKey = (typeof FILTER_KEYS)[number]["key"];
 const groupOf = (key: string): Group => GROUPS.find((g) => g.key === key)?.key ?? "creative";
 export type SortKey = "key" | "pub" | "mail" | "orders" | "revenue" | "aov";
 
-export type SalesFilters = { from: string; to: string; ptype: PubTypeKey } & Record<FilterKey, string[]>;
+export type SalesFilters = { from: string; to: string; ptype: PubTypeKey; market: MarketKey } & Record<FilterKey, string[]>;
 
 export type SalesView = { filters: SalesFilters; group: Group; sort: SortKey; dir: "asc" | "desc"; page: number };
 
@@ -59,15 +65,20 @@ type Params = Record<string, string | string[] | undefined>;
 const list = (value: string | string[] | undefined) => (Array.isArray(value) ? value : value ? [value] : []).map((v) => v.slice(0, 300)).filter(Boolean).slice(0, 200);
 const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value) ?? "";
 
-/** The URL → a safe view. Default: yesterday (New York), all pub types, grouped by creative code, revenue high to low. */
-export function parseView(params: Params, now = new Date()): SalesView {
+/**
+ * The URL → a safe view. Default: yesterday (New York), all pub types, the given market (the console: All; an
+ * organization: its brand's niche), grouped by creative code, revenue high to low.
+ */
+export function parseView(params: Params, now = new Date(), defaultMarket: MarketKey = "all"): SalesView {
   let from = one(params.from);
   let to = one(params.to);
   if (!DAY.test(to)) to = nyDate(now, -1);
   if (!DAY.test(from)) from = to;
   if (from > to) [from, to] = [to, from];
   const ptypeText = one(params.ptype);
-  const filters = { from, to, ptype: PUB_TYPES.find((t) => t.key === ptypeText)?.key ?? "all" } as SalesFilters;
+  const marketText = one(params.mkt);
+  const market = MARKETS.find((m) => m.key === marketText)?.key ?? defaultMarket;
+  const filters = { from, to, ptype: PUB_TYPES.find((t) => t.key === ptypeText)?.key ?? "all", market } as SalesFilters;
   for (const f of FILTER_KEYS) filters[f.key] = list(params[f.key]);
   const group = groupOf(one(params.group));
   const sortText = one(params.sort);
@@ -87,6 +98,8 @@ export function viewParams(view: SalesView, change: Partial<{ group: Group; sort
   params.set("to", view.filters.to);
   for (const f of FILTER_KEYS) for (const value of view.filters[f.key]) params.append(f.key, value);
   if (view.filters.ptype !== "all") params.set("ptype", view.filters.ptype);
+  // Always written: an organization's default market is not "all", so leaving it out would change the view.
+  params.set("mkt", view.filters.market);
   const group = change.group ?? view.group;
   if (group !== "creative") params.set("group", group);
   params.set("sort", change.sort ?? view.sort);
@@ -104,6 +117,7 @@ export function viewParams(view: SalesView, change: Partial<{ group: Group; sort
 function where(filters: SalesFilters, values: unknown[]): string {
   const param = (value: unknown) => `$${values.push(value)}`;
   const parts = [`sale_date BETWEEN ${param(filters.from)}::date AND ${param(filters.to)}::date`];
+  if (filters.market !== "all") parts.push(`market = ${param(filters.market)}`);
   for (const f of FILTER_KEYS) {
     if (filters[f.key].length) parts.push(`"${f.column}" = ANY(${param(filters[f.key])}::text[])`);
   }
@@ -203,13 +217,15 @@ export type FilterOption = { value: string; label: string };
 /** Values for each filter dropdown, from the rows in the date range. */
 export async function filterOptions(filters: SalesFilters): Promise<Record<FilterKey, FilterOption[]>> {
   const values: unknown[] = [filters.from, filters.to];
+  // The dropdowns list only the chosen market's values.
+  const and = filters.market === "all" ? "" : ` AND market = $${values.push(filters.market)}`;
   return platformTx(async (tx) => {
     const out = {} as Record<FilterKey, FilterOption[]>;
     for (const f of FILTER_KEYS) {
       if (f.key === "item") {
         const rows = await tx.$queryRawUnsafe<{ value: string; name: string }[]>(
           `SELECT item_code AS value, MIN(item_name) AS name FROM ${SALES}
-           WHERE sale_date BETWEEN $1::date AND $2::date AND item_code <> ''
+           WHERE sale_date BETWEEN $1::date AND $2::date AND item_code <> ''${and}
            GROUP BY item_code ORDER BY item_code LIMIT 2000`,
           ...values,
         );
@@ -218,7 +234,7 @@ export async function filterOptions(filters: SalesFilters): Promise<Record<Filte
       }
       const rows = await tx.$queryRawUnsafe<{ value: string }[]>(
         `SELECT DISTINCT "${f.column}" AS value FROM ${SALES}
-         WHERE sale_date BETWEEN $1::date AND $2::date AND "${f.column}" <> ''
+         WHERE sale_date BETWEEN $1::date AND $2::date AND "${f.column}" <> ''${and}
          ORDER BY 1 LIMIT 2000`,
         ...values,
       );
