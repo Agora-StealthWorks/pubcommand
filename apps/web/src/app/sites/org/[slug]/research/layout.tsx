@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { Denied } from "@/components/ui";
 import { copyToolsContext } from "@/features/copy-tools/context";
-import { CopyToolsTabs } from "@/features/copy-tools/tabs";
+import { CopyToolsHeader, CopyToolsTabs } from "@/features/copy-tools/tabs";
 import { researchContext } from "@/features/research/context";
 
 export default async function ResearchLayout({ children, params }: { children: React.ReactNode; params: Promise<{ slug: string }> }) {
@@ -15,7 +15,12 @@ export default async function ResearchLayout({ children, params }: { children: R
   const copy = await copyToolsContext(slug);
   return (
     <div className="mx-auto max-w-6xl">
-      {copy.ok ? <CopyToolsTabs research settings={copy.viewer.canSettings} /> : null}
+      {copy.ok ? (
+        <>
+          <CopyToolsHeader brandName={copy.viewer.brand.name} />
+          <CopyToolsTabs research settings={copy.viewer.canSettings} />
+        </>
+      ) : null}
       {children}
     </div>
   );

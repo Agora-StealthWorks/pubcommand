@@ -72,7 +72,7 @@ export default async function ReviewAndSendPage({
           <Label htmlFor="send-body">Body</Label>
           <Textarea id="send-body" name="body" rows={14} maxLength={8000} defaultValue={mergePlatformText(template.body, values)} />
         </div>
-        <p className="text-sm text-muted">📎 The Word document &ldquo;{platformFilename(view.title, versionNo)}&rdquo; (COPY PLATFORM) is attached. It goes out through {viewer.brand.name}&apos;s email set-up (Settings → Email).</p>
+        <p className="text-sm text-muted">📎 Attached: the Word document &ldquo;{platformFilename(view.title, versionNo)}&rdquo;.</p>
         <div className="flex flex-wrap justify-end gap-2">
           <Link href={`/copy-tools/platforms/${platform.id}`} className="inline-flex min-h-11 items-center rounded-md border border-line bg-white px-3 text-sm font-semibold hover:bg-canvas">
             Back

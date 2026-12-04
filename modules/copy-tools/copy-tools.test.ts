@@ -89,6 +89,9 @@ describe("copy platform email", () => {
     const subject = mergePlatformText(t.subject, { promoTitle: "Grid", publication: "XAI", version: "" });
     expect(subject).toBe("Copy platform: Grid (XAI)");
     expect(mergePlatformText("a\n\n\n\nb {{unknown}}", {})).toBe("a\n\nb");
+    // Empty values: no "()" and no bare "Label:" lines.
+    expect(mergePlatformText("Copy platform: {{promoTitle}} ({{publication}}) {{version}}", { promoTitle: "Grid", publication: "", version: "" })).toBe("Copy platform: Grid");
+    expect(mergePlatformText("Promo: {{promoTitle}}\nFormat: {{format}}\nThe big idea:", { promoTitle: "Grid", format: "" })).toBe("Promo: Grid\nThe big idea:");
   });
 
   it("cleans recipient lists", () => {

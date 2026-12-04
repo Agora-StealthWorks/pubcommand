@@ -5,6 +5,7 @@ import { Flash } from "@/components/ui";
 import { TableScroll } from "@/components/table-scroll";
 import { newPlatform } from "@/features/copy-tools/actions";
 import { copyToolsContext } from "@/features/copy-tools/context";
+import { shortDay } from "@/features/copy-tools/tabs";
 import { listPlatforms, memberNames, platformIdentity, publicationNames, sectionsOf } from "@/features/copy-tools/data";
 
 export default async function PlatformsPage({
@@ -55,7 +56,7 @@ export default async function PlatformsPage({
                   </td>
                   <td className="px-3 py-2">{r.status === "sent" ? `v${r.versionNo}` : r.projectId ? "New version (unsent)" : <Badge tone="warn">Not sent</Badge>}</td>
                   <td className="px-3 py-2 text-muted">{(r.sections.copywriterUserId && people.get(r.sections.copywriterUserId)) || "—"}</td>
-                  <td className="whitespace-nowrap px-3 py-2 text-muted">{(r.status === "sent" ? r.sentAt : r.updatedAt)?.toISOString().slice(0, 10)}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-muted">{shortDay(r.status === "sent" ? r.sentAt : r.updatedAt)}</td>
                   <td className="px-3 py-2 text-right">
                     <Link href={`/copy-tools/platforms/${r.id}`} className="inline-flex min-h-11 items-center rounded-md border border-line bg-white px-3 text-sm font-semibold hover:bg-canvas">
                       Open

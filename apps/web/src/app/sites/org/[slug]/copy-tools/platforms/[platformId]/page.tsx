@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { Flash } from "@/components/ui";
 import { deletePlatform, newVersion, savePlatform } from "@/features/copy-tools/actions";
 import { copyToolsContext } from "@/features/copy-tools/context";
+import { shortDay } from "@/features/copy-tools/tabs";
 import { brandPublications, copywriterOptions, findPlatform, publicationGurus } from "@/features/copy-tools/data";
 import { platformView } from "@/features/copy-tools/send";
 import { PROMO_FORMATS } from "../../../../../../../../../../modules/editorial/promos";
@@ -68,7 +69,7 @@ export default async function PlatformPage({
         <h2 className="pc-break mt-1 text-lg font-semibold">{view.title || "Untitled copy platform"}</h2>
         <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
           {platform.status === "sent" ? <Badge tone="ok">Sent v{platform.versionNo}</Badge> : <Badge tone="warn">Not sent · only you see it</Badge>}
-          {platform.sentAt ? <span>Sent {platform.sentAt.toISOString().slice(0, 10)}</span> : null}
+          {platform.sentAt ? <span>Sent {shortDay(platform.sentAt)}</span> : null}
           {project ? <span>· Promo project stage: {project.stage.name}</span> : null}
         </div>
       </div>

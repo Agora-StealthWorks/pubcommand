@@ -193,12 +193,25 @@ export function effectivePlatformTemplate(row: { subject?: string | null; body?:
   };
 }
 
-/** Replace {{token}} with its value. Unknown tokens become empty; runs of 3+ blank lines collapse; extra spaces trimmed per line. */
+const TOKEN = /\{\{\s*(\w+)\s*\}\}/g;
+
+/**
+ * Replace {{token}} with its value. Unknown tokens become empty. A "Label: {{token}}" line whose tokens are all empty
+ * is left out, and empty brackets ("()") disappear; runs of 3+ blank lines collapse; extra spaces trimmed per line.
+ */
 export function mergePlatformText(text: string, values: Record<string, string>): string {
   return text
-    .replace(/\{\{\s*(\w+)\s*\}\}/g, (_, key: string) => values[key] ?? "")
     .split("\n")
-    .map((line) => line.replace(/[ \t]+$/g, ""))
+    .flatMap((line) => {
+      const keys = [...line.matchAll(TOKEN)].map((m) => m[1]!);
+      const merged = line
+        .replace(TOKEN, (_, key: string) => values[key] ?? "")
+        .replace(/\(\s*\)/g, "")
+        .replace(/[ \t]{2,}/g, " ")
+        .replace(/[ \t]+$/g, "");
+      if (keys.length && keys.every((k) => !values[k]?.trim()) && /^[^:]{1,40}:$/.test(merged.trim())) return [];
+      return [merged];
+    })
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();

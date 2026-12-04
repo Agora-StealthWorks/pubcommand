@@ -25,7 +25,7 @@ export default async function CopyEmailSettingsPage({
     <div className="max-w-3xl">
       <h2 className="text-lg font-semibold">Copy platform email</h2>
       <p className="mb-4 text-sm text-muted">
-        Who gets a copy platform when someone sends one for {viewer.brand.name}, and what the email says. Each brand has its own. Emails go through your organization&apos;s Resend set-up (Settings → Email).
+        Who gets a copy platform when someone sends one for {viewer.brand.name}, and what the email says. Each brand has its own. Emails go out through your organization&apos;s email set-up (Settings → Email).
       </p>
       <Flash error={query.error} notice={query.notice} />
       <form action={saveEmailSettings} className="space-y-4 rounded-xl border border-line bg-white p-4">

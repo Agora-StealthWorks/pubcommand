@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Flash } from "@/components/ui";
 import { createIdea, deleteIdea, newPlatform, researchFromIdea, setIdeaStatus, updateIdea } from "@/features/copy-tools/actions";
 import { copyToolsContext } from "@/features/copy-tools/context";
+import { shortDay } from "@/features/copy-tools/tabs";
 import { brandPublications, listIdeas } from "@/features/copy-tools/data";
 import { IDEA_BODY_MAX, IDEA_STATUS_LABELS, IDEA_TITLE_MAX, shownStatus } from "../../../../../../../../modules/copy-tools/ideas";
 
@@ -97,23 +98,25 @@ export default async function BigIdeasPage({
         <p className="mb-6 rounded-xl border border-line bg-white p-4 text-sm text-muted">You can look around, but adding ideas needs Copy tools edit access. Ask an admin.</p>
       )}
 
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <nav className="flex flex-wrap gap-1" aria-label="Filter ideas">
-          {FILTERS.map(([key, label]) => {
-            const count = key === "all" ? rows.length : rows.filter((idea) => idea.shown === key).length;
-            const href = key === "all" ? "/copy-tools" : `/copy-tools?status=${key}`;
-            return (
-              <Link key={key} href={href} aria-current={filter === key ? "page" : undefined} className={`inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium ${filter === key ? "bg-[#e0e7ff] text-[#1e3a8a]" : "text-muted hover:bg-canvas"}`}>
-                {label} {count}
-              </Link>
-            );
-          })}
-        </nav>
-        <form action="/copy-tools" className="flex gap-2">
-          {filter !== "all" ? <input type="hidden" name="status" value={filter} /> : null}
-          <input name="q" defaultValue={query.q ?? ""} placeholder="Search your ideas" aria-label="Search your ideas" className="pc-control w-56 max-w-full text-sm" />
-        </form>
-      </div>
+      {rows.length ? (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <nav className="-mx-1 flex max-w-full gap-1 overflow-x-auto px-1" aria-label="Filter ideas">
+            {FILTERS.map(([key, label]) => {
+              const count = key === "all" ? rows.length : rows.filter((idea) => idea.shown === key).length;
+              const href = key === "all" ? "/copy-tools" : `/copy-tools?status=${key}`;
+              return (
+                <Link key={key} href={href} aria-current={filter === key ? "page" : undefined} className={`inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-md px-3 text-sm font-medium ${filter === key ? "bg-[#e0e7ff] text-[#1e3a8a]" : "text-muted hover:bg-canvas"}`}>
+                  {label} {count}
+                </Link>
+              );
+            })}
+          </nav>
+          <form action="/copy-tools" className="flex gap-2">
+            {filter !== "all" ? <input type="hidden" name="status" value={filter} /> : null}
+            <input name="q" defaultValue={query.q ?? ""} placeholder="Search your ideas" aria-label="Search your ideas" className="pc-control w-56 max-w-full text-sm" />
+          </form>
+        </div>
+      ) : null}
 
       {visible.length ? (
         <ul className="grid gap-3 md:grid-cols-2">
@@ -126,7 +129,7 @@ export default async function BigIdeasPage({
                 <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
                   {idea.publicationId && pubName.get(idea.publicationId) ? <Badge>{pubName.get(idea.publicationId)}</Badge> : null}
                   <Badge tone={TONES[idea.shown]}>{IDEA_STATUS_LABELS[idea.shown]}</Badge>
-                  <span className="ml-auto text-muted">Added {idea.createdAt.toISOString().slice(0, 10)}</span>
+                  <span className="ml-auto text-muted">Added {shortDay(idea.createdAt)}</span>
                 </div>
                 <p className="pc-break font-semibold">{idea.title}</p>
                 {idea.body ? <p className="pc-break mt-1 whitespace-pre-line text-sm text-muted">{idea.body}</p> : null}
@@ -134,7 +137,7 @@ export default async function BigIdeasPage({
                   <p className="mt-2 text-sm">
                     📄{" "}
                     <Link href={`/copy-tools/platforms/${sent[0]!.id}`} className="font-medium text-accent">
-                      Copy platform v{sent[0]!.versionNo} · sent {sent[0]!.sentAt?.toISOString().slice(0, 10)}
+                      Copy platform v{sent[0]!.versionNo} · sent {shortDay(sent[0]!.sentAt)}
                     </Link>{" "}
                     → promo project
                   </p>

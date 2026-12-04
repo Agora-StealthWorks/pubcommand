@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { Denied } from "@/components/ui";
 import { copyToolsContext } from "@/features/copy-tools/context";
-import { CopyToolsTabs } from "@/features/copy-tools/tabs";
+import { CopyToolsHeader, CopyToolsTabs } from "@/features/copy-tools/tabs";
 
 export default async function CopyToolsLayout({ children, params }: { children: React.ReactNode; params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -13,10 +13,7 @@ export default async function CopyToolsLayout({ children, params }: { children: 
   const { viewer } = context;
   return (
     <div className="mx-auto min-w-0 max-w-6xl">
-      <div className="mb-4">
-        <h1 className="text-2xl font-semibold tracking-tight">Copy tools</h1>
-        <p className="text-sm text-muted">Big ideas, copy platforms and research for {viewer.brand.name} promos.</p>
-      </div>
+      <CopyToolsHeader brandName={viewer.brand.name} />
       <CopyToolsTabs research={viewer.canResearch} settings={viewer.canSettings} />
       {children}
     </div>
