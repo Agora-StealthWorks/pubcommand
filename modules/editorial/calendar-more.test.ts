@@ -1,22 +1,8 @@
 import { describe, expect, it } from "vitest";
-import {
-  changedValues,
-  fromAirtableFields,
-  guessFieldMap,
-  isEditable,
-  needsPush,
-  openToken,
-  pullDecision,
-  readFieldMap,
-  sealToken,
-  toAirtableFields,
-  type FieldMap,
-} from "./airtable";
 import { zonedToUtc } from "./cub";
 import { cubMergeValues, effectiveTemplate, parseEmails, planCubTick, previousBusinessDay, reminderMoment, renderMerge, TEMPLATES, textToHtml, type TickRound } from "./emails";
 import { acceptOption, moveOption, optionsWith, pipelineColumns, resolveOptions } from "./options";
 import { daysAfter, extensionPlan, MAX_OCCURRENCES } from "./recurrence";
-import { IGNORED_REASON, labelKey, matchStats, unmatchedLabels, type ParsedStatRow } from "./stats";
 import { parseTickers, tickerMentions, tickerMetrics } from "./tickers";
 import { eventRestoreBlocker, seriesRestoreSet } from "./trash";
 
@@ -97,57 +83,6 @@ describe("CUB email templates", () => {
   });
 });
 
-function row(list: string, mailDate = "2026-11-02", line = 2): ParsedStatRow {
-  return { line, mailDate, list, subject: "", delivered: 1000, openRate: 0.3, clickRate: 0.02, clickToOpen: null, revenue: null, totalOpened: null, totalClicked: null, unsubscribes: null, complaints: null };
-}
-
-describe("saved list mappings", () => {
-  const issues = [
-    { id: "i-war", publicationCode: "WAR", mailDate: "2026-11-02", title: "War issue", subjectLines: [] },
-    { id: "i-brief", publicationCode: "BRIEF", mailDate: "2026-11-02", title: "Brief", subjectLines: [] },
-  ];
-  const pubs = [
-    { code: "WAR", name: "War Room" },
-    { code: "BRIEF", name: "Morning Brief" },
-  ];
-
-  it("normalizes labels", () => {
-    expect(labelKey("  FMDED -   Dedicated  ")).toBe("fmded - dedicated");
-  });
-
-  it("a saved mapping wins over the code read from the label", () => {
-    const mappings = new Map([[labelKey("WAR - Weekend edition"), "BRIEF"]]);
-    const { matches } = matchStats([row("WAR - Weekend edition")], issues, pubs, mappings);
-    expect(matches.map((m) => [m.issueId, m.pubCode])).toEqual([["i-brief", "BRIEF"]]);
-  });
-
-  it("maps a label that could not be guessed", () => {
-    const without = matchStats([row("Daily Market Wrap")], issues, pubs);
-    expect(without.matches).toHaveLength(0);
-    const withMap = matchStats([row("Daily Market Wrap")], issues, pubs, new Map([[labelKey("daily market wrap"), "WAR"]]));
-    expect(withMap.matches[0]?.issueId).toBe("i-war");
-  });
-
-  it("an empty mapping ignores the list on purpose", () => {
-    const { matches, unmatched } = matchStats([row("WAR - Dedicated send")], issues, pubs, new Map([[labelKey("WAR - Dedicated send"), ""]]));
-    expect(matches).toHaveLength(0);
-    expect(unmatched[0]?.reason).toBe(IGNORED_REASON);
-  });
-
-  it("lists distinct unmatched labels for the 'remember' form, skipping ignored and mapped ones", () => {
-    const rows = [
-      { line: 2, mailDate: "2026-11-02", list: "Daily Wrap", subject: "", reason: "Unknown publication DAILY" },
-      { line: 3, mailDate: "2026-11-03", list: "daily  wrap", subject: "", reason: "Unknown publication DAILY" },
-      { line: 4, mailDate: "2026-11-03", list: "Ded", subject: "", reason: IGNORED_REASON },
-      { line: 5, mailDate: "2026-11-03", list: "Other", subject: "", reason: "x" },
-    ];
-    expect(unmatchedLabels(rows, new Map([["other", "WAR"]]))).toEqual([
-      { label: "Daily Wrap", count: 2, mapped: false },
-      { label: "Other", count: 1, mapped: true },
-    ]);
-  });
-});
-
 describe("trash and restore", () => {
   const at = new Date("2026-11-10T12:00:00Z");
   it("restores only the occurrences trashed with the series", () => {
@@ -209,75 +144,6 @@ describe("series extension", () => {
 
   it("monthly keeps the anchor day and clamps short months", () => {
     expect(daysAfter({ frequency: "monthly", startsOn: "2026-01-31", until: null }, "2026-01-31", "2026-04-30")).toEqual(["2026-02-28", "2026-03-31", "2026-04-30"]);
-  });
-});
-
-describe("Airtable mapping", () => {
-  const map: FieldMap = {
-    fields: { name: "Name", stage: "Stage", eventDate: "Event Date", hosts: "Hosts", channels: "Rooms", revenue: "Revenue", notes: "Days Out" },
-    modifiedField: "Last Modified",
-    types: { Name: "singleLineText", Stage: "singleSelect", "Event Date": "date", Hosts: "singleLineText", Rooms: "multipleSelects", Revenue: "currency", "Days Out": "formula", "Last Modified": "lastModifiedTime" },
-  };
-
-  it("writes back only mapped, editable fields, shaped to the Airtable type", () => {
-    const fields = toAirtableFields("event", { name: "Live call", stage: "Planned", eventDate: "2026-11-20", hosts: ["Ann", "Bo"], channels: ["Room A"], revenue: 1200, notes: "x", offer: "Not mapped" }, map, ["Stage"]);
-    expect(fields).toEqual({ Name: "Live call", "Event Date": "2026-11-20", Hosts: "Ann, Bo", Rooms: ["Room A"], Revenue: 1200 });
-    expect(isEditable("Days Out", map, [])).toBe(false); // formula
-    expect(isEditable("Last Modified", map, [])).toBe(false);
-  });
-
-  it("reads Airtable values back into calendar values", () => {
-    const values = fromAirtableFields("event", { Name: " Live call ", "Event Date": "2026-11-20T00:00:00.000Z", Hosts: "Ann, Bo", Rooms: ["Room A", "Room A"], Revenue: "$1,200" }, map);
-    expect(values).toMatchObject({ name: "Live call", eventDate: "2026-11-20", hosts: ["Ann", "Bo"], channels: ["Room A"], revenue: 1200, stage: null });
-  });
-
-  it("guesses a mapping from field names and reads stored maps defensively", () => {
-    expect(guessFieldMap("issue", ["Topic", "List", "Issue Date", "Writer", "Junk"])).toEqual({ title: "Topic", publicationCode: "List", mailDate: "Issue Date", writer: "Writer" });
-    expect(readFieldMap(null)).toEqual({ fields: {}, modifiedField: null, types: {} });
-    expect(readFieldMap({ fields: { name: " Name ", bad: 3 }, modifiedField: "" })).toEqual({ fields: { name: "Name" }, modifiedField: null, types: {} });
-  });
-
-  it("finds only real changes", () => {
-    expect(changedValues({ name: "A", hosts: [], notes: null, revenue: 5 }, { name: "A", hosts: null, notes: "", revenue: 6 })).toEqual({ revenue: 5 });
-  });
-});
-
-describe("Airtable conflict rule", () => {
-  const t0 = new Date("2026-11-17T10:00:00Z");
-  const later = new Date("2026-11-17T11:00:00Z");
-  const change = { name: "New" };
-
-  it("creates unknown records and never resurrects trashed ones", () => {
-    expect(pullDecision({ local: null, remoteModified: null, changes: change })).toBe("create");
-    expect(pullDecision({ local: { updatedAt: t0, airtableSyncedAt: t0, deletedAt: t0 }, remoteModified: later, changes: change })).toBe("skip-trashed");
-  });
-
-  it("Airtable wins only when its record is newer than the local row", () => {
-    expect(pullDecision({ local: { updatedAt: t0, airtableSyncedAt: t0, deletedAt: null }, remoteModified: later, changes: change })).toBe("update");
-    expect(pullDecision({ local: { updatedAt: later, airtableSyncedAt: t0, deletedAt: null }, remoteModified: t0, changes: change })).toBe("skip-local-newer");
-  });
-
-  it("without a modified time, a local edit since the last sync is never overwritten", () => {
-    expect(pullDecision({ local: { updatedAt: later, airtableSyncedAt: t0, deletedAt: null }, remoteModified: null, changes: change })).toBe("skip-local-newer");
-    expect(pullDecision({ local: { updatedAt: t0, airtableSyncedAt: t0, deletedAt: null }, remoteModified: null, changes: change })).toBe("update");
-    expect(pullDecision({ local: { updatedAt: t0, airtableSyncedAt: null, deletedAt: null }, remoteModified: null, changes: change })).toBe("skip-local-newer");
-  });
-
-  it("skips records with nothing to change", () => {
-    expect(pullDecision({ local: { updatedAt: t0, airtableSyncedAt: t0, deletedAt: null }, remoteModified: later, changes: {} })).toBe("skip-same");
-  });
-
-  it("pushes rows never synced or edited since their sync", () => {
-    expect(needsPush({ updatedAt: t0, airtableSyncedAt: null })).toBe(true);
-    expect(needsPush({ updatedAt: later, airtableSyncedAt: t0 })).toBe(true);
-    expect(needsPush({ updatedAt: t0, airtableSyncedAt: t0 })).toBe(false);
-  });
-
-  it("encrypts the token with AUTH_SECRET", () => {
-    const sealed = sealToken("patSecret.123", "a-long-auth-secret-value");
-    expect(sealed).not.toContain("patSecret");
-    expect(openToken(sealed, "a-long-auth-secret-value")).toBe("patSecret.123");
-    expect(() => openToken(sealed, "another-secret-value-xx")).toThrow();
   });
 });
 

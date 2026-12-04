@@ -420,8 +420,9 @@ tool shows up in review.
   linked to them, channels and repeat choices.
 - `calendar_list`: what is on the calendar between `from` and `to` (default today plus 30 days): events whose window
   overlaps, issues mailed, promo projects launching or targeted; filter by `kinds` and an issue `publication`.
-- `calendar_get`: one event (with its series), issue (body, send stats) or promo project (stage, publication, gurus,
-  copywriters, dates, links, sent copy platform versions). Draft copy is never returned.
+- `calendar_get`: one event (with its series), issue (body) or promo project (stage, publication, gurus, copywriters,
+  dates, links, sent copy platform versions). Draft copy is never returned. Send results are in Reporting (console
+  agents: `mailings_report`, `mailing_send`).
 - `calendar_create` / `calendar_update`: `kind` plus `fields` (only the fields sent change on an update). A repeating
   event (`repeat`) becomes a series; `series_scope` `following` changes this and every later occurrence. A new
   promo project gets a draft promo in the first stage unless `stage` names another; `copywriters` (member names) only

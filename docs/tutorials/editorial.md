@@ -20,7 +20,7 @@ summary: See everything your brand sends (live events, editorial issues and prom
 
 ## Find your way around
 
-*You'll see these views:* **List**, **Calendar**, **Timeline**, **Promo projects**, **Tickers** and **Setup**. The List view starts with **This week**, Monday to Friday. Use **‹** and **›** to move a week.
+*You'll see these views:* **List**, **Calendar**, **Timeline**, **Analytics**, **What's Working**, **Send stats**, **Promo projects**, **Tickers** and **Setup**. (Analytics, What's Working and Send stats show only if you can open **Reporting**.) The List view starts with **This week**, Monday to Friday. Use **‹** and **›** to move a week.
 
 **See every brand at once:** if you work in more than one brand, click **All brands in this organization** at the top. Each item then shows its brand. Click your brand's name next to it to go back. Opening an item from another brand switches you to that brand.
 
@@ -76,10 +76,25 @@ A promo that starts from a copy platform gets its project by itself when the pla
 1. When adding an issue or event, choose how often it repeats (for example weekly).
 2. When you edit one later, choose **just this one** or **this and the following ones**.
 
-## Track results
+## See how your issues did
 
-- Upload a CSV of send results to see open and click rates by week or month.
-- **What's working** ranks your best recent sends.
+Results come by themselves from **Reporting → Mailings** (the daily mailing sheet, read each morning). You don't upload anything.
+
+1. Open an issue that has already gone out.
+   *You'll see:* a **Send stats** box with Mailed, Open rate, Click rate, Click-to-open, Revenue and Revenue per 1,000 mailed, and the send (or sends) it matched. Click a send to open it in Reporting.
+2. On the **List**, a green chip on a mailed issue shows its open and click rate.
+3. Open **Analytics** to see your publications' results by week, month or quarter. Pick the publications to compare.
+4. Open **What's Working** and click **Generate** (or **Regenerate**).
+   *You'll see:* your best issues of the last 30 days, what they have in common, and what to try next.
+5. Open **Send stats** to see every send of your publications for the last 7, 30 or 90 days and which issue it matched.
+
+**How a send finds its issue:** same mail date and same publication. If a publication mailed two issues that day, the subject line decides. If one issue went to two lists, both sends count.
+
+**Tips**
+
+- A send shows **No issue**? Click **Add issue** next to it: the new issue opens with that date and publication filled in. Or check the date and publication of the issue you already have.
+- No sends at all for a publication? It needs to be linked in the **Publications** registry. Ask an admin.
+- Rates are worked out from the totals, so a big send counts more than a small one.
 
 An AI assistant connected to PubCommand (see **AI Agents MCP**) can also add, move, edit and remove events, issues and promo projects for you, with the same rights you have.
 
@@ -91,3 +106,6 @@ An AI assistant connected to PubCommand (see **AI Agents MCP**) can also add, mo
 | A publication is missing from the picker | Publications come from your organization's publications. Ask an admin to add it. |
 | I can't find a promo project | Untick **Upcoming only**: finished and parked projects are hidden while it is on. Or switch to **All brands in this organization**. |
 | The calendar is crowded | Tick **Hide recurring events** or **Upcoming / active only**. |
+| I don't see Analytics, What's Working or Send stats | They use Reporting's data. Ask an admin for access to **Reporting**. They show for finance and health brands only; the brand type is set in organization **Settings → Brands**. |
+| An issue has no send stats | Stats arrive the morning after the send. Check the issue's mail date and publication match the send. |
+| Where did Setup → Airtable go? | The Airtable sync was removed. Your calendar data stays as it is. |

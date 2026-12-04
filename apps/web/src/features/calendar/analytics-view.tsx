@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { bucketLabel, bucketOf, formatStat, GRAINS, lastPeriods, niceTicks, rollup, STATS, totals, type Grain, type Rollup, type SendRow, type StatKey } from "../../../../../modules/editorial/analytics";
+import { bucketLabel, bucketOf, formatStat, GRAINS, lastPeriods, niceTicks, rollup, STATS, tickDigits, totals, type Grain, type Rollup, type SendRow, type StatKey } from "../../../../../modules/editorial/analytics";
 
 const PALETTE = ["#2563eb", "#c11574", "#0e9384", "#f79009", "#7f56d9", "#475467", "#d92d20", "#12b76a", "#0086c9", "#b54708"];
 const PERIODS = [6, 12, 24, 0] as const;
@@ -39,6 +39,7 @@ function Chart({ stat, series, buckets, grain, fromZero }: { stat: (typeof STATS
   const value = (r: Rollup | undefined) => (r ? (r[stat.key as StatKey] as number | null) : null);
   const all = series.flatMap((s) => s.points.map(value)).filter((v): v is number => v != null);
   const ticks = niceTicks(all, fromZero);
+  const digits = tickDigits(ticks, stat.unit);
   const lo = ticks[0]!;
   const hi = ticks[ticks.length - 1]!;
   const x = (i: number) => pad.l + (buckets.length <= 1 ? (W - pad.l - pad.r) / 2 : (i / (buckets.length - 1)) * (W - pad.l - pad.r));
@@ -56,7 +57,7 @@ function Chart({ stat, series, buckets, grain, fromZero }: { stat: (typeof STATS
           <g key={t}>
             <line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} stroke="#eaecf0" />
             <text x={pad.l - 6} y={y(t) + 4} textAnchor="end" fontSize="11" fill="#667085">
-              {formatStat(t, stat.unit)}
+              {formatStat(t, stat.unit, digits)}
             </text>
           </g>
         ))}
@@ -113,7 +114,7 @@ export function AnalyticsView({ rows, publications }: { rows: SendRow[]; publica
   const sum = totals(rows.filter((r) => inRange.has(bucketOf(r.day, grain))), pubs);
 
   if (!rows.length) {
-    return <p className="rounded-xl border border-line bg-white p-6 text-sm text-muted">No send stats yet. Import an ESP export under Send stats and the charts fill in.</p>;
+    return <p className="rounded-xl border border-line bg-white p-6 text-sm text-muted">No sends for your publications yet. They come from Reporting → Mailings once your publications are linked in the Publications registry.</p>;
   }
 
   return (

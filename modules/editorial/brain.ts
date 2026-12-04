@@ -15,9 +15,7 @@ export function issueBrainNote(issue: {
   subjectLines: string[];
   offer: string | null;
   notes: string | null;
-  stats: { delivered: number | null; openRate: number | null; clickRate: number | null; revenue: number | null } | null;
 }): { title: string; body: string } {
-  const pct = (v: number | null) => (v == null ? null : `${(v * 100).toFixed(2)}%`);
   const lines = [
     `Editorial issue on the Calendar.`,
     "",
@@ -28,10 +26,6 @@ export function issueBrainNote(issue: {
     line("Writer", issue.writer),
     line("Subject lines", issue.subjectLines.length ? issue.subjectLines.join(" | ") : null),
     line("Offer", issue.offer),
-    issue.stats ? line("Mailed", issue.stats.delivered?.toLocaleString("en-US")) : null,
-    issue.stats ? line("Open rate", pct(issue.stats.openRate)) : null,
-    issue.stats ? line("Click rate", pct(issue.stats.clickRate)) : null,
-    issue.stats && issue.stats.revenue != null ? line("Revenue", `$${issue.stats.revenue.toLocaleString("en-US")}`) : null,
     issue.notes ? `\n${issue.notes.trim().slice(0, 1200)}` : null,
   ].filter((l): l is string => l != null);
   return { title: `Issue: ${issue.title}`.slice(0, 180), body: lines.join("\n") };

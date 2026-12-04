@@ -6,15 +6,16 @@ import { getOrgContext } from "@/lib/org";
 import { TabLink } from "@/components/tab-link";
 import { showsTickers } from "@/features/calendar/tickers";
 import { calendarBrands } from "@/features/calendar/scope";
-import { CUB_COLLECTOR_ENABLED, EDITORIAL_ANALYTICS_ENABLED, SEND_STATS_ENABLED, WHATS_WORKING_ENABLED } from "../../../../../../../../modules/editorial/features";
+import { sendStatsAccess } from "@/features/calendar/send-stats-access";
+import { CUB_COLLECTOR_ENABLED } from "../../../../../../../../modules/editorial/features";
 
 const ALL_TABS: readonly (readonly [string, string, boolean])[] = [
   ["/editorial", "List", true],
   ["/editorial/calendar", "Calendar", true],
   ["/editorial/timeline", "Timeline", true],
-  ["/editorial/analytics", "Analytics", EDITORIAL_ANALYTICS_ENABLED],
-  ["/editorial/whats-working", "What's Working", WHATS_WORKING_ENABLED],
-  ["/editorial/stats", "Send stats", SEND_STATS_ENABLED],
+  ["/editorial/analytics", "Analytics", true],
+  ["/editorial/whats-working", "What's Working", true],
+  ["/editorial/stats", "Send stats", true],
   ["/editorial/promos", "Promo projects", true],
   ["/editorial/cub", "CUB Collector", CUB_COLLECTOR_ENABLED],
   ["/editorial/tickers", "Tickers", true],
@@ -22,6 +23,8 @@ const ALL_TABS: readonly (readonly [string, string, boolean])[] = [
 ];
 // Features switched off in modules/editorial/features.ts drop out of the nav.
 const TABS = ALL_TABS.filter(([, , on]) => on).map(([href, label]) => [href, label] as const);
+// Analytics, What's Working and Send stats read Reporting's mailing data: shown to people who can open Reporting.
+const SEND_DATA_TABS = new Set(["/editorial/analytics", "/editorial/whats-working", "/editorial/stats"]);
 
 export default async function MarketingCalendarLayout({ children, params }: { children: React.ReactNode; params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -34,7 +37,8 @@ export default async function MarketingCalendarLayout({ children, params }: { ch
   const scope = await calendarBrands({ brand: ctx.brand, brands: ctx.brands, subject: ctx.subject });
   // Tickers is a finance-brand view.
   const brand = ctx.brand;
-  const tabs = TABS.filter(([href]) => href !== "/editorial/tickers" || showsTickers(brand));
+  const sendData = (await sendStatsAccess(slug)).ok;
+  const tabs = TABS.filter(([href]) => (href !== "/editorial/tickers" || showsTickers(brand)) && (sendData || !SEND_DATA_TABS.has(href)));
   // Event and issue pages belong to the List tab.
   const group = tabs.map(([href]) => (href === "/editorial" ? { href, match: ["/editorial/events", "/editorial/issues"] } : { href }));
 

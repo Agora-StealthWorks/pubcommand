@@ -266,7 +266,6 @@ async function issueJson(t: Target, loaded: IssueLoaded) {
     offer: i.offer,
     tickers: i.tickers,
     promo: await promoName(t, i.promoProjectId),
-    sendStats: i.stat ? { delivered: i.stat.delivered, openRate: i.stat.openRate, clickRate: i.stat.clickRate, revenue: i.stat.revenue } : null,
   };
 }
 
@@ -500,7 +499,7 @@ export const CALENDAR_TOOLS: Tool[] = [
           from,
           to,
           events: events.slice(0, MAX).map((e) => ({ id: e.id, name: e.name, stage: e.stage, eventType: e.eventType, format: e.format, marketingStart: e.marketingStart, eventDate: e.eventDate, eventEnd: e.eventEnd, marketingEnd: e.marketingEnd, startTime: e.startTime, channels: e.channels, hosts: e.hosts, repeating: Boolean(e.seriesId) })),
-          issues: issues.slice(0, MAX).map((i) => ({ id: i.id, title: i.title, publicationCode: i.publicationCode, mailDate: i.mailDate, status: i.status, issueType: i.issueType, writer: i.writer, subjectLines: i.subjectLines, hasSendStats: i.hasStats })),
+          issues: issues.slice(0, MAX).map((i) => ({ id: i.id, title: i.title, publicationCode: i.publicationCode, mailDate: i.mailDate, status: i.status, issueType: i.issueType, writer: i.writer, subjectLines: i.subjectLines })),
           promos: promoRows.slice(0, MAX).map((p) => ({ id: p.id, name: p.title, stage: p.stage.name, publicationCode: p.pubCode, format: p.format, launchDate: p.launchDate, launchEstimated: p.launchEstimated, targetedDate: p.targetedDate, copywriters: p.copywriters, gurus: p.gurus })),
           ...(events.length > MAX || issues.length > MAX || promoRows.length > MAX ? { truncated: `Only the first ${MAX} of each kind; ask for a shorter range.` } : {}),
         },
@@ -510,7 +509,7 @@ export const CALENDAR_TOOLS: Tool[] = [
   {
     name: "calendar_get",
     title: "Get a calendar item",
-    description: "One event (with its series), issue (with its body and send stats) or promo of the brand, with every field.",
+    description: "One event (with its series), issue (with its body) or promo of the brand, with every field.",
     inputSchema: { type: "object", properties: { ...where, ...kindArg, id: { type: "string" } }, required: ["kind", "id"], additionalProperties: false },
     effect: "read",
     available: canRead,

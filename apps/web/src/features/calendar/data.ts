@@ -81,7 +81,6 @@ export type IssueListRow = {
   issueType: string | null;
   subjectLines: string[];
   writer: string | null;
-  hasStats: boolean;
   /** Stats of the Mini-Blog post that created this issue (views, unique views, CTR). */
   post: { views: number; uniqueViews: number; clicks: number; ctr: number | null } | null;
 };
@@ -108,7 +107,7 @@ export async function loadRange(organizationId: string, brandIds: BrandIds, from
     db.calendarEvent.findMany({ where: eventWhere, select: EVENT_LIST_SELECT, orderBy: [{ eventDate: "asc" }, { name: "asc" }], take: 2000 }),
     db.calendarIssue.findMany({
       where: { brandId, deletedAt: null, ...(f || t ? { mailDate: { ...(f ? { gte: f } : {}), ...(t ? { lte: t } : {}) } } : {}) },
-      select: { id: true, brandId: true, title: true, publicationCode: true, mailDate: true, status: true, issueType: true, subjectLines: true, writer: true, stat: { select: { id: true } } },
+      select: { id: true, brandId: true, title: true, publicationCode: true, mailDate: true, status: true, issueType: true, subjectLines: true, writer: true },
       orderBy: [{ mailDate: "asc" }, { title: "asc" }],
       take: 3000,
     }),
@@ -122,9 +121,9 @@ export async function loadRange(organizationId: string, brandIds: BrandIds, from
   });
   return {
     events: events.map(toEventListRow),
-    issues: issues.map(({ stat, mailDate, ...row }): IssueListRow => {
+    issues: issues.map(({ mailDate, ...row }): IssueListRow => {
       const post = postStats.get(row.id);
-      return { ...row, mailDate: toDay(mailDate), hasStats: Boolean(stat), post: post ? { views: post.views, uniqueViews: post.uniqueViews, clicks: post.clicks, ctr: post.ctr } : null };
+      return { ...row, mailDate: toDay(mailDate), post: post ? { views: post.views, uniqueViews: post.uniqueViews, clicks: post.clicks, ctr: post.ctr } : null };
     }),
   };
 }
@@ -157,45 +156,9 @@ export type LoadedEvent = NonNullable<Awaited<ReturnType<typeof loadEvent>>>;
 
 export async function loadIssue(organizationId: string, brandId: string, id: string) {
   if (!UUID.test(id)) return null;
-  const issue = await tenantDb(organizationId).calendarIssue.findFirst({ where: { id, brandId, deletedAt: null }, include: { stat: true } });
+  const issue = await tenantDb(organizationId).calendarIssue.findFirst({ where: { id, brandId, deletedAt: null } });
   if (!issue) return null;
   return { issue, mailDate: toDay(issue.mailDate) };
 }
 
 export type LoadedIssue = NonNullable<Awaited<ReturnType<typeof loadIssue>>>;
-
-/** Every send stat of a brand's live issues, as plain rows (mail date falls back to the issue's). */
-export async function loadSendStats(organizationId: string, brandId: string) {
-  const stats = await tenantDb(organizationId).calendarSendStat.findMany({
-    where: { issue: { brandId, deletedAt: null } },
-    select: {
-      mailDate: true,
-      delivered: true,
-      openRate: true,
-      clickRate: true,
-      revenue: true,
-      totalOpened: true,
-      totalClicked: true,
-      unsubscribes: true,
-      subject: true,
-      issue: { select: { id: true, title: true, publicationCode: true, mailDate: true, issueType: true, writer: true } },
-    },
-    take: 20000,
-  });
-  return stats.map((s) => ({
-    issueId: s.issue.id,
-    title: s.issue.title,
-    issueType: s.issue.issueType,
-    writer: s.issue.writer,
-    subject: s.subject,
-    mailDate: toDay(s.mailDate ?? s.issue.mailDate),
-    pubCode: s.issue.publicationCode,
-    delivered: s.delivered,
-    openRate: s.openRate,
-    clickRate: s.clickRate,
-    revenue: s.revenue,
-    totalOpened: s.totalOpened,
-    totalClicked: s.totalClicked,
-    unsubscribes: s.unsubscribes,
-  }));
-}
