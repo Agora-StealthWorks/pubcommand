@@ -31,7 +31,7 @@ A research organizer for copywriters built on the index-card method. Writers dro
 
 ## Links (Big idea and promo project)
 
-- A project can link to one **Big idea** (`research_projects.idea_id`, Copy tools) and/or one **promo project** (`promo_project_id`, the Calendar), by id. Pickers on **New project** and in **Sharing & settings → Linked to**; on a Big Idea's page and on a promo project's page, the **Research projects** card lists the linked research with **+ Link** (link existing research or start new research for it) and ✕ to unlink (the research is kept).
+- A project can link to one **Big idea** (`research_projects.idea_id`, Copy tools) and/or one **promo project** (`promo_project_id`, the Calendar), by id. Pickers on **New project** (folded under "Link to a Big Idea or promo project") and in **Sharing & settings → Linked to**; on a Big Idea's page and on a promo project's page, the **Research projects** card lists the linked research with **+ Link** (link existing research or start new research for it) and ✕ to unlink (the research is kept).
 - Only the research's owner links it to an idea, and only to one of their own ideas in the brand. Linking an idea whose copy platform was already sent puts the research straight on that promo project.
 - Linking a promo project needs Calendar access; the project must be in the research's brand and on the Calendar. Owners and admins of the research may link and unlink it.
 - **Sending the idea's copy platform** (Copy tools `send.ts`) sets the promo project on all of the idea's research in the same transaction: it stops being owner-only. Research that shares with the Brain teaches it from then on.

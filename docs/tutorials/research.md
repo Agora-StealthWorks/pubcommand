@@ -25,7 +25,7 @@ It organizes research. It doesn't write copy.
 1. Open **Copy tools** → **Research Extractor**.
    *You'll see:* **New project** on the right.
 2. Type a **Name** and, if you like, a **Brief**.
-3. If the research is for one of your big ideas or a promo project, pick it under **Big idea** or **Promo project**. Both are optional.
+3. If the research is for one of your big ideas or a promo project, open **Link to a Big Idea or promo project** and pick it under **Big Idea** or **Promo project**. Both are optional.
 4. Click **Create project**. It's private to you until you share it.
 
 ## Link research to a big idea or a promo project
@@ -33,14 +33,14 @@ It organizes research. It doesn't write copy.
 You can tie a research project to one of your **Big Ideas** and to a **promo project** on the Calendar.
 
 1. Open the project and click **Sharing & settings**.
-2. Under **Linked to**, pick a **Big idea** (only your own ideas are listed) and/or a **Promo project**.
+2. Under **Linked to**, pick a **Big Idea** (only your own ideas are listed) and/or a **Promo project**.
 3. Click **Save links**. To unlink, pick **None** and save again. The research itself is kept.
 
 You can also do it from the other side: on a big idea's page or a promo project's page, the **Research projects** box has **+ Link** to link a research project or start a new one, and **✕** to unlink.
 
 **Who can see linked research?**
 
-- **Linked to your big idea, before its copy platform is sent:** only you. Your admins, people you shared it with and the Brain can't see it, and the public link is paused. *You'll see:* "🔒 Only you (Big idea)".
+- **Linked to your big idea, before its copy platform is sent:** only you. Your admins, people you shared it with and the Brain can't see it, and the public link is paused. *You'll see:* "🔒 Only you · Big Idea".
 - **When you send the idea's copy platform:** the research moves to the new promo project by itself.
 - **Linked to a promo project:** everyone who can open that promo project can read it. Only you, people with edit rights and admins can change it.
 - **If the promo project is taken off the Calendar:** the research stays linked to your big idea, so it's only yours again.
@@ -75,5 +75,5 @@ An AI assistant connected to PubCommand (see **AI Agents MCP**) can add sources,
 | A site wouldn't load | Use the bookmarklet from your own browser. |
 | My manager can see my private project | Admins can see every project in the brand, except research linked to your big idea before its copy platform is sent. |
 | My teammate can't see research I shared | It's linked to your big idea and the copy platform isn't sent yet. Sharing starts working once it's on a promo project. |
-| A big idea isn't in the **Big idea** list | Only your own ideas in this brand are listed, and only the research's owner can link one. |
+| A big idea isn't in the **Big Idea** list | Only your own ideas in this brand are listed, and only the research's owner can link one. |
 | I can't find Research Extractor in the menu | It's under **Copy tools**. |

@@ -118,7 +118,7 @@ export function ResearchCard({
         </ul>
       ) : (
         <p className="text-sm text-muted">
-          {onIdea ? "No research linked yet. Only you will see it until this idea's copy platform is sent." : "No research linked yet. Research linked to the big idea moves here when its copy platform is sent."}
+          {onIdea ? "No research linked yet. Only you will see it until this idea's copy platform is sent." : "No research linked yet. Research linked to the Big Idea moves here when its copy platform is sent."}
         </p>
       )}
     </section>

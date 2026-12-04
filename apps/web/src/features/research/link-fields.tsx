@@ -31,12 +31,12 @@ export function LinkFields({
     <div className={stacked ? "grid gap-3" : "grid gap-3 sm:grid-cols-2"}>
       {lockedIdea ? (
         <div>
-          <p className="text-sm font-medium">Big idea</p>
+          <p className="text-sm font-medium">Big Idea</p>
           <p className="mt-1 text-sm text-muted">🔒 Linked to its owner&apos;s Big Idea (private to them).</p>
         </div>
       ) : ideas.length || ideaId ? (
         <div>
-          <Label htmlFor={`${idPrefix}-idea`}>Big idea (optional)</Label>
+          <Label htmlFor={`${idPrefix}-idea`}>Big Idea (optional)</Label>
           <select id={`${idPrefix}-idea`} name="ideaId" className="pc-control w-full" defaultValue={ideaId ?? ""}>
             <option value="">None</option>
             {ideaMissing ? <option value={ideaId}>A deleted idea</option> : null}
@@ -46,7 +46,7 @@ export function LinkFields({
               </option>
             ))}
           </select>
-          <p className="mt-1 text-xs text-muted">Only your own ideas. Until the idea&apos;s copy platform is sent, only you can see this research.</p>
+          <p className="mt-1 text-xs text-muted">Only you see this research until the idea&apos;s copy platform is sent.</p>
         </div>
       ) : null}
       {projects.length || promoProjectId ? (
@@ -61,7 +61,7 @@ export function LinkFields({
               </option>
             ))}
           </select>
-          <p className="mt-1 text-xs text-muted">Everyone who can open the project can read this research.</p>
+          <p className="mt-1 text-xs text-muted">Everyone who can open the project can read it.</p>
         </div>
       ) : null}
     </div>

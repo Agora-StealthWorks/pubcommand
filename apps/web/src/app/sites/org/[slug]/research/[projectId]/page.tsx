@@ -81,7 +81,7 @@ export default async function ResearchProjectPage({
           <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
             <span>Owned by {owner}</span>
             <Badge>{ACCESS_LABEL[access]}</Badge>
-            {ownerOnly ? <Badge tone="accent">🔒 Only you (Big idea)</Badge> : project.shares.length ? <Badge>Shared with {project.shares.length}</Badge> : <Badge>Private</Badge>}
+            {ownerOnly ? <Badge tone="accent">🔒 Only you · Big Idea</Badge> : project.shares.length ? <Badge>Shared with {project.shares.length}</Badge> : <Badge>Private</Badge>}
             {project.publicEnabled && !ownerOnly ? <Badge tone="warn">Public link on</Badge> : null}
             {project.shareWithBrain && !ownerOnly ? <Badge tone="accent">Teaches the Brain</Badge> : null}
           </p>
@@ -359,7 +359,7 @@ function SettingsTab({
     <div className="grid gap-4 lg:grid-cols-2">
       <section className="min-w-0 space-y-3 rounded-xl border border-line bg-white p-4 lg:col-span-2">
         <h2 className="font-semibold">Linked to</h2>
-        <p className="text-sm text-muted">Link this research to one of your Big Ideas and/or a promo project. When the idea&apos;s copy platform is sent, the research moves to the promo project it creates.</p>
+        <p className="text-sm text-muted">Optional. When a Big Idea&apos;s copy platform is sent, its research moves to the promo project it creates.</p>
         <form action={saveResearchLinks} className="space-y-3">
           <input type="hidden" name="projectId" value={project.id} />
           <LinkFields ideas={ideas} projects={projects} ideaId={lockedIdea ? null : project.ideaId} promoProjectId={project.promoProjectId} idPrefix="settings" lockedIdea={lockedIdea} />

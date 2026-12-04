@@ -60,7 +60,7 @@ export default async function ResearchHome({
                       {project._count.shares ? <Badge>Shared</Badge> : null}
                       {project.publicEnabled ? <Badge tone="warn">Public link</Badge> : null}
                       {project.shareWithBrain && !project.ownerOnly ? <Badge tone="accent">Brain</Badge> : null}
-                      {project.ownerOnly ? <Badge tone="accent">🔒 Big idea · only you</Badge> : null}
+                      {project.ownerOnly ? <Badge tone="accent">🔒 Only you · Big Idea</Badge> : null}
                       {project.onProject ? <Badge tone="ok">Promo project</Badge> : null}
                     </div>
                     <p className="mt-2 text-xs text-muted">Updated {project.updatedAt.toISOString().slice(0, 10)}</p>
@@ -88,7 +88,14 @@ export default async function ResearchHome({
                 <Label htmlFor="project-description">Brief (optional)</Label>
                 <Textarea id="project-description" name="description" rows={3} maxLength={2000} placeholder="The angle or question. It helps the AI pick what matters." />
               </div>
-              <LinkFields ideas={ideas} projects={promoProjects} idPrefix="new" stacked />
+              {ideas.length || promoProjects.length ? (
+                <details className="rounded-md border border-line p-3">
+                  <summary className="cursor-pointer text-sm font-medium">Link to a Big Idea or promo project</summary>
+                  <div className="mt-3">
+                    <LinkFields ideas={ideas} projects={promoProjects} idPrefix="new" stacked />
+                  </div>
+                </details>
+              ) : null}
               <Button type="submit" className="w-full">
                 Create project
               </Button>
