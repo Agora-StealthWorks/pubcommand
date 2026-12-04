@@ -27,9 +27,13 @@ This note is the plan as agreed over the conversation; each step ships as its ow
   that role; outside freelancers as typed names.
 - **Platform admins** see every promo project, platform and draft (console menu → Promo projects). Ideas: only a
   platform **super admin** sees everyone's (Stephen, 2026-12-04).
-- Copy platform: same as before (Oxford Club platform template sections), no approval. Send emails it through the
-  organization's Resend set-up (no publication domain) to a recipient list set in organization Settings plus anyone
-  added on send. Re-send = v2, v3.
+- Copy platform: same as MTARIX's (no approval). Fields: Basics (date, copywriter*, promo title*, publication*,
+  format, gurus), The Big Idea (premise*, investments), Fulfillment reports (featured report, bonus reports), The
+  Offer (refund period, pricing, new guarantees), Important notes (catalyst date, CUB date, legal review date, anything
+  else). Before sending, a review step shows the email subject and body, editable. Send builds the "COPY PLATFORM"
+  Word document (Calibri, MTARIX layout), attaches it, emails it through the organization's Resend set-up (no
+  publication domain) to a recipient list set in organization Settings plus anyone added on send. Re-send = v2, v3.
+  The email template (subject/body with merge fields) is editable in Settings, as in MTARIX.
 - Research projects: optional link to an idea and/or a promo project; the link moves to the project when the idea's
   platform is sent. Research linked to an idea with no project yet is owner-only (admins' override off).
 - Stages: organization Settings → Calendar → Promo project stages (org-level, not per brand), starting as MTARIX's
@@ -40,10 +44,16 @@ This note is the plan as agreed over the conversation; each step ships as its ow
 - Send stats, Analytics and What's Working come back on Reporting's `mailing_sends`. Airtable is removed.
 - Outlook / Gmail: sync matters (Stephen: "make it as easy as possible"). Direct sync to a shared Microsoft 365 or
   Google calendar (connect once, changes within a minute), with a private subscribe (ICS) link as the fallback.
-- MTARIX code is the GitHub repo `stephenpriorhub/mtarix` (Railway: Oxford Hub project, service MTARIX, branch main),
-  not in `oxfordhub`. This session's GitHub access could not reach it (2026-12-04); Stephen to grant the Claude
-  GitHub app access. Until then: board = one row per publication with stage columns; copy platform = the Oxford
-  Club platform template (sections in the Master Brain note "Oxford Club zFOLDED-PAV — Launch").
+- MTARIX code is the GitHub repo `stephenpriorhub/mtarix` (Railway: Oxford Hub project, service MTARIX, branch main).
+  Read 2026-12-04: copy platform = `public/copy-platform.html`, `app/api/public/copy-platform/route.ts`,
+  `lib/copyPlatformDocx.ts`, `lib/emailTemplate.ts`; the pipeline = `components/PromosList.tsx`.
+- Promo projects page follows MTARIX's Promos list: search, publication filter, "Upcoming only" (on by default),
+  sections by publication type (Front-end, Middle-tier, Back-end, Bundles & affiliate, Other, Planned re-leads), then an
+  "Idea backlog" (projects in the Idea stage, plus Tabled when Upcoming only is off). Each section is a sortable table:
+  Publication, Stage, Launch date ("est." when estimated or only targeted), Promo, Copywriter, Guru, See more.
+  Section comes from the publication's type in the registry (`publication_types`), not hard-coded names.
+- MTARIX also has stages Re-lead, Production – To be filmed / Filmed, Reshoot and Evergreen'ize; PubCommand starts
+  with the ten core ones and organizations add the rest in Settings → Calendar.
 
 ## Steps
 
