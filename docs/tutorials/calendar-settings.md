@@ -4,7 +4,7 @@ app: editorial
 category: Settings
 audience: org-admin
 order: 25
-summary: Choose the stages your promo projects move through and who gets each copy platform, for the whole organization or one brand.
+summary: Choose the stages your promo projects move through, who gets each copy platform, and how often each publication sends.
 ---
 
 # Set up the Calendar for your organization
@@ -46,9 +46,24 @@ The first stage is the **Idea backlog** on the Promo projects board.
 3. Click **Save email**.
 4. For a brand, **Use the organization default email** removes the brand's own wording. For the organization default, **Back to the built-in wording** starts over.
 
-## Publishing schedules
+## Set how often each publication sends (Publishing schedules)
 
-How often each publication mails is kept in **Publication Setup**. Click **Open Publication Setup** to change it.
+A publishing schedule says how often a publication sends: for example every weekday, on Tuesdays and Thursdays, or on the 2nd Wednesday of each month. The **Planner** in the Calendar uses it to show the issues that still need to be planned.
+
+1. Under **Settings for**, pick a brand and click **Show**. (Schedules belong to publications, so **Organization default** has none: pick a brand.)
+2. Click **Publishing schedules** at the top, or scroll down to it.
+   *You'll see:* each of the brand's publications with its schedule in plain words, the send time, what happens on a market holiday, how far ahead to plan and the usual writer.
+3. Click **Edit** on a publication (or **Set a schedule** if it has none yet).
+   *You'll see:* the schedule editor open under that row.
+4. Under **How often**, pick **Daily on weekdays**, **Weekly** (then pick the days), **Monthly** (a weekday such as "the 2nd Wednesday", or a day such as "day 15") or **Custom** (type the dates).
+5. Under **On a market holiday**, pick **Skip market holidays**, **Move to the next business day** or **Publish anyway**.
+6. Fill in the **Send time**, **Plan this far ahead**, the **Usual writer** and, if you like, when it **Starts / ends**. **Next issues** shows the next few send days as you go.
+7. Click **Save schedule**. **Cancel** closes the editor without saving.
+
+**Tips**
+- The schedule is the same one you see in **Publication Setup**: change it in either place and both show the change.
+- A publication that only sends when there is news (for example trade alerts) can stay on **No schedule**. The planner then shows no empty boxes for it.
+- From the **Planner**, click a publication's name to jump straight to its schedule here.
 
 ## Common questions
 
@@ -57,3 +72,5 @@ How often each publication mails is kept in **Publication Setup**. Click **Open 
 | I don't see Settings → Calendar | You need to manage Settings or the Calendar's settings. Ask an owner. |
 | What happens to projects when I rename a stage? | They stay in it and show the new name everywhere. |
 | Can a brand mix its own stages with the default ones? | No. A brand uses its own list or the organization's list, never both. |
+| Why can't I set a schedule for the Organization default? | Each publication has its own schedule. Pick the brand the publication belongs to. |
+| A publication is missing from Publishing schedules | Only the brand's live publications show. Add or restore it in **Publication Setup**. |

@@ -101,8 +101,8 @@ The **Planner** shows every issue your publications are due to send, from their 
 - Use **‹** and **›** to move, and the weeks list to see 1, 2, 4 or 8 weeks.
 - Tick **Only unplanned** to see just what still needs planning.
 - The **unplanned** count is always at the top. Click **Summary** to see the other counts (assigned, ready, published, skipped).
-- Admins can click a publication's name to change its publishing schedule.
-- No boxes for a publication? It has no publishing schedule yet. An admin sets one in **Settings → Publications → the publication → Publishing schedule**.
+- Admins (and people with Calendar settings) can click a publication's name to change its publishing schedule. It opens **Settings → Calendar → Publishing schedules** with that publication ready to edit.
+- No boxes for a publication? It has no publishing schedule yet. An admin sets one in **Settings → Calendar → Publishing schedules**: the link is in the note under the planner.
 
 ## Plan promos with Promo projects
 

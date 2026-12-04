@@ -9,6 +9,7 @@ import { ToolError, requireEffect, UUID, str, type Tool } from "./tool-kit";
 import { typeLabel } from "../publication-types/core";
 import { loadPublicationTypes, typesOfSetupRecords } from "../publication-types/store";
 import { savePublicationSchedule } from "../pubsetup/schedule";
+import { canCalendarSettings } from "../promo-projects/calendar-access";
 import { HOLIDAY_RULES, SCHEDULE_KINDS, WEEKDAY_LONG, hasSlots, parseSchedule, scheduleSummary, sendTimeLabel } from "../../../../../modules/editorial/schedule";
 
 /** Pub type: a name or key from Console → Admin Settings → Publication types. Saved to the publication's Publications record. */
@@ -29,7 +30,11 @@ function withPubType(form: FormData, args: Record<string, unknown>): FormData {
 
 type Target = { scope: PubsetupScope; organizationName: string; brandName: string };
 
-async function target(ctx: AgentContext, args: Record<string, unknown>, write: boolean): Promise<Target> {
+/**
+ * `door: "schedule"` (set_publishing_schedule): the publishing schedule can also be changed by whoever can change
+ * Calendar settings (canCalendarSettings), the same rule as Settings → Calendar → Publishing schedules.
+ */
+async function target(ctx: AgentContext, args: Record<string, unknown>, write: boolean, door?: "schedule"): Promise<Target> {
   if (ctx.scope === "platform") {
     if (write) requireEffect(ctx, "admin");
     const wanted = (str(args, "organization", 100) ?? "").trim().toLowerCase();
@@ -45,7 +50,14 @@ async function target(ctx: AgentContext, args: Record<string, unknown>, write: b
   if (args.organization) throw new ToolError("organization is only for platform agents. You work in your own organization.");
   const brand = pickBrand(ctx, args.brand);
   if (!brand) throw new ToolError(args.brand ? "No brand by that name you can work in. Call list_brands." : "This organization has no brands yet.");
-  if (!canManagePublications(ctx.subject, scopeFor(ctx, brand.id))) throw new ToolError("You do not have permission for Publication Setup (pubsetup.manage, an admin right). Ask an admin to change your access in AI Agents MCP.");
+  const allowed = canManagePublications(ctx.subject, scopeFor(ctx, brand.id)) || (door === "schedule" && canCalendarSettings(ctx.subject, ctx.organization.id));
+  if (!allowed) {
+    throw new ToolError(
+      door === "schedule"
+        ? "You do not have permission to change publishing schedules (pubsetup.manage in this brand, or Calendar settings: settings.manage or editorial.settings). Ask an admin to change your access in AI Agents MCP."
+        : "You do not have permission for Publication Setup (pubsetup.manage, an admin right). Ask an admin to change your access in AI Agents MCP.",
+    );
+  }
   return { scope: { organizationId: ctx.organization.id, brandId: brand.id, actorId: ctx.agent.userId }, organizationName: ctx.organization.name, brandName: brand.name };
 }
 
@@ -54,6 +66,9 @@ const available = (ctx: AgentContext) =>
 
 /** Changes: Publication Setup is admin work, so the level gate (tools.ts) asks for the admin effect; target() checks again. */
 const availableToChange = available;
+
+/** set_publishing_schedule: Publication Setup managers, or people who can change Calendar settings (one rule with the page). */
+const availableForSchedule = (ctx: AgentContext) => available(ctx) || (ctx.scope === "organization" && canCalendarSettings(ctx.subject, ctx.organization.id));
 
 const where = {
   organization: { type: "string", description: "Platform agents only: the organization (slug or id)." },
@@ -279,10 +294,11 @@ export const PUBLICATION_TOOLS: Tool[] = [
       additionalProperties: false,
     },
     effect: "admin",
-    permission: "pubsetup.manage",
-    available: availableToChange,
+    // Two doors (pubsetup.manage or Calendar settings), so no single `permission`: run checks both (target, door "schedule").
+    area: "pubsetup",
+    available: availableForSchedule,
     run: async (ctx, args) => {
-      const t = await target(ctx, args, true);
+      const t = await target(ctx, args, true, "schedule");
       const pub = await findPublication(t, args.publication);
       const form = new FormData();
       const set = (key: string, value: unknown) => {

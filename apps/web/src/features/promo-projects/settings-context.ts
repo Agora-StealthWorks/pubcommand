@@ -1,13 +1,16 @@
 import { can } from "@pubcommand/core";
 import { getOrgContext } from "@/lib/org";
+import { canCalendarSettings } from "./calendar-access";
 import { currentRequest } from "@/lib/request";
+
+export { canCalendarSettings };
 
 export type CalendarSettingsViewer = {
   organizationId: string;
   organizationName: string;
   actorId: string;
   brands: { id: string; name: string }[];
-  /** Promo project stages (settings.manage or editorial.settings). */
+  /** Promo project stages and publishing schedules (settings.manage or editorial.settings). */
   canStages: boolean;
   /** The copy platform email (also copy-tools.settings, who set it in Copy tools before). */
   canEmail: boolean;
@@ -27,9 +30,8 @@ export async function calendarSettingsContext(slug?: string): Promise<CalendarSe
   if (ctx.subject.membershipBrandId) return null;
   const orgScope = { organizationId: ctx.resolved.id, brandId: null };
   const admin = can(ctx.subject, "settings.manage", orgScope);
-  const calendar = ctx.subject.entitledModuleIds.includes("editorial");
   const copyTools = ctx.subject.entitledModuleIds.includes("copy-tools");
-  const canStages = calendar && (admin || can(ctx.subject, "editorial.settings", orgScope));
+  const canStages = canCalendarSettings(ctx.subject, ctx.resolved.id);
   const canEmail = copyTools && (canStages || admin || can(ctx.subject, "copy-tools.settings", orgScope));
   if (!canStages && !canEmail) return null;
   return {
