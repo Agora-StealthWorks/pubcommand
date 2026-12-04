@@ -5,7 +5,58 @@
  * mailed), so a big send outweighs a small one. Stored per-send percentages are
  * never averaged. The sends are the Reporting app's mailing sends (mailing_sends) of the brand's publications.
  */
-import { addDays, weekday } from "./dates";
+import { addDays, diffDays, isDay, weekday } from "./dates";
+
+/** The Analytics page's one period control: the charts, totals and Sends table all use it. */
+export const ANALYTICS_PERIODS = [
+  { days: 30, label: "Last 30 days" },
+  { days: 90, label: "Last 90 days" },
+  { days: 182, label: "Last 6 months" },
+  { days: 365, label: "Last 12 months" },
+  { days: 731, label: "Last 2 years" },
+] as const;
+export const DEFAULT_ANALYTICS_DAYS = 365;
+/** A typed-in range (?from=&to=) may span at most this many days. */
+const MAX_CUSTOM_DAYS = 731;
+
+export type AnalyticsPeriod = { from: string; to: string; days: number | null };
+
+/**
+ * The period from the URL: `days` (one of ANALYTICS_PERIODS) ending at `to` (default today) wins; else `from`–`to`
+ * as typed (the old Send stats links), at most two years; else the last 12 months.
+ */
+export function analyticsPeriod(query: { days?: string; from?: string; to?: string }, today: string): AnalyticsPeriod {
+  const to = isDay(query.to) && query.to <= today ? query.to : today;
+  const preset = ANALYTICS_PERIODS.find((p) => String(p.days) === query.days);
+  if (preset) return { from: addDays(to, -(preset.days - 1)), to, days: preset.days };
+  // Another number of days (the old Send stats "Last 7 days") becomes a typed range.
+  const n = /^\d{1,4}$/.test(query.days ?? "") ? Number(query.days) : 0;
+  if (n >= 1 && n <= MAX_CUSTOM_DAYS) return { from: addDays(to, -(n - 1)), to, days: null };
+  if (isDay(query.from) && query.from <= to && diffDays(query.from, to) < MAX_CUSTOM_DAYS) return { from: query.from, to, days: null };
+  return { from: addDays(to, -(DEFAULT_ANALYTICS_DAYS - 1)), to, days: DEFAULT_ANALYTICS_DAYS };
+}
+
+/** A link to the Analytics page for this period (keeping a typed `to`), on a page of the Sends table. */
+export function analyticsHref(period: AnalyticsPeriod, typedTo: string | undefined, page = 1): string {
+  const qs = new URLSearchParams();
+  if (period.days == null) qs.set("from", period.from);
+  else qs.set("days", String(period.days));
+  if (period.days == null || (isDay(typedTo) && typedTo === period.to)) qs.set("to", period.to);
+  if (page > 1) qs.set("page", String(page));
+  return `/editorial/analytics?${qs.toString()}`;
+}
+
+/** The old /editorial/stats URL → Analytics, keeping its period (`days`, `from`, `to`). */
+export function statsRedirect(query: Record<string, string | string[] | undefined>): string {
+  const qs = new URLSearchParams();
+  for (const key of ["days", "from", "to"] as const) {
+    const v = query[key];
+    const value = Array.isArray(v) ? v[0] : v;
+    if (value && (key === "days" ? /^\d{1,4}$/.test(value) : isDay(value))) qs.set(key, value);
+  }
+  const s = qs.toString();
+  return `/editorial/analytics${s ? `?${s}` : ""}`;
+}
 
 export type Grain = "week" | "month" | "quarter";
 export const GRAINS: Grain[] = ["week", "month", "quarter"];
@@ -79,11 +130,6 @@ export function rollup(rows: SendRow[], grain: Grain, pubs: string[] = []): Roll
     sums.set(key, t);
   }
   return [...sums.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([bucket, t]) => finish(bucket, t));
-}
-
-/** Keep the last `n` buckets (0 = all). */
-export function lastPeriods<T>(list: T[], n: number): T[] {
-  return n > 0 ? list.slice(-n) : list;
 }
 
 /** Whole-range totals with weighted rates. */

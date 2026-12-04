@@ -6,7 +6,7 @@
  * Which sends a brand sees: only those of its own publications (`brandRegistryPublications`). Access follows Reporting
  * (send-stats-access.ts: the app, `reporting.read`, a finance or health brand) and its market rule; callers check it
  * and pass the market. Every read is bounded: issue stats load only the sends of the issues' own (publication, day)
- * keys, Analytics is summed in SQL by day and publication, and the Send stats list is capped at its newest rows.
+ * keys, Analytics is summed in SQL by day and publication, and Analytics' Sends table is capped at its newest rows.
  * SQL is inline with plain parameters (AGENTS.md: no Prisma.sql fragments). No promo table is read here, so draft
  * promos never count.
  */
@@ -20,7 +20,7 @@ import type { MarketKey } from "../reporting/view-options";
 
 type Scope = { organizationId: string; brandId: string; market: MarketKey };
 
-/** The Send stats list shows at most this many sends (the newest first). */
+/** Analytics' Sends table shows at most this many sends (the newest first). */
 export const MAX_LISTED_SENDS = 5000;
 /** A safety cap for issue-keyed reads (several sends per issue at most, in practice). */
 const MAX_KEYED_SENDS = 20_000;
@@ -89,7 +89,7 @@ const marketFilter = (market: MarketKey, values: unknown[]) => (market === "all"
 
 /**
  * The brand's publications' sends mailed between two days (inclusive), newest first, at most `MAX_LISTED_SENDS`
- * (`capped` says the oldest were left out). For the Send stats list.
+ * (`capped` says the oldest were left out). For Analytics' Sends table.
  */
 export async function loadBrandSends(input: Scope & { from: string; to: string }): Promise<{ sends: BrandSend[]; capped: boolean }> {
   const registry = await brandRegistryPublications(input.organizationId, input.brandId);
@@ -235,7 +235,7 @@ export async function matchedIssuesBetween(input: Scope & { from: string; to: st
 
 export type MatchedRange = IssueMatches & { capped: boolean };
 
-/** The Send stats list: the brand's sends between two days (newest first, capped), with the issue each matched. */
+/** Analytics' Sends table: the brand's sends between two days (newest first, capped), with the issue each matched. */
 export async function matchedRange(input: Scope & { from: string; to: string }): Promise<MatchedRange> {
   const [{ sends, capped }, issues] = await Promise.all([loadBrandSends(input), loadIssues(input.organizationId, input.brandId, input.from, input.to)]);
   return { ...matchUp(sends, issues), capped };

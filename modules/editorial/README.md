@@ -57,14 +57,17 @@ gurus must match Publication Setup records (unknown names are refused).
 | --- | --- | --- |
 | `CUB_COLLECTOR_ENABLED` | CUB Collector tab, `/editorial/cub*` pages and file routes, public `/p/cub/*` reviewer/owner pages and routes (404), Setup → Emails (CUB emails only), CUB actions | `editorialCubEmails` in `apps/web/src/jobs/index.ts` |
 
-Nav now: List · Calendar · Timeline · Analytics · What's Working · Send stats · Promos · Tickers (finance brands) ·
-Setup. Analytics, What's Working and Send stats show only to people who can open Reporting.
+Nav now: List · Calendar · Timeline · Analytics · What's Working · Promos · Tickers (finance brands) · Setup.
+Analytics and What's Working show only to people who can open Reporting. There is no Send stats tab: its table is
+the **Sends** section of Analytics, and `/editorial/stats` (old links) redirects to Analytics keeping `days`, `from`
+and `to` (`analytics.ts` `statsRedirect`).
 
-## Send stats, Analytics and What's Working (from Reporting)
+## Editorial stats: Analytics, What's Working and issue stats (from Reporting's email sends)
 
-- **Source:** Reporting → Mailings (`mailing_sends`, Agora's daily mailing sheet, read each morning by
-  `reporting.mailings`). Nothing is imported or copied into the Calendar: stats are worked out when a page opens
-  (`apps/web/src/features/calendar/send-stats.ts`).
+- **Source, the only one:** Reporting → Mailings, the email send records (`mailing_sends`, Agora's daily mailing
+  sheet, read each morning by `reporting.mailings`). Every editorial stat (issue page box, List chip, Analytics charts
+  and totals, the Sends table, What's Working) is read from it through `apps/web/src/features/calendar/send-stats.ts`
+  when a page opens. Nothing is imported, copied or stored on Calendar issues, and there is no Calendar-side count.
 - **Which sends a brand sees:** only its own publications'. `brandRegistryPublications` maps a send's registry
   publication (`mailing_sends.publication_id`) to a Calendar publication code: first a registry publication linked to
   the brand's Publication Setup record (`ispy_publications.linked_calendar_publication_id`), else one with the same pub
@@ -75,17 +78,21 @@ Setup. Analytics, What's Working and Send stats show only to people who can open
   more than one issue that day, the subject line decides. An issue mailed to several lists gets all of those sends;
   its stats are their sum, with rates from the counts (opens ÷ mailed, clicks ÷ mailed).
 - **Bounded reads:** issue stats (issue page, List chip, What's Working) read only the sends on those issues' own
-  (publication, day) keys; Analytics is summed in SQL by day and publication (`brandDailyTotals`); the Send stats list
-  reads at most the newest 5,000 sends of the period (with a note when that cap is hit) and shows 100 per page.
+  (publication, day) keys; Analytics' charts are summed in SQL by day and publication (`brandDailyTotals`); its Sends
+  table (`matchedRange`) reads at most the newest 5,000 sends of the period (with a note when that cap is hit) and
+  shows 100 per page.
 - **Access:** Reporting's rules (`send-stats-access.ts` → `reportingAccess()`): the organization has Reporting, the
   person has `reporting.read`, the brand is a finance or health brand (set in organization Settings → Brands). The
   market is locked to the brand's (a health send never shows to a finance brand). Without access the tabs are hidden,
   the pages say why, and the issue page shows no stats box.
 - **Where:** the issue page's **Send stats** box (totals plus each matched send, linking to its Reporting send page);
-  the List's green chip (open · click) on mailed issues; **Analytics** (two years of the brand's sends by week, month or
-  quarter); **What's Working** (the last 30 days of issues ranked by their sends, explained by AI, feature id
-  `editorial.whats-working`); **Send stats** (the brand's sends for the last 7, 30 or 90 days with the issue each
-  matched, or "No issue" with an **Add issue** link for people who can edit).
+  the List's green chip (open · click) on mailed issues; **Analytics** (one period control for the whole page: last
+  30 or 90 days, 6 or 12 months (the default) or 2 years, or a typed `?from=&to=` range of up to two years; charts and
+  totals by week, month or quarter; under them the **Sends** table: each send of the period with the issue it matched,
+  or "No issue" with an **Add issue** link for people who can edit, 100 per page); **What's Working** (the last 30
+  days of issues ranked by their sends, explained by AI, feature id `editorial.whats-working`).
+- **Not editorial stats:** the Mini-Blog chip (web views and CTR of an issue's blog post, from the Mini-Blog stat
+  engine) and an event's own results fields are a different thing and are not email numbers.
 - **Number format** (`analytics.ts` `formatStat`, used everywhere): rates with one decimal (24.8%), money in whole
   dollars ($1,235).
 - No promo table is read, so draft promos never count. Brain notes for issues carry no send numbers: send results

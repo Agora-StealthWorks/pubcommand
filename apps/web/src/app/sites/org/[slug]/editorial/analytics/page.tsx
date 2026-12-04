@@ -2,32 +2,61 @@ import { notFound } from "next/navigation";
 import { AnalyticsView } from "@/features/calendar/analytics-view";
 import { calendarPage } from "@/features/calendar/context";
 import { listPublications } from "@/features/calendar/data";
-import { brandDailyTotals } from "@/features/calendar/send-stats";
+import { PeriodSelect } from "@/features/calendar/period-select";
+import { SendsTable } from "@/features/calendar/sends-table";
+import { brandDailyTotals, matchedRange } from "@/features/calendar/send-stats";
 import { sendStatsAccess } from "@/features/calendar/send-stats-access";
 import { NoSendData } from "@/features/calendar/ui";
-import { addDays, todayIn } from "../../../../../../../../../modules/editorial/dates";
+import { analyticsPeriod, ANALYTICS_PERIODS, analyticsHref } from "../../../../../../../../../modules/editorial/analytics";
+import { fmtDayFull, todayIn } from "../../../../../../../../../modules/editorial/dates";
 
-/** Two years of sends is enough for every grain the page offers (24 months, 8 quarters). */
-const HISTORY_DAYS = 731;
+type Query = { days?: string; from?: string; to?: string; page?: string };
 
-export default async function AnalyticsPage({ params }: { params: Promise<{ slug: string }> }) {
+/**
+ * Analytics: the brand's publications' email sends from Reporting → Mailings (the only source of editorial stats).
+ * One period control for the whole page: the charts and totals, then the Sends table (each send with its issue).
+ */
+export default async function AnalyticsPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Query> }) {
   const { slug } = await params;
+  const query = await searchParams;
   const ctx = await calendarPage(slug);
   if (!ctx) notFound();
   const access = await sendStatsAccess(slug);
   if (!access.ok) return <NoSendData reason={access.reason} fix={access.fix} />;
-  const today = todayIn();
-  const [sends, publications] = await Promise.all([
-    brandDailyTotals({ organizationId: ctx.resolved.id, brandId: ctx.brand.id, market: access.market, from: addDays(today, -HISTORY_DAYS), to: today }),
-    listPublications(ctx.resolved.id, ctx.brand.id, true),
-  ]);
+  const period = analyticsPeriod(query, todayIn());
+  const scope = { organizationId: ctx.resolved.id, brandId: ctx.brand.id, market: access.market, from: period.from, to: period.to };
+  const [daily, range, publications] = await Promise.all([brandDailyTotals(scope), matchedRange(scope), listPublications(ctx.resolved.id, ctx.brand.id, true)]);
+  const page = Number.parseInt(query.page ?? "", 10) || 1;
+  const options = [
+    ...ANALYTICS_PERIODS.map((p) => ({ value: String(p.days), label: p.label })),
+    ...(period.days == null ? [{ value: "custom", label: `${fmtDayFull(period.from)} to ${fmtDayFull(period.to)}` }] : []),
+  ];
+
   return (
-    <div className="space-y-3">
-      <div>
-        <h2 className="text-xl font-semibold">Editorial analytics</h2>
-        <p className="text-sm text-muted">Every send of {ctx.brand.name}&apos;s publications, from Reporting → Mailings.</p>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-xl font-semibold">Editorial analytics</h2>
+          <p className="text-sm text-muted">
+            Every email send of {ctx.brand.name}&apos;s publications, from Reporting → Mailings · {fmtDayFull(period.from)} to {fmtDayFull(period.to)}
+          </p>
+        </div>
+        <PeriodSelect
+          name="days"
+          value={period.days == null ? "custom" : String(period.days)}
+          options={options}
+          keep={{ from: period.days == null ? period.from : undefined, to: query.to && period.to === query.to ? period.to : undefined }}
+        />
       </div>
-      <AnalyticsView rows={sends} publications={publications.map((p) => ({ code: p.code.toUpperCase(), name: p.name, color: p.color }))} />
+      <AnalyticsView rows={daily} publications={publications.map((p) => ({ code: p.code.toUpperCase(), name: p.name, color: p.color }))} />
+      <SendsTable
+        range={range}
+        page={page}
+        pageHref={(n) => analyticsHref(period, query.to, n)}
+        canWrite={ctx.canWrite}
+        brandName={ctx.brand.name}
+        publications={publications.map((p) => ({ code: p.code, color: p.color }))}
+      />
     </div>
   );
 }

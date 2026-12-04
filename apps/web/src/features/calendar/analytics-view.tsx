@@ -1,10 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { bucketLabel, bucketOf, formatStat, GRAINS, lastPeriods, niceTicks, rollup, STATS, tickDigits, totals, type Grain, type Rollup, type SendRow, type StatKey } from "../../../../../modules/editorial/analytics";
+import { bucketLabel, bucketOf, formatStat, GRAINS, niceTicks, rollup, STATS, tickDigits, totals, type Grain, type Rollup, type SendRow, type StatKey } from "../../../../../modules/editorial/analytics";
 
 const PALETTE = ["#2563eb", "#c11574", "#0e9384", "#f79009", "#7f56d9", "#475467", "#d92d20", "#12b76a", "#0086c9", "#b54708"];
-const PERIODS = [6, 12, 24, 0] as const;
 const MAX_COMPARE = 10;
 
 function MultiSelect({ label, options, selected, onChange, allLabel }: { label: string; options: { value: string; label: string }[]; selected: string[]; onChange: (v: string[]) => void; allLabel: string }) {
@@ -89,14 +88,13 @@ function Chart({ stat, series, buckets, grain, fromZero }: { stat: (typeof STATS
 
 export function AnalyticsView({ rows, publications }: { rows: SendRow[]; publications: { code: string; name: string; color: string }[] }) {
   const [grain, setGrain] = useState<Grain>("month");
-  const [periods, setPeriods] = useState<number>(12);
   const [pubs, setPubs] = useState<string[]>([]);
   const [stats, setStats] = useState<string[]>(["openRate", "clickRate", "revenuePerThousand"]);
   const [compare, setCompare] = useState(false);
   const [fromZero, setFromZero] = useState(true);
 
   const { buckets, series, table } = useMemo(() => {
-    const combined = lastPeriods(rollup(rows, grain, pubs), periods);
+    const combined = rollup(rows, grain, pubs);
     const buckets = combined.map((r) => r.bucket);
     const chosen = pubs.length ? pubs : [...new Set(rows.map((r) => r.pub))].sort();
     const series: Series[] = compare
@@ -107,7 +105,7 @@ export function AnalyticsView({ rows, publications }: { rows: SendRow[]; publica
         }))
       : [{ name: pubs.length ? pubs.join(" + ") : "All publications", color: "#2563eb", points: combined }];
     return { buckets, series, table: combined };
-  }, [rows, grain, periods, pubs, compare, publications]);
+  }, [rows, grain, pubs, compare, publications]);
 
   const shownStats = STATS.filter((s) => (stats.length ? stats.includes(s.key) : true));
   const inRange = new Set(buckets);
@@ -124,13 +122,6 @@ export function AnalyticsView({ rows, publications }: { rows: SendRow[]; publica
           {GRAINS.map((g) => (
             <option key={g} value={g}>
               By {g}
-            </option>
-          ))}
-        </select>
-        <select className="pc-control" value={periods} onChange={(e) => setPeriods(Number(e.target.value))} aria-label="Periods">
-          {PERIODS.map((n) => (
-            <option key={n} value={n}>
-              {n ? `Last ${n} ${grain}s` : "All time"}
             </option>
           ))}
         </select>
