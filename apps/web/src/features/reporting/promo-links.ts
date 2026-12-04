@@ -4,7 +4,7 @@
  * codes (no copied fields, no per-row reads). Codes match the way Reporting matches them (normalizeCode: upper case,
  * letters and digits only), so "IMCBLACK26 - 1" finds a promo coded "IMCBLACK26-1".
  */
-import { platformTx } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, platformTx } from "@pubcommand/db";
 import { normalizeCode } from "../../../../../modules/promo-studio/performance";
 
 export type CodePromoLink = { promoId: string; title: string };
@@ -16,8 +16,8 @@ export function linkKeys(codes: readonly string[]): string[] {
 
 /**
  * Code key → the promo it belongs to. `organizationId`: only promos owned by that organization (an organization's view);
- * null for the admin console, where platform staff see every organization's promos. Deleted and merged-away promos are
- * left out. When several promos share a code, the oldest wins (stable).
+ * null for the admin console, where platform staff see every organization's promos. Deleted, merged-away and draft
+ * promos (a promo project's promo before launch) are left out. When several promos share a code, the oldest wins.
  */
 export async function promosForCreativeCodes(codes: readonly string[], scope: { organizationId: string | null }): Promise<Map<string, CodePromoLink>> {
   const keys = linkKeys(codes);
@@ -28,7 +28,7 @@ export async function promosForCreativeCodes(codes: readonly string[], scope: { 
         codeKey: { in: keys },
         kind: { in: ["creative", "alias"] },
         ...(scope.organizationId ? { organizationId: scope.organizationId } : {}),
-        promo: { deletedAt: null, mergedIntoId: null },
+        promo: { ...NOT_DRAFT_PROMO, deletedAt: null, mergedIntoId: null },
       },
       orderBy: [{ promo: { createdAt: "asc" } }, { promoId: "asc" }],
       select: { codeKey: true, promo: { select: { id: true, title: true } } },

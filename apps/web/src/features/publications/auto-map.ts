@@ -203,6 +203,7 @@ export async function runAutoMap(opts: { dryRun?: boolean; actorId?: string | nu
       const updated = await tx.ispyPublication.updateMany({ where: { id: f.publicationId, funnel: null, deletedAt: null }, data: { funnel: f.funnel } });
       // Promos linked to it take their front-end / back-end from its funnel.
       if (updated.count) {
+        // draft-promos: registry upkeep: a draft promo's links must follow the registry change too
         const linked = await tx.promo.findMany({ where: { publicationRefId: f.publicationId }, select: { id: true } });
         await refreshPromoTypes(tx, linked.map((x) => x.id), actorId);
       }

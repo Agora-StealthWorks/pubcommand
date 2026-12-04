@@ -60,6 +60,7 @@ export async function createFromReviewAction(formData: FormData) {
   if (!name) go({ error: "Give it a name." }, filter);
   const entityType = review!.entityType as "publisher" | "publication" | "guru";
   const result = await ispyDb(async (tx) => {
+    // draft-promos: write path by id: links the promo of a review row to the record just created
     const promo = await tx.promo.findUnique({ where: { id: review!.promoId }, select: { publisherRefId: true } });
     let recordId: string;
     if (entityType === "publisher") {

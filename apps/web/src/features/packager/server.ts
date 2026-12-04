@@ -2,7 +2,7 @@ import { ownerWhere } from "../promo-model/visibility";
 import { brandScope, scopeWhere } from "../../../../../modules/knowledge/visibility";
 import { runStructured, type AiInput } from "@pubcommand/ai";
 import { brandProfile, brandPromptContext } from "@pubcommand/core";
-import { rawPrisma, tenantDb, type Prisma } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, rawPrisma, tenantDb, type Prisma } from "@pubcommand/db";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
 import { mainBrain } from "../main-brain/db";
 import { logAiUsage, type AiChargeTo } from "../ai/usage";
@@ -54,7 +54,7 @@ export async function latestAnalysis(db: Db, promoId: string): Promise<AnalysisD
 
 async function bestPerformers(db: Db, brandId: string, promoId: string, organizationId: string): Promise<BestPerformer[]> {
   const promos = await db.promo.findMany({
-    where: { brandId, deletedAt: null, mergedIntoId: null, isBestPerformer: true, id: { not: promoId }, ...(await ownerWhere(organizationId)) },
+    where: { ...NOT_DRAFT_PROMO, brandId, deletedAt: null, mergedIntoId: null, isBestPerformer: true, id: { not: promoId }, ...(await ownerWhere(organizationId)) },
     select: { id: true, title: true, sourceText: true },
     orderBy: [{ performanceScore: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }],
     take: 3,
@@ -136,7 +136,7 @@ export async function runPackageResearch(input: { organizationId: string; packag
   if (!pkg) return;
   const fail = (reason: string) => db.promoPackage.updateMany({ where: { id: pkg.id }, data: { researchStatus: "FAILED", researchError: reason.slice(0, 1000) } }).catch(() => undefined);
   try {
-    const promo = await db.promo.findFirst({ where: { id: pkg.promoId, deletedAt: null }, select: { id: true, title: true, product: true } });
+    const promo = await db.promo.findFirst({ where: { ...NOT_DRAFT_PROMO, id: pkg.promoId, deletedAt: null }, select: { id: true, title: true, product: true } });
     if (!promo) return;
     await db.promoPackage.updateMany({ where: { id: pkg.id }, data: { researchStatus: "RUNNING", researchError: null } });
     const profile = brandProfile(input.brand);
@@ -195,7 +195,7 @@ export async function runPackageGeneration(input: {
   const db = tenantDb(input.organizationId);
   const pkg = await db.promoPackage.findFirst({ where: { id: input.packageId, deletedAt: null } });
   if (!pkg) return;
-  const promo = await db.promo.findFirst({ where: { id: pkg.promoId, deletedAt: null } });
+  const promo = await db.promo.findFirst({ where: { ...NOT_DRAFT_PROMO, id: pkg.promoId, deletedAt: null } });
   if (!promo) return;
   const ids = input.requests.map((r) => r.componentId);
   try {

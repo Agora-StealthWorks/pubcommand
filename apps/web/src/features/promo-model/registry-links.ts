@@ -8,7 +8,7 @@
  * Writes go through platformTx (app.bypass_rls): the registry and the review list are platform tables, and the job
  * runs across organizations.
  */
-import { appendOrgAudit, appendPlatformAudit, platformTx, type Prisma } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, appendOrgAudit, appendPlatformAudit, platformTx, type Prisma } from "@pubcommand/db";
 import { after } from "next/server";
 import { brandIdRedirects } from "../publications/one-brand";
 import {
@@ -146,6 +146,7 @@ export async function ungradedReasonOfPromo(publicationRefId: string | null | un
  */
 export async function refreshPromoTypes(tx: Tx, promoIds: readonly string[], actorId: string | null = null): Promise<number> {
   if (!promoIds.length) return 0;
+  // draft-promos: re-resolves the stored type of the promos given; a draft's type follows its publication too
   const rows: TypeRow[] = await tx.promo.findMany({ where: { id: { in: [...promoIds] } }, select: TYPE_SELECT });
   const pubIds = [...new Set(rows.map((r) => r.publicationRefId).filter((x): x is string => Boolean(x)))];
   const funnels = new Map((pubIds.length ? await tx.ispyPublication.findMany({ where: { id: { in: pubIds } }, select: { id: true, funnel: true } }) : []).map((p) => [p.id, p.funnel]));
@@ -172,6 +173,7 @@ export async function refreshPromoTypes(tx: Tx, promoIds: readonly string[], act
  * re-resolved after every write (read in this transaction, so a just-changed grading counts).
  */
 export async function setStaffBucket(tx: Tx, promoId: string, bucket: PromoBucket | null, actorId: string | null): Promise<{ ok: true; bucket: PromoBucket | null } | { ok: false; error: string }> {
+  // draft-promos: write path by id: a person's bucket choice on a promo the caller already found
   const promo = await tx.promo.findUnique({ where: { id: promoId }, select: { publicationRefId: true } });
   if (!promo) return { ok: false, error: "That promo no longer exists." };
   if (bucket && promo.publicationRefId) {
@@ -181,6 +183,7 @@ export async function setStaffBucket(tx: Tx, promoId: string, bucket: PromoBucke
   }
   await tx.promo.update({ where: { id: promoId }, data: { bucket, bucketSource: bucket ? "staff" : null } });
   await refreshPromoTypes(tx, [promoId], actorId);
+  // draft-promos: write path by id: reads back what was just stored
   const stored = await tx.promo.findUniqueOrThrow({ where: { id: promoId }, select: { bucket: true } });
   return { ok: true, bucket: (stored.bucket as PromoBucket | null) ?? null };
 }
@@ -396,7 +399,7 @@ export function reteachLinkedPromos(promoIds: readonly (string | null | undefine
 export async function linkPromoRegistry(promoId: string, hints: ReviewHints = {}, options: { reteach?: boolean } = {}): Promise<LinkCounts> {
   const index = await loadRegistryIndex();
   const counts = await platformTx(async (tx) => {
-    const promo = await tx.promo.findFirst({ where: { id: promoId, deletedAt: null, mergedIntoId: null }, select: LINK_SELECT });
+    const promo = await tx.promo.findFirst({ where: { ...NOT_DRAFT_PROMO, id: promoId, deletedAt: null, mergedIntoId: null }, select: LINK_SELECT });
     return promo ? linkPromoFromText(tx, index, promo, hints) : emptyLinkCounts();
   });
   if (options.reteach !== false && linksChanged(counts)) reteachLinkedPromos([promoId]);
@@ -417,7 +420,7 @@ export async function runLinkRegistry(input: { actorId?: string | null; promoIds
   for (;;) {
     const page: LinkRow[] = await platformTx((tx) =>
       tx.promo.findMany({
-        where: { deletedAt: null, mergedIntoId: null, id: { ...(cursor ? { gt: cursor } : {}), ...(input.promoIds ? { in: input.promoIds } : {}) } },
+        where: { ...NOT_DRAFT_PROMO, deletedAt: null, mergedIntoId: null, id: { ...(cursor ? { gt: cursor } : {}), ...(input.promoIds ? { in: input.promoIds } : {}) } },
         orderBy: { id: "asc" },
         take: BATCH,
         select: LINK_SELECT,
@@ -605,6 +608,7 @@ export async function recheckOpenReviews(input: { dryRun?: boolean; texts?: read
     }
     const applied = await platformTx(async (tx) => {
       // The promo as it is now: a link set meanwhile (by a person or the job) wins; the plan is dropped.
+      // draft-promos: write path by id: the promo as it is now, inside a planned relink
       const now = await tx.promo.findFirst({ where: { id: promoId, deletedAt: null }, select: { publisherRefId: true, publicationRefId: true, registryLinkSource: true } });
       if (!now || now.registryLinkSource === "staff" || now.publisherRefId !== promo.publisherRefId || now.publicationRefId !== promo.publicationRefId) return false;
       // A row staff dismissed or linked meanwhile: the plan is stale, drop it.
@@ -750,6 +754,7 @@ export async function relinkHandoffPromo(promoId: string, input: { publisherId: 
   const publicationId = await registryPublicationForSetup(input.calendarPublicationId);
   const index = await loadRegistryIndex({ fresh: true });
   const stored = await platformTx(async (tx) => {
+    // draft-promos: write path by id: hand-off relink of the promo the caller already found
     const promo = await tx.promo.findFirst({ where: { id: promoId, deletedAt: null }, select: { organizationId: true, guruLinks: { select: { guruId: true } } } });
     if (!promo) return null;
     // Only gurus of the new publisher stay (a capture moved to another publisher must not keep the old one's gurus);
@@ -782,6 +787,7 @@ export type ManualLinks = { publisherId: string | null; publicationId: string | 
  * Returns what was stored.
  */
 export async function setPromoLinks(tx: Tx, fullIndex: RegistryIndex, promoId: string, links: ManualLinks, actorId: string | null, options: { source?: "staff" | null } = {}): Promise<ManualLinks | null> {
+  // draft-promos: write path by id: sets the links a person chose
   const promo = await tx.promo.findFirst({ where: { id: promoId, deletedAt: null }, select: { id: true, organizationId: true } });
   if (!promo) return null;
   // Ids outside what the promo's organization may see are dropped.
@@ -803,6 +809,7 @@ export async function setPromoLinks(tx: Tx, fullIndex: RegistryIndex, promoId: s
 
 /** Set one link from the review list (the other links stay as they are; a guru is added). */
 export async function setOneLink(tx: Tx, fullIndex: RegistryIndex, promoId: string, entityType: EntityType, recordId: string, actorId: string | null): Promise<boolean> {
+  // draft-promos: write path by id: sets one link from the review list
   const promo = await tx.promo.findFirst({ where: { id: promoId }, select: { id: true, organizationId: true, publisherRefId: true, publicationRefId: true } });
   if (!promo) return false;
   const index = orgRegistry(fullIndex, promo.organizationId);
@@ -849,7 +856,7 @@ export async function loadPromoRegistryFor(promoId: string, viewerOrgId: string)
   const [index, promo] = await Promise.all([
     loadRegistryIndex(),
     platformTx((tx) =>
-      tx.promo.findFirst({ where: { id: promoId }, select: { publisher: true, product: true, gurus: true, publisherRefId: true, publicationRefId: true, registryLinkSource: true, guruLinks: { select: { guruId: true, role: true } } } }),
+      tx.promo.findFirst({ where: { ...NOT_DRAFT_PROMO, id: promoId }, select: { publisher: true, product: true, gurus: true, publisherRefId: true, publicationRefId: true, registryLinkSource: true, guruLinks: { select: { guruId: true, role: true } } } }),
     ),
   ]);
   if (!promo) return null;
@@ -861,7 +868,7 @@ export async function loadPromoRegistry(promoId: string): Promise<PromoRegistryV
   const [index, promo] = await Promise.all([
     loadRegistryIndex(),
     platformTx((tx) =>
-      tx.promo.findFirst({ where: { id: promoId }, select: { publisher: true, product: true, gurus: true, publisherRefId: true, publicationRefId: true, registryLinkSource: true, guruLinks: { select: { guruId: true, role: true } } } }),
+      tx.promo.findFirst({ where: { ...NOT_DRAFT_PROMO, id: promoId }, select: { publisher: true, product: true, gurus: true, publisherRefId: true, publicationRefId: true, registryLinkSource: true, guruLinks: { select: { guruId: true, role: true } } } }),
     ),
   ]);
   if (!promo) return null;
@@ -894,7 +901,7 @@ export async function loadPromoLinks(promoIds: readonly string[]): Promise<Map<s
   const ids = [...new Set(promoIds)];
   if (!ids.length) return new Map();
   const rows = await platformTx((tx) =>
-    tx.promo.findMany({ where: { id: { in: ids } }, select: { id: true, publisherRefId: true, publicationRefId: true, bucketSource: true, guruLinks: { select: { guruId: true } } } }),
+    tx.promo.findMany({ where: { ...NOT_DRAFT_PROMO, id: { in: ids } }, select: { id: true, publisherRefId: true, publicationRefId: true, bucketSource: true, guruLinks: { select: { guruId: true } } } }),
   );
   return new Map(rows.map((r) => [r.id, { publisherId: r.publisherRefId, publicationId: r.publicationRefId, guruIds: r.guruLinks.map((g) => g.guruId), bucketSource: r.bucketSource }]));
 }
@@ -929,7 +936,7 @@ export const DISPLAY_SELECT = { publisher: true, gurus: true, publisherRefId: tr
 export async function loadPromoDisplayNames(promoIds: readonly string[], viewerOrgId: string | null): Promise<Map<string, PromoDisplayNames>> {
   const ids = [...new Set(promoIds)];
   if (!ids.length) return new Map();
-  const [index, rows] = await Promise.all([loadRegistryIndex(), platformTx((tx) => tx.promo.findMany({ where: { id: { in: ids } }, select: { id: true, ...DISPLAY_SELECT } }))]);
+  const [index, rows] = await Promise.all([loadRegistryIndex(), platformTx((tx) => tx.promo.findMany({ where: { ...NOT_DRAFT_PROMO, id: { in: ids } }, select: { id: true, ...DISPLAY_SELECT } }))]);
   const view = orgRegistry(index, viewerOrgId);
   return new Map(rows.map((r) => [r.id, displayNamesOf(view, r)]));
 }
@@ -997,7 +1004,7 @@ export const BRAIN_META_SELECT = { ...DISPLAY_SELECT, product: true, publication
 export async function loadPromoBrainMeta(promoId: string, organizationId: string, fallback: BrainMetaFallback = {}): Promise<PromoBrainMeta> {
   const [index, row, unlinked] = await Promise.all([
     loadRegistryIndex(),
-    platformTx((tx) => tx.promo.findFirst({ where: { id: promoId }, select: BRAIN_META_SELECT })),
+    platformTx((tx) => tx.promo.findFirst({ where: { ...NOT_DRAFT_PROMO, id: promoId }, select: BRAIN_META_SELECT })),
     loadUnlinkedTexts([promoId]),
   ]);
   const empty = { publisher: null, gurus: [], product: null, publicationRefId: null, publisherRefId: null, guruLinks: [] };

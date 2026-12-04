@@ -103,7 +103,13 @@ const DROPPABLE = new Set([
   "pubsetup_editors",
 ]);
 
-/** Rows that still belong to an organization brand, by table, outside DROPPABLE (table names from the catalog only). */
+/**
+ * Rows that still belong to an organization brand, by table, outside DROPPABLE (table names from the catalog only).
+ * Copy tools: copy_ideas and copy_platforms are listed here (they have a brand foreign key, ON DELETE CASCADE); a fold
+ * moves big ideas and unsent platforms to the kept brand rather than counting them (move-brand.ts
+ * withoutCopyFollowers). promo_projects and promo_drafts have no brand foreign key: a project follows its promo's brand
+ * (composite key to promos, ON UPDATE CASCADE) and promos block a fold, so neither is ever orphaned.
+ */
 export async function orgBrandLeftovers(tx: IspyTx, brandId: string): Promise<{ table: string; rows: number }[]> {
   const tables = await tx.$queryRaw<{ table_name: string; column_name: string }[]>`
     SELECT con.conrelid::regclass::text AS table_name, att.attname AS column_name

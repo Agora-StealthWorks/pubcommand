@@ -226,8 +226,14 @@ export async function restoreRecordPublications(): Promise<{ restored: number }>
     for (const p of made) {
       const brand = await tx.brand.findUnique({ where: { id: p.linkedBrandId! }, select: { name: true } });
       if (!brand || canonListName(brand.name) !== canonListName(p.name)) continue;
-      const [lists, emails] = await Promise.all([tx.ispyList.count({ where: { publicationId: p.id, deletedAt: null } }), tx.ispyEmail.count({ where: { publicationId: p.id } })]);
-      if (!lists && !emails) await tx.ispyPublication.update({ where: { id: p.id }, data: { deletedAt: new Date() } });
+      // Big ideas and copy platforms that name it keep it (a removed publication would leave them pointing at nothing).
+      const [lists, emails, ideas, platforms] = await Promise.all([
+        tx.ispyList.count({ where: { publicationId: p.id, deletedAt: null } }),
+        tx.ispyEmail.count({ where: { publicationId: p.id } }),
+        tx.copyIdea.count({ where: { publicationId: p.id } }),
+        tx.copyPlatform.count({ where: { publicationId: p.id } }),
+      ]);
+      if (!lists && !emails && !ideas && !platforms) await tx.ispyPublication.update({ where: { id: p.id }, data: { deletedAt: new Date() } });
     }
   });
   return { restored };

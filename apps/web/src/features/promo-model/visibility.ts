@@ -15,9 +15,9 @@
  * 20261202170000) → all; no publication and no publisher → organization; its publication (else its publisher) linked to a PubCommand organization → organization; otherwise (not on
  * PubCommand) → all.
  */
-import { appendOrgAudit, appendPlatformAudit, platformTx, type Prisma } from "@pubcommand/db";
+import { appendOrgAudit, appendPlatformAudit, isDraftPromo, platformTx, type Prisma } from "@pubcommand/db";
 
-import { isVisibility, type PromoVisibility, type VisibilityState } from "./visibility-core";
+import { DRAFT_VISIBILITY_REFUSAL, isVisibility, type PromoVisibility, type VisibilityState } from "./visibility-core";
 
 export * from "./visibility-core";
 
@@ -56,24 +56,37 @@ const asVisibility =(v: string | null | undefined): PromoVisibility => (isVisibi
 
 /** A promo's visibility now, or null when there is no such promo (platform read). */
 export async function readPromoVisibility(promoId: string): Promise<VisibilityState | null> {
+  // Drafts are read too (reported as source "draft"), so the console can say why their visibility is fixed.
   const [row] = await platformTx((tx) =>
-    tx.$queryRaw<{ visibility: string | null; source: string; dflt: string | null }[]>`
-      SELECT visibility, visibility_source AS source, promo_default_visibility(id) AS dflt FROM promos WHERE id = ${promoId}::uuid`,
+    tx.$queryRaw<{ visibility: string | null; source: string; lifecycle: string; dflt: string | null }[]>`
+      SELECT visibility, visibility_source AS source, lifecycle, promo_default_visibility(id) AS dflt FROM promos WHERE id = ${promoId}::uuid`,
   );
   if (!row) return null;
   const defaultValue = asVisibility(row.dflt);
+  if (row.source === "draft" || row.lifecycle === "draft") return { value: "organization", source: "draft", defaultValue };
   const staff = row.source === "staff" && isVisibility(row.visibility);
   return { value: staff ? (row.visibility as PromoVisibility) : defaultValue, source: staff ? "staff" : "default", defaultValue };
+}
+
+/** Thrown by setPromoVisibility for a draft promo (its visibility is fixed until launch). */
+export class DraftVisibilityError extends Error {
+  constructor() {
+    super(DRAFT_VISIBILITY_REFUSAL);
+    this.name = "DraftVisibilityError";
+  }
 }
 
 /**
  * Set a promo's visibility (platform admins; the caller checks). `next` null resets it to the default. Audited on the
  * platform and on the owning organization (`promo.visibility_set`, target promo) with the previous value. Returns the
- * state after, or null when the promo does not exist.
+ * state after, or null when the promo does not exist. Throws DraftVisibilityError for a draft promo: it stays
+ * "Organization only" (visibility_source 'draft', tied by a CHECK) until it goes live.
  */
 export async function setPromoVisibility(promoId: string, next: PromoVisibility | null, actorId: string | null): Promise<VisibilityState | null> {
-  const promo = await platformTx((tx) => tx.promo.findUnique({ where: { id: promoId }, select: { id: true, organizationId: true } }));
+  // draft-promos: reads drafts on purpose, to refuse them with a clear message.
+  const promo = await platformTx((tx) => tx.promo.findUnique({ where: { id: promoId }, select: { id: true, organizationId: true, lifecycle: true, visibilitySource: true } }));
   if (!promo) return null;
+  if (isDraftPromo(promo) || promo.visibilitySource === "draft") throw new DraftVisibilityError();
   const before = await readPromoVisibility(promoId);
   await platformTx((tx) =>
     tx.promo.update({ where: { id: promoId }, data: next ? { visibility: next, visibilitySource: "staff" } : { visibility: null, visibilitySource: "default" } }),

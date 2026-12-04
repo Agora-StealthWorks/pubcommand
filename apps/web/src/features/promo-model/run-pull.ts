@@ -148,7 +148,7 @@ export async function runPromoModelPull(options: { now?: Date } = {}): Promise<P
         AND p.pull_rank IS NULL AND p.late = false AND p.scored_at < f.first_sale::timestamp
         AND NOT EXISTS (
           SELECT 1 FROM promos pr
-          WHERE pr.deleted_at IS NULL AND pr.bucket IS NULL AND pr.bucket_source = 'publication'
+          WHERE pr.deleted_at IS NULL AND pr.lifecycle <> 'draft' AND pr.bucket IS NULL AND pr.bucket_source = 'publication'
             AND (pr.id = p.promo_id OR EXISTS (SELECT 1 FROM promo_codes pc WHERE pc.promo_id = pr.id AND pc.code_key = p.code_key))
         )`;
 

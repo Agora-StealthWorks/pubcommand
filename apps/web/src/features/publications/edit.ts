@@ -128,6 +128,7 @@ export async function editPublicationIdentity(actorId: string, id: string, v: Va
     await tx.ispyPublication.update({ where: { id }, data: { name, aliases, code, funnel } });
     // Promos linked to it take their front-end/back-end from its funnel.
     if (funnel !== p.funnel) {
+      // draft-promos: registry upkeep: a draft promo's links must follow the registry change too
       const linked = await tx.promo.findMany({ where: { publicationRefId: id }, select: { id: true } });
       await refreshPromoTypes(tx, linked.map((x) => x.id), actorId);
     }

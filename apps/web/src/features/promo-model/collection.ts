@@ -57,6 +57,8 @@ export type CollectionRow = {
   visibility: string;
   staffVisibility: string | null;
   defaultVisibility: string;
+  /** promos.visibility_source: default | staff | draft. */
+  visibilitySource: string;
   /** No registry publisher or no guru (role guru) yet: "Add publisher and guru". */
   missingLinks: boolean;
   /** The owner shares its promos / their copy (org_settings; default on). */
@@ -107,7 +109,7 @@ export async function readCollection(q: CollectionQuery): Promise<CollectionRow[
         c.code AS "creativeCode", c.code_key AS "codeKey",
         (btrim(p.source_text) <> '' OR EXISTS (SELECT 1 FROM promo_versions v WHERE v.promo_id = p.id)) AS "hasCopy",
         pr.band AS "band", pr.percentile AS "percentile", pr.parts->>'context' AS "context",
-        vis.v AS "visibility", p.visibility AS "staffVisibility", vis.d AS "defaultVisibility",
+        vis.v AS "visibility", p.visibility AS "staffVisibility", vis.d AS "defaultVisibility", p.visibility_source AS "visibilitySource",
         (p.publisher_ref_id IS NULL OR NOT EXISTS (SELECT 1 FROM promo_gurus lg WHERE lg.promo_id = p.id AND lg.role = 'guru')) AS "missingLinks",
         COALESCE(s.share_sent_promos, true) AS "shares", COALESCE(s.share_sent_promo_copy, true) AS "sharesCopy"
       FROM promos p
@@ -128,7 +130,7 @@ export async function readCollection(q: CollectionQuery): Promise<CollectionRow[
         SELECT CASE WHEN ${needDefault}::boolean AND (p.visibility IS NULL OR NOT ${orgView}::boolean) THEN promo_default_visibility(p.id) END AS d OFFSET 0
       ) dv
       CROSS JOIN LATERAL (SELECT COALESCE(p.visibility, dv.d, 'organization') AS v, COALESCE(dv.d, p.visibility, 'organization') AS d) vis
-      WHERE p.deleted_at IS NULL AND p.merged_into_id IS NULL
+      WHERE p.deleted_at IS NULL AND p.merged_into_id IS NULL AND p.lifecycle <> 'draft'
         AND (${promoId}::uuid IS NULL OR p.id = ${promoId}::uuid)
         AND (${orgId}::uuid IS NULL OR p.organization_id = ${orgId}::uuid)
         AND (${brandIds}::uuid[] IS NULL OR p.brand_id = ANY(${brandIds}::uuid[]))
@@ -150,8 +152,10 @@ export async function readCollection(q: CollectionQuery): Promise<CollectionRow[
 const asVisibility = (v: string | null): PromoVisibility => (isVisibility(v) ? v : "organization");
 
 /** The row's visibility state (the console's dropdown). */
-export function visibilityOf(r: Pick<CollectionRow, "visibility" | "staffVisibility" | "defaultVisibility">): VisibilityState {
-  const staff = isVisibility(r.staffVisibility);
+export function visibilityOf(r: Pick<CollectionRow, "visibility" | "staffVisibility" | "defaultVisibility"> & { visibilitySource?: string | null }): VisibilityState {
+  // A draft promo (left out of the collection, but reported right should one ever reach here): own organization only.
+  if (r.visibilitySource === "draft") return { value: "organization", source: "draft", defaultValue: asVisibility(r.defaultVisibility) };
+  const staff = r.visibilitySource !== "default" && isVisibility(r.staffVisibility);
   return { value: staff ? asVisibility(r.staffVisibility) : asVisibility(r.defaultVisibility), source: staff ? "staff" : "default", defaultValue: asVisibility(r.defaultVisibility) };
 }
 

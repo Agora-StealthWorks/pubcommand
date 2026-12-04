@@ -1,7 +1,7 @@
 import { isConsoleOrganization, ownerWhere } from "../promo-model/visibility";
 import { runStructured } from "@pubcommand/ai";
 import { brandProfile, brandPromptContext } from "@pubcommand/core";
-import { tenantDb, type Prisma } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, tenantDb, type Prisma } from "@pubcommand/db";
 import { logAiUsage } from "../ai/usage";
 import { teachBrain } from "../brain/teach";
 import { PROMO_TYPES } from "../../../../../modules/promo-studio/analysis";
@@ -75,7 +75,7 @@ const REPORTING_CODES = { promoCode: true, bucket: true, codes: { where: { kind:
 export async function realWorldScores(organizationId: string, brandId: string) {
   const db = tenantDb(organizationId);
   const [promos, perf] = await Promise.all([
-    db.promo.findMany({ where: { brandId, deletedAt: null, mergedIntoId: null }, select: { id: true, performanceScore: true, ...REPORTING_CODES } }),
+    db.promo.findMany({ where: { ...NOT_DRAFT_PROMO, brandId, deletedAt: null, mergedIntoId: null }, select: { id: true, performanceScore: true, ...REPORTING_CODES } }),
     db.promoPerformance.findMany({ where: { brandId, promoId: { not: null } }, select: { promoId: true, percentile: true, tier: true, tierOverride: true } }),
   ]);
   const reporting = await reportingPerformance(promos);
@@ -100,7 +100,7 @@ export async function brandPromoData(organizationId: string, brandId: string) {
   const db = tenantDb(organizationId);
   const promos = await db.promo.findMany({
     // "Platform admins only" promos are hidden from their organization (lessons, gallery, training).
-    where: { brandId, deletedAt: null, mergedIntoId: null, ...(await ownerWhere(organizationId)) },
+    where: { ...NOT_DRAFT_PROMO, brandId, deletedAt: null, mergedIntoId: null, ...(await ownerWhere(organizationId)) },
     select: { id: true, title: true, publisher: true, publisherRefId: true, gurus: true, product: true, promoType: true, promoCode: true, effectivenessScore: true, myScore: true, isBestPerformer: true, analysisStatus: true, createdAt: true, updatedAt: true, bucket: true, codes: REPORTING_CODES.codes },
     orderBy: { createdAt: "desc" },
     take: 1000,
@@ -158,7 +158,7 @@ export async function retier(organizationId: string, brandId: string): Promise<{
   const db = tenantDb(organizationId);
   const [rows, promos] = await Promise.all([
     db.promoPerformance.findMany({ where: { brandId }, select: { id: true, codeKey: true, promoId: true, linkedManually: true, tierOverride: true, computedTier: true, sheetType: true, orders: true, revenue: true, cohort: true, cohortSize: true, metric: true, metricValue: true, percentile: true, tierScheme: true, tier: true } }),
-    db.promo.findMany({ where: { brandId, deletedAt: null, mergedIntoId: null }, select: { id: true, promoCode: true, promoType: true } }),
+    db.promo.findMany({ where: { ...NOT_DRAFT_PROMO, brandId, deletedAt: null, mergedIntoId: null }, select: { id: true, promoCode: true, promoType: true } }),
   ]);
   const promoById = new Map(promos.map((promo) => [promo.id, promo]));
   const promoByCode = new Map<string, { id: string; promoType: string | null }>();
@@ -246,7 +246,7 @@ export async function teachPerformance(input: { organizationId: string; brand: B
   const db = tenantDb(input.organizationId);
   const rows = await db.promoPerformance.findMany({ where: { brandId: input.brand.id } });
   const promoIds = rows.map((r) => r.promoId).filter((id): id is string => Boolean(id));
-  const promos = promoIds.length ? await db.promo.findMany({ where: { id: { in: promoIds } }, select: { id: true, title: true, effectivenessScore: true } }) : [];
+  const promos = promoIds.length ? await db.promo.findMany({ where: { ...NOT_DRAFT_PROMO, id: { in: promoIds } }, select: { id: true, title: true, effectivenessScore: true } }) : [];
   const byId = new Map(promos.map((p) => [p.id, p]));
   const note = performanceBrainNote({
     brandName: input.brand.name,
@@ -380,10 +380,10 @@ export async function teachLessons(input: { organizationId: string; brand: Brand
 export async function runBulkJob(job: ClaimedJob): Promise<{ ok: boolean; error?: string | null }> {
   const db = tenantDb(job.organizationId);
   const brand = await db.brand.findFirst({ where: { id: job.brandId }, select: { id: true, name: true, niche: true, audience: true, complianceNotes: true } });
-  const promo = await db.promo.findFirst({ where: { id: job.promoId, deletedAt: null }, select: { id: true } });
+  const promo = await db.promo.findFirst({ where: { ...NOT_DRAFT_PROMO, id: job.promoId, deletedAt: null }, select: { id: true } });
   if (!brand || !promo) return { ok: false, error: "The promo or its brand no longer exists." };
   await runPromoAnalysis({ organizationId: job.organizationId, promoId: job.promoId, brand, actorId: job.actorId });
-  const after = await db.promo.findFirst({ where: { id: job.promoId }, select: { analysisStatus: true, analysisError: true } });
+  const after = await db.promo.findFirst({ where: { ...NOT_DRAFT_PROMO, id: job.promoId }, select: { analysisStatus: true, analysisError: true } });
   return after?.analysisStatus === "DONE" ? { ok: true } : { ok: false, error: after?.analysisError ?? "The analysis did not finish." };
 }
 
@@ -438,7 +438,7 @@ export async function linkPerformanceRow(input: { organizationId: string; brandI
   } else if (input.target === "none") {
     await db.promoPerformance.updateMany({ where: { id: row.id }, data: { promoId: null, linkedManually: true } });
   } else {
-    const promo = await db.promo.findFirst({ where: { id: input.target, brandId: input.brandId, deletedAt: null }, select: { id: true } });
+    const promo = await db.promo.findFirst({ where: { ...NOT_DRAFT_PROMO, id: input.target, brandId: input.brandId, deletedAt: null }, select: { id: true } });
     if (!promo) return { error: "That promo no longer exists." };
     await db.promoPerformance.updateMany({ where: { id: row.id }, data: { promoId: promo.id, linkedManually: true } });
   }

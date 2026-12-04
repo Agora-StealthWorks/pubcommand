@@ -8,7 +8,7 @@
  * copy is never read twice. The second reading gets web search only when the planned mail month is this month or later.
  */
 import { readS3Config } from "@pubcommand/core";
-import { platformTx, tenantDb, type Prisma } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, platformTx, tenantDb, type Prisma } from "@pubcommand/db";
 import { s3Get } from "@/lib/s3";
 import { logAiUsage } from "../ai/usage";
 import { averageRuns, bookTraits, type Answer } from "../../../../../modules/promo-studio/model";
@@ -173,7 +173,7 @@ async function versionPages(organizationId: string, promoId: string, versionId: 
 async function ownProductPromos(organizationId: string, product: string, excludePromoId: string | null): Promise<OwnPromo[]> {
   const db = tenantDb(organizationId);
   const others = await db.promo.findMany({
-    where: { deletedAt: null, mergedIntoId: null, currentPredictionId: { not: null }, ...(excludePromoId ? { id: { not: excludePromoId } } : {}) },
+    where: { ...NOT_DRAFT_PROMO, deletedAt: null, mergedIntoId: null, currentPredictionId: { not: null }, ...(excludePromoId ? { id: { not: excludePromoId } } : {}) },
     select: { id: true, title: true, filename: true, promoCode: true, currentPredictionId: true },
   });
   if (!others.length) return [];
@@ -206,7 +206,7 @@ async function compare(input: RunInput, step: (s: string) => void): Promise<void
 
   // Source promos' metadata: stripped from the copy the readers see.
   const sourceIds = [...new Set(variants.map((v) => v.promoId).filter((v): v is string => Boolean(v)))];
-  const sources = sourceIds.length ? await db.promo.findMany({ where: { id: { in: sourceIds } }, select: { id: true, title: true, filename: true, promoCode: true } }) : [];
+  const sources = sourceIds.length ? await db.promo.findMany({ where: { ...NOT_DRAFT_PROMO, id: { in: sourceIds } }, select: { id: true, title: true, filename: true, promoCode: true } }) : [];
   const codes = sourceIds.length ? await db.promoCode.findMany({ where: { promoId: { in: sourceIds } }, select: { promoId: true, code: true, codeKey: true, kind: true } }) : [];
 
   const cleaned: { key: string; clean: string }[] = [];

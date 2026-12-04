@@ -1,6 +1,6 @@
 import { streamText, type AiInput } from "@pubcommand/ai";
 import { brandProfile, brandPromptContext } from "@pubcommand/core";
-import { tenantDb, type Prisma } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, tenantDb, type Prisma } from "@pubcommand/db";
 import { logAiUsage, type AiChargeTo } from "../ai/usage";
 import { currentAnalysisRow } from "./current";
 import { teachBrain } from "../brain/teach";
@@ -158,7 +158,7 @@ export async function runPromoAnalysis(input: {
     await db.promo.updateMany({ where: { id: input.promoId }, data: { analysisStatus: "FAILED", analysisError: reason.slice(0, 1000), analysisLive: null } }).catch(() => undefined);
   };
   try {
-    const promo = await db.promo.findFirst({ where: { id: input.promoId, deletedAt: null } });
+    const promo = await db.promo.findFirst({ where: { ...NOT_DRAFT_PROMO, id: input.promoId, deletedAt: null } });
     if (!promo) return;
     await db.promo.updateMany({ where: { id: promo.id }, data: { analysisStatus: "RUNNING", analysisError: null, analysisLive: "", analysisStartedAt: new Date() } });
 

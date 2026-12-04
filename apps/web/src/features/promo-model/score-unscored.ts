@@ -148,7 +148,7 @@ export async function findUnscored(options: { limit?: number; exclude?: readonly
         ORDER BY (pv.id = p.current_version_id) DESC, pv.created_at ASC
         LIMIT 1
       ) v ON true
-      WHERE p.deleted_at IS NULL AND p.merged_into_id IS NULL
+      WHERE p.deleted_at IS NULL AND p.merged_into_id IS NULL AND p.lifecycle <> 'draft'
         AND length(btrim(coalesce(v.text, p.source_text))) >= ${MIN_TEXT_CHARS}
         AND NOT EXISTS (
           SELECT 1 FROM promo_predictions pp

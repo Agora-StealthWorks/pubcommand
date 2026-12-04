@@ -177,7 +177,7 @@ export type DirectoryRow = {
   /** No registry publisher or no guru yet (own and console rows only). */
   missingLinks?: boolean;
   /** Who sees the promo (the console only: the Visibility dropdown). */
-  visibility?: { value: "organization" | "all" | "platform"; source: "default" | "staff"; defaultValue: "organization" | "all" | "platform" };
+  visibility?: { value: "organization" | "all" | "platform"; source: "default" | "staff" | "draft"; defaultValue: "organization" | "all" | "platform" };
 };
 
 export type DirectoryPull = { rank: number; bucket: PromoBucket; lists: number; measured: string };

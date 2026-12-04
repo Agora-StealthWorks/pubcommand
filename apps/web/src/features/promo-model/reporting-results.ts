@@ -14,7 +14,7 @@
  * - Money (first-30-day orders and revenue) is returned only when the caller says the viewer is the promo's owner
  *   organization; other organizations get grades, ranks, lists and dates only.
  */
-import { platformTx, tenantDb } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, platformTx, tenantDb } from "@pubcommand/db";
 import { normalizeCode, promoCodeKeys } from "../../../../../modules/promo-studio/performance";
 import { tierOfRank, type DirectoryTier } from "./directory-core";
 import { currentPullMap, PULL_SELECT, pullFor, type PullRow } from "./directory-pulls";
@@ -171,7 +171,7 @@ export async function loadReportingResult(codeKeys: Iterable<string | null | und
  */
 export async function loadPromoReporting(organizationId: string, promoId: string, options: { moneyFor: string | null; moneyAll?: boolean; detail?: boolean }): Promise<PromoReportingResult | null> {
   const promo = await tenantDb(organizationId).promo.findFirst({
-    where: { id: promoId },
+    where: { ...NOT_DRAFT_PROMO, id: promoId },
     select: { promoCode: true, bucket: true, promoType: true, codes: { where: { kind: { in: ["creative", "alias"] } }, select: { codeKey: true } } },
   });
   if (!promo) return null;

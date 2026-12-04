@@ -1,7 +1,7 @@
 "use server";
 
 import { assertAgentMay } from "@/lib/auth";
-import { appendOrgAudit, platformTx, tenantDb } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, appendOrgAudit, platformTx, tenantDb } from "@pubcommand/db";
 import { auditPromoWrite, isConsoleContext, ownerDeleteWarning, ownerNameOf, promoScope, type PromoScope } from "./record-scope";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
@@ -154,7 +154,7 @@ export async function suggestReportingCodes(publicationId: string): Promise<stri
 async function ownPromo(ctx: Awaited<ReturnType<typeof promoContext>>, promoId: string) {
   const scope = await promoScope(ctx, promoId);
   if (!scope) redirect(isConsoleContext(ctx) ? "/promo-studio?error=That promo no longer exists, or you do not have permission." : "/promo-studio?error=That promo no longer exists.");
-  const promo = await tenantDb(scope.organizationId).promo.findFirst({ where: { id: promoId, brandId: scope.console ? scope.brandId : undefined, deletedAt: null, ...(scope.console ? {} : { AND: [OWNER_VISIBLE] }) } });
+  const promo = await tenantDb(scope.organizationId).promo.findFirst({ where: { ...NOT_DRAFT_PROMO, id: promoId, brandId: scope.console ? scope.brandId : undefined, deletedAt: null, ...(scope.console ? {} : { AND: [OWNER_VISIBLE] }) } });
   if (!promo) redirect("/promo-studio?error=That promo no longer exists.");
   return { scope, promo };
 }

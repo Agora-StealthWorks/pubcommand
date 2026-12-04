@@ -126,6 +126,7 @@ export async function loadRows(tx: IspyTx, kind: MergeKind, ids: string[]): Prom
       tx.ispyList.groupBy({ by: ["publisherId"], where: { ...where, deletedAt: null }, _count: { _all: true } }),
       tx.ispyGuru.groupBy({ by: ["publisherId"], where: { ...where, isIgnored: false }, _count: { _all: true } }),
       tx.ispyEmail.groupBy({ by: ["publisherId"], where, _count: { _all: true } }),
+      // draft-promos: counts every promo the registry change touches, drafts included (they move too)
       tx.promo.groupBy({ by: ["publisherRefId"], where: { publisherRefId: { in: ids } }, _count: { _all: true } }),
     ]);
     const [p, b, l, g, e, pr] = [countMap(pubs, (r) => r.publisherId), countMap(brands, (r) => r.publisherId), countMap(lists, (r) => r.publisherId), countMap(gurus, (r) => r.publisherId), countMap(emails, (r) => r.publisherId), countMap(promos, (r) => r.publisherRefId)];
@@ -158,6 +159,7 @@ export async function loadRows(tx: IspyTx, kind: MergeKind, ids: string[]): Prom
       ? await Promise.all([
           tx.ispyList.groupBy({ by: ["publicationId"], where: { publicationId: { in: pubIds }, deletedAt: null }, _count: { _all: true } }),
           tx.ispyEmail.groupBy({ by: ["publicationId"], where: { publicationId: { in: pubIds } }, _count: { _all: true } }),
+          // draft-promos: counts every promo the registry change touches, drafts included (they move too)
           tx.promo.groupBy({ by: ["publicationRefId"], where: { publicationRefId: { in: pubIds } }, _count: { _all: true } }),
         ])
       : [[], [], []];
@@ -196,6 +198,7 @@ export async function loadRows(tx: IspyTx, kind: MergeKind, ids: string[]): Prom
       tx.ispyList.groupBy({ by: ["publicationId"], where: { ...where, deletedAt: null }, _count: { _all: true } }),
       tx.ispyGuruPublication.groupBy({ by: ["publicationId"], where, _count: { _all: true } }),
       tx.ispyEmail.groupBy({ by: ["publicationId"], where, _count: { _all: true } }),
+      // draft-promos: counts every promo the registry change touches, drafts included (they move too)
       tx.promo.groupBy({ by: ["publicationRefId"], where: { publicationRefId: { in: ids } }, _count: { _all: true } }),
       tx.ispyInbox.groupBy({ by: ["publicationId"], where: { ...where, status: { not: "RETIRED" } }, _count: { _all: true } }),
     ]);
@@ -437,6 +440,7 @@ export async function mergeOne(kind: MergeKind, fromId: string, intoId: string, 
       if (kind === "brand") return mergeBrandInto(tx, fromId, intoId);
       if (kind === "guru") return mergeGuruInto(tx, fromId, intoId);
       if (kind === "list") return mergeListInto(tx, fromId, intoId);
+      // draft-promos: registry upkeep: a draft promo's links must follow the registry change too
       const promos = (await tx.promo.findMany({ where: { publicationRefId: fromId }, select: { id: true } })).map((p) => p.id);
       const moved = await mergePublicationInto(tx, fromId, intoId);
       // Their promos now take the keeper's funnel.

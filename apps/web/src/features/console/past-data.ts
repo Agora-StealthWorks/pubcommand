@@ -1,4 +1,4 @@
-import { rawPrisma, tenantDb, type Prisma } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, rawPrisma, tenantDb, type Prisma } from "@pubcommand/db";
 import { learnedKey } from "../../../../../modules/knowledge/main-brain";
 import { promoMasterNotes } from "../../../../../modules/promo-studio/master-brain";
 import { currentAnalysis } from "../../../../../modules/promo-studio/stored";
@@ -43,7 +43,7 @@ export async function syncPromosToMasterBrain(options: { limitPerOrg?: number } 
     const db = tenantDb(organizationId);
     const promos = await db.promo.findMany({
       // Promos brought over from the OxfordHub analyzer already have their notes in the Master Brain (vault import).
-      where: { deletedAt: null, mergedIntoId: null, copiedFromId: null, NOT: { source: { startsWith: "oxfordhub" } } },
+      where: { ...NOT_DRAFT_PROMO, deletedAt: null, mergedIntoId: null, copiedFromId: null, NOT: { source: { startsWith: "oxfordhub" } } },
       select: { id: true, brandId: true, title: true, sourceText: true, promoCode: true, effectivenessScore: true, ...BRAIN_META_SELECT },
       orderBy: { createdAt: "asc" },
       take: options.limitPerOrg ?? 5000,
@@ -269,13 +269,13 @@ export async function pastDataCounts() {
   let promos = 0;
   let videos = 0;
   for (const id of orgIds) {
-    promos += await tenantDb(id).promo.count({ where: { deletedAt: null } });
+    promos += await tenantDb(id).promo.count({ where: { ...NOT_DRAFT_PROMO, deletedAt: null } });
     videos += await tenantDb(id).intelVideo.count({ where: { deletedAt: null } });
   }
   const target = tenantDb(consoleId);
   const [copiedVideos, consolePromos, consoleVideos, brainPromos, brainVideos] = await Promise.all([
     target.intelVideo.count({ where: { copiedFromId: { not: null } } }),
-    target.promo.count({ where: { deletedAt: null, mergedIntoId: null } }),
+    target.promo.count({ where: { ...NOT_DRAFT_PROMO, deletedAt: null, mergedIntoId: null } }),
     target.intelVideo.count({ where: { deletedAt: null } }),
     mainBrain((tx) => tx.mainBrainNote.count({ where: { deletedAt: null, originSourceRef: { startsWith: "promo:" } } })),
     mainBrain((tx) => tx.mainBrainNote.count({ where: { deletedAt: null, originSourceRef: { startsWith: "intel-video:" } } })),

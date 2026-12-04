@@ -1,5 +1,5 @@
 import { can } from "@pubcommand/core";
-import { platformTx, tenantDb, type Prisma } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, platformTx, tenantDb, type Prisma } from "@pubcommand/db";
 import { ispyDb, type IspyTx } from "@/features/ispy/db";
 import { mainBrain } from "@/features/main-brain/db";
 import { MARKET_WHERE } from "@/features/promo-model/market";
@@ -91,9 +91,11 @@ export async function loadMasterMap(): Promise<BrainMapData> {
   });
 
   const { promos, promoTotal, visibility } = await platformTx(async (tx) => {
-    const where = { deletedAt: null, mergedIntoId: null };
+    const where = { ...NOT_DRAFT_PROMO, deletedAt: null, mergedIntoId: null };
     const [promos, promoTotal] = await Promise.all([
+      // draft-promos: `where` spreads NOT_DRAFT_PROMO
       tx.promo.findMany({ where, select: PROMO_SELECT, orderBy: { updatedAt: "desc" }, take: MAX_PROMOS }),
+      // draft-promos: `where` spreads NOT_DRAFT_PROMO
       tx.promo.count({ where }),
     ]);
     // Effective visibility only for the promos on the map (the default is a per-row function).
@@ -101,7 +103,7 @@ export async function loadMasterMap(): Promise<BrainMapData> {
     const visibility = ids.length
       ? await tx.$queryRaw<{ id: string; vis: string | null }[]>`
           SELECT id::text AS id, COALESCE(visibility, promo_default_visibility(id)) AS vis
-          FROM promos WHERE id = ANY(${ids}::uuid[])`
+          FROM promos WHERE id = ANY(${ids}::uuid[]) AND lifecycle <> 'draft'`
       : [];
     return { promos, promoTotal, visibility: new Map(visibility.map((v) => [v.id, v.vis])) };
   });
@@ -181,7 +183,9 @@ export async function loadOrgMap(ctx: BrainContext): Promise<BrainMapData> {
     db.knowledgePage.findMany({ where: noteWhere, select: { id: true, title: true, folder: true, brandId: true, source: true }, orderBy: { updatedAt: "desc" }, take: MAX_NOTES }),
     db.knowledgePage.count({ where: noteWhere }),
     db.brand.findMany({ select: { id: true, niche: true } }),
+    // draft-promos: orgPromoWhere spreads NOT_DRAFT_PROMO
     promoWhere ? db.promo.findMany({ where: promoWhere, select: PROMO_SELECT, orderBy: { updatedAt: "desc" }, take: MAX_PROMOS }) : Promise.resolve([] as PromoSelected[]),
+    // draft-promos: orgPromoWhere spreads NOT_DRAFT_PROMO
     promoWhere ? db.promo.count({ where: promoWhere }) : Promise.resolve(0),
   ]);
   const market = promoWhere
@@ -286,7 +290,7 @@ export async function masterMapVersion(): Promise<string> {
       ]),
     ),
     mainBrain((tx) => tx.mainBrainNote.aggregate({ _count: { _all: true }, _max: { updatedAt: true } })),
-    platformTx((tx) => tx.promo.aggregate({ _count: { _all: true }, _max: { updatedAt: true } })),
+    platformTx((tx) => tx.promo.aggregate({ where: NOT_DRAFT_PROMO, _count: { _all: true }, _max: { updatedAt: true } })),
   ]);
   return stamp([...registry, notes, promos].map((a) => ({ count: a._count._all, at: a._max.updatedAt })));
 }
@@ -298,7 +302,7 @@ export async function masterMapVersion(): Promise<string> {
 async function orgPromoWhere(ctx: BrainContext): Promise<Prisma.PromoWhereInput | null> {
   if (!ctx.subject.entitledModuleIds.includes("promo-studio") || !can(ctx.subject, "promo.read", ctx.scope)) return null;
   const limitedTo = "membershipBrandId" in ctx.subject && ctx.subject.membershipBrandId ? ctx.subject.membershipBrandId : null;
-  return { deletedAt: null, mergedIntoId: null, ...(limitedTo ? { brandId: { in: [limitedTo] } } : {}), AND: [await ownerWhere(ctx.resolved.id)] };
+  return { ...NOT_DRAFT_PROMO, deletedAt: null, mergedIntoId: null, ...(limitedTo ? { brandId: { in: [limitedTo] } } : {}), AND: [await ownerWhere(ctx.resolved.id)] };
 }
 
 export async function orgMapVersion(ctx: BrainContext): Promise<string> {
@@ -308,7 +312,9 @@ export async function orgMapVersion(ctx: BrainContext): Promise<string> {
   const [noteCount, lastNote, promoCount, lastPromo, market, registry] = await Promise.all([
     db.knowledgePage.count({ where }),
     db.knowledgePage.findFirst({ where, select: { updatedAt: true }, orderBy: { updatedAt: "desc" } }),
+    // draft-promos: orgPromoWhere spreads NOT_DRAFT_PROMO
     promoWhere ? db.promo.count({ where: promoWhere }) : Promise.resolve(0),
+    // draft-promos: orgPromoWhere spreads NOT_DRAFT_PROMO
     promoWhere ? db.promo.findFirst({ where: promoWhere, select: { updatedAt: true }, orderBy: { updatedAt: "desc" } }) : Promise.resolve(null),
     promoWhere
       ? platformTx((tx) => tx.promo.aggregate({ where: { ...MARKET_WHERE, organizationId: { not: ctx.resolved.id }, AND: [MARKET_VISIBLE] }, _count: { _all: true }, _max: { updatedAt: true } }))

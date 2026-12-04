@@ -7,6 +7,9 @@ import { brainNoteV2, intelNote, isStoredV2, sourceCopyNote, type StoredAnalysis
  * (`promo-intel:<id>`) and the promo's own copy (`promo-copy:<id>`). The analyzer (server.ts teachAnalysis) and the
  * no-AI re-teach (reteach.ts) both build them here, so a re-teach writes exactly what a fresh analysis would.
  *
+ * A draft promo (`lifecycle` 'draft', a promo project's promo before launch) teaches nothing: both return [] for it,
+ * a backstop behind the draft filter on every promo read (draft-filter.test.ts).
+ *
  * Pure: no database, no AI.
  */
 
@@ -24,7 +27,7 @@ export type PromoNoteMeta = {
 
 /** Notes for a version 2 (sectioned) analysis: review, facts (when the review found any) and copy (when it has text). */
 export function analysisNotes(input: {
-  promo: { id: string; title: string; sourceText: string };
+  promo: { id: string; title: string; sourceText: string; lifecycle?: string | null };
   brandName: string;
   stored: StoredAnalysisV2;
   fk: { ease: number; grade: number } | null;
@@ -32,6 +35,7 @@ export function analysisNotes(input: {
   score: number | null;
 }): PromoNote[] {
   const { promo, meta } = input;
+  if (promo.lifecycle === "draft") return [];
   const out: PromoNote[] = [];
   const review = brainNoteV2({ title: promo.title, brandName: input.brandName, stored: input.stored, fk: input.fk, meta });
   out.push({ sourceRef: `promo:${promo.id}`, title: review.title, body: review.body, folder: "Promo reviews" });
@@ -58,13 +62,14 @@ export function analysisNotes(input: {
  * Brain sync writes them (review from its digest, and copy). Same sourceRefs either way.
  */
 export function storedAnalysisNotes(input: {
-  promo: { id: string; title: string; sourceText: string; promoCode: string | null; effectivenessScore: number | null };
+  promo: { id: string; title: string; sourceText: string; promoCode: string | null; effectivenessScore: number | null; lifecycle?: string | null };
   brandName: string;
   analysis: { result: unknown; createdAt: Date; score: number | null };
   links: { publisher: string | null; gurus: readonly string[]; product: string | null; registry: string | null };
   fk: { ease: number; grade: number } | null;
 }): PromoNote[] {
   const { promo, analysis, links } = input;
+  if (promo.lifecycle === "draft") return [];
   if (isStoredV2(analysis.result)) {
     return analysisNotes({
       promo,

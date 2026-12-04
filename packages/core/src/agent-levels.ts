@@ -239,10 +239,21 @@ export const AGENT_NEVER: readonly { key: string; what: string }[] = [
   { key: "impersonation", what: "Sign in as someone else" },
   { key: "platform.staff", what: "Manage platform staff" },
   { key: "purge", what: "Purge organizations or users" },
+  { key: "promo-drafts", what: "Read other people's promo drafts (View promo drafts)" },
 ];
 
 /** Organization permission keys no agent level ever gets. */
-export const AGENT_NEVER_PERMISSIONS: readonly string[] = [...new Set(["agents.manage", "settings.users.manage", "settings.roles.manage", "domains.manage", ...SELF_LOCKOUT_PERMISSIONS])].sort();
+export const AGENT_NEVER_PERMISSIONS: readonly string[] = [
+  ...new Set([
+    "agents.manage",
+    "settings.users.manage",
+    "settings.roles.manage",
+    "domains.manage",
+    // Agents never read other people's promo drafts (draft copy before the project opens it).
+    "editorial.drafts.view_all",
+    ...SELF_LOCKOUT_PERMISSIONS,
+  ]),
+].sort();
 
 /** True for permissions an Editor never gets even when an app classifies them as write: anything named *.manage. */
 function adminClass(permission: ClassifiedPermission): boolean {
