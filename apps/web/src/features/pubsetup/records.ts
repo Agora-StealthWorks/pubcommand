@@ -123,7 +123,7 @@ export async function savePublicationRecord(scope: PubsetupScope, formData: Reco
     dedicatedCode: str(v, "dedicatedCode"),
     tagline: str(v, "tagline"),
     categoryId,
-    frequency: str(v, "frequency"),
+    // frequency is not saved here: it follows the publishing schedule (savePublicationSchedule).
     status,
     active: status !== "retired" && !existing?.deletedAt,
     launchDate: str(v, "launchDate") ? new Date(`${str(v, "launchDate")}T00:00:00Z`) : null,

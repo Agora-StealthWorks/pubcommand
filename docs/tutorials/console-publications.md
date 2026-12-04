@@ -156,7 +156,7 @@ If you rename a guru, the organization's Publication Setup editors linked to tha
 
 For a publisher, **Also called** lists the other names it goes by, for example the name Reporting's sales data uses ("Oxford Financial Group" for The Oxford Group). Separate names with commas. If you rename a publisher, its old name is kept there.
 
-For a publication, **Edit Publication Setup details** changes the tagline, descriptions, frequency, status, links and offers. For a guru, **Edit bio** changes the title, bios and specialties. These are the organization's own wiki records, not copies: saving here updates its wiki too. The page says so next to the boxes.
+For a publication, **Edit Publication Setup details** changes the tagline, descriptions, status, links and offers. Frequency is shown but follows the publishing schedule, set in the organization's Publication Setup. For a guru, **Edit bio** changes the title, bios and specialties. These are the organization's own wiki records, not copies: saving here updates its wiki too. The page says so next to the boxes.
 
 Moving a publication to another publisher and editing lists are done on **Manage** (the **Advanced: Manage** link takes you there). Merging is done from the lists (above).
 

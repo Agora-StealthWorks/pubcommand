@@ -19,7 +19,7 @@ summary: See everything your brand sends (live events, editorial issues and prom
 
 ## Find your way around
 
-*You'll see these views:* **List**, **Calendar**, **Timeline**, **Promos**, **Tickers** and **Setup**. The List view starts with **This week**, Monday to Friday. Use **‹** and **›** to move a week.
+*You'll see these views:* **List**, **Calendar**, **Timeline**, **Promos**, **Planner**, **Tickers** and **Setup**. The List view starts with **This week**, Monday to Friday. Use **‹** and **›** to move a week.
 
 ## Add an issue or event
 
@@ -30,6 +30,31 @@ summary: See everything your brand sends (live events, editorial issues and prom
    *You'll see:* it on the calendar on that date.
 
 **Quick add:** use the **+ Quick add** box (what to add, name, date and publication) to add one in a single line.
+
+## Plan the issues your schedules need (Planner)
+
+The **Planner** shows every issue your publications are due to send, from their publishing schedules, before anyone has planned them. For example, a newsletter that goes out Monday to Friday has five slots a week.
+
+1. Open **Calendar**, then the **Planner** tab.
+   *You'll see:* one table per week, a row per publication, and a box for each issue it is due to send.
+   - **Unplanned** (dashed box): nobody has planned it yet.
+   - **Assigned** (blue), **Ready** (green), **Published** (grey): an issue already exists for that day.
+   - **Skipped – holiday**: the market is closed and the schedule skips holidays.
+   - **Live events** (small green row at the top): editorial events and paid fulfillment on those days.
+2. Click **+ Plan** in an open box.
+   *You'll see:* a **Plan this issue** window over the page.
+3. Pick the **Issue type** and the **Writer** (the usual writer is already chosen). The **Topic** can wait.
+4. Click **Create issue**.
+   *You'll see:* the box turns blue (**Assigned**) and the issue is on the calendar.
+
+**No issue that day?** Open the box, click **Skip this date**, add a reason if you like, and click **Skip this date** again. The box shows **Skipped**; click **Undo** to bring it back.
+
+**A second issue on the same day** (for example a bonus): click **+ Another issue** under that day's issue.
+
+**Tips**
+- Use **‹** and **›** to move, and the weeks list to see 1, 2, 4 or 8 weeks.
+- Tick **Only unplanned** to see just what still needs planning.
+- No boxes for a publication? It has no publishing schedule yet. An admin sets one in **Settings → Publications → the publication → Publishing schedule**.
 
 ## Add a promo
 

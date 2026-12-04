@@ -34,6 +34,19 @@ The Wiki, Calendar, Websites, Promo Analyzer, Track Record, iSpy and the Brain a
 
 Tip: the more you fill in (audience, positioning, prices), the better the AI in Promo Analyzer and the Brain understands the publication.
 
+## Set its publishing schedule
+
+The publishing schedule says how often the publication sends. The Calendar's **Planner** uses it to show the issues that still need to be planned, and websites show its frequency ("Weekdays", "Weekly"…).
+
+1. Open the publication and find the **Publishing schedule** card. Click **Set a schedule** (or **Edit**).
+2. Under **How often**, pick **Daily on weekdays**, **Weekly** (then click the days), **Monthly** (for example "the 2nd Wednesday" or "day 15") or **Custom** (type the dates).
+3. Under **On a market holiday**, pick **Skip market holidays**, **Move to the next business day** or **Publish anyway**.
+4. Set the **Send time**, how many weeks to **Plan this far ahead**, and the **Usual writer** (they are filled in when someone plans an issue).
+5. Check **Next issues** on the right, then click **Save schedule**.
+   *You'll see:* the schedule on the publication's page, and its open slots in Calendar → Planner.
+
+Tip: a publication that sends only when there is something to send (alerts) can stay on **No schedule**: the Planner shows no slots for it.
+
 ## Add or change its editor
 
 1. Open the **Editors** tab to add an editor and their photo.
