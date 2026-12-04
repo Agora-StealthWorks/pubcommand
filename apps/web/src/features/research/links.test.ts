@@ -6,6 +6,10 @@ import { rawPrisma, tenantDb } from "@pubcommand/db";
 vi.mock("server-only", () => ({}));
 // Calendar sync runs after the response (next/server after), which has no request here.
 vi.mock("../calendar/sync/soon", () => ({ syncCalendarsSoon: () => undefined }));
+// The research server actions run as `acting.viewer` (no request here); the agent check is a no-op for a person.
+const acting: { viewer: ReturnType<typeof viewer> | null } = { viewer: null };
+vi.mock("./context", async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), researchContext: async () => ({ ok: true, viewer: acting.viewer }) }));
+vi.mock("@/lib/auth", async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), assertAgentMay: async () => undefined }));
 
 /**
  * Research links and the owner-only rule against the local database: research linked to a Big Idea with no live promo
@@ -195,6 +199,10 @@ describe("research links and the owner-only rule", () => {
     const master = await rawPrisma().mainBrainNote.create({
       data: { key: `learned:${ids.org}:${ref}`, title: "Learned copy", slug: `learned-${suffix}`, body: "old", origin: "LEARNED", source: "research-extractor", originOrganizationId: ids.org, originSourceRef: ref },
     });
+    // A copy staff deleted themselves (no marker): never brought back.
+    const staffDeleted = await rawPrisma().mainBrainNote.create({
+      data: { key: `note:staff-${suffix}`, title: "Staff deleted", slug: `staff-deleted-${suffix}`, body: "x", origin: "LEARNED", source: "research-extractor", originOrganizationId: ids.org, originSourceRef: ref, deletedAt: new Date() },
+    });
     // The promo is a draft: no note, the Master Brain copy is soft-deleted, nothing in Usage.
     await refreshBrainNote({ organizationId: ids.org, projectId: id, brand: { name: "Links Brand" }, actorId: ids.owner });
     expect(await t.knowledgePage.count({ where: { sourceRef: ref } })).toBe(0);
@@ -207,7 +215,54 @@ describe("research links and the owner-only rule", () => {
     await refreshProjectResearchNotes(ids.org, ids.promoProject, ids.owner);
     expect(await t.knowledgePage.count({ where: { sourceRef: ref, deletedAt: null } })).toBe(1);
     expect((await snapshotTarget("research_project", id)).title).toBe("Draft promo research");
+    // The Master Brain copy this path retired is back (marker gone), so learning up keeps it current; staff's stays deleted.
+    const back = await rawPrisma().mainBrainNote.findUnique({ where: { id: master.id }, select: { deletedAt: true, originMeta: true } });
+    expect(back?.deletedAt).toBeNull();
+    expect(JSON.stringify(back?.originMeta ?? {})).not.toContain("retiredBy");
+    expect((await rawPrisma().mainBrainNote.findUnique({ where: { id: staffDeleted.id }, select: { deletedAt: true } }))?.deletedAt).not.toBeNull();
     await t.promo.updateMany({ where: { id: ids.promo }, data: { lifecycle: "draft", visibility: "organization", visibilitySource: "draft" } });
+    await t.researchProject.updateMany({ where: { id }, data: { deletedAt: new Date() } });
+  });
+
+  it("refuses shares and the public link while owner-only, and sends an admin who made it owner-only back to the list", async () => {
+    const { runFormAction } = await import("../agents/action-redirect");
+    const { addShare, setPublicLink } = await import("./actions");
+    const { saveResearchLinks } = await import("./link-actions");
+    const t = tenantDb(ids.org);
+    // Owner-only: no new share, no public link (turning it off still works).
+    acting.viewer = viewer("owner");
+    const form = (fields: Record<string, string>) => {
+      const data = new FormData();
+      for (const [k, v] of Object.entries(fields)) data.set(k, v);
+      return data;
+    };
+    const share = await runFormAction(addShare, form({ projectId: ids.sealed, email: `new-${suffix}@example.com`, permission: "view" }));
+    expect(share).toMatchObject({ ok: false });
+    expect(share.message).toMatch(/Sharing opens when the copy platform is sent/);
+    expect(await t.researchShare.count({ where: { projectId: ids.sealed, email: `new-${suffix}@example.com` } })).toBe(0);
+    await t.researchProject.updateMany({ where: { id: ids.sealed }, data: { publicEnabled: false } });
+    expect(await runFormAction(setPublicLink, form({ projectId: ids.sealed, mode: "enable" }))).toMatchObject({ ok: false });
+    expect((await t.researchProject.findFirst({ where: { id: ids.sealed }, select: { publicEnabled: true } }))?.publicEnabled).toBe(false);
+    expect(await runFormAction(setPublicLink, form({ projectId: ids.sealed, mode: "disable" }))).toMatchObject({ ok: true });
+
+    // Idea research on the promo project, public link on: an admin unlinks the project, so it is owner-only again.
+    const id = (await t.researchProject.create({
+      data: { organizationId: ids.org, brandId: ids.brand, ownerId: ids.owner, name: "Admin unlink", ideaId: ids.idea, promoProjectId: ids.promoProject, publicToken: "a".repeat(32), publicEnabled: true },
+    })).id;
+    acting.viewer = viewer("admin");
+    const out = await runFormAction(saveResearchLinks, form({ projectId: id, promoProjectId: "", back: `/research/${id}?tab=settings` }));
+    expect(out.ok).toBe(true);
+    expect(out.message).toMatch(/Now only its owner can see it/);
+    expect(out.message).not.toMatch(/Only you/);
+    expect(new URL(out.location!, "http://x").pathname).toBe("/research");
+    expect((await t.researchProject.findFirst({ where: { id }, select: { publicEnabled: true, promoProjectId: true } }))).toEqual({ publicEnabled: false, promoProjectId: null });
+    expect(await opens("admin", id)).toBe(false);
+    // The idea's owner relinking it hears "Only you".
+    acting.viewer = viewer("owner");
+    await t.researchProject.updateMany({ where: { id }, data: { promoProjectId: ids.promoProject } });
+    const own = await runFormAction(saveResearchLinks, form({ projectId: id, promoProjectId: "", back: `/research/${id}?tab=settings` }));
+    expect(own.message).toMatch(/Only you can see it/);
+    expect(new URL(own.location!, "http://x").pathname).toBe(`/research/${id}`);
     await t.researchProject.updateMany({ where: { id }, data: { deletedAt: new Date() } });
   });
 

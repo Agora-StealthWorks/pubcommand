@@ -40,8 +40,10 @@ async function projectOrBack(projectId: string, need: Need) {
   if (!found) go("/research", { error: "That project no longer exists, or it is not shared with you." });
   const allowed = need === "manage" ? canManage(found.access) : canEdit(found.access);
   if (!allowed) go(`/research/${projectId}`, { error: need === "manage" ? "Only the owner or an admin can change that." : "You can view this project but not edit it." });
-  return { viewer, project: found.project, access: found.access };
+  return { viewer, project: found.project, access: found.access, ownerOnly: found.ownerOnly };
 }
+
+const OWNER_ONLY_SHARING = "Sharing opens when the copy platform is sent: this research is linked to a Big Idea and only its owner can see it.";
 
 function audit(viewer: ResearchViewer, action: string, targetId: string, metadata?: Record<string, unknown>) {
   return appendOrgAudit(viewer.organizationId, { actorId: viewer.actorId, action, targetType: "research_project", targetId, ...(metadata ? { metadata: metadata as Prisma.InputJsonValue } : {}) });
@@ -93,10 +95,11 @@ export async function deleteProject(formData: FormData) {
 }
 
 export async function addShare(formData: FormData) {
-  const { viewer, project } = await projectOrBack(text(formData, "projectId", 40), "manage");
+  const { viewer, project, ownerOnly } = await projectOrBack(text(formData, "projectId", 40), "manage");
   const email = normalizeEmail(text(formData, "email", 254));
   const permission = text(formData, "permission", 10) === "edit" ? "edit" : "view";
   const back = `/research/${project.id}?tab=settings`;
+  if (ownerOnly) go(back, { error: OWNER_ONLY_SHARING });
   if (!isEmail(email)) go(back, { error: "Enter a teammate's email address." });
   if (email === normalizeEmail(viewer.email) && project.ownerId === viewer.userId) go(back, { error: "You already own this project." });
   const db = tenantDb(viewer.organizationId);
@@ -120,8 +123,10 @@ export async function removeShare(formData: FormData) {
 }
 
 export async function setPublicLink(formData: FormData) {
-  const { viewer, project } = await projectOrBack(text(formData, "projectId", 40), "manage");
+  const { viewer, project, ownerOnly } = await projectOrBack(text(formData, "projectId", 40), "manage");
   const mode = text(formData, "mode", 12);
+  // While owner-only the public link can only be turned off.
+  if (ownerOnly && mode !== "disable") go(`/research/${project.id}?tab=settings`, { error: OWNER_ONLY_SHARING });
   const db = tenantDb(viewer.organizationId);
   if (mode === "disable") {
     await db.researchProject.updateMany({ where: { id: project.id }, data: { publicEnabled: false } });

@@ -2,7 +2,7 @@ import { appendOrgAudit, tenantDb, type Prisma } from "@pubcommand/db";
 import { canManage, type ProjectAccess } from "../../../../../modules/research/access";
 import { projectPicks, type ProjectPick } from "../promo-projects/data";
 import { refreshBrainNote, removeBrainNote } from "./server";
-import { accessFor, LINK_SELECT, rowOwnerOnly, superAdminLook, visibleResearchWhere, type ResearchVisibilityViewer } from "./visibility";
+import { accessFor, isResearchOwnerOnly, LINK_SELECT, rowOwnerOnly, superAdminLook, visibleResearchWhere, type ResearchVisibilityViewer } from "./visibility";
 
 /**
  * Research links (docs/DATA-MODEL.md "Promo projects, drafts and Copy tools"): a research project can point at one
@@ -91,17 +91,17 @@ export async function setResearchLinks(viewer: LinkViewer, found: { project: Lin
   const plan = await planResearchLinks(viewer, project, found.access, change);
   if (!plan.ok) return plan;
   const db = tenantDb(viewer.organizationId);
-  const wasOwnerOnly = await ownerOnlyNow(viewer.organizationId, project.id);
+  const wasOwnerOnly = await isResearchOwnerOnly(viewer.organizationId, project.id);
   if (!plan.changed.length) return { ok: true, changed: [], ownerOnly: wasOwnerOnly, reopened: null };
 
-  // Linking a Big Idea makes the research owner-only: its public link is turned off (and stays off after an unlink,
-  // so unlinking never quietly republishes it).
-  const ideaLinked = plan.changed.includes("research.idea.linked");
-  await db.researchProject.updateMany({ where: { id: project.id, deletedAt: null }, data: { ideaId: plan.ideaId, promoProjectId: plan.promoProjectId, ...(ideaLinked ? { publicEnabled: false } : {}) } });
+  await db.researchProject.updateMany({ where: { id: project.id, deletedAt: null }, data: { ideaId: plan.ideaId, promoProjectId: plan.promoProjectId } });
+  const ownerOnly = await isResearchOwnerOnly(viewer.organizationId, project.id);
+  // Whenever a change leaves the research owner-only (an idea linked, or the promo project unlinked from idea
+  // research), its public link is turned off; it stays off after it reopens, so nothing is quietly republished.
+  if (ownerOnly) await db.researchProject.updateMany({ where: { id: project.id }, data: { publicEnabled: false } });
   await auditLinkChanges(viewer, project.id, project, plan);
   // The Brain note follows: removed while owner-only (or on a draft promo), written again once on a live promo.
   if (project.shareWithBrain) await refreshBrainNote({ organizationId: viewer.organizationId, projectId: project.id, brand: viewer.brand, actorId: viewer.actorId });
-  const ownerOnly = await ownerOnlyNow(viewer.organizationId, project.id);
   const reopened = wasOwnerOnly && !ownerOnly ? { shares: await db.researchShare.count({ where: { projectId: project.id } }), brain: project.shareWithBrain } : null;
   return { ok: true, changed: plan.changed, ownerOnly, reopened };
 }
@@ -124,7 +124,7 @@ export async function createResearchWithLinks(
   });
   await appendOrgAudit(viewer.organizationId, { actorId: viewer.actorId, action: "research.project.created", targetType: "research_project", targetId: project.id });
   await auditLinkChanges(viewer, project.id, draft, plan);
-  return { ok: true, id: project.id, ownerOnly: await ownerOnlyNow(viewer.organizationId, project.id) };
+  return { ok: true, id: project.id, ownerOnly: await isResearchOwnerOnly(viewer.organizationId, project.id) };
 }
 
 /** The plain-language notice after an unlink that reopened sharing (what turns back on, and that admins now see it). */
@@ -152,11 +152,6 @@ export async function unlinkResearchFromRemovedProject(organizationId: string, p
     if (r.ideaId && r.shareWithBrain) await removeBrainNote(organizationId, r.id);
   }
   return rows.length;
-}
-
-async function ownerOnlyNow(organizationId: string, projectId: string): Promise<boolean> {
-  const row = await tenantDb(organizationId).researchProject.findFirst({ where: { id: projectId }, select: LINK_SELECT });
-  return row ? rowOwnerOnly(row) : false;
 }
 
 export type LinkedResearch = {

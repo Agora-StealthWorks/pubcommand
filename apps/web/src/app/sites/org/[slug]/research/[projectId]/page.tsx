@@ -14,6 +14,7 @@ import { OutlineBoard } from "@/features/research/outline-board";
 import { saveResearchLinks } from "@/features/research/link-actions";
 import { LinkFields } from "@/features/research/link-fields";
 import { ideaOptions, projectOptions } from "@/features/research/links";
+import { rowKeptFromBrain } from "@/features/research/visibility";
 import { projectTitle } from "@/features/promo-projects/data";
 import type { ProjectPick } from "@/features/promo-projects/data";
 
@@ -83,7 +84,7 @@ export default async function ResearchProjectPage({
             <Badge>{ACCESS_LABEL[access]}</Badge>
             {superAdminView ? <Badge tone="warn">Owner-only (you are viewing as super admin)</Badge> : ownerOnly ? <Badge tone="accent">🔒 Only you · Big Idea</Badge> : project.shares.length ? <Badge>Shared with {project.shares.length}</Badge> : <Badge>Private</Badge>}
             {project.publicEnabled && !ownerOnly ? <Badge tone="warn">Public link on</Badge> : null}
-            {project.shareWithBrain && !ownerOnly ? <Badge tone="accent">Teaches the Brain</Badge> : null}
+            {project.shareWithBrain && !rowKeptFromBrain(project) ? <Badge tone="accent">Teaches the Brain</Badge> : null}
           </p>
           {ideaTitle || linkedProject ? (
             <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">

@@ -61,8 +61,8 @@ export default async function ResearchHome({
                       </span>
                       <span>· {project.ownerName}</span>
                       {project._count.shares ? <Badge>Shared</Badge> : null}
-                      {project.publicEnabled ? <Badge tone="warn">Public link</Badge> : null}
-                      {project.shareWithBrain && !project.ownerOnly ? <Badge tone="accent">Brain</Badge> : null}
+                      {project.publicEnabled && !project.ownerOnly ? <Badge tone="warn">Public link</Badge> : null}
+                      {project.shareWithBrain && !project.keptFromBrain ? <Badge tone="accent">Brain</Badge> : null}
                       {project.superAdminView ? <Badge tone="warn">Owner-only (you are viewing as super admin)</Badge> : project.ownerOnly ? <Badge tone="accent">🔒 Only you · Big Idea</Badge> : null}
                       {project.onProject ? <Badge tone="ok">Promo project</Badge> : null}
                     </div>

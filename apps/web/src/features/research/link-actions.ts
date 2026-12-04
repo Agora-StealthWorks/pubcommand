@@ -45,6 +45,10 @@ async function apply(viewer: ResearchViewer, projectId: string, change: LinkChan
   const result = await setResearchLinks(viewer, found, change);
   if (!result.ok) go(back, { error: result.error });
   if (!result.changed.length) go(back, { notice: "Nothing changed." });
+  if (result.ownerOnly && viewer.userId !== (found.project.idea?.ownerId ?? found.project.ownerId)) {
+    // Someone else (an admin) made it owner-only: they can no longer open it, so not back to its page.
+    go(/^\/research\//.test(back) ? "/research" : back, { notice: `${done} Now only its owner can see it, until the idea's copy platform is sent.` });
+  }
   const extra = result.ownerOnly ? " Only you can see it until the idea's copy platform is sent." : result.reopened ? ` ${reopenedNotice(result.reopened)}` : "";
   go(back, { notice: `${done}${extra}` });
 }

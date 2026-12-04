@@ -3,7 +3,7 @@ import { normalizeKeyPoints, type CardType, type KeyPoint } from "../../../../..
 import type { ExportProject } from "../../../../../modules/research/export";
 import { sortByPosition } from "../../../../../modules/research/outline";
 import type { ResearchViewer } from "./context";
-import { LINK_SELECT, NOT_OWNER_ONLY, rowOwnerOnly, superAdminLook, visibleResearchWhere } from "./visibility";
+import { LINK_SELECT, NOT_OWNER_ONLY, rowKeptFromBrain, rowOwnerOnly, superAdminLook, visibleResearchWhere } from "./visibility";
 
 /** A run stuck this long (server restarted mid-run) is shown as interrupted. */
 export const STALE_RUN_MS = 10 * 60 * 1000;
@@ -61,6 +61,8 @@ export async function listProjects(viewer: ResearchViewer, q = "") {
   return rows.map(({ idea, promoProject, ...row }) => ({
     ...row,
     ownerOnly: rowOwnerOnly({ ...row, idea, promoProject }),
+    /** Not in the Brain right now even if its switch is on (owner-only, or on a draft promo). */
+    keptFromBrain: rowKeptFromBrain({ ...row, idea, promoProject }),
     // A super admin listing someone's owner-only research (the page audits it).
     superAdminView: superAdminLook(viewer, { ...row, idea, promoProject }),
     onProject: Boolean(row.promoProjectId && promoProject && !promoProject.deletedAt),
