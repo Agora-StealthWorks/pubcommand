@@ -181,13 +181,7 @@ beforeAll(async () => {
       where: { key: MCP_EMERGENCY_OFF_SETTING },
     })
   )?.value;
-  ids.console = await ensureConsoleOrganization();
-  ids.staff = (
-    await db.user.create({ data: { email: emails.staff, name: "Sam Staff" } })
-  ).id;
-  await db.platformStaff.create({
-    data: { userId: ids.staff, role: "SUPER_ADMIN" },
-  });
+  // CI's database starts empty: the console workspace needs a plan to exist first.
   ids.plan = (
     await db.plan.create({
       data: {
@@ -198,6 +192,13 @@ beforeAll(async () => {
       },
     })
   ).id;
+  ids.console = await ensureConsoleOrganization();
+  ids.staff = (
+    await db.user.create({ data: { email: emails.staff, name: "Sam Staff" } })
+  ).id;
+  await db.platformStaff.create({
+    data: { userId: ids.staff, role: "SUPER_ADMIN" },
+  });
   for (const [key, email] of [
     ["orgA", emails.adminA],
     ["orgB", emails.adminB],
@@ -342,7 +343,8 @@ afterAll(async () => {
       ],
     },
   });
-  await db.plan.deleteMany({ where: { id: ids.plan } });
+  // On an empty database the console workspace was created on this plan and stays: keep the plan it uses.
+  await db.plan.deleteMany({ where: { id: ids.plan, organizations: { none: {} } } });
 });
 
 describe("emergency off switch", () => {
