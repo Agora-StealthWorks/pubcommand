@@ -150,6 +150,8 @@ describe("duplicate review", () => {
     const b2 = version.left!.id === p.B2 ? version.left! : version.right!;
     expect(b2.preview.startsWith(near(2)[1]!.split(" ").slice(0, 5).join(" "))).toBe(true);
     expect(suggestWinner({ id: "x", creativeCodes: [], analyses: 2, createdAt: new Date(2) }, { id: "y", creativeCodes: [], analyses: 1, createdAt: new Date(1) })).toBe("x");
+    // A promo with a promo project is always the one to keep.
+    expect(suggestWinner({ id: "x", creativeCodes: ["A"], analyses: 5, createdAt: new Date(1) }, { id: "y", creativeCodes: [], analyses: 0, createdAt: new Date(2), hasProject: true })).toBe("y");
     expect((await listDuplicateFlags({ show: "resolved" })).some((c) => Object.values(f).includes(c.id))).toBe(false);
   });
 

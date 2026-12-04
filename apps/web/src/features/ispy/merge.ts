@@ -334,12 +334,12 @@ export async function mergePublications(fromId: string, intoId: string, actorId:
     // The merge popup's rules on the live rows: never two Publication Setup records, organizations or PubCommand brands.
     const refusal = await (await import("../publications/merge-records")).mergeRefusal(tx, "publication", fromId, intoId);
     if (refusal) return { error: refusal } as const;
-    await mergePublicationInto(tx, fromId, intoId);
-    return { ok: true, fromName: from.name, intoName: into.name } as const;
+    const moved = await mergePublicationInto(tx, fromId, intoId);
+    return { ok: true, fromName: from.name, intoName: into.name, copyIdeas: moved.copyIdeas, copyPlatforms: moved.copyPlatforms } as const;
   }, { timeout: 120_000 });
   if (done.error !== undefined) return { error: done.error };
   // The merged record is the target, the keeper in `into` (as the merge popup audits).
-  await appendPlatformAudit({ actorId, action: "ispy.publication.merged", targetType: "ispy_publication", targetId: fromId, metadata: { into: intoId, intoName: done.intoName, fromName: done.fromName, why: "staff" } }).catch((error: unknown) =>
+  await appendPlatformAudit({ actorId, action: "ispy.publication.merged", targetType: "ispy_publication", targetId: fromId, metadata: { into: intoId, intoName: done.intoName, fromName: done.fromName, why: "staff", moved: { copyIdeas: done.copyIdeas, copyPlatforms: done.copyPlatforms } } }).catch((error: unknown) =>
     console.error("[ispy] merge audit failed", fromId, error),
   );
   // The survivor may now hold the Publication Setup link: fill what is missing on either side (names are never overwritten here).
@@ -466,13 +466,13 @@ export async function makeListOf(fromId: string, intoId: string, actorId: string
     // Its other lists move across and take into's record (placeListUnder), then the rest merges.
     for (const l of await tx.ispyList.findMany({ where: { publicationId: fromId, deletedAt: null }, select: { id: true } })) await placeListUnder(tx, l.id, intoId);
     await tx.ispyPublication.update({ where: { id: fromId }, data: { linkedCalendarPublicationId: null } });
-    await mergePublicationInto(tx, fromId, intoId);
+    const moved = await mergePublicationInto(tx, fromId, intoId);
     // The removed publication keeps its own record, so set-up and the sweep never add it back.
     if (recordId) await tx.ispyPublication.update({ where: { id: fromId }, data: { linkedCalendarPublicationId: recordId } });
-    return { ok: true as const };
+    return { ok: true as const, moved: { copyIdeas: moved.copyIdeas, copyPlatforms: moved.copyPlatforms } };
   }, { timeout: 120_000 });
   if ("error" in done && done.error) return { error: done.error };
-  await appendPlatformAudit({ actorId, action: "ispy.publication.made_list", targetType: "ispy_publication", targetId: fromId, metadata: { intoId } });
+  await appendPlatformAudit({ actorId, action: "ispy.publication.made_list", targetType: "ispy_publication", targetId: fromId, metadata: { intoId, ...("moved" in done ? { moved: done.moved } : {}) } });
   await syncListsToAssignments().catch(() => undefined);
   const inboxes = await deleteDuplicateInboxes().catch(() => ({ deleted: 0, kept: 0 }));
   return { ok: true, inboxesDeleted: inboxes.deleted };

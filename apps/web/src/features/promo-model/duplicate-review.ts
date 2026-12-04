@@ -35,6 +35,8 @@ export type FlagSide = {
   createdAt: Date;
   wordCount: number;
   analyses: number;
+  /** It has a promo project (Calendar): it must be the one kept, never merged away. */
+  hasProject: boolean;
   band: string | null;
   preview: string;
   previewTruncated: boolean;
@@ -64,7 +66,12 @@ const firstWords = (text: string, n: number) => {
 };
 
 /** The winner the dedupe rules would pick: a creative code, then more analyses, then the older row. */
-export function suggestWinner(a: Pick<FlagSide, "id" | "creativeCodes" | "analyses" | "createdAt">, b: Pick<FlagSide, "id" | "creativeCodes" | "analyses" | "createdAt">): string {
+export function suggestWinner(
+  a: Pick<FlagSide, "id" | "creativeCodes" | "analyses" | "createdAt"> & { hasProject?: boolean },
+  b: Pick<FlagSide, "id" | "creativeCodes" | "analyses" | "createdAt"> & { hasProject?: boolean },
+): string {
+  // A promo with a promo project can only be kept (dedupe refuses to merge it away).
+  if (Boolean(a.hasProject) !== Boolean(b.hasProject)) return a.hasProject ? a.id : b.id;
   const ca = a.creativeCodes.length ? 1 : 0;
   const cb = b.creativeCodes.length ? 1 : 0;
   if (ca !== cb) return ca > cb ? a.id : b.id;
@@ -92,6 +99,7 @@ export async function listDuplicateFlags(options: { show?: "open" | "resolved"; 
         versions: { where: { isPrimary: true }, select: { text: true, wordCount: true }, take: 1 },
         codes: { where: { kind: "creative" }, select: { code: true } },
         _count: { select: { analyses: true } },
+        project: { select: { id: true } },
       },
     });
     const predictionIds = promos.flatMap((p) => (p.currentPredictionId ? [p.currentPredictionId] : []));
@@ -110,7 +118,7 @@ export async function listDuplicateFlags(options: { show?: "open" | "resolved"; 
           p.id,
           {
             id: p.id, mergedIntoId: p.mergedIntoId, title: p.title, organization: p.organization.name, organizationId: p.organizationId, brand: p.brand.name, publisher: displayNamesOf(registry, p).publisher,
-            creativeCodes: p.codes.map((c) => c.code), createdAt: p.createdAt, wordCount: primary?.wordCount || wordCount(p.sourceText), analyses: p._count.analyses,
+            creativeCodes: p.codes.map((c) => c.code), createdAt: p.createdAt, wordCount: primary?.wordCount || wordCount(p.sourceText), analyses: p._count.analyses, hasProject: Boolean(p.project),
             band: p.currentPredictionId ? (band.get(p.currentPredictionId) ?? null) : null, preview: preview.text, previewTruncated: preview.truncated,
           },
         ];
