@@ -18,6 +18,7 @@ export const manifest = defineModule({
     { path: "/editorial/promos/:id", title: "Promo" },
     { path: "/editorial/tickers", title: "Tickers (finance brands)" },
     { path: "/editorial/setup", title: "Setup: channels, field options, trash" },
+    { path: "/editorial/sync", title: "Sync: subscribe links and Microsoft 365 / Google calendars" },
   ],
   permissions: [
     { key: "editorial.read", description: "See the calendar, issues, events and promos" },
@@ -34,6 +35,7 @@ export const manifest = defineModule({
     { name: "editorial.series-extend", description: "Keep open-ended recurring series planned six months ahead" },
     { name: "editorial.brain-catchup", description: "Teach the brand Brain about issues and events saved elsewhere" },
     { name: "editorial.ticker-prices", description: "Prices for tickers mentioned in editorial (finance brands)" },
+    { name: "editorial.calendar-sync", description: "Push Calendar changes to connected Microsoft 365 and Google calendars" },
   ],
   settingsSchema: {
     type: "object",

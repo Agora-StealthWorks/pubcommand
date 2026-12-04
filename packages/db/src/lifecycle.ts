@@ -12,6 +12,7 @@ import {
 } from "@pubcommand/core";
 import { Prisma } from "@prisma/client";
 import { rawPrisma } from "./client";
+import { dropCalendarAccess } from "./calendar-access";
 import { platformTx } from "./entitlements";
 
 /**
@@ -311,6 +312,8 @@ export async function deleteUserAccount(input: { actorId: string; userId: string
     await tx.userGroupMember.deleteMany({ where: { userId: target.id } });
     await tx.platformUserGroupMember.deleteMany({ where: { userId: target.id } });
     await tx.membership.deleteMany({ where: { userId: target.id } });
+    // Calendar sync connections and subscribe links in every organization stop now.
+    const calendarGrants = await dropCalendarAccess(tx, { userId: target.id, organizationId: null, actorId: input.actorId });
     await tx.userAvatar.deleteMany({ where: { userId: target.id } });
     await tx.platformStaff.updateMany({
       where: { userId: target.id },
@@ -352,6 +355,6 @@ export async function deleteUserAccount(input: { actorId: string; userId: string
         },
       });
     }
-    return { email: target.email, memberships: memberships.length, sessions: sessions.count };
+    return { email: target.email, memberships: memberships.length, sessions: sessions.count, calendarGrants };
   });
 }
