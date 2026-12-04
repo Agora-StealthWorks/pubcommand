@@ -26,7 +26,7 @@ export default async function AnalyticsPage({ params }: { params: Promise<{ slug
     <div className="space-y-3">
       <div>
         <h2 className="text-xl font-semibold">Editorial analytics</h2>
-        <p className="text-sm text-muted">Every send of {ctx.brand.name}&apos;s publications, from Reporting → Mailings. Rates are worked out from the totals.</p>
+        <p className="text-sm text-muted">Every send of {ctx.brand.name}&apos;s publications, from Reporting → Mailings.</p>
       </div>
       <AnalyticsView rows={sends.map(toSendRow)} publications={publications.map((p) => ({ code: p.code.toUpperCase(), name: p.name, color: p.color }))} />
     </div>

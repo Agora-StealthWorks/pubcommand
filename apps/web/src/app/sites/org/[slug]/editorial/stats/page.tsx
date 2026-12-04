@@ -5,7 +5,7 @@ import { calendarPage } from "@/features/calendar/context";
 import { listPublications } from "@/features/calendar/data";
 import { matchedRange } from "@/features/calendar/send-stats";
 import { sendStatsAccess } from "@/features/calendar/send-stats-access";
-import { NoSendData, PubChip, Section } from "@/features/calendar/ui";
+import { NoSendData, PubChip } from "@/features/calendar/ui";
 import { formatStat } from "../../../../../../../../../modules/editorial/analytics";
 import { addDays, fmtDay, fmtDayFull, isDay, todayIn } from "../../../../../../../../../modules/editorial/dates";
 
@@ -56,23 +56,24 @@ export default async function StatsPage({ params, searchParams }: { params: Prom
           ))}
         </nav>
       </div>
-      <Section title="How it works">
-        <p className="text-sm text-muted">
+      <details className="rounded-xl border border-line bg-white p-4 text-sm">
+        <summary className="cursor-pointer font-semibold">How sends match issues</summary>
+        <p className="mt-2 text-muted">
           Results come from Reporting → Mailings (the daily mailing sheet, read each morning). A send belongs to an issue when it went out on the issue&apos;s mail date
           for the issue&apos;s publication; when a publication mails twice in a day, the subject line decides. A publication only gets its sends once it is linked
           in the Publications registry (or carries the same pub code there). Rates are worked out from the totals.
         </p>
-      </Section>
+      </details>
       <TableScroll>
-        <table className="w-full min-w-[760px] text-left text-sm">
+        <table className="w-full text-left text-sm sm:min-w-[760px]">
           <thead className="text-xs uppercase tracking-wide text-muted">
             <tr>
               <th className="px-2 py-2">Send</th>
               <th className="px-2 py-2">Issue</th>
-              <th className="whitespace-nowrap px-2 py-2 text-right">Mailed</th>
-              <th className="whitespace-nowrap px-2 py-2 text-right">Open</th>
-              <th className="whitespace-nowrap px-2 py-2 text-right">Click</th>
-              <th className="whitespace-nowrap px-2 py-2 text-right">Revenue</th>
+              <th className="hidden whitespace-nowrap px-2 py-2 text-right sm:table-cell">Mailed</th>
+              <th className="hidden whitespace-nowrap px-2 py-2 text-right sm:table-cell">Open</th>
+              <th className="hidden whitespace-nowrap px-2 py-2 text-right sm:table-cell">Click</th>
+              <th className="hidden whitespace-nowrap px-2 py-2 text-right sm:table-cell">Revenue</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line align-top">
@@ -90,6 +91,10 @@ export default async function StatsPage({ params, searchParams }: { params: Prom
                       {fmtDay(s.day)} · {s.listCode}
                       {s.campaignType ? ` · ${s.campaignType}` : ""}
                     </p>
+                    <p className="mt-0.5 text-xs tabular-nums text-muted sm:hidden">
+                      {formatStat(s.mailed, "count")} mailed · {formatStat(s.mailed ? s.opens / s.mailed : null, "pct")} open · {formatStat(s.mailed ? s.clicks / s.mailed : null, "pct")} click ·{" "}
+                      {formatStat(s.revenueCents / 100, "usd")}
+                    </p>
                   </td>
                   <td className="px-2 py-2">
                     {issue ? (
@@ -100,10 +105,10 @@ export default async function StatsPage({ params, searchParams }: { params: Prom
                       <span className="text-muted">No issue</span>
                     )}
                   </td>
-                  <td className="whitespace-nowrap px-2 py-2 text-right tabular-nums">{formatStat(s.mailed, "count")}</td>
-                  <td className="whitespace-nowrap px-2 py-2 text-right tabular-nums">{formatStat(s.mailed ? s.opens / s.mailed : null, "pct")}</td>
-                  <td className="whitespace-nowrap px-2 py-2 text-right tabular-nums">{formatStat(s.mailed ? s.clicks / s.mailed : null, "pct")}</td>
-                  <td className="whitespace-nowrap px-2 py-2 text-right tabular-nums">{formatStat(s.revenueCents / 100, "usd")}</td>
+                  <td className="hidden whitespace-nowrap px-2 py-2 text-right tabular-nums sm:table-cell">{formatStat(s.mailed, "count")}</td>
+                  <td className="hidden whitespace-nowrap px-2 py-2 text-right tabular-nums sm:table-cell">{formatStat(s.mailed ? s.opens / s.mailed : null, "pct")}</td>
+                  <td className="hidden whitespace-nowrap px-2 py-2 text-right tabular-nums sm:table-cell">{formatStat(s.mailed ? s.clicks / s.mailed : null, "pct")}</td>
+                  <td className="hidden whitespace-nowrap px-2 py-2 text-right tabular-nums sm:table-cell">{formatStat(s.revenueCents / 100, "usd")}</td>
                 </tr>
               );
             })}

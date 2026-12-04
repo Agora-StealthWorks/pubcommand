@@ -105,7 +105,7 @@ export default async function IssuePage({
                     <Link href={`/reporting/mailings/${send.id}`} className="font-medium text-accent">
                       “{send.subject}”
                     </Link>{" "}
-                    · {send.listCode} {send.listName !== send.listCode ? send.listName : ""} · {count(send.mailed)} mailed
+                    · {send.listName || send.listCode} · {count(send.mailed)} mailed
                   </li>
                 ))}
               </ul>

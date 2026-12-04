@@ -235,13 +235,18 @@ export default async function RunningListPage({ params, searchParams }: { params
                     {item.title}
                   </Link>
                   {ctx.canWrite ? <EditPencil href={`/editorial/issues/${item.id}/edit`} label={`Edit ${item.title}`} /> : null}
-                  <SendStatsChip stats={sendStats.get(i.id)} />
-                  <PostStatsChip stats={i.post} />
+                  {/* On phones the stat chips sit in the pill row below, so the title keeps its width. */}
+                  <span className="hidden sm:contents">
+                    <SendStatsChip stats={sendStats.get(i.id)} />
+                    <PostStatsChip stats={i.post} />
+                  </span>
                 </span>
                 <span className="mt-0.5 block truncate text-xs text-muted">{["Issue", i.issueType, i.writer, i.subjectLines[0]].filter(Boolean).join(" · ")}</span>
                 <span className="mt-1 flex flex-wrap gap-1.5 sm:hidden">
                   {pubPill}
                   <span className={`${pill} bg-[#eef4ff] text-[#1e3a8a]`}>{i.status}</span>
+                  <SendStatsChip stats={sendStats.get(i.id)} />
+                  <PostStatsChip stats={i.post} />
                 </span>
               </span>
               <span className="hidden shrink-0 gap-1.5 sm:flex">

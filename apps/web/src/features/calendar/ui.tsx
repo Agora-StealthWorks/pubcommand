@@ -145,7 +145,6 @@ export function PromoLine({ promo, stage = true }: { promo: { id: string; name: 
   );
 }
 
-/** Mini-Blog post stats on a Calendar issue (views and CTR from the Mini-Blog stat engine). */
 /** Analytics, What's Working and Send stats when the person cannot open Reporting (its data is the source). */
 export function NoSendData({ reason }: { reason: string }) {
   return (
@@ -167,6 +166,7 @@ export function SendStatsChip({ stats }: { stats: { mailed: number; openRate: nu
   );
 }
 
+/** Mini-Blog post stats on a Calendar issue (views and CTR from the Mini-Blog stat engine). */
 export function PostStatsChip({ stats }: { stats: { views: number; ctr: number | null } | null }) {
   if (!stats) return null;
   const ctr = stats.ctr == null ? "—" : `${(stats.ctr * 100).toFixed(1)}%`;
