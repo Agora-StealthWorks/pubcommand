@@ -12,9 +12,13 @@ import { tenantDb } from "@pubcommand/db";
 import { loadOptions } from "@/features/calendar/options";
 import { AIRTABLE_SYNC_ENABLED, CUB_COLLECTOR_ENABLED } from "../../../../../../../../../modules/editorial/features";
 import { AirtablePanel, EmailsPanel, OptionsPanel, TrashPanel } from "@/features/calendar/setup-panels";
+import { needsLinking } from "@/features/calendar/needs-linking";
+import { NeedsLinkingPanel } from "@/features/calendar/needs-linking-panel";
+import { loadCalendarRegistry } from "@/features/calendar/registry-links";
 
 const ALL_SETUP_TABS = [
   ["general", "Publications and channels"],
+  ["links", "Needs linking"],
   ["options", "Field options"],
   ["emails", "Emails"],
   ["trash", "Trash"],
@@ -46,11 +50,14 @@ export default async function SetupPage({ params, searchParams }: { params: Prom
     </nav>
   );
   if (tab !== "general") {
+    const registry = tab === "links" ? await loadCalendarRegistry(ctx.resolved.id, ctx.brand.id) : null;
+    const linkItems = registry ? await needsLinking(ctx.resolved.id, ctx.brand.id, registry) : [];
     const [options, saved] = tab === "options" ? await Promise.all([loadOptions(ctx.resolved.id, ctx.brand.id), tenantDb(ctx.resolved.id).calendarFieldOption.findMany({ where: { brandId: ctx.brand.id }, select: { field: true }, distinct: ["field"] })]) : [null, []];
     return (
       <div className="max-w-4xl space-y-5">
         <Flash error={query.error} notice={query.notice} />
         {tabs}
+        {tab === "links" && registry ? <NeedsLinkingPanel items={linkItems} registry={registry} publications={publications.filter((p) => p.active)} canWrite={ctx.canWrite} /> : null}
         {tab === "options" && options ? <OptionsPanel options={options} canWrite={ctx.canWrite} customized={new Set(saved.map((r) => r.field))} /> : null}
         {tab === "emails" ? <EmailsPanel organizationId={ctx.resolved.id} brandId={ctx.brand.id} canWrite={ctx.canWrite} /> : null}
         {tab === "trash" ? <TrashPanel organizationId={ctx.resolved.id} brandId={ctx.brand.id} canWrite={ctx.canWrite} /> : null}

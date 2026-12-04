@@ -80,6 +80,10 @@ model CalendarEvent {
   calendarPromoId String?        @map("calendar_promo_id") @db.Uuid
   /// The promo project this event is for (promo_projects.id). Replaces calendarPromoId at the switch-over.
   promoProjectId String?         @map("promo_project_id") @db.Uuid
+  /// The registry publication this event is for (ispy_publications.id; the organization's own). Name read from it.
+  publicationId  String?         @map("publication_id") @db.Uuid
+  /// An editor kept the leftover host text as typed on Setup → Needs linking (null: it still needs a look).
+  linksReviewedAt DateTime?      @map("links_reviewed_at")
   airtableId     String?         @map("airtable_id")
   /// Last successful write-back or pull for this row.
   airtableSyncedAt DateTime?     @map("airtable_synced_at")
@@ -96,6 +100,8 @@ model CalendarEvent {
   @@index([promoId])
   @@index([calendarPromoId])
   @@index([promoProjectId])
+  @@index([publicationId])
+  @@unique([id, organizationId])
   @@map("calendar_events")
 }
 
@@ -122,6 +128,13 @@ model CalendarIssue {
   calendarPromoId String?            @map("calendar_promo_id") @db.Uuid
   /// The promo project this issue is for (promo_projects.id). Replaces calendarPromoId at the switch-over.
   promoProjectId  String?            @map("promo_project_id") @db.Uuid
+  /// The registry guru this issue is by (ispy_gurus.id; the organization's own). `writer` keeps only a writer who is
+  /// not a registry guru.
+  guruId          String?            @map("guru_id") @db.Uuid
+  /// The registry list it mails to (ispy_lists.id, a list of the issue's registry publication).
+  listId          String?            @map("list_id") @db.Uuid
+  /// An editor kept the leftover writer text as typed on Setup → Needs linking (null: it still needs a look).
+  linksReviewedAt DateTime?          @map("links_reviewed_at")
   airtableId      String?            @map("airtable_id")
   airtableSyncedAt DateTime?         @map("airtable_synced_at")
   brainTaughtAt   DateTime?          @map("brain_taught_at")
@@ -138,7 +151,24 @@ model CalendarIssue {
   @@index([promoId])
   @@index([calendarPromoId])
   @@index([promoProjectId])
+  @@index([guruId])
+  @@index([listId])
   @@map("calendar_issues")
+}
+
+/// A registry guru (ispy_gurus.id, the organization's own) who hosts an event. The name is read from the guru.
+/// calendar_events.hosts keeps only guest hosts who are not registry gurus.
+model CalendarEventGuru {
+  eventId        String   @map("event_id") @db.Uuid
+  guruId         String   @map("guru_id") @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  sortOrder      Int      @default(0) @map("sort_order")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@id([eventId, guruId])
+  @@index([organizationId])
+  @@index([guruId])
+  @@map("calendar_event_gurus")
 }
 
 /// ESP send stats matched onto one issue. Rates are ratios (0.0423 = 4.23%).

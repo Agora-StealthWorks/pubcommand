@@ -1,6 +1,7 @@
 import { Button, Input, Textarea } from "@pubcommand/ui";
 import type { LoadedIssue, PublicationView } from "./data";
 import type { FormExtras } from "./options";
+import { IssuePeoplePickers } from "./registry-pickers";
 import { Field, OptionSelect, PromoSelect } from "./ui";
 
 export function IssueForm({
@@ -50,9 +51,14 @@ export function IssueForm({
           ))}
         </datalist>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Writer">
-            <Input name="writer" maxLength={120} defaultValue={i?.writer ?? ""} />
-          </Field>
+          <IssuePeoplePickers
+            registry={extras.registry}
+            guru={loaded?.guru ?? null}
+            list={loaded?.list ?? null}
+            registryPublicationId={loaded?.registryPublication?.id ?? null}
+            writer={i?.writer ?? null}
+            unreviewed={Boolean(i && !i.linksReviewedAt)}
+          />
           <Field label="Offer">
             <Input name="offer" maxLength={300} defaultValue={i?.offer ?? ""} />
           </Field>

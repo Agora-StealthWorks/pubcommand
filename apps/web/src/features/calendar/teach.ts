@@ -3,6 +3,7 @@ import { eventBrainNote, issueBrainNote } from "../../../../../modules/editorial
 import { toDay } from "../../../../../modules/editorial/dates";
 import { teachBrain } from "../brain/teach";
 import { eventDates } from "./events";
+import { eventGurus, guruNames } from "./registry-links";
 
 const FOLDER = "Marketing Calendar";
 
@@ -13,6 +14,8 @@ export async function teachIssue(input: { organizationId: string; brandId: strin
     const issue = await db.calendarIssue.findFirst({ where: { id: input.issueId, deletedAt: null }, include: { stat: true } });
     if (!issue) return;
     const pub = await db.calendarPublication.findFirst({ where: { brandId: issue.brandId, code: issue.publicationCode }, select: { name: true } });
+    // The writer is the linked registry guru (name read now), else the typed writer.
+    const guru = issue.guruId ? (await guruNames([issue.guruId])).get(issue.guruId) : null;
     const note = issueBrainNote({
       title: issue.title,
       publicationCode: issue.publicationCode,
@@ -20,7 +23,7 @@ export async function teachIssue(input: { organizationId: string; brandId: strin
       mailDate: toDay(issue.mailDate),
       status: issue.status,
       issueType: issue.issueType,
-      writer: issue.writer,
+      writer: guru ?? issue.writer,
       subjectLines: issue.subjectLines,
       offer: issue.offer,
       notes: issue.notes,
@@ -49,6 +52,8 @@ export async function teachEvent(input: { organizationId: string; brandId: strin
     const db = tenantDb(input.organizationId);
     const event = await db.calendarEvent.findFirst({ where: { id: input.eventId, deletedAt: null } });
     if (!event) return;
+    // Hosts: the linked registry gurus (names read now), then the guest hosts.
+    const gurus = (await eventGurus(input.organizationId, [event.id])).get(event.id) ?? [];
     const note = eventBrainNote({
       ...eventDates(event),
       name: event.name,
@@ -57,7 +62,7 @@ export async function teachEvent(input: { organizationId: string; brandId: strin
       format: event.format,
       startTime: event.startTime,
       channels: event.channels,
-      hosts: event.hosts,
+      hosts: [...gurus.map((g) => g.name), ...event.hosts],
       offer: event.offer,
       notes: event.notes,
       recurring: Boolean(event.seriesId),

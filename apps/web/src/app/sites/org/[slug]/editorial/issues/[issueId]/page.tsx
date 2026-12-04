@@ -40,13 +40,13 @@ export default async function IssuePage({
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted">
-            <PubChip code={i.publicationCode} color={pub?.color} /> {pub?.name ?? "Unknown publication"}
+            <PubChip code={i.publicationCode} color={pub?.color} /> {loaded.registryPublication?.name ?? pub?.name ?? "Unknown publication"}
           </p>
           <h2 className="mt-1 break-words [overflow-wrap:anywhere] text-2xl font-semibold tracking-tight">{i.title}</h2>
           <p className="mt-1 text-sm text-muted">
             {mailDate ? `Mails ${fmtDayFull(mailDate)}` : "No mail date"} · {i.status}
             {i.issueType ? ` · ${i.issueType}` : ""}
-            {i.writer ? ` · ${i.writer}` : ""}
+            {loaded.guru || i.writer ? ` · ${[loaded.guru?.name, i.writer].filter(Boolean).join(", ")}` : ""}
           </p>
         </div>
         {ctx.canWrite ? (
@@ -110,6 +110,14 @@ export default async function IssuePage({
           <div className="sm:col-span-2">
             <dt className="text-muted">Subject lines</dt>
             <dd className="mt-1 space-y-1">{i.subjectLines.length ? i.subjectLines.map((line) => <p key={line} className="break-words [overflow-wrap:anywhere] font-medium">{line}</p>) : "—"}</dd>
+          </div>
+          <div>
+            <dt className="text-muted">Guru</dt>
+            <dd className="font-medium">{loaded.guru?.name ?? "—"}</dd>
+          </div>
+          <div>
+            <dt className="text-muted">List</dt>
+            <dd className="font-medium">{loaded.list?.name ?? "—"}</dd>
           </div>
           <div>
             <dt className="text-muted">Offer</dt>

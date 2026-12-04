@@ -23,7 +23,53 @@ promo's launch or targeted date), `calendar_delete` (events and issues to the tr
 them), `calendar_trash` and `calendar_restore`. Organization agents need `editorial.read` to read and
 `editorial.write` to change, in their own organization's brands; platform agents name the organization and change
 only with "Can make admin changes". Stages and statuses must be from the brand's lists, and a promo's publication and
-gurus must match Publication Setup records (unknown names are refused).
+gurus must match Publication Setup records (unknown names are refused). Events take `publication` (a registry
+publication: id, pub code or name) and `gurus` (host gurus: registry ids or names, the whole list), with `hosts` for
+guest hosts; issues take `guru` (registry id or name), `writer` (only someone who is not a guru) and `list` (a registry
+list of the issue's publication: id or name). Registry names must be the organization's own records and are refused
+otherwise (an ambiguous name asks for the id); `calendar_options` lists them under `registry` (publications, gurus,
+lists). `calendar_get` returns the links with names read from the registry.
+
+## Registry links on events and issues
+
+Events and issues link the **Publications registry** by id (`docs/DATA-MODEL.md` "Calendar events and issues"),
+limited to the organization's own records: the publications of its linked publisher(s) in this brand (or with no
+brand; `organizationPublications`), the gurus under its publishers or on its publications, and the live lists of the
+brand's publications (`features/calendar/registry-links.ts` `loadCalendarRegistry`). Names are read from the records
+when shown; nothing keeps a copy.
+
+| Record | Link | Picker |
+| --- | --- | --- |
+| Event | `calendar_events.publication_id` → `ispy_publications` (optional) | **Publication** |
+| Event | `calendar_event_gurus` (event, registry guru, order) | **Hosts** (tick gurus) |
+| Event | `calendar_events.hosts` keeps only guest hosts who are not gurus | **Guest hosts** (typed) |
+| Issue | `calendar_issues.publication_code` → its Publication Setup record (unchanged); the registry publication is read through `ispy_publications.linked_calendar_publication_id` | **Publication** |
+| Issue | `calendar_issues.guru_id` → `ispy_gurus` | **Guru** |
+| Issue | `calendar_issues.writer` keeps only a writer who is not a guru | **Writer (if not a guru)** (typed) |
+| Issue | `calendar_issues.list_id` → `ispy_lists`, a list of the issue's registry publication | **List** |
+
+- Saves (`records.ts`, rules in `registry-links-core.ts`) accept only those records, plus whatever the record already
+  links (so a save never drops a link the picker no longer offers). A typed guest host or writer that names exactly one
+  of the organization's gurus (name or alias, `normalizeName`) becomes the link and leaves the text. A list that is not
+  one of the issue's publication is refused with a message. Host gurus go with the edit's series scope (this
+  occurrence, or it and the later ones), and new occurrences of a repeating event take the hosts of the latest
+  occurrence; the publication travels in the series profile like the other shared fields.
+- **Setup → Needs linking** (`/editorial/setup?tab=links`, `needs-linking.ts`): guest host names and typed writers
+  nobody has reviewed, and issues whose publication code is none of the brand's Publication Setup publications. An
+  editor (`editorial.write`) picks the guru or publication (the name becomes the link; "Possible matches" first) or
+  clicks **Keep as typed** (`links_reviewed_at`). Typed text that changes later goes back on the list. Nothing there
+  creates a registry record. Audited `calendar.event.links_changed`, `calendar.issue.links_changed`,
+  `calendar.<kind>.links_kept`; create and update audits carry the publication, guru and list ids when they change.
+- Registry upkeep keeps the links: merging gurus, publications (and their twin lists) or lists repoints them
+  (`features/ispy/merge.ts`, series profiles too); removing a publication or a guru clears them and Undo puts them back
+  (`features/publications/bulk.ts`); removing a list clears issues' `list_id`.
+- Readers show names from the records: list rows and the calendar show host gurus then guest hosts, and the issue's
+  guru (else its typed writer); Brain notes, analytics and the AI tools do the same.
+- Migration `20261206110000_calendar_registry_links` added the columns and ran `calendar_registry_link_records()`:
+  each host name and each issue writer that equals exactly one of the organization's gurus (name or alias, case and
+  punctuation ignored) became a link; the rest stayed as text and is on Needs linking. Test:
+  `packages/db/src/calendar-registry-links.test.ts`; pickers, review list, merges and removals:
+  `apps/web/src/features/calendar/registry-links.test.ts`.
 
 ## Pure logic (unit tested in `calendar.test.ts`)
 
