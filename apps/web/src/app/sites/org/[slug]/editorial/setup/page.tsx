@@ -10,8 +10,8 @@ import { canManagePublications } from "@/features/pubsetup/module";
 import { Field, PubChip, Section } from "@/features/calendar/ui";
 import { tenantDb } from "@pubcommand/db";
 import { loadOptions } from "@/features/calendar/options";
-import { AIRTABLE_SYNC_ENABLED, CUB_COLLECTOR_ENABLED } from "../../../../../../../../../modules/editorial/features";
-import { AirtablePanel, EmailsPanel, OptionsPanel, TrashPanel } from "@/features/calendar/setup-panels";
+import { CUB_COLLECTOR_ENABLED } from "../../../../../../../../../modules/editorial/features";
+import { EmailsPanel, OptionsPanel, TrashPanel } from "@/features/calendar/setup-panels";
 import { needsLinking, needsLinkingCount } from "@/features/calendar/needs-linking";
 import { TabLink } from "@/components/tab-link";
 import { NeedsLinkingPanel } from "@/features/calendar/needs-linking-panel";
@@ -23,11 +23,10 @@ const ALL_SETUP_TABS = [
   ["options", "Field options"],
   ["emails", "Emails"],
   ["trash", "Trash"],
-  ["airtable", "Airtable"],
 ] as const;
 type SetupTab = (typeof ALL_SETUP_TABS)[number][0];
-// Emails are CUB Collector emails only; both tabs come back with their feature flags.
-const SETUP_TABS = ALL_SETUP_TABS.filter(([key]) => (key !== "emails" || CUB_COLLECTOR_ENABLED) && (key !== "airtable" || AIRTABLE_SYNC_ENABLED));
+// Emails are CUB Collector emails only; the tab comes back with its feature flag.
+const SETUP_TABS = ALL_SETUP_TABS.filter(([key]) => key !== "emails" || CUB_COLLECTOR_ENABLED);
 
 export default async function SetupPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ error?: string; notice?: string; tab?: string }> }) {
   const { slug } = await params;
@@ -68,7 +67,6 @@ export default async function SetupPage({ params, searchParams }: { params: Prom
         {tab === "options" && options ? <OptionsPanel options={options} canWrite={ctx.canWrite} customized={new Set(saved.map((r) => r.field))} /> : null}
         {tab === "emails" ? <EmailsPanel organizationId={ctx.resolved.id} brandId={ctx.brand.id} canWrite={ctx.canWrite} /> : null}
         {tab === "trash" ? <TrashPanel organizationId={ctx.resolved.id} brandId={ctx.brand.id} canWrite={ctx.canWrite} /> : null}
-        {tab === "airtable" ? <AirtablePanel organizationId={ctx.resolved.id} brandId={ctx.brand.id} canWrite={ctx.canWrite} /> : null}
       </div>
     );
   }

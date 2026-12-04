@@ -7,8 +7,6 @@ import { normalizeScope, type SeriesScope } from "../../../../../modules/editori
 import { validateEventDates } from "../../../../../modules/editorial/stages";
 import { parseTickers } from "../../../../../modules/editorial/tickers";
 import { type TrashKind } from "../../../../../modules/editorial/trash";
-import { AIRTABLE_SYNC_ENABLED } from "../../../../../modules/editorial/features";
-import { pushRecord } from "./airtable-sync";
 import { field, int, list, money, optional, time, url } from "./context";
 import { createEvent, deleteEvent, parseRepeat, updateEvent, type EventInput } from "./events";
 import { loadOptions } from "./options";
@@ -157,20 +155,17 @@ function snapshot(p: PromoInput | LoadedPromo): PromoSnapshot {
   return { name: p.name, stage: p.stage, promoType: p.promoType, format: p.format, product: p.product, writers: p.writers, gurus, launchDate: p.launchDate, launchEstimated: p.launchEstimated, targetedDate: p.targetedDate };
 }
 
-// ── after the response: Brain notes and the Airtable write-back ─────────────
+// ── after the response: Brain notes ─────────────────────────────────────────
 
 export function teachEventsLater(scope: CalendarScope, ids: string[]) {
   after(async () => {
     for (const id of ids.slice(0, 30)) await teachEvent({ organizationId: scope.organizationId, brandId: scope.brandId, eventId: id, actorId: scope.actorId });
-    // Airtable write-back (soft-fail, logged); the sync job retries anything left over. Off for now.
-    if (AIRTABLE_SYNC_ENABLED) for (const id of ids.slice(0, 100)) await pushRecord({ organizationId: scope.organizationId, brandId: scope.brandId, entity: "event", id });
   });
 }
 
 export function issueSavedLater(scope: CalendarScope, issueId: string) {
   after(async () => {
     await teachIssue({ organizationId: scope.organizationId, brandId: scope.brandId, issueId, actorId: scope.actorId });
-    if (AIRTABLE_SYNC_ENABLED) await pushRecord({ organizationId: scope.organizationId, brandId: scope.brandId, entity: "issue", id: issueId });
   });
 }
 
