@@ -1,0 +1,85 @@
+// Calendar sync (modules/editorial README "Calendar sync"): private subscribe (ICS) links and direct sync to a
+// Microsoft 365 or Google calendar. Code: apps/web/src/features/calendar/sync, modules/editorial/sync.
+
+/// A person's private subscribe (ICS) link for one brand, or every brand they can see (brand_id null).
+/// Only a SHA-256 hash of the token is stored: the link is shown once, when it is made.
+model CalendarFeedToken {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  /// Null = every brand of the organization the person may see.
+  brandId        String?   @map("brand_id") @db.Uuid
+  tokenHash      String    @unique @map("token_hash")
+  /// The first characters of the token, so people can tell their links apart.
+  prefix         String
+  createdAt      DateTime  @default(now()) @map("created_at")
+  lastUsedAt     DateTime? @map("last_used_at")
+  revokedAt      DateTime? @map("revoked_at")
+  revokedById    String?   @map("revoked_by_id") @db.Uuid
+
+  @@index([organizationId, userId, revokedAt])
+  @@map("calendar_feed_tokens")
+}
+
+/// A Microsoft 365 or Google calendar the Calendar's dates are pushed to. It syncs what the person who
+/// connected it may see (re-checked every run). Tokens are encrypted with AUTH_SECRET.
+model CalendarSyncConnection {
+  id              String             @id @default(uuid()) @db.Uuid
+  organizationId  String             @map("organization_id") @db.Uuid
+  /// The person who connected it; the brands synced are limited to what they may see.
+  userId          String             @map("user_id") @db.Uuid
+  /// microsoft | google
+  provider        String
+  accountEmail    String             @map("account_email")
+  /// The remote calendar (null until one is picked).
+  calendarId      String?            @map("calendar_id")
+  calendarName    String?            @map("calendar_name")
+  /// Every brand the person may see (brand_ids ignored).
+  allBrands       Boolean            @default(false) @map("all_brands")
+  /// The brands synced when all_brands is off (brands.id).
+  brandIds        String[]           @default([]) @map("brand_ids") @db.Uuid
+  refreshTokenEnc String             @map("refresh_token_enc")
+  accessTokenEnc  String?            @map("access_token_enc")
+  tokenExpiresAt  DateTime?          @map("token_expires_at")
+  /// choose_calendar | active | paused | needs_reconnect
+  status          String             @default("choose_calendar")
+  /// A save asked for a sync; the next run (within a minute) picks it up.
+  syncRequestedAt DateTime?          @map("sync_requested_at")
+  /// Claim of a running sync (taken over when older than a few minutes).
+  syncStartedAt   DateTime?          @map("sync_started_at")
+  lastSyncedAt    DateTime?          @map("last_synced_at")
+  lastError       String?            @map("last_error")
+  /// { created, updated, deleted, failed } of the last run.
+  lastCounts      Json?              @map("last_counts")
+  /// Back-off: no run before this time (after an error, or a provider's Retry-After). Saves do not skip it.
+  retryAfter      DateTime?          @map("retry_after")
+  /// Failed runs in a row (the back-off doubles with each, up to an hour).
+  failureCount    Int                @default(0) @map("failure_count")
+  createdAt       DateTime           @default(now()) @map("created_at")
+  updatedAt       DateTime           @updatedAt @map("updated_at")
+  items           CalendarSyncItem[]
+
+  @@index([organizationId, userId])
+  @@index([status, lastSyncedAt])
+  @@map("calendar_sync_connections")
+}
+
+/// Which remote event a calendar item became, so edits update the same event and deletes remove it.
+model CalendarSyncItem {
+  id             String                 @id @default(uuid()) @db.Uuid
+  organizationId String                 @map("organization_id") @db.Uuid
+  connectionId   String                 @map("connection_id") @db.Uuid
+  connection     CalendarSyncConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  /// "event:<id>", "issue:<id>" or "launch:<id>"
+  itemKey        String                 @map("item_key")
+  remoteId       String                 @map("remote_id")
+  /// Hash of what was sent; a different hash means the remote event needs an update.
+  contentHash    String                 @map("content_hash")
+  /// The item's last day when sent: items that end before the sync window are left in place.
+  endsOn         DateTime               @map("ends_on") @db.Date
+  syncedAt       DateTime               @default(now()) @map("synced_at")
+
+  @@unique([connectionId, itemKey])
+  @@index([organizationId])
+  @@map("calendar_sync_items")
+}

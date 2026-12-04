@@ -119,6 +119,12 @@ Results come by themselves from **Reporting → Mailings** (the daily mailing sh
 
 An AI assistant connected to PubCommand (see **AI Agents MCP**) can also add, move, edit and remove events, issues and promos for you, with the same rights you have.
 
+## See it in Outlook, Google or Apple Calendar
+
+Press **⟳ Sync** on the Calendar view to connect a Microsoft 365 or Google calendar (changes show up within a minute)
+or to make a private subscribe link for any calendar app. Step by step: the tutorial "See the Calendar in Outlook,
+Google or Apple Calendar".
+
 ## Troubleshooting
 
 | What's happening | What to do |

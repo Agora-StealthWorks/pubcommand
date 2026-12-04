@@ -180,6 +180,17 @@ describe("calendar registry links: review fixes (database)", async () => {
     expect(await row()).toMatchObject({ unknownCode: "QQ" });
   });
 
+  it("shows linked gurus' names in Calendar sync (hosts, writer), read from the registry", async () => {
+    const { loadSyncEntries } = await import("./sync/entries");
+    const made = await createEventRecord(scope(), form({ name: "Synced live", eventDate: "2027-02-01", guruIds: [ids.guru1!], hosts: "Guest Speaker" }));
+    const iss = await createIssueRecord(scope(), form({ title: "Synced issue", publicationCode: "RX", mailDate: "2027-02-01", guruId: ids.guru2! }));
+    if (!made.ok || !iss.ok) throw new Error("not saved");
+    const entries = await loadSyncEntries(ids.org!, `crr-${sfx}`, [{ id: ids.brand!, name: "Review" }], "2027-01-31", "2027-02-02");
+    const ev = entries.find((e) => e.key === `event:${made.id}`);
+    expect(ev?.description).toContain(`Review Guru One ${S}, Guest Speaker`);
+    expect(entries.find((e) => e.key === `issue:${iss.id}`)?.description).toContain(`Review Guru Two ${S}`);
+  });
+
   it("Undo of a guru removal never overwrites a writer typed after the removal", async () => {
     const untouched = await createIssueRecord(scope(), form({ title: "Untouched", publicationCode: "RX", guruId: ids.guru3! }));
     const retyped = await createIssueRecord(scope(), form({ title: "Retyped", publicationCode: "RX", guruId: ids.guru3! }));
