@@ -69,7 +69,7 @@ export function WeekStrip({
               <ul className="flex flex-col gap-2 p-2.5">
                 {day.events.map((e) => (
                   <li key={e.id} className="flex items-start gap-1.5 rounded-md border border-line bg-white py-2 pl-2.5 pr-2" style={{ borderLeft: `5px solid ${eventTypeColor(e.eventType)}` }}>
-                    <Link href={other(e) ? `/editorial/open?kind=event&id=${e.id}` : `/editorial/events/${e.id}`} className="min-w-0 flex-1 hover:underline">
+                    <Link prefetch={false} href={other(e) ? `/editorial/open?kind=event&id=${e.id}` : `/editorial/events/${e.id}`} className="min-w-0 flex-1 hover:underline">
                       <span className="block break-words [overflow-wrap:anywhere] text-sm font-semibold leading-snug">{e.name}</span>
                       {e.eventType || e.format ? <span className="mt-0.5 block text-xs text-muted">{e.eventType ?? e.format}</span> : null}
                     </Link>

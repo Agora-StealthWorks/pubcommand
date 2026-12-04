@@ -26,5 +26,9 @@ export async function register() {
       .catch((error: unknown) => console.warn("[promo-model] model versions failed", error))
       .then(() => ensurePromoModelNotes())
       .catch((error: unknown) => console.warn("[promo-model] brain notes failed", error));
+    // Calendar promos made during the deploy window become promo projects (idempotent; cheap when none are left), and
+    // old calendar promo Brain notes of draft promos are retired. Never blocks boot.
+    const { ensurePromoProjectsSwitchedOver } = await import("./features/promo-projects/switch-over");
+    void ensurePromoProjectsSwitchedOver().catch((error: unknown) => console.warn("[promo-projects] switch-over check failed", error));
   }
 }

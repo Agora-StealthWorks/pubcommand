@@ -6,6 +6,7 @@ import { fromDay, isDay, toDay } from "../../../../../modules/editorial/dates";
 import { launchFormat } from "../../../../../modules/editorial/promos";
 import { projectDate, projectSchedulable, type StageRow } from "../../../../../modules/editorial/projects";
 import { teachProjectLater } from "./brain";
+import { withRaceMessage } from "./race";
 import { syncCalendarsSoon } from "../calendar/sync/soon";
 import { eventGuruIds, setEventGurus } from "../calendar/registry-links";
 import { brandStages, loadProject, projectMembers, publicationInfo, type LoadedProject } from "./data";
@@ -84,7 +85,12 @@ function audit(scope: ProjectScope, action: string, targetId: string, metadata?:
  * A new promo project without a copy platform ("+ Promo project"): its promo starts as a draft (own organization
  * only, never in the Brain), in the chosen stage of the brand's list. The person creating it owns it.
  */
+/** createProject with races (P2002, P2003) answered with a plain message. */
 export async function createProject(scope: ProjectScope, input: ProjectInput & { stageId: string; copywriterIds: string[] }): Promise<{ ok: true; id: string; promoId: string; launchEvent: boolean } | Fail> {
+  return withRaceMessage(() => createProjectOnce(scope, input));
+}
+
+async function createProjectOnce(scope: ProjectScope, input: ProjectInput & { stageId: string; copywriterIds: string[] }): Promise<{ ok: true; id: string; promoId: string; launchEvent: boolean } | Fail> {
   if (!input.title.trim()) return { ok: false, error: "Give the promo a title." };
   const dateError = checkDates(input);
   if (dateError) return { ok: false, error: dateError };
@@ -222,7 +228,12 @@ export async function updateProject(scope: ProjectScope, loaded: LoadedProject, 
  * Move a project to another stage of its brand's list. Reaching a stage that opens the copy stamps copy_opened_at
  * (it stays). Going live at the launch stage is the Go Live step (built next); the launch event is kept in step here.
  */
+/** moveProjectStage with races (P2002, P2003) answered with a plain message. */
 export async function moveProjectStage(scope: ProjectScope, loaded: LoadedProject, stageId: string): Promise<{ ok: true; changed: boolean; stage: StageRow } | Fail> {
+  return withRaceMessage(() => moveProjectStageOnce(scope, loaded, stageId));
+}
+
+async function moveProjectStageOnce(scope: ProjectScope, loaded: LoadedProject, stageId: string): Promise<{ ok: true; changed: boolean; stage: StageRow } | Fail> {
   const to = loaded.stages.find((s) => s.id === stageId);
   if (!to) return { ok: false, error: "Pick a stage from this brand's list." };
   if (to.id === loaded.stage.id) return { ok: true, changed: false, stage: to };
@@ -243,7 +254,12 @@ export async function moveProjectStage(scope: ProjectScope, loaded: LoadedProjec
 }
 
 /** Add a person (copywriter by default) to the project. Only active members of the organization. */
+/** addProjectPerson with races (P2002, P2003) answered with a plain message. */
 export async function addProjectPerson(scope: ProjectScope, loaded: LoadedProject, userId: string, role: "copywriter" | "editor" | "viewer"): Promise<{ ok: true; name: string } | Fail> {
+  return withRaceMessage(() => addProjectPersonOnce(scope, loaded, userId, role));
+}
+
+async function addProjectPersonOnce(scope: ProjectScope, loaded: LoadedProject, userId: string, role: "copywriter" | "editor" | "viewer"): Promise<{ ok: true; name: string } | Fail> {
   const member = (await projectMembers(scope.organizationId)).find((m) => m.userId === userId);
   if (!member) return { ok: false, error: "Pick a member of this organization." };
   if (loaded.project.people.some((p) => p.userId === userId)) return { ok: false, error: `${member.name} is already on this project.` };

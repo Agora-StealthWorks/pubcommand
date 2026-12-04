@@ -132,6 +132,8 @@ model Brand {
   promoVersions  PromoVersion[]
   copyLabComparisons CopyLabComparison[]
   knowledgePages KnowledgePage[]
+  /// The brand's own promo project stage list (none: it uses the organization default).
+  promoProjectStages PromoProjectStage[]
 
   @@unique([organizationId, slug])
   @@index([organizationId])

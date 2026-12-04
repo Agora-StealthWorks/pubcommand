@@ -94,7 +94,7 @@ export default async function TimelinePage({ params, searchParams }: { params: P
             {todayBar ? <div className="pointer-events-none absolute bottom-0 top-0 z-10 w-px bg-[#f04438]" style={{ left: `calc(200px + (100% - 200px) * ${todayBar.left / 100})` }} aria-hidden /> : null}
             {events.map((e) => (
               <div key={e.id} className="grid grid-cols-[200px_minmax(0,1fr)] border-b border-line last:border-b-0">
-                <Link href={itemHref("event", e.id, e.brandId, ctx.brand.id)} className="truncate px-3 py-2 text-sm font-medium hover:text-accent" title={e.name}>
+                <Link prefetch={false} href={itemHref("event", e.id, e.brandId, ctx.brand.id)} className="truncate px-3 py-2 text-sm font-medium hover:text-accent" title={e.name}>
                   {scope.all ? <span className="mr-1 text-xs font-normal text-muted">{scope.nameOf(e.brandId)} ·</span> : null}
                   {e.name}
                 </Link>
@@ -104,6 +104,7 @@ export default async function TimelinePage({ params, searchParams }: { params: P
                     if (!bar) return null;
                     return (
                       <Link
+                        prefetch={false}
                         key={span.stage}
                         href={itemHref("event", e.id, e.brandId, ctx.brand.id)}
                         title={`${STAGE_LABELS[span.stage]}: ${fmtDay(span.start)} – ${fmtDay(span.end)}`}
@@ -132,6 +133,7 @@ export default async function TimelinePage({ params, searchParams }: { params: P
                     if (!bar) return null;
                     return (
                       <Link
+                        prefetch={false}
                         key={i.id}
                         href={itemHref("issue", i.id, i.brandId, ctx.brand.id)}
                         title={`${scope.all ? `${scope.nameOf(i.brandId)} · ` : ""}${fmtDay(i.mailDate)} · ${i.title}`}

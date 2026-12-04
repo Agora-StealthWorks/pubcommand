@@ -1,6 +1,6 @@
 import { tenantDb } from "@pubcommand/db";
 import { fromDay, toDay } from "../../../../../../modules/editorial/dates";
-import { effectiveStages, projectDate, projectSchedulable } from "../../../../../../modules/editorial/projects";
+import { effectiveStages, ideaStageId, projectDate } from "../../../../../../modules/editorial/projects";
 import type { LaunchSource } from "../../../../../../modules/editorial/sync";
 import { loadStageRows, publicationInfo } from "../../promo-projects/data";
 
@@ -9,16 +9,14 @@ import { loadStageRows, publicationInfo } from "../../promo-projects/data";
  * with their promo's title and the registry publication's code.
  *
  * The date is the launch date, else the targeted date (marked estimated). Left out: projects taken off the Calendar,
- * the Idea stage (the first stage of the brand's list), closed stages that are not the launch stage (Tabled,
- * Cancelled) and Complete. `launchEventId` is the project's launch event; the feed shows the launch once (as a
+ * the Idea stage (the first stage of the brand's list) and every closed stage (Complete, Tabled, Cancelled, a closed
+ * launch stage), by the stage's flags, so renaming a stage changes nothing. `launchEventId` is the project's launch event; the feed shows the launch once (as a
  * launch), so that event is left out of the events.
  *
  * `id` keeps the old calendar promo's id for projects made by the switch-over, so feed and synced items keep their
  * UID; `projectId` is for the link. By name only: no copy, drafts or notes ever leave PubCommand.
  */
 export type LaunchDate = LaunchSource & { brandId: string; projectId: string; launchEventId: string | null };
-
-const COMPLETE = /^complete(d)?$/i;
 
 export async function loadLaunchDates(organizationId: string, brandIds: string[], from: string, to: string): Promise<LaunchDate[]> {
   if (!brandIds.length) return [];
@@ -45,6 +43,7 @@ export async function loadLaunchDates(organizationId: string, brandIds: string[]
         updatedAt: true,
         promo: { select: { title: true, publicationRefId: true, updatedAt: true } },
       },
+      orderBy: [{ launchDate: { sort: "asc", nulls: "last" } }, { targetedDate: { sort: "asc", nulls: "last" } }],
       take: 2000,
     }),
     loadStageRows(organizationId),
@@ -54,7 +53,7 @@ export async function loadLaunchDates(organizationId: string, brandIds: string[]
   const out: LaunchDate[] = [];
   for (const r of rows) {
     const stage = stageRows.find((s) => s.id === r.stageId);
-    if (!stage || COMPLETE.test(stage.name.trim()) || !projectSchedulable(stage, lists.get(r.brandId) ?? [])) continue;
+    if (!stage || stage.isClosed || stage.id === ideaStageId(lists.get(r.brandId) ?? [])) continue;
     const date = projectDate({ launchDate: toDay(r.launchDate), targetedDate: toDay(r.targetedDate), launchEstimated: r.launchEstimated });
     if (!date.day) continue;
     out.push({

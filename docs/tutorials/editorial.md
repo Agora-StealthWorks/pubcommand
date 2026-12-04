@@ -126,7 +126,7 @@ A promo that starts from a copy platform gets its project by itself when the pla
 
 ## Work on a promo project
 
-- **Move it to another stage:** pick the stage in the **Move to** list at the top. It moves at once, and the move is added to the **History**.
+- **Move it to another stage:** pick the stage in the **Move to** list at the top and click **Move**. The move is added to the **History**.
 - **Change the details:** click **Edit**, change the title, publication, gurus, dates or links, and click **Save**.
 - **Add people:** under **People**, pick a person and their part (copywriter, editor or shared with) and click **Add**. Click **✕** to take someone off.
 - **Copy platform** lists every version sent from Copy tools. Click **Open** to read one.

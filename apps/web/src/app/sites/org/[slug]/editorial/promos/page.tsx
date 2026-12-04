@@ -172,7 +172,7 @@ function ProjectCard({ row, color, href, brand }: { row: ProjectListRow; color?:
   const date = projectDate(row);
   return (
     <li>
-      <Link href={href} className="block px-4 py-3 hover:bg-canvas">
+      <Link prefetch={false} href={href} className="block px-4 py-3 hover:bg-canvas">
         <span className="block break-words font-medium [overflow-wrap:anywhere]">{row.title}</span>
         <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
           <StagePill stage={row.stage} />
@@ -207,7 +207,7 @@ function ProjectRow({ row, color, href, brand }: { row: ProjectListRow; color?: 
       <td className="px-3 py-2.5">{row.copywriters.join(", ") || "—"}</td>
       <td className="px-3 py-2.5">{row.gurus.join(", ") || "—"}</td>
       <td className="px-3 py-2.5 text-right">
-        <Link href={href} className="inline-flex min-h-9 items-center whitespace-nowrap rounded-md border border-line bg-white px-3 text-sm font-semibold hover:bg-canvas">
+        <Link prefetch={false} href={href} className="inline-flex min-h-9 items-center whitespace-nowrap rounded-md border border-line bg-white px-3 text-sm font-semibold hover:bg-canvas">
           See more
         </Link>
       </td>

@@ -15,7 +15,7 @@ describe("calendar settings by brand and the switch-over to promo projects", () 
   const db = new PrismaClient({ datasources: { db: { url: databaseUrl } } });
   const suffix = randomBytes(4).toString("hex");
   const ids = { plan: "", org: "", brand: "", brand2: "", user: "", role: "", publisher: "", publication: "", guru: "", setup: "", editor: "", analyzer: "" };
-  const cps = { future: "", past: "", linked: "", odd: "", deleted: "", cancelled: "", tabled: "", idea: "", dupe: "", twin: "", noWriters: "" };
+  const cps = { future: "", past: "", linked: "", odd: "", deleted: "", cancelled: "", tabled: "", idea: "", dupe: "", twin: "", noWriters: "", elsewhere: "", launchedTwin: "", crossBrand: "" };
   const existing = { dupe: "", twinA: "", twinB: "" };
   const run = async () => (await db.$queryRaw<{ n: number }[]>`SELECT public.promo_projects_from_calendar(${ids.org}::uuid) AS n`)[0]!.n;
   const project = (calendarPromoId: string) =>
@@ -59,6 +59,16 @@ describe("calendar settings by brand and the switch-over to promo projects", () 
     existing.twinA = (await db.promo.create({ data: { ...o, title: "Twin promo" } })).id;
     existing.twinB = (await db.promo.create({ data: { ...o, title: "Twin promo" } })).id;
     cps.twin = await cp({ name: "Twin promo", stage: "Writing", launchDate: day(-5) });
+    // The same title only in another brand: none is linked either.
+    await db.promo.create({ data: { organizationId: ids.org, brandId: ids.brand2, title: "Elsewhere promo" } });
+    cps.elsewhere = await cp({ name: "Elsewhere promo", stage: "Writing" });
+    // Two matches at the launch stage: "already launched".
+    await db.promo.create({ data: { ...o, title: "Launched twin" } });
+    await db.promo.create({ data: { ...o, title: "Launched twin" } });
+    cps.launchedTwin = await cp({ name: "Launched twin", stage: "Complete" });
+    // The analyzer promo it came from is in another brand: the project follows it, with a note.
+    const crossPromo = (await db.promo.create({ data: { organizationId: ids.org, brandId: ids.brand2, title: "Moved promo" } })).id;
+    cps.crossBrand = await cp({ name: "Moved promo", stage: "Writing", legacyPromoId: crossPromo });
     // Writers stored as NULL (older rows).
     cps.noWriters = await cp({ name: "No writers", stage: "Writing" });
     await db.$executeRaw`UPDATE calendar_promos SET writers = NULL WHERE id = ${cps.noWriters}::uuid`;
@@ -76,10 +86,10 @@ describe("calendar settings by brand and the switch-over to promo projects", () 
   });
 
   it("makes one project per live calendar promo, once", async () => {
-    expect(await run()).toBe(10);
+    expect(await run()).toBe(13);
     expect(await run()).toBe(0);
     expect(await project(cps.deleted)).toBeNull();
-    expect(await db.promoProject.count({ where: { organizationId: ids.org } })).toBe(10);
+    expect(await db.promoProject.count({ where: { organizationId: ids.org } })).toBe(13);
   });
 
   it("creates a draft promo for an upcoming calendar promo, linked to the registry publication and gurus", async () => {
@@ -111,8 +121,9 @@ describe("calendar settings by brand and the switch-over to promo projects", () 
     const linked = (await project(cps.linked))!;
     expect(linked.promoId).toBe(ids.analyzer);
     expect(linked.stage.name).toBe("Complete");
-    // The analyzer promo, Chip Launch and the twins existed; 8 new promos (the dupe and the linked one are reused).
-    expect(await db.promo.count({ where: { organizationId: ids.org } })).toBe(12);
+    // 8 promos existed (analyzer, Chip Launch, the twins, Elsewhere, the launched twins, Moved); 10 new ones (the dupe,
+    // the linked one and the moved one are reused).
+    expect(await db.promo.count({ where: { organizationId: ids.org } })).toBe(18);
     const odd = (await project(cps.odd))!;
     expect(odd.stage.name).toBe("Idea");
     expect(odd.activity.find((a) => a.kind === "imported")!.note).toContain('"Waiting on guru"');
@@ -135,7 +146,27 @@ describe("calendar settings by brand and the switch-over to promo projects", () 
     const twin = (await project(cps.twin))!;
     expect([existing.twinA, existing.twinB]).not.toContain(twin.promoId);
     expect(twin.promo.lifecycle).toBe("draft");
-    expect(twin.activity.find((a) => a.kind === "imported")!.note).toContain('2 promos are called "Twin promo"');
+    expect(twin.activity.find((a) => a.kind === "imported")!.note).toContain('2 promo(s) called "Twin promo" already exist: none was linked. Pick the right one before launch.');
+  });
+
+  it("links no promo when the title is only in another brand, and says so", async () => {
+    const p = (await project(cps.elsewhere))!;
+    expect(p.brandId).toBe(ids.brand);
+    expect(p.promo.title).toBe("Elsewhere promo");
+    expect(p.promo.brandId).toBe(ids.brand);
+    expect(p.activity.find((a) => a.kind === "imported")!.note).toContain("(some in another brand)");
+  });
+
+  it("words an ambiguous match at the launch stage as already launched", async () => {
+    const p = (await project(cps.launchedTwin))!;
+    expect(p.promo.lifecycle).toBe("draft");
+    expect(p.activity.find((a) => a.kind === "imported")!.note).toContain("Already launched: pick the matching promo.");
+  });
+
+  it("notes when the project's brand differs from the calendar promo's", async () => {
+    const p = (await project(cps.crossBrand))!;
+    expect(p.brandId).toBe(ids.brand2);
+    expect(p.activity.find((a) => a.kind === "imported")!.note).toContain("in another brand");
   });
 
   it("handles a calendar promo whose writers are NULL", async () => {

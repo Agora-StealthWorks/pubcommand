@@ -16,6 +16,7 @@ process.env.AUTH_SECRET ??= "calendar-sync-test-secret-0123456789";
 
 const { createFeedToken, findFeedToken, hashFeedToken, parseFeedToken, regenerateFeedToken, revokeFeedToken } = await import("./feed-tokens");
 const { serveFeed } = await import("./feed");
+const { loadLaunchDates } = await import("./launches");
 const { disconnect, dueConnections, NOT_YOURS, remoteCalendars, requestSyncNow, runConnectionSync, saveConnection, sealToken, setSyncTarget, togglePause } = await import("./connections");
 
 const suffix = randomBytes(4).toString("hex");
@@ -154,6 +155,12 @@ describe("calendar sync (database)", () => {
     expect(body).not.toContain("Tabled Launch");
     expect(body).not.toContain("Just An Idea");
     expect(body).not.toContain("Done Launch");
+    // Left out by the stage's flags, not its name: renaming the closed launch stage changes nothing.
+    await rawPrisma().promoProjectStage.updateMany({ where: { organizationId: ids.org, brandId: null, name: "Complete" }, data: { name: "Shipped" } });
+    const names = (await loadLaunchDates(ids.org, [ids.brand], "2000-01-01", "2100-01-01")).map((l) => l.name);
+    expect(names).toContain("Big Launch");
+    expect(names).not.toContain("Done Launch");
+    await rawPrisma().promoProjectStage.updateMany({ where: { organizationId: ids.org, brandId: null, name: "Shipped" }, data: { name: "Complete" } });
     expect(body).not.toContain("Gone Launch");
     // A switched-over project keeps its old calendar promo's UID; the link opens the project.
     expect(body).toContain(`UID:launch-${ids.legacy}@calendar.pubcommand`);

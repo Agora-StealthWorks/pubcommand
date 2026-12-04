@@ -12,6 +12,7 @@ model PromoProjectStage {
   organizationId String         @map("organization_id") @db.Uuid
   /// The brand whose own list this stage is in; null = the organization default list.
   brandId        String?        @map("brand_id") @db.Uuid
+  brand          Brand?         @relation(fields: [brandId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   name           String
   color          String         @default("#7f77dd")
   sortOrder      Int            @default(0) @map("sort_order")

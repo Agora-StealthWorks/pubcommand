@@ -63,9 +63,11 @@ ALTER TABLE "calendar_cub_rounds" ADD CONSTRAINT "calendar_cub_rounds_promo_proj
 -- ── The switch-over: every live calendar promo becomes one promo project ─────────────────────────────────────
 -- Idempotent (a calendar promo that already has a project is skipped). Returns how many projects it made.
 -- Its promo is the Promo Analyzer promo it was copied from (legacy_promo_id) when that still exists and has no
--- project, else the one promo with the same title and publication (or brand) and no project; otherwise a new promos
--- row: live when the calendar promo launched (launched/live/complete, the launch stage, or a past launch date in an
--- open stage past Idea), else a draft (own organization only). Several title matches: none is linked (noted). Publication: its Publication Setup record's one registry publication.
+-- project, else the one promo of the same brand with the same title (and publication, when it has one) and no project;
+-- otherwise a new promos row: live when the calendar promo launched (launched/live/complete, the launch stage, or a
+-- past launch date in an open stage past Idea), else a draft (own organization only). Several title matches, or one in
+-- another brand: none is linked (noted; "already launched" when it sits at the launch stage). A project whose brand
+-- differs from the calendar promo's gets a note. Publication: its Publication Setup record's one registry publication.
 -- Editors → registry gurus (pubsetup_editors.ispy_guru_id); copywriter names → members with that exact name. Stage: the
 -- same name in the brand's list (brand's own list, else the organization default); otherwise the first open stage,
 -- with the old stage and any unmatched names kept in the project's history. Events, issues and CUB rounds linked
@@ -92,6 +94,7 @@ DECLARE
   v_matches integer;
   v_match_id uuid;
   v_match_brand uuid;
+  v_elsewhere integer;
   v_first_stage uuid;
   v_stage_launch boolean;
   v_stage_closed boolean;
@@ -126,26 +129,37 @@ BEGIN
       IF v_promo_id IS NULL THEN v_brand_id := cp.brand_id; END IF;
     END IF;
 
-    -- Otherwise the one promo of the organization with the same title (trimmed, any case) and the same publication
-    -- (or, without a publication, the same brand) that has no project yet. Several such promos: link none (a person
-    -- picks), note it, and give the project a draft promo of its own.
+    -- Otherwise the one promo of the same brand with the same title (trimmed, any case), and the same publication
+    -- when it has one, that has no project yet. Several such promos, or one with that title in another brand: link
+    -- none (a person picks), note it below, and give the project a draft promo of its own.
+    v_matches := 0;
+    v_elsewhere := 0;
     IF v_promo_id IS NULL THEN
       -- draft-promos: "does a promo already exist for this calendar promo" includes drafts.
       SELECT count(*), (array_agg(p.id ORDER BY p.created_at))[1], (array_agg(p.brand_id ORDER BY p.created_at))[1]
       INTO v_matches, v_match_id, v_match_brand
       FROM promos p
-      WHERE p.organization_id = org AND p.deleted_at IS NULL
+      WHERE p.organization_id = org AND p.deleted_at IS NULL AND p.brand_id = cp.brand_id
         AND lower(trim(p.title)) = lower(trim(cp.name))
-        AND (CASE WHEN v_pub_id IS NOT NULL THEN p.publication_ref_id = v_pub_id ELSE p.brand_id = cp.brand_id END)
+        AND (v_pub_id IS NULL OR p.publication_ref_id = v_pub_id)
         AND NOT EXISTS (SELECT 1 FROM promo_projects pp WHERE pp.promo_id = p.id);
-      IF v_matches = 1 THEN
+      -- draft-promos: the same lookup in the organization's other brands.
+      SELECT count(*) INTO v_elsewhere
+      FROM promos p
+      WHERE p.organization_id = org AND p.deleted_at IS NULL AND p.brand_id <> cp.brand_id
+        AND lower(trim(p.title)) = lower(trim(cp.name))
+        AND (v_pub_id IS NULL OR p.publication_ref_id = v_pub_id)
+        AND NOT EXISTS (SELECT 1 FROM promo_projects pp WHERE pp.promo_id = p.id);
+      IF v_matches = 1 AND v_elsewhere = 0 THEN
         v_promo_id := v_match_id;
         v_brand_id := v_match_brand;
         v_notes := v_notes || 'Linked to the existing promo with the same title.'::text;
-      ELSIF v_matches > 1 THEN
+      ELSIF v_matches + v_elsewhere > 0 THEN
         v_ambiguous := true;
-        v_notes := v_notes || format('%s promos are called "%s": none was linked. Pick the right one before launch.', v_matches, cp.name);
       END IF;
+    END IF;
+    IF v_brand_id IS DISTINCT FROM cp.brand_id THEN
+      v_notes := v_notes || 'The promo it came from is in another brand, so this project is in that brand.'::text;
     END IF;
 
     -- The stage, by name, in the brand's effective list.
@@ -167,6 +181,14 @@ BEGIN
       ORDER BY s.sort_order LIMIT 1;
       IF v_stage_id IS NULL THEN CONTINUE; END IF;
       v_notes := v_notes || format('The old Calendar stage was "%s".', cp.stage);
+    END IF;
+
+    IF v_ambiguous THEN
+      v_notes := v_notes || format('%s%s promo(s) called "%s" already exist%s: none was linked. %s',
+        CASE WHEN v_stage_launch OR lower(trim(cp.stage)) IN ('launched', 'live', 'complete', 'completed') THEN 'Already launched: pick the matching promo. ' ELSE '' END,
+        v_matches + v_elsewhere, cp.name,
+        CASE WHEN v_elsewhere > 0 THEN ' (some in another brand)' ELSE '' END,
+        CASE WHEN v_stage_launch OR lower(trim(cp.stage)) IN ('launched', 'live', 'complete', 'completed') THEN '' ELSE 'Pick the right one before launch.' END);
     END IF;
 
     IF v_promo_id IS NULL THEN

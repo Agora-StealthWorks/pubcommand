@@ -1,5 +1,5 @@
 import { execSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { rawPrisma } from "@pubcommand/db";
 
@@ -15,7 +15,7 @@ vi.mock("../main-brain/learn", () => ({ learnUp: async () => undefined }));
 
 const { loadProject } = await import("./data");
 const { createProject, projectLinkOptions, updateProject } = await import("./records");
-const { teachProject } = await import("./brain");
+const { retireDraftCalendarPromoNotes, teachProject } = await import("./brain");
 
 const suffix = randomBytes(4).toString("hex");
 const db = rawPrisma();
@@ -129,8 +129,8 @@ describe("promo project saves", () => {
 
   it("teaches the Brain only once the promo is live, with no draft copy", async () => {
     const ref = `promo-project:${ids.project}`;
-    expect(await teachProject({ organizationId: ids.org, projectId: ids.project, actorId: ids.user })).toBe("skipped");
-    expect(await db.knowledgePage.count({ where: { organizationId: ids.org, sourceRef: ref } })).toBe(0);
+    expect(await teachProject({ organizationId: ids.org, projectId: ids.project, actorId: ids.user })).toBe("retired");
+    expect(await db.knowledgePage.count({ where: { organizationId: ids.org, sourceRef: ref, deletedAt: null } })).toBe(0);
     const project = await db.promoProject.findUniqueOrThrow({ where: { id: ids.project } });
     // draft-promos: the test turns its own draft promo live.
     await db.promo.update({ where: { id: project.promoId }, data: { lifecycle: "live", visibility: null, visibilitySource: "default" } });
@@ -140,5 +140,27 @@ describe("promo project saves", () => {
     expect(note.body).toContain("- **Stage:** Writing");
     expect(note.body).toContain(`Guru Two ${suffix}`);
     expect(note.brandId).toBe(ids.brand);
+  });
+
+  it("keeps one note per real thing: a switched-over project uses the old calendar promo's note, retired while a draft", async () => {
+    const legacy = randomUUID();
+    const writing = await db.promoProjectStage.findFirstOrThrow({ where: { organizationId: ids.org, brandId: null, name: "Writing" } });
+    const made = await createProject(scope(), { ...input({ title: "Old calendar promo", launchDate: null }), stageId: writing.id, copywriterIds: [] });
+    if (!made.ok) throw new Error(made.error);
+    await db.promoProject.update({ where: { id: made.id }, data: { legacyCalendarPromoId: legacy } });
+    const ref = `calendar-promo:${legacy}`;
+    // The note the old Calendar wrote before the switch-over.
+    const old = await db.knowledgePage.create({ data: { organizationId: ids.org, brandId: ids.brand, title: "Promo: Old calendar promo", slug: `old-${suffix}`, body: "old", source: "marketing-calendar", sourceRef: ref } });
+    expect(await retireDraftCalendarPromoNotes(ids.org)).toBe(1);
+    expect((await db.knowledgePage.findUniqueOrThrow({ where: { id: old.id } })).deletedAt).not.toBeNull();
+    expect(await db.auditLog.count({ where: { organizationId: ids.org, action: "brain.note.retired", targetId: old.id } })).toBe(1);
+    // Done once: nothing more to retire.
+    expect(await retireDraftCalendarPromoNotes(ids.org)).toBe(0);
+    // Live: the same note comes back, refreshed; no second note.
+    // draft-promos: the test turns its own draft promo live.
+    await db.promo.update({ where: { id: made.promoId }, data: { lifecycle: "live", visibility: null, visibilitySource: "default" } });
+    expect(await teachProject({ organizationId: ids.org, projectId: made.id, actorId: ids.user })).toBe("taught");
+    const notes = await db.knowledgePage.findMany({ where: { organizationId: ids.org, sourceRef: { in: [ref, `promo-project:${made.id}`] } } });
+    expect(notes.map((n) => [n.id, n.deletedAt])).toEqual([[old.id, null]]);
   });
 });

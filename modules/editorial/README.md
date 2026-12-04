@@ -194,8 +194,9 @@ Tables, rules and privacy: `docs/DATA-MODEL.md` ("Promo projects, drafts and Cop
   and its project in the chosen stage, owned by the person creating it, with copywriters (members with the
   Copywriter role are listed first). Projects started from a copy platform are made by Copy tools when it is sent.
 - **Project page** `/editorial/promos/<projectId>`: publication, stage, title and gurus; the **Move to** list moves
-  the project as soon as a stage is picked (a Move button without JavaScript; audited `promo_project.stage_changed`,
-  added to the history); the stage stepper; copy platform versions (open in Copy tools); research projects; launch
+  the project with its **Move** button (no move on change: keyboard arrows change the list; audited
+  `promo_project.stage_changed`, added to the history); the stage stepper; copy platform versions (open in Copy
+  tools); research projects; launch
   event, events and issues linked to it; dates; people (owner, copywriters, shared with; add and remove); history;
   Drafts last (placeholder: "Draft copy (coming next)"). On phones Dates and People come before History. **Edit**
   and **Take this project off the Calendar** (soft delete; the promo stays). A project in another brand opens after switching brand
@@ -208,9 +209,13 @@ Tables, rules and privacy: `docs/DATA-MODEL.md` ("Promo projects, drafts and Cop
   how projects show on the list, calendar and timeline.
 - **Editing keeps links**: the edit form and the agents always offer the promo's current publication and gurus as
   well as the brand's (`projectLinkOptions`), so a save that changes only a date never drops one.
-- **Brain**: `promo-project:<id>` note (brand Brain, folder "Marketing Calendar") with the stage, publication,
-  gurus, copywriters, dates and notes, written after each change for a project whose promo is live
-  (`features/promo-projects/brain.ts`). Never draft copy; a draft promo's project is taught once the promo is live.
+- **Brain**: one note per project (brand Brain, folder "Marketing Calendar") with the stage, publication, gurus,
+  copywriters, dates and notes, written after each change for a project whose promo is live
+  (`features/promo-projects/brain.ts`). Its key is the old `calendar-promo:<id>` for a switched-over project (one note
+  per real thing), else `promo-project:<id>`. Never draft copy: while the promo is a draft its note is retired (soft
+  delete, audited `brain.note.retired`) and it comes back when the promo is live. At boot
+  (`features/promo-projects/switch-over.ts`) calendar promos made during the deploy window are switched over, and old
+  `calendar-promo:*` notes of draft promos are retired once.
 - **CUB Collector**: new rounds link a promo project (`promo_project_id`); the picker lists the brand's projects
   in open stages.
 - Events and issues link to a project with **Promo project** on their forms (`promo_project_id`).
@@ -227,9 +232,11 @@ Tables, rules and privacy: `docs/DATA-MODEL.md` ("Promo projects, drafts and Cop
   items of another brand open after switching to it (`features/calendar/scope.ts`, `/editorial/open`).
 - **Switch-over**: migration `20261206100000_calendar_settings_projects` defines and runs
   `promo_projects_from_calendar(org)` for every organization: each live calendar promo becomes one project. Its
-  promo is the Promo Analyzer promo it came from, else the one promo with the same title (trimmed, any case) and
-  publication (or brand, without a publication) that has no project; with several matches none is linked (noted in
-  the history) and it gets a new draft promo. A new promo is live only when it launched (launched, live or complete,
+  promo is the Promo Analyzer promo it came from, else the one promo of the same brand with the same title
+  (trimmed, any case) and publication (when it has one) that has no project; with several matches, or one in another
+  brand, none is linked (noted in the history; "Already launched: pick the matching promo" at the launch stage) and it
+  gets a new draft promo. A project placed in another brand than its calendar promo (the promo it came from is there)
+  gets a note. The same function runs again at boot for calendar promos made during the deploy window. A new promo is live only when it launched (launched, live or complete,
   the launch stage, or a past launch date in an open stage past Idea); cancelled, tabled and idea promos stay drafts. Publication from its Publication Setup record's registry publication, gurus from its editors'
   registry gurus, copywriters by exact member name, stage by name (else the first open stage), with anything that did
   not match written into the project's history. Events, issues and CUB rounds get `promo_project_id`. Idempotent;
@@ -295,8 +302,8 @@ What is shown: live events on their own days (timed when they have a start time,
 PubCommand), issues on their mail date (publication code and title; never the body or subject lines), and promo
 promo launch dates from promo projects (the promo's title and its registry publication's code only: never copy,
 drafts or notes; the launch date, else the targeted date marked "est."). Projects at the Idea stage (the first of the
-brand's list), Complete, closed stages other than the launch stage (Tabled, Cancelled) and projects taken off the
-Calendar are left out. Each item links back to its PubCommand page. Launch dates are read through one adapter,
+brand's list), in any closed stage (Complete, Tabled, Cancelled, a closed launch stage; by the stage's flags, so a
+renamed stage changes nothing) and projects taken off the Calendar are left out. Each item links back to its PubCommand page. Launch dates are read through one adapter,
 `features/calendar/sync/launches.ts`; a project made by the switch-over keeps its old calendar promo's id as its UID,
 so feeds and synced calendars do not duplicate it, and a project's launch event is not shown twice. Saving, moving or
 removing a promo project also asks synced calendars to update.

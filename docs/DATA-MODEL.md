@@ -136,9 +136,11 @@ Research projects link optionally to an idea (`research_projects.idea_id`) and/o
 `promo_projects_from_calendar(org)` for every organization: each live `calendar_promos` row became one promo
 project (`legacy_calendar_promo_id`, so a second run changes nothing). Its promo is never a duplicate: the Promo
 Analyzer promo it came from (`legacy_promo_id`) when that exists and has no project, else the one promo of the
-organization with the same title (trimmed, any case) and the same publication (or, without one, the same brand) and no
-project. With several such promos none is linked, the project's history says so, and it gets a new draft promo for a
-person to sort out. A new promo (source `calendar`) is live only when the old promo launched: stage launched, live or
+calendar promo's brand with the same title (trimmed, any case) and the same publication (when it has one) and no
+project. With several such promos, or one with that title in another brand, none is linked, the project's history
+says so ("Already launched: pick the matching promo" when it sits at the launch stage), and it gets a new draft promo
+for a person to sort out. A project placed in another brand than its calendar promo gets a history note. The function
+runs again at boot (`features/promo-projects/switch-over.ts`) for calendar promos made during the deploy window. A new promo (source `calendar`) is live only when the old promo launched: stage launched, live or
 complete, the list's launch stage, or a launch date that has passed while it sat in an open stage past Idea.
 Cancelled, tabled and idea promos stay drafts. The publication is the one registry
 publication linked to its Publication Setup record; its Publication Setup editors become the registry gurus they

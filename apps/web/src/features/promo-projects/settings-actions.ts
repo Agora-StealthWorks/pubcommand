@@ -7,6 +7,7 @@ import { PLATFORM_EMAIL_KIND, cleanRecipients } from "../../../../../modules/cop
 import { cleanColor, cleanStageName } from "../../../../../modules/editorial/projects";
 import { calendarSettingsContext, settingsBrand, type CalendarSettingsViewer } from "./settings-context";
 import { saveStageList, adoptDefaultStageList, adoptOwnStageList } from "./stage-settings";
+import { raceMessage } from "./race";
 
 const PAGE = "/settings/calendar";
 
@@ -76,7 +77,8 @@ export async function saveStagesAction(formData: FormData) {
 export async function ownStagesAction(formData: FormData) {
   const { viewer, brandId } = await viewerFor(formData, "stages");
   if (!brandId) back(null, "#stages", { error: "Pick a brand first." });
-  await adoptOwnStageList({ organizationId: viewer.organizationId, brandId, actorId: viewer.actorId });
+  const result = await adoptOwnStageList({ organizationId: viewer.organizationId, brandId, actorId: viewer.actorId });
+  if (!result.ok) back(brandId, "#stages", { error: result.error });
   back(brandId, "#stages", { notice: "This brand now has its own stage list, copied from the organization default." });
 }
 
@@ -104,8 +106,15 @@ export async function saveCopyEmailAction(formData: FormData) {
   const existing = await db.calendarEmailTemplate.findFirst({ where: { brandId, kind: PLATFORM_EMAIL_KIND }, select: { id: true } });
   const data = { subject: text(formData, "subject", 300), body: text(formData, "body", 8000), recipients: recipients.valid, enabled: true, updatedById: viewer.actorId };
   let id = existing?.id;
-  if (existing) await db.calendarEmailTemplate.updateMany({ where: { id: existing.id }, data });
-  else id = (await db.calendarEmailTemplate.create({ data: { organizationId: viewer.organizationId, brandId, kind: PLATFORM_EMAIL_KIND, ...data }, select: { id: true } })).id;
+  try {
+    if (existing) await db.calendarEmailTemplate.updateMany({ where: { id: existing.id }, data });
+    else id = (await db.calendarEmailTemplate.create({ data: { organizationId: viewer.organizationId, brandId, kind: PLATFORM_EMAIL_KIND, ...data }, select: { id: true } })).id;
+  } catch (error) {
+    // Two saves at once (the first made the row) or the brand was just removed.
+    const message = raceMessage(error);
+    if (!message) throw error;
+    back(brandId, "#email", { error: message });
+  }
   // Recipient count only: never the addresses.
   await appendOrgAudit(viewer.organizationId, {
     actorId: viewer.actorId,

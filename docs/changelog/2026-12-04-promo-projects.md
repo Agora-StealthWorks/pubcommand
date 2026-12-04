@@ -36,11 +36,17 @@ Step 3 of the Calendar redo. Full description: `modules/editorial/README.md` ("P
   Switched-over projects keep their old calendar promo's UID, so synced calendars do not get a second copy. Project
   saves, stage moves and removals ask synced calendars to update.
 - **Simpler screens**: on phones the board shows one card per project; the **All brands** switch sits in each view's
-  filter bar; the project page's **Move to** list moves at once; Drafts sits last on the project page until draft copy
+  filter bar; the project page keeps its **Move to** list and **Move** button; Drafts sits last on the project page until draft copy
   ships, and Settings → Calendar hides "Analyze the newest draft automatically" until then (`PROMO_DRAFTS_ENABLED`).
 - **CUB Collector**: new rounds link a promo project (`promo_project_id`); the picker lists the brand's open projects.
-- **Brain**: each project whose promo is live has a Brain note `promo-project:<id>` (planning facts, never draft
-  copy), refreshed after each change. A draft promo's project is not taught until the promo is live.
+- **Brain**: each project whose promo is live has one Brain note (planning facts, never draft copy), refreshed after
+  each change: `calendar-promo:<id>` for a switched-over project (the old note, kept), else `promo-project:<id>`.
+  While the promo is a draft the note is retired (soft delete); old notes of draft promos are retired once at boot.
+- **All brands**: links to another brand's items never prefetch, and `/editorial/open` never switches the brand on a
+  prefetch request (`Next-Router-Prefetch`, `Purpose` / `Sec-Purpose: prefetch`).
+- **Switch-over** (also run at boot for calendar promos made during the deploy window): the title match is limited to
+  the calendar promo's brand; a match in another brand links nothing and is noted; an ambiguous match at the launch
+  stage says "Already launched: pick the matching promo".
 - **Stage settings** lock the list while saving and answer with plain messages when two saves race. Projects taken
   off the Calendar never block a change: they follow the chosen stage, or go to the first stage.
 - **AI agents**: kind `promo` in the calendar tools is now a promo project (`features/agents/calendar-tools.ts`);

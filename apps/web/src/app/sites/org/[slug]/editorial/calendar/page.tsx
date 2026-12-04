@@ -166,6 +166,7 @@ export default async function CalendarPage({ params, searchParams }: { params: P
                   <div key={r} className="grid grid-cols-7 gap-x-0.5 px-0.5">
                     {row.map((b) => (
                       <Link
+                        prefetch={false}
                         key={b.key}
                         href={b.href}
                         title={b.label}
@@ -201,7 +202,7 @@ export default async function CalendarPage({ params, searchParams }: { params: P
                     .filter((x) => x.stage === "event" || day === x.e.marketingStart || day === x.e.marketingEnd)
                     .map(({ e, stage }) => (
                       <li key={e.id}>
-                        <Link href={itemHref("event", e.id, e.brandId, ctx.brand.id)} className="flex min-h-9 items-center gap-2 text-sm">
+                        <Link prefetch={false} href={itemHref("event", e.id, e.brandId, ctx.brand.id)} className="flex min-h-9 items-center gap-2 text-sm">
                           <StageDot stage={stage!} />
                           <span className="break-words [overflow-wrap:anywhere]">
                             {e.name}
@@ -212,7 +213,7 @@ export default async function CalendarPage({ params, searchParams }: { params: P
                     ))}
                   {dayIssues.map((i) => (
                     <li key={i.id}>
-                      <Link href={itemHref("issue", i.id, i.brandId, ctx.brand.id)} className="flex min-h-9 items-center gap-2 text-sm">
+                      <Link prefetch={false} href={itemHref("issue", i.id, i.brandId, ctx.brand.id)} className="flex min-h-9 items-center gap-2 text-sm">
                         <PubChip code={i.publicationCode} color={pubColor.get(i.publicationCode)} />
                         <span className="break-words [overflow-wrap:anywhere]">{i.title}</span>
                         <PostStatsChip stats={i.post} />

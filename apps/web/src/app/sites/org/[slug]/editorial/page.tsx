@@ -206,7 +206,7 @@ export default async function RunningListPage({ params, searchParams }: { params
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="flex items-start gap-1.5">
-                    <Link href={itemHref("event", item.id, e.brandId, ctx.brand.id)} className="min-w-0 break-words [overflow-wrap:anywhere] font-medium hover:underline">
+                    <Link prefetch={false} href={itemHref("event", item.id, e.brandId, ctx.brand.id)} className="min-w-0 break-words [overflow-wrap:anywhere] font-medium hover:underline">
                       {item.title}
                     </Link>
                     {ctx.canWrite && e.brandId === ctx.brand.id ? <EditPencil href={`/editorial/events/${item.id}/edit`} label={`Edit ${item.title}`} /> : null}
@@ -241,7 +241,7 @@ export default async function RunningListPage({ params, searchParams }: { params
               </span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-start gap-1.5">
-                  <Link href={itemHref("issue", item.id, i.brandId, ctx.brand.id)} className="min-w-0 break-words [overflow-wrap:anywhere] font-medium hover:underline">
+                  <Link prefetch={false} href={itemHref("issue", item.id, i.brandId, ctx.brand.id)} className="min-w-0 break-words [overflow-wrap:anywhere] font-medium hover:underline">
                     {item.title}
                   </Link>
                   {ctx.canWrite && i.brandId === ctx.brand.id ? <EditPencil href={`/editorial/issues/${item.id}/edit`} label={`Edit ${item.title}`} /> : null}
