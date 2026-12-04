@@ -3,6 +3,9 @@ import { getOrgContext } from "@/lib/org";
 import { currentRequest } from "@/lib/request";
 import { marketOfNiche, type MarketKey } from "./view-options";
 
+/** The start of the refusal for a brand that is neither finance nor health (Calendar send stats point to Settings → Brands). */
+export const NOT_FINANCE_OR_HEALTH = "Reporting is for finance and health brands.";
+
 export type ReportingAccess = { ok: true; organizationId: string; market: MarketKey } | { ok: false; error: string };
 
 /**
@@ -20,6 +23,6 @@ export async function reportingAccess(slug?: string): Promise<ReportingAccess> {
   if (!ctx.subject.entitledModuleIds.includes("reporting")) return { ok: false, error: "Reporting is turned off for this organization." };
   if (!can(ctx.subject, "reporting.read", ctx.scope)) return { ok: false, error: "You do not have access to Reporting." };
   const niche = ctx.brand ? brandProfile(ctx.brand).niche : null;
-  if (ctx.brand && niche !== "finance" && niche !== "health") return { ok: false, error: `Reporting is for finance and health brands. ${ctx.brand.name} is not set up as either.` };
+  if (ctx.brand && niche !== "finance" && niche !== "health") return { ok: false, error: `${NOT_FINANCE_OR_HEALTH} ${ctx.brand.name} is not set up as either.` };
   return { ok: true, organizationId: ctx.resolved.id, market: marketOfNiche(niche) };
 }

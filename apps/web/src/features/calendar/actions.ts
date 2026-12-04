@@ -9,9 +9,7 @@ import { redirect } from "next/navigation";
 import { writingAssist } from "../../../../../modules/editorial/assist";
 import { isDay } from "../../../../../modules/editorial/dates";
 import { normalizeScope } from "../../../../../modules/editorial/recurrence";
-import { missingRequired, parseCsv } from "../../../../../modules/editorial/stats";
 import { isHexColor } from "../../../../../modules/editorial/stages";
-import { SEND_STATS_ENABLED, WHATS_WORKING_ENABLED } from "../../../../../modules/editorial/features";
 import { loadOptions } from "./options";
 import { calendarAction, field, UUID, withMessage, type CalendarCtx } from "./context";
 import { createEvent } from "./events";
@@ -28,8 +26,7 @@ import {
   updateIssueRecord,
   type CalendarScope,
 } from "./records";
-import { importStats, mappingFromForm } from "./stats";
-import { teachIssue } from "./teach";
+import { sendStatsAccess } from "./send-stats-access";
 import { runWhatsWorking, WINDOW_DAYS } from "./whats-working";
 
 function day(formData: FormData, key: string): string | null {
@@ -177,31 +174,10 @@ export async function issueAssistAction(_prev: AssistState, formData: FormData):
   return { status: result.status, reason: result.reason };
 }
 
-const MAX_CSV_BYTES = 20 * 1024 * 1024;
-
-export async function importStatsAction(formData: FormData) {
-  const ctx = await calendarAction("editorial.write", "/editorial/stats");
-  if (!SEND_STATS_ENABLED) redirect("/editorial");
-  const file = formData.get("file");
-  if (!(file instanceof File) || file.size === 0) redirect(withMessage("/editorial/stats", "error", "Choose a CSV file."));
-  if (file.size > MAX_CSV_BYTES) redirect(withMessage("/editorial/stats", "error", "That file is over 20 MB."));
-  const csv = await file.text();
-  const header = parseCsv(csv.slice(0, 200_000))[0] ?? [];
-  const mapping = mappingFromForm(formData, header.length);
-  const missing = missingRequired(mapping);
-  if (missing.length) redirect(withMessage("/editorial/stats", "error", `Choose a column for: ${missing.join(", ")}.`));
-  const rateFormat = field(formData, "rateFormat", 10) === "ratio" ? "ratio" : "percent";
-  const result = await importStats({ organizationId: ctx.resolved.id, brandId: ctx.brand.id, actorId: ctx.actorId, filename: file.name, csv, mapping, rateFormat });
-  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.actorId, action: "calendar.stats.imported", targetType: "calendar_stat_import", targetId: result.id, metadata: { rows: result.rows, matched: result.matched } });
-  after(async () => {
-    for (const issueId of result.matchedIssueIds.slice(0, 300)) await teachIssue({ organizationId: ctx.resolved.id, brandId: ctx.brand.id, issueId, actorId: ctx.actorId });
-  });
-  redirect(withMessage(`/editorial/stats?import=${result.id}`, "notice", `Matched ${result.matched} of ${result.rows} rows to issues.`));
-}
-
 export async function regenerateWhatsWorkingAction() {
   const ctx = await calendarAction("editorial.write", "/editorial/whats-working");
-  if (!WHATS_WORKING_ENABLED) redirect("/editorial");
+  const access = await sendStatsAccess();
+  if (!access.ok) redirect(withMessage("/editorial/whats-working", "error", access.reason));
   const db = tenantDb(ctx.resolved.id);
   const busy = await db.calendarInsight.findFirst({ where: { brandId: ctx.brand.id, status: { in: ["QUEUED", "RUNNING"] }, updatedAt: { gt: new Date(Date.now() - 10 * 60 * 1000) } } });
   if (busy) redirect("/editorial/whats-working");
@@ -210,6 +186,6 @@ export async function regenerateWhatsWorkingAction() {
     select: { id: true },
   });
   await appendOrgAudit(ctx.resolved.id, { actorId: ctx.actorId, action: "calendar.whats-working.generated", targetType: "calendar_insight", targetId: insight.id });
-  after(() => runWhatsWorking({ organizationId: ctx.resolved.id, brand: ctx.brand, insightId: insight.id, actorId: ctx.actorId }));
+  after(() => runWhatsWorking({ organizationId: ctx.resolved.id, brand: ctx.brand, insightId: insight.id, actorId: ctx.actorId, market: access.market }));
   redirect("/editorial/whats-working");
 }

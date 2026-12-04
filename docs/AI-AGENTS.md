@@ -424,7 +424,7 @@ tool shows up in review.
   types, promo stages, publications (pub codes), channels, gurus and repeat choices.
 - `calendar_list`: what is on the calendar between `from` and `to` (default today plus 30 days): events whose window
   overlaps, issues mailed, promos launching or targeted; filter by `kinds` and an issue `publication`.
-- `calendar_get`: one event (with its series), issue (body, send stats) or promo.
+- `calendar_get`: one event (with its series), issue (body) or promo. Send results are in Reporting (console agents: `mailings_report`, `mailing_send`).
 - `calendar_create` / `calendar_update`: `kind` plus `fields` (only the fields sent change on an update). A repeating
   event (`repeat`) becomes a series; `series_scope` `following` changes this and every later occurrence.
 - `calendar_move`: reschedule an event (its whole window moves with the event date), an issue's mail date or a promo's

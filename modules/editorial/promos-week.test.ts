@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AIRTABLE_SYNC_ENABLED, CUB_COLLECTOR_ENABLED, EDITORIAL_ANALYTICS_ENABLED, SEND_STATS_ENABLED, WHATS_WORKING_ENABLED } from "./features";
+import { CUB_COLLECTOR_ENABLED } from "./features";
 import { manifest } from "./manifest";
 import { launchDay, launchFormat, nameList, planLaunchEvent, promoChanges, promoIsSchedulable, type PromoSnapshot } from "./promos";
 import { filterFeed, type FeedItem } from "./stages";
@@ -93,9 +93,15 @@ describe("this week strip", () => {
 
 describe("switched-off features", () => {
   it("are off and gone from the manifest", () => {
-    expect([CUB_COLLECTOR_ENABLED, SEND_STATS_ENABLED, WHATS_WORKING_ENABLED, EDITORIAL_ANALYTICS_ENABLED, AIRTABLE_SYNC_ENABLED]).toEqual([false, false, false, false, false]);
+    expect(CUB_COLLECTOR_ENABLED).toBe(false);
     const paths = manifest.routes.map((r) => r.path);
-    for (const off of ["/editorial/cub", "/editorial/stats", "/editorial/analytics", "/editorial/whats-working"]) expect(paths).not.toContain(off);
+    expect(paths).not.toContain("/editorial/cub");
     expect(manifest.jobs?.map((j) => j.name)).not.toContain("editorial.cub-emails");
+  });
+
+  it("send stats, analytics and What's Working are back; the Airtable sync is gone", () => {
+    const paths = manifest.routes.map((r) => r.path);
+    for (const on of ["/editorial/stats", "/editorial/analytics", "/editorial/whats-working"]) expect(paths).toContain(on);
+    expect(manifest.jobs?.map((j) => j.name)).not.toContain("editorial.airtable-sync");
   });
 });

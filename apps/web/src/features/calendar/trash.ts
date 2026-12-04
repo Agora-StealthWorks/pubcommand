@@ -72,32 +72,19 @@ export async function restoreFromTrash(organizationId: string, brandId: string, 
   return { events: ids, issues: [] };
 }
 
-/**
- * Delete one trashed row for good. Rows that came from Airtable leave a
- * tombstone in the sync log so the next pull does not bring them back.
- */
+/** Delete one trashed row for good. */
 export async function purgeFromTrash(organizationId: string, brandId: string, kind: TrashKind, id: string): Promise<number> {
   const db = tenantDb(organizationId);
-  const tombstone = async (entity: "event" | "issue", rows: { id: string; airtableId: string | null }[]) => {
-    for (const row of rows.filter((r) => r.airtableId)) {
-      await db.calendarSyncLog.create({ data: { organizationId, brandId, direction: "delete", entity, airtableId: row.airtableId, status: "tombstone", message: "Deleted for good in the calendar." } });
-    }
-  };
   if (kind === "issue") {
-    const rows = await db.calendarIssue.findMany({ where: { id, brandId, deletedAt: { not: null } }, select: { id: true, airtableId: true } });
-    await tombstone("issue", rows);
     return (await db.calendarIssue.deleteMany({ where: { id, brandId, deletedAt: { not: null } } })).count;
   }
   if (kind === "event") {
-    const rows = await db.calendarEvent.findMany({ where: { id, brandId, deletedAt: { not: null } }, select: { id: true, airtableId: true } });
-    await tombstone("event", rows);
     return (await db.calendarEvent.deleteMany({ where: { id, brandId, deletedAt: { not: null } } })).count;
   }
   const series = await db.calendarSeries.findFirst({ where: { id, brandId, deletedAt: { not: null } } });
   if (!series) return 0;
-  const members = await db.calendarEvent.findMany({ where: { seriesId: id, deletedAt: { not: null } }, select: { id: true, deletedAt: true, airtableId: true } });
+  const members = await db.calendarEvent.findMany({ where: { seriesId: id, deletedAt: { not: null } }, select: { id: true, deletedAt: true } });
   const ids = seriesRestoreSet(series.deletedAt!, members);
-  await tombstone("event", members.filter((m) => ids.includes(m.id)));
   const removed = ids.length ? (await db.calendarEvent.deleteMany({ where: { id: { in: ids } } })).count : 0;
   await db.calendarSeries.deleteMany({ where: { id } });
   return removed + 1;
