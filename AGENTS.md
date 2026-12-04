@@ -169,6 +169,7 @@ details in audit metadata.
 - `tenantDb()` supports only find*, count, create, updateMany and deleteMany: `createMany`, `groupBy`, `upsert` and friends throw `TenantIsolationError` at run time though typecheck passes. Use `withOrgContext(rawPrisma(), organizationId, (tx) => …)` for those.
 - When a change makes an argument required or changes a function's contract, grep every caller, tests included: test files are not typechecked, so only CI catches them.
 - AI agent tools declare an `effect` (read, write, delete, admin) and their `available` checks only app access; every server action that deletes, discards, removes, merges, unlinks, revokes or archives calls `assertAgentMay("delete", "<app id>")` first; org delete/admin tools set `permission` so Custom agents need Manage on that app; `features/agents/catalog.test.ts` must pass (see "Making a feature agent-ready" in `docs/BUILDING-APPS.md`).
+- A migration that gives a new app the grants of an existing one must copy `role_permissions` **and** `platform_role_template_grants`, `role_app_overrides` and the group app rows (`user_group_apps`, `platform_user_group_apps`): otherwise the boot role sync takes the grants away again (see `20261205100000_copy_tools_app`).
 - The Brain should always be learning and evaluating.
 
 ## Session protocol
