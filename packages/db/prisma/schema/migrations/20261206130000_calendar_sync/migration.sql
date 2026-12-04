@@ -34,6 +34,8 @@ CREATE TABLE "calendar_sync_connections" (
     "last_synced_at" TIMESTAMP(3),
     "last_error" TEXT,
     "last_counts" JSONB,
+    "retry_after" TIMESTAMP(3),
+    "failure_count" INTEGER NOT NULL DEFAULT 0,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
     CONSTRAINT "calendar_sync_connections_pkey" PRIMARY KEY ("id"),
@@ -56,7 +58,7 @@ CREATE TABLE "calendar_sync_items" (
 CREATE UNIQUE INDEX "calendar_feed_tokens_token_hash_key" ON "calendar_feed_tokens"("token_hash");
 CREATE INDEX "calendar_feed_tokens_organization_id_user_id_revoked_at_idx" ON "calendar_feed_tokens"("organization_id", "user_id", "revoked_at");
 CREATE INDEX "calendar_sync_connections_organization_id_user_id_idx" ON "calendar_sync_connections"("organization_id", "user_id");
-CREATE INDEX "calendar_sync_connections_status_sync_requested_at_idx" ON "calendar_sync_connections"("status", "sync_requested_at");
+CREATE INDEX "calendar_sync_connections_status_last_synced_at_idx" ON "calendar_sync_connections"("status", "last_synced_at");
 CREATE UNIQUE INDEX "calendar_sync_items_connection_id_item_key_key" ON "calendar_sync_items"("connection_id", "item_key");
 CREATE INDEX "calendar_sync_items_organization_id_idx" ON "calendar_sync_items"("organization_id");
 

@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { execSync } from "node:child_process";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { platformTx, rawPrisma, tenantDb } from "@pubcommand/db";
+import { deleteUserAccount, platformTx, rawPrisma, removeOrganizationMember, tenantDb } from "@pubcommand/db";
 import type { FetchLike } from "../../../../../../modules/editorial/sync-providers";
 
 vi.mock("server-only", () => ({}));
@@ -14,13 +14,49 @@ vi.mock("server-only", () => ({}));
 process.env.DATABASE_URL ??= "postgresql://postgres:postgres@127.0.0.1:5432/pubcommand";
 process.env.AUTH_SECRET ??= "calendar-sync-test-secret-0123456789";
 
-const { createFeedToken, findFeedToken, hashFeedToken, regenerateFeedToken, revokeFeedToken } = await import("./feed-tokens");
+const { createFeedToken, findFeedToken, hashFeedToken, parseFeedToken, regenerateFeedToken, revokeFeedToken } = await import("./feed-tokens");
 const { serveFeed } = await import("./feed");
-const { runConnectionSync, sealToken, dueConnections } = await import("./connections");
+const { disconnect, dueConnections, NOT_YOURS, remoteCalendars, requestSyncNow, runConnectionSync, saveConnection, sealToken, setSyncTarget, togglePause } = await import("./connections");
 
 const suffix = randomBytes(4).toString("hex");
 const slug = `cs-${suffix}`;
-const ids = { org: "", plan: "", brand: "", other: "", reader: "", outsider: "", issue: "", otherIssue: "", promo: "", connection: "" };
+const slugB = `csb-${suffix}`;
+const ids = { org: "", orgB: "", plan: "", brand: "", other: "", reader: "", outsider: "", admin: "", leaver: "", deleted: "", issue: "", otherIssue: "", promo: "", connection: "" };
+
+/** A Google connection straight in the database (no OAuth). */
+async function makeConnection(userId: string, over: Record<string, unknown> = {}) {
+  return tenantDb(ids.org).calendarSyncConnection.create({
+    data: {
+      organizationId: ids.org,
+      userId,
+      provider: "google",
+      accountEmail: `acct-${randomBytes(3).toString("hex")}@example.com`,
+      calendarId: "team-cal",
+      calendarName: "Team",
+      brandIds: [ids.brand],
+      refreshTokenEnc: sealToken("refresh"),
+      accessTokenEnc: sealToken("access"),
+      tokenExpiresAt: new Date(Date.now() + 3600_000),
+      status: "active",
+      ...over,
+    },
+  });
+}
+
+/** A fake Google that records calls and hands out ids. */
+function fakeGoogle(onCall?: (method: string, url: string) => Promise<void>) {
+  const calls: { method: string; url: string }[] = [];
+  let next = 0;
+  const fetchImpl: FetchLike = async (url, init) => {
+    const method = init?.method ?? "GET";
+    calls.push({ method, url });
+    await onCall?.(method, url);
+    if (url.includes("/users/me/calendarList")) return { ok: true, status: 200, json: async () => ({ items: [{ id: "team-cal", summary: "Team" }, { id: "other-cal", summary: "Other" }] }), text: async () => "" };
+    const created = method === "POST";
+    return { ok: true, status: created ? 200 : method === "DELETE" ? 204 : 200, json: async () => (created ? { id: `remote-${++next}` } : {}), text: async () => "" };
+  };
+  return { calls, fetchImpl };
+}
 
 function day(offset: number): Date {
   const d = new Date();
@@ -40,24 +76,36 @@ describe("calendar sync (database)", () => {
     const other = await db.brand.create({ data: { organizationId: org.id, name: "Other Brand", slug: `cso-${suffix}`, niche: "finance" } });
     const reader = await db.user.create({ data: { email: `cs-reader-${suffix}@example.com`, name: "Rita Reader" } });
     const outsider = await db.user.create({ data: { email: `cs-out-${suffix}@example.com`, name: "Otto Outside" } });
+    const admin = await db.user.create({ data: { email: `cs-admin-${suffix}@example.com`, name: "Ada Admin" } });
+    const leaver = await db.user.create({ data: { email: `cs-leave-${suffix}@example.com`, name: "Lee Leaver" } });
+    const deleted = await db.user.create({ data: { email: `cs-del-${suffix}@example.com`, name: "Del Deleted" } });
+    const orgB = await db.organization.create({ data: { name: `Sync Org B ${suffix}`, slug: slugB, planId: plan.id, seatLimit: 5 } });
     await platformTx(async (tx) => {
       const role = await tx.role.create({ data: { organizationId: org.id, slug: `cs-read-${suffix}`, name: "Reader" } });
       await tx.rolePermission.create({ data: { organizationId: org.id, roleId: role.id, permission: "editorial.read" } });
       const none = await tx.role.create({ data: { organizationId: org.id, slug: `cs-none-${suffix}`, name: "Nothing" } });
       await tx.membership.create({ data: { organizationId: org.id, userId: reader.id, roleId: role.id, status: "ACTIVE" } });
       await tx.membership.create({ data: { organizationId: org.id, userId: outsider.id, roleId: none.id, status: "ACTIVE" } });
+      const adminRole = await tx.role.create({ data: { organizationId: org.id, slug: `cs-admin-${suffix}`, name: "Admin" } });
+      for (const permission of ["editorial.read", "settings.manage"]) await tx.rolePermission.create({ data: { organizationId: org.id, roleId: adminRole.id, permission } });
+      await tx.membership.create({ data: { organizationId: org.id, userId: admin.id, roleId: adminRole.id, status: "ACTIVE" } });
+      await tx.membership.create({ data: { organizationId: org.id, userId: leaver.id, roleId: role.id, status: "ACTIVE" } });
+      await tx.membership.create({ data: { organizationId: org.id, userId: deleted.id, roleId: role.id, status: "ACTIVE" } });
     });
     const t = tenantDb(org.id);
     const issue = await t.calendarIssue.create({ data: { organizationId: org.id, brandId: brand.id, publicationCode: "XAI", title: "Weekly, update; one", mailDate: day(3), body: "SECRET BODY TEXT" } });
     const otherIssue = await t.calendarIssue.create({ data: { organizationId: org.id, brandId: other.id, publicationCode: "OTH", title: "Other brand issue", mailDate: day(4) } });
-    const promo = await t.calendarPromo.create({ data: { organizationId: org.id, brandId: brand.id, name: "Big Launch", launchDate: day(10), notes: "SECRET PROMO NOTES" } });
-    Object.assign(ids, { org: org.id, plan: plan.id, brand: brand.id, other: other.id, reader: reader.id, outsider: outsider.id, issue: issue.id, otherIssue: otherIssue.id, promo: promo.id });
+    const promo = await t.calendarPromo.create({ data: { organizationId: org.id, brandId: brand.id, name: "Big Launch", stage: "Committed", launchDate: day(10), notes: "SECRET PROMO NOTES" } });
+    await t.calendarPromo.create({ data: { organizationId: org.id, brandId: brand.id, name: "Dropped Launch", stage: "Cancelled", launchDate: day(11) } });
+    await t.calendarPromo.create({ data: { organizationId: org.id, brandId: brand.id, name: "Tabled Launch", stage: "Tabled", launchDate: day(12) } });
+    await t.calendarPromo.create({ data: { organizationId: org.id, brandId: brand.id, name: "Just An Idea", stage: "Idea", launchDate: day(13) } });
+    Object.assign(ids, { org: org.id, orgB: orgB.id, plan: plan.id, brand: brand.id, other: other.id, reader: reader.id, outsider: outsider.id, admin: admin.id, leaver: leaver.id, deleted: deleted.id, issue: issue.id, otherIssue: otherIssue.id, promo: promo.id });
   });
 
   afterAll(async () => {
-    await rawPrisma().organization.deleteMany({ where: { id: ids.org } });
+    await rawPrisma().organization.deleteMany({ where: { id: { in: [ids.org, ids.orgB] } } });
     await rawPrisma().plan.deleteMany({ where: { id: ids.plan } });
-    await rawPrisma().user.deleteMany({ where: { id: { in: [ids.reader, ids.outsider] } } });
+    await rawPrisma().user.deleteMany({ where: { id: { in: [ids.reader, ids.outsider, ids.admin, ids.leaver, ids.deleted] } } });
   });
 
   it("stores only a hash of the token, and audits making it", async () => {
@@ -83,8 +131,13 @@ describe("calendar sync (database)", () => {
     expect(body).toContain("SUMMARY:Promo launch: Big Launch");
     expect(body).not.toContain("Other brand issue");
     expect(body).not.toContain("SECRET");
+    // Cancelled, tabled and idea promos never leave PubCommand.
+    expect(body).not.toContain("Dropped Launch");
+    expect(body).not.toContain("Tabled Launch");
+    expect(body).not.toContain("Just An Idea");
     // The same token on another organization's host does nothing.
     expect((await serveFeed("no-such-org-zz", made.token)).status).toBe(404);
+    expect((await serveFeed(slugB, made.token)).status).toBe(404);
 
     expect(await revokeFeedToken({ organizationId: ids.org, actorId: ids.reader, id: made.id })).toBe(true);
     expect((await serveFeed(slug, made.token)).status).toBe(404);
@@ -107,6 +160,21 @@ describe("calendar sync (database)", () => {
     // Someone else cannot regenerate (or revoke) your link.
     expect(await regenerateFeedToken({ organizationId: ids.org, userId: ids.outsider, id: second!.id })).toBeNull();
     expect(await revokeFeedToken({ organizationId: ids.org, actorId: ids.outsider, id: second!.id })).toBe(false);
+  });
+
+  it("a malformed link address is a 404, not an error", async () => {
+    expect(parseFeedToken("%E0%A4%A")).toBeNull();
+    expect((await serveFeed(slug, "%E0%A4%A.ics")).status).toBe(404);
+  });
+
+  it("keeps one link per person per brand choice: a new one turns the old one off (audited)", async () => {
+    const first = await createFeedToken({ organizationId: ids.org, userId: ids.outsider, brandId: ids.other });
+    const second = await createFeedToken({ organizationId: ids.org, userId: ids.outsider, brandId: ids.other });
+    expect(second.replaced).toBe(1);
+    expect(await tenantDb(ids.org).calendarFeedToken.count({ where: { userId: ids.outsider, brandId: ids.other, revokedAt: null } })).toBe(1);
+    expect(await findFeedToken(ids.org, first.token)).toBeNull();
+    const audit = await platformTx((tx) => tx.auditLog.findFirst({ where: { organizationId: ids.org, action: "calendar.feed.revoked", targetId: first.id } }));
+    expect(audit).not.toBeNull();
   });
 
   it("a direct sync run creates, then updates, then deletes remote events through the item map", async () => {
@@ -175,5 +243,102 @@ describe("calendar sync (database)", () => {
     expect((await t.calendarSyncConnection.findFirst({ where: { id: ids.connection } }))?.status).toBe("needs_reconnect");
     delete process.env.GOOGLE_CALENDAR_CLIENT_ID;
     delete process.env.GOOGLE_CALENDAR_CLIENT_SECRET;
+  });
+
+  it("an admin cannot use someone else's account: no calendar list, no target change, no Sync now; pause and disconnect only", async () => {
+    const connection = await makeConnection(ids.reader);
+    const { calls, fetchImpl } = fakeGoogle();
+    const target = await setSyncTarget({ organizationId: ids.org, actorId: ids.admin, connectionId: connection.id, calendarId: "other-cal", allBrands: true, brandIds: [], fetchImpl });
+    expect(target).toEqual({ ok: false, error: NOT_YOURS });
+    await expect(remoteCalendars(connection, ids.admin, fetchImpl)).rejects.toThrow(NOT_YOURS);
+    expect(await requestSyncNow({ organizationId: ids.org, actorId: ids.admin, connectionId: connection.id })).toEqual({ ok: false, error: NOT_YOURS });
+    expect(calls).toHaveLength(0);
+    // Someone without settings.manage cannot even pause it.
+    expect(await togglePause({ organizationId: ids.org, actorId: ids.outsider, isAdmin: false, connectionId: connection.id })).toEqual({ ok: false, error: NOT_YOURS });
+    expect(await togglePause({ organizationId: ids.org, actorId: ids.admin, isAdmin: true, connectionId: connection.id })).toEqual({ ok: true, paused: true });
+    // The owner can still list calendars and change the target.
+    expect((await setSyncTarget({ organizationId: ids.org, actorId: ids.reader, connectionId: connection.id, calendarId: "other-cal", allBrands: true, brandIds: [], fetchImpl })).ok).toBe(true);
+    const after = await tenantDb(ids.org).calendarSyncConnection.findFirst({ where: { id: connection.id } });
+    expect(after?.status).toBe("paused");
+    expect(after?.calendarId).toBe("other-cal");
+    expect(await disconnect({ organizationId: ids.org, actorId: ids.admin, isAdmin: true, connectionId: connection.id, fetchImpl })).toMatchObject({ ok: true });
+    expect(await tenantDb(ids.org).calendarSyncConnection.count({ where: { id: connection.id } })).toBe(0);
+  });
+
+  it("a pause or calendar change during a run is not undone, and the stale run writes no items", async () => {
+    const t = tenantDb(ids.org);
+    const paused = await makeConnection(ids.reader, { calendarId: "pause-cal" });
+    const pausing = fakeGoogle(async (method) => {
+      if (method === "POST") await t.calendarSyncConnection.updateMany({ where: { id: paused.id }, data: { status: "paused" } });
+    });
+    const result = await runConnectionSync(ids.org, paused.id, { fetchImpl: pausing.fetchImpl });
+    expect(result.created).toBe(0);
+    expect(pausing.calls.filter((c) => c.method === "POST")).toHaveLength(1);
+    const afterPause = await t.calendarSyncConnection.findFirst({ where: { id: paused.id } });
+    expect(afterPause?.status).toBe("paused");
+    expect(afterPause?.syncStartedAt).toBeNull();
+    expect(await t.calendarSyncItem.count({ where: { connectionId: paused.id } })).toBe(0);
+
+    const moved = await makeConnection(ids.reader, { calendarId: "old-cal" });
+    const moving = fakeGoogle(async (method) => {
+      if (method === "POST") await t.calendarSyncConnection.updateMany({ where: { id: moved.id }, data: { calendarId: "new-cal", syncStartedAt: null } });
+    });
+    await runConnectionSync(ids.org, moved.id, { fetchImpl: moving.fetchImpl });
+    expect(await t.calendarSyncItem.count({ where: { connectionId: moved.id } })).toBe(0);
+    const afterMove = await t.calendarSyncConnection.findFirst({ where: { id: moved.id } });
+    expect(afterMove?.calendarId).toBe("new-cal");
+    expect(afterMove?.lastSyncedAt).toBeNull();
+    await t.calendarSyncConnection.deleteMany({ where: { id: { in: [paused.id, moved.id] } } });
+  });
+
+  it("connecting the same account again keeps a paused connection paused", async () => {
+    const t = tenantDb(ids.org);
+    const connection = await makeConnection(ids.reader, { status: "paused", accountEmail: "paused@example.com" });
+    const saved = await saveConnection({ organizationId: ids.org, userId: ids.reader, provider: "google", email: "Paused@example.com", tokens: { accessToken: "a2", refreshToken: "r2", expiresAt: new Date(Date.now() + 3600_000) } });
+    expect(saved).toMatchObject({ id: connection.id, reconnected: 1 });
+    expect((await t.calendarSyncConnection.findFirst({ where: { id: connection.id } }))?.status).toBe("paused");
+    await t.calendarSyncConnection.deleteMany({ where: { id: connection.id } });
+  });
+
+  it("waits out a back-off: a connection with retry_after in the future is not due", async () => {
+    const t = tenantDb(ids.org);
+    const connection = await makeConnection(ids.reader, { retryAfter: new Date(Date.now() + 10 * 60_000) });
+    expect((await dueConnections()).some((c) => c.id === connection.id)).toBe(false);
+    expect((await runConnectionSync(ids.org, connection.id, { fetchImpl: fakeGoogle().fetchImpl })).skipped).toBeTruthy();
+    expect((await dueConnections(new Date(Date.now() + 11 * 60_000))).some((c) => c.id === connection.id)).toBe(true);
+    await t.calendarSyncConnection.deleteMany({ where: { id: connection.id } });
+  });
+
+  it("pauses a connection whose owner is no longer a member, with a clear reason", async () => {
+    const t = tenantDb(ids.org);
+    const connection = await makeConnection(ids.leaver);
+    await platformTx((tx) => tx.membership.updateMany({ where: { organizationId: ids.org, userId: ids.leaver }, data: { status: "DISABLED" } }));
+    const { calls, fetchImpl } = fakeGoogle();
+    await runConnectionSync(ids.org, connection.id, { fetchImpl });
+    expect(calls).toHaveLength(0);
+    const row = await t.calendarSyncConnection.findFirst({ where: { id: connection.id } });
+    expect(row?.status).toBe("paused");
+    expect(row?.lastError).toContain("no longer a member");
+    await t.calendarSyncConnection.deleteMany({ where: { id: connection.id } });
+  });
+
+  it("removing a member or deleting an account drops their connections and turns off their links", async () => {
+    const t = tenantDb(ids.org);
+    await platformTx((tx) => tx.membership.updateMany({ where: { organizationId: ids.org, userId: ids.leaver }, data: { status: "ACTIVE" } }));
+    await makeConnection(ids.leaver);
+    await createFeedToken({ organizationId: ids.org, userId: ids.leaver, brandId: null });
+    const membership = await platformTx((tx) => tx.membership.findFirst({ where: { organizationId: ids.org, userId: ids.leaver } }));
+    const removed = await removeOrganizationMember({ organizationId: ids.org, membershipId: membership!.id, actorId: ids.admin });
+    expect(removed.calendarGrants).toHaveLength(1);
+    expect(await t.calendarSyncConnection.count({ where: { userId: ids.leaver } })).toBe(0);
+    expect(await t.calendarFeedToken.count({ where: { userId: ids.leaver, revokedAt: null } })).toBe(0);
+
+    await makeConnection(ids.deleted);
+    const link = await createFeedToken({ organizationId: ids.org, userId: ids.deleted, brandId: ids.brand });
+    const user = await rawPrisma().user.findUnique({ where: { id: ids.deleted } });
+    const result = await deleteUserAccount({ actorId: ids.admin, userId: ids.deleted, confirm: user!.email });
+    expect(result.calendarGrants).toHaveLength(1);
+    expect(await t.calendarSyncConnection.count({ where: { userId: ids.deleted } })).toBe(0);
+    expect(await findFeedToken(ids.org, link.token)).toBeNull();
   });
 });

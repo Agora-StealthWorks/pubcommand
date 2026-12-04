@@ -95,35 +95,63 @@ yet; `calendar_promos` stays the Calendar's promo table until the switch-over mo
 ## Calendar sync (Outlook, Google, Apple)
 
 **Calendar → Sync** (`/editorial/sync`, also the **⟳ Sync** button on the Calendar view) puts the Calendar's dates
-into other calendars. Anyone with `editorial.read` can use it for the brands they may read. Organization admins
-(`settings.manage`) also see, change and disconnect everyone's connected calendars.
+into other calendars. Anyone with `editorial.read` can use it for the brands they may read.
 
 What is shown: live events on their own days (timed when they have a start time, US Eastern; marketing windows stay in
 PubCommand), issues on their mail date (publication code and title; never the body or subject lines), and promo
-launch dates (by name only: never copy, drafts or notes). Each item links back to its PubCommand page. Launch dates are
-read through one adapter, `features/calendar/sync/launches.ts` (today `calendar_promos`; switch it to promo projects
-there), and a promo's launch event is not shown twice.
+launch dates (by name only: never copy, drafts or notes). Promos at the Idea stage and closed promos (Complete, Tabled,
+Cancelled) are left out. Each item links back to its PubCommand page. Launch dates are read through one adapter,
+`features/calendar/sync/launches.ts` (today `calendar_promos`; switch it to promo projects there), and a promo's
+launch event is not shown twice.
 
-- **Direct sync (recommended).** Connect a Microsoft 365 or Google account once (OAuth), pick a calendar it can write
-  to (a shared team calendar works well) and the brands (or all brands). Every save in `records.ts` asks for a run
-  (`sync_requested_at`) and runs the connection right after the response; the `editorial.calendar-sync` job runs every
-  minute for anything left and re-checks every connection every 15 minutes (changes made elsewhere). A run compares
-  what should be there (30 days back to about 13 months ahead) with `calendar_sync_items` (item key → remote event id
-  + content hash): new items are created, changed ones updated in place (re-created if someone deleted them remotely),
-  removed or deleted ones deleted remotely; items that only dropped out of the window stay. At most 150 changes per
-  run, nearest dates first. Rights are re-checked every run against the person who connected it. Tokens are encrypted
-  with `AUTH_SECRET` (`@pubcommand/auth` `encryptSecret`, purpose `calendar-sync-token`). A revoked or expired grant
-  marks the connection **Connect again**. **Pause** stops sending; **Disconnect** revokes the Google grant (Microsoft
-  has no per-app revoke), deletes the tokens and the item map; dates already sent stay in that calendar.
-  Without the provider's environment variables the connect button says "not set up yet" (DEPLOY.md).
-- **Subscribe link (any calendar app).** A private ICS link per person, for the current brand or all brands they may
-  see: `https://<org host>/api/calendar/feed/<token>.ics` (no session; the token is the key). The token is 32 random
-  bytes; only its SHA-256 hash is stored (`calendar_feed_tokens`), so the link is shown once. **Make a new link**
-  replaces it; **Turn off** stops it at once. Each request re-checks the owner's access; feeds are cached five minutes
-  per link and limited to 20 requests a minute. RFC 5545: escaped text, lines folded at 75 octets, a stable UID per
-  item (`event-<id>@calendar.pubcommand`), all-day items as DATE values, timed ones in `America/New_York` with a
-  VTIMEZONE. Calendar apps refresh subscriptions every few hours.
+- **Subscribe link (any calendar app).** The **⟳ Sync** panel makes the link on the spot for the current brand: one
+  click shows **Copy**, **Open in Apple Calendar or Outlook** and **Add to Google Calendar**. Someone who sees more than
+  one brand can press **Change** to make it for **All brands I can see** instead; someone who sees one brand gets no
+  choice. One link per person per choice: making a link when one exists for that choice (the button then says
+  **Make a new link**) turns the old one off (audited). The link is
+  `https://<org host>/api/calendar/feed/<token>.ics` (no session; the token is the key). The token is 32 random bytes;
+  only its SHA-256 hash is stored (`calendar_feed_tokens`), so the link is shown once. **Turn off** stops it at once.
+  Each request re-checks the owner's access and brands (also when the feed comes from the cache). Rendered feeds are
+  cached up to five minutes per link, so a date change can take that long to reach the feed (and calendar apps only
+  refresh every few hours anyway). Each link is limited to 20 requests a minute, and each address to 30 unknown or
+  malformed links a minute; a malformed address or another organization's link gets a 404. RFC 5545: escaped text,
+  lines folded at 75 octets, a stable UID per item (`event-<id>@calendar.pubcommand`), all-day items as DATE values,
+  timed ones in `America/New_York` with a VTIMEZONE.
+- **Direct sync (recommended where set up).** Connect a Microsoft 365 or Google account once, pick a calendar it can
+  write to (a shared team calendar works well) and the brands (or all brands). The connect buttons appear only for
+  providers the platform has set up (DEPLOY.md); everyday staff see nothing for the others, admins see a one-line
+  note. Sign-in is OAuth with PKCE (S256): **Connect** signs a state (organization, person, nonce, 15 minutes) and puts
+  the nonce, the PKCE verifier and the redirect address in a short-lived httpOnly cookie sent only to
+  `/api/calendar/sync/callback`. The callback requires that cookie to match the state (then clears it; a nonce works
+  once) and the signed-in person to be the one who started, always. Without a shared cookie domain (local
+  development) the provider returns to the host that started, so the session is there.
+  Every save in `records.ts` marks the organization's connections as wanting a run (`sync_requested_at`) and, after
+  the response, runs at most two of them (the saver's own first); the `editorial.calendar-sync` job runs every minute
+  for the rest and re-checks each connection every 15 minutes (changes made elsewhere). Due connections are picked in
+  SQL (asked for since the last run, never run, or not checked for 15 minutes; not backing off), least recently
+  synced first (index on `status, last_synced_at`). A run compares what should be there (30 days back to about 13
+  months ahead) with `calendar_sync_items` (item key → remote event id + content hash): new items are created, changed
+  ones updated in place (re-created if someone deleted them remotely), removed or deleted ones deleted remotely; items
+  that only dropped out of the window stay. At most 150 changes per run, nearest dates first, four minutes at most.
+  Creates carry a stable key (Google: the event id; Microsoft: `transactionId`), so a repeated create never makes a
+  second event. A run holds a claim (`sync_started_at`, stale after 10 minutes) and writes each item only while the
+  connection is still active on the same calendar: a **Pause** or a calendar change during a run stops it, and the run
+  never writes the status back (only **Connect again**). Errors back off: `retry_after` doubles from one minute to an
+  hour, or follows the provider's Retry-After on 429 and 5xx; saves and **Sync now** wait it out. Rights are re-checked
+  every run against the person who connected it; if that person is no longer a member, the connection is paused with
+  a note saying why. Tokens are encrypted with `AUTH_SECRET` (`@pubcommand/auth` `encryptSecret`, purpose
+  `calendar-sync-token`). A revoked or expired grant marks the connection **Connect again**; connecting the same
+  account again keeps a paused connection paused.
+  **Only the person who connected an account** can list its calendars, pick the calendar and brands, or press
+  **Sync now**: PubCommand never calls Microsoft or Google with someone else's sign-in. Organization admins
+  (`settings.manage`) see everyone's connections and may only **Pause** / **Resume** or **Disconnect** them.
+  **Disconnect** revokes the Google grant (Microsoft has no per-app revoke), deletes the tokens and the item map;
+  dates already sent stay in that calendar.
+- **People who leave.** Removing a member (Console) deletes their connections in that organization and turns off
+  their links there; deleting an account does so everywhere. Google grants are revoked after the transaction
+  (`dropCalendarAccess` in `@pubcommand/db`, `revokeCalendarGrants`).
 
 Audit: `calendar.feed.created` / `revoked` (`calendar_feed_token`), `calendar.sync.connected` / `reconnected` /
-`updated` / `paused` / `resumed` / `disconnected` (`calendar_sync_connection`). Pure logic and tests:
-`modules/editorial/sync.ts`, `sync-providers.ts`, `sync.test.ts`; database test `features/calendar/sync/sync.test.ts`.
+`updated` / `paused` / `resumed` / `disconnected` (`calendar_sync_connection`; "member left" when a person was
+removed). Pure logic and tests: `modules/editorial/sync.ts`, `sync-providers.ts`, `sync.test.ts`; database test
+`features/calendar/sync/sync.test.ts`; OAuth cookie `features/calendar/sync/oauth.ts`.

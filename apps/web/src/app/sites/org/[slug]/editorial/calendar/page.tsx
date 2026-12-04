@@ -101,7 +101,7 @@ export default async function CalendarPage({ params, searchParams }: { params: P
             Apply
           </Button>
         </form>
-        <SyncButton />
+        <SyncButton organizationId={ctx.resolved.id} userId={ctx.auth.user.id} brand={ctx.brand} />
       </div>
       <StageLegend />
 

@@ -1,6 +1,10 @@
 import { tenantDb } from "@pubcommand/db";
 import { fromDay, toDay } from "../../../../../../modules/editorial/dates";
+import { CLOSED_PROMO_STAGES } from "../../../../../../modules/editorial/options";
 import type { LaunchSource } from "../../../../../../modules/editorial/sync";
+
+/** Promo stages whose launch dates never leave PubCommand: ideas, and closed promos (Complete, Tabled, Cancelled). */
+const HIDDEN_STAGES = ["Idea", ...CLOSED_PROMO_STAGES];
 
 /**
  * Promo launch dates for Calendar sync, read in one place so the switch from the Calendar's own promos
@@ -15,7 +19,9 @@ export type LaunchDate = LaunchSource & { brandId: string; launchEventId: string
 export async function loadLaunchDates(organizationId: string, brandIds: string[], from: string, to: string): Promise<LaunchDate[]> {
   if (!brandIds.length) return [];
   const rows = await tenantDb(organizationId).calendarPromo.findMany({
-    where: { brandId: { in: brandIds }, deletedAt: null, launchDate: { gte: fromDay(from)!, lte: fromDay(to)! } },
+    // draft-promos: calendar_promos are the Calendar's own pipeline, not `promos` rows. Only launches that are going
+    // ahead are shared: ideas and cancelled, tabled or completed (closed) promos are left out.
+    where: { brandId: { in: brandIds }, deletedAt: null, stage: { notIn: HIDDEN_STAGES }, launchDate: { gte: fromDay(from)!, lte: fromDay(to)! } },
     select: { id: true, brandId: true, name: true, product: true, launchDate: true, launchEstimated: true, launchEventId: true, updatedAt: true, publication: { select: { code: true } } },
     orderBy: { launchDate: "asc" },
     take: 2000,

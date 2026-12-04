@@ -51,12 +51,16 @@ model CalendarSyncConnection {
   lastError       String?            @map("last_error")
   /// { created, updated, deleted, failed } of the last run.
   lastCounts      Json?              @map("last_counts")
+  /// Back-off: no run before this time (after an error, or a provider's Retry-After). Saves do not skip it.
+  retryAfter      DateTime?          @map("retry_after")
+  /// Failed runs in a row (the back-off doubles with each, up to an hour).
+  failureCount    Int                @default(0) @map("failure_count")
   createdAt       DateTime           @default(now()) @map("created_at")
   updatedAt       DateTime           @updatedAt @map("updated_at")
   items           CalendarSyncItem[]
 
   @@index([organizationId, userId])
-  @@index([status, syncRequestedAt])
+  @@index([status, lastSyncedAt])
   @@map("calendar_sync_connections")
 }
 

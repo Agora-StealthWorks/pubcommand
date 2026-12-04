@@ -18,14 +18,27 @@ export function hashFeedToken(token: string): string {
 
 /** A token as it may appear in a URL path ("pcf_…" or "pcf_….ics"), or null. */
 export function parseFeedToken(segment: string): string | null {
-  const token = decodeURIComponent(segment).replace(/\.ics$/i, "");
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(segment);
+  } catch {
+    // A malformed address (a stray "%"): not a link of ours.
+    return null;
+  }
+  const token = decoded.replace(/\.ics$/i, "");
   return /^pcf_[A-Za-z0-9_-]{40,60}$/.test(token) ? token : null;
 }
 
 export type FeedTokenRow = { id: string; brandId: string | null; prefix: string; createdAt: Date; lastUsedAt: Date | null };
 
-/** Make a link for a person (one brand, or every brand they may see when brandId is null). Returns the token once. */
-export async function createFeedToken(input: { organizationId: string; userId: string; brandId: string | null }): Promise<{ id: string; token: string }> {
+/**
+ * Make a link for a person (one brand, or every brand they may see when brandId is null). One link per person per
+ * choice: an existing link for the same choice is turned off (audited). Returns the token once.
+ */
+export async function createFeedToken(input: { organizationId: string; userId: string; brandId: string | null }): Promise<{ id: string; token: string; replaced: number }> {
+  const db = tenantDb(input.organizationId);
+  const old = await db.calendarFeedToken.findMany({ where: { userId: input.userId, brandId: input.brandId, revokedAt: null }, select: { id: true } });
+  for (const row of old) await revokeFeedToken({ organizationId: input.organizationId, actorId: input.userId, id: row.id });
   const token = newFeedToken();
   const row = await tenantDb(input.organizationId).calendarFeedToken.create({
     data: { organizationId: input.organizationId, userId: input.userId, brandId: input.brandId, tokenHash: hashFeedToken(token), prefix: token.slice(0, PREFIX.length + 6) },
@@ -38,7 +51,7 @@ export async function createFeedToken(input: { organizationId: string; userId: s
     targetId: row.id,
     metadata: { brandId: input.brandId, allBrands: input.brandId === null },
   });
-  return { id: row.id, token };
+  return { id: row.id, token, replaced: old.length };
 }
 
 /** Turn off a link. People revoke their own; organization admins may revoke anyone's (`any`). */
@@ -51,12 +64,12 @@ export async function revokeFeedToken(input: { organizationId: string; actorId: 
   return count > 0;
 }
 
-/** Make a new link for the same brand choice and turn the old one off. */
-export async function regenerateFeedToken(input: { organizationId: string; userId: string; id: string }): Promise<{ id: string; token: string } | null> {
+/** Make a new link for the same brand choice; the old one is turned off. */
+export async function regenerateFeedToken(input: { organizationId: string; userId: string; id: string }): Promise<{ id: string; token: string; brandId: string | null } | null> {
   const old = await tenantDb(input.organizationId).calendarFeedToken.findFirst({ where: { id: input.id, userId: input.userId, revokedAt: null }, select: { brandId: true } });
   if (!old) return null;
-  await revokeFeedToken({ organizationId: input.organizationId, actorId: input.userId, id: input.id });
-  return createFeedToken({ organizationId: input.organizationId, userId: input.userId, brandId: old.brandId });
+  const made = await createFeedToken({ organizationId: input.organizationId, userId: input.userId, brandId: old.brandId });
+  return { id: made.id, token: made.token, brandId: old.brandId };
 }
 
 /** A person's live links. */

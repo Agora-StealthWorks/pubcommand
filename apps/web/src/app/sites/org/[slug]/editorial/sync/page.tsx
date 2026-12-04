@@ -1,5 +1,5 @@
 import { can } from "@pubcommand/core";
-import { rawPrisma } from "@pubcommand/db";
+import { rawPrisma, tenantDb } from "@pubcommand/db";
 import { Button } from "@pubcommand/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -16,9 +16,9 @@ import {
   startConnectAction,
   syncNowAction,
 } from "@/features/calendar/sync/actions";
-import { findConnection, listConnections, remoteCalendars, type ConnectionView } from "@/features/calendar/sync/connections";
+import { listConnectionRows, mayActOn, remoteCalendars, toView, type ConnectionRow, type ConnectionView } from "@/features/calendar/sync/connections";
 import { readableBrands, type SyncBrand } from "@/features/calendar/sync/entries";
-import { FeedLinkForm, RegenerateLinkForm } from "@/features/calendar/sync/feed-link-form";
+import { FeedLinkForm, FeedLinkRow } from "@/features/calendar/sync/feed-link-form";
 import { listFeedTokens } from "@/features/calendar/sync/feed-tokens";
 import { ProviderMark } from "@/features/calendar/sync/provider-mark";
 import { PROVIDER_LABEL, providerEnv, SYNC_PROVIDERS, type SyncProvider } from "../../../../../../../../../modules/editorial/sync-providers";
@@ -40,13 +40,12 @@ function when(date: Date | null): string {
   return date.toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
-/** Calendar and brand picker of one connection. Reads the account's calendars live. */
-async function TargetForm({ organizationId, connection, brands }: { organizationId: string; connection: ConnectionView; brands: SyncBrand[] }) {
-  const row = await findConnection(organizationId, connection.id);
+/** Calendar and brand picker of the person's own connection. Reads their account's calendars live, with their sign-in. */
+async function TargetForm({ row, userId, connection, brands }: { row: ConnectionRow; userId: string; connection: ConnectionView; brands: SyncBrand[] }) {
   let calendars: Awaited<ReturnType<typeof remoteCalendars>> = [];
   let problem: string | null = null;
   try {
-    calendars = row ? await remoteCalendars(row) : [];
+    calendars = await remoteCalendars(row, userId);
   } catch (error) {
     problem = error instanceof Error ? error.message : "The calendars could not be read.";
   }
@@ -90,6 +89,11 @@ async function TargetForm({ organizationId, connection, brands }: { organization
   );
 }
 
+/** Admins only: which providers still need the platform's app registration (DEPLOY.md). */
+function AdminSetupNote({ missing }: { missing: SyncProvider[] }) {
+  return <p className="mt-2 text-xs text-muted">Admin note: {missing.map((p) => PROVIDER_LABEL[p]).join(" and ")} sync is not set up for the platform yet, so staff see only the subscribe link.</p>;
+}
+
 export default async function CalendarSyncPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ error?: string; notice?: string; edit?: string }> }) {
   const { slug } = await params;
   const query = await searchParams;
@@ -98,13 +102,21 @@ export default async function CalendarSyncPage({ params, searchParams }: { param
   const organizationId = ctx.resolved.id;
   const userId = ctx.auth.user.id;
   const admin = can(ctx.subject, "settings.manage", { organizationId });
-  const [connections, tokens, myBrands] = await Promise.all([listConnections(organizationId, admin ? null : userId), listFeedTokens(organizationId, userId), readableBrands(organizationId, userId)]);
-  const brandName = new Map(myBrands.map((b) => [b.id, b.name]));
-  const ownerIds = [...new Set(connections.map((c) => c.userId).filter((id) => id !== userId))];
+  // Loaded once: the rows (own, or the whole organization for admins), the person's links and brands, and the names
+  // of the organization's brands and of other people who connected (for the summary lines).
+  const [rows, tokens, myBrands, orgBrands] = await Promise.all([
+    listConnectionRows(organizationId, admin ? null : userId),
+    listFeedTokens(organizationId, userId),
+    readableBrands(organizationId, userId),
+    tenantDb(organizationId).brand.findMany({ select: { id: true, name: true } }),
+  ]);
+  const brandName = new Map(orgBrands.map((b) => [b.id, b.name]));
+  const ownerIds = [...new Set(rows.map((c) => c.userId).filter((id) => id !== userId))];
   const owners = ownerIds.length ? new Map((await rawPrisma().user.findMany({ where: { id: { in: ownerIds } }, select: { id: true, name: true, email: true } })).map((u) => [u.id, u.name || u.email])) : new Map<string, string>();
-  const ownerBrands = new Map<string, SyncBrand[]>([[userId, myBrands]]);
-  for (const id of ownerIds) ownerBrands.set(id, await readableBrands(organizationId, id));
   const setUp = Object.fromEntries(SYNC_PROVIDERS.map((p) => [p, Boolean(providerEnv(p, process.env))])) as Record<SyncProvider, boolean>;
+  const shown = SYNC_PROVIDERS.filter((p) => setUp[p]);
+  const missing = SYNC_PROVIDERS.filter((p) => !setUp[p]);
+  const currentBrand = myBrands.find((b) => b.id === ctx.brand.id) ?? myBrands[0] ?? ctx.brand;
 
   return (
     <div className="max-w-4xl space-y-5">
@@ -117,123 +129,128 @@ export default async function CalendarSyncPage({ params, searchParams }: { param
         <p className="text-sm text-muted">See the Calendar’s events, issues and promo launches in Outlook, Google or Apple Calendar. It updates by itself.</p>
       </div>
 
-      <Section title="Connect your calendar (recommended)">
-        <p className="mb-3 text-sm text-muted">Connect once and pick a calendar. Changes show up there within a minute.</p>
-        <div className="flex flex-wrap gap-2">
-          {SYNC_PROVIDERS.map((provider) =>
-            setUp[provider] ? (
-              <form key={provider} action={startConnectAction}>
-                <input type="hidden" name="provider" value={provider} />
-                <Button type="submit" variant="secondary" className="gap-2">
-                  <ProviderMark provider={provider} /> Connect {PROVIDER_LABEL[provider]} calendar
-                </Button>
-              </form>
-            ) : (
-              <span key={provider} className="inline-flex min-h-11 items-center gap-2 rounded-md border border-dashed border-line px-3 text-sm text-muted">
-                <ProviderMark provider={provider} /> {PROVIDER_LABEL[provider]}: not set up yet
-              </span>
-            ),
-          )}
-        </div>
-        {!setUp.microsoft || !setUp.google ? <p className="mt-2 text-xs text-muted">Until then, use a subscribe link (below).</p> : null}
+      {shown.length || rows.length ? (
+        <Section title="Connect your calendar (recommended)">
+          <p className="mb-3 text-sm text-muted">Connect once and pick a calendar. Changes show up there within a minute.</p>
+          {shown.length ? (
+            <div className="flex flex-wrap gap-2">
+              {shown.map((provider) => (
+                <form key={provider} action={startConnectAction}>
+                  <input type="hidden" name="provider" value={provider} />
+                  <Button type="submit" variant="secondary" className="gap-2">
+                    <ProviderMark provider={provider} /> Connect {PROVIDER_LABEL[provider]} calendar
+                  </Button>
+                </form>
+              ))}
+            </div>
+          ) : null}
+          {admin && missing.length ? <AdminSetupNote missing={missing} /> : null}
 
-        {connections.length ? (
-          <ul className="mt-4 space-y-3">
-            {connections.map((c) => {
-              const status = STATUS[c.status] ?? STATUS.paused!;
-              const editing = c.status === "choose_calendar" || query.edit === c.id;
-              const brands = ownerBrands.get(c.userId) ?? [];
-              const synced = c.allBrands ? "All brands" : brands.filter((b) => c.brandIds.includes(b.id)).map((b) => b.name).join(", ") || "No brands";
-              return (
-                <li key={c.id} className="rounded-lg border border-line p-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <ProviderMark provider={c.provider} />
-                      <span className="min-w-0 break-all text-sm font-semibold">{c.accountEmail}</span>
-                      <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${status.tone}`}>{status.label}</span>
+          {rows.length ? (
+            <ul className="mt-4 space-y-3">
+              {rows.map((row) => {
+                const c = toView(row);
+                const own = c.userId === userId;
+                const status = STATUS[c.status] ?? STATUS.paused!;
+                const editing = own && (c.status === "choose_calendar" || query.edit === c.id);
+                const synced = c.allBrands ? "All brands" : c.brandIds.map((id) => brandName.get(id)).filter(Boolean).join(", ") || "No brands";
+                const mayPause = mayActOn(c, userId, admin, "pause") && (c.status === "active" || c.status === "paused");
+                const waiting = c.status === "active" && c.retryAfter && c.retryAfter > new Date() ? c.retryAfter : null;
+                return (
+                  <li key={c.id} className="rounded-lg border border-line p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <ProviderMark provider={c.provider} />
+                        <span className="min-w-0 break-all text-sm font-semibold">{c.accountEmail}</span>
+                        <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${status.tone}`}>{status.label}</span>
+                      </div>
+                      {!own ? <span className="text-xs text-muted">Connected by {owners.get(c.userId) ?? "someone"}</span> : null}
                     </div>
-                    {c.userId !== userId ? <span className="text-xs text-muted">Connected by {owners.get(c.userId) ?? "someone"}</span> : null}
-                  </div>
-                  {c.calendarId ? (
-                    <p className="mt-1 text-sm text-muted">
-                      To “{c.calendarName}” · {synced} · last synced {when(c.lastSyncedAt)}
-                      {c.lastCounts && (c.lastCounts.created || c.lastCounts.updated || c.lastCounts.deleted) ? ` (${c.lastCounts.created ?? 0} added, ${c.lastCounts.updated ?? 0} changed, ${c.lastCounts.deleted ?? 0} removed)` : ""}
-                    </p>
-                  ) : null}
-                  {c.lastError ? <p className="mt-1 text-sm text-[#912018]">{c.lastError}</p> : null}
-                  {c.status === "needs_reconnect" ? (
-                    <form action={startConnectAction} className="mt-2">
-                      <input type="hidden" name="provider" value={c.provider} />
-                      <Button type="submit" size="sm">
-                        Connect {PROVIDER_LABEL[c.provider]} again
-                      </Button>
-                    </form>
-                  ) : editing ? (
-                    <div className="mt-3">
-                      <TargetForm organizationId={organizationId} connection={c} brands={brands} />
-                    </div>
-                  ) : null}
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {c.status === "active" ? (
-                      <form action={syncNowAction}>
-                        <input type="hidden" name="connectionId" value={c.id} />
-                        <Button type="submit" variant="secondary" size="sm">
-                          Sync now
+                    {c.calendarId ? (
+                      <p className="mt-1 text-sm text-muted">
+                        To “{c.calendarName}” · {synced} · last synced {when(c.lastSyncedAt)}
+                        {c.lastCounts && (c.lastCounts.created || c.lastCounts.updated || c.lastCounts.deleted) ? ` (${c.lastCounts.created ?? 0} added, ${c.lastCounts.updated ?? 0} changed, ${c.lastCounts.deleted ?? 0} removed)` : ""}
+                      </p>
+                    ) : null}
+                    {c.lastError ? <p className="mt-1 text-sm text-[#912018]">{c.lastError}</p> : null}
+                    {waiting ? <p className="mt-1 text-xs text-muted">Next try after {waiting.toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" })} ET.</p> : null}
+                    {own && c.status === "needs_reconnect" && setUp[c.provider] ? (
+                      <form action={startConnectAction} className="mt-2">
+                        <input type="hidden" name="provider" value={c.provider} />
+                        <Button type="submit" size="sm">
+                          Connect {PROVIDER_LABEL[c.provider]} again
                         </Button>
                       </form>
+                    ) : editing ? (
+                      <div className="mt-3">
+                        <TargetForm row={row} userId={userId} connection={c} brands={myBrands} />
+                      </div>
                     ) : null}
-                    {c.calendarId && !editing && c.status !== "needs_reconnect" ? (
-                      <a href={`/editorial/sync?edit=${c.id}`} className="inline-flex min-h-11 items-center rounded-md border border-line bg-white px-3 text-sm font-semibold hover:bg-canvas">
-                        Change calendar or brands
-                      </a>
-                    ) : null}
-                    {c.status === "active" || c.status === "paused" ? (
-                      <form action={pauseSyncAction}>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {own && c.status === "active" ? (
+                        <form action={syncNowAction}>
+                          <input type="hidden" name="connectionId" value={c.id} />
+                          <Button type="submit" variant="secondary" size="sm">
+                            Sync now
+                          </Button>
+                        </form>
+                      ) : null}
+                      {own && c.calendarId && !editing && c.status !== "needs_reconnect" ? (
+                        <a href={`/editorial/sync?edit=${c.id}`} className="inline-flex min-h-11 items-center rounded-md border border-line bg-white px-3 text-sm font-semibold hover:bg-canvas">
+                          Change calendar or brands
+                        </a>
+                      ) : null}
+                      {mayPause ? (
+                        <form action={pauseSyncAction}>
+                          <input type="hidden" name="connectionId" value={c.id} />
+                          <Button type="submit" variant="ghost" size="sm">
+                            {c.status === "active" ? "Pause" : "Resume"}
+                          </Button>
+                        </form>
+                      ) : null}
+                      <form action={disconnectSyncAction}>
                         <input type="hidden" name="connectionId" value={c.id} />
-                        <Button type="submit" variant="ghost" size="sm">
-                          {c.status === "active" ? "Pause" : "Resume"}
+                        <Button type="submit" variant="danger" size="sm">
+                          Disconnect
                         </Button>
                       </form>
-                    ) : null}
-                    <form action={disconnectSyncAction}>
-                      <input type="hidden" name="connectionId" value={c.id} />
-                      <Button type="submit" variant="danger" size="sm">
-                        Disconnect
-                      </Button>
-                    </form>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        ) : null}
-      </Section>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+        </Section>
+      ) : admin ? (
+        <AdminSetupNote missing={missing} />
+      ) : null}
 
       <Section title="Or get a subscribe link (any calendar app)">
         <p id="subscribe" className="mb-3 scroll-mt-4 text-sm text-muted">
           Works in Outlook, Google and Apple Calendar, but they check it only every few hours. Keep it private: anyone with the link can see these dates.
         </p>
-        <FeedLinkForm action={createFeedLinkAction} brandName={ctx.brand.name} />
+        <FeedLinkForm action={createFeedLinkAction} brandName={currentBrand.name} brandCount={myBrands.length} hasThis={tokens.some((t) => t.brandId === currentBrand.id)} hasAll={tokens.some((t) => t.brandId === null)} />
         {tokens.length ? (
           <ul className="mt-4 divide-y divide-line rounded-lg border border-line">
             {tokens.map((t) => (
-              <li key={t.id} className="flex flex-wrap items-start justify-between gap-3 p-3">
-                <div className="min-w-0 text-sm">
-                  <p className="font-semibold">{t.brandId ? (brandName.get(t.brandId) ?? "A brand you no longer see") : "All brands I can see"}</p>
-                  <p className="text-xs text-muted">
-                    Link {t.prefix}… · made {t.createdAt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} · last used {when(t.lastUsedAt)}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-start gap-2">
-                  <RegenerateLinkForm action={regenerateFeedLinkAction} tokenId={t.id} />
+              <FeedLinkRow
+                key={t.id}
+                action={regenerateFeedLinkAction}
+                tokenId={t.id}
+                actions={
                   <form action={revokeFeedLinkAction}>
                     <input type="hidden" name="tokenId" value={t.id} />
                     <Button type="submit" variant="danger" size="sm">
                       Turn off
                     </Button>
                   </form>
-                </div>
-              </li>
+                }
+              >
+                <p className="font-semibold">{t.brandId ? (myBrands.some((b) => b.id === t.brandId) ? brandName.get(t.brandId) : "A brand you no longer see") : "All brands I can see"}</p>
+                <p className="text-xs text-muted">
+                  Link {t.prefix}… · made {t.createdAt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} · last used {when(t.lastUsedAt)}
+                </p>
+              </FeedLinkRow>
             ))}
           </ul>
         ) : null}

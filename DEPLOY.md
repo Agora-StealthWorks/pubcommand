@@ -148,8 +148,8 @@ Video capture (iSpy → Videos, and VidRipper in the admin console) runs on the 
 ## Calendar sync (Microsoft 365 and Google)
 
 Calendar → Sync pushes the Calendar's dates to a connected Microsoft 365 or Google calendar (`modules/editorial/README.md`,
-Calendar sync). Each provider needs a registered OAuth app; until its two variables are set, its connect button says
-"not set up yet" and the subscribe (ICS) link still works. Set them on the **pubcommand** web service:
+Calendar sync). Each provider needs a registered OAuth app; until its two variables are set, its connect button is
+hidden (organization admins see a one-line note) and the subscribe (ICS) link still works. Set them on the **pubcommand** web service:
 
 | Variable | Value |
 | --- | --- |
@@ -161,7 +161,9 @@ Calendar sync). Each provider needs a registered OAuth app; until its two variab
 | `CALENDAR_SYNC_REDIRECT_URI` | Optional override of the redirect URI below |
 
 Redirect URI (one for both providers, on the app host): **`https://app.pubcommand.com/api/calendar/sync/callback`**
-(`https://app.<ROOT_DOMAIN>/api/calendar/sync/callback`). Locally: `http://app.localhost:3000/api/calendar/sync/callback`.
+(`https://app.<ROOT_DOMAIN>/api/calendar/sync/callback`). Locally (no shared cookie domain) the provider returns to the
+host that started, e.g. `http://acme.localhost:3000/api/calendar/sync/callback`: register that one for local testing.
+Sign-in uses PKCE (S256) plus a client secret, so register a **Web** client (not a public/SPA one).
 
 **Microsoft (Azure portal → Microsoft Entra ID → App registrations → New registration):**
 

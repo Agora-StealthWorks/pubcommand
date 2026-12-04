@@ -363,6 +363,8 @@ export function googleEventBody(entry: SyncEntry) {
     summary: entry.title,
     description: entryNotes(entry),
     ...when,
+    // Also brings back an event someone deleted in Google (deleted events keep their id, as "cancelled").
+    status: "confirmed",
     transparency: "transparent",
     ...(entry.url ? { source: { title: "PubCommand", url: entry.url } } : {}),
     extendedProperties: { private: { pubcommandKey: entry.key } },

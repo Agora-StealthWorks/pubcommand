@@ -5,7 +5,7 @@
  * - Microsoft: https://learn.microsoft.com/graph/api/resources/event, /me/calendars, /me/calendars/{id}/events
  * - Google: https://developers.google.com/calendar/api/v3/reference/events, users/me/calendarList
  */
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { googleEventBody, graphEventBody, type SyncEntry } from "./sync";
 
 export type SyncProvider = "microsoft" | "google";
@@ -36,9 +36,22 @@ const GOOGLE_TOKEN = "https://oauth2.googleapis.com/token";
 const GOOGLE_REVOKE = "https://oauth2.googleapis.com/revoke";
 const GCAL = "https://www.googleapis.com/calendar/v3";
 
-export function authUrl(provider: SyncProvider, env: ProviderEnv, input: { redirectUri: string; state: string }): string {
+// ── PKCE (RFC 7636, S256) ───────────────────────────────────────────────────
+
+export function pkcePair(): { verifier: string; challenge: string } {
+  const verifier = randomBytes(48).toString("base64url");
+  return { verifier, challenge: pkceChallenge(verifier) };
+}
+
+export function pkceChallenge(verifier: string): string {
+  return createHash("sha256").update(verifier).digest("base64url");
+}
+
+export function authUrl(provider: SyncProvider, env: ProviderEnv, input: { redirectUri: string; state: string; codeChallenge: string }): string {
+  const pkce = { code_challenge: input.codeChallenge, code_challenge_method: "S256" };
   if (provider === "microsoft") {
     const params = new URLSearchParams({
+      ...pkce,
       client_id: env.clientId,
       response_type: "code",
       redirect_uri: input.redirectUri,
@@ -50,6 +63,7 @@ export function authUrl(provider: SyncProvider, env: ProviderEnv, input: { redir
     return `${MS_LOGIN}/${encodeURIComponent(env.tenant)}/oauth2/v2.0/authorize?${params.toString()}`;
   }
   const params = new URLSearchParams({
+    ...pkce,
     client_id: env.clientId,
     redirect_uri: input.redirectUri,
     response_type: "code",
@@ -112,6 +126,8 @@ export class SyncApiError extends Error {
     readonly status: number,
     /** The connection must be connected again (the grant was revoked or expired). */
     readonly reconnect = false,
+    /** Seconds the provider asked us to wait (Retry-After), if it said. */
+    readonly retryAfterSeconds: number | null = null,
   ) {
     super(message);
     this.name = "SyncApiError";
@@ -152,8 +168,8 @@ async function postToken(fetchImpl: FetchLike, provider: SyncProvider, env: Prov
   return { accessToken: body.access_token, refreshToken: body.refresh_token ?? null, expiresAt: new Date(now + Math.max(60, body.expires_in ?? 3600) * 1000) };
 }
 
-export function exchangeCode(fetchImpl: FetchLike, provider: SyncProvider, env: ProviderEnv, input: { code: string; redirectUri: string }, now = Date.now()): Promise<TokenSet> {
-  return postToken(fetchImpl, provider, env, { code: input.code, redirect_uri: input.redirectUri, grant_type: "authorization_code" }, now);
+export function exchangeCode(fetchImpl: FetchLike, provider: SyncProvider, env: ProviderEnv, input: { code: string; redirectUri: string; codeVerifier: string }, now = Date.now()): Promise<TokenSet> {
+  return postToken(fetchImpl, provider, env, { code: input.code, redirect_uri: input.redirectUri, grant_type: "authorization_code", code_verifier: input.codeVerifier }, now);
 }
 
 export async function refreshTokens(fetchImpl: FetchLike, provider: SyncProvider, env: ProviderEnv, refreshToken: string, now = Date.now()): Promise<TokenSet> {
@@ -182,7 +198,13 @@ export function calendarClient(fetchImpl: FetchLike, provider: SyncProvider, acc
     if (response.status === 404 || response.status === 410) return { status: response.status, data: null };
     if (!response.ok) {
       const reason = await readError(response);
-      throw new SyncApiError(response.status === 429 ? "The calendar service asked us to slow down; the next run carries on." : `${provider === "microsoft" ? "Microsoft" : "Google"}: ${reason}`, response.status);
+      const retry = Number(response.headers?.get("retry-after") ?? "");
+      throw new SyncApiError(
+        response.status === 429 ? "The calendar service asked us to slow down; a later run carries on." : `${provider === "microsoft" ? "Microsoft" : "Google"}: ${reason}`,
+        response.status,
+        false,
+        Number.isFinite(retry) && retry > 0 ? Math.min(retry, 3600) : null,
+      );
     }
     if (response.status === 204) return { status: 204, data: null };
     return { status: response.status, data: (await response.json()) as T };
@@ -229,10 +251,22 @@ export function calendarClient(fetchImpl: FetchLike, provider: SyncProvider, acc
       return out;
     },
 
-    /** Create an event; returns its remote id. */
-    async createEvent(calendarId: string, entry: SyncEntry): Promise<string> {
-      const path = provider === "microsoft" ? ms(`/me/calendars/${encodeURIComponent(calendarId)}/events`) : g(`/calendars/${encodeURIComponent(calendarId)}/events`);
-      const result = await call<{ id?: string }>("POST", path, provider === "microsoft" ? graphEventBody(entry) : googleEventBody(entry));
+    /**
+     * Create an event; returns its remote id. `idempotencyKey` makes a repeated create land on the same event:
+     * Google gets it as the event id (an id that exists already is written over instead), Microsoft as transactionId.
+     */
+    async createEvent(calendarId: string, entry: SyncEntry, idempotencyKey: string): Promise<string> {
+      if (provider === "google") {
+        const id = googleEventId(idempotencyKey);
+        const result = await call<{ id?: string }>("POST", g(`/calendars/${encodeURIComponent(calendarId)}/events`), { ...googleEventBody(entry), id }).catch(async (error: unknown) => {
+          // 409: an event with this id exists (sent by an earlier run, or deleted in Google): write over it.
+          if (error instanceof SyncApiError && error.status === 409) return call<{ id?: string }>("PUT", g(`/calendars/${encodeURIComponent(calendarId)}/events/${id}`), googleEventBody(entry));
+          throw error;
+        });
+        if (!result.data?.id) throw new SyncApiError(result.status === 404 ? "The calendar was not found. Pick another calendar." : "No event id was returned.", result.status);
+        return result.data.id;
+      }
+      const result = await call<{ id?: string }>("POST", ms(`/me/calendars/${encodeURIComponent(calendarId)}/events`), { ...graphEventBody(entry), transactionId: graphTransactionId(idempotencyKey) });
       if (!result.data?.id) throw new SyncApiError(result.status === 404 ? "The calendar was not found. Pick another calendar." : "No event id was returned.", result.status);
       return result.data.id;
     },
@@ -252,4 +286,15 @@ export function calendarClient(fetchImpl: FetchLike, provider: SyncProvider, acc
       await call("DELETE", path);
     },
   };
+}
+
+/** A Google event id from a key: lowercase hex is inside Google's allowed alphabet (a-v, 0-9), 5 to 1024 long. */
+export function googleEventId(key: string): string {
+  return createHash("sha256").update(`calendar-sync:${key}`).digest("hex");
+}
+
+/** A GUID-shaped Microsoft Graph transactionId from a key. */
+export function graphTransactionId(key: string): string {
+  const h = createHash("sha256").update(`calendar-sync:${key}`).digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`;
 }

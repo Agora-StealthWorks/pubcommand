@@ -15,7 +15,7 @@ import {
   type SyncEntry,
   type SyncMapping,
 } from "./sync";
-import { authUrl, calendarClient, providerEnv, signSyncState, verifySyncState, type FetchLike } from "./sync-providers";
+import { authUrl, calendarClient, exchangeCode, googleEventId, graphTransactionId, pkceChallenge, pkcePair, providerEnv, signSyncState, verifySyncState, type FetchLike } from "./sync-providers";
 
 const NOW = new Date("2026-12-04T15:00:00Z");
 
@@ -169,10 +169,63 @@ describe("providers", () => {
   });
 
   it("asks Microsoft for offline calendar access", () => {
-    const url = new URL(authUrl("microsoft", { clientId: "id", clientSecret: "s", tenant: "common" }, { redirectUri: "https://app.example.com/cb", state: "st" }));
+    const url = new URL(authUrl("microsoft", { clientId: "id", clientSecret: "s", tenant: "common" }, { redirectUri: "https://app.example.com/cb", state: "st", codeChallenge: "ch" }));
     expect(url.pathname).toBe("/common/oauth2/v2.0/authorize");
+    expect(url.searchParams.get("code_challenge")).toBe("ch");
+    expect(url.searchParams.get("code_challenge_method")).toBe("S256");
     expect(url.searchParams.get("scope")).toContain("Calendars.ReadWrite");
     expect(url.searchParams.get("scope")).toContain("offline_access");
+  });
+
+  it("uses PKCE S256 and sends the verifier with the code", async () => {
+    const { verifier, challenge } = pkcePair();
+    expect(verifier.length).toBeGreaterThanOrEqual(43);
+    // base64url(sha256(verifier)), no padding (worked out separately).
+    expect(pkceChallenge("dBjftJeZ4CVP-mB92K27uhbUlnJXOAwrdXCxMtjNQhs")).toBe("zZML63kzdGkaYyl4jWVI-W92nqDxlMp8viOJFmq5eb0");
+    expect(challenge).toBe(pkceChallenge(verifier));
+    const url = new URL(authUrl("google", { clientId: "id", clientSecret: "s", tenant: "common" }, { redirectUri: "https://app.example.com/cb", state: "st", codeChallenge: challenge }));
+    expect(url.searchParams.get("code_challenge")).toBe(challenge);
+    let sent = "";
+    const fetchImpl: FetchLike = async (_url, init) => {
+      sent = init?.body ?? "";
+      return { ok: true, status: 200, json: async () => ({ access_token: "a", refresh_token: "r", expires_in: 3600 }), text: async () => "" };
+    };
+    await exchangeCode(fetchImpl, "google", { clientId: "id", clientSecret: "s", tenant: "common" }, { code: "c", redirectUri: "https://app.example.com/cb", codeVerifier: verifier });
+    expect(new URLSearchParams(sent).get("code_verifier")).toBe(verifier);
+  });
+
+  it("creates remote events with a stable id, so a repeated run does not duplicate them", async () => {
+    expect(googleEventId("k")).toBe(googleEventId("k"));
+    expect(googleEventId("k")).not.toBe(googleEventId("k2"));
+    expect(googleEventId("k")).toMatch(/^[0-9a-f]{64}$/);
+    expect(graphTransactionId("k")).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+    const calls: { method?: string; url: string; body?: string }[] = [];
+    let first = true;
+    const fetchImpl: FetchLike = async (url, init) => {
+      calls.push({ method: init?.method, url, body: init?.body });
+      if (init?.method === "POST" && first) {
+        first = false;
+        return { ok: false, status: 409, json: async () => ({}), text: async () => '{"error":{"message":"duplicate"}}' };
+      }
+      return { ok: true, status: 200, json: async () => ({ id: googleEventId("k") }), text: async () => "" };
+    };
+    const id = await calendarClient(fetchImpl, "google", "t").createEvent("cal", entry(), "k");
+    expect(id).toBe(googleEventId("k"));
+    expect(JSON.parse(calls[0]!.body!).id).toBe(googleEventId("k"));
+    expect(calls[1]!.method).toBe("PUT");
+    expect(calls[1]!.url).toContain(`/events/${googleEventId("k")}`);
+    const graphCalls: string[] = [];
+    const graphFetch: FetchLike = async (_url, init) => {
+      graphCalls.push(init?.body ?? "");
+      return { ok: true, status: 201, json: async () => ({ id: "m1" }), text: async () => "" };
+    };
+    await calendarClient(graphFetch, "microsoft", "t").createEvent("cal", entry(), "k");
+    expect(JSON.parse(graphCalls[0]!).transactionId).toBe(graphTransactionId("k"));
+  });
+
+  it("reads Retry-After from a 429", async () => {
+    const fetchImpl: FetchLike = async () => ({ ok: false, status: 429, headers: { get: (n: string) => (n === "retry-after" ? "120" : null) }, json: async () => ({}), text: async () => "" });
+    await expect(calendarClient(fetchImpl, "google", "t").deleteEvent("cal", "ev")).rejects.toMatchObject({ status: 429, retryAfterSeconds: 120 });
   });
 
   it("treats an event already deleted remotely as gone, and reports a missing one on update", async () => {

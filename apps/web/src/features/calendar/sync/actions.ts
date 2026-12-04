@@ -1,20 +1,21 @@
 "use server";
 
 import { can } from "@pubcommand/core";
-import { appendOrgAudit, tenantDb } from "@pubcommand/db";
 import { after } from "next/server";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { assertAgentMay } from "@/lib/auth";
 import { currentRequest } from "@/lib/request";
-import { authUrl, providerEnv, signSyncState, SYNC_PROVIDERS, type SyncProvider } from "../../../../../../modules/editorial/sync-providers";
+import { authUrl, pkcePair, providerEnv, signSyncState, SYNC_PROVIDERS, verifySyncState, type SyncProvider } from "../../../../../../modules/editorial/sync-providers";
 import { calendarAction, field, UUID, withMessage, type CalendarCtx } from "../context";
-import { disconnect, findConnection, remoteCalendars, runConnectionSync, syncRedirectUri } from "./connections";
+import { disconnect, requestSyncNow, runConnectionSync, setSyncTarget, syncRedirectUri, togglePause } from "./connections";
 import { readableBrands } from "./entries";
-import { createFeedToken, regenerateFeedToken, revokeFeedToken } from "./feed-tokens";
+import { createFeedToken, listFeedTokens, regenerateFeedToken, revokeFeedToken } from "./feed-tokens";
+import { OAUTH_COOKIE, oauthCookieOptions, sealOAuthCookie } from "./oauth";
 
 const BACK = "/editorial/sync";
 
-export type FeedLinkState = { ok: true; url: string; webcal: string; allBrands: boolean } | { ok: false; error: string } | null;
+export type FeedLinkState = { ok: true; url: string; webcal: string; google: string; allBrands: boolean; replaced: boolean } | { ok: false; error: string } | null;
 
 function isAdmin(ctx: CalendarCtx): boolean {
   return can(ctx.subject, "settings.manage", { organizationId: ctx.resolved.id });
@@ -23,17 +24,30 @@ function isAdmin(ctx: CalendarCtx): boolean {
 async function feedUrls(token: string) {
   const request = await currentRequest();
   const url = `${request.origin}/api/calendar/feed/${token}.ics`;
-  return { url, webcal: url.replace(/^https?:/, "webcal:") };
+  const webcal = url.replace(/^https?:/, "webcal:");
+  return { url, webcal, google: `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}` };
 }
 
 // ── subscribe links ─────────────────────────────────────────────────────────
 
-/** Make a subscribe link for this brand or for every brand the person may see. The link is shown once. */
+/**
+ * Make a subscribe link for the current brand, or for every brand the person may see ("scope=all"). One link per
+ * person per choice: an existing link for the same choice is turned off. The link is shown once.
+ */
 export async function createFeedLinkAction(_previous: FeedLinkState, formData: FormData): Promise<FeedLinkState> {
   const ctx = await calendarAction("editorial.read", BACK);
   const allBrands = field(formData, "scope", 10) === "all";
-  const made = await createFeedToken({ organizationId: ctx.resolved.id, userId: ctx.actorId, brandId: allBrands ? null : ctx.brand.id });
-  return { ok: true, allBrands, ...(await feedUrls(made.token)) };
+  if (allBrands && (await readableBrands(ctx.resolved.id, ctx.actorId)).length < 2) return createFor(ctx, false);
+  return createFor(ctx, allBrands);
+}
+
+async function createFor(ctx: CalendarCtx, allBrands: boolean): Promise<FeedLinkState> {
+  const brandId = allBrands ? null : ctx.brand.id;
+  // Replacing a link turns the old one off.
+  const existing = (await listFeedTokens(ctx.resolved.id, ctx.actorId)).some((t) => t.brandId === brandId);
+  if (existing) await assertAgentMay("delete", "editorial");
+  const made = await createFeedToken({ organizationId: ctx.resolved.id, userId: ctx.actorId, brandId });
+  return { ok: true, allBrands, replaced: made.replaced > 0, ...(await feedUrls(made.token)) };
 }
 
 /** A new link for the same choice; the old link stops working. */
@@ -45,8 +59,7 @@ export async function regenerateFeedLinkAction(_previous: FeedLinkState, formDat
   if (!UUID.test(id)) return { ok: false, error: "That link no longer exists." };
   const made = await regenerateFeedToken({ organizationId: ctx.resolved.id, userId: ctx.actorId, id });
   if (!made) return { ok: false, error: "That link no longer exists." };
-  const row = await tenantDb(ctx.resolved.id).calendarFeedToken.findFirst({ where: { id: made.id }, select: { brandId: true } });
-  return { ok: true, allBrands: !row?.brandId, ...(await feedUrls(made.token)) };
+  return { ok: true, allBrands: !made.brandId, replaced: true, ...(await feedUrls(made.token)) };
 }
 
 export async function revokeFeedLinkAction(formData: FormData) {
@@ -59,7 +72,10 @@ export async function revokeFeedLinkAction(formData: FormData) {
 
 // ── direct sync ─────────────────────────────────────────────────────────────
 
-/** Send the person to Microsoft or Google to allow access; they come back to /api/calendar/sync/callback. */
+/**
+ * Send the person to Microsoft or Google to allow access (OAuth with PKCE). The nonce, PKCE verifier and redirect
+ * address go in a short-lived httpOnly cookie that only the callback reads, once.
+ */
 export async function startConnectAction(formData: FormData) {
   const ctx = await calendarAction("editorial.read", BACK);
   const provider = field(formData, "provider", 20) as SyncProvider;
@@ -69,80 +85,59 @@ export async function startConnectAction(formData: FormData) {
   const secret = process.env.AUTH_SECRET ?? "";
   const request = await currentRequest();
   const state = signSyncState({ provider, organizationId: ctx.resolved.id, orgSlug: ctx.resolved.slug, userId: ctx.actorId }, secret);
-  redirect(authUrl(provider, env, { redirectUri: syncRedirectUri(request.host), state }));
+  const nonce = verifySyncState(state, secret)!.nonce;
+  const pkce = pkcePair();
+  const redirectUri = syncRedirectUri(request.host, request.origin);
+  (await cookies()).set(OAUTH_COOKIE, sealOAuthCookie({ nonce, verifier: pkce.verifier, redirectUri }, secret), oauthCookieOptions(request.origin.startsWith("https://")));
+  redirect(authUrl(provider, env, { redirectUri, state, codeChallenge: pkce.challenge }));
 }
 
-/** A connection the person may manage: their own, or any in the organization for an admin. */
-async function manageable(ctx: CalendarCtx, id: string) {
-  const connection = UUID.test(id) ? await findConnection(ctx.resolved.id, id) : null;
-  if (!connection || (connection.userId !== ctx.actorId && !isAdmin(ctx))) redirect(withMessage(BACK, "error", "That calendar connection no longer exists."));
-  return connection;
-}
-
-/** Pick the remote calendar and the brands, and start syncing. */
+/** Pick the remote calendar and the brands, and start syncing (only the person who connected it). */
 export async function saveSyncTargetAction(formData: FormData) {
   const ctx = await calendarAction("editorial.read", BACK);
-  const connection = await manageable(ctx, field(formData, "connectionId", 40));
-  const calendarId = field(formData, "calendarId", 1000);
-  let calendars: Awaited<ReturnType<typeof remoteCalendars>>;
-  try {
-    calendars = await remoteCalendars(connection);
-  } catch (error) {
-    redirect(withMessage(BACK, "error", error instanceof Error ? error.message : "The calendars could not be read."));
-  }
-  const target = calendars.find((c) => c.id === calendarId);
-  if (!target) redirect(withMessage(BACK, "error", "Pick a calendar from the list."));
-  // Brands: only those the connection's owner may see.
-  const readable = await readableBrands(ctx.resolved.id, connection.userId);
-  const allBrands = formData.get("allBrands") === "1";
-  const brandIds = allBrands ? [] : [...new Set(formData.getAll("brandIds").map(String))].filter((id) => readable.some((b) => b.id === id));
-  if (!allBrands && !brandIds.length) redirect(withMessage(BACK, "error", "Pick at least one brand, or All brands."));
-  const db = tenantDb(ctx.resolved.id);
-  // A different calendar starts fresh: what was sent to the old one stays there.
-  if (connection.calendarId && connection.calendarId !== target.id) await db.calendarSyncItem.deleteMany({ where: { connectionId: connection.id } });
-  await db.calendarSyncConnection.updateMany({
-    where: { id: connection.id },
-    data: { calendarId: target.id, calendarName: target.name.slice(0, 200), allBrands, brandIds, status: "active", lastError: null, syncRequestedAt: new Date() },
-  });
-  await appendOrgAudit(ctx.resolved.id, {
+  const connectionId = field(formData, "connectionId", 40);
+  if (!UUID.test(connectionId)) redirect(withMessage(BACK, "error", "That calendar connection no longer exists."));
+  const result = await setSyncTarget({
+    organizationId: ctx.resolved.id,
     actorId: ctx.actorId,
-    action: "calendar.sync.updated",
-    targetType: "calendar_sync_connection",
-    targetId: connection.id,
-    metadata: { provider: connection.provider, allBrands, brandIds, calendarChanged: connection.calendarId !== target.id },
+    connectionId,
+    calendarId: field(formData, "calendarId", 1000),
+    allBrands: formData.get("allBrands") === "1",
+    brandIds: formData.getAll("brandIds").map(String),
   });
+  if (!result.ok) redirect(withMessage(BACK, "error", result.error));
   const organizationId = ctx.resolved.id;
-  after(() => runConnectionSync(organizationId, connection.id).then(() => undefined));
-  redirect(withMessage(BACK, "notice", `Syncing to “${target.name}”. The first dates appear within a minute or two.`));
+  after(() => runConnectionSync(organizationId, connectionId).then(() => undefined));
+  redirect(withMessage(BACK, "notice", `Syncing to “${result.calendarName}”. The first dates appear within a minute or two.`));
 }
 
+/** "Sync now" (only the person who connected it). A back-off after errors still applies. */
 export async function syncNowAction(formData: FormData) {
   const ctx = await calendarAction("editorial.read", BACK);
-  const connection = await manageable(ctx, field(formData, "connectionId", 40));
-  if (connection.status !== "active") redirect(withMessage(BACK, "error", "Pick a calendar first, or connect again."));
-  await tenantDb(ctx.resolved.id).calendarSyncConnection.updateMany({ where: { id: connection.id }, data: { syncRequestedAt: new Date() } });
+  const connectionId = field(formData, "connectionId", 40);
+  const result = UUID.test(connectionId) ? await requestSyncNow({ organizationId: ctx.resolved.id, actorId: ctx.actorId, connectionId }) : { ok: false as const, error: "That calendar connection no longer exists." };
+  if (!result.ok) redirect(withMessage(BACK, "error", result.error));
+  if (result.waitUntil) redirect(withMessage(BACK, "notice", `The calendar service asked us to wait after an error. The next try is at ${result.waitUntil.toISOString().slice(11, 16)} UTC.`));
   const organizationId = ctx.resolved.id;
-  after(() => runConnectionSync(organizationId, connection.id).then(() => undefined));
+  after(() => runConnectionSync(organizationId, connectionId).then(() => undefined));
   redirect(withMessage(BACK, "notice", "Sync started. Refresh in a minute to see the result."));
 }
 
-/** Pause or resume a connection (nothing is sent while paused). */
+/** Pause or resume a connection (the owner, or an organization admin). Nothing is sent while paused. */
 export async function pauseSyncAction(formData: FormData) {
   const ctx = await calendarAction("editorial.read", BACK);
-  const connection = await manageable(ctx, field(formData, "connectionId", 40));
-  const pause = connection.status === "active";
-  if (!pause && !connection.calendarId) redirect(withMessage(BACK, "error", "Pick a calendar first."));
-  await tenantDb(ctx.resolved.id).calendarSyncConnection.updateMany({ where: { id: connection.id }, data: { status: pause ? "paused" : "active", syncRequestedAt: new Date() } });
-  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.actorId, action: pause ? "calendar.sync.paused" : "calendar.sync.resumed", targetType: "calendar_sync_connection", targetId: connection.id });
-  redirect(withMessage(BACK, "notice", pause ? "Paused. Nothing is sent until you resume." : "Resumed."));
+  const connectionId = field(formData, "connectionId", 40);
+  const result = UUID.test(connectionId) ? await togglePause({ organizationId: ctx.resolved.id, actorId: ctx.actorId, isAdmin: isAdmin(ctx), connectionId }) : { ok: false as const, error: "That calendar connection no longer exists." };
+  if (!result.ok) redirect(withMessage(BACK, "error", result.error));
+  redirect(withMessage(BACK, "notice", result.paused ? "Paused. Nothing is sent until it is resumed." : "Resumed."));
 }
 
-/** Disconnect: revoke access (Google) and delete the saved sign-in. Dates already sent stay in that calendar. */
+/** Disconnect (the owner, or an organization admin): revoke access (Google) and delete the saved sign-in. */
 export async function disconnectSyncAction(formData: FormData) {
   await assertAgentMay("delete", "editorial");
   const ctx = await calendarAction("editorial.read", BACK);
-  const connection = await manageable(ctx, field(formData, "connectionId", 40));
-  await disconnect({ organizationId: ctx.resolved.id, actorId: ctx.actorId, connection });
-  redirect(withMessage(BACK, "notice", `Disconnected ${connection.accountEmail}. Dates already added stay in that calendar; delete them there if you no longer want them.`));
+  const connectionId = field(formData, "connectionId", 40);
+  const result = UUID.test(connectionId) ? await disconnect({ organizationId: ctx.resolved.id, actorId: ctx.actorId, isAdmin: isAdmin(ctx), connectionId }) : { ok: false as const, error: "That calendar connection no longer exists." };
+  if (!result.ok) redirect(withMessage(BACK, "error", result.error));
+  redirect(withMessage(BACK, "notice", `Disconnected ${result.accountEmail}. Dates already added stay in that calendar; delete them there if you no longer want them.`));
 }
-
