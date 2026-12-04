@@ -110,3 +110,60 @@ describe("promo project stages by brand", () => {
     expect((await stageOf(ids.deleted)).brandId).toBeNull();
   });
 });
+
+describe("stage settings never leave a draft promo on the launch stage", () => {
+  const b = { brand: "", project: "", promoTitle: `Not live yet ${suffix}` };
+  const own = async () => (await loadStageRows(ids.org)).filter((x) => x.brandId === b.brand).sort((x, y) => x.sortOrder - y.sortOrder);
+  const defaults = async () => (await loadStageRows(ids.org)).filter((x) => x.brandId === null).sort((x, y) => x.sortOrder - y.sortOrder);
+  const row = (x: Awaited<ReturnType<typeof own>>[number], over: Partial<{ isLaunch: boolean }> = {}) => ({ id: x.id, name: x.name, color: x.color, isLaunch: x.isLaunch, opensCopy: x.opensCopy, isClosed: x.isClosed, autoAnalyze: x.autoAnalyze, ...over });
+
+  beforeAll(async () => {
+    b.brand = (await db.brand.create({ data: { organizationId: ids.org, name: "Launch guard brand", slug: `stg-l-${suffix}` } })).id;
+    const legal = (await defaults()).find((x) => x.name === "Legal")!;
+    const promo = await db.promo.create({
+      data: { organizationId: ids.org, brandId: b.brand, title: b.promoTitle, source: "promo_project", ownership: "internal", lifecycle: "draft", visibility: "organization", visibilitySource: "draft" },
+    });
+    b.project = (await db.promoProject.create({ data: { organizationId: ids.org, brandId: b.brand, promoId: promo.id, stageId: legal.id } })).id;
+  });
+
+  it("a brand's own list: a draft project that sat on the default launch stage lands on the stage before it", async () => {
+    const complete = (await defaults()).find((x) => x.isLaunch)!;
+    await db.promoProject.update({ where: { id: b.project }, data: { stageId: complete.id } });
+    expect(await adoptOwnStageList({ organizationId: ids.org, brandId: b.brand, actorId: ids.user })).toMatchObject({ ok: true });
+    const list = await own();
+    const at = await stageOf(b.project);
+    expect(at.isLaunch).toBe(false);
+    expect(at.id).toBe(list[list.findIndex((x) => x.isLaunch) - 1]!.id);
+  });
+
+  it("removing a stage refuses the launch stage as the target of projects that aren't live yet", async () => {
+    const list = await own();
+    const legal = list.find((x) => x.name === "Legal")!;
+    await db.promoProject.update({ where: { id: b.project }, data: { stageId: legal.id } });
+    const launch = list.find((x) => x.isLaunch)!;
+    const rows = list.filter((x) => x.id !== legal.id).map((x) => row(x));
+    const refused = await saveStageList({ organizationId: ids.org, brandId: b.brand, actorId: ids.user, rows, targets: { [legal.id]: launch.id } });
+    expect(refused).toMatchObject({ ok: false, error: expect.stringMatching(/^Pick another stage: 1 project isn't live yet/) });
+    expect((await stageOf(b.project)).id).toBe(legal.id);
+  });
+
+  it("marking another stage as the launch stage is refused while promos that aren't live yet sit on it", async () => {
+    const list = await own();
+    const legal = list.find((x) => x.name === "Legal")!;
+    const rows = list.map((x) => row(x, { isLaunch: x.id === legal.id }));
+    const refused = await saveStageList({ organizationId: ids.org, brandId: b.brand, actorId: ids.user, rows, targets: {} });
+    expect(refused).toMatchObject({ ok: false, error: expect.stringContaining(`"Legal" can't become the launch stage`) });
+    expect(refused.ok ? "" : refused.error).toContain(b.promoTitle);
+    expect((await own()).find((x) => x.isLaunch)!.name).toBe("Complete");
+  });
+
+  it("back to the organization's list: a draft project picked onto the launch stage goes to the stage before it", async () => {
+    const legal = (await own()).find((x) => x.name === "Legal")!;
+    const defs = await defaults();
+    const launch = defs.find((x) => x.isLaunch)!;
+    expect(await adoptDefaultStageList({ organizationId: ids.org, brandId: b.brand, actorId: ids.user, picked: { [legal.id]: launch.id } })).toMatchObject({ ok: true });
+    const at = await stageOf(b.project);
+    expect(at).toMatchObject({ brandId: null, isLaunch: false });
+    expect(at.id).toBe(defs[defs.indexOf(launch) - 1]!.id);
+  });
+});

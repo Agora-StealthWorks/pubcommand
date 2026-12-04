@@ -231,7 +231,10 @@ Tables, rules and privacy: `docs/DATA-MODEL.md` ("Promo projects, drafts and Cop
   copies the default for one brand; **Use the organization's stage list again** maps its projects by name and asks
   for any that do not match. Projects taken off the Calendar are never asked about: they follow the chosen stage,
   or go to the first stage. Each save locks the list it changes (two saves never interleave) and answers a race with
-  a plain message. Code: `features/promo-projects/stage-settings.ts`.
+  a plain message. A project whose promo is not live yet never ends up on the launch stage (only Go Live puts it
+  there): a removed stage's projects cannot be sent to the launch stage ("Pick another stage: N projects aren't live
+  yet"), a stage cannot become the launch stage while such projects sit on it (the message names them), and switching
+  lists puts them on the stage before the launch stage. Code: `features/promo-projects/stage-settings.ts`.
 - **Publishing schedules** (Settings → Calendar → Publishing schedules, `#schedules`; same rule as the stages:
   `editorial.settings` or Settings management, org-wide, `canCalendarSettings` in
   `features/promo-projects/settings-context.ts`): for the brand picked in **Settings for**, a table of the brand's live

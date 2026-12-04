@@ -32,6 +32,8 @@ summary: Choose the stages your promo projects move through, who gets each copy 
 
 The first stage is the **Idea backlog** on the Promo projects board.
 
+A promo only reaches the launch stage by going live. So you can't move promos that aren't live yet into the launch stage here, and you can't make a stage the launch stage while such promos are in it. The message tells you which ones: move them first.
+
 ## Give one brand its own stages
 
 1. Pick the brand under **Settings for** and click **Show**.

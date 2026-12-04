@@ -28,3 +28,6 @@ The promo project page has a **Drafts** card (it used to say "Draft copy (coming
 - **Privacy**: draft text, notes, scores and analyses stay out of the project history, the audit metadata, usage
   capture (`promo_draft`, `promo_draft_file` are skipped) and the AI calls log (feature `promo-drafts.reader`, numbers
   only). Only a draft reader can launch; Go Live also queues the Promo Analyzer's analysis of the live promo.
+- **Stage settings**: Settings → Calendar never leaves a promo that isn't live yet on the launch stage: removing a stage
+  refuses the launch stage as their target, another stage cannot become the launch stage while they sit on it, and
+  switching between the organization's list and a brand's own puts them on the stage before the launch stage.
