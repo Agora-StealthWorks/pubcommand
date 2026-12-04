@@ -54,8 +54,8 @@
   "Connect as a platform agent", and the console consent answers with the app host's issuer (RFC 9207 `iss`;
   Claude refused the mismatch).
 - Add to GrokBot opens Cursor's web install page (the `cursor://` deeplink stays as a fallback), with manual steps.
-  Everything people see says GrokBot. Stephen's computer did not open `cursor://` links at all; adding the server by
-  hand worked.
+  Everything people see says GrokBot. Stephen's computer did not open `cursor://` links at all; he was given the manual
+  custom-connector steps (result not yet confirmed).
 - Emergency off switch: platform-wide (super admins) and per organization (`agents.manage`).
   - It is checked on every MCP request and before every tool call in a batch, and on agent passes, OAuth grants
     (503 `temporarily_unavailable` + `Retry-After`, so connectors keep their tokens), consent pages and key creation.
