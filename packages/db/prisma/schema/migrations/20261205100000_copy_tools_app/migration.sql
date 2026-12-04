@@ -32,6 +32,22 @@ BEGIN
   SELECT gen_random_uuid(), organization_id, CASE permission WHEN 'research.read' THEN 'copy-tools.read' ELSE 'copy-tools.write' END, user_id, role_id, brand_id, workspace_id, reason, CURRENT_TIMESTAMP
   FROM exclusions WHERE permission IN ('research.read', 'research.write');
 
+  -- A role customized for Research Extractor is customized for Copy tools too, so the boot role sync keeps the copied grants.
+  INSERT INTO role_app_overrides (organization_id, role_id, module_id, updated_by_id, updated_at)
+  SELECT organization_id, role_id, 'copy-tools', updated_by_id, CURRENT_TIMESTAMP
+  FROM role_app_overrides WHERE module_id = 'research'
+  ON CONFLICT DO NOTHING;
+
+  -- Groups that give Research Extractor give Copy tools at the same level.
+  INSERT INTO user_group_apps (organization_id, group_id, module_id, level)
+  SELECT organization_id, group_id, 'copy-tools', level
+  FROM user_group_apps WHERE module_id = 'research'
+  ON CONFLICT DO NOTHING;
+  INSERT INTO platform_user_group_apps (group_id, module_id, level)
+  SELECT group_id, 'copy-tools', level
+  FROM platform_user_group_apps WHERE module_id = 'research'
+  ON CONFLICT DO NOTHING;
+
   -- Admin → Plans → Default apps: a niche whose new organizations start with Research Extractor on also starts with Copy tools on.
   UPDATE platform_settings ps
   SET value = (
