@@ -26,7 +26,65 @@ a new one gets a draft promo, the brand's stages come from Settings → Calendar
 brand's registry publications and the gurus linked to them (unknown names are refused, never created), and new
 projects can name copywriters (members). Draft copy is never exposed to agents. Organization agents need
 `editorial.read` to read and `editorial.write` to change, in their own organization's brands; platform agents name
-the organization and change only with "Can make admin changes".
+the organization and change only with "Can make admin changes". Events take `publication` (a registry
+publication: id, pub code or name) and `gurus` (host gurus: registry ids or names, the whole list), with `hosts` for
+guest hosts; issues take `guru` (registry id or name), `writer` (only someone who is not a guru) and `list` (a registry
+list of the issue's publication: id or name). Registry names must be the organization's own records and are refused
+otherwise (an ambiguous name asks for the id); `calendar_options` lists them under `registry` (publications, gurus,
+lists). `calendar_get` returns the links with names read from the registry.
+
+## Registry links on events and issues
+
+Events and issues link the **Publications registry** by id (`docs/DATA-MODEL.md` "Calendar events and issues"),
+limited to the organization's own records: the publications of its linked publisher(s) in this brand (or with no
+brand; `organizationPublications`), the gurus under its publishers or on its publications, and the live lists of the
+brand's publications (`features/calendar/registry-links.ts` `loadCalendarRegistry`). Names are read from the records
+when shown; nothing keeps a copy.
+
+| Record | Link | Picker |
+| --- | --- | --- |
+| Event | `calendar_events.publication_id` → `ispy_publications` (optional) | **Publication** |
+| Event | `calendar_event_gurus` (event, registry guru, order) | **Hosts** (tick gurus) |
+| Event | `calendar_events.hosts` keeps only guest hosts who are not gurus | **Guest hosts** (typed) |
+| Issue | `calendar_issues.publication_code` → its Publication Setup record (unchanged); the registry publication is read through `ispy_publications.linked_calendar_publication_id` | **Publication** |
+| Issue | `calendar_issues.guru_id` → `ispy_gurus` | **Guru** |
+| Issue | `calendar_issues.writer` keeps only a writer who is not a guru | **Writer (if not a guru)** (typed) |
+| Issue | `calendar_issues.list_id` → `ispy_lists`, a list of the issue's registry publication | **List** (follows the Publication) |
+
+- Saves (`records.ts`, rules in `registry-links-core.ts`) accept only those records, plus whatever the record already
+  links (so a save never drops a link the picker no longer offers). A typed guest host or writer that names exactly one
+  of the organization's gurus (name or alias, `normalizeName`) becomes the link and leaves the text. A list that is not
+  one of the issue's publication is refused with a message. The issue form's **List** follows its **Publication** in
+  the browser (`issue-publication-list.tsx`): only that publication's lists, with short names that leave out the
+  publication's name (`shortListNames`), none when the publication has no registry record, and cleared (with a note)
+  when the publication changes. A save that changes the publication and still sends the old list clears it. On the
+  event form, **Publication** sits in the top block with Name, Stage and Promo. Host gurus go with the edit's series scope (this
+  occurrence, or it and the later ones), and new occurrences of a repeating event take the hosts of the latest
+  occurrence; the publication travels in the series profile like the other shared fields.
+- **Setup → Needs linking** (`/editorial/setup?tab=links`, `needs-linking.ts`): guest host names and typed writers
+  nobody has reviewed, and issues whose publication code is none of the brand's Publication Setup publications. The
+  tab shows its count, "Needs linking (3)", and is hidden when nothing needs linking. An editor (`editorial.write`)
+  types or picks the guru or publication (one shared list per page; possible matches are named, and a single one is
+  filled in) and clicks **Link**: the name becomes the link. For names, **Keep as typed** (`links_reviewed_at`) keeps
+  them as text; typed text that changes later goes back on the list. For an unknown publication code, **Ignore**
+  (`ignored_publication_code`) hides only that row while the issue keeps that code; the issue page still says the code
+  is unknown. Nothing there creates a registry record. Audited `calendar.event.links_changed`,
+  `calendar.issue.links_changed`, `calendar.<kind>.links_kept`, `calendar.issue.code_ignored`; create and update
+  audits carry the publication, guru and list ids when they change.
+- Registry upkeep keeps the links: merging gurus, publications (and their twin lists) or lists repoints them
+  (`features/ispy/merge.ts`, series profiles too); removing a publication or a guru clears them and Undo puts them back
+  (`features/publications/bulk.ts`; Undo gives an issue its guru back only while its typed writer is unchanged);
+  removing a list clears issues' `list_id`. Whenever a list moves to another publication or is retired (structure
+  repair, affiliate lists) issues keep only a list of their own publication (`issue-lists.ts`), and a Mini-Blog that
+  moves to another publication code clears its issues' list.
+- Readers show names from the records: list rows and the calendar show host gurus then guest hosts, and the issue's
+  guru (else its typed writer); Brain notes, analytics, Calendar sync (`sync/entries.ts`) and the AI tools do the same.
+- Migration `20261206110000_calendar_registry_links` added the columns and ran `calendar_registry_link_records()`:
+  each host name and each issue writer that equals exactly one of the organization's gurus (name or alias, case and
+  punctuation ignored, and accents when the database has the unaccent extension; the migration never installs one)
+  became a link; the rest stayed as text and is on Needs linking. Test:
+  `packages/db/src/calendar-registry-links.test.ts`; pickers, review list, merges and removals:
+  `apps/web/src/features/calendar/registry-links.test.ts` and `registry-links-review.test.ts`.
 
 ## Pure logic (unit tested in `calendar.test.ts`)
 
@@ -61,14 +119,17 @@ the organization and change only with "Can make admin changes".
 | `PROMO_DRAFTS_ENABLED` | Settings → Calendar's "Analyze the newest draft automatically" column (a saved setting is kept) | — |
 | `CUB_COLLECTOR_ENABLED` | CUB Collector tab, `/editorial/cub*` pages and file routes, public `/p/cub/*` reviewer/owner pages and routes (404), Setup → Emails (CUB emails only), CUB actions | `editorialCubEmails` in `apps/web/src/jobs/index.ts` |
 
-Nav now: List · Calendar · Timeline · Analytics · What's Working · Send stats · Promo projects · Planner · Tickers
-(finance brands) · Setup. Analytics, What's Working and Send stats show only to people who can open Reporting.
+Nav now: List · Calendar · Timeline · Analytics · What's Working · Promo projects · Planner · Tickers (finance brands)
+· Setup. Analytics and What's Working show only to people who can open Reporting. There is no Send stats tab: its table is
+the **Sends** section of Analytics, and `/editorial/stats` (old links) redirects to Analytics keeping `days`, `from`
+and `to` (`analytics.ts` `statsRedirect`).
 
-## Send stats, Analytics and What's Working (from Reporting)
+## Editorial stats: Analytics, What's Working and issue stats (from Reporting's email sends)
 
-- **Source:** Reporting → Mailings (`mailing_sends`, Agora's daily mailing sheet, read each morning by
-  `reporting.mailings`). Nothing is imported or copied into the Calendar: stats are worked out when a page opens
-  (`apps/web/src/features/calendar/send-stats.ts`).
+- **Source, the only one:** Reporting → Mailings, the email send records (`mailing_sends`, Agora's daily mailing
+  sheet, read each morning by `reporting.mailings`). Every editorial stat (issue page box, List chip, Analytics charts
+  and totals, the Sends table, What's Working) is read from it through `apps/web/src/features/calendar/send-stats.ts`
+  when a page opens. Nothing is imported, copied or stored on Calendar issues, and there is no Calendar-side count.
 - **Which sends a brand sees:** only its own publications'. `brandRegistryPublications` maps a send's registry
   publication (`mailing_sends.publication_id`) to a Calendar publication code: first a registry publication linked to
   the brand's Publication Setup record (`ispy_publications.linked_calendar_publication_id`), else one with the same pub
@@ -79,17 +140,23 @@ Nav now: List · Calendar · Timeline · Analytics · What's Working · Send sta
   more than one issue that day, the subject line decides. An issue mailed to several lists gets all of those sends;
   its stats are their sum, with rates from the counts (opens ÷ mailed, clicks ÷ mailed).
 - **Bounded reads:** issue stats (issue page, List chip, What's Working) read only the sends on those issues' own
-  (publication, day) keys; Analytics is summed in SQL by day and publication (`brandDailyTotals`); the Send stats list
-  reads at most the newest 5,000 sends of the period (with a note when that cap is hit) and shows 100 per page.
+  (publication, day) keys; Analytics' charts are summed in SQL by day and publication (`brandDailyTotals`); its Sends
+  table (`matchedRange` → `loadBrandSends`) is paged in SQL (COUNT plus LIMIT/OFFSET, 100 per page, newest first)
+  and matches only that page's (publication, day) keys (all sends and issues of each key, for the tie-breaker). The
+  brand's registry publications are looked up once per request and passed to both reads.
 - **Access:** Reporting's rules (`send-stats-access.ts` → `reportingAccess()`): the organization has Reporting, the
   person has `reporting.read`, the brand is a finance or health brand (set in organization Settings → Brands). The
   market is locked to the brand's (a health send never shows to a finance brand). Without access the tabs are hidden,
   the pages say why, and the issue page shows no stats box.
 - **Where:** the issue page's **Send stats** box (totals plus each matched send, linking to its Reporting send page);
-  the List's green chip (open · click) on mailed issues; **Analytics** (two years of the brand's sends by week, month or
-  quarter); **What's Working** (the last 30 days of issues ranked by their sends, explained by AI, feature id
-  `editorial.whats-working`); **Send stats** (the brand's sends for the last 7, 30 or 90 days with the issue each
-  matched, or "No issue" with an **Add issue** link for people who can edit).
+  the List's green chip (open · click) on mailed issues; **Analytics** (one period control for the whole page: last
+  30 or 90 days, 6 or 12 months (the default) or 2 years, or a typed `?from=&to=` range of up to two years; charts and
+  totals by week, month or quarter, the chart starting at the whole week, month or quarter that holds the period's
+  first day while totals keep the exact period; under them the **Sends** table: each send of the period with the issue it matched,
+  or "No issue" with an **Add issue** link for people who can edit, 100 per page); **What's Working** (the last 30
+  days of issues ranked by their sends, explained by AI, feature id `editorial.whats-working`).
+- **Not editorial stats:** the Mini-Blog chip (web views and CTR of an issue's blog post, from the Mini-Blog stat
+  engine) and an event's own results fields are a different thing and are not email numbers.
 - **Number format** (`analytics.ts` `formatStat`, used everywhere): rates with one decimal (24.8%), money in whole
   dollars ($1,235).
 - No promo table is read, so draft promos never count. Brain notes for issues carry no send numbers: send results
@@ -134,9 +201,10 @@ Tables, rules and privacy: `docs/DATA-MODEL.md` ("Promo projects, drafts and Cop
   and **Take this project off the Calendar** (soft delete; the promo stays). A project in another brand opens after switching brand
   (`/editorial/open`).
 - **Launch event**: one Sales event per project, made once when the project is past the Idea stage, open (or at the
-  launch stage) and has a launch or targeted date; while it exists its name, date and hosts follow the project;
-  deleting it never brings it back (`launch_event_created`). Hosts: the promo's gurus, else the gurus linked to its
-  publication in the registry (names for now). Created and changed events are audited (`calendar.event.*`). This is
+  launch stage) and has a launch or targeted date; while it exists its name, date, publication and host gurus
+  follow the project; deleting it never brings it back (`launch_event_created`). Host gurus are registry links
+  (`calendar_event_gurus`, set with `setEventGurus`): the promo's gurus, else the gurus linked to its publication in
+  the registry; its publication is the promo's registry publication (`calendar_events.publication_id`). Created and changed events are audited (`calendar.event.*`). This is
   how projects show on the list, calendar and timeline.
 - **Editing keeps links**: the edit form and the agents always offer the promo's current publication and gurus as
   well as the brand's (`projectLinkOptions`), so a save that changes only a date never drops one.

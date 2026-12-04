@@ -89,7 +89,10 @@ describe("promo project saves", () => {
     expect(made.launchEvent).toBe(true);
     const project = await db.promoProject.findUniqueOrThrow({ where: { id: ids.project } });
     const event = await db.calendarEvent.findUniqueOrThrow({ where: { id: project.launchEventId! } });
-    expect(event.hosts).toEqual([`Guru One ${suffix}`]);
+    // Hosts are registry guru links, not typed names.
+    expect(event.hosts).toEqual([]);
+    expect(event.publicationId).toBe(ids.pub);
+    expect((await db.calendarEventGuru.findMany({ where: { eventId: event.id } })).map((g) => g.guruId)).toEqual([ids.guru]);
     expect(await db.auditLog.count({ where: { organizationId: ids.org, action: "calendar.event.created", targetId: event.id } })).toBe(1);
   });
 
@@ -120,7 +123,7 @@ describe("promo project saves", () => {
     const event = await db.calendarEvent.findUniqueOrThrow({ where: { id: project.launchEventId! } });
     expect(event.eventDate?.toISOString().slice(0, 10)).toBe("2027-05-08");
     // The promo's own gurus win over the publication's.
-    expect(event.hosts).toEqual([`Guru Two ${suffix}`]);
+    expect((await db.calendarEventGuru.findMany({ where: { eventId: event.id } })).map((g) => g.guruId)).toEqual([ids.guru2]);
     expect(await db.auditLog.count({ where: { organizationId: ids.org, action: "calendar.event.updated", targetId: event.id } })).toBeGreaterThanOrEqual(1);
   });
 

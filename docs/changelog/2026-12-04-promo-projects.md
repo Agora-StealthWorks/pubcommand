@@ -25,8 +25,9 @@ Step 3 of the Calendar redo. Full description: `modules/editorial/README.md` ("P
   `features/calendar/brand-scope.ts`); the switch shows only when more than one remains.
 - **Calendar writes go to projects only.** Event and issue forms link a **Promo project** (`promo_project_id`); the
   calendar promo create/edit/delete code (and `features/calendar/promos.ts`) is removed. Projects show on the
-  calendar through one Sales launch event each, audited (`calendar.event.created` / `.updated`), whose hosts are the
-  promo's gurus, else the gurus linked to its publication in the registry, kept in step on every save.
+  calendar through one Sales launch event each, audited (`calendar.event.created` / `.updated`), whose host gurus
+  (registry links in `calendar_event_gurus`) are the promo's gurus, else the gurus linked to its publication in the
+  registry, and whose publication is the promo's; both kept in step on every save.
 - **Editing keeps links**: the edit form and the agents' `calendar_update` always offer the promo's current
   publication and gurus, so changing only a date never drops one the pickers no longer list (`projectLinkOptions`).
 - **Calendar sync and subscribe links** read promo launch dates from promo projects

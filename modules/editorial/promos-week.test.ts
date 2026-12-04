@@ -99,9 +99,10 @@ describe("switched-off features", () => {
     expect(manifest.jobs?.map((j) => j.name)).not.toContain("editorial.cub-emails");
   });
 
-  it("send stats, analytics and What's Working are back; the Airtable sync is gone", () => {
+  it("Analytics (with its Sends table) and What's Working are routes; Send stats is folded into Analytics; the Airtable sync is gone", () => {
     const paths = manifest.routes.map((r) => r.path);
-    for (const on of ["/editorial/stats", "/editorial/analytics", "/editorial/whats-working"]) expect(paths).toContain(on);
+    for (const on of ["/editorial/analytics", "/editorial/whats-working"]) expect(paths).toContain(on);
+    expect(paths).not.toContain("/editorial/stats");
     expect(manifest.jobs?.map((j) => j.name)).not.toContain("editorial.airtable-sync");
   });
 });

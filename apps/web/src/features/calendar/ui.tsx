@@ -145,11 +145,11 @@ export function PromoLine({ promo, stage = true }: { promo: { id: string; name: 
   );
 }
 
-/** Analytics, What's Working and Send stats when the person cannot open Reporting (its data is the source). */
+/** Analytics and What's Working when the person cannot open Reporting (its email sends are the only source). */
 export function NoSendData({ reason, fix }: { reason: string; fix: "brand" | "access" }) {
   return (
     <div className="max-w-2xl rounded-xl border border-line bg-white p-5 text-sm">
-      <p className="font-semibold">Send stats come from the Reporting app.</p>
+      <p className="font-semibold">Editorial stats come from the email sends in Reporting.</p>
       <p className="mt-1 text-muted">
         {reason}{" "}
         {fix === "brand"

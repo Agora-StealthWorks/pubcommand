@@ -3,6 +3,7 @@ import { loadAccessSubject, rawPrisma, tenantDb } from "@pubcommand/db";
 import { moduleRegistry } from "@pubcommand/modules";
 import { addDays, fromDay, toDay, todayIn } from "../../../../../../modules/editorial/dates";
 import { eventEntry, issueEntry, launchEntry, type SyncEntry } from "../../../../../../modules/editorial/sync";
+import { eventGurus, guruNames } from "../registry-links";
 import { loadLaunchDates } from "./launches";
 
 /**
@@ -62,22 +63,26 @@ export async function loadSyncEntries(organizationId: string, orgSlug: string, b
     }),
     db.calendarIssue.findMany({
       where: { brandId: { in: brandIds }, deletedAt: null, mailDate: { gte: f, lte: t } },
-      select: { id: true, brandId: true, title: true, publicationCode: true, mailDate: true, status: true, issueType: true, writer: true, updatedAt: true },
+      select: { id: true, brandId: true, title: true, publicationCode: true, mailDate: true, status: true, issueType: true, writer: true, guruId: true, updatedAt: true },
       orderBy: { mailDate: "asc" },
       take: 3000,
     }),
     loadLaunchDates(organizationId, brandIds, from, to),
   ]);
+  // Names are read from the registry: hosts = the linked gurus, then the guest hosts; writer = the linked guru, else the typed writer.
+  const [hostGurus, writerGurus] = await Promise.all([eventGurus(organizationId, events.map((e) => e.id)), guruNames(issues.map((i) => i.guruId))]);
   // A promo's launch shows once, as a launch, not again as its launch event.
   const launchEvents = new Set(launches.map((l) => l.launchEventId).filter(Boolean));
   const out: SyncEntry[] = [];
   for (const e of events) {
     if (launchEvents.has(e.id)) continue;
-    const item = eventEntry({ ...e, eventDate: toDay(e.eventDate), eventEnd: toDay(e.eventEnd) }, nameOf.get(e.brandId) ?? "", itemUrl(orgSlug, `/editorial/events/${e.id}`));
+    const hosts = [...(hostGurus.get(e.id) ?? []).map((g) => g.name), ...e.hosts];
+    const item = eventEntry({ ...e, hosts, eventDate: toDay(e.eventDate), eventEnd: toDay(e.eventEnd) }, nameOf.get(e.brandId) ?? "", itemUrl(orgSlug, `/editorial/events/${e.id}`));
     if (item) out.push(item);
   }
   for (const i of issues) {
-    const item = issueEntry({ ...i, mailDate: toDay(i.mailDate) }, nameOf.get(i.brandId) ?? "", itemUrl(orgSlug, `/editorial/issues/${i.id}`));
+    const { guruId, ...issue } = i;
+    const item = issueEntry({ ...issue, writer: (guruId ? writerGurus.get(guruId) : null) ?? issue.writer, mailDate: toDay(i.mailDate) }, nameOf.get(i.brandId) ?? "", itemUrl(orgSlug, `/editorial/issues/${i.id}`));
     if (item) out.push(item);
   }
   for (const l of launches) {

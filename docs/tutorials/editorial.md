@@ -20,7 +20,7 @@ summary: See everything your brand sends (live events, editorial issues and prom
 
 ## Find your way around
 
-*You'll see these views:* **List**, **Calendar**, **Timeline**, **Analytics**, **What's Working**, **Send stats**, **Promo projects**, **Planner**, **Tickers** and **Setup**. (Analytics, What's Working and Send stats show only if you can open **Reporting**.) The List view starts with **This week**, Monday to Friday. Use **‹** and **›** to move a week.
+*You'll see these views:* **List**, **Calendar**, **Timeline**, **Analytics**, **What's Working**, **Promo projects**, **Planner**, **Tickers** and **Setup**. (Analytics and What's Working show only if you can open **Reporting**.) The List view starts with **This week**, Monday to Friday. Use **‹** and **›** to move a week.
 
 **See every brand at once:** if you can see more than one brand's Calendar, click **All brands** in the filter bar of the List, Calendar, Timeline or Promo projects view. Each item then shows its brand. Click your brand's name next to it to go back. Opening an item from another brand switches you to that brand.
 
@@ -33,6 +33,49 @@ summary: See everything your brand sends (live events, editorial issues and prom
    *You'll see:* it on the calendar on that date.
 
 **Quick add:** use the **+ Quick add** box (what to add, name, date and publication) to add one in a single line.
+
+## Pick hosts, gurus and lists
+
+Events and issues use your organization's own publications, gurus and lists, so a name is always spelled the same
+and a renamed guru shows the new name everywhere.
+
+**On an event:**
+
+1. Open the event and click **Edit** (or click **+ Event**).
+2. At the top, next to **Promo**, pick the **Publication** the event is for, if any.
+3. Under **Hosts**, tick each guru who hosts it.
+4. Someone who is not one of your gurus (a guest)? Type their name in **Guest hosts**.
+5. Click **Save**.
+
+**On an issue:**
+
+1. Open the issue and click **Edit** (or click **+ Issue**).
+2. Pick the **Guru** the issue is by.
+3. Written by someone who is not a guru? Type the name in **Writer (if not a guru)**.
+4. Pick the **List** it mails to.
+   *You'll see:* only the lists of the **Publication** you picked, by their short names (for example "Editorial").
+   Pick another publication and the list empties, so you can pick one of its lists.
+5. Click **Save**.
+
+**Tips**
+
+- Typed a guru's name in **Guest hosts** or **Writer**? It is linked to that guru for you when you save.
+- The **List** box is greyed out? That publication has no lists yet.
+- A guru, publication or list is missing? They come from your publications in **Publication Setup** and the
+  Publications registry. Ask an admin to add it there.
+
+## Fix names that are not linked
+
+Older events and issues may have names that were typed in before. The ones that clearly matched a guru were linked
+for you. The others wait on a list.
+
+1. Open **Calendar → Setup → Needs linking (3)**. The number is how many are waiting. No tab? Nothing needs linking.
+   *You'll see:* each event or issue with a name that is not linked yet, and any "Possible matches".
+2. Type or pick the right guru (or publication) in the box and click **Link**.
+3. Is it a guest, or a writer who is not a guru? Click **Keep as typed**.
+   *You'll see:* the item leave the list. If someone changes that name later, it comes back.
+4. An issue shows **Unknown publication code**? Pick the right publication and click **Link**. If it really has no
+   publication, click **Ignore**. The issue's own page still shows that the code is unknown.
 
 ## Plan the issues your schedules need (Planner)
 
@@ -106,15 +149,15 @@ A promo that starts from a copy platform gets its project by itself when the pla
 
 ## See how your issues did
 
-Results come by themselves from **Reporting → Mailings** (the daily mailing sheet, read each morning). You don't upload anything.
+Every number comes from your email sends in **Reporting → Mailings** (the daily mailing sheet, read each morning). You don't upload anything.
 
 1. Open an issue that has already gone out.
    *You'll see:* a **Send stats** box with Mailed, Open rate, Click rate, Click-to-open, Revenue and Revenue per 1,000 mailed, and the send (or sends) it matched. Click a send to open it in Reporting.
 2. On the **List**, a green chip on a mailed issue shows its open and click rate.
-3. Open **Analytics** to see your publications' results by week, month or quarter. Pick the publications to compare.
+3. Open **Analytics**. Pick a period at the top right (**Last 30 days** up to **Last 2 years**). It applies to the whole page.
+   *You'll see:* charts and totals by week, month or quarter (pick the publications to compare), and under them a **Sends** table: every send of the period and the issue it matched. Use **Older** and **Newer** to page through it.
 4. Open **What's Working** and click **Generate** (or **Regenerate**).
    *You'll see:* your best issues of the last 30 days, what they have in common, and what to try next.
-5. Open **Send stats** to see every send of your publications for the last 7, 30 or 90 days and which issue it matched.
 
 **How a send finds its issue:** same mail date and same publication. If a publication mailed two issues that day, the subject line decides. If one issue went to two lists, both sends count.
 
@@ -137,9 +180,14 @@ Google or Apple Calendar".
 | What's happening | What to do |
 | --- | --- |
 | I changed one issue and others changed too | You chose "this and the following". Edit again and choose "just this one". |
-| A publication is missing from the picker | Publications come from your organization's publications. Ask an admin to add it. |
+| A publication is missing from the picker | Publications come from Publication Setup. Ask an admin to add it. |
+| A guru is missing from **Hosts** or **Guru** | Gurus come from your publications in the Publications registry. Ask an admin to add the guru to your publication. |
+| My list disappeared after I changed the publication | Each list belongs to one publication. Pick one of the new publication's lists. |
+| An issue page says its publication code is not one of your publications | Click **Edit** and pick the right publication, or use **Setup → Needs linking**. |
+| I see "Not linked to a guru yet" on an event or issue | That name was typed in before. Tick the guru instead, or go to **Setup → Needs linking** and click **Keep as typed**. |
 | I can't find a promo project | Untick **Upcoming only**: finished and parked projects are hidden while it is on. Or click **All brands** in the filter bar. |
 | The calendar is crowded | Tick **Hide recurring events** or **Upcoming / active only**. |
-| I don't see Analytics, What's Working or Send stats | They use Reporting's data. Ask an admin for access to **Reporting**. They show for finance and health brands only; the brand type is set in organization **Settings → Brands**. |
+| I don't see Analytics or What's Working | They use Reporting's data. Ask an admin for access to **Reporting**. They show for finance and health brands only; the brand type is set in organization **Settings → Brands**. |
 | An issue has no send stats | Stats arrive the morning after the send. Check the issue's mail date and publication match the send. |
+| Where did the Send stats tab go? | It is the **Sends** table at the bottom of **Analytics** now. Old links open Analytics with the same dates. |
 | Where did Setup → Airtable go? | The Airtable sync was removed. Your calendar data stays as it is. |

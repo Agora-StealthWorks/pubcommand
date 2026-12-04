@@ -41,8 +41,22 @@ export async function syncPostToCalendar(input: { organizationId: string; postId
     updatedById: input.actorId,
   };
   if (post.calendarIssueId) {
-    const updated = await db.calendarIssue.updateMany({ where: { id: post.calendarIssueId, deletedAt: null }, data });
-    if (updated.count) return "updated";
+    // The Mini-Blog moved to another publication code: the issue's list was a list of the old publication.
+    const before = await db.calendarIssue.findFirst({ where: { id: post.calendarIssueId, deletedAt: null }, select: { publicationCode: true, listId: true } });
+    const listCleared = Boolean(before && before.publicationCode !== code && before.listId);
+    const updated = await db.calendarIssue.updateMany({ where: { id: post.calendarIssueId, deletedAt: null }, data: listCleared ? { ...data, listId: null } : data });
+    if (updated.count) {
+      if (listCleared) {
+        await appendOrgAudit(input.organizationId, {
+          actorId: input.actorId,
+          action: "calendar.issue.links_changed",
+          targetType: "calendar_issue",
+          targetId: post.calendarIssueId,
+          metadata: { from: "tletter-post", postId: post.id, listId: null, previousListId: before!.listId, publicationCode: code },
+        });
+      }
+      return "updated";
+    }
   }
   const issue = await db.calendarIssue.create({
     data: { organizationId: input.organizationId, brandId: site.brandId, ...data, createdById: input.actorId },

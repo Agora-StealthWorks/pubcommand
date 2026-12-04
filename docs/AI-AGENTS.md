@@ -422,7 +422,13 @@ tool shows up in review.
 `features/agents/calendar-tools.ts`, for a brand's events, issues and promo projects (kind `promo`):
 - `calendar_options`: the field keys of each kind, the brand's event stages, types and formats, issue statuses and
   types, the brand's promo project stages (Settings → Calendar), its registry publications (pub codes), the gurus
-  linked to them, channels and repeat choices.
+  linked to them (for promos), channels, repeat choices, and `registry`: the organization's own Publications registry publications, gurus and lists, which events
+  (`publication`, `gurus`) and issues (`guru`, `list`) link by id or name. Unknown registry names are refused, never
+  created. A guru name that matches several gurus is never guessed: it is kept as typed (a guest host, or the issue's
+  writer), goes on the Calendar's Setup → Needs linking list, and the tool's message says so (send the id to link it).
+  An issue's `list` must be a list of its publication (another publication's list is refused, naming the right ones),
+  and changing an issue's publication clears its old list. `hosts` (guest hosts) and an issue's `writer` are for
+  people who are not gurus, and a typed name that is one of the organization's gurus is linked to that guru.
 - `calendar_list`: what is on the calendar between `from` and `to` (default today plus 30 days): events whose window
   overlaps, issues mailed, promo projects launching or targeted; filter by `kinds` and an issue `publication`.
 - `calendar_get`: one event (with its series), issue (body) or promo project (stage, publication, gurus, copywriters,
@@ -442,7 +448,8 @@ Platform agents name the `organization` and change things only at Platform Edito
 calendar's own save functions (`features/calendar/records.ts`, `features/promo-projects/records.ts`), so validation,
 the audit log, project history, launch events and Brain notes are those of a person's save. Stages and statuses must
 be from the brand's lists; a promo project's publication must be one of the brand's registry publications and its
-gurus ones linked to them (never created from text). See `modules/editorial/README.md`.
+gurus ones linked to them, and an event's or issue's registry links must be the organization's own records (never
+created from text). See `modules/editorial/README.md`.
 
 ### ChartBuilder (charts)
 

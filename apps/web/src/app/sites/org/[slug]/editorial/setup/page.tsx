@@ -12,9 +12,14 @@ import { tenantDb } from "@pubcommand/db";
 import { loadOptions } from "@/features/calendar/options";
 import { CUB_COLLECTOR_ENABLED } from "../../../../../../../../../modules/editorial/features";
 import { EmailsPanel, OptionsPanel, TrashPanel } from "@/features/calendar/setup-panels";
+import { needsLinking, needsLinkingCount } from "@/features/calendar/needs-linking";
+import { TabLink } from "@/components/tab-link";
+import { NeedsLinkingPanel } from "@/features/calendar/needs-linking-panel";
+import { loadCalendarRegistry } from "@/features/calendar/registry-links";
 
 const ALL_SETUP_TABS = [
   ["general", "Publications and channels"],
+  ["links", "Needs linking"],
   ["options", "Field options"],
   ["emails", "Emails"],
   ["trash", "Trash"],
@@ -31,25 +36,34 @@ export default async function SetupPage({ params, searchParams }: { params: Prom
   const [publications, channels] = await Promise.all([listPublications(ctx.resolved.id, ctx.brand.id, true), listChannels(ctx.resolved.id, ctx.brand.id)]);
   const canManage = canManagePublications(ctx.subject, ctx.scope);
   const tab: SetupTab = SETUP_TABS.some(([key]) => key === query.tab) ? (query.tab as SetupTab) : "general";
+  // Needs linking shows its count, and only while something needs linking (its page still opens by link).
+  const linkCount = await needsLinkingCount(ctx.resolved.id, ctx.brand.id);
   const tabs = (
     <nav className="flex flex-wrap gap-1" aria-label="Setup sections">
-      {SETUP_TABS.map(([key, label]) => (
-        <Link
+      {SETUP_TABS.filter(([key]) => key !== "links" || linkCount > 0).map(([key, label]) => (
+        <TabLink
           key={key}
           href={key === "general" ? "/editorial/setup" : `/editorial/setup?tab=${key}`}
-          className={`inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium ${tab === key ? "bg-accent text-white" : "border border-line bg-white hover:bg-canvas"}`}
+          exact
+          query={{ tab: key === "general" ? null : key }}
+          className="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium"
+          activeClassName="bg-accent text-white"
+          inactiveClassName="border border-line bg-white hover:bg-canvas"
         >
-          {label}
-        </Link>
+          {key === "links" ? `${label} (${linkCount})` : label}
+        </TabLink>
       ))}
     </nav>
   );
   if (tab !== "general") {
+    const registry = tab === "links" ? await loadCalendarRegistry(ctx.resolved.id, ctx.brand.id) : null;
+    const linkItems = registry ? await needsLinking(ctx.resolved.id, ctx.brand.id, registry) : [];
     const [options, saved] = tab === "options" ? await Promise.all([loadOptions(ctx.resolved.id, ctx.brand.id), tenantDb(ctx.resolved.id).calendarFieldOption.findMany({ where: { brandId: ctx.brand.id }, select: { field: true }, distinct: ["field"] })]) : [null, []];
     return (
       <div className="max-w-4xl space-y-5">
         <Flash error={query.error} notice={query.notice} />
         {tabs}
+        {tab === "links" && registry ? <NeedsLinkingPanel items={linkItems} registry={registry} publications={publications.filter((p) => p.active)} canWrite={ctx.canWrite} /> : null}
         {tab === "options" && options ? <OptionsPanel options={options} canWrite={ctx.canWrite} customized={new Set(saved.map((r) => r.field))} /> : null}
         {tab === "emails" ? <EmailsPanel organizationId={ctx.resolved.id} brandId={ctx.brand.id} canWrite={ctx.canWrite} /> : null}
         {tab === "trash" ? <TrashPanel organizationId={ctx.resolved.id} brandId={ctx.brand.id} canWrite={ctx.canWrite} /> : null}

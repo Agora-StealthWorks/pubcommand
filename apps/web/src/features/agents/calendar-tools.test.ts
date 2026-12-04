@@ -1,7 +1,7 @@
 import { execSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { rawPrisma } from "@pubcommand/db";
+import { platformTx, rawPrisma } from "@pubcommand/db";
 import type { AgentContext } from "./context";
 import { ToolError } from "./tool-kit";
 import { toolOffered } from "./tools";
@@ -18,10 +18,12 @@ const pending: (() => unknown)[] = [];
 vi.mock("next/server", () => ({ after: (fn: () => unknown) => pending.push(fn) }));
 
 const { CALENDAR_TOOLS } = await import("./calendar-tools");
+const { needsLinking } = await import("../calendar/needs-linking");
+const { clearRegistryCache } = await import("../promo-model/registry-links");
 
 const suffix = randomBytes(4).toString("hex");
 const db = rawPrisma();
-const ids = { plan: "", orgA: "", orgB: "", brandA: "", brandB: "", user: "", pub: "", editor: "", eventB: "", publisher: "", guru: "" };
+const ids = { plan: "", orgA: "", orgB: "", brandA: "", brandB: "", user: "", pub: "", editor: "", eventB: "", publisher: "", guru: "", setupPub: "" };
 const CODE = `X${suffix.toUpperCase()}`;
 const GURU = `Ann Guru ${suffix}`;
 const tool = (name: string) => CALENDAR_TOOLS.find((t) => t.name === name)!;
@@ -76,7 +78,7 @@ beforeAll(async () => {
   await db.ispyGuruPublication.create({ data: { guruId: guru.id, publicationId: registryPub.id } });
   await db.$queryRaw`SELECT public.promo_project_stages_seed(${orgA.id}::uuid)`;
   const eventB = await db.calendarEvent.create({ data: { organizationId: orgB.id, brandId: brandB.id, name: "Other org webinar", eventDate: new Date("2027-03-10T00:00:00Z") } });
-  Object.assign(ids, { plan: plan.id, orgA: orgA.id, orgB: orgB.id, brandA: brandA.id, brandB: brandB.id, user: user.id, pub: registryPub.id, editor: editor.id, eventB: eventB.id, publisher: publisher.id, guru: guru.id });
+  Object.assign(ids, { plan: plan.id, orgA: orgA.id, orgB: orgB.id, brandA: brandA.id, brandB: brandB.id, user: user.id, pub: registryPub.id, editor: editor.id, eventB: eventB.id, publisher: publisher.id, guru: guru.id, setupPub: pub.id });
 });
 
 afterAll(async () => {
@@ -212,5 +214,112 @@ describe("calendar tools: events, issues and promos", () => {
 
   it("ids must be uuids", async () => {
     await expect(tool("calendar_get").run(orgCtx(RW), { kind: "event", id: randomUUID().slice(0, 10) })).rejects.toThrow(/id must be/);
+  });
+});
+
+describe("calendar tools: registry links on events and issues", () => {
+  const reg = { publisher: "", rivalPublisher: "", pub: "", list: "", guru: "", rival: "", pub2: "", list2: "", twin1: "", twin2: "" };
+
+  beforeAll(async () => {
+    // These tests count the organization's registry records: set aside the promo-project tests' publisher meanwhile.
+    await db.ispyPublisher.update({ where: { id: ids.publisher }, data: { linkedOrganizationId: null } });
+    await db.ispyPublication.update({ where: { id: ids.pub }, data: { linkedCalendarPublicationId: null } });
+    clearRegistryCache();
+    await platformTx(async (tx) => {
+      reg.publisher = (await tx.ispyPublisher.create({ data: { name: `Cal House ${suffix}`, type: "INTERNAL", linkedOrganizationId: ids.orgA } })).id;
+      reg.rivalPublisher = (await tx.ispyPublisher.create({ data: { name: `Cal Rival ${suffix}`, type: "COMPETITOR" } })).id;
+      reg.pub = (await tx.ispyPublication.create({ data: { publisherId: reg.publisher, name: `Innovation Report ${suffix}`, code: "XAI", linkedCalendarPublicationId: ids.setupPub } })).id;
+      reg.list = (await tx.ispyList.create({ data: { publisherId: reg.publisher, publicationId: reg.pub, name: `XAI Editorial ${suffix}` } })).id;
+      reg.guru = (await tx.ispyGuru.create({ data: { name: `Cal Guru ${suffix}`, publisherId: reg.publisher, aliases: [`CG ${suffix}`] } })).id;
+      reg.rival = (await tx.ispyGuru.create({ data: { name: `Rival Guru ${suffix}`, publisherId: reg.rivalPublisher } })).id;
+    });
+  });
+
+  afterAll(async () => {
+    await platformTx(async (tx) => {
+      await tx.ispyGuru.deleteMany({ where: { id: { in: [reg.guru, reg.rival, reg.twin1, reg.twin2].filter(Boolean) } } });
+      await tx.ispyList.deleteMany({ where: { id: { in: [reg.list, reg.list2].filter(Boolean) } } });
+      await tx.ispyPublication.deleteMany({ where: { id: { in: [reg.pub, reg.pub2].filter(Boolean) } } });
+      await tx.ispyPublisher.deleteMany({ where: { id: { in: [reg.publisher, reg.rivalPublisher] } } });
+    });
+    // Put the promo-project tests' publisher back.
+    await db.ispyPublisher.update({ where: { id: ids.publisher }, data: { linkedOrganizationId: ids.orgA } });
+    await db.ispyPublication.update({ where: { id: ids.pub }, data: { linkedCalendarPublicationId: ids.setupPub } });
+  });
+
+  it("lists the organization's own registry records in calendar_options", async () => {
+    const out = (await tool("calendar_options").run(orgCtx(RW), {})).data as { registry: { publications: { id: string }[]; gurus: { id: string }[]; lists: { id: string }[] } };
+    expect(out.registry.publications.map((p) => p.id)).toEqual([reg.pub]);
+    expect(out.registry.gurus.map((g) => g.id)).toEqual([reg.guru]);
+    expect(out.registry.lists.map((l) => l.id)).toEqual([reg.list]);
+  });
+
+  it("links an event's publication and host gurus by name or alias, and refuses unknown or other organizations' names", async () => {
+    const ctx = orgCtx(RW);
+    await expect(tool("calendar_create").run(ctx, { kind: "event", fields: { name: "Ghost", gurus: [`Rival Guru ${suffix}`] } })).rejects.toThrow(/No guru/);
+    await expect(tool("calendar_create").run(ctx, { kind: "event", fields: { name: "Ghost", publication: "NOPE" } })).rejects.toThrow(/No publication/);
+    const made = (await tool("calendar_create").run(ctx, { kind: "event", fields: { name: "Registry webinar", publication: "xai", gurus: [`cg ${suffix}`], hosts: ["Guest Person"] } })).data as {
+      record: { id: string; publication: { id: string } | null; gurus: { id: string }[]; hosts: string[] };
+    };
+    expect(made.record).toMatchObject({ publication: { id: reg.pub }, gurus: [{ id: reg.guru }], hosts: ["Guest Person"] });
+    // Changing another field keeps the links.
+    const kept = (await tool("calendar_update").run(ctx, { kind: "event", id: made.record.id, fields: { offer: "50% off" } })).data as { record: { gurus: { id: string }[]; publication: { id: string } | null } };
+    expect(kept.record).toMatchObject({ gurus: [{ id: reg.guru }], publication: { id: reg.pub } });
+  });
+
+  it("links an issue's guru and list, and turns a typed guru name into the link", async () => {
+    const ctx = orgCtx(RW);
+    await expect(tool("calendar_create").run(ctx, { kind: "issue", fields: { title: "Bad list", publicationCode: "XAI", list: "No Such List" } })).rejects.toThrow(/No list/);
+    const made = (await tool("calendar_create").run(ctx, { kind: "issue", fields: { title: "Linked issue", publicationCode: "XAI", writer: `Cal Guru ${suffix}`, list: `XAI Editorial ${suffix}` } })).data as {
+      record: { id: string; guru: { id: string } | null; writer: string | null; list: { id: string } | null; registryPublication: { id: string } | null };
+    };
+    expect(made.record).toMatchObject({ guru: { id: reg.guru }, writer: null, list: { id: reg.list }, registryPublication: { id: reg.pub } });
+    const audit = await db.auditLog.findFirst({ where: { organizationId: ids.orgA, targetId: made.record.id, action: "calendar.issue.created" }, select: { metadata: true } });
+    expect(audit?.metadata).toMatchObject({ guruId: reg.guru, listId: reg.list });
+  });
+
+  it("keeps an issue's list to its publication, and clears it when the publication changes", async () => {
+    const ctx = orgCtx(RW);
+    const setup2 = await db.calendarPublication.create({ data: { organizationId: ids.orgA, brandId: ids.brandA, code: "XBK", name: "Backend Report" } });
+    await platformTx(async (tx) => {
+      reg.pub2 = (await tx.ispyPublication.create({ data: { publisherId: reg.publisher, name: `Backend Report ${suffix}`, code: "XBK", linkedCalendarPublicationId: setup2.id } })).id;
+      reg.list2 = (await tx.ispyList.create({ data: { publisherId: reg.publisher, publicationId: reg.pub2, name: `XBK VIP ${suffix}` } })).id;
+    });
+    clearRegistryCache();
+    // A list of another publication is refused, with the publication's own lists named.
+    await expect(tool("calendar_create").run(ctx, { kind: "issue", fields: { title: "Wrong list", publicationCode: "XAI", list: `XBK VIP ${suffix}` } })).rejects.toThrow(/is a list of .*not of the issue's publication/);
+    const made = (await tool("calendar_create").run(ctx, { kind: "issue", fields: { title: "Moving issue", publicationCode: "XAI", list: reg.list } })).data as { record: { id: string; list: { id: string } | null } };
+    expect(made.record.list?.id).toBe(reg.list);
+    // Changing only the publication clears the old publication's list (rather than refusing the save).
+    const moved = (await tool("calendar_update").run(ctx, { kind: "issue", id: made.record.id, fields: { publicationCode: "XBK" } })).data as { record: { list: { id: string } | null } };
+    expect(moved.record.list).toBeNull();
+    const listed = (await tool("calendar_update").run(ctx, { kind: "issue", id: made.record.id, fields: { list: `xbk vip ${suffix}` } })).data as { record: { list: { id: string } | null } };
+    expect(listed.record.list?.id).toBe(reg.list2);
+  });
+
+  it("never guesses a name that matches several gurus: it stays as typed, on Needs linking", async () => {
+    const ctx = orgCtx(RW);
+    await platformTx(async (tx) => {
+      reg.twin1 = (await tx.ispyGuru.create({ data: { name: `Twin One ${suffix}`, publisherId: reg.publisher, aliases: [`Twin ${suffix}`] } })).id;
+      reg.twin2 = (await tx.ispyGuru.create({ data: { name: `Twin Two ${suffix}`, publisherId: reg.publisher, aliases: [`Twin ${suffix}`] } })).id;
+    });
+    clearRegistryCache();
+    const event = (await tool("calendar_create").run(ctx, { kind: "event", fields: { name: "Twin webinar", gurus: [`Twin ${suffix}`, reg.guru] } })).data as {
+      message: string;
+      record: { id: string; gurus: { id: string }[]; hosts: string[] };
+    };
+    expect(event.message).toMatch(/not guessed/);
+    expect(event.record).toMatchObject({ gurus: [{ id: reg.guru }], hosts: [`Twin ${suffix}`] });
+    const issue = (await tool("calendar_create").run(ctx, { kind: "issue", fields: { title: "Twin issue", publicationCode: "XAI", guru: `twin ${suffix}` } })).data as {
+      message: string;
+      record: { id: string; guru: { id: string } | null; writer: string | null };
+    };
+    expect(issue.message).toMatch(/not guessed/);
+    expect(issue.record).toMatchObject({ guru: null, writer: `twin ${suffix}` });
+    const items = await needsLinking(ids.orgA, ids.brandA);
+    const ev = items.find((i) => i.id === event.record.id);
+    expect(ev?.kind === "event" ? ev.names.map((n) => [n.name, [...n.candidates].sort()]) : null).toEqual([[`Twin ${suffix}`, [reg.twin1, reg.twin2].sort()]]);
+    const iss = items.find((i) => i.id === issue.record.id);
+    expect(iss?.kind === "issue" ? iss.writer?.name : null).toBe(`twin ${suffix}`);
   });
 });

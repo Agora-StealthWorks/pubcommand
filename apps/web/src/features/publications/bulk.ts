@@ -69,6 +69,13 @@ type UndoData = {
   /** Big ideas and copy platforms whose publication link cleared (publication). */
   copyIdeas?: string[];
   copyPlatforms?: string[];
+  /** Calendar events and repeating series whose publication link cleared (publication). */
+  calendarEvents?: string[];
+  calendarSeries?: string[];
+  /** calendar_event_gurus rows removed (guru): event id, organization, position. */
+  eventGurus?: { e: string; o: string; s: number }[];
+  /** Calendar issues whose guru link cleared (guru), with their typed writer then (Undo restores only while it is unchanged). */
+  calendarIssues?: { i: string; w: string | null }[];
   /** Publications that lost this brand (brand). */
   publications?: string[];
   /** Publication Setup editors that lost their link to this guru (guru): editor id and organization. */
@@ -104,6 +111,8 @@ async function removePublicationRow(tx: IspyTx, id: string, actorId: string): Pr
       inboxes: done.inboxes,
       ...(done.copyIdeas.length ? { copyIdeas: done.copyIdeas } : {}),
       ...(done.copyPlatforms.length ? { copyPlatforms: done.copyPlatforms } : {}),
+      ...(done.calendarEvents.length ? { calendarEvents: done.calendarEvents } : {}),
+      ...(done.calendarSeries.length ? { calendarSeries: done.calendarSeries } : {}),
     },
   };
 }
@@ -122,6 +131,11 @@ async function removeGuruRow(tx: IspyTx, id: string): Promise<Removed | string> 
   // Copy platforms no longer name a removed guru (Undo names it again).
   const platformGurus = await tx.copyPlatformGuru.findMany({ where: { guruId: id }, select: { platformId: true, organizationId: true } });
   if (platformGurus.length) await tx.copyPlatformGuru.deleteMany({ where: { guruId: id } });
+  // Calendar events and issues no longer name a removed guru (Undo names it again).
+  const eventGurus = await tx.calendarEventGuru.findMany({ where: { guruId: id }, select: { eventId: true, organizationId: true, sortOrder: true } });
+  if (eventGurus.length) await tx.calendarEventGuru.deleteMany({ where: { guruId: id } });
+  const calendarIssues = await tx.calendarIssue.findMany({ where: { guruId: id }, select: { id: true, writer: true } });
+  if (calendarIssues.length) await tx.calendarIssue.updateMany({ where: { guruId: id }, data: { guruId: null } });
   await tx.ispyGuru.update({ where: { id }, data: { isIgnored: true } });
   return {
     id,
@@ -131,6 +145,8 @@ async function removeGuruRow(tx: IspyTx, id: string): Promise<Removed | string> 
       promoGurus: links.map((l) => ({ p: l.promoId, o: l.organizationId, s: l.source, src: l.promo.registryLinkSource })),
       ...(editors.length ? { editors: editors.map((e) => ({ id: e.id, o: e.organizationId })) } : {}),
       ...(platformGurus.length ? { platformGurus: platformGurus.map((g) => ({ p: g.platformId, o: g.organizationId })) } : {}),
+      ...(eventGurus.length ? { eventGurus: eventGurus.map((g) => ({ e: g.eventId, o: g.organizationId, s: g.sortOrder })) } : {}),
+      ...(calendarIssues.length ? { calendarIssues: calendarIssues.map((i) => ({ i: i.id, w: i.writer })) } : {}),
     },
   };
 }
@@ -365,6 +381,11 @@ async function restoreRow(kind: BulkKind, tx: IspyTx, id: string, undo: UndoData
     if (undo.copyIdeas?.length) await tx.copyIdea.updateMany({ where: { id: { in: undo.copyIdeas }, publicationId: null, deletedAt: null }, data: { publicationId: id } });
     // A platform sent meanwhile (it has a project now) reads its publication from its promo: it stays unlinked.
     if (undo.copyPlatforms?.length) await tx.copyPlatform.updateMany({ where: { id: { in: undo.copyPlatforms }, publicationId: null, projectId: null, deletedAt: null }, data: { publicationId: id } });
+    // Calendar events and repeating series get it back, unless someone picked another meanwhile.
+    if (undo.calendarEvents?.length) links += (await tx.calendarEvent.updateMany({ where: { id: { in: undo.calendarEvents }, publicationId: null }, data: { publicationId: id } })).count;
+    for (const seriesId of undo.calendarSeries ?? []) {
+      await tx.$executeRaw`UPDATE calendar_series SET profile = jsonb_set(coalesce(profile, '{}'::jsonb), '{publicationId}', to_jsonb(${id}::text)) WHERE id = ${seriesId}::uuid AND NOT (coalesce(profile, '{}'::jsonb) ? 'publicationId')`;
+    }
     // Retired inboxes reopen (ones deleted because they never received mail are gone, as with any merge).
     for (const inbox of undo.inboxes ?? []) await tx.ispyInbox.updateMany({ where: { id: inbox.id, status: "RETIRED" }, data: { status: inbox.status, statusNote: inbox.note } });
     return { restored: true, links };
@@ -390,6 +411,15 @@ async function restoreRow(kind: BulkKind, tx: IspyTx, id: string, undo: UndoData
       const back = platformRows.filter((r) => open.has(r.p));
       if (back.length) links += (await tx.copyPlatformGuru.createMany({ data: back.map((r) => ({ organizationId: r.o, platformId: r.p, guruId: id })), skipDuplicates: true })).count;
     }
+    // Calendar events host it again (events still there).
+    const eventRows = undo.eventGurus ?? [];
+    if (eventRows.length) {
+      const live = new Set((await tx.calendarEvent.findMany({ where: { id: { in: eventRows.map((r) => r.e) } }, select: { id: true } })).map((e) => e.id));
+      const back = eventRows.filter((r) => live.has(r.e));
+      if (back.length) links += (await tx.calendarEventGuru.createMany({ data: back.map((r) => ({ organizationId: r.o, eventId: r.e, guruId: id, sortOrder: r.s })), skipDuplicates: true })).count;
+    }
+    // Issues are by it again, unless they got another guru or someone changed the writer since (their newer choice wins).
+    for (const r of undo.calendarIssues ?? []) links += (await tx.calendarIssue.updateMany({ where: { id: r.i, guruId: null, writer: r.w }, data: { guruId: id } })).count;
     return { restored: true, links };
   }
   if (kind === "brand") {

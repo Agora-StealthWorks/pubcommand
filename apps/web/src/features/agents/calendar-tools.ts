@@ -19,6 +19,9 @@ import {
   type CalendarScope,
 } from "../calendar/records";
 import { listTrash } from "../calendar/trash";
+import { loadCalendarRegistry, registryPublicationForCode } from "../calendar/registry-links";
+import { matchGuru, type CalendarRegistry } from "../calendar/registry-links-core";
+import { normalizeName } from "../promo-model/registry-core";
 import { agentCan, pickBrand, type AgentContext } from "./context";
 import { ToolError, agentAllows, requireEffect, UUID, oneOf, str, strings, type Tool } from "./tool-kit";
 
@@ -75,9 +78,9 @@ const canWrite = (ctx: AgentContext) => (ctx.scope === "platform" ? true : orgCa
 const EVENT_FIELDS = [
   "name", "eventType", "format", "stage", "marketingStart", "eventDate", "eventEnd", "marketingEnd", "startTime", "endTime", "channels", "hosts", "offer", "promoCode",
   "ctaLink", "registrationLink", "replayLink", "notes", "peakAttendance", "avgAttendance", "registrations", "newSubscribers", "leads", "orders", "revenue", "messages",
-  "promo", "repeat", "repeatUntil",
+  "promo", "repeat", "repeatUntil", "publication", "gurus",
 ] as const;
-const ISSUE_FIELDS = ["title", "publicationCode", "mailDate", "subjectLines", "status", "issueType", "writer", "body", "notes", "websiteLink", "ctaLink", "offer", "tickers", "promo"] as const;
+const ISSUE_FIELDS = ["title", "publicationCode", "mailDate", "subjectLines", "status", "issueType", "guru", "writer", "list", "body", "notes", "websiteLink", "ctaLink", "offer", "tickers", "promo"] as const;
 const PROMO_FIELDS = ["name", "stage", "format", "publication", "gurus", "copywriters", "notes", "targetedDate", "launchDate", "launchEstimated", "hotlistPageUrl", "promoFileUrl"] as const;
 const FIELDS: Record<Kind, readonly string[]> = { event: EVENT_FIELDS, issue: ISSUE_FIELDS, promo: PROMO_FIELDS };
 
@@ -213,6 +216,92 @@ async function projectInput(t: Target, sent: Record<string, unknown>, current: L
   };
 }
 
+// ── registry links (events and issues): ids or names of the organization's own records ──
+
+const registryHelp = "calendar_options lists your organization's publications, gurus and lists (registry).";
+
+/** A registry publication of the brand by id, pub code, name or alias. Unknown names are refused, never made up. */
+function registryPublication(t: Target, registry: CalendarRegistry, value: unknown): string {
+  const wanted = typeof value === "string" ? value.trim() : "";
+  if (!wanted) return "";
+  const key = normalizeName(wanted);
+  const hits = registry.publications.filter((p) => p.id === wanted.toLowerCase() || (p.code && p.code.toUpperCase() === wanted.toUpperCase()) || normalizeName(p.name) === key);
+  if (hits.length !== 1) throw new ToolError(`${hits.length ? "More than one" : "No"} publication "${wanted}" in ${t.brandName}. Send its id. ${registryHelp}`);
+  return hits[0]!.id;
+}
+
+/**
+ * A registry guru of the organization by id, name or alias. Unknown names are refused. A name that matches several
+ * gurus is never guessed: it returns null, the caller keeps it as typed text (a guest host or the writer), which puts
+ * it on Setup → Needs linking, and a note tells the agent so.
+ */
+function registryGuru(t: Target, registry: CalendarRegistry, value: unknown, notes: string[]): string | null {
+  const wanted = typeof value === "string" ? value.trim() : "";
+  if (!wanted) return "";
+  const byId = registry.gurus.find((g) => g.id === wanted.toLowerCase());
+  if (byId) return byId.id;
+  const m = matchGuru(registry.gurus, wanted);
+  if (m.kind === "linked") return m.guru.id;
+  if (m.kind === "ambiguous") {
+    notes.push(`"${wanted}" matches more than one guru (${m.gurus.map((g) => `${g.name} ${g.id}`).join(", ")}), so it was not guessed: it was kept as typed and is on Calendar Setup → Needs linking. Send the guru's id to link it.`);
+    return null;
+  }
+  throw new ToolError(`No guru "${wanted}" in ${t.organizationName}. Gurus are never made up here: use a guest host (hosts) or writer for someone who is not one. ${registryHelp}`);
+}
+
+/**
+ * A registry list of the issue's publication, by id or name. publication: the issue's registry publication (null when
+ * its Publication Setup record has none). A list of another publication, or any list when there is none, is refused.
+ */
+function registryList(t: Target, registry: CalendarRegistry, value: unknown, publication: { id: string; name: string } | null): string {
+  const wanted = typeof value === "string" ? value.trim() : "";
+  if (!wanted) return "";
+  if (!publication) throw new ToolError(`The issue's publication has no lists in the Publications registry, so it cannot have a list. Send list "" for none. ${registryHelp}`);
+  const key = normalizeName(wanted);
+  const own = registry.lists.filter((l) => l.publicationId === publication.id);
+  const fits = (l: { id: string; name: string }) => l.id === wanted.toLowerCase() || normalizeName(l.name) === key;
+  const hits = own.filter(fits);
+  if (hits.length === 1) return hits[0]!.id;
+  const names = own.map((l) => l.name).join(", ") || "none";
+  if (hits.length > 1) throw new ToolError(`More than one list "${wanted}" under ${publication.name}. Send its id. Its lists: ${names}.`);
+  const elsewhere = registry.lists.find(fits);
+  const otherPub = elsewhere ? registry.publications.find((p) => p.id === elsewhere.publicationId)?.name : null;
+  if (elsewhere) throw new ToolError(`"${elsewhere.name}" is a list of ${otherPub ?? "another publication"}, not of the issue's publication ${publication.name}. Its lists: ${names}.`);
+  throw new ToolError(`No list "${wanted}" under ${publication.name}. Its lists: ${names}. ${registryHelp}`);
+}
+
+type RegistryContext = { publication: { id: string; name: string } | null; currentHosts: readonly string[]; notes: string[] };
+
+/** Sent registry fields → the form's picker fields (publicationId, guruIds / guruId, listId; ambiguous names → hosts / writer). */
+async function registryFields(t: Target, kind: Kind, sent: Record<string, unknown>, rc: RegistryContext): Promise<Record<string, unknown>> {
+  const out: Record<string, unknown> = {};
+  const wantsRegistry = sent.publication !== undefined || sent.gurus !== undefined || sent.guru !== undefined || sent.list !== undefined;
+  if (!wantsRegistry) return out;
+  const registry = await loadCalendarRegistry(t.scope.organizationId, t.scope.brandId);
+  if (kind === "event") {
+    if (sent.publication !== undefined) out.publicationId = registryPublication(t, registry, sent.publication);
+    if (sent.gurus !== undefined) {
+      if (!Array.isArray(sent.gurus) || sent.gurus.some((g) => typeof g !== "string")) throw new ToolError("gurus must be a list of guru names or ids.");
+      const named = (sent.gurus as string[]).filter((g) => g.trim());
+      const picked = named.map((g) => registryGuru(t, registry, g, rc.notes));
+      out.guruIds = picked.filter((id): id is string => Boolean(id));
+      const pending = named.filter((_, n) => picked[n] === null);
+      if (pending.length) out.hosts = [...(Array.isArray(sent.hosts) ? (sent.hosts as string[]) : rc.currentHosts), ...pending];
+    }
+  }
+  if (kind === "issue") {
+    if (sent.guru !== undefined) {
+      const picked = registryGuru(t, registry, sent.guru, rc.notes);
+      out.guruId = picked ?? "";
+      if (picked === null && sent.writer === undefined) out.writer = String(sent.guru).trim();
+    }
+    if (sent.list !== undefined) out.listId = registryList(t, registry, sent.list, rc.publication);
+  }
+  return out;
+}
+
+const withNotes = (message: string, notes: string[]): string => (notes.length ? `${message} ${notes.join(" ")}` : message);
+
 // ── records → JSON ──────────────────────────────────────────────────────────
 
 type EventLoaded = NonNullable<Awaited<ReturnType<typeof loadEvent>>>;
@@ -236,6 +325,8 @@ async function eventJson(t: Target, loaded: EventLoaded) {
     startTime: e.startTime,
     endTime: e.endTime,
     channels: e.channels,
+    publication: loaded.publication,
+    gurus: loaded.gurus,
     hosts: e.hosts,
     offer: e.offer,
     promoCode: e.promoCode,
@@ -260,7 +351,10 @@ async function issueJson(t: Target, loaded: IssueLoaded) {
     mailDate: loaded.mailDate,
     status: i.status,
     issueType: i.issueType,
+    registryPublication: loaded.registryPublication,
+    guru: loaded.guru,
     writer: i.writer,
+    list: loaded.list,
     subjectLines: i.subjectLines,
     body: i.body,
     notes: i.notes,
@@ -333,6 +427,7 @@ function eventForm(loaded: EventLoaded): Record<string, unknown> {
     offer: e.offer, promoCode: e.promoCode, ctaLink: e.ctaLink, registrationLink: e.registrationLink, replayLink: e.replayLink, notes: e.notes, peakAttendance: e.peakAttendance,
     avgAttendance: e.avgAttendance, registrations: e.registrations, newSubscribers: e.newSubscribers, leads: e.leads, orders: e.orders, revenue: e.revenue, messages: e.messages,
     promoProjectId: e.promoProjectId, repeat: loaded.series?.active ? loaded.series.frequency : "", repeatUntil: loaded.series?.until ?? "",
+    publicationId: e.publicationId ?? "", guruIds: loaded.gurus.map((g) => g.id),
   };
 }
 
@@ -341,14 +436,16 @@ function issueForm(loaded: IssueLoaded): Record<string, unknown> {
   return {
     title: i.title, publicationCode: i.publicationCode, mailDate: loaded.mailDate, subjectLines: i.subjectLines, status: i.status, issueType: i.issueType, writer: i.writer,
     body: i.body, notes: i.notes, websiteLink: i.websiteLink, ctaLink: i.ctaLink, offer: i.offer, tickers: i.tickers, promoProjectId: i.promoProjectId,
+    guruId: i.guruId ?? "", listId: i.listId ?? "",
   };
 }
 
-/** Sent fields → form fields: the promo project link resolved to an id. */
-async function formFields(t: Target, sent: Record<string, unknown>): Promise<Record<string, unknown>> {
-  const { promo, ...rest } = sent;
+/** Sent fields (events and issues) → form fields: the promo project link and the registry links resolved to ids. */
+async function formFields(t: Target, kind: Kind, sent: Record<string, unknown>, rc: RegistryContext = { publication: null, currentHosts: [], notes: [] }): Promise<Record<string, unknown>> {
+  const { promo, publication: _p, gurus: _g, guru: _guru, list: _list, ...rest } = sent;
   const out: Record<string, unknown> = { ...rest };
   if (promo !== undefined) out.promoProjectId = await promoLink(t, promo);
+  Object.assign(out, await registryFields(t, kind, sent, rc));
   return out;
 }
 
@@ -357,18 +454,23 @@ async function saveUpdate(t: Target, kind: Kind, recordId: string, sent: Record<
   if (kind === "event") {
     const loaded = await mustEvent(t, recordId);
     await checkChoice(t, "event.stage", sent.stage, loaded.event.stage);
-    const form = formOf({ ...eventForm(loaded), ...(await formFields(t, sent)), scope: seriesScope ?? "single" });
+    const notes: string[] = [];
+    const form = formOf({ ...eventForm(loaded), ...(await formFields(t, kind, sent, { publication: null, currentHosts: loaded.event.hosts, notes })), scope: seriesScope ?? "single" });
     const result = await updateEventRecord(t.scope, loaded.event, form);
     if (!result.ok) throw new ToolError(result.error);
     const message = result.touched > 1 ? `Saved this and ${result.touched - 1} later occurrences.` : "Saved.";
-    return { message, record: await eventJson(t, await mustEvent(t, recordId)) };
+    return { message: withNotes(message, notes), record: await eventJson(t, await mustEvent(t, recordId)) };
   }
   if (kind === "issue") {
     const loaded = await mustIssue(t, recordId);
     await checkChoice(t, "issue.status", sent.status, loaded.issue.status);
-    const result = await updateIssueRecord(t.scope, loaded.issue, formOf({ ...issueForm(loaded), ...(await formFields(t, sent)) }));
+    // A list is looked up under the issue's publication: the sent one when it changes.
+    const notes: string[] = [];
+    const code = typeof sent.publicationCode === "string" && sent.publicationCode.trim() ? sent.publicationCode.trim() : loaded.issue.publicationCode;
+    const publication = await registryPublicationForCode(t.scope.organizationId, t.scope.brandId, code);
+    const result = await updateIssueRecord(t.scope, loaded.issue, formOf({ ...issueForm(loaded), ...(await formFields(t, kind, sent, { publication, currentHosts: [], notes })) }));
     if (!result.ok) throw new ToolError(result.error);
-    return { message: "Saved.", record: await issueJson(t, await mustIssue(t, recordId)) };
+    return { message: withNotes("Saved.", notes), record: await issueJson(t, await mustIssue(t, recordId)) };
   }
   const before = await mustPromo(t, recordId);
   const stageId = await stageFor(t, sent.stage);
@@ -401,7 +503,7 @@ const fieldsArg = {
   fields: {
     type: "object",
     description:
-      "The record's fields by key (calendar_options lists them per kind, with the allowed stages and statuses). Dates are YYYY-MM-DD, times HH:MM; lists (channels, hosts, subjectLines, tickers, gurus, copywriters) are arrays of strings; \"\" clears a field. promo (events and issues) links a promo project by id or title; publication (promos) is a pub code, name or id of the brand's publications; gurus are names or ids linked to those publications; copywriters (new promos only) are member names.",
+      "The record's fields by key (calendar_options lists them per kind, with the allowed stages and statuses). Dates are YYYY-MM-DD, times HH:MM; lists (channels, hosts, subjectLines, tickers, gurus, copywriters) are arrays of strings; \"\" clears a field. promo (events and issues) links a promo project by id or title. Events: publication (a registry publication: id, pub code or name), gurus (host gurus: registry ids or names; the whole list), hosts (guest hosts who are not gurus). Issues: guru (a registry guru id or name), writer (only for a writer who is not a guru), list (a registry list of the issue's publication: id or name; a list of another publication is refused, and changing the publication clears the old list). Registry names must be your organization's own records (calendar_options → registry); unknown names are refused, and a name that matches several gurus is kept as typed (on Setup → Needs linking) rather than guessed. Promos: publication is a pub code, name or id of the brand's publications; gurus are names or ids linked to those publications; copywriters (new promos only) are member names.",
   },
 };
 const seriesScopeArg = {
@@ -425,13 +527,15 @@ export const CALENDAR_TOOLS: Tool[] = [
     available: canRead,
     run: async (ctx, args) => {
       const t = await target(ctx, args, false);
-      const [options, channels, publications, gurus, stages] = await Promise.all([
+      const [options, channels, publications, gurus, stages, registry] = await Promise.all([
         loadOptions(t.scope.organizationId, t.scope.brandId),
         listChannels(t.scope.organizationId, t.scope.brandId),
         brandPublicationOptions(t.scope.organizationId, t.scope.brandId),
         brandGuruOptions(t.scope.organizationId, t.scope.brandId),
         brandStages(t.scope.organizationId, t.scope.brandId),
+        loadCalendarRegistry(t.scope.organizationId, t.scope.brandId),
       ]);
+      const pubName = new Map(registry.publications.map((p) => [p.id, p.name]));
       return {
         data: {
           brand: `${t.organizationName} · ${t.brandName}`,
@@ -450,9 +554,17 @@ export const CALENDAR_TOOLS: Tool[] = [
           publications: publications.map((p) => ({ code: p.code, name: p.name, id: p.id })),
           channels: channels.map((c) => c.name),
           gurus: gurus.map((g) => ({ name: g.name, id: g.id })),
+          registry: {
+            about: "Your organization's own Publications registry records. Events link publication and gurus (hosts), issues link guru and list, by these ids or names.",
+            publications: registry.publications.map((p) => ({ id: p.id, name: p.name, code: p.code })),
+            gurus: registry.gurus.map((g) => ({ id: g.id, name: g.name, ...(g.aliases.length ? { aliases: g.aliases } : {}) })),
+            lists: registry.lists.map((l) => ({ id: l.id, name: l.name, publication: pubName.get(l.publicationId) ?? null, publicationId: l.publicationId })),
+          },
           rules: [
             "An event's dates must be in order: marketingStart ≤ eventDate ≤ eventEnd ≤ marketingEnd. A repeating event (repeat) needs an eventDate.",
-            "An issue's publicationCode must be one of the brand's publications.",
+            "An issue's publicationCode must be one of the brand's publications. Its list must be a list of that publication (registry.lists[].publicationId); changing the publication clears the old list.",
+            "gurus (promos) are gurus linked to the promo's publication; gurus and guru on events and issues are registry gurus (registry.gurus).",
+            "A typed guest host or writer that names one of your gurus is linked to that guru. Other typed names stay as text and show on Setup → Needs linking. A guru name that matches several gurus is never guessed: it stays as text there too (send the id to link it).",
             "A promo is a promo project. A new one starts as a draft promo in the first stage (Idea) unless stage says otherwise. Stages are set in Settings → Calendar.",
             "A promo project past the Idea stage with a launch or targeted date gets one launch event on the calendar automatically.",
             "Deleted events and issues go to the trash (calendar_trash, calendar_restore). A deleted promo project cannot be restored here.",
@@ -535,19 +647,22 @@ export const CALENDAR_TOOLS: Tool[] = [
       const t = await target(ctx, args, true);
       const kind = requireKind(args);
       const sent = sentFields(args, kind, true);
+      const notes: string[] = [];
+      const code = kind === "issue" && typeof sent.publicationCode === "string" ? sent.publicationCode.trim() : "";
+      const publication = code ? await registryPublicationForCode(t.scope.organizationId, t.scope.brandId, code) : null;
       if (kind === "event") {
-        const fields = await formFields(t, sent);
+        const fields = await formFields(t, kind, sent, { publication, currentHosts: [], notes });
         await checkChoice(t, "event.stage", sent.stage, null);
         const result = await createEventRecord(t.scope, formOf(fields));
         if (!result.ok) throw new ToolError(result.error);
-        return { data: { message: result.generated ? `Event saved with ${result.generated} more occurrences.` : "Event saved.", record: await getJson(t, kind, result.id) }, targetType: "calendar_event", targetId: result.id };
+        return { data: { message: withNotes(result.generated ? `Event saved with ${result.generated} more occurrences.` : "Event saved.", notes), record: await getJson(t, kind, result.id) }, targetType: "calendar_event", targetId: result.id };
       }
       if (kind === "issue") {
-        const fields = await formFields(t, sent);
+        const fields = await formFields(t, kind, sent, { publication, currentHosts: [], notes });
         await checkChoice(t, "issue.status", sent.status, null);
         const result = await createIssueRecord(t.scope, formOf(fields));
         if (!result.ok) throw new ToolError(result.error);
-        return { data: { message: "Issue saved.", record: await getJson(t, kind, result.id) }, targetType: "calendar_issue", targetId: result.id };
+        return { data: { message: withNotes("Issue saved.", notes), record: await getJson(t, kind, result.id) }, targetType: "calendar_issue", targetId: result.id };
       }
       const stages = await brandStages(t.scope.organizationId, t.scope.brandId);
       const stageId = (await stageFor(t, sent.stage)) ?? stages[0]?.id;
