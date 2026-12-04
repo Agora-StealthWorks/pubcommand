@@ -168,3 +168,116 @@ Tables, rules and privacy: `docs/DATA-MODEL.md` ("Promo projects, drafts and Cop
   counts only).
 - Permission `editorial.drafts.view_all` (View promo drafts, admin access) lets someone read every project's draft
   copy before it opens at CUB (draft copy comes in the next step).
+
+## Planner (`/editorial/planner`)
+
+The Planner tab shows the issues each publication is due to send, from its **publishing schedule**, before anyone has
+planned them. Slots are computed, never stored, so nothing duplicates `calendar_issues`.
+
+- **Schedules** live on the Publication Setup record (`calendar_publications.publishing_schedule`, edited at Settings →
+  Publication Setup → the publication → Publishing schedule; see `modules/pubsetup/README.md`). Kinds: weekdays
+  (Mon–Fri), weekly on given days, monthly on the nth (or last) weekday or a day of the month, custom dates, or none.
+  Each has a holiday rule (skip, move to the next business day, publish anyway), a send time and time zone (display
+  only), how far ahead to plan (weeks), optional start and end dates, notes and a usual writer
+  (`schedule_writer_id` → `pubsetup_editors`).
+- **Market holidays** are the NYSE full-day closures, computed by rule in `packages/market/src/holidays.ts`
+  (`marketHoliday`, `marketHolidays`, `isMarketDay`; one-off closures listed there). "Move to next business day" drops
+  the move when that day already has a send (a Mon–Fri letter never gets two issues on the Tuesday after a holiday).
+  Moves are worked out on two weeks past the range end before it is cut, so a move across the edge of a range (Good
+  Friday into Easter Monday) looks the same whichever week is shown.
+- **Matching:** a day's issues for a publication (same publication code and mail date, not deleted) fill that day's
+  slots in order; issues beyond the slots show as extra entries (a regular issue and a bonus both show). Status:
+  Sent → published, Scheduled → ready, any other status → assigned; a slot with no issue is unplanned. Past open slots
+  show "Not planned"; open slots past the publication's plan-ahead window show "Open · later". Issues of publications
+  with no schedule still show.
+- **Skips:** "Skip this date" in the popup skips in one click: it writes `editorial_schedule_skips` (publication,
+  date, who) and the slot shows Skipped with Undo (deletes the row) and **Add reason** (an optional reason typed on the
+  skipped cell). Skipping a date that is already skipped (a double click, two people) counts as done. Audit:
+  `calendar.schedule_skip.created` / `.updated` (reason) / `.removed` (`editorial_schedule_skip`); Undo calls
+  `assertAgentMay("delete", "editorial")`.
+- **Plan this issue** opens a popup over the page with date, publication (fixed when opened from a slot), issue type
+  (the brand's issue type list), writer (the usual writer first; the server accepts only this brand's editors), topic
+  (optional: "Topic TBD" until set) and notes.
+  Create issue saves through `createIssueRecord` (status Planned, audit `calendar.issue.created`, Brain note as for any
+  issue). "+ Plan an issue" opens it for any publication and date; "+ Another issue" adds a second issue to a day.
+- **Live events:** calendar events whose type is Editorial event or contains "fulfil" (Paid fulfillment) show in a
+  smaller, green row at the top of each week.
+- Filters: 1, 2, 4 or 8 weeks from a Monday (default this week and next), publication, only unplanned, live events on
+  or off. Weekends are hidden unless something lands on them. A "Next 7 days" note lists open slots due soon; the
+  unplanned count is always shown and the other counts (slots, assigned, ready, published, skipped, extra, live
+  events) sit behind a **Summary** toggle.
+- For people who can manage Publication Setup, each publication's name links to its schedule editor, and the note
+  under the table links to Publication Setup.
+- The Planner shows the current brand.
+
+Code: `modules/editorial/schedule.ts` (schedule shape, form parsing, labels, `scheduledDays`, `nextSendDays`),
+`modules/editorial/planner.ts` (`buildPlanner`), both unit tested in `schedule.test.ts`;
+`apps/web/src/features/calendar/planner.ts` (loader), `planner-actions.ts`, `planner-board.tsx`;
+database test `apps/web/src/features/calendar/planner.test.ts`.
+
+## Calendar sync (Outlook, Google, Apple)
+
+**Calendar → Sync** (`/editorial/sync`, also the **⟳ Sync** button on the Calendar view) puts the Calendar's dates
+into other calendars. Anyone with `editorial.read` can use it for the brands they may read.
+
+What is shown: live events on their own days (timed when they have a start time, US Eastern; marketing windows stay in
+PubCommand), issues on their mail date (publication code and title; never the body or subject lines), and promo
+promo launch dates from promo projects (the promo's title and its registry publication's code only: never copy,
+drafts or notes; the launch date, else the targeted date marked "est."). Projects at the Idea stage (the first of the
+brand's list), Complete, closed stages other than the launch stage (Tabled, Cancelled) and projects taken off the
+Calendar are left out. Each item links back to its PubCommand page. Launch dates are read through one adapter,
+`features/calendar/sync/launches.ts`; a project made by the switch-over keeps its old calendar promo's id as its UID,
+so feeds and synced calendars do not duplicate it, and a project's launch event is not shown twice. Saving, moving or
+removing a promo project also asks synced calendars to update.
+
+- **Subscribe link (any calendar app).** The **⟳ Sync** panel makes the link on the spot for the current brand: one
+  click shows **Copy**, **Open in Apple Calendar or Outlook** and **Add to Google Calendar**. Someone who sees more than
+  one brand can press **Change** to make it for **All brands I can see** instead; someone who sees one brand gets no
+  choice. One link per person per choice: making a link when one exists for that choice (the button then says
+  **Make a new link**) turns the old one off (audited). The link is
+  `https://<org host>/api/calendar/feed/<token>.ics` (no session; the token is the key). The token is 32 random bytes;
+  only its SHA-256 hash is stored (`calendar_feed_tokens`), so the link is shown once. **Turn off** stops it at once.
+  Each request re-checks the owner's access and brands (also when the feed comes from the cache). Rendered feeds are
+  cached up to five minutes per link, so a date change can take that long to reach the feed (and calendar apps only
+  refresh every few hours anyway). Each link is limited to 20 requests a minute, and each address to 30 unknown or
+  malformed links a minute; a malformed address or another organization's link gets a 404. RFC 5545: escaped text,
+  lines folded at 75 octets, a stable UID per item (`event-<id>@calendar.pubcommand`), all-day items as DATE values,
+  timed ones in `America/New_York` with a VTIMEZONE.
+- **Direct sync (recommended where set up).** Connect a Microsoft 365 or Google account once, pick a calendar it can
+  write to (a shared team calendar works well) and the brands (or all brands). The connect buttons appear only for
+  providers the platform has set up (DEPLOY.md); everyday staff see nothing for the others, admins see a one-line
+  note. Sign-in is OAuth with PKCE (S256): **Connect** signs a state (organization, person, nonce, 15 minutes) and puts
+  the nonce, the PKCE verifier and the redirect address in a short-lived httpOnly cookie sent only to
+  `/api/calendar/sync/callback`. The callback requires that cookie to match the state (then clears it; a nonce works
+  once) and the signed-in person to be the one who started, always. Without a shared cookie domain (local
+  development) the provider returns to the host that started, so the session is there.
+  Every save in `records.ts` marks the organization's connections as wanting a run (`sync_requested_at`) and, after
+  the response, runs at most two of them (the saver's own first); the `editorial.calendar-sync` job runs every minute
+  for the rest and re-checks each connection every 15 minutes (changes made elsewhere). Due connections are picked in
+  SQL (asked for since the last run, never run, or not checked for 15 minutes; not backing off), least recently
+  synced first (index on `status, last_synced_at`). A run compares what should be there (30 days back to about 13
+  months ahead) with `calendar_sync_items` (item key → remote event id + content hash): new items are created, changed
+  ones updated in place (re-created if someone deleted them remotely), removed or deleted ones deleted remotely; items
+  that only dropped out of the window stay. At most 150 changes per run, nearest dates first, four minutes at most.
+  Creates carry a stable key (Google: the event id; Microsoft: `transactionId`), so a repeated create never makes a
+  second event. A run holds a claim (`sync_started_at`, stale after 10 minutes) and writes each item only while the
+  connection is still active on the same calendar: a **Pause** or a calendar change during a run stops it, and the run
+  never writes the status back (only **Connect again**). Errors back off: `retry_after` doubles from one minute to an
+  hour, or follows the provider's Retry-After on 429 and 5xx; saves and **Sync now** wait it out. Rights are re-checked
+  every run against the person who connected it; if that person is no longer a member, the connection is paused with
+  a note saying why. Tokens are encrypted with `AUTH_SECRET` (`@pubcommand/auth` `encryptSecret`, purpose
+  `calendar-sync-token`). A revoked or expired grant marks the connection **Connect again**; connecting the same
+  account again keeps a paused connection paused.
+  **Only the person who connected an account** can list its calendars, pick the calendar and brands, or press
+  **Sync now**: PubCommand never calls Microsoft or Google with someone else's sign-in. Organization admins
+  (`settings.manage`) see everyone's connections and may only **Pause** / **Resume** or **Disconnect** them.
+  **Disconnect** revokes the Google grant (Microsoft has no per-app revoke), deletes the tokens and the item map;
+  dates already sent stay in that calendar.
+- **People who leave.** Removing a member (Console) deletes their connections in that organization and turns off
+  their links there; deleting an account does so everywhere. Google grants are revoked after the transaction
+  (`dropCalendarAccess` in `@pubcommand/db`, `revokeCalendarGrants`).
+
+Audit: `calendar.feed.created` / `revoked` (`calendar_feed_token`), `calendar.sync.connected` / `reconnected` /
+`updated` / `paused` / `resumed` / `disconnected` (`calendar_sync_connection`; "member left" when a person was
+removed). Pure logic and tests: `modules/editorial/sync.ts`, `sync-providers.ts`, `sync.test.ts`; database test
+`features/calendar/sync/sync.test.ts`; OAuth cookie `features/calendar/sync/oauth.ts`.

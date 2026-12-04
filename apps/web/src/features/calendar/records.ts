@@ -12,6 +12,7 @@ import { loadOptions } from "./options";
 import { projectTitle } from "../promo-projects/data";
 import { teachEvent, teachIssue } from "./teach";
 import { restoreFromTrash } from "./trash";
+import { syncCalendarsSoon } from "./sync/soon";
 
 /**
  * The calendar's event and issue saves, shared by its server actions (features/calendar/actions.ts,
@@ -98,12 +99,14 @@ async function promoIdFrom(scope: CalendarScope, formData: FormData): Promise<st
 // ── after the response: Brain notes ─────────────────────────────────────────
 
 export function teachEventsLater(scope: CalendarScope, ids: string[]) {
+  syncCalendarsSoon(scope.organizationId, scope.actorId);
   after(async () => {
     for (const id of ids.slice(0, 30)) await teachEvent({ organizationId: scope.organizationId, brandId: scope.brandId, eventId: id, actorId: scope.actorId });
   });
 }
 
 export function issueSavedLater(scope: CalendarScope, issueId: string) {
+  syncCalendarsSoon(scope.organizationId, scope.actorId);
   after(async () => {
     await teachIssue({ organizationId: scope.organizationId, brandId: scope.brandId, issueId, actorId: scope.actorId });
   });
@@ -164,6 +167,7 @@ export async function deleteEventRecord(scope: CalendarScope, event: Row, scopeV
   const seriesScope = normalizeScope(scopeValue);
   const count = await deleteEvent({ organizationId: scope.organizationId, event, scope: seriesScope });
   await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "calendar.event.deleted", targetType: "calendar_event", targetId: event.id, metadata: { scope: seriesScope, count } });
+  syncCalendarsSoon(scope.organizationId, scope.actorId);
   return count;
 }
 
@@ -211,6 +215,7 @@ export async function updateIssueRecord(scope: CalendarScope, issue: IssueRow, f
 export async function deleteIssueRecord(scope: CalendarScope, issue: IssueRow): Promise<void> {
   await tenantDb(scope.organizationId).calendarIssue.updateMany({ where: { id: issue.id }, data: { deletedAt: new Date() } });
   await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "calendar.issue.deleted", targetType: "calendar_issue", targetId: issue.id });
+  syncCalendarsSoon(scope.organizationId, scope.actorId);
 }
 
 // ── trash ───────────────────────────────────────────────────────────────────
@@ -220,6 +225,7 @@ export async function restoreRecord(scope: CalendarScope, kind: TrashKind, id: s
   const result = await restoreFromTrash(scope.organizationId, scope.brandId, kind, id);
   if ("error" in result) return { ok: false, error: result.error };
   await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: `calendar.${kind}.restored`, targetType: `calendar_${kind}`, targetId: id, metadata: { events: result.events.length } });
+  syncCalendarsSoon(scope.organizationId, scope.actorId);
   after(async () => {
     for (const eventId of result.events.slice(0, 30)) await teachEvent({ organizationId: scope.organizationId, brandId: scope.brandId, eventId, actorId: scope.actorId });
     for (const issueId of result.issues) await teachIssue({ organizationId: scope.organizationId, brandId: scope.brandId, issueId, actorId: scope.actorId });

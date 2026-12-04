@@ -34,7 +34,15 @@ model CalendarPublication {
   tagline             String?
   pubType             String?                @map("pub_type")
   tier                String?
+  /// The publishing schedule's plain frequency word ("Weekdays", "Weekly"…), recomputed from publishing_schedule on
+  /// every schedule save. Before a schedule is set it holds the old free text. Not edited directly.
   frequency           String?
+  /// How often it sends (modules/editorial/schedule.ts PublishingSchedule): the Editorial planner's slots come from it.
+  publishingSchedule  Json?                  @map("publishing_schedule")
+  /// The usual writer, pre-filled when someone plans an issue in the Editorial planner.
+  scheduleWriterId    String?                @map("schedule_writer_id") @db.Uuid
+  scheduleWriter      PubEditor?             @relation("ScheduleWriter", fields: [scheduleWriterId], references: [id], onDelete: SetNull)
+  scheduleSkips       EditorialScheduleSkip[]
   /// "active" | "launching" | "paused" | "retired"
   status              String                 @default("active")
   launchDate          DateTime?              @map("launch_date") @db.Date
@@ -153,6 +161,8 @@ model PubEditor {
   deletedAt        DateTime?              @map("deleted_at")
   publicationLinks PubPublicationEditor[]
   calendarPromoLinks CalendarPromoEditor[]
+  /// Publications whose publishing schedule names this editor as the usual writer.
+  scheduledPublications CalendarPublication[] @relation("ScheduleWriter")
 
   @@unique([brandId, slug])
   @@index([organizationId, brandId])

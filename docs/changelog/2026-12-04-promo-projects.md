@@ -29,6 +29,11 @@ Step 3 of the Calendar redo. Full description: `modules/editorial/README.md` ("P
   promo's gurus, else the gurus linked to its publication in the registry, kept in step on every save.
 - **Editing keeps links**: the edit form and the agents' `calendar_update` always offer the promo's current
   publication and gurus, so changing only a date never drops one the pickers no longer list (`projectLinkOptions`).
+- **Calendar sync and subscribe links** read promo launch dates from promo projects
+  (`features/calendar/sync/launches.ts`): the promo's title, the registry publication's code, the launch date or the
+  targeted date marked "est."; Idea, Complete, Tabled and Cancelled projects and removed projects are left out.
+  Switched-over projects keep their old calendar promo's UID, so synced calendars do not get a second copy. Project
+  saves, stage moves and removals ask synced calendars to update.
 - **CUB Collector**: new rounds link a promo project (`promo_project_id`); the picker lists the brand's open projects.
 - **Brain**: each project whose promo is live has a Brain note `promo-project:<id>` (planning facts, never draft
   copy), refreshed after each change. A draft promo's project is not taught until the promo is live.

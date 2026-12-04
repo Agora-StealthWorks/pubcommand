@@ -6,6 +6,7 @@ import { fromDay, isDay, toDay } from "../../../../../modules/editorial/dates";
 import { launchFormat } from "../../../../../modules/editorial/promos";
 import { projectDate, projectSchedulable, type StageRow } from "../../../../../modules/editorial/projects";
 import { teachProjectLater } from "./brain";
+import { syncCalendarsSoon } from "../calendar/sync/soon";
 import { brandStages, loadProject, projectMembers, publicationInfo, type LoadedProject } from "./data";
 
 /**
@@ -145,6 +146,7 @@ export async function createProject(scope: ProjectScope, input: ProjectInput & {
   await audit(scope, "promo_project.created", out.projectId, { stage: stage.name, copywriters: copywriters.length });
   const launch = await syncProjectLaunchEvent(scope, out.projectId);
   teachProjectLater(scope.organizationId, out.projectId, scope.actorId);
+  syncCalendarsSoon(scope.organizationId, scope.actorId);
   return { ok: true, id: out.projectId, promoId: out.promoId, launchEvent: Boolean(launch) };
 }
 
@@ -211,6 +213,7 @@ export async function updateProject(scope: ProjectScope, loaded: LoadedProject, 
   await audit(scope, "promo_project.updated", p.id, { changed: changes.map((c) => c.field) });
   const launch = await syncProjectLaunchEvent(scope, p.id);
   teachProjectLater(scope.organizationId, p.id, scope.actorId);
+  syncCalendarsSoon(scope.organizationId, scope.actorId);
   return { ok: true, changed: changes.map((c) => c.field), launchEvent: Boolean(launch) };
 }
 
@@ -234,6 +237,7 @@ export async function moveProjectStage(scope: ProjectScope, loaded: LoadedProjec
   await audit(scope, "promo_project.stage_changed", loaded.project.id, { from: loaded.stage.name, to: to.name });
   await syncProjectLaunchEvent(scope, loaded.project.id);
   teachProjectLater(scope.organizationId, loaded.project.id, scope.actorId);
+  syncCalendarsSoon(scope.organizationId, scope.actorId);
   return { ok: true, changed: true, stage: to };
 }
 
@@ -268,6 +272,7 @@ export async function removeProjectPerson(scope: ProjectScope, loaded: LoadedPro
 export async function removeProject(scope: ProjectScope, loaded: LoadedProject): Promise<void> {
   await tenantDb(scope.organizationId).promoProject.updateMany({ where: { id: loaded.project.id }, data: { deletedAt: new Date(), updatedById: scope.actorId } });
   await audit(scope, "promo_project.deleted", loaded.project.id);
+  syncCalendarsSoon(scope.organizationId, scope.actorId);
 }
 
 /**

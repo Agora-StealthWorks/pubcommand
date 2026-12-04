@@ -9,6 +9,7 @@ import {
   parseEmailAddress,
   validateOrganizationDraft,
 } from "@pubcommand/core";
+import { dropCalendarAccess, type CalendarGrant } from "./calendar-access";
 import { rawPrisma } from "./client";
 import { slugAvailability } from "./platform";
 import { readDefaultAppIds } from "./platform-settings";
@@ -332,9 +333,9 @@ export async function removeOrganizationMember(input: {
   organizationId: string;
   membershipId: string;
   actorId: string;
-}): Promise<void> {
+}): Promise<{ calendarGrants: CalendarGrant[] }> {
   try {
-    await rawPrisma().$transaction(async (tx) => {
+    return await rawPrisma().$transaction(async (tx) => {
       const membership = await tx.membership.findFirst({
         where: { id: input.membershipId, organizationId: input.organizationId },
         include: { user: true },
@@ -350,6 +351,9 @@ export async function removeOrganizationMember(input: {
         targetId: membership.userId,
         metadata: {},
       });
+      // Their Calendar sync connections and subscribe links in this organization stop now.
+      const calendarGrants = await dropCalendarAccess(tx, { userId: membership.userId, organizationId: input.organizationId, actorId: input.actorId });
+      return { calendarGrants };
     });
   } catch (error) {
     rethrow(error, "Could not remove that member.");

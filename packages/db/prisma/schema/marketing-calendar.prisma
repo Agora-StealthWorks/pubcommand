@@ -515,3 +515,21 @@ model CalendarSyncLog {
   @@index([organizationId, brandId, createdAt])
   @@map("calendar_sync_logs")
 }
+
+/// A date someone chose not to publish (Calendar → Planner → Skip this date). Planner slots are computed from the
+/// publication's publishing schedule, never stored; a skip hides one. Undo deletes the row.
+model EditorialScheduleSkip {
+  id                    String              @id @default(uuid()) @db.Uuid
+  organizationId        String              @map("organization_id") @db.Uuid
+  brandId               String              @map("brand_id") @db.Uuid
+  calendarPublicationId String              @map("calendar_publication_id") @db.Uuid
+  publication           CalendarPublication @relation(fields: [calendarPublicationId], references: [id], onDelete: Cascade)
+  skipDate              DateTime            @map("skip_date") @db.Date
+  reason                String?
+  createdById           String?             @map("created_by_id") @db.Uuid
+  createdAt             DateTime            @default(now()) @map("created_at")
+
+  @@unique([calendarPublicationId, skipDate])
+  @@index([organizationId, brandId, skipDate])
+  @@map("editorial_schedule_skips")
+}

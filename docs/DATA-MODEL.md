@@ -445,6 +445,19 @@ The Brain notes Publication Setup writes for publications and editors carry the 
 
 Code: `apps/web/src/features/ispy/setup-sync.ts`.
 
+## Publishing schedules and the Editorial planner
+
+- A publication's **publishing schedule** is part of its one Publication Setup record:
+  `calendar_publications.publishing_schedule` (JSON) and `schedule_writer_id` → `pubsetup_editors` (ON DELETE SET NULL).
+  `calendar_publications.frequency` is a cache of the schedule's plain word, recomputed on every schedule save (the
+  schedule sits on the same row); before a schedule is set it holds the old free text.
+- **Planner slots are never stored.** They are computed from the schedule and the market holiday calendar
+  (`modules/editorial/schedule.ts`, `packages/market/src/holidays.ts`) and matched to `calendar_issues` by publication
+  code and mail date. Planning a slot creates an ordinary `calendar_issues` row.
+- `editorial_schedule_skips` (organization table, tenant row-level security): one row per publication and date someone
+  chose not to publish (`calendar_publication_id` → `calendar_publications` ON DELETE CASCADE, unique per publication
+  and date, reason, created by). Undo deletes the row.
+
 ## Calendar promos link Publication Setup by id
 
 The Editorial calendar's own promos (`calendar_promos`, separate from the universal `promos` record) link their
@@ -632,7 +645,7 @@ notes rewritten. Permission: platform.ispy.manage. Code: `features/publications/
 
 **Edits on a profile write to the owner.** Identity (name, aliases, pub code, funnel, publisher type, sending
 domains, the linked PubCommand brand) is saved on the registry row. A publication's Publication Setup details
-(tagline, descriptions, frequency, status, positioning, audience, website and sign-up links, offers) and a guru's
+(tagline, descriptions, status, positioning, audience, website and sign-up links, offers) and a guru's
 editor bio (title, bios, specialties) are saved through Publication Setup's own save (`features/pubsetup/records.ts`),
 so the organization's wiki changes with them and the registry ↔ Setup sync runs; the page says "Edited here updates
 <organization>'s wiki too". Every edit is audited on the platform and on the record's organization. Moving a

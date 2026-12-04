@@ -18,6 +18,7 @@ const ALL_TABS: readonly (readonly [string, string, boolean])[] = [
   ["/editorial/whats-working", "What's Working", true],
   ["/editorial/stats", "Send stats", true],
   ["/editorial/promos", "Promo projects", true],
+  ["/editorial/planner", "Planner", true],
   ["/editorial/cub", "CUB Collector", CUB_COLLECTOR_ENABLED],
   ["/editorial/tickers", "Tickers", true],
   ["/editorial/setup", "Setup", true],
@@ -41,7 +42,8 @@ export default async function MarketingCalendarLayout({ children, params }: { ch
   const sendData = (await sendStatsAccess(slug)).ok;
   const tabs = TABS.filter(([href]) => (href !== "/editorial/tickers" || showsTickers(brand)) && (sendData || !SEND_DATA_TABS.has(href)));
   // Event and issue pages belong to the List tab.
-  const group = tabs.map(([href]) => (href === "/editorial" ? { href, match: ["/editorial/events", "/editorial/issues"] } : { href }));
+  // The Sync page belongs to the Calendar tab.
+  const group = tabs.map(([href]) => (href === "/editorial" ? { href, match: ["/editorial/events", "/editorial/issues"] } : href === "/editorial/calendar" ? { href, match: ["/editorial/sync"] } : { href }));
 
   return (
     <div className="min-w-0">

@@ -54,6 +54,31 @@ archive or merge; another organization's records are refused.
 | `calendar_publications.sms_*` | The publication's own SMS signup account (Integrations tab): `sms_enabled`, API address, system (e.g. `iterablev2`), default list code(s), source code, campaign name, and consent defaults (company, program, privacy and terms links). Funnel SMS forms point at the publication (`funnel_sms_forms.publication_id`). See `modules/funnels/README.md` → SMS forms. |
 | `pubsetup_categories` (`PubCategory`) | A brand's publication categories (name, order). `calendar_publications.category_id` points at one (`ON DELETE SET NULL`). |
 
+## Publishing schedule (`/settings/publication-setup/publications/<id>/schedule`)
+
+Each publication's publishing schedule is kept on its record: `calendar_publications.publishing_schedule` (JSON,
+shape `PublishingSchedule` in `modules/editorial/schedule.ts`) and `schedule_writer_id` (the usual writer, one of the
+brand's editors, `ON DELETE SET NULL`). The record page shows it in a **Publishing schedule** card; the Schedule page
+edits it (how often, which days, holiday rule, send time, plan-ahead weeks, usual writer, start/end, notes) with a live
+preview of the next four issues. The Calendar's Planner turns it into issue slots (`modules/editorial/README.md` → Planner).
+
+- **Frequency follows the schedule.** The free-text Frequency field is gone from the edit form (and from the console
+  Publications profile). `calendar_publications.frequency` is now the schedule's plain word (Weekdays, Weekly, Several
+  times a week, Daily, Monthly, On set dates), rewritten on every schedule save, so websites, Brain notes and the
+  conflict checker that read it follow the schedule. Before a schedule is saved it keeps the old text, shown as a note;
+  saving "No schedule" keeps that old text too, unless the record had a schedule with issue days (then it is cleared).
+- **Agents** read and set it with `get_publishing_schedule` and `set_publishing_schedule` (`docs/AI-AGENTS.md`), which
+  save through the same code as the page.
+- **Migration** (`20261206140000_editorial_planner`): old text that names the days was turned into a schedule
+  ("Daily (M-F)", "Mon–Fri", "Weekdays", "every trading day" → weekdays, skipping holidays; named weekdays such as
+  "Weekly on Tuesday" → weekly on those days, moved to the next business day). It is conservative: text that also
+  names a weekend day, adds or removes something ("plus", "and", "except", "no", "not"), uses ordinals ("2nd
+  Tuesday") or a range other than Mon–Fri ("Mon-Thu") stays text. Everything else ("Daily", "Weekly", "Monthly",
+  "As needed") was left as text to be set by hand.
+- Saving writes audit `pubsetup.publication.schedule_updated` (`calendar_publication`) and re-teaches the Brain: the
+  publication note has a "Publishing schedule:" line and the facts a `schedule` field.
+- Spreadsheet import no longer reads a Frequency column.
+
 ## Shared with the Publications registry
 
 A publication's **Name** and **Code** are shared with its record in Console → Publications (`ispy_publications`, linked
