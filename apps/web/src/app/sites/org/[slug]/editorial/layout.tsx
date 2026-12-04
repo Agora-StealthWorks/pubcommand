@@ -35,7 +35,7 @@ export default async function MarketingCalendarLayout({ children, params }: { ch
   if (!can(ctx.subject, "editorial.read", ctx.scope)) return <Denied />;
   if (!ctx.brand) return <Denied title="Add a brand in Settings → Brands first" />;
   const writable = can(ctx.subject, "editorial.write", ctx.scope);
-  const scope = await calendarBrands({ brand: ctx.brand, brands: ctx.brands, subject: ctx.subject });
+  const scope = await calendarBrands({ brand: ctx.brand, brands: ctx.brands, subject: ctx.subject, resolved: ctx.resolved });
   // Tickers is a finance-brand view.
   const brand = ctx.brand;
   const sendData = (await sendStatsAccess(slug)).ok;

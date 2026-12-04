@@ -19,7 +19,13 @@ export default async function ConsoleBigIdeasPage({ searchParams }: { searchPara
   const query = await searchParams;
   const org = query.org && UUID.test(query.org) ? query.org : undefined;
   const ideas = await listAllIdeas({ org });
-  await appendPlatformAudit({ actorId: staff.userId, action: "copy_ideas.viewed", targetType: "copy_idea", metadata: { count: ideas.length, organizationId: org ?? null } });
+  // One row per organization whose ideas were shown (counts only, never the idea text).
+  const perOrg = new Map<string, number>();
+  for (const i of ideas) perOrg.set(i.organizationId, (perOrg.get(i.organizationId) ?? 0) + 1);
+  if (org && !perOrg.size) perOrg.set(org, 0);
+  for (const [organizationId, count] of perOrg) {
+    await appendPlatformAudit({ actorId: staff.userId, action: "copy_ideas.viewed", targetType: "organization", targetId: organizationId, metadata: { count, filtered: Boolean(org) } });
+  }
   return (
     <div className="space-y-4">
       <p className="text-sm">

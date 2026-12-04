@@ -63,8 +63,9 @@ ALTER TABLE "calendar_cub_rounds" ADD CONSTRAINT "calendar_cub_rounds_promo_proj
 -- ── The switch-over: every live calendar promo becomes one promo project ─────────────────────────────────────
 -- Idempotent (a calendar promo that already has a project is skipped). Returns how many projects it made.
 -- Its promo is the Promo Analyzer promo it was copied from (legacy_promo_id) when that still exists and has no
--- project; otherwise a new promos row: live when the calendar promo was launched or complete or its launch date has
--- passed, else a draft (own organization only). Publication: its Publication Setup record's one registry publication.
+-- project, else the one promo with the same title and publication (or brand) and no project; otherwise a new promos
+-- row: live when the calendar promo launched (launched/live/complete, the launch stage, or a past launch date in an
+-- open stage past Idea), else a draft (own organization only). Several title matches: none is linked (noted). Publication: its Publication Setup record's one registry publication.
 -- Editors → registry gurus (pubsetup_editors.ispy_guru_id); copywriter names → members with that exact name. Stage: the
 -- same name in the brand's list (brand's own list, else the organization default); otherwise the first open stage,
 -- with the old stage and any unmatched names kept in the project's history. Events, issues and CUB rounds linked
@@ -87,6 +88,13 @@ DECLARE
   v_notes text[];
   v_writer text;
   v_user uuid;
+  v_ambiguous boolean;
+  v_matches integer;
+  v_match_id uuid;
+  v_match_brand uuid;
+  v_first_stage uuid;
+  v_stage_launch boolean;
+  v_stage_closed boolean;
 BEGIN
   PERFORM public.promo_project_stages_seed(org);
   FOR cp IN
@@ -98,6 +106,16 @@ BEGIN
     v_notes := ARRAY[]::text[];
     v_promo_id := NULL;
     v_brand_id := cp.brand_id;
+    v_ambiguous := false;
+
+    -- Its publication: the one registry publication linked to its Publication Setup record.
+    v_pub_id := NULL;
+    v_publisher_id := NULL;
+    IF cp.calendar_publication_id IS NOT NULL THEN
+      SELECT ip.id, ip.publisher_id INTO v_pub_id, v_publisher_id FROM ispy_publications ip
+      WHERE ip.linked_calendar_publication_id = cp.calendar_publication_id AND ip.deleted_at IS NULL
+      ORDER BY ip.created_at LIMIT 1;
+    END IF;
 
     -- The Promo Analyzer promo it came from, when it is still there and has no project yet (no duplicate promo).
     IF cp.legacy_promo_id IS NOT NULL THEN
@@ -108,9 +126,35 @@ BEGIN
       IF v_promo_id IS NULL THEN v_brand_id := cp.brand_id; END IF;
     END IF;
 
+    -- Otherwise the one promo of the organization with the same title (trimmed, any case) and the same publication
+    -- (or, without a publication, the same brand) that has no project yet. Several such promos: link none (a person
+    -- picks), note it, and give the project a draft promo of its own.
+    IF v_promo_id IS NULL THEN
+      -- draft-promos: "does a promo already exist for this calendar promo" includes drafts.
+      SELECT count(*), (array_agg(p.id ORDER BY p.created_at))[1], (array_agg(p.brand_id ORDER BY p.created_at))[1]
+      INTO v_matches, v_match_id, v_match_brand
+      FROM promos p
+      WHERE p.organization_id = org AND p.deleted_at IS NULL
+        AND lower(trim(p.title)) = lower(trim(cp.name))
+        AND (CASE WHEN v_pub_id IS NOT NULL THEN p.publication_ref_id = v_pub_id ELSE p.brand_id = cp.brand_id END)
+        AND NOT EXISTS (SELECT 1 FROM promo_projects pp WHERE pp.promo_id = p.id);
+      IF v_matches = 1 THEN
+        v_promo_id := v_match_id;
+        v_brand_id := v_match_brand;
+        v_notes := v_notes || 'Linked to the existing promo with the same title.'::text;
+      ELSIF v_matches > 1 THEN
+        v_ambiguous := true;
+        v_notes := v_notes || format('%s promos are called "%s": none was linked. Pick the right one before launch.', v_matches, cp.name);
+      END IF;
+    END IF;
+
     -- The stage, by name, in the brand's effective list.
     v_has_own := EXISTS (SELECT 1 FROM promo_project_stages s WHERE s.organization_id = org AND s.brand_id = v_brand_id);
-    SELECT s.id, s.name INTO v_stage_id, v_stage_name FROM promo_project_stages s
+    v_first_stage := (SELECT s.id FROM promo_project_stages s
+                      WHERE s.organization_id = org AND s.brand_id IS NOT DISTINCT FROM (CASE WHEN v_has_own THEN v_brand_id END)
+                      ORDER BY s.sort_order LIMIT 1);
+    v_stage_id := NULL;
+    SELECT s.id, s.name, s.is_launch, s.is_closed INTO v_stage_id, v_stage_name, v_stage_launch, v_stage_closed FROM promo_project_stages s
     WHERE s.organization_id = org AND s.brand_id IS NOT DISTINCT FROM (CASE WHEN v_has_own THEN v_brand_id END)
       AND (lower(trim(s.name)) = lower(trim(cp.stage))
            OR (lower(trim(cp.stage)) = 'canceled' AND lower(s.name) = 'cancelled')
@@ -118,7 +162,7 @@ BEGIN
     ORDER BY (lower(trim(s.name)) = lower(trim(cp.stage))) DESC, s.sort_order
     LIMIT 1;
     IF v_stage_id IS NULL THEN
-      SELECT s.id, s.name INTO v_stage_id, v_stage_name FROM promo_project_stages s
+      SELECT s.id, s.name, s.is_launch, s.is_closed INTO v_stage_id, v_stage_name, v_stage_launch, v_stage_closed FROM promo_project_stages s
       WHERE s.organization_id = org AND s.brand_id IS NOT DISTINCT FROM (CASE WHEN v_has_own THEN v_brand_id END) AND NOT s.is_closed
       ORDER BY s.sort_order LIMIT 1;
       IF v_stage_id IS NULL THEN CONTINUE; END IF;
@@ -126,15 +170,12 @@ BEGIN
     END IF;
 
     IF v_promo_id IS NULL THEN
-      v_pub_id := NULL;
-      v_publisher_id := NULL;
-      IF cp.calendar_publication_id IS NOT NULL THEN
-        SELECT ip.id, ip.publisher_id INTO v_pub_id, v_publisher_id FROM ispy_publications ip
-        WHERE ip.linked_calendar_publication_id = cp.calendar_publication_id AND ip.deleted_at IS NULL
-        LIMIT 1;
-      END IF;
-      v_live := lower(trim(cp.stage)) IN ('launched', 'live', 'complete', 'completed')
-        OR (cp.launch_date IS NOT NULL AND cp.launch_date < CURRENT_DATE);
+      -- Live only when it launched: a launched, live or complete stage, the list's launch stage, or a launch date that
+      -- has passed while the promo is in an open stage past Idea. Cancelled, tabled and idea promos stay drafts.
+      v_live := NOT v_ambiguous AND (
+        lower(trim(cp.stage)) IN ('launched', 'live', 'complete', 'completed')
+        OR v_stage_launch
+        OR (cp.launch_date IS NOT NULL AND cp.launch_date < CURRENT_DATE AND NOT v_stage_closed AND v_stage_id <> v_first_stage));
       v_promo_id := gen_random_uuid();
       INSERT INTO promos (id, organization_id, brand_id, title, ownership, source, uploaded_by_id, publication_ref_id, publisher_ref_id,
                           registry_link_source, lifecycle, visibility, visibility_source, created_at, updated_at)
@@ -151,7 +192,7 @@ BEGIN
       WHERE l.calendar_promo_id = cp.id AND e.ispy_guru_id IS NOT NULL
       ON CONFLICT DO NOTHING;
       IF cp.calendar_publication_id IS NOT NULL AND v_pub_id IS NULL THEN
-        v_notes := v_notes || 'Its Publication Setup record is not linked to a publication in the registry yet.';
+        v_notes := v_notes || 'Its Publication Setup record is not linked to a publication in the registry yet.'::text;
       END IF;
       IF cardinality(cp.gurus) > 0 THEN
         v_notes := v_notes || format('Gurus typed on the old Calendar promo: %s.', array_to_string(cp.gurus, ', '));
@@ -170,7 +211,7 @@ BEGIN
             cp.created_at, CURRENT_TIMESTAMP);
 
     -- Copywriters: members with exactly that name; other names stay in the history.
-    FOREACH v_writer IN ARRAY cp.writers LOOP
+    FOREACH v_writer IN ARRAY COALESCE(cp.writers, ARRAY[]::text[]) LOOP
       v_user := (SELECT u.id FROM users u JOIN memberships m ON m.user_id = u.id AND m.organization_id = org
                  WHERE lower(trim(u.name)) = lower(trim(v_writer)) LIMIT 1);
       IF v_user IS NULL THEN

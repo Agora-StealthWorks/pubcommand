@@ -1,4 +1,4 @@
-# 2026-12-05 Calendar redo step 3: Settings → Calendar, Promo projects, All brands
+# 2026-12-04 Calendar redo step 3: Settings → Calendar, Promo projects, All brands
 
 ## What shipped (one PR, branch `worktree-agent-a2b36569603f17223`)
 
@@ -16,12 +16,21 @@
 
 - Draft copy on the project page (placeholder) and Go Live at the launch stage: step 4.
 - Brain teaching for promo projects (the old `calendar-promo:<id>` notes are no longer written).
-- CUB pages still pick from the old `calendar_promos` (read-only now); move them onto projects
-  (`calendar_cub_rounds.promo_project_id` exists and the switch-over fills it).
-- `features/calendar/promos.ts` is kept only for the CUB pages and `promo-links.test.ts`; remove it with the CUB move.
+- Launch-event hosts are guru names; switch to guru ids when events get registry pickers (step 6, PR #174).
+- A draft promo's project has no Brain note until Go Live makes the promo live (docs/DATA-MODEL.md: nothing from a
+  draft promo reaches the Brain).
+
+## Review fixes (same PR)
+
+All brands limited to readable brands; edits keep unoffered links; switch-over: no live closed/idea promos, no
+duplicate promos, NULL writers; stage settings lock and handle deleted projects and races; launch-event hosts from
+the registry and audited; CUB on projects; `calendar/promos.ts` removed; Brain note per live project; brand fold drops
+a brand's own stages.
 
 ## Lesson
 
+- In plpgsql, `text_array || 'literal'` is ambiguous (Postgres reads the literal as an array): cast it,
+  `|| 'literal'::text`. Only a test that reaches the line finds it.
 - The real Publication Setup editors table is `pubsetup_editors` (Prisma model `PubEditor`), not `pub_editors`:
   check `@@map` before writing raw SQL in a migration.
 - In a worktree-isolated agent, compound shell commands with heredocs or bracketed paths are refused: write files with

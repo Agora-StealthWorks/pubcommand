@@ -10,7 +10,7 @@ import { calendarAction, field, UUID, withMessage } from "./context";
 import { MAX_CUB_FILE_BYTES, newToken, roundByToken } from "./cub";
 import { sendRoundStart, type SendStatus } from "./cub-emails";
 import { CUB_COLLECTOR_ENABLED } from "../../../../../modules/editorial/features";
-import { findPromo } from "./promos";
+import { projectTitle } from "../promo-projects/data";
 
 const TEAM_TZ = "America/New_York";
 
@@ -24,8 +24,8 @@ function emailNotice(result: { request: SendStatus; confirm: SendStatus; reasons
 export async function createCubRoundAction(formData: FormData) {
   const ctx = await calendarAction("editorial.write", "/editorial/cub");
   if (!CUB_COLLECTOR_ENABLED) redirect("/editorial");
-  const promo = await findPromo(ctx.resolved.id, ctx.brand.id, field(formData, "calendarPromoId", 40));
-  const promoName = field(formData, "promoName", 200) || promo?.name || "";
+  const project = await projectTitle(ctx.resolved.id, ctx.brand.id, field(formData, "promoProjectId", 40));
+  const promoName = field(formData, "promoName", 200) || project?.name || "";
   const file = formData.get("draft");
   if (!promoName) redirect(withMessage("/editorial/cub", "error", "Pick a promo or type its name."));
   if (!(file instanceof File) || file.size === 0) redirect(withMessage("/editorial/cub", "error", "Upload the draft."));
@@ -42,7 +42,7 @@ export async function createCubRoundAction(formData: FormData) {
     data: {
       organizationId: ctx.resolved.id,
       brandId: ctx.brand.id,
-      calendarPromoId: promo?.id ?? null,
+      promoProjectId: project?.id ?? null,
       promoName,
       instructions: field(formData, "instructions", 4000) || null,
       draftFilename,
@@ -60,7 +60,7 @@ export async function createCubRoundAction(formData: FormData) {
     },
     select: { id: true },
   });
-  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.actorId, action: "calendar.cub.created", targetType: "calendar_cub_round", targetId: round.id, metadata: { reviewers: reviewers.valid.length, calendarPromoId: promo?.id ?? null } });
+  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.actorId, action: "calendar.cub.created", targetType: "calendar_cub_round", targetId: round.id, metadata: { reviewers: reviewers.valid.length, promoProjectId: project?.id ?? null } });
 
   if (formData.get("saveGroup") === "1") {
     const existing = await db.calendarEmailTemplate.findFirst({ where: { brandId: ctx.brand.id, kind: "cub-request" } });

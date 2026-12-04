@@ -146,6 +146,7 @@ export async function listAllIdeas(filter: { org?: string }) {
     title: i.title,
     body: i.body,
     status: i._count.platforms ? "Platform created" : i.status,
+    organizationId: i.organizationId,
     organization: orgs.get(i.organizationId)?.name ?? "—",
     brand: brands.get(i.brandId) ?? "—",
     owner: owners.get(i.ownerId) ?? "—",

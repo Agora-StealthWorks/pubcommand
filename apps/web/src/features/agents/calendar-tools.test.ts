@@ -191,6 +191,12 @@ describe("calendar tools: events, issues and promos", () => {
     const listed = (await tool("calendar_list").run(ctx, { from: "2027-04-25", to: "2027-05-05", kinds: ["promo"] })).data as { promos: { id: string }[] };
     expect(listed.promos.map((p) => p.id)).toContain(made.record.id);
     expect(await db.auditLog.count({ where: { organizationId: ids.orgA, targetId: made.record.id, action: { in: ["promo_project.created", "promo_project.stage_changed"] } } })).toBe(2);
+    // Only the date changes: a guru no longer linked to the publication stays on the promo.
+    await db.ispyGuruPublication.deleteMany({ where: { guruId: ids.guru } });
+    const redated = (await tool("calendar_update").run(ctx, { kind: "promo", id: made.record.id, fields: { launchDate: "2027-05-03" } })).data as { changed: string[]; record: { gurus: string[]; publication: { id: string }; launchDate: string } };
+    expect(redated.changed).toEqual(["Launch date"]);
+    expect(redated.record).toMatchObject({ gurus: [GURU], publication: { id: ids.pub }, launchDate: "2027-05-03" });
+    await db.ispyGuruPublication.create({ data: { guruId: ids.guru, publicationId: ids.pub } });
     await tool("calendar_delete").run(ctx, { kind: "promo", id: made.record.id });
     await expect(tool("calendar_get").run(ctx, { kind: "promo", id: made.record.id })).rejects.toThrow(/No promo project/);
   });

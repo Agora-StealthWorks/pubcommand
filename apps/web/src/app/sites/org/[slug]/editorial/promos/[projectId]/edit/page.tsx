@@ -1,10 +1,10 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
 import { calendarPage } from "@/features/calendar/context";
 import { updateProjectAction } from "@/features/promo-projects/actions";
-import { loadProject } from "@/features/promo-projects/data";
+import { loadProject, projectForCalendarPromo } from "@/features/promo-projects/data";
 import { ProjectForm } from "@/features/promo-projects/project-form";
-import { brandGuruOptions, brandPublicationOptions } from "@/features/promo-projects/records";
+import { projectLinkOptions } from "@/features/promo-projects/records";
 
 export default async function EditPromoProjectPage({ params, searchParams }: { params: Promise<{ slug: string; projectId: string }>; searchParams: Promise<{ error?: string }> }) {
   const { slug, projectId } = await params;
@@ -13,8 +13,14 @@ export default async function EditPromoProjectPage({ params, searchParams }: { p
   if (!ctx) notFound();
   if (!ctx.canWrite) return <Denied />;
   const loaded = await loadProject(ctx.resolved.id, projectId);
-  if (!loaded || loaded.project.brandId !== ctx.brand.id) notFound();
-  const [publications, gurus] = await Promise.all([brandPublicationOptions(ctx.resolved.id, ctx.brand.id), brandGuruOptions(ctx.resolved.id, ctx.brand.id)]);
+  if (!loaded) {
+    // An old Calendar promo's edit link: edit the project it became.
+    const moved = await projectForCalendarPromo(ctx.resolved.id, projectId);
+    if (moved) redirect(`/editorial/promos/${moved}/edit`);
+    notFound();
+  }
+  if (loaded.project.brandId !== ctx.brand.id) notFound();
+  const { publications, gurus } = await projectLinkOptions(ctx.resolved.id, ctx.brand.id, loaded);
   const p = loaded.project;
   return (
     <div className="max-w-4xl space-y-4">

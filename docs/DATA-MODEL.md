@@ -134,14 +134,18 @@ Research projects link optionally to an idea (`research_projects.idea_id`) and/o
 
 **The switch-over from calendar promos.** Migration `20261206100000_calendar_settings_projects` ran
 `promo_projects_from_calendar(org)` for every organization: each live `calendar_promos` row became one promo
-project (`legacy_calendar_promo_id`, so a second run changes nothing). Its promo is the Promo Analyzer promo it came
-from (`legacy_promo_id`) when that exists and has no project, else a new promo (source `calendar`): live when the old
-stage was launched or complete or the launch date has passed, otherwise a draft. The publication is the one registry
+project (`legacy_calendar_promo_id`, so a second run changes nothing). Its promo is never a duplicate: the Promo
+Analyzer promo it came from (`legacy_promo_id`) when that exists and has no project, else the one promo of the
+organization with the same title (trimmed, any case) and the same publication (or, without one, the same brand) and no
+project. With several such promos none is linked, the project's history says so, and it gets a new draft promo for a
+person to sort out. A new promo (source `calendar`) is live only when the old promo launched: stage launched, live or
+complete, the list's launch stage, or a launch date that has passed while it sat in an open stage past Idea.
+Cancelled, tabled and idea promos stay drafts. The publication is the one registry
 publication linked to its Publication Setup record; its Publication Setup editors become the registry gurus they
 link to; copywriter names become project people only when they match one member's name exactly. Typed names that
 match nothing are written into the project's history, never made into records. Events, issues and CUB rounds that
-pointed at the calendar promo got its project's `promo_project_id`. `calendar_promos` is now read-only history
-(the CUB pages still pick from it until CUB moves onto projects).
+pointed at the calendar promo got its project's `promo_project_id`; new CUB rounds link the project. `calendar_promos`
+is now history nothing in the app reads or writes.
 
 **Copy platform email.** `calendar_email_templates` rows of kind `copy-platform`: one per brand and one
 organization default (`brand_id` empty, one per kind). Sending a copy platform uses the brand's row, else the

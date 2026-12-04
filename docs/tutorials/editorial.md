@@ -22,7 +22,7 @@ summary: See everything your brand sends (live events, editorial issues and prom
 
 *You'll see these views:* **List**, **Calendar**, **Timeline**, **Analytics**, **What's Working**, **Send stats**, **Promo projects**, **Tickers** and **Setup**. (Analytics, What's Working and Send stats show only if you can open **Reporting**.) The List view starts with **This week**, Monday to Friday. Use **‹** and **›** to move a week.
 
-**See every brand at once:** if you work in more than one brand, click **All brands in this organization** above the List, Calendar, Timeline or Promo projects tab. Each item then shows its brand. Click your brand's name next to it to go back. Opening an item from another brand switches you to that brand.
+**See every brand at once:** if you can see more than one brand's Calendar, click **All brands** in the filter bar of the List, Calendar, Timeline or Promo projects view. Each item then shows its brand. Click your brand's name next to it to go back. Opening an item from another brand switches you to that brand.
 
 ## Add an issue or event
 
@@ -66,7 +66,8 @@ A promo that starts from a copy platform gets its project by itself when the pla
 
 **Tips**
 
-- Once a project is past the Idea stage and has a launch or targeted date, a launch event appears on the calendar by itself. It follows the project's date while it exists.
+- Once a project is past the Idea stage and has a launch or targeted date, a launch event appears on the calendar by itself. It follows the project's date and gurus while it exists.
+- Editing a project never drops its publication or gurus, even ones that are no longer in the lists.
 - The stages are set by your admins in **Settings → Calendar**. A brand can have its own list.
 - A publication or guru is missing from the list? They come from your organization's publications. Ask an admin to add them.
 - Older promos from the Calendar's previous promo list were moved into promo projects for you. Anything that could not be matched (a typed name, for example) is written in the project's **History**.

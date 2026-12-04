@@ -7,12 +7,15 @@ import { fmtDayFull } from "../../../../../../../modules/editorial/dates";
 
 export const metadata = { title: "Promo projects" };
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /** Console → Promos → Promo projects: every organization's promo projects, read-only (platform admins). */
 export default async function ConsolePromoProjectsPage({ searchParams }: { searchParams: Promise<{ q?: string; org?: string }> }) {
   const staff = await consoleProjectStaff();
   if (!staff) return <Denied title="Promo projects are for platform admins." />;
   const query = await searchParams;
-  const { rows, orgs } = await listAllProjects({ q: query.q, org: query.org || undefined });
+  const org = query.org && UUID.test(query.org) ? query.org : undefined;
+  const { rows, orgs } = await listAllProjects({ q: query.q?.slice(0, 200), org });
   return (
     <div className="space-y-4">
       <PageHeader
@@ -28,7 +31,7 @@ export default async function ConsolePromoProjectsPage({ searchParams }: { searc
       />
       <form action="/promo-projects" className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-white p-3">
         <Input name="q" defaultValue={query.q ?? ""} placeholder="Search promo titles" aria-label="Search" className="w-full sm:w-72" />
-        <select name="org" defaultValue={query.org ?? ""} aria-label="Organization" className="pc-control min-h-11">
+        <select name="org" defaultValue={org ?? ""} aria-label="Organization" className="pc-control min-h-11">
           <option value="">Every organization</option>
           {orgs.map((o) => (
             <option key={o.id} value={o.id}>

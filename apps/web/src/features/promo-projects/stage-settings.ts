@@ -1,36 +1,65 @@
 import { appendOrgAudit, rawPrisma, withOrgContext, type Prisma } from "@pubcommand/db";
-import { checkStageList, effectiveStages, mapStagesByName, type StageEdit } from "../../../../../modules/editorial/projects";
-import { loadStageRows } from "./data";
+import { checkStageList, effectiveStages, mapStagesByName, type StageEdit, type StageRow } from "../../../../../modules/editorial/projects";
 
 /**
  * Settings → Calendar → Promo project stages. A list is the organization default (brandId null) or a brand's own.
- * Every project's stage stays in its brand's effective list: removing a stage that projects use needs a target stage,
- * and switching a brand between its own list and the default maps its projects' stages (by name, or as picked).
+ * Every project's stage stays in its brand's effective list: removing a stage that live projects use needs a target
+ * stage, and switching a brand between its own list and the default maps its projects' stages (by name, or as
+ * picked). Projects taken off the Calendar (soft-deleted) are never asked about: they follow the target, or go to the
+ * list's first stage. Each change locks the list it edits, so two saves never interleave.
  */
 
 type Tx = Prisma.TransactionClient;
-export type StageResult = { ok: true; moved: number } | { ok: false; error: string; needsMapping?: { id: string; name: string; projects: number }[] };
+type Needs = { id: string; name: string; projects: number }[];
+export type StageResult = { ok: true; moved: number } | { ok: false; error: string; needsMapping?: Needs };
 
-/** Projects that read this list: every project of the brand (own list), or of each brand without its own (default). */
-async function projectsOnList(tx: Tx, organizationId: string, brandId: string | null, stageIds: string[]): Promise<{ id: string; stageId: string }[]> {
-  if (!stageIds.length) return [];
-  return tx.promoProject.findMany({ where: { organizationId, stageId: { in: stageIds }, ...(brandId ? { brandId } : {}) }, select: { id: true, stageId: true } });
+const STAGE_SELECT = { id: true, brandId: true, name: true, color: true, sortOrder: true, isLaunch: true, opensCopy: true, isClosed: true, autoAnalyze: true } as const;
+
+class NeedsMapping extends Error {
+  constructor(readonly needs: Needs) {
+    super("needs mapping");
+  }
 }
 
-async function moveProjects(tx: Tx, input: { organizationId: string; actorId: string; moves: { id: string; from: { id: string; name: string }; to: { id: string; name: string } }[]; why: string }) {
+/** Lock one list (its stage rows) for the rest of the transaction and read it again. */
+async function lockList(tx: Tx, organizationId: string, brandId: string | null): Promise<StageRow[]> {
+  if (brandId) await tx.$queryRaw`SELECT id FROM promo_project_stages WHERE organization_id = ${organizationId}::uuid AND brand_id = ${brandId}::uuid FOR UPDATE`;
+  else await tx.$queryRaw`SELECT id FROM promo_project_stages WHERE organization_id = ${organizationId}::uuid AND brand_id IS NULL FOR UPDATE`;
+  return tx.promoProjectStage.findMany({ where: { organizationId, brandId }, select: STAGE_SELECT, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] });
+}
+
+/** Projects on these stages (live and taken off the Calendar). */
+async function projectsOn(tx: Tx, organizationId: string, brandId: string | null, stageIds: string[]) {
+  if (!stageIds.length) return [];
+  return tx.promoProject.findMany({ where: { organizationId, stageId: { in: stageIds }, ...(brandId ? { brandId } : {}) }, select: { id: true, stageId: true, deletedAt: true } });
+}
+
+type Move = { id: string; from: { id: string; name: string }; to: { id: string; name: string }; deleted: boolean };
+
+/** Move projects; live projects' real changes go into their history. */
+async function moveProjects(tx: Tx, input: { organizationId: string; actorId: string; moves: Move[]; why: string }) {
   const now = new Date();
   for (const m of input.moves) {
     if (m.from.id === m.to.id) continue;
-    await tx.promoProject.updateMany({ where: { id: m.id }, data: { stageId: m.to.id, stageChangedAt: now, updatedById: input.actorId } });
+    await tx.promoProject.updateMany({ where: { id: m.id }, data: { stageId: m.to.id, ...(m.deleted || m.from.name === m.to.name ? {} : { stageChangedAt: now, updatedById: input.actorId }) } });
+    if (m.deleted || m.from.name === m.to.name) continue;
     await tx.promoProjectActivity.create({
       data: { organizationId: input.organizationId, projectId: m.id, kind: "stage_changed", field: "Stage", fromValue: m.from.name, toValue: m.to.name, note: input.why, actorId: input.actorId },
     });
   }
 }
 
+function plainError(error: unknown): string | null {
+  const code = (error as { code?: string }).code;
+  if (code === "P2002") return "Two stages have the same name, or more than one launches the promo. Reload the page and try again.";
+  if (code === "P2003") return "Promo projects still use a stage you removed. Reload the page and try again.";
+  if (code === "P2034") return "Someone else changed this list at the same time. Reload the page and try again.";
+  return null;
+}
+
 /**
  * Save a whole list as the form posted it (in order). Rows with an id keep it (rename, recolor, flags); rows without
- * one are added; existing stages left out are removed, and projects on them move to `targets[removedId]`.
+ * one are added; existing stages left out are removed, and live projects on them move to `targets[removedId]`.
  */
 export async function saveStageList(input: {
   organizationId: string;
@@ -41,117 +70,133 @@ export async function saveStageList(input: {
 }): Promise<StageResult> {
   const problem = checkStageList(input.rows);
   if (problem) return { ok: false, error: problem };
-  const all = await loadStageRows(input.organizationId);
-  const current = all.filter((s) => s.brandId === input.brandId);
-  if (input.brandId && !current.length) return { ok: false, error: "This brand uses the organization default list. Choose \"Use its own list\" first." };
-  const currentIds = new Set(current.map((s) => s.id));
-  if (input.rows.some((r) => r.id && !currentIds.has(r.id))) return { ok: false, error: "The list changed while you were editing. Reload the page and try again." };
   const keptIds = new Set(input.rows.map((r) => r.id).filter((id): id is string => Boolean(id)));
-  const removed = current.filter((s) => !keptIds.has(s.id));
 
   try {
-    const moved = await withOrgContext(rawPrisma(), input.organizationId, async (tx) => {
-      // A project's stage is always in its brand's effective list, so the projects on a removed stage are the ones
-      // that read this list.
-      const affected = await projectsOnList(tx, input.organizationId, input.brandId, removed.map((s) => s.id));
-      const needs = removed.filter((s) => affected.some((p) => p.stageId === s.id) && !(input.targets[s.id] && keptIds.has(input.targets[s.id]!)));
-      if (needs.length) {
-        throw Object.assign(new Error("needs"), {
-          needs: needs.map((s) => ({ id: s.id, name: s.name, projects: affected.filter((p) => p.stageId === s.id).length })),
-        });
-      }
+    const out = await withOrgContext(rawPrisma(), input.organizationId, async (tx) => {
+      const current = await lockList(tx, input.organizationId, input.brandId);
+      if (input.brandId && !current.length) return { error: "This brand uses the organization default list. Choose \"Use its own list\" first." };
+      const currentIds = new Set(current.map((s) => s.id));
+      if ([...keptIds].some((id) => !currentIds.has(id))) return { error: "The list changed while you were editing. Reload the page and try again." };
+      const removed = current.filter((s) => !keptIds.has(s.id));
+      const affected = await projectsOn(tx, input.organizationId, input.brandId, removed.map((s) => s.id));
+      const target = (stageId: string) => (input.targets[stageId] && keptIds.has(input.targets[stageId]!) ? input.targets[stageId]! : null);
+      const needs = removed.filter((s) => !target(s.id) && affected.some((p) => p.stageId === s.id && !p.deletedAt));
+      if (needs.length) throw new NeedsMapping(needs.map((s) => ({ id: s.id, name: s.name, projects: affected.filter((p) => p.stageId === s.id && !p.deletedAt).length })));
+
       // Free the names and the launch flag first, so renames and swaps never trip the unique indexes.
       for (const s of current) await tx.promoProjectStage.updateMany({ where: { id: s.id }, data: { name: `~${s.id}`, isLaunch: false } });
+      const newIds: string[] = [];
       for (const [index, row] of input.rows.entries()) {
         const data = { name: row.name, color: row.color, sortOrder: index, isLaunch: row.isLaunch, opensCopy: row.opensCopy, isClosed: row.isClosed, autoAnalyze: row.autoAnalyze };
-        if (row.id) await tx.promoProjectStage.updateMany({ where: { id: row.id }, data });
-        else await tx.promoProjectStage.create({ data: { organizationId: input.organizationId, brandId: input.brandId, ...data } });
+        if (row.id) {
+          await tx.promoProjectStage.updateMany({ where: { id: row.id }, data });
+          newIds.push(row.id);
+        } else newIds.push((await tx.promoProjectStage.create({ data: { organizationId: input.organizationId, brandId: input.brandId, ...data }, select: { id: true } })).id);
       }
       const byId = new Map(current.map((s) => [s.id, s]));
-      const moves = affected.map((p) => {
-        const to = byId.get(input.targets[p.stageId]!)!;
-        return { id: p.id, from: { id: p.stageId, name: byId.get(p.stageId)!.name }, to: { id: to.id, name: input.rows.find((r) => r.id === to.id)!.name } };
+      const nameOf = (id: string) => input.rows[newIds.indexOf(id)]?.name ?? "";
+      const firstId = newIds[0]!;
+      const moves: Move[] = affected.map((p) => {
+        const to = target(p.stageId) ?? firstId;
+        return { id: p.id, from: { id: p.stageId, name: byId.get(p.stageId)?.name ?? "" }, to: { id: to, name: nameOf(to) }, deleted: Boolean(p.deletedAt) };
       });
       await moveProjects(tx, { organizationId: input.organizationId, actorId: input.actorId, moves, why: "Its stage was removed in Settings → Calendar." });
       if (removed.length) await tx.promoProjectStage.deleteMany({ where: { id: { in: removed.map((s) => s.id) } } });
-      return moves.length;
+      return { moved: moves.filter((m) => !m.deleted).length, removed: removed.length };
     });
+    if ("error" in out) return { ok: false, error: out.error ?? "The list could not be saved." };
     await appendOrgAudit(input.organizationId, {
       actorId: input.actorId,
       action: "promo_project_stages.saved",
       targetType: "promo_project_stage",
       targetId: input.brandId ?? input.organizationId,
-      metadata: { list: input.brandId ? "brand" : "organization_default", stages: input.rows.length, removed: removed.length, moved },
+      metadata: { list: input.brandId ? "brand" : "organization_default", stages: input.rows.length, removed: out.removed, moved: out.moved },
     });
-    return { ok: true, moved };
+    return { ok: true, moved: out.moved };
   } catch (error) {
-    const needs = (error as { needs?: { id: string; name: string; projects: number }[] }).needs;
-    if (needs) return { ok: false, error: `Pick where the projects in ${needs.map((n) => `"${n.name}"`).join(", ")} should go.`, needsMapping: needs };
-    if ((error as { code?: string }).code === "P2002") return { ok: false, error: "Two stages have the same name, or more than one launches the promo." };
+    if (error instanceof NeedsMapping) return { ok: false, error: `Pick where the projects in ${error.needs.map((n) => `"${n.name}"`).join(", ")} should go.`, needsMapping: error.needs };
+    const message = plainError(error);
+    if (message) return { ok: false, error: message };
     throw error;
   }
 }
 
 /** Give a brand its own list: a copy of the organization default. Its projects keep the same stage names. */
 export async function adoptOwnStageList(input: { organizationId: string; brandId: string; actorId: string }): Promise<StageResult> {
-  const all = await loadStageRows(input.organizationId);
-  if (all.some((s) => s.brandId === input.brandId)) return { ok: true, moved: 0 };
-  const defaults = effectiveStages(all, null);
-  const moved = await withOrgContext(rawPrisma(), input.organizationId, async (tx) => {
-    const made = [];
-    for (const s of defaults) {
-      made.push(
-        await tx.promoProjectStage.create({
-          data: { organizationId: input.organizationId, brandId: input.brandId, name: s.name, color: s.color, sortOrder: s.sortOrder, isLaunch: s.isLaunch, opensCopy: s.opensCopy, isClosed: s.isClosed, autoAnalyze: s.autoAnalyze },
-          select: { id: true, name: true },
-        }),
-      );
-    }
-    const map = mapStagesByName(defaults, made);
-    const projects = await tx.promoProject.findMany({ where: { organizationId: input.organizationId, brandId: input.brandId }, select: { id: true, stageId: true } });
-    const now = new Date();
-    for (const p of projects) {
-      const to = map.get(p.stageId);
-      if (to) await tx.promoProject.updateMany({ where: { id: p.id }, data: { stageId: to, stageChangedAt: now } });
-    }
-    return projects.length;
-  });
-  await appendOrgAudit(input.organizationId, { actorId: input.actorId, action: "promo_project_stages.own_list", targetType: "promo_project_stage", targetId: input.brandId, metadata: { projects: moved } });
-  return { ok: true, moved };
+  try {
+    const moved = await withOrgContext(rawPrisma(), input.organizationId, async (tx) => {
+      const defaults = await lockList(tx, input.organizationId, null);
+      // Read again inside the transaction: a second click finds the list already there.
+      if (await tx.promoProjectStage.count({ where: { organizationId: input.organizationId, brandId: input.brandId } })) return null;
+      const made = [];
+      for (const s of defaults) {
+        made.push(
+          await tx.promoProjectStage.create({
+            data: { organizationId: input.organizationId, brandId: input.brandId, name: s.name, color: s.color, sortOrder: s.sortOrder, isLaunch: s.isLaunch, opensCopy: s.opensCopy, isClosed: s.isClosed, autoAnalyze: s.autoAnalyze },
+            select: { id: true, name: true },
+          }),
+        );
+      }
+      const map = mapStagesByName(defaults, made);
+      const projects = await tx.promoProject.findMany({ where: { organizationId: input.organizationId, brandId: input.brandId }, select: { id: true, stageId: true } });
+      for (const p of projects) {
+        const to = map.get(p.stageId) ?? made[0]?.id;
+        if (to) await tx.promoProject.updateMany({ where: { id: p.id }, data: { stageId: to } });
+      }
+      return projects.length;
+    });
+    if (moved === null) return { ok: true, moved: 0 };
+    await appendOrgAudit(input.organizationId, { actorId: input.actorId, action: "promo_project_stages.own_list", targetType: "promo_project_stage", targetId: input.brandId, metadata: { projects: moved } });
+    return { ok: true, moved };
+  } catch (error) {
+    // Two clicks at once: the other one made the list.
+    if ((error as { code?: string }).code === "P2002") return { ok: true, moved: 0 };
+    const message = plainError(error);
+    if (message) return { ok: false, error: message };
+    throw error;
+  }
 }
 
 /**
  * Put a brand back on the organization default list: its projects move to the default stage with the same name, or
- * the one picked in `picked` (own stage id → default stage id); then the brand's own stages are removed.
+ * the one picked in `picked` (own stage id → default stage id); then the brand's own stages are removed. Projects
+ * already on a default stage stay; projects taken off the Calendar go to the first default stage when nothing matches.
  */
 export async function adoptDefaultStageList(input: { organizationId: string; brandId: string; actorId: string; picked: Record<string, string> }): Promise<StageResult> {
-  const all = await loadStageRows(input.organizationId);
-  const own = all.filter((s) => s.brandId === input.brandId);
-  if (!own.length) return { ok: true, moved: 0 };
-  const defaults = effectiveStages(all, null);
-  const map = mapStagesByName(own, defaults, input.picked);
   try {
     const moved = await withOrgContext(rawPrisma(), input.organizationId, async (tx) => {
-      const projects = await tx.promoProject.findMany({ where: { organizationId: input.organizationId, brandId: input.brandId }, select: { id: true, stageId: true } });
-      const missing = own.filter((s) => !map.get(s.id) && projects.some((p) => p.stageId === s.id));
-      if (missing.length) throw Object.assign(new Error("needs"), { needs: missing.map((s) => ({ id: s.id, name: s.name, projects: projects.filter((p) => p.stageId === s.id).length })) });
+      const own = await lockList(tx, input.organizationId, input.brandId);
+      if (!own.length) return 0;
+      const all = await tx.promoProjectStage.findMany({ where: { organizationId: input.organizationId }, select: STAGE_SELECT });
+      const defaults = effectiveStages(all, null);
+      const map = mapStagesByName(own, defaults, input.picked);
       const ownById = new Map(own.map((s) => [s.id, s]));
       const defById = new Map(defaults.map((s) => [s.id, s]));
-      const moves = projects.map((p) => {
-        const to = defById.get(map.get(p.stageId)!)!;
-        return { id: p.id, from: { id: p.stageId, name: ownById.get(p.stageId)!.name }, to: { id: to.id, name: to.name } };
+      const projects = (await tx.promoProject.findMany({ where: { organizationId: input.organizationId, brandId: input.brandId }, select: { id: true, stageId: true, deletedAt: true } })).filter((p) =>
+        ownById.has(p.stageId),
+      );
+      const missing = own.filter((s) => !map.get(s.id) && projects.some((p) => p.stageId === s.id && !p.deletedAt));
+      if (missing.length) throw new NeedsMapping(missing.map((s) => ({ id: s.id, name: s.name, projects: projects.filter((p) => p.stageId === s.id && !p.deletedAt).length })));
+      const first = defaults[0];
+      if (!first) throw new Error("The organization has no default stage list.");
+      const moves: Move[] = projects.map((p) => {
+        const to = defById.get(map.get(p.stageId) ?? "") ?? first;
+        return { id: p.id, from: { id: p.stageId, name: ownById.get(p.stageId)!.name }, to: { id: to.id, name: to.name }, deleted: Boolean(p.deletedAt) };
       });
       // Same names move quietly; only real changes go into the history.
-      await moveProjects(tx, { organizationId: input.organizationId, actorId: input.actorId, moves: moves.filter((m) => m.from.name !== m.to.name), why: "The brand went back to the organization's stage list." });
-      for (const m of moves.filter((x) => x.from.name === x.to.name)) await tx.promoProject.updateMany({ where: { id: m.id }, data: { stageId: m.to.id } });
+      await moveProjects(tx, { organizationId: input.organizationId, actorId: input.actorId, moves, why: "The brand went back to the organization's stage list." });
       await tx.promoProjectStage.deleteMany({ where: { organizationId: input.organizationId, brandId: input.brandId } });
-      return moves.length;
+      return moves.filter((m) => !m.deleted).length;
     });
     await appendOrgAudit(input.organizationId, { actorId: input.actorId, action: "promo_project_stages.default_list", targetType: "promo_project_stage", targetId: input.brandId, metadata: { projects: moved } });
     return { ok: true, moved };
   } catch (error) {
-    const needs = (error as { needs?: { id: string; name: string; projects: number }[] }).needs;
-    if (needs) return { ok: false, error: `Pick where the projects in ${needs.map((n) => `"${n.name}"`).join(", ")} should go in the organization's list.`, needsMapping: needs };
+    if (error instanceof NeedsMapping) {
+      return { ok: false, error: `Pick where the projects in ${error.needs.map((n) => `"${n.name}"`).join(", ")} should go in the organization's list.`, needsMapping: error.needs };
+    }
+    const message = plainError(error);
+    if (message) return { ok: false, error: message };
     throw error;
   }
 }

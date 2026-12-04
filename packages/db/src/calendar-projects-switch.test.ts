@@ -15,7 +15,8 @@ describe("calendar settings by brand and the switch-over to promo projects", () 
   const db = new PrismaClient({ datasources: { db: { url: databaseUrl } } });
   const suffix = randomBytes(4).toString("hex");
   const ids = { plan: "", org: "", brand: "", brand2: "", user: "", role: "", publisher: "", publication: "", guru: "", setup: "", editor: "", analyzer: "" };
-  const cps = { future: "", past: "", linked: "", odd: "", deleted: "" };
+  const cps = { future: "", past: "", linked: "", odd: "", deleted: "", cancelled: "", tabled: "", idea: "", dupe: "", twin: "", noWriters: "" };
+  const existing = { dupe: "", twinA: "", twinB: "" };
   const run = async () => (await db.$queryRaw<{ n: number }[]>`SELECT public.promo_projects_from_calendar(${ids.org}::uuid) AS n`)[0]!.n;
   const project = (calendarPromoId: string) =>
     db.promoProject.findFirst({ where: { legacyCalendarPromoId: calendarPromoId }, include: { promo: { include: { guruLinks: true } }, stage: true, people: true, activity: true } });
@@ -47,6 +48,20 @@ describe("calendar settings by brand and the switch-over to promo projects", () 
     cps.linked = await cp({ name: "Linked", stage: "Complete", legacyPromoId: ids.analyzer });
     cps.odd = await cp({ name: "Odd stage", stage: "Waiting on guru" });
     cps.deleted = await cp({ name: "Deleted", deletedAt: new Date() });
+    // Closed and idea promos whose launch date passed never went out: they stay drafts.
+    cps.cancelled = await cp({ name: "Cancelled one", stage: "Cancelled", launchDate: day(-20) });
+    cps.tabled = await cp({ name: "Tabled one", stage: "Tabled", launchDate: day(-20) });
+    cps.idea = await cp({ name: "Idea one", stage: "Idea", launchDate: day(-20) });
+    // One promo already has this title and publication (no project): it is reused, not copied.
+    existing.dupe = (await db.promo.create({ data: { ...o, title: "Chip Launch", publicationRefId: ids.publication, publisherRefId: ids.publisher } })).id;
+    cps.dupe = await cp({ name: "  chip launch ", stage: "Writing", calendarPublicationId: ids.setup });
+    // Two promos with the same title in the brand: none is picked.
+    existing.twinA = (await db.promo.create({ data: { ...o, title: "Twin promo" } })).id;
+    existing.twinB = (await db.promo.create({ data: { ...o, title: "Twin promo" } })).id;
+    cps.twin = await cp({ name: "Twin promo", stage: "Writing", launchDate: day(-5) });
+    // Writers stored as NULL (older rows).
+    cps.noWriters = await cp({ name: "No writers", stage: "Writing" });
+    await db.$executeRaw`UPDATE calendar_promos SET writers = NULL WHERE id = ${cps.noWriters}::uuid`;
     await db.calendarEvent.create({ data: { ...o, name: "Launch", calendarPromoId: cps.future } });
     await db.calendarIssue.create({ data: { ...o, title: "Teaser", publicationCode: "XAI", calendarPromoId: cps.future } });
   });
@@ -61,10 +76,10 @@ describe("calendar settings by brand and the switch-over to promo projects", () 
   });
 
   it("makes one project per live calendar promo, once", async () => {
-    expect(await run()).toBe(4);
+    expect(await run()).toBe(10);
     expect(await run()).toBe(0);
     expect(await project(cps.deleted)).toBeNull();
-    expect(await db.promoProject.count({ where: { organizationId: ids.org } })).toBe(4);
+    expect(await db.promoProject.count({ where: { organizationId: ids.org } })).toBe(10);
   });
 
   it("creates a draft promo for an upcoming calendar promo, linked to the registry publication and gurus", async () => {
@@ -96,10 +111,37 @@ describe("calendar settings by brand and the switch-over to promo projects", () 
     const linked = (await project(cps.linked))!;
     expect(linked.promoId).toBe(ids.analyzer);
     expect(linked.stage.name).toBe("Complete");
-    expect(await db.promo.count({ where: { organizationId: ids.org } })).toBe(4);
+    // The analyzer promo, Chip Launch and the twins existed; 8 new promos (the dupe and the linked one are reused).
+    expect(await db.promo.count({ where: { organizationId: ids.org } })).toBe(12);
     const odd = (await project(cps.odd))!;
     expect(odd.stage.name).toBe("Idea");
     expect(odd.activity.find((a) => a.kind === "imported")!.note).toContain('"Waiting on guru"');
+  });
+
+  it("keeps cancelled, tabled and idea promos as drafts even when their launch date has passed", async () => {
+    for (const id of [cps.cancelled, cps.tabled, cps.idea]) {
+      const p = (await project(id))!;
+      expect(p.promo.lifecycle).toBe("draft");
+      expect(p.promo.visibilitySource).toBe("draft");
+    }
+    expect((await project(cps.cancelled))!.stage.name).toBe("Cancelled");
+    expect((await project(cps.idea))!.stage.name).toBe("Idea");
+  });
+
+  it("reuses the one promo with the same title and publication, and links none when several match", async () => {
+    const dupe = (await project(cps.dupe))!;
+    expect(dupe.promoId).toBe(existing.dupe);
+    expect(await db.promo.count({ where: { organizationId: ids.org, title: { equals: "chip launch", mode: "insensitive" } } })).toBe(1);
+    const twin = (await project(cps.twin))!;
+    expect([existing.twinA, existing.twinB]).not.toContain(twin.promoId);
+    expect(twin.promo.lifecycle).toBe("draft");
+    expect(twin.activity.find((a) => a.kind === "imported")!.note).toContain('2 promos are called "Twin promo"');
+  });
+
+  it("handles a calendar promo whose writers are NULL", async () => {
+    const p = (await project(cps.noWriters))!;
+    expect(p.people).toEqual([]);
+    expect(p.stage.name).toBe("Writing");
   });
 
   it("keeps stage names unique and one launch stage per list, with a brand's own list beside the default", async () => {

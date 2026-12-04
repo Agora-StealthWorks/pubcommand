@@ -2,9 +2,10 @@ import { appendOrgAudit, rawPrisma, tenantDb, withOrgContext, type Prisma } from
 import { organizationPublications } from "../agents/org-registry-tools";
 import { publicationGurus } from "../copy-tools/data";
 import { loadOptions } from "../calendar/options";
-import { fromDay, isDay } from "../../../../../modules/editorial/dates";
+import { fromDay, isDay, toDay } from "../../../../../modules/editorial/dates";
 import { launchFormat } from "../../../../../modules/editorial/promos";
 import { projectDate, projectSchedulable, type StageRow } from "../../../../../modules/editorial/projects";
+import { teachProjectLater } from "./brain";
 import { brandStages, loadProject, projectMembers, publicationInfo, type LoadedProject } from "./data";
 
 /**
@@ -41,12 +42,28 @@ export async function brandGuruOptions(organizationId: string, brandId: string) 
   return publicationGurus((await brandPublicationOptions(organizationId, brandId)).map((p) => p.id));
 }
 
-async function checkLinks(scope: ProjectScope, input: Pick<ProjectInput, "publicationId" | "guruIds">): Promise<{ publication: { id: string; publisherId: string } | null } | Fail> {
-  const pubs = await brandPublicationOptions(scope.organizationId, scope.brandId);
+/**
+ * The pickers for one project: the brand's publications and gurus, plus the ones the promo is already linked to (an
+ * archived or moved publication, a guru no longer linked to it), so a save never drops a link nobody touched.
+ */
+export async function projectLinkOptions(organizationId: string, brandId: string, current: Pick<LoadedProject, "publication" | "gurus"> | null) {
+  const [publications, gurus] = await Promise.all([brandPublicationOptions(organizationId, brandId), brandGuruOptions(organizationId, brandId)]);
+  const pub = current?.publication;
+  if (pub && !publications.some((p) => p.id === pub.id)) publications.unshift({ id: pub.id, name: pub.name, code: pub.code, publisherId: pub.publisherId });
+  for (const g of current?.gurus ?? []) if (!gurus.some((x) => x.id === g.id)) gurus.push({ id: g.id, name: g.name });
+  return { publications, gurus };
+}
+
+async function checkLinks(
+  scope: ProjectScope,
+  input: Pick<ProjectInput, "publicationId" | "guruIds">,
+  current: Pick<LoadedProject, "publication" | "gurus"> | null = null,
+): Promise<{ publication: { id: string; publisherId: string } | null } | Fail> {
+  const { publications: pubs, gurus } = await projectLinkOptions(scope.organizationId, scope.brandId, current);
   const publication = input.publicationId ? pubs.find((p) => p.id === input.publicationId) : null;
   if (input.publicationId && !publication) return { ok: false, error: "Pick one of this brand's publications." };
   if (input.guruIds.length) {
-    const allowed = new Set((await publicationGurus(pubs.map((p) => p.id))).map((g) => g.id));
+    const allowed = new Set(gurus.map((g) => g.id));
     if (input.guruIds.some((id) => !allowed.has(id))) return { ok: false, error: "Pick gurus linked to this brand's publications." };
   }
   return { publication: publication ? { id: publication.id, publisherId: publication.publisherId } : null };
@@ -127,6 +144,7 @@ export async function createProject(scope: ProjectScope, input: ProjectInput & {
   await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "promo.created", targetType: "promo", targetId: out.promoId, metadata: { from: "promo_project", lifecycle: "draft" } });
   await audit(scope, "promo_project.created", out.projectId, { stage: stage.name, copywriters: copywriters.length });
   const launch = await syncProjectLaunchEvent(scope, out.projectId);
+  teachProjectLater(scope.organizationId, out.projectId, scope.actorId);
   return { ok: true, id: out.projectId, promoId: out.promoId, launchEvent: Boolean(launch) };
 }
 
@@ -137,7 +155,7 @@ export async function updateProject(scope: ProjectScope, loaded: LoadedProject, 
   if (!input.title.trim()) return { ok: false, error: "Give the promo a title." };
   const dateError = checkDates(input);
   if (dateError) return { ok: false, error: dateError };
-  const links = await checkLinks(scope, input);
+  const links = await checkLinks(scope, input, loaded);
   if ("ok" in links) return links;
   const p = loaded.project;
   const pubs = await publicationInfo([loaded.promo.publicationRefId, input.publicationId]);
@@ -192,6 +210,7 @@ export async function updateProject(scope: ProjectScope, loaded: LoadedProject, 
   });
   await audit(scope, "promo_project.updated", p.id, { changed: changes.map((c) => c.field) });
   const launch = await syncProjectLaunchEvent(scope, p.id);
+  teachProjectLater(scope.organizationId, p.id, scope.actorId);
   return { ok: true, changed: changes.map((c) => c.field), launchEvent: Boolean(launch) };
 }
 
@@ -214,6 +233,7 @@ export async function moveProjectStage(scope: ProjectScope, loaded: LoadedProjec
   });
   await audit(scope, "promo_project.stage_changed", loaded.project.id, { from: loaded.stage.name, to: to.name });
   await syncProjectLaunchEvent(scope, loaded.project.id);
+  teachProjectLater(scope.organizationId, loaded.project.id, scope.actorId);
   return { ok: true, changed: true, stage: to };
 }
 
@@ -227,6 +247,7 @@ export async function addProjectPerson(scope: ProjectScope, loaded: LoadedProjec
     data: { organizationId: scope.organizationId, projectId: loaded.project.id, kind: "shared", field: role, toValue: member.name, actorId: scope.actorId },
   });
   await audit(scope, "promo_project.person_added", loaded.project.id, { userId, role });
+  if (role === "copywriter") teachProjectLater(scope.organizationId, loaded.project.id, scope.actorId);
   return { ok: true, name: member.name };
 }
 
@@ -239,6 +260,7 @@ export async function removeProjectPerson(scope: ProjectScope, loaded: LoadedPro
     data: { organizationId: scope.organizationId, projectId: loaded.project.id, kind: "unshared", field: person.role, fromValue: name, actorId: scope.actorId },
   });
   await audit(scope, "promo_project.person_removed", loaded.project.id, { userId: person.userId, role: person.role });
+  if (person.role === "copywriter") teachProjectLater(scope.organizationId, loaded.project.id, scope.actorId);
   return { ok: true, name };
 }
 
@@ -261,6 +283,9 @@ export async function syncProjectLaunchEvent(scope: ProjectScope, projectId: str
   const day = projectDate(p).day;
   if (!day) return null;
   const name = loaded.promo.title;
+  const hosts = await launchHosts(loaded);
+  const eventAudit = (action: string, eventId: string, metadata: Record<string, unknown>) =>
+    appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action, targetType: "calendar_event", targetId: eventId, metadata: { ...metadata, promoProjectId: p.id, launchEvent: true } as Prisma.InputJsonValue });
   if (!p.launchEventCreated) {
     if (!projectSchedulable(loaded.stage, loaded.stages)) return null;
     const options = await loadOptions(scope.organizationId, p.brandId);
@@ -274,7 +299,7 @@ export async function syncProjectLaunchEvent(scope: ProjectScope, projectId: str
         stage: options["event.stage"][0] ?? "Idea",
         eventDate: fromDay(day),
         offer: loaded.publication?.code ?? null,
-        hosts: loaded.gurus.map((g) => g.name).slice(0, 10),
+        hosts,
         promoProjectId: p.id,
         createdById: scope.actorId,
         updatedById: scope.actorId,
@@ -287,9 +312,30 @@ export async function syncProjectLaunchEvent(scope: ProjectScope, projectId: str
       await db.calendarEvent.deleteMany({ where: { id: event.id } });
       return null;
     }
+    await eventAudit("calendar.event.created", event.id, { eventDate: day });
     await db.promoProjectActivity.create({ data: { organizationId: scope.organizationId, projectId: p.id, kind: "updated", field: "Launch event", toValue: day, note: `Launch event added for ${day}`, actorId: scope.actorId } });
     return event.id;
   }
-  if (p.launchEventId) await db.calendarEvent.updateMany({ where: { id: p.launchEventId, deletedAt: null }, data: { name, eventDate: fromDay(day), updatedById: scope.actorId } });
+  if (!p.launchEventId) return null;
+  const event = await db.calendarEvent.findFirst({ where: { id: p.launchEventId, deletedAt: null }, select: { id: true, name: true, eventDate: true, hosts: true } });
+  if (!event) return null;
+  const changed = [
+    event.name !== name ? "name" : null,
+    toDay(event.eventDate) !== day ? "eventDate" : null,
+    event.hosts.join("\n") !== hosts.join("\n") ? "hosts" : null,
+  ].filter((f): f is string => Boolean(f));
+  if (!changed.length) return null;
+  await db.calendarEvent.updateMany({ where: { id: event.id, deletedAt: null }, data: { name, eventDate: fromDay(day), hosts, updatedById: scope.actorId } });
+  await eventAudit("calendar.event.updated", event.id, { changed });
   return null;
+}
+
+/**
+ * The launch event's hosts: the gurus picked on the promo, else the gurus linked to its publication in the registry
+ * (ispy_guru_publications). Names for now (events store host names).
+ */
+async function launchHosts(loaded: LoadedProject): Promise<string[]> {
+  if (loaded.gurus.length) return loaded.gurus.map((g) => g.name).slice(0, 10);
+  if (!loaded.publication) return [];
+  return (await publicationGurus([loaded.publication.id])).map((g) => g.name).slice(0, 10);
 }

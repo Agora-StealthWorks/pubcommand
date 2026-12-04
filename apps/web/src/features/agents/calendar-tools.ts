@@ -7,7 +7,7 @@ import { listChannels, loadEvent, loadIssue, loadRange } from "../calendar/data"
 import { eventDates } from "../calendar/events";
 import { loadOptions } from "../calendar/options";
 import { brandStages, listProjects, loadProject, projectMembers, projectPicks, projectTitle, type LoadedProject } from "../promo-projects/data";
-import { brandGuruOptions, brandPublicationOptions, createProject, moveProjectStage, removeProject, updateProject, type ProjectInput, type ProjectScope } from "../promo-projects/records";
+import { brandGuruOptions, brandPublicationOptions, createProject, moveProjectStage, projectLinkOptions, removeProject, updateProject, type ProjectInput, type ProjectScope } from "../promo-projects/records";
 import {
   createEventRecord,
   createIssueRecord,
@@ -29,8 +29,9 @@ import { ToolError, agentAllows, requireEffect, UUID, oneOf, str, strings, type 
  * Organization agents work in their own organization's brands with the permissions a person needs:
  * editorial.read to read, editorial.write to add, change, move, trash and restore. Platform agents
  * name the organization and change things only at a level that allows changes (Platform Editor or Admin). Every save goes
- * through the calendar's own save functions (features/calendar/records.ts), so checks, the audit log,
- * promo project history, launch events and Brain notes are the same as for a person.
+ * through the same save functions as the Calendar's pages (events and issues: features/calendar/records.ts; promo
+ * projects: features/promo-projects/records.ts), so checks, the audit log, project history, launch events and Brain
+ * notes are the same as for a person.
  */
 
 type Target = { scope: CalendarScope; organizationName: string; brandName: string };
@@ -152,11 +153,13 @@ async function stageFor(t: Target, value: unknown): Promise<string | null> {
 async function projectPicksFrom(t: Target, sent: Record<string, unknown>, current: LoadedProject | null): Promise<Pick<ProjectInput, "publicationId" | "guruIds">> {
   let publicationId = current?.promo.publicationRefId ?? null;
   let guruIds = current?.gurus.map((g) => g.id) ?? [];
+  // The brand's publications and gurus plus the ones this promo already has, so an update never drops them.
+  const options = sent.publication !== undefined || sent.gurus !== undefined ? await projectLinkOptions(t.scope.organizationId, t.scope.brandId, current) : null;
   if (sent.publication !== undefined) {
     const wanted = typeof sent.publication === "string" ? sent.publication.trim().toLowerCase() : "";
     if (!wanted) publicationId = null;
     else {
-      const pubs = await brandPublicationOptions(t.scope.organizationId, t.scope.brandId);
+      const pubs = options!.publications;
       const pub = pubs.find((p) => p.id === wanted || (p.code ?? "").toLowerCase() === wanted || p.name.toLowerCase() === wanted);
       if (!pub) throw new ToolError(`No publication "${String(sent.publication)}" in ${t.brandName}. Publications: ${pubs.map((p) => `${p.code ?? "—"} (${p.name})`).join(", ") || "none yet (add them in Console → Publications)"}.`);
       publicationId = pub.id;
@@ -164,7 +167,7 @@ async function projectPicksFrom(t: Target, sent: Record<string, unknown>, curren
   }
   if (sent.gurus !== undefined) {
     if (!Array.isArray(sent.gurus) || sent.gurus.some((g) => typeof g !== "string")) throw new ToolError("gurus must be a list of guru names or ids.");
-    const gurus = await brandGuruOptions(t.scope.organizationId, t.scope.brandId);
+    const gurus = options!.gurus;
     guruIds = [];
     for (const raw of sent.gurus as string[]) {
       const w = raw.trim().toLowerCase();
@@ -626,7 +629,7 @@ export const CALENDAR_TOOLS: Tool[] = [
     inputSchema: { type: "object", properties: { ...where, ...kindArg, id: { type: "string" }, ...seriesScopeArg }, required: ["kind", "id"], additionalProperties: false },
     effect: "delete",
     permission: "editorial.write",
-    undo: "calendar_restore (it waits in the Calendar Trash)",
+    undo: "events and issues: calendar_restore (Calendar Trash); a promo project cannot be restored",
     available: canWrite,
     run: async (ctx, args) => {
       const t = await target(ctx, args, true);

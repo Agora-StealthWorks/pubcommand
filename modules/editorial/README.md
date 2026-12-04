@@ -102,8 +102,8 @@ Setup. Analytics, What's Working and Send stats show only to people who can open
 
 `calendar_promos` (and `calendar_promo_activity`, `calendar_promo_editors`) were the Calendar's own promo list before
 promo projects. Migration `20261206100000_calendar_settings_projects` moved every live row into a promo project
-(below); nothing in the app writes them any more. Old links `/editorial/promos/<calendar promo id>` open the project
-it became. The CUB pages still pick from them until CUB moves onto projects.
+(below); nothing in the app reads or writes them any more. Old links `/editorial/promos/<calendar promo id>` (and
+`/edit`) open the project it became.
 
 ## List view (calendar3)
 
@@ -131,21 +131,35 @@ Tables, rules and privacy: `docs/DATA-MODEL.md` ("Promo projects, drafts and Cop
   the Calendar** (soft delete; the promo stays). A project in another brand opens after switching brand
   (`/editorial/open`).
 - **Launch event**: one Sales event per project, made once when the project is past the Idea stage, open (or at the
-  launch stage) and has a launch or targeted date; while it exists its name and date follow the project; deleting it
-  never brings it back (`launch_event_created`). This is how projects show on the list, calendar and timeline.
+  launch stage) and has a launch or targeted date; while it exists its name, date and hosts follow the project;
+  deleting it never brings it back (`launch_event_created`). Hosts: the promo's gurus, else the gurus linked to its
+  publication in the registry (names for now). Created and changed events are audited (`calendar.event.*`). This is
+  how projects show on the list, calendar and timeline.
+- **Editing keeps links**: the edit form and the agents always offer the promo's current publication and gurus as
+  well as the brand's (`projectLinkOptions`), so a save that changes only a date never drops one.
+- **Brain**: `promo-project:<id>` note (brand Brain, folder "Marketing Calendar") with the stage, publication,
+  gurus, copywriters, dates and notes, written after each change for a project whose promo is live
+  (`features/promo-projects/brain.ts`). Never draft copy; a draft promo's project is taught once the promo is live.
+- **CUB Collector**: new rounds link a promo project (`promo_project_id`); the picker lists the brand's projects
+  in open stages.
 - Events and issues link to a project with **Promo project** on their forms (`promo_project_id`).
 - **Stages per brand** (Settings → Calendar, `editorial.settings` or Settings management): the organization default
   list or a brand's own (`promo_project_stages.brand_id`). Add, rename, reorder, color, choose the launch stage, which
   stage opens the copy, and closed stages. Removing a stage that projects use asks where they go. **Use its own list**
   copies the default for one brand; **Use the organization's stage list again** maps its projects by name and asks
-  for any that do not match. Code: `features/promo-projects/stage-settings.ts`.
-- **All brands switch**: the `pc_cal_all` cookie (`/editorial/scope?all=1|0`), shown to people who can see more than
-  one brand. Each item then shows its brand, and items of another brand open after switching to it
-  (`features/calendar/scope.ts`).
+  for any that do not match. Projects taken off the Calendar are never asked about: they follow the chosen stage,
+  or go to the first stage. Each save locks the list it changes (two saves never interleave) and answers a race with
+  a plain message. Code: `features/promo-projects/stage-settings.ts`.
+- **All brands switch**: the `pc_cal_all` cookie (`/editorial/scope?all=1|0`). It includes only the brands the
+  person may read (`editorial.read` for that brand: brand-scoped roles, brand memberships and exclusions count;
+  `features/calendar/brand-scope.ts`) and shows only when more than one remains. Each item then shows its brand, and
+  items of another brand open after switching to it (`features/calendar/scope.ts`, `/editorial/open`).
 - **Switch-over**: migration `20261206100000_calendar_settings_projects` defines and runs
-  `promo_projects_from_calendar(org)` for every organization: each live calendar promo becomes one project (its
-  Promo Analyzer promo when it had one, else a new promo: live when launched, complete or past its launch date,
-  otherwise a draft). Publication from its Publication Setup record's registry publication, gurus from its editors'
+  `promo_projects_from_calendar(org)` for every organization: each live calendar promo becomes one project. Its
+  promo is the Promo Analyzer promo it came from, else the one promo with the same title (trimmed, any case) and
+  publication (or brand, without a publication) that has no project; with several matches none is linked (noted in
+  the history) and it gets a new draft promo. A new promo is live only when it launched (launched, live or complete,
+  the launch stage, or a past launch date in an open stage past Idea); cancelled, tabled and idea promos stay drafts. Publication from its Publication Setup record's registry publication, gurus from its editors'
   registry gurus, copywriters by exact member name, stage by name (else the first open stage), with anything that did
   not match written into the project's history. Events, issues and CUB rounds get `promo_project_id`. Idempotent;
   test in `packages/db/src/calendar-projects-switch.test.ts`.

@@ -243,6 +243,7 @@ model CalendarCubRound {
   reviews        CalendarCubReview[]
 
   @@index([organizationId, brandId, createdAt])
+  @@index([promoProjectId])
   @@map("calendar_cub_rounds")
 }
 
