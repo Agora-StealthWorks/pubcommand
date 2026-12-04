@@ -2,11 +2,14 @@
 
 import { agentLevelLabel, can, defaultAgentName, isAgentEmail, isAgentPlatform, isRoleAppLevel, platformFromClientName, type AgentLevel, type RoleAppLevel } from "@pubcommand/core";
 import { appendOrgAudit, createAgentMember, rawPrisma, removeAgentMember, tenantDb } from "@pubcommand/db";
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { requestCarriesAgentPass } from "@/lib/auth";
 import { getOrgContext } from "@/lib/org";
 import { currentRequest } from "@/lib/request";
 import { issueAgentToken, setAllowPublishing } from "./data";
 import { LevelError, decideAgentLevelRequest, pickedStartingLevel, requestAgentLevel, setOrgAgentLevel } from "./levels";
+import { mcpSwitchedOff, setOrgSwitch, switchedOffConsent } from "./kill-switch";
 import { checkAuthorizeRequest, issueAuthorizationCode, oauthRedirect } from "./oauth";
 import { PostError, approveTextPost, approveWebPost, rejectPendingPost } from "./posts";
 
@@ -54,6 +57,7 @@ export type NewKeyState = { ok: true; key: string; name: string; agentId: string
 /** Add an agent that connects with an API key (Grok, OpenAI or Claude API, scripts). The key is returned once. */
 export async function createAgentWithKey(_previous: NewKeyState, formData: FormData): Promise<NewKeyState> {
   const ctx = await agentsCtx();
+  if ((await mcpSwitchedOff(ctx.resolved.id)).off) return { ok: false, error: "AI agents are switched off right now, so new keys cannot be made. Switch them back on in AI Agents MCP → Settings first." };
   const platform = text(formData, "platform", 20);
   if (!isAgentPlatform(platform)) return { ok: false, error: "Choose the AI platform." };
   const ownerUserId = ctx.canManage && UUID.test(text(formData, "ownerUserId", 40)) ? text(formData, "ownerUserId", 40) : ctx.actorId;
@@ -75,6 +79,7 @@ export async function newAgentKey(_previous: NewKeyState, formData: FormData): P
   const ctx = await agentsCtx();
   const agent = await manageableAgent(ctx, text(formData, "agentId", 40));
   if (!agent) return { ok: false, error: "You cannot manage that agent." };
+  if ((await mcpSwitchedOff(ctx.resolved.id)).off) return { ok: false, error: "AI agents are switched off right now, so new keys cannot be made." };
   const key = await issueAgentToken({ organizationId: ctx.resolved.id, agentId: agent.id, kind: "key", createdById: ctx.actorId });
   await appendOrgAudit(ctx.resolved.id, { actorId: ctx.actorId, action: "agents.key.created", targetType: "ai_agent", targetId: agent.id });
   return { ok: true, key, name: agent.name, agentId: agent.id };
@@ -134,6 +139,27 @@ export async function saveAgentSettings(formData: FormData) {
   await setAllowPublishing(ctx.resolved.id, allow, ctx.actorId);
   await appendOrgAudit(ctx.resolved.id, { actorId: ctx.actorId, action: "agents.settings.saved", targetType: "ai_agent_settings", metadata: { allowPublishing: allow } });
   redirect(withMessage("/agents/settings", "notice", allow ? "AI agents with publish rights now publish directly." : "AI agent posts now wait for approval."));
+}
+
+/**
+ * AI Agents MCP → Settings → Emergency off: switch every AI agent of this organization off (or back on).
+ * agents.manage admins only, never an agent; switching off needs a reason and the confirm box.
+ */
+export async function setAgentsSwitch(formData: FormData) {
+  const ctx = await agentsCtx();
+  const off = text(formData, "intent", 5) === "off";
+  if (off && text(formData, "confirm", 5) !== "on") redirect(withMessage("/agents/settings", "error", "Tick the box to confirm you want to switch AI agents off."));
+  const result = await setOrgSwitch({
+    organizationId: ctx.resolved.id,
+    actorUserId: ctx.actorId,
+    canManage: ctx.canManage,
+    off,
+    reason: text(formData, "reason", 400),
+    viaAgent: (await requestCarriesAgentPass()) || isAgentEmail(ctx.auth.user.email),
+  });
+  if (!result.ok) redirect(withMessage("/agents/settings", "error", result.error));
+  revalidatePath("/agents", "layout");
+  redirect(withMessage("/agents/settings", "notice", off ? "AI agents are switched off. Every agent call is refused until you switch them back on." : "AI agents are switched back on. Everything works as before."));
 }
 
 // ── Levels and level requests ───────────────────────────────────────────────
@@ -257,6 +283,7 @@ export async function approveConnection(formData: FormData) {
   const checked = await checkAuthorizeRequest(oauthParams(formData));
   if (!checked.ok) redirect("redirect" in checked ? checked.redirect : withMessage("/agents", "error", checked.show));
   const { request } = checked;
+  if ((await mcpSwitchedOff(ctx.resolved.id)).off) redirect(switchedOffConsent(request, ctx.request.origin));
   const me = await rawPrisma().user.findUnique({ where: { id: ctx.actorId }, select: { name: true, email: true } });
   if (!me || isAgentEmail(me.email)) redirect("/agents");
   let agentId = text(formData, "agentId", 40);

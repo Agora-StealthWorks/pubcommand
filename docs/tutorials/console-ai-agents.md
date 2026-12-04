@@ -57,6 +57,19 @@ To change a platform agent's level, click its name, pick the level (for **Custom
 
 The table is built from the tools themselves, so it is always up to date.
 
+## Switch off the PubCommand MCP in an emergency
+
+Stops every AI agent at once: platform agents and every organization's agents. Super admins only.
+
+1. Open **AI Agents MCP → Agents**.
+2. In **Emergency off** at the top, write why under **Why are you switching it off?**
+3. Tick the box to confirm, then click **Switch off the PubCommand MCP for everyone**.
+   *You'll see:* a red banner on every AI Agents MCP tab saying who switched it off, when and why. Every agent call is refused, no one can connect a new agent and no new keys can be made. Organizations see "Switched off by PubCommand" and cannot switch it back on themselves.
+4. When it is safe again, click **Switch back on** on the same card.
+   *You'll see:* "The PubCommand MCP is switched back on". Every agent works again at once.
+
+Nothing is deleted, so nobody has to reconnect. Each switch is in **Usage → Audit**. Organization admins have their own switch (AI Agents MCP → Settings) that stops only their organization's agents; the console lists the organizations where it is off, and the **MCP Advisor** flags any switch that is off and counts the calls refused.
+
 ## Turn on one-click connectors
 
 Organization members connect with the custom connector steps until PubCommand is listed in Claude's and ChatGPT's directories. Once a listing is live:
@@ -110,6 +123,7 @@ Each change needs a reason and is in the **Audit** page under the agent's name.
 | Question | Answer |
 | --- | --- |
 | Can an agent delete an organization or a user? | No. Those tools don't exist. |
+| Can an agent switch the MCP back on itself? | No. Only a person can flip either switch, and agents are refused while it is off. |
 | Can an organization admin give an agent a platform level? | No. Organizations only see and pick organization levels. |
 | Can a role view let the agent see more than it should? | No. A role view only takes access away. |
 | Where do I see what an agent changed? | On its page (**Activity**), and in **Usage → Audit**. |

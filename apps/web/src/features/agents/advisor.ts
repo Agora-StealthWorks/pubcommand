@@ -2,6 +2,7 @@ import { runStructured } from "@pubcommand/ai";
 import { agentPlatformLabel, hasFullPlatformAccess, platformFromClientName } from "@pubcommand/core";
 import { platformTx, rawPrisma, type Prisma } from "@pubcommand/db";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
+import { SWITCHED_OFF_TOOL, readPlatformSwitch, switchedOffOrganizations } from "./kill-switch";
 
 /**
  * MCP Advisor (Console → AI Models → MCP Advisor): how the AI Agents MCP server is doing, worked out from
@@ -11,7 +12,7 @@ import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
  */
 
 export type AdvisorSeverity = "high" | "medium" | "low" | "info";
-export type AdvisorArea = "overview" | "errors" | "permissions" | "rate_limits" | "speed" | "keys" | "agents" | "connections" | "tools" | "requests";
+export type AdvisorArea = "switch" | "overview" | "errors" | "permissions" | "rate_limits" | "speed" | "keys" | "agents" | "connections" | "tools" | "requests";
 export type AdvisorFinding = {
   severity: AdvisorSeverity;
   area: AdvisorArea;
@@ -35,6 +36,8 @@ export type AdvisorFacts = {
   apiKeys: number;
   unusedTools: string[];
   pendingLevelRequests: number;
+  /** Calls refused by the emergency off switch in the period (not counted in the totals). */
+  refusedWhileOff: number;
   findings: AdvisorFinding[];
 };
 
@@ -66,6 +69,8 @@ export type AdvisorInput = {
   /** Every tool name the MCP server offers. */
   toolNames: string[];
   pendingLevelRequests: number;
+  /** The emergency off switch right now: platform-wide, and the organizations whose own switch is off. */
+  switchedOff?: { platform: boolean; organizations: string[] };
 };
 
 export const ADVISOR_PERIODS = [7, 30] as const;
@@ -111,7 +116,13 @@ export function buildAdvisorFacts(input: AdvisorInput): AdvisorFacts {
   const totals = { calls: 0, ok: 0, errors: 0, denied: 0, rateLimited: 0 };
   const tools = new Map<string, AdvisorToolStat & { msSum: number; timed: number }>();
   const agents = new Map<string, AdvisorAgentStat & { deniedBy: Map<string, number> }>();
+  let refusedWhileOff = 0;
   for (const row of input.calls) {
+    // Refused by the emergency off switch: counted on their own, never as errors or refusals for access.
+    if (row.tool === SWITCHED_OFF_TOOL) {
+      refusedWhileOff += row.count;
+      continue;
+    }
     totals.calls += row.count;
     if (row.status === "ok") totals.ok += row.count;
     else if (row.status === "denied") totals.denied += row.count;
@@ -159,6 +170,16 @@ export function buildAdvisorFacts(input: AdvisorInput): AdvisorFacts {
   const live = input.agents.filter((agent) => !agent.pausedAt);
   const activeAgents = agentStats.filter((agent) => agent.calls > 0 && agentById.has(agent.agentId)).length;
   const errorRate = pct(totals.errors, totals.calls);
+
+  // ── The emergency off switch ──────────────────────────────────────────────
+  const offOrgs = input.switchedOff?.organizations ?? [];
+  const refusedNote = refusedWhileOff ? ` ${plural(refusedWhileOff, "call")} refused while off in the last ${days} days.` : "";
+  if (input.switchedOff?.platform)
+    add("high", "switch", `The PubCommand MCP is switched off for everyone: every agent call is refused.${refusedNote}`, "Switch it back on in AI Agents MCP → Agents once the problem is fixed. Nothing was deleted.", { refused_while_off: refusedWhileOff });
+  else if (offOrgs.length)
+    add("high", "switch", `AI agents are switched off by their own admins in ${list(offOrgs)}.${refusedNote}`, "Their admins switch them back on in AI Agents MCP → Settings. Ask them why if it lasts.", { organizations: offOrgs.length, refused_while_off: refusedWhileOff });
+  else if (refusedWhileOff)
+    add("info", "switch", `${plural(refusedWhileOff, "call")} refused while AI agents were switched off in the last ${days} days. Everything is on now.`, null, { refused_while_off: refusedWhileOff });
 
   // ── Overview ──────────────────────────────────────────────────────────────
   if (totals.calls === 0) {
@@ -293,6 +314,7 @@ export function buildAdvisorFacts(input: AdvisorInput): AdvisorFacts {
     apiKeys: input.keys.length,
     unusedTools,
     pendingLevelRequests: input.pendingLevelRequests,
+    refusedWhileOff,
     findings,
   };
 }
@@ -369,6 +391,10 @@ export async function loadAdvisorInput(options: { days: number; organizationId?:
     oauthClients: scopedClients.map((client) => ({ ...client, liveAgents: liveByClient.get(client.id)?.size ?? 0 })),
     toolNames: options.toolNames ?? (await import("./tools")).allTools().map((tool) => tool.name),
     pendingLevelRequests: await pendingLevelRequests(),
+    switchedOff: {
+      platform: (await readPlatformSwitch()).off,
+      organizations: (await switchedOffOrganizations()).filter((org) => !options.organizationId || org.organizationId === options.organizationId).map((org) => org.name),
+    },
   };
 }
 
@@ -420,6 +446,7 @@ export function advisorPrompt(facts: AdvisorFacts): string {
     api_keys: facts.apiKeys,
     unused_tools: facts.unusedTools.length,
     pending_level_requests: facts.pendingLevelRequests,
+    refused_while_off: facts.refusedWhileOff,
   };
   return `Facts (JSON):\n${JSON.stringify(compact)}`;
 }

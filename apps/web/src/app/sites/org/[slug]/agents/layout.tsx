@@ -3,6 +3,8 @@ import { tenantDb } from "@pubcommand/db";
 import { agentsPage } from "@/features/agents/page-access";
 import { currentRequest } from "@/lib/request";
 import { TabLink } from "@/components/tab-link";
+import { readOrgSwitch, readPlatformSwitch, switchedOffByName } from "@/features/agents/kill-switch";
+import { KillSwitchBanner, PlatformOffBanner } from "@/features/agents/kill-switch-card";
 
 export default async function AgentsLayout({ children, params }: { children: React.ReactNode; params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -17,6 +19,13 @@ export default async function AgentsLayout({ children, params }: { children: Rea
       (await db.textPost.count({ where: { status: "pending", deletedAt: null, site: { brandId: { in: access.textPublishBrands } } } }))
     : 0;
   const requests = access.canManage ? await db.aiAgentLevelRequest.count({ where: { status: "pending", agent: { scope: "organization", removedAt: null } } }) : 0;
+  // The emergency off switch: PubCommand's (no names) wins over the organization's own.
+  const [platformSwitch, orgSwitch] = await Promise.all([readPlatformSwitch(), readOrgSwitch(access.ctx.resolved.id)]);
+  const banner = platformSwitch.off ? (
+    <PlatformOffBanner />
+  ) : orgSwitch.off ? (
+    <KillSwitchBanner title={`AI agents are switched off for ${access.ctx.resolved.name}`} details={orgSwitch} byName={await switchedOffByName(orgSwitch.byUserId)} />
+  ) : null;
   const tabs = [
     { href: "/agents", label: "Agents" },
     ...(access.canManage ? [{ href: "/agents/requests", label: requests ? `Requests (${requests})` : "Requests" }] : []),
@@ -41,6 +50,7 @@ export default async function AgentsLayout({ children, params }: { children: Rea
           </TabLink>
         ))}
       </nav>
+      {banner}
       {children}
     </div>
   );

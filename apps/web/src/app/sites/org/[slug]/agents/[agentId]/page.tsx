@@ -14,7 +14,7 @@ import { levelOptions, nextRequestableLevel } from "@/features/agents/levels";
 import { AgentKeyForm } from "@/features/agents/key-form";
 import { agentsPage, when } from "@/features/agents/page-access";
 
-const STATUS_TONE = { ok: "ok", error: "danger", denied: "warn", rate_limited: "warn" } as const;
+const STATUS_TONE = { ok: "ok", error: "danger", denied: "warn", rate_limited: "warn", switched_off: "warn" } as const;
 
 export default async function AgentPage({ params, searchParams }: { params: Promise<{ slug: string; agentId: string }>; searchParams: Promise<{ error?: string; notice?: string }> }) {
   const { slug, agentId } = await params;

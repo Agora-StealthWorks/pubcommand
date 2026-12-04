@@ -22,6 +22,7 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { AGENT_HEADER, readAgentPass, type AgentPass } from "@/features/agents/assertion";
 import { AgentRefusedError, agentRefusal, refusalLocation } from "@/features/agents/agent-guard";
+import { mcpSwitchedOff } from "@/features/agents/kill-switch";
 import { recordLogin, type LoginMethod } from "@/features/usage/record";
 
 const lucia = createLucia(rawPrisma());
@@ -72,6 +73,14 @@ const magicLinks: MagicLinkStore = {
  */
 export const readAgentPassFromRequest = cache(async (): Promise<AgentPass | null> => (await readAgentFromRequest())?.pass ?? null);
 
+/**
+ * True when the request carries an agent pass header at all, valid or not (even while the MCP is switched off,
+ * when readAgentFromRequest returns null). Used where an agent must never act, such as the emergency off switch.
+ */
+export async function requestCarriesAgentPass(): Promise<boolean> {
+  return (await headers()).has(AGENT_HEADER);
+}
+
 /** The agent behind a page request's pass, with its live level (re-read from its row), or null. */
 export type RequestAgent = {
   pass: AgentPass;
@@ -99,6 +108,9 @@ export const readAgentFromRequest = cache(async (): Promise<RequestAgent | null>
   // An organization agent works only in its own organization.
   // Viewing as a role, read-only browsing and other hosts are for platform agents only.
   if (agent.scope !== "platform" && (pass.o !== pass.h || pass.r || pass.v)) return null;
+  // The emergency off switch (features/agents/kill-switch.ts): no pass works while it is off for the agent's
+  // organization (the console workspace for platform agents: the platform switch only).
+  if ((await mcpSwitchedOff(pass.h)).off) return null;
   return {
     pass,
     agent: { scope: agent.scope === "platform" ? "platform" : "organization", level: agent.level, customAccess: agent.customAccess, accessFromRole: agent.accessFromRole },

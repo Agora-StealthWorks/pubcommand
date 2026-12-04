@@ -570,6 +570,56 @@ on the site are followed there too, with the same checks. Other hosts (fonts, CD
 as for a visitor, except private networks. One page at a time per server, 30 seconds at most,
 and the browser is closed after each page.
 
+## Emergency off switch
+
+An emergency stop for the PubCommand MCP, at two levels (`features/agents/kill-switch.ts`):
+
+- **Platform** (super admins): Console → AI Agents MCP → **Agents** → **Emergency off** →
+  **Switch off the PubCommand MCP for everyone**. Stored in the platform setting `mcp_emergency_off`
+  (`{ off, reason, byUserId, at }`).
+- **Organization** (admins with `agents.manage`): AI Agents MCP → **Settings** → **Emergency off** →
+  **Switch off all AI agents**. Stored on `ai_agent_settings` (`agents_off_at`, `agents_off_by_id`,
+  `agents_off_reason`). It cannot be set on the console workspace.
+
+**The platform switch wins.** While it is off, organizations see "Switched off by PubCommand" on their
+card and a banner on every AI Agents MCP tab (no names, no reason), and cannot turn agents back on.
+Platform agents (the console workspace) follow the platform switch only; an organization's switch stops
+only that organization's own agents.
+
+**While off, everything stops** (`mcpSwitchedOff(organizationId)`, two single-row reads on every call, no
+cache, so a flip takes effect on the next request):
+
+- `authenticateAgent`: every MCP call on the org, app and admin hosts gets **503** "The PubCommand MCP is
+  switched off by an administrator (platform-wide / for this organization)", checked right after the
+  organization is resolved and before the token. The MCP route logs the refusal as status `switched_off`
+  (tool `(switched off)`, at most 30 a minute per agent); it does not count toward the rate limit.
+- `readAgentFromRequest` (`lib/auth.ts`): no agent pass works, so the page bridge, `/agent-api/*` and any
+  server action reached through them are refused.
+- OAuth: the token endpoint (`exchangeToken`) answers `invalid_grant` ("switched off") for code and refresh
+  grants before anything is used up, so the same refresh token works again afterwards. The consent pages
+  (org, app and console `agents/connect`) show "Agent connections are switched off right now" and no
+  Approve button; a replayed approval gets `temporarily_unavailable` instead of a code. On the app host an
+  organization switched off is left out of the organization list.
+- New API keys (`createAgentWithKey`, `newAgentKey`, `createPlatformAgentWithKey`, `newPlatformAgentKey`) are
+  refused. Revoking keys and disconnecting still work.
+
+**Nothing is deleted.** Agents, keys, tokens and connections stay; switching back on restores them at once,
+with no reconnecting. Agents do no background work, so no job needs the switch.
+
+**Who may flip it.** The server actions (`setPlatformMcpSwitch`, `setAgentsSwitch`) check super admin
+(`superAdminCtx`, and the staff role again in `setPlatformSwitch`) or `agents.manage` on the server. An agent
+can never flip either switch: a request carrying an agent pass (or an agent user) is refused. Switching off
+needs a reason and the confirm box.
+
+**Audit.** Platform: `agents.mcp.switched_off` / `agents.mcp.switched_on`, target `platform_setting`
+`mcp_emergency_off`. Organization: `agents.switched_off` / `agents.switched_on`, target `ai_agent_settings`
+= the organization id. Metadata holds the reason (never contact details).
+
+**Screens.** A red banner on every AI Agents MCP tab while off (who, when, why). The console also lists
+organizations whose own switch is off. The **MCP Advisor** raises a high-severity finding while either
+switch is off and counts the calls refused while off ("Refused (switched off)"), kept out of the error and
+access-refusal numbers.
+
 ## Publishing and approvals
 
 **Allow publishing by AI agents** (AI Agents MCP → Settings, `ai_agent_settings`, default on):

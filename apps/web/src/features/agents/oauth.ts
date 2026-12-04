@@ -1,6 +1,7 @@
 import { platformTx, rawPrisma, tenantDb } from "@pubcommand/db";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
 import { issueAgentToken } from "./data";
+import { mcpSwitchedOff } from "./kill-switch";
 import { MCP_NAME, safeClientUri, type McpPublicLinks } from "./mcp-brand";
 import { ACCESS_TOKEN_TTL_SECONDS, OAUTH_CODE_TTL_SECONDS, hashToken, isAllowedRedirectUri, pkceMatches, randomValue, tokenKind } from "./tokens";
 
@@ -160,6 +161,12 @@ export async function exchangeToken(organizationId: string, form: URLSearchParam
   const grant = form.get("grant_type");
   const clientId = form.get("client_id") ?? "";
   const db = tenantDb(organizationId);
+  // The emergency off switch: refused before anything is used up, so the same code (until it expires) or
+  // refresh token works again once it is switched back on.
+  if (grant === "authorization_code" || grant === "refresh_token") {
+    const switched = await mcpSwitchedOff(organizationId);
+    if (switched.off) return invalidGrant(switched.message);
+  }
   if (grant === "authorization_code") {
     const code = form.get("code") ?? "";
     const row = code ? await db.aiAgentOauthCode.findFirst({ where: { codeHash: hashToken(code) } }) : null;

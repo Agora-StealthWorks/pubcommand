@@ -125,6 +125,7 @@ export default async function McpAdvisorPage({ searchParams }: { searchParams: P
         <StatTile label="Refused (access)" value={count(totals.denied)} />
         <StatTile label="Rate-limited" value={count(totals.rateLimited)} />
         <StatTile label="Active agents" value={count(totals.activeAgents)} hint={`of ${count(totals.agents)} agents`} />
+        {facts.refusedWhileOff ? <StatTile label="Refused (switched off)" value={count(facts.refusedWhileOff)} hint="emergency off switch" /> : null}
       </section>
 
       <section className="rounded-xl border border-line bg-white p-4">

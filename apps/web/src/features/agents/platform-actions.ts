@@ -1,14 +1,16 @@
 "use server";
 
-import { agentLevelLabel, buildSiteUrl, isAgentLevel, isAgentPlatform, isToolEffect, platformFromClientName, defaultAgentName, PLATFORM_LEVELS, type AgentLevel, type CustomAgentAccess, type ToolEffect } from "@pubcommand/core";
+import { agentLevelLabel, buildSiteUrl, isAgentEmail, isAgentLevel, isAgentPlatform, isToolEffect, platformFromClientName, defaultAgentName, PLATFORM_LEVELS, type AgentLevel, type CustomAgentAccess, type ToolEffect } from "@pubcommand/core";
 import { agentLevelColumns, appendPlatformAudit, createPlatformAgent, rawPrisma, removeAgentMember, tenantDb } from "@pubcommand/db";
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { superAdminCtx } from "./platform-access";
 import type { NewKeyState } from "./actions";
 import { issueAgentToken } from "./data";
 import { LevelError, decideAgentLevelRequest, setOrgAgentLevel } from "./levels";
+import { mcpSwitchedOff, setPlatformSwitch, switchedOffConsent } from "./kill-switch";
 import { checkAuthorizeRequest, issueAuthorizationCode, oauthRedirect, responseIssuer } from "./oauth";
-import { rootDomain } from "@/lib/auth";
+import { requestCarriesAgentPass, rootDomain } from "@/lib/auth";
 import { currentRequest } from "@/lib/request";
 
 /** The issuer for this sign-in's answer: the app host's when the request was forwarded from there (via=app). */
@@ -62,6 +64,7 @@ function platformLevelFromForm(formData: FormData): { level: AgentLevel; customA
 export async function createPlatformAgentWithKey(_previous: NewKeyState, formData: FormData): Promise<NewKeyState> {
   const ctx = await superAdminCtx();
   if (!ctx) return { ok: false, error: "Only super admins can add platform agents." };
+  if ((await mcpSwitchedOff(ctx.consoleOrganizationId)).off) return { ok: false, error: "The PubCommand MCP is switched off for everyone right now, so new keys cannot be made." };
   const platform = text(formData, "platform", 20);
   if (!isAgentPlatform(platform)) return { ok: false, error: "Choose the AI platform." };
   const me = await rawPrisma().user.findUnique({ where: { id: ctx.userId }, select: { name: true, email: true } });
@@ -89,6 +92,7 @@ export async function newPlatformAgentKey(_previous: NewKeyState, formData: Form
   if (!ctx) return { ok: false, error: "Only super admins can manage platform agents." };
   const agent = await platformAgent(ctx.consoleOrganizationId, text(formData, "agentId", 40));
   if (!agent) return { ok: false, error: "That agent no longer exists." };
+  if ((await mcpSwitchedOff(ctx.consoleOrganizationId)).off) return { ok: false, error: "The PubCommand MCP is switched off for everyone right now, so new keys cannot be made." };
   const key = await issueAgentToken({ organizationId: ctx.consoleOrganizationId, agentId: agent.id, kind: "key", createdById: ctx.userId });
   await appendPlatformAudit({ actorId: ctx.userId, action: "agents.platform_agent.key_created", targetType: "ai_agent", targetId: agent.id });
   return { ok: true, key, name: agent.name, agentId: agent.id };
@@ -137,6 +141,20 @@ export async function updatePlatformAgent(formData: FormData) {
   redirect(back(path, "notice", "Saved."));
 }
 
+/**
+ * Console → AI Agents MCP → Agents → Emergency off: switch the PubCommand MCP off (or back on) for everyone.
+ * Super admins only, never an agent; switching off needs a reason and the confirm box.
+ */
+export async function setPlatformMcpSwitch(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  const off = text(formData, "intent", 5) === "off";
+  if (off && text(formData, "confirm", 5) !== "on") redirect(back("/agents", "error", "Tick the box to confirm you want to switch the PubCommand MCP off for everyone."));
+  const result = await setPlatformSwitch({ actorUserId: ctx.userId, off, reason: text(formData, "reason", 400), viaAgent: (await requestCarriesAgentPass()) || isAgentEmail(ctx.email) });
+  if (!result.ok) redirect(back("/agents", "error", result.error));
+  revalidatePath("/agents", "layout");
+  redirect(back("/agents", "notice", off ? "The PubCommand MCP is switched off for everyone. Every agent call is refused until you switch it back on." : "The PubCommand MCP is switched back on. Every agent works as before."));
+}
+
 // ── OAuth consent on the admin host ─────────────────────────────────────────
 
 function oauthParams(formData: FormData): Record<string, string | undefined> {
@@ -149,6 +167,7 @@ export async function approvePlatformConnection(formData: FormData) {
   const checked = await checkAuthorizeRequest(oauthParams(formData));
   if (!checked.ok) redirect("redirect" in checked ? checked.redirect : back("/agents", "error", checked.show));
   const { request } = checked;
+  if ((await mcpSwitchedOff(ctx.consoleOrganizationId)).off) redirect(switchedOffConsent(request, await connectionIssuer(formData)));
   const db = tenantDb(ctx.consoleOrganizationId);
   let agentId = text(formData, "agentId", 40);
   if (agentId && agentId !== "new") {

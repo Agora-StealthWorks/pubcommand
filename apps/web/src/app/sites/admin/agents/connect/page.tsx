@@ -7,6 +7,8 @@ import { ConsentHeader } from "@/features/agents/consent-header";
 import { LevelFields } from "@/features/agents/level-fields";
 import { PLATFORM_EFFECT_OPTIONS, levelOptions } from "@/features/agents/levels";
 import { checkAuthorizeRequest } from "@/features/agents/oauth";
+import { mcpSwitchedOff } from "@/features/agents/kill-switch";
+import { ConnectionsOff } from "@/features/agents/kill-switch-card";
 import { superAdminCtx } from "@/features/agents/platform-access";
 import { approvePlatformConnection, denyPlatformConnection } from "@/features/agents/platform-actions";
 
@@ -21,6 +23,7 @@ export default async function ConnectPlatformAgentPage({ searchParams }: { searc
     return <Denied title={checked.show} />;
   }
   const { request } = checked;
+  const switchedOff = (await mcpSwitchedOff(ctx.consoleOrganizationId)).off;
   const guessed = platformFromClientName(request.clientName);
   const me = await rawPrisma().user.findUnique({ where: { id: ctx.userId }, select: { name: true } });
   const mine = await tenantDb(ctx.consoleOrganizationId).aiAgent.findMany({ where: { scope: "platform", ownerUserId: ctx.userId, removedAt: null }, orderBy: { createdAt: "asc" } });
@@ -42,7 +45,10 @@ export default async function ConnectPlatformAgentPage({ searchParams }: { searc
         <p className="mt-3 text-sm text-muted">
           It will be your platform agent: the Master Brain, every organization&apos;s Brain and platform monitoring; its level below says whether it may also make changes (each audited). Its AI usage stays on your own account.
         </p>
-        <form action={approvePlatformConnection} className="mt-5 space-y-4">
+        {switchedOff ? (
+          <ConnectionsOff />
+        ) : (
+          <form action={approvePlatformConnection} className="mt-5 space-y-4">
           {hidden}
           {mine.length ? (
             <div>
@@ -77,7 +83,8 @@ export default async function ConnectPlatformAgentPage({ searchParams }: { searc
           </div>
           <LevelFields id="connect-level" label="Level (for a new agent)" levels={levelOptions(PLATFORM_LEVELS)} defaultLevel="platform_viewer" effects={PLATFORM_EFFECT_OPTIONS} />
           <Button type="submit">Approve</Button>
-        </form>
+          </form>
+        )}
         <form action={denyPlatformConnection} className="mt-2">
           {hidden}
           <Button type="submit" variant="ghost">

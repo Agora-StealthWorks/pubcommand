@@ -7,6 +7,7 @@ import { readSession } from "@/lib/auth";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
 import { currentRequest } from "@/lib/request";
 import { canManageAgentsIn, pickedStartingLevel } from "./levels";
+import { mcpSwitchedOff, switchedOffConsent } from "./kill-switch";
 import { checkAuthorizeRequest, issueAuthorizationCode, oauthRedirect } from "./oauth";
 
 /**
@@ -46,6 +47,7 @@ export async function approveAppConnection(formData: FormData) {
       })
     : null;
   if (!membership) redirect(`/agents/connect?${new URLSearchParams(Object.entries(oauthParams(formData)).filter((entry): entry is [string, string] => Boolean(entry[1]))).toString()}&error=${encodeURIComponent("Choose one of your organizations.")}`);
+  if ((await mcpSwitchedOff(organizationId)).off) redirect(switchedOffConsent(oauth, request.origin));
   const db = tenantDb(organizationId);
   let agentId = text(formData, "agentId", 40);
   if (agentId && agentId !== "new") {

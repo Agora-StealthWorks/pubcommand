@@ -7,6 +7,8 @@ import { ConsentHeader } from "@/features/agents/consent-header";
 import { LevelFields } from "@/features/agents/level-fields";
 import { STARTING_ORG_LEVELS, levelOptions } from "@/features/agents/levels";
 import { checkAuthorizeRequest } from "@/features/agents/oauth";
+import { mcpSwitchedOff } from "@/features/agents/kill-switch";
+import { ConnectionsOff } from "@/features/agents/kill-switch-card";
 import { agentsPage } from "@/features/agents/page-access";
 
 /**
@@ -31,6 +33,7 @@ export default async function ConnectAgentPage({ params, searchParams }: { param
   }
   const { request } = checked;
   const { ctx, me, canManage } = access;
+  const switchedOff = (await mcpSwitchedOff(ctx.resolved.id)).off;
   const user = await rawPrisma().user.findUnique({ where: { id: me }, select: { name: true, email: true } });
   const guessed = platformFromClientName(request.clientName);
   const mine = await tenantDb(ctx.resolved.id).aiAgent.findMany({ where: { ownerUserId: me, scope: "organization", removedAt: null }, orderBy: { createdAt: "asc" } });
@@ -52,7 +55,10 @@ export default async function ConnectAgentPage({ params, searchParams }: { param
           It will be your agent in {ctx.resolved.name} only. A new agent starts as an Org Viewer: it reads the organization&apos;s apps and changes nothing{canManage ? " (as an admin you can pick another level below)" : "; ask an admin for more on its page"}. Its AI usage stays on your{" "}
           {agentPlatformLabel(guessed === "other" ? "other" : guessed)} account. You can pause or remove it any time in AI Agents MCP.
         </p>
-        <form action={approveConnection} className="mt-5 space-y-4">
+        {switchedOff ? (
+          <ConnectionsOff />
+        ) : (
+          <form action={approveConnection} className="mt-5 space-y-4">
           {hidden}
           {mine.length ? (
             <div>
@@ -90,7 +96,8 @@ export default async function ConnectAgentPage({ params, searchParams }: { param
           <div className="flex flex-wrap gap-2">
             <Button type="submit">Approve</Button>
           </div>
-        </form>
+          </form>
+        )}
         <form action={denyConnection} className="mt-2">
           {hidden}
           <Button type="submit" variant="ghost">

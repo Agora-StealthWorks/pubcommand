@@ -1,7 +1,9 @@
 import { Button } from "@pubcommand/ui";
 import { notFound } from "next/navigation";
 import { Flash } from "@/components/ui";
-import { saveAgentSettings } from "@/features/agents/actions";
+import { saveAgentSettings, setAgentsSwitch } from "@/features/agents/actions";
+import { readOrgSwitch, readPlatformSwitch, switchedOffByName } from "@/features/agents/kill-switch";
+import { KillSwitchCard } from "@/features/agents/kill-switch-card";
 import { agentSettings } from "@/features/agents/data";
 import { agentsPage } from "@/features/agents/page-access";
 
@@ -10,10 +12,21 @@ export default async function AgentSettingsPage({ params, searchParams }: { para
   const query = await searchParams;
   const access = await agentsPage(slug);
   if (!access) notFound();
-  const { allowPublishing } = await agentSettings(access.ctx.resolved.id);
+  const [{ allowPublishing }, orgSwitch, platformSwitch] = await Promise.all([agentSettings(access.ctx.resolved.id), readOrgSwitch(access.ctx.resolved.id), readPlatformSwitch()]);
+  const byName = access.canManage ? await switchedOffByName(orgSwitch.byUserId) : null;
   return (
     <div className="max-w-3xl space-y-4">
       <Flash error={query.error} notice={query.notice} />
+      <KillSwitchCard
+        title="Emergency off"
+        offButton="Switch off all AI agents"
+        explain={`Stops every AI agent in ${access.ctx.resolved.name} at once: every call is refused and no new connections or keys can be made. Nothing is deleted, so switching back on restores everything with no reconnecting.`}
+        details={orgSwitch}
+        byName={byName}
+        action={setAgentsSwitch}
+        canChange={access.canManage}
+        lockedByPlatform={platformSwitch.off}
+      />
       <form action={saveAgentSettings} className="space-y-3 rounded-xl border border-line bg-white p-4">
         <h2 className="text-base font-semibold">Publishing</h2>
         <label className="flex items-start gap-3 text-sm">

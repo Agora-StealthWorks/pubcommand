@@ -1,4 +1,5 @@
 import { agentHostOrigin, authenticateAgent, logAgentCall, type AgentContext } from "@/features/agents/context";
+import { SWITCHED_OFF_STATUS, SWITCHED_OFF_TOOL, switchedOffLogAllowed } from "@/features/agents/kill-switch";
 import { RPC, handleMessage, serverInfoFor, toolContent, type JsonRpcResponse } from "@/features/agents/mcp";
 import { mcpPublicLinks } from "@/features/agents/mcp-brand";
 import { ToolError, findTool, toolsFor } from "@/features/agents/tools";
@@ -49,6 +50,10 @@ async function handlePost(request: Request) {
   if (!auth.ok) {
     if (auth.status === 429 && auth.agentId && auth.organizationId) {
       await logAgentCall({ organizationId: auth.organizationId, agentId: auth.agentId, tool: "(rate limited)", status: "rate_limited", durationMs: 0 });
+    }
+    // Refused by the emergency off switch: logged (at most 30 a minute per agent) so the MCP Advisor can count them.
+    if (auth.switchedOff && auth.agentId && auth.organizationId && (await switchedOffLogAllowed(auth.organizationId, auth.agentId))) {
+      await logAgentCall({ organizationId: auth.organizationId, agentId: auth.agentId, tool: SWITCHED_OFF_TOOL, status: SWITCHED_OFF_STATUS, message: auth.error, durationMs: 0 });
     }
     return unauthorized(auth.error, auth.status);
   }
