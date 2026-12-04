@@ -8,6 +8,7 @@ import { listChannels, listPublications, loadRange } from "@/features/calendar/d
 import { PostStatsChip, PubChip, StageDot, StageLegend } from "@/features/calendar/ui";
 import { SyncButton } from "@/features/calendar/sync/sync-button";
 import { fmtDay, isMonth, monthGrid, monthLabel, shiftMonth, todayIn } from "../../../../../../../../../modules/editorial/dates";
+import { itemCategoryLabel } from "../../../../../../../../../modules/editorial/categories";
 import { contrastInk, STAGE_COLORS, stageOn, weekSegments, type WeekSegment } from "../../../../../../../../../modules/editorial/stages";
 
 type Query = { month?: string; channel?: string; pub?: string; show?: string; marketing?: string };
@@ -143,7 +144,7 @@ export default async function CalendarPage({ params, searchParams }: { params: P
               const color = pubColor.get(i.publicationCode) ?? STAGE_COLORS.issue;
               return {
                 key: i.id,
-                segs: [{ key: i.id, href: itemHref("issue", i.id, i.brandId, ctx.brand.id), label: `${tag(i.brandId)}${i.publicationCode} · ${i.title}${i.post ? ` · ${i.post.views.toLocaleString("en-US")} views${i.post.ctr == null ? "" : ` · ${(i.post.ctr * 100).toFixed(1)}% CTR`}` : ""}`, seg: { start: col, end: col, bar: "issue" as const, continuesLeft: false, continuesRight: false }, color, ink: contrastInk(color) }],
+                segs: [{ key: i.id, href: itemHref("issue", i.id, i.brandId, ctx.brand.id), label: `${tag(i.brandId)}${i.publicationCode} · ${i.issueType === "issue" ? "" : `${itemCategoryLabel(i.issueType)} · `}${i.title}${i.post ? ` · ${i.post.views.toLocaleString("en-US")} views${i.post.ctr == null ? "" : ` · ${(i.post.ctr * 100).toFixed(1)}% CTR`}` : ""}`, seg: { start: col, end: col, bar: "issue" as const, continuesLeft: false, continuesRight: false }, color, ink: contrastInk(color) }],
               };
             });
           const rows = lanes([...eventItems, ...issueItems]);
@@ -215,7 +216,10 @@ export default async function CalendarPage({ params, searchParams }: { params: P
                     <li key={i.id}>
                       <Link prefetch={false} href={itemHref("issue", i.id, i.brandId, ctx.brand.id)} className="flex min-h-9 items-center gap-2 text-sm">
                         <PubChip code={i.publicationCode} color={pubColor.get(i.publicationCode)} />
-                        <span className="break-words [overflow-wrap:anywhere]">{i.title}</span>
+                        <span className="break-words [overflow-wrap:anywhere]">
+                          {i.issueType === "issue" ? null : <span className="text-muted">{itemCategoryLabel(i.issueType)} · </span>}
+                          {i.title}
+                        </span>
                         <PostStatsChip stats={i.post} />
                       </Link>
                     </li>

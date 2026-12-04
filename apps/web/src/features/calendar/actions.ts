@@ -7,6 +7,7 @@ import { appendOrgAudit, tenantDb } from "@pubcommand/db";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { writingAssist } from "../../../../../modules/editorial/assist";
+import { ITEM_CATEGORY_LABELS, ITEM_CATEGORY_NOUNS, parseItemCategory } from "../../../../../modules/editorial/categories";
 import { isDay } from "../../../../../modules/editorial/dates";
 import { normalizeScope } from "../../../../../modules/editorial/recurrence";
 import { isHexColor } from "../../../../../modules/editorial/stages";
@@ -52,17 +53,19 @@ export async function quickAddAction(formData: FormData) {
   const date = day(formData, "date");
   if (!title) redirect(withMessage("/editorial", "error", "Type a name first."));
   const db = tenantDb(ctx.resolved.id);
-  if (kind === "issue") {
+  // An issue, update or livestream: one calendar item of that type (category).
+  const category = parseItemCategory(kind);
+  if (category) {
     const code = field(formData, "publicationCode", 40);
     const pub = await db.calendarPublication.findFirst({ where: { brandId: ctx.brand.id, code } });
-    if (!pub) redirect(withMessage("/editorial", "error", "Pick a publication for the issue (add one under Setup)."));
+    if (!pub) redirect(withMessage("/editorial", "error", `Pick a publication for the ${ITEM_CATEGORY_NOUNS[category]} (add one under Setup).`));
     const issue = await db.calendarIssue.create({
-      data: { organizationId: ctx.resolved.id, brandId: ctx.brand.id, title, publicationCode: pub.code, mailDate: date ? new Date(`${date}T00:00:00Z`) : null, createdById: ctx.actorId, updatedById: ctx.actorId },
+      data: { organizationId: ctx.resolved.id, brandId: ctx.brand.id, title, publicationCode: pub.code, issueType: category, mailDate: date ? new Date(`${date}T00:00:00Z`) : null, createdById: ctx.actorId, updatedById: ctx.actorId },
       select: { id: true },
     });
-    await appendOrgAudit(ctx.resolved.id, { actorId: ctx.actorId, action: "calendar.issue.created", targetType: "calendar_issue", targetId: issue.id });
+    await appendOrgAudit(ctx.resolved.id, { actorId: ctx.actorId, action: "calendar.issue.created", targetType: "calendar_issue", targetId: issue.id, metadata: { type: category } });
     issueSavedLater(scopeOf(ctx), issue.id);
-    redirect(withMessage(`/editorial/issues/${issue.id}`, "notice", "Issue added. Fill in the rest when you are ready."));
+    redirect(withMessage(`/editorial/issues/${issue.id}`, "notice", `${ITEM_CATEGORY_LABELS[category]} added. Fill in the rest when you are ready.`));
   }
   const { id } = await createEvent({
     organizationId: ctx.resolved.id,

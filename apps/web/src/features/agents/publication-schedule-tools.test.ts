@@ -56,8 +56,23 @@ describe("publication tools and the publishing schedule", () => {
     expect(set).toMatchObject({ schedule: "Every Tuesday" });
     expect(await frequency()).toBe("Weekly");
     const got = await run("get_publishing_schedule", { publication: ids.pub });
-    expect(got).toMatchObject({ frequency: "Weekly", usual_writer: `Nate ${S}`, schedule: { kind: "weekly", days: [2], holidays: "next", summary: "Every Tuesday", send_time_label: "11:00 a.m. ET" } });
+    expect(got).toMatchObject({
+      frequency: "Weekly",
+      usual_writer: `Nate ${S}`,
+      schedules: { issue: { kind: "weekly", days: [2], holidays: "next", summary: "Every Tuesday", send_time_label: "11:00 a.m. ET" }, update: null, livestream: null },
+    });
     await expect(run("set_publishing_schedule", { publication: ids.pub, kind: "weekly", days: [] })).rejects.toThrow(/at least one day/);
+  });
+
+  it("set_publishing_schedule takes a category: an update schedule keeps the issue one, the frequency and the writer", async () => {
+    await expect(run("set_publishing_schedule", { publication: ids.pub, category: "bonus", kind: "weekdays" })).rejects.toThrow(/category/);
+    const set = await run("set_publishing_schedule", { publication: ids.pub, category: "update", kind: "weekdays", holidays: "skip" });
+    expect(set).toMatchObject({ category: "update", schedule: "Update · Weekdays, Mon–Fri" });
+    expect(await frequency()).toBe("Weekly");
+    const got = await run("get_publishing_schedule", { publication: ids.pub });
+    expect(got).toMatchObject({ usual_writer: `Nate ${S}`, summary: "Weekly on Tuesday · Updates: Weekdays", schedules: { issue: { kind: "weekly" }, update: { kind: "weekdays" }, livestream: null } });
+    await run("set_publishing_schedule", { publication: ids.pub, category: "update", kind: "none" });
+    expect(await run("get_publishing_schedule", { publication: ids.pub })).toMatchObject({ schedules: { issue: { kind: "weekly" }, update: null } });
   });
 
   it("set_publishing_schedule has two doors for organization agents: pubsetup.manage or Calendar settings", async () => {

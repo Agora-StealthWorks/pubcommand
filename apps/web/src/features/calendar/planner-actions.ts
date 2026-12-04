@@ -4,6 +4,7 @@ import { assertAgentMay } from "@/lib/auth";
 import { appendOrgAudit, tenantDb } from "@pubcommand/db";
 import { revalidatePath } from "next/cache";
 import { isDay } from "../../../../../modules/editorial/dates";
+import { ITEM_CATEGORY_LABELS, parseItemCategory } from "../../../../../modules/editorial/categories";
 import { TOPIC_TBD } from "../../../../../modules/editorial/planner";
 import { calendarAction, field, UUID, type CalendarCtx } from "./context";
 import { loadOptions } from "./options";
@@ -37,16 +38,18 @@ export async function planIssueAction(_prev: PlannerActionState, formData: FormD
   form.set("publicationCode", pub.code);
   form.set("mailDate", date);
   form.set("status", statuses.includes("Planned") ? "Planned" : (statuses[0] ?? "Planned"));
-  form.set("issueType", field(formData, "issueType", 80));
+  // The slot's category (Issue, Update or Livestream): the new item fills that slot only.
+  const category = parseItemCategory(field(formData, "issueType", 20)) ?? "issue";
+  form.set("issueType", category);
   form.set("writer", writer);
   form.set("notes", field(formData, "notes", 10_000));
   const result = await createIssueRecord({ organizationId: ctx.resolved.id, brandId: ctx.brand.id, actorId: ctx.actorId }, form);
   if (!result.ok) return { ok: false, error: result.error };
   revalidatePath("/editorial/planner");
-  return { ok: true, message: `${pub.name} issue added to the calendar.`, at: Date.now() };
+  return { ok: true, message: `${pub.name} ${ITEM_CATEGORY_LABELS[category].toLowerCase()} added to the calendar.`, at: Date.now() };
 }
 
-/** "Skip this date": no issue for this publication that day. Undo removes the skip. */
+/** "Skip this date": no item of this category (Issue, Update or Livestream) for this publication that day. Undo removes the skip. */
 export async function skipDateAction(_prev: PlannerActionState, formData: FormData): Promise<PlannerActionState> {
   const ctx = await calendarAction("editorial.write", "/editorial/planner");
   const pub = await ownPublication(ctx, field(formData, "publicationId", 40));
@@ -55,21 +58,22 @@ export async function skipDateAction(_prev: PlannerActionState, formData: FormDa
   if (!isDay(date)) return { ok: false, error: "Pick a date." };
   const db = tenantDb(ctx.resolved.id);
   const skipDate = new Date(`${date}T00:00:00Z`);
-  const existing = await db.editorialScheduleSkip.findFirst({ where: { calendarPublicationId: pub.id, skipDate }, select: { id: true } });
+  const category = parseItemCategory(field(formData, "category", 20)) ?? "issue";
+  const existing = await db.editorialScheduleSkip.findFirst({ where: { calendarPublicationId: pub.id, category, skipDate }, select: { id: true } });
   if (!existing) {
     try {
       const skip = await db.editorialScheduleSkip.create({
-        data: { organizationId: ctx.resolved.id, brandId: ctx.brand.id, calendarPublicationId: pub.id, skipDate, reason: field(formData, "reason", 300) || null, createdById: ctx.actorId },
+        data: { organizationId: ctx.resolved.id, brandId: ctx.brand.id, calendarPublicationId: pub.id, category, skipDate, reason: field(formData, "reason", 300) || null, createdById: ctx.actorId },
         select: { id: true },
       });
-      await appendOrgAudit(ctx.resolved.id, { actorId: ctx.actorId, action: "calendar.schedule_skip.created", targetType: "editorial_schedule_skip", targetId: skip.id, metadata: { publicationId: pub.id, date } });
+      await appendOrgAudit(ctx.resolved.id, { actorId: ctx.actorId, action: "calendar.schedule_skip.created", targetType: "editorial_schedule_skip", targetId: skip.id, metadata: { publicationId: pub.id, category, date } });
     } catch (error) {
       // Someone skipped the same date at the same moment: it is skipped, which is what was asked.
       if ((error as { code?: string } | null)?.code !== "P2002") throw error;
     }
   }
   revalidatePath("/editorial/planner");
-  return { ok: true, message: `${pub.name} skipped on that date.`, at: Date.now() };
+  return { ok: true, message: `${pub.name} ${ITEM_CATEGORY_LABELS[category].toLowerCase()} skipped on that date.`, at: Date.now() };
 }
 
 /** The optional reason on a skipped date, typed on the skipped cell. */
@@ -92,7 +96,7 @@ export async function undoSkipAction(formData: FormData): Promise<void> {
   const id = field(formData, "skipId", 40);
   if (!UUID.test(id)) return;
   const db = tenantDb(ctx.resolved.id);
-  const skip = await db.editorialScheduleSkip.findFirst({ where: { id, brandId: ctx.brand.id }, select: { id: true, calendarPublicationId: true, skipDate: true } });
+  const skip = await db.editorialScheduleSkip.findFirst({ where: { id, brandId: ctx.brand.id }, select: { id: true, calendarPublicationId: true, category: true, skipDate: true } });
   if (!skip) return;
   await db.editorialScheduleSkip.deleteMany({ where: { id: skip.id } });
   await appendOrgAudit(ctx.resolved.id, {
@@ -100,7 +104,7 @@ export async function undoSkipAction(formData: FormData): Promise<void> {
     action: "calendar.schedule_skip.removed",
     targetType: "editorial_schedule_skip",
     targetId: skip.id,
-    metadata: { publicationId: skip.calendarPublicationId, date: skip.skipDate.toISOString().slice(0, 10) },
+    metadata: { publicationId: skip.calendarPublicationId, category: skip.category, date:skip.skipDate.toISOString().slice(0, 10) },
   });
   revalidatePath("/editorial/planner");
 }

@@ -127,8 +127,6 @@ export async function saveSite(formData: FormData) {
   // "Use the brand look": colors, logo and logo size come from Settings → Brands.
   if (bool(formData, "followBrand")) await syncBrandLook(ctx.resolved.id, ctx.brand.id, { siteIds: [site.id] });
   await audit(ctx, "miniblog.site.updated", "text_site", site.id);
-  // A new medium is the issue type of this Mini-Blog's Calendar issues.
-  if (medium !== site.medium && site.calendarCode) await tenantDb(ctx.resolved.id).calendarIssue.updateMany({ where: { brandId: site.brandId, issueType: site.medium, id: { in: (await tenantDb(ctx.resolved.id).textPost.findMany({ where: { siteId: site.id, calendarIssueId: { not: null } }, select: { calendarIssueId: true } })).map((post) => post.calendarIssueId!) } }, data: { issueType: medium } });
   redirect(withMessage(back, "notice", "Saved."));
 }
 

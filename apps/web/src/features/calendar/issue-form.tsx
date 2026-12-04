@@ -1,4 +1,5 @@
 import { Button, Input, Textarea } from "@pubcommand/ui";
+import { ITEM_CATEGORIES, ITEM_CATEGORY_LABELS, itemCategoryOf } from "../../../../../modules/editorial/categories";
 import type { LoadedIssue, PublicationView } from "./data";
 import type { FormExtras } from "./options";
 import { IssueListSelect, IssuePublicationScope, IssuePublicationSelect } from "./issue-publication-list";
@@ -16,7 +17,7 @@ export function IssueForm({
   action: (formData: FormData) => Promise<void>;
   publications: PublicationView[];
   loaded?: LoadedIssue;
-  defaults?: { publicationCode?: string; mailDate?: string };
+  defaults?: { publicationCode?: string; mailDate?: string; issueType?: string };
   extras: FormExtras;
 }) {
   const i = loaded?.issue;
@@ -36,15 +37,16 @@ export function IssueForm({
             <input type="date" name="mailDate" className="pc-control w-full" defaultValue={loaded?.mailDate ?? defaults?.mailDate ?? ""} />
           </Field>
           <OptionSelect name="status" label="Status" options={extras.options["issue.status"]} value={i?.status ?? (extras.options["issue.status"].includes("Planned") ? "Planned" : undefined)} />
-          <Field label="Type">
-            <Input name="issueType" list="cal-issue-types" maxLength={80} defaultValue={i?.issueType ?? ""} />
+          <Field label="Type" hint="Fills the matching slot in the Planner.">
+            <select name="issueType" className="pc-control w-full" defaultValue={itemCategoryOf(i?.issueType ?? defaults?.issueType)}>
+              {ITEM_CATEGORIES.map((c) => (
+                <option key={c} value={c}>
+                  {ITEM_CATEGORY_LABELS[c]}
+                </option>
+              ))}
+            </select>
           </Field>
         </div>
-        <datalist id="cal-issue-types">
-          {extras.options["issue.type"].map((t) => (
-            <option key={t} value={t} />
-          ))}
-        </datalist>
         <div className="grid gap-4 sm:grid-cols-2">
           <IssuePeoplePickers registry={extras.registry} guru={loaded?.guru ?? null} writer={i?.writer ?? null} unreviewed={Boolean(i && !i.linksReviewedAt)} />
           <IssueListSelect choices={issueListChoices(extras.registry, pubs, loaded?.list ?? null)} initialListId={i?.listId ?? null} />

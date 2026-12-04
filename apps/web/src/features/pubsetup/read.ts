@@ -2,7 +2,7 @@ import { tenantDb, type Prisma } from "@pubcommand/db";
 import { matchPublication, publicationPromptContext } from "../../../../../modules/pubsetup/brain";
 import { resolveBranding, type ResolvedBranding } from "../../../../../modules/pubsetup/branding";
 import { asPairs, type Pair } from "../../../../../modules/pubsetup/fields";
-import { parseSchedule, type PublishingSchedule } from "../../../../../modules/editorial/schedule";
+import { parseSchedules, type PublishingSchedules } from "../../../../../modules/editorial/schedule";
 import type { LogoSlots } from "../../../../../modules/pubsetup/logos";
 import { sortLegacyLogos } from "./logo-tone";
 import { typeLabel as typeName } from "../publication-types/core";
@@ -37,8 +37,8 @@ export type Publication = {
   typeLabel: string | null;
   /** The publishing schedule's plain word ("Weekdays", "Weekly"…); the old free text before a schedule is set. */
   frequency: string | null;
-  /** How often it sends (Publishing schedule). Null: none set yet. */
-  publishingSchedule: PublishingSchedule | null;
+  /** How often it sends: one publishing schedule per category (Issue, Update, Livestream). Null: none set yet. */
+  schedules: PublishingSchedules;
   /** The usual writer (a Publication Setup editor), pre-filled in the Editorial planner. */
   scheduleWriterId: string | null;
   /** "active" | "launching" | "paused" | "retired" */
@@ -239,7 +239,7 @@ function toPublication(row: PubRow): Omit<Publication, "publicationType" | "type
   const { logoMime, logoOnDarkMime, coverMime, deletedAt, editorLinks, launchDate, offers, sampleIssues, faq, slug, publishingSchedule, ...rest } = row;
   return {
     ...rest,
-    publishingSchedule: parseSchedule(publishingSchedule),
+    schedules: parseSchedules(publishingSchedule),
     slug: slug ?? row.code.toLowerCase(),
     launchDate: launchDate ? launchDate.toISOString().slice(0, 10) : null,
     offers: pick(asPairs(offers), ["label", "price", "term"] as const),

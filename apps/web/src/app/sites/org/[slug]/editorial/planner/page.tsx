@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
 import { Flash } from "@/components/ui";
 import { calendarPage } from "@/features/calendar/context";
-import { loadOptions } from "@/features/calendar/options";
 import { loadPlanner } from "@/features/calendar/planner";
 import { PlannerBoard, type ScheduleLinks } from "@/features/calendar/planner-board";
 import { canCalendarSettings } from "@/features/promo-projects/calendar-access";
@@ -24,7 +23,7 @@ export default async function PlannerPage({
   const from = weekStart(isDay(query.from) ? query.from : today);
   const weeks = RANGE_WEEKS.find((n) => String(n) === query.weeks) ?? 2;
   const to = addDays(from, weeks * 7 - 1);
-  const [{ planner, publications, writers }, options] = await Promise.all([loadPlanner(ctx.resolved.id, ctx.brand.id, { from, to, today }), loadOptions(ctx.resolved.id, ctx.brand.id)]);
+  const { planner, publications, writers } = await loadPlanner(ctx.resolved.id, ctx.brand.id, { from, to, today });
   // "Edit the schedule" links: Settings → Calendar → Publishing schedules for people with Calendar settings, else the
   // publication's schedule page in Publication Setup for its managers (including people limited to one brand).
   const scheduleLinks: ScheduleLinks = canCalendarSettings(ctx.subject, ctx.resolved.id)
@@ -41,7 +40,6 @@ export default async function PlannerPage({
         planner={planner}
         publications={publications}
         writers={writers}
-        issueTypes={options["issue.type"]}
         today={today}
         writable={ctx.canWrite}
         scheduleLinks={scheduleLinks}

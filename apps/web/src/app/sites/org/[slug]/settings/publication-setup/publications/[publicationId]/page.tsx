@@ -12,6 +12,7 @@ import { SenderForm } from "@/features/email/sender-form";
 import { Detail, PubChip, PubLogoTile, SafeLink, StatusBadge, imageUrl } from "@/features/pubsetup/ui";
 import { fmtDayFull, todayIn, weekday } from "../../../../../../../../../../../modules/editorial/dates";
 import { HOLIDAY_LABELS, WEEKDAY_SHORT, hasSlots, nextSendDays, scheduleSummary, sendTimeLabel } from "../../../../../../../../../../../modules/editorial/schedule";
+import { ITEM_CATEGORY_PLURALS } from "../../../../../../../../../../../modules/editorial/categories";
 
 const BRANDING_LABELS: Record<string, string> = {
   primaryColor: "Header color",
@@ -55,7 +56,9 @@ export default async function PublicationPage({ params, searchParams }: { params
   const linked = new Set(pub.editors.map((e) => e.id));
   const available = editors.filter((e) => !linked.has(e.id));
   const def = (key: string) => PUBLICATION_FIELDS.find((d) => d.key === key)!;
-  const schedule = pub.publishingSchedule;
+  const schedule = pub.schedules.issue;
+  // The Update and Livestream schedules, one line each when set.
+  const otherSchedules = (["update", "livestream"] as const).filter((c) => hasSlots(pub.schedules[c])).map((c) => ({ category: c, words: [scheduleSummary(pub.schedules[c]), sendTimeLabel(pub.schedules[c])].filter(Boolean).join(" · ") }));
   const nextIssues = hasSlots(schedule) ? nextSendDays(schedule, todayIn(), 3) : [];
   const usualWriter = pub.scheduleWriterId ? (editors.find((e) => e.id === pub.scheduleWriterId)?.name ?? null) : null;
 
@@ -181,7 +184,7 @@ export default async function PublicationPage({ params, searchParams }: { params
               <h3 className="font-semibold">Publishing schedule</h3>
               {!pub.archived ? (
                 <Link href={`/settings/publication-setup/publications/${pub.id}/schedule`} className="inline-flex min-h-11 items-center text-sm font-semibold text-accent">
-                  {schedule ? "Edit" : "Set a schedule"}
+                  {schedule || otherSchedules.length ? "Edit" : "Set a schedule"}
                 </Link>
               ) : null}
             </div>
@@ -227,6 +230,16 @@ export default async function PublicationPage({ params, searchParams }: { params
                 Set a schedule so the Calendar&apos;s Planner can show the issues still to plan.
               </p>
             )}
+            {otherSchedules.length ? (
+              <dl className="mt-2 space-y-2 border-t border-line pt-2 text-sm">
+                {otherSchedules.map((o) => (
+                  <div key={o.category} className="flex justify-between gap-3">
+                    <dt className="text-muted">{ITEM_CATEGORY_PLURALS[o.category]}</dt>
+                    <dd className="text-right font-medium">{o.words}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : null}
           </section>
 
           <section className="rounded-xl border border-line bg-white p-4">

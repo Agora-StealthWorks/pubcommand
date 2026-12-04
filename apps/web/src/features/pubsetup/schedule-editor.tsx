@@ -18,6 +18,7 @@ import {
   type PublishingSchedule,
   type ScheduleKind,
 } from "../../../../../modules/editorial/schedule";
+import { ITEM_CATEGORY_NOUNS, ITEM_CATEGORY_PLURALS, type ItemCategory } from "../../../../../modules/editorial/categories";
 
 const KINDS: readonly (readonly [Exclude<ScheduleKind, "none">, string, string])[] = [
   ["weekdays", "Daily on weekdays", "Monday to Friday"],
@@ -50,6 +51,7 @@ export function ScheduleEditor({
   cancelHref,
   footnote = "The schedule lives on this Publication Setup record. Its frequency word (shown on websites) follows it.",
   hidden = {},
+  category = "issue",
 }: {
   action: (formData: FormData) => void | Promise<void>;
   publicationId: string;
@@ -64,9 +66,14 @@ export function ScheduleEditor({
   footnote?: string;
   /** Extra hidden fields posted with the form (e.g. the brand on Settings → Calendar). */
   hidden?: Record<string, string>;
+  /** Which of the publication's schedules this is (Issue, Update or Livestream). Only the Issue one has the usual writer. */
+  category?: ItemCategory;
 }) {
-  const start = initial ?? emptySchedule("weekdays");
-  const [kind, setKind] = useState<ScheduleKind>(initial ? initial.kind : "weekdays");
+  const firstKind: ScheduleKind = category === "livestream" ? "weekly" : "weekdays";
+  const start = initial ?? emptySchedule(firstKind);
+  const [kind, setKind] = useState<ScheduleKind>(initial ? initial.kind : firstKind);
+  const noun = ITEM_CATEGORY_NOUNS[category];
+  const isIssue = category === "issue";
   const [days, setDays] = useState<number[]>(start.days.length ? start.days : [2]);
   const [monthlyMode, setMonthlyMode] = useState<"nth" | "day">(start.monthly?.mode ?? "nth");
   const [nth, setNth] = useState(start.monthly?.mode === "nth" ? start.monthly.nth : 1);
@@ -117,10 +124,11 @@ export function ScheduleEditor({
     <form action={action} className="space-y-5 rounded-xl border border-line bg-white p-4">
       <input type="hidden" name="publicationId" value={publicationId} />
       <input type="hidden" name="kind" value={kind} />
+      <input type="hidden" name="category" value={category} />
       {Object.entries(hidden).map(([k, v]) => (
         <input key={k} type="hidden" name={k} value={v} />
       ))}
-      {legacyFrequency && !initial ? (
+      {isIssue && legacyFrequency && !initial ? (
         <p className="rounded-md border border-[#fedf89] bg-[#fffaeb] px-3 py-2 text-sm text-[#93370d]">
           The old frequency said <strong>&ldquo;{legacyFrequency}&rdquo;</strong>, which does not say which days. Pick the schedule below; the old text is kept in the notes.
         </p>
@@ -142,7 +150,7 @@ export function ScheduleEditor({
             </div>
             <label className="mt-2 inline-flex min-h-11 items-center gap-2 text-sm text-muted">
               <input type="radio" name="kind-choice" checked={kind === "none"} onChange={() => setKind("none")} />
-              No schedule (it sends when there is something to send, so the planner shows no slots)
+              {isIssue ? "No schedule (it sends when there is something to send, so the planner shows no slots)" : `Not scheduled (no ${noun} slots in the planner)`}
             </label>
           </fieldset>
 
@@ -225,20 +233,22 @@ export function ScheduleEditor({
                 weeks
               </span>
             </label>
-            <label className="block text-sm font-medium">
-              Usual writer
-              <select name="writerId" defaultValue={writerId ?? ""} className="pc-control mt-1 w-full">
-                <option value="">Nobody in particular</option>
-                {writers.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.name}
-                  </option>
-                ))}
-              </select>
-              <span className="mt-1 block text-xs font-normal text-muted">
-                Pre-filled when someone plans an issue. Writers are this brand&apos;s <Link href="/settings/publication-setup/editors" className="text-accent hover:underline">editors</Link>.
-              </span>
-            </label>
+            {isIssue ? (
+              <label className="block text-sm font-medium">
+                Usual writer
+                <select name="writerId" defaultValue={writerId ?? ""} className="pc-control mt-1 w-full">
+                  <option value="">Nobody in particular</option>
+                  {writers.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.name}
+                    </option>
+                  ))}
+                </select>
+                <span className="mt-1 block text-xs font-normal text-muted">
+                  Pre-filled when someone plans an issue, update or livestream. Writers are this brand&apos;s <Link href="/settings/publication-setup/editors" className="text-accent hover:underline">editors</Link>.
+                </span>
+              </label>
+            ) : null}
             <div>
               <span className="text-sm font-medium">Starts / ends (optional)</span>
               <div className="mt-1 flex items-center gap-2">
@@ -250,7 +260,7 @@ export function ScheduleEditor({
           </div>
           <label className="block text-sm font-medium">
             Notes
-            <textarea name="note" rows={2} maxLength={500} defaultValue={start.note ?? (initial ? "" : (legacyFrequency ?? ""))} className="pc-control mt-1 w-full" placeholder="e.g. Extra recap on Tuesdays at 3:30 p.m." />
+            <textarea name="note" rows={2} maxLength={500} defaultValue={start.note ?? (initial || !isIssue ? "" : (legacyFrequency ?? ""))} className="pc-control mt-1 w-full" placeholder={isIssue ? "e.g. Extra recap on Tuesdays at 3:30 p.m." : "Optional"} />
           </label>
         </div>
 
@@ -271,9 +281,9 @@ export function ScheduleEditor({
             <p className="mt-2 text-xs text-muted">Market holidays follow the NYSE calendar (New Year&apos;s Day, Martin Luther King Jr. Day, Good Friday, Thanksgiving…).</p>
           </fieldset>
           <section className="rounded-lg border border-line p-3" aria-live="polite">
-            <h3 className="text-sm font-semibold">Next issues</h3>
+            <h3 className="text-sm font-semibold">Next {ITEM_CATEGORY_PLURALS[category].toLowerCase()}</h3>
             {kind === "none" ? (
-              <p className="mt-1 text-sm text-muted">No schedule: the planner shows no open slots for {name}.</p>
+              <p className="mt-1 text-sm text-muted">{isIssue ? "No schedule" : "Not scheduled"}: the planner shows no open {noun} slots for {name}.</p>
             ) : preview.error ? (
               <p className="mt-1 text-sm text-[#b42318]">{preview.error}</p>
             ) : preview.days.length ? (

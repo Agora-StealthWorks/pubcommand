@@ -285,7 +285,7 @@ export default async function MiniBlogPage({ params, searchParams }: { params: P
                     htmlFor="medium"
                     hint={
                       <>
-                        How readers get it. Email Mini-Blogs show an email sign-up; every other medium, SMS included, has no sign-up form. It is also the issue type on the Calendar.{" "}
+                        How readers get it. Email Mini-Blogs show an email sign-up; every other medium, SMS included, has no sign-up form. The Calendar names it in each post's notes.{" "}
                         {canManage ? (
                           <Link href="/mini-blog/settings" className="font-semibold text-accent">
                             Edit the list
@@ -391,7 +391,7 @@ export default async function MiniBlogPage({ params, searchParams }: { params: P
                   <Field
                     label="Calendar publication"
                     htmlFor="calendarCode"
-                    hint={publications.length ? `Every post becomes one issue under this publication on its publish date, with “${site.medium}” as the issue type and its views, clicks and CTR on the issue.` : "No Calendar publications for this brand (or the calendar is off)."}
+                    hint={publications.length ? `Every post becomes one issue under this publication on its publish date, as an Issue (the medium, “${site.medium}”, is in its notes) with its views, clicks and CTR on the issue.` : "No Calendar publications for this brand (or the calendar is off)."}
                   >
                     <select id="calendarCode" name="calendarCode" defaultValue={site.calendarCode ?? ""} className="pc-control w-full text-sm">
                       <option value="">Don't add posts to the calendar</option>

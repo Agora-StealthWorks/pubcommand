@@ -6,11 +6,12 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { addDays, fmtDay, fmtDayFull, fmtTime, weekday } from "../../../../../modules/editorial/dates";
 import { RANGE_WEEKS, SLOT_STATUS_LABELS, TOPIC_TBD, weekStart, type Planner, type PlannerEntry } from "../../../../../modules/editorial/planner";
 import { WEEKDAY_SHORT } from "../../../../../modules/editorial/schedule";
+import { ITEM_CATEGORIES, ITEM_CATEGORY_BADGE, ITEM_CATEGORY_LABELS, ITEM_CATEGORY_NOUNS, type ItemCategory } from "../../../../../modules/editorial/categories";
 import { contrastInk } from "../../../../../modules/editorial/stages";
 import type { PlannerPubMeta } from "./planner";
 import { planIssueAction, skipDateAction, skipReasonAction, undoSkipAction, type PlannerActionState } from "./planner-actions";
 
-type Target = { publicationId: string | null; date: string; fromSlot: boolean; extra: boolean };
+type Target = { publicationId: string | null; date: string; fromSlot: boolean; extra: boolean; category: ItemCategory };
 
 function Chip({ code, color }: { code: string; color: string }) {
   return (
@@ -50,7 +51,6 @@ export function PlannerBoard({
   planner,
   publications,
   writers,
-  issueTypes,
   today,
   writable,
   scheduleLinks,
@@ -63,7 +63,6 @@ export function PlannerBoard({
   planner: Planner;
   publications: PlannerPubMeta[];
   writers: string[];
-  issueTypes: string[];
   today: string;
   writable: boolean;
   scheduleLinks: ScheduleLinks;
@@ -105,8 +104,8 @@ export function PlannerBoard({
           </p>
         </div>
         {writable ? (
-          <button type="button" onClick={() => setTarget({ publicationId: filters.pub ? (publications.find((p) => p.code === filters.pub)?.id ?? null) : null, date: today, fromSlot: false, extra: false })} className="inline-flex min-h-11 items-center rounded-md bg-accent px-3.5 text-sm font-semibold text-white">
-            + Plan an issue
+          <button type="button" onClick={() => setTarget({ publicationId: filters.pub ? (publications.find((p) => p.code === filters.pub)?.id ?? null) : null, date: today, fromSlot: false, extra: false, category: "issue" })} className="inline-flex min-h-11 items-center rounded-md bg-accent px-3.5 text-sm font-semibold text-white">
+            + Plan an item
           </button>
         ) : null}
       </div>
@@ -161,20 +160,20 @@ export function PlannerBoard({
       </div>
       {summaryOpen ? (
       <div className="flex flex-wrap gap-2 text-sm">
-        <Count n={c.slots} label="issue slots" />
+        <Count n={c.slots} label="slots" />
         <Count n={c.assigned} label="assigned" dot="bg-accent" />
         <Count n={c.ready} label="ready" dot="bg-[#079455]" />
         <Count n={c.published} label="published" dot="bg-[#98a2b3]" />
         {c.holidaySkipped ? <Count n={c.holidaySkipped} label="skipped for a holiday" dot="bg-[#fdb022]" /> : null}
         {c.skipped ? <Count n={c.skipped} label="skipped" dot="bg-[#fec84b]" /> : null}
-        {c.extra ? <Count n={c.extra} label="extra issues on a day" dot="bg-[#f79009]" /> : null}
+        {c.extra ? <Count n={c.extra} label="extra items on a day" dot="bg-[#f79009]" /> : null}
         {filters.live ? <Count n={c.liveEvents} label="live events" dot="bg-[#0e9384]" /> : null}
       </div>
       ) : null}
 
       {planner.dueSoon.length && !filters.pub ? (
         <p className="rounded-lg border border-[#fedf89] bg-[#fffaeb] px-3 py-2 text-sm text-[#93370d]">
-          <strong>Next 7 days:</strong> {planner.dueSoon.reduce((n, d) => n + d.dates.length, 0)} issues still need to be planned:{" "}
+          <strong>Next 7 days:</strong> {planner.dueSoon.reduce((n, d) => n + d.dates.length, 0)} slots still need to be planned:{" "}
           {planner.dueSoon.map((d) => `${d.dates.length} ${d.publication.name}`).join(" · ")}.{" "}
           {!filters.open ? (
             <button type="button" onClick={() => go({ open: "1" })} className="font-semibold underline">
@@ -184,7 +183,7 @@ export function PlannerBoard({
         </p>
       ) : null}
 
-      {!publications.some((p) => p.schedule) ? (
+      {!publications.some((p) => ITEM_CATEGORIES.some((cat) => p.schedules[cat])) ? (
         <p className="rounded-xl border border-line bg-white p-4 text-sm text-muted">
           No publication has a publishing schedule yet.{" "}
           {scheduleLinks ? (
@@ -194,7 +193,7 @@ export function PlannerBoard({
           ) : (
             "An admin sets them in Settings → Calendar → Publishing schedules"
           )}
-          , and the issue slots show here.
+          , and the open slots show here.
         </p>
       ) : null}
 
@@ -260,17 +259,22 @@ export function PlannerBoard({
                           ) : (
                             <span className="mt-1 block font-semibold">{p.name}</span>
                           )}
-                          <span className="block text-xs text-muted">{[p.summary, p.sendTime].filter(Boolean).join(" · ")}</span>
+                          {p.schedules.issue || !p.others.length ? <span className="block text-xs text-muted">{[p.summary, p.sendTime].filter(Boolean).join(" · ")}</span> : null}
+                          {p.others.map((o) => (
+                            <span key={o} className="block text-xs text-muted">
+                              {o}
+                            </span>
+                          ))}
                           {row.nextDate ? <span className="block text-xs text-accent">Next: {dayLabel(row.nextDate)}</span> : null}
                         </th>
                         {days.map((d) => (
                           <td key={d} className={`group space-y-1.5 px-2 py-2 align-top ${planner.holidays[d] ? "bg-[#fffaeb]/50" : ""}`}>
                             {visible(row.cells[d]).map((entry, i) => (
-                              <Entry key={i} entry={entry} writable={writable} onPlan={(extra) => setTarget({ publicationId: p.id, date: d, fromSlot: true, extra })} />
+                              <Entry key={i} entry={entry} writable={writable} onPlan={(extra, category) => setTarget({ publicationId: p.id, date: d, fromSlot: true, extra, category })} />
                             ))}
                             {writable && !filters.open && (row.cells[d] ?? []).some((e) => e.kind === "issue") ? (
-                              <button type="button" onClick={() => setTarget({ publicationId: p.id, date: d, fromSlot: false, extra: true })} className="w-full rounded-md px-2 py-1 text-left text-xs font-semibold text-accent hover:bg-canvas focus:opacity-100 md:opacity-0 md:group-hover:opacity-100">
-                                + Another issue
+                              <button type="button" onClick={() => setTarget({ publicationId: p.id, date: d, fromSlot: false, extra: true, category: lastCategory(row.cells[d]) })} className="w-full rounded-md px-2 py-1 text-left text-xs font-semibold text-accent hover:bg-canvas focus:opacity-100 md:opacity-0 md:group-hover:opacity-100">
+                                + Another item
                               </button>
                             ) : null}
                           </td>
@@ -300,11 +304,11 @@ export function PlannerBoard({
         ) : (
           SCHEDULES_PLACE.settings
         )}
-        {scheduleLinks ? "; click a publication's name to edit it" : ""}). A day can hold more than one issue for a publication, for example a bonus issue.
+        {scheduleLinks ? "; click a publication's name to edit it" : ""}). Each publication can have an Issue, an Update and a Livestream schedule; a slot is filled only by an item of the same type on that day. A day can hold more than one item, for example a bonus issue.
         Live events are calendar events of type Editorial event or Paid fulfillment. Market holidays follow the NYSE calendar.
       </p>
 
-      {target ? <PlanDialog key={`${target.publicationId}-${target.date}-${target.extra}`} target={target} publications={publications} writers={writers} issueTypes={issueTypes} onClose={() => setTarget(null)} onSaved={() => { setTarget(null); router.refresh(); }} /> : null}
+      {target ? <PlanDialog key={`${target.publicationId}-${target.date}-${target.extra}-${target.category}`} target={target} publications={publications} writers={writers} onClose={() => setTarget(null)} onSaved={() => { setTarget(null); router.refresh(); }} /> : null}
     </div>
   );
 }
@@ -318,7 +322,24 @@ function Count({ n, label, dot }: { n: number; label: string; dot?: string }) {
   );
 }
 
-function Entry({ entry, writable, onPlan }: { entry: PlannerEntry; writable: boolean; onPlan: (extra: boolean) => void }) {
+/** The category's small label (Issue, Update, Livestream). */
+/** "Update · " / "Livestream · "; nothing for an Issue, so an issue-only publication stays plain. */
+function categoryPrefix(category: ItemCategory): string {
+  return category === "issue" ? "" : `${ITEM_CATEGORY_LABELS[category]} · `;
+}
+
+/** "+ Another item" starts as the type of the day's last item. */
+function lastCategory(entries: PlannerEntry[] | undefined): ItemCategory {
+  const items = (entries ?? []).filter((e) => e.kind === "issue");
+  const last = items[items.length - 1];
+  return last && last.kind === "issue" ? last.issue.category : "issue";
+}
+
+function CategoryTag({ category }: { category: ItemCategory }) {
+  return <span className={`rounded px-1.5 text-[10px] font-semibold ${ITEM_CATEGORY_BADGE[category]}`}>{ITEM_CATEGORY_LABELS[category]}</span>;
+}
+
+function Entry({ entry, writable, onPlan }: { entry: PlannerEntry; writable: boolean; onPlan: (extra: boolean, category: ItemCategory) => void }) {
   if (entry.kind === "issue") {
     const { issue, status } = entry;
     const style = STATUS_STYLE[status]!;
@@ -327,7 +348,8 @@ function Entry({ entry, writable, onPlan }: { entry: PlannerEntry; writable: boo
       <Link href={`/editorial/issues/${issue.id}`} className={`block rounded-md border border-line border-l-[3px] px-2 py-1.5 hover:shadow-sm ${style.card}`}>
         <span className="flex flex-wrap items-center gap-1">
           <span className={`rounded px-1.5 text-[10px] font-bold uppercase tracking-wide ${style.badge}`}>{status === "published" ? "✓ " : ""}{SLOT_STATUS_LABELS[status]}</span>
-          {issue.issueType && issue.issueType !== "Regular" ? <span className="rounded bg-[#fef0c7] px-1.5 text-[10px] font-semibold text-[#93370d]">{issue.issueType}</span> : entry.extra ? <span className="rounded bg-[#fef0c7] px-1.5 text-[10px] font-semibold text-[#93370d]">Extra</span> : null}
+          {issue.category !== "issue" ? <CategoryTag category={issue.category} /> : null}
+          {entry.extra ? <span className="rounded bg-[#fef0c7] px-1.5 text-[10px] font-semibold text-[#93370d]">Extra</span> : null}
         </span>
         {issue.writer && status !== "published" ? <span className="mt-0.5 block text-xs text-muted">{issue.writer}</span> : null}
         <span className={`block text-[13px] leading-snug [overflow-wrap:anywhere] ${tbd ? "italic text-muted" : status === "published" ? "" : "font-semibold"}`}>{issue.title}</span>
@@ -338,9 +360,9 @@ function Entry({ entry, writable, onPlan }: { entry: PlannerEntry; writable: boo
   if (entry.kind === "open" && entry.past) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-x-1 rounded-md border border-dashed border-line px-2 py-1 text-[11px] text-muted">
-        <span>Not planned</span>
+        <span>{entry.category === "issue" ? "Not planned" : `${ITEM_CATEGORY_LABELS[entry.category]} · not planned`}</span>
         {writable ? (
-          <button type="button" onClick={() => onPlan(false)} className="inline-flex min-h-8 items-center px-1 font-semibold text-accent hover:underline">
+          <button type="button" onClick={() => onPlan(false, entry.category)} className="inline-flex min-h-8 items-center px-1 font-semibold text-accent hover:underline">
             + Plan
           </button>
         ) : null}
@@ -351,10 +373,12 @@ function Entry({ entry, writable, onPlan }: { entry: PlannerEntry; writable: boo
     const faint = entry.beyondHorizon;
     return (
       <div className={`rounded-md border border-dashed px-2 py-2 text-center ${faint ? "border-line text-muted" : "border-[#98a2b3]"}`}>
-        <span className="block text-[10px] font-bold uppercase tracking-wide text-muted">{entry.beyondHorizon ? "Open · later" : "Unplanned"}</span>
+        <span className="block text-[10px] font-bold uppercase tracking-wide text-muted">
+          {categoryPrefix(entry.category)}{entry.beyondHorizon ? "Open later" : "Unplanned"}
+        </span>
         {entry.movedFrom ? <span className="block text-[10px] text-muted">moved from {fmtDay(entry.movedFrom)} (holiday)</span> : null}
         {writable ? (
-          <button type="button" onClick={() => onPlan(false)} className="mt-0.5 inline-flex min-h-8 items-center px-2 text-sm font-semibold text-accent hover:underline">
+          <button type="button" onClick={() => onPlan(false, entry.category)} className="mt-0.5 inline-flex min-h-8 items-center px-2 text-sm font-semibold text-accent hover:underline">
             + Plan
           </button>
         ) : null}
@@ -364,17 +388,20 @@ function Entry({ entry, writable, onPlan }: { entry: PlannerEntry; writable: boo
   if (entry.kind === "skipped") return <SkippedCell skip={entry.skip} writable={writable} />;
   return (
     <div className="rounded-md border border-[#fedf89] bg-[repeating-linear-gradient(135deg,#fffaeb_0_6px,#fef0c7_6px_12px)] px-2 py-2 text-center text-xs text-[#93370d]">
-      <span className="block font-semibold">{entry.movedTo ? `Holiday: moved to ${dayLabel(entry.movedTo)}` : "Skipped – holiday"}</span>
+      <span className="block font-semibold">
+        {categoryPrefix(entry.category)}
+        {entry.movedTo ? `Holiday: moved to ${dayLabel(entry.movedTo)}` : "Skipped – holiday"}
+      </span>
     </div>
   );
 }
 
 /** A skipped date: Undo brings the slot back; the reason is optional and can be added or changed on the cell. */
-function SkippedCell({ skip, writable }: { skip: { id: string; reason: string | null }; writable: boolean }) {
+function SkippedCell({ skip, writable }: { skip: { id: string; category: ItemCategory; reason: string | null }; writable: boolean }) {
   const [editing, setEditing] = useState(false);
   return (
     <div className="rounded-md border border-[#fedf89] bg-[repeating-linear-gradient(135deg,#fffaeb_0_6px,#fef0c7_6px_12px)] px-2 py-2 text-center text-xs text-[#93370d]">
-      <span className="block font-semibold">Skipped</span>
+      <span className="block font-semibold">{skip.category === "issue" ? "Skipped" : `${ITEM_CATEGORY_LABELS[skip.category]} skipped`}</span>
       {editing && writable ? (
         <form
           action={async (formData) => {
@@ -422,14 +449,12 @@ function PlanDialog({
   target,
   publications,
   writers,
-  issueTypes,
   onClose,
   onSaved,
 }: {
   target: Target;
   publications: PlannerPubMeta[];
   writers: string[];
-  issueTypes: string[];
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -437,9 +462,12 @@ function PlanDialog({
   const [planState, plan, planning] = useActionState(planIssueAction, INITIAL);
   const [skipState, skip, skipping] = useActionState(skipDateAction, INITIAL);
   const [publicationId, setPublicationId] = useState(target.publicationId ?? "");
+  // An open slot is filled by an item of its own category, so the type is fixed there; otherwise pick one.
+  const slot = target.fromSlot && !target.extra;
+  const [category, setCategory] = useState<ItemCategory>(target.category);
+  const noun = ITEM_CATEGORY_NOUNS[category];
   const pub = publications.find((p) => p.id === publicationId) ?? null;
-  const types = issueTypes.length ? issueTypes : ["Regular", "Bonus", "Advertorial", "Update"];
-  const defaultType = target.extra && types.includes("Bonus") ? "Bonus" : types.includes("Regular") ? "Regular" : types[0]!;
+  const sendTime = pub?.sendTimes[category] ?? "";
   const usual = pub?.usualWriter ?? null;
   const writerOptions = [...(usual ? [usual] : []), ...writers.filter((w) => w !== usual)];
 
@@ -466,9 +494,9 @@ function PlanDialog({
         <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
           <div>
             <h2 id="plan-title" className="text-lg font-semibold">
-              {target.extra ? "Plan another issue" : "Plan this issue"}
+              {target.extra ? `Plan another ${noun}` : `Plan this ${noun}`}
             </h2>
-            <p className="text-sm text-muted">{target.fromSlot && pub ? `Open slot from the ${pub.name} schedule` : "Adds an issue to the calendar"}</p>
+            <p className="text-sm text-muted">{target.fromSlot && pub ? `Open ${noun} slot from the ${pub.name} schedule` : `Adds ${noun === "livestream" ? "a" : "an"} ${noun} to the calendar`}</p>
           </div>
           <button type="button" onClick={() => ref.current?.close()} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md text-lg hover:bg-canvas" aria-label="Close">
             ×
@@ -478,7 +506,7 @@ function PlanDialog({
           <label className="block text-sm font-medium">
             Date
             <input type="date" name="mailDate" defaultValue={target.date} required className="pc-control mt-1 w-full" />
-            {pub?.sendTime ? <span className="mt-1 block text-xs font-normal text-muted">Sends at {pub.sendTime}</span> : null}
+            {sendTime ? <span className="mt-1 block text-xs font-normal text-muted">Sends at {sendTime}</span> : null}
           </label>
           <div className="text-sm font-medium">
             Publication
@@ -499,17 +527,28 @@ function PlanDialog({
               </select>
             )}
           </div>
-          <fieldset className="text-sm">
-            <legend className="font-medium">Issue type</legend>
-            <div className="mt-1 flex flex-wrap gap-1 rounded-md border border-line p-1">
-              {types.map((t) => (
-                <label key={t} className="cursor-pointer">
-                  <input type="radio" name="issueType" value={t} defaultChecked={t === defaultType} className="peer sr-only" />
-                  <span className="inline-flex min-h-9 items-center rounded px-2.5 font-medium text-muted peer-checked:bg-accent/10 peer-checked:text-accent peer-focus-visible:ring-2 peer-focus-visible:ring-accent">{t}</span>
-                </label>
-              ))}
+          {slot ? (
+            <div className="text-sm font-medium">
+              Type
+              <input type="hidden" name="issueType" value={category} />
+              <div className="mt-1 flex min-h-11 items-center gap-2 rounded-md border border-line bg-canvas px-3">
+                <CategoryTag category={category} />
+                <span className="text-xs font-normal text-muted">fills the {noun} slot</span>
+              </div>
             </div>
-          </fieldset>
+          ) : (
+            <fieldset className="text-sm">
+              <legend className="font-medium">Type</legend>
+              <div className="mt-1 flex flex-wrap gap-1 rounded-md border border-line p-1">
+                {ITEM_CATEGORIES.map((t) => (
+                  <label key={t} className="cursor-pointer">
+                    <input type="radio" name="issueType" value={t} checked={t === category} onChange={() => setCategory(t)} className="peer sr-only" />
+                    <span className="inline-flex min-h-9 items-center rounded px-2.5 font-medium text-muted peer-checked:bg-accent/10 peer-checked:text-accent peer-focus-visible:ring-2 peer-focus-visible:ring-accent">{ITEM_CATEGORY_LABELS[t]}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
           <label className="block text-sm font-medium">
             Writer
             <select key={publicationId} name="writer" defaultValue={usual ?? ""} className="pc-control mt-1 w-full">
@@ -544,7 +583,7 @@ function PlanDialog({
               Cancel
             </button>
             <button type="submit" disabled={planning} className="inline-flex min-h-11 items-center rounded-md bg-accent px-3.5 text-sm font-semibold text-white disabled:opacity-60">
-              {planning ? "Creating…" : "Create issue"}
+              {planning ? "Creating…" : `Create ${noun}`}
             </button>
           </div>
         </div>
@@ -553,9 +592,12 @@ function PlanDialog({
         <form id="planner-skip" action={skip} hidden>
           <input type="hidden" name="publicationId" value={pub.id} />
           <input type="hidden" name="mailDate" value={target.date} />
+          <input type="hidden" name="category" value={category} />
         </form>
       ) : null}
-      <p className="px-5 pb-4 text-xs text-muted">Create issue adds a real issue to the calendar, assigned to the writer. Skip this date marks {fmtDayFull(target.date)} as skipped; you can add a reason or undo it on the planner.</p>
+      <p className="px-5 pb-4 text-xs text-muted">
+        Create {noun} adds a real {noun} to the calendar, assigned to the writer.{slot ? ` Skip this date marks the ${noun} on ${fmtDayFull(target.date)} as skipped; you can add a reason or undo it on the planner.` : ""}
+      </p>
     </dialog>
   );
 }

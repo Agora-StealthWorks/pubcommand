@@ -56,16 +56,22 @@ archive or merge; another organization's records are refused.
 
 ## Publishing schedule (`/settings/publication-setup/publications/<id>/schedule`)
 
-Each publication's publishing schedule is kept on its record: `calendar_publications.publishing_schedule` (JSON,
-shape `PublishingSchedule` in `modules/editorial/schedule.ts`) and `schedule_writer_id` (the usual writer, one of the
-brand's editors, `ON DELETE SET NULL`). The record page shows it in a **Publishing schedule** card; the Schedule page
-edits it (how often, which days, holiday rule, send time, plan-ahead weeks, usual writer, start/end, notes) with a live
-preview of the next four issues. The Calendar's Planner turns it into issue slots (`modules/editorial/README.md` → Planner).
+Each publication's publishing schedules are kept on its record: up to one per category (**Issue**, **Update**,
+**Livestream**, each optional) in `calendar_publications.publishing_schedule` (JSON `{ issue, update, livestream }`,
+shape `PublishingSchedules` in `modules/editorial/schedule.ts`; an older single schedule reads as the Issue one) and
+`schedule_writer_id` (the usual writer, one per publication, one of the brand's editors, `ON DELETE SET NULL`). The
+record page shows them in a **Publishing schedule** card (the Issue schedule in full, one line each for Updates and
+Livestreams). The Schedule page has three collapsible parts, Issue / Update / Livestream: Issue is open, the others
+stay closed (one line, "Not scheduled" or the schedule) until opened, so a publication that only sends issues looks
+as before. Each part has the editor (how often, which days, holiday rule, send time, plan-ahead weeks, start/end,
+notes; the usual writer only in the Issue part) with a live preview of the next four, and its own Save, which changes
+only that part. "Not scheduled" on an Update or Livestream removes it. The Calendar's Planner turns them into slots
+per category (`modules/editorial/README.md` → Planner).
 The same editor and save (`savePublicationSchedule`) also run from Settings → Calendar → Publishing schedules, which
 lists a brand's publications and their schedules for people with Calendar settings; it edits this same record.
 
-- **Frequency follows the schedule.** The free-text Frequency field is gone from the edit form (and from the console
-  Publications profile). `calendar_publications.frequency` is now the schedule's plain word (Weekdays, Weekly, Several
+- **Frequency follows the Issue schedule.** The free-text Frequency field is gone from the edit form (and from the console
+  Publications profile). `calendar_publications.frequency` is now the Issue schedule's plain word (Weekdays, Weekly, Several
   times a week, Daily, Monthly, On set dates), rewritten on every schedule save, so websites, Brain notes and the
   conflict checker that read it follow the schedule. Before a schedule is saved it keeps the old text, shown as a note;
   saving "No schedule" keeps that old text too, unless the record had a schedule with issue days (then it is cleared).
@@ -77,8 +83,10 @@ lists a brand's publications and their schedules for people with Calendar settin
   names a weekend day, adds or removes something ("plus", "and", "except", "no", "not"), uses ordinals ("2nd
   Tuesday") or a range other than Mon–Fri ("Mon-Thu") stays text. Everything else ("Daily", "Weekly", "Monthly",
   "As needed") was left as text to be set by hand.
-- Saving writes audit `pubsetup.publication.schedule_updated` (`calendar_publication`) and re-teaches the Brain: the
-  publication note has a "Publishing schedule:" line and the facts a `schedule` field.
+- **Migration** (`20261206160000_schedule_categories`): every existing schedule became the Issue schedule.
+- Saving writes audit `pubsetup.publication.schedule_updated` (`calendar_publication`, metadata `category`, `kind`…)
+  and re-teaches the Brain: the publication note has a "Publishing schedule:" line ("Issues: …; Updates: …") and the
+  facts a `schedule` field.
 - Spreadsheet import no longer reads a Frequency column.
 
 ## Shared with the Publications registry

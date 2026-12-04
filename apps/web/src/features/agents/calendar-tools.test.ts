@@ -275,7 +275,23 @@ describe("calendar tools: registry links on events and issues", () => {
     };
     expect(made.record).toMatchObject({ guru: { id: reg.guru }, writer: null, list: { id: reg.list }, registryPublication: { id: reg.pub } });
     const audit = await db.auditLog.findFirst({ where: { organizationId: ids.orgA, targetId: made.record.id, action: "calendar.issue.created" }, select: { metadata: true } });
-    expect(audit?.metadata).toMatchObject({ guruId: reg.guru, listId: reg.list });
+    expect(audit?.metadata).toMatchObject({ guruId: reg.guru, listId: reg.list, type: "issue" });
+  });
+
+  it("takes and returns an issue's type (issue, update, livestream)", async () => {
+    const ctx = orgCtx(RW);
+    await expect(tool("calendar_create").run(ctx, { kind: "issue", fields: { title: "Bad type", publicationCode: "XAI", issueType: "Bonus" } })).rejects.toThrow(/issueType must be one of/);
+    const made = (await tool("calendar_create").run(ctx, { kind: "issue", fields: { title: "Live Q&A", publicationCode: "XAI", mailDate: "2027-02-03", issueType: "Livestream" } })).data as { record: { id: string; issueType: string } };
+    expect(made.record.issueType).toBe("livestream");
+    // An update that leaves issueType out keeps it.
+    const kept = (await tool("calendar_update").run(ctx, { kind: "issue", id: made.record.id, fields: { title: "Live Q&A (moved)" } })).data as { record: { issueType: string } };
+    expect(kept.record.issueType).toBe("livestream");
+    const changed = (await tool("calendar_update").run(ctx, { kind: "issue", id: made.record.id, fields: { issueType: "update" } })).data as { record: { issueType: string } };
+    expect(changed.record.issueType).toBe("update");
+    const listed = (await tool("calendar_list").run(ctx, { from: "2027-02-01", to: "2027-02-05", kinds: ["issue"], issueType: "update" })).data as { issues: { id: string; issueType: string }[] };
+    expect(listed.issues.map((i) => i.id)).toEqual([made.record.id]);
+    const none = (await tool("calendar_list").run(ctx, { from: "2027-02-01", to: "2027-02-05", kinds: ["issue"], issueType: "livestream" })).data as { issues: unknown[] };
+    expect(none.issues).toEqual([]);
   });
 
   it("keeps an issue's list to its publication, and clears it when the publication changes", async () => {

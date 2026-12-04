@@ -1,4 +1,5 @@
 /** Short Brain notes for saved calendar items. Facts only, as people entered them. */
+import { itemCategoryLabel } from "./categories";
 import { fmtDayFull, fmtTime } from "./dates";
 
 const line = (label: string, value: string | number | null | undefined) =>
@@ -22,7 +23,7 @@ export function issueBrainNote(issue: {
     line("Publication", issue.publicationName ? `${issue.publicationName} (${issue.publicationCode})` : issue.publicationCode),
     line("Mail date", issue.mailDate ? fmtDayFull(issue.mailDate) : "Not scheduled"),
     line("Status", issue.status),
-    line("Type", issue.issueType),
+    line("Type", itemCategoryLabel(issue.issueType)),
     line("Writer", issue.writer),
     line("Subject lines", issue.subjectLines.length ? issue.subjectLines.join(" | ") : null),
     line("Offer", issue.offer),

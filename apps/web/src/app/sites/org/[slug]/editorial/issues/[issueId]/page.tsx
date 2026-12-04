@@ -13,6 +13,7 @@ import { sendStatsAccess } from "@/features/calendar/send-stats-access";
 import { statsForCalendarIssues } from "@/features/miniblog/stats";
 import { LINK_KIND_LABEL, byKind, formatPct } from "../../../../../../../../../../modules/miniblog/stats";
 import { formatStat } from "../../../../../../../../../../modules/editorial/analytics";
+import { itemCategoryLabel } from "../../../../../../../../../../modules/editorial/categories";
 import { fmtDayFull, todayIn } from "../../../../../../../../../../modules/editorial/dates";
 
 export default async function IssuePage({
@@ -52,7 +53,7 @@ export default async function IssuePage({
           <h2 className="mt-1 break-words [overflow-wrap:anywhere] text-2xl font-semibold tracking-tight">{i.title}</h2>
           <p className="mt-1 text-sm text-muted">
             {mailDate ? `Mails ${fmtDayFull(mailDate)}` : "No mail date"} · {i.status}
-            {i.issueType ? ` · ${i.issueType}` : ""}
+            {` · ${itemCategoryLabel(i.issueType)}`}
             {loaded.guru || i.writer ? ` · ${[loaded.guru?.name, i.writer].filter(Boolean).join(", ")}` : ""}
           </p>
         </div>

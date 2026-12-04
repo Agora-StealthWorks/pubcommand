@@ -8,7 +8,8 @@ import { defaultStagesAction, ownStagesAction, resetCopyEmailAction, saveCopyEma
 import { calendarSettingsContext, settingsBrand } from "@/features/promo-projects/settings-context";
 import { loadScheduleRows, type ScheduleRow } from "@/features/promo-projects/schedule-settings";
 import { saveScheduleFromSettingsAction } from "@/features/promo-projects/schedule-settings-actions";
-import { ScheduleEditor } from "@/features/pubsetup/schedule-editor";
+import { ScheduleCategoryEditors } from "@/features/pubsetup/schedule-categories";
+import { parseItemCategory, type ItemCategory } from "../../../../../../../../../modules/editorial/categories";
 import { PLATFORM_MERGE_FIELDS } from "../../../../../../../../../modules/copy-tools/platform";
 import { effectiveStages, mapStagesByName } from "../../../../../../../../../modules/editorial/projects";
 import { PROMO_DRAFTS_ENABLED } from "../../../../../../../../../modules/editorial/features";
@@ -17,7 +18,7 @@ import { contrastInk } from "../../../../../../../../../modules/editorial/stages
 
 export const metadata = { title: "Calendar settings" };
 
-type Query = { brand?: string; edit?: string; at?: string; error?: string; notice?: string; mapping?: string };
+type Query = { brand?: string; edit?: string; at?: string; cat?: string; error?: string; notice?: string; mapping?: string };
 
 const box = "rounded-xl border border-line bg-white";
 const check = "h-4 w-4";
@@ -310,7 +311,7 @@ export default async function CalendarSettingsPage({ params, searchParams }: { p
               .
             </p>
           ) : (
-            <ScheduleList brandId={target.brandId} rows={schedules.rows} writers={schedules.writers} editing={query.edit ?? null} message={query.at ? { at: query.at, error: query.error, notice: query.notice } : null} />
+            <ScheduleList brandId={target.brandId} rows={schedules.rows} writers={schedules.writers} editing={query.edit ?? null} editingCategory={parseItemCategory(query.cat)} message={query.at ? { at: query.at, error: query.error, notice: query.notice } : null} />
           )}
         </section>
       ) : null}
@@ -341,12 +342,15 @@ function ScheduleList({
   rows,
   writers,
   editing,
+  editingCategory,
   message,
 }: {
   brandId: string;
   rows: ScheduleRow[];
   writers: { id: string; name: string }[];
   editing: string | null;
+  /** The part of the editor to open (Issue, Update or Livestream) after an error there. */
+  editingCategory: ItemCategory | null;
   /** A save's message, shown on the row it is about (`at` = the publication id). */
   message: { at: string; error?: string; notice?: string } | null;
 }) {
@@ -405,7 +409,7 @@ function ScheduleList({
                   </>
                 ) : (
                   <span className="w-full text-muted lg:col-span-5 lg:w-auto">
-                    No schedule.{r.schedule?.note ? ` ${r.schedule.note}` : r.legacyFrequency ? ` Old frequency: “${r.legacyFrequency}”.` : ""} The planner shows no slots for it.
+                    {r.others.length ? "No issue schedule." : "No schedule."}{r.schedule?.note ? ` ${r.schedule.note}` : r.legacyFrequency ? ` Old frequency: “${r.legacyFrequency}”.` : ""}{r.others.length ? "" : " The planner shows no slots for it."}
                   </span>
                 )}
                 <span className="ml-auto lg:ml-0 lg:text-right">
@@ -414,12 +418,13 @@ function ScheduleList({
                       Editing ▴
                     </Link>
                   ) : (
-                    <Link href={href(r.id)} aria-label={`${s ? "Edit" : "Set"} the schedule of ${r.name}`} className="inline-flex min-h-11 items-center whitespace-nowrap rounded-md border border-line bg-white px-3.5 text-sm font-semibold hover:bg-canvas">
-                      {s ? "Edit" : "Set a schedule"}
+                    <Link href={href(r.id)} aria-label={`${s || r.others.length ? "Edit" : "Set"} the schedules of ${r.name}`} className="inline-flex min-h-11 items-center whitespace-nowrap rounded-md border border-line bg-white px-3.5 text-sm font-semibold hover:bg-canvas">
+                      {s || r.others.length ? "Edit" : "Set a schedule"}
                     </Link>
                   )}
                 </span>
               </div>
+              {r.others.length ? <p className="-mt-1.5 px-2 pb-3 text-xs text-muted">{r.others.join(" · ")}</p> : null}
               {message?.at === r.id ? (
                 <div className="px-2 pb-2">
                   <Flash error={message.error} notice={message.notice} />
@@ -427,11 +432,12 @@ function ScheduleList({
               ) : null}
               {open ? (
                 <div className="pb-3">
-                  <ScheduleEditor
+                  <ScheduleCategoryEditors
                     action={saveScheduleFromSettingsAction}
                     publicationId={r.id}
                     name={r.name}
-                    initial={r.schedule}
+                    schedules={r.schedules}
+                    open={editingCategory}
                     writerId={r.writerId}
                     writers={writers}
                     legacyFrequency={r.legacyFrequency}

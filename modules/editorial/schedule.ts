@@ -7,6 +7,7 @@
  * daylight-saving change can never move a slot to another day.
  */
 import { marketHoliday } from "@pubcommand/market/holidays";
+import { ITEM_CATEGORIES, ITEM_CATEGORY_PLURALS, type ItemCategory } from "./categories";
 import { addDays, isDay, weekday } from "./dates";
 
 export const SCHEDULE_KINDS = ["none", "weekdays", "weekly", "monthly", "custom"] as const;
@@ -126,6 +127,54 @@ export function parseSchedule(value: unknown): PublishingSchedule | null {
     endsOn: isDay(v.endsOn as string) ? (v.endsOn as string) : null,
     note: typeof v.note === "string" && v.note.trim() ? v.note.trim().slice(0, 500) : null,
   };
+}
+
+/**
+ * A publication's schedules, one per category (Issue, Update, Livestream), each optional. Stored as
+ * calendar_publications.publishing_schedule = { "issue": {…}, "update": {…}, "livestream": {…} } with only the
+ * categories that have one. An older value that is a single schedule (it has `kind`) is the Issue schedule.
+ */
+export type PublishingSchedules = Record<ItemCategory, PublishingSchedule | null>;
+
+export function emptySchedules(): PublishingSchedules {
+  return { issue: null, update: null, livestream: null };
+}
+
+/** The stored JSON → one schedule (or null) per category. */
+export function parseSchedules(value: unknown): PublishingSchedules {
+  const out = emptySchedules();
+  if (!value || typeof value !== "object" || Array.isArray(value)) return out;
+  const v = value as Record<string, unknown>;
+  if ("kind" in v) {
+    out.issue = parseSchedule(v);
+    return out;
+  }
+  for (const category of ITEM_CATEGORIES) out[category] = parseSchedule(v[category]);
+  return out;
+}
+
+/** Schedules → the JSON to store: only the categories that have one (null when none does). */
+export function schedulesJson(all: PublishingSchedules): Record<string, PublishingSchedule> | null {
+  const out: Record<string, PublishingSchedule> = {};
+  for (const category of ITEM_CATEGORIES) {
+    const s = all[category];
+    if (s) out[category] = s;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/** True when any category's schedule produces slots. */
+export function anySlots(all: PublishingSchedules | null | undefined): boolean {
+  return Boolean(all && ITEM_CATEGORIES.some((c) => hasSlots(all[c])));
+}
+
+/**
+ * Every category's schedule in plain words: "Weekly on Tuesday · Updates: Every day · Livestreams: Monthly on the
+ * 1st Monday". The Issue schedule comes first without a name; "No schedule" when none produces slots.
+ */
+export function schedulesWords(all: PublishingSchedules): string {
+  const parts = ITEM_CATEGORIES.filter((c) => hasSlots(all[c])).map((c) => (c === "issue" ? scheduleWords(all[c]) : `${ITEM_CATEGORY_PLURALS[c]}: ${scheduleWords(all[c])}`));
+  return parts.length ? parts.join(" · ") : "No schedule";
 }
 
 /** True when the schedule produces slots. */

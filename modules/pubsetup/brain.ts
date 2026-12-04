@@ -1,6 +1,7 @@
 import { EDITOR_FIELDS, EDITOR_ROLE_LABELS, PUBLICATION_FIELDS, PUBLICATION_STATUS_LABELS, asPairs, type FieldDef, type FieldValue } from "./fields";
 import type { ResolvedBranding } from "./branding";
-import { HOLIDAY_LABELS, hasSlots, parseSchedule, scheduleSummary, sendTimeLabel } from "../editorial/schedule";
+import { ITEM_CATEGORIES, ITEM_CATEGORY_PLURALS } from "../editorial/categories";
+import { HOLIDAY_LABELS, hasSlots, parseSchedules, scheduleSummary, sendTimeLabel } from "../editorial/schedule";
 
 /**
  * Facts: a flat field -> value snapshot of what people entered in Publication Setup.
@@ -82,10 +83,14 @@ export function publicationFacts(input: {
   const fields = collect(PUBLICATION_FIELDS, input.record);
   // Frequency follows the publishing schedule (or is the old text before one is set); the schedule in plain words.
   if (typeof input.record.frequency === "string" && input.record.frequency.trim()) fields.frequency = input.record.frequency.trim();
-  const schedule = parseSchedule(input.record.publishingSchedule);
-  if (hasSlots(schedule)) {
-    fields.schedule = [scheduleSummary(schedule), sendTimeLabel(schedule), HOLIDAY_LABELS[schedule.holidays].toLowerCase()].filter(Boolean).join(" · ");
-  }
+  // One schedule per category: "Issues: Weekdays, Mon–Fri · 7:00 a.m. ET · …; Updates: Every Tuesday".
+  const schedules = parseSchedules(input.record.publishingSchedule);
+  const words = ITEM_CATEGORIES.flatMap((c) => {
+    const schedule = schedules[c];
+    if (!hasSlots(schedule)) return [];
+    return [`${ITEM_CATEGORY_PLURALS[c]}: ${[scheduleSummary(schedule), sendTimeLabel(schedule), HOLIDAY_LABELS[schedule.holidays].toLowerCase()].filter(Boolean).join(" · ")}`];
+  });
+  if (words.length) fields.schedule = words.join("; ");
   const category = input.record.category as { name?: unknown } | null | undefined;
   if (category && typeof category.name === "string" && category.name) fields.category = category.name;
   // Its Pub type: the Publications record's type name (Front-end, Free…), read from there.

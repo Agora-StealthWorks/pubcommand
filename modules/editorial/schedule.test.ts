@@ -1,11 +1,17 @@
 import { describe, expect, it } from "vitest";
+import { ITEM_CATEGORIES, itemCategoryOf, parseItemCategory } from "./categories";
 import { isDay } from "./dates";
-import { buildPlanner, isLiveEventType, slotStatusOf, weekStart, type PlannerIssue } from "./planner";
+import { buildPlanner, isLiveEventType, slotStatusOf, weekStart, type PlannerIssue, type PlannerPublication } from "./planner";
 import {
+  anySlots,
   emptySchedule,
+  emptySchedules,
   frequencyLabel,
   nextSendDays,
   parseSchedule,
+  parseSchedules,
+  schedulesJson,
+  schedulesWords,
   scheduleFromForm,
   scheduleSummary,
   scheduleWords,
@@ -160,11 +166,47 @@ describe("schedule words (Settings → Calendar)", () => {
   });
 });
 
+describe("schedule categories (Issue, Update, Livestream)", () => {
+  it("parses one schedule per category; an old single schedule is the Issue schedule", () => {
+    expect(parseSchedules(null)).toEqual({ issue: null, update: null, livestream: null });
+    expect(parseSchedules({ kind: "weekly", days: [2] })).toMatchObject({ issue: { kind: "weekly", days: [2] }, update: null, livestream: null });
+    const all = parseSchedules({ issue: { kind: "weekdays" }, update: { kind: "weekly", days: [3] }, livestream: { kind: "nope" } });
+    expect(all).toMatchObject({ issue: { kind: "weekdays" }, update: { kind: "weekly", days: [3] }, livestream: null });
+    expect(schedulesJson(all)).toEqual({ issue: all.issue, update: all.update });
+    expect(schedulesJson(emptySchedules())).toBeNull();
+    expect(anySlots(all)).toBe(true);
+    expect(anySlots({ ...emptySchedules(), issue: sched({ kind: "none" }) })).toBe(false);
+  });
+
+  it("says every category in plain words, Issue first", () => {
+    const all = { issue: sched({ kind: "weekly", days: [2] }), update: sched({ kind: "weekdays" }), livestream: sched({ kind: "monthly", monthly: { mode: "nth", nth: 1, weekday: 1 } }) };
+    expect(schedulesWords(all)).toBe("Weekly on Tuesday · Updates: Weekdays · Livestreams: Monthly on the 1st Monday");
+    expect(schedulesWords({ ...all, issue: null })).toBe("Updates: Weekdays · Livestreams: Monthly on the 1st Monday");
+    expect(schedulesWords(emptySchedules())).toBe("No schedule");
+  });
+
+  it("reads categories from keys and labels; anything else is an Issue", () => {
+    expect(parseItemCategory("Update")).toBe("update");
+    expect(parseItemCategory("Live stream")).toBe("livestream");
+    expect(parseItemCategory("Bonus")).toBeNull();
+    expect(itemCategoryOf(null)).toBe("issue");
+    expect(itemCategoryOf("livestream")).toBe("livestream");
+    expect(ITEM_CATEGORIES).toEqual(["issue", "update", "livestream"]);
+  });
+});
+
 describe("the editorial planner", () => {
-  const td = { id: "p-td", code: "TD", name: "Trade of the Day", color: "#c4320a", schedule: sched({ kind: "weekdays", holidays: "skip" }) };
-  const wnm = { id: "p-wnm", code: "WNM", name: "Weekly Market Notes", color: "#1d4ed8", schedule: sched({ kind: "weekly", days: [2], holidays: "next" }) };
-  const tpu = { id: "p-tpu", code: "TPU", name: "The Pinnacle Update", color: "#333", schedule: sched({ kind: "monthly", monthly: { mode: "nth", nth: 2, weekday: 3 }, holidays: "next", aheadWeeks: 8 }) };
-  const issue = (over: Partial<PlannerIssue>): PlannerIssue => ({ id: Math.random().toString(36), publicationCode: "TD", mailDate: "2027-01-13", title: "x", status: "Planned", issueType: null, writer: null, subject: null, ...over });
+  const pub = (id: string, code: string, name: string, issueSchedule: PublishingSchedule | null, others: Partial<PlannerPublication["schedules"]> = {}): PlannerPublication => ({
+    id,
+    code,
+    name,
+    color: "#333",
+    schedules: { ...emptySchedules(), issue: issueSchedule, ...others },
+  });
+  const td = pub("p-td", "TD", "Trade of the Day", sched({ kind: "weekdays", holidays: "skip" }));
+  const wnm = pub("p-wnm", "WNM", "Weekly Market Notes", sched({ kind: "weekly", days: [2], holidays: "next" }));
+  const tpu = pub("p-tpu", "TPU", "The Pinnacle Update", sched({ kind: "monthly", monthly: { mode: "nth", nth: 2, weekday: 3 }, holidays: "next", aheadWeeks: 8 }));
+  const issue = (over: Partial<PlannerIssue>): PlannerIssue => ({ id: Math.random().toString(36), publicationCode: "TD", mailDate: "2027-01-13", title: "x", status: "Planned", category: "issue", writer: null, subject: null, ...over });
 
   it("matches issues to slots, shows extras and open slots, applies skips and holidays", () => {
     const planner = buildPlanner({
@@ -172,10 +214,10 @@ describe("the editorial planner", () => {
       issues: [
         issue({ mailDate: "2027-01-11", status: "Sent" }),
         issue({ mailDate: "2027-01-13", status: "Scheduled" }),
-        issue({ mailDate: "2027-01-13", status: "Drafting", issueType: "Bonus" }),
+        issue({ mailDate: "2027-01-13", status: "Drafting" }),
         issue({ publicationCode: "WNM", mailDate: "2027-01-12", status: "Scheduled" }),
       ],
-      skips: [{ id: "s1", publicationId: "p-td", date: "2027-01-20", reason: "Team offsite" }],
+      skips: [{ id: "s1", publicationId: "p-td", category: "issue", date: "2027-01-20", reason: "Team offsite" }],
       events: [
         { id: "e1", name: "Live trading session", eventType: "Editorial event", date: "2027-01-12", startTime: "13:00" },
         { id: "e2", name: "Sales webinar", eventType: "Sales event", date: "2027-01-12", startTime: null },
@@ -187,8 +229,8 @@ describe("the editorial planner", () => {
     const tdRow = planner.rows.find((r) => r.publication.code === "TD")!;
     expect(tdRow.cells["2027-01-11"]).toEqual([expect.objectContaining({ kind: "issue", status: "published", extra: false })]);
     expect(tdRow.cells["2027-01-13"]!.map((e) => (e.kind === "issue" ? `${e.status}:${e.extra}` : e.kind))).toEqual(["ready:false", "assigned:true"]);
-    expect(tdRow.cells["2027-01-14"]).toEqual([{ kind: "open", past: false, beyondHorizon: false }]);
-    expect(tdRow.cells["2027-01-18"]).toEqual([{ kind: "holiday", holiday: "Martin Luther King Jr. Day" }]);
+    expect(tdRow.cells["2027-01-14"]).toEqual([{ kind: "open", category: "issue", past: false, beyondHorizon: false }]);
+    expect(tdRow.cells["2027-01-18"]).toEqual([{ kind: "holiday", category: "issue", holiday: "Martin Luther King Jr. Day" }]);
     expect(tdRow.cells["2027-01-20"]).toEqual([expect.objectContaining({ kind: "skipped" })]);
     expect(planner.counts).toMatchObject({ slots: 9 + 2 + 1, published: 1, ready: 2, assigned: 1, extra: 1, skipped: 1, holidaySkipped: 1, liveEvents: 1 });
     // TD: 10 weekdays − the holiday = 9 slots: 11th and 13th filled, 20th skipped, 6 open (today included).
@@ -199,7 +241,7 @@ describe("the editorial planner", () => {
   });
 
   it("shows the next date when the range has no send, and keeps unscheduled publications with issues", () => {
-    const loose = { id: "p-x", code: "X", name: "Alerts", color: "#000", schedule: null };
+    const loose = pub("p-x", "X", "Alerts", null);
     const planner = buildPlanner({
       publications: [tpu, loose, { ...loose, id: "p-y", code: "Y" }],
       issues: [issue({ publicationCode: "X", mailDate: "2027-01-19" })],
@@ -214,11 +256,51 @@ describe("the editorial planner", () => {
   });
 
   it("marks past open slots and slots beyond the plan-ahead window", () => {
-    const planner = buildPlanner({ publications: [{ ...td, schedule: sched({ kind: "weekdays", holidays: "skip", aheadWeeks: 1 }) }], issues: [], skips: [], from: "2027-01-04", to: "2027-01-22", today: "2027-01-06" });
+    const planner = buildPlanner({ publications: [pub("p-td", "TD", "Trade of the Day", sched({ kind: "weekdays", holidays: "skip", aheadWeeks: 1 }))], issues: [], skips: [], from: "2027-01-04", to: "2027-01-22", today: "2027-01-06" });
     const cells = planner.rows[0]!.cells;
-    expect(cells["2027-01-05"]).toEqual([{ kind: "open", past: true, beyondHorizon: false }]);
-    expect(cells["2027-01-12"]).toEqual([{ kind: "open", past: false, beyondHorizon: false }]);
-    expect(cells["2027-01-13"]).toEqual([{ kind: "open", past: false, beyondHorizon: true }]);
+    expect(cells["2027-01-05"]).toEqual([{ kind: "open", category: "issue", past: true, beyondHorizon: false }]);
+    expect(cells["2027-01-12"]).toEqual([{ kind: "open", category: "issue", past: false, beyondHorizon: false }]);
+    expect(cells["2027-01-13"]).toEqual([{ kind: "open", category: "issue", past: false, beyondHorizon: true }]);
+  });
+
+  it("computes slots per category: a slot is filled only by an item of its category, skips are per category", () => {
+    // Weekly issue on Tuesday, updates every weekday, a livestream on the 1st Monday (Jan 4; Feb 1).
+    const pa = pub("p-pa", "PA", "Profit Alerts", sched({ kind: "weekly", days: [2], holidays: "next" }), {
+      update: sched({ kind: "weekdays", holidays: "skip" }),
+      livestream: sched({ kind: "monthly", monthly: { mode: "nth", nth: 1, weekday: 1 }, holidays: "keep" }),
+    });
+    const planner = buildPlanner({
+      publications: [pa],
+      issues: [
+        // An update on Tuesday fills the update slot, not the issue slot.
+        issue({ publicationCode: "PA", mailDate: "2027-01-05", category: "update", status: "Scheduled" }),
+        // A livestream on a day with no livestream slot is extra; the issue and update slots that day stay open.
+        issue({ publicationCode: "PA", mailDate: "2027-01-06", category: "livestream" }),
+      ],
+      skips: [{ id: "s-up", publicationId: "p-pa", category: "update", date: "2027-01-07", reason: null }],
+      from: "2027-01-04",
+      to: "2027-01-08",
+      today: "2027-01-04",
+    });
+    const cells = planner.rows[0]!.cells;
+    const show = (day: string) => (cells[day] ?? []).map((e) => (e.kind === "issue" ? `${e.issue.category}:${e.extra ? "extra" : e.status}` : e.kind === "open" ? `open:${e.category}` : e.kind === "skipped" ? `skipped:${e.skip.category}` : `${e.kind}:${e.category}`));
+    expect(show("2027-01-04")).toEqual(["open:update", "open:livestream"]);
+    expect(show("2027-01-05")).toEqual(["open:issue", "update:ready"]);
+    expect(show("2027-01-06")).toEqual(["open:update", "livestream:extra"]);
+    // The update skip leaves the issue schedule alone (no issue slot on Thursday anyway) and only skips the update.
+    expect(show("2027-01-07")).toEqual(["skipped:update"]);
+    expect(show("2027-01-08")).toEqual(["open:update"]);
+    expect(planner.counts).toMatchObject({ slots: 1 + 5 + 1, ready: 1, assigned: 1, extra: 1, skipped: 1, unplanned: 1 + 3 + 1 });
+    // An issue skip on the Tuesday does not touch the update slot that day.
+    const skipped = buildPlanner({ publications: [pa], issues: [], skips: [{ id: "s-is", publicationId: "p-pa", category: "issue", date: "2027-01-05", reason: null }], from: "2027-01-05", to: "2027-01-05", today: "2027-01-04" });
+    expect(skipped.rows[0]!.cells["2027-01-05"]!.map((e) => e.kind + (e.kind === "open" ? `:${e.category}` : ""))).toEqual(["skipped", "open:update"]);
+  });
+
+  it("shows a publication that only has an Update schedule, with the next update when the range has none", () => {
+    const up = pub("p-up", "UP", "Updates only", null, { update: sched({ kind: "monthly", monthly: { mode: "day", day: 20 }, holidays: "keep" }) });
+    const planner = buildPlanner({ publications: [up], issues: [], skips: [], from: "2027-01-04", to: "2027-01-08", today: "2027-01-04" });
+    expect(planner.rows).toHaveLength(1);
+    expect(planner.rows[0]!.nextDate).toBe("2027-01-20");
   });
 
   it("helpers", () => {

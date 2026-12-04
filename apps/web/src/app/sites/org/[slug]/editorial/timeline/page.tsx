@@ -7,6 +7,7 @@ import { BrandScopeSwitch } from "@/features/calendar/scope-switch";
 import { calendarBrands, itemHref } from "@/features/calendar/scope";
 import { listChannels, listPublications, loadRange } from "@/features/calendar/data";
 import { PubChip, StageLegend } from "@/features/calendar/ui";
+import { itemCategoryLabel } from "../../../../../../../../../modules/editorial/categories";
 import { addDays, diffDays, fmtDay, isDay, todayIn, weekday } from "../../../../../../../../../modules/editorial/dates";
 import { STAGE_COLORS, STAGE_LABELS, stageSpans, timelineBar } from "../../../../../../../../../modules/editorial/stages";
 
@@ -136,7 +137,7 @@ export default async function TimelinePage({ params, searchParams }: { params: P
                         prefetch={false}
                         key={i.id}
                         href={itemHref("issue", i.id, i.brandId, ctx.brand.id)}
-                        title={`${scope.all ? `${scope.nameOf(i.brandId)} · ` : ""}${fmtDay(i.mailDate)} · ${i.title}`}
+                        title={`${scope.all ? `${scope.nameOf(i.brandId)} · ` : ""}${fmtDay(i.mailDate)} · ${itemCategoryLabel(i.issueType)} · ${i.title}`}
                         className="absolute top-2 h-5 rounded-sm"
                         style={{ left: `${bar.left}%`, width: `max(${bar.width}%, 6px)`, background: pubColor.get(code) ?? STAGE_COLORS.issue }}
                       />

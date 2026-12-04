@@ -214,10 +214,14 @@ The MCP server is `POST /api/mcp`: Streamable HTTP, stateless, JSON responses. C
 `pubsetup.manage`, platform agents work in any organization and change things only at Platform Admin level
 (Publication Setup is admin work); a guru's photo can be given as `photo_url`; a publication's Pub type is
 `pub_type` (read in `list_publications` / `get_publication`, set with `create_publication` / `update_publication`,
-saved to its Publications record); a publication's publishing schedule is read with `get_publishing_schedule`
-(read) and set with `set_publishing_schedule` (admin: kind weekdays / weekly with days / monthly nth weekday or day /
-custom dates / none, holiday rule skip / next / keep, send time, plan-ahead weeks, start and end, notes, usual writer
-by guru name or id; it saves through Publication Setup's own schedule save, and the frequency word follows it).
+saved to its Publications record); a publication's publishing schedules (one per category: Issue, Update,
+Livestream, each optional) are read with `get_publishing_schedule` (read: `schedules.issue`, `schedules.update`,
+`schedules.livestream`, null when not scheduled, plus `summary`, `frequency` and `usual_writer`) and set with
+`set_publishing_schedule` (admin: `category` issue (default) / update / livestream, kind weekdays / weekly with days /
+monthly nth weekday or day / custom dates / none (on an update or livestream, none removes it), holiday rule skip /
+next / keep, send time, plan-ahead weeks, start and end, notes, usual writer by guru name or id (one per publication;
+left alone unless `writer` is sent, "" clears it); it saves through Publication Setup's own schedule save, replaces
+only that category's schedule, and the frequency word follows the Issue schedule).
 `set_publishing_schedule` follows the same rule as Settings → Calendar → Publishing schedules: an organization agent
 may use it with `pubsetup.manage` in the brand **or** Calendar settings (`canCalendarSettings`: `settings.manage` or
 `editorial.settings`, org-wide, Calendar app on). With two doors it has no single `permission`; `run` checks both,
@@ -441,7 +445,10 @@ tool shows up in review.
 - `calendar_create` / `calendar_update`: `kind` plus `fields` (only the fields sent change on an update). A repeating
   event (`repeat`) becomes a series; `series_scope` `following` changes this and every later occurrence. A new
   promo project gets a draft promo in the first stage unless `stage` names another; `copywriters` (member names) only
-  on create. Events and issues link to a project with `promo` (its id or title).
+  on create. Events and issues link to a project with `promo` (its id or title). An issue's `issueType` is its type:
+  `issue` (default), `update` or `livestream` (labels such as "Livestream" are accepted; anything else is refused);
+  it fills the matching slot in Calendar → Planner. `calendar_get` and `calendar_list` return it, `calendar_list`
+  filters by it (`issueType`), and `calendar_options` lists the three.
   `calendar_update` never moves a draft promo into the launch stage: it says to use `promo_go_live`.
 - Promo drafts (`features/agents/promo-draft-tools.ts`, organization agents only): `promo_drafts_list` (read: a
   project's drafts with uploader, date, note, score and the change since the previous draft; only the count and when

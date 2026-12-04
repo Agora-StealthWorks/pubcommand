@@ -115,7 +115,8 @@ model CalendarIssue {
   title           String
   subjectLines    String[]           @default([]) @map("subject_lines")
   status          String             @default("Planned")
-  issueType       String?            @map("issue_type")
+  /// The item's category: issue, update or livestream (modules/editorial/categories.ts; CHECK in the database).
+  issueType       String             @default("issue") @map("issue_type")
   writer          String?
   body            String?
   notes           String?
@@ -557,12 +558,14 @@ model EditorialScheduleSkip {
   brandId               String              @map("brand_id") @db.Uuid
   calendarPublicationId String              @map("calendar_publication_id") @db.Uuid
   publication           CalendarPublication @relation(fields: [calendarPublicationId], references: [id], onDelete: Cascade)
+  /// The schedule it skips: issue, update or livestream (CHECK in the database).
+  category              String              @default("issue")
   skipDate              DateTime            @map("skip_date") @db.Date
   reason                String?
   createdById           String?             @map("created_by_id") @db.Uuid
   createdAt             DateTime            @default(now()) @map("created_at")
 
-  @@unique([calendarPublicationId, skipDate])
+  @@unique([calendarPublicationId, category, skipDate])
   @@index([organizationId, brandId, skipDate])
   @@map("editorial_schedule_skips")
 }
