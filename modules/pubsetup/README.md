@@ -61,6 +61,8 @@ shape `PublishingSchedule` in `modules/editorial/schedule.ts`) and `schedule_wri
 brand's editors, `ON DELETE SET NULL`). The record page shows it in a **Publishing schedule** card; the Schedule page
 edits it (how often, which days, holiday rule, send time, plan-ahead weeks, usual writer, start/end, notes) with a live
 preview of the next four issues. The Calendar's Planner turns it into issue slots (`modules/editorial/README.md` → Planner).
+The same editor and save (`savePublicationSchedule`) also run from Settings → Calendar → Publishing schedules, which
+lists a brand's publications and their schedules for people with Calendar settings; it edits this same record.
 
 - **Frequency follows the schedule.** The free-text Frequency field is gone from the edit form (and from the console
   Publications profile). `calendar_publications.frequency` is now the schedule's plain word (Weekdays, Weekly, Several

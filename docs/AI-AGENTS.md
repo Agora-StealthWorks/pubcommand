@@ -218,6 +218,10 @@ saved to its Publications record); a publication's publishing schedule is read w
 (read) and set with `set_publishing_schedule` (admin: kind weekdays / weekly with days / monthly nth weekday or day /
 custom dates / none, holiday rule skip / next / keep, send time, plan-ahead weeks, start and end, notes, usual writer
 by guru name or id; it saves through Publication Setup's own schedule save, and the frequency word follows it).
+`set_publishing_schedule` follows the same rule as Settings → Calendar → Publishing schedules: an organization agent
+may use it with `pubsetup.manage` in the brand **or** Calendar settings (`canCalendarSettings`: `settings.manage` or
+`editorial.settings`, org-wide, Calendar app on). With two doors it has no single `permission`; `run` checks both,
+and its app for Custom agents' Manage check is Publication Setup (`area: "pubsetup"`).
 `frequency` is no longer a publication field: `create_publication` / `update_publication` still accept it and keep it
 as the old note while the publication has no schedule with slots, and otherwise leave it alone and say so; see
 `modules/pubsetup/README.md`) and the Brain (`search_brain`, `read_brain_note`, `list_brain_notes`,

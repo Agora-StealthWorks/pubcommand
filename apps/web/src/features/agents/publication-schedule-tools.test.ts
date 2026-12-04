@@ -60,6 +60,42 @@ describe("publication tools and the publishing schedule", () => {
     await expect(run("set_publishing_schedule", { publication: ids.pub, kind: "weekly", days: [] })).rejects.toThrow(/at least one day/);
   });
 
+  it("set_publishing_schedule has two doors for organization agents: pubsetup.manage or Calendar settings", async () => {
+    const subject = (grants: string[]) => ({
+      userId: ids.user,
+      organizationId: ids.org,
+      roleId: "r",
+      membershipBrandId: null,
+      membershipWorkspaceId: null,
+      grants: grants.map((permission) => ({ permission, effect: "allow", brandId: null, workspaceId: null, roleId: "r" })),
+      exclusions: [],
+      entitledModuleIds: ["pubsetup", "editorial", "settings"],
+      permissionModules: { "pubsetup.manage": "pubsetup", "editorial.settings": "editorial", "settings.manage": "settings", "editorial.read": "editorial" },
+    });
+    const orgCtx = (grants: string[]) =>
+      ({
+        scope: "organization",
+        level: "org_admin",
+        effects: ["read", "write", "delete", "admin"],
+        organization: { id: ids.org, slug: `ps-${S}`, name: `Schedule tools ${S}` },
+        brands: [{ id: ids.brand, name: "Schedule tools", slug: `ps-${S}` }],
+        agent: { id: randomUUID(), name: "Org schedule agent", platform: "grok", userId: ids.user, ownerUserId: "o" },
+        subject: subject(grants),
+      }) as unknown as AgentContext;
+    const setTool = tool("set_publishing_schedule");
+    const args = { publication: ids.pub, kind: "weekly", days: ["Thursday"], reason: "test" };
+
+    for (const door of [["pubsetup.manage"], ["editorial.settings"], ["settings.manage"]]) {
+      expect(setTool.available(orgCtx(door)), door[0]).toBe(true);
+      const saved = (await setTool.run(orgCtx(door), args)).data as Record<string, unknown>;
+      expect(saved, door[0]).toMatchObject({ schedule: "Every Thursday" });
+    }
+    expect(setTool.available(orgCtx(["editorial.read"]))).toBe(false);
+    await expect(setTool.run(orgCtx(["editorial.read"]), args)).rejects.toThrow(/permission to change publishing schedules/);
+    // Calendar settings does not open the rest of Publication Setup.
+    await expect(tool("update_publication").run(orgCtx(["editorial.settings"]), { publication: ids.pub, fields: { tagline: "x" }, reason: "test" })).rejects.toThrow(/pubsetup.manage/);
+  });
+
   it("once there is a schedule, frequency sent to update_publication is left alone (never an error)", async () => {
     const saved = await run("update_publication", { publication: ids.pub, fields: { frequency: "Daily", tagline: "Tuesdays" } });
     expect(String(saved.message)).toMatch(/follows the publishing schedule/);

@@ -8,14 +8,15 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * Saves a publication's publishing schedule (Publication Setup → the record → Publishing schedule).
  * The schedule lives on the Publication Setup record; `frequency` is recomputed from it here, so
  * websites and Brain notes that read the frequency word follow the schedule. The usual writer must be
- * one of the brand's editors. The caller has checked pubsetup.manage in this brand.
+ * one of the brand's editors. The caller has checked pubsetup.manage in this brand (Publication Setup) or Calendar
+ * settings (Settings → Calendar → Publishing schedules: settings.manage or editorial.settings).
  */
-export async function savePublicationSchedule(scope: PubsetupScope, publicationId: string, form: FormLike): Promise<{ ok: true; summary: string } | { ok: false; error: string }> {
+export async function savePublicationSchedule(scope: PubsetupScope, publicationId: string, form: FormLike): Promise<{ ok: true; summary: string } | { ok: false; error: string; /** The publication is not in this brand (or gone). */ notFound?: true }> {
   const db = tenantDb(scope.organizationId);
   const pub = UUID.test(publicationId)
     ? await db.calendarPublication.findFirst({ where: { id: publicationId, brandId: scope.brandId, deletedAt: null }, select: { id: true, frequency: true, publishingSchedule: true } })
     : null;
-  if (!pub) return { ok: false, error: "That publication no longer exists." };
+  if (!pub) return { ok: false, error: "That publication no longer exists.", notFound: true };
   const parsed = scheduleFromForm(form);
   if (!parsed.ok) return parsed;
   const schedule = parsed.schedule;

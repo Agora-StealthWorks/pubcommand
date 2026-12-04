@@ -47,6 +47,8 @@ The publishing schedule says how often the publication sends. The Calendar's **P
 
 Tip: a publication that sends only when there is something to send (alerts) can stay on **No schedule**: the Planner shows no slots for it.
 
+Tip: to see and change every publication's schedule for a brand in one list, use **Settings → Calendar → Publishing schedules**. It is the same schedule.
+
 ## Add or change its editor
 
 1. Open the **Editors** tab to add an editor and their photo.
