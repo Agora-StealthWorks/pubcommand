@@ -9,6 +9,8 @@ vi.mock("../calendar/sync/soon", () => ({ syncCalendarsSoon: () => undefined }))
 // The research server actions run as `acting.viewer` (no request here); the agent check is a no-op for a person.
 const acting: { viewer: ReturnType<typeof viewer> | null } = { viewer: null };
 vi.mock("./context", async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), researchContext: async () => ({ ok: true, viewer: acting.viewer }) }));
+// Staff deleting a Master Brain note in the console (the console's own staff check is not under test here).
+vi.mock("../main-brain/staff", async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), requireBrainStaff: async () => ({ userId: ids.owner, email: "staff@example.com", role: "SUPER_ADMIN" }) }));
 vi.mock("@/lib/auth", async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), assertAgentMay: async () => undefined }));
 
 /**
@@ -264,6 +266,39 @@ describe("research links and the owner-only rule", () => {
     const own = await runFormAction(saveResearchLinks, form({ projectId: id, promoProjectId: "", back: `/research/${id}?tab=settings` }));
     expect(own.message).toMatch(/Only you can see it/);
     expect(new URL(own.location!, "http://x").pathname).toBe(`/research/${id}`);
+    await t.researchProject.updateMany({ where: { id }, data: { deletedAt: new Date() } });
+  });
+
+  it("never brings back a Master Brain copy that staff restored and then deleted themselves", async () => {
+    const { refreshBrainNote, brainSourceRef } = await import("./server");
+    const { restoreNotes } = await import("../agents/platform-org-tools");
+    const { deleteMainNote } = await import("../main-brain/actions");
+    const { runFormAction } = await import("../agents/action-redirect");
+    const t = tenantDb(ids.org);
+    const id = (await t.researchProject.create({ data: { organizationId: ids.org, brandId: ids.brand, ownerId: ids.owner, name: "Staff-owned copy", shareWithBrain: true, ideaId: ids.idea } })).id;
+    const ref = brainSourceRef(id);
+    const master = await rawPrisma().mainBrainNote.create({
+      data: { key: `learned:${ids.org}:${ref}`, title: "Copy staff keep", slug: `staff-keep-${suffix}`, body: "old", origin: "LEARNED", source: "research-extractor", originOrganizationId: ids.org, originSourceRef: ref },
+    });
+    const read = () => rawPrisma().mainBrainNote.findUnique({ where: { id: master.id }, select: { deletedAt: true, originMeta: true } });
+    const brand = { name: "Links Brand" };
+    // 1. The research is owner-only: the copy is retired with the marker.
+    await refreshBrainNote({ organizationId: ids.org, projectId: id, brand, actorId: ids.owner });
+    expect((await read())?.deletedAt).not.toBeNull();
+    expect(JSON.stringify((await read())?.originMeta)).toContain("retiredBy");
+    // 2. Staff restore it (console / restore_notes): the marker goes.
+    expect(await restoreNotes({ kind: "master", organizationId: null, noteIds: [master.id] })).toBe(1);
+    expect(JSON.stringify((await read())?.originMeta ?? {})).not.toContain("retiredBy");
+    // 3. Staff delete it themselves.
+    const form = new FormData();
+    form.set("noteId", master.id);
+    expect(await runFormAction(deleteMainNote, form)).toMatchObject({ ok: true });
+    expect((await read())?.deletedAt).not.toBeNull();
+    // 4. The research teaches again (the idea is unlinked): staff's delete stands.
+    await t.researchProject.updateMany({ where: { id }, data: { ideaId: null } });
+    await refreshBrainNote({ organizationId: ids.org, projectId: id, brand, actorId: ids.owner });
+    expect((await read())?.deletedAt).not.toBeNull();
+    expect(await t.knowledgePage.count({ where: { sourceRef: ref, deletedAt: null } })).toBe(1);
     await t.researchProject.updateMany({ where: { id }, data: { deletedAt: new Date() } });
   });
 

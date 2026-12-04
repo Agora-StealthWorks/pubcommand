@@ -7,6 +7,7 @@ import { syncPushDown } from "../main-brain/push";
 import type { AgentContext } from "./context";
 import { ToolError, UUID, str, type Tool } from "./tool-kit";
 import { onOrgBrandCreated, onOrgBrandDeleted, onOrgBrandRenamed } from "../publications/org-brand";
+import { clearRetiredMarker } from "../main-brain/retired-marker";
 
 /**
  * Platform Admin agents: restructure organizations and their Brains.
@@ -132,7 +133,12 @@ async function auditNotes(ctx: AgentContext, action: "deleted" | "restored", kin
 export async function restoreNotes(input: { kind: NoteKind; organizationId: string | null; noteIds: string[] }): Promise<number> {
   if (input.noteIds.length === 0) return 0;
   if (input.kind === "master") {
-    const restored = await mainBrain((tx) => tx.mainBrainNote.updateMany({ where: { id: { in: input.noteIds }, deletedAt: { not: null } }, data: { deletedAt: null } }));
+    const restored = await mainBrain(async (tx) => {
+      const out = await tx.mainBrainNote.updateMany({ where: { id: { in: input.noteIds }, deletedAt: { not: null } }, data: { deletedAt: null } });
+      // A staff restore owns the note from now on: research never restores (or re-retires by marker) it again.
+      await clearRetiredMarker(tx, input.noteIds);
+      return out;
+    });
     const pushed = await mainBrain((tx) => tx.mainBrainNote.findMany({ where: { id: { in: input.noteIds }, pushScope: { not: "NONE" } }, select: { id: true } }));
     if (pushed.length) await syncPushDown({ noteIds: pushed.map((n) => n.id) }).catch((error: unknown) => console.error("[agents] push-down after restore failed", error));
     return restored.count;
@@ -385,7 +391,10 @@ export const PLATFORM_ORG_TOOLS: Tool[] = [
         if (notes.length > MAX_NOTES) throw new ToolError(`More than ${MAX_NOTES} notes match; narrow it down.`);
         if (args.dry_run === true) return { data: { would_delete: notes.length, sample: notes.slice(0, 15).map((n) => ({ id: n.id, title: n.title })) } };
         const noteIds = notes.map((n) => n.id);
-        await mainBrain((tx) => tx.mainBrainNote.updateMany({ where: { id: { in: noteIds } }, data: { deletedAt: new Date(), updatedById: ctx.agent.userId } }));
+        await mainBrain(async (tx) => {
+          await tx.mainBrainNote.updateMany({ where: { id: { in: noteIds } }, data: { deletedAt: new Date(), updatedById: ctx.agent.userId } });
+          await clearRetiredMarker(tx, noteIds);
+        });
         const pushed = notes.filter((n) => n.pushScope !== "NONE" || n.pushedAt).map((n) => n.id);
         if (pushed.length) await syncPushDown({ noteIds: pushed }).catch((error: unknown) => console.error("[agents] push-down after delete failed", error));
         await auditNotes(ctx, "deleted", "master", null, noteIds, reason);

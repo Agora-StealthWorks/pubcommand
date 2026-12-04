@@ -22,12 +22,20 @@ Research Extractor projects link to a Big Idea and/or a promo project, by id (`r
 - **Moving the link**: sending the idea's copy platform sets the promo project on the idea's research in the same
   transaction; the research then follows the project (everyone who can open the project may read it). While the
   promo is a draft the research stays out of the Brain and Usage; it is taught when the promo goes live (hooked into
-  the project's `teachProject`). A Master Brain copy of a removed research note is soft-deleted.
-- **Sharing safety**: linking an idea turns the public link off; unlinking says plainly what turns back on (admins,
-  shares, the Brain) and leaves the public link off. New project with a picked link checks first and creates the
-  research with its links in one step. A super admin's view of owner-only research is labelled "Owner-only (you are
-  viewing as super admin)" and logged on the platform audit log (`research_project.viewed`); the bypass covers
-  owner-only research only. Taking a project off the Calendar clears its research's project link and keeps
-  the idea link (owner-only again). Linking an idea whose platform was already sent puts the research on its project.
+  the project's `teachProject`). When research leaves the Brain, a Master Brain copy learned from its note is
+  soft-deleted and marked (`origin_meta.retiredBy`); when the research teaches again, only marked copies are restored.
+  Any other restore or delete of a Master Brain note (console, `restore_notes`, `delete_notes`) clears the marker, so
+  a note staff deleted themselves stays deleted.
+- **Sharing safety**: any link change that leaves the research owner-only turns its public link off, and unlinking
+  never turns it back on. While research is owner-only the server refuses new shares and turning the public link on
+  (turning it off still works), and Sharing & settings shows one line instead of those cards. Unlinking says plainly
+  what turns back on (admins, shares, the Brain). An admin whose unlink makes research owner-only is told "Now only
+  its owner can see it" and sent back to the research list (the page is no longer theirs to open); the idea's owner is
+  told "Only you can see it". New project with a picked link checks first and creates the research with its links in
+  one step. A super admin's view of owner-only research is labelled "Owner-only (you are viewing as super admin)" and
+  logged on the platform audit log (`research_project.viewed`); the bypass covers owner-only research only.
+- **Removing a project**: taking a project off the Calendar clears its research's project link and keeps the idea
+  link (owner-only again, public link off). Linking an idea whose platform was already sent puts the research on its
+  project.
 - **AI agents**: `list_linked_research`, `link_research`, `unlink_research`; `get_research_project` shows the links
   and `owner_only`.

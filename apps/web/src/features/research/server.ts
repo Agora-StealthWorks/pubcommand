@@ -23,6 +23,7 @@ import {
 import { CONDENSE_MAX_INPUT, CONDENSE_MIN_CARDS, CONDENSE_SCHEMA, CONDENSE_SYSTEM, condensePrompt, condenseTarget, planCondense, relinkPlan, type CondenseAnswer, type CondenseInputCard } from "../../../../../modules/research/condense";
 import { nextPosition } from "../../../../../modules/research/outline";
 import { LINK_SELECT, rowKeptFromBrain } from "./visibility";
+import { RESEARCH_RETIRED_BY } from "../main-brain/retired-marker";
 
 type Brand = { name: string; niche?: string | null; audience?: string | null; complianceNotes?: string | null };
 type RunInput = { organizationId: string; projectId: string; brand: Brand; actorId: string | null };
@@ -226,8 +227,8 @@ export async function removeBrainNote(organizationId: string, projectId: string)
     .catch((error) => console.error("[research] could not retire the Master Brain copy", error));
 }
 
-/** Marks a Master Brain copy that removeBrainNote retired (and only those are restored). */
-const RETIRED_BY = "research-left-brain";
+/** Marks a Master Brain copy that removeBrainNote retired (and only those are restored; other restores and deletes clear it). */
+const RETIRED_BY = RESEARCH_RETIRED_BY;
 
 function metaObject(meta: Prisma.JsonValue | null): Record<string, Prisma.JsonValue> {
   return meta && typeof meta === "object" && !Array.isArray(meta) ? { ...(meta as Record<string, Prisma.JsonValue>) } : {};

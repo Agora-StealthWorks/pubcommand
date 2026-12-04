@@ -15,6 +15,7 @@ import { asNiche, planMainFromZip, runMainVaultImport } from "./import";
 import { uniqueMainSlug } from "./learn";
 import { syncPushDown } from "./push";
 import { requireBrainStaff } from "./staff";
+import { clearRetiredMarker } from "./retired-marker";
 
 const TITLE_MAX = 200;
 const BODY_MAX = 1_000_000;
@@ -105,7 +106,11 @@ export async function updateMainNote(formData: FormData) {
 export async function deleteMainNote(formData: FormData) {
   const staff = await requireBrainStaff();
   const note = await liveNote(formData);
-  await mainBrain((tx) => tx.mainBrainNote.update({ where: { id: note.id }, data: { deletedAt: new Date(), updatedById: staff.userId } }));
+  await mainBrain(async (tx) => {
+    await tx.mainBrainNote.update({ where: { id: note.id }, data: { deletedAt: new Date(), updatedById: staff.userId } });
+    // Deleted by staff: research teaching again never brings it back.
+    await clearRetiredMarker(tx, [note.id]);
+  });
   await appendPlatformAudit({ actorId: staff.userId, action: "main_brain.note.deleted", targetType: "main_brain_note", targetId: note.id });
   // A deleted note is withdrawn from every brand it was pushed to.
   if (note.pushScope !== "NONE" || note.pushedAt) resyncAfter(note.id);
