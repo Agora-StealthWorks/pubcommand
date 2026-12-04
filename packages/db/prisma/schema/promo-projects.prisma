@@ -24,6 +24,7 @@ model PromoProjectStage {
   projects       PromoProject[]
 
   @@unique([organizationId, name])
+  @@unique([id, organizationId])
   @@index([organizationId, sortOrder])
   @@map("promo_project_stages")
 }
@@ -32,7 +33,7 @@ model PromoProjectStage {
 model PromoProject {
   id                    String                 @id @default(uuid()) @db.Uuid
   organizationId        String                 @map("organization_id") @db.Uuid
-  /// Always the promo's brand (composite foreign key to promos(id, brand_id), ON UPDATE CASCADE).
+  /// Always the promo's brand and organization (composite foreign keys to promos, ON UPDATE CASCADE).
   brandId               String                 @map("brand_id") @db.Uuid
   promoId               String                 @unique @map("promo_id") @db.Uuid
   promo                 Promo                  @relation(fields: [promoId, brandId], references: [id, brandId], onDelete: Cascade, onUpdate: Cascade)
@@ -43,8 +44,6 @@ model PromoProject {
   copyOpenedAt          DateTime?              @map("copy_opened_at")
   /// The person who owns the drafts (sees them before they open). Null when that user is gone.
   ownerId               String?                @map("owner_id") @db.Uuid
-  /// Copywriters who are not PubCommand users, as typed (names only; users are in promo_project_people).
-  outsideCopywriters    String[]               @default([]) @map("outside_copywriters")
   format                String?
   targetedDate          DateTime?              @map("targeted_date") @db.Date
   launchDate            DateTime?              @map("launch_date") @db.Date
@@ -72,13 +71,16 @@ model PromoProject {
   research              ResearchProject[]
 
   @@unique([promoId, brandId])
+  @@unique([id, organizationId])
+  @@unique([id, brandId])
   @@index([organizationId, brandId, stageId])
   @@index([organizationId, launchDate])
   @@index([ownerId])
   @@map("promo_projects")
 }
 
-/// People on a project: copywriter (sees and edits drafts), editor or viewer (shared by the owner).
+/// People on a project: copywriter (sees and edits drafts), editor or viewer (shared by the owner). Copywriters who
+/// are not PubCommand users are registry gurus linked to the promo (promo_gurus, role copywriter), never typed names.
 model PromoProjectPerson {
   id             String       @id @default(uuid()) @db.Uuid
   organizationId String       @map("organization_id") @db.Uuid
@@ -119,7 +121,6 @@ model PromoProjectActivity {
 model PromoDraft {
   id             String       @id @default(uuid()) @db.Uuid
   organizationId String       @map("organization_id") @db.Uuid
-  brandId        String       @map("brand_id") @db.Uuid
   projectId      String       @map("project_id") @db.Uuid
   project        PromoProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
   versionNo      Int          @map("version_no")
@@ -161,6 +162,7 @@ model CopyIdea {
   platforms      CopyPlatform[]
   research       ResearchProject[]
 
+  @@unique([id, organizationId])
   @@index([organizationId, ownerId, deletedAt])
   @@map("copy_ideas")
 }
@@ -194,6 +196,7 @@ model CopyPlatform {
   deletedAt      DateTime?          @map("deleted_at")
   gurus          CopyPlatformGuru[]
 
+  @@unique([id, organizationId])
   @@index([organizationId, brandId, status])
   @@index([projectId])
   @@index([ideaId])

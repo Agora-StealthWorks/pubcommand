@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { execSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PrismaClient } from "@prisma/client";
 
@@ -44,7 +45,7 @@ describe("promo projects and copy tools tables", () => {
     ids.publisher = (await db.ispyPublisher.create({ data: { name: `Pub ${suffix}` } })).id;
     ids.publication = (await db.ispyPublication.create({ data: { publisherId: ids.publisher, name: `Publication ${suffix}`, code: `X${suffix.toUpperCase()}` } })).id;
     ids.guru = (await db.ispyGuru.create({ data: { name: `Guru ${suffix}` } })).id;
-    // Organizations created after the migration get their stages from the seed function (the app calls it).
+    // Organizations created after the migration get their stages from the seed function (provisionOrganization calls it).
     await seed(ids.org);
     await seed(ids.other);
   });
@@ -80,13 +81,21 @@ describe("promo projects and copy tools tables", () => {
     await expect(promo(ids.brand, ids.org, { lifecycle: "draft", visibility: "all", visibilitySource: "draft" })).rejects.toThrow();
     await expect(promo(ids.brand, ids.org, { lifecycle: "paused" })).rejects.toThrow();
     const draft = await promo(ids.brand, ids.org, { lifecycle: "draft", visibility: "organization", visibilitySource: "draft" });
+    // A launched promo can never keep the draft visibility.
+    await expect(db.promo.update({ where: { id: draft.id }, data: { lifecycle: "live" } })).rejects.toThrow();
     // Launch: back to the default visibility.
     const launched = await db.promo.update({ where: { id: draft.id }, data: { lifecycle: "live", visibility: null, visibilitySource: "default" } });
     expect(launched.lifecycle).toBe("live");
   });
 
-  it("a project always has its promo's brand and is removed with its promo", async () => {
+  it("a project always has its promo's brand and organization and is removed with its promo", async () => {
     const [stage] = await stages(ids.org);
+    const [otherStage] = await stages(ids.other);
+    const elsewhere = await promo(ids.otherBrand, ids.other, { lifecycle: "draft", visibility: "organization", visibilitySource: "draft" });
+    // Another organization's promo, or another organization's stage, cannot be linked by id.
+    await expect(db.promoProject.create({ data: { organizationId: ids.org, brandId: ids.otherBrand, promoId: elsewhere.id, stageId: stage!.id } })).rejects.toThrow();
+    const mine = await promo(ids.brand, ids.org, { lifecycle: "draft", visibility: "organization", visibilitySource: "draft" });
+    await expect(db.promoProject.create({ data: { organizationId: ids.org, brandId: ids.brand, promoId: mine.id, stageId: otherStage!.id } })).rejects.toThrow();
     const p = await promo(ids.brand, ids.org, { lifecycle: "draft", visibility: "organization", visibilitySource: "draft" });
     await expect(db.promoProject.create({ data: { organizationId: ids.org, brandId: ids.brand2, promoId: p.id, stageId: stage!.id } })).rejects.toThrow();
     const project = await db.promoProject.create({ data: { organizationId: ids.org, brandId: ids.brand, promoId: p.id, stageId: stage!.id, ownerId: ids.user } });
@@ -97,8 +106,10 @@ describe("promo projects and copy tools tables", () => {
     await expect(db.promoProjectStage.delete({ where: { id: stage!.id } })).rejects.toThrow();
     await db.promoProjectPerson.create({ data: { organizationId: ids.org, projectId: project.id, userId: ids.user, role: "copywriter" } });
     await expect(db.promoProjectPerson.create({ data: { organizationId: ids.org, projectId: project.id, userId: ids.user, role: "owner" } })).rejects.toThrow();
-    await db.promoDraft.create({ data: { organizationId: ids.org, brandId: ids.brand2, projectId: project.id, versionNo: 1, label: "Draft 1", source: "pasted", text: "Dear reader" } });
-    await expect(db.promoDraft.create({ data: { organizationId: ids.org, brandId: ids.brand2, projectId: project.id, versionNo: 1, label: "Again", source: "pasted", text: "x" } })).rejects.toThrow();
+    await db.promoDraft.create({ data: { organizationId: ids.org, projectId: project.id, versionNo: 1, label: "Draft 1", source: "pasted", text: "Dear reader" } });
+    await expect(db.promoDraft.create({ data: { organizationId: ids.org, projectId: project.id, versionNo: 1, label: "Again", source: "pasted", text: "x" } })).rejects.toThrow();
+    // A child row cannot claim another organization.
+    await expect(db.promoDraft.create({ data: { organizationId: ids.other, projectId: project.id, versionNo: 2, label: "Other", source: "pasted", text: "x" } })).rejects.toThrow();
     await db.promo.delete({ where: { id: p.id } });
     expect(await db.promoProject.count({ where: { id: project.id } })).toBe(0);
     expect(await db.promoDraft.count({ where: { projectId: project.id } })).toBe(0);
@@ -113,7 +124,7 @@ describe("promo projects and copy tools tables", () => {
     const platform = await db.copyPlatform.create({
       data: { ...o, authorId: ids.user, ideaId: idea.id, workingTitle: "Pinnacle", publicationId: ids.publication, sections: { big_idea: "…" }, gurus: { create: { organizationId: ids.org, guruId: ids.guru } } },
     });
-    // Sending needs a project and a version.
+    // Sending needs a version number and a send time.
     await expect(db.copyPlatform.update({ where: { id: platform.id }, data: { status: "sent", sentAt: new Date() } })).rejects.toThrow();
 
     const [stage] = await stages(ids.org);
@@ -129,10 +140,29 @@ describe("promo projects and copy tools tables", () => {
     await expect(db.copyPlatform.create({ data: { ...o, projectId: project.id, versionNo: 1 } })).rejects.toThrow();
     await db.copyPlatform.create({ data: { ...o, projectId: project.id, versionNo: 2 } });
 
+    // A sent platform follows its project's brand.
+    await db.promo.update({ where: { id: p.id }, data: { brandId: ids.brand2 } });
+    expect((await db.copyPlatform.findUniqueOrThrow({ where: { id: platform.id } })).brandId).toBe(ids.brand2);
+    await db.promo.update({ where: { id: p.id }, data: { brandId: ids.brand } });
     const research = await db.researchProject.create({ data: { ...o, ownerId: ids.user, name: "Fry research", ideaId: idea.id, promoProjectId: project.id } });
+    await expect(
+      db.researchProject.create({ data: { organizationId: ids.other, brandId: ids.otherBrand, ownerId: ids.user, name: "Elsewhere", promoProjectId: project.id } }),
+    ).rejects.toThrow();
     await db.copyIdea.delete({ where: { id: idea.id } });
     expect((await db.researchProject.findUniqueOrThrow({ where: { id: research.id } })).ideaId).toBeNull();
     expect((await db.copyPlatform.findUniqueOrThrow({ where: { id: platform.id } })).ideaId).toBeNull();
+    // Removing the promo removes the project; its platforms stay, without the project.
+    await db.promo.delete({ where: { id: p.id } });
+    const kept = await db.copyPlatform.findUniqueOrThrow({ where: { id: platform.id } });
+    expect(kept.projectId).toBeNull();
+    expect(kept.organizationId).toBe(ids.org);
+    expect((await db.researchProject.findUniqueOrThrow({ where: { id: research.id } })).promoProjectId).toBeNull();
+  });
+
+  it("gives existing Admin roles the View promo drafts permission", () => {
+    const sql = readFileSync(new URL("../prisma/schema/migrations/20261204120000_promo_projects_copy_tools/migration.sql", import.meta.url), "utf8");
+    expect(sql).toMatch(/INSERT INTO platform_role_template_grants[\s\S]*'editorial\.drafts\.view_all'[\s\S]*WHERE slug = 'admin'/);
+    expect(sql).toMatch(/INSERT INTO role_permissions[\s\S]*'editorial\.drafts\.view_all'[\s\S]*FROM roles WHERE slug = 'admin'/);
   });
 
   it("every new table is isolated by organization for a non-superuser role", async () => {

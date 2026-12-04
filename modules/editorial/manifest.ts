@@ -23,7 +23,7 @@ export const manifest = defineModule({
     { key: "editorial.publish", description: "Publish editorial items" },
     {
       key: "editorial.drafts.view_all",
-      description: "View promo drafts: read every promo project's draft copy before it reaches the stage that opens it (CUB)",
+      description: "View promo drafts: read every promo project's draft copy before the project reaches the stage that opens it",
       access: "admin",
     },
   ],

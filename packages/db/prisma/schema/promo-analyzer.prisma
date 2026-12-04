@@ -91,6 +91,7 @@ model Promo {
   codes              PromoCode[]
 
   @@unique([id, brandId])
+  @@unique([id, organizationId])
   @@index([organizationId, brandId, createdAt])
   @@index([copiedFromId])
   @@index([ownership])

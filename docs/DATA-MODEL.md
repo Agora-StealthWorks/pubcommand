@@ -18,11 +18,11 @@ The rule for coding agents is in `AGENTS.md` ("One record per real thing").
 | Publication Setup details (description, offers, logo) | `calendar_publications`. A registry publication points at its record (`linked_calendar_publication_id`); the record's name and code are a cache of the registry's, kept in sync both ways (below) | Publication Setup (name and code: either place) |
 | Sales | Reporting's `sales_records` | Console → Reporting |
 | Promo results | `promo_pulls` (computed from sales) | Computed by the Promo Model |
-| Promo project (a promo's planning: stage, dates, people) | `promo_projects`, one-to-one with its promo (`promo_id`) | Calendar → Promo projects |
-| Draft copy of a promo | `promo_drafts` (the project's versions until launch) | The promo project page |
-| Big idea | `copy_ideas` (private to its owner) | Copy tools → Big Ideas |
-| Copy platform | `copy_platforms` (one row per version) | Copy tools → Copy platforms |
-| Promo project stages | `promo_project_stages` (per organization) | Organization Settings → Calendar |
+| Promo project (a promo's planning: stage, dates, people) | `promo_projects`, one-to-one with its promo (`promo_id`) | Calendar → Promo projects (coming: tables only so far) |
+| Draft copy of a promo | `promo_drafts` (the project's versions until launch) | The promo project page (coming) |
+| Big idea | `copy_ideas` (private to its owner) | Copy tools → Big Ideas (coming) |
+| Copy platform | `copy_platforms` (one row per version) | Copy tools → Copy platforms (coming) |
+| Promo project stages | `promo_project_stages` (per organization) | Organization Settings → Calendar (coming) |
 | Staff and users | `users` (with `platform_staff` and organization memberships) | Console → Users; organization Settings |
 
 ## The rules
@@ -61,7 +61,8 @@ The rule for coding agents is in `AGENTS.md` ("One record per real thing").
 
 ## Promo projects, drafts and Copy tools
 
-The path of a promo from idea to launch (plan: `docs/agent-log/2026-12-04-calendar-copy-tools-plan.md`):
+The tables below exist; the pages that use them are being built (Copy tools first, then the Calendar's Promo projects).
+Until then nothing in the app reads or writes them. The path of a promo from idea to launch:
 
 1. **Big idea** (`copy_ideas`): a person's private note, about a paragraph (at most 2,000 characters), with the
    registry publication it is for (`publication_id`). Only its owner (and a platform super admin) reads it: never other
@@ -77,20 +78,27 @@ The path of a promo from idea to launch (plan: `docs/agent-log/2026-12-04-calend
    or gurus of its own (it reads the promo's). Its `brand_id` is always the promo's (composite foreign key to
    `promos(id, brand_id)`, `ON UPDATE CASCADE`). Stage is a link to the organization's `promo_project_stages`
    (rename once, shows everywhere). People: `promo_project_people` (copywriter, editor, viewer); writers who are not
-   users are names in `outside_copywriters`. History: `promo_project_activity`.
+   users are registry gurus linked to the promo (`promo_gurus`, role `copywriter`), never typed names. History:
+   `promo_project_activity`. Composite foreign keys tie every child row (people, activity, drafts, platforms, and the
+   research and calendar links) to its project's organization, so nothing can point at another organization's rows.
 4. **Draft promo**: the project's promo row has `lifecycle = 'draft'`, `visibility = 'organization'`,
    `visibility_source = 'draft'` (CHECK constraints keep the three together), so other organizations never see it. It
    holds **no copy**. Draft copy lives in `promo_drafts`, which nothing in Promo Analyzer, the Promo Model or the Brain
    reads. Before the project first reaches a stage marked `opens_copy` (default CUB; `copy_opened_at` is stamped then
    and stays), the drafts are read only by the project owner, its people, holders of `editorial.drafts.view_all`
-   (View promo drafts) and platform admins. Nothing from a draft promo is written to the Brain.
+   (View promo drafts) and platform admins. The rule for the pages and jobs that create draft promos: every promo
+   reader that counts, models or teaches (Promo Analyzer lists, the Promo Model, results, best performers, every Brain
+   writer) leaves out `lifecycle = 'draft'`, and nothing from a draft promo is written to the Brain. Promo dedupe never
+   repoints `promo_projects`. `promo_versions` has its own `status = 'draft'` for a live promo's unreleased versions;
+   that is not a promo project's draft copy, which only ever lives in `promo_drafts`.
 5. **Launch**: reaching the stage marked `is_launch` (one per organization) turns the promo `live` (visibility back
    to the default), makes the chosen draft its live `promo_versions` row, and teaches the Brain.
 
 Research projects link optionally to an idea (`research_projects.idea_id`) and/or a promo project
 (`promo_project_id`). Calendar events and issues link to a project with `promo_project_id` (replacing
 `calendar_promo_id` at the switch-over). Every organization gets the default stages (MTARIX's list) from
-`promo_project_stages_seed(org)`, which adds them only when the organization has none.
+`promo_project_stages_seed(org)`, which adds them only when the organization has none (the migration ran it for every
+organization; `provisionOrganization` runs it for each new one).
 
 ## Publication types
 

@@ -11,7 +11,7 @@ Register the manifest in `modules/src/index.ts`. The registry rejects duplicate 
 | id / slug | Nav href | Permissions | Plan entitlement |
 | --- | --- | --- | --- |
 | `knowledge` | `/knowledge` | `knowledge.read`, `knowledge.write` | `knowledge` |
-| `editorial` | `/editorial` | `editorial.read`, `editorial.write`, `editorial.publish` | `editorial` |
+| `editorial` | `/editorial` | `editorial.read`, `editorial.write`, `editorial.publish`, `editorial.drafts.view_all` | `editorial` |
 | `performance` | `/performance` | `performance.read` | `performance` |
 | `reporting` | `/reporting` (Sales, `/reporting/pub-size`) | `reporting.read` | `reporting` |
 | `promo-studio` | `/promo-studio` | `promo.read`, `promo.write`, `promo.approve` | `promo-studio` |

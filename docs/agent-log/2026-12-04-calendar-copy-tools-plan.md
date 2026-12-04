@@ -58,3 +58,26 @@ This note is the plan as agreed over the conversation; each step ships as its ow
 6. Registry pickers on events and issues, review list.
 7. Send stats / Analytics / What's Working from Reporting; remove Airtable.
 8. Calendar sync: direct Microsoft 365 / Google, plus the ICS link.
+
+## Must be done before the first draft promo is written (from the step 1 reviews)
+
+- Every promo reader that counts, models or teaches leaves out `lifecycle = 'draft'` (Promo Analyzer lists, Promo
+  Model directory/collection/pipeline, results, best performers, dedupe planning, every Brain writer: promos/server,
+  analysis-notes, insights, reteach, promo-model brain-notes/run-brain/backfill/registry-core/directory-core,
+  console past-data, brain-map). A test should fail when a new promo reader forgets it.
+- `promo-model/visibility.ts`: `readPromoVisibility` / `collection.ts visibilityOf` report source `draft`;
+  `setPromoVisibility` refuses draft promos with a clear message (the CHECK would throw a 500).
+- Dedupe: `planDedupe` / `foldPromo` / `moveTo` refuse promos that have a project (step 1 already stops repointing
+  `promo_projects`).
+- Registry merges repoint the new links: guru merge → `copy_platform_gurus`; publication merge/remove →
+  `copy_ideas.publication_id`, `copy_platforms.publication_id`. Decide how `one-brand.ts orgBrandLeftovers` treats
+  private ideas on a brand fold (ideas should move with the brand, without an admin seeing them).
+- Add `editorial.drafts.view_all` to `AGENT_NEVER_PERMISSIONS` (agents never read other people's drafts).
+- Validate in server actions that linked ids belong to the organization (the composite FKs are the backstop).
+
+## Lesson
+
+- `prisma format` reformats every schema file in the folder: run it only on a scratch copy, or not at all, or the PR
+  carries 1,400 lines of whitespace churn.
+- Database tests other than the new ones need `DATABASE_URL` exported; `turbo test` across packages at once can show
+  false failures from that.
