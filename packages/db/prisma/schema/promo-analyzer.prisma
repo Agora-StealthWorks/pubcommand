@@ -75,6 +75,11 @@ model Promo {
   visibility         String?
   /// default (visibility NULL) | staff (a platform admin set it). CHECK constraint keeps the two in step.
   visibilitySource   String         @default("default") @map("visibility_source")
+  /// draft (a promo project's promo before launch: no copy here, own organization only, never in the Brain) |
+  /// live | retired. CHECK constraint promos_lifecycle_check.
+  lifecycle          String         @default("live")
+  /// The promo project (planning record) of this promo, when it has one.
+  project            PromoProject?
   publisherRef      IspyPublisher?   @relation("PromoPublisherRef", fields: [publisherRefId], references: [id], onDelete: SetNull)
   publicationRef     IspyPublication? @relation("PromoPublicationRef", fields: [publicationRefId], references: [id], onDelete: SetNull)
   guruLinks          PromoGuru[]
@@ -85,6 +90,8 @@ model Promo {
   versions           PromoVersion[] @relation("PromoVersions")
   codes              PromoCode[]
 
+  @@unique([id, brandId])
+  @@unique([id, organizationId])
   @@index([organizationId, brandId, createdAt])
   @@index([copiedFromId])
   @@index([ownership])

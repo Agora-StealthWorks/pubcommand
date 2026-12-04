@@ -78,6 +78,8 @@ model CalendarEvent {
   promoId        String?         @map("promo_id") @db.Uuid
   /// The calendar's own promo (calendar_promos.id). Replaces promoId, which is no longer read.
   calendarPromoId String?        @map("calendar_promo_id") @db.Uuid
+  /// The promo project this event is for (promo_projects.id). Replaces calendarPromoId at the switch-over.
+  promoProjectId String?         @map("promo_project_id") @db.Uuid
   airtableId     String?         @map("airtable_id")
   /// Last successful write-back or pull for this row.
   airtableSyncedAt DateTime?     @map("airtable_synced_at")
@@ -93,6 +95,7 @@ model CalendarEvent {
   @@index([brandId, airtableId])
   @@index([promoId])
   @@index([calendarPromoId])
+  @@index([promoProjectId])
   @@map("calendar_events")
 }
 
@@ -117,6 +120,8 @@ model CalendarIssue {
   promoId         String?            @map("promo_id") @db.Uuid
   /// The calendar's own promo (calendar_promos.id). Replaces promoId, which is no longer read.
   calendarPromoId String?            @map("calendar_promo_id") @db.Uuid
+  /// The promo project this issue is for (promo_projects.id). Replaces calendarPromoId at the switch-over.
+  promoProjectId  String?            @map("promo_project_id") @db.Uuid
   airtableId      String?            @map("airtable_id")
   airtableSyncedAt DateTime?         @map("airtable_synced_at")
   brainTaughtAt   DateTime?          @map("brain_taught_at")
@@ -132,6 +137,7 @@ model CalendarIssue {
   @@index([brandId, airtableId])
   @@index([promoId])
   @@index([calendarPromoId])
+  @@index([promoProjectId])
   @@map("calendar_issues")
 }
 

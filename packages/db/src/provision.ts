@@ -180,6 +180,8 @@ export async function provisionOrganization(input: {
       await ensureOwnerPermissions(tx, organization.id);
       // Platform roles (Admin console → Roles): link the built-in roles and add every other one.
       await syncOrganizationRoleTemplates(tx, organization.id);
+      // The default promo project stages (Settings → Calendar), so a project can be made from day one.
+      await tx.$queryRaw`SELECT public.promo_project_stages_seed(${organization.id}::uuid)`;
       const ownerRoleId = roles.get("owner");
       if (!ownerRoleId) throw new Error("Could not save the organization.");
       const existingUser = await tx.user.findFirst({

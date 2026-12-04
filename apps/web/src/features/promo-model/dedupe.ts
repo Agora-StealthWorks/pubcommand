@@ -534,6 +534,11 @@ const IMMUTABLE_TABLES = new Set(["promo_readings", "promo_predictions"]);
 /** The organization's own activity: kept where it is when a promo moves (a merge repoints it). */
 const activityTable = (name: string) => name === "ispy_analyzer_sends" || name.startsWith("calendar_");
 const SAFE = /^[a-z_][a-z0-9_]*$/;
+/**
+ * Tables a fold or move never repoints. A promo project is one-to-one with its promo and owns child rows (people,
+ * drafts, platforms) and an organization's stage, so moving its promo_id or organization would break or split it.
+ */
+const NOT_REPOINTED = new Set(["promo_projects"]);
 
 type TableInfo = { table: string; brand: boolean };
 
@@ -546,7 +551,14 @@ async function promoTables(): Promise<TableInfo[]> {
       GROUP BY table_name`,
   );
   return rows
-    .filter((r) => r.columns.includes("promo_id") && r.columns.includes("organization_id") && SAFE.test(r.table_name) && r.table_name !== "promos")
+    .filter(
+      (r) =>
+        r.columns.includes("promo_id") &&
+        r.columns.includes("organization_id") &&
+        SAFE.test(r.table_name) &&
+        r.table_name !== "promos" &&
+        !NOT_REPOINTED.has(r.table_name),
+    )
     .map((r) => ({ table: r.table_name, brand: r.columns.includes("brand_id") }))
     .sort((a, b) => a.table.localeCompare(b.table));
 }

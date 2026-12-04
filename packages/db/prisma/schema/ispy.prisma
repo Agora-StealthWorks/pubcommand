@@ -104,6 +104,8 @@ model IspyPublication {
   rules                       IspyRoutingRule[]
   promos                      Promo[]               @relation("PromoPublicationRef")
   mailingSends                MailingSend[]         @relation("MailingSendPublication")
+  copyIdeas                   CopyIdea[]            @relation("CopyIdeaPublication")
+  copyPlatforms               CopyPlatform[]        @relation("CopyPlatformPublication")
 
   @@index([publisherId])
   @@index([linkedOrganizationId])
@@ -259,6 +261,7 @@ model IspyGuru {
   promos           PromoGuru[]
   /// Publication Setup editors who are this guru (pubsetup_editors.ispy_guru_id).
   editors          PubEditor[]
+  copyPlatforms    CopyPlatformGuru[]    @relation("CopyPlatformGurus")
 
   @@unique([feed, name])
   @@map("ispy_gurus")

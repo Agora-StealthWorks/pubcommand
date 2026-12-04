@@ -21,6 +21,11 @@ export const manifest = defineModule({
     { key: "editorial.read", description: "See the calendar, issues, events and promos" },
     { key: "editorial.write", description: "Add and edit events, issues and promos" },
     { key: "editorial.publish", description: "Publish editorial items" },
+    {
+      key: "editorial.drafts.view_all",
+      description: "View promo drafts: read every promo project's draft copy before the project reaches the stage that opens it",
+      access: "admin",
+    },
   ],
   events: [{ name: "editorial.item.published", description: "An editorial item was published" }],
   jobs: [

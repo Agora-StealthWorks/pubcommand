@@ -1,0 +1,218 @@
+// Promo projects and Copy tools (docs/DATA-MODEL.md "Promo projects", modules/editorial/README.md).
+//
+// The flow: a private idea (copy_ideas) → a copy platform (copy_platforms) → sending it creates a promo project
+// (promo_projects) and its promo (promos, lifecycle 'draft') → draft copy (promo_drafts) → launch: the promo goes
+// 'live'. A project has no name, publication or gurus of its own: it reads them from its promo (one record).
+
+/// An organization's promo project stages (Settings → Calendar). Organization-wide, not per brand.
+model PromoProjectStage {
+  id             String         @id @default(uuid()) @db.Uuid
+  organizationId String         @map("organization_id") @db.Uuid
+  name           String
+  color          String         @default("#7f77dd")
+  sortOrder      Int            @default(0) @map("sort_order")
+  /// Reaching this stage launches the promo (draft → live). At most one per organization.
+  isLaunch       Boolean        @default(false) @map("is_launch")
+  /// Reaching this stage opens the draft copy to the whole organization (stamps promo_projects.copy_opened_at).
+  opensCopy      Boolean        @default(false) @map("opens_copy")
+  /// Closed stages (Complete, Tabled, Cancelled) leave the active pipeline.
+  isClosed       Boolean        @default(false) @map("is_closed")
+  /// Reaching this stage analyzes the newest draft.
+  autoAnalyze    Boolean        @default(false) @map("auto_analyze")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+  projects       PromoProject[]
+
+  @@unique([organizationId, name])
+  @@unique([id, organizationId])
+  @@index([organizationId, sortOrder])
+  @@map("promo_project_stages")
+}
+
+/// The planning record of a promo, one-to-one with its promo (promos.id). Created when a copy platform is sent.
+model PromoProject {
+  id                    String                 @id @default(uuid()) @db.Uuid
+  organizationId        String                 @map("organization_id") @db.Uuid
+  /// Always the promo's brand and organization (composite foreign keys to promos, ON UPDATE CASCADE).
+  brandId               String                 @map("brand_id") @db.Uuid
+  promoId               String                 @unique @map("promo_id") @db.Uuid
+  promo                 Promo                  @relation(fields: [promoId, brandId], references: [id, brandId], onDelete: Cascade, onUpdate: Cascade)
+  stageId               String                 @map("stage_id") @db.Uuid
+  stage                 PromoProjectStage      @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  stageChangedAt        DateTime               @default(now()) @map("stage_changed_at")
+  /// Set the first time the project reaches a stage that opens the copy; the copy stays open after that.
+  copyOpenedAt          DateTime?              @map("copy_opened_at")
+  /// The person who owns the drafts (sees them before they open). Null when that user is gone.
+  ownerId               String?                @map("owner_id") @db.Uuid
+  format                String?
+  targetedDate          DateTime?              @map("targeted_date") @db.Date
+  launchDate            DateTime?              @map("launch_date") @db.Date
+  launchEstimated       Boolean                @default(false) @map("launch_estimated")
+  hotlistPageUrl        String?                @map("hotlist_page_url")
+  promoFileUrl          String?                @map("promo_file_url")
+  /// A copy platform kept outside PubCommand (the old Calendar's link). New platforms are copy_platforms rows.
+  copyPlatformUrl       String?                @map("copy_platform_url")
+  notes                 String?
+  /// The launch event made for this project; set once so a deleted launch event is never re-created.
+  launchEventId         String?                @map("launch_event_id") @db.Uuid
+  launchEventCreated    Boolean                @default(false) @map("launch_event_created")
+  launchedAt            DateTime?              @map("launched_at")
+  /// The calendar_promos row this project was made from (one-time switch-over; never read by the app).
+  legacyCalendarPromoId String?                @unique @map("legacy_calendar_promo_id") @db.Uuid
+  createdById           String?                @map("created_by_id") @db.Uuid
+  updatedById           String?                @map("updated_by_id") @db.Uuid
+  createdAt             DateTime               @default(now()) @map("created_at")
+  updatedAt             DateTime               @updatedAt @map("updated_at")
+  deletedAt             DateTime?              @map("deleted_at")
+  people                PromoProjectPerson[]
+  activity              PromoProjectActivity[]
+  drafts                PromoDraft[]
+  platforms             CopyPlatform[]
+  research              ResearchProject[]
+
+  @@unique([promoId, brandId])
+  @@unique([id, organizationId])
+  @@unique([id, brandId])
+  @@index([organizationId, brandId, stageId])
+  @@index([organizationId, launchDate])
+  @@index([ownerId])
+  @@map("promo_projects")
+}
+
+/// People on a project: copywriter (sees and edits drafts), editor or viewer (shared by the owner). Copywriters who
+/// are not PubCommand users are registry gurus linked to the promo (promo_gurus, role copywriter), never typed names.
+model PromoProjectPerson {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  projectId      String       @map("project_id") @db.Uuid
+  project        PromoProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId         String       @map("user_id") @db.Uuid
+  /// copywriter | editor | viewer
+  role           String       @default("viewer")
+  createdById    String?      @map("created_by_id") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at")
+
+  @@unique([projectId, userId])
+  @@index([organizationId, userId])
+  @@map("promo_project_people")
+}
+
+/// A project's history: stage moves and edits. Tools that act at a stage read stage_changed rows.
+model PromoProjectActivity {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  projectId      String       @map("project_id") @db.Uuid
+  project        PromoProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// created | stage_changed | updated | platform_sent | draft_added | shared | unshared | launched
+  kind           String
+  field          String?
+  fromValue      String?      @map("from_value")
+  toValue        String?      @map("to_value")
+  note           String?
+  actorId        String?      @map("actor_id") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at")
+
+  @@index([organizationId, projectId, createdAt])
+  @@map("promo_project_activity")
+}
+
+/// The copy of a project while it is a draft, one row per uploaded or written version. Never read by Promo Analyzer,
+/// the Promo Model or the Brain: at launch the chosen draft becomes the promo's live promo_versions row.
+model PromoDraft {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  projectId      String       @map("project_id") @db.Uuid
+  project        PromoProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  versionNo      Int          @map("version_no")
+  label          String
+  /// docx | pdf_text | pasted | tool
+  source         String
+  text           String
+  wordCount      Int          @default(0) @map("word_count")
+  filename       String?
+  /// Object storage key of the uploaded file, when there is one.
+  fileKey        String?      @map("file_key")
+  createdById    String?      @map("created_by_id") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at")
+  deletedAt      DateTime?    @map("deleted_at")
+
+  @@unique([projectId, versionNo])
+  @@index([organizationId, projectId])
+  @@map("promo_drafts")
+}
+
+/// Big Idea Tracker: a person's private idea (about a paragraph). Only its owner ever reads it.
+model CopyIdea {
+  id             String            @id @default(uuid()) @db.Uuid
+  organizationId String            @map("organization_id") @db.Uuid
+  brandId        String            @map("brand_id") @db.Uuid
+  ownerId        String            @map("owner_id") @db.Uuid
+  title          String
+  /// The big idea. At most 2,000 characters (CHECK); the form suggests about a paragraph.
+  body           String            @default("")
+  /// The registry publication it is for.
+  publicationId  String?           @map("publication_id") @db.Uuid
+  publication    IspyPublication?  @relation("CopyIdeaPublication", fields: [publicationId], references: [id], onDelete: SetNull)
+  /// new | exploring | parked ("Platform created" is shown from copy_platforms, never stored).
+  status         String            @default("new")
+  notes          String?
+  createdAt      DateTime          @default(now()) @map("created_at")
+  updatedAt      DateTime          @updatedAt @map("updated_at")
+  deletedAt      DateTime?         @map("deleted_at")
+  platforms      CopyPlatform[]
+  research       ResearchProject[]
+
+  @@unique([id, organizationId])
+  @@index([organizationId, ownerId, deletedAt])
+  @@map("copy_ideas")
+}
+
+/// A copy platform version. Unsent ('draft') it is its author's; sent it is visible to the organization.
+/// The first platform of an idea has no project: it holds its own working title, publication and gurus until it is
+/// sent, when they move to the new promo and are cleared here (CHECK: a platform with a project holds none).
+model CopyPlatform {
+  id             String             @id @default(uuid()) @db.Uuid
+  organizationId String             @map("organization_id") @db.Uuid
+  brandId        String             @map("brand_id") @db.Uuid
+  authorId       String?            @map("author_id") @db.Uuid
+  ideaId         String?            @map("idea_id") @db.Uuid
+  idea           CopyIdea?          @relation(fields: [ideaId], references: [id], onDelete: SetNull)
+  projectId      String?            @map("project_id") @db.Uuid
+  project        PromoProject?      @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  /// 1, 2, 3… within its project (v1 is numbered when it is sent).
+  versionNo      Int?               @map("version_no")
+  /// draft | sent
+  status         String             @default("draft")
+  workingTitle   String?            @map("working_title")
+  publicationId  String?            @map("publication_id") @db.Uuid
+  publication    IspyPublication?   @relation("CopyPlatformPublication", fields: [publicationId], references: [id], onDelete: SetNull)
+  platformDate   DateTime?          @map("platform_date") @db.Date
+  /// The template's sections, by key (modules/editorial copy platform template).
+  sections       Json               @default("{}")
+  sentAt         DateTime?          @map("sent_at")
+  sentById       String?            @map("sent_by_id") @db.Uuid
+  createdAt      DateTime           @default(now()) @map("created_at")
+  updatedAt      DateTime           @updatedAt @map("updated_at")
+  deletedAt      DateTime?          @map("deleted_at")
+  gurus          CopyPlatformGuru[]
+
+  @@unique([id, organizationId])
+  @@index([organizationId, brandId, status])
+  @@index([projectId])
+  @@index([ideaId])
+  @@index([authorId])
+  @@map("copy_platforms")
+}
+
+/// The gurus of a platform that has no project yet (they move to promo_gurus when it is sent).
+model CopyPlatformGuru {
+  organizationId String       @map("organization_id") @db.Uuid
+  platformId     String       @map("platform_id") @db.Uuid
+  platform       CopyPlatform @relation(fields: [platformId], references: [id], onDelete: Cascade)
+  guruId         String       @map("guru_id") @db.Uuid
+  guru           IspyGuru     @relation("CopyPlatformGurus", fields: [guruId], references: [id], onDelete: Cascade)
+
+  @@id([platformId, guruId])
+  @@index([organizationId])
+  @@map("copy_platform_gurus")
+}

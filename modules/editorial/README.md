@@ -82,3 +82,12 @@ The Calendar has its own promos (`calendar_promos`, history in `calendar_promo_a
 ## List view (calendar3)
 
 `week.ts`: the "This week" strip on `/editorial`: Monday–Friday of the week (`?week=±N`), every event from its event date to its end date, ignoring the list filters, today's column highlighted. Card colors come from `eventTypeColor()` by event type. Below it: quick add, filters (search, events/issues, channel, event type, publication, stage, "Upcoming / active only", "Hide recurring events") and the list rows with publication and stage pills.
+
+## Promo projects (tables only, not in the app yet)
+
+The Calendar's promos are being replaced by **promo projects** (`promo_projects`, one per promo in `promos`),
+with draft copy in `promo_drafts`, organization-wide stages in `promo_project_stages`, and the Copy tools records
+(`copy_ideas`, `copy_platforms`). The tables, rules and privacy model are in `docs/DATA-MODEL.md`
+("Promo projects, drafts and Copy tools"). Permission `editorial.drafts.view_all` (View promo drafts, admin access)
+lets someone read every project's draft copy before it opens at CUB. Nothing in the app reads or writes these tables
+yet; `calendar_promos` stays the Calendar's promo table until the switch-over moves its rows into projects.
