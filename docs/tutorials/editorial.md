@@ -34,6 +34,15 @@ summary: See everything your brand sends (live events, editorial issues and prom
 
 **Quick add:** use the **+ Quick add** box (what to add, name, date and publication) to add one in a single line.
 
+## Issues, updates and livestreams
+
+Everything a publication sends has a **Type**: **Issue** (a regular issue), **Update** or **Livestream**.
+
+1. On a new or edited issue, pick the **Type**. New ones start as **Issue**.
+2. In **+ Quick add**, pick **Issue**, **Update** or **Livestream** under what to add.
+3. In the **List**, use the **Type** filter to see only updates or only livestreams.
+   *You'll see:* "Update" or "Livestream" next to those items on the List, Calendar and Timeline. Regular issues show no label.
+
 ## Pick hosts, gurus and lists
 
 Events and issues use your organization's own publications, gurus and lists, so a name is always spelled the same
@@ -89,13 +98,15 @@ The **Planner** shows every issue your publications are due to send, from their 
    - **Live events** (small green row at the top): editorial events and paid fulfillment on those days.
 2. Click **+ Plan** in an open box.
    *You'll see:* a **Plan this issue** window over the page.
-3. Pick the **Issue type** and the **Writer** (the usual writer is already chosen). The **Topic** can wait.
-4. Click **Create issue**.
+3. Pick the **Writer** (the usual writer is already chosen). The **Topic** can wait. The **Type** is the box's type: an Update box makes an update, a Livestream box a livestream.
+4. Click **Create issue** (or **Create update** / **Create livestream**).
    *You'll see:* the box turns blue (**Assigned**) and the issue is on the calendar.
 
 **No issue that day?** Click **+ Plan** in the box, then **Skip this date**. The box shows **Skipped**. Click **Add reason** on it to note why (optional), or **Undo** to bring the slot back.
 
 **A second issue on the same day** (for example a bonus): click **+ Another issue** under that day's issue.
+
+**Updates and livestreams have their own boxes.** If a publication has an Update or Livestream schedule, those days get their own boxes, marked **Update** or **Livestream**. Only an update fills an Update box, and only a livestream fills a Livestream box. Skipping one does not skip the others.
 
 **Tips**
 - Use **‹** and **›** to move, and the weeks list to see 1, 2, 4 or 8 weeks.

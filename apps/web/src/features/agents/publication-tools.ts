@@ -10,7 +10,8 @@ import { typeLabel } from "../publication-types/core";
 import { loadPublicationTypes, typesOfSetupRecords } from "../publication-types/store";
 import { savePublicationSchedule } from "../pubsetup/schedule";
 import { canCalendarSettings } from "../promo-projects/calendar-access";
-import { HOLIDAY_RULES, SCHEDULE_KINDS, WEEKDAY_LONG, hasSlots, parseSchedule, scheduleSummary, sendTimeLabel } from "../../../../../modules/editorial/schedule";
+import { ITEM_CATEGORIES, parseItemCategory } from "../../../../../modules/editorial/categories";
+import { HOLIDAY_RULES, SCHEDULE_KINDS, WEEKDAY_LONG, hasSlots, parseSchedules, scheduleSummary, schedulesWords, sendTimeLabel } from "../../../../../modules/editorial/schedule";
 
 /** Pub type: a name or key from Console → Admin Settings → Publication types. Saved to the publication's Publications record. */
 const pubTypeArg = { pub_type: { type: "string", description: "Its Pub type: a publication type name (Front-end, Back-end, Pro, Free…). Saved to its Publications record; an empty string clears it." } };
@@ -123,16 +124,24 @@ async function legacyFrequency(t: Target, publicationId: string, args: Record<st
   const text = typeof fields.frequency === "string" ? fields.frequency.trim().slice(0, 120) : "";
   const db = tenantDb(t.scope.organizationId);
   const row = await db.calendarPublication.findFirst({ where: { id: publicationId }, select: { publishingSchedule: true } });
-  if (hasSlots(parseSchedule(row?.publishingSchedule))) return "frequency was not changed: it follows the publishing schedule. Use set_publishing_schedule.";
+  if (hasSlots(parseSchedules(row?.publishingSchedule).issue)) return "frequency was not changed: it follows the publishing schedule. Use set_publishing_schedule.";
   await db.calendarPublication.updateMany({ where: { id: publicationId }, data: { frequency: text || null, updatedById: t.scope.actorId } });
   return "frequency saved as a note. Set a publishing schedule (set_publishing_schedule) so the Calendar's Planner shows its issues.";
 }
 
 function scheduleJson(pub: { frequency: string | null; publishingSchedule: unknown; scheduleWriterId: string | null }, writer: string | null) {
-  const s = parseSchedule(pub.publishingSchedule);
+  // One schedule per category: issue, update, livestream (null: not scheduled).
+  const all = parseSchedules(pub.publishingSchedule);
+  const schedules = Object.fromEntries(
+    ITEM_CATEGORIES.map((c) => {
+      const s = all[c];
+      return [c, s ? { ...s, summary: scheduleSummary(s), send_time_label: sendTimeLabel(s) || null } : null];
+    }),
+  );
   return {
     frequency: pub.frequency,
-    schedule: s ? { ...s, summary: scheduleSummary(s), send_time_label: sendTimeLabel(s) || null } : null,
+    summary: schedulesWords(all),
+    schedules,
     usual_writer: writer,
   };
 }
@@ -215,7 +224,7 @@ export const PUBLICATION_TOOLS: Tool[] = [
       const pub = await findPublication(t, args.publication);
       const links = await tenantDb(t.scope.organizationId).pubPublicationEditor.findMany({ where: { publicationId: pub.id }, include: { editor: { select: { id: true, name: true } } }, orderBy: { sortOrder: "asc" } });
       const [typeKey, types] = await Promise.all([typesOfSetupRecords([pub.id]).then((m) => m.get(pub.id) ?? null), loadPublicationTypes()]);
-      return { data: { id: pub.id, archived: Boolean(pub.deletedAt), fields: values(PUBLICATION_FIELDS, pub as unknown as Record<string, unknown>), frequency: pub.frequency, schedule_summary: scheduleSummary(parseSchedule(pub.publishingSchedule)), pub_type: typeKey ? typeLabel(types, typeKey) : null, gurus: links.map((l) => ({ id: l.editor.id, name: l.editor.name, role: l.role })) }, targetType: "calendar_publication", targetId: pub.id };
+      return { data: { id: pub.id, archived: Boolean(pub.deletedAt), fields: values(PUBLICATION_FIELDS, pub as unknown as Record<string, unknown>), frequency: pub.frequency, schedule_summary: schedulesWords(parseSchedules(pub.publishingSchedule)), pub_type: typeKey ? typeLabel(types, typeKey) : null, gurus: links.map((l) => ({ id: l.editor.id, name: l.editor.name, role: l.role })) }, targetType: "calendar_publication", targetId: pub.id };
     },
   },
   {
@@ -256,7 +265,8 @@ export const PUBLICATION_TOOLS: Tool[] = [
   {
     name: "get_publishing_schedule",
     title: "Get a publishing schedule",
-    description: "A publication's publishing schedule (how often it sends, holiday rule, send time, plan-ahead weeks, usual writer) and its frequency word. The Calendar's Planner shows issue slots from it.",
+    description:
+      "A publication's publishing schedules, one per category (schedules.issue, schedules.update, schedules.livestream; null when not scheduled): how often it sends, holiday rule, send time, plan-ahead weeks. Also the usual writer and the frequency word (from the issue schedule). The Calendar's Planner shows slots from them.",
     inputSchema: { type: "object", properties: { ...where, publication: { type: "string", description: "Id, code, URL name or name." } }, required: ["publication"], additionalProperties: false },
     effect: "read",
     available,
@@ -271,12 +281,13 @@ export const PUBLICATION_TOOLS: Tool[] = [
     name: "set_publishing_schedule",
     title: "Set a publishing schedule",
     description:
-      "Set how often a publication sends. kind: weekdays (Mon–Fri), weekly (days), monthly (monthly: {nth 1-4 or -1 for last, weekday} or {day 1-31}), custom (dates), none. holidays: skip, next (move to the next business day) or keep (US market holidays). Its frequency word follows. Replaces the whole schedule.",
+      "Set how often a publication sends issues, updates or livestreams: one schedule per category (category: issue by default, update, livestream). kind: weekdays (Mon–Fri), weekly (days), monthly (monthly: {nth 1-4 or -1 for last, weekday} or {day 1-31}), custom (dates), none. holidays: skip, next (move to the next business day) or keep (US market holidays). The frequency word follows the issue schedule. Replaces that category's whole schedule; the other categories are kept.",
     inputSchema: {
       type: "object",
       properties: {
         ...where,
         publication: { type: "string", description: "Id, code, URL name or name." },
+        category: { type: "string", enum: [...ITEM_CATEGORIES], description: "Which schedule: issue (default), update or livestream. Each is optional; kind none on an update or livestream removes it." },
         kind: { type: "string", enum: [...SCHEDULE_KINDS] },
         days: { type: "array", items: { type: "string" }, description: "Weekly: weekday names (Monday…) or numbers 0 (Sunday)–6." },
         monthly: { type: "object", description: "Monthly: { nth: 1-4 or -1, weekday: name or 0-6 } or { day: 1-31 }." },
@@ -329,11 +340,15 @@ export const PUBLICATION_TOOLS: Tool[] = [
       set("startsOn", args.starts_on);
       set("endsOn", args.ends_on);
       set("note", args.note);
-      if (typeof args.writer === "string" && args.writer.trim()) set("writerId", (await findGuru(t, args.writer)).id);
-      else if (args.writer === undefined && pub.scheduleWriterId) set("writerId", pub.scheduleWriterId);
+      // Which of its schedules: issue (default), update or livestream. The others are kept.
+      const category = args.category === undefined || args.category === null || args.category === "" ? "issue" : parseItemCategory(args.category);
+      if (!category) throw new ToolError(`category must be one of: ${ITEM_CATEGORIES.join(", ")}.`);
+      set("category", category);
+      // The usual writer (one per publication) changes only when writer is sent; "" clears it.
+      if (typeof args.writer === "string") set("writerId", args.writer.trim() ? (await findGuru(t, args.writer)).id : "");
       const result = await savePublicationSchedule(t.scope, pub.id, form);
       if (!result.ok) throw new ToolError(result.error);
-      return { data: { publication: pub.name, schedule: result.summary, message: "Publishing schedule saved." }, targetType: "calendar_publication", targetId: pub.id };
+      return { data: { publication: pub.name, category, schedule: result.summary, message: "Publishing schedule saved." }, targetType: "calendar_publication", targetId: pub.id };
     },
   },
   {

@@ -14,10 +14,11 @@ import type { IssueSendStats } from "../../../../../../../../modules/editorial/s
 import { sendStatsAccess } from "@/features/calendar/send-stats-access";
 import { EditPencil, WeekStrip } from "@/features/calendar/week-strip";
 import { addDays, fmtDay, fmtTime, isDay, todayIn } from "../../../../../../../../modules/editorial/dates";
+import { ITEM_CATEGORIES, ITEM_CATEGORY_LABELS, isItemCategory, itemCategoryLabel } from "../../../../../../../../modules/editorial/categories";
 import { filterFeed, STAGE_COLORS, stageOn } from "../../../../../../../../modules/editorial/stages";
 import { eventTypeColor, mondayOf, weekOffset, weekStrip } from "../../../../../../../../modules/editorial/week";
 
-type Query = { q?: string; kind?: string; channel?: string; pub?: string; stage?: string; type?: string; view?: string; f?: string; recurring?: string; from?: string; to?: string; week?: string; error?: string; notice?: string };
+type Query = { q?: string; kind?: string; channel?: string; pub?: string; stage?: string; type?: string; itype?: string; view?: string; f?: string; recurring?: string; from?: string; to?: string; week?: string; error?: string; notice?: string };
 
 const pill = "inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-semibold";
 
@@ -54,6 +55,7 @@ export default async function RunningListPage({ params, searchParams }: { params
     publication: query.pub || undefined,
     stage: query.stage || undefined,
     type: query.type || undefined,
+    itemType: isItemCategory(query.itype) ? query.itype : undefined,
     hideRecurring: query.recurring === "hide",
     from: from ?? undefined,
     to: to ?? undefined,
@@ -99,6 +101,8 @@ export default async function RunningListPage({ params, searchParams }: { params
             <select name="kind" aria-label="What to add" className="pc-control" defaultValue="event">
               <option value="event">Event</option>
               <option value="issue">Issue</option>
+              <option value="update">Update</option>
+              <option value="livestream">Livestream</option>
             </select>
             <Input name="title" placeholder="Name or title" aria-label="Name or title" maxLength={200} required />
             <input type="date" name="date" aria-label="Date" className="pc-control" defaultValue={today} />
@@ -125,6 +129,14 @@ export default async function RunningListPage({ params, searchParams }: { params
             <option value="all">Events and issues</option>
             <option value="event">Events only</option>
             <option value="issue">Issues only</option>
+          </select>
+          <select name="itype" defaultValue={isItemCategory(query.itype) ? query.itype : ""} aria-label="Issue type" className="pc-control">
+            <option value="">All types</option>
+            {ITEM_CATEGORIES.map((c) => (
+              <option key={c} value={c}>
+                {ITEM_CATEGORY_LABELS[c]}s only
+              </option>
+            ))}
           </select>
           {channels.length ? (
             <select name="channel" defaultValue={query.channel ?? ""} aria-label="Channel" className="pc-control">
@@ -252,7 +264,7 @@ export default async function RunningListPage({ params, searchParams }: { params
                     <PostStatsChip stats={i.post} />
                   </span>
                 </span>
-                <span className="mt-0.5 block truncate text-xs text-muted">{["Issue", i.issueType, i.writer, i.subjectLines[0]].filter(Boolean).join(" · ")}</span>
+                <span className="mt-0.5 block truncate text-xs text-muted">{[itemCategoryLabel(i.issueType), i.writer, i.subjectLines[0]].filter(Boolean).join(" · ")}</span>
                 <span className="mt-1 flex flex-wrap gap-1.5 sm:hidden">
                   {pubPill}
                   <span className={`${pill} bg-[#eef4ff] text-[#1e3a8a]`}>{i.status}</span>

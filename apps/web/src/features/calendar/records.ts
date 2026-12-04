@@ -1,5 +1,6 @@
 import { appendOrgAudit, tenantDb } from "@pubcommand/db";
 import { after } from "next/server";
+import { itemCategoryOf, parseItemCategory } from "../../../../../modules/editorial/categories";
 import { isDay } from "../../../../../modules/editorial/dates";
 import { acceptOption, type OptionLists } from "../../../../../modules/editorial/options";
 import { normalizeScope, type SeriesScope } from "../../../../../modules/editorial/recurrence";
@@ -69,7 +70,8 @@ export function eventInputFrom(formData: FormData, options: OptionLists | null, 
   };
 }
 
-export function issueDataFrom(formData: FormData, options: OptionLists, current: string | null = null) {
+/** The issue form → the issue's fields. The type (Issue, Update, Livestream) is the category; one the form leaves out or garbles keeps the current one (or Issue). */
+export function issueDataFrom(formData: FormData, options: OptionLists, current: string | null = null, currentType: string | null = null) {
   const status = field(formData, "status", 60);
   return {
     title: field(formData, "title", 200),
@@ -81,7 +83,7 @@ export function issueDataFrom(formData: FormData, options: OptionLists, current:
       .filter(Boolean)
       .slice(0, 10),
     status: acceptOption("issue.status", status, options, current, options["issue.status"].includes("Planned") ? "Planned" : (options["issue.status"][0] ?? "Planned")),
-    issueType: optional(formData, "issueType", 80),
+    issueType: parseItemCategory(field(formData, "issueType", 20)) ?? itemCategoryOf(currentType),
     writer: optional(formData, "writer", 120),
     body: optional(formData, "body", 100_000),
     notes: optional(formData, "notes", 10_000),
@@ -271,14 +273,14 @@ export async function createIssueRecord(scope: CalendarScope, formData: FormData
     action: "calendar.issue.created",
     targetType: "calendar_issue",
     targetId: issue.id,
-    metadata: { guruId: links.guruId, listId: links.listId },
+    metadata: { guruId: links.guruId, listId: links.listId, type: data.issueType },
   });
   issueSavedLater(scope, issue.id);
   return { ok: true, id: issue.id };
 }
 
 export async function updateIssueRecord(scope: CalendarScope, issue: IssueRow, formData: FormData): Promise<{ ok: true; id: string } | Fail> {
-  const data = { ...issueDataFrom(formData, await loadOptions(scope.organizationId, scope.brandId), issue.status), promoProjectId: await promoIdFrom(scope, formData) };
+  const data = { ...issueDataFrom(formData, await loadOptions(scope.organizationId, scope.brandId), issue.status, issue.issueType), promoProjectId: await promoIdFrom(scope, formData) };
   if (!data.title) return { ok: false, error: "Give the issue a title." };
   const record = await publicationRecord(scope, data.publicationCode);
   if (!record) return { ok: false, error: NO_PUBLICATION };
@@ -292,12 +294,14 @@ export async function updateIssueRecord(scope: CalendarScope, issue: IssueRow, f
     data: { ...data, ...links, linksReviewedAt, mailDate: data.mailDate ? new Date(`${data.mailDate}T00:00:00Z`) : null, updatedById: scope.actorId },
   });
   const linksChanged = issue.guruId !== links.guruId || issue.listId !== links.listId;
+  const typeChanged = issue.issueType !== data.issueType;
+  const metadata = { ...(linksChanged ? { guruId: links.guruId, listId: links.listId } : {}), ...(typeChanged ? { type: data.issueType, previousType: issue.issueType } : {}) };
   await appendOrgAudit(scope.organizationId, {
     actorId: scope.actorId,
     action: "calendar.issue.updated",
     targetType: "calendar_issue",
     targetId: issue.id,
-    ...(linksChanged ? { metadata: { guruId: links.guruId, listId: links.listId } } : {}),
+    ...(Object.keys(metadata).length ? { metadata } : {}),
   });
   issueSavedLater(scope, issue.id);
   return { ok: true, id: issue.id };

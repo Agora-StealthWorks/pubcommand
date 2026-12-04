@@ -2,10 +2,21 @@ import { tenantDb } from "@pubcommand/db";
 import { guruNames } from "./registry-links";
 import { toDay } from "../../../../../modules/editorial/dates";
 import { buildPlanner, type Planner, type PlannerPublication } from "../../../../../modules/editorial/planner";
-import { parseSchedule, scheduleSummary, sendTimeLabel } from "../../../../../modules/editorial/schedule";
+import { ITEM_CATEGORY_PLURALS, itemCategoryOf, type ItemCategory } from "../../../../../modules/editorial/categories";
+import { hasSlots, parseSchedules, scheduleSummary, sendTimeLabel } from "../../../../../modules/editorial/schedule";
 
 /** A publication row's header in the planner. */
-export type PlannerPubMeta = PlannerPublication & { summary: string; sendTime: string; usualWriter: string | null };
+export type PlannerPubMeta = PlannerPublication & {
+  /** The Issue schedule ("Weekdays, Mon–Fri"; "No schedule"). */
+  summary: string;
+  /** The Issue schedule's send time. */
+  sendTime: string;
+  /** Each category's send time ("" when none), for the plan dialog. */
+  sendTimes: Record<ItemCategory, string>;
+  /** The Update and Livestream schedules that are set: "Updates: Every Tuesday · 3:00 p.m. ET". */
+  others: string[];
+  usualWriter: string | null;
+};
 
 /**
  * Loads one brand's Editorial planner for a range: its publications' schedules (Publication Setup),
@@ -30,7 +41,7 @@ export async function loadPlanner(organizationId: string, brandId: string, range
     }),
     db.editorialScheduleSkip.findMany({
       where: { brandId, skipDate: { gte: from, lte: to } },
-      select: { id: true, calendarPublicationId: true, skipDate: true, reason: true },
+      select: { id: true, calendarPublicationId: true, category: true, skipDate: true, reason: true },
     }),
     db.calendarEvent.findMany({
       where: { brandId, deletedAt: null, eventDate: { gte: from, lte: to } },
@@ -40,15 +51,19 @@ export async function loadPlanner(organizationId: string, brandId: string, range
     db.pubEditor.findMany({ where: { brandId, deletedAt: null }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { name: true } }),
   ]);
   const publications: PlannerPubMeta[] = pubs.map((p) => {
-    const schedule = parseSchedule(p.publishingSchedule);
+    const schedules = parseSchedules(p.publishingSchedule);
     return {
       id: p.id,
       code: p.code,
       name: p.name,
       color: p.color,
-      schedule,
-      summary: scheduleSummary(schedule),
-      sendTime: sendTimeLabel(schedule),
+      schedules,
+      summary: scheduleSummary(schedules.issue),
+      sendTime: sendTimeLabel(schedules.issue),
+      sendTimes: { issue: sendTimeLabel(schedules.issue), update: sendTimeLabel(schedules.update), livestream: sendTimeLabel(schedules.livestream) },
+      others: (["update", "livestream"] as const)
+        .filter((c) => hasSlots(schedules[c]))
+        .map((c) => `${ITEM_CATEGORY_PLURALS[c]}: ${[scheduleSummary(schedules[c]), sendTimeLabel(schedules[c])].filter(Boolean).join(" · ")}`),
       usualWriter: p.scheduleWriter && !p.scheduleWriter.deletedAt ? p.scheduleWriter.name : null,
     };
   });
@@ -62,11 +77,11 @@ export async function loadPlanner(organizationId: string, brandId: string, range
       mailDate: toDay(i.mailDate)!,
       title: i.title,
       status: i.status,
-      issueType: i.issueType,
+      category: itemCategoryOf(i.issueType),
       writer: (i.guruId ? gurus.get(i.guruId) : null) ?? i.writer,
       subject: i.subjectLines[0] ?? null,
     })),
-    skips: skips.map((s) => ({ id: s.id, publicationId: s.calendarPublicationId, date: toDay(s.skipDate)!, reason: s.reason })),
+    skips: skips.map((s) => ({ id: s.id, publicationId: s.calendarPublicationId, category: itemCategoryOf(s.category), date: toDay(s.skipDate)!, reason: s.reason })),
     events: events.filter((e) => e.eventDate).map((e) => ({ id: e.id, name: e.name, eventType: e.eventType, date: toDay(e.eventDate)!, startTime: e.startTime })),
     from: range.from,
     to: range.to,

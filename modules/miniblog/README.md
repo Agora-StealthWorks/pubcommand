@@ -10,7 +10,7 @@ Permissions: `miniblog.read` (see everything), `miniblog.write` (create sites, w
 
 ## Mediums (`mediums.ts`)
 
-Mini-Blog → App settings (`/mini-blog/settings`, `miniblog.manage`) holds the organization's list (`miniblog_settings.mediums`): Email, SMS, Push Notification until an admin saves one. A new Mini-Blog asks for its medium (and Calendar publication). The medium decides the sign-up form (`subscribeKind`: "email"/"newsletter" → email address; every other medium, SMS included → no form, `/subscribe` 404s), the go-live checks (Email needs a privacy link; others only a name and link name), and is the **issue type** of its posts' Calendar issues.
+Mini-Blog → App settings (`/mini-blog/settings`, `miniblog.manage`) holds the organization's list (`miniblog_settings.mediums`): Email, SMS, Push Notification until an admin saves one. A new Mini-Blog asks for its medium (and Calendar publication). The medium decides the sign-up form (`subscribeKind`: "email"/"newsletter" → email address; every other medium, SMS included → no form, `/subscribe` 404s), the go-live checks (Email needs a privacy link; others only a name and link name); the Calendar names it in the notes of its posts' Calendar issues (their type is Issue).
 
 ## Themes (`themes.ts`) and the shared renderer
 
@@ -55,7 +55,7 @@ Tables `text_sites`, `text_posts`, `text_optins`, `text_views`, `text_links`, `t
 - Rich text is sanitized on save and again on render (`features/miniblog/sanitize.ts`).
 - Phone numbers are PII: only the `miniblog.publish` CSV export carries them, and each export is audited. Elsewhere they are masked.
 - The Brain gets post text and aggregates under `sourceRef` `tletter-post:<id>` (kept from before the rename, so existing notes update instead of duplicating).
-- A post on a Mini-Blog with a Calendar code is one Calendar issue from the moment it is created, on its publish date, with the medium as the issue type: Drafting (draft, or waiting for approval) → Scheduled → Sent. Every save updates it (idempotent through `text_posts.calendar_issue_id`); deleting the post removes the issue unless it was Sent; restoring puts it back.
+- A post on a Mini-Blog with a Calendar code is one Calendar issue from the moment it is created, on its publish date, of type Issue (the medium is named in its notes): Drafting (draft, or waiting for approval) → Scheduled → Sent. Every save updates it (idempotent through `text_posts.calendar_issue_id`); deleting the post removes the issue unless it was Sent; restoring puts it back.
 
 ## Link-click tracking and the calendar job
 

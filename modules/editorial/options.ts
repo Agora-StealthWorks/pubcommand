@@ -4,7 +4,7 @@
  * existing record already has is always kept, so removing an option never
  * silently rewrites old rows.
  */
-import { EVENT_FORMATS, EVENT_STAGES, EVENT_TYPES, ISSUE_STATUSES, ISSUE_TYPES } from "./stages";
+import { EVENT_FORMATS, EVENT_STAGES, EVENT_TYPES, ISSUE_STATUSES } from "./stages";
 
 export const PROMO_STAGES = ["Idea", "Committed", "Copy platform", "Writing", "CUB", "Legal", "Production", "Complete", "Tabled", "Cancelled"] as const;
 /** Promo stages that mean the promo is finished or parked; the CUB picker hides them. */
@@ -15,7 +15,6 @@ export const OPTION_FIELDS = [
   { key: "event.type", label: "Event types", defaults: EVENT_TYPES, strict: false },
   { key: "event.format", label: "Event formats", defaults: EVENT_FORMATS, strict: false },
   { key: "issue.status", label: "Issue statuses", defaults: ISSUE_STATUSES, strict: true },
-  { key: "issue.type", label: "Issue types", defaults: ISSUE_TYPES, strict: false },
   { key: "promo.stage", label: "Promo pipeline stages", defaults: PROMO_STAGES, strict: true },
 ] as const;
 

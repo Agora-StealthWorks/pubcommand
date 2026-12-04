@@ -8,6 +8,7 @@ vi.mock("next/server", () => ({ after: () => undefined }));
 
 const { savePublicationSchedule } = await import("../pubsetup/schedule");
 const { loadPlanner } = await import("./planner");
+const { createIssueRecord } = await import("./records");
 
 /**
  * Publishing schedules live on the Publication Setup record, and the Editorial planner reads them with the
@@ -54,9 +55,9 @@ describe("publishing schedules and the editorial planner", () => {
     expect(await savePublicationSchedule(scope(), ids.pub, form({ kind: "weekdays", holidays: "skip", aheadWeeks: "2", sendTime: "07:00", timeZone: "America/New_York", writerId: ids.otherEditor }))).toMatchObject({ ok: false });
     expect(await savePublicationSchedule(scope(), ids.pub, form({ kind: "weekly", aheadWeeks: "2" }))).toMatchObject({ ok: false });
     const saved = await savePublicationSchedule(scope(), ids.pub, form({ kind: "weekdays", holidays: "skip", aheadWeeks: "2", sendTime: "07:00", timeZone: "America/New_York", writerId: ids.editor }));
-    expect(saved).toEqual({ ok: true, summary: "Weekdays, Mon–Fri" });
+    expect(saved).toEqual({ ok: true, category: "issue", summary: "Weekdays, Mon–Fri" });
     const row = await tenantDb(ids.org).calendarPublication.findFirst({ where: { id: ids.pub }, select: { frequency: true, publishingSchedule: true, scheduleWriterId: true } });
-    expect(row).toMatchObject({ frequency: "Weekdays", scheduleWriterId: ids.editor, publishingSchedule: { kind: "weekdays", holidays: "skip", sendTime: "07:00" } });
+    expect(row).toMatchObject({ frequency: "Weekdays", scheduleWriterId: ids.editor, publishingSchedule: { issue: { kind: "weekdays", holidays: "skip", sendTime: "07:00" } } });
     const audit = await rawPrisma().auditLog.findFirst({ where: { organizationId: ids.org, action: "pubsetup.publication.schedule_updated", targetId: ids.pub } });
     expect(audit?.targetType).toBe("calendar_publication");
   });
@@ -68,7 +69,7 @@ describe("publishing schedules and the editorial planner", () => {
     // Saved again (the schedule is now stored, still with no slots): the old text stays.
     expect(await savePublicationSchedule(scope(), ids.legacy, form({ kind: "none", note: "Still as needed" }))).toMatchObject({ ok: true });
     const again = await tenantDb(ids.org).calendarPublication.findFirst({ where: { id: ids.legacy }, select: { frequency: true, publishingSchedule: true } });
-    expect(again).toMatchObject({ frequency: "As needed", publishingSchedule: { kind: "none" } });
+    expect(again).toMatchObject({ frequency: "As needed", publishingSchedule: { issue: { kind: "none" } } });
     // A record that had a real schedule and is set to "No schedule" loses the old schedule's word.
     const t = tenantDb(ids.org);
     const dropped = (await t.calendarPublication.create({ data: { organizationId: ids.org, brandId: ids.brand, code: `DR${S}`, name: "Dropped", slug: `dr-${suffix}`, frequency: "Weekly" } })).id;
@@ -83,7 +84,7 @@ describe("publishing schedules and the editorial planner", () => {
     const base = { organizationId: ids.org, brandId: ids.brand, publicationCode: `TD${S}` };
     await t.calendarIssue.create({ data: { ...base, title: "Why I'm selling calls", mailDate: new Date("2027-01-11T00:00:00Z"), status: "Sent" } });
     await t.calendarIssue.create({ data: { ...base, title: "Bank earnings", mailDate: new Date("2027-01-13T00:00:00Z"), status: "Scheduled" } });
-    await t.calendarIssue.create({ data: { ...base, title: "Bonus: options play", mailDate: new Date("2027-01-13T00:00:00Z"), status: "Drafting", issueType: "Bonus" } });
+    await t.calendarIssue.create({ data: { ...base, title: "Bonus: options play", mailDate: new Date("2027-01-13T00:00:00Z"), status: "Drafting" } });
     await t.calendarIssue.create({ data: { ...base, title: "Deleted", mailDate: new Date("2027-01-14T00:00:00Z"), deletedAt: new Date() } });
     await t.calendarIssue.create({ data: { ...base, brandId: ids.other, title: "Other brand", mailDate: new Date("2027-01-15T00:00:00Z") } });
     await t.editorialScheduleSkip.create({ data: { organizationId: ids.org, brandId: ids.brand, calendarPublicationId: ids.pub, skipDate: new Date("2027-01-15T00:00:00Z"), reason: "Offsite", createdById: ids.user } });
@@ -98,10 +99,55 @@ describe("publishing schedules and the editorial planner", () => {
     expect(row.cells["2027-01-13"]!.map((e) => e.kind === "issue" && `${e.status}:${e.extra}`)).toEqual(["ready:false", "assigned:true"]);
     expect(row.cells["2027-01-14"]).toEqual([expect.objectContaining({ kind: "open" })]);
     expect(row.cells["2027-01-15"]).toEqual([expect.objectContaining({ kind: "skipped" })]);
-    expect(row.cells["2027-01-18"]).toEqual([{ kind: "holiday", holiday: "Martin Luther King Jr. Day" }]);
+    expect(row.cells["2027-01-18"]).toEqual([{ kind: "holiday", category: "issue", holiday: "Martin Luther King Jr. Day" }]);
     // The legacy publication has no schedule and no issues: no row.
     expect(planner.rows.some((r) => r.publication.id === ids.legacy)).toBe(false);
     expect(planner.counts).toMatchObject({ slots: 9, published: 1, ready: 1, assigned: 1, extra: 1, skipped: 1, holidaySkipped: 1, liveEvents: 1 });
     expect(Object.values(planner.events).flat().map((e) => e.name)).toEqual(["Live trading session"]);
+  });
+
+  it("keeps one schedule per category: an Update schedule leaves the Issue schedule, frequency and writer alone", async () => {
+    const t = tenantDb(ids.org);
+    const up = (await t.calendarPublication.create({ data: { organizationId: ids.org, brandId: ids.brand, code: `UP${S}`, name: "Profit Updates", slug: `up-${suffix}` } })).id;
+    expect(await savePublicationSchedule(scope(), up, form({ category: "issue", kind: "weekly", days: "2", aheadWeeks: "4", writerId: ids.editor }))).toMatchObject({ ok: true, category: "issue" });
+    expect(await savePublicationSchedule(scope(), up, form({ category: "nope", kind: "weekdays", aheadWeeks: "2" }))).toMatchObject({ ok: false });
+    // No writerId in the form: the usual writer stays.
+    expect(await savePublicationSchedule(scope(), up, form({ category: "update", kind: "weekdays", holidays: "skip", aheadWeeks: "2", sendTime: "15:00" }))).toEqual({ ok: true, category: "update", summary: "Update · Weekdays, Mon–Fri" });
+    const row = await t.calendarPublication.findFirst({ where: { id: up }, select: { frequency: true, publishingSchedule: true, scheduleWriterId: true } });
+    expect(row).toMatchObject({ frequency: "Weekly", scheduleWriterId: ids.editor, publishingSchedule: { issue: { kind: "weekly", days: [2] }, update: { kind: "weekdays", sendTime: "15:00" } } });
+    const audit = await rawPrisma().auditLog.findFirst({ where: { organizationId: ids.org, action: "pubsetup.publication.schedule_updated", targetId: up }, orderBy: { createdAt: "desc" }, select: { metadata: true } });
+    expect(audit?.metadata).toMatchObject({ category: "update", kind: "weekdays" });
+
+    // Items fill only the slot of their own type; skips are per type (an Issue and an Update skip can share a date).
+    const base = { organizationId: ids.org, brandId: ids.brand, publicationCode: `UP${S}` };
+    await t.calendarIssue.create({ data: { ...base, title: "Midday update", mailDate: new Date("2027-01-12T00:00:00Z"), status: "Scheduled", issueType: "update" } });
+    const made = await createIssueRecord({ organizationId: ids.org, brandId: ids.brand, actorId: ids.user }, form({ title: "Tuesday issue", publicationCode: `UP${S}`, mailDate: "2027-01-19", status: "Planned", issueType: "Issue" }));
+    expect(made).toMatchObject({ ok: true });
+    expect((await t.calendarIssue.findFirst({ where: { id: made.ok ? made.id : "" }, select: { issueType: true } }))?.issueType).toBe("issue");
+    await t.editorialScheduleSkip.create({ data: { organizationId: ids.org, brandId: ids.brand, calendarPublicationId: up, category: "update", skipDate: new Date("2027-01-13T00:00:00Z") } });
+    await t.editorialScheduleSkip.create({ data: { organizationId: ids.org, brandId: ids.brand, calendarPublicationId: up, category: "issue", skipDate: new Date("2027-01-13T00:00:00Z") } });
+    await expect(t.editorialScheduleSkip.create({ data: { organizationId: ids.org, brandId: ids.brand, calendarPublicationId: up, category: "update", skipDate: new Date("2027-01-13T00:00:00Z") } })).rejects.toThrow();
+
+    const { planner, publications } = await loadPlanner(ids.org, ids.brand, { from: "2027-01-11", to: "2027-01-15", today: "2027-01-11" });
+    expect(publications.find((p) => p.id === up)).toMatchObject({ summary: "Every Tuesday", sendTimes: { update: "3:00 p.m. ET" }, others: ["Updates: Weekdays, Mon–Fri · 3:00 p.m. ET"] });
+    const cells = planner.rows.find((r) => r.publication.id === up)!.cells;
+    const show = (day: string) => (cells[day] ?? []).map((e) => (e.kind === "issue" ? `${e.issue.category}:${e.status}` : e.kind === "open" ? `open:${e.category}` : e.kind === "skipped" ? `skipped:${e.skip.category}` : e.kind));
+    // Tuesday: the update fills the update slot; the issue slot stays open.
+    expect(show("2027-01-12")).toEqual(["open:issue", "update:ready"]);
+    expect(show("2027-01-13")).toEqual(["skipped:update"]);
+    expect(show("2027-01-14")).toEqual(["open:update"]);
+
+    // "Not scheduled" removes the Update schedule; the Issue one stays.
+    expect(await savePublicationSchedule(scope(), up, form({ category: "update", kind: "none" }))).toMatchObject({ ok: true, summary: "Update · Not scheduled" });
+    const after = await t.calendarPublication.findFirst({ where: { id: up }, select: { publishingSchedule: true } });
+    expect(after?.publishingSchedule).toEqual({ issue: expect.objectContaining({ kind: "weekly" }) });
+  });
+
+  it("only takes Issue, Update or Livestream as a calendar item's type", async () => {
+    const t = tenantDb(ids.org);
+    const base = { organizationId: ids.org, brandId: ids.brand, publicationCode: `TD${S}`, title: "Typed" };
+    expect((await t.calendarIssue.create({ data: base, select: { issueType: true } })).issueType).toBe("issue");
+    await expect(t.calendarIssue.create({ data: { ...base, issueType: "Bonus" } })).rejects.toThrow();
+    await expect(t.editorialScheduleSkip.create({ data: { organizationId: ids.org, brandId: ids.brand, calendarPublicationId: ids.pub, category: "bonus", skipDate: new Date("2027-03-01T00:00:00Z") } })).rejects.toThrow();
   });
 });

@@ -1,8 +1,8 @@
 /**
  * Mini-Blog mediums: how readers get a Mini-Blog (Email, SMS, Push Notification
  * by default). Admins edit the list in Mini-Blog → App settings. The medium picks
- * the subscribe form and is the issue type of the Calendar issues a Mini-Blog's
- * posts create. PURE.
+ * the subscribe form and is named in the notes of the Calendar issues a
+ * Mini-Blog's posts create (their type is Issue). PURE.
  */
 
 export const DEFAULT_MEDIUMS = ["Email", "SMS", "Push Notification"] as const;

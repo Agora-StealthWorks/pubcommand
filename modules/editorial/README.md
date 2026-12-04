@@ -109,7 +109,7 @@ when shown; nothing keeps a copy.
 ## Added in calendar2
 
 - `emails.ts`: CUB email kinds (`cub-request`, `cub-reminder`, `cub-owner-confirm`, `cub-complete`), merge fields, defaults, and `planCubTick`: the reminder goes at 9:05 am ET on the business day before the deadline (skipped when the round started after that moment), "revisions ready" after the deadline. Stamp columns make the `editorial.cub-emails` job (every 15 min) idempotent. Templates and the reviewer group are edited under Setup → Emails; without `RESEND_API_KEY` emails are logged and the UI says email is not set up.
-- `options.ts`: per-brand option lists (event stage/type/format, issue status/type, promo stage); defaults until a brand saves its own. Promo pipeline columns.
+- `options.ts`: per-brand option lists (event stage/type/format, issue status, promo stage; the item type is the fixed list in `categories.ts`); defaults until a brand saves its own. Promo pipeline columns.
 - `trash.ts`: restore rules. A series is trashed with its live occurrences at one instant and restored with exactly those.
 - `recurrence.ts` → `extensionPlan`: the `editorial.series-extend` job keeps open-ended series planned six months ahead, never re-creating deleted occurrences.
 - `tickers.ts`: ticker mentions and price moves from market data (finance brands only; job `editorial.ticker-prices`).
@@ -242,7 +242,7 @@ Tables, rules and privacy: `docs/DATA-MODEL.md` ("Promo projects, drafts and Cop
   Wednesday", "No schedule"), send time, holiday rule, plan-ahead weeks and usual writer. **Edit** (or **Set a
   schedule**) opens the schedule editor under its row (`?edit=<publication id>`), the same `ScheduleEditor` as
   Publication Setup, and saves through `savePublicationSchedule` (audit `pubsetup.publication.schedule_updated`), so
-  the schedule stays on the publication's Publication Setup record: there is one schedule per publication and no
+  the schedule stays on the publication's Publication Setup record: one Issue, Update and Livestream schedule per publication (the editor shows the three as collapsible parts; the table lists the others under the Issue words) and no
   organization-wide one. A publication of another brand is refused (the save finds it in the picked brand only).
   Save messages show on the publication's row (`?at=<publication id>#sched-<id>`; an error keeps its editor open),
   or at the top of the section, never off-screen at the top of the page. With **Organization default** picked, the
@@ -328,9 +328,18 @@ draft. Code: `drafts.ts` (uploads, removal, analysis requests and runs), `draft-
 The Planner tab shows the issues each publication is due to send, from its **publishing schedule**, before anyone has
 planned them. Slots are computed, never stored, so nothing duplicates `calendar_issues`.
 
+- **Item types (categories):** every calendar issue has one of three types, the fixed list in
+  `modules/editorial/categories.ts`: **Issue** (`issue`, the default), **Update** (`update`) and **Livestream**
+  (`livestream`). `calendar_issues.issue_type` holds the key (NOT NULL, default `issue`, CHECK). The Type picker is on
+  the issue form, quick add (Issue / Update / Livestream) and the Planner popup; List, Calendar, Timeline and the
+  issue page show the label for updates and livestreams, and the List has a **Type** filter (`itype`).
 - **Schedules** live on the Publication Setup record (`calendar_publications.publishing_schedule`, edited at Settings →
   Calendar → Publishing schedules, or Settings → Publication Setup → the publication → Publishing schedule; see
-  `modules/pubsetup/README.md`). Kinds: weekdays
+  `modules/pubsetup/README.md`). A publication has one schedule per type, stored as
+  `{"issue": …, "update": …, "livestream": …}` (`PublishingSchedules`, `parseSchedules`; an old flat schedule reads as
+  the Issue one). Both editors show three collapsible parts (Issue open; the others say "Not scheduled" until set).
+  The publication's frequency word follows the Issue schedule only; the usual writer is set in the Issue part.
+  Kinds: weekdays
   (Mon–Fri), weekly on given days, monthly on the nth (or last) weekday or a day of the month, custom dates, or none.
   Each has a holiday rule (skip, move to the next business day, publish anyway), a send time and time zone (display
   only), how far ahead to plan (weeks), optional start and end dates, notes and a usual writer
@@ -340,18 +349,19 @@ planned them. Slots are computed, never stored, so nothing duplicates `calendar_
   the move when that day already has a send (a Mon–Fri letter never gets two issues on the Tuesday after a holiday).
   Moves are worked out on two weeks past the range end before it is cut, so a move across the edge of a range (Good
   Friday into Easter Monday) looks the same whichever week is shown.
-- **Matching:** a day's issues for a publication (same publication code and mail date, not deleted) fill that day's
-  slots in order; issues beyond the slots show as extra entries (a regular issue and a bonus both show). Status:
+- **Matching:** slots are per type: an Issue slot is filled only by an issue of type Issue, an Update slot only by an
+  update, a Livestream slot only by a livestream. A day's items of one type for a publication (same publication code,
+  mail date and type, not deleted) fill that day's slots of that type in order; issues beyond the slots show as extra entries (a regular issue and a bonus both show). Status:
   Sent → published, Scheduled → ready, any other status → assigned; a slot with no issue is unplanned. Past open slots
   show "Not planned"; open slots past the publication's plan-ahead window show "Open · later". Issues of publications
   with no schedule still show.
 - **Skips:** "Skip this date" in the popup skips in one click: it writes `editorial_schedule_skips` (publication,
-  date, who) and the slot shows Skipped with Undo (deletes the row) and **Add reason** (an optional reason typed on the
+  type (`category`, default `issue`), date, who; unique per publication, type and date) and the slot shows Skipped with Undo (deletes the row) and **Add reason** (an optional reason typed on the
   skipped cell). Skipping a date that is already skipped (a double click, two people) counts as done. Audit:
   `calendar.schedule_skip.created` / `.updated` (reason) / `.removed` (`editorial_schedule_skip`); Undo calls
   `assertAgentMay("delete", "editorial")`.
-- **Plan this issue** opens a popup over the page with date, publication (fixed when opened from a slot), issue type
-  (the brand's issue type list), writer (the usual writer first; the server accepts only this brand's editors), topic
+- **Plan this issue** opens a popup over the page with date, publication (fixed when opened from a slot), type
+  (Issue, Update or Livestream; fixed to the slot's type when opened from a slot), writer (the usual writer first; the server accepts only this brand's editors), topic
   (optional: "Topic TBD" until set) and notes.
   Create issue saves through `createIssueRecord` (status Planned, audit `calendar.issue.created`, Brain note as for any
   issue). "+ Plan an issue" opens it for any publication and date; "+ Another issue" adds a second issue to a day.

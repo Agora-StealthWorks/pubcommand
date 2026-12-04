@@ -1,4 +1,5 @@
 import { rawPrisma, tenantDb } from "@pubcommand/db";
+import { ITEM_CATEGORIES, parseItemCategory } from "../../../../../modules/editorial/categories";
 import { addDays, diffDays, isDay, todayIn } from "../../../../../modules/editorial/dates";
 import { FREQUENCIES } from "../../../../../modules/editorial/recurrence";
 import { isTrashKind } from "../../../../../modules/editorial/trash";
@@ -101,6 +102,7 @@ function sentFields(args: Record<string, unknown>, kind: Kind, required: boolean
     if (DATE_FIELDS.has(key) && !(typeof value === "string" && isDay(value))) throw new ToolError(`${key} must be a date as YYYY-MM-DD (or "" to clear it).`);
     if (TIME_FIELDS.has(key) && !(typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value))) throw new ToolError(`${key} must be a time as HH:MM, 24-hour (or "" to clear it).`);
     if (key === "repeat" && !(FREQUENCIES as readonly string[]).includes(String(value))) throw new ToolError(`repeat must be one of: ${FREQUENCIES.join(", ")} (or "" for no repeat).`);
+    if (key === "issueType" && !parseItemCategory(value)) throw new ToolError(`issueType must be one of: ${ITEM_CATEGORIES.join(", ")} (an Issue, an Update or a Livestream).`);
   }
   return fields as Record<string, unknown>;
 }
@@ -552,7 +554,7 @@ export const CALENDAR_TOOLS: Tool[] = [
             "event.eventType (suggested)": options["event.type"],
             "event.format (suggested)": options["event.format"],
             "issue.status (only these)": options["issue.status"],
-            "issue.issueType (suggested)": options["issue.type"],
+            "issue.issueType (only these; default issue)": ITEM_CATEGORIES,
             "promo.stage (only these, in order)": stages.map((s) => s.name),
             "event.repeat": FREQUENCIES,
           },
@@ -591,6 +593,7 @@ export const CALENDAR_TOOLS: Tool[] = [
         to: { type: "string", description: "YYYY-MM-DD (default from + 30 days). At most 366 days after from." },
         kinds: { type: "array", items: { type: "string", enum: [...KINDS] }, description: "Only these kinds (default all)." },
         publication: { type: "string", description: "Issues of this pub code only." },
+        issueType: { type: "string", enum: [...ITEM_CATEGORIES], description: "Issues of this type only: issue, update or livestream." },
       },
       additionalProperties: false,
     },
@@ -610,7 +613,8 @@ export const CALENDAR_TOOLS: Tool[] = [
       const promos = kinds.includes("promo") ? await listProjects(t.scope.organizationId, [{ id: t.scope.brandId, name: t.brandName }]) : [];
       const inRange = (d: string | null) => Boolean(d && d >= from && d <= to);
       const events = kinds.includes("event") ? range.events : [];
-      const issues = kinds.includes("issue") ? range.issues.filter((i) => !pub || i.publicationCode.toUpperCase() === pub) : [];
+      const issueType = parseItemCategory(str(args, "issueType", 20) ?? "");
+      const issues = kinds.includes("issue") ? range.issues.filter((i) => (!pub || i.publicationCode.toUpperCase() === pub) && (!issueType || i.issueType === issueType)) : [];
       const promoRows = promos.filter((p) => inRange(p.launchDate) || inRange(p.targetedDate));
       const MAX = 300;
       return {
@@ -644,7 +648,7 @@ export const CALENDAR_TOOLS: Tool[] = [
     name: "calendar_create",
     title: "Add to the calendar",
     description:
-      "Add an event, an issue or a promo to a brand's calendar, as the calendar's own New forms do. Required: an event's name; an issue's title and publicationCode; a promo's name. An event with repeat (weekly, biweekly, monthly, quarterly) and an eventDate becomes a repeating series.",
+      "Add an event, an issue or a promo to a brand's calendar, as the calendar's own New forms do. Required: an event's name; an issue's title and publicationCode; a promo's name. An issue's issueType is its type: issue (default), update or livestream; it fills the matching Planner slot. An event with repeat (weekly, biweekly, monthly, quarterly) and an eventDate becomes a repeating series.",
     inputSchema: { type: "object", properties: { ...where, ...kindArg, ...fieldsArg }, required: ["kind", "fields"], additionalProperties: false },
     effect: "write",
     available: canWrite,

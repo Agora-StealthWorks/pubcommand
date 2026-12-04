@@ -23,7 +23,9 @@ export async function saveScheduleFromSettingsAction(formData: FormData) {
   const result = await savePublicationSchedule({ organizationId: viewer.organizationId, brandId, actorId: viewer.actorId }, publicationId, formData);
   if (!result.ok) {
     if (result.notFound) back(brandId, "#schedules", { error: result.error }, section);
-    back(brandId, `#sched-${publicationId}`, { error: result.error }, { edit: publicationId, at: publicationId });
+    // The editor reopens on the part (Issue, Update or Livestream) that was being edited.
+    const category = String(formData.get("category") ?? "issue").replace(/[^a-z]/g, "").slice(0, 12) || "issue";
+    back(brandId, `#sched-${publicationId}`, { error: result.error }, { edit: publicationId, at: publicationId, cat: category });
   }
   back(brandId, `#sched-${publicationId}`, { notice: `Publishing schedule saved: ${result.summary}.` }, { at: publicationId });
 }

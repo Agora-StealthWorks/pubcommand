@@ -79,9 +79,14 @@ describe("stages", () => {
     const items = [
       eventFeedItem({ ...ev, id: "e1", name: "Fall webinar", stage: "Scheduled", eventType: "Sales event", format: "Webinar", channels: ["Main room"], hosts: ["Ann"], offer: null, seriesId: null }),
       eventFeedItem({ marketingStart: null, eventDate: "2026-10-01", eventEnd: null, marketingEnd: null, id: "e2", name: "Old call", stage: "Recurring", eventType: null, format: null, channels: [], hosts: [], offer: null, seriesId: "s" }),
-      issueFeedItem({ id: "i1", title: "Weekly issue", mailDate: "2026-11-12", status: "Planned", issueType: "Regular", publicationCode: "WR", subjectLines: ["Big news"], writer: null }),
+      issueFeedItem({ id: "i1", title: "Weekly issue", mailDate: "2026-11-12", status: "Planned", issueType: "issue", publicationCode: "WR", subjectLines: ["Big news"], writer: null }),
     ];
     const today = "2026-11-12";
+    // The issue type filter: issues of that category only (no events).
+    const withUpdate = [...items, issueFeedItem({ id: "u1", title: "Midday update", mailDate: "2026-11-12", status: "Planned", issueType: "update", publicationCode: "WR", subjectLines: [], writer: null })];
+    expect(filterFeed(withUpdate, { today, itemType: "update" }).map((i) => i.id)).toEqual(["u1"]);
+    expect(filterFeed(withUpdate, { today, itemType: "issue" }).map((i) => i.id)).toEqual(["i1"]);
+    expect(filterFeed(withUpdate, { today, q: "update" }).map((i) => i.id)).toContain("u1");
     expect(filterFeed(items, { today, upcoming: true }).map((i) => i.id)).toEqual(["e1", "i1"]);
     expect(filterFeed(items, { today, upcoming: false }).map((i) => i.id)).toEqual(["i1", "e1", "e2"]);
     expect(filterFeed(items, { today, kind: "issue" }).map((i) => i.id)).toEqual(["i1"]);

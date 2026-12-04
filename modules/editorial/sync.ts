@@ -5,6 +5,7 @@
  * The app side is apps/web/src/features/calendar/sync.
  */
 import { createHash } from "node:crypto";
+import { itemCategoryLabel } from "./categories";
 import { addDays, diffDays, isDay } from "./dates";
 
 /** The Calendar's time zone: times on events are US Eastern. */
@@ -97,7 +98,8 @@ export function issueEntry(i: IssueSource, brandName: string, url: string | null
       ["Brand", brandName],
       ["Publication", i.publicationCode],
       ["Status", i.status],
-      ["Issue type", i.issueType],
+      // Only an Update or Livestream says so: an Issue is the usual kind (and synced events keep their text).
+      ["Type", i.issueType && i.issueType !== "issue" ? itemCategoryLabel(i.issueType) : null],
       ["Writer", i.writer],
     ]),
     url,

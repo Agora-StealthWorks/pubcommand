@@ -74,7 +74,9 @@ export async function savePublicationScheduleAction(formData: FormData) {
   const back = `/settings/publication-setup/publications/${id}/schedule`;
   const ctx = await pubsetupAction(back);
   const result = await savePublicationSchedule(scopeOf(ctx), id, formData);
-  if (!result.ok) redirect(withMessage(result.notFound ? "/settings/publication-setup" : back, "error", result.error));
+  // An error reopens the part (Issue, Update or Livestream) that was being edited.
+  const category = String(formData.get("category") ?? "issue").replace(/[^a-z]/g, "").slice(0, 12) || "issue";
+  if (!result.ok) redirect(withMessage(result.notFound ? "/settings/publication-setup" : `${back}?category=${category}`, "error", result.error));
   redirect(withMessage(`/settings/publication-setup/publications/${id}`, "notice", `Publishing schedule saved: ${result.summary}.`));
 }
 

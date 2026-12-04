@@ -4,9 +4,10 @@ import { Denied, Flash } from "@/components/ui";
 import { savePublicationScheduleAction } from "@/features/pubsetup/actions";
 import { pubsetupPage } from "@/features/pubsetup/guard";
 import { getEditors, getPublication } from "@/features/pubsetup/read";
-import { ScheduleEditor } from "@/features/pubsetup/schedule-editor";
+import { ScheduleCategoryEditors } from "@/features/pubsetup/schedule-categories";
+import { parseItemCategory } from "../../../../../../../../../../../../modules/editorial/categories";
 
-export default async function PublicationSchedulePage({ params, searchParams }: { params: Promise<{ slug: string; publicationId: string }>; searchParams: Promise<{ error?: string; notice?: string }> }) {
+export default async function PublicationSchedulePage({ params, searchParams }: { params: Promise<{ slug: string; publicationId: string }>; searchParams: Promise<{ error?: string; notice?: string; category?: string }> }) {
   const { slug, publicationId } = await params;
   const query = await searchParams;
   const access = await pubsetupPage(slug);
@@ -25,16 +26,19 @@ export default async function PublicationSchedulePage({ params, searchParams }: 
         ← {pub.name}
       </Link>
       <h2 className="mb-1 text-lg font-semibold">Publishing schedule · {pub.name}</h2>
-      <p className="mb-4 text-sm text-muted">How often {pub.name} sends. The Calendar&apos;s Planner uses it to show the issues that still need to be planned.</p>
+      <p className="mb-4 text-sm text-muted">
+        How often {pub.name} sends issues, updates and livestreams. Each has its own schedule, and each is optional. The Calendar&apos;s Planner uses them to show what still needs to be planned.
+      </p>
       <Flash error={query.error} notice={query.notice} />
-      <ScheduleEditor
+      <ScheduleCategoryEditors
         action={savePublicationScheduleAction}
         publicationId={pub.id}
         name={pub.name}
-        initial={pub.publishingSchedule}
+        schedules={pub.schedules}
         writerId={pub.scheduleWriterId}
         writers={writers}
-        legacyFrequency={pub.publishingSchedule ? null : pub.frequency}
+        legacyFrequency={pub.schedules.issue ? null : pub.frequency}
+        open={parseItemCategory(query.category)}
       />
     </div>
   );

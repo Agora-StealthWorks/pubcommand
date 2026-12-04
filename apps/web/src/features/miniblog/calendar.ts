@@ -10,7 +10,7 @@ export type CalendarSync = "created" | "updated" | "skipped";
 /**
  * Every Mini-Blog post is one Marketing Calendar issue under the Mini-Blog's
  * publication code, from the moment it is created: on the post's publish date,
- * with the Mini-Blog's medium (Email, SMS, Push Notification…) as the issue type.
+ * as an Issue (the medium, Email, SMS, Push Notification…, is named in its notes).
  * Status follows the post: Drafting (draft or waiting for approval) → Scheduled
  * (published, future time) → Sent (live; the miniblog.calendar-status job flips it
  * when a scheduled post goes live). It runs on create and on every save, and the
@@ -33,7 +33,8 @@ export async function syncPostToCalendar(input: { organizationId: string; postId
     mailDate: new Date(`${zonedDayKey(post.publishAt, timeZone)}T00:00:00Z`),
     title: post.title,
     status,
-    issueType: site.medium,
+    // A post is an Issue on the Calendar (its type); the medium is in the notes.
+    issueType: "issue",
     tickers: parseTickers(post.tickers),
     notes: [`${site.medium} Mini-Blog post on ${site.name}, publishes ${when}.`, post.category ? `Category: ${post.category}.` : "", excerpt(stripContentAd(post.bodyHtml), 240)].filter(Boolean).join(" ").trim(),
     websiteLink: input.publicUrl,

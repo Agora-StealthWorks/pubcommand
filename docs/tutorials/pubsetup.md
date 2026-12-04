@@ -45,6 +45,8 @@ The publishing schedule says how often the publication sends. The Calendar's **P
 5. Check **Next issues** on the right, then click **Save schedule**.
    *You'll see:* the schedule on the publication's page, and its open slots in Calendar → Planner.
 
+Tip: the schedule page has three parts: **Issue**, **Update** and **Livestream**. Set an Update or Livestream schedule if the publication also sends updates or holds livestreams on set days; each part saves on its own, and the frequency websites show comes from the Issue part.
+
 Tip: a publication that sends only when there is something to send (alerts) can stay on **No schedule**: the Planner shows no slots for it.
 
 Tip: to see and change every publication's schedule for a brand in one list, use **Settings → Calendar → Publishing schedules**. It is the same schedule.

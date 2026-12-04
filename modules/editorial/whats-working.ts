@@ -5,6 +5,7 @@
  * only explains the pattern (topics, angles, subject lines) and suggests what
  * to try next. It never supplies or changes a figure.
  */
+import { itemCategoryLabel } from "./categories";
 import { addDays } from "./dates";
 
 export type WorkingSend = {
@@ -185,7 +186,7 @@ export function whatsWorkingPrompt(facts: WorkingFacts, brandContext: string): s
     publication: r.pub,
     mailDate: r.day,
     subject: r.subject,
-    type: r.issueType,
+    type: itemCategoryLabel(r.issueType),
     writer: r.writer,
     mailed: r.mailed,
     openRatePct: pct(r.openRate),

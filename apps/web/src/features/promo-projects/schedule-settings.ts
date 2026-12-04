@@ -1,14 +1,20 @@
 import { tenantDb } from "@pubcommand/db";
-import { parseSchedule, scheduleWords, sendTimeLabel, type PublishingSchedule } from "../../../../../modules/editorial/schedule";
+import { ITEM_CATEGORY_PLURALS } from "../../../../../modules/editorial/categories";
+import { hasSlots, parseSchedules, scheduleWords, sendTimeLabel, type PublishingSchedule, type PublishingSchedules } from "../../../../../modules/editorial/schedule";
 
 export type ScheduleRow = {
   id: string;
   code: string;
   name: string;
   color: string;
+  /** The Issue schedule (the row's columns). */
   schedule: PublishingSchedule | null;
-  /** "Weekdays", "Tue & Thu", "No schedule"… */
+  /** Every category's schedule (Issue, Update, Livestream), for the editor. */
+  schedules: PublishingSchedules;
+  /** "Weekdays", "Tue & Thu", "No schedule"… (the Issue schedule). */
   words: string;
+  /** The Update and Livestream schedules that are set, in plain words: "Updates: Every day · 3:00 p.m. ET". */
+  others: string[];
   sendTime: string;
   writerId: string | null;
   writer: string | null;
@@ -17,8 +23,8 @@ export type ScheduleRow = {
 };
 
 /**
- * Settings → Calendar → Publishing schedules: one brand's publications with their schedules (kept on each
- * Publication Setup record) and the brand's editors, who can be a publication's usual writer.
+ * Settings → Calendar → Publishing schedules: one brand's publications with their schedules (one per category, kept
+ * on each Publication Setup record) and the brand's editors, who can be a publication's usual writer.
  */
 export async function loadScheduleRows(organizationId: string, brandId: string): Promise<{ rows: ScheduleRow[]; writers: { id: string; name: string }[] }> {
   const db = tenantDb(organizationId);
@@ -32,7 +38,8 @@ export async function loadScheduleRows(organizationId: string, brandId: string):
     db.pubEditor.findMany({ where: { brandId, deletedAt: null }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
   ]);
   const rows = pubs.map((p): ScheduleRow => {
-    const schedule = parseSchedule(p.publishingSchedule);
+    const schedules = parseSchedules(p.publishingSchedule);
+    const schedule = schedules.issue;
     const writer = p.scheduleWriter && !p.scheduleWriter.deletedAt ? p.scheduleWriter.name : null;
     return {
       id: p.id,
@@ -40,7 +47,11 @@ export async function loadScheduleRows(organizationId: string, brandId: string):
       name: p.name,
       color: p.color,
       schedule,
+      schedules,
       words: scheduleWords(schedule),
+      others: (["update", "livestream"] as const)
+        .filter((c) => hasSlots(schedules[c]))
+        .map((c) => `${ITEM_CATEGORY_PLURALS[c]}: ${[scheduleWords(schedules[c]), sendTimeLabel(schedules[c])].filter(Boolean).join(" · ")}`),
       sendTime: sendTimeLabel(schedule),
       writerId: writer ? p.scheduleWriterId : null,
       writer,

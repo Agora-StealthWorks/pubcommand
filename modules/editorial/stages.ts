@@ -5,6 +5,7 @@
  *   event = eventDate … eventEnd (eventEnd defaults to eventDate)
  *   post  = the day after eventEnd … marketingEnd
  */
+import { itemCategoryLabel, itemCategoryOf } from "./categories";
 import { addDays, diffDays, isDay } from "./dates";
 
 export type StageKey = "pre" | "event" | "post";
@@ -27,7 +28,7 @@ export const EVENT_STAGES = ["Idea", "Planned", "Scheduled", "Announced", "Pause
 export const EVENT_TYPES = ["Sales event", "Editorial event", "Member event", "Partner event"] as const;
 export const EVENT_FORMATS = ["Webinar", "Livestream", "Open house", "Demo", "Watch party", "Video drop", "Podcast", "In person", "Other"] as const;
 export const ISSUE_STATUSES = ["Idea", "Planned", "Drafting", "Editing", "Scheduled", "Sent"] as const;
-export const ISSUE_TYPES = ["Regular", "Bonus", "Special report", "Update", "Advertorial", "Publisher's note"] as const;
+// An issue's type is its category (Issue, Update, Livestream): a fixed list in categories.ts, not an option list.
 
 export type EventDates = {
   marketingStart: string | null;
@@ -136,11 +137,11 @@ export function issueFeedItem(i: {
     date: i.mailDate,
     until: i.mailDate,
     stage: i.status,
-    type: i.issueType,
+    type: itemCategoryOf(i.issueType),
     channels: [],
     publicationCode: i.publicationCode,
     recurring: false,
-    search: [i.title, i.publicationCode, i.issueType, i.writer, ...i.subjectLines].filter(Boolean).join(" ").toLowerCase(),
+    search: [i.title, i.publicationCode, itemCategoryLabel(i.issueType), i.writer, ...i.subjectLines].filter(Boolean).join(" ").toLowerCase(),
   };
 }
 
@@ -150,6 +151,8 @@ export type FeedFilter = {
   channel?: string;
   publication?: string;
   stage?: string;
+  /** Issue type (category: issue, update, livestream); events never match it. */
+  itemType?: string;
   /** Event type (issues never match a type filter). */
   type?: string;
   /** Hide anything that finished before `today`. */
@@ -173,6 +176,7 @@ export function filterFeed(items: FeedItem[], f: FeedFilter): FeedItem[] {
     if (f.publication && it.publicationCode !== f.publication) return false;
     if (f.stage && it.stage !== f.stage) return false;
     if (f.type && (it.kind !== "event" || it.type !== f.type)) return false;
+    if (f.itemType && (it.kind !== "issue" || it.type !== f.itemType)) return false;
     if (f.hideRecurring && it.recurring) return false;
     if (q && !it.search.includes(q)) return false;
     if (f.upcoming) {

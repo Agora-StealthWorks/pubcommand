@@ -26,7 +26,7 @@ export default async function MiniBlogSettingsPage({ params, searchParams }: { p
       <PageHeader title="Mini-Blog app settings" description="Settings for every Mini-Blog in this organization." />
       <Flash error={query.error} notice={query.notice} />
       <form action={saveMediums}>
-        <Section title="Mediums" description="What a new Mini-Blog (T-Letter) asks for: how readers get it. It is the issue type of its posts on the Calendar, and Email mediums get an email sign-up form.">
+        <Section title="Mediums" description="What a new Mini-Blog (T-Letter) asks for: how readers get it. Email mediums get an email sign-up form; the Calendar names the medium in each post's notes.">
           <Field label="Mediums, one per line" htmlFor="mediums" hint={`Empty restores the defaults: ${DEFAULT_MEDIUMS.join(", ")}. Removing a medium leaves Mini-Blogs that use it unchanged.`}>
             <Textarea id="mediums" name="mediums" defaultValue={mediums.join("\n")} className="min-h-32" />
           </Field>

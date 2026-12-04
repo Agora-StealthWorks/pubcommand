@@ -482,16 +482,23 @@ Code: `apps/web/src/features/ispy/setup-sync.ts`.
 
 ## Publishing schedules and the Editorial planner
 
-- A publication's **publishing schedule** is part of its one Publication Setup record:
-  `calendar_publications.publishing_schedule` (JSON) and `schedule_writer_id` → `pubsetup_editors` (ON DELETE SET NULL).
-  `calendar_publications.frequency` is a cache of the schedule's plain word, recomputed on every schedule save (the
-  schedule sits on the same row); before a schedule is set it holds the old free text.
-- **Planner slots are never stored.** They are computed from the schedule and the market holiday calendar
-  (`modules/editorial/schedule.ts`, `packages/market/src/holidays.ts`) and matched to `calendar_issues` by publication
-  code and mail date. Planning a slot creates an ordinary `calendar_issues` row.
-- `editorial_schedule_skips` (organization table, tenant row-level security): one row per publication and date someone
-  chose not to publish (`calendar_publication_id` → `calendar_publications` ON DELETE CASCADE, unique per publication
-  and date, reason, created by). Undo deletes the row.
+- **Three categories, a fixed list** (`modules/editorial/categories.ts`): `issue` "Issue", `update` "Update",
+  `livestream` "Livestream". A calendar item's type is `calendar_issues.issue_type`: one of these keys (NOT NULL,
+  default `issue`, CHECK in the database). It is not a per-brand option list.
+- A publication's **publishing schedules** are part of its one Publication Setup record: up to one per category,
+  each optional, in `calendar_publications.publishing_schedule` (JSON `{ "issue": {…}, "update": {…},
+  "livestream": {…} }`, only the categories that have one; an older single schedule reads as the Issue schedule) and
+  one usual writer for the publication, `schedule_writer_id` → `pubsetup_editors` (ON DELETE SET NULL).
+  `calendar_publications.frequency` is a cache of the **Issue** schedule's plain word, recomputed when the Issue
+  schedule is saved (the schedule sits on the same row); before a schedule is set it holds the old free text.
+- **Planner slots are never stored.** They are computed per category from the schedules and the market holiday
+  calendar (`modules/editorial/schedule.ts`, `packages/market/src/holidays.ts`) and matched to `calendar_issues` by
+  publication code, mail date **and type**: a slot is filled only by an item of its own category. Planning a slot
+  creates an ordinary `calendar_issues` row of that type.
+- `editorial_schedule_skips` (organization table, tenant row-level security): one row per publication, category and
+  date someone chose not to publish (`calendar_publication_id` → `calendar_publications` ON DELETE CASCADE,
+  `category` issue/update/livestream with a CHECK, unique per publication, category and date, reason, created by).
+  Undo deletes the row.
 
 ## Calendar promos link Publication Setup by id
 

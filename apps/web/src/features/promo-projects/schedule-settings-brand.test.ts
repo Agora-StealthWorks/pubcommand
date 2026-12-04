@@ -82,6 +82,6 @@ describe("Settings → Calendar schedule save and brands", () => {
     const url = await landing({ brand: ids.brandA, publicationId: ids.pubA, kind: "weekdays", holidays: "skip", aheadWeeks: "2" });
     expect(url.searchParams.get("error")).toBeNull();
     expect(url.searchParams.get("notice")).toMatch(/saved/);
-    expect(await scheduleOf(ids.pubA)).toMatchObject({ kind: "weekdays", holidays: "skip" });
+    expect(await scheduleOf(ids.pubA)).toMatchObject({ issue: { kind: "weekdays", holidays: "skip" } });
   });
 });

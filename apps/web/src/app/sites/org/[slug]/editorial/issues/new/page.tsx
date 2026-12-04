@@ -7,7 +7,7 @@ import { listPublications } from "@/features/calendar/data";
 import { IssueForm } from "@/features/calendar/issue-form";
 import { isDay } from "../../../../../../../../../../modules/editorial/dates";
 
-export default async function NewIssuePage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ date?: string; pub?: string; error?: string }> }) {
+export default async function NewIssuePage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ date?: string; pub?: string; type?: string; error?: string }> }) {
   const { slug } = await params;
   const query = await searchParams;
   const ctx = await calendarPage(slug);
@@ -19,7 +19,7 @@ export default async function NewIssuePage({ params, searchParams }: { params: P
     <div className="max-w-4xl">
       <h2 className="mb-3 text-xl font-semibold">New issue</h2>
       <Flash error={query.error} />
-      <IssueForm extras={extras} action={createIssueAction} publications={publications} defaults={{ mailDate: isDay(query.date) ? query.date : undefined, publicationCode: query.pub }} />
+      <IssueForm extras={extras} action={createIssueAction} publications={publications} defaults={{ mailDate: isDay(query.date) ? query.date : undefined, publicationCode: query.pub, issueType: query.type }} />
     </div>
   );
 }

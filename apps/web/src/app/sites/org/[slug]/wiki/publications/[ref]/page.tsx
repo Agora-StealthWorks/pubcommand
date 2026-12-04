@@ -8,6 +8,7 @@ import { wikiPublication } from "@/features/wiki/data";
 import { wikiPage } from "@/features/wiki/guard";
 import { pubSizeForSetupRecord } from "@/features/reporting/pub-sizes";
 import { Avatar, ExternalLink, Fact, Section, TestimonialCard, wikiImage, wikiLogo } from "@/features/wiki/ui";
+import { itemCategoryLabel } from "../../../../../../../../../../modules/editorial/categories";
 import { contrastText } from "../../../../../../../../../../modules/pubsetup/branding";
 import { EDITOR_ROLE_LABELS, fontStack } from "../../../../../../../../../../modules/pubsetup/fields";
 import { EMAIL_TYPE_LABELS, type IspyEmailType } from "../../../../../../../../../../modules/ispy/index";
@@ -220,7 +221,7 @@ export default async function WikiPublicationPage({ params }: { params: Promise<
                     <li key={i.id}>
                       <Link href={`/editorial/issues/${i.id}`} className="flex min-h-11 flex-wrap items-center justify-between gap-2 py-2 text-sm hover:text-accent">
                         <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{i.title}</span>
-                        <span className="text-xs text-muted">{[i.mailDate?.toISOString().slice(0, 10), i.issueType, i.status].filter(Boolean).join(" · ")}</span>
+                        <span className="text-xs text-muted">{[i.mailDate?.toISOString().slice(0, 10), itemCategoryLabel(i.issueType), i.status].filter(Boolean).join(" · ")}</span>
                       </Link>
                     </li>
                   ))}
