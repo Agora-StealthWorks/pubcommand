@@ -47,6 +47,9 @@ export function ScheduleEditor({
   writerId,
   writers,
   legacyFrequency,
+  cancelHref,
+  footnote = "The schedule lives on this Publication Setup record. Its frequency word (shown on websites) follows it.",
+  hidden = {},
 }: {
   action: (formData: FormData) => void | Promise<void>;
   publicationId: string;
@@ -55,6 +58,12 @@ export function ScheduleEditor({
   writerId: string | null;
   writers: readonly { id: string; name: string }[];
   legacyFrequency: string | null;
+  /** Where Cancel goes (default: the publication's Publication Setup page). */
+  cancelHref?: string;
+  /** The line beside Save. */
+  footnote?: string;
+  /** Extra hidden fields posted with the form (e.g. the brand on Settings → Calendar). */
+  hidden?: Record<string, string>;
 }) {
   const start = initial ?? emptySchedule("weekdays");
   const [kind, setKind] = useState<ScheduleKind>(initial ? initial.kind : "weekdays");
@@ -108,6 +117,9 @@ export function ScheduleEditor({
     <form action={action} className="space-y-5 rounded-xl border border-line bg-white p-4">
       <input type="hidden" name="publicationId" value={publicationId} />
       <input type="hidden" name="kind" value={kind} />
+      {Object.entries(hidden).map(([k, v]) => (
+        <input key={k} type="hidden" name={k} value={v} />
+      ))}
       {legacyFrequency && !initial ? (
         <p className="rounded-md border border-[#fedf89] bg-[#fffaeb] px-3 py-2 text-sm text-[#93370d]">
           The old frequency said <strong>&ldquo;{legacyFrequency}&rdquo;</strong>, which does not say which days. Pick the schedule below; the old text is kept in the notes.
@@ -280,9 +292,9 @@ export function ScheduleEditor({
         </div>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-        <p className="text-xs text-muted">The schedule lives on this Publication Setup record. Its frequency word (shown on websites) follows it.</p>
+        <p className="text-xs text-muted">{footnote}</p>
         <div className="flex gap-2">
-          <Link href={`/settings/publication-setup/publications/${publicationId}`} className="inline-flex min-h-11 items-center rounded-md border border-line bg-white px-3.5 text-sm font-semibold hover:bg-canvas">
+          <Link href={cancelHref ?? `/settings/publication-setup/publications/${publicationId}`} className="inline-flex min-h-11 items-center rounded-md border border-line bg-white px-3.5 text-sm font-semibold hover:bg-canvas">
             Cancel
           </Link>
           <Button type="submit">Save schedule</Button>

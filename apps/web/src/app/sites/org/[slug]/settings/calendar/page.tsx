@@ -6,20 +6,26 @@ import { loadPlatformTemplate } from "@/features/copy-tools/send";
 import { loadStageRows } from "@/features/promo-projects/data";
 import { defaultStagesAction, ownStagesAction, resetCopyEmailAction, saveCopyEmailAction, saveStagesAction } from "@/features/promo-projects/settings-actions";
 import { calendarSettingsContext, settingsBrand } from "@/features/promo-projects/settings-context";
+import { loadScheduleRows, type ScheduleRow } from "@/features/promo-projects/schedule-settings";
+import { saveScheduleFromSettingsAction } from "@/features/promo-projects/schedule-settings-actions";
+import { ScheduleEditor } from "@/features/pubsetup/schedule-editor";
 import { PLATFORM_MERGE_FIELDS } from "../../../../../../../../../modules/copy-tools/platform";
 import { effectiveStages, mapStagesByName } from "../../../../../../../../../modules/editorial/projects";
 import { PROMO_DRAFTS_ENABLED } from "../../../../../../../../../modules/editorial/features";
+import { HOLIDAY_LABELS } from "../../../../../../../../../modules/editorial/schedule";
+import { contrastInk } from "../../../../../../../../../modules/editorial/stages";
 
 export const metadata = { title: "Calendar settings" };
 
-type Query = { brand?: string; error?: string; notice?: string; mapping?: string };
+type Query = { brand?: string; edit?: string; error?: string; notice?: string; mapping?: string };
 
 const box = "rounded-xl border border-line bg-white";
 const check = "h-4 w-4";
 
 /**
  * Settings → Calendar: promo project stages and the copy platform email, for the organization default or one brand
- * (a brand without its own uses the default). Publishing schedules live on each publication's Publication Setup record.
+ * (a brand without its own uses the default). Publishing schedules belong to publications, so that section is per brand
+ * only: it lists the brand's publications and edits each schedule on its Publication Setup record.
  */
 export default async function CalendarSettingsPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Query> }) {
   const { slug } = await params;
@@ -27,10 +33,11 @@ export default async function CalendarSettingsPage({ params, searchParams }: { p
   const viewer = await calendarSettingsContext(slug);
   if (!viewer) return <Denied title="Only an admin can change Calendar settings" />;
   const target = settingsBrand(viewer, query.brand);
-  const [stageRows, template, projectCounts] = await Promise.all([
+  const [stageRows, template, projectCounts, schedules] = await Promise.all([
     loadStageRows(viewer.organizationId),
     viewer.canEmail ? loadPlatformTemplate(viewer.organizationId, target.brandId) : null,
     withOrgContext(rawPrisma(), viewer.organizationId, (tx) => tx.promoProject.groupBy({ by: ["stageId"], where: { organizationId: viewer.organizationId, deletedAt: null }, _count: { _all: true } })),
+    viewer.canStages && target.brandId ? loadScheduleRows(viewer.organizationId, target.brandId) : null,
   ]);
   const inUse = new Map(projectCounts.map((c) => [c.stageId, c._count._all]));
   const ownStages = target.brandId ? stageRows.filter((s) => s.brandId === target.brandId) : [];
@@ -44,7 +51,7 @@ export default async function CalendarSettingsPage({ params, searchParams }: { p
 
   return (
     <div className="min-w-0 max-w-5xl space-y-5">
-      <PageHeader title="Calendar" description="Promo project stages and the copy platform email, for the whole organization or one brand." />
+      <PageHeader title="Calendar" description="Promo project stages, the copy platform email and publishing schedules, for the whole organization or one brand." />
       <Flash error={query.error} notice={query.notice} />
 
       <form method="get" action="/settings/calendar" className={`${box} flex flex-wrap items-center gap-3 p-4`}>
@@ -69,6 +76,24 @@ export default async function CalendarSettingsPage({ params, searchParams }: { p
         ) : null}
         <p className="w-full text-xs text-muted">Brands without their own settings use the organization default.</p>
       </form>
+
+      <nav aria-label="Calendar settings sections" className="flex flex-wrap gap-2 text-sm">
+        {viewer.canStages ? (
+          <a href="#stages" className="inline-flex min-h-11 items-center rounded-lg border border-line bg-white px-3 font-medium hover:bg-canvas">
+            Promo project stages
+          </a>
+        ) : null}
+        {viewer.canEmail && template ? (
+          <a href="#email" className="inline-flex min-h-11 items-center rounded-lg border border-line bg-white px-3 font-medium hover:bg-canvas">
+            Copy platform email
+          </a>
+        ) : null}
+        {viewer.canStages ? (
+          <a href="#schedules" className="inline-flex min-h-11 items-center rounded-lg border border-line bg-white px-3 font-medium hover:bg-canvas">
+            Publishing schedules
+          </a>
+        ) : null}
+      </nav>
 
       {viewer.canStages ? (
         <section id="stages" className={box} aria-labelledby="stages-heading">
@@ -260,17 +285,142 @@ export default async function CalendarSettingsPage({ params, searchParams }: { p
         </section>
       ) : null}
 
-      <section className={`${box} p-4`} aria-labelledby="schedules-heading">
-        <h2 id="schedules-heading" className="font-semibold">
-          Publishing schedules
-        </h2>
-        <p className="mt-1 text-sm text-muted">
-          How often each publication mails (weekdays, weekly, monthly…) is kept on its Publication Setup record, so the Calendar&apos;s Editorial planner can show the issues to plan.
-        </p>
-        <Link href="/settings/publication-setup" className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-accent">
-          Open Publication Setup →
-        </Link>
-      </section>
+      {viewer.canStages ? (
+        <section id="schedules" className={`${box} scroll-mt-4`} aria-labelledby="schedules-heading">
+          <div className="border-b border-line p-4">
+            <h2 id="schedules-heading" className="font-semibold">
+              Publishing schedules <span className="ml-1 rounded-full bg-canvas px-2 py-0.5 text-xs font-medium text-muted">{target.name}</span>
+            </h2>
+            <p className="mt-1 text-sm text-muted">How often each publication sends. The Editorial planner uses these to show the issues that still need to be planned.</p>
+          </div>
+          {!target.brandId || !schedules ? (
+            <p className="p-4 text-sm">Pick a brand above to see its publications&apos; schedules. Each publication has its own schedule, so there is no organization-wide one.</p>
+          ) : !schedules.rows.length ? (
+            <p className="p-4 text-sm">
+              {target.name} has no publications yet. Add them in{" "}
+              <Link href="/settings/publication-setup" className="font-semibold text-accent hover:underline">
+                Publication Setup
+              </Link>
+              .
+            </p>
+          ) : (
+            <ScheduleList brandId={target.brandId} rows={schedules.rows} writers={schedules.writers} editing={query.edit ?? null} />
+          )}
+        </section>
+      ) : null}
+      {viewer.canStages ? <p className="text-xs text-muted">The schedule lives on the publication&apos;s Publication Setup record. Market holidays follow the NYSE calendar.</p> : null}
+    </div>
+  );
+}
+
+const HOLIDAY_BADGE: Record<string, string> = {
+  skip: "bg-[#fef0c7] text-[#b54708]",
+  next: "bg-[#dbe7ff] text-[#1e3a8a]",
+  keep: "bg-canvas text-muted",
+};
+const COLS = "lg:grid lg:grid-cols-[6.5rem_minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.4fr)_5rem_minmax(0,1.2fr)_8.5rem] lg:items-center lg:gap-3";
+
+function initials(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join("");
+}
+
+/** The brand's publications with their schedules; the one being edited opens the schedule editor under its row. */
+function ScheduleList({ brandId, rows, writers, editing }: { brandId: string; rows: ScheduleRow[]; writers: { id: string; name: string }[]; editing: string | null }) {
+  const href = (edit?: string) => `/settings/calendar?${new URLSearchParams({ brand: brandId, ...(edit ? { edit } : {}) }).toString()}#${edit ? `sched-${edit}` : "schedules"}`;
+  return (
+    <div className="p-2 sm:p-3">
+      <div className={`hidden border-b border-line px-2 pb-2 text-xs font-medium text-muted ${COLS}`} aria-hidden="true">
+        <span>Code</span>
+        <span>Publication</span>
+        <span>Schedule</span>
+        <span>Send time</span>
+        <span>Market holidays</span>
+        <span>Plan ahead</span>
+        <span>Usual writer</span>
+        <span />
+      </div>
+      <ul>
+        {rows.map((r) => {
+          const open = editing === r.id;
+          const s = r.schedule && r.schedule.kind !== "none" ? r.schedule : null;
+          return (
+            <li key={r.id} id={`sched-${r.id}`} className="scroll-mt-4 border-b border-line last:border-0">
+              <div className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg px-2 py-3 text-sm ${COLS} ${open ? "bg-canvas" : ""}`}>
+                <span>
+                  <span className="inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-bold tracking-wide" style={{ background: r.color, color: contrastInk(r.color) }}>
+                    {r.code}
+                  </span>
+                </span>
+                <span className="min-w-0 flex-1 font-semibold lg:flex-none">{r.name}</span>
+                {s ? (
+                  <>
+                    <span className="w-full lg:w-auto">
+                      {r.words}
+                      {r.sendTime ? <span className="text-muted lg:hidden"> · {r.sendTime}</span> : null}
+                    </span>
+                    <span className="hidden lg:inline">{r.sendTime || <span className="text-muted">No time set</span>}</span>
+                    <span>
+                      <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${HOLIDAY_BADGE[s.holidays]}`}>{HOLIDAY_LABELS[s.holidays]}</span>
+                    </span>
+                    <span>
+                      {s.aheadWeeks} week{s.aheadWeeks === 1 ? "" : "s"}
+                      <span className="lg:hidden"> ahead</span>
+                    </span>
+                    <span className="flex min-w-0 items-center gap-2">
+                      {r.writer ? (
+                        <>
+                          <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#1e3a8a] text-[10px] font-bold text-white" aria-hidden="true">
+                            {initials(r.writer)}
+                          </span>
+                          {r.writer}
+                        </>
+                      ) : (
+                        <span className="text-muted">No usual writer</span>
+                      )}
+                    </span>
+                  </>
+                ) : (
+                  <span className="w-full text-muted lg:col-span-5 lg:w-auto">
+                    No schedule.{r.schedule?.note ? ` ${r.schedule.note}` : r.legacyFrequency ? ` Old frequency: “${r.legacyFrequency}”.` : ""} The planner shows no slots for it.
+                  </span>
+                )}
+                <span className="ml-auto lg:ml-0 lg:text-right">
+                  {open ? (
+                    <Link href={href()} aria-expanded="true" className="inline-flex min-h-11 items-center rounded-md bg-accent px-3.5 text-sm font-semibold text-white">
+                      Editing ▴
+                    </Link>
+                  ) : (
+                    <Link href={href(r.id)} aria-label={`${s ? "Edit" : "Set"} the schedule of ${r.name}`} className="inline-flex min-h-11 items-center whitespace-nowrap rounded-md border border-line bg-white px-3.5 text-sm font-semibold hover:bg-canvas">
+                      {s ? "Edit" : "Set a schedule"}
+                    </Link>
+                  )}
+                </span>
+              </div>
+              {open ? (
+                <div className="pb-3">
+                  <ScheduleEditor
+                    action={saveScheduleFromSettingsAction}
+                    publicationId={r.id}
+                    name={r.name}
+                    initial={r.schedule}
+                    writerId={r.writerId}
+                    writers={writers}
+                    legacyFrequency={r.legacyFrequency}
+                    cancelHref={href()}
+                    footnote="The schedule lives on the publication's Publication Setup record. Changing it here changes it there too."
+                    hidden={{ brand: brandId }}
+                  />
+                </div>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

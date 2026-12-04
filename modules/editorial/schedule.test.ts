@@ -8,6 +8,7 @@ import {
   parseSchedule,
   scheduleFromForm,
   scheduleSummary,
+  scheduleWords,
   scheduledDays,
   sendTimeLabel,
   type PublishingSchedule,
@@ -139,6 +140,23 @@ describe("publishing schedules", () => {
     expect(scheduleSummary(sched({ kind: "weekly", days: [4] }))).toBe("Every Thursday");
     expect(sendTimeLabel({ sendTime: "16:00", timeZone: "America/New_York" })).toBe("4:00 p.m. ET");
     expect(sendTimeLabel({ sendTime: null, timeZone: "UTC" })).toBe("");
+  });
+});
+
+describe("schedule words (Settings → Calendar)", () => {
+  it("says each schedule in plain words", () => {
+    expect(scheduleWords(sched({ kind: "weekdays" }))).toBe("Weekdays");
+    expect(scheduleWords(sched({ kind: "weekly", days: [1, 2, 3, 4, 5] }))).toBe("Weekdays");
+    expect(scheduleWords(sched({ kind: "weekly", days: [2] }))).toBe("Weekly on Tuesday");
+    expect(scheduleWords(sched({ kind: "weekly", days: [2, 4] }))).toBe("Tue & Thu");
+    expect(scheduleWords(sched({ kind: "weekly", days: [1, 3, 5] }))).toBe("Mon, Wed & Fri");
+    expect(scheduleWords(sched({ kind: "weekly", days: [0, 1, 2, 3, 4, 5, 6] }))).toBe("Every day");
+    expect(scheduleWords(sched({ kind: "monthly", monthly: { mode: "nth", nth: 2, weekday: 3 } }))).toBe("Monthly on the 2nd Wednesday");
+    expect(scheduleWords(sched({ kind: "monthly", monthly: { mode: "nth", nth: -1, weekday: 5 } }))).toBe("Monthly on the last Friday");
+    expect(scheduleWords(sched({ kind: "monthly", monthly: { mode: "day", day: 15 } }))).toBe("Monthly on day 15");
+    expect(scheduleWords(sched({ kind: "custom", dates: ["2027-01-04", "2027-02-01"] }))).toBe("2 set dates");
+    expect(scheduleWords(sched({ kind: "none" }))).toBe("No schedule");
+    expect(scheduleWords(null)).toBe("No schedule");
   });
 });
 

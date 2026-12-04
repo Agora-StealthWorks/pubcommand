@@ -4,7 +4,7 @@ Module id and route stay `editorial` / `/editorial`. One calendar per brand: liv
 
 | | |
 | --- | --- |
-| Permissions | `editorial.read` (see everything), `editorial.write` (add and edit events, issues and promo projects), `editorial.settings` (Settings → Calendar: promo project stages and the copy platform email; admin access) |
+| Permissions | `editorial.read` (see everything), `editorial.write` (add and edit events, issues and promo projects), `editorial.settings` (Settings → Calendar: promo project stages, the copy platform email and publishing schedules; admin access) |
 | Tables | `packages/db/prisma/schema/marketing-calendar.prisma` (all per brand) |
 | Server code | `apps/web/src/features/calendar/` |
 | Pages | `apps/web/src/app/sites/org/[slug]/editorial/**`, public CUB pages in `apps/web/src/app/sites/public/[slug]/cub/**` |
@@ -226,6 +226,16 @@ Tables, rules and privacy: `docs/DATA-MODEL.md` ("Promo projects, drafts and Cop
   for any that do not match. Projects taken off the Calendar are never asked about: they follow the chosen stage,
   or go to the first stage. Each save locks the list it changes (two saves never interleave) and answers a race with
   a plain message. Code: `features/promo-projects/stage-settings.ts`.
+- **Publishing schedules** (Settings → Calendar → Publishing schedules, `#schedules`; same rule as the stages:
+  `editorial.settings` or Settings management, org-wide, `canCalendarSettings` in
+  `features/promo-projects/settings-context.ts`): for the brand picked in **Settings for**, a table of the brand's live
+  publications with the schedule in plain words (`scheduleWords`: "Weekdays", "Tue & Thu", "Monthly on the 2nd
+  Wednesday", "No schedule"), send time, holiday rule, plan-ahead weeks and usual writer. **Edit** (or **Set a
+  schedule**) opens the schedule editor under its row (`?edit=<publication id>`), the same `ScheduleEditor` as
+  Publication Setup, and saves through `savePublicationSchedule` (audit `pubsetup.publication.schedule_updated`), so
+  the schedule stays on the publication's Publication Setup record: there is one schedule per publication and no
+  organization-wide one. With **Organization default** picked, the section asks to pick a brand. Code:
+  `features/promo-projects/schedule-settings.ts` (loader), `schedule-settings-actions.ts` (save).
 - **All brands switch**: the `pc_cal_all` cookie (`/editorial/scope?all=1|0`). It includes only the brands the
   person may read (`editorial.read` for that brand: brand-scoped roles, brand memberships and exclusions count;
   `features/calendar/brand-scope.ts`) and shows only when more than one remains. Each item then shows its brand, and
@@ -253,7 +263,8 @@ The Planner tab shows the issues each publication is due to send, from its **pub
 planned them. Slots are computed, never stored, so nothing duplicates `calendar_issues`.
 
 - **Schedules** live on the Publication Setup record (`calendar_publications.publishing_schedule`, edited at Settings →
-  Publication Setup → the publication → Publishing schedule; see `modules/pubsetup/README.md`). Kinds: weekdays
+  Calendar → Publishing schedules, or Settings → Publication Setup → the publication → Publishing schedule; see
+  `modules/pubsetup/README.md`). Kinds: weekdays
   (Mon–Fri), weekly on given days, monthly on the nth (or last) weekday or a day of the month, custom dates, or none.
   Each has a holiday rule (skip, move to the next business day, publish anyway), a send time and time zone (display
   only), how far ahead to plan (weeks), optional start and end dates, notes and a usual writer
@@ -284,8 +295,10 @@ planned them. Slots are computed, never stored, so nothing duplicates `calendar_
   or off. Weekends are hidden unless something lands on them. A "Next 7 days" note lists open slots due soon; the
   unplanned count is always shown and the other counts (slots, assigned, ready, published, skipped, extra, live
   events) sit behind a **Summary** toggle.
-- For people who can manage Publication Setup, each publication's name links to its schedule editor, and the note
-  under the table links to Publication Setup.
+- For people who can change Calendar settings (`canCalendarSettings`: `editorial.settings` or Settings management),
+  each publication's name opens its schedule in Settings → Calendar → Publishing schedules
+  (`/settings/calendar?brand=<id>&edit=<publication id>`), and the "no schedule yet" note and the note under the
+  table link to that section (`/settings/calendar?brand=<id>#schedules`).
 - The Planner shows the current brand.
 
 Code: `modules/editorial/schedule.ts` (schedule shape, form parsing, labels, `scheduledDays`, `nextSendDays`),

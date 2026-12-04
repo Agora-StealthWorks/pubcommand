@@ -215,6 +215,25 @@ export function scheduleSummary(s: PublishingSchedule | null): string {
   return `${s.dates.length} set date${s.dates.length === 1 ? "" : "s"}`;
 }
 
+/**
+ * The schedule in plain words for the Settings → Calendar table: "Weekdays", "Weekly on Tuesday", "Tue & Thu",
+ * "Every day", "Monthly on the 2nd Wednesday", "Monthly on day 15", "12 set dates", "No schedule".
+ */
+export function scheduleWords(s: PublishingSchedule | null): string {
+  if (!hasSlots(s)) return "No schedule";
+  if (s.kind === "weekdays" || (s.kind === "weekly" && sameDays(s.days, [1, 2, 3, 4, 5]))) return "Weekdays";
+  if (s.kind === "weekly") {
+    if (s.days.length === 7) return "Every day";
+    if (s.days.length === 1) return `Weekly on ${WEEKDAY_LONG[s.days[0]!]}`;
+    const names = s.days.map((d) => WEEKDAY_SHORT[d]!);
+    return `${names.slice(0, -1).join(", ")} & ${names[names.length - 1]}`;
+  }
+  if (s.kind === "monthly" && s.monthly) {
+    return s.monthly.mode === "nth" ? `Monthly on the ${NTH_LABELS[String(s.monthly.nth)]} ${WEEKDAY_LONG[s.monthly.weekday]}` : `Monthly on day ${s.monthly.day}`;
+  }
+  return `${s.dates.length} set date${s.dates.length === 1 ? "" : "s"}`;
+}
+
 /** "07:00" + ET → "7:00 a.m. ET". Empty when no time is set. */
 export function sendTimeLabel(s: Pick<PublishingSchedule, "sendTime" | "timeZone"> | null): string {
   const m = /^(\d{2}):(\d{2})$/.exec(s?.sendTime ?? "");
