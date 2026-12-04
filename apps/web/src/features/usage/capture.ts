@@ -1,5 +1,6 @@
 import { SNAPSHOT_SKIP_TARGETS, activityParts, activitySummary, contentSnapshot, isAgentEmail } from "@pubcommand/core";
 import { Prisma, platformTx, rawPrisma } from "@pubcommand/db";
+import { LINK_SELECT, rowKeptFromBrain } from "../research/visibility";
 
 /**
  * Turns organization audit entries into usage activities: who did what, in which app, and a
@@ -59,9 +60,27 @@ const CHILDREN: Record<string, { relation: string; model: string; orderBy: Recor
 
 type Delegate = { findUnique: (args: unknown) => Promise<Record<string, unknown> | null> };
 
+/**
+ * Records that are private right now, whatever their table: owner-only research (linked to a Big Idea with no live
+ * promo project) and unsent copy platforms (their author's alone; they carry the idea's premise).
+ */
+async function privateNow(targetType: string, targetId: string): Promise<boolean> {
+  if (targetType === "research_project") {
+    // Owner-only research, and research on a promo project whose promo is still a draft, stay out of Usage.
+    const row = await platformTx((tx) => tx.researchProject.findUnique({ where: { id: targetId }, select: LINK_SELECT }));
+    return row ? rowKeptFromBrain(row) : false;
+  }
+  if (targetType === "copy_platform") {
+    const row = await platformTx((tx) => tx.copyPlatform.findUnique({ where: { id: targetId }, select: { status: true } }));
+    return row?.status !== "sent";
+  }
+  return false;
+}
+
 export async function snapshotTarget(targetType: string, targetId: string | null): Promise<{ title: string | null; content: string | null }> {
   const empty = { title: null, content: null };
   if (!targetId || !UUID.test(targetId) || SNAPSHOT_SKIP_TARGETS.has(targetType)) return empty;
+  if (await privateNow(targetType, targetId).catch(() => true)) return empty;
   const model = modelFor(targetType);
   if (!model) return empty;
   const select: Record<string, unknown> = { ...model.select };

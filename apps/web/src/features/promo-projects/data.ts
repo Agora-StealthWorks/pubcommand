@@ -148,7 +148,7 @@ export async function loadProject(organizationId: string, projectId: string) {
     },
   });
   if (!project) return null;
-  const [stageRows, gurus, pubs, platforms, research, events, issues, activity] = await Promise.all([
+  const [stageRows, gurus, pubs, platforms, events, issues, activity] = await Promise.all([
     loadStageRows(organizationId),
     promoGuruNames(organizationId, [project.promoId]),
     publicationInfo([project.promo.publicationRefId]),
@@ -157,12 +157,11 @@ export async function loadProject(organizationId: string, projectId: string) {
       orderBy: { versionNo: "desc" },
       select: { id: true, versionNo: true, sentAt: true, sentById: true },
     }),
-    db.researchProject.findMany({ where: { promoProjectId: project.id, deletedAt: null }, select: { id: true, name: true, ownerId: true }, orderBy: { createdAt: "asc" } }),
     db.calendarEvent.findMany({ where: { promoProjectId: project.id, deletedAt: null }, select: { id: true, name: true, eventType: true, eventDate: true }, orderBy: { eventDate: "asc" }, take: 100 }),
     db.calendarIssue.findMany({ where: { promoProjectId: project.id, deletedAt: null }, select: { id: true, title: true, publicationCode: true, mailDate: true }, orderBy: { mailDate: "asc" }, take: 100 }),
     db.promoProjectActivity.findMany({ where: { projectId: project.id }, orderBy: { createdAt: "desc" }, take: 200 }),
   ]);
-  const names = await memberNames(organizationId, [project.ownerId, ...project.people.map((p) => p.userId), ...activity.map((a) => a.actorId), ...platforms.map((p) => p.sentById), ...research.map((r) => r.ownerId)]);
+  const names = await memberNames(organizationId, [project.ownerId, ...project.people.map((p) => p.userId), ...activity.map((a) => a.actorId), ...platforms.map((p) => p.sentById)]);
   const stages = effectiveStages(stageRows, project.brandId);
   const stage = stageRows.find((s) => s.id === project.stageId)!;
   return {
@@ -173,7 +172,6 @@ export async function loadProject(organizationId: string, projectId: string) {
     stage,
     stages,
     platforms,
-    research,
     events: events.map((e) => ({ ...e, eventDate: toDay(e.eventDate) })),
     issues: issues.map((i) => ({ ...i, mailDate: toDay(i.mailDate) })),
     activity,

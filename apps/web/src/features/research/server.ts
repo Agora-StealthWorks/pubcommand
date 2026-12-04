@@ -1,6 +1,6 @@
 import { runStructured } from "@pubcommand/ai";
 import { brandProfile, brandPromptContext } from "@pubcommand/core";
-import { tenantDb, type Prisma } from "@pubcommand/db";
+import { appendPlatformAudit, platformTx, tenantDb, type Prisma } from "@pubcommand/db";
 import { logAiUsage } from "../ai/usage";
 import { teachBrain } from "../brain/teach";
 import {
@@ -22,6 +22,8 @@ import {
 } from "../../../../../modules/research/extract";
 import { CONDENSE_MAX_INPUT, CONDENSE_MIN_CARDS, CONDENSE_SCHEMA, CONDENSE_SYSTEM, condensePrompt, condenseTarget, planCondense, relinkPlan, type CondenseAnswer, type CondenseInputCard } from "../../../../../modules/research/condense";
 import { nextPosition } from "../../../../../modules/research/outline";
+import { LINK_SELECT, rowKeptFromBrain } from "./visibility";
+import { RESEARCH_RETIRED_BY } from "../main-brain/retired-marker";
 
 type Brand = { name: string; niche?: string | null; audience?: string | null; complianceNotes?: string | null };
 type RunInput = { organizationId: string; projectId: string; brand: Brand; actorId: string | null };
@@ -173,8 +175,13 @@ export const brainSourceRef = (projectId: string) => `research-project:${project
 /** Write or refresh the project's single Brain note. Only called when the project opts in. */
 export async function refreshBrainNote(input: RunInput): Promise<void> {
   const db = tenantDb(input.organizationId);
-  const project = await db.researchProject.findFirst({ where: { id: input.projectId, deletedAt: null, shareWithBrain: true } });
+  const project = await db.researchProject.findFirst({ where: { id: input.projectId, deletedAt: null, shareWithBrain: true }, include: { idea: LINK_SELECT.idea, promoProject: LINK_SELECT.promoProject } });
   if (!project) return;
+  // Owner-only research (linked to a Big Idea with no promo project yet), and research on a promo project whose promo
+  // is still a draft, never teach the Brain; a note written earlier goes. It teaches once the promo is live
+  // (refreshProjectResearchNotes, called from the project's own Brain teaching at launch).
+  if (rowKeptFromBrain(project)) return removeBrainNote(input.organizationId, project.id);
+  await restoreMasterCopies(input.organizationId, project.id);
   const [sources, cards] = await Promise.all([
     db.researchSource.findMany({ where: { projectId: project.id, status: "DONE" }, orderBy: { createdAt: "asc" }, select: { title: true, sourceRef: true } }),
     db.researchCard.findMany({ where: { projectId: project.id }, orderBy: [{ position: "asc" }, { createdAt: "asc" }], take: 200 }),
@@ -200,9 +207,74 @@ export async function refreshBrainNote(input: RunInput): Promise<void> {
 
 /** Turning sharing off removes the note this project wrote (and nothing else). */
 export async function removeBrainNote(organizationId: string, projectId: string): Promise<void> {
+  const ref = brainSourceRef(projectId);
   await tenantDb(organizationId)
-    .knowledgePage.deleteMany({ where: { sourceRef: brainSourceRef(projectId), source: "research-extractor" } })
+    .knowledgePage.deleteMany({ where: { sourceRef: ref, source: "research-extractor" } })
     .catch((error) => console.error("[research] could not remove Brain note", error));
+  // A Master Brain copy learned from that note (originSourceRef = the note's key, this organization) is soft-deleted
+  // too, so the research leaves every Brain. It is marked (originMeta.retiredBy) so that restoreMasterCopies brings
+  // back only what this path retired, never a note staff deleted themselves.
+  await platformTx(async (tx) => {
+    const rows = await tx.mainBrainNote.findMany({ where: { originOrganizationId: organizationId, originSourceRef: ref, deletedAt: null }, select: { id: true, originMeta: true } });
+    for (const row of rows) {
+      await tx.mainBrainNote.update({ where: { id: row.id }, data: { deletedAt: new Date(), originMeta: { ...metaObject(row.originMeta), retiredBy: RETIRED_BY } } });
+    }
+    return rows.length;
+  })
+    .then(async (count) => {
+      if (count) await appendPlatformAudit({ action: "main_brain.note.retired", targetType: "research_project", targetId: projectId, metadata: { organizationId, notes: count, why: "research left the Brain" } });
+    })
+    .catch((error) => console.error("[research] could not retire the Master Brain copy", error));
+}
+
+/** Marks a Master Brain copy that removeBrainNote retired (and only those are restored; other restores and deletes clear it). */
+const RETIRED_BY = RESEARCH_RETIRED_BY;
+
+function metaObject(meta: Prisma.JsonValue | null): Record<string, Prisma.JsonValue> {
+  return meta && typeof meta === "object" && !Array.isArray(meta) ? { ...(meta as Record<string, Prisma.JsonValue>) } : {};
+}
+
+/**
+ * The research can teach the Brain again (its promo went live, it stopped being owner-only, or sharing was turned back
+ * on): bring back the Master Brain copies removeBrainNote retired, so learning up keeps them current. Copies staff
+ * deleted (no marker) stay deleted.
+ */
+async function restoreMasterCopies(organizationId: string, projectId: string): Promise<void> {
+  const ref = brainSourceRef(projectId);
+  await platformTx(async (tx) => {
+    const rows = await tx.mainBrainNote.findMany({ where: { originOrganizationId: organizationId, originSourceRef: ref, deletedAt: { not: null } }, select: { id: true, originMeta: true } });
+    let restored = 0;
+    for (const row of rows) {
+      const meta = metaObject(row.originMeta);
+      if (meta.retiredBy !== RETIRED_BY) continue;
+      delete meta.retiredBy;
+      await tx.mainBrainNote.update({ where: { id: row.id }, data: { deletedAt: null, originMeta: meta } });
+      restored += 1;
+    }
+    return restored;
+  })
+    .then(async (count) => {
+      if (count) await appendPlatformAudit({ action: "main_brain.note.restored", targetType: "research_project", targetId: projectId, metadata: { organizationId, notes: count, why: "research is back in the Brain" } });
+    })
+    .catch((error) => console.error("[research] could not restore the Master Brain copy", error));
+}
+
+/**
+ * Teach (or untaught) the Brain notes of every research project on this promo project that shares with the Brain. Called
+ * from the project's own Brain teaching (promo-projects/brain.ts teachProject), so research is taught when the promo
+ * goes live and kept out while it is a draft. Returns how many projects were refreshed.
+ */
+export async function refreshProjectResearchNotes(organizationId: string, promoProjectId: string, actorId: string | null): Promise<number> {
+  const db = tenantDb(organizationId);
+  const rows = await db.researchProject.findMany({ where: { promoProjectId, deletedAt: null, shareWithBrain: true }, select: { id: true } });
+  if (!rows.length) return 0;
+  // Research on a promo project is in that project's brand: load it once.
+  const project = await db.promoProject.findFirst({ where: { id: promoProjectId }, select: { brandId: true } });
+  const brand = project ? await db.brand.findFirst({ where: { id: project.brandId }, select: { name: true, niche: true, audience: true, complianceNotes: true } }) : null;
+  for (const row of rows) {
+    await refreshBrainNote({ organizationId, projectId: row.id, brand: brand ?? { name: "" }, actorId }).catch((error) => console.error("[research] project research note", error));
+  }
+  return rows.length;
 }
 
 /**

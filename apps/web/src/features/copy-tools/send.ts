@@ -28,6 +28,7 @@ import {
   type LoadedPlatform,
 } from "./data";
 import { platformDocx } from "./docx";
+import { refreshBrainNote } from "../research/server";
 
 /**
  * The copy platform email (Settings → Calendar): the brand's own template when it has one, else the organization
@@ -139,6 +140,7 @@ export async function sendPlatform(
   let versionNo: number;
   let created = false;
   let promoId: string | null = null;
+  let moved: { id: string; shareWithBrain: boolean }[] = [];
   try {
     const out = await withOrgContext(rawPrisma(), viewer.organizationId, async (tx) => {
       const now = new Date();
@@ -155,7 +157,7 @@ export async function sendPlatform(
         await tx.promoProjectActivity.create({
           data: { organizationId: viewer.organizationId, projectId: platform.projectId, kind: "platform_sent", toValue: `v${next}`, actorId: viewer.actorId },
         });
-        return { projectId: platform.projectId, promoId: null as string | null, versionNo: next, created: false };
+        return { projectId: platform.projectId, promoId: null as string | null, versionNo: next, created: false, research: [] as { id: string; shareWithBrain: boolean }[] };
       }
 
       // The brand's own stage list when it has one, else the organization default (never mixed).
@@ -218,16 +220,20 @@ export async function sendPlatform(
       });
       if (claimed.count !== 1) throw new Refused("This platform was already sent.");
       await tx.copyPlatformGuru.deleteMany({ where: { platformId: platform.id } });
+      let research: { id: string; shareWithBrain: boolean }[] = [];
       if (platform.ideaId) {
-        // The idea's research follows it to the project.
-        await tx.researchProject.updateMany({ where: { ideaId: platform.ideaId, promoProjectId: null, deletedAt: null }, data: { promoProjectId: project.id } });
+        // The idea's research follows it to the project (same transaction): it stops being owner-only and follows the
+        // project's visibility from now on.
+        research = await tx.researchProject.findMany({ where: { ideaId: platform.ideaId, promoProjectId: null, deletedAt: null }, select: { id: true, shareWithBrain: true } });
+        if (research.length) await tx.researchProject.updateMany({ where: { id: { in: research.map((r) => r.id) }, promoProjectId: null }, data: { promoProjectId: project.id } });
       }
-      return { projectId: project.id, promoId: promo.id as string | null, versionNo: 1, created: true };
+      return { projectId: project.id, promoId: promo.id as string | null, versionNo: 1, created: true, research };
     });
     projectId = out.projectId;
     promoId = out.promoId;
     versionNo = out.versionNo;
     created = out.created;
+    moved = out.research;
   } catch (error) {
     if (error instanceof Refused) return { ok: false, error: error.message };
     // Two first sends racing past the claim would hit the one-project-per-promo or version keys: say so plainly.
@@ -238,6 +244,11 @@ export async function sendPlatform(
   if (created && promoId) {
     await appendOrgAudit(viewer.organizationId, { actorId: viewer.actorId, action: "promo.created", targetType: "promo", targetId: promoId, metadata: { from: "copy_platform", lifecycle: "draft" } });
     await appendOrgAudit(viewer.organizationId, { actorId: viewer.actorId, action: "promo_project.created", targetType: "promo_project", targetId: projectId, metadata: { from: "copy_platform", platformId: platform.id } });
+  }
+  for (const r of moved) {
+    await appendOrgAudit(viewer.organizationId, { actorId: viewer.actorId, action: "research.promo_project.linked", targetType: "research_project", targetId: r.id, metadata: { promoProjectId: projectId, from: "copy_platform_sent" } });
+    // The new project's promo is a draft, so research stays out of the Brain (any old note goes); it is taught at launch.
+    if (r.shareWithBrain) await refreshBrainNote({ organizationId: viewer.organizationId, projectId: r.id, brand: { name: viewer.brand.name }, actorId: viewer.actorId }).catch((error) => console.error("[copy-tools] research Brain note", error));
   }
   await appendOrgAudit(viewer.organizationId, {
     actorId: viewer.actorId,

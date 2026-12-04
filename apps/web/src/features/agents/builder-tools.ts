@@ -205,4 +205,77 @@ export const BUILDER_TOOLS: Tool[] = [
       return { data: await callAgentApi(agent, `/agent-api/research/${id}`, "PUT", { ops: args.ops }), targetType: "research_project", targetId: id };
     },
   },
+  {
+    name: "list_linked_research",
+    title: "Research linked to a Big Idea or promo project",
+    description:
+      "The research projects linked to one Big Idea (idea) or one promo project (promo_project) that you may open: id, name, card and source counts, owner_only and your access. Research linked to a Big Idea whose copy platform is not sent yet is owner-only: it is listed only when you act for the idea's owner. Read one with get_research_project (its links show there too).",
+    inputSchema: {
+      type: "object",
+      properties: { idea: { type: "string", description: "A Big Idea id (yours)." }, promo_project: { type: "string", description: "A promo project id." }, organization },
+      additionalProperties: false,
+    },
+    effect: "read",
+    available: () => true,
+    run: async (ctx, args) => {
+      const idea = (str(args, "idea", 40) ?? "").trim().toLowerCase();
+      const project = (str(args, "promo_project", 40) ?? "").trim().toLowerCase();
+      if (!UUID.test(idea) && !UUID.test(project)) throw new ToolError("Send idea or promo_project (an id).");
+      const agent = await bridgeAgent(ctx, { ...args, brand: undefined }, false);
+      const db = tenantDb(agent.organizationId);
+      // The record's own brand (an idea's text is never read here). An idea is private: only one the acting user owns.
+      const row = UUID.test(idea) ? await db.copyIdea.findFirst({ where: { id: idea, ownerId: agent.userId, deletedAt: null }, select: { brandId: true } }) : await db.promoProject.findFirst({ where: { id: project, deletedAt: null }, select: { brandId: true } });
+      if (!row || (!agent.anyBrand && !ctx.brands.some((b) => b.id === row.brandId))) throw new ToolError("Nothing with that id you can work on.");
+      const query = UUID.test(idea) ? `idea=${idea}` : `promo_project=${project}`;
+      return { data: await callAgentApi({ ...agent, brandId: row.brandId }, `/agent-api/research/linked?${query}`), targetType: UUID.test(idea) ? "copy_idea" : "promo_project", targetId: UUID.test(idea) ? idea : project };
+    },
+  },
+  {
+    name: "link_research",
+    title: "Link a research project to a Big Idea or promo project",
+    description:
+      "Link a research project (project) to one of your own Big Ideas (idea) and/or a promo project in its brand (promo_project), by id, as the research's \"Linked to\" settings do. Only the research's owner links it to their own idea; research linked to an idea with no promo project yet is owner-only (no admins, shares, public link or Brain) until the idea's copy platform is sent, when it moves to the new promo project. Linking a promo project lets everyone who can open that project read the research. To unlink use unlink_research.",
+    inputSchema: {
+      type: "object",
+      properties: { project: { type: "string", description: "The research project id." }, idea: { type: "string", description: "A Big Idea id (your own)." }, promo_project: { type: "string", description: "A promo project id in the research's brand." }, organization },
+      required: ["project"],
+      additionalProperties: false,
+    },
+    effect: "write",
+    permission: "research.write",
+    available: () => true,
+    run: async (ctx, args) => {
+      const { agent, id } = await recordAgent(ctx, args, true, "project");
+      const body: Record<string, string> = {};
+      for (const key of ["idea", "promo_project"]) {
+        const value = (str(args, key, 40) ?? "").trim().toLowerCase();
+        if (value && !UUID.test(value)) throw new ToolError(`${key} must be an id.`);
+        if (value) body[key] = value;
+      }
+      if (!Object.keys(body).length) throw new ToolError("Send idea and/or promo_project.");
+      return { data: await callAgentApi(agent, `/agent-api/research/${id}`, "PATCH", body), targetType: "research_project", targetId: id };
+    },
+  },
+  {
+    name: "unlink_research",
+    title: "Unlink a research project from its Big Idea or promo project",
+    description:
+      "Take a research project (project) off its Big Idea (which: idea, owner only) or its promo project (which: promo_project). The research itself is kept. Unlinking the promo project of research that still has a Big Idea makes it owner-only again.",
+    inputSchema: {
+      type: "object",
+      properties: { project: { type: "string", description: "The research project id." }, which: { type: "string", enum: ["idea", "promo_project"] }, organization },
+      required: ["project", "which"],
+      additionalProperties: false,
+    },
+    effect: "delete",
+    permission: "research.write",
+    undo: "link_research",
+    available: () => true,
+    run: async (ctx, args) => {
+      const { agent, id } = await recordAgent(ctx, args, true, "project");
+      const which = oneOf(args, "which", ["idea", "promo_project"] as const);
+      if (!which) throw new ToolError("which must be idea or promo_project.");
+      return { data: await callAgentApi(agent, `/agent-api/research/${id}`, "PATCH", { [which]: null }), targetType: "research_project", targetId: id };
+    },
+  },
 ];

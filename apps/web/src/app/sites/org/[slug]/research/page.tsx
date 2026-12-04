@@ -5,7 +5,10 @@ import { notFound } from "next/navigation";
 import { Flash, PageHeader } from "@/components/ui";
 import { createProject } from "@/features/research/actions";
 import { researchContext } from "@/features/research/context";
+import { auditSuperAdminViews } from "@/features/research/context";
 import { listProjects } from "@/features/research/data";
+import { LinkFields } from "@/features/research/link-fields";
+import { ideaOptions, projectOptions } from "@/features/research/links";
 
 export default async function ResearchHome({
   params,
@@ -20,7 +23,9 @@ export default async function ResearchHome({
   if (!context.ok) notFound();
   const { viewer } = context;
   const q = (query.q ?? "").slice(0, 100);
-  const projects = await listProjects(viewer, q);
+  const [projects, ideas, promoProjects] = await Promise.all([listProjects(viewer, q), viewer.canWrite ? ideaOptions(viewer) : [], viewer.canWrite ? projectOptions(viewer) : []]);
+  // A super admin listing someone's owner-only research: each one is logged on the platform (ids only).
+  await auditSuperAdminViews(viewer, projects.filter((p) => p.superAdminView).map((p) => p.id));
 
   return (
     <div>
@@ -56,8 +61,10 @@ export default async function ResearchHome({
                       </span>
                       <span>· {project.ownerName}</span>
                       {project._count.shares ? <Badge>Shared</Badge> : null}
-                      {project.publicEnabled ? <Badge tone="warn">Public link</Badge> : null}
-                      {project.shareWithBrain ? <Badge tone="accent">Brain</Badge> : null}
+                      {project.publicEnabled && !project.ownerOnly ? <Badge tone="warn">Public link</Badge> : null}
+                      {project.shareWithBrain && !project.keptFromBrain ? <Badge tone="accent">Brain</Badge> : null}
+                      {project.superAdminView ? <Badge tone="warn">Owner-only (you are viewing as super admin)</Badge> : project.ownerOnly ? <Badge tone="accent">🔒 Only you · Big Idea</Badge> : null}
+                      {project.onProject ? <Badge tone="ok">Promo project</Badge> : null}
                     </div>
                     <p className="mt-2 text-xs text-muted">Updated {project.updatedAt.toISOString().slice(0, 10)}</p>
                   </Link>
@@ -69,7 +76,7 @@ export default async function ResearchHome({
               {q ? "No projects match." : "No research projects yet. Start one on the right; it stays private until you share it."}
             </p>
           )}
-          {viewer.isAdmin ? <p className="mt-3 text-xs text-muted">As an admin you see every project in this brand, including private ones.</p> : null}
+          {viewer.isAdmin ? <p className="mt-3 text-xs text-muted">As an admin you see every project in this brand, including private ones, except research linked to someone&apos;s Big Idea before its copy platform is sent.</p> : null}
         </section>
 
         <aside>
@@ -84,6 +91,14 @@ export default async function ResearchHome({
                 <Label htmlFor="project-description">Brief (optional)</Label>
                 <Textarea id="project-description" name="description" rows={3} maxLength={2000} placeholder="The angle or question. It helps the AI pick what matters." />
               </div>
+              {ideas.length || promoProjects.length ? (
+                <details className="rounded-md border border-line p-3">
+                  <summary className="cursor-pointer text-sm font-medium">Link to a Big Idea or promo project</summary>
+                  <div className="mt-3">
+                    <LinkFields ideas={ideas} projects={promoProjects} idPrefix="new" stacked />
+                  </div>
+                </details>
+              ) : null}
               <Button type="submit" className="w-full">
                 Create project
               </Button>

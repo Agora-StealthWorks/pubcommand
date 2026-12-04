@@ -102,6 +102,11 @@ describe("send a copy platform", () => {
     expect(after).toEqual({ status: "sent", versionNo: 1, workingTitle: null, publicationId: null, projectId: sent.projectId });
     expect(await t.copyPlatformGuru.count({ where: { platformId: platform.id } })).toBe(0);
     expect((await t.researchProject.findFirst({ where: { id: ids.research }, select: { promoProjectId: true } }))?.promoProjectId).toBe(sent.projectId);
+    // The research is no longer owner-only: it keeps its idea link and follows the project's visibility now.
+    const { isResearchOwnerOnly } = await import("../research/visibility");
+    expect(await isResearchOwnerOnly(ids.org, ids.research)).toBe(false);
+    expect((await t.researchProject.findFirst({ where: { id: ids.research }, select: { ideaId: true } }))?.ideaId).toBe(ids.idea);
+    expect(await t.auditLog.count({ where: { targetType: "research_project", targetId: ids.research, action: "research.promo_project.linked" } })).toBe(1);
 
     // Sending again is refused.
     const again = (await findPlatform(viewer(), platform.id))!;
