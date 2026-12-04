@@ -12,7 +12,6 @@ export const manifest = defineModule({
     { path: "/editorial/timeline", title: "Timeline" },
     { path: "/editorial/analytics", title: "Analytics: send results by week, month or quarter (from Reporting)" },
     { path: "/editorial/whats-working", title: "What's Working: the best issues of the last 30 days, explained" },
-    { path: "/editorial/stats", title: "Send stats: Reporting's sends matched to issues" },
     { path: "/editorial/events/:id", title: "Event" },
     { path: "/editorial/issues/:id", title: "Issue" },
     { path: "/editorial/promos", title: "Promo pipeline" },

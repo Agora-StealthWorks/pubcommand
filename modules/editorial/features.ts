@@ -3,7 +3,7 @@
  * stay in place; flipping a flag to true brings the feature back (nav tab, pages, routes,
  * actions and, where noted, its job in apps/web/src/jobs/index.ts).
  *
- * Send stats, Analytics and What's Working have no flag: they read Reporting's
+ * Issue send stats, Analytics (with its Sends table) and What's Working have no flag: they read Reporting's
  * mailing data and show to people who can open Reporting.
  */
 

@@ -6,7 +6,7 @@
  * Which sends a brand sees: only those of its own publications (`brandRegistryPublications`). Access follows Reporting
  * (send-stats-access.ts: the app, `reporting.read`, a finance or health brand) and its market rule; callers check it
  * and pass the market. Every read is bounded: issue stats load only the sends of the issues' own (publication, day)
- * keys, Analytics is summed in SQL by day and publication, and the Send stats list is capped at its newest rows.
+ * keys, Analytics is summed in SQL by day and publication, and Analytics' Sends table is paged in SQL.
  * SQL is inline with plain parameters (AGENTS.md: no Prisma.sql fragments). No promo table is read here, so draft
  * promos never count.
  */
@@ -20,8 +20,10 @@ import type { MarketKey } from "../reporting/view-options";
 
 type Scope = { organizationId: string; brandId: string; market: MarketKey };
 
-/** The Send stats list shows at most this many sends (the newest first). */
-export const MAX_LISTED_SENDS = 5000;
+/** Analytics' Sends table: sends per page. */
+export const SENDS_PAGE_SIZE = 100;
+/** The brand's registry publications (`brandRegistryPublications`), when the caller already looked them up. */
+type WithRegistry = { registry?: Map<string, string> };
 /** A safety cap for issue-keyed reads (several sends per issue at most, in practice). */
 const MAX_KEYED_SENDS = 20_000;
 
@@ -87,34 +89,49 @@ function toSend(r: RawSend, registry: Map<string, string>): BrandSend {
 
 const marketFilter = (market: MarketKey, values: unknown[]) => (market === "all" ? "" : ` AND mails.market = $${values.push(market)}`);
 
+/** The registry passed in (looked up once per request), else looked up now. */
+const registryFor = (input: Scope & WithRegistry) => input.registry ?? brandRegistryPublications(input.organizationId, input.brandId);
+
+export type SendsPage = { sends: BrandSend[]; total: number; page: number; pages: number };
+
 /**
- * The brand's publications' sends mailed between two days (inclusive), newest first, at most `MAX_LISTED_SENDS`
- * (`capped` says the oldest were left out). For the Send stats list.
+ * One page of the brand's publications' sends mailed between two days (inclusive), newest first (biggest first within
+ * a day), paged in SQL: a COUNT for the total and LIMIT/OFFSET for the page. A page past the end shows the last one.
  */
-export async function loadBrandSends(input: Scope & { from: string; to: string }): Promise<{ sends: BrandSend[]; capped: boolean }> {
-  const registry = await brandRegistryPublications(input.organizationId, input.brandId);
+export async function loadBrandSends(input: Scope & WithRegistry & { from: string; to: string; page?: number; pageSize?: number }): Promise<SendsPage> {
+  const registry = await registryFor(input);
   const ids = [...registry.keys()];
-  if (!ids.length) return { sends: [], capped: false };
+  const size = Math.max(1, input.pageSize ?? SENDS_PAGE_SIZE);
+  if (!ids.length) return { sends: [], total: 0, page: 1, pages: 1 };
   const values: unknown[] = [ids, input.from, input.to];
   const market = marketFilter(input.market, values);
-  const rows = await platformTx((tx) =>
-    tx.$queryRawUnsafe<RawSend[]>(
-      `SELECT ${SEND_COLUMNS}
-       FROM ${MAILS}
-       WHERE mails.publication_id = ANY($1::uuid[]) AND mails.mail_date BETWEEN $2::date AND $3::date${market}
-       ORDER BY mails.mail_date DESC, mails.mailed DESC, mails.id LIMIT ${MAX_LISTED_SENDS + 1}`,
-      ...values,
-    ),
-  );
-  return { sends: rows.slice(0, MAX_LISTED_SENDS).map((r) => toSend(r, registry)), capped: rows.length > MAX_LISTED_SENDS };
+  const where = `mails.publication_id = ANY($1::uuid[]) AND mails.mail_date BETWEEN $2::date AND $3::date${market}`;
+  return platformTx(async (tx) => {
+    const [{ n }] = await tx.$queryRawUnsafe<{ n: bigint }[]>(`SELECT COUNT(*)::bigint AS n FROM ${MAILS} WHERE ${where}`, ...values);
+    const total = Number(n);
+    const pages = Math.max(1, Math.ceil(total / size));
+    const page = Math.min(pages, Math.max(1, Math.floor(input.page ?? 1) || 1));
+    const paged = [...values, size, (page - 1) * size];
+    const rows = total
+      ? await tx.$queryRawUnsafe<RawSend[]>(
+          `SELECT ${SEND_COLUMNS}
+           FROM ${MAILS}
+           WHERE ${where}
+           ORDER BY mails.mail_date DESC, mails.mailed DESC, mails.id
+           LIMIT $${paged.length - 1}::int OFFSET $${paged.length}::int`,
+          ...paged,
+        )
+      : [];
+    return { sends: rows.map((r) => toSend(r, registry)), total, page, pages };
+  });
 }
 
 /**
  * Analytics: the brand's sends between two days summed in SQL by mail date and publication (never row by row), one
  * row per day and publication. Rates are worked out from these sums later.
  */
-export async function brandDailyTotals(input: Scope & { from: string; to: string }): Promise<SendRow[]> {
-  const registry = await brandRegistryPublications(input.organizationId, input.brandId);
+export async function brandDailyTotals(input: Scope & WithRegistry & { from: string; to: string }): Promise<SendRow[]> {
+  const registry = await registryFor(input);
   const ids = [...registry.keys()];
   if (!ids.length) return [];
   const values: unknown[] = [ids, input.from, input.to];
@@ -233,10 +250,17 @@ export async function matchedIssuesBetween(input: Scope & { from: string; to: st
   return matchIssues({ ...input, issues });
 }
 
-export type MatchedRange = IssueMatches & { capped: boolean };
+export type MatchedPage = IssueMatches & { total: number; page: number; pages: number };
 
-/** The Send stats list: the brand's sends between two days (newest first, capped), with the issue each matched. */
-export async function matchedRange(input: Scope & { from: string; to: string }): Promise<MatchedRange> {
-  const [{ sends, capped }, issues] = await Promise.all([loadBrandSends(input), loadIssues(input.organizationId, input.brandId, input.from, input.to)]);
-  return { ...matchUp(sends, issues), capped };
+/**
+ * Analytics' Sends table: one page of the brand's sends between two days (paged in SQL, newest first), with the issue
+ * each matched. Only that page's (publication, day) keys are read for matching, all of each key's sends and issues
+ * (so the subject tie-breaker sees the whole day); `sends` is the page.
+ */
+export async function matchedRange(input: Scope & WithRegistry & { from: string; to: string; page?: number; pageSize?: number }): Promise<MatchedPage> {
+  const registry = await registryFor(input);
+  const shown = await loadBrandSends({ ...input, registry });
+  const keys = [...new Map(shown.sends.filter((s) => s.pubCode).map((s) => [`${s.pubCode}|${s.day}`, { code: s.pubCode, day: s.day }])).values()];
+  const [keySends, issues] = keys.length ? await Promise.all([sendsOnKeys(input, registry, keys), issuesOnKeys(input.organizationId, input.brandId, keys)]) : [[], []];
+  return { ...matchUp(keySends, issues), sends: shown.sends, total: shown.total, page: shown.page, pages: shown.pages };
 }

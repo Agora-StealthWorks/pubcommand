@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bucketOf, formatStat, niceTicks, rollup, totals, type SendRow } from "./analytics";
+import { analyticsHref, analyticsPeriod, bucketOf, bucketStart, chartDataFrom, chartRows, formatStat, niceTicks, rollup, statsRedirect, totals, type SendRow } from "./analytics";
 import { averageScores, defaultDeadline, parseScore, toZonedInput, zipEntryNames, zonedToUtc } from "./cub";
 import { addMonths, monthGrid } from "./dates";
 import { manifest } from "./manifest";
@@ -284,6 +284,53 @@ describe("analytics", () => {
     expect(zoomed[0]).toBeGreaterThan(0);
     expect(zoomed.every((t) => t >= 0)).toBe(true);
     expect(niceTicks([], false)).toEqual([0, 1]);
+  });
+
+  it("has one period for the whole page: a preset, a typed range, or the last 12 months", () => {
+    const today = "2026-12-04";
+    expect(analyticsPeriod({}, today)).toEqual({ from: "2025-12-05", to: today, days: 365 });
+    expect(analyticsPeriod({ days: "30" }, today)).toEqual({ from: "2026-11-05", to: today, days: 30 });
+    expect(analyticsPeriod({ days: "30", to: "2026-11-30" }, today)).toEqual({ from: "2026-11-01", to: "2026-11-30", days: 30 });
+    // The old Send stats "Last 7 days" and typed ranges become a custom period.
+    expect(analyticsPeriod({ days: "7" }, today)).toEqual({ from: "2026-11-28", to: today, days: null });
+    expect(analyticsPeriod({ from: "2026-10-01", to: "2026-10-31" }, today)).toEqual({ from: "2026-10-01", to: "2026-10-31", days: null });
+    // A future `to`, a backwards or too-long range, or junk falls back.
+    expect(analyticsPeriod({ to: "2027-01-01" }, today).to).toBe(today);
+    expect(analyticsPeriod({ from: "2026-11-01", to: "2026-10-01" }, today).days).toBe(365);
+    expect(analyticsPeriod({ from: "2020-01-01" }, today).days).toBe(365);
+    expect(analyticsPeriod({ days: "abc", from: "nope" }, today).days).toBe(365);
+  });
+
+  it("starts charts at a whole week, month or quarter, so the first point is not a partial dip", () => {
+    // 2026-02-18 is a Wednesday.
+    expect(bucketStart("2026-02-18", "week")).toBe("2026-02-16");
+    expect(bucketStart("2026-02-18", "month")).toBe("2026-02-01");
+    expect(bucketStart("2026-02-18", "quarter")).toBe("2026-01-01");
+    expect(bucketStart("2026-12-04", "quarter")).toBe("2026-10-01");
+    // Rows load from the earliest start; a week can start before its quarter.
+    expect(chartDataFrom("2026-02-18")).toBe("2026-01-01");
+    expect(chartDataFrom("2026-01-01")).toBe("2025-12-29");
+    const rows: SendRow[] = ["2025-12-30", "2026-01-05", "2026-02-10", "2026-02-20"].map((day) => ({ day, pub: "A", sends: 1, mailed: 100, opens: 10, clicks: 1, revenue: 1 }));
+    expect(chartRows(rows, "2026-02-18", "month").map((r) => r.day)).toEqual(["2026-02-10", "2026-02-20"]);
+    expect(chartRows(rows, "2026-02-18", "quarter").map((r) => r.day)).toEqual(["2026-01-05", "2026-02-10", "2026-02-20"]);
+    expect(rollup(chartRows(rows, "2026-02-18", "month"), "month")[0]).toMatchObject({ bucket: "2026-02", sends: 2 });
+  });
+
+  it("links pages of the Sends table with the same period", () => {
+    const preset = analyticsPeriod({ days: "90" }, "2026-12-04");
+    expect(analyticsHref(preset, undefined)).toBe("/editorial/analytics?days=90");
+    expect(analyticsHref(preset, undefined, 2)).toBe("/editorial/analytics?days=90&page=2");
+    const typedTo = analyticsPeriod({ days: "90", to: "2026-11-30" }, "2026-12-04");
+    expect(analyticsHref(typedTo, "2026-11-30")).toBe("/editorial/analytics?days=90&to=2026-11-30");
+    const custom = analyticsPeriod({ from: "2026-10-01", to: "2026-10-31" }, "2026-12-04");
+    expect(analyticsHref(custom, "2026-10-31", 3)).toBe("/editorial/analytics?from=2026-10-01&to=2026-10-31&page=3");
+  });
+
+  it("sends the old Send stats links to Analytics with their period", () => {
+    expect(statsRedirect({})).toBe("/editorial/analytics");
+    expect(statsRedirect({ from: "2026-10-01", to: "2026-10-31", page: "2" })).toBe("/editorial/analytics?from=2026-10-01&to=2026-10-31");
+    expect(statsRedirect({ days: "7" })).toBe("/editorial/analytics?days=7");
+    expect(statsRedirect({ days: "x", from: "bad", to: ["2026-10-31", "2026-11-01"] })).toBe("/editorial/analytics?to=2026-10-31");
   });
 });
 

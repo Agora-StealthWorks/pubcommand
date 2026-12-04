@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The Send stats period picker: the same select as Analytics' period control, applied as soon as it changes.
+ * The Analytics page's one period control (charts, totals and Sends table), applied as soon as it changes.
  * Other query values (`to`) are kept as hidden fields; the page goes back to 1.
  */
 export function PeriodSelect({ name, value, options, keep }: { name: string; value: string; options: { value: string; label: string }[]; keep: Record<string, string | undefined> }) {

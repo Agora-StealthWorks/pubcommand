@@ -135,7 +135,7 @@ describe("calendar send stats from Reporting", () => {
   it("follows the Reporting market: a health send shows only to the health market or all", async () => {
     const financial = await matchedRange({ organizationId: ids.org, brandId: ids.brand, market: "financial", from: DAY, to: DAY });
     expect(financial.sends).toHaveLength(4);
-    expect(financial.capped).toBe(false);
+    expect(financial).toMatchObject({ total: 4, page: 1, pages: 1 });
     // Newest first, biggest first within a day.
     expect(financial.sends[0]!.mailed).toBe(10000);
     expect(financial.byIssue.has(ids.issueHl)).toBe(false);
@@ -145,6 +145,21 @@ describe("calendar send stats from Reporting", () => {
     expect([...health.byIssue.keys()]).toEqual([ids.issueHl]);
     // The other publisher's 99,999 mailed never counts.
     expect(all.some((s) => s.mailed === 99999)).toBe(false);
+  });
+
+  it("pages the Sends table in SQL and matches each page on its own keys", async () => {
+    const scope = { organizationId: ids.org, brandId: ids.brand, market: "financial" as const, from: DAY, to: DAY };
+    const second = await loadBrandSends({ ...scope, page: 2, pageSize: 3 });
+    expect(second).toMatchObject({ total: 4, page: 2, pages: 2 });
+    expect(second.sends).toHaveLength(1);
+    // A page past the end shows the last page.
+    expect((await loadBrandSends({ ...scope, page: 9, pageSize: 3 })).page).toBe(2);
+    // One send per page: the 1,000 send still finds issue B, its subject tie-breaker sees the whole day's sends.
+    const registry = await brandRegistryPublications(ids.org, ids.brand);
+    const pages = await Promise.all([1, 2, 3, 4].map((page) => matchedRange({ ...scope, registry, page, pageSize: 1 })));
+    const pageOf1000 = pages.find((p) => p.sends[0]!.mailed === 1000)!;
+    expect(pageOf1000.sends).toHaveLength(1);
+    expect(pageOf1000.bySend.get(pageOf1000.sends[0]!.id)).toBe(ids.issueB);
   });
 
   it("sums Analytics in SQL by day and publication", async () => {

@@ -14,7 +14,6 @@ const ALL_TABS: readonly (readonly [string, string, boolean])[] = [
   ["/editorial/timeline", "Timeline", true],
   ["/editorial/analytics", "Analytics", true],
   ["/editorial/whats-working", "What's Working", true],
-  ["/editorial/stats", "Send stats", true],
   ["/editorial/promos", "Promos", true],
   ["/editorial/planner", "Planner", true],
   ["/editorial/cub", "CUB Collector", CUB_COLLECTOR_ENABLED],
@@ -23,8 +22,8 @@ const ALL_TABS: readonly (readonly [string, string, boolean])[] = [
 ];
 // Features switched off in modules/editorial/features.ts drop out of the nav.
 const TABS = ALL_TABS.filter(([, , on]) => on).map(([href, label]) => [href, label] as const);
-// Analytics, What's Working and Send stats read Reporting's mailing data: shown to people who can open Reporting.
-const SEND_DATA_TABS = new Set(["/editorial/analytics", "/editorial/whats-working", "/editorial/stats"]);
+// Analytics (charts and its Sends table) and What's Working read Reporting's email sends: shown to people who can open Reporting.
+const SEND_DATA_TABS = new Set(["/editorial/analytics", "/editorial/whats-working"]);
 
 export default async function MarketingCalendarLayout({ children, params }: { children: React.ReactNode; params: Promise<{ slug: string }> }) {
   const { slug } = await params;
