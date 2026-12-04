@@ -130,7 +130,17 @@ copy platforms to the kept brand (no one else sees them, and nothing is deleted)
 brand, and promos block a fold, so projects, their drafts and sent platforms are never orphaned.
 
 Research projects link optionally to an idea (`research_projects.idea_id`) and/or a promo project
-(`promo_project_id`). Calendar events, issues and CUB rounds link to a project with `promo_project_id`.
+(`promo_project_id`), by id, never by a copied name. Calendar events, issues and CUB rounds link to a project with `promo_project_id`.
+
+**Research links and who sees them.** Only the research's owner links it to an idea, and only to their own idea in
+the same brand; a promo project must be live (not taken off the Calendar) and in the research's brand. Research
+linked to an idea and to no live promo project is **owner-only**: the idea's owner sees it (a platform super admin
+may read it); the admins' override, shares, the public link, the Brain, Usage snapshots and other people's AI agents
+do not apply. Every research reader goes through `features/research/visibility.ts`. Sending the idea's copy platform
+sets `promo_project_id` on the idea's research in the same transaction (`copy-tools/send.ts`); from then on it follows
+the project: everyone who can open the project may read it. Taking a project off the Calendar clears its research's
+`promo_project_id` and keeps `idea_id`, so research of an idea is owner-only again. Usage never snapshots a Big Idea
+(`copy_idea` is in `SNAPSHOT_SKIP_TARGETS`), an unsent copy platform or owner-only research.
 
 **The switch-over from calendar promos.** Migration `20261206100000_calendar_settings_projects` ran
 `promo_projects_from_calendar(org)` for every organization: each live `calendar_promos` row became one promo

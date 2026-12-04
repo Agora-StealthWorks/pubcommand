@@ -427,7 +427,7 @@ async function submitFormNow(agent: BridgeAgent, rawPath: string, input: SubmitI
 }
 
 /** JSON endpoints made for agents (app/sites/org/[slug]/agent-api), for editors that have no HTML form. */
-export async function callAgentApi(agent: BridgeAgent, path: string, method: "GET" | "PUT" | "POST" = "GET", body?: unknown): Promise<Record<string, unknown>> {
+export async function callAgentApi(agent: BridgeAgent, path: string, method: "GET" | "PUT" | "POST" | "PATCH" = "GET", body?: unknown): Promise<Record<string, unknown>> {
   if (!path.startsWith("/agent-api/")) throw new ToolError("Not an agent endpoint.");
   if (agent.viewOnly || agent.role) throw new ToolError("Viewing as a role is read-only.");
   const response = await fetch(`${base()}${path}`, {

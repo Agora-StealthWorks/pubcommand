@@ -102,12 +102,21 @@ export async function researchFromIdea(formData: FormData) {
   if (!viewer.canResearchWrite) go("/copy-tools", { error: "You need Research Extractor edit access to start a research project." });
   const idea = await findIdea(viewer, text(formData, "ideaId", 40));
   if (!idea) go("/copy-tools", { error: "That idea no longer exists." });
-  const project = await tenantDb(viewer.organizationId).researchProject.create({
-    data: { organizationId: viewer.organizationId, brandId: viewer.brandId, ownerId: viewer.userId, name: idea.title.slice(0, 160), description: "", ideaId: idea.id },
+  const db = tenantDb(viewer.organizationId);
+  // An idea whose copy platform was already sent: the research goes straight to its promo project.
+  const sent = await db.copyPlatform.findFirst({ where: { ideaId: idea.id, status: "sent", deletedAt: null, project: { is: { deletedAt: null } } }, orderBy: { sentAt: "asc" }, select: { projectId: true } });
+  const project = await db.researchProject.create({
+    data: { organizationId: viewer.organizationId, brandId: viewer.brandId, ownerId: viewer.userId, name: idea.title.slice(0, 160), description: "", ideaId: idea.id, promoProjectId: sent?.projectId ?? null },
     select: { id: true },
   });
-  await appendOrgAudit(viewer.organizationId, { actorId: viewer.actorId, action: "research.project.created", targetType: "research_project", targetId: project.id, metadata: { from: "copy_idea" } });
-  go(`/research/${project.id}`, { notice: "Research project started for your idea." });
+  await appendOrgAudit(viewer.organizationId, {
+    actorId: viewer.actorId,
+    action: "research.project.created",
+    targetType: "research_project",
+    targetId: project.id,
+    metadata: { from: "copy_idea", ideaId: idea.id, ...(sent?.projectId ? { promoProjectId: sent.projectId } : {}) },
+  });
+  go(`/research/${project.id}`, { notice: sent?.projectId ? "Research project started for your idea's promo project." : "Research project started for your idea. Only you can see it until the idea's copy platform is sent." });
 }
 
 // ---------------------------------------------------------------------------

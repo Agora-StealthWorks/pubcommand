@@ -130,9 +130,10 @@ A promo that starts from a copy platform gets its project by itself when the pla
 - **Change the details:** click **Edit**, change the title, publication, gurus, dates or links, and click **Save**.
 - **Add people:** under **People**, pick a person and their part (copywriter, editor or shared with) and click **Add**. Click **✕** to take someone off.
 - **Copy platform** lists every version sent from Copy tools. Click **Open** to read one.
+- **Research projects** lists the research linked to this project. Click **+ Link** to link a research project you own or manage, or type a name and click **Create** for new research. Click **✕** to unlink one (the research is kept). Everyone who can open this project can read its research. Research linked to the big idea moves here when its copy platform is sent.
 - **Calendar** shows the launch date and the events and issues linked to this project. To link one, open the event or issue, click **Edit** and pick it under **Promo project**.
 - **Drafts:** draft copy comes next.
-- **Take this project off the Calendar** removes the project. The promo itself is kept.
+- **Take this project off the Calendar** removes the project. The promo itself is kept. Its research is kept too; research of a big idea goes back to being only its owner's.
 
 **Tips**
 

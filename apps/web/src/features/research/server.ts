@@ -22,6 +22,7 @@ import {
 } from "../../../../../modules/research/extract";
 import { CONDENSE_MAX_INPUT, CONDENSE_MIN_CARDS, CONDENSE_SCHEMA, CONDENSE_SYSTEM, condensePrompt, condenseTarget, planCondense, relinkPlan, type CondenseAnswer, type CondenseInputCard } from "../../../../../modules/research/condense";
 import { nextPosition } from "../../../../../modules/research/outline";
+import { rowOwnerOnly } from "./visibility";
 
 type Brand = { name: string; niche?: string | null; audience?: string | null; complianceNotes?: string | null };
 type RunInput = { organizationId: string; projectId: string; brand: Brand; actorId: string | null };
@@ -173,8 +174,11 @@ export const brainSourceRef = (projectId: string) => `research-project:${project
 /** Write or refresh the project's single Brain note. Only called when the project opts in. */
 export async function refreshBrainNote(input: RunInput): Promise<void> {
   const db = tenantDb(input.organizationId);
-  const project = await db.researchProject.findFirst({ where: { id: input.projectId, deletedAt: null, shareWithBrain: true } });
+  const project = await db.researchProject.findFirst({ where: { id: input.projectId, deletedAt: null, shareWithBrain: true }, include: { idea: { select: { ownerId: true } }, promoProject: { select: { deletedAt: true } } } });
   if (!project) return;
+  // Owner-only research (linked to a Big Idea with no promo project yet) never teaches the Brain; a note it wrote
+  // before it became owner-only goes. It teaches again once it is on a live promo project.
+  if (rowOwnerOnly(project)) return removeBrainNote(input.organizationId, project.id);
   const [sources, cards] = await Promise.all([
     db.researchSource.findMany({ where: { projectId: project.id, status: "DONE" }, orderBy: { createdAt: "asc" }, select: { title: true, sourceRef: true } }),
     db.researchCard.findMany({ where: { projectId: project.id }, orderBy: [{ position: "asc" }, { createdAt: "asc" }], take: 200 }),

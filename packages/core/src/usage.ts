@@ -203,6 +203,8 @@ export const SNAPSHOT_SKIP_TARGETS: ReadonlySet<string> = new Set([
   "funnel_sms_optin",
   "text_optin",
   "org_email_settings",
+  // Big Ideas are private to their writer: no idea text in Usage, the Operations Brain or the activity feed.
+  "copy_idea",
 ]);
 
 export function formatBytes(bytes: number): string {

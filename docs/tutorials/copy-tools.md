@@ -36,6 +36,15 @@ Copy tools has these tabs at the top: **Big Ideas**, **Copy platforms** and **Re
 
 Once a platform from the idea has been sent, the idea shows **Platform created**.
 
+## See an idea and its research
+
+1. Click the idea's title.
+   *You'll see:* the idea, its copy platform, and a **Research projects** box.
+2. In **Research projects**, click **+ Link** to link one of your research projects, or click **New research for this idea**.
+3. Click **✕** next to a research project to unlink it. The research itself is kept.
+
+Research linked to your idea is only yours until the idea's copy platform is sent: even your admins can't see it. When you send the platform, the research moves to the new promo project, where your team can read it.
+
 ## Write a copy platform
 
 1. Open **Copy platforms** and click **+ New copy platform** (or start from an idea, above).

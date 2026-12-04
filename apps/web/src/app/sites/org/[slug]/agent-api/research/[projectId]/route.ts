@@ -3,6 +3,7 @@ import { tenantDb } from "@pubcommand/db";
 import { readAgentPassFromRequest } from "@/lib/auth";
 import { runFormAction } from "@/features/agents/action-redirect";
 import { addSource } from "@/features/research/actions";
+import { saveResearchLinks } from "@/features/research/link-actions";
 import { canEdit, canManage, projectFor, researchContext } from "@/features/research/context";
 import { exportModel, isBusy, isStale, loadProjectContents } from "@/features/research/data";
 import { outlineAction, type OutlineOp } from "@/features/research/outline-actions";
@@ -20,6 +21,7 @@ import { withBufferedBody } from "@/lib/buffered-body";
  *
  * GET: the whole project (sources and their status, cards, groups, outline, Markdown export).
  * PUT: { ops: [...] } outline changes, applied in order.
+ * PATCH: { idea?: id | null, promo_project?: id | null } links (null unlinks), through saveResearchLinks.
  * POST: add a source (text, web link, PDF / Word / text file, YouTube, X post); cards are then
  *       extracted in the background by PubCommand's AI, exactly as when a person adds one.
  */
@@ -55,7 +57,9 @@ export async function GET(_request: Request, { params }: Params) {
   const { slug, projectId } = await params;
   const found = await load(slug, projectId);
   if (!found.ok) return found.response;
-  const { viewer, project, access } = found;
+  const { viewer, project, access, ownerOnly } = found;
+  // An idea's id is shown only to its owner (ideas are private); research is owner-only while linked to an idea alone.
+  const ideaMine = Boolean(project.ideaId && project.idea?.ownerId === viewer.userId);
   const { sources, cards, outline } = await loadProjectContents(viewer.organizationId, project.id);
   const groups = new Map<string, number>();
   for (const card of cards) groups.set(card.groupName ?? "", (groups.get(card.groupName ?? "") ?? 0) + 1);
@@ -69,7 +73,13 @@ export async function GET(_request: Request, { params }: Params) {
       can_edit: canEdit(access),
       can_manage: canManage(access),
       share_with_brain: project.shareWithBrain,
-      public_link_on: project.publicEnabled,
+      public_link_on: project.publicEnabled && !ownerOnly,
+      links: {
+        idea: ideaMine ? project.ideaId : project.ideaId ? "private" : null,
+        promo_project: project.promoProjectId && project.promoProject && !project.promoProject.deletedAt ? project.promoProjectId : null,
+        // True while linked to a Big Idea and no promo project: only the idea's owner sees it (no admins, shares, Brain).
+        owner_only: ownerOnly,
+      },
       grouping: runState(project.groupStatus, project.updatedAt, project.groupError),
       condensing: runState(project.condenseStatus, project.updatedAt, project.condenseError),
       // True while the AI is still extracting, grouping or condensing: read the project again in a minute.
@@ -180,5 +190,27 @@ async function handlePost(request: Request, { params }: Params) {
   return NextResponse.json({ ok: true, message: outcome.message, source: added });
 }
 
+async function handlePatch(request: Request, { params }: Params) {
+  if (!(await readAgentPassFromRequest())) return notFound();
+  const { slug, projectId } = await params;
+  const found = await load(slug, projectId);
+  if (!found.ok) return found.response;
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!body || (!("idea" in body) && !("promo_project" in body))) return NextResponse.json({ ok: false, error: "Send idea and/or promo_project (an id, or null to unlink)." }, { status: 400 });
+  const form = new FormData();
+  form.set("projectId", found.project.id);
+  form.set("back", `/research/${found.project.id}?tab=settings`);
+  for (const [key, field] of [["idea", "ideaId"], ["promo_project", "promoProjectId"]] as const) {
+    if (!(key in body)) continue;
+    const value = body[key];
+    if (value !== null && typeof value !== "string") return NextResponse.json({ ok: false, error: `${key} must be an id or null.` }, { status: 400 });
+    form.set(field, value ?? "");
+  }
+  const outcome = await runFormAction(saveResearchLinks, form);
+  if (!outcome.ok) return NextResponse.json({ ok: false, error: outcome.message ?? "The links were not changed." }, { status: 400 });
+  return NextResponse.json({ ok: true, message: outcome.message });
+}
+
 export const PUT = withBufferedBody(handlePut);
+export const PATCH = withBufferedBody(handlePatch);
 export const POST = withBufferedBody(handlePost);

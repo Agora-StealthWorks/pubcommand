@@ -6,6 +6,8 @@ import { Flash, PageHeader } from "@/components/ui";
 import { createProject } from "@/features/research/actions";
 import { researchContext } from "@/features/research/context";
 import { listProjects } from "@/features/research/data";
+import { LinkFields } from "@/features/research/link-fields";
+import { ideaOptions, projectOptions } from "@/features/research/links";
 
 export default async function ResearchHome({
   params,
@@ -20,7 +22,7 @@ export default async function ResearchHome({
   if (!context.ok) notFound();
   const { viewer } = context;
   const q = (query.q ?? "").slice(0, 100);
-  const projects = await listProjects(viewer, q);
+  const [projects, ideas, promoProjects] = await Promise.all([listProjects(viewer, q), viewer.canWrite ? ideaOptions(viewer) : [], viewer.canWrite ? projectOptions(viewer) : []]);
 
   return (
     <div>
@@ -57,7 +59,9 @@ export default async function ResearchHome({
                       <span>· {project.ownerName}</span>
                       {project._count.shares ? <Badge>Shared</Badge> : null}
                       {project.publicEnabled ? <Badge tone="warn">Public link</Badge> : null}
-                      {project.shareWithBrain ? <Badge tone="accent">Brain</Badge> : null}
+                      {project.shareWithBrain && !project.ownerOnly ? <Badge tone="accent">Brain</Badge> : null}
+                      {project.ownerOnly ? <Badge tone="accent">🔒 Big idea · only you</Badge> : null}
+                      {project.onProject ? <Badge tone="ok">Promo project</Badge> : null}
                     </div>
                     <p className="mt-2 text-xs text-muted">Updated {project.updatedAt.toISOString().slice(0, 10)}</p>
                   </Link>
@@ -69,7 +73,7 @@ export default async function ResearchHome({
               {q ? "No projects match." : "No research projects yet. Start one on the right; it stays private until you share it."}
             </p>
           )}
-          {viewer.isAdmin ? <p className="mt-3 text-xs text-muted">As an admin you see every project in this brand, including private ones.</p> : null}
+          {viewer.isAdmin ? <p className="mt-3 text-xs text-muted">As an admin you see every project in this brand, including private ones, except research linked to someone&apos;s Big Idea before its copy platform is sent.</p> : null}
         </section>
 
         <aside>
@@ -84,6 +88,7 @@ export default async function ResearchHome({
                 <Label htmlFor="project-description">Brief (optional)</Label>
                 <Textarea id="project-description" name="description" rows={3} maxLength={2000} placeholder="The angle or question. It helps the AI pick what matters." />
               </div>
+              <LinkFields ideas={ideas} projects={promoProjects} idPrefix="new" stacked />
               <Button type="submit" className="w-full">
                 Create project
               </Button>

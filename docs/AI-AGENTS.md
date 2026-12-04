@@ -531,6 +531,14 @@ agents reach only forms and projects of their own organization's brands they may
   post through the app's `addSource`; `edit_research_outline` applies outline board changes in
   order through `outlineAction` (an `as` name on `addSection` / `addBullet` can be used by later
   changes in the same call). Endpoint: `/agent-api/research/<id>`.
+- **Research links.** `get_research_project` shows `links` (the Big Idea id only to its owner, the
+  promo project, `owner_only`). `list_linked_research` (read) lists the research linked to a Big Idea
+  or a promo project that the agent may open; `link_research` (write, `research.write`) links a
+  research project to the agent user's own Big Idea and/or a promo project in its brand;
+  `unlink_research` (delete, `research.write`, undo with `link_research`) takes one link away and keeps
+  the research. They run the app's own `saveResearchLinks` (PATCH `/agent-api/research/<id>`,
+  `/agent-api/research/linked`). Research linked to a Big Idea with no promo project yet is
+  owner-only: an agent never sees it unless it acts for the idea's owner.
 - **PubCommand's AI.** Adding or re-running a research source, Suggest groups and Condense run
   PubCommand's own extraction, grouping and condensing AI, exactly as when a person presses the
   button: that is the app's normal behaviour, and the usage is the organization's, logged as usual.

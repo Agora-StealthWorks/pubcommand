@@ -11,6 +11,11 @@ import { canEdit, canManage, projectFor, researchContext } from "@/features/rese
 import { isBusy, isStale, loadProjectContents, memberEmails, memberNames, type CardView } from "@/features/research/data";
 import { IngestForm } from "@/features/research/ingest-form";
 import { OutlineBoard } from "@/features/research/outline-board";
+import { saveResearchLinks } from "@/features/research/link-actions";
+import { LinkFields } from "@/features/research/link-fields";
+import { ideaOptions, projectOptions } from "@/features/research/links";
+import { projectTitle } from "@/features/promo-projects/data";
+import type { ProjectPick } from "@/features/promo-projects/data";
 
 const ACCESS_LABEL = { owner: "Owner", admin: "Admin", edit: "Can edit", view: "View only", none: "" } as const;
 const KIND_LABEL: Record<string, string> = { text: "Pasted", url: "Web", file: "File", youtube: "YouTube", x: "X" };
@@ -37,7 +42,14 @@ export default async function ResearchProjectPage({
   const { viewer } = context;
   const found = await projectFor(viewer, projectId);
   if (!found) notFound();
-  const { project, access } = found;
+  const { project, access, ownerOnly } = found;
+  // The idea's title only for its owner (ideas are private); the project's title for anyone who can open the Calendar.
+  const ideaMine = Boolean(project.ideaId && project.idea?.ownerId === viewer.userId);
+  const [ideas, linkedProject] = await Promise.all([
+    ideaMine || (project.ownerId === viewer.userId && viewer.canWrite) ? ideaOptions(viewer) : Promise.resolve([]),
+    project.promoProjectId && viewer.canCalendar ? projectTitle(viewer.organizationId, viewer.brandId, project.promoProjectId) : Promise.resolve(null),
+  ]);
+  const ideaTitle = ideaMine ? (ideas.find((i) => i.id === project.ideaId)?.title ?? null) : null;
   const editable = canEdit(access);
   const manage = canManage(access);
   const tab = query.tab === "outline" || (query.tab === "settings" && manage) ? query.tab : "research";
@@ -69,10 +81,25 @@ export default async function ResearchProjectPage({
           <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
             <span>Owned by {owner}</span>
             <Badge>{ACCESS_LABEL[access]}</Badge>
-            {project.shares.length ? <Badge>Shared with {project.shares.length}</Badge> : <Badge>Private</Badge>}
-            {project.publicEnabled ? <Badge tone="warn">Public link on</Badge> : null}
-            {project.shareWithBrain ? <Badge tone="accent">Teaches the Brain</Badge> : null}
+            {ownerOnly ? <Badge tone="accent">🔒 Only you (Big idea)</Badge> : project.shares.length ? <Badge>Shared with {project.shares.length}</Badge> : <Badge>Private</Badge>}
+            {project.publicEnabled && !ownerOnly ? <Badge tone="warn">Public link on</Badge> : null}
+            {project.shareWithBrain && !ownerOnly ? <Badge tone="accent">Teaches the Brain</Badge> : null}
           </p>
+          {ideaTitle || linkedProject ? (
+            <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+              {ideaTitle ? (
+                <Link href={`/copy-tools/ideas/${project.ideaId}`} className="text-accent hover:underline">
+                  💡 {ideaTitle}
+                </Link>
+              ) : null}
+              {linkedProject ? (
+                <Link href={`/editorial/promos/${linkedProject.id}`} className="text-accent hover:underline">
+                  📣 {linkedProject.name}
+                </Link>
+              ) : null}
+            </p>
+          ) : null}
+          {ownerOnly ? <p className="mt-1 text-xs text-muted">Linked to your Big Idea: only you can see this research until the idea&apos;s copy platform is sent. Then it moves to the promo project.</p> : null}
           {project.description ? <p className="pc-break mt-2 max-w-3xl text-sm">{project.description}</p> : null}
         </div>
         <div className="flex flex-wrap gap-2">
@@ -227,7 +254,16 @@ export default async function ResearchProjectPage({
         />
       ) : null}
 
-      {tab === "settings" && manage ? <SettingsTab project={project} origin={viewer.origin} members={await memberEmails(viewer.organizationId)} brandName={viewer.brand.name} /> : null}
+      {tab === "settings" && manage ? <SettingsTab
+          project={project}
+          origin={viewer.origin}
+          members={await memberEmails(viewer.organizationId)}
+          brandName={viewer.brand.name}
+          ownerOnly={ownerOnly}
+          ideas={project.ownerId === viewer.userId ? ideas : []}
+          lockedIdea={Boolean(project.ideaId) && !ideaMine}
+          projects={await projectOptions(viewer)}
+        /> : null}
     </div>
   );
 }
@@ -305,14 +341,38 @@ function SettingsTab({
   origin,
   members,
   brandName,
+  ownerOnly,
+  ideas,
+  lockedIdea,
+  projects,
 }: {
   project: NonNullable<Awaited<ReturnType<typeof projectFor>>>["project"];
   origin: string;
   members: string[];
   brandName: string;
+  ownerOnly: boolean;
+  ideas: { id: string; title: string }[];
+  lockedIdea: boolean;
+  projects: ProjectPick[];
 }) {
   return (
     <div className="grid gap-4 lg:grid-cols-2">
+      <section className="min-w-0 space-y-3 rounded-xl border border-line bg-white p-4 lg:col-span-2">
+        <h2 className="font-semibold">Linked to</h2>
+        <p className="text-sm text-muted">Link this research to one of your Big Ideas and/or a promo project. When the idea&apos;s copy platform is sent, the research moves to the promo project it creates.</p>
+        <form action={saveResearchLinks} className="space-y-3">
+          <input type="hidden" name="projectId" value={project.id} />
+          <LinkFields ideas={ideas} projects={projects} ideaId={lockedIdea ? null : project.ideaId} promoProjectId={project.promoProjectId} idPrefix="settings" lockedIdea={lockedIdea} />
+          <Button type="submit" variant="secondary">
+            Save links
+          </Button>
+        </form>
+      </section>
+      {ownerOnly ? (
+        <p className="rounded-md border border-[#c7d7fe] bg-[#eef4ff] px-3 py-2 text-sm text-[#3538cd] lg:col-span-2">
+          🔒 Only you can see this research while it is linked to your Big Idea. Sharing, the public link and Brain sharing are paused (admins cannot see it either) until the idea&apos;s copy platform is sent or you unlink the idea.
+        </p>
+      ) : null}
       <section className="min-w-0 space-y-3 rounded-xl border border-line bg-white p-4">
         <h2 className="font-semibold">Share with teammates</h2>
         <p className="text-sm text-muted">Projects are private to the owner. Workspace admins can always see them. Share by email, even before a teammate first signs in.</p>

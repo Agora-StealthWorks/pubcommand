@@ -8,6 +8,9 @@ import { addProjectPersonAction, removeProjectAction, removeProjectPersonAction 
 import { StageSelect } from "@/features/promo-projects/stage-select";
 import { loadProject, projectForCalendarPromo, projectMembers } from "@/features/promo-projects/data";
 import { historyLine } from "@/features/promo-projects/history";
+import { researchContext } from "@/features/research/context";
+import { linkableResearch, linkedResearch } from "@/features/research/links";
+import { ResearchCard } from "@/features/research/research-card";
 import { fmtDayFull, todayIn } from "../../../../../../../../../../modules/editorial/dates";
 import { projectDate } from "../../../../../../../../../../modules/editorial/projects";
 
@@ -35,6 +38,11 @@ export default async function PromoProjectPage({ params, searchParams }: { param
   const members = ctx.canWrite ? await projectMembers(ctx.resolved.id) : [];
   const { project: p, promo, stage, stages, names } = loaded;
   const date = projectDate(p);
+  // Research Extractor's own rules decide which linked research this person sees (none without Research Extractor).
+  const researchCtx = await researchContext(slug);
+  const research = researchCtx.ok
+    ? { viewer: researchCtx.viewer, items: await linkedResearch(researchCtx.viewer, { promoProjectId: p.id }), linkable: await linkableResearch(researchCtx.viewer, { promoProjectId: p.id }) }
+    : null;
   const name = (id: string | null | undefined) => (id ? (names.get(id) ?? "Someone") : "Someone");
   const copywriters = p.people.filter((x) => x.role === "copywriter");
   const shared = p.people.filter((x) => x.role !== "copywriter");
@@ -130,22 +138,16 @@ export default async function PromoProjectPage({ params, searchParams }: { param
             )}
           </Section>
 
-          <Section title="Research projects">
-            {loaded.research.length ? (
-              <ul className="divide-y divide-line">
-                {loaded.research.map((r) => (
-                  <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-                    <Link href={`/research/${r.id}`} className="font-medium text-accent hover:underline">
-                      {r.name}
-                    </Link>
-                    <span className="text-muted">{name(r.ownerId)}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-muted">No research linked yet. Research linked to the big idea moves here when its copy platform is sent.</p>
-            )}
-          </Section>
+          {research ? (
+            <ResearchCard
+              items={research.items}
+              linkable={research.linkable}
+              target={{ promoProjectId: p.id }}
+              back={`/editorial/promos/${p.id}`}
+              names={names}
+              canCreate={research.viewer.canWrite && research.viewer.canCalendar}
+            />
+          ) : null}
 
           <Section title="Calendar" action={<LinkButton href="/editorial/calendar">Open calendar</LinkButton>}>
             <ul className="divide-y divide-line text-sm">

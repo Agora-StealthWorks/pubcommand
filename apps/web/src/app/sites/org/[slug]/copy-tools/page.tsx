@@ -131,7 +131,9 @@ export default async function BigIdeasPage({
                   <Badge tone={TONES[idea.shown]}>{IDEA_STATUS_LABELS[idea.shown]}</Badge>
                   <span className="ml-auto text-muted">Added {shortDay(idea.createdAt)}</span>
                 </div>
-                <p className="pc-break font-semibold">{idea.title}</p>
+                <Link href={`/copy-tools/ideas/${idea.id}`} className="pc-break font-semibold hover:text-accent hover:underline">
+                  {idea.title}
+                </Link>
                 {idea.body ? <p className="pc-break mt-1 whitespace-pre-line text-sm text-muted">{idea.body}</p> : null}
                 {sent.length ? (
                   <p className="mt-2 text-sm">
