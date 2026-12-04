@@ -16,6 +16,7 @@ const ALL_TABS: readonly (readonly [string, string, boolean])[] = [
   ["/editorial/whats-working", "What's Working", true],
   ["/editorial/stats", "Send stats", true],
   ["/editorial/promos", "Promos", true],
+  ["/editorial/planner", "Planner", true],
   ["/editorial/cub", "CUB Collector", CUB_COLLECTOR_ENABLED],
   ["/editorial/tickers", "Tickers", true],
   ["/editorial/setup", "Setup", true],

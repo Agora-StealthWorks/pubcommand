@@ -36,3 +36,4 @@ export {
   type Series,
   type SymbolHit,
 } from "./types";
+export * from "./holidays";

@@ -140,8 +140,8 @@ export async function editPublicationIdentity(actorId: string, id: string, v: Va
   return { ok: true, notice: [`${name} saved.`, setupRecordNotice(synced?.setupRecord), ...warningText(synced?.warnings ?? [])].filter(Boolean).join(" ") };
 }
 
-/** The Publication Setup fields a profile edits (the rest of the record keeps its stored values). */
-export const SETUP_EDIT_KEYS = ["tagline", "frequency", "status", "description", "longDescription", "positioning", "audience", "websiteUrl", "signupUrl", "offers"] as const;
+/** The Publication Setup fields a profile edits (the rest of the record keeps its stored values). Frequency follows the publishing schedule. */
+export const SETUP_EDIT_KEYS = ["tagline", "status", "description", "longDescription", "positioning", "audience", "websiteUrl", "signupUrl", "offers"] as const;
 export const EDITOR_EDIT_KEYS = ["title", "shortBio", "longBio", "specialties"] as const;
 
 const selectOf = (defs: readonly FieldDef[]) => Object.fromEntries(defs.map((d) => [d.key, true])) as Record<string, true>;

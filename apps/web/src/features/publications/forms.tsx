@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { FREQUENCIES, PUBLICATION_STATUSES } from "../../../../../modules/pubsetup/fields";
+import { PUBLICATION_STATUSES } from "../../../../../modules/pubsetup/fields";
 import { PUBLISHER_TYPES, PUBLISHER_TYPE_LABELS } from "../../../../../modules/ispy/index";
 import { confirmGuruPublisherAction, editBrandAction, editGuruAction, editGuruBioAction, editPublicationAction, editPublicationSetupAction, editPublisherAction, foldBrandAction, moveBrandPublicationsAction, setGuruRoleAction } from "./edit-actions";
 import { GURU_ROLE_LABELS, normalizeGuruRole } from "./guru-roles";
@@ -162,13 +162,12 @@ export function SetupEditForm({ publicationId, setup }: { publicationId: string;
         <input type="hidden" name="id" value={publicationId} />
         <input type="hidden" name="offers.sent" value="1" />
         <Field name="tagline" title="Tagline" value={setup.tagline} wide />
-        <label className={label}>
+        <div className={label}>
           Frequency
-          <select name="frequency" defaultValue={setup.frequency ?? ""} className={input}>
-            <option value="">Not set</option>
-            {FREQUENCIES.map((f) => <option key={f} value={f}>{f}</option>)}
-          </select>
-        </label>
+          <p className="text-sm font-normal text-muted">
+            {setup.frequency ?? "Not set"}. It follows the publishing schedule, set in the organization&apos;s Publication Setup (the publication → Publishing schedule).
+          </p>
+        </div>
         <label className={label}>
           Status
           <select name="status" defaultValue={setup.status} className={input}>
