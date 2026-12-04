@@ -318,7 +318,7 @@ const HOLIDAY_BADGE: Record<string, string> = {
   next: "bg-[#dbe7ff] text-[#1e3a8a]",
   keep: "bg-canvas text-muted",
 };
-const COLS = "lg:grid lg:grid-cols-[6.5rem_minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.4fr)_5rem_minmax(0,1.2fr)_8.5rem] lg:items-center lg:gap-3";
+const COLS = "lg:grid lg:grid-cols-[5.5rem_minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(6.5rem,0.8fr)_10.5rem_5rem_minmax(0,1.2fr)_8.5rem] lg:items-center lg:gap-3";
 
 function initials(name: string): string {
   return name
@@ -363,9 +363,9 @@ function ScheduleList({ brandId, rows, writers, editing }: { brandId: string; ro
                       {r.words}
                       {r.sendTime ? <span className="text-muted lg:hidden"> · {r.sendTime}</span> : null}
                     </span>
-                    <span className="hidden lg:inline">{r.sendTime || <span className="text-muted">No time set</span>}</span>
+                    <span className="hidden whitespace-nowrap lg:inline">{r.sendTime || <span className="text-muted">No time set</span>}</span>
                     <span>
-                      <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${HOLIDAY_BADGE[s.holidays]}`}>{HOLIDAY_LABELS[s.holidays]}</span>
+                      <span className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${HOLIDAY_BADGE[s.holidays]}`}>{HOLIDAY_LABELS[s.holidays]}</span>
                     </span>
                     <span>
                       {s.aheadWeeks} week{s.aheadWeeks === 1 ? "" : "s"}
@@ -377,7 +377,7 @@ function ScheduleList({ brandId, rows, writers, editing }: { brandId: string; ro
                           <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#1e3a8a] text-[10px] font-bold text-white" aria-hidden="true">
                             {initials(r.writer)}
                           </span>
-                          {r.writer}
+                          <span className="min-w-0 [overflow-wrap:normal]">{r.writer}</span>
                         </>
                       ) : (
                         <span className="text-muted">No usual writer</span>
