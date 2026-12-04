@@ -19,7 +19,7 @@ const NEW_TABLES = [
 ];
 
 /**
- * Migration 20261204120000_promo_projects_copy_tools: promo projects, draft copy, Big Ideas and copy platforms.
+ * Migration 20261204150000_promo_projects_copy_tools: promo projects, draft copy, Big Ideas and copy platforms.
  * Checks the default stages, the one-record rules the constraints enforce, and tenant isolation on every new table.
  */
 describe("promo projects and copy tools tables", () => {
@@ -160,7 +160,7 @@ describe("promo projects and copy tools tables", () => {
   });
 
   it("gives existing Admin roles the View promo drafts permission", () => {
-    const sql = readFileSync(new URL("../prisma/schema/migrations/20261204120000_promo_projects_copy_tools/migration.sql", import.meta.url), "utf8");
+    const sql = readFileSync(new URL("../prisma/schema/migrations/20261204150000_promo_projects_copy_tools/migration.sql", import.meta.url), "utf8");
     expect(sql).toMatch(/INSERT INTO platform_role_template_grants[\s\S]*'editorial\.drafts\.view_all'[\s\S]*WHERE slug = 'admin'/);
     expect(sql).toMatch(/INSERT INTO role_permissions[\s\S]*'editorial\.drafts\.view_all'[\s\S]*FROM roles WHERE slug = 'admin'/);
   });
