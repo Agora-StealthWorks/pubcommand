@@ -1,0 +1,69 @@
+import { execSync } from "node:child_process";
+import { randomBytes, randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { rawPrisma, tenantDb } from "@pubcommand/db";
+import type { AgentContext } from "./context";
+
+/**
+ * Publication tools and the publishing schedule: create_/update_publication still accept `frequency` (kept as the old
+ * note while there is no schedule, left alone once there is one), and get_/set_publishing_schedule read and write the
+ * schedule through Publication Setup's own save. Creates everything it needs (no seed data).
+ */
+process.env.DATABASE_URL ??= "postgresql://postgres:postgres@127.0.0.1:5432/pubcommand";
+
+// Outside a request: work scheduled for after the response is dropped (Brain teaching, website refreshes).
+vi.mock("next/server", () => ({ after: () => undefined }));
+
+const { PUBLICATION_TOOLS } = await import("./publication-tools");
+const tool = (name: string) => PUBLICATION_TOOLS.find((t) => t.name === name)!;
+
+const S = randomBytes(4).toString("hex");
+const ids = { plan: "", org: "", brand: "", user: "", pub: "", editor: "" };
+const ctx = () =>
+  ({ scope: "platform", allowAdminActions: true, level: "platform_admin", effects: ["read", "write", "delete", "admin"], agent: { id: randomUUID(), name: "Schedule agent", platform: "grok", userId: ids.user, ownerUserId: "o" } }) as unknown as AgentContext;
+const run = async (name: string, args: Record<string, unknown>) => (await tool(name).run(ctx(), { organization: `ps-${S}`, brand: `ps-${S}`, ...args })).data as Record<string, unknown>;
+
+describe("publication tools and the publishing schedule", () => {
+  beforeAll(async () => {
+    execSync("pnpm exec prisma migrate deploy --schema prisma/schema", { cwd: new URL("../../../../../packages/db", import.meta.url).pathname, env: process.env, stdio: "ignore" });
+    const db = rawPrisma();
+    const plan = await db.plan.create({ data: { key: `ps-${S}`, name: "Schedule tools test", seatLimit: 5, monthlyPriceCents: 0 } });
+    const org = await db.organization.create({ data: { name: `Schedule tools ${S}`, slug: `ps-${S}`, planId: plan.id, seatLimit: 5 } });
+    const brand = await db.brand.create({ data: { organizationId: org.id, name: "Schedule tools", slug: `ps-${S}`, niche: "finance" } });
+    const user = await db.user.create({ data: { email: `ps-${S}@example.com`, name: "Schedule agent" } });
+    Object.assign(ids, { plan: plan.id, org: org.id, brand: brand.id, user: user.id });
+    const t = tenantDb(org.id);
+    ids.pub = (await t.calendarPublication.create({ data: { organizationId: org.id, brandId: brand.id, code: `W${S.slice(0, 4).toUpperCase()}`, name: `Weekly ${S}`, slug: `weekly-${S}`, frequency: "Weekly" } })).id;
+    ids.editor = (await t.pubEditor.create({ data: { organizationId: org.id, brandId: brand.id, name: `Nate ${S}`, slug: `nate-${S}` } })).id;
+  });
+
+  afterAll(async () => {
+    await rawPrisma().organization.deleteMany({ where: { id: ids.org } });
+    await rawPrisma().plan.deleteMany({ where: { id: ids.plan } });
+    await rawPrisma().user.deleteMany({ where: { id: ids.user } });
+  });
+
+  const frequency = async () => (await tenantDb(ids.org).calendarPublication.findFirst({ where: { id: ids.pub }, select: { frequency: true } }))?.frequency;
+
+  it("update_publication accepts frequency without a schedule and keeps it as the note", async () => {
+    const saved = await run("update_publication", { publication: ids.pub, fields: { frequency: "Every Tuesday" } });
+    expect(String(saved.message)).toMatch(/note/);
+    expect(await frequency()).toBe("Every Tuesday");
+  });
+
+  it("set_publishing_schedule saves through Publication Setup and get_publishing_schedule reads it", async () => {
+    const set = await run("set_publishing_schedule", { publication: ids.pub, kind: "weekly", days: ["Tuesday"], holidays: "next", send_time: "11:00", writer: `Nate ${S}` });
+    expect(set).toMatchObject({ schedule: "Every Tuesday" });
+    expect(await frequency()).toBe("Weekly");
+    const got = await run("get_publishing_schedule", { publication: ids.pub });
+    expect(got).toMatchObject({ frequency: "Weekly", usual_writer: `Nate ${S}`, schedule: { kind: "weekly", days: [2], holidays: "next", summary: "Every Tuesday", send_time_label: "11:00 a.m. ET" } });
+    await expect(run("set_publishing_schedule", { publication: ids.pub, kind: "weekly", days: [] })).rejects.toThrow(/at least one day/);
+  });
+
+  it("once there is a schedule, frequency sent to update_publication is left alone (never an error)", async () => {
+    const saved = await run("update_publication", { publication: ids.pub, fields: { frequency: "Daily", tagline: "Tuesdays" } });
+    expect(String(saved.message)).toMatch(/follows the publishing schedule/);
+    expect(await frequency()).toBe("Weekly");
+    await expect(run("update_publication", { publication: ids.pub, fields: { nonsense: 1 } })).rejects.toThrow(/Unknown fields/);
+  });
+});

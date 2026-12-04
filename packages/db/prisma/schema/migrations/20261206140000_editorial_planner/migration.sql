@@ -31,16 +31,21 @@ ALTER TABLE "editorial_schedule_skips" FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS tenant_isolation ON "editorial_schedule_skips";
 CREATE POLICY tenant_isolation ON "editorial_schedule_skips" USING (public.bypass_rls() OR organization_id = public.current_org_id()) WITH CHECK (public.bypass_rls() OR organization_id = public.current_org_id());
 
--- Backfill: turn the old frequency text into a schedule only where it says unambiguously which days.
--- "Daily (M-F)", "Mon–Fri", "Weekdays", "every trading day" → weekdays, skipping market holidays.
+-- Backfill: turn the old frequency text into a schedule only where it says unambiguously which days. Conservative:
+-- anything that adds to, takes from or qualifies the days is left as text.
+-- 1. Weekdays: "Daily (M-F)", "Mon–Fri", "Weekdays", "Weekday mornings", "every trading day" → weekdays, skipping
+--    market holidays. Not when the text also names a weekend day, adds or removes something ("plus", "and", "except",
+--    "no", "not"), or uses ordinals or months ("Monday-Friday plus Saturday edition" stays text).
 UPDATE "calendar_publications"
 SET "publishing_schedule" = jsonb_build_object('kind', 'weekdays', 'holidays', 'skip', 'aheadWeeks', 2, 'timeZone', 'America/New_York')
 WHERE "publishing_schedule" IS NULL
   AND "frequency" IS NOT NULL
-  AND "frequency" ~* '(\mm\s*[-–/]\s*f\M|mon(day)?\s*(-|–|to|through|thru)\s*fri(day)?|\mweekdays?\M|every\s+(business|trading|market)\s+day|\mtrading\s+days?\M)';
+  AND "frequency" ~* '(\mm\s*[-–]\s*f\M|\mmon(day)?\s*(-|–|to|through|thru)\s*fri(day)?\M|\mweekdays?\M|every\s+(business|trading|market)\s+day|\mtrading\s+days?\M)'
+  AND "frequency" !~* '(\msat(urday)?s?\M|\msun(day)?s?\M|\mweekends?\M|\mplus\M|\mand\M|&|\+|\mexcept\M|\mexcluding\M|\mno\M|\mnot\M|\m(1st|2nd|3rd|4th|5th|first|second|third|fourth|fifth|last)\M|month|quarter|year|annual|other)';
 
--- Named weekdays ("Weekly on Tuesday", "Tuesdays and Thursdays") → weekly on those days, moved to the next
--- business day on a market holiday. Monthly, every-other-week and quarterly text is left alone (no day of the month).
+-- 2. Named weekdays ("Weekly on Tuesday", "Tuesdays and Thursdays") → weekly on those days, moved to the next
+--    business day on a market holiday. Left alone: monthly, every-other-week and quarterly text, ordinals ("2nd
+--    Tuesday"), "daily", exceptions ("except", "no", "not") and ranges ("Mon-Thu", "Monday to Thursday").
 WITH parsed AS (
   SELECT "id", array_remove(ARRAY[
     CASE WHEN "frequency" ~* '\msun(day)?s?\M' THEN 0 END,
@@ -55,6 +60,7 @@ WITH parsed AS (
   WHERE "publishing_schedule" IS NULL
     AND "frequency" IS NOT NULL
     AND "frequency" !~* '(month|quarter|year|annual|two\s+weeks|bi-?weekly|every\s+other|other\s+week|fortnight)'
+    AND "frequency" !~* '(\m(1st|2nd|3rd|4th|5th|first|second|third|fourth|fifth|last)\M|\mdaily\M|\mexcept\M|\mno\M|\mnot\M|[-–]|\mto\M|\mthrough\M|\mthru\M|\mweekdays?\M|\mweekends?\M)'
 )
 UPDATE "calendar_publications" c
 SET "publishing_schedule" = jsonb_build_object('kind', 'weekly', 'days', to_jsonb(p.days), 'holidays', 'next', 'aheadWeeks', 4, 'timeZone', 'America/New_York')

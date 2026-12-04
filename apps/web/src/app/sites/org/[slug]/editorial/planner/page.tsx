@@ -4,6 +4,7 @@ import { calendarPage } from "@/features/calendar/context";
 import { loadOptions } from "@/features/calendar/options";
 import { loadPlanner } from "@/features/calendar/planner";
 import { PlannerBoard } from "@/features/calendar/planner-board";
+import { canManagePublications } from "@/features/pubsetup/module";
 import { addDays, isDay, todayIn } from "../../../../../../../../../modules/editorial/dates";
 import { RANGE_WEEKS, weekStart } from "../../../../../../../../../modules/editorial/planner";
 
@@ -23,6 +24,8 @@ export default async function PlannerPage({
   const weeks = RANGE_WEEKS.find((n) => String(n) === query.weeks) ?? 2;
   const to = addDays(from, weeks * 7 - 1);
   const [{ planner, publications, writers }, options] = await Promise.all([loadPlanner(ctx.resolved.id, ctx.brand.id, { from, to, today }), loadOptions(ctx.resolved.id, ctx.brand.id)]);
+  // Admins of Publication Setup can open a publication's schedule editor from the planner.
+  const canEditSchedules = ctx.subject.entitledModuleIds.includes("pubsetup") && canManagePublications(ctx.subject, ctx.scope);
   const pub = publications.some((p) => p.code === query.pub) ? query.pub! : "";
 
   return (
@@ -35,6 +38,7 @@ export default async function PlannerPage({
         issueTypes={options["issue.type"]}
         today={today}
         writable={ctx.canWrite}
+        canEditSchedules={canEditSchedules}
         from={from}
         to={to}
         weeks={weeks}

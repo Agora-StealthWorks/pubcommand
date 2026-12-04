@@ -1,5 +1,5 @@
 import { appendOrgAudit, tenantDb, type Prisma } from "@pubcommand/db";
-import { frequencyLabel, scheduleFromForm, scheduleSummary, type FormLike } from "../../../../../modules/editorial/schedule";
+import { frequencyLabel, hasSlots, parseSchedule, scheduleFromForm, scheduleSummary, type FormLike } from "../../../../../modules/editorial/schedule";
 import { linkedEditorIds, scheduleRefresh, type PubsetupScope } from "./records";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -28,9 +28,10 @@ export async function savePublicationSchedule(scope: PubsetupScope, publicationI
     scheduleWriterId = writer.id;
   }
 
-  // No schedule ("none") keeps the old frequency text when there was never a schedule, so nothing a reader sees is lost.
+  // A schedule with no slots ("No schedule") keeps the frequency text unless that text came from a schedule that had
+  // slots (then it no longer says anything true), so the old typed text is never lost by saving "No schedule" again.
   const label = frequencyLabel(schedule);
-  const frequency = label ?? (pub.publishingSchedule ? null : pub.frequency);
+  const frequency = label ?? (hasSlots(parseSchedule(pub.publishingSchedule)) ? null : pub.frequency);
   await db.calendarPublication.updateMany({
     where: { id: pub.id },
     data: { publishingSchedule: JSON.parse(JSON.stringify(schedule)) as Prisma.InputJsonValue, scheduleWriterId, frequency, updatedById: scope.actorId },

@@ -214,7 +214,12 @@ The MCP server is `POST /api/mcp`: Streamable HTTP, stateless, JSON responses. C
 `pubsetup.manage`, platform agents work in any organization and change things only at Platform Admin level
 (Publication Setup is admin work); a guru's photo can be given as `photo_url`; a publication's Pub type is
 `pub_type` (read in `list_publications` / `get_publication`, set with `create_publication` / `update_publication`,
-saved to its Publications record); see
+saved to its Publications record); a publication's publishing schedule is read with `get_publishing_schedule`
+(read) and set with `set_publishing_schedule` (admin: kind weekdays / weekly with days / monthly nth weekday or day /
+custom dates / none, holiday rule skip / next / keep, send time, plan-ahead weeks, start and end, notes, usual writer
+by guru name or id; it saves through Publication Setup's own schedule save, and the frequency word follows it).
+`frequency` is no longer a publication field: `create_publication` / `update_publication` still accept it and keep it
+as the old note while the publication has no schedule with slots, and otherwise leave it alone and say so; see
 `modules/pubsetup/README.md`) and the Brain (`search_brain`, `read_brain_note`, `list_brain_notes`,
 `save_brain_note`).
 

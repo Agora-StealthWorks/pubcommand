@@ -63,7 +63,7 @@ export async function loadPlanner(organizationId: string, brandId: string, range
       writer: i.writer,
       subject: i.subjectLines[0] ?? null,
     })),
-    skips: skips.map((s) => ({ id: s.id, publicationId: s.calendarPublicationId, date: toDay(s.skipDate)!, reason: s.reason, by: null })),
+    skips: skips.map((s) => ({ id: s.id, publicationId: s.calendarPublicationId, date: toDay(s.skipDate)!, reason: s.reason })),
     events: events.filter((e) => e.eventDate).map((e) => ({ id: e.id, name: e.name, eventType: e.eventType, date: toDay(e.eventDate)!, startTime: e.startTime })),
     from: range.from,
     to: range.to,

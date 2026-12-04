@@ -65,6 +65,16 @@ describe("publishing schedules and the editorial planner", () => {
     expect(await savePublicationSchedule(scope(), ids.legacy, form({ kind: "none", note: "Alerts go out when there is a trade" }))).toMatchObject({ ok: true });
     const row = await tenantDb(ids.org).calendarPublication.findFirst({ where: { id: ids.legacy }, select: { frequency: true } });
     expect(row?.frequency).toBe("As needed");
+    // Saved again (the schedule is now stored, still with no slots): the old text stays.
+    expect(await savePublicationSchedule(scope(), ids.legacy, form({ kind: "none", note: "Still as needed" }))).toMatchObject({ ok: true });
+    const again = await tenantDb(ids.org).calendarPublication.findFirst({ where: { id: ids.legacy }, select: { frequency: true, publishingSchedule: true } });
+    expect(again).toMatchObject({ frequency: "As needed", publishingSchedule: { kind: "none" } });
+    // A record that had a real schedule and is set to "No schedule" loses the old schedule's word.
+    const t = tenantDb(ids.org);
+    const dropped = (await t.calendarPublication.create({ data: { organizationId: ids.org, brandId: ids.brand, code: `DR${S}`, name: "Dropped", slug: `dr-${suffix}`, frequency: "Weekly" } })).id;
+    expect(await savePublicationSchedule(scope(), dropped, form({ kind: "weekly", days: "2", aheadWeeks: "2" }))).toMatchObject({ ok: true });
+    expect(await savePublicationSchedule(scope(), dropped, form({ kind: "none" }))).toMatchObject({ ok: true });
+    expect((await t.calendarPublication.findFirst({ where: { id: dropped }, select: { frequency: true } }))?.frequency).toBeNull();
     expect(await savePublicationSchedule({ ...scope(), brandId: ids.other }, ids.pub, form({ kind: "weekdays", aheadWeeks: "2" }))).toMatchObject({ ok: false });
   });
 

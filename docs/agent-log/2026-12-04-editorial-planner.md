@@ -1,4 +1,4 @@
-# 2026-12-05: Calendar redo step 9, the Editorial planner
+# 2026-12-04: Calendar redo step 9, the Editorial planner
 
 **Shipped (branch `calendar-editorial-planner`, one PR):** publishing schedules on Publication Setup records, the
 Calendar's Planner tab, skipped dates, and a rule-based NYSE holiday calendar in `packages/market`. Plan:

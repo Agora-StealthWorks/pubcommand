@@ -276,8 +276,12 @@ export function scheduledDays(s: PublishingSchedule | null, from: string, to: st
   // Look a little before the range: a holiday just before it can move a send into it.
   const lookBack = s.holidays === "next" ? 10 : 0;
   const rawStart = s.startsOn && s.startsOn > addDays(start, -lookBack) ? s.startsOn : addDays(start, -lookBack);
+  // And past it: whether a holiday's send moves onto a day that already sends depends on days after the range, so
+  // every range (this week, next week) gives the same answer.
+  const lookAhead = addDays(end, 14);
+  const rawEnd = s.endsOn && s.endsOn < lookAhead ? s.endsOn : lookAhead;
   const raw: string[] = [];
-  for (let day = rawStart, n = 0; day <= end && n < MAX_RANGE_DAYS + lookBack; day = addDays(day, 1), n += 1) {
+  for (let day = rawStart, n = 0; day <= rawEnd && n < MAX_RANGE_DAYS + lookBack + 14; day = addDays(day, 1), n += 1) {
     if (matchesRule(s, day)) raw.push(day);
   }
   const rawSet = new Set(raw);

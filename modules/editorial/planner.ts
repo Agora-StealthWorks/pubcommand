@@ -36,7 +36,7 @@ export const TOPIC_TBD = "Topic TBD";
 
 export type PlannerPublication = { id: string; code: string; name: string; color: string; schedule: PublishingSchedule | null };
 export type PlannerIssue = { id: string; publicationCode: string; mailDate: string; title: string; status: string; issueType: string | null; writer: string | null; subject: string | null };
-export type PlannerSkip = { id: string; publicationId: string; date: string; reason: string | null; by: string | null };
+export type PlannerSkip = { id: string; publicationId: string; date: string; reason: string | null };
 export type PlannerEvent = { id: string; name: string; eventType: string | null; date: string; startTime: string | null };
 
 export type PlannerEntry =

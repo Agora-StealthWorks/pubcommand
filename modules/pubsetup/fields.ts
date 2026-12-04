@@ -56,8 +56,6 @@ export const PUBLICATION_TYPES = [
 export const PUBLICATION_TIERS = ["Free", "Front-end", "Mid-tier", "Back-end", "High-ticket", "Lifetime", "Bonus / complimentary"] as const;
 /** Old tier names: Tier is no longer edited (Pub type replaced it); the stored value is a fallback for records with no Publications record. */
 export const LEGACY_TIERS: Record<string, (typeof PUBLICATION_TIERS)[number]> = { "Free / lead gen": "Free" };
-/** The old Frequency choices. Frequency now comes from the publishing schedule (modules/editorial/schedule.ts). */
-export const FREQUENCIES = ["Daily", "Weekdays", "Several times a week", "Weekly", "Every two weeks", "Monthly", "Quarterly", "As needed"] as const;
 
 export const EDITOR_STATUSES = ["active", "inactive"] as const;
 /** pubsetup_editors.source of an editor made from a Publications registry guru (null = made by staff). */

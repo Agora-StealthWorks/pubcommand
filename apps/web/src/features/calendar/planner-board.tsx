@@ -8,7 +8,7 @@ import { RANGE_WEEKS, SLOT_STATUS_LABELS, TOPIC_TBD, weekStart, type Planner, ty
 import { WEEKDAY_SHORT } from "../../../../../modules/editorial/schedule";
 import { contrastInk } from "../../../../../modules/editorial/stages";
 import type { PlannerPubMeta } from "./planner";
-import { planIssueAction, skipDateAction, undoSkipAction, type PlannerActionState } from "./planner-actions";
+import { planIssueAction, skipDateAction, skipReasonAction, undoSkipAction, type PlannerActionState } from "./planner-actions";
 
 type Target = { publicationId: string | null; date: string; fromSlot: boolean; extra: boolean };
 
@@ -26,6 +26,9 @@ const STATUS_STYLE: Record<string, { card: string; badge: string }> = {
   assigned: { card: "border-l-accent bg-white", badge: "bg-[#e0eaff] text-[#1d4ed8]" },
 };
 
+/** The Publication Setup page where a publication's publishing schedule is edited. */
+const scheduleHref = (publicationId: string) => `/settings/publication-setup/publications/${publicationId}/schedule`;
+
 function dayLabel(day: string) {
   return `${WEEKDAY_SHORT[weekday(day)]} ${fmtDay(day)}`;
 }
@@ -38,6 +41,7 @@ export function PlannerBoard({
   issueTypes,
   today,
   writable,
+  canEditSchedules,
   from,
   to,
   weeks,
@@ -49,6 +53,7 @@ export function PlannerBoard({
   issueTypes: string[];
   today: string;
   writable: boolean;
+  canEditSchedules: boolean;
   from: string;
   to: string;
   weeks: number;
@@ -58,6 +63,7 @@ export function PlannerBoard({
   const pathname = usePathname();
   const search = useSearchParams();
   const [target, setTarget] = useState<Target | null>(null);
+  const [summaryOpen, setSummaryOpen] = useState(false);
 
   const go = (changes: Record<string, string | null>) => {
     const params = new URLSearchParams(search.toString());
@@ -133,9 +139,15 @@ export function PlannerBoard({
         </label>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <Count n={c.unplanned} label="unplanned" dot="border border-dashed border-[#98a2b3]" />
+        <button type="button" onClick={() => setSummaryOpen((v) => !v)} aria-expanded={summaryOpen} className="inline-flex min-h-9 items-center rounded-full px-3 font-medium text-accent hover:bg-canvas">
+          {summaryOpen ? "Hide summary" : "Summary"}
+        </button>
+      </div>
+      {summaryOpen ? (
       <div className="flex flex-wrap gap-2 text-sm">
         <Count n={c.slots} label="issue slots" />
-        <Count n={c.unplanned} label="unplanned" dot="border border-dashed border-[#98a2b3]" />
         <Count n={c.assigned} label="assigned" dot="bg-accent" />
         <Count n={c.ready} label="ready" dot="bg-[#079455]" />
         <Count n={c.published} label="published" dot="bg-[#98a2b3]" />
@@ -144,6 +156,7 @@ export function PlannerBoard({
         {c.extra ? <Count n={c.extra} label="extra issues on a day" dot="bg-[#f79009]" /> : null}
         {filters.live ? <Count n={c.liveEvents} label="live events" dot="bg-[#0e9384]" /> : null}
       </div>
+      ) : null}
 
       {planner.dueSoon.length && !filters.pub ? (
         <p className="rounded-lg border border-[#fedf89] bg-[#fffaeb] px-3 py-2 text-sm text-[#93370d]">
@@ -218,7 +231,13 @@ export function PlannerBoard({
                       <tr key={row.publication.id} className="border-b border-line last:border-b-0">
                         <th scope="row" className="sticky left-0 z-10 bg-white px-3 py-2 text-left align-top font-normal md:static">
                           <Chip code={p.code} color={p.color} />
-                          <span className="mt-1 block font-semibold">{p.name}</span>
+                          {canEditSchedules ? (
+                            <Link href={scheduleHref(p.id)} title="Edit its publishing schedule" className="mt-1 block font-semibold hover:text-accent hover:underline">
+                              {p.name}
+                            </Link>
+                          ) : (
+                            <span className="mt-1 block font-semibold">{p.name}</span>
+                          )}
                           <span className="block text-xs text-muted">{[p.summary, p.sendTime].filter(Boolean).join(" · ")}</span>
                           {row.nextDate ? <span className="block text-xs text-accent">Next: {dayLabel(row.nextDate)}</span> : null}
                         </th>
@@ -252,7 +271,14 @@ export function PlannerBoard({
       })}
 
       <p className="text-xs text-muted">
-        Slots come from each publication&apos;s publishing schedule (Settings → Publication Setup → the publication → Publishing schedule). A day can hold more than one issue for a publication, for example a bonus issue.
+        Slots come from each publication&apos;s publishing schedule ({canEditSchedules ? (
+          <Link href="/settings/publication-setup" className="text-accent hover:underline">
+            Settings → Publication Setup
+          </Link>
+        ) : (
+          "Settings → Publication Setup"
+        )}{" "}
+        → the publication → Publishing schedule{canEditSchedules ? "; click a publication's name to edit it" : ""}). A day can hold more than one issue for a publication, for example a bonus issue.
         Live events are calendar events of type Editorial event or Paid fulfillment. Market holidays follow the NYSE calendar.
       </p>
 
@@ -313,25 +339,57 @@ function Entry({ entry, writable, onPlan }: { entry: PlannerEntry; writable: boo
       </div>
     );
   }
-  if (entry.kind === "skipped") {
-    return (
-      <div className="rounded-md border border-[#fedf89] bg-[repeating-linear-gradient(135deg,#fffaeb_0_6px,#fef0c7_6px_12px)] px-2 py-2 text-center text-xs text-[#93370d]">
-        <span className="block font-semibold">Skipped</span>
-        {entry.skip.reason ? <span className="block [overflow-wrap:anywhere]">{entry.skip.reason}</span> : null}
-        {writable ? (
-          <form action={undoSkipAction}>
-            <input type="hidden" name="skipId" value={entry.skip.id} />
-            <button type="submit" className="inline-flex min-h-8 items-center px-2 font-semibold underline">
-              Undo
-            </button>
-          </form>
-        ) : null}
-      </div>
-    );
-  }
+  if (entry.kind === "skipped") return <SkippedCell skip={entry.skip} writable={writable} />;
   return (
     <div className="rounded-md border border-[#fedf89] bg-[repeating-linear-gradient(135deg,#fffaeb_0_6px,#fef0c7_6px_12px)] px-2 py-2 text-center text-xs text-[#93370d]">
       <span className="block font-semibold">{entry.movedTo ? `Holiday: moved to ${dayLabel(entry.movedTo)}` : "Skipped – holiday"}</span>
+    </div>
+  );
+}
+
+/** A skipped date: Undo brings the slot back; the reason is optional and can be added or changed on the cell. */
+function SkippedCell({ skip, writable }: { skip: { id: string; reason: string | null }; writable: boolean }) {
+  const [editing, setEditing] = useState(false);
+  return (
+    <div className="rounded-md border border-[#fedf89] bg-[repeating-linear-gradient(135deg,#fffaeb_0_6px,#fef0c7_6px_12px)] px-2 py-2 text-center text-xs text-[#93370d]">
+      <span className="block font-semibold">Skipped</span>
+      {editing && writable ? (
+        <form
+          action={async (formData) => {
+            await skipReasonAction(formData);
+            setEditing(false);
+          }}
+          className="mt-1 space-y-1 text-left"
+        >
+          <input type="hidden" name="skipId" value={skip.id} />
+          <input name="reason" defaultValue={skip.reason ?? ""} maxLength={300} placeholder="Why? e.g. Team offsite" aria-label="Reason for skipping" autoFocus className="pc-control w-full text-xs" />
+          <span className="flex justify-center gap-1">
+            <button type="submit" className="inline-flex min-h-8 items-center px-2 font-semibold underline">
+              Save
+            </button>
+            <button type="button" onClick={() => setEditing(false)} className="inline-flex min-h-8 items-center px-2">
+              Cancel
+            </button>
+          </span>
+        </form>
+      ) : (
+        <>
+          {skip.reason ? <span className="block [overflow-wrap:anywhere]">{skip.reason}</span> : null}
+          {writable ? (
+            <span className="flex flex-wrap justify-center">
+              <form action={undoSkipAction}>
+                <input type="hidden" name="skipId" value={skip.id} />
+                <button type="submit" className="inline-flex min-h-8 items-center px-2 font-semibold underline">
+                  Undo
+                </button>
+              </form>
+              <button type="button" onClick={() => setEditing(true)} className="inline-flex min-h-8 items-center px-2">
+                {skip.reason ? "Edit reason" : "Add reason"}
+              </button>
+            </span>
+          ) : null}
+        </>
+      )}
     </div>
   );
 }
@@ -357,7 +415,6 @@ function PlanDialog({
   const [planState, plan, planning] = useActionState(planIssueAction, INITIAL);
   const [skipState, skip, skipping] = useActionState(skipDateAction, INITIAL);
   const [publicationId, setPublicationId] = useState(target.publicationId ?? "");
-  const [skipOpen, setSkipOpen] = useState(false);
   const pub = publications.find((p) => p.id === publicationId) ?? null;
   const types = issueTypes.length ? issueTypes : ["Regular", "Bonus", "Advertorial", "Update"];
   const defaultType = target.extra && types.includes("Bonus") ? "Bonus" : types.includes("Regular") ? "Regular" : types[0]!;
@@ -454,8 +511,8 @@ function PlanDialog({
         {error ? <p className="mx-5 mb-3 rounded-md border border-[#fecdca] bg-[#fef3f2] px-3 py-2 text-sm text-[#b42318]">{error}</p> : null}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-canvas/50 px-5 py-4">
           {target.fromSlot && !target.extra && pub ? (
-            <button type="button" onClick={() => setSkipOpen((v) => !v)} aria-expanded={skipOpen} className="inline-flex min-h-11 items-center rounded-md border border-line bg-white px-3.5 text-sm font-semibold hover:bg-canvas">
-              {skipOpen ? "Don't skip" : "Skip this date…"}
+            <button type="submit" form="planner-skip" disabled={skipping} className="inline-flex min-h-11 items-center rounded-md border border-[#fedf89] bg-[#fffaeb] px-3.5 text-sm font-semibold text-[#93370d] disabled:opacity-60">
+              {skipping ? "Skipping…" : "Skip this date"}
             </button>
           ) : (
             <span />
@@ -470,20 +527,13 @@ function PlanDialog({
           </div>
         </div>
       </form>
-      {skipOpen && pub ? (
-        <form action={skip} className="flex flex-wrap items-end gap-2 border-t border-line px-5 py-3">
+      {target.fromSlot && !target.extra && pub ? (
+        <form id="planner-skip" action={skip} hidden>
           <input type="hidden" name="publicationId" value={pub.id} />
           <input type="hidden" name="mailDate" value={target.date} />
-          <label className="min-w-0 flex-1 text-sm font-medium">
-            Why skip {fmtDayFull(target.date)}? <span className="font-normal text-muted">optional</span>
-            <input name="reason" maxLength={300} placeholder="e.g. Team offsite" className="pc-control mt-1 w-full" />
-          </label>
-          <button type="submit" disabled={skipping} className="inline-flex min-h-11 items-center rounded-md border border-[#fedf89] bg-[#fffaeb] px-3.5 text-sm font-semibold text-[#93370d] disabled:opacity-60">
-            {skipping ? "Skipping…" : "Skip this date"}
-          </button>
         </form>
       ) : null}
-      <p className="px-5 pb-4 text-xs text-muted">Create issue adds a real issue to the calendar, assigned to the writer. Skip this date hides the slot; you can undo it later.</p>
+      <p className="px-5 pb-4 text-xs text-muted">Create issue adds a real issue to the calendar, assigned to the writer. Skip this date marks {fmtDayFull(target.date)} as skipped; you can add a reason or undo it on the planner.</p>
     </dialog>
   );
 }

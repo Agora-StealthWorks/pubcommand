@@ -97,22 +97,31 @@ planned them. Slots are computed, never stored, so nothing duplicates `calendar_
 - **Market holidays** are the NYSE full-day closures, computed by rule in `packages/market/src/holidays.ts`
   (`marketHoliday`, `marketHolidays`, `isMarketDay`; one-off closures listed there). "Move to next business day" drops
   the move when that day already has a send (a Mon–Fri letter never gets two issues on the Tuesday after a holiday).
+  Moves are worked out on two weeks past the range end before it is cut, so a move across the edge of a range (Good
+  Friday into Easter Monday) looks the same whichever week is shown.
 - **Matching:** a day's issues for a publication (same publication code and mail date, not deleted) fill that day's
   slots in order; issues beyond the slots show as extra entries (a regular issue and a bonus both show). Status:
   Sent → published, Scheduled → ready, any other status → assigned; a slot with no issue is unplanned. Past open slots
   show "Not planned"; open slots past the publication's plan-ahead window show "Open · later". Issues of publications
   with no schedule still show.
-- **Skips:** "Skip this date" writes `editorial_schedule_skips` (publication, date, reason, who); the slot shows
-  Skipped with Undo (deletes the row). Audit: `calendar.schedule_skip.created` / `.removed`
-  (`editorial_schedule_skip`); Undo calls `assertAgentMay("delete", "editorial")`.
+- **Skips:** "Skip this date" in the popup skips in one click: it writes `editorial_schedule_skips` (publication,
+  date, who) and the slot shows Skipped with Undo (deletes the row) and **Add reason** (an optional reason typed on the
+  skipped cell). Skipping a date that is already skipped (a double click, two people) counts as done. Audit:
+  `calendar.schedule_skip.created` / `.updated` (reason) / `.removed` (`editorial_schedule_skip`); Undo calls
+  `assertAgentMay("delete", "editorial")`.
 - **Plan this issue** opens a popup over the page with date, publication (fixed when opened from a slot), issue type
-  (the brand's issue type list), writer (the usual writer first), topic (optional: "Topic TBD" until set) and notes.
+  (the brand's issue type list), writer (the usual writer first; the server accepts only this brand's editors), topic
+  (optional: "Topic TBD" until set) and notes.
   Create issue saves through `createIssueRecord` (status Planned, audit `calendar.issue.created`, Brain note as for any
   issue). "+ Plan an issue" opens it for any publication and date; "+ Another issue" adds a second issue to a day.
 - **Live events:** calendar events whose type is Editorial event or contains "fulfil" (Paid fulfillment) show in a
   smaller, green row at the top of each week.
 - Filters: 1, 2, 4 or 8 weeks from a Monday (default this week and next), publication, only unplanned, live events on
-  or off. Weekends are hidden unless something lands on them. A note lists open slots in the next 7 days.
+  or off. Weekends are hidden unless something lands on them. A "Next 7 days" note lists open slots due soon; the
+  unplanned count is always shown and the other counts (slots, assigned, ready, published, skipped, extra, live
+  events) sit behind a **Summary** toggle.
+- For people who can manage Publication Setup, each publication's name links to its schedule editor, and the note
+  under the table links to Publication Setup.
 - The Planner shows the current brand.
 
 Code: `modules/editorial/schedule.ts` (schedule shape, form parsing, labels, `scheduledDays`, `nextSendDays`),

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { isDay } from "./dates";
 import { buildPlanner, isLiveEventType, slotStatusOf, weekStart, type PlannerIssue } from "./planner";
 import {
   emptySchedule,
@@ -54,6 +55,33 @@ describe("publishing schedules", () => {
     // Thanksgiving Thursday → Friday; Good Friday → Monday.
     expect(sends(sched({ kind: "weekly", days: [4], holidays: "next" }), "2027-11-22", "2027-11-28")).toEqual(["2027-11-26"]);
     expect(sends(sched({ kind: "weekly", days: [5], holidays: "next" }), "2027-03-22", "2027-03-31")).toEqual(["2027-03-29"]);
+  });
+
+  it("moves at the edge of a range: both weeks agree (Good Friday 2026)", () => {
+    // Mon + Fri: Good Friday (Apr 3) would move to Monday Apr 6, which already sends, so it is dropped in both views.
+    const monFri = sched({ kind: "weekly", days: [1, 5], holidays: "next" });
+    expect(scheduledDays(monFri, "2026-03-30", "2026-04-05")).toEqual([
+      { date: "2026-03-30", kind: "send" },
+      { date: "2026-04-03", kind: "holiday-skipped", holiday: "Good Friday" },
+    ]);
+    expect(scheduledDays(monFri, "2026-04-06", "2026-04-12")).toEqual([
+      { date: "2026-04-06", kind: "send" },
+      { date: "2026-04-10", kind: "send" },
+    ]);
+    // Friday only: the move to Monday shows in the next week, and the "moved to" label in the first week is true.
+    const friday = sched({ kind: "weekly", days: [5], holidays: "next" });
+    expect(scheduledDays(friday, "2026-03-30", "2026-04-05")).toEqual([{ date: "2026-04-03", kind: "holiday-moved", holiday: "Good Friday", movedTo: "2026-04-06" }]);
+    expect(scheduledDays(friday, "2026-04-06", "2026-04-12")).toEqual([
+      { date: "2026-04-06", kind: "send", movedFrom: "2026-04-03", holiday: "Good Friday" },
+      { date: "2026-04-10", kind: "send" },
+    ]);
+  });
+
+  it("refuses impossible dates", () => {
+    expect(isDay("2026-02-30")).toBe(false);
+    expect(isDay("2026-13-01")).toBe(false);
+    expect(isDay("2028-02-29")).toBe(true);
+    expect(scheduleFromForm(form({ kind: "custom", dates: "2026-02-30", aheadWeeks: "2" }))).toMatchObject({ ok: false });
   });
 
   it("publish anyway keeps holidays", () => {
@@ -129,7 +157,7 @@ describe("the editorial planner", () => {
         issue({ mailDate: "2027-01-13", status: "Drafting", issueType: "Bonus" }),
         issue({ publicationCode: "WNM", mailDate: "2027-01-12", status: "Scheduled" }),
       ],
-      skips: [{ id: "s1", publicationId: "p-td", date: "2027-01-20", reason: "Team offsite", by: null }],
+      skips: [{ id: "s1", publicationId: "p-td", date: "2027-01-20", reason: "Team offsite" }],
       events: [
         { id: "e1", name: "Live trading session", eventType: "Editorial event", date: "2027-01-12", startTime: "13:00" },
         { id: "e2", name: "Sales webinar", eventType: "Sales event", date: "2027-01-12", startTime: null },

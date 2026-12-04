@@ -47,13 +47,15 @@ The **Planner** shows every issue your publications are due to send, from their 
 4. Click **Create issue**.
    *You'll see:* the box turns blue (**Assigned**) and the issue is on the calendar.
 
-**No issue that day?** Open the box, click **Skip this date**, add a reason if you like, and click **Skip this date** again. The box shows **Skipped**; click **Undo** to bring it back.
+**No issue that day?** Click **+ Plan** in the box, then **Skip this date**. The box shows **Skipped**. Click **Add reason** on it to note why (optional), or **Undo** to bring the slot back.
 
 **A second issue on the same day** (for example a bonus): click **+ Another issue** under that day's issue.
 
 **Tips**
 - Use **‹** and **›** to move, and the weeks list to see 1, 2, 4 or 8 weeks.
 - Tick **Only unplanned** to see just what still needs planning.
+- The **unplanned** count is always at the top. Click **Summary** to see the other counts (assigned, ready, published, skipped).
+- Admins can click a publication's name to change its publishing schedule.
 - No boxes for a publication? It has no publishing schedule yet. An admin sets one in **Settings → Publications → the publication → Publishing schedule**.
 
 ## Add a promo
