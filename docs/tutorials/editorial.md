@@ -106,5 +106,5 @@ An AI assistant connected to PubCommand (see **AI Agents MCP**) can also add, mo
 | I changed one issue and others changed too | You chose "this and the following". Edit again and choose "just this one". |
 | A publication is missing from the picker | Publications come from Publication Setup. Ask an admin to add it. |
 | A guru is missing from **Hosts** or **Guru** | Gurus come from your publications in the Publications registry. Ask an admin to add the guru to your publication. |
-| I see "Not linked yet" on an event or issue | That name was typed in before. Tick the guru instead, or go to **Setup → Needs linking** and click **Keep as typed**. |
+| I see "Not linked to a guru yet" on an event or issue | That name was typed in before. Tick the guru instead, or go to **Setup → Needs linking** and click **Keep as typed**. |
 | The calendar is crowded | Tick **Hide recurring events** or **Upcoming / active only**. |

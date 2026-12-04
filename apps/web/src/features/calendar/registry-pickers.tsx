@@ -1,3 +1,4 @@
+import { Input } from "@pubcommand/ui";
 import Link from "next/link";
 import type { CalendarRegistry } from "./registry-links-core";
 import { Field } from "./ui";
@@ -14,7 +15,7 @@ const withCurrent = <T extends Named>(options: T[], current: T | null | undefine
 export function PublicationPicker({ registry, value, hint }: { registry: CalendarRegistry; value?: { id: string; name: string; code: string | null } | null; hint?: string }) {
   const options = withCurrent(registry.publications, value ?? null);
   return (
-    <Field label="Publication" hint={hint ?? "From your organization's publications (Publications registry)."}>
+    <Field label="Publication" hint={hint}>
       <select name="publicationId" className="pc-control w-full" defaultValue={value?.id ?? ""}>
         <option value="">No publication</option>
         {options.map((p) => (
@@ -36,19 +37,19 @@ export function HostPicker({ registry, gurus, guestHosts, unreviewed }: { regist
       <fieldset>
         <legend className="text-sm font-medium">Hosts</legend>
         {options.length ? (
-          <div className="mt-1 flex max-h-48 flex-wrap gap-x-4 gap-y-1 overflow-y-auto rounded-md border border-line p-2">
+          <div className="mt-1 flex max-h-48 flex-wrap gap-2 overflow-y-auto">
             {options.map((g) => (
-              <label key={g.id} className="inline-flex min-h-11 items-center gap-2 text-sm">
+              <label key={g.id} className="inline-flex min-h-11 items-center gap-2 rounded-md border border-line px-3 text-sm">
                 <input type="checkbox" name="guruIds" value={g.id} defaultChecked={chosen.has(g.id)} /> {g.name}
               </label>
             ))}
           </div>
         ) : (
-          <p className="mt-1 text-xs text-muted">No gurus yet. Gurus come from your publications in the Publications registry.</p>
+          <p className="mt-1 text-xs text-muted">No gurus yet. Ask an admin to add them to your publications.</p>
         )}
       </fieldset>
-      <Field label="Guest hosts" hint="People who are not one of your gurus. Separate names with commas. A name that is one of your gurus is ticked for you when you save.">
-        <input name="hosts" className="pc-control w-full" defaultValue={guestHosts.join(", ")} maxLength={600} />
+      <Field label="Guest hosts" hint="Hosts who are not your gurus. Separate names with commas.">
+        <Input name="hosts" defaultValue={guestHosts.join(", ")} maxLength={600} />
       </Field>
       {unreviewed && guestHosts.length ? <NotLinkedNote names={guestHosts} /> : null}
     </div>
@@ -81,7 +82,7 @@ export function IssuePeoplePickers({
   const currentListMissing = list && !lists.some((l) => l.id === list.id);
   return (
     <>
-      <Field label="Guru" hint="Who the issue is by, from your organization's gurus.">
+      <Field label="Guru">
         <select name="guruId" className="pc-control w-full" defaultValue={guru?.id ?? ""}>
           <option value="">No guru</option>
           {gurus.map((g) => (
@@ -91,10 +92,15 @@ export function IssuePeoplePickers({
           ))}
         </select>
       </Field>
-      <Field label="Writer (if not a guru)" hint="A guru's name typed here is linked to the guru when you save.">
-        <input name="writer" className="pc-control w-full" maxLength={120} defaultValue={writer ?? ""} />
+      <Field label="Writer (if not a guru)">
+        <Input name="writer" maxLength={120} defaultValue={writer ?? ""} />
       </Field>
-      <Field label="List" hint="The list it mails to. Lists of the issue's publication.">
+      {unreviewed && writer ? (
+        <div className="sm:col-span-2">
+          <NotLinkedNote names={[writer]} />
+        </div>
+      ) : null}
+      <Field label="List">
         <select name="listId" className="pc-control w-full" defaultValue={list?.id ?? ""}>
           <option value="">No list</option>
           {currentListMissing ? <option value={list.id}>{list.name}</option> : null}
@@ -105,11 +111,6 @@ export function IssuePeoplePickers({
           ))}
         </select>
       </Field>
-      {unreviewed && writer ? (
-        <div className="sm:col-span-2">
-          <NotLinkedNote names={[writer]} />
-        </div>
-      ) : null}
     </>
   );
 }
@@ -117,11 +118,10 @@ export function IssuePeoplePickers({
 function NotLinkedNote({ names }: { names: string[] }) {
   return (
     <p className="rounded-lg bg-[#fff7e6] px-3 py-2 text-xs text-[#7a4b00]">
-      Not linked yet: {names.join(", ")}. Pick the guru instead, or keep the name as typed. All of these are on{" "}
+      Not linked to a guru yet ({names.join(", ")}). If it is one of your gurus, pick the guru instead.{" "}
       <Link href="/editorial/setup?tab=links" className="font-semibold underline">
-        Setup → Needs linking
+        See all names to link
       </Link>
-      .
     </p>
   );
 }

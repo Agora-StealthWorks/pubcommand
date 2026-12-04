@@ -12,8 +12,8 @@ export function NeedsLinkingPanel({ items, registry, publications, canWrite }: {
   return (
     <Section title={`Needs linking · ${items.length}`}>
       <p className="mb-3 text-sm text-muted">
-        Names typed on events and issues that are not linked to one of your gurus or publications yet. Pick the right one, or keep the name as typed (a guest host, or a writer who is not a guru).
-        New gurus and publications are added in Publication Setup, never here.
+        Names typed on events and issues that are not linked to a guru or publication yet. Pick the right one and click Link. A guest host or a writer who is not a guru? Click Keep as typed.
+        Someone missing from the list? Ask an admin to add them to your publications.
       </p>
       {items.length === 0 ? (
         <p className="rounded-lg bg-canvas p-4 text-sm text-muted">Nothing to link. Everything on the calendar points at your records.</p>
@@ -56,7 +56,7 @@ export function NeedsLinkingPanel({ items, registry, publications, canWrite }: {
               ) : null}
               {item.kind === "issue" && item.unknownCode ? (
                 <LinkRow
-                  label={`Publication code "${item.unknownCode}" is not one of this brand's publications`}
+                  label={`Unknown publication code "${item.unknownCode}"`}
                   canWrite={canWrite}
                   action={linkIssuePublicationAction}
                   hidden={{ issueId: item.id }}
