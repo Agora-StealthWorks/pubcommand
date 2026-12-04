@@ -84,11 +84,13 @@ Use **Search**, **Publisher**, **Publication**, **Status** and the **From** / **
 | I see videos but no Capture button | Your role is view-only. Ask for edit access. |
 | No Send button | The box says why and where to fix it: Promo Analyzer blocked or not on the plan (PubCommand staff: **Console → Organizations →** your organization **→ Apps**), switched off in **Settings → Apps** (your admin), or you need edit access to Promo Analyzer (your admin, **Settings → Users**). If you can fix it, there's a link. |
 | "No sales in Reporting yet" | Reporting has no sales for that creative code yet. Check the code is right; results appear the day after sales come in. |
+| A capture link says "Page not found" | Captures belong to one brand (the extension files each one under the brand its creative code belongs to, for example Banyan Hill → Money and Markets). Opening a capture of another of your brands switches you to that brand. If you can only use one brand, you are not switched: ask your admin for access to the other brand. |
 | A publication is missing from the **Publication** list | The list shows the chosen brand's publications from Publication Setup. Pick the right **Publisher** and **Brand** first. A publication staff add in the console (**Publications**) appears here as soon as it is saved with a pub code; if it still doesn't, ask staff to check it has a pub code and a brand. |
 
 ## Good to know
 
 - The video file itself isn't kept. The transcript, screenshots and page are.
 - **Delete video** removes the capture for your brand.
+- Captures belong to one brand. Opening a capture of another of your organization's brands (from a link or the extension) switches you to that brand, like the brand switcher.
 - VidRipper is also reachable from the **Videos** tab in iSpy.
 - **PubCommand staff:** the console's **VidRipper** (`admin.<root>/intel/videos`) lists every organization's videos. Use the **Organization** filter to see one organization's. Opening another organization's video shows it read-only, with a link to open it in that organization to change it.

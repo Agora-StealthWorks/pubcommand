@@ -12,6 +12,7 @@ VidRipper captures publication videos (sales pages, webinar replays, YouTube, Vi
 ## Rules
 
 - Captures belong to the current organization and brand (`intel_videos`, tenant data with `organization_id`); other organizations never see them. Publishers come from iSpy's shared publisher list.
+- A capture of another brand of the same organization opens by switching to that brand: `/vidripper/<id>` sees the capture is in another brand and goes through `/vidripper/<id>/brand`, which sets the current brand (the `pc_brand` cookie, as the brand switcher does) and reopens it. A member limited to one brand is never switched (`features/intel/video-brand.ts`). This is what the extension's link needs when it filed a capture by its creative code under a brand the person does not have open.
 - Every capture, edit, publisher change, delete and send is audited (`intel.video.*`, target type `intel_video`).
 
 ## Code
