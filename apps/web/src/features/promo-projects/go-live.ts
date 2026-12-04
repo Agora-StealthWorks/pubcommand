@@ -86,7 +86,9 @@ export async function goLive(scope: ProjectScope, loaded: LoadedProject, input: 
           SELECT gen_random_uuid(), f.organization_id, ${promo.id}::uuid, 'source', f.filename, f.mime_type, f.size, f.data
           FROM promo_draft_files f WHERE f.id = ${draft.file.id}::uuid AND f.organization_id = ${scope.organizationId}::uuid`;
       }
-      await tx.promoDraft.updateMany({ where: { id: draft.id }, data: { promoVersionId: version.id } });
+      // The draft must still be there (and not live already): one removed since it was read is refused, rolling back.
+      const marked = await tx.promoDraft.updateMany({ where: { id: draft.id, deletedAt: null, promoVersionId: null }, data: { promoVersionId: version.id } });
+      if (!marked.count) throw new Refused(`${draft.label} was just removed. Pick another draft.`);
       // The stage move only from the stage the caller saw: someone who moved the project meanwhile wins.
       const stamped = await tx.promoProject.updateMany({
         where: { id: loaded.project.id, ...(moveTo ? { stageId: loaded.stage.id } : {}) },

@@ -120,12 +120,17 @@ describe("the Word document and file name", () => {
 describe("start stage", () => {
   it("prefers the Copy platform stage, else the first open stage", () => {
     const stages = [
-      { id: "b", name: "Committed", sortOrder: 2, isClosed: false },
-      { id: "a", name: "Idea", sortOrder: 1, isClosed: false },
-      { id: "c", name: "copy platform", sortOrder: 3, isClosed: false },
+      { id: "b", name: "Committed", sortOrder: 2, isClosed: false, isLaunch: false },
+      { id: "a", name: "Idea", sortOrder: 1, isClosed: false, isLaunch: false },
+      { id: "c", name: "copy platform", sortOrder: 3, isClosed: false, isLaunch: false },
     ];
     expect(startStage(stages)?.id).toBe("c");
     expect(startStage(stages.slice(0, 2))?.id).toBe("a");
-    expect(startStage([{ id: "z", name: "Done", sortOrder: 1, isClosed: true }])).toBeNull();
+    expect(startStage([{ id: "z", name: "Done", sortOrder: 1, isClosed: true, isLaunch: false }])).toBeNull();
+  });
+
+  it("never picks the launch stage, even when it is named Copy platform or comes first", () => {
+    expect(startStage([{ id: "l", name: "Copy platform", sortOrder: 1, isClosed: false, isLaunch: true }, { id: "w", name: "Writing", sortOrder: 2, isClosed: false, isLaunch: false }])?.id).toBe("w");
+    expect(startStage([{ id: "l", name: "Launch", sortOrder: 1, isClosed: false, isLaunch: true }])).toBeNull();
   });
 });

@@ -51,8 +51,8 @@ function draftJson(d: DraftRow) {
     note: d.note,
     live: d.live,
     analysis:
-      d.analysis && d.analysisStatus === "done"
-        ? { score: d.analysis.score, band: d.analysis.band, groups: d.analysis.groups, strengths: d.analysis.strengths, workOn: d.analysis.workOn, parts: d.analysis.parts, changeSincePrevious: d.change }
+      d.analysis
+        ? { status: d.analysisStatus, score: d.analysis.score, band: d.analysis.band, groups: d.analysis.groups, strengths: d.analysis.strengths, workOn: d.analysis.workOn, parts: d.analysis.parts, changeSincePrevious: d.change, ...(d.analysisError ? { error: d.analysisError } : {}) }
         : { status: d.analysisStatus, ...(d.analysisError ? { error: d.analysisError } : {}) },
   };
 }

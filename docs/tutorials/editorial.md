@@ -156,7 +156,7 @@ A promo that starts from a copy platform gets its project by itself when the pla
 3. Under each draft you see what changed since the previous draft (for example "+6, Lead better").
 4. Click **Open** to see what works and what to work on.
 
-The score comes from the Promo Analyzer. It never changes the promo's results or the Brain. Some stages analyze the newest draft by themselves when a project gets there (your admins choose which in **Settings → Calendar**).
+The score comes from the Promo Analyzer. It never changes the promo's results or the Brain. Some stages analyze the newest draft by themselves when a project gets there (your admins choose which in **Settings → Calendar**). While a draft is being analyzed again, you still see its last score.
 
 ## Make the promo live (Go Live)
 

@@ -300,7 +300,7 @@ draft. Code: `drafts.ts` (uploads, removal, analysis requests and runs), `draft-
   type: green from 75, amber from 50), group scores out of 10 (Big idea, Lead, Proof, Close, Flow) and, on the draft
   page, what works, what to work on and the parts of the score. Each draft shows the change since the previous
   analyzed draft (score and the factors that moved). The run starts after the click and takes a few minutes; the
-  card refreshes while it runs. Results are stored only on the draft (`promo_drafts.analysis`, `score`): never
+  card refreshes while it runs; the last score stays shown while a new run waits or runs, and after it fails. Results are stored only on the draft (`promo_drafts.analysis`, `score`): never
   `promo_readings`, predictions, `promo_versions` or the Brain. AI usage is logged as `promo_draft.analyze.*`; the calls run
   under the AI feature `promo-drafts.reader` (the Promo Model's readers, locked to their model, no copy kept).
   Questions where more is worse (hype, boring, confusing or unbelievable passages) count as 1 − level in the group

@@ -130,6 +130,16 @@ describe("promo project drafts", () => {
     expect(await snapshotTarget("promo_draft_file", file.id)).toEqual({ title: null, content: null });
   });
 
+  it("keeps the last score while Analyze again runs and after it fails", async () => {
+    const before = (await listDrafts(ids.org, projectId)).find((d) => d.id === first)!.analysis!.score;
+    expect(await requestAnalysis(scope(), projectId, first, "manual")).toMatchObject({ ok: true, queued: true });
+    expect((await listDrafts(ids.org, projectId)).find((d) => d.id === first)).toMatchObject({ analysisStatus: "queued", analysis: { score: before } });
+    const failing = async (opts: { run: number }): Promise<ReadingResult> => ({ status: "failed", reason: "reader down", rubricVersion: "fake", run: opts.run });
+    expect(await runDraftAnalysis(ids.org, first, { reader: failing })).toBe("failed");
+    expect((await listDrafts(ids.org, projectId)).find((d) => d.id === first)).toMatchObject({ analysisStatus: "failed", analysis: { score: before } });
+    await db.promoDraft.update({ where: { id: first }, data: { analysisStatus: "done", analysisError: null } });
+  });
+
   it("the AI calls log keeps no copy of a draft reading", async () => {
     const callId = await saveAiCall({
       feature: "promo-drafts.reader",
@@ -292,6 +302,32 @@ describe("promo project drafts", () => {
     const stale = await load(made.id);
     expect(await moveProjectStage(scope(), stale, (await stage("Legal")).id, { draftsVisible: true })).toMatchObject({ ok: true });
     expect(await goLive(scope(), stale, { draftId: null, moveToLaunch: true, who: "Jenna", draftsVisible: true })).toMatchObject({ ok: false, error: expect.stringMatching(/Someone just moved/) });
+    // draft-promos: the test reads its own promo.
+    expect((await db.promo.findUniqueOrThrow({ where: { id: made.promoId } })).lifecycle).toBe("draft");
+  });
+
+  it("a draft removed while Go Live runs is not published: everything rolls back", async () => {
+    const made = await newProject("Removed meanwhile");
+    const added = await addDraft(scope(), await load(made.id), { text: copy(11), source: "pasted", note: null, file: null }, "Jenna");
+    if (!added.ok) throw new Error(added.error);
+    const loaded = await load(made.id);
+    let removed!: () => void;
+    const removedNow = new Promise<void>((r) => (removed = r));
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    // Someone removes the draft in a transaction that has not committed yet when Go Live reads it.
+    const remover = db.$transaction(async (tx) => {
+      await tx.promoDraft.update({ where: { id: added.id }, data: { deletedAt: new Date() } });
+      removed();
+      await gate;
+    });
+    await removedNow;
+    const live = goLive(scope(), loaded, { draftId: added.id, moveToLaunch: true, who: "Jenna", draftsVisible: true });
+    await new Promise((r) => setTimeout(r, 400));
+    release();
+    await remover;
+    expect(await live).toMatchObject({ ok: false, error: expect.stringMatching(/was just removed/) });
+    expect(await db.promoVersion.count({ where: { promoId: made.promoId } })).toBe(0);
     // draft-promos: the test reads its own promo.
     expect((await db.promo.findUniqueOrThrow({ where: { id: made.promoId } })).lifecycle).toBe("draft");
   });
