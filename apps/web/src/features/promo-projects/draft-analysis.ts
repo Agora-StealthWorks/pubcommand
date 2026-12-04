@@ -163,7 +163,7 @@ export async function analyzeDraftText(input: AnalyzeInput): Promise<{ ok: true;
   const clean = cleanForModel(input.text, { title: input.title });
   if (clean.length < MIN_TEXT_CHARS) return { ok: false, error: "This draft has too little copy to analyze." };
   const bucket = input.bucket ?? "front_end";
-  const bucketNote = input.bucket ? null : "Read as a front-end promo: give the promo a publication to set its type.";
+  const bucketNote = input.bucket ? null : "The promo has no publication yet, so it was read as a front-end promo. Pick its publication to set its type.";
   const reader = input.reader ?? runReading;
   const offerType = bucket === "back_end" ? "back-end" : "front-end";
   const twice = async <P extends "r1" | "r2" | "opening">(part: P, blind: BlindInput[P]) => {
