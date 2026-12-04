@@ -11,7 +11,7 @@ import { syncCalendarsSoon } from "../calendar/sync/soon";
 import { eventGuruIds, setEventGurus } from "../calendar/registry-links";
 import { brandStages, loadProject, projectMembers, publicationInfo, type LoadedProject } from "./data";
 import { countDrafts, queueStageAnalysis, runDraftAnalysisLater } from "./drafts";
-import { goLive } from "./go-live";
+import { goLive, NOT_A_DRAFT_READER } from "./go-live";
 
 /**
  * Promo project writes, shared by the Calendar's server actions and the AI agents' calendar tools. Each takes the
@@ -248,9 +248,9 @@ async function moveProjectStageOnce(scope: ProjectScope, loaded: LoadedProject, 
   if (!to) return { ok: false, error: "Pick a stage from this brand's list." };
   if (to.id === loaded.stage.id) return { ok: true, changed: false, stage: to, wentLive: null, stillLive: false, analyzing: false };
   if (to.isLaunch && loaded.promo.lifecycle === "draft") {
-    if (!options.draftsVisible) return { ok: false, error: `Moving to ${to.name} makes the promo live with its newest draft. Only the project's owner, the people on it or someone who can view promo drafts can do that.` };
+    if (!options.draftsVisible) return { ok: false, error: `Moving to ${to.name} makes the promo live with its newest draft. ${NOT_A_DRAFT_READER}` };
     if (!(await countDrafts(scope.organizationId, loaded.project.id))) return { ok: false, error: `Upload a draft first: moving to ${to.name} makes the promo live with its newest draft.` };
-    const live = await goLive(scope, loaded, { draftId: null, moveToLaunch: true, who: options.who ?? "Someone" });
+    const live = await goLive(scope, loaded, { draftId: null, moveToLaunch: true, who: options.who ?? "Someone", draftsVisible: true });
     if (!live.ok) return live;
     if (to.opensCopy && !loaded.project.copyOpenedAt) await tenantDb(scope.organizationId).promoProject.updateMany({ where: { id: loaded.project.id, copyOpenedAt: null }, data: { copyOpenedAt: new Date() } });
     return { ok: true, changed: true, stage: to, wentLive: live.label, stillLive: false, analyzing: false };

@@ -121,7 +121,7 @@ Settings → Calendar, the Drafts card and Go Live). Registry and brand changes 
    bytes are in `promo_draft_files` (one per draft, tied to the draft and its organization). Removal is a soft delete
    (`deleted_at`, `deleted_by_id`); every reader leaves removed drafts out, and the draft that went live cannot be
    removed. The **analysis** of a draft lives only on its row: `analysis_status` (none, queued, running, done,
-   failed), `analysis_trigger` (manual, stage), `analysis` (JSON: score, band, group scores, what works, what to work
+   failed), `analysis_trigger` (manual, stage, agent), `analysis` (JSON: score, band, group scores, what works, what to work
    on), `score` (0-100), `analyzed_at`, `analysis_error`. It is never written to `promo_readings`, predictions,
    `promo_versions` or the Brain. Every reader of draft text (project page, draft page, file download, agent tools,
    console) applies the visibility rule above on the server (`features/promo-projects/draft-access.ts`); everyone
@@ -131,7 +131,8 @@ Settings → Calendar, the Drafts card and Go Live). Registry and brand changes 
    the promo `live` (visibility back to the default, `visibility_source = 'default'`), writes the chosen draft (the
    newest when moved by stage) as the promo's copy and its live primary `promo_versions` row (an uploaded file becomes
    the promo's source file), links them (`promo_drafts.promo_version_id`, `promo_projects.live_draft_id`), stamps
-   `launched_at` / `launched_by_id` and moves the project to the launch stage. Then the launch event is kept in step
+   `launched_at` / `launched_by_id`, sets `copy_opened_at` if it was not set, and moves the project to the launch
+   stage. Only a draft reader launches. The live promo is then queued for the Promo Analyzer like an upload. Then the launch event is kept in step
    and the Brain learns the promo. Moving the project out of the launch stage later keeps the promo live. A new
    project cannot start in the launch stage.
 

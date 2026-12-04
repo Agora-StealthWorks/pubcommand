@@ -76,6 +76,8 @@ export type RunReadingOptions<P extends ReaderPart> = {
    */
   openRouter?: { purpose?: "main" | "background"; deadline?: number };
   save?: (reading: SavedReading) => Promise<void> | void;
+  /** The AI feature the call is logged under (default `promo-model.reader`; promo drafts use `promo-drafts.reader`, which keeps no copy). */
+  feature?: "promo-model.reader" | "promo-drafts.reader";
 };
 
 export async function runReading<P extends ReaderPart>(opts: RunReadingOptions<P>): Promise<ReadingResult> {
@@ -88,7 +90,7 @@ export async function runReading<P extends ReaderPart>(opts: RunReadingOptions<P
   const request = buildBlindRequest(opts.part, input);
   const call = {
     // Locked on the AI Models page: the readers are calibrated on their model (change it through the Playground).
-    feature: "promo-model.reader",
+    feature: opts.feature ?? "promo-model.reader",
     system: request.system,
     input: request.input,
     schema: request.schema,

@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { Flash } from "@/components/ui";
 import { UUID } from "@/features/calendar/context";
 import { Section } from "@/features/calendar/ui";
+import { analyzeDraftAction } from "@/features/promo-projects/draft-actions";
+import { Button } from "@pubcommand/ui";
 import { memberNames } from "@/features/promo-projects/data";
 import { compareDrafts, readDraftAnalysis } from "@/features/promo-projects/draft-analysis";
 import { draftViewer } from "@/features/promo-projects/draft-viewer";
@@ -31,6 +33,19 @@ export default async function DraftPage({ params, searchParams }: { params: Prom
   const change = compareDrafts(older?.analysis ?? null, analysis);
   const names = await memberNames(ctx.resolved.id, [draft.createdById]);
   const day = fmtDayFull(todayIn("America/New_York", draft.createdAt));
+  const busy = draft.analysisStatus === "queued" || draft.analysisStatus === "running";
+  // Each run is six reader calls, so a second run sits here, behind the draft's own page.
+  const analyzeButton =
+    ctx.canWrite && !busy ? (
+      <form action={analyzeDraftAction}>
+        <input type="hidden" name="projectId" value={projectId} />
+        <input type="hidden" name="draftId" value={draft.id} />
+        <input type="hidden" name="from" value="draft" />
+        <Button type="submit" variant="secondary">
+          {analysis ? "Analyze again" : "Analyze"}
+        </Button>
+      </form>
+    ) : null;
 
   return (
     <div className="min-w-0 space-y-4">
@@ -65,7 +80,7 @@ export default async function DraftPage({ params, searchParams }: { params: Prom
         {draft.note ? <p className="mt-1 break-words text-sm [overflow-wrap:anywhere]">“{draft.note}”</p> : null}
       </header>
 
-      <Section title="Analysis">
+      <Section title="Analysis" action={analyzeButton}>
         {analysis ? (
           <div className="space-y-3 text-sm">
             <div className="flex flex-wrap items-center gap-3">
@@ -108,7 +123,7 @@ export default async function DraftPage({ params, searchParams }: { params: Prom
               ? "Analyzing… this takes a few minutes."
               : draft.analysisStatus === "failed"
                 ? `The analysis did not finish: ${draft.analysisError ?? "try again"}.`
-                : "Not analyzed yet. Click Analyze on the project page."}
+                : "Not analyzed yet."}
           </p>
         )}
       </Section>

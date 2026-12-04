@@ -11,7 +11,7 @@
 - Go Live (`go-live.ts`) in one transaction; the launch stage runs it with the newest draft.
 - Agent tools `promo_drafts_list`, `promo_draft_get`, `promo_draft_analyze`, `promo_go_live`.
 
-**Open:** agents cannot upload drafts; the console shows draft text but no file download; each analysis costs six
+**Open:** no agent tool uploads or removes drafts; the console shows draft text but no file download; each analysis costs six
 reader calls. (Proof and Close are now separate scores, as in the mockup.)
 
 **Lesson:** main squashed the step 3 branch this work was built on, so `git merge origin/main` conflicted in every

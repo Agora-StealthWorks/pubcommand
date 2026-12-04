@@ -25,3 +25,6 @@ The promo project page has a **Drafts** card (it used to say "Draft copy (coming
   stage keeps the promo live and says so.
 - **Agents**: new tools `promo_drafts_list`, `promo_draft_get`, `promo_draft_analyze` and `promo_go_live`;
   `calendar_update` no longer launches a draft promo.
+- **Privacy**: draft text, notes, scores and analyses stay out of the project history, the audit metadata, usage
+  capture (`promo_draft`, `promo_draft_file` are skipped) and the AI calls log (feature `promo-drafts.reader`, numbers
+  only). Only a draft reader can launch; Go Live also queues the Promo Analyzer's analysis of the live promo.

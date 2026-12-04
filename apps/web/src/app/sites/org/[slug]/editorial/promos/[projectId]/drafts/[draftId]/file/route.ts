@@ -1,6 +1,6 @@
 import { UUID } from "@/features/calendar/context";
 import { draftViewer } from "@/features/promo-projects/draft-viewer";
-import { loadDraftFile } from "@/features/promo-projects/drafts";
+import { draftFileType, loadDraftFile } from "@/features/promo-projects/drafts";
 
 /**
  * Download a draft's uploaded file (Word or PDF). Only for people who may read the project's drafts
@@ -16,7 +16,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
   const name = file.filename.replace(/[^\w .()-]+/g, "_").slice(0, 150) || "draft";
   return new Response(Buffer.from(file.data), {
     headers: {
-      "content-type": file.mimeType || "application/octet-stream",
+      "content-type": draftFileType(file.filename),
       "content-disposition": `attachment; filename="${name}"`,
       "x-content-type-options": "nosniff",
       "cache-control": "private, no-store",

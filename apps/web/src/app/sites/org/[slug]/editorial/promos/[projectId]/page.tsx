@@ -79,7 +79,7 @@ export default async function PromoProjectPage({ params, searchParams }: { param
         </div>
         {ctx.canWrite ? (
           <div className="flex flex-wrap items-center gap-2">
-            <StageSelect projectId={p.id} current={stage.id} stages={stages.map((x) => ({ id: x.id, name: x.name }))} />
+            <StageSelect projectId={p.id} current={stage.id} stages={stages.filter((x) => canSeeDrafts || !x.isLaunch || loaded.promo.lifecycle !== "draft" || x.id === stage.id).map((x) => ({ id: x.id, name: x.name }))} />
             <LinkButton href={`/editorial/promos/${p.id}/edit`}>Edit</LinkButton>
           </div>
         ) : null}

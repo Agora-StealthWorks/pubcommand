@@ -445,8 +445,8 @@ tool shows up in review.
   `promo_draft_analyze` (write, `editorial.write`: queues the Promo Analyzer score for a draft, default the newest)
   and `promo_go_live` (write, `editorial.write`: makes a draft the live promo, as Go Live on the project page). An
   agent reads drafts only as the person it works for (its owner): the project owner, the people on the project, or
-  anyone once the copy has opened. It never holds View promo drafts, so it never reads other people's drafts. Agents
-  cannot upload or remove drafts.
+  anyone once the copy has opened. It never holds View promo drafts, so it never reads other people's drafts. There
+  is no agent tool to upload or remove a draft: people do that on the project page.
 - `calendar_move`: reschedule an event (its whole window moves with the event date), an issue's mail date or a promo's
   launch or targeted date.
 - `calendar_delete`, `calendar_trash`, `calendar_restore`: events and issues go to the trash and come back; a promo

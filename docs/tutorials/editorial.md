@@ -150,7 +150,7 @@ A promo that starts from a copy platform gets its project by itself when the pla
 
 ## Get a score for a draft
 
-1. In **Drafts**, click **Analyze newest draft** (older drafts have their own **Analyze** button).
+1. In **Drafts**, click **Analyze newest draft** (older drafts have their own **Analyze** button). To score a draft again, open it and click **Analyze again**.
    *You'll see:* "Analyzing…". It takes a few minutes. The card updates by itself.
 2. When it's done you see a score out of 100 and scores out of 10 for **Big idea**, **Lead**, **Proof** and **Close** (the draft page also shows **Flow**).
 3. Under each draft you see what changed since the previous draft (for example "+6, Lead better").
@@ -167,6 +167,7 @@ The score comes from the Promo Analyzer. It never changes the promo's results or
 
 - Moving the project to the launch stage with **Move to** does the same with the newest draft.
 - You need at least one draft first.
+- Only people who can read the drafts can make the promo live. Others can still move the project between the other stages.
 - Moving a live project back to an earlier stage keeps the promo live. You'll see a message saying so.
 
 **Tips**

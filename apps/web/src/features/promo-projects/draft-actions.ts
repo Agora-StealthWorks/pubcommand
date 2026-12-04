@@ -17,7 +17,7 @@ import type { ProjectScope } from "./records";
 
 const BOARD = "/editorial/promos";
 
-type Ready = { ctx: CalendarCtx; loaded: LoadedProject; scope: ProjectScope; back: string; who: string };
+type Ready = { ctx: CalendarCtx; loaded: LoadedProject; scope: ProjectScope; back: string; who: string; draftsVisible: boolean };
 
 async function ready(formData: FormData): Promise<Ready> {
   const ctx = await calendarAction("editorial.write", BOARD);
@@ -25,7 +25,8 @@ async function ready(formData: FormData): Promise<Ready> {
   const loaded = UUID.test(id) ? await loadProject(ctx.resolved.id, id) : null;
   if (!loaded || loaded.project.brandId !== ctx.brand.id) redirect(withMessage(BOARD, "error", "That promo project no longer exists in this brand."));
   const back = `${BOARD}/${loaded.project.id}`;
-  if (!canSeeDrafts({ userId: ctx.effectiveUserId, viewAll: holdsViewAll(ctx.subject, ctx.scope), project: loaded.project })) {
+  const draftsVisible = canSeeDrafts({ userId: ctx.effectiveUserId, viewAll: holdsViewAll(ctx.subject, ctx.scope), project: loaded.project });
+  if (!draftsVisible) {
     redirect(withMessage(back, "error", "Only the project's owner and the people on it can work on its drafts until the copy opens."));
   }
   return {
@@ -34,6 +35,7 @@ async function ready(formData: FormData): Promise<Ready> {
     scope: { organizationId: ctx.resolved.id, brandId: ctx.brand.id, actorId: ctx.actorId, userId: ctx.effectiveUserId },
     back,
     who: ctx.auth.user.name || ctx.auth.user.email,
+    draftsVisible,
   };
 }
 
@@ -78,14 +80,15 @@ export async function analyzeDraftAction(formData: FormData) {
   const result = await requestAnalysis(r.scope, r.loaded.project.id, draftId, "manual");
   if (!result.ok) redirect(withMessage(r.back, "error", result.error));
   if (result.queued) runDraftAnalysisLater(r.scope.organizationId, draftId);
-  redirect(withMessage(`${r.back}#drafts`, "notice", result.queued ? `Analyzing ${result.label}: this takes a few minutes.` : `${result.label} is already being analyzed.`));
+  const to = formData.get("from") === "draft" && UUID.test(draftId) ? `${r.back}/drafts/${draftId}` : `${r.back}#drafts`;
+  redirect(withMessage(to, "notice", result.queued ? `Analyzing ${result.label}: this takes a few minutes.` : `${result.label} is already being analyzed.`));
 }
 
 /** Go Live with the chosen draft: the promo becomes live and the project moves to the launch stage. */
 export async function goLiveAction(formData: FormData) {
   const r = await ready(formData);
   const draftId = field(formData, "draftId", 40);
-  const result = await goLive(r.scope, r.loaded, { draftId: UUID.test(draftId) ? draftId : null, moveToLaunch: true, who: r.who });
+  const result = await goLive(r.scope, r.loaded, { draftId: UUID.test(draftId) ? draftId : null, moveToLaunch: true, who: r.who, draftsVisible: r.draftsVisible });
   if (!result.ok) redirect(withMessage(r.back, "error", result.error));
   redirect(withMessage(r.back, "notice", `${result.label} is live${result.movedTo ? ` and the project is in ${result.movedTo}` : ""}. The Promo Analyzer and the Brain have the promo now.`));
 }

@@ -60,6 +60,27 @@ export type DraftChange = { score: number; groups: { label: string; delta: numbe
 
 const pct = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 100);
 
+/** Questions where more is worse (hype, boring or confusing passages): a group score counts them as 1 − level. */
+export const NEGATIVE_KEYS: ReadonlySet<string> = new Set(["r1.confusing", "r1.unbelievable", "r1.boring", "r1.hype"]);
+
+/** A factor's level as "how good" 0..1 (negative questions turned around). */
+function goodness(key: string, l: number): number {
+  return NEGATIVE_KEYS.has(key) ? 1 - l : l;
+}
+
+/** Group scores out of 10: the average "how good" of each group's scale and yes/no answers (pure). */
+export function groupScores(factors: readonly CopyFactor[]): DraftAnalysis["groups"] {
+  return DRAFT_GROUPS.map((g) => {
+    const values = factors
+      .filter((f) => g.from.includes(f.group) && (!g.only || g.only(f.key)))
+      .flatMap((f) => {
+        const l = level(f);
+        return l === null ? [] : [goodness(f.key, l)];
+      });
+    return { key: g.key, label: g.label, score: values.length ? Math.round((values.reduce((s, v) => s + v, 0) / values.length) * 10) : null };
+  });
+}
+
 function level(f: CopyFactor): number | null {
   if (f.value.kind === "scale") return f.value.max > 0 ? Math.max(0, Math.min(1, f.value.level / f.value.max)) : null;
   if (f.value.kind === "yes_no") return f.value.yes ? 1 : 0;
@@ -105,10 +126,7 @@ export function summarizeDraft(input: {
     levels[f.key] = Math.round(l * 100) / 100;
     labels[f.key] = f.label;
   }
-  const groups = DRAFT_GROUPS.map((g) => {
-    const values = factors.filter((f) => g.from.includes(f.group) && (!g.only || g.only(f.key))).map(level).filter((v): v is number => v !== null);
-    return { key: g.key, label: g.label, score: values.length ? Math.round((values.reduce((s, v) => s + v, 0) / values.length) * 10) : null };
-  });
+  const groups = groupScores(factors);
   return {
     version: 1,
     modelVersion: result.version,
@@ -134,7 +152,8 @@ export function compareDrafts(previous: DraftAnalysis | null, current: DraftAnal
   });
   const moved = Object.keys(current.levels)
     .filter((k) => k in previous.levels)
-    .map((k) => ({ label: current.labels[k] ?? k, delta: current.levels[k]! - previous.levels[k]! }))
+    // "Better" means better copy: less hype is better.
+    .map((k) => ({ label: current.labels[k] ?? k, delta: goodness(k, current.levels[k]!) - goodness(k, previous.levels[k]!) }))
     .filter((m) => Math.abs(m.delta) >= 0.25)
     .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta) || a.label.localeCompare(b.label));
   return {
@@ -175,7 +194,7 @@ export async function analyzeDraftText(input: AnalyzeInput): Promise<{ ok: true;
   const offerType = bucket === "back_end" ? "back-end" : "front-end";
   const twice = async <P extends "r1" | "r2" | "opening">(part: P, blind: BlindInput[P]) => {
     // current: false — a draft's second reading never searches the web.
-    const runs = await Promise.all([1, 2].map((run) => reader({ part, input: blind, model: READER_MODEL, run, current: false, save: input.onUsage })));
+    const runs = await Promise.all([1, 2].map((run) => reader({ part, input: blind, model: READER_MODEL, run, current: false, save: input.onUsage, feature: "promo-drafts.reader" })));
     const ok = runs.filter((r): r is Extract<ReadingResult, { status: "ok" }> => r.status === "ok");
     if (!ok.length) throw new Error((runs[0] as { reason?: string }).reason ?? "A reading failed.");
     return averageRuns(ok.map((r) => r.answers as Answers));

@@ -19,6 +19,13 @@ type Who = { organizationId: string; actorId: string | null };
 export const MAX_DRAFT_BYTES = 50 * 1024 * 1024;
 export const MAX_DRAFT_CHARS = 2_000_000;
 
+/** A draft file's content type, from its extension (never the type the browser sent): Word or PDF, else a plain download. */
+export function draftFileType(filename: string): string {
+  if (/\.docx$/i.test(filename)) return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  if (/\.pdf$/i.test(filename)) return "application/pdf";
+  return "application/octet-stream";
+}
+
 export type DraftRow = {
   id: string;
   versionNo: number;
@@ -148,7 +155,7 @@ export async function addDraft(scope: ProjectScope, loaded: LoadedProject, input
       });
       if (input.file) {
         await db.promoDraftFile.create({
-          data: { organizationId: scope.organizationId, draftId: draft.id, filename: input.file.filename.slice(0, 200), mimeType: input.file.mimeType, size: input.file.data.length, data: input.file.data as Uint8Array<ArrayBuffer> },
+          data: { organizationId: scope.organizationId, draftId: draft.id, filename: input.file.filename.slice(0, 200), mimeType: draftFileType(input.file.filename), size: input.file.data.length, data: input.file.data as Uint8Array<ArrayBuffer> },
         });
       }
       await activity(scope, loaded.project.id, "draft_added", `${who} uploaded ${label}`, { toValue: label });
@@ -169,7 +176,7 @@ export async function removeDraft(scope: ProjectScope, loaded: LoadedProject, dr
   const draft = await db.promoDraft.findFirst({ where: { id: draftId, projectId: loaded.project.id, deletedAt: null }, select: { id: true, label: true, promoVersionId: true } });
   if (!draft) return { ok: false, error: "That draft is already gone." };
   if (draft.promoVersionId) return { ok: false, error: `${draft.label} is the live copy of this promo, so it stays.` };
-  const done = await db.promoDraft.updateMany({ where: { id: draft.id, deletedAt: null }, data: { deletedAt: new Date(), deletedById: scope.actorId } });
+  const done = await db.promoDraft.updateMany({ where: { id: draft.id, deletedAt: null, promoVersionId: null }, data: { deletedAt: new Date(), deletedById: scope.actorId } });
   if (!done.count) return { ok: false, error: "That draft is already gone." };
   await activity(scope, loaded.project.id, "draft_removed", `${who} removed ${draft.label}`, { fromValue: draft.label });
   await audit(scope, "promo_draft.deleted", draft.id, { projectId: loaded.project.id });
@@ -254,8 +261,9 @@ export async function runDraftAnalysis(organizationId: string, draftId: string, 
       data: { analysisStatus: "done", analysis: a as unknown as Prisma.InputJsonValue, score: a.score, analyzedAt: new Date(), analysisError: null },
     });
     if (!stored.count) return "skipped";
-    await activity({ organizationId, actorId }, draft.projectId, "draft_analyzed", `${draft.label} was analyzed (${a.score})`, { toValue: String(a.score) });
-    await audit({ organizationId, actorId }, "promo_draft.analyzed", draft.id, { projectId: draft.projectId, score: a.score, band: a.band, trigger: draft.analysisTrigger });
+    // No score in the history or the audit log: everyone on the Calendar reads those, and a score is part of the draft.
+    await activity({ organizationId, actorId }, draft.projectId, "draft_analyzed", `${draft.label} was analyzed`, { toValue: draft.label });
+    await audit({ organizationId, actorId }, "promo_draft.analyzed", draft.id, { projectId: draft.projectId, trigger: draft.analysisTrigger });
     return "done";
   } catch (error) {
     return fail(error instanceof Error ? error.message : "The analysis failed.");

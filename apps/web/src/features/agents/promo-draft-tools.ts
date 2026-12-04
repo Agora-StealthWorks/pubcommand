@@ -133,7 +133,7 @@ export const PROMO_DRAFT_TOOLS: Tool[] = [
       const { loaded, brand, visible } = await project(ctx, args, true);
       if (!visible) throw new ToolError(locked(loaded));
       const id = (str(args, "draft", 40) ?? "").trim();
-      const r = await goLive(scopeOf(ctx, brand.id), loaded, { draftId: UUID.test(id) ? id : null, moveToLaunch: true, who: ctx.agent.name });
+      const r = await goLive(scopeOf(ctx, brand.id), loaded, { draftId: UUID.test(id) ? id : null, moveToLaunch: true, who: ctx.agent.name, draftsVisible: visible });
       if (!r.ok) throw new ToolError(r.error);
       return { data: { message: `${r.label} is live${r.movedTo ? `; the project is in ${r.movedTo}` : ""}.`, versionId: r.versionId }, targetType: "promo_project", targetId: loaded.project.id };
     },

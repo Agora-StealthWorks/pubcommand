@@ -264,22 +264,30 @@ draft. Code: `drafts.ts` (uploads, removal, analysis requests and runs), `draft-
   a stage marked "opens the copy" (default CUB), `copy_opened_at` is stamped and stays, and everyone who can read the
   Calendar reads the drafts. Every reader applies the rule on the server: the project page, the draft page, the file
   download route, the agent tools and the console. Everyone else sees the number of drafts and "🔒 Copy opens to the
-  team at CUB." Only people who may read the drafts upload, remove, analyze or Go Live (with `editorial.write`).
+  team at CUB." Only people who may read the drafts upload, remove, analyze or launch (with `editorial.write`):
+  someone who may not read them can still move the project between the other stages, but the launch stage is left
+  out of their **Move to** list and refused on the server (actions and agent tools alike) while the promo is a draft.
+  Draft text, notes, scores and analyses stay out of everything others read: the project history says only "Draft 2
+  was analyzed", the audit log keeps no score, usage capture skips `promo_draft` and `promo_draft_file` targets
+  (`SNAPSHOT_SKIP_TARGETS`), and the AI calls log keeps only the numbers (feature `promo-drafts.reader`, no copy).
 - **Upload** (+ Upload draft): a Word (.docx) or PDF file (its text is read; a scanned PDF is refused) or pasted
   copy, with an optional "what changed" note. Drafts are numbered Draft 1, 2… (never reused after a removal) with who
   uploaded them and when. The file is kept in `promo_draft_files` (bytes, like the other apps' uploads) and downloads
   from `/editorial/promos/<id>/drafts/<draftId>/file`. **Open** shows the draft page (copy, analysis, download).
   **Remove a draft** is a soft delete (`assertAgentMay("delete", "editorial")`); the draft that went live stays.
   Audited `promo_draft.created`, `promo_draft.deleted`; each also goes into the project history.
-- **Analyze newest draft** (and **Analyze** on an older draft not yet analyzed): the Promo Analyzer's own model reads the cleaned draft (its
+- **Analyze newest draft** (shown while the newest draft has no score), **Analyze** on an older draft not yet
+  analyzed, and **Analyze again** on a draft's own page (each run is six reader calls): the Promo Analyzer's own model reads the cleaned draft (its
   blind readers, two runs each of the full reading, second reading and opening, no web search) and `scorePromo`
   scores the copy alone. The card shows the copy score out of 100 (its percentile among training promos of the same
   type: green from 75, amber from 50), group scores out of 10 (Big idea, Lead, Proof, Close, Flow) and, on the draft
   page, what works, what to work on and the parts of the score. Each draft shows the change since the previous
   analyzed draft (score and the factors that moved). The run starts after the click and takes a few minutes; the
   card refreshes while it runs. Results are stored only on the draft (`promo_drafts.analysis`, `score`): never
-  `promo_readings`, predictions, `promo_versions` or the Brain. AI usage is logged as `promo_draft.analyze.*` on
-  the reader feature (`promo-model.reader`). Audited `promo_draft.analysis_requested`, `promo_draft.analyzed`.
+  `promo_readings`, predictions, `promo_versions` or the Brain. AI usage is logged as `promo_draft.analyze.*`; the calls run
+  under the AI feature `promo-drafts.reader` (the Promo Model's readers, locked to their model, no copy kept).
+  Questions where more is worse (hype, boring, confusing or unbelievable passages) count as 1 − level in the group
+  scores and in "better / worse". Audited `promo_draft.analysis_requested`, `promo_draft.analyzed`.
 - **Per-stage auto-analysis**: a stage with "Analyze the newest draft automatically" (Settings → Calendar) queues the
   newest draft when a project enters it, once (a draft already analyzed, queued or running is left alone), without
   holding up the move. The job `editorial.draft-analysis` (every 5 minutes) runs anything still queued and retries a
@@ -288,8 +296,10 @@ draft. Code: `drafts.ts` (uploads, removal, analysis requests and runs), `draft-
   draft): in one transaction the promo becomes `live` with the default visibility (no longer `draft`), the draft
   becomes its live primary `promo_versions` row (the fields the Promo Analyzer's primary version gets) and the
   promo's copy, input type and file; an uploaded file becomes its source file; the project records `live_draft_id`,
-  `launched_at`, `launched_by_id` and moves to the launch stage. The launch event stays on the calendar, the Brain
-  learns the promo (`teachProject`), and it is audited (`promo.went_live`, `promo_version.created`,
+  `launched_at`, `launched_by_id`, opens the copy (`copy_opened_at`) and moves to the launch stage (only from the
+  stage the person saw; an uploaded file is copied inside the database). The promo is queued for the Promo
+  Analyzer's own analysis, as an upload is (`runPromoAnalysis` after the response: review, Promo Model score and
+  Brain). The launch event stays on the calendar, the Brain learns the project (`teachProject`), and it is audited (`promo.went_live`, `promo_version.created`,
   `promo_draft.published`, `promo_project.launched`). Refused with a plain message when the project has no draft, and
   for people who may not read the drafts. A new project never starts in the launch stage. Moving out of the launch
   stage keeps the promo live and says so (notice and history: "the promo stays live").

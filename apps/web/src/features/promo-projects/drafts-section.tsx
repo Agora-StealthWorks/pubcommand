@@ -130,13 +130,13 @@ export function DraftsSection({ projectId, lifecycle, canSee, canWrite, drafts, 
 
         {canWrite ? (
           <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
-            {drafts.length && !running ? (
+            {drafts.length && !running && !drafts[0]!.analysis ? (
               <form action={analyzeDraftAction}>
                 <input type="hidden" name="projectId" value={projectId} />
                 <Button type="submit">Analyze newest draft</Button>
               </form>
             ) : null}
-            <details className="group w-full sm:w-auto">
+            <details className="group w-auto open:w-full sm:open:w-auto">
               <summary className="inline-flex min-h-11 cursor-pointer list-none items-center rounded-md border border-line bg-white px-3 text-sm font-semibold hover:bg-canvas">+ Upload draft</summary>
               <form action={uploadDraftAction} className="mt-2 space-y-2 rounded-lg border border-line bg-canvas p-3 text-sm sm:w-[28rem]">
                 <input type="hidden" name="projectId" value={projectId} />
@@ -156,7 +156,7 @@ export function DraftsSection({ projectId, lifecycle, canSee, canWrite, drafts, 
               </form>
             </details>
             {lifecycle === "draft" && drafts.length ? (
-              <details className="w-full sm:w-auto">
+              <details className="w-auto open:w-full sm:open:w-auto">
                 <summary className="inline-flex min-h-11 cursor-pointer list-none items-center rounded-md border border-[#067647] bg-white px-3 text-sm font-semibold text-[#067647] hover:bg-[#ecfdf3]">Go Live…</summary>
                 <form action={goLiveAction} className="mt-2 space-y-2 rounded-lg border border-line bg-canvas p-3 text-sm sm:w-[28rem]">
                   <input type="hidden" name="projectId" value={projectId} />
