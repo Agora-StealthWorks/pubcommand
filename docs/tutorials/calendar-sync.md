@@ -41,7 +41,7 @@ minute.
 1. Open **Calendar → ⟳ Sync → Get a subscribe link**.
 2. Choose this brand or **All brands I can see**, then press **Make a subscribe link**.
 3. Press **Copy** right away: the link is shown only once.
-4. Add it to your calendar app:
+4. Add it to your calendar app (the steps are also under **How to add the link by hand** on the Sync page):
    - **Outlook:** Add calendar → **Subscribe from web** → paste → **Import**.
    - **Google Calendar:** next to **Other calendars** press **+** → **From URL** → paste → **Add calendar**.
      Or press **Add to Google Calendar**.
@@ -50,6 +50,7 @@ minute.
 
 ## Tips
 
+- To see, change or stop your connected calendars and links later: **⟳ Sync → See and manage your syncs**.
 - Keep the subscribe link private: anyone who has it can see these dates. If it was shared by mistake, press
   **Make a new link** (the old one stops working) or **Turn off**.
 - Lost the link? Press **Make a new link** and add the new one to your calendar.

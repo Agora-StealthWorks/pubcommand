@@ -1,6 +1,7 @@
 import { can } from "@pubcommand/core";
 import { rawPrisma } from "@pubcommand/db";
 import { Button } from "@pubcommand/ui";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Flash } from "@/components/ui";
 import { calendarPage } from "@/features/calendar/context";
@@ -19,6 +20,7 @@ import { findConnection, listConnections, remoteCalendars, type ConnectionView }
 import { readableBrands, type SyncBrand } from "@/features/calendar/sync/entries";
 import { FeedLinkForm, RegenerateLinkForm } from "@/features/calendar/sync/feed-link-form";
 import { listFeedTokens } from "@/features/calendar/sync/feed-tokens";
+import { ProviderMark } from "@/features/calendar/sync/provider-mark";
 import { PROVIDER_LABEL, providerEnv, SYNC_PROVIDERS, type SyncProvider } from "../../../../../../../../../modules/editorial/sync-providers";
 
 export const dynamic = "force-dynamic";
@@ -36,14 +38,6 @@ function when(date: Date | null): string {
   if (minutes < 1) return "just now";
   if (minutes < 60) return `${minutes} min ago`;
   return date.toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-}
-
-function ProviderMark({ provider }: { provider: SyncProvider }) {
-  return provider === "microsoft" ? (
-    <span className="grid h-5 w-5 place-items-center rounded bg-[#0078d4] text-[11px] font-bold text-white">M</span>
-  ) : (
-    <span className="grid h-5 w-5 place-items-center rounded border border-line bg-white text-[11px] font-extrabold text-[#4285f4]">G</span>
-  );
 }
 
 /** Calendar and brand picker of one connection. Reads the account's calendars live. */
@@ -116,12 +110,15 @@ export default async function CalendarSyncPage({ params, searchParams }: { param
     <div className="max-w-4xl space-y-5">
       <Flash error={query.error} notice={query.notice} />
       <div>
+        <Link href="/editorial/calendar" className="inline-flex min-h-11 items-center text-sm font-semibold text-accent">
+          ‹ Back to the Calendar
+        </Link>
         <h2 className="text-lg font-semibold">Sync to your calendar</h2>
-        <p className="text-sm text-muted">See the Calendar’s events, issues and promo launch dates in Outlook, Google or Apple Calendar. It updates by itself; you never type a date twice.</p>
+        <p className="text-sm text-muted">See the Calendar’s events, issues and promo launches in Outlook, Google or Apple Calendar. It updates by itself.</p>
       </div>
 
-      <Section title="Microsoft 365 or Google calendar (recommended)">
-        <p className="mb-3 text-sm text-muted">Connect once and pick a calendar (a shared team calendar works well). New dates, changes and deletions show up there within a minute.</p>
+      <Section title="Connect your calendar (recommended)">
+        <p className="mb-3 text-sm text-muted">Connect once and pick a calendar. Changes show up there within a minute.</p>
         <div className="flex flex-wrap gap-2">
           {SYNC_PROVIDERS.map((provider) =>
             setUp[provider] ? (
@@ -132,13 +129,13 @@ export default async function CalendarSyncPage({ params, searchParams }: { param
                 </Button>
               </form>
             ) : (
-              <span key={provider} className="inline-flex min-h-11 items-center gap-2 rounded-md border border-dashed border-line px-3 text-sm text-muted" title="A platform admin has to register the app first (see DEPLOY.md).">
+              <span key={provider} className="inline-flex min-h-11 items-center gap-2 rounded-md border border-dashed border-line px-3 text-sm text-muted">
                 <ProviderMark provider={provider} /> {PROVIDER_LABEL[provider]}: not set up yet
               </span>
             ),
           )}
         </div>
-        {!setUp.microsoft || !setUp.google ? <p className="mt-2 text-xs text-muted">Not set up yet means PubCommand’s connection to that service is still being registered. The subscribe link below works in the meantime.</p> : null}
+        {!setUp.microsoft || !setUp.google ? <p className="mt-2 text-xs text-muted">Until then, use a subscribe link (below).</p> : null}
 
         {connections.length ? (
           <ul className="mt-4 space-y-3">
@@ -212,9 +209,9 @@ export default async function CalendarSyncPage({ params, searchParams }: { param
         ) : null}
       </Section>
 
-      <Section title="Subscribe link (any calendar app)">
-        <p className="mb-3 text-sm text-muted">
-          A private link that Outlook, Google Calendar and Apple Calendar can subscribe to. Those apps check it every few hours, so changes take longer to show than with a connected calendar. Keep it private: anyone with the link can see these dates.
+      <Section title="Or get a subscribe link (any calendar app)">
+        <p id="subscribe" className="mb-3 scroll-mt-4 text-sm text-muted">
+          Works in Outlook, Google and Apple Calendar, but they check it only every few hours. Keep it private: anyone with the link can see these dates.
         </p>
         <FeedLinkForm action={createFeedLinkAction} brandName={ctx.brand.name} />
         {tokens.length ? (
@@ -240,7 +237,9 @@ export default async function CalendarSyncPage({ params, searchParams }: { param
             ))}
           </ul>
         ) : null}
-        <div className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
+        <details className="mt-4 text-sm">
+          <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-accent">How to add the link by hand</summary>
+          <div className="mt-2 grid gap-3 sm:grid-cols-3">
           <div>
             <p className="font-semibold">Outlook</p>
             <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-muted">
@@ -265,7 +264,8 @@ export default async function CalendarSyncPage({ params, searchParams }: { param
               <li>Pick “Every hour” under Auto-refresh.</li>
             </ol>
           </div>
-        </div>
+          </div>
+        </details>
       </Section>
     </div>
   );
