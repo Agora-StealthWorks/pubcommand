@@ -46,30 +46,42 @@ when shown; nothing keeps a copy.
 | Issue | `calendar_issues.publication_code` → its Publication Setup record (unchanged); the registry publication is read through `ispy_publications.linked_calendar_publication_id` | **Publication** |
 | Issue | `calendar_issues.guru_id` → `ispy_gurus` | **Guru** |
 | Issue | `calendar_issues.writer` keeps only a writer who is not a guru | **Writer (if not a guru)** (typed) |
-| Issue | `calendar_issues.list_id` → `ispy_lists`, a list of the issue's registry publication | **List** |
+| Issue | `calendar_issues.list_id` → `ispy_lists`, a list of the issue's registry publication | **List** (follows the Publication) |
 
 - Saves (`records.ts`, rules in `registry-links-core.ts`) accept only those records, plus whatever the record already
   links (so a save never drops a link the picker no longer offers). A typed guest host or writer that names exactly one
   of the organization's gurus (name or alias, `normalizeName`) becomes the link and leaves the text. A list that is not
-  one of the issue's publication is refused with a message. Host gurus go with the edit's series scope (this
+  one of the issue's publication is refused with a message. The issue form's **List** follows its **Publication** in
+  the browser (`issue-publication-list.tsx`): only that publication's lists, with short names that leave out the
+  publication's name (`shortListNames`), none when the publication has no registry record, and cleared (with a note)
+  when the publication changes. A save that changes the publication and still sends the old list clears it. On the
+  event form, **Publication** sits in the top block with Name, Stage and Promo. Host gurus go with the edit's series scope (this
   occurrence, or it and the later ones), and new occurrences of a repeating event take the hosts of the latest
   occurrence; the publication travels in the series profile like the other shared fields.
 - **Setup → Needs linking** (`/editorial/setup?tab=links`, `needs-linking.ts`): guest host names and typed writers
-  nobody has reviewed, and issues whose publication code is none of the brand's Publication Setup publications. An
-  editor (`editorial.write`) picks the guru or publication (the name becomes the link; "Possible matches" first) or
-  clicks **Keep as typed** (`links_reviewed_at`). Typed text that changes later goes back on the list. Nothing there
-  creates a registry record. Audited `calendar.event.links_changed`, `calendar.issue.links_changed`,
-  `calendar.<kind>.links_kept`; create and update audits carry the publication, guru and list ids when they change.
+  nobody has reviewed, and issues whose publication code is none of the brand's Publication Setup publications. The
+  tab shows its count, "Needs linking (3)", and is hidden when nothing needs linking. An editor (`editorial.write`)
+  types or picks the guru or publication (one shared list per page; possible matches are named, and a single one is
+  filled in) and clicks **Link**: the name becomes the link. For names, **Keep as typed** (`links_reviewed_at`) keeps
+  them as text; typed text that changes later goes back on the list. For an unknown publication code, **Ignore**
+  (`ignored_publication_code`) hides only that row while the issue keeps that code; the issue page still says the code
+  is unknown. Nothing there creates a registry record. Audited `calendar.event.links_changed`,
+  `calendar.issue.links_changed`, `calendar.<kind>.links_kept`, `calendar.issue.code_ignored`; create and update
+  audits carry the publication, guru and list ids when they change.
 - Registry upkeep keeps the links: merging gurus, publications (and their twin lists) or lists repoints them
   (`features/ispy/merge.ts`, series profiles too); removing a publication or a guru clears them and Undo puts them back
-  (`features/publications/bulk.ts`); removing a list clears issues' `list_id`.
+  (`features/publications/bulk.ts`; Undo gives an issue its guru back only while its typed writer is unchanged);
+  removing a list clears issues' `list_id`. Whenever a list moves to another publication or is retired (structure
+  repair, affiliate lists) issues keep only a list of their own publication (`issue-lists.ts`), and a Mini-Blog that
+  moves to another publication code clears its issues' list.
 - Readers show names from the records: list rows and the calendar show host gurus then guest hosts, and the issue's
   guru (else its typed writer); Brain notes, analytics and the AI tools do the same.
 - Migration `20261206110000_calendar_registry_links` added the columns and ran `calendar_registry_link_records()`:
   each host name and each issue writer that equals exactly one of the organization's gurus (name or alias, case and
-  punctuation ignored) became a link; the rest stayed as text and is on Needs linking. Test:
+  punctuation ignored, and accents when the database has the unaccent extension; the migration never installs one)
+  became a link; the rest stayed as text and is on Needs linking. Test:
   `packages/db/src/calendar-registry-links.test.ts`; pickers, review list, merges and removals:
-  `apps/web/src/features/calendar/registry-links.test.ts`.
+  `apps/web/src/features/calendar/registry-links.test.ts` and `registry-links-review.test.ts`.
 
 ## Pure logic (unit tested in `calendar.test.ts`)
 

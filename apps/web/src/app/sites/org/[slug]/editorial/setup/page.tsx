@@ -12,7 +12,8 @@ import { tenantDb } from "@pubcommand/db";
 import { loadOptions } from "@/features/calendar/options";
 import { AIRTABLE_SYNC_ENABLED, CUB_COLLECTOR_ENABLED } from "../../../../../../../../../modules/editorial/features";
 import { AirtablePanel, EmailsPanel, OptionsPanel, TrashPanel } from "@/features/calendar/setup-panels";
-import { needsLinking } from "@/features/calendar/needs-linking";
+import { needsLinking, needsLinkingCount } from "@/features/calendar/needs-linking";
+import { TabLink } from "@/components/tab-link";
 import { NeedsLinkingPanel } from "@/features/calendar/needs-linking-panel";
 import { loadCalendarRegistry } from "@/features/calendar/registry-links";
 
@@ -36,16 +37,22 @@ export default async function SetupPage({ params, searchParams }: { params: Prom
   const [publications, channels] = await Promise.all([listPublications(ctx.resolved.id, ctx.brand.id, true), listChannels(ctx.resolved.id, ctx.brand.id)]);
   const canManage = canManagePublications(ctx.subject, ctx.scope);
   const tab: SetupTab = SETUP_TABS.some(([key]) => key === query.tab) ? (query.tab as SetupTab) : "general";
+  // Needs linking shows its count, and only while something needs linking (its page still opens by link).
+  const linkCount = await needsLinkingCount(ctx.resolved.id, ctx.brand.id);
   const tabs = (
     <nav className="flex flex-wrap gap-1" aria-label="Setup sections">
-      {SETUP_TABS.map(([key, label]) => (
-        <Link
+      {SETUP_TABS.filter(([key]) => key !== "links" || linkCount > 0).map(([key, label]) => (
+        <TabLink
           key={key}
           href={key === "general" ? "/editorial/setup" : `/editorial/setup?tab=${key}`}
-          className={`inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium ${tab === key ? "bg-accent text-white" : "border border-line bg-white hover:bg-canvas"}`}
+          exact
+          query={{ tab: key === "general" ? null : key }}
+          className="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium"
+          activeClassName="bg-accent text-white"
+          inactiveClassName="border border-line bg-white hover:bg-canvas"
         >
-          {label}
-        </Link>
+          {key === "links" ? `${label} (${linkCount})` : label}
+        </TabLink>
       ))}
     </nav>
   );

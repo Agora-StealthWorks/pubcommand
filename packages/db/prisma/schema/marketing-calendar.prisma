@@ -135,6 +135,9 @@ model CalendarIssue {
   listId          String?            @map("list_id") @db.Uuid
   /// An editor kept the leftover writer text as typed on Setup → Needs linking (null: it still needs a look).
   linksReviewedAt DateTime?          @map("links_reviewed_at")
+  /// An editor clicked Ignore on Setup → Needs linking for this unknown publication code: the row stays hidden while
+  /// publicationCode is still this code (the issue page still shows the code is unknown).
+  ignoredPublicationCode String?     @map("ignored_publication_code")
   airtableId      String?            @map("airtable_id")
   airtableSyncedAt DateTime?         @map("airtable_synced_at")
   brainTaughtAt   DateTime?          @map("brain_taught_at")

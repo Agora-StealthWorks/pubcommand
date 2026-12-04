@@ -119,3 +119,58 @@ export function registryPublicationOf(registry: CalendarRegistry, setupRecordId:
   if (!setupRecordId) return null;
   return registry.publications.find((p) => p.setupRecordId === setupRecordId) ?? null;
 }
+
+/**
+ * A list's name without its publication's name or code in front ("McCall Innovation Report Editorial" → "Editorial"),
+ * for pickers that already show the publication. Names that would be empty, or would repeat another list's short
+ * name, stay whole.
+ */
+export function shortListNames(lists: readonly { id: string; name: string }[], publication: { name: string; code: string | null }): Map<string, string> {
+  const strip = (name: string): string => {
+    for (const prefix of [publication.name, publication.name.replace(/^the\s+/i, ""), publication.code ?? ""]) {
+      if (!prefix || !name.toLowerCase().startsWith(prefix.toLowerCase())) continue;
+      const rest = name.slice(prefix.length);
+      // Only at a word break: "XAI Editorial" loses "XAI", "XAIR Editorial" does not.
+      if (rest && /^[A-Za-z0-9]/.test(rest)) continue;
+      const short = rest.replace(/^[\s\-–—:·|/,]+/, "").trim();
+      if (short) return short;
+    }
+    return name;
+  };
+  const short = new Map(lists.map((l) => [l.id, strip(l.name)]));
+  const counts = new Map<string, number>();
+  for (const s of short.values()) counts.set(s.toLowerCase(), (counts.get(s.toLowerCase()) ?? 0) + 1);
+  for (const l of lists) if ((counts.get(short.get(l.id)!.toLowerCase()) ?? 0) > 1) short.set(l.id, l.name);
+  return short;
+}
+
+/** One label per guru for a shared picker (datalist): the name, with the guru's first publication (or a number) when two gurus share a name. */
+export function guruChoices(registry: CalendarRegistry): { id: string; label: string }[] {
+  const pubName = new Map(registry.publications.map((p) => [p.id, p.name]));
+  const byName = new Map<string, number>();
+  for (const g of registry.gurus) byName.set(g.name.trim().toLowerCase(), (byName.get(g.name.trim().toLowerCase()) ?? 0) + 1);
+  const used = new Set<string>();
+  return registry.gurus.map((g) => {
+    let label = g.name.trim();
+    if ((byName.get(label.toLowerCase()) ?? 0) > 1) {
+      const pub = g.publicationIds.map((id) => pubName.get(id)).find(Boolean);
+      label = pub ? `${label} (${pub})` : label;
+    }
+    let unique = label;
+    for (let n = 2; used.has(unique.toLowerCase()); n += 1) unique = `${label} (${n})`;
+    used.add(unique.toLowerCase());
+    return { id: g.id, label: unique };
+  });
+}
+
+/** A guru picked on Needs linking: its id, or its label from guruChoices (case ignored). Null when it is neither. */
+export function resolveGuruChoice(registry: CalendarRegistry, choice: string): string | null {
+  const wanted = choice.trim();
+  if (!wanted) return null;
+  const byId = registry.gurus.find((g) => g.id === wanted.toLowerCase());
+  if (byId) return byId.id;
+  return guruChoices(registry).find((c) => c.label.toLowerCase() === wanted.toLowerCase())?.id ?? null;
+}
+
+/** A Publication Setup publication's label in pickers ("XAI · McCall Innovation Report"). */
+export const setupPublicationLabel = (p: { code: string; name: string }): string => `${p.code} · ${p.name}`;

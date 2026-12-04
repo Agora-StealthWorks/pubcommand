@@ -15,15 +15,25 @@ organization's own records (`docs/DATA-MODEL.md` "Calendar events and issues").
 - Backfill (`calendar_registry_link_records()`): each event host name and issue writer equal to exactly one of the
   organization's gurus (name or alias, case and punctuation ignored) became a link and left the text. Unmatched or
   ambiguous names stayed as typed.
-- Forms: event **Hosts** (tick gurus), **Guest hosts** (typed), **Publication**; issue **Guru**, **Writer (if not a
-  guru)**, **List** (a list of the issue's publication). Saves accept only the organization's records (or links the
+- Forms: event **Publication** (top block, next to Promo), **Hosts** (tick gurus), **Guest hosts** (typed); issue
+  **Guru**, **Writer (if not a guru)**, **List**. The List follows the chosen Publication in the browser: only its
+  lists, by short names, none when it has no registry record, cleared when the publication changes (a save that
+  changes the publication and still sends the old list clears it too). Saves accept only the organization's records (or links the
   record already has); a typed name that is a guru is linked on save. Host gurus follow the series scope; new
   occurrences of a repeating event take the latest occurrence's hosts.
-- **Setup → Needs linking** (`/editorial/setup?tab=links`): leftover host and writer text, and issues whose
-  publication code is none of the brand's publications. Link to a guru or publication, or **Keep as typed**. Audited
-  `calendar.event.links_changed`, `calendar.issue.links_changed`, `calendar.<kind>.links_kept`.
+- **Setup → Needs linking (n)** (`/editorial/setup?tab=links`, hidden when empty): leftover host and writer text,
+  and issues whose publication code is none of the brand's publications. Link to a guru or publication (one shared
+  datalist per page), **Keep as typed** for names, or **Ignore** for an unknown code
+  (`calendar_issues.ignored_publication_code`: that row only, while the code is unchanged; the issue page still shows
+  it). Audited `calendar.event.links_changed`, `calendar.issue.links_changed`, `calendar.<kind>.links_kept`,
+  `calendar.issue.code_ignored`.
 - AI calendar tools: events take `publication` and `gurus`, issues `guru` and `list` (ids or names of the
-  organization's own records; unknown names refused); `calendar_options` lists them under `registry`.
+  organization's own records; unknown names refused; a name matching several gurus is kept as typed and goes to Needs
+  linking; a list of another publication is refused); `calendar_options` lists them under `registry`.
 - Registry merges (guru, publication with twin lists, list) repoint the links, series profiles included; removing a
-  publication or guru clears them and Undo restores them; removing a list clears issues' list.
+  publication or guru clears them and Undo restores them (an issue's guru only while its writer is unchanged);
+  removing a list clears issues' list, and so do lists moved or retired by structure repair or the affiliate clean-up,
+  and a Mini-Blog changing its publication code.
+- Backfill name matching drops accents only when the database already has the unaccent extension (never installed by
+  the migration).
 - Names (hosts, writer, publication, list) are read from the records in pages, list rows, Brain notes and analytics.

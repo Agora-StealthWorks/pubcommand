@@ -9,6 +9,8 @@
 --    Publication Setup record (publication_code, kept in step by setup-sync); the registry publication is read through
 --    ispy_publications.linked_calendar_publication_id.
 --  * links_reviewed_at on both: an editor looked at the leftover text on the review list and kept it as typed.
+--  * calendar_issues.ignored_publication_code: an editor ignored this unknown publication code on the review list
+--    (the row stays hidden only while the issue still has that code).
 -- Registry tables are platform-wide (no organization_id), so their links are plain foreign keys; the app only offers
 -- and accepts the organization's own registry records. The guru link table is tied to its event's organization.
 
@@ -17,6 +19,7 @@ ALTER TABLE "calendar_events" ADD COLUMN "links_reviewed_at" TIMESTAMP(3);
 ALTER TABLE "calendar_issues" ADD COLUMN "guru_id" UUID;
 ALTER TABLE "calendar_issues" ADD COLUMN "list_id" UUID;
 ALTER TABLE "calendar_issues" ADD COLUMN "links_reviewed_at" TIMESTAMP(3);
+ALTER TABLE "calendar_issues" ADD COLUMN "ignored_publication_code" TEXT;
 
 CREATE TABLE "calendar_event_gurus" (
     "event_id" UUID NOT NULL,
@@ -60,14 +63,28 @@ END $$;
 --    to a live publication of such a publisher that is not linked to another organization (the ownership rule of
 --    features/agents/org-registry-tools.ts ownedWhere).
 --  * A name matches a guru when it equals the guru's name or one of its aliases, compared case-insensitive with
---    punctuation and extra spaces ignored. Only a name matching exactly one of the organization's gurus is linked.
+--    accents (when unaccent is installed), punctuation and extra spaces ignored. Only a name matching exactly one of the organization's gurus is linked.
 --  * Event hosts: each matched name becomes a calendar_event_gurus row (its position in the list is the order) and
 --    leaves hosts. Issue writer: a matched writer becomes guru_id and writer is cleared (only when guru_id is empty).
 --  * Unmatched or ambiguous names stay as they are; the Calendar's Setup → Needs linking list shows them.
 -- Idempotent: a second run changes nothing. Returns the number of links made.
+-- The same key as the app's normalizeName (features/promo-model/registry-core.ts): accents dropped (only when the
+-- unaccent extension is already installed: this migration never creates an extension), lower case, & → and,
+-- punctuation → spaces, a leading "the" dropped.
 CREATE OR REPLACE FUNCTION public.calendar_name_key(value text) RETURNS text
-LANGUAGE sql IMMUTABLE AS $fn$
-  SELECT btrim(regexp_replace(replace(lower(coalesce(value, '')), '&', ' and '), '[^a-z0-9]+', ' ', 'g'))
+LANGUAGE plpgsql STABLE AS $fn$
+DECLARE v text := coalesce(value, '');
+DECLARE accent_schema text;
+BEGIN
+  SELECT n.nspname INTO accent_schema
+  FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace
+  WHERE e.extname = 'unaccent';
+  IF accent_schema IS NOT NULL THEN
+    EXECUTE format('SELECT %I.unaccent($1)', accent_schema) INTO v USING v;
+  END IF;
+  v := btrim(regexp_replace(replace(lower(v), '&', ' and '), '[^a-z0-9]+', ' ', 'g'));
+  RETURN regexp_replace(v, '^the ', '');
+END
 $fn$;
 
 CREATE OR REPLACE FUNCTION public.calendar_registry_link_records() RETURNS integer

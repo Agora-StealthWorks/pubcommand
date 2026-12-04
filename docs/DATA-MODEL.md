@@ -457,12 +457,14 @@ lists of those publications; `features/calendar/registry-links.ts` `loadCalendar
 - **Issue guru:** `calendar_issues.guru_id` → `ispy_gurus` (ON DELETE SET NULL). `calendar_issues.writer` keeps only a
   writer who is not a guru.
 - **Issue list:** `calendar_issues.list_id` → `ispy_lists` (ON DELETE SET NULL), a list of the issue's registry
-  publication.
+  publication. Changing the issue's publication clears it, and so does a list moving to another publication or being
+  retired (`features/calendar/issue-lists.ts`).
 - **Typed text is input:** a guest host or writer naming exactly one of the organization's gurus (name or alias)
   becomes the link on save. Text that names no guru, or several, stays as typed and goes on the Calendar's **Setup →
   Needs linking** list until an editor picks the record or keeps the text (`links_reviewed_at`; changed text goes back
-  on the list). Issues whose code is none of the brand's Publication Setup publications are listed there too. Nothing
-  creates a registry record from this text.
+  on the list). Issues whose code is none of the brand's Publication Setup publications are listed there too, until an
+  editor links a publication or ignores that code (`calendar_issues.ignored_publication_code`). Nothing creates a
+  registry record from this text.
 - **Registry upkeep:** guru, publication and list merges repoint these links (`features/ispy/merge.ts`); removing a
   publication or guru clears them and Undo restores them (`features/publications/bulk.ts`); removing a list clears
   `list_id`.

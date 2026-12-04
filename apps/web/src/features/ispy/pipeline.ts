@@ -1,5 +1,6 @@
 import { processCopies, staleCopyIds } from "./brain";
 import { ispyDb } from "./db";
+import { clearIssueListsNotOfTheirPublication } from "../calendar/issue-lists";
 import { ingestMessage, type IncomingMessage } from "./ingest";
 import { scanEmailPromo } from "./promos";
 import { legacyGmailInboxIds, syncIspyGmail } from "./providers/gmail";
@@ -104,6 +105,8 @@ export async function detachAffiliateLists(): Promise<{ lists: number; emails: n
     await tx.ispyGuruList.deleteMany({ where: { listId: { in: ids } } });
     await tx.ispyRoutingRule.updateMany({ where: { listId: { in: ids } }, data: { listId: null, action: "AFFILIATE" } });
     await tx.ispyList.updateMany({ where: { id: { in: ids } }, data: { deletedAt: new Date() } });
+    // Calendar issues no longer mail to a retired list.
+    await clearIssueListsNotOfTheirPublication(tx, ids);
     return { lists: ids.length, emails: emails.count };
   });
 }

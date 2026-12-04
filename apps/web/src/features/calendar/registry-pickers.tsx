@@ -1,6 +1,7 @@
 import { Input } from "@pubcommand/ui";
 import Link from "next/link";
-import type { CalendarRegistry } from "./registry-links-core";
+import type { IssueListChoices } from "./issue-publication-list";
+import { registryPublicationOf, shortListNames, type CalendarRegistry } from "./registry-links-core";
 import { Field } from "./ui";
 
 /**
@@ -56,30 +57,12 @@ export function HostPicker({ registry, gurus, guestHosts, unreviewed }: { regist
   );
 }
 
-/** The issue's guru (name guruId), its list (name listId) and the typed writer (name writer). */
-export function IssuePeoplePickers({
-  registry,
-  guru,
-  list,
-  registryPublicationId,
-  writer,
-  unreviewed,
-}: {
-  registry: CalendarRegistry;
-  guru: Named | null;
-  list: Named | null;
-  registryPublicationId: string | null;
-  writer: string | null;
-  unreviewed: boolean;
-}) {
+/** The issue's guru (name guruId) and the typed writer (name writer). Its list is IssueListSelect (it follows the Publication). */
+export function IssuePeoplePickers({ registry, guru, writer, unreviewed }: { registry: CalendarRegistry; guru: Named | null; writer: string | null; unreviewed: boolean }) {
   const gurus = withCurrent(
     registry.gurus.map((g) => ({ id: g.id, name: g.name })),
     guru,
   );
-  // Every list of the brand's publications, grouped by publication; the save keeps only a list of the issue's publication.
-  const pubName = new Map(registry.publications.map((p) => [p.id, p.code ? `${p.code} · ${p.name}` : p.name]));
-  const lists = registry.lists.filter((l) => !registryPublicationId || l.publicationId === registryPublicationId);
-  const currentListMissing = list && !lists.some((l) => l.id === list.id);
   return (
     <>
       <Field label="Guru">
@@ -100,19 +83,24 @@ export function IssuePeoplePickers({
           <NotLinkedNote names={[writer]} />
         </div>
       ) : null}
-      <Field label="List">
-        <select name="listId" className="pc-control w-full" defaultValue={list?.id ?? ""}>
-          <option value="">No list</option>
-          {currentListMissing ? <option value={list.id}>{list.name}</option> : null}
-          {lists.map((l) => (
-            <option key={l.id} value={l.id}>
-              {registryPublicationId ? l.name : `${l.name} (${pubName.get(l.publicationId) ?? "publication"})`}
-            </option>
-          ))}
-        </select>
-      </Field>
     </>
   );
+}
+
+/** Each Publication Setup publication's registry lists (short names), for IssueListSelect. */
+export function issueListChoices(registry: CalendarRegistry, publications: readonly { id: string; code: string }[], current: Named | null): IssueListChoices {
+  const byCode: IssueListChoices["byCode"] = {};
+  for (const p of publications) {
+    const reg = registryPublicationOf(registry, p.id);
+    if (!reg) {
+      byCode[p.code] = null;
+      continue;
+    }
+    const lists = registry.lists.filter((l) => l.publicationId === reg.id);
+    const short = shortListNames(lists, reg);
+    byCode[p.code] = lists.map((l) => ({ id: l.id, name: short.get(l.id) ?? l.name }));
+  }
+  return { byCode, current };
 }
 
 function NotLinkedNote({ names }: { names: string[] }) {

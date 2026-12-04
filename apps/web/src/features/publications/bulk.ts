@@ -74,8 +74,8 @@ type UndoData = {
   calendarSeries?: string[];
   /** calendar_event_gurus rows removed (guru): event id, organization, position. */
   eventGurus?: { e: string; o: string; s: number }[];
-  /** Calendar issues whose guru link cleared (guru). */
-  calendarIssues?: string[];
+  /** Calendar issues whose guru link cleared (guru), with their typed writer then (Undo restores only while it is unchanged). */
+  calendarIssues?: { i: string; w: string | null }[];
   /** Publications that lost this brand (brand). */
   publications?: string[];
   /** Publication Setup editors that lost their link to this guru (guru): editor id and organization. */
@@ -134,7 +134,7 @@ async function removeGuruRow(tx: IspyTx, id: string): Promise<Removed | string> 
   // Calendar events and issues no longer name a removed guru (Undo names it again).
   const eventGurus = await tx.calendarEventGuru.findMany({ where: { guruId: id }, select: { eventId: true, organizationId: true, sortOrder: true } });
   if (eventGurus.length) await tx.calendarEventGuru.deleteMany({ where: { guruId: id } });
-  const calendarIssues = await tx.calendarIssue.findMany({ where: { guruId: id }, select: { id: true } });
+  const calendarIssues = await tx.calendarIssue.findMany({ where: { guruId: id }, select: { id: true, writer: true } });
   if (calendarIssues.length) await tx.calendarIssue.updateMany({ where: { guruId: id }, data: { guruId: null } });
   await tx.ispyGuru.update({ where: { id }, data: { isIgnored: true } });
   return {
@@ -146,7 +146,7 @@ async function removeGuruRow(tx: IspyTx, id: string): Promise<Removed | string> 
       ...(editors.length ? { editors: editors.map((e) => ({ id: e.id, o: e.organizationId })) } : {}),
       ...(platformGurus.length ? { platformGurus: platformGurus.map((g) => ({ p: g.platformId, o: g.organizationId })) } : {}),
       ...(eventGurus.length ? { eventGurus: eventGurus.map((g) => ({ e: g.eventId, o: g.organizationId, s: g.sortOrder })) } : {}),
-      ...(calendarIssues.length ? { calendarIssues: calendarIssues.map((i) => i.id) } : {}),
+      ...(calendarIssues.length ? { calendarIssues: calendarIssues.map((i) => ({ i: i.id, w: i.writer })) } : {}),
     },
   };
 }
@@ -411,14 +411,15 @@ async function restoreRow(kind: BulkKind, tx: IspyTx, id: string, undo: UndoData
       const back = platformRows.filter((r) => open.has(r.p));
       if (back.length) links += (await tx.copyPlatformGuru.createMany({ data: back.map((r) => ({ organizationId: r.o, platformId: r.p, guruId: id })), skipDuplicates: true })).count;
     }
-    // Calendar events host it again (events still there), and issues are by it again unless they got another guru.
+    // Calendar events host it again (events still there).
     const eventRows = undo.eventGurus ?? [];
     if (eventRows.length) {
       const live = new Set((await tx.calendarEvent.findMany({ where: { id: { in: eventRows.map((r) => r.e) } }, select: { id: true } })).map((e) => e.id));
       const back = eventRows.filter((r) => live.has(r.e));
       if (back.length) links += (await tx.calendarEventGuru.createMany({ data: back.map((r) => ({ organizationId: r.o, eventId: r.e, guruId: id, sortOrder: r.s })), skipDuplicates: true })).count;
     }
-    if (undo.calendarIssues?.length) links += (await tx.calendarIssue.updateMany({ where: { id: { in: undo.calendarIssues }, guruId: null }, data: { guruId: id } })).count;
+    // Issues are by it again, unless they got another guru or someone changed the writer since (their newer choice wins).
+    for (const r of undo.calendarIssues ?? []) links += (await tx.calendarIssue.updateMany({ where: { id: r.i, guruId: null, writer: r.w }, data: { guruId: id } })).count;
     return { restored: true, links };
   }
   if (kind === "brand") {

@@ -50,7 +50,10 @@ export function EventForm({ action, channels, loaded, scope = "single", defaultD
             <option key={t} value={t} />
           ))}
         </datalist>
-        <PromoSelect promos={extras.promos} value={e?.calendarPromoId} hint={inSeries ? "Linked to this occurrence only." : undefined} />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <PublicationPicker registry={extras.registry} value={loaded?.publication} />
+          <PromoSelect promos={extras.promos} value={e?.calendarPromoId} hint={inSeries ? "Linked to this occurrence only." : undefined} />
+        </div>
       </section>
 
       <section className="space-y-4 rounded-xl border border-line bg-white p-4 sm:p-5">
@@ -117,7 +120,6 @@ export function EventForm({ action, channels, loaded, scope = "single", defaultD
         )}
         <div className="grid gap-4 sm:grid-cols-2">
           <HostPicker registry={extras.registry} gurus={loaded?.gurus ?? []} guestHosts={e?.hosts ?? []} unreviewed={Boolean(e && !e.linksReviewedAt)} />
-          <PublicationPicker registry={extras.registry} value={loaded?.publication} />
           <Field label="Offer">
             <Input name="offer" defaultValue={e?.offer ?? ""} maxLength={300} />
           </Field>

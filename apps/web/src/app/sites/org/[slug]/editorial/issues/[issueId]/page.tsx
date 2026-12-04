@@ -56,6 +56,22 @@ export default async function IssuePage({
         ) : null}
       </header>
 
+      {pub ? null : (
+        <p className="rounded-lg bg-[#fff7e6] px-3 py-2 text-sm text-[#7a4b00]">
+          The publication code &ldquo;{i.publicationCode}&rdquo; is not one of your publications.
+          {ctx.canWrite ? (
+            <>
+              {" "}
+              Pick the right one on{" "}
+              <Link href="/editorial/setup?tab=links" className="font-semibold underline">
+                Setup → Needs linking
+              </Link>{" "}
+              or with Edit.
+            </>
+          ) : null}
+        </p>
+      )}
+
       {postStats && kinds ? (
         <section className="rounded-xl border border-[#c7d7fe] bg-[#f5f8ff] p-4 sm:p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

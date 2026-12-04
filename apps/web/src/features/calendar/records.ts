@@ -284,7 +284,11 @@ async function issueLinksFrom(scope: CalendarScope, formData: FormData, writer: 
   const registryPublicationId = registryPublicationOf(registry, setupRecordId)?.id ?? null;
   const currentRecord = current ? await publicationRecord(scope, current.publicationCode) : null;
   const currentPublicationId = registryPublicationOf(registry, currentRecord?.id)?.id ?? null;
-  const listId = field(formData, "listId", 40);
+  // The publication changed and the list sent is still the old one (a save without a script, an AI update that only
+  // changed the publication): the old publication's list is cleared. A list picked for the new publication is kept.
+  const sentList = field(formData, "listId", 40).toLowerCase();
+  const publicationChanged = Boolean(current && currentRecord?.id !== setupRecordId);
+  const listId = publicationChanged && current?.listId && sentList === current.listId ? "" : sentList;
   const links = pickIssueLinks(
     { guruId: field(formData, "guruId", 40), listId, writer },
     registry,
