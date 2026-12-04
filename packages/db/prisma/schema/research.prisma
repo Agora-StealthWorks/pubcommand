@@ -19,6 +19,12 @@ model ResearchProject {
   /// "Condense" run: NONE | QUEUED | RUNNING | DONE | FAILED.
   condenseStatus String    @default("NONE") @map("condense_status")
   condenseError  String?   @map("condense_error")
+  /// The Big Idea this research is for (optional). Research of an idea with no project yet is owner-only.
+  ideaId         String?        @map("idea_id") @db.Uuid
+  idea           CopyIdea?      @relation(fields: [ideaId], references: [id], onDelete: SetNull)
+  /// The promo project this research is for (optional). Set from the idea when its platform is sent.
+  promoProjectId String?        @map("promo_project_id") @db.Uuid
+  promoProject   PromoProject?  @relation(fields: [promoProjectId], references: [id], onDelete: SetNull)
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
   deletedAt      DateTime? @map("deleted_at")
@@ -29,6 +35,8 @@ model ResearchProject {
 
   @@index([organizationId, brandId, deletedAt, updatedAt])
   @@index([ownerId])
+  @@index([ideaId])
+  @@index([promoProjectId])
   @@map("research_projects")
 }
 

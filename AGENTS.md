@@ -88,6 +88,7 @@ Every real-world thing has **exactly one canonical record** and **one place admi
 | Publication Setup details (descriptions, offers, logos) | `calendar_publications`, linked from `ispy_publications.linked_calendar_publication_id` | Publication Setup |
 | Sales | Reporting `sales_records` | Reporting |
 | Promo results | `promo_pulls` | computed (Promo Model) |
+| Promo project, draft copy, big idea, copy platform | `promo_projects` (one per promo), `promo_drafts`, `copy_ideas`, `copy_platforms` (`docs/DATA-MODEL.md` "Promo projects, drafts and Copy tools") | Calendar → Promo projects; Copy tools |
 | Staff and users | `users` (+ `platform_staff`, memberships) | Console → Users; organization Settings |
 
 ## Keep the Brain's knowledge of the app current (required)

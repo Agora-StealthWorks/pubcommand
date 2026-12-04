@@ -12,7 +12,7 @@ const READ = [
   "performance.positions.edit", "performance.read", "promo.read", "reporting.read", "research.read", "support.read", "testimonials.read", "vidripper.read", "websites.read", "wiki.read",
 ];
 const ADMIN = [
-  "agents.manage", "domains.manage", "miniblog.manage", "pubsetup.manage", "settings.audit.read", "settings.manage", "settings.modules.manage", "settings.roles.manage", "settings.users.manage", "websites.settings",
+  "agents.manage", "domains.manage", "editorial.drafts.view_all", "miniblog.manage", "pubsetup.manage", "settings.audit.read", "settings.manage", "settings.modules.manage", "settings.roles.manage", "settings.users.manage", "websites.settings",
 ];
 
 describe("permission classification of the real manifests", () => {
