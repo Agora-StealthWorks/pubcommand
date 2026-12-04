@@ -48,3 +48,21 @@
   Always run `qa` on the merged branch, not only per builder.
 - **Changelog visibility.** Changelog bodies are shown to every user (What's new), so never describe console-only features (platform agents and levels) there.
 - **Pushing to `main`.** This session's auto mode refuses `git push origin HEAD:main` even when the project rules say to deploy. Ask Stephen to merge, or to allow it.
+
+## Follow-ups shipped 2026-12-03/04
+- Super admins connect platform agents through the shared address (`app.<root>/api/mcp`): the sign-in screen offers
+  "Connect as a platform agent", and the console consent answers with the app host's issuer (RFC 9207 `iss`;
+  Claude refused the mismatch).
+- Add to GrokBot opens Cursor's web install page (the `cursor://` deeplink stays as a fallback), with manual steps.
+  Everything people see says GrokBot. Stephen's computer did not open `cursor://` links at all; adding the server by
+  hand worked.
+- Emergency off switch: platform-wide (super admins) and per organization (`agents.manage`).
+  - It is checked on every MCP request and before every tool call in a batch, and on agent passes, OAuth grants
+    (503 `temporarily_unavailable` + `Retry-After`, so connectors keep their tokens), consent pages and key creation.
+  - Migration `20261204120000_agents_emergency_off` (with an FK ON DELETE SET NULL).
+
+## Lessons (follow-ups)
+- OAuth: answering a temporary refusal with `invalid_grant` makes clients throw away their tokens; use
+  `temporarily_unavailable`. And `iss` must equal the issuer of the metadata the client read, even when another host
+  approves.
+- `cursor.com` and `help.openai.com` are not reachable from cloud sessions here: verify link formats with Stephen.
