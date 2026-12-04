@@ -1,9 +1,9 @@
 import { tenantDb } from "@pubcommand/db";
-import { normalizeEmail } from "../../../../../modules/research/access";
 import { normalizeKeyPoints, type CardType, type KeyPoint } from "../../../../../modules/research/extract";
 import type { ExportProject } from "../../../../../modules/research/export";
 import { sortByPosition } from "../../../../../modules/research/outline";
 import type { ResearchViewer } from "./context";
+import { LINK_SELECT, NOT_OWNER_ONLY, rowKeptFromBrain, rowOwnerOnly, superAdminLook, visibleResearchWhere } from "./visibility";
 
 /** A run stuck this long (server restarted mid-run) is shown as interrupted. */
 export const STALE_RUN_MS = 10 * 60 * 1000;
@@ -34,9 +34,12 @@ export async function memberEmails(organizationId: string): Promise<string[]> {
   return rows.map((row) => row.user.email).sort();
 }
 
-/** Projects in the current brand that this viewer may open: their own, shared with them, or all for admins. */
+/**
+ * Projects in the current brand that this viewer may open: their own, shared with them, linked to a promo project they
+ * can open, or all for admins; owner-only ones (linked to a Big Idea with no project yet) only for the idea's owner.
+ */
 export async function listProjects(viewer: ResearchViewer, q = "") {
-  const visibility = viewer.isAdmin ? {} : { OR: [{ ownerId: viewer.userId }, { shares: { some: { email: normalizeEmail(viewer.email) } } }] };
+  const visibility = visibleResearchWhere(viewer);
   const search = q.trim() ? { OR: [{ name: { contains: q.trim(), mode: "insensitive" as const } }, { description: { contains: q.trim(), mode: "insensitive" as const } }] } : {};
   const rows = await tenantDb(viewer.organizationId).researchProject.findMany({
     where: { AND: [{ brandId: viewer.brandId, deletedAt: null }, visibility, search] },
@@ -50,11 +53,21 @@ export async function listProjects(viewer: ResearchViewer, q = "") {
       updatedAt: true,
       shareWithBrain: true,
       publicEnabled: true,
+      ...LINK_SELECT,
       _count: { select: { cards: true, sources: true, shares: true } },
     },
   });
   const names = await memberNames(viewer.organizationId, rows.map((row) => row.ownerId));
-  return rows.map((row) => ({ ...row, ownerName: row.ownerId === viewer.userId ? "You" : (names.get(row.ownerId) ?? "Former member") }));
+  return rows.map(({ idea, promoProject, ...row }) => ({
+    ...row,
+    ownerOnly: rowOwnerOnly({ ...row, idea, promoProject }),
+    /** Not in the Brain right now even if its switch is on (owner-only, or on a draft promo). */
+    keptFromBrain: rowKeptFromBrain({ ...row, idea, promoProject }),
+    // A super admin listing someone's owner-only research (the page audits it).
+    superAdminView: superAdminLook(viewer, { ...row, idea, promoProject }),
+    onProject: Boolean(row.promoProjectId && promoProject && !promoProject.deletedAt),
+    ownerName: row.ownerId === viewer.userId ? "You" : (names.get(row.ownerId) ?? "Former member"),
+  }));
 }
 
 export type CardView = {
@@ -139,7 +152,8 @@ export function exportModel(input: {
 /** Public read-only page: the project behind an enabled token, with its brand name. */
 export async function projectByPublicToken(organizationId: string, token: string) {
   const project = await tenantDb(organizationId).researchProject.findFirst({
-    where: { publicToken: token, publicEnabled: true, deletedAt: null },
+    // Owner-only research (linked to a Big Idea with no project yet) has no public page until it is on a project.
+    where: { publicToken: token, publicEnabled: true, deletedAt: null, ...NOT_OWNER_ONLY },
     select: { id: true, name: true, description: true, brandId: true },
   });
   if (!project) return null;

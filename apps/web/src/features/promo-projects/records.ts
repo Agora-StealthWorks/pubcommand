@@ -10,6 +10,7 @@ import { withRaceMessage } from "./race";
 import { syncCalendarsSoon } from "../calendar/sync/soon";
 import { eventGuruIds, setEventGurus } from "../calendar/registry-links";
 import { brandStages, loadProject, projectMembers, publicationInfo, type LoadedProject } from "./data";
+import { unlinkResearchFromRemovedProject } from "../research/links";
 import { countDrafts, queueStageAnalysis, runDraftAnalysisLater } from "./drafts";
 import { goLive, NOT_A_DRAFT_READER } from "./go-live";
 
@@ -310,6 +311,8 @@ export async function removeProjectPerson(scope: ProjectScope, loaded: LoadedPro
 export async function removeProject(scope: ProjectScope, loaded: LoadedProject): Promise<void> {
   await tenantDb(scope.organizationId).promoProject.updateMany({ where: { id: loaded.project.id }, data: { deletedAt: new Date(), updatedById: scope.actorId } });
   await audit(scope, "promo_project.deleted", loaded.project.id);
+  // Its research loses the project link but keeps its Big Idea link: research of an idea is owner-only again.
+  await unlinkResearchFromRemovedProject(scope.organizationId, loaded.project.id, scope.actorId);
   syncCalendarsSoon(scope.organizationId, scope.actorId);
 }
 

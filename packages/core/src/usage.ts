@@ -203,6 +203,8 @@ export const SNAPSHOT_SKIP_TARGETS: ReadonlySet<string> = new Set([
   "funnel_sms_optin",
   "text_optin",
   "org_email_settings",
+  // Big Ideas are private to their writer: no idea text in Usage, the Operations Brain or the activity feed.
+  "copy_idea",
   // Draft copy, its analysis and notes are read only by the people the draft rule allows (docs/DATA-MODEL.md).
   "promo_draft",
   "promo_draft_file",

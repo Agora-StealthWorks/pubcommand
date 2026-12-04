@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canEdit, canManage, canView, isPublicToken, projectAccess } from "./access";
+import { canEdit, canManage, canView, isOwnerOnly, isPublicToken, projectAccess } from "./access";
 import { exportBlocks, exportFilename, outlineMarkdown, type ExportProject } from "./export";
 import { applyGrouping, brainNote, describeFailure, extractionPrompt, extractionProblem, normalizeExtraction, TRUNCATED_MESSAGE } from "./extract";
 import {
@@ -302,6 +302,31 @@ describe("project access", () => {
   it("is read-only without research.write", () => {
     expect(projectAccess({ ...base, viewerId: "u1", canWrite: false })).toBe("view");
     expect(projectAccess({ ...base, canWrite: false, shares: [{ email: "ada@example.com", permission: "edit" }] })).toBe("view");
+  });
+
+  it("is owner-only while linked to a big idea with no live promo project", () => {
+    const sealed = { ideaId: "i1", ideaOwnerId: "u1", projectLive: false };
+    expect(isOwnerOnly(sealed)).toBe(true);
+    expect(isOwnerOnly({ ideaId: "i1", projectLive: true })).toBe(false);
+    expect(isOwnerOnly({ ideaId: null, projectLive: false })).toBe(false);
+    expect(projectAccess({ ...base, viewerId: "u1", link: sealed })).toBe("owner");
+    // No admin override, no shares, no project viewers.
+    expect(projectAccess({ ...base, isAdmin: true, link: sealed })).toBe("none");
+    expect(projectAccess({ ...base, shares: [{ email: "ada@example.com", permission: "edit" }], link: sealed })).toBe("none");
+    expect(projectAccess({ ...base, canOpenProject: true, link: sealed })).toBe("none");
+    // A platform super admin may look (read-only).
+    expect(projectAccess({ ...base, isSuperAdmin: true, link: sealed })).toBe("view");
+    // ... and only there: ordinary private research follows their role.
+    expect(projectAccess({ ...base, isSuperAdmin: true })).toBe("none");
+    expect(projectAccess({ ...base, isSuperAdmin: true, link: { ideaId: "i1", ideaOwnerId: "u1", projectLive: true } })).toBe("none");
+  });
+
+  it("opens to people who can open the promo project once it is linked to a live one", () => {
+    const linked = { ideaId: "i1", ideaOwnerId: "u1", projectLive: true };
+    expect(projectAccess({ ...base, link: linked })).toBe("none");
+    expect(projectAccess({ ...base, canOpenProject: true, link: linked })).toBe("view");
+    expect(projectAccess({ ...base, isAdmin: true, link: linked })).toBe("admin");
+    expect(projectAccess({ ...base, viewerId: "u1", link: linked })).toBe("owner");
   });
 
   it("checks public token shape", () => {
