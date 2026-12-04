@@ -2,6 +2,7 @@ import { Button } from "@pubcommand/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { calendarPage } from "@/features/calendar/context";
+import { BrandScopeSwitch } from "@/features/calendar/scope-switch";
 import { calendarBrands, itemHref } from "@/features/calendar/scope";
 import { listChannels, listPublications, loadRange } from "@/features/calendar/data";
 import { PostStatsChip, PubChip, StageDot, StageLegend } from "@/features/calendar/ui";
@@ -76,6 +77,7 @@ export default async function CalendarPage({ params, searchParams }: { params: P
         </div>
         <form action="/editorial/calendar" className="flex flex-wrap gap-2">
           <input type="hidden" name="month" value={month} />
+          {scope.canAll ? <BrandScopeSwitch all={scope.all} brandName={ctx.brand.name} /> : null}
           <select name="show" defaultValue={show} className="pc-control" aria-label="Show">
             <option value="all">Events and issues</option>
             <option value="events">Events</option>

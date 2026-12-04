@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Flash } from "@/components/ui";
 import { calendarPage } from "@/features/calendar/context";
 import { listPublications } from "@/features/calendar/data";
+import { BrandScopeSwitch } from "@/features/calendar/scope-switch";
 import { calendarBrands, itemHref } from "@/features/calendar/scope";
 import { LinkButton, PubChip } from "@/features/calendar/ui";
 import { listProjects, type ProjectListRow } from "@/features/promo-projects/data";
@@ -61,8 +62,14 @@ export default async function PromoProjectsPage({ params, searchParams }: { para
       <h3 id={`sec-${section.key}`} className="flex items-center gap-2 px-4 py-3 font-semibold">
         {section.label} <span className="rounded-full bg-canvas px-2 py-0.5 text-xs font-medium text-muted">{section.rows.length}</span>
       </h3>
-      {/* relative: keeps the screen-reader-only "Open" header inside the scroll box on phones. */}
-      <div className="relative overflow-x-auto">
+      {/* Phones: one small card per project. */}
+      <ul className="divide-y divide-line border-t border-line sm:hidden">
+        {section.rows.map((r) => (
+          <ProjectCard key={r.id} row={r} color={r.pubCode ? pubColor.get(r.pubCode) : undefined} href={itemHref("project", r.id, r.brandId, ctx.brand.id)} brand={scope.all ? scope.nameOf(r.brandId) : null} />
+        ))}
+      </ul>
+      {/* relative: keeps the screen-reader-only "Open" header inside the scroll box. */}
+      <div className="relative hidden overflow-x-auto sm:block">
         <table className="w-full min-w-[960px] table-fixed text-sm">
           <thead className="border-y border-line bg-canvas text-left text-xs uppercase tracking-wide text-muted">
             <tr>
@@ -107,6 +114,7 @@ export default async function PromoProjectsPage({ params, searchParams }: { para
         <input type="hidden" name="f" value="1" />
         {query.sort ? <input type="hidden" name="sort" value={sort.by} /> : null}
         {query.dir ? <input type="hidden" name="dir" value={sort.dir} /> : null}
+        {scope.canAll ? <BrandScopeSwitch all={scope.all} brandName={ctx.brand.name} /> : null}
         <Input name="q" defaultValue={query.q ?? ""} placeholder="Search promos, copywriters, gurus" aria-label="Search" className="w-full sm:w-72" />
         <select name="pub" defaultValue={query.pub ?? ""} aria-label="Publication" className="pc-control">
           <option value="">Publication: all</option>
@@ -152,15 +160,41 @@ export default async function PromoProjectsPage({ params, searchParams }: { para
   );
 }
 
+function StagePill({ stage }: { stage: ProjectListRow["stage"] }) {
+  return (
+    <span className="whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold" style={{ background: `${stage.color}1f`, color: stage.color }}>
+      {stage.name}
+    </span>
+  );
+}
+
+function ProjectCard({ row, color, href, brand }: { row: ProjectListRow; color?: string; href: string; brand: string | null }) {
+  const date = projectDate(row);
+  return (
+    <li>
+      <Link href={href} className="block px-4 py-3 hover:bg-canvas">
+        <span className="block break-words font-medium [overflow-wrap:anywhere]">{row.title}</span>
+        <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+          <StagePill stage={row.stage} />
+          <span className="tabular-nums">
+            {date.day ? fmtDayFull(date.day) : "No date"}
+            {date.day && date.estimated ? <span className="ml-1 rounded bg-[#fef0c7] px-1 text-[11px] font-semibold text-[#93370d]">est.</span> : null}
+          </span>
+          {row.pubCode ? <PubChip code={row.pubCode} color={color} /> : row.pubName ? <span>{row.pubName}</span> : null}
+          {brand ? <span className="rounded-full bg-canvas px-2 py-0.5 font-medium">{brand}</span> : null}
+        </span>
+      </Link>
+    </li>
+  );
+}
+
 function ProjectRow({ row, color, href, brand }: { row: ProjectListRow; color?: string; href: string; brand: string | null }) {
   const date = projectDate(row);
   return (
     <tr className="border-b border-line last:border-0">
       <td className="whitespace-nowrap px-3 py-2.5">{row.pubCode ? <PubChip code={row.pubCode} color={color} /> : <span className="text-muted">{row.pubName ?? "—"}</span>}</td>
       <td className="px-3 py-2.5">
-        <span className="whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold" style={{ background: `${row.stage.color}1f`, color: row.stage.color }}>
-          {row.stage.name}
-        </span>
+        <StagePill stage={row.stage} />
       </td>
       <td className="whitespace-nowrap px-3 py-2.5 tabular-nums">
         {date.day ? fmtDayFull(date.day) : "—"}

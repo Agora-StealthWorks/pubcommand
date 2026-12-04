@@ -16,21 +16,20 @@ export function CalendarSubtitle({ all, brandName, orgName }: { all: boolean; br
 }
 
 /**
- * "<brand> / All brands in this organization", drawn by the Calendar layout. Read in the browser (layouts are
- * not re-rendered on navigation) so it shows only on the views it changes. Plain links: the switch sets a cookie
- * through /editorial/scope and comes back with a full page load.
+ * "<brand> | All brands", drawn first in the filter bar of the views it changes (List, Calendar, Timeline, Promo
+ * projects), and only when the person may read more than one brand. Plain links: the switch sets a cookie through
+ * /editorial/scope and comes back with a full page load.
  */
 export function BrandScopeSwitch({ all, brandName }: { all: boolean; brandName: string }) {
-  if (!useScopedView()) return null;
   const on = "bg-[#eef4ff] text-accent";
   const off = "text-muted hover:text-ink";
   return (
-    <div className="mb-3 inline-flex max-w-full rounded-lg border border-line bg-white p-1 text-sm" role="group" aria-label="Brands shown">
-      <a href="/editorial/scope?all=0" aria-current={all ? undefined : "true"} className={`inline-flex min-h-9 min-w-0 items-center truncate rounded-md px-3 font-medium ${all ? off : on}`}>
+    <div className="inline-flex max-w-full rounded-md border border-line bg-white p-0.5 text-sm" role="group" aria-label="Brands shown">
+      <a href="/editorial/scope?all=0" aria-current={all ? undefined : "true"} className={`inline-flex min-h-9 min-w-0 max-w-[12rem] items-center truncate rounded px-2.5 font-medium ${all ? off : on}`}>
         {brandName}
       </a>
-      <a href="/editorial/scope?all=1" aria-current={all ? "true" : undefined} className={`inline-flex min-h-9 shrink-0 items-center rounded-md px-3 font-medium ${all ? on : off}`}>
-        All brands in this organization
+      <a href="/editorial/scope?all=1" aria-current={all ? "true" : undefined} className={`inline-flex min-h-9 shrink-0 items-center rounded px-2.5 font-medium ${all ? on : off}`}>
+        All brands
       </a>
     </div>
   );

@@ -34,6 +34,9 @@ Step 3 of the Calendar redo. Full description: `modules/editorial/README.md` ("P
   targeted date marked "est."; Idea, Complete, Tabled and Cancelled projects and removed projects are left out.
   Switched-over projects keep their old calendar promo's UID, so synced calendars do not get a second copy. Project
   saves, stage moves and removals ask synced calendars to update.
+- **Simpler screens**: on phones the board shows one card per project; the **All brands** switch sits in each view's
+  filter bar; the project page's **Move to** list moves at once; Drafts sits last on the project page until draft copy
+  ships, and Settings → Calendar hides "Analyze the newest draft automatically" until then (`PROMO_DRAFTS_ENABLED`).
 - **CUB Collector**: new rounds link a promo project (`promo_project_id`); the picker lists the brand's open projects.
 - **Brain**: each project whose promo is live has a Brain note `promo-project:<id>` (planning facts, never draft
   copy), refreshed after each change. A draft promo's project is not taught until the promo is live.

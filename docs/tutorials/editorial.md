@@ -83,7 +83,7 @@ A promo that starts from a copy platform gets its project by itself when the pla
 
 ## Work on a promo project
 
-- **Move it to another stage:** pick the stage in **Move to** at the top and click **Move**. The move is added to the **History**.
+- **Move it to another stage:** pick the stage in the **Move to** list at the top. It moves at once, and the move is added to the **History**.
 - **Change the details:** click **Edit**, change the title, publication, gurus, dates or links, and click **Save**.
 - **Add people:** under **People**, pick a person and their part (copywriter, editor or shared with) and click **Add**. Click **✕** to take someone off.
 - **Copy platform** lists every version sent from Copy tools. Click **Open** to read one.
@@ -138,7 +138,7 @@ Google or Apple Calendar".
 | --- | --- |
 | I changed one issue and others changed too | You chose "this and the following". Edit again and choose "just this one". |
 | A publication is missing from the picker | Publications come from your organization's publications. Ask an admin to add it. |
-| I can't find a promo project | Untick **Upcoming only**: finished and parked projects are hidden while it is on. Or switch to **All brands in this organization**. |
+| I can't find a promo project | Untick **Upcoming only**: finished and parked projects are hidden while it is on. Or click **All brands** in the filter bar. |
 | The calendar is crowded | Tick **Hide recurring events** or **Upcoming / active only**. |
 | I don't see Analytics, What's Working or Send stats | They use Reporting's data. Ask an admin for access to **Reporting**. They show for finance and health brands only; the brand type is set in organization **Settings → Brands**. |
 | An issue has no send stats | Stats arrive the morning after the send. Check the issue's mail date and publication match the send. |

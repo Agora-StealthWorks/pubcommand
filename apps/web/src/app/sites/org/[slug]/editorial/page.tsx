@@ -6,6 +6,7 @@ import { quickAddAction } from "@/features/calendar/actions";
 import { calendarPage } from "@/features/calendar/context";
 import { feedItems, listChannels, listPublications, loadRange } from "@/features/calendar/data";
 import { loadOptions } from "@/features/calendar/options";
+import { BrandScopeSwitch } from "@/features/calendar/scope-switch";
 import { calendarBrands, itemHref } from "@/features/calendar/scope";
 import { PostStatsChip, SendStatsChip, StageDot } from "@/features/calendar/ui";
 import { statsForIssues } from "@/features/calendar/send-stats";
@@ -119,6 +120,7 @@ export default async function RunningListPage({ params, searchParams }: { params
         {offset ? <input type="hidden" name="week" value={offset} /> : null}
         <div className="flex flex-wrap items-center gap-2">
           <Input name="q" defaultValue={query.q ?? ""} placeholder="Search" aria-label="Search" className="w-full sm:w-56" />
+          {scope.canAll ? <BrandScopeSwitch all={scope.all} brandName={ctx.brand.name} /> : null}
           <select name="kind" defaultValue={kind} aria-label="Events or issues" className="pc-control">
             <option value="all">Events and issues</option>
             <option value="event">Events only</option>

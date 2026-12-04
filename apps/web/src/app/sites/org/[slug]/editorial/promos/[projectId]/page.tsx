@@ -4,7 +4,8 @@ import { notFound, redirect } from "next/navigation";
 import { Flash } from "@/components/ui";
 import { calendarPage } from "@/features/calendar/context";
 import { LinkButton, PubChip, Section } from "@/features/calendar/ui";
-import { addProjectPersonAction, moveProjectStageAction, removeProjectAction, removeProjectPersonAction } from "@/features/promo-projects/actions";
+import { addProjectPersonAction, removeProjectAction, removeProjectPersonAction } from "@/features/promo-projects/actions";
+import { StageSelect } from "@/features/promo-projects/stage-select";
 import { loadProject, projectForCalendarPromo, projectMembers } from "@/features/promo-projects/data";
 import { historyLine } from "@/features/promo-projects/history";
 import { fmtDayFull, todayIn } from "../../../../../../../../../../modules/editorial/dates";
@@ -69,19 +70,7 @@ export default async function PromoProjectPage({ params, searchParams }: { param
         </div>
         {ctx.canWrite ? (
           <div className="flex flex-wrap items-center gap-2">
-            <form action={moveProjectStageAction} className="flex items-center gap-2">
-              <input type="hidden" name="projectId" value={p.id} />
-              <select name="stageId" defaultValue={stage.id} aria-label="Move to stage" className="pc-control min-h-11">
-                {stages.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    Move to: {s.name}
-                  </option>
-                ))}
-              </select>
-              <Button type="submit" variant="secondary">
-                Move
-              </Button>
-            </form>
+            <StageSelect projectId={p.id} current={stage.id} stages={stages.map((x) => ({ id: x.id, name: x.name }))} />
             <LinkButton href={`/editorial/promos/${p.id}/edit`}>Edit</LinkButton>
           </div>
         ) : null}
@@ -103,12 +92,8 @@ export default async function PromoProjectPage({ params, searchParams }: { param
       </ol>
       {at < 0 ? <p className="text-sm text-muted">This project is in {stage.name} (a closed stage).</p> : null}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="min-w-0 space-y-4">
-          <Section title="Drafts" action={<span className="text-xs text-muted">{promo.lifecycle === "draft" ? "Draft promo" : "Live promo"}</span>}>
-            <p className="text-sm text-muted">Draft copy (coming next): upload drafts, score each one with the Promo Analyzer, and launch the chosen one.</p>
-          </Section>
-
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_1fr]">
+        <div className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-1">
           <Section
             title="Copy platform"
             action={
@@ -197,21 +182,9 @@ export default async function PromoProjectPage({ params, searchParams }: { param
               {!date.day && !loaded.events.length && !loaded.issues.length ? <li className="py-2 text-muted">Nothing on the calendar yet. Link events and issues to this project from their forms.</li> : null}
             </ul>
           </Section>
-
-          <Section title="History">
-            <ul className="space-y-2 text-sm">
-              {loaded.activity.map((a) => (
-                <li key={a.id} className="grid grid-cols-[110px_minmax(0,1fr)] gap-2">
-                  <span className="text-muted">{when(a.createdAt)}</span>
-                  <span className="break-words [overflow-wrap:anywhere]">{historyLine(a, name(a.actorId))}</span>
-                </li>
-              ))}
-              {loaded.activity.length === 0 ? <li className="text-muted">No history yet.</li> : null}
-            </ul>
-          </Section>
         </div>
 
-        <aside className="min-w-0 space-y-4">
+        <aside className="min-w-0 space-y-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
           <Section title="Dates">
             <dl className="space-y-2 text-sm">
               {dates.map(([label, value, est]) => (
@@ -325,6 +298,25 @@ export default async function PromoProjectPage({ params, searchParams }: { param
             </form>
           ) : null}
         </aside>
+
+        {/* Phones: Dates and People come before History; Drafts last until draft copy ships. */}
+        <div className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-2">
+          <Section title="History">
+            <ul className="space-y-2 text-sm">
+              {loaded.activity.map((a) => (
+                <li key={a.id} className="grid grid-cols-[110px_minmax(0,1fr)] gap-2">
+                  <span className="text-muted">{when(a.createdAt)}</span>
+                  <span className="break-words [overflow-wrap:anywhere]">{historyLine(a, name(a.actorId))}</span>
+                </li>
+              ))}
+              {loaded.activity.length === 0 ? <li className="text-muted">No history yet.</li> : null}
+            </ul>
+          </Section>
+
+          <Section title="Drafts" action={<span className="text-xs text-muted">{promo.lifecycle === "draft" ? "Draft promo" : "Live promo"}</span>}>
+            <p className="text-sm text-muted">Draft copy (coming next): upload drafts, score each one with the Promo Analyzer, and launch the chosen one.</p>
+          </Section>
+        </div>
       </div>
     </div>
   );

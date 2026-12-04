@@ -27,6 +27,13 @@ duplicate promos, NULL writers; stage settings lock and handle deleted projects 
 the registry and audited; CUB on projects; `calendar/promos.ts` removed; Brain note per live project; brand fold drops
 a brand's own stages.
 
+## After steps 8 and 9 merged
+
+Merged main (calendar sync #173, Planner #175). `features/calendar/sync/launches.ts` now reads promo projects
+(switched-over projects keep their old calendar promo id as UID; links open the project), and project saves call
+`syncCalendarsSoon`. UI review: phone cards on the board, the All brands switch in each view's filter bar, Move to
+submits on change, Drafts last on the project page, auto-analyze hidden behind `PROMO_DRAFTS_ENABLED`.
+
 ## Lesson
 
 - In plpgsql, `text_array || 'literal'` is ambiguous (Postgres reads the literal as an array): cast it,
@@ -35,3 +42,5 @@ a brand's own stages.
   check `@@map` before writing raw SQL in a migration.
 - In a worktree-isolated agent, compound shell commands with heredocs or bracketed paths are refused: write files with
   the Write tool or run a Python script saved in the scratchpad.
+- After merging main with new workspace package exports (`@pubcommand/market/holidays`), run `pnpm install` before
+  typecheck, or the new import paths do not resolve.

@@ -8,6 +8,7 @@ import { defaultStagesAction, ownStagesAction, resetCopyEmailAction, saveCopyEma
 import { calendarSettingsContext, settingsBrand } from "@/features/promo-projects/settings-context";
 import { PLATFORM_MERGE_FIELDS } from "../../../../../../../../../modules/copy-tools/platform";
 import { effectiveStages, mapStagesByName } from "../../../../../../../../../modules/editorial/projects";
+import { PROMO_DRAFTS_ENABLED } from "../../../../../../../../../modules/editorial/features";
 
 export const metadata = { title: "Calendar settings" };
 
@@ -107,7 +108,7 @@ export default async function CalendarSettingsPage({ params, searchParams }: { p
                       <th className="px-3 py-2 text-center font-medium">Launches the promo (only one)</th>
                       <th className="px-3 py-2 text-center font-medium">Opens the copy to the team</th>
                       <th className="whitespace-nowrap px-3 py-2 text-center font-medium">Closed</th>
-                      <th className="px-3 py-2 text-center font-medium">Analyze the newest draft automatically</th>
+                      {PROMO_DRAFTS_ENABLED ? <th className="px-3 py-2 text-center font-medium">Analyze the newest draft automatically</th> : null}
                       <th className="px-3 py-2 font-medium">Remove</th>
                     </tr>
                   </thead>
@@ -116,6 +117,8 @@ export default async function CalendarSettingsPage({ params, searchParams }: { p
                       <tr key={s?.id ?? "new"} className="border-b border-line last:border-0">
                         <td className="px-3 py-2">
                           <input type="hidden" name={`id_${i}`} value={s?.id ?? ""} />
+                          {/* "Analyze automatically" is hidden until drafts ship: keep the saved setting. */}
+                          {!PROMO_DRAFTS_ENABLED && s?.autoAnalyze ? <input type="hidden" name={`auto_${i}`} value="1" /> : null}
                           <input type="number" name={`order_${i}`} defaultValue={i + 1} min={1} max={99} aria-label="Order" className="pc-control w-16" />
                         </td>
                         <td className="px-3 py-2">
@@ -133,9 +136,11 @@ export default async function CalendarSettingsPage({ params, searchParams }: { p
                         <td className="px-3 py-2 text-center">
                           <input type="checkbox" name={`closed_${i}`} value="1" defaultChecked={Boolean(s?.isClosed)} aria-label="Closed" className={check} />
                         </td>
-                        <td className="px-3 py-2 text-center">
-                          <input type="checkbox" name={`auto_${i}`} value="1" defaultChecked={Boolean(s?.autoAnalyze)} aria-label="Analyze automatically" className={check} />
-                        </td>
+                        {PROMO_DRAFTS_ENABLED ? (
+                          <td className="px-3 py-2 text-center">
+                            <input type="checkbox" name={`auto_${i}`} value="1" defaultChecked={Boolean(s?.autoAnalyze)} aria-label="Analyze automatically" className={check} />
+                          </td>
+                        ) : null}
                         <td className="px-3 py-2">
                           {s ? (
                             <div className="group/remove flex flex-col gap-1">

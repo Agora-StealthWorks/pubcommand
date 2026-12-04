@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { TableScroll } from "@/components/table-scroll";
 import { calendarPage } from "@/features/calendar/context";
+import { BrandScopeSwitch } from "@/features/calendar/scope-switch";
 import { calendarBrands, itemHref } from "@/features/calendar/scope";
 import { listChannels, listPublications, loadRange } from "@/features/calendar/data";
 import { PubChip, StageLegend } from "@/features/calendar/ui";
@@ -51,6 +52,7 @@ export default async function TimelinePage({ params, searchParams }: { params: P
         </div>
         <form action="/editorial/timeline" className="flex flex-wrap gap-2">
           <input type="hidden" name="start" value={start} />
+          {scope.canAll ? <BrandScopeSwitch all={scope.all} brandName={ctx.brand.name} /> : null}
           <select name="weeks" defaultValue={String(weeks)} className="pc-control" aria-label="Range">
             {SPANS.map((n) => (
               <option key={n} value={n}>

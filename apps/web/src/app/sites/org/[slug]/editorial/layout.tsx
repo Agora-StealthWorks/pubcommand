@@ -7,7 +7,7 @@ import { TabLink } from "@/components/tab-link";
 import { showsTickers } from "@/features/calendar/tickers";
 import { calendarBrands } from "@/features/calendar/scope";
 import { sendStatsAccess } from "@/features/calendar/send-stats-access";
-import { BrandScopeSwitch, CalendarSubtitle } from "@/features/calendar/scope-switch";
+import { CalendarSubtitle } from "@/features/calendar/scope-switch";
 import { CUB_COLLECTOR_ENABLED } from "../../../../../../../../modules/editorial/features";
 
 const ALL_TABS: readonly (readonly [string, string, boolean])[] = [
@@ -63,7 +63,6 @@ export default async function MarketingCalendarLayout({ children, params }: { ch
           </div>
         ) : null}
       </div>
-      {scope.canAll ? <BrandScopeSwitch all={scope.all} brandName={ctx.brand.name} /> : null}
       <nav className="-mx-1 mb-5 flex gap-1 overflow-x-auto border-b border-line" aria-label="Calendar sections">
         {tabs.map(([href, label]) => (
           <TabLink key={href} href={href} group={group} className="inline-flex min-h-11 shrink-0 items-center border-b-2 px-3 text-sm font-medium" activeClassName="border-accent text-accent" inactiveClassName="border-transparent text-muted hover:text-ink">

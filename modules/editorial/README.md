@@ -1,6 +1,6 @@
 # Calendar
 
-Module id and route stay `editorial` / `/editorial`. One calendar per brand: live events, editorial issues and the brand's promo projects (the promo pipeline). People who see more than one brand can switch the list, calendar, timeline and Promo projects views to **All brands in this organization**.
+Module id and route stay `editorial` / `/editorial`. One calendar per brand: live events, editorial issues and the brand's promo projects (the promo pipeline). People who see more than one brand can switch the list, calendar, timeline and Promo projects views to **All brands** (in each view's filter bar).
 
 | | |
 | --- | --- |
@@ -58,10 +58,11 @@ the organization and change only with "Can make admin changes".
 
 | Flag | What it hides | Also re-add |
 | --- | --- | --- |
+| `PROMO_DRAFTS_ENABLED` | Settings → Calendar's "Analyze the newest draft automatically" column (a saved setting is kept) | — |
 | `CUB_COLLECTOR_ENABLED` | CUB Collector tab, `/editorial/cub*` pages and file routes, public `/p/cub/*` reviewer/owner pages and routes (404), Setup → Emails (CUB emails only), CUB actions | `editorialCubEmails` in `apps/web/src/jobs/index.ts` |
 
-Nav now: List · Calendar · Timeline · Analytics · What's Working · Send stats · Promos · Tickers (finance brands) ·
-Setup. Analytics, What's Working and Send stats show only to people who can open Reporting.
+Nav now: List · Calendar · Timeline · Analytics · What's Working · Send stats · Promo projects · Planner · Tickers
+(finance brands) · Setup. Analytics, What's Working and Send stats show only to people who can open Reporting.
 
 ## Send stats, Analytics and What's Working (from Reporting)
 
@@ -115,7 +116,8 @@ Every promo from idea to launch is a **promo project** (`promo_projects`, one pe
 holds the title, publication and gurus (one record); the project holds the stage, people, dates, links and notes.
 Tables, rules and privacy: `docs/DATA-MODEL.md` ("Promo projects, drafts and Copy tools").
 
-- **Promo projects board** `/editorial/promos`: grouped by the publication's type in the registry (Front-end,
+- **Promo projects board** `/editorial/promos` (a table; on phones one small card per project with title, stage, date
+  and publication): grouped by the publication's type in the registry (Front-end,
   Back-end…, then Other and **Planned re-leads**: format "Re-lead" or a stage starting with "Re-lead"), then the
   **Idea backlog** (projects in the first stage of the list, plus Tabled when "Upcoming only" is off). Search,
   publication filter, "Upcoming only" (on by default: hides closed stages) and sortable columns (pub, stage, launch
@@ -124,11 +126,12 @@ Tables, rules and privacy: `docs/DATA-MODEL.md` ("Promo projects, drafts and Cop
 - **New promo project** `/editorial/promos/new`: creates a draft promo (own organization only, never in the Brain)
   and its project in the chosen stage, owned by the person creating it, with copywriters (members with the
   Copywriter role are listed first). Projects started from a copy platform are made by Copy tools when it is sent.
-- **Project page** `/editorial/promos/<projectId>`: publication, stage, title and gurus; **Move to** a stage (audited
-  `promo_project.stage_changed`, added to the history); the stage stepper; Drafts (placeholder: "Draft copy (coming
-  next)"); copy platform versions (open in Copy tools); research projects; launch event, events and issues linked to
-  it; history; dates; people (owner, copywriters, shared with; add and remove); **Edit** and **Take this project off
-  the Calendar** (soft delete; the promo stays). A project in another brand opens after switching brand
+- **Project page** `/editorial/promos/<projectId>`: publication, stage, title and gurus; the **Move to** list moves
+  the project as soon as a stage is picked (a Move button without JavaScript; audited `promo_project.stage_changed`,
+  added to the history); the stage stepper; copy platform versions (open in Copy tools); research projects; launch
+  event, events and issues linked to it; dates; people (owner, copywriters, shared with; add and remove); history;
+  Drafts last (placeholder: "Draft copy (coming next)"). On phones Dates and People come before History. **Edit**
+  and **Take this project off the Calendar** (soft delete; the promo stays). A project in another brand opens after switching brand
   (`/editorial/open`).
 - **Launch event**: one Sales event per project, made once when the project is past the Idea stage, open (or at the
   launch stage) and has a launch or targeted date; while it exists its name, date and hosts follow the project;
