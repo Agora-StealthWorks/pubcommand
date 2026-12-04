@@ -24,8 +24,6 @@ export async function teachIssue(input: { organizationId: string; brandId: strin
       subjectLines: issue.subjectLines,
       offer: issue.offer,
       notes: issue.notes,
-      // Send results reach the Brain from Reporting → Mailings (mailings-teach), not from the issue note.
-      stats: null,
     });
     await teachBrain({
       organizationId: input.organizationId,

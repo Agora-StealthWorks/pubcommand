@@ -109,9 +109,9 @@ export function sumSends(sends: Pick<MailingSendRow, "mailed" | "opens" | "click
 }
 
 /** Group matched sends by issue. */
-export function sendsByIssue(sends: MailingSendRow[], matches: SendMatch[]): Map<string, MailingSendRow[]> {
+export function sendsByIssue<T extends MailingSendRow>(sends: T[], matches: SendMatch[]): Map<string, T[]> {
   const byId = new Map(sends.map((s) => [s.id, s]));
-  const out = new Map<string, MailingSendRow[]>();
+  const out = new Map<string, T[]>();
   for (const m of matches) {
     const send = byId.get(m.sendId);
     if (send) out.set(m.issueId, [...(out.get(m.issueId) ?? []), send]);

@@ -6,12 +6,13 @@ import { deleteIssueAction, issueAssistAction } from "@/features/calendar/action
 import { AssistPanel } from "@/features/calendar/assist-panel";
 import { calendarPage } from "@/features/calendar/context";
 import { listPublications, loadIssue } from "@/features/calendar/data";
-import { count, ExternalLink, LinkButton, money, pct, PromoLine, PubChip, Section, Stat } from "@/features/calendar/ui";
+import { count, ExternalLink, LinkButton, PromoLine, PubChip, Section, Stat } from "@/features/calendar/ui";
 import { findPromo } from "@/features/calendar/promos";
 import { issueSendStats } from "@/features/calendar/send-stats";
 import { sendStatsAccess } from "@/features/calendar/send-stats-access";
 import { statsForCalendarIssues } from "@/features/miniblog/stats";
 import { LINK_KIND_LABEL, byKind, formatPct } from "../../../../../../../../../../modules/miniblog/stats";
+import { formatStat } from "../../../../../../../../../../modules/editorial/analytics";
 import { fmtDayFull, todayIn } from "../../../../../../../../../../modules/editorial/dates";
 
 export default async function IssuePage({
@@ -92,12 +93,12 @@ export default async function IssuePage({
           {sent ? (
             <>
               <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                <Stat label="Mailed" value={count(sent.stats.mailed)} />
-                <Stat label="Open rate" value={pct(sent.stats.openRate)} />
-                <Stat label="Click rate" value={pct(sent.stats.clickRate)} />
-                <Stat label="Click-to-open" value={pct(sent.stats.clickToOpen)} />
-                <Stat label="Revenue" value={money(sent.stats.revenueCents / 100)} />
-                <Stat label="Revenue / 1,000 mailed" value={money(sent.stats.rpmCents == null ? null : sent.stats.rpmCents / 100)} />
+                <Stat label="Mailed" value={formatStat(sent.stats.mailed, "count")} />
+                <Stat label="Open rate" value={formatStat(sent.stats.openRate, "pct")} />
+                <Stat label="Click rate" value={formatStat(sent.stats.clickRate, "pct")} />
+                <Stat label="Click-to-open" value={formatStat(sent.stats.clickToOpen, "pct")} />
+                <Stat label="Revenue" value={formatStat(sent.stats.revenueCents / 100, "usd")} />
+                <Stat label="Revenue / 1,000 mailed" value={formatStat(sent.stats.rpmCents == null ? null : sent.stats.rpmCents / 100, "usd")} />
               </dl>
               <ul className="mt-3 space-y-1 text-sm">
                 {sent.sends.map((send) => (

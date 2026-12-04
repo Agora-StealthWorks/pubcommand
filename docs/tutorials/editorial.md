@@ -70,7 +70,7 @@ Results come by themselves from **Reporting → Mailings** (the daily mailing sh
 
 **Tips**
 
-- A send shows **No issue**? Add the issue for that day, or check its date and publication.
+- A send shows **No issue**? Click **Add issue** next to it: the new issue opens with that date and publication filled in. Or check the date and publication of the issue you already have.
 - No sends at all for a publication? It needs to be linked in the **Publications** registry. Ask an admin.
 - Rates are worked out from the totals, so a big send counts more than a small one.
 
@@ -83,6 +83,6 @@ An AI assistant connected to PubCommand (see **AI Agents MCP**) can also add, mo
 | I changed one issue and others changed too | You chose "this and the following". Edit again and choose "just this one". |
 | A publication is missing from the picker | Publications come from Publication Setup. Ask an admin to add it. |
 | The calendar is crowded | Tick **Hide recurring events** or **Upcoming / active only**. |
-| I don't see Analytics, What's Working or Send stats | They use Reporting's data. Ask an admin for access to **Reporting**. They show for finance and health brands only. |
+| I don't see Analytics, What's Working or Send stats | They use Reporting's data. Ask an admin for access to **Reporting**. They show for finance and health brands only; the brand type is set in organization **Settings → Brands**. |
 | An issue has no send stats | Stats arrive the morning after the send. Check the issue's mail date and publication match the send. |
 | Where did Setup → Airtable go? | The Airtable sync was removed. Your calendar data stays as it is. |

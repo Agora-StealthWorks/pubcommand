@@ -10,13 +10,8 @@ import { addDays, weekday } from "./dates";
 export type Grain = "week" | "month" | "quarter";
 export const GRAINS: Grain[] = ["week", "month", "quarter"];
 
-/** One send's counts, summed into buckets. Revenue in dollars. */
+/** Sends' counts for one day and publication (summed in SQL), summed again into buckets. Revenue in dollars. */
 export type SendRow = { day: string; pub: string; sends: number; mailed: number; opens: number; clicks: number; revenue: number };
-
-/** A Reporting mailing send (counts as saved; revenue in cents) → a row to roll up. */
-export function toSendRow(s: { day: string; pubCode: string; mailed: number; opens: number; clicks: number; revenueCents: number }): SendRow {
-  return { day: s.day, pub: s.pubCode, sends: 1, mailed: s.mailed, opens: s.opens, clicks: s.clicks, revenue: s.revenueCents / 100 };
-}
 
 /** The bucket a day falls in: Monday-start week, "YYYY-MM", or "YYYY-Qn". */
 export function bucketOf(day: string, grain: Grain): string {
@@ -120,9 +115,22 @@ export function niceTicks(values: number[], fromZero: boolean, count = 4): numbe
   return ticks;
 }
 
-export function formatStat(value: number | null, unit: "pct" | "usd" | "count"): string {
+/**
+ * The Calendar's one number format: rates with one decimal (24.8%), money in whole dollars with thousands
+ * separators ($1,235), counts with separators. `digits` overrides the decimals (chart axis ticks only).
+ */
+export function formatStat(value: number | null, unit: "pct" | "usd" | "count", digits?: number): string {
   if (value == null || !Number.isFinite(value)) return "—";
-  if (unit === "pct") return `${(value * 100).toFixed(value * 100 >= 10 ? 1 : 2)}%`;
-  if (unit === "usd") return value >= 1000 ? `$${Math.round(value).toLocaleString("en-US")}` : `$${value.toFixed(2)}`;
+  if (unit === "pct") return `${(value * 100).toFixed(digits ?? 1)}%`;
+  if (unit === "usd") return `$${value.toLocaleString("en-US", { minimumFractionDigits: digits ?? 0, maximumFractionDigits: digits ?? 0 })}`;
   return Math.round(value).toLocaleString("en-US");
+}
+
+/** Decimals an axis needs so neighbouring ticks never print the same label (at least the usual format's). */
+export function tickDigits(ticks: number[], unit: "pct" | "usd" | "count"): number | undefined {
+  if (unit === "count" || ticks.length < 2) return undefined;
+  const step = Math.abs(ticks[1]! - ticks[0]!) * (unit === "pct" ? 100 : 1);
+  if (!step) return undefined;
+  const decimals = (Number(step.toPrecision(6)).toString().split(".")[1] ?? "").length;
+  return Math.max(unit === "pct" ? 1 : 0, Math.min(decimals, 4));
 }

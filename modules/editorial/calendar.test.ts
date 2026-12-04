@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bucketOf, niceTicks, rollup, toSendRow, totals, type SendRow } from "./analytics";
+import { bucketOf, formatStat, niceTicks, rollup, totals, type SendRow } from "./analytics";
 import { averageScores, defaultDeadline, parseScore, toZonedInput, zipEntryNames, zonedToUtc } from "./cub";
 import { addMonths, monthGrid } from "./dates";
 import { manifest } from "./manifest";
@@ -244,9 +244,9 @@ describe("send stats from Reporting's mailing sends", () => {
 
 describe("analytics", () => {
   const rows: SendRow[] = [
-    toSendRow({ day: "2026-11-02", pubCode: "A", mailed: 100000, opens: 50000, clicks: 5000, revenueCents: 100000 }),
-    toSendRow({ day: "2026-11-04", pubCode: "B", mailed: 1000, opens: 100, clicks: 10, revenueCents: 0 }),
-    toSendRow({ day: "2026-12-01", pubCode: "A", mailed: 2000, opens: 600, clicks: 20, revenueCents: 5000 }),
+    { day: "2026-11-02", pub: "A", sends: 1, mailed: 100000, opens: 50000, clicks: 5000, revenue: 1000 },
+    { day: "2026-11-04", pub: "B", sends: 1, mailed: 1000, opens: 100, clicks: 10, revenue: 0 },
+    { day: "2026-12-01", pub: "A", sends: 2, mailed: 2000, opens: 600, clicks: 20, revenue: 50 },
   ];
 
   it("weights rates by send size instead of averaging percentages", () => {
@@ -269,8 +269,13 @@ describe("analytics", () => {
     expect(totals(rows, ["A"]).mailed).toBe(102000);
   });
 
-  it("turns a mailing send into a row, revenue in dollars", () => {
-    expect(rows[2]).toEqual({ day: "2026-12-01", pub: "A", sends: 1, mailed: 2000, opens: 600, clicks: 20, revenue: 50 });
+  it("counts summed sends and formats rates with one decimal and money in whole dollars", () => {
+    expect(totals(rows).sends).toBe(4);
+    expect(formatStat(0.2484, "pct")).toBe("24.8%");
+    expect(formatStat(0.0123, "pct")).toBe("1.2%");
+    expect(formatStat(1234.56, "usd")).toBe("$1,235");
+    expect(formatStat(9.9, "usd")).toBe("$10");
+    expect(formatStat(0.00375, "pct", 2)).toBe("0.38%");
   });
 
   it("makes axis ticks that never go negative", () => {

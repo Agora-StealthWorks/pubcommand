@@ -146,11 +146,16 @@ export function PromoLine({ promo, stage = true }: { promo: { id: string; name: 
 }
 
 /** Analytics, What's Working and Send stats when the person cannot open Reporting (its data is the source). */
-export function NoSendData({ reason }: { reason: string }) {
+export function NoSendData({ reason, fix }: { reason: string; fix: "brand" | "access" }) {
   return (
     <div className="max-w-2xl rounded-xl border border-line bg-white p-5 text-sm">
       <p className="font-semibold">Send stats come from the Reporting app.</p>
-      <p className="mt-1 text-muted">{reason} Ask an admin for access to Reporting to see send stats here.</p>
+      <p className="mt-1 text-muted">
+        {reason}{" "}
+        {fix === "brand"
+          ? "The brand type (finance or health) is set in organization Settings → Brands."
+          : "Ask an admin for access to Reporting to see send stats here."}
+      </p>
     </div>
   );
 }

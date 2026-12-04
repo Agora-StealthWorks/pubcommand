@@ -28,6 +28,13 @@ apps: [editorial, reporting]
   `editorial.airtable-sync` job, `modules/editorial/airtable.ts`, `features/calendar/airtable-sync.ts` and their tests.
   Trash no longer writes Airtable tombstones. Columns and tables (`airtable_id`, `calendar_airtable_connections`,
   `calendar_sync_log`) stay, unread. Track Record's Airtable code is unchanged.
+- **Bounded reads.** Issue stats (issue page, List chip, What's Working) read only the sends on those issues' own
+  (publication, day) keys; Analytics is summed in SQL by day and publication (`brandDailyTotals`); the Send stats list
+  reads the newest 5,000 sends at most (with a note) and pages 100 at a time. A registry publication tagged to another
+  brand of the same organization never counts for this brand.
+- **One number format** (`formatStat`): rates with one decimal, money in whole dollars. Send stats uses the same period
+  select as Analytics; a "No issue" send has an **Add issue** link (date and publication filled in) for people who can
+  edit. When the brand is neither finance nor health, the pages point to organization Settings → Brands.
 - Brain notes for issues no longer carry send numbers (send results reach the Brain from Reporting's `mailings.teach`);
   the agent tool `calendar_get` no longer returns send stats. No promo table is read, so draft promos never count.
 - Tests: `modules/editorial/calendar.test.ts` (matching, sums, subjects, rollups), `apps/web/src/features/calendar/send-stats.test.ts`

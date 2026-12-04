@@ -63,7 +63,7 @@ export default async function WhatsWorkingPage({ params }: { params: Promise<{ s
   const ctx = await calendarPage(slug);
   if (!ctx) notFound();
   const access = await sendStatsAccess(slug);
-  if (!access.ok) return <NoSendData reason={access.reason} />;
+  if (!access.ok) return <NoSendData reason={access.reason} fix={access.fix} />;
   const db = tenantDb(ctx.resolved.id);
   const [latest, publications] = await Promise.all([
     db.calendarInsight.findFirst({ where: { brandId: ctx.brand.id }, orderBy: { createdAt: "desc" } }),

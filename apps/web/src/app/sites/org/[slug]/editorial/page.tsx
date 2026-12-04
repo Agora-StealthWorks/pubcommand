@@ -8,6 +8,7 @@ import { feedItems, listChannels, listPublications, loadRange } from "@/features
 import { loadOptions } from "@/features/calendar/options";
 import { PostStatsChip, SendStatsChip, StageDot } from "@/features/calendar/ui";
 import { statsForIssues } from "@/features/calendar/send-stats";
+import type { IssueSendStats } from "../../../../../../../../modules/editorial/stats";
 import { sendStatsAccess } from "@/features/calendar/send-stats-access";
 import { EditPencil, WeekStrip } from "@/features/calendar/week-strip";
 import { addDays, fmtDay, fmtTime, isDay, todayIn } from "../../../../../../../../modules/editorial/dates";
@@ -54,15 +55,18 @@ export default async function RunningListPage({ params, searchParams }: { params
     from: from ?? undefined,
     to: to ?? undefined,
   }).slice(0, 500);
-  // Send stats from Reporting for issues already mailed, when the person can open Reporting.
+  // Send stats from Reporting for the shown issues already mailed (only their own publication and day are read),
+  // when the person can open Reporting.
   const sendAccess = await sendStatsAccess(slug);
-  const mailed = items.filter((item) => item.kind === "issue" && item.date && item.date <= today).map((item) => ({ id: item.id, mailDate: item.date }));
+  const mailed = items
+    .filter((item) => item.kind === "issue" && item.date && item.date <= today && item.publicationCode)
+    .map((item) => ({ id: item.id, publicationCode: item.publicationCode!, mailDate: item.date }));
   const sendStats = sendAccess.ok && mailed.length
     ? await statsForIssues({ organizationId: ctx.resolved.id, brandId: ctx.brand.id, market: sendAccess.market, issues: mailed }).catch((error: unknown) => {
         console.warn("[calendar] send stats not loaded", error);
-        return new Map();
+        return new Map<string, IssueSendStats>();
       })
-    : new Map();
+    : new Map<string, IssueSendStats>();
   const pubColor = new Map(publications.map((p) => [p.code, p.color]));
   const events = new Map(range.events.map((e) => [e.id, e]));
   const issues = new Map(range.issues.map((i) => [i.id, i]));
