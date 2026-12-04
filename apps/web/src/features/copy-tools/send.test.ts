@@ -114,6 +114,27 @@ describe("send a copy platform", () => {
     expect(await t.promoProject.count({ where: { organizationId: ids.org } })).toBe(1);
   });
 
+  it("keeps ideas and unsent platforms private to their owner", async () => {
+    const { findIdea, findPlatform, listIdeas, listPlatforms } = await import("./data");
+    const t = tenantDb(ids.org);
+    const other = await rawPrisma().user.create({ data: { email: `ct2-${suffix}@example.com`, name: "Other Writer" } });
+    try {
+      await rawPrisma().membership.create({ data: { organizationId: ids.org, userId: other.id, roleId: ids.role } });
+      const draft = await t.copyPlatform.create({ data: { organizationId: ids.org, brandId: ids.brand, authorId: ids.user, workingTitle: "Secret", sections: {} } });
+      const someone = { ...viewer(), userId: other.id, actorId: other.id, name: "Other Writer" };
+      expect(await findIdea(someone, ids.idea)).toBeNull();
+      expect((await listIdeas(someone)).map((i) => i.id)).not.toContain(ids.idea);
+      expect(await findPlatform(someone, draft.id)).toBeNull();
+      expect((await listPlatforms(someone)).map((p) => p.id)).not.toContain(draft.id);
+      // The owner sees both.
+      expect(await findIdea(viewer(), ids.idea)).not.toBeNull();
+      expect(await findPlatform(viewer(), draft.id)).not.toBeNull();
+    } finally {
+      await rawPrisma().membership.deleteMany({ where: { userId: other.id } });
+      await rawPrisma().user.deleteMany({ where: { id: other.id } });
+    }
+  });
+
   it("refuses a publication that is not this brand's", async () => {
     const { sendPlatform } = await import("./send");
     const { findPlatform } = await import("./data");

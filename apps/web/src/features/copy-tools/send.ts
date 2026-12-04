@@ -79,7 +79,8 @@ export function mergeValues(view: PlatformViewData, extra: { senderName: string;
 }
 
 export function platformLink(viewer: CopyViewer, platformId: string): string {
-  return `${viewer.origin.replace(/\/$/, "")}/copy-tools/platforms/${platformId}`;
+  // Through /open, which switches to the platform's brand first (a recipient may be working in another brand).
+  return `${viewer.origin.replace(/\/$/, "")}/copy-tools/platforms/${platformId}/open`;
 }
 
 export type SendResult = { ok: true; projectId: string; versionNo: number; email: "sent" | "logged" | "failed"; emailReason?: string } | { ok: false; error: string };
@@ -105,8 +106,8 @@ export async function sendPlatform(
 
   // Ids must be this brand's records (the composite foreign keys are only the backstop).
   const guruIds = platform.gurus.map((g) => g.guruId);
+  const pubs = platform.projectId ? [] : await brandPublications(viewer);
   if (!platform.projectId) {
-    const pubs = await brandPublications(viewer);
     const publication = pubs.find((p) => p.id === platform.publicationId);
     if (!publication) return { ok: false, error: "Pick one of this brand's publications." };
     const allowed = new Set((await publicationGurus(pubs.map((p) => p.id))).map((g) => g.id));
@@ -126,10 +127,13 @@ export async function sendPlatform(
   let projectId: string;
   let versionNo: number;
   let created = false;
+  let promoId: string | null = null;
   try {
     const out = await withOrgContext(rawPrisma(), viewer.organizationId, async (tx) => {
       const now = new Date();
       if (platform.projectId) {
+        // One version number at a time per project: two people sending new versions at once would both pick the same.
+        await tx.$queryRaw`SELECT id FROM promo_projects WHERE id = ${platform.projectId}::uuid FOR UPDATE`;
         const sent = await tx.copyPlatform.findMany({ where: { projectId: platform.projectId, status: "sent" }, select: { versionNo: true } });
         const next = Math.max(0, ...sent.map((p) => p.versionNo ?? 0)) + 1;
         const claimed = await tx.copyPlatform.updateMany({
@@ -140,13 +144,12 @@ export async function sendPlatform(
         await tx.promoProjectActivity.create({
           data: { organizationId: viewer.organizationId, projectId: platform.projectId, kind: "platform_sent", toValue: `v${next}`, actorId: viewer.actorId },
         });
-        return { projectId: platform.projectId, versionNo: next, created: false };
+        return { projectId: platform.projectId, promoId: null as string | null, versionNo: next, created: false };
       }
 
       const stages = await tx.promoProjectStage.findMany({ where: { organizationId: viewer.organizationId }, select: { id: true, name: true, sortOrder: true, isClosed: true } });
       const stage = startStage(stages);
       if (!stage) throw new Refused("This organization has no open promo project stages. An admin can add them in Settings → Calendar.");
-      const pubs = await brandPublications(viewer);
       const publication = pubs.find((p) => p.id === platform.publicationId)!;
 
       const promo = await tx.promo.create({
@@ -167,9 +170,6 @@ export async function sendPlatform(
         select: { id: true },
       });
       const promoGurus = guruIds.map((guruId) => ({ organizationId: viewer.organizationId, promoId: promo.id, guruId, role: "guru", source: "staff" }));
-      if (sections.outsideCopywriterGuruId && !guruIds.includes(sections.outsideCopywriterGuruId)) {
-        promoGurus.push({ organizationId: viewer.organizationId, promoId: promo.id, guruId: sections.outsideCopywriterGuruId, role: "copywriter", source: "staff" });
-      }
       if (promoGurus.length) await tx.promoGuru.createMany({ data: promoGurus, skipDuplicates: true });
 
       const project = await tx.promoProject.create({
@@ -207,17 +207,21 @@ export async function sendPlatform(
         // The idea's research follows it to the project.
         await tx.researchProject.updateMany({ where: { ideaId: platform.ideaId, promoProjectId: null, deletedAt: null }, data: { promoProjectId: project.id } });
       }
-      return { projectId: project.id, versionNo: 1, created: true };
+      return { projectId: project.id, promoId: promo.id as string | null, versionNo: 1, created: true };
     });
     projectId = out.projectId;
+    promoId = out.promoId;
     versionNo = out.versionNo;
     created = out.created;
   } catch (error) {
     if (error instanceof Refused) return { ok: false, error: error.message };
+    // Two first sends racing past the claim would hit the one-project-per-promo or version keys: say so plainly.
+    if ((error as { code?: string })?.code === "P2002") return { ok: false, error: "This platform or version was just sent by someone else. Refresh and try again." };
     throw error;
   }
 
-  if (created) {
+  if (created && promoId) {
+    await appendOrgAudit(viewer.organizationId, { actorId: viewer.actorId, action: "promo.created", targetType: "promo", targetId: promoId, metadata: { from: "copy_platform", lifecycle: "draft" } });
     await appendOrgAudit(viewer.organizationId, { actorId: viewer.actorId, action: "promo_project.created", targetType: "promo_project", targetId: projectId, metadata: { from: "copy_platform", platformId: platform.id } });
   }
   await appendOrgAudit(viewer.organizationId, {
@@ -247,8 +251,9 @@ export async function sendPlatform(
   const layout = renderEmailLayout({
     senderName: viewer.brand.name,
     heading: `Copy platform: ${view.title}`,
-    paragraphs: text.split(/\n{2,}/),
-    button: { label: "Open the copy platform", url: platformLink(viewer, platform.id) },
+    // One paragraph per line, so "Promo: … / Publication: …" lines stay on their own lines in the HTML email.
+    paragraphs: text.split(/\n+/).map((line) => line.trim()).filter(Boolean),
+    button: { label: "Open the copy platform", url: values.platformLink },
   });
   const result = await sendOrgEmail({
     organizationId: viewer.organizationId,

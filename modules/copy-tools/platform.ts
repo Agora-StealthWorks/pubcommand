@@ -111,7 +111,8 @@ export function readPlatformForm(get: (key: string) => unknown, getAll: (key: st
     guruIds,
     sections: readSections({
       copywriterUserId: get("copywriterUserId"),
-      outsideCopywriterGuruId: get("outsideCopywriterGuruId"),
+      // Outside copywriters (a registry guru) have no field or check yet: never taken from a posted form.
+      outsideCopywriterGuruId: null,
       format: get("format"),
       premise: get("premise"),
       investments: get("investments"),

@@ -74,7 +74,7 @@ export async function listIdeas(viewer: CopyViewer) {
 
 export async function findIdea(viewer: CopyViewer, ideaId: string) {
   if (!isUuid(ideaId)) return null;
-  return tenantDb(viewer.organizationId).copyIdea.findFirst({ where: { id: ideaId, ownerId: viewer.userId, deletedAt: null } });
+  return tenantDb(viewer.organizationId).copyIdea.findFirst({ where: { id: ideaId, ownerId: viewer.userId, brandId: viewer.brandId, deletedAt: null } });
 }
 
 // ---------------------------------------------------------------------------

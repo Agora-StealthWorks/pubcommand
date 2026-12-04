@@ -1,6 +1,6 @@
 "use server";
 
-import { appendOrgAudit, tenantDb, type Prisma } from "@pubcommand/db";
+import { appendOrgAudit, rawPrisma, tenantDb, withOrgContext, type Prisma } from "@pubcommand/db";
 import { redirect } from "next/navigation";
 import { assertAgentMay } from "@/lib/auth";
 import { readIdeaForm } from "../../../../../modules/copy-tools/ideas";
@@ -194,10 +194,12 @@ export async function savePlatform(formData: FormData) {
     },
   });
   if (!platform.projectId) {
-    await db.copyPlatformGuru.deleteMany({ where: { platformId: platform.id } });
-    for (const guruId of input.guruIds) {
-      await db.copyPlatformGuru.create({ data: { organizationId: viewer.organizationId, platformId: platform.id, guruId } });
-    }
+    await withOrgContext(rawPrisma(), viewer.organizationId, async (tx) => {
+      await tx.copyPlatformGuru.deleteMany({ where: { platformId: platform.id } });
+      if (input.guruIds.length) {
+        await tx.copyPlatformGuru.createMany({ data: input.guruIds.map((guruId) => ({ organizationId: viewer.organizationId, platformId: platform.id, guruId })), skipDuplicates: true });
+      }
+    });
   }
   await audit(viewer, "copy_platform.updated", "copy_platform", platform.id);
   if (text(formData, "next", 10) === "review") go(`${back}/send`);

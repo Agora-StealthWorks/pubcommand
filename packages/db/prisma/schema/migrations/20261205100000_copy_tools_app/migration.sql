@@ -32,6 +32,12 @@ BEGIN
   SELECT gen_random_uuid(), organization_id, CASE permission WHEN 'research.read' THEN 'copy-tools.read' ELSE 'copy-tools.write' END, user_id, role_id, brand_id, workspace_id, reason, CURRENT_TIMESTAMP
   FROM exclusions WHERE permission IN ('research.read', 'research.write');
 
+  -- Platform role templates: the same copy, so the boot sync does not take the role grants above away again.
+  INSERT INTO platform_role_template_grants (template_id, permission)
+  SELECT template_id, CASE permission WHEN 'research.read' THEN 'copy-tools.read' ELSE 'copy-tools.write' END
+  FROM platform_role_template_grants WHERE permission IN ('research.read', 'research.write')
+  ON CONFLICT DO NOTHING;
+
   -- A role customized for Research Extractor is customized for Copy tools too, so the boot role sync keeps the copied grants.
   INSERT INTO role_app_overrides (organization_id, role_id, module_id, updated_by_id, updated_at)
   SELECT organization_id, role_id, 'copy-tools', updated_by_id, CURRENT_TIMESTAMP

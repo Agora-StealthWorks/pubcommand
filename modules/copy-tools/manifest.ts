@@ -16,7 +16,6 @@ export const manifest = defineModule({
   routes: [
     { path: "/copy-tools", title: "Big Ideas" },
     { path: "/copy-tools/platforms", title: "Copy platforms" },
-    { path: "/copy-tools/platforms/new", title: "New copy platform" },
     { path: "/copy-tools/platforms/:id", title: "Copy platform" },
     { path: "/copy-tools/platforms/:id/send", title: "Review and send" },
     { path: "/copy-tools/settings", title: "Copy platform email" },
@@ -30,7 +29,7 @@ export const manifest = defineModule({
       access: "admin",
     },
   ],
-  events: [{ name: "copy-tools.platform.sent", description: "A copy platform was sent and its promo project created" }],
+  events: [],
   jobs: [],
   settingsSchema: {
     type: "object",

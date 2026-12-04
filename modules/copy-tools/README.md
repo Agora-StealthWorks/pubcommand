@@ -20,7 +20,7 @@ The sidebar shows **Copy tools** with three sub-items: **Big Ideas**, **Copy pla
 - **Review and send**: shows the usual recipients, an "Add someone" box, and the email subject and body (editable, from the brand's template). No approval step. **Send** (`features/copy-tools/send.ts`), in one transaction:
   - first send: creates the promo (`promos`, `lifecycle = 'draft'`, `visibility = 'organization'`, `visibility_source = 'draft'`, `source = 'copy_platform'`, registry publication and publisher, gurus as `promo_gurus` role guru) and its promo project (`promo_projects`, stage "Copy platform" or the first open stage, owner = the sender, the copywriter as a `promo_project_people` copywriter), moves the title, publication and gurus off the platform (CHECK: a platform with a project holds none), numbers it v1 and links the idea's research projects to the project;
   - a later version (**New version** on a sent platform): a copy of its sections on the same project, numbered v2, v3… when sent.
-  - Then the "COPY PLATFORM" Word document (`features/copy-tools/docx.ts`, Calibri, the MTARIX layout) is emailed as an attachment through the organization's own Resend set-up (`sendOrgEmail`, the brand's sender; never a publication domain), logged as kind `copy_platform`. Without a Resend key the email is logged, not sent, and the page says so.
+  - Then the "COPY PLATFORM" Word document (`features/copy-tools/docx.ts`, Calibri, the MTARIX layout) is emailed as an attachment through the organization's own Resend set-up (`sendOrgEmail`, the brand's sender; never a publication domain), logged as kind `copy_platform`. Its "Open the copy platform" link goes through `/copy-tools/platforms/<id>/open`, which switches the recipient to the platform's brand first. New versions of one project are numbered one at a time (the project row is locked while numbering). Without a Resend key the email is logged, not sent, and the page says so.
 - **Download Word document** on a sent platform rebuilds the same document.
 - Nothing from a draft promo goes to the Brain (docs/DATA-MODEL.md "Promo projects, drafts and Copy tools").
 
@@ -38,4 +38,4 @@ The built-in **Copywriter** role (Console → Roles template `copywriter`): ever
 - `apps/web/src/features/copy-tools/`: `context.ts` (every page and action), `data.ts`, `actions.ts`, `send.ts`, `docx.ts`, `tabs.tsx`.
 - Pages: `apps/web/src/app/sites/org/[slug]/copy-tools/`.
 
-Every create, change, send and delete is in the audit log (`copy_idea`, `copy_platform`, `promo_project`, `calendar_email_template`).
+Every create, change, send and delete is in the audit log (`copy_idea`, `copy_platform`, `promo` (the draft promo a send creates), `promo_project`, `calendar_email_template`).
