@@ -18,6 +18,11 @@ export function historyLine(a: { kind: string; field: string | null; fromValue: 
       return `${who} sent copy platform ${a.toValue ?? ""}`.trim();
     case "shared":
       return `${who} added ${a.toValue ?? "someone"} (${ROLE_LABEL[a.field ?? ""] ?? a.field})`;
+    case "draft_added":
+    case "draft_removed":
+    case "draft_analyzed":
+    case "launched":
+      return note ?? `${who} changed the drafts`;
     case "unshared":
       return `${who} took ${a.fromValue ?? "someone"} off the project`;
     default:

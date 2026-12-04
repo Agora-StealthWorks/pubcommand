@@ -69,7 +69,7 @@ export async function listAllProjects(filter: { q?: string; org?: string }): Pro
         // draft-promos: shown by title with its lifecycle (Draft / Live).
         promo: { select: { title: true, lifecycle: true } },
         stage: { select: { name: true, color: true } },
-        _count: { select: { platforms: { where: { status: "sent", deletedAt: null } }, drafts: true } },
+        _count: { select: { platforms: { where: { status: "sent", deletedAt: null } }, drafts: { where: { deletedAt: null } } } },
       },
     }),
   );
@@ -101,7 +101,7 @@ export async function listAllProjects(filter: { q?: string; org?: string }): Pro
   };
 }
 
-/** One project, read-only: details, people, copy platform versions, the number of drafts, and its history. */
+/** One project, read-only: details, people, copy platform versions, its drafts (with their copy), and its history. */
 export async function loadConsoleProject(projectId: string) {
   const project = await platformTx((tx) =>
     tx.promoProject.findFirst({
@@ -113,14 +113,20 @@ export async function loadConsoleProject(projectId: string) {
         people: { select: { userId: true, role: true } },
         platforms: { where: { status: "sent", deletedAt: null }, select: { id: true, versionNo: true, sentAt: true }, orderBy: { versionNo: "desc" } },
         activity: { orderBy: { createdAt: "desc" }, take: 100 },
-        _count: { select: { drafts: true } },
+        // Platform admins read every draft (docs/DATA-MODEL.md); the page is for them only.
+        drafts: {
+          where: { deletedAt: null },
+          orderBy: { versionNo: "desc" },
+          take: 50,
+          select: { id: true, label: true, createdById: true, createdAt: true, wordCount: true, score: true, analysisStatus: true, promoVersionId: true, text: true, note: true },
+        },
       },
     }),
   );
   if (!project) return null;
   const [{ orgs, brands }, people] = await Promise.all([
     orgsAndBrands([project.organizationId], [project.brandId]),
-    names([project.ownerId, ...project.people.map((p) => p.userId), ...project.activity.map((a) => a.actorId)]),
+    names([project.ownerId, ...project.people.map((p) => p.userId), ...project.activity.map((a) => a.actorId), ...project.drafts.map((d) => d.createdById)]),
   ]);
   return {
     project: { ...project, launchDate: toDay(project.launchDate), targetedDate: toDay(project.targetedDate) },

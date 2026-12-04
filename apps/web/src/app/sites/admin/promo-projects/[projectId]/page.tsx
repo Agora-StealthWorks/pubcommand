@@ -10,7 +10,7 @@ export const metadata = { title: "Promo project" };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ROLE: Record<string, string> = { copywriter: "Copywriter", editor: "Editor", viewer: "Shared with" };
 
-/** One organization's promo project, read-only (platform admins). Draft copy is not shown here. */
+/** One organization's promo project, read-only (platform admins, who may read every draft). */
 export default async function ConsolePromoProjectPage({ params }: { params: Promise<{ projectId: string }> }) {
   const staff = await consoleProjectStaff();
   if (!staff) return <Denied title="Promo projects are for platform admins." />;
@@ -29,7 +29,7 @@ export default async function ConsolePromoProjectPage({ params }: { params: Prom
     ["Launch date", p.launchDate ? `${fmtDayFull(p.launchDate)}${p.launchEstimated ? " (estimate)" : ""}` : "—"],
     ["Format", p.format ?? "—"],
     ["Owner", name(p.ownerId)],
-    ["Drafts", String(p._count.drafts)],
+    ["Drafts", String(p.drafts.length)],
   ];
   return (
     <div className="max-w-5xl space-y-4">
@@ -74,6 +74,25 @@ export default async function ConsolePromoProjectPage({ params }: { params: Prom
           </ul>
         </section>
       </div>
+      <section className="rounded-lg border border-line bg-white p-4">
+        <h2 className="mb-2 font-semibold">Drafts</h2>
+        <ul className="divide-y divide-line text-sm">
+          {p.drafts.map((d) => (
+            <li key={d.id} className="py-2">
+              <details>
+                <summary className="cursor-pointer">
+                  <b>{d.label}</b> · {name(d.createdById)} · {fmtDayFull(d.createdAt.toISOString().slice(0, 10))} · {d.wordCount.toLocaleString("en-US")} words
+                  {d.score !== null ? ` · score ${d.score}` : d.analysisStatus !== "none" ? ` · analysis ${d.analysisStatus}` : ""}
+                  {d.promoVersionId ? " · live copy" : ""}
+                </summary>
+                {d.note ? <p className="mt-1 text-muted">“{d.note}”</p> : null}
+                <pre className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap break-words rounded border border-line bg-canvas p-2 font-sans text-xs [overflow-wrap:anywhere]">{d.text}</pre>
+              </details>
+            </li>
+          ))}
+          {p.drafts.length === 0 ? <li className="text-muted">No drafts yet.</li> : null}
+        </ul>
+      </section>
       <section className="rounded-lg border border-line bg-white p-4">
         <h2 className="mb-2 font-semibold">History</h2>
         <ul className="space-y-1.5 text-sm">

@@ -10,5 +10,5 @@
 /** CUB Collector: /editorial/cub*, public /p/cub/* pages, Setup → Emails. Job: editorialCubEmails. */
 export const CUB_COLLECTOR_ENABLED = false;
 
-/** Promo drafts (step 4): until they ship, Settings → Calendar hides "Analyze the newest draft automatically". */
-export const PROMO_DRAFTS_ENABLED = false;
+/** Promo drafts (step 4, shipped): Settings → Calendar shows "Analyze the newest draft automatically" per stage. */
+export const PROMO_DRAFTS_ENABLED = true;
