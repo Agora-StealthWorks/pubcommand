@@ -94,6 +94,8 @@ const DROPPABLE = new Set([
   "intel_settings",
   "track_report_settings",
   "calendar_field_options",
+  // A brand's own promo project stage list (its projects follow their promos, which block a fold).
+  "promo_project_stages",
   "calendar_channels",
   "main_brain_push_targets",
   "main_brain_conflicts",

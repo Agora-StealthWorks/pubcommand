@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { execSync } from "node:child_process";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { deleteUserAccount, platformTx, rawPrisma, removeOrganizationMember, tenantDb } from "@pubcommand/db";
@@ -16,12 +16,13 @@ process.env.AUTH_SECRET ??= "calendar-sync-test-secret-0123456789";
 
 const { createFeedToken, findFeedToken, hashFeedToken, parseFeedToken, regenerateFeedToken, revokeFeedToken } = await import("./feed-tokens");
 const { serveFeed } = await import("./feed");
+const { loadLaunchDates } = await import("./launches");
 const { disconnect, dueConnections, NOT_YOURS, remoteCalendars, requestSyncNow, runConnectionSync, saveConnection, sealToken, setSyncTarget, togglePause } = await import("./connections");
 
 const suffix = randomBytes(4).toString("hex");
 const slug = `cs-${suffix}`;
 const slugB = `csb-${suffix}`;
-const ids = { org: "", orgB: "", plan: "", brand: "", other: "", reader: "", outsider: "", admin: "", leaver: "", deleted: "", issue: "", otherIssue: "", promo: "", connection: "" };
+const ids = { publisher: "", pubCode: "", legacy: "", targeted: "", org: "", orgB: "", plan: "", brand: "", other: "", reader: "", outsider: "", admin: "", leaver: "", deleted: "", issue: "", otherIssue: "", promo: "", connection: "" };
 
 /** A Google connection straight in the database (no OAuth). */
 async function makeConnection(userId: string, over: Record<string, unknown> = {}) {
@@ -95,15 +96,33 @@ describe("calendar sync (database)", () => {
     const t = tenantDb(org.id);
     const issue = await t.calendarIssue.create({ data: { organizationId: org.id, brandId: brand.id, publicationCode: "XAI", title: "Weekly, update; one", mailDate: day(3), body: "SECRET BODY TEXT" } });
     const otherIssue = await t.calendarIssue.create({ data: { organizationId: org.id, brandId: other.id, publicationCode: "OTH", title: "Other brand issue", mailDate: day(4) } });
-    const promo = await t.calendarPromo.create({ data: { organizationId: org.id, brandId: brand.id, name: "Big Launch", stage: "Committed", launchDate: day(10), notes: "SECRET PROMO NOTES" } });
-    await t.calendarPromo.create({ data: { organizationId: org.id, brandId: brand.id, name: "Dropped Launch", stage: "Cancelled", launchDate: day(11) } });
-    await t.calendarPromo.create({ data: { organizationId: org.id, brandId: brand.id, name: "Tabled Launch", stage: "Tabled", launchDate: day(12) } });
-    await t.calendarPromo.create({ data: { organizationId: org.id, brandId: brand.id, name: "Just An Idea", stage: "Idea", launchDate: day(13) } });
+    // Launch dates come from promo projects: the promo's title, the registry publication's code, the project's stage.
+    await db.$queryRaw`SELECT public.promo_project_stages_seed(${org.id}::uuid)`;
+    const stage = async (name: string) => (await db.promoProjectStage.findFirstOrThrow({ where: { organizationId: org.id, brandId: null, name } })).id;
+    const publisher = await db.ispyPublisher.create({ data: { name: `CS publisher ${suffix}`, linkedOrganizationId: org.id } });
+    ids.publisher = publisher.id;
+    const pub = await db.ispyPublication.create({ data: { publisherId: publisher.id, name: `CS pub ${suffix}`, code: `L${suffix.toUpperCase()}` } });
+    ids.pubCode = pub.code!;
+    const project = async (title: string, stageName: string, dates: { launchDate?: Date; targetedDate?: Date }, extra: Record<string, unknown> = {}) => {
+      const made = await db.promo.create({ data: { organizationId: org.id, brandId: brand.id, title, lifecycle: "draft", visibility: "organization", visibilitySource: "draft", source: "promo_project", publicationRefId: pub.id } });
+      return db.promoProject.create({ data: { organizationId: org.id, brandId: brand.id, promoId: made.id, stageId: await stage(stageName), notes: "SECRET PROMO NOTES", ...dates, ...extra } });
+    };
+    const legacy = randomUUID();
+    const promo = await project("Big Launch", "Committed", { launchDate: day(10) }, { legacyCalendarPromoId: legacy });
+    await project("Dropped Launch", "Cancelled", { launchDate: day(11) });
+    await project("Tabled Launch", "Tabled", { launchDate: day(12) });
+    await project("Just An Idea", "Idea", { launchDate: day(13) });
+    await project("Done Launch", "Complete", { launchDate: day(14) });
+    await project("Gone Launch", "Writing", { launchDate: day(15) }, { deletedAt: new Date() });
+    const targeted = await project("Targeted Launch", "Writing", { targetedDate: day(16) });
+    ids.legacy = legacy;
+    ids.targeted = targeted.id;
     Object.assign(ids, { org: org.id, orgB: orgB.id, plan: plan.id, brand: brand.id, other: other.id, reader: reader.id, outsider: outsider.id, admin: admin.id, leaver: leaver.id, deleted: deleted.id, issue: issue.id, otherIssue: otherIssue.id, promo: promo.id });
   });
 
   afterAll(async () => {
     await rawPrisma().organization.deleteMany({ where: { id: { in: [ids.org, ids.orgB] } } });
+    await rawPrisma().ispyPublisher.deleteMany({ where: { id: ids.publisher } });
     await rawPrisma().plan.deleteMany({ where: { id: ids.plan } });
     await rawPrisma().user.deleteMany({ where: { id: { in: [ids.reader, ids.outsider, ids.admin, ids.leaver, ids.deleted] } } });
   });
@@ -135,6 +154,21 @@ describe("calendar sync (database)", () => {
     expect(body).not.toContain("Dropped Launch");
     expect(body).not.toContain("Tabled Launch");
     expect(body).not.toContain("Just An Idea");
+    expect(body).not.toContain("Done Launch");
+    // Left out by the stage's flags, not its name: renaming the closed launch stage changes nothing.
+    await rawPrisma().promoProjectStage.updateMany({ where: { organizationId: ids.org, brandId: null, name: "Complete" }, data: { name: "Shipped" } });
+    const names = (await loadLaunchDates(ids.org, [ids.brand], "2000-01-01", "2100-01-01")).map((l) => l.name);
+    expect(names).toContain("Big Launch");
+    expect(names).not.toContain("Done Launch");
+    await rawPrisma().promoProjectStage.updateMany({ where: { organizationId: ids.org, brandId: null, name: "Shipped" }, data: { name: "Complete" } });
+    expect(body).not.toContain("Gone Launch");
+    // A switched-over project keeps its old calendar promo's UID; the link opens the project.
+    expect(body).toContain(`UID:launch-${ids.legacy}@calendar.pubcommand`);
+    expect(body).toContain(`/editorial/promos/${ids.promo}`);
+    expect(body).toContain(ids.pubCode);
+    // Only a targeted date: shown as an estimate.
+    expect(body).toContain("SUMMARY:Promo launch: Targeted Launch (est.)");
+    expect(body).toContain(`UID:launch-${ids.targeted}@calendar.pubcommand`);
     // The same token on another organization's host does nothing.
     expect((await serveFeed("no-such-org-zz", made.token)).status).toBe(404);
     expect((await serveFeed(slugB, made.token)).status).toBe(404);
@@ -206,10 +240,10 @@ describe("calendar sync (database)", () => {
     expect((await dueConnections()).some((c) => c.id === connection.id)).toBe(true);
 
     const first = await runConnectionSync(ids.org, connection.id, { fetchImpl });
-    expect(first).toMatchObject({ created: 2, updated: 0, deleted: 0, failed: 0, error: null });
+    expect(first).toMatchObject({ created: 3, updated: 0, deleted: 0, failed: 0, error: null });
     expect(calls.every((c) => c.url.startsWith("https://www.googleapis.com/calendar/v3/calendars/team-cal/events"))).toBe(true);
     expect(JSON.stringify(calls)).not.toContain("SECRET");
-    expect(await t.calendarSyncItem.count({ where: { connectionId: connection.id } })).toBe(2);
+    expect(await t.calendarSyncItem.count({ where: { connectionId: connection.id } })).toBe(3);
     expect((await dueConnections()).some((c) => c.id === connection.id)).toBe(false);
 
     // Nothing changed: nothing is sent.
@@ -222,6 +256,14 @@ describe("calendar sync (database)", () => {
     const issueItem = await t.calendarSyncItem.findFirst({ where: { connectionId: connection.id, itemKey: `issue:${ids.issue}` } });
     expect(await runConnectionSync(ids.org, connection.id, { fetchImpl })).toMatchObject({ updated: 1, created: 0 });
     expect(calls[0]).toMatchObject({ method: "PUT", url: expect.stringContaining(`/events/${issueItem!.remoteId}`), body: expect.objectContaining({ summary: "XAI: Renamed issue" }) });
+
+    // Renaming the promo updates its launch, which keeps the old calendar promo's key.
+    calls.length = 0;
+    const project = await rawPrisma().promoProject.findUniqueOrThrow({ where: { id: ids.promo }, select: { promoId: true } });
+    await rawPrisma().promo.update({ where: { id: project.promoId }, data: { title: "Bigger Launch" } });
+    const launchItem = await t.calendarSyncItem.findFirst({ where: { connectionId: connection.id, itemKey: `launch:${ids.legacy}` } });
+    expect(await runConnectionSync(ids.org, connection.id, { fetchImpl })).toMatchObject({ updated: 1, created: 0 });
+    expect(calls[0]).toMatchObject({ method: "PUT", url: expect.stringContaining(`/events/${launchItem!.remoteId}`), body: expect.objectContaining({ summary: "Promo launch: Bigger Launch" }) });
 
     // A deleted issue is removed remotely, and its map row goes.
     calls.length = 0;

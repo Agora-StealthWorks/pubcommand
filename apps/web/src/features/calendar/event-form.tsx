@@ -52,7 +52,7 @@ export function EventForm({ action, channels, loaded, scope = "single", defaultD
         </datalist>
         <div className="grid gap-4 sm:grid-cols-2">
           <PublicationPicker registry={extras.registry} value={loaded?.publication} />
-          <PromoSelect promos={extras.promos} value={e?.calendarPromoId} hint={inSeries ? "Linked to this occurrence only." : undefined} />
+          <PromoSelect promos={extras.promos} value={e?.promoProjectId} hint={inSeries ? "Linked to this occurrence only." : undefined} />
         </div>
       </section>
 

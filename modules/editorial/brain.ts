@@ -89,36 +89,37 @@ export function cubBrainNote(round: {
   return { title: `CUB round: ${round.promoName}`.slice(0, 180), body: lines.join("\n") };
 }
 
-/** A calendar promo: what it is, who writes it and when it launches. */
-export function promoBrainNote(promo: {
-  name: string;
+/**
+ * A promo project: what it is, who writes it and when it launches. Planning facts only: never draft copy, and only
+ * for a project whose promo is live (a draft promo never reaches the Brain).
+ */
+export function projectBrainNote(project: {
+  title: string;
   stage: string;
-  promoType: string | null;
   format: string | null;
-  product: string | null;
-  /** The linked Publication Setup record's name, when linked. */
-  publicationName?: string | null;
-  /** The Publications registry publication linked to that Setup record (ispy_publications.linked_calendar_publication_id). */
-  registryPublicationId?: string | null;
-  writers: string[];
+  publicationCode: string | null;
+  publicationName: string | null;
+  /** The Publications registry publication (promos.publication_ref_id). */
+  registryPublicationId: string | null;
   gurus: string[];
+  copywriters: string[];
   launchDate: string | null;
   launchEstimated: boolean;
   targetedDate: string | null;
   notes: string | null;
 }): { title: string; body: string } {
   const lines = [
-    `Promo on the Calendar's promo pipeline.`,
+    `Promo project on the Calendar.`,
     "",
-    line("Stage", promo.stage),
-    line("Type", [promo.promoType, promo.format].filter(Boolean).join(" · ") || null),
-    line("Publication", [promo.product, promo.publicationName].filter(Boolean).join(" · ") || null),
-    line("Publications registry", promo.registryPublicationId ? `publication \`registry:publication:${promo.registryPublicationId}\`` : null),
-    line("Editors", promo.gurus.join(", ") || null),
-    line("Copywriters", promo.writers.join(", ") || null),
-    line("Launch", promo.launchDate ? `${fmtDayFull(promo.launchDate)}${promo.launchEstimated ? " (estimate)" : ""}` : null),
-    line("Targeted", promo.targetedDate ? fmtDayFull(promo.targetedDate) : null),
-    promo.notes ? `\n${promo.notes.trim().slice(0, 1200)}` : null,
+    line("Stage", project.stage),
+    line("Format", project.format),
+    line("Publication", [project.publicationCode, project.publicationName].filter(Boolean).join(" · ") || null),
+    line("Publications registry", project.registryPublicationId ? `publication \`registry:publication:${project.registryPublicationId}\`` : null),
+    line("Gurus", project.gurus.join(", ") || null),
+    line("Copywriters", project.copywriters.join(", ") || null),
+    line("Launch", project.launchDate ? `${fmtDayFull(project.launchDate)}${project.launchEstimated ? " (estimate)" : ""}` : null),
+    line("Targeted", project.targetedDate ? fmtDayFull(project.targetedDate) : null),
+    project.notes ? `\n${project.notes.trim().slice(0, 1200)}` : null,
   ].filter((l): l is string => l != null);
-  return { title: `Promo: ${promo.name}`.slice(0, 180), body: lines.join("\n") };
+  return { title: `Promo: ${project.title}`.slice(0, 180), body: lines.join("\n") };
 }

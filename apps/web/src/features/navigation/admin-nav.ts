@@ -100,6 +100,14 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         permissions: [PLATFORM_PERMISSIONS.viewReporting],
         alsoActive: (pathname) => under(pathname, "/promo-studio/model"),
       },
+      // Every organization's promo projects, read-only; Big Ideas inside it is Super Admin only.
+      {
+        href: "/promo-projects",
+        label: "Promo projects",
+        description: "Every organization's promo projects from idea to launch, read-only.",
+        permissions: [PLATFORM_PERMISSIONS.viewOrgs],
+        superAdminOnly: true,
+      },
     ],
   },
   {

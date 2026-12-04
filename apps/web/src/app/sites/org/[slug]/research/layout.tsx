@@ -18,7 +18,7 @@ export default async function ResearchLayout({ children, params }: { children: R
       {copy.ok ? (
         <>
           <CopyToolsHeader brandName={copy.viewer.brand.name} />
-          <CopyToolsTabs research settings={copy.viewer.canSettings} />
+          <CopyToolsTabs research />
         </>
       ) : null}
       {children}

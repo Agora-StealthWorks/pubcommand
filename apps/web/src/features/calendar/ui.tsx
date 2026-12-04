@@ -104,11 +104,11 @@ export function pct(ratio: number | null | undefined): string {
   return ratio == null ? "—" : `${(ratio * 100).toFixed(2)}%`;
 }
 
-export function PromoSelect({ promos, value, name = "calendarPromoId", label = "Promo", hint }: { promos: { id: string; name: string; stage: string }[]; value?: string | null; name?: string; label?: string; hint?: string }) {
+export function PromoSelect({ promos, value, name = "promoProjectId", label = "Promo project", hint }: { promos: { id: string; name: string; stage: string }[]; value?: string | null; name?: string; label?: string; hint?: string }) {
   return (
-    <Field label={label} hint={hint ?? (promos.length ? undefined : "No promos yet. Add them under Promos.")}>
+    <Field label={label} hint={hint ?? (promos.length ? undefined : "No promo projects yet. Add them under Promo projects.")}>
       <select name={name} className="pc-control w-full" defaultValue={value ?? ""}>
-        <option value="">No promo</option>
+        <option value="">None</option>
         {promos.map((p) => (
           <option key={p.id} value={p.id}>
             {p.name} · {p.stage}
@@ -133,14 +133,14 @@ export function OptionSelect({ name, options, value, label }: { name: string; op
 }
 
 /** A linked calendar promo with its pipeline stage. */
-export function PromoLine({ promo, stage = true }: { promo: { id: string; name: string; stage: string } | null; stage?: boolean }) {
+export function PromoLine({ promo, stage = true }: { promo: { id: string; name: string; stage?: string } | null; stage?: boolean }) {
   if (!promo) return <span>—</span>;
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
       <Link href={`/editorial/promos/${promo.id}`} className="break-words [overflow-wrap:anywhere] font-medium text-accent hover:underline">
         {promo.name}
       </Link>
-      {stage ? <span className="rounded-full bg-[#fde8f2] px-2 py-0.5 text-xs font-semibold text-[#8a1155]">{promo.stage}</span> : null}
+      {stage && promo.stage ? <span className="rounded-full bg-[#fde8f2] px-2 py-0.5 text-xs font-semibold text-[#8a1155]">{promo.stage}</span> : null}
     </span>
   );
 }

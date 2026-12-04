@@ -86,7 +86,7 @@ export async function loadSyncEntries(organizationId: string, orgSlug: string, b
     if (item) out.push(item);
   }
   for (const l of launches) {
-    const item = launchEntry(l, nameOf.get(l.brandId) ?? "", itemUrl(orgSlug, `/editorial/promos/${l.id}`));
+    const item = launchEntry(l, nameOf.get(l.brandId) ?? "", itemUrl(orgSlug, `/editorial/promos/${l.projectId}`));
     if (item) out.push(item);
   }
   return out;

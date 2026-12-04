@@ -6,6 +6,8 @@ import { quickAddAction } from "@/features/calendar/actions";
 import { calendarPage } from "@/features/calendar/context";
 import { feedItems, listChannels, listPublications, loadRange } from "@/features/calendar/data";
 import { loadOptions } from "@/features/calendar/options";
+import { BrandScopeSwitch } from "@/features/calendar/scope-switch";
+import { calendarBrands, itemHref } from "@/features/calendar/scope";
 import { PostStatsChip, SendStatsChip, StageDot } from "@/features/calendar/ui";
 import { statsForIssues } from "@/features/calendar/send-stats";
 import type { IssueSendStats } from "../../../../../../../../modules/editorial/stats";
@@ -31,11 +33,12 @@ export default async function RunningListPage({ params, searchParams }: { params
   const to = !upcoming && isDay(query.to) ? query.to : null;
   const offset = weekOffset(query.week);
   const monday = addDays(mondayOf(today), offset * 7);
+  const scope = await calendarBrands(ctx);
   const [range, weekRange, publications, channels, options] = await Promise.all([
-    loadRange(ctx.resolved.id, ctx.brand.id, upcoming ? today : from, to),
-    loadRange(ctx.resolved.id, ctx.brand.id, monday, addDays(monday, 4)),
-    listPublications(ctx.resolved.id, ctx.brand.id, true),
-    listChannels(ctx.resolved.id, ctx.brand.id),
+    loadRange(ctx.resolved.id, scope.brandIds, upcoming ? today : from, to),
+    loadRange(ctx.resolved.id, scope.brandIds, monday, addDays(monday, 4)),
+    listPublications(ctx.resolved.id, scope.brandIds, true),
+    listChannels(ctx.resolved.id, scope.brandIds),
     loadOptions(ctx.resolved.id, ctx.brand.id),
   ]);
   const strip = weekStrip(weekRange.events, today, offset);
@@ -68,6 +71,7 @@ export default async function RunningListPage({ params, searchParams }: { params
       })
     : new Map<string, IssueSendStats>();
   const pubColor = new Map(publications.map((p) => [p.code, p.color]));
+  const brandChip = (brandId: string) => (scope.all ? <span className={`${pill} bg-canvas text-muted`}>{scope.nameOf(brandId)}</span> : null);
   const events = new Map(range.events.map((e) => [e.id, e]));
   const issues = new Map(range.issues.map((i) => [i.id, i]));
   const activePubs = publications.filter((p) => p.active);
@@ -84,7 +88,7 @@ export default async function RunningListPage({ params, searchParams }: { params
       <Flash error={query.error} notice={query.notice} />
       <h2 className="text-xl font-semibold tracking-tight">{upcoming ? "Upcoming / Active Events" : "All dates"}</h2>
 
-      <WeekStrip strip={strip} offset={offset} hrefFor={weekHref} canWrite={ctx.canWrite} />
+      <WeekStrip strip={strip} offset={offset} hrefFor={weekHref} canWrite={ctx.canWrite} currentBrandId={ctx.brand.id} />
 
       {ctx.canWrite ? (
         <details className="group">
@@ -116,6 +120,7 @@ export default async function RunningListPage({ params, searchParams }: { params
         {offset ? <input type="hidden" name="week" value={offset} /> : null}
         <div className="flex flex-wrap items-center gap-2">
           <Input name="q" defaultValue={query.q ?? ""} placeholder="Search" aria-label="Search" className="w-full sm:w-56" />
+          {scope.canAll ? <BrandScopeSwitch all={scope.all} brandName={ctx.brand.name} /> : null}
           <select name="kind" defaultValue={kind} aria-label="Events or issues" className="pc-control">
             <option value="all">Events and issues</option>
             <option value="event">Events only</option>
@@ -201,10 +206,11 @@ export default async function RunningListPage({ params, searchParams }: { params
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="flex items-start gap-1.5">
-                    <Link href={`/editorial/events/${item.id}`} className="min-w-0 break-words [overflow-wrap:anywhere] font-medium hover:underline">
+                    <Link prefetch={false} href={itemHref("event", item.id, e.brandId, ctx.brand.id)} className="min-w-0 break-words [overflow-wrap:anywhere] font-medium hover:underline">
                       {item.title}
                     </Link>
-                    {ctx.canWrite ? <EditPencil href={`/editorial/events/${item.id}/edit`} label={`Edit ${item.title}`} /> : null}
+                    {ctx.canWrite && e.brandId === ctx.brand.id ? <EditPencil href={`/editorial/events/${item.id}/edit`} label={`Edit ${item.title}`} /> : null}
+                    {brandChip(e.brandId)}
                   </span>
                   {sub ? <span className="mt-0.5 block text-xs text-muted">{sub}</span> : null}
                   <span className="mt-1 flex flex-wrap gap-1.5 sm:hidden">
@@ -235,10 +241,11 @@ export default async function RunningListPage({ params, searchParams }: { params
               </span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-start gap-1.5">
-                  <Link href={`/editorial/issues/${item.id}`} className="min-w-0 break-words [overflow-wrap:anywhere] font-medium hover:underline">
+                  <Link prefetch={false} href={itemHref("issue", item.id, i.brandId, ctx.brand.id)} className="min-w-0 break-words [overflow-wrap:anywhere] font-medium hover:underline">
                     {item.title}
                   </Link>
-                  {ctx.canWrite ? <EditPencil href={`/editorial/issues/${item.id}/edit`} label={`Edit ${item.title}`} /> : null}
+                  {ctx.canWrite && i.brandId === ctx.brand.id ? <EditPencil href={`/editorial/issues/${item.id}/edit`} label={`Edit ${item.title}`} /> : null}
+                  {brandChip(i.brandId)}
                   {/* On phones the stat chips sit in the pill row below, so the title keeps its width. */}
                   <span className="hidden sm:contents">
                     <SendStatsChip stats={sendStats.get(i.id)} />

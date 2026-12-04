@@ -62,8 +62,9 @@ The rule for coding agents is in `AGENTS.md` ("One record per real thing").
 ## Promo projects, drafts and Copy tools
 
 Copy tools (`modules/copy-tools/README.md`) writes ideas and platforms, and sending a platform creates the promo and
-its project. The Calendar's Promo projects pages (stages, drafts, launch) are being built next; registry and brand
-changes keep these links whole (below, "Keeping the links whole"). The path of a promo from idea to launch:
+its project. The Calendar's Promo projects pages show and change projects (board, project page, stages in
+Settings → Calendar); draft copy and Go Live come next. Registry and brand changes keep these links whole (below,
+"Keeping the links whole"). The path of a promo from idea to launch:
 
 1. **Big idea** (`copy_ideas`): a person's private note, about a paragraph (at most 2,000 characters), with the
    registry publication it is for (`publication_id`). Only its owner (and a platform super admin) reads it: never other
@@ -77,8 +78,13 @@ changes keep these links whole (below, "Keeping the links whole"). The path of a
    belong to the project from the start.
 3. **Promo project** (`promo_projects`): the planning record, one-to-one with its promo. It has no name, publication
    or gurus of its own (it reads the promo's). Its `brand_id` is always the promo's (composite foreign key to
-   `promos(id, brand_id)`, `ON UPDATE CASCADE`). Stage is a link to the organization's `promo_project_stages`
-   (rename once, shows everywhere). People: `promo_project_people` (copywriter, editor, viewer); writers who are not
+   `promos(id, brand_id)`, `ON UPDATE CASCADE`). Stage is a link to a row of `promo_project_stages` (rename once,
+   shows everywhere). A stage list is the organization default (`brand_id` empty) or one brand's own (`brand_id`
+   set); a brand uses its own list when it has one, else the default, never a mix. Names are unique within a list
+   and each list has at most one launch stage (partial unique indexes). A stage in use cannot be deleted while a
+   project points at it (`ON DELETE NO ACTION`): Settings → Calendar moves those projects to a stage the person picks
+   first, and switching a brand between its own list and the default maps its projects by stage name (asking for any
+   that do not match). Deleting a brand removes its own list. People: `promo_project_people` (copywriter, editor, viewer); writers who are not
    users are registry gurus linked to the promo (`promo_gurus`, role `copywriter`), never typed names. History:
    `promo_project_activity`. Composite foreign keys tie every child row (people, activity, drafts, platforms, and the
    research and calendar links) to its project's organization, so nothing can point at another organization's rows.
@@ -110,7 +116,7 @@ changes keep these links whole (below, "Keeping the links whole"). The path of a
    live promo with a project may be planned and may win a fold (its project stays with it), but it is never folded
    away or moved: the plan skips such lines and `foldPromo` / `applyDedupe` refuse them. Dedupe never repoints
    `promo_projects`.
-5. **Launch**: reaching the stage marked `is_launch` (one per organization) turns the promo `live` (visibility back
+5. **Launch**: reaching the stage marked `is_launch` (one per list) turns the promo `live` (visibility back
    to the default), makes the chosen draft its live `promo_versions` row, and teaches the Brain.
 
 **Keeping the links whole.** Registry merges repoint the Copy tools links: a guru merge moves `copy_platform_gurus`
@@ -124,8 +130,28 @@ copy platforms to the kept brand (no one else sees them, and nothing is deleted)
 brand, and promos block a fold, so projects, their drafts and sent platforms are never orphaned.
 
 Research projects link optionally to an idea (`research_projects.idea_id`) and/or a promo project
-(`promo_project_id`). Calendar events and issues link to a project with `promo_project_id` (replacing
-`calendar_promo_id` at the switch-over). Every organization gets the default stages (MTARIX's list) from
+(`promo_project_id`). Calendar events, issues and CUB rounds link to a project with `promo_project_id`.
+
+**The switch-over from calendar promos.** Migration `20261206100000_calendar_settings_projects` ran
+`promo_projects_from_calendar(org)` for every organization: each live `calendar_promos` row became one promo
+project (`legacy_calendar_promo_id`, so a second run changes nothing). Its promo is never a duplicate: the Promo
+Analyzer promo it came from (`legacy_promo_id`) when that exists and has no project, else the one promo of the
+calendar promo's brand with the same title (trimmed, any case) and the same publication (when it has one) and no
+project. With several such promos, or one with that title in another brand, none is linked, the project's history
+says so ("Already launched: pick the matching promo" when it sits at the launch stage), and it gets a new draft promo
+for a person to sort out. A project placed in another brand than its calendar promo gets a history note. The function
+runs again at boot (`features/promo-projects/switch-over.ts`) for calendar promos made during the deploy window. A new promo (source `calendar`) is live only when the old promo launched: stage launched, live or
+complete, the list's launch stage, or a launch date that has passed while it sat in an open stage past Idea.
+Cancelled, tabled and idea promos stay drafts. The publication is the one registry
+publication linked to its Publication Setup record; its Publication Setup editors become the registry gurus they
+link to; copywriter names become project people only when they match one member's name exactly. Typed names that
+match nothing are written into the project's history, never made into records. Events, issues and CUB rounds that
+pointed at the calendar promo got its project's `promo_project_id`; new CUB rounds link the project. `calendar_promos`
+is now history nothing in the app reads or writes.
+
+**Copy platform email.** `calendar_email_templates` rows of kind `copy-platform`: one per brand and one
+organization default (`brand_id` empty, one per kind). Sending a copy platform uses the brand's row, else the
+default, else the built-in wording. Edited in Settings → Calendar. Every organization gets the default stages (MTARIX's list) from
 `promo_project_stages_seed(org)`, which adds them only when the organization has none (the migration ran it for every
 organization; `provisionOrganization` runs it for each new one).
 

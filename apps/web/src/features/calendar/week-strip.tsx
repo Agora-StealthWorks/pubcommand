@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { eventTypeColor, type WeekDay } from "../../../../../modules/editorial/week";
 
-export type StripEvent = { id: string; name: string; eventDate: string | null; eventEnd: string | null; eventType: string | null; format: string | null };
+export type StripEvent = { id: string; brandId?: string; name: string; eventDate: string | null; eventEnd: string | null; eventType: string | null; format: string | null };
 
 function Pencil({ href, label }: { href: string; label: string }) {
   return (
@@ -24,12 +24,16 @@ export function WeekStrip({
   offset,
   hrefFor,
   canWrite,
+  currentBrandId,
 }: {
   strip: { days: WeekDay<StripEvent>[]; range: string; total: number; title: string };
   offset: number;
   hrefFor: (week: number) => string;
   canWrite: boolean;
+  /** With "All brands": events of other brands open through /editorial/open and have no edit pencil. */
+  currentBrandId?: string;
 }) {
+  const other = (e: StripEvent) => Boolean(currentBrandId && e.brandId && e.brandId !== currentBrandId);
   const nav = "inline-flex h-11 min-w-11 items-center justify-center rounded-md border border-line bg-white px-3 text-sm font-semibold hover:bg-canvas";
   return (
     <section aria-label={strip.title} className="min-w-0">
@@ -65,11 +69,11 @@ export function WeekStrip({
               <ul className="flex flex-col gap-2 p-2.5">
                 {day.events.map((e) => (
                   <li key={e.id} className="flex items-start gap-1.5 rounded-md border border-line bg-white py-2 pl-2.5 pr-2" style={{ borderLeft: `5px solid ${eventTypeColor(e.eventType)}` }}>
-                    <Link href={`/editorial/events/${e.id}`} className="min-w-0 flex-1 hover:underline">
+                    <Link prefetch={false} href={other(e) ? `/editorial/open?kind=event&id=${e.id}` : `/editorial/events/${e.id}`} className="min-w-0 flex-1 hover:underline">
                       <span className="block break-words [overflow-wrap:anywhere] text-sm font-semibold leading-snug">{e.name}</span>
                       {e.eventType || e.format ? <span className="mt-0.5 block text-xs text-muted">{e.eventType ?? e.format}</span> : null}
                     </Link>
-                    {canWrite ? <Pencil href={`/editorial/events/${e.id}/edit`} label={`Edit ${e.name}`} /> : null}
+                    {canWrite && !other(e) ? <Pencil href={`/editorial/events/${e.id}/edit`} label={`Edit ${e.name}`} /> : null}
                   </li>
                 ))}
                 {day.events.length === 0 ? <li className="text-sm text-muted">No events</li> : null}

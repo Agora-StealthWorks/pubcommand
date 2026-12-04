@@ -23,7 +23,7 @@ There are two ways:
 - **Subscribe link** (works in any calendar app). Calendar apps check it every few hours, so changes take longer.
 
 Only what you are allowed to see in PubCommand is shown. Issue text and promo copy never leave PubCommand: issues show
-their title and publication code, promo launches show the promo's name.
+their title and publication code, promo launches show the promo's name. Promo launches come from **Promo projects**: ideas and finished, tabled or cancelled projects are left out, and a targeted date shows as "(est.)".
 
 ## Get a subscribe link (the quickest way)
 

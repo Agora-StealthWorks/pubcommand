@@ -8,9 +8,8 @@ import { calendarPage } from "@/features/calendar/context";
 import { Field, Section } from "@/features/calendar/ui";
 import { averageScores, defaultDeadline, formatDeadline, toZonedInput } from "../../../../../../../../../modules/editorial/cub";
 import { TEMPLATES } from "../../../../../../../../../modules/editorial/emails";
-import { isOpenPromoStage } from "../../../../../../../../../modules/editorial/options";
 import { loadTemplate } from "@/features/calendar/cub-emails";
-import { listPromos } from "@/features/calendar/promos";
+import { listProjects } from "@/features/promo-projects/data";
 import { PromoSelect } from "@/features/calendar/ui";
 import { emailConfigured } from "@/lib/email";
 import { CUB_COLLECTOR_ENABLED } from "../../../../../../../../../modules/editorial/features";
@@ -28,8 +27,9 @@ export default async function CubPage({ params, searchParams }: { params: Promis
     take: 100,
     select: { id: true, promoName: true, dueAt: true, closedAt: true, createdAt: true, reviews: { select: { scoreHeadline: true, scoreStory: true, scoreOffer: true, scoreOverall: true } } },
   });
-  const [promos, requestTpl] = await Promise.all([listPromos(ctx.resolved.id, ctx.brand.id), loadTemplate(ctx.resolved.id, ctx.brand.id, "cub-request")]);
-  const openPromos = promos.filter((p) => isOpenPromoStage(p.stage));
+  const [projects, requestTpl] = await Promise.all([listProjects(ctx.resolved.id, [{ id: ctx.brand.id, name: ctx.brand.name }]), loadTemplate(ctx.resolved.id, ctx.brand.id, "cub-request")]);
+  // Open promo projects (not in a closed stage), by title.
+  const openPromos = projects.filter((p) => !p.stage.isClosed).sort((a, b) => a.title.localeCompare(b.title)).map((p) => ({ id: p.id, name: p.title, stage: p.stage.name }));
   const mailReady = emailConfigured();
 
   return (
@@ -51,9 +51,9 @@ export default async function CubPage({ params, searchParams }: { params: Promis
           ) : null}
           <form action={createCubRoundAction} className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
-              <PromoSelect promos={openPromos} />
+              <PromoSelect promos={openPromos} name="promoProjectId" label="Promo project" />
               <Field label="Or type the promo name">
-                <Input name="promoName" maxLength={200} placeholder="Only if it is not under Promos" />
+                <Input name="promoName" maxLength={200} placeholder="Only if it is not under Promo projects" />
               </Field>
             </div>
             <Field label="Draft" hint="Word or PDF, up to 50 MB. Attached to the email when 10 MB or smaller.">

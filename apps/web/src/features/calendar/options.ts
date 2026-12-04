@@ -1,6 +1,6 @@
 import { tenantDb } from "@pubcommand/db";
 import { resolveOptions, type OptionLists } from "../../../../../modules/editorial/options";
-import { listPromos, type PromoRow } from "./promos";
+import { projectPicks, type ProjectPick } from "../promo-projects/data";
 import { showsTickers } from "./tickers";
 import { loadCalendarRegistry } from "./registry-links";
 import type { CalendarRegistry } from "./registry-links-core";
@@ -15,11 +15,11 @@ export async function loadOptions(organizationId: string, brandId: string): Prom
   return resolveOptions(rows);
 }
 
-export type FormExtras = { options: OptionLists; promos: PromoRow[]; tickers: boolean; registry: CalendarRegistry };
+export type FormExtras = { options: OptionLists; promos: ProjectPick[]; tickers: boolean; registry: CalendarRegistry };
 
-/** What the event and issue forms need beyond the record: option lists, promos to link, whether tickers show, and the
- * organization's own registry records for the publication, guru and list pickers. */
+/** What the event and issue forms need beyond the record: option lists, promo projects to link, whether tickers show,
+ * and the organization's own registry records for the publication, guru and list pickers. */
 export async function loadFormExtras(organizationId: string, brand: { id: string; name: string; niche?: string | null }): Promise<FormExtras> {
-  const [options, promos, registry] = await Promise.all([loadOptions(organizationId, brand.id), listPromos(organizationId, brand.id), loadCalendarRegistry(organizationId, brand.id)]);
+  const [options, promos, registry] = await Promise.all([loadOptions(organizationId, brand.id), projectPicks(organizationId, brand), loadCalendarRegistry(organizationId, brand.id)]);
   return { options, promos, tickers: showsTickers(brand), registry };
 }

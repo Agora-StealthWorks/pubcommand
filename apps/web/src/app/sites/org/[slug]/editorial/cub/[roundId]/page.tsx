@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { Flash } from "@/components/ui";
 import { CopyLink } from "@/features/calendar/copy-link";
 import { closeCubRoundAction, deleteCubRoundAction, resendCubRequestAction } from "@/features/calendar/cub-actions";
-import { findPromo } from "@/features/calendar/promos";
+import { projectTitle } from "@/features/promo-projects/data";
 import { PromoLine, Section } from "@/features/calendar/ui";
 import { emailConfigured } from "@/lib/email";
 import { Textarea } from "@pubcommand/ui";
@@ -23,11 +23,11 @@ export default async function CubRoundPage({ params, searchParams }: { params: P
   if (!ctx || !UUID.test(roundId)) notFound();
   const round = await tenantDb(ctx.resolved.id).calendarCubRound.findFirst({
     where: { id: roundId, brandId: ctx.brand.id },
-    select: { id: true, promoName: true, calendarPromoId: true, instructions: true, draftFilename: true, dueAt: true, closedAt: true, reviewToken: true, ownerToken: true, reviewerEmails: true, requestSentAt: true, reminderSentAt: true, deadlineNotifiedAt: true },
+    select: { id: true, promoName: true, promoProjectId: true, instructions: true, draftFilename: true, dueAt: true, closedAt: true, reviewToken: true, ownerToken: true, reviewerEmails: true, requestSentAt: true, reminderSentAt: true, deadlineNotifiedAt: true },
   });
   if (!round) notFound();
   const [promo, emails] = await Promise.all([
-    findPromo(ctx.resolved.id, ctx.brand.id, round.calendarPromoId),
+    projectTitle(ctx.resolved.id, ctx.brand.id, round.promoProjectId),
     tenantDb(ctx.resolved.id).calendarEmailLog.findMany({ where: { roundId: round.id }, orderBy: { createdAt: "desc" }, take: 20 }),
   ]);
   const mailReady = emailConfigured();
@@ -45,8 +45,8 @@ export default async function CubRoundPage({ params, searchParams }: { params: P
       <h2 className="break-words [overflow-wrap:anywhere] text-xl font-semibold">{round.promoName}</h2>
       {promo ? (
         <div className="text-sm">
-          <span className="text-muted">Promo: </span>
-          <PromoLine promo={promo} />
+          <span className="text-muted">Promo project: </span>
+          <PromoLine promo={promo} stage={false} />
         </div>
       ) : null}
       {ctx.canWrite ? (

@@ -419,10 +419,10 @@ tool shows up in review.
 
 ### Editorial calendar (Calendar app)
 
-`features/agents/calendar-tools.ts`, for a brand's events, issues and promos:
+`features/agents/calendar-tools.ts`, for a brand's events, issues and promo projects (kind `promo`):
 - `calendar_options`: the field keys of each kind, the brand's event stages, types and formats, issue statuses and
-  types, promo stages, publications (pub codes), channels, gurus (Publication Setup editors, for promos), repeat
-  choices, and `registry`: the organization's own Publications registry publications, gurus and lists, which events
+  types, the brand's promo project stages (Settings → Calendar), its registry publications (pub codes), the gurus
+  linked to them (for promos), channels, repeat choices, and `registry`: the organization's own Publications registry publications, gurus and lists, which events
   (`publication`, `gurus`) and issues (`guru`, `list`) link by id or name. Unknown registry names are refused, never
   created. A guru name that matches several gurus is never guessed: it is kept as typed (a guest host, or the issue's
   writer), goes on the Calendar's Setup → Needs linking list, and the tool's message says so (send the id to link it).
@@ -430,21 +430,26 @@ tool shows up in review.
   and changing an issue's publication clears its old list. `hosts` (guest hosts) and an issue's `writer` are for
   people who are not gurus, and a typed name that is one of the organization's gurus is linked to that guru.
 - `calendar_list`: what is on the calendar between `from` and `to` (default today plus 30 days): events whose window
-  overlaps, issues mailed, promos launching or targeted; filter by `kinds` and an issue `publication`.
-- `calendar_get`: one event (with its series), issue (body) or promo. Send results are in Reporting (console agents: `mailings_report`, `mailing_send`).
+  overlaps, issues mailed, promo projects launching or targeted; filter by `kinds` and an issue `publication`.
+- `calendar_get`: one event (with its series), issue (body) or promo project (stage, publication, gurus, copywriters,
+  dates, links, sent copy platform versions). Draft copy is never returned. Send results are in Reporting (console
+  agents: `mailings_report`, `mailing_send`).
 - `calendar_create` / `calendar_update`: `kind` plus `fields` (only the fields sent change on an update). A repeating
-  event (`repeat`) becomes a series; `series_scope` `following` changes this and every later occurrence.
+  event (`repeat`) becomes a series; `series_scope` `following` changes this and every later occurrence. A new
+  promo project gets a draft promo in the first stage unless `stage` names another; `copywriters` (member names) only
+  on create. Events and issues link to a project with `promo` (its id or title).
 - `calendar_move`: reschedule an event (its whole window moves with the event date), an issue's mail date or a promo's
   launch or targeted date.
-- `calendar_delete`, `calendar_trash`, `calendar_restore`: events and issues go to the trash and come back; a deleted
-  promo cannot be restored here.
+- `calendar_delete`, `calendar_trash`, `calendar_restore`: events and issues go to the trash and come back; a promo
+  project is taken off the Calendar (its promo stays) and cannot be restored here.
 
 Organization agents work only in their own organization's brands: `editorial.read` to read, `editorial.write` to change.
 Platform agents name the `organization` and change things only at Platform Editor level or above (deletes and restores: Admin). Saves go through the
-calendar's own save functions (`features/calendar/records.ts`), so validation, the audit log, promo history, launch
-events and Brain notes are those of a person's save. Stages and statuses must be from the brand's lists; a promo's
-publication and gurus must match Publication Setup records, and an event's or issue's registry links must be the
-organization's own records (never created from text). See `modules/editorial/README.md`.
+calendar's own save functions (`features/calendar/records.ts`, `features/promo-projects/records.ts`), so validation,
+the audit log, project history, launch events and Brain notes are those of a person's save. Stages and statuses must
+be from the brand's lists; a promo project's publication must be one of the brand's registry publications and its
+gurus ones linked to them, and an event's or issue's registry links must be the organization's own records (never
+created from text). See `modules/editorial/README.md`.
 
 ### ChartBuilder (charts)
 

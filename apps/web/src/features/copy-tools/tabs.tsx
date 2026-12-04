@@ -16,15 +16,15 @@ export function shortDay(date: Date | null | undefined): string {
 }
 
 /**
- * The Copy tools tab bar: Big Ideas, Copy platforms and Research Extractor (its own app, shown here), plus Email
- * settings for admins. Drawn by the Copy tools layout and by Research Extractor's layout.
+ * The Copy tools tab bar: Big Ideas, Copy platforms and Research Extractor (its own app, shown here). The copy
+ * platform email is set in organization Settings → Calendar. Drawn by the Copy tools layout and by Research
+ * Extractor's layout.
  */
-export function CopyToolsTabs({ research, settings }: { research: boolean; settings: boolean }) {
+export function CopyToolsTabs({ research }: { research: boolean }) {
   const tabs: { href: string; label: string; match?: string[] }[] = [
     { href: "/copy-tools", label: "Big Ideas" },
     { href: "/copy-tools/platforms", label: "Copy platforms" },
     ...(research ? [{ href: "/research", label: "Research Extractor" }] : []),
-    ...(settings ? [{ href: "/copy-tools/settings", label: "Email settings" }] : []),
   ];
   const group = tabs.map(({ href, match }) => ({ href, ...(match ? { match } : {}) }));
   return (

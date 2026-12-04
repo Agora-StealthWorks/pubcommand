@@ -52,10 +52,10 @@ export default async function ReviewAndSendPage({
           {template.recipients.length ? (
             <p className="pc-break text-sm text-muted">{template.recipients.join(", ")}</p>
           ) : (
-            <p className="text-sm text-muted">No usual recipients are set for {viewer.brand.name} yet{viewer.canSettings ? "" : " (an admin sets them in Email settings)"}.</p>
+            <p className="text-sm text-muted">No usual recipients are set for {viewer.brand.name} yet{viewer.canSettings ? "" : " (an admin sets them in Settings → Calendar)"}.</p>
           )}
           {viewer.canSettings ? (
-            <Link href="/copy-tools/settings" className="text-xs text-accent">
+            <Link href={`/settings/calendar?brand=${viewer.brandId}#email`} className="text-xs text-accent">
               Change the usual recipients
             </Link>
           ) : null}

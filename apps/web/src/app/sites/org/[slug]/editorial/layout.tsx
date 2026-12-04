@@ -5,7 +5,9 @@ import { Denied } from "@/components/ui";
 import { getOrgContext } from "@/lib/org";
 import { TabLink } from "@/components/tab-link";
 import { showsTickers } from "@/features/calendar/tickers";
+import { calendarBrands } from "@/features/calendar/scope";
 import { sendStatsAccess } from "@/features/calendar/send-stats-access";
+import { CalendarSubtitle } from "@/features/calendar/scope-switch";
 import { CUB_COLLECTOR_ENABLED } from "../../../../../../../../modules/editorial/features";
 
 const ALL_TABS: readonly (readonly [string, string, boolean])[] = [
@@ -14,7 +16,7 @@ const ALL_TABS: readonly (readonly [string, string, boolean])[] = [
   ["/editorial/timeline", "Timeline", true],
   ["/editorial/analytics", "Analytics", true],
   ["/editorial/whats-working", "What's Working", true],
-  ["/editorial/promos", "Promos", true],
+  ["/editorial/promos", "Promo projects", true],
   ["/editorial/planner", "Planner", true],
   ["/editorial/cub", "CUB Collector", CUB_COLLECTOR_ENABLED],
   ["/editorial/tickers", "Tickers", true],
@@ -33,6 +35,7 @@ export default async function MarketingCalendarLayout({ children, params }: { ch
   if (!can(ctx.subject, "editorial.read", ctx.scope)) return <Denied />;
   if (!ctx.brand) return <Denied title="Add a brand in Settings → Brands first" />;
   const writable = can(ctx.subject, "editorial.write", ctx.scope);
+  const scope = await calendarBrands({ brand: ctx.brand, brands: ctx.brands, subject: ctx.subject, resolved: ctx.resolved });
   // Tickers is a finance-brand view.
   const brand = ctx.brand;
   const sendData = (await sendStatsAccess(slug)).ok;
@@ -46,7 +49,7 @@ export default async function MarketingCalendarLayout({ children, params }: { ch
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight">Calendar</h1>
-          <p className="text-sm text-muted">Events, issues and promos for {ctx.brand.name}.</p>
+          <CalendarSubtitle all={scope.all} brandName={ctx.brand.name} orgName={ctx.resolved.name} />
         </div>
         {writable ? (
           <div className="flex gap-2">

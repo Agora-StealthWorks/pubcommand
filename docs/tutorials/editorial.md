@@ -4,7 +4,7 @@ app: editorial
 category: Apps
 audience: platform-wide
 order: 20
-summary: See everything your brand sends (live events, editorial issues and promos) on one calendar, by publication, and plan what goes out when.
+summary: See everything your brand sends (live events, editorial issues and promo projects) on one calendar, by publication, and plan what goes out when.
 ---
 
 # Plan issues, events and promos on the Calendar
@@ -14,12 +14,15 @@ summary: See everything your brand sends (live events, editorial issues and prom
 > **Words to know**
 > - **Issue**: one edition of a publication (for example, Monday's newsletter).
 > - **Event**: a live event, webinar or launch date.
-> - **Promo pipeline**: every promo by stage, from idea to finished.
+> - **Promo project**: one promo from idea to launch: its stage, copywriters, dates and copy platform.
+> - **Idea backlog**: promo projects that are still ideas.
 > - **CUB**: a copy-review score.
 
 ## Find your way around
 
-*You'll see these views:* **List**, **Calendar**, **Timeline**, **Analytics**, **What's Working**, **Promos**, **Planner**, **Tickers** and **Setup**. (Analytics and What's Working show only if you can open **Reporting**.) The List view starts with **This week**, Monday to Friday. Use **‹** and **›** to move a week.
+*You'll see these views:* **List**, **Calendar**, **Timeline**, **Analytics**, **What's Working**, **Promo projects**, **Planner**, **Tickers** and **Setup**. (Analytics and What's Working show only if you can open **Reporting**.) The List view starts with **This week**, Monday to Friday. Use **‹** and **›** to move a week.
+
+**See every brand at once:** if you can see more than one brand's Calendar, click **All brands** in the filter bar of the List, Calendar, Timeline or Promo projects view. Each item then shows its brand. Click your brand's name next to it to go back. Opening an item from another brand switches you to that brand.
 
 ## Add an issue or event
 
@@ -101,23 +104,43 @@ The **Planner** shows every issue your publications are due to send, from their 
 - Admins can click a publication's name to change its publishing schedule.
 - No boxes for a publication? It has no publishing schedule yet. An admin sets one in **Settings → Publications → the publication → Publishing schedule**.
 
-## Add a promo
+## Plan promos with Promo projects
 
-1. Open the **Promos** tab.
-   *You'll see:* the **Promo pipeline**, every promo by stage.
-2. Click **+ Promo** and fill in the details.
-3. Under **Publication**, pick the publication from the list. Under **Editors**, tick each editor.
-   *You'll see:* only the publications and editors from **Publication Setup**.
-4. Click **Add promo** (or **Save** when editing).
-5. To see finished and parked promos too, click **Show finished and parked**.
+1. Open the **Promo projects** tab.
+   *You'll see:* your promos grouped by publication type (Front-end, Back-end…), then **Planned re-leads**, then the **Idea backlog**.
+2. Use the search box, the **Publication** filter and **Upcoming only** to narrow the list, then click **Filter**. Click a column name (Pub, Stage, Launch date…) to sort by it.
+3. Click **See more** on a row to open the promo project.
 
-Change the stages under **Setup → Field options**.
+**est.** next to a date means the launch date is an estimate, or only a target so far.
+
+## Add a promo project
+
+1. On **Promo projects**, click **+ Promo project**.
+2. Type the promo's title, pick the **Publication** and tick its **Gurus**.
+3. Pick the **Stage**. Choose **Idea** to keep it in the Idea backlog.
+4. Tick the **Copywriters**. People with the Copywriter role are listed first.
+5. Add dates if you have them. The hotlist page, promo file and notes are under **More details**. Then click **Add promo project**.
+   *You'll see:* the project's page.
+
+A promo that starts from a copy platform gets its project by itself when the platform is sent from **Copy tools**.
+
+## Work on a promo project
+
+- **Move it to another stage:** pick the stage in the **Move to** list at the top and click **Move**. The move is added to the **History**.
+- **Change the details:** click **Edit**, change the title, publication, gurus, dates or links, and click **Save**.
+- **Add people:** under **People**, pick a person and their part (copywriter, editor or shared with) and click **Add**. Click **✕** to take someone off.
+- **Copy platform** lists every version sent from Copy tools. Click **Open** to read one.
+- **Calendar** shows the launch date and the events and issues linked to this project. To link one, open the event or issue, click **Edit** and pick it under **Promo project**.
+- **Drafts:** draft copy comes next.
+- **Take this project off the Calendar** removes the project. The promo itself is kept.
 
 **Tips**
 
-- The publication and editors are linked to their Publication Setup records. If someone renames a publication or an editor there, your promo shows the new name by itself.
-- A publication or editor is missing from the list? Add it in **Publication Setup** first.
-- An older promo can show a publication or editor with **(old text – pick from the list)**. That name was typed in before and matches nothing in Publication Setup. Open the promo, click **Edit**, pick the right publication or tick the right editor, untick the old name and click **Save**.
+- Once a project is past the Idea stage and has a launch or targeted date, a launch event appears on the calendar by itself. It follows the project's date and gurus while it exists.
+- Editing a project never drops its publication or gurus, even ones that are no longer in the lists.
+- The stages are set by your admins in **Settings → Calendar**. A brand can have its own list.
+- A publication or guru is missing from the list? They come from your organization's publications. Ask an admin to add them.
+- Older promos from the Calendar's previous promo list were moved into promo projects for you. Anything that could not be matched (a typed name, for example) is written in the project's **History**.
 
 ## Repeat something
 
@@ -144,7 +167,7 @@ Every number comes from your email sends in **Reporting → Mailings** (the dail
 - No sends at all for a publication? It needs to be linked in the **Publications** registry. Ask an admin.
 - Rates are worked out from the totals, so a big send counts more than a small one.
 
-An AI assistant connected to PubCommand (see **AI Agents MCP**) can also add, move, edit and remove events, issues and promos for you, with the same rights you have.
+An AI assistant connected to PubCommand (see **AI Agents MCP**) can also add, move, edit and remove events, issues and promo projects for you, with the same rights you have.
 
 ## See it in Outlook, Google or Apple Calendar
 
@@ -162,6 +185,7 @@ Google or Apple Calendar".
 | My list disappeared after I changed the publication | Each list belongs to one publication. Pick one of the new publication's lists. |
 | An issue page says its publication code is not one of your publications | Click **Edit** and pick the right publication, or use **Setup → Needs linking**. |
 | I see "Not linked to a guru yet" on an event or issue | That name was typed in before. Tick the guru instead, or go to **Setup → Needs linking** and click **Keep as typed**. |
+| I can't find a promo project | Untick **Upcoming only**: finished and parked projects are hidden while it is on. Or click **All brands** in the filter bar. |
 | The calendar is crowded | Tick **Hide recurring events** or **Upcoming / active only**. |
 | I don't see Analytics or What's Working | They use Reporting's data. Ask an admin for access to **Reporting**. They show for finance and health brands only; the brand type is set in organization **Settings → Brands**. |
 | An issue has no send stats | Stats arrive the morning after the send. Check the issue's mail date and publication match the send. |
