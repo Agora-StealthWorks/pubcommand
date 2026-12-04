@@ -34,7 +34,8 @@ export default async function MarketingCalendarLayout({ children, params }: { ch
   const brand = ctx.brand;
   const tabs = TABS.filter(([href]) => href !== "/editorial/tickers" || showsTickers(brand));
   // Event and issue pages belong to the List tab.
-  const group = tabs.map(([href]) => (href === "/editorial" ? { href, match: ["/editorial/events", "/editorial/issues"] } : { href }));
+  // The Sync page belongs to the Calendar tab.
+  const group = tabs.map(([href]) => (href === "/editorial" ? { href, match: ["/editorial/events", "/editorial/issues"] } : href === "/editorial/calendar" ? { href, match: ["/editorial/sync"] } : { href }));
 
   return (
     <div className="min-w-0">

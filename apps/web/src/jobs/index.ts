@@ -6,6 +6,7 @@ import { brainChatLearn } from "./brain-chat-learn";
 import { consoleOxfordhubImport } from "./console-oxfordhub-import";
 import { consolePastData } from "./console-past-data";
 import { editorialBrainCatchup } from "./editorial-brain-catchup";
+import { editorialCalendarSync } from "./editorial-calendar-sync";
 import { editorialSeriesExtend } from "./editorial-series-extend";
 import { editorialTickerPrices } from "./editorial-ticker-prices";
 import { formsMirrorRetry } from "./forms-mirror-retry";
@@ -83,6 +84,7 @@ export const JOBS: JobDefinition[] = [
   consoleOxfordhubImport,
   consolePastData,
   editorialBrainCatchup,
+  editorialCalendarSync,
   editorialSeriesExtend,
   editorialTickerPrices,
   formsMirrorRetry,

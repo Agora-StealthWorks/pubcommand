@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { calendarPage } from "@/features/calendar/context";
 import { listChannels, listPublications, loadRange } from "@/features/calendar/data";
 import { PostStatsChip, PubChip, StageDot, StageLegend } from "@/features/calendar/ui";
+import { SyncButton } from "@/features/calendar/sync/sync-button";
 import { fmtDay, isMonth, monthGrid, monthLabel, shiftMonth, todayIn } from "../../../../../../../../../modules/editorial/dates";
 import { contrastInk, STAGE_COLORS, stageOn, weekSegments, type WeekSegment } from "../../../../../../../../../modules/editorial/stages";
 
@@ -100,6 +101,7 @@ export default async function CalendarPage({ params, searchParams }: { params: P
             Apply
           </Button>
         </form>
+        <SyncButton />
       </div>
       <StageLegend />
 

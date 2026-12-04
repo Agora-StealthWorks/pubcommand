@@ -145,6 +145,48 @@ Video capture (iSpy → Videos, and VidRipper in the admin console) runs on the 
 | `INTEL_VIDEO_SCREENSHOTS` | optional: screenshots per video, default 12, at most 30. |
 | `INTEL_VIDEO_MAX_MINUTES`, `INTEL_VIDEO_MAX_MB` | optional: longest video (default 120 min, max 240) and largest download (default 600 MB). |
 
+## Calendar sync (Microsoft 365 and Google)
+
+Calendar → Sync pushes the Calendar's dates to a connected Microsoft 365 or Google calendar (`modules/editorial/README.md`,
+Calendar sync). Each provider needs a registered OAuth app; until its two variables are set, its connect button says
+"not set up yet" and the subscribe (ICS) link still works. Set them on the **pubcommand** web service:
+
+| Variable | Value |
+| --- | --- |
+| `MICROSOFT_CALENDAR_CLIENT_ID` | Application (client) ID of the Azure app registration |
+| `MICROSOFT_CALENDAR_CLIENT_SECRET` | A client secret **value** of that registration (note its expiry date and renew it before then) |
+| `MICROSOFT_CALENDAR_TENANT` | Optional. `common` (default: any work or school account, and personal accounts if the app allows them), `organizations`, or one directory (tenant) ID to allow only that company |
+| `GOOGLE_CALENDAR_CLIENT_ID` | Client ID of the Google Cloud OAuth client (can be the same client as `GOOGLE_CLIENT_ID`, with the redirect URI and scopes below added) |
+| `GOOGLE_CALENDAR_CLIENT_SECRET` | Its client secret |
+| `CALENDAR_SYNC_REDIRECT_URI` | Optional override of the redirect URI below |
+
+Redirect URI (one for both providers, on the app host): **`https://app.pubcommand.com/api/calendar/sync/callback`**
+(`https://app.<ROOT_DOMAIN>/api/calendar/sync/callback`). Locally: `http://app.localhost:3000/api/calendar/sync/callback`.
+
+**Microsoft (Azure portal → Microsoft Entra ID → App registrations → New registration):**
+
+1. Name "PubCommand Calendar". Supported account types: "Accounts in any organizational directory" (multitenant), or
+   "this directory only" if only your own company will connect (then set `MICROSOFT_CALENDAR_TENANT` to its tenant ID).
+2. Redirect URI: platform **Web**, the URI above.
+3. Certificates & secrets → New client secret → copy the **Value** into `MICROSOFT_CALENDAR_CLIENT_SECRET`.
+4. API permissions → Add → Microsoft Graph → **Delegated**: `Calendars.ReadWrite`, `Calendars.ReadWrite.Shared`,
+   `User.Read`, `offline_access`. None needs admin consent; a company whose tenant blocks user consent must press
+   "Grant admin consent" once.
+5. Copy the Application (client) ID into `MICROSOFT_CALENDAR_CLIENT_ID`.
+
+**Google (Google Cloud console → APIs & Services):**
+
+1. Enable the **Google Calendar API** (Library).
+2. OAuth consent screen: add the scopes `https://www.googleapis.com/auth/calendar.events` and
+   `https://www.googleapis.com/auth/calendar.calendarlist.readonly`. These are sensitive scopes: in Testing mode only the
+   listed test users can connect, and their grant expires after 7 days; publish the app (Google's verification) for
+   everyone. A Google Workspace "Internal" app avoids verification for your own domain.
+3. Credentials → Create OAuth client ID → Web application → Authorized redirect URI: the URI above. Copy the ID and
+   secret into `GOOGLE_CALENDAR_CLIENT_ID` / `GOOGLE_CALENDAR_CLIENT_SECRET`.
+
+Tokens are stored encrypted with `AUTH_SECRET`: changing `AUTH_SECRET` means everyone connects again. The
+`editorial.calendar-sync` job (every minute) does the pushing; it runs on the web service (not excluded by `JOBS_EXCLUDE=ispy.`).
+
 ## DNS
 
 One wildcard and the apex, both on the **pubcommand** service. A new organization slug does not need a Railway change and this app does not call the Railway API per organization.

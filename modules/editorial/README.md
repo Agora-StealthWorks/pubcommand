@@ -91,3 +91,39 @@ with draft copy in `promo_drafts`, organization-wide stages in `promo_project_st
 ("Promo projects, drafts and Copy tools"). Permission `editorial.drafts.view_all` (View promo drafts, admin access)
 lets someone read every project's draft copy before it opens at CUB. Nothing in the app reads or writes these tables
 yet; `calendar_promos` stays the Calendar's promo table until the switch-over moves its rows into projects.
+
+## Calendar sync (Outlook, Google, Apple)
+
+**Calendar → Sync** (`/editorial/sync`, also the **⟳ Sync** button on the Calendar view) puts the Calendar's dates
+into other calendars. Anyone with `editorial.read` can use it for the brands they may read. Organization admins
+(`settings.manage`) also see, change and disconnect everyone's connected calendars.
+
+What is shown: live events on their own days (timed when they have a start time, US Eastern; marketing windows stay in
+PubCommand), issues on their mail date (publication code and title; never the body or subject lines), and promo
+launch dates (by name only: never copy, drafts or notes). Each item links back to its PubCommand page. Launch dates are
+read through one adapter, `features/calendar/sync/launches.ts` (today `calendar_promos`; switch it to promo projects
+there), and a promo's launch event is not shown twice.
+
+- **Direct sync (recommended).** Connect a Microsoft 365 or Google account once (OAuth), pick a calendar it can write
+  to (a shared team calendar works well) and the brands (or all brands). Every save in `records.ts` asks for a run
+  (`sync_requested_at`) and runs the connection right after the response; the `editorial.calendar-sync` job runs every
+  minute for anything left and re-checks every connection every 15 minutes (changes made elsewhere). A run compares
+  what should be there (30 days back to about 13 months ahead) with `calendar_sync_items` (item key → remote event id
+  + content hash): new items are created, changed ones updated in place (re-created if someone deleted them remotely),
+  removed or deleted ones deleted remotely; items that only dropped out of the window stay. At most 150 changes per
+  run, nearest dates first. Rights are re-checked every run against the person who connected it. Tokens are encrypted
+  with `AUTH_SECRET` (`@pubcommand/auth` `encryptSecret`, purpose `calendar-sync-token`). A revoked or expired grant
+  marks the connection **Connect again**. **Pause** stops sending; **Disconnect** revokes the Google grant (Microsoft
+  has no per-app revoke), deletes the tokens and the item map; dates already sent stay in that calendar.
+  Without the provider's environment variables the connect button says "not set up yet" (DEPLOY.md).
+- **Subscribe link (any calendar app).** A private ICS link per person, for the current brand or all brands they may
+  see: `https://<org host>/api/calendar/feed/<token>.ics` (no session; the token is the key). The token is 32 random
+  bytes; only its SHA-256 hash is stored (`calendar_feed_tokens`), so the link is shown once. **Make a new link**
+  replaces it; **Turn off** stops it at once. Each request re-checks the owner's access; feeds are cached five minutes
+  per link and limited to 20 requests a minute. RFC 5545: escaped text, lines folded at 75 octets, a stable UID per
+  item (`event-<id>@calendar.pubcommand`), all-day items as DATE values, timed ones in `America/New_York` with a
+  VTIMEZONE. Calendar apps refresh subscriptions every few hours.
+
+Audit: `calendar.feed.created` / `revoked` (`calendar_feed_token`), `calendar.sync.connected` / `reconnected` /
+`updated` / `paused` / `resumed` / `disconnected` (`calendar_sync_connection`). Pure logic and tests:
+`modules/editorial/sync.ts`, `sync-providers.ts`, `sync.test.ts`; database test `features/calendar/sync/sync.test.ts`.
