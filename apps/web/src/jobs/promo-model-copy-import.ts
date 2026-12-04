@@ -24,7 +24,7 @@ export const promoModelCopyImport = defineJob({
         `new promos: organizations ${orgs}; console ${r.toConsole.external} external, ${r.toConsole.affiliate} affiliate, ${r.toConsole.internal} internal unmapped; ` +
         `placed by sales rows ${r.byRule.sales}, by pub-code prefix ${r.byRule.prefix}, by neither ${r.byRule.none}; ` +
         `${r.matched} matched (${r.followedMerges} through a merge); skipped ${r.skippedSameText} same text, ${r.skippedDifferentText} different text, ${r.skippedNoPull} no pull, ` +
-        `${r.skippedMerged} merged or deleted, ${r.skippedAmbiguous} ambiguous, ${r.skippedCodeElsewhere} code on another promo, ${r.skippedDuplicateText} duplicate text; ${r.errors} errors.`,
+        `${r.skippedMerged} merged or deleted, ${r.skippedAmbiguous} ambiguous, ${r.skippedCodeElsewhere} code on another promo, ${r.skippedDraftCode} code on a draft promo, ${r.skippedDuplicateText} duplicate text; ${r.errors} errors.`,
     );
     const { versionIds, promoIds, ...counts } = r;
     return { ...counts, versionIds: versionIds.length, promoIds: promoIds.length };
