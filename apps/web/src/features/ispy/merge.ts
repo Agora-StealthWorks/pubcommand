@@ -34,13 +34,18 @@ async function refreshAfterMerge(tx: IspyTx, where: { publisherId?: string; publ
   if (internal) await tx.ispyEmail.updateMany({ where: { ...where, sendKind: "EXTERNAL" }, data: { sendKind: "INTERNAL" } });
 }
 
-export async function mergePublicationInto(tx: IspyTx, fromId: string, intoId: string): Promise<{ inboxesKept: number; inboxesRetired: number; emails: number }> {
-  if (fromId === intoId) return { inboxesKept: 0, inboxesRetired: 0, emails: 0 };
+export async function mergePublicationInto(
+  tx: IspyTx,
+  fromId: string,
+  intoId: string,
+): Promise<{ inboxesKept: number; inboxesRetired: number; emails: number; copyIdeas: number; copyPlatforms: number }> {
+  const none = { inboxesKept: 0, inboxesRetired: 0, emails: 0, copyIdeas: 0, copyPlatforms: 0 };
+  if (fromId === intoId) return none;
   const [from, into] = await Promise.all([
     tx.ispyPublication.findUnique({ where: { id: fromId } }),
     tx.ispyPublication.findUnique({ where: { id: intoId } }),
   ]);
-  if (!from || !into) return { inboxesKept: 0, inboxesRetired: 0, emails: 0 };
+  if (!from || !into) return none;
   // The Publication Setup link is unique: release it from the duplicate first.
   await tx.ispyPublication.update({ where: { id: fromId }, data: { linkedCalendarPublicationId: null, deletedAt: new Date() } });
   await tx.ispyPublication.update({
@@ -85,8 +90,9 @@ export async function mergePublicationInto(tx: IspyTx, fromId: string, intoId: s
   await tx.promo.updateMany({ where: { publicationRefId: fromId }, data: { publicationRefId: intoId, publisherRefId: into.publisherId } });
   await tx.promoTrainingExample.updateMany({ where: { publicationRefId: fromId }, data: { publicationRefId: intoId } });
   // Copy tools link the registry by id too: big ideas and copy platforms follow the survivor.
-  await tx.copyIdea.updateMany({ where: { publicationId: fromId }, data: { publicationId: intoId } });
-  await tx.copyPlatform.updateMany({ where: { publicationId: fromId }, data: { publicationId: intoId } });
+  // Counts only (they land in the merge audit): ideas are private, so no titles or ids.
+  const copyIdeas = (await tx.copyIdea.updateMany({ where: { publicationId: fromId }, data: { publicationId: intoId } })).count;
+  const copyPlatforms = (await tx.copyPlatform.updateMany({ where: { publicationId: fromId }, data: { publicationId: intoId } })).count;
   if (from.publisherId !== into.publisherId) {
     // Mail moving to another publisher: its promo sightings and type fixes follow it.
     await tx.$executeRaw`UPDATE ispy_promo_sightings s SET publisher_id = ${into.publisherId}::uuid FROM ispy_emails e WHERE s.email_id = e.id AND e.publication_id = ${fromId}::uuid AND s.publisher_id IS DISTINCT FROM ${into.publisherId}::uuid`;
@@ -115,7 +121,7 @@ export async function mergePublicationInto(tx: IspyTx, fromId: string, intoId: s
     }
   }
   await refreshAfterMerge(tx, { publicationId: intoId }, !!(into.linkedOrganizationId ?? from.linkedOrganizationId));
-  return { inboxesKept: kept, inboxesRetired: retired, emails: emails.count };
+  return { inboxesKept: kept, inboxesRetired: retired, emails: emails.count, copyIdeas, copyPlatforms };
 }
 
 export async function mergePublisherInto(tx: IspyTx, fromId: string, intoId: string): Promise<{ publications: number; emails: number; promos: number; gurus: number }> {
@@ -582,8 +588,8 @@ export async function mergeGuruInto(
   tx: IspyTx,
   fromId: string,
   intoId: string,
-): Promise<{ publications: number; lists: number; promos: number; editors: number; aliasesAdded: string[]; publisherTaken: boolean }> {
-  const none = { publications: 0, lists: 0, promos: 0, editors: 0, aliasesAdded: [] as string[], publisherTaken: false };
+): Promise<{ publications: number; lists: number; promos: number; editors: number; copyPlatforms: number; aliasesAdded: string[]; publisherTaken: boolean }> {
+  const none = { publications: 0, lists: 0, promos: 0, editors: 0, copyPlatforms: 0, aliasesAdded: [] as string[], publisherTaken: false };
   if (fromId === intoId) return none;
   const [from, into] = await Promise.all([tx.ispyGuru.findUnique({ where: { id: fromId } }), tx.ispyGuru.findUnique({ where: { id: intoId } })]);
   if (!from || !into) return none;
@@ -634,7 +640,7 @@ export async function mergeGuruInto(
   for (const g of await tx.ispyGuru.findMany({ where: { primaryGuruIds: { has: fromId } }, select: { id: true, primaryGuruIds: true } })) {
     await tx.ispyGuru.update({ where: { id: g.id }, data: { primaryGuruIds: uniq(g.primaryGuruIds.map((x) => (x === fromId ? intoId : x))).filter((x) => x !== g.id) } });
   }
-  return { publications, lists, promos: promoLinks.length, editors: editors.count, aliasesAdded: added, publisherTaken };
+  return { publications, lists, promos: promoLinks.length, editors: editors.count, copyPlatforms: platformLinks.length, aliasesAdded: added, publisherTaken };
 }
 
 /**

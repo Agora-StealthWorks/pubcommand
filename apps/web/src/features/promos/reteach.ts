@@ -62,6 +62,8 @@ export function reteachAction(existing: ExistingNote | undefined, note: PromoNot
 
 const PROMO_SELECT = {
   id: true,
+  // The analysis-notes safety net (a draft teaches nothing) reads it.
+  lifecycle: true,
   organizationId: true,
   brandId: true,
   title: true,

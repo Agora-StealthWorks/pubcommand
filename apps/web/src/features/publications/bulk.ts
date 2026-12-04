@@ -64,6 +64,8 @@ type UndoData = {
   promoGurus?: { p: string; o: string; s: string; src?: string | null }[];
   /** Inboxes retired (publication), with their status before. */
   inboxes?: { id: string; status: string; note: string | null }[];
+  /** copy_platform_gurus rows removed (guru): platform id and organization. */
+  platformGurus?: { p: string; o: string }[];
   /** Big ideas and copy platforms whose publication link cleared (publication). */
   copyIdeas?: string[];
   copyPlatforms?: string[];
@@ -117,12 +119,19 @@ async function removeGuruRow(tx: IspyTx, id: string): Promise<Removed | string> 
   // Publication Setup editors that were this guru are no longer linked to a removed record (Undo links them again).
   const editors = await tx.pubEditor.findMany({ where: { ispyGuruId: id }, select: { id: true, organizationId: true } });
   if (editors.length) await tx.pubEditor.updateMany({ where: { id: { in: editors.map((e) => e.id) }, ispyGuruId: id }, data: { ispyGuruId: null } });
+  // Copy platforms no longer name a removed guru (Undo names it again).
+  const platformGurus = await tx.copyPlatformGuru.findMany({ where: { guruId: id }, select: { platformId: true, organizationId: true } });
+  if (platformGurus.length) await tx.copyPlatformGuru.deleteMany({ where: { guruId: id } });
   await tx.ispyGuru.update({ where: { id }, data: { isIgnored: true } });
   return {
     id,
     name: row.name,
     promos: links.map((l) => ({ id: l.promoId, organizationId: l.organizationId })),
-    undo: { promoGurus: links.map((l) => ({ p: l.promoId, o: l.organizationId, s: l.source, src: l.promo.registryLinkSource })), ...(editors.length ? { editors: editors.map((e) => ({ id: e.id, o: e.organizationId })) } : {}) },
+    undo: {
+      promoGurus: links.map((l) => ({ p: l.promoId, o: l.organizationId, s: l.source, src: l.promo.registryLinkSource })),
+      ...(editors.length ? { editors: editors.map((e) => ({ id: e.id, o: e.organizationId })) } : {}),
+      ...(platformGurus.length ? { platformGurus: platformGurus.map((g) => ({ p: g.platformId, o: g.organizationId })) } : {}),
+    },
   };
 }
 
@@ -353,8 +362,9 @@ async function restoreRow(kind: BulkKind, tx: IspyTx, id: string, undo: UndoData
     }
     if (undo.promos?.length) await refreshPromoTypes(tx, undo.promos.map((p) => p.id), actorId);
     // Big ideas and copy platforms get the publication back, unless someone picked another meanwhile.
-    if (undo.copyIdeas?.length) await tx.copyIdea.updateMany({ where: { id: { in: undo.copyIdeas }, publicationId: null }, data: { publicationId: id } });
-    if (undo.copyPlatforms?.length) await tx.copyPlatform.updateMany({ where: { id: { in: undo.copyPlatforms }, publicationId: null }, data: { publicationId: id } });
+    if (undo.copyIdeas?.length) await tx.copyIdea.updateMany({ where: { id: { in: undo.copyIdeas }, publicationId: null, deletedAt: null }, data: { publicationId: id } });
+    // A platform sent meanwhile (it has a project now) reads its publication from its promo: it stays unlinked.
+    if (undo.copyPlatforms?.length) await tx.copyPlatform.updateMany({ where: { id: { in: undo.copyPlatforms }, publicationId: null, projectId: null, deletedAt: null }, data: { publicationId: id } });
     // Retired inboxes reopen (ones deleted because they never received mail are gone, as with any merge).
     for (const inbox of undo.inboxes ?? []) await tx.ispyInbox.updateMany({ where: { id: inbox.id, status: "RETIRED" }, data: { status: inbox.status, statusNote: inbox.note } });
     return { restored: true, links };
@@ -373,6 +383,13 @@ async function restoreRow(kind: BulkKind, tx: IspyTx, id: string, undo: UndoData
     }
     // Editors that were this guru link to it again, unless they were linked to another guru meanwhile.
     for (const e of undo.editors ?? []) links += (await tx.pubEditor.updateMany({ where: { id: e.id, ispyGuruId: null }, data: { ispyGuruId: id } })).count;
+    // Copy platforms name it again, unless they were sent meanwhile (a sent platform's gurus are its promo's) or deleted.
+    const platformRows = undo.platformGurus ?? [];
+    if (platformRows.length) {
+      const open = new Set((await tx.copyPlatform.findMany({ where: { id: { in: platformRows.map((r) => r.p) }, projectId: null, deletedAt: null }, select: { id: true } })).map((p) => p.id));
+      const back = platformRows.filter((r) => open.has(r.p));
+      if (back.length) links += (await tx.copyPlatformGuru.createMany({ data: back.map((r) => ({ organizationId: r.o, platformId: r.p, guruId: id })), skipDuplicates: true })).count;
+    }
     return { restored: true, links };
   }
   if (kind === "brand") {

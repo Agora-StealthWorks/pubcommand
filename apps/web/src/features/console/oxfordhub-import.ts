@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { NOT_DRAFT_PROMO, appendOrgAudit, platformTx, tenantDb, type Prisma } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, appendOrgAudit, isDraftPromo, platformTx, tenantDb, type Prisma } from "@pubcommand/db";
 import { componentSpec } from "../../../../../modules/promo-studio/packager";
 import { promoCodeKeys } from "../../../../../modules/promo-studio/performance";
 import { componentContent, kindForOldCategory, kindForOldSlug, lessonFromOld, matchPackagePromo, performanceFromOld, rawFromOldSections } from "../../../../../modules/promo-studio/oxfordhub";
@@ -191,7 +191,15 @@ export async function importOxfordHub(input: { dir: string; apply: boolean; onLi
   // ---------- performance records ----------
   {
     const promoByCode = new Map<string, string>();
-    for (const p of await db.promo.findMany({ where: { ...NOT_DRAFT_PROMO, deletedAt: null, promoCode: { not: null } }, select: { id: true, promoCode: true } })) for (const key of promoCodeKeys(p.promoCode)) promoByCode.set(key, p.id);
+    // draft-promos: a code a draft promo holds is taken by it: its performance row is kept unlinked (never on a draft).
+    const draftCodes = new Set<string>();
+    for (const p of await db.promo.findMany({ where: { deletedAt: null, promoCode: { not: null } }, select: { id: true, lifecycle: true, promoCode: true } })) {
+      for (const key of promoCodeKeys(p.promoCode)) {
+        if (isDraftPromo(p)) draftCodes.add(key);
+        else promoByCode.set(key, p.id);
+      }
+    }
+    for (const key of draftCodes) promoByCode.delete(key);
     const have = new Set((await db.promoPerformance.findMany({ where: { brandId: brand.id }, select: { codeKey: true } })).map((row) => row.codeKey));
     let added = 0;
     for (const view of performance.views ?? []) {

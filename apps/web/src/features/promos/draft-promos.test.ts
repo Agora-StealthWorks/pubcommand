@@ -24,6 +24,8 @@ const { mergeGuruInto, mergePublicationInto } = await import("../ispy/merge");
 const { bulkRemove, undoBulkRemove } = await import("../publications/bulk");
 const { foldEmptyBrand } = await import("../publications/move-brand");
 const { clearRegistryCache } = await import("../promo-model/registry-links");
+const { runCopyImport } = await import("../promo-model/copy-import");
+const { promosForCreativeCodes } = await import("../reporting/promo-links");
 
 const sfx = randomBytes(4).toString("hex");
 const S = sfx.toUpperCase();
@@ -68,6 +70,13 @@ describe("draft promos", () => {
     ids.withProjectProject = (await project(ids.withProject, ids.brand)).id;
     ids.draft = (await promo(ids.brand, { title: `${tag} draft`, sourceText: "", promoCode: null, lifecycle: "draft", visibility: "organization", visibilitySource: "draft" })).id;
     ids.draftProject = (await project(ids.draft, ids.brand)).id;
+    // Creative codes: the draft's (planned) code and a live promo's.
+    await db.promoCode.createMany({
+      data: [
+        { organizationId: org.id, promoId: ids.draft, kind: "creative", code: `DRF${S}-1`, codeKey: `DRF${S}1` },
+        { organizationId: org.id, promoId: ids.live1, kind: "creative", code: `LIV${S}-1`, codeKey: `LIV${S}1` },
+      ],
+    });
     // The busy brand has a sent platform (a promo project with its promo): it can't be folded.
     ids.busyPromo = (await promo(ids.busy, { title: `${tag} busy draft`, sourceText: "", promoCode: null, lifecycle: "draft", visibility: "organization", visibilitySource: "draft" })).id;
     ids.busyProject = (await project(ids.busyPromo, ids.busy)).id;
@@ -120,22 +129,65 @@ describe("draft promos", () => {
     expect(visibilityOf({ visibility: "all", staffVisibility: "all", defaultVisibility: "organization", visibilitySource: "staff" }).source).toBe("staff");
   });
 
-  it("never plans, folds or moves a draft or a promo with a project", async () => {
+  it("never plans a draft, and plans a promo with a project only as a winner", async () => {
     const plan = await planDedupe({ organizationIds: [ids.org!] });
     const named = new Set(plan.lines.flatMap((l) => [l.promoId, l.winnerId, l.otherId ?? null]));
     expect(named.has(ids.draft!)).toBe(false);
-    expect(named.has(ids.withProject!)).toBe(false);
+    const away = plan.lines.filter((l) => ["fold_copy", "merge", "fold_duplicate", "move"].includes(l.action)).map((l) => l.promoId);
+    expect(away).not.toContain(ids.withProject);
+  });
+
+  it("refuses to fold a draft either way or a promo with a project away; a promo with a project may win", async () => {
     await expect(foldPromo(ids.draft!, ids.live1!)).rejects.toThrow(PROJECT_PROMO_REFUSAL);
-    await expect(foldPromo(ids.live2!, ids.withProject!)).rejects.toThrow(PROJECT_PROMO_REFUSAL);
-    // Nothing changed.
-    const rows = await platformTx((tx) => tx.promo.findMany({ where: { id: { in: [ids.draft!, ids.live2!] } }, select: { mergedIntoId: true, deletedAt: true } }));
+    await expect(foldPromo(ids.live1!, ids.draft!)).rejects.toThrow(PROJECT_PROMO_REFUSAL);
+    await expect(foldPromo(ids.withProject!, ids.live1!)).rejects.toThrow(PROJECT_PROMO_REFUSAL);
+    const rows = await platformTx((tx) => tx.promo.findMany({ where: { id: { in: [ids.draft!, ids.live1!, ids.withProject!] } }, select: { mergedIntoId: true, deletedAt: true } }));
     expect(rows.every((r) => r.mergedIntoId === null && r.deletedAt === null)).toBe(true);
+    // A live promo with a project wins: the other folds into it and the project stays with its promo.
+    const won = await foldPromo(ids.live2!, ids.withProject!);
+    expect(won.change.winnerId).toBe(ids.withProject);
+    const [loser, proj] = await platformTx((tx) =>
+      Promise.all([
+        tx.promo.findUniqueOrThrow({ where: { id: ids.live2 }, select: { mergedIntoId: true } }),
+        tx.promoProject.findUniqueOrThrow({ where: { id: ids.withProjectProject }, select: { promoId: true } }),
+      ]),
+    );
+    expect(loser.mergedIntoId).toBe(ids.withProject);
+    expect(proj.promoId).toBe(ids.withProject);
+  });
+
+  it("an import of a code a draft holds creates nothing, and Reporting never links a code to a draft", async () => {
+    const result = await runCopyImport({
+      dryRun: false,
+      entries: [{ code: `DRF${S}-1`, codeKey: `DRF${S}1`, title: "Draft code", source: "testbed_full", text: COPY }],
+      consoleOrganizationId: ids.org!,
+      ownerOrganizationId: null,
+    });
+    expect(result).toMatchObject({ versionsAdded: 0, promosCreated: 0, skippedCodeElsewhere: 1 });
+    const [versions, holders] = await platformTx((tx) =>
+      Promise.all([tx.promoVersion.count({ where: { promoId: ids.draft } }), tx.promoCode.count({ where: { codeKey: `DRF${S}1` } })]),
+    );
+    expect(versions).toBe(0);
+    expect(holders).toBe(1);
+    const links = await promosForCreativeCodes([`DRF${S}-1`, `LIV${S}-1`], { organizationId: null });
+    expect(links.has(`DRF${S}1`)).toBe(false);
+    expect(links.get(`LIV${S}1`)?.promoId).toBe(ids.live1);
   });
 
   it("a guru merge moves copy platform gurus to the keeper, one row per platform", async () => {
     await platformTx((tx) => mergeGuruInto(tx, ids.guru1!, ids.guru2!));
     const rows = await platformTx((tx) => tx.copyPlatformGuru.findMany({ where: { platformId: { in: [ids.platformBoth!, ids.platformOne!] } }, select: { platformId: true, guruId: true } }));
     expect(rows.map((r) => `${r.platformId === ids.platformBoth ? "both" : "one"}:${r.guruId === ids.guru2 ? "2" : "1"}`).sort()).toEqual(["both:2", "one:2"]);
+  });
+
+  it("removing a guru takes it off copy platforms and Undo puts it back", async () => {
+    const onPlatforms = () => platformTx((tx) => tx.copyPlatformGuru.count({ where: { guruId: ids.guru2 } }));
+    expect(await onPlatforms()).toBe(2);
+    const removed = await bulkRemove("guru", [ids.guru2!], ids.user!);
+    expect(removed.removed.map((r) => r.id)).toEqual([ids.guru2]);
+    expect(await onPlatforms()).toBe(0);
+    await undoBulkRemove(removed.batch, ids.user!);
+    expect(await onPlatforms()).toBe(2);
   });
 
   it("a publication merge moves big ideas and copy platforms; a removal clears them and Undo puts them back", async () => {
@@ -151,6 +203,11 @@ describe("draft promos", () => {
     expect(await read()).toEqual([null, null]);
     await undoBulkRemove(removed.batch, ids.user!);
     expect(await read()).toEqual([ids.pubB, ids.pubB]);
+    // A platform sent between the removal and Undo reads its publication from its promo: Undo leaves it unlinked.
+    const again = await bulkRemove("publication", [ids.pubB!], ids.user!);
+    await platformTx((tx) => tx.copyPlatform.update({ where: { id: ids.platformBoth }, data: { projectId: ids.draftProject, versionNo: 1, status: "sent", sentAt: new Date() } }));
+    await undoBulkRemove(again.batch, ids.user!);
+    expect(await read()).toEqual([ids.pubB, null]);
   });
 
   it("a brand fold moves big ideas and unsent copy platforms; a brand with a promo project is refused", async () => {

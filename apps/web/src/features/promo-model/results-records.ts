@@ -1,4 +1,4 @@
-import { NOT_DRAFT_PROMO, appendPlatformAudit, createPrismaClient, platformTx, type Prisma } from "@pubcommand/db";
+import { appendPlatformAudit, createPrismaClient, platformTx, type Prisma, isDraftPromo } from "@pubcommand/db";
 import { promoCodeKeys } from "../../../../../modules/promo-studio/performance";
 import { ensureConsoleOrganization } from "@/lib/console-workspace";
 import { CONSOLE_SLUG, isCreativeCodeKey, normalizeTitle } from "./dedupe";
@@ -107,7 +107,8 @@ async function creativeRecords(keys: string[]): Promise<Map<string, { live: bool
     const byId = new Map<string, { id: string; mergedIntoId: string | null; deletedAt: Date | null }>();
     let wanted = [...new Set(rows.map((r) => r.promoId))];
     for (let depth = 0; depth < 20 && wanted.length; depth += 1) {
-      const found = await tx.promo.findMany({ where: { ...NOT_DRAFT_PROMO, id: { in: wanted } }, select: { id: true, mergedIntoId: true, deletedAt: true } });
+      // draft-promos: a code held by a draft promo has its record (the draft); no second promo is made for it.
+      const found = await tx.promo.findMany({ where: { id: { in: wanted } }, select: { id: true, mergedIntoId: true, deletedAt: true } });
       for (const p of found) byId.set(p.id, p);
       wanted = [...new Set(found.map((p) => p.mergedIntoId).filter((id): id is string => Boolean(id) && !byId.has(id!)))];
     }
@@ -130,13 +131,14 @@ async function liveCodesAndTitles(): Promise<{ codes: Set<string>; titles: Map<s
   const titles = new Map<string, Map<string, string>>();
   let cursor: string | null = null;
   for (;;) {
-    const page: { id: string; organizationId: string; title: string; promoCode: string | null; codes: { codeKey: string }[] }[] = await platformTx((tx) =>
+    // draft-promos: a draft's codes count as taken (never a second promo for them); its title is left out of the flags.
+    const page: { id: string; lifecycle: string; organizationId: string; title: string; promoCode: string | null; codes: { codeKey: string }[] }[] = await platformTx((tx) =>
       tx.promo.findMany({
-        where: { ...NOT_DRAFT_PROMO, deletedAt: null, mergedIntoId: null },
+        where: { deletedAt: null, mergedIntoId: null },
         orderBy: { id: "asc" },
         take: 500,
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-        select: { id: true, organizationId: true, title: true, promoCode: true, codes: { select: { codeKey: true } } },
+        select: { id: true, lifecycle: true, organizationId: true, title: true, promoCode: true, codes: { select: { codeKey: true } } },
       }),
     );
     if (!page.length) break;
@@ -145,7 +147,7 @@ async function liveCodesAndTitles(): Promise<{ codes: Set<string>; titles: Map<s
       for (const c of p.codes) codes.add(c.codeKey);
       for (const k of promoCodeKeys(p.promoCode)) codes.add(k);
       const t = normalizeTitle(p.title);
-      if (t.length >= 3) {
+      if (t.length >= 3 && !isDraftPromo(p)) {
         const m = titles.get(p.organizationId) ?? new Map<string, string>();
         if (!m.has(t)) m.set(t, p.id);
         titles.set(p.organizationId, m);
@@ -278,6 +280,7 @@ async function createRecords(options: ResultsRecordsOptions): Promise<ResultsRec
       const promoId = await platformTx(async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`promo-code:${f.codeKey}`}))`;
         // Raced with another writer (a person, the copy import): the code has a record now.
+        // draft-promos: a draft that holds the code is its record too (never a second promo for it).
         const taken = await tx.promoCode.findFirst({ where: { codeKey: f.codeKey, promo: { deletedAt: null } }, select: { id: true } });
         if (taken) return null;
         // A system job: exempt from "every new promo needs a publisher and a guru" (checkNewPromoLinks); it links what

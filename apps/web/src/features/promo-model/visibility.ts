@@ -83,6 +83,7 @@ export class DraftVisibilityError extends Error {
  * "Organization only" (visibility_source 'draft', tied by a CHECK) until it goes live.
  */
 export async function setPromoVisibility(promoId: string, next: PromoVisibility | null, actorId: string | null): Promise<VisibilityState | null> {
+  // draft-promos: reads drafts on purpose, to refuse them with a clear message.
   const promo = await platformTx((tx) => tx.promo.findUnique({ where: { id: promoId }, select: { id: true, organizationId: true, lifecycle: true, visibilitySource: true } }));
   if (!promo) return null;
   if (isDraftPromo(promo) || promo.visibilitySource === "draft") throw new DraftVisibilityError();

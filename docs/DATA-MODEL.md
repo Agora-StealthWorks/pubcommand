@@ -98,18 +98,27 @@ the links whole"). The path of a promo from idea to launch:
    Brain notes). Nothing from a draft promo reaches the Brain, the Master Brain or BrainChat. A single promo page read
    by id does not find a draft (the promo project page shows it). Prisma reads spread `NOT_DRAFT_PROMO`
    (`@pubcommand/db`); raw SQL writes `AND p.lifecycle <> 'draft'` inline. Readers that must see drafts (registry link
-   upkeep, merges, imports by source) carry a `draft-promos: <reason>` comment.
-   `apps/web/src/features/promos/draft-filter.test.ts` reads the source and fails when a promo reader has neither.
+   upkeep, merges, imports by source) carry a `draft-promos: <reason>` comment. Lookups that ask "does a promo already
+   own this code or text" (the copy import, the results-records job, the OxfordHub import) include drafts on purpose:
+   a code a draft holds is skipped, never given a second promo, and no copy or results are attached to the draft.
+   Reporting's code links (`promosForCreativeCodes`) never resolve to a draft.
+   `apps/web/src/features/promos/draft-filter.test.ts` reads the source and fails when a promo read's `where`, a
+   child-table read's `promo: { … }` filter, or a `FROM/JOIN promos` in a raw query (each occurrence) has neither.
    A draft's visibility is fixed: `readPromoVisibility` reports source `draft`, and `setPromoVisibility` refuses it
    with a message (the console's Visibility setting shows it read-only).
-   Dedupe never touches a draft promo or a promo with a project: `planDedupe` leaves them out and a fold or move
-   (`foldPromo`, `applyDedupe`) refuses them; it never repoints `promo_projects`.
+   Dedupe never touches a draft promo: `planDedupe` leaves drafts out, and a fold refuses a draft on either side. A
+   live promo with a project may be planned and may win a fold (its project stays with it), but it is never folded
+   away or moved: the plan skips such lines and `foldPromo` / `applyDedupe` refuse them. Dedupe never repoints
+   `promo_projects`.
 5. **Launch**: reaching the stage marked `is_launch` (one per organization) turns the promo `live` (visibility back
    to the default), makes the chosen draft its live `promo_versions` row, and teaches the Brain.
 
 **Keeping the links whole.** Registry merges repoint the Copy tools links: a guru merge moves `copy_platform_gurus`
-to the kept guru (a platform naming both keeps one row); a publication merge moves `copy_ideas.publication_id` and
-`copy_platforms.publication_id` to the kept publication; removing a publication clears them (Undo puts them back).
+to the kept guru (a platform naming both keeps one row), and removing a guru takes it off copy platforms (Undo puts
+it back on platforms not sent meanwhile); a publication merge moves `copy_ideas.publication_id` and
+`copy_platforms.publication_id` to the kept publication (the merge audit records how many); removing a publication
+clears them (Undo puts them back, except on a platform sent meanwhile, which reads its publication from its promo).
+The publication clean-up job never removes a publication that a big idea or copy platform names.
 Folding an organization brand into another (Console → Publications, `move-brand.ts`) moves its big ideas and unsent
 copy platforms to the kept brand (no one else sees them, and nothing is deleted); a promo project follows its promo's
 brand, and promos block a fold, so projects, their drafts and sent platforms are never orphaned.
