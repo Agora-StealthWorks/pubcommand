@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { addDays, fmtDay, fmtDayFull, fmtTime, weekday } from "../../../../../modules/editorial/dates";
-import { RANGE_WEEKS, SLOT_STATUS_LABELS, TOPIC_TBD, type Planner, type PlannerEntry } from "../../../../../modules/editorial/planner";
+import { RANGE_WEEKS, SLOT_STATUS_LABELS, TOPIC_TBD, weekStart, type Planner, type PlannerEntry } from "../../../../../modules/editorial/planner";
 import { WEEKDAY_SHORT } from "../../../../../modules/editorial/schedule";
 import { contrastInk } from "../../../../../modules/editorial/stages";
 import type { PlannerPubMeta } from "./planner";
@@ -41,7 +41,6 @@ export function PlannerBoard({
   from,
   to,
   weeks,
-  brandName,
   filters,
 }: {
   planner: Planner;
@@ -53,7 +52,6 @@ export function PlannerBoard({
   from: string;
   to: string;
   weeks: number;
-  brandName: string;
   filters: { pub: string; open: boolean; live: boolean };
 }) {
   const router = useRouter();
@@ -94,7 +92,6 @@ export function PlannerBoard({
       </div>
 
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white p-3 text-sm">
-        <span className="inline-flex min-h-11 items-center rounded-md bg-accent/10 px-3 font-semibold text-accent">{brandName}</span>
         <div className="flex items-center gap-1">
           <button type="button" onClick={() => go({ from: addDays(from, -7 * weeks) })} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-line bg-white font-semibold" aria-label="Earlier">
             ‹
@@ -113,9 +110,11 @@ export function PlannerBoard({
         <span className="text-muted">
           {fmtDay(from)} – {fmtDayFull(to)}
         </span>
-        <button type="button" onClick={() => go({ from: null })} className="inline-flex min-h-11 items-center rounded-md px-2 font-medium text-accent hover:underline">
-          This week
-        </button>
+        {from !== weekStart(today) ? (
+          <button type="button" onClick={() => go({ from: null })} className="inline-flex min-h-11 items-center rounded-md px-2 font-medium text-accent hover:underline">
+            This week
+          </button>
+        ) : null}
         <select value={filters.pub} onChange={(e) => go({ pub: e.target.value })} className="pc-control" aria-label="Publication">
           <option value="">Publication: all</option>
           {publications.map((p) => (
@@ -181,10 +180,10 @@ export function PlannerBoard({
               {hiddenWeekend ? <span className="text-xs text-muted">Weekend hidden: nothing is scheduled</span> : null}
             </div>
             <div className="overflow-x-auto rounded-xl border border-line bg-white">
-              <table className="w-full min-w-[860px] table-fixed border-collapse text-sm">
+              <table className="w-full min-w-[800px] table-fixed md:min-w-[860px] border-collapse text-sm">
                 <thead>
                   <tr className="border-b border-line bg-canvas/60 text-left">
-                    <th className="w-48 px-3 py-2 font-semibold">Publication</th>
+                    <th className="sticky left-0 z-10 w-32 bg-white px-3 py-2 font-semibold md:static md:w-48 md:bg-transparent">Publication</th>
                     {days.map((d) => (
                       <th key={d} className={`px-3 py-2 align-top font-semibold ${d === today ? "bg-accent/10 text-accent" : planner.holidays[d] ? "bg-[#fffaeb] text-[#93370d]" : ""}`}>
                         {dayLabel(d)}
@@ -197,14 +196,14 @@ export function PlannerBoard({
                 <tbody>
                   {liveRow ? (
                     <tr className="border-b border-line bg-[#f0fdf9]">
-                      <th scope="row" className="px-3 py-2 text-left align-top font-normal">
+                      <th scope="row" className="sticky left-0 z-10 bg-[#f0fdf9] px-3 py-2 text-left align-top font-normal md:static">
                         <span className="font-semibold text-[#0e9384]">Live events</span>
                         <span className="block text-xs text-muted">Editorial events and paid fulfillment</span>
                       </th>
                       {days.map((d) => (
                         <td key={d} className="space-y-1 px-2 py-2 align-top">
                           {(planner.events[d] ?? []).map((e) => (
-                            <Link key={e.id} href={`/editorial/events/${e.id}`} className="flex items-start justify-between gap-2 rounded-md border border-[#99f6e0] border-l-[3px] border-l-[#0e9384] bg-white px-2 py-1 text-[11px] leading-tight text-[#134e48] hover:bg-[#f0fdf9]">
+                            <Link key={e.id} href={`/editorial/events/${e.id}`} title={e.eventType ?? undefined} className="flex items-start justify-between gap-2 rounded-md border border-[#99f6e0] border-l-[3px] border-l-[#0e9384] bg-white px-2 py-1 text-[11px] leading-tight text-[#134e48] hover:bg-[#f0fdf9]">
                               <span className="min-w-0 [overflow-wrap:anywhere]">● {e.name}</span>
                               {e.startTime ? <span className="shrink-0 font-semibold">{fmtTime(e.startTime)}</span> : null}
                             </Link>
@@ -217,7 +216,7 @@ export function PlannerBoard({
                     const p = pubById.get(row.publication.id)!;
                     return (
                       <tr key={row.publication.id} className="border-b border-line last:border-b-0">
-                        <th scope="row" className="px-3 py-2 text-left align-top font-normal">
+                        <th scope="row" className="sticky left-0 z-10 bg-white px-3 py-2 text-left align-top font-normal md:static">
                           <Chip code={p.code} color={p.color} />
                           <span className="mt-1 block font-semibold">{p.name}</span>
                           <span className="block text-xs text-muted">{[p.summary, p.sendTime].filter(Boolean).join(" · ")}</span>
@@ -288,11 +287,23 @@ function Entry({ entry, writable, onPlan }: { entry: PlannerEntry; writable: boo
       </Link>
     );
   }
+  if (entry.kind === "open" && entry.past) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-x-1 rounded-md border border-dashed border-line px-2 py-1 text-[11px] text-muted">
+        <span>Not planned</span>
+        {writable ? (
+          <button type="button" onClick={() => onPlan(false)} className="inline-flex min-h-8 items-center px-1 font-semibold text-accent hover:underline">
+            + Plan
+          </button>
+        ) : null}
+      </div>
+    );
+  }
   if (entry.kind === "open") {
-    const faint = entry.past || entry.beyondHorizon;
+    const faint = entry.beyondHorizon;
     return (
       <div className={`rounded-md border border-dashed px-2 py-2 text-center ${faint ? "border-line text-muted" : "border-[#98a2b3]"}`}>
-        <span className="block text-[10px] font-bold uppercase tracking-wide text-muted">{entry.past ? "Not planned" : entry.beyondHorizon ? "Open · later" : "Unplanned"}</span>
+        <span className="block text-[10px] font-bold uppercase tracking-wide text-muted">{entry.beyondHorizon ? "Open · later" : "Unplanned"}</span>
         {entry.movedFrom ? <span className="block text-[10px] text-muted">moved from {fmtDay(entry.movedFrom)} (holiday)</span> : null}
         {writable ? (
           <button type="button" onClick={() => onPlan(false)} className="mt-0.5 inline-flex min-h-8 items-center px-2 text-sm font-semibold text-accent hover:underline">
@@ -443,8 +454,8 @@ function PlanDialog({
         {error ? <p className="mx-5 mb-3 rounded-md border border-[#fecdca] bg-[#fef3f2] px-3 py-2 text-sm text-[#b42318]">{error}</p> : null}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-canvas/50 px-5 py-4">
           {target.fromSlot && !target.extra && pub ? (
-            <button type="button" onClick={() => setSkipOpen((v) => !v)} className="inline-flex min-h-11 items-center rounded-md border border-line bg-white px-3.5 text-sm font-semibold hover:bg-canvas">
-              Skip this date
+            <button type="button" onClick={() => setSkipOpen((v) => !v)} aria-expanded={skipOpen} className="inline-flex min-h-11 items-center rounded-md border border-line bg-white px-3.5 text-sm font-semibold hover:bg-canvas">
+              {skipOpen ? "Don't skip" : "Skip this date…"}
             </button>
           ) : (
             <span />

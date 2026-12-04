@@ -38,7 +38,6 @@ export default async function PlannerPage({
         from={from}
         to={to}
         weeks={weeks}
-        brandName={ctx.brand.name}
         filters={{ pub, open: query.open === "1", live: query.live !== "0" }}
       />
     </div>

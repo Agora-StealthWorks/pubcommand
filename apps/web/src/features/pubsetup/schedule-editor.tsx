@@ -117,7 +117,7 @@ export function ScheduleEditor({
         <div className="min-w-0 space-y-4">
           <fieldset>
             <legend className="mb-2 text-sm font-semibold">How often</legend>
-            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid gap-2 sm:grid-cols-2">
               {KINDS.map(([value, label, hint]) => (
                 <label key={value} className={card(kind === value)}>
                   <input type="radio" name="kind-choice" className="mt-0.5" checked={kind === value} onChange={() => setKind(value)} />
