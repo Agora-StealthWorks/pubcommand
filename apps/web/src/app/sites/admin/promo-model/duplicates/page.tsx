@@ -25,6 +25,7 @@ function Side({ side, label, suggested }: { side: FlagSide | null; label: string
       <div className="mb-1 flex flex-wrap items-baseline gap-2">
         <span className="text-xs font-semibold uppercase text-muted">{label}</span>
         {suggested ? <span className="rounded-full bg-[#ecfdf3] px-2 py-0.5 text-xs font-medium text-[#067647]">Suggested to keep</span> : null}
+        {side.hasProject ? <span className="rounded-full bg-[#eef4ff] px-2 py-0.5 text-xs font-medium text-[#3538cd]" title="It has a promo project in the Calendar, so it is the one to keep.">Promo project: keep this one</span> : null}
         {side.mergedIntoId ? <span className="rounded-full bg-[#fffaeb] px-2 py-0.5 text-xs font-medium text-[#b54708]">Already merged</span> : null}
       </div>
       <h3 className="break-words text-sm font-semibold text-ink">{side.title}</h3>

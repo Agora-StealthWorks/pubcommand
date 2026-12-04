@@ -163,7 +163,7 @@ describe("draft promos", () => {
       consoleOrganizationId: ids.org!,
       ownerOrganizationId: null,
     });
-    expect(result).toMatchObject({ versionsAdded: 0, promosCreated: 0, skippedCodeElsewhere: 1 });
+    expect(result).toMatchObject({ versionsAdded: 0, promosCreated: 0, skippedCodeElsewhere: 0, skippedDraftCode: 1 });
     const [versions, holders] = await platformTx((tx) =>
       Promise.all([tx.promoVersion.count({ where: { promoId: ids.draft } }), tx.promoCode.count({ where: { codeKey: `DRF${S}1` } })]),
     );
