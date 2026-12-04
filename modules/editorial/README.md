@@ -29,9 +29,9 @@ gurus must match Publication Setup records (unknown names are refused).
 
 - `stages.ts`: the three stages (marketing start → event → marketing end), running-list filters, month-grid and timeline placement.
 - `recurrence.ts`: cadences and the two edit scopes. A "single" edit never touches the series. A "following" edit copies the shared copy to later occurrences, shifts their dates by the anchor's move, and never copies dates or results. A cadence change re-plans only the occurrences after the anchor.
-- `stats.ts`: CSV parsing, column guessing, matching by mail date + publication code with the subject line as the tie-breaker.
-- `analytics.ts`: week/month/quarter rollups with weighted rates (sums divided by sums, never averaged percentages).
-- `whats-working.ts`: ranks the last 30 days of sends from data; the AI only explains (prompt, schema, normalizer).
+- `stats.ts`: matches Reporting's mailing sends to issues by mail date + publication, with the subject line (merge tags, case and punctuation ignored) as the tie-breaker; an issue's stats are the sum of its sends.
+- `analytics.ts`: week/month/quarter rollups of mailing sends with weighted rates (sums divided by sums, never averaged percentages).
+- `whats-working.ts`: ranks the last 30 days of issues by their sends; the AI only explains (prompt, schema, normalizer; AI feature `editorial.whats-working`).
 - `cub.ts`: four anonymous 0–10 scores, averages, default deadline (2 business days, 3:30 pm Eastern), zip names.
 - `brain.ts`: Brain notes (`calendar-issue:<id>`, `calendar-event:<id>`).
 
@@ -43,27 +43,57 @@ gurus must match Publication Setup records (unknown names are refused).
 
 - `emails.ts`: CUB email kinds (`cub-request`, `cub-reminder`, `cub-owner-confirm`, `cub-complete`), merge fields, defaults, and `planCubTick`: the reminder goes at 9:05 am ET on the business day before the deadline (skipped when the round started after that moment), "revisions ready" after the deadline. Stamp columns make the `editorial.cub-emails` job (every 15 min) idempotent. Templates and the reviewer group are edited under Setup → Emails; without `RESEND_API_KEY` emails are logged and the UI says email is not set up.
 - `options.ts`: per-brand option lists (event stage/type/format, issue status/type, promo stage); defaults until a brand saves its own. Promo pipeline columns.
-- `stats.ts`: saved list mappings (label → publication code, empty = ignore) win over guessing.
 - `trash.ts`: restore rules. A series is trashed with its live occurrences at one instant and restored with exactly those.
 - `recurrence.ts` → `extensionPlan`: the `editorial.series-extend` job keeps open-ended series planned six months ahead, never re-creating deleted occurrences.
-- `airtable.ts`: optional two-way sync with a brand's own base (token sealed with `AUTH_SECRET`), field mapping by name, editable-fields-only write-back, pull upsert by record id; conflict rule in `pullDecision` (Postgres wins unless the Airtable record is newer). Job `editorial.airtable-sync` (hourly).
 - `tickers.ts`: ticker mentions and price moves from market data (finance brands only; job `editorial.ticker-prices`).
-- `editorial.brain-catchup` teaches the brand Brain about issues/events saved outside the calendar forms (Mini-Blog posts, jobs, Airtable pulls), using `brainTaughtAt`.
+- `editorial.brain-catchup` teaches the brand Brain about issues/events saved outside the calendar forms (Mini-Blog posts, jobs), using `brainTaughtAt`.
 - (Superseded by calendar3 below.) Promos used to be Promo Analyzer promos (`promo_id`, `calendar_promo_tracks`).
 
 ## Switched off for now (calendar3)
 
-`features.ts` holds one flag per feature. Each is `false`; set it to `true` to bring the feature back. Code, tables and data stay in place.
+`features.ts` holds one flag per switched-off feature. Set it to `true` to bring the feature back. Code, tables and data stay in place.
 
 | Flag | What it hides | Also re-add |
 | --- | --- | --- |
 | `CUB_COLLECTOR_ENABLED` | CUB Collector tab, `/editorial/cub*` pages and file routes, public `/p/cub/*` reviewer/owner pages and routes (404), Setup → Emails (CUB emails only), CUB actions | `editorialCubEmails` in `apps/web/src/jobs/index.ts` |
-| `SEND_STATS_ENABLED` | Send stats tab and `/editorial/stats` (404), CSV import and list-mapping actions, the stats box on issue pages, the "Stats" chip in the list | — (no job) |
-| `WHATS_WORKING_ENABLED` | What's Working tab and `/editorial/whats-working` (404), its regenerate action | — (never had a job) |
-| `EDITORIAL_ANALYTICS_ENABLED` | Analytics tab and `/editorial/analytics` (404) | — |
-| `AIRTABLE_SYNC_ENABLED` | Setup → Airtable, Airtable actions, write-back after saving an event or issue | `editorialAirtableSync` in `apps/web/src/jobs/index.ts` |
 
-Nav now: List · Calendar · Timeline · Promos · Tickers (finance brands) · Setup. Brain notes for issues still include send stats already imported; nothing new arrives while send stats are off.
+Nav now: List · Calendar · Timeline · Analytics · What's Working · Send stats · Promos · Tickers (finance brands) ·
+Setup. Analytics, What's Working and Send stats show only to people who can open Reporting.
+
+## Send stats, Analytics and What's Working (from Reporting)
+
+- **Source:** Reporting → Mailings (`mailing_sends`, Agora's daily mailing sheet, read each morning by
+  `reporting.mailings`). Nothing is imported or copied into the Calendar: stats are worked out when a page opens
+  (`apps/web/src/features/calendar/send-stats.ts`).
+- **Which sends a brand sees:** only its own publications'. `brandRegistryPublications` maps a send's registry
+  publication (`mailing_sends.publication_id`) to a Calendar publication code: first a registry publication linked to
+  the brand's Publication Setup record (`ispy_publications.linked_calendar_publication_id`), else one with the same pub
+  code tagged to the brand (`linked_brand_id`, or its registry brand), else one of the organization's (itself or its
+  publisher) that is tagged to no brand. A publication tagged to another brand of the organization, or owned by another
+  publisher, never counts.
+- **Matching** (`modules/editorial/stats.ts` `matchSendsToIssues`): mail date + publication; when a publication mails
+  more than one issue that day, the subject line decides. An issue mailed to several lists gets all of those sends;
+  its stats are their sum, with rates from the counts (opens ÷ mailed, clicks ÷ mailed).
+- **Bounded reads:** issue stats (issue page, List chip, What's Working) read only the sends on those issues' own
+  (publication, day) keys; Analytics is summed in SQL by day and publication (`brandDailyTotals`); the Send stats list
+  reads at most the newest 5,000 sends of the period (with a note when that cap is hit) and shows 100 per page.
+- **Access:** Reporting's rules (`send-stats-access.ts` → `reportingAccess()`): the organization has Reporting, the
+  person has `reporting.read`, the brand is a finance or health brand (set in organization Settings → Brands). The
+  market is locked to the brand's (a health send never shows to a finance brand). Without access the tabs are hidden,
+  the pages say why, and the issue page shows no stats box.
+- **Where:** the issue page's **Send stats** box (totals plus each matched send, linking to its Reporting send page);
+  the List's green chip (open · click) on mailed issues; **Analytics** (two years of the brand's sends by week, month or
+  quarter); **What's Working** (the last 30 days of issues ranked by their sends, explained by AI, feature id
+  `editorial.whats-working`); **Send stats** (the brand's sends for the last 7, 30 or 90 days with the issue each
+  matched, or "No issue" with an **Add issue** link for people who can edit).
+- **Number format** (`analytics.ts` `formatStat`, used everywhere): rates with one decimal (24.8%), money in whole
+  dollars ($1,235).
+- No promo table is read, so draft promos never count. Brain notes for issues carry no send numbers: send results
+  reach the Brain from Reporting (`mailings-teach`). The agent tool `calendar_get` returns no send stats.
+- **Tables not read by the Calendar:** `calendar_send_stats`, `calendar_stat_imports` and `calendar_list_mappings`
+  (iSpy's assigned lists use the last one). `airtable_id`, `airtable_synced_at`, `calendar_airtable_connections` and
+  `calendar_sync_log` are not read either; the Calendar has no Airtable sync. Track Record's Airtable code
+  (Performance) is a different feature.
 
 ## Promos (calendar3)
 

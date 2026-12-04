@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bucketOf, niceTicks, rollup, toSendRow, totals, type SendRow } from "./analytics";
+import { bucketOf, formatStat, niceTicks, rollup, totals, type SendRow } from "./analytics";
 import { averageScores, defaultDeadline, parseScore, toZonedInput, zipEntryNames, zonedToUtc } from "./cub";
 import { addMonths, monthGrid } from "./dates";
 import { manifest } from "./manifest";
@@ -16,7 +16,7 @@ import {
   windowOffsets,
 } from "./recurrence";
 import { eventFeedItem, filterFeed, issueFeedItem, stageOn, stageSpans, timelineBar, validateEventDates, weekSegments } from "./stages";
-import { candidateCodes, guessMapping, matchStats, parseCsv, parseMailDate, parseRate, parseStatRows, ripCode } from "./stats";
+import { matchSendsToIssues, sendsByIssue, subjectScore, sumSends, type MailingSendRow } from "./stats";
 import { normalizeWhatsWorking, whatsWorkingFacts, whatsWorkingPrompt, type WorkingSend } from "./whats-working";
 
 describe("manifest", () => {
@@ -186,73 +186,67 @@ describe("recurrence", () => {
   });
 });
 
-const CSV = `Day(Mail Date),Mailing e-List,Mailing Subject,Mailed,Opened %,Clicked % (Delivered),Total Gross Revenue
-11/03/2026,WR - The Weekly Report,"Three charts, one idea",10000,40.5%,3.2%,"$1,200.50"
-11/03/2026,WR - The Weekly Report,Unrelated subject,500,20%,1%,0
-11/04/2026,Morning Brief,Coffee and markets,8000,30,2,0
-11/05/2026,ZZ - Unknown list,Hello,100,10,1,0
-bad date,WR - The Weekly Report,x,1,1,1,1
-`;
-
-describe("send stats import", () => {
-  const rows = parseCsv(CSV);
-  const mapping = guessMapping(rows[0]!);
-
-  it("parses quoted CSV and guesses the columns", () => {
-    expect(rows).toHaveLength(6);
-    expect(rows[1]![2]).toBe("Three charts, one idea");
-    expect(mapping).toMatchObject({ mailDate: 0, list: 1, subject: 2, delivered: 3, openRate: 4, clickRate: 5, revenue: 6 });
-    expect(parseCsv('a,"b ""q"""\r\n\r\n1,2')).toEqual([["a", 'b "q"'], ["1", "2"]]);
+describe("send stats from Reporting's mailing sends", () => {
+  const send = (id: string, pubCode: string, day: string, subject: string, mailed: number, opens: number, clicks: number, revenueCents: number): MailingSendRow => ({
+    id,
+    pubCode,
+    day,
+    subject,
+    listCode: `${pubCode}L`,
+    campaignType: "eLetter Issue",
+    mailed,
+    opens,
+    clicks,
+    revenueCents,
   });
+  const issues = [
+    { id: "wr-a", publicationCode: "WR", mailDate: "2026-11-03", title: "Other topic", subjectLines: ["Unrelated subject"] },
+    { id: "wr-b", publicationCode: "WR", mailDate: "2026-11-03", title: "Charts", subjectLines: ["Three charts, one idea"] },
+    { id: "mb", publicationCode: "mb", mailDate: "2026-11-04", title: "Coffee", subjectLines: [] },
+    { id: "nodate", publicationCode: "WR", mailDate: null, title: "Someday", subjectLines: [] },
+  ];
 
-  it("reads rates, dates and codes", () => {
-    expect(parseRate("4.23%", "ratio")).toBeCloseTo(0.0423);
-    expect(parseRate("4.23", "percent")).toBeCloseTo(0.0423);
-    expect(parseRate("0.0423", "ratio")).toBeCloseTo(0.0423);
-    expect(parseRate("", "percent")).toBeNull();
-    expect(parseMailDate("11/3/26")).toBe("2026-11-03");
-    expect(parseMailDate("2026-11-03 09:00")).toBe("2026-11-03");
-    expect(parseMailDate("02/30/2026")).toBeNull();
-    expect(ripCode("WR - The Weekly Report")).toBe("WR");
-    expect(ripCode("[mb] Morning")).toBe("MB");
-    expect(candidateCodes("Morning Brief", [{ code: "MB", name: "Morning Brief" }])).toEqual(["MB", "MORNING"]);
-  });
-
-  it("matches by mail date + publication, with subject as the tie-breaker", () => {
-    const parsed = parseStatRows(rows, mapping, "percent");
-    expect(parsed[0]).toMatchObject({ mailDate: "2026-11-03", delivered: 10000, revenue: 1200.5 });
-    expect(parsed[0]!.openRate).toBeCloseTo(0.405);
-    const issues = [
-      { id: "wr-a", publicationCode: "WR", mailDate: "2026-11-03", title: "Other topic", subjectLines: ["Unrelated subject"] },
-      { id: "wr-b", publicationCode: "WR", mailDate: "2026-11-03", title: "Charts", subjectLines: ["Three charts, one idea"] },
-      { id: "mb", publicationCode: "MB", mailDate: "2026-11-04", title: "Coffee", subjectLines: [] },
+  it("matches by mail date + publication, with the subject line as the tie-breaker", () => {
+    const sends = [
+      send("s1", "WR", "2026-11-03", "Three charts, one idea", 10000, 4000, 300, 120050),
+      send("s2", "WR", "2026-11-03", "{{first_name}}, unrelated SUBJECT!", 500, 100, 5, 0),
+      send("s3", "MB", "2026-11-04", "Coffee and markets", 8000, 2400, 160, 0),
+      send("s4", "WR", "2026-11-05", "No issue that day", 100, 10, 1, 0),
+      send("s5", "ZZ", "2026-11-03", "Not ours", 100, 10, 1, 0),
     ];
-    const pubs = [
-      { code: "WR", name: "The Weekly Report" },
-      { code: "MB", name: "Morning Brief" },
-    ];
-    const { matches, unmatched } = matchStats(parsed, issues, pubs);
-    const byIssue = Object.fromEntries(matches.map((m) => [m.issueId, m]));
-    expect(byIssue["wr-b"]!.row.delivered).toBe(10000);
-    expect(byIssue["wr-a"]!.row.delivered).toBe(500);
-    expect(byIssue["mb"]!.pubCode).toBe("MB");
-    expect(unmatched.map((u) => u.reason)).toEqual(["Unknown publication ZZ", "No readable mail date"]);
+    const { matches, unmatched } = matchSendsToIssues(sends, issues);
+    expect(Object.fromEntries(matches.map((m) => [m.sendId, m.issueId]))).toEqual({ s1: "wr-b", s2: "wr-a", s3: "mb" });
+    expect(matches.find((m) => m.sendId === "s1")!.subjectScore).toBe(2);
+    expect(unmatched.sort()).toEqual(["s4", "s5"]);
   });
 
-  it("keeps the better row when two rows hit one issue", () => {
-    const parsed = parseStatRows(rows, mapping, "percent").slice(0, 2);
-    const { matches, unmatched } = matchStats(parsed, [{ id: "only", publicationCode: "WR", mailDate: "2026-11-03", title: "x", subjectLines: ["Three charts, one idea"] }], [{ code: "WR", name: "WR" }]);
-    expect(matches).toHaveLength(1);
-    expect(matches[0]!.row.delivered).toBe(10000);
-    expect(unmatched[0]!.reason).toMatch(/better/);
+  it("adds up an issue's sends (one issue mailed to two lists) with weighted rates", () => {
+    const sends = [send("a", "WR", "2026-11-03", "Three charts", 10000, 5000, 500, 100000), send("b", "WR", "2026-11-03", "Three charts", 1000, 100, 10, 0)];
+    const { matches } = matchSendsToIssues(sends, issues);
+    const grouped = sendsByIssue(sends, matches);
+    expect(grouped.get("wr-b")?.map((s) => s.id)).toEqual(["a", "b"]);
+    const stats = sumSends(grouped.get("wr-b")!);
+    expect(stats).toMatchObject({ sends: 2, mailed: 11000, opens: 5100, clicks: 510, revenueCents: 100000 });
+    // A plain average of 50% and 10% would be 30%: the weighted rate stays near 46%.
+    expect(stats.openRate).toBeCloseTo(5100 / 11000);
+    expect(stats.clickToOpen).toBeCloseTo(510 / 5100);
+    expect(stats.rpmCents).toBe(Math.round((100000 / 11000) * 1000));
+    expect(sumSends([])).toMatchObject({ sends: 0, openRate: null, rpmCents: null });
+  });
+
+  it("scores subjects without merge tags, case or punctuation", () => {
+    expect(subjectScore("{{fname}}: Three charts, one idea!", ["three charts one idea"])).toBe(2);
+    expect(subjectScore("Three charts, one idea (part 2)", ["Three charts, one idea"])).toBe(1);
+    expect(subjectScore("Hello", ["Goodbye"])).toBe(0);
+    expect(subjectScore("", ["x"])).toBe(0);
   });
 });
 
 describe("analytics", () => {
   const rows: SendRow[] = [
-    toSendRow({ mailDate: "2026-11-02", pubCode: "A", delivered: 100000, openRate: 0.5, clickRate: 0.05, revenue: 1000, totalOpened: null, totalClicked: null, unsubscribes: 10 })!,
-    toSendRow({ mailDate: "2026-11-04", pubCode: "B", delivered: 1000, openRate: 0.1, clickRate: 0.01, revenue: 0, totalOpened: null, totalClicked: null, unsubscribes: 0 })!,
-    toSendRow({ mailDate: "2026-12-01", pubCode: "A", delivered: 2000, openRate: null, clickRate: null, revenue: 50, totalOpened: 600, totalClicked: 20, unsubscribes: null })!,
+    { day: "2026-11-02", pub: "A", sends: 1, mailed: 100000, opens: 50000, clicks: 5000, revenue: 1000 },
+    { day: "2026-11-04", pub: "B", sends: 1, mailed: 1000, opens: 100, clicks: 10, revenue: 0 },
+    { day: "2026-12-01", pub: "A", sends: 2, mailed: 2000, opens: 600, clicks: 20, revenue: 50 },
   ];
 
   it("weights rates by send size instead of averaging percentages", () => {
@@ -275,9 +269,13 @@ describe("analytics", () => {
     expect(totals(rows, ["A"]).mailed).toBe(102000);
   });
 
-  it("falls back to raw totals only when a rate is missing", () => {
-    expect(rows[2]!.opens).toBe(600);
-    expect(rows[0]!.opens).toBe(50000);
+  it("counts summed sends and formats rates with one decimal and money in whole dollars", () => {
+    expect(totals(rows).sends).toBe(4);
+    expect(formatStat(0.2484, "pct")).toBe("24.8%");
+    expect(formatStat(0.0123, "pct")).toBe("1.2%");
+    expect(formatStat(1234.56, "usd")).toBe("$1,235");
+    expect(formatStat(9.9, "usd")).toBe("$10");
+    expect(formatStat(0.00375, "pct", 2)).toBe("0.38%");
   });
 
   it("makes axis ticks that never go negative", () => {

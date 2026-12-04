@@ -74,8 +74,8 @@ import { usageInsights } from "./usage-insights";
  * Every scheduled job. Apps add theirs here (one import + one entry each).
  * Keep the list sorted by name.
  */
-// Off for now (modules/editorial/features.ts): editorialAirtableSync (./editorial-airtable-sync)
-// and editorialCubEmails (./editorial-cub-emails). Add them back here with their flags.
+// Off for now (modules/editorial/features.ts): editorialCubEmails (./editorial-cub-emails). Add it back here with
+// its flag. The Calendar's Airtable sync was removed (2026-12-05).
 export const JOBS: JobDefinition[] = [
   agentsCallsRetention,
   agentsMcpAdvisor,
