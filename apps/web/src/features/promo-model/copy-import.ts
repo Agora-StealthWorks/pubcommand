@@ -59,6 +59,8 @@ export type CopyImportResult = {
   skippedAmbiguous: number;
   /** No creative promo, but the code is on another promo (alias or promos.promo_code): a person decides. */
   skippedCodeElsewhere: number;
+  /** The code belongs to a draft promo (a promo project's promo before launch): nothing added or created. */
+  skippedDraftCode: number;
   /** No creative promo, but a live promo has the same cleaned copy (dedupe's same_text). */
   skippedDuplicateText: number;
   /** New promos placed in an organization, by organization name. */
@@ -207,7 +209,7 @@ async function findCreativePromos(keys: string[]): Promise<Map<string, { promos:
 
 const emptyResult = (dryRun: boolean, entries: number): CopyImportResult => ({
   dryRun, entries, matched: 0, followedMerges: 0, versionsAdded: 0, promosCreated: 0, flagsOpened: 0,
-  skippedSameText: 0, skippedDifferentText: 0, skippedNoPull: 0, skippedMerged: 0, skippedAmbiguous: 0, skippedCodeElsewhere: 0, skippedDuplicateText: 0,
+  skippedSameText: 0, skippedDifferentText: 0, skippedNoPull: 0, skippedMerged: 0, skippedAmbiguous: 0, skippedCodeElsewhere: 0, skippedDraftCode: 0, skippedDuplicateText: 0,
   byOrganization: {}, toConsole: { internal: 0, external: 0, affiliate: 0 }, byRule: { sales: 0, prefix: 0, none: 0 },
   errors: 0, bySource: {}, differentTextCodes: [], codeElsewhereCodes: [], duplicateTextCodes: [], errorMessages: [], versionIds: [], promoIds: [],
 });
@@ -326,7 +328,7 @@ async function importCopy(options: CopyImportOptions): Promise<CopyImportResult>
 
         // A draft promo (a promo project's promo before launch) holds the code: nothing is added or created.
         if (found.promos.some((p) => isDraftPromo(p))) {
-          result.skippedCodeElsewhere++;
+          result.skippedDraftCode++;
           list(result.codeElsewhereCodes, entry.code);
           continue;
         }
