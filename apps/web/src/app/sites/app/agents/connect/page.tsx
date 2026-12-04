@@ -7,7 +7,7 @@ import { ConsentHeader } from "@/features/agents/consent-header";
 import { LevelFields } from "@/features/agents/level-fields";
 import { STARTING_ORG_LEVELS, canManageAgentsIn, levelOptions } from "@/features/agents/levels";
 import { checkAuthorizeRequest } from "@/features/agents/oauth";
-import { mcpSwitchedOff, readPlatformSwitch } from "@/features/agents/kill-switch";
+import { orgsSwitchedOff, readPlatformSwitch } from "@/features/agents/kill-switch";
 import { ConnectionsOff } from "@/features/agents/kill-switch-card";
 import { canConnectPlatformAgent } from "@/features/agents/platform-access";
 import { readSession, rootDomain } from "@/lib/auth";
@@ -49,9 +49,10 @@ export default async function ConnectFromAppPage({ searchParams }: { searchParam
     include: { organization: { select: { id: true, name: true } }, role: { select: { name: true } } },
     orderBy: { organization: { name: "asc" } },
   });
-  const offFlags = platformOff ? [] : await Promise.all(listed.map(async (m) => (await mcpSwitchedOff(m.organizationId)).off));
-  const memberships = platformOff ? [] : listed.filter((_, index) => !offFlags[index]);
-  const switchedOffOrgs = platformOff ? [] : listed.filter((_, index) => offFlags[index]).map((m) => m.organization.name);
+  // One read for the platform switch (above) and one query for every listed organization's own switch.
+  const offIds = platformOff ? new Set<string>() : await orgsSwitchedOff(listed.map((m) => m.organizationId));
+  const memberships = platformOff ? [] : listed.filter((m) => !offIds.has(m.organizationId));
+  const switchedOffOrgs = platformOff ? [] : listed.filter((m) => offIds.has(m.organizationId)).map((m) => m.organization.name);
   const mine = memberships.length
     ? await platformTx((tx) => tx.aiAgent.findMany({ where: { ownerUserId: auth.user!.id, scope: "organization", removedAt: null, organizationId: { in: memberships.map((m) => m.organizationId) } }, orderBy: { createdAt: "asc" } }))
     : [];

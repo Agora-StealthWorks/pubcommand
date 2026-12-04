@@ -62,7 +62,7 @@ The table is built from the tools themselves, so it is always up to date.
 Stops every AI agent at once: platform agents and every organization's agents. Super admins only.
 
 1. Open **AI Agents MCP → Agents**.
-2. In **Emergency off** at the top, write why under **Why are you switching it off?**
+2. In **Emergency off** at the top, write why under **Why are you switching it off?** The reason is kept in the audit log, so don't include names or email addresses.
 3. Tick the box to confirm, then click **Switch off the PubCommand MCP for everyone**.
    *You'll see:* a red banner on every AI Agents MCP tab saying who switched it off, when and why. Every agent call is refused, no one can connect a new agent and no new keys can be made. Organizations see "Switched off by PubCommand" and cannot switch it back on themselves.
 4. When it is safe again, click **Switch back on** on the same card.

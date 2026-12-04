@@ -591,17 +591,30 @@ cache, so a flip takes effect on the next request):
 
 - `authenticateAgent`: every MCP call on the org, app and admin hosts gets **503** "The PubCommand MCP is
   switched off by an administrator (platform-wide / for this organization)", checked right after the
-  organization is resolved and before the token. The MCP route logs the refusal as status `switched_off`
-  (tool `(switched off)`, at most 30 a minute per agent); it does not count toward the rate limit.
+  organization is resolved and before the token. A call with no token at all on a switched-off organization
+  (or admin) host gets the same 503, by design: the host is off, whoever asks. (On the app host the token names
+  the organization, so a call without one still gets the usual 401 sign-in answer.) The MCP route logs the
+  refusal as status `switched_off` (tool `(switched off)`, at most 30 a minute per agent); it does not count
+  toward the rate limit.
+- Every `tools/call` re-reads the switch (`runAgentTool`, `features/agents/mcp-call.ts`), so a JSON-RPC batch
+  (up to 20 calls) that was let in before the flip stops at its next call: the rest come back as tool errors
+  ("switched off") and are not run.
 - `readAgentFromRequest` (`lib/auth.ts`): no agent pass works, so the page bridge, `/agent-api/*` and any
   server action reached through them are refused.
-- OAuth: the token endpoint (`exchangeToken`) answers `invalid_grant` ("switched off") for code and refresh
-  grants before anything is used up, so the same refresh token works again afterwards. The consent pages
+- OAuth: the token endpoint (`exchangeToken`) answers HTTP **503** `{"error":"temporarily_unavailable",
+  "error_description":"The PubCommand MCP is switched off by an administrator. Try again later."}` with
+  `Retry-After: 300` for code and refresh grants, before anything is used up. It never answers `invalid_grant`
+  while off (a client that gets `invalid_grant` throws its tokens away), so the same refresh token, or an unexpired
+  code, works again afterwards and nobody has to reconnect. The consent pages
   (org, app and console `agents/connect`) show "Agent connections are switched off right now" and no
   Approve button; a replayed approval gets `temporarily_unavailable` instead of a code. On the app host an
   organization switched off is left out of the organization list.
 - New API keys (`createAgentWithKey`, `newAgentKey`, `createPlatformAgentWithKey`, `newPlatformAgentKey`) are
-  refused. Revoking keys and disconnecting still work.
+  refused through one guard, `keyCreationRefusal`; consent approvals (`approveConnection`,
+  `approveAppConnection`, `approvePlatformConnection`) through `consentRefusal`. Revoking keys and disconnecting
+  still work.
+- The app host's consent page reads the platform switch once and every listed organization's own switch in one
+  query (`orgsSwitchedOff`).
 
 **Nothing is deleted.** Agents, keys, tokens and connections stay; switching back on restores them at once,
 with no reconnecting. Agents do no background work, so no job needs the switch.
@@ -613,12 +626,17 @@ needs a reason and the confirm box.
 
 **Audit.** Platform: `agents.mcp.switched_off` / `agents.mcp.switched_on`, target `platform_setting`
 `mcp_emergency_off`. Organization: `agents.switched_off` / `agents.switched_on`, target `ai_agent_settings`
-= the organization id. Metadata holds the reason (never contact details).
+= the organization id. Metadata holds the reason (never contact details: email addresses in a reason are
+replaced by "[email]" before it is stored, and the form says "Kept in the audit log. Don't include names or
+email addresses."). `agents_off_by_id` has a foreign key to `users` (`ON DELETE SET NULL`).
 
-**Screens.** A red banner on every AI Agents MCP tab while off (who, when, why). The console also lists
+**Screens.** A red banner on every AI Agents MCP tab while off (when and why; who only for people who can
+manage agents). The console also lists
 organizations whose own switch is off. The **MCP Advisor** raises a high-severity finding while either
 switch is off and counts the calls refused while off ("Refused (switched off)"), kept out of the error and
-access-refusal numbers.
+access-refusal numbers. Calls refused while off are also left out of the call and error counts on the console's
+and the organization's agent lists and the `performance_review` tool; `list_ai_agents` shows them separately
+(`refused_while_switched_off_24h`).
 
 ## Publishing and approvals
 

@@ -126,6 +126,7 @@ model AiAgentSettings {
   allowPublishing Boolean  @default(true) @map("allow_publishing")
   /// Emergency off switch: while set, every agent call of the organization is refused (features/agents/kill-switch.ts).
   agentsOffAt     DateTime? @map("agents_off_at")
+  /// The person who switched it off (users.id; hand-written foreign key in the migration, ON DELETE SET NULL).
   agentsOffById   String?   @map("agents_off_by_id") @db.Uuid
   agentsOffReason String?   @map("agents_off_reason")
   updatedById     String?  @map("updated_by_id") @db.Uuid

@@ -115,10 +115,14 @@ export type SwitchResult = { ok: true } | { ok: false; error: string };
 const AGENT_REFUSAL =
   "AI agents cannot change the emergency off switch. A person must do it.";
 
-/** A required reason, cleaned: one line, at most 300 characters. */
+/** Email addresses in a reason (it is kept in the audit logs, which never hold contact details). */
+const EMAIL = /[^\s@<>()[\]",;:]+@[^\s@<>()[\]",;:]+\.[^\s@<>()[\]",;:]+/g;
+
+/** A required reason, cleaned: one line, email addresses replaced by "[email]", at most 300 characters. */
 export function cleanReason(value: unknown): string {
   return String(value ?? "")
     .replace(/\s+/g, " ")
+    .replace(EMAIL, "[email]")
     .trim()
     .slice(0, REASON_MAX);
 }
@@ -234,10 +238,17 @@ export async function setOrgSwitch(input: {
       };
   const db = tenantDb(input.organizationId);
   const updated = await db.aiAgentSettings.updateMany({ where: {}, data });
-  if (updated.count === 0)
-    await db.aiAgentSettings.create({
-      data: { organizationId: input.organizationId, ...data },
-    });
+  if (updated.count === 0) {
+    try {
+      await db.aiAgentSettings.create({
+        data: { organizationId: input.organizationId, ...data },
+      });
+    } catch (error) {
+      // Two admins switching at once: the other request created the row first, so update it instead.
+      if ((error as { code?: string } | null)?.code !== "P2002") throw error;
+      await db.aiAgentSettings.updateMany({ where: {}, data });
+    }
+  }
   await appendOrgAudit(input.organizationId, {
     actorId: input.actorUserId,
     action: input.off ? "agents.switched_off" : "agents.switched_on",
@@ -270,6 +281,35 @@ export function switchedOffConsent(
   return url.toString();
 }
 
+/**
+ * The shared guard of every action that makes a new API key (createAgentWithKey, newAgentKey,
+ * createPlatformAgentWithKey, newPlatformAgentKey): the message to show while switched off, or null.
+ * Pass the console workspace's id for platform agents.
+ */
+export async function keyCreationRefusal(
+  organizationId: string,
+): Promise<string | null> {
+  const switched = await mcpSwitchedOff(organizationId);
+  if (!switched.off) return null;
+  return switched.scope === "platform"
+    ? "The PubCommand MCP is switched off for everyone right now, so new keys cannot be made."
+    : "AI agents are switched off right now, so new keys cannot be made. Switch them back on in AI Agents MCP → Settings first.";
+}
+
+/**
+ * The shared guard of every consent approval (approveConnection, approveAppConnection, approvePlatformConnection):
+ * while switched off, the address to send the connector back to (temporarily_unavailable, no code); otherwise null.
+ */
+export async function consentRefusal(
+  organizationId: string,
+  request: { redirectUri: string; state: string | null },
+  iss?: string,
+): Promise<string | null> {
+  return (await mcpSwitchedOff(organizationId)).off
+    ? switchedOffConsent(request, iss)
+    : null;
+}
+
 /** Refused calls are logged for the MCP Advisor, at most 30 a minute per agent (an agent retrying in a loop writes no more). */
 export async function switchedOffLogAllowed(
   organizationId: string,
@@ -295,6 +335,26 @@ export async function switchedOffByName(
     select: { name: true, email: true },
   });
   return user ? user.name || user.email : null;
+}
+
+/**
+ * Which of these organizations have their own switch off (one query; the platform switch is read separately).
+ * For pages that list several organizations at once, such as the app host's consent page.
+ */
+export async function orgsSwitchedOff(
+  organizationIds: string[],
+): Promise<Set<string>> {
+  if (organizationIds.length === 0) return new Set();
+  const rows = await platformTx((tx) =>
+    tx.aiAgentSettings.findMany({
+      where: {
+        organizationId: { in: organizationIds },
+        agentsOffAt: { not: null },
+      },
+      select: { organizationId: true },
+    }),
+  );
+  return new Set(rows.map((row) => row.organizationId));
 }
 
 /** Every organization switched off right now (console: MCP Advisor). */

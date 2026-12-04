@@ -14,9 +14,10 @@ An emergency stop for the PubCommand MCP at two levels (`features/agents/kill-sw
   setting `mcp_emergency_off`. It wins over every organization's switch; organizations see "Switched off by PubCommand".
 
 While off, every agent call is refused: MCP calls on every host get 503 (`authenticateAgent`), agent passes are
-refused (`readAgentFromRequest`: page bridge and `/agent-api`), the token endpoint answers `invalid_grant` for
-code and refresh grants without using them up, the consent pages show no Approve button, and new API keys
-cannot be made. Both switches are read on every request, so a flip takes effect at once.
+refused (`readAgentFromRequest`: page bridge and `/agent-api`), each tool call in a batch re-checks the switch,
+the token endpoint answers 503 `temporarily_unavailable` (with `Retry-After: 300`, never `invalid_grant`, so
+clients keep their tokens) for code and refresh grants without using them up, the consent pages show no Approve
+button, and new API keys cannot be made. Both switches are read on every request, so a flip takes effect at once.
 
 Nothing is deleted: agents, keys and connections stay. Switching needs a reason and a confirm box, is refused
 for agents, and is audited (`agents.switched_off` / `agents.switched_on` on the organization log;

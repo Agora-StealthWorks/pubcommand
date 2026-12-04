@@ -1,5 +1,5 @@
 import { execSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   activateInvitedMemberships,
@@ -41,14 +41,28 @@ vi.mock("next/headers", () => ({
 
 const { ensureConsoleOrganization } = await import("@/lib/console-workspace");
 const { authenticateAgent } = await import("./context");
-const { exchangeToken, organizationOfGrant } = await import("./oauth");
+const {
+  exchangeToken,
+  issueAuthorizationCode,
+  organizationOfGrant,
+  registerClient,
+} = await import("./oauth");
+const { POST: tokenRoute } = await import("@/app/api/oauth/token/route");
+const { POST: mcpRoute } = await import("@/app/api/mcp/route");
+const { runAgentTool } = await import("./mcp-call");
+const { handleMessage } = await import("./mcp");
+const { toolsFor } = await import("./tools");
 const { issueAgentToken } = await import("./data");
 const { canManageAgentsIn } = await import("./levels");
 const { AGENT_HEADER, makeAgentPass } = await import("./assertion");
 const { readAgentFromRequest } = await import("@/lib/auth");
 const {
   MCP_EMERGENCY_OFF_SETTING,
+  cleanReason,
+  consentRefusal,
+  keyCreationRefusal,
   mcpSwitchedOff,
+  orgsSwitchedOff,
   parsePlatformSwitch,
   readOrgSwitch,
   readPlatformSwitch,
@@ -83,6 +97,23 @@ const ids = {
 };
 const tokens = { a: "", aId: "", b: "", platform: "" };
 let previousSetting: Prisma.JsonValue | undefined;
+const clientIds: string[] = [];
+const SWITCHED_OFF_REFUSAL = {
+  ok: false,
+  status: 503,
+  retryAfter: 300,
+  error: {
+    error: "temporarily_unavailable",
+    error_description:
+      "The PubCommand MCP is switched off by an administrator. Try again later.",
+  },
+};
+const tokenRequest = (form: URLSearchParams) =>
+  new Request("https://app.example.test/api/oauth/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: form.toString(),
+  });
 
 const call = (token: string) =>
   new Request("https://app.example.test/api/mcp", {
@@ -268,6 +299,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await db.agentOauthClient.deleteMany({ where: { id: { in: clientIds } } });
   // Never leave the platform switch off for the next test file.
   if (previousSetting === undefined)
     await db.platformSetting.deleteMany({
@@ -402,7 +434,8 @@ describe("emergency off switch", () => {
     }
   });
 
-  it("the token endpoint refuses refresh grants while off without using them up", async () => {
+  it("the token endpoint answers 503 temporarily_unavailable for refresh grants while off, without using them up", async () => {
+    site.current = { kind: "app" };
     const refresh = await issueAgentToken({
       organizationId: ids.orgA,
       agentId: ids.agentA,
@@ -419,22 +452,223 @@ describe("emergency off switch", () => {
       return exchangeToken(organizationId!, form());
     };
     await withOrgAOff(async () => {
-      const refused = await viaAppHost();
-      expect(refused).toMatchObject({
-        ok: false,
-        error: { error: "invalid_grant" },
-      });
-      if (!refused.ok)
-        expect(refused.error.error_description).toMatch(/switched off/);
+      expect(await viaAppHost()).toEqual(SWITCHED_OFF_REFUSAL);
+      // Through the route: HTTP 503 with Retry-After, never invalid_grant (clients would discard their tokens).
+      const response = await tokenRoute(tokenRequest(form()));
+      expect(response.status).toBe(503);
+      expect(response.headers.get("retry-after")).toBe("300");
+      expect(await response.json()).toEqual(SWITCHED_OFF_REFUSAL.error);
     });
     await withPlatformOff(async () => {
-      expect(await viaAppHost()).toMatchObject({
-        ok: false,
-        error: { error: "invalid_grant" },
-      });
+      expect(await viaAppHost()).toEqual(SWITCHED_OFF_REFUSAL);
     });
     // Switched back on, the same refresh token still works.
     expect(await viaAppHost()).toMatchObject({ ok: true });
+  });
+
+  it("the token endpoint answers 503 for an authorization code while off, and the same code works once switched on", async () => {
+    site.current = { kind: "app" };
+    const registered = await registerClient({
+      client_name: `KS client ${S}`,
+      redirect_uris: ["https://claude.ai/api/mcp/auth_callback"],
+    });
+    expect(registered.ok).toBe(true);
+    if (!registered.ok) return;
+    const clientId = String(registered.client.client_id);
+    clientIds.push(clientId);
+    const verifier = randomBytes(32).toString("base64url");
+    const code = await issueAuthorizationCode({
+      organizationId: ids.orgA,
+      agentId: ids.agentA,
+      request: {
+        clientId,
+        clientName: "KS",
+        clientLogoUri: null,
+        clientUri: null,
+        redirectUri: "https://claude.ai/api/mcp/auth_callback",
+        state: null,
+        codeChallenge: createHash("sha256")
+          .update(verifier)
+          .digest("base64url"),
+      },
+    });
+    const form = () =>
+      new URLSearchParams({
+        grant_type: "authorization_code",
+        code,
+        client_id: clientId,
+        redirect_uri: "https://claude.ai/api/mcp/auth_callback",
+        code_verifier: verifier,
+      });
+    for (const off of [withOrgAOff, withPlatformOff]) {
+      await off(async () => {
+        const response = await tokenRoute(tokenRequest(form()));
+        expect(response.status).toBe(503);
+        expect(response.headers.get("retry-after")).toBe("300");
+        expect(await response.json()).toEqual(SWITCHED_OFF_REFUSAL.error);
+      });
+    }
+    const row = await tenantDb(ids.orgA).aiAgentOauthCode.findFirst({
+      where: { clientId },
+    });
+    expect(row?.consumedAt).toBeNull();
+    const response = await tokenRoute(tokenRequest(form()));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ token_type: "Bearer" });
+  });
+
+  it("new API keys are refused while off (the guard of every key action)", async () => {
+    expect(await keyCreationRefusal(ids.orgA)).toBeNull();
+    expect(await keyCreationRefusal(ids.console)).toBeNull();
+    await withOrgAOff(async () => {
+      expect(await keyCreationRefusal(ids.orgA)).toMatch(
+        /switched off right now, so new keys cannot be made/,
+      );
+      expect(await keyCreationRefusal(ids.orgB)).toBeNull();
+      expect(await keyCreationRefusal(ids.console)).toBeNull();
+    });
+    await withPlatformOff(async () => {
+      for (const organizationId of [ids.orgA, ids.orgB, ids.console])
+        expect(await keyCreationRefusal(organizationId)).toMatch(
+          /switched off for everyone/,
+        );
+    });
+    expect(await keyCreationRefusal(ids.orgA)).toBeNull();
+  });
+
+  it("consent approvals are sent back as temporarily_unavailable while off (the guard of every approval)", async () => {
+    const request = {
+      redirectUri: "https://claude.ai/api/mcp/auth_callback",
+      state: "st",
+    };
+    expect(
+      await consentRefusal(ids.orgA, request, "https://app.example.test"),
+    ).toBeNull();
+    expect(await consentRefusal(ids.console, request)).toBeNull();
+    const refused = (url: string | null) => {
+      expect(url).not.toBeNull();
+      const parsed = new URL(url!);
+      expect(parsed.searchParams.get("error")).toBe("temporarily_unavailable");
+      expect(parsed.searchParams.get("state")).toBe("st");
+      expect(parsed.searchParams.get("code")).toBeNull();
+    };
+    await withOrgAOff(async () => {
+      refused(
+        await consentRefusal(ids.orgA, request, "https://app.example.test"),
+      );
+      expect(await consentRefusal(ids.orgB, request)).toBeNull();
+      expect(await consentRefusal(ids.console, request)).toBeNull();
+      // The app host's consent page reads every listed organization's switch in one query.
+      expect([...(await orgsSwitchedOff([ids.orgA, ids.orgB]))]).toEqual([
+        ids.orgA,
+      ]);
+    });
+    await withPlatformOff(async () => {
+      refused(await consentRefusal(ids.orgB, request));
+      refused(await consentRefusal(ids.console, request));
+    });
+    expect((await orgsSwitchedOff([ids.orgA, ids.orgB])).size).toBe(0);
+  });
+
+  it("the MCP route on the app host answers 503 for an organization token and a platform token while off, and logs the refusal", async () => {
+    site.current = { kind: "app" };
+    const initialize = (token: string) =>
+      mcpRoute(
+        new Request("https://app.example.test/api/mcp", {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${token}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }),
+        }),
+      );
+    await withPlatformOff(async () => {
+      for (const token of [tokens.a, tokens.platform]) {
+        const response = await initialize(token);
+        expect(response.status).toBe(503);
+        const body = (await response.json()) as { error: { message: string } };
+        expect(body.error.message).toMatch(/switched off/);
+      }
+    });
+    await withOrgAOff(async () => {
+      expect((await initialize(tokens.a)).status).toBe(503);
+      expect((await initialize(tokens.platform)).status).toBe(200);
+    });
+    expect((await initialize(tokens.a)).status).toBe(200);
+    expect((await initialize(tokens.platform)).status).toBe(200);
+    const logged = await tenantDb(ids.console).aiAgentCall.count({
+      where: { agentId: ids.platformAgent, status: "switched_off" },
+    });
+    expect(logged).toBeGreaterThan(0);
+  });
+
+  it("a batch of tool calls stops at the next call once the MCP is switched off", async () => {
+    site.current = { kind: "app" };
+    const auth = await authenticateAgent(call(tokens.a));
+    expect(auth.ok).toBe(true);
+    if (!auth.ok) return;
+    const ctx = auth.ctx;
+    let first = true;
+    const handlers = {
+      listTools: () => toolsFor(ctx),
+      callTool: async (name: string, args: Record<string, unknown>) => {
+        const result = await runAgentTool(ctx, name, args);
+        // Someone switches the organization's agents off while the batch runs.
+        if (first) {
+          first = false;
+          await setOrgSwitch({
+            organizationId: ids.orgA,
+            actorUserId: ids.adminA,
+            canManage: true,
+            off: true,
+            reason: "Test: stop mid-batch",
+            viaAgent: false,
+          });
+        }
+        return result;
+      },
+    };
+    const results: { isError?: boolean; content: { text?: string }[] }[] = [];
+    try {
+      for (const id of [1, 2, 3]) {
+        const reply = await handleMessage(
+          {
+            jsonrpc: "2.0",
+            id,
+            method: "tools/call",
+            params: { name: "whoami", arguments: {} },
+          },
+          handlers,
+        );
+        results.push(reply!.result as (typeof results)[number]);
+      }
+    } finally {
+      await setOrgSwitch({
+        organizationId: ids.orgA,
+        actorUserId: ids.adminA,
+        canManage: true,
+        off: false,
+        viaAgent: false,
+      });
+    }
+    expect(results[0].isError).toBeUndefined();
+    for (const result of results.slice(1)) {
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toMatch(
+        /switched off by an administrator/,
+      );
+    }
+    // Switched back on, the next call runs again.
+    expect((await runAgentTool(ctx, "whoami", {}))?.isError).toBeUndefined();
+  });
+
+  it("a reason keeps no email addresses", () => {
+    expect(
+      cleanReason(
+        "Agent of  jane.doe+x@acme.co.uk\nwent rogue (ask <bob@ex.io>)",
+      ),
+    ).toBe("Agent of [email] went rogue (ask <[email]>)");
   });
 
   it("only super admins flip the platform switch, never an agent; it is audited", async () => {

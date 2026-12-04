@@ -13,7 +13,7 @@ import { superAdminCtx } from "@/features/agents/platform-access";
 import { LevelBadge } from "@/features/agents/level-badge";
 import { PLATFORM_EFFECT_OPTIONS, levelOptions } from "@/features/agents/levels";
 import { changeOrgAgentLevel, createPlatformAgentWithKey, restoreAgentDeletedNotes, setPlatformMcpSwitch } from "@/features/agents/platform-actions";
-import { readPlatformSwitch, switchedOffByName } from "@/features/agents/kill-switch";
+import { SWITCHED_OFF_STATUS, readPlatformSwitch, switchedOffByName } from "@/features/agents/kill-switch";
 import { KillSwitchCard } from "@/features/agents/kill-switch-card";
 
 /** Admin console → AI Agents MCP: super admins' platform agents, and every organization's agents. */
@@ -25,7 +25,8 @@ export default async function PlatformAgentsPage({ searchParams }: { searchParam
   const [agents, calls] = await platformTx((tx) =>
     Promise.all([
       tx.aiAgent.findMany({ where: { removedAt: null }, orderBy: [{ scope: "desc" }, { createdAt: "asc" }] }),
-      tx.aiAgentCall.groupBy({ by: ["agentId", "status"], where: { createdAt: { gte: day } }, _count: { _all: true } }),
+      // Calls refused by the emergency off switch are not calls: left out of the counts (the MCP Advisor shows them).
+      tx.aiAgentCall.groupBy({ by: ["agentId", "status"], where: { createdAt: { gte: day }, status: { not: SWITCHED_OFF_STATUS } }, _count: { _all: true } }),
     ]),
   );
   const [orgs, owners] = await Promise.all([

@@ -11,8 +11,8 @@ export const OAUTH_HEADERS = {
   "access-control-allow-methods": "GET, POST, OPTIONS",
 };
 
-export function oauthJson(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), { status, headers: OAUTH_HEADERS });
+export function oauthJson(status: number, body: unknown, headers: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify(body), { status, headers: { ...OAUTH_HEADERS, ...headers } });
 }
 
 export function preflight(): Response {

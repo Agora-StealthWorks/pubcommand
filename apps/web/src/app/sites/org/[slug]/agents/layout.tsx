@@ -19,12 +19,13 @@ export default async function AgentsLayout({ children, params }: { children: Rea
       (await db.textPost.count({ where: { status: "pending", deletedAt: null, site: { brandId: { in: access.textPublishBrands } } } }))
     : 0;
   const requests = access.canManage ? await db.aiAgentLevelRequest.count({ where: { status: "pending", agent: { scope: "organization", removedAt: null } } }) : 0;
-  // The emergency off switch: PubCommand's (no names) wins over the organization's own.
+  // The emergency off switch: PubCommand's (no names) wins over the organization's own. Who switched it off is
+  // shown only to people who can manage agents (as on Settings).
   const [platformSwitch, orgSwitch] = await Promise.all([readPlatformSwitch(), readOrgSwitch(access.ctx.resolved.id)]);
   const banner = platformSwitch.off ? (
     <PlatformOffBanner />
   ) : orgSwitch.off ? (
-    <KillSwitchBanner title={`AI agents are switched off for ${access.ctx.resolved.name}`} details={orgSwitch} byName={await switchedOffByName(orgSwitch.byUserId)} />
+    <KillSwitchBanner title={`AI agents are switched off for ${access.ctx.resolved.name}`} details={orgSwitch} byName={access.canManage ? await switchedOffByName(orgSwitch.byUserId) : null} />
   ) : null;
   const tabs = [
     { href: "/agents", label: "Agents" },

@@ -142,8 +142,16 @@ export function KillSwitchCard(props: {
               required
               maxLength={REASON_MAX}
               placeholder="For example: an agent is changing things it should not"
+              aria-describedby="kill-switch-reason-hint"
               className="mt-1 block min-h-11 w-full rounded-md border border-line px-3 text-sm"
             />
+            <span
+              id="kill-switch-reason-hint"
+              className="mt-1 block text-xs text-muted"
+            >
+              Kept in the audit log. Don&apos;t include names or email
+              addresses.
+            </span>
           </label>
           <label className="flex items-start gap-3 text-sm">
             <input

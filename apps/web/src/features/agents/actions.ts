@@ -9,7 +9,7 @@ import { getOrgContext } from "@/lib/org";
 import { currentRequest } from "@/lib/request";
 import { issueAgentToken, setAllowPublishing } from "./data";
 import { LevelError, decideAgentLevelRequest, pickedStartingLevel, requestAgentLevel, setOrgAgentLevel } from "./levels";
-import { mcpSwitchedOff, setOrgSwitch, switchedOffConsent } from "./kill-switch";
+import { consentRefusal, keyCreationRefusal, setOrgSwitch } from "./kill-switch";
 import { checkAuthorizeRequest, issueAuthorizationCode, oauthRedirect } from "./oauth";
 import { PostError, approveTextPost, approveWebPost, rejectPendingPost } from "./posts";
 
@@ -57,7 +57,8 @@ export type NewKeyState = { ok: true; key: string; name: string; agentId: string
 /** Add an agent that connects with an API key (Grok, OpenAI or Claude API, scripts). The key is returned once. */
 export async function createAgentWithKey(_previous: NewKeyState, formData: FormData): Promise<NewKeyState> {
   const ctx = await agentsCtx();
-  if ((await mcpSwitchedOff(ctx.resolved.id)).off) return { ok: false, error: "AI agents are switched off right now, so new keys cannot be made. Switch them back on in AI Agents MCP → Settings first." };
+  const switchedOff = await keyCreationRefusal(ctx.resolved.id);
+  if (switchedOff) return { ok: false, error: switchedOff };
   const platform = text(formData, "platform", 20);
   if (!isAgentPlatform(platform)) return { ok: false, error: "Choose the AI platform." };
   const ownerUserId = ctx.canManage && UUID.test(text(formData, "ownerUserId", 40)) ? text(formData, "ownerUserId", 40) : ctx.actorId;
@@ -79,7 +80,8 @@ export async function newAgentKey(_previous: NewKeyState, formData: FormData): P
   const ctx = await agentsCtx();
   const agent = await manageableAgent(ctx, text(formData, "agentId", 40));
   if (!agent) return { ok: false, error: "You cannot manage that agent." };
-  if ((await mcpSwitchedOff(ctx.resolved.id)).off) return { ok: false, error: "AI agents are switched off right now, so new keys cannot be made." };
+  const switchedOff = await keyCreationRefusal(ctx.resolved.id);
+  if (switchedOff) return { ok: false, error: switchedOff };
   const key = await issueAgentToken({ organizationId: ctx.resolved.id, agentId: agent.id, kind: "key", createdById: ctx.actorId });
   await appendOrgAudit(ctx.resolved.id, { actorId: ctx.actorId, action: "agents.key.created", targetType: "ai_agent", targetId: agent.id });
   return { ok: true, key, name: agent.name, agentId: agent.id };
@@ -283,7 +285,8 @@ export async function approveConnection(formData: FormData) {
   const checked = await checkAuthorizeRequest(oauthParams(formData));
   if (!checked.ok) redirect("redirect" in checked ? checked.redirect : withMessage("/agents", "error", checked.show));
   const { request } = checked;
-  if ((await mcpSwitchedOff(ctx.resolved.id)).off) redirect(switchedOffConsent(request, ctx.request.origin));
+  const switchedOff = await consentRefusal(ctx.resolved.id, request, ctx.request.origin);
+  if (switchedOff) redirect(switchedOff);
   const me = await rawPrisma().user.findUnique({ where: { id: ctx.actorId }, select: { name: true, email: true } });
   if (!me || isAgentEmail(me.email)) redirect("/agents");
   let agentId = text(formData, "agentId", 40);

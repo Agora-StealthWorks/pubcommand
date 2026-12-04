@@ -8,7 +8,7 @@ import { superAdminCtx } from "./platform-access";
 import type { NewKeyState } from "./actions";
 import { issueAgentToken } from "./data";
 import { LevelError, decideAgentLevelRequest, setOrgAgentLevel } from "./levels";
-import { mcpSwitchedOff, setPlatformSwitch, switchedOffConsent } from "./kill-switch";
+import { consentRefusal, keyCreationRefusal, setPlatformSwitch } from "./kill-switch";
 import { checkAuthorizeRequest, issueAuthorizationCode, oauthRedirect, responseIssuer } from "./oauth";
 import { requestCarriesAgentPass, rootDomain } from "@/lib/auth";
 import { currentRequest } from "@/lib/request";
@@ -64,7 +64,8 @@ function platformLevelFromForm(formData: FormData): { level: AgentLevel; customA
 export async function createPlatformAgentWithKey(_previous: NewKeyState, formData: FormData): Promise<NewKeyState> {
   const ctx = await superAdminCtx();
   if (!ctx) return { ok: false, error: "Only super admins can add platform agents." };
-  if ((await mcpSwitchedOff(ctx.consoleOrganizationId)).off) return { ok: false, error: "The PubCommand MCP is switched off for everyone right now, so new keys cannot be made." };
+  const switchedOff = await keyCreationRefusal(ctx.consoleOrganizationId);
+  if (switchedOff) return { ok: false, error: switchedOff };
   const platform = text(formData, "platform", 20);
   if (!isAgentPlatform(platform)) return { ok: false, error: "Choose the AI platform." };
   const me = await rawPrisma().user.findUnique({ where: { id: ctx.userId }, select: { name: true, email: true } });
@@ -92,7 +93,8 @@ export async function newPlatformAgentKey(_previous: NewKeyState, formData: Form
   if (!ctx) return { ok: false, error: "Only super admins can manage platform agents." };
   const agent = await platformAgent(ctx.consoleOrganizationId, text(formData, "agentId", 40));
   if (!agent) return { ok: false, error: "That agent no longer exists." };
-  if ((await mcpSwitchedOff(ctx.consoleOrganizationId)).off) return { ok: false, error: "The PubCommand MCP is switched off for everyone right now, so new keys cannot be made." };
+  const switchedOff = await keyCreationRefusal(ctx.consoleOrganizationId);
+  if (switchedOff) return { ok: false, error: switchedOff };
   const key = await issueAgentToken({ organizationId: ctx.consoleOrganizationId, agentId: agent.id, kind: "key", createdById: ctx.userId });
   await appendPlatformAudit({ actorId: ctx.userId, action: "agents.platform_agent.key_created", targetType: "ai_agent", targetId: agent.id });
   return { ok: true, key, name: agent.name, agentId: agent.id };
@@ -167,7 +169,8 @@ export async function approvePlatformConnection(formData: FormData) {
   const checked = await checkAuthorizeRequest(oauthParams(formData));
   if (!checked.ok) redirect("redirect" in checked ? checked.redirect : back("/agents", "error", checked.show));
   const { request } = checked;
-  if ((await mcpSwitchedOff(ctx.consoleOrganizationId)).off) redirect(switchedOffConsent(request, await connectionIssuer(formData)));
+  const switchedOff = await consentRefusal(ctx.consoleOrganizationId, request, await connectionIssuer(formData));
+  if (switchedOff) redirect(switchedOff);
   const db = tenantDb(ctx.consoleOrganizationId);
   let agentId = text(formData, "agentId", 40);
   if (agentId && agentId !== "new") {

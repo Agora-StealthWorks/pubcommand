@@ -77,9 +77,9 @@ You need the right to manage AI agents (an organization admin right).
 If an agent is doing something it should not, you can stop every AI agent in your organization at once. You need the right to manage AI agents.
 
 1. Open **AI Agents MCP → Settings**.
-2. In **Emergency off**, write why under **Why are you switching it off?**
+2. In **Emergency off**, write why under **Why are you switching it off?** The reason is kept in the audit log, so don't include names or email addresses.
 3. Tick the box to confirm, then click **Switch off all AI agents**.
-   *You'll see:* a red banner on every AI Agents MCP page saying who switched agents off, when and why. Every agent is refused straight away, nobody can connect a new one and no new keys can be made.
+   *You'll see:* a red banner on every AI Agents MCP page saying when and why agents were switched off (admins who manage AI agents also see who did it). Every agent is refused straight away, nobody can connect a new one and no new keys can be made.
 4. When it is safe again, open **AI Agents MCP → Settings** and click **Switch back on**.
    *You'll see:* "AI agents are switched back on". Every agent works again at once.
 
