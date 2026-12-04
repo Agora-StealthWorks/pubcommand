@@ -55,6 +55,20 @@ This note is the plan as agreed over the conversation; each step ships as its ow
 - MTARIX also has stages Re-lead, Production – To be filmed / Filmed, Reshoot and Evergreen'ize; PubCommand starts
   with the ten core ones and organizations add the rest in Settings → Calendar.
 
+## Feedback round 2 (Stephen, 2026-12-04)
+
+- **Settings by brand.** Settings → Calendar has a brand picker ("Organization default" + each brand). Stages,
+  copy-platform recipients and email template, and publishing schedules can be set per brand; a brand without its
+  own uses the organization default. Database change in step 3: `promo_project_stages.brand_id` (null = organization
+  default; a brand's own list replaces the default for that brand, never mixed), unique per (organization, brand,
+  name), one launch stage per (organization, brand). Projects already store their stage id, so a brand switching lists
+  needs a stage mapping (Settings asks for it).
+- **Long-term promo flow:** Big idea → Copy platform → Draft → Copy review → Legal review → Live. Copy review and
+  Legal review are tools for later; until then they are stages (Copy review = CUB, the stage that opens the copy).
+- **Editorial planner:** a day can hold several entries for one publication (a regular issue and a bonus); live
+  editorial and paid-fulfillment events (calendar events of those types) show on their days, smaller and styled
+  differently from issues; "Plan an issue" is a button that opens a popup over the page (no side drawer).
+
 ## Steps
 
 1. Database: lifecycle, projects, stages, people, activity, drafts, ideas, platforms, research and calendar links,
