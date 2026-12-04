@@ -16,7 +16,10 @@ New section **Publishing schedules** on **Settings → Calendar** (`/settings/ca
   No new tables.
 - With **Organization default** picked the section asks for a brand: schedules belong to publications.
 - Access: the same rule as the rest of the page (Settings management or `editorial.settings`, org-wide), shared as
-  `canCalendarSettings` in `features/promo-projects/settings-context.ts`.
+  `canCalendarSettings` in `features/promo-projects/calendar-access.ts`. A publication of another brand is refused.
+- Save messages show on the publication's row (or the section), not at the top of the page.
 - **Editorial planner**: for people with that access, a publication's name opens its schedule in this section, and
-  the "no schedule yet" note and the note under the table link here instead of Publication Setup.
+  the "no schedule yet" note and the note under the table link here. Publication Setup managers without Calendar
+  settings (including people limited to one brand) keep links to the publication's schedule in Publication Setup.
+- **AI agents**: `set_publishing_schedule` follows the same rule: `pubsetup.manage` in the brand or Calendar settings.
 - Small jump links at the top of Settings → Calendar: Promo project stages, Copy platform email, Publishing schedules.

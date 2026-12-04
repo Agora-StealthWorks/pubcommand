@@ -3,31 +3,27 @@
 import { redirect } from "next/navigation";
 import { savePublicationSchedule } from "../pubsetup/schedule";
 import { calendarSettingsContext, settingsBrand } from "./settings-context";
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function back(brandId: string | null, message: { error?: string; notice?: string }, edit?: string): never {
-  const params = new URLSearchParams({ brand: brandId ?? "default" });
-  if (edit) params.set("edit", edit);
-  if (message.error) params.set("error", message.error);
-  if (message.notice) params.set("notice", message.notice);
-  redirect(`/settings/calendar?${params.toString()}#schedules`);
-}
+import { back } from "./settings-redirect";
 
 /**
  * Settings → Calendar → Publishing schedules → Save schedule. Same rule as the rest of the page (settings.manage or
- * editorial.settings); the publication must belong to the brand picked. The save itself (and its audit entry) is
- * savePublicationSchedule, the one used by Publication Setup, so both pages change the same record.
+ * editorial.settings); the publication must belong to the brand picked (savePublicationSchedule finds it in that
+ * brand only). The save itself (and its audit entry) is savePublicationSchedule, the one used by Publication Setup,
+ * so both pages change the same record. Messages land where the person is: `at` names the row (or the section), and
+ * the page shows the message there instead of at the top.
  */
 export async function saveScheduleFromSettingsAction(formData: FormData) {
   const viewer = await calendarSettingsContext();
   if (!viewer) redirect("/settings");
   const { brandId } = settingsBrand(viewer, String(formData.get("brand") ?? ""));
-  const publicationId = String(formData.get("publicationId") ?? "");
-  if (!viewer.canStages) back(brandId, { error: "Only an admin can change publishing schedules." });
-  if (!brandId) back(null, { error: "Pick a brand first: schedules belong to its publications." });
-  if (!UUID.test(publicationId)) back(brandId, { error: "That publication no longer exists." });
+  const section = { at: "schedules" };
+  if (!viewer.canStages) back(brandId, "#schedules", { error: "Only an admin can change publishing schedules." }, section);
+  if (!brandId) back(null, "#schedules", { error: "Pick a brand first: schedules belong to its publications." }, section);
+  const publicationId = String(formData.get("publicationId") ?? "").slice(0, 40);
   const result = await savePublicationSchedule({ organizationId: viewer.organizationId, brandId, actorId: viewer.actorId }, publicationId, formData);
-  if (!result.ok) back(brandId, { error: result.error }, result.error === "That publication no longer exists." ? undefined : publicationId);
-  back(brandId, { notice: `Publishing schedule saved: ${result.summary}.` });
+  if (!result.ok) {
+    if (result.notFound) back(brandId, "#schedules", { error: result.error }, section);
+    back(brandId, `#sched-${publicationId}`, { error: result.error }, { edit: publicationId, at: publicationId });
+  }
+  back(brandId, `#sched-${publicationId}`, { notice: `Publishing schedule saved: ${result.summary}.` }, { at: publicationId });
 }

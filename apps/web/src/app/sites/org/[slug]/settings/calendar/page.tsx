@@ -17,7 +17,7 @@ import { contrastInk } from "../../../../../../../../../modules/editorial/stages
 
 export const metadata = { title: "Calendar settings" };
 
-type Query = { brand?: string; edit?: string; error?: string; notice?: string; mapping?: string };
+type Query = { brand?: string; edit?: string; at?: string; error?: string; notice?: string; mapping?: string };
 
 const box = "rounded-xl border border-line bg-white";
 const check = "h-4 w-4";
@@ -52,7 +52,8 @@ export default async function CalendarSettingsPage({ params, searchParams }: { p
   return (
     <div className="min-w-0 max-w-5xl space-y-5">
       <PageHeader title="Calendar" description="Promo project stages, the copy platform email and publishing schedules, for the whole organization or one brand." />
-      <Flash error={query.error} notice={query.notice} />
+      {/* Publishing schedule messages show in their section or row (`at`), not up here. */}
+      {query.at ? null : <Flash error={query.error} notice={query.notice} />}
 
       <form method="get" action="/settings/calendar" className={`${box} flex flex-wrap items-center gap-3 p-4`}>
         <label htmlFor="cal-brand" className="text-sm font-semibold">
@@ -293,6 +294,11 @@ export default async function CalendarSettingsPage({ params, searchParams }: { p
             </h2>
             <p className="mt-1 text-sm text-muted">How often each publication sends. The Editorial planner uses these to show the issues that still need to be planned.</p>
           </div>
+          {query.at === "schedules" ? (
+            <div className="px-4 pt-4">
+              <Flash error={query.error} notice={query.notice} />
+            </div>
+          ) : null}
           {!target.brandId || !schedules ? (
             <p className="p-4 text-sm">Pick a brand above to see its publications&apos; schedules. Each publication has its own schedule, so there is no organization-wide one.</p>
           ) : !schedules.rows.length ? (
@@ -304,7 +310,7 @@ export default async function CalendarSettingsPage({ params, searchParams }: { p
               .
             </p>
           ) : (
-            <ScheduleList brandId={target.brandId} rows={schedules.rows} writers={schedules.writers} editing={query.edit ?? null} />
+            <ScheduleList brandId={target.brandId} rows={schedules.rows} writers={schedules.writers} editing={query.edit ?? null} message={query.at ? { at: query.at, error: query.error, notice: query.notice } : null} />
           )}
         </section>
       ) : null}
@@ -330,7 +336,20 @@ function initials(name: string): string {
 }
 
 /** The brand's publications with their schedules; the one being edited opens the schedule editor under its row. */
-function ScheduleList({ brandId, rows, writers, editing }: { brandId: string; rows: ScheduleRow[]; writers: { id: string; name: string }[]; editing: string | null }) {
+function ScheduleList({
+  brandId,
+  rows,
+  writers,
+  editing,
+  message,
+}: {
+  brandId: string;
+  rows: ScheduleRow[];
+  writers: { id: string; name: string }[];
+  editing: string | null;
+  /** A save's message, shown on the row it is about (`at` = the publication id). */
+  message: { at: string; error?: string; notice?: string } | null;
+}) {
   const href = (edit?: string) => `/settings/calendar?${new URLSearchParams({ brand: brandId, ...(edit ? { edit } : {}) }).toString()}#${edit ? `sched-${edit}` : "schedules"}`;
   return (
     <div className="p-2 sm:p-3">
@@ -391,7 +410,7 @@ function ScheduleList({ brandId, rows, writers, editing }: { brandId: string; ro
                 )}
                 <span className="ml-auto lg:ml-0 lg:text-right">
                   {open ? (
-                    <Link href={href()} aria-expanded="true" className="inline-flex min-h-11 items-center rounded-md bg-accent px-3.5 text-sm font-semibold text-white">
+                    <Link href={href()} className="inline-flex min-h-11 items-center rounded-md bg-accent px-3.5 text-sm font-semibold text-white">
                       Editing ▴
                     </Link>
                   ) : (
@@ -401,6 +420,11 @@ function ScheduleList({ brandId, rows, writers, editing }: { brandId: string; ro
                   )}
                 </span>
               </div>
+              {message?.at === r.id ? (
+                <div className="px-2 pb-2">
+                  <Flash error={message.error} notice={message.notice} />
+                </div>
+              ) : null}
               {open ? (
                 <div className="pb-3">
                   <ScheduleEditor

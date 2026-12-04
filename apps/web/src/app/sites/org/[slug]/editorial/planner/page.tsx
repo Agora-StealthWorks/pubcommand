@@ -3,8 +3,9 @@ import { Flash } from "@/components/ui";
 import { calendarPage } from "@/features/calendar/context";
 import { loadOptions } from "@/features/calendar/options";
 import { loadPlanner } from "@/features/calendar/planner";
-import { PlannerBoard } from "@/features/calendar/planner-board";
-import { canCalendarSettings } from "@/features/promo-projects/settings-context";
+import { PlannerBoard, type ScheduleLinks } from "@/features/calendar/planner-board";
+import { canCalendarSettings } from "@/features/promo-projects/calendar-access";
+import { canManagePublications } from "@/features/pubsetup/module";
 import { addDays, isDay, todayIn } from "../../../../../../../../../modules/editorial/dates";
 import { RANGE_WEEKS, weekStart } from "../../../../../../../../../modules/editorial/planner";
 
@@ -24,8 +25,13 @@ export default async function PlannerPage({
   const weeks = RANGE_WEEKS.find((n) => String(n) === query.weeks) ?? 2;
   const to = addDays(from, weeks * 7 - 1);
   const [{ planner, publications, writers }, options] = await Promise.all([loadPlanner(ctx.resolved.id, ctx.brand.id, { from, to, today }), loadOptions(ctx.resolved.id, ctx.brand.id)]);
-  // People who can change Calendar settings get links to Settings → Calendar → Publishing schedules.
-  const canEditSchedules = canCalendarSettings(ctx.subject, ctx.resolved.id);
+  // "Edit the schedule" links: Settings → Calendar → Publishing schedules for people with Calendar settings, else the
+  // publication's schedule page in Publication Setup for its managers (including people limited to one brand).
+  const scheduleLinks: ScheduleLinks = canCalendarSettings(ctx.subject, ctx.resolved.id)
+    ? "settings"
+    : canManagePublications(ctx.subject, ctx.scope)
+      ? "pubsetup"
+      : null;
   const pub = publications.some((p) => p.code === query.pub) ? query.pub! : "";
 
   return (
@@ -38,7 +44,7 @@ export default async function PlannerPage({
         issueTypes={options["issue.type"]}
         today={today}
         writable={ctx.canWrite}
-        canEditSchedules={canEditSchedules}
+        scheduleLinks={scheduleLinks}
         brandId={ctx.brand.id}
         from={from}
         to={to}

@@ -61,7 +61,9 @@ describe("saveScheduleFromSettingsAction", () => {
     expect(url.pathname).toBe("/settings/calendar");
     expect(url.searchParams.get("brand")).toBe(BRAND);
     expect(url.searchParams.get("notice")).toContain("Weekdays, Mon–Fri");
-    expect(url.hash).toBe("#schedules");
+    // The note shows on the publication's row, where the person is.
+    expect(url.searchParams.get("at")).toBe(PUB);
+    expect(url.hash).toBe(`#sched-${PUB}`);
   });
 
   it("keeps the editor open with the error when the schedule does not save", async () => {
@@ -69,6 +71,16 @@ describe("saveScheduleFromSettingsAction", () => {
     const url = await landing(form({ brand: BRAND, publicationId: PUB }));
     expect(url.searchParams.get("error")).toBe("Pick at least one day.");
     expect(url.searchParams.get("edit")).toBe(PUB);
+    expect(url.searchParams.get("at")).toBe(PUB);
+    expect(url.hash).toBe(`#sched-${PUB}`);
+  });
+
+  it("a publication that is not in the brand goes back to the section, not to an editor", async () => {
+    save.mockResolvedValue({ ok: false, error: "That publication no longer exists.", notFound: true });
+    const url = await landing(form({ brand: BRAND, publicationId: PUB }));
+    expect(url.searchParams.get("edit")).toBeNull();
+    expect(url.searchParams.get("at")).toBe("schedules");
+    expect(url.hash).toBe("#schedules");
   });
 
   it("refuses people without Calendar settings and the organization default", async () => {

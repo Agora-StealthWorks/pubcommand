@@ -1,6 +1,9 @@
 import { can } from "@pubcommand/core";
 import { getOrgContext } from "@/lib/org";
+import { canCalendarSettings } from "./calendar-access";
 import { currentRequest } from "@/lib/request";
+
+export { canCalendarSettings };
 
 export type CalendarSettingsViewer = {
   organizationId: string;
@@ -13,20 +16,6 @@ export type CalendarSettingsViewer = {
   canEmail: boolean;
   copyTools: boolean;
 };
-
-type Subject = Parameters<typeof can>[0] & { membershipBrandId: string | null; entitledModuleIds: readonly string[] };
-
-/**
- * The Calendar settings rule (promo project stages, publishing schedules): Owner and Admin (settings.manage) or
- * Calendar settings (editorial.settings), org-wide (not limited to one brand), with the Calendar app turned on.
- * The Editorial planner uses it to decide who gets the "edit the schedule" links.
- */
-export function canCalendarSettings(subject: Subject, organizationId: string): boolean {
-  if (subject.membershipBrandId) return false;
-  if (!subject.entitledModuleIds.includes("editorial")) return false;
-  const orgScope = { organizationId, brandId: null };
-  return can(subject, "settings.manage", orgScope) || can(subject, "editorial.settings", orgScope);
-}
 
 /**
  * Settings → Calendar: Owner and Admin (settings.manage), or anyone given Calendar settings (editorial.settings).

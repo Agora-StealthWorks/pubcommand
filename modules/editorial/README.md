@@ -234,8 +234,12 @@ Tables, rules and privacy: `docs/DATA-MODEL.md` ("Promo projects, drafts and Cop
   schedule**) opens the schedule editor under its row (`?edit=<publication id>`), the same `ScheduleEditor` as
   Publication Setup, and saves through `savePublicationSchedule` (audit `pubsetup.publication.schedule_updated`), so
   the schedule stays on the publication's Publication Setup record: there is one schedule per publication and no
-  organization-wide one. With **Organization default** picked, the section asks to pick a brand. Code:
-  `features/promo-projects/schedule-settings.ts` (loader), `schedule-settings-actions.ts` (save).
+  organization-wide one. A publication of another brand is refused (the save finds it in the picked brand only).
+  Save messages show on the publication's row (`?at=<publication id>#sched-<id>`; an error keeps its editor open),
+  or at the top of the section, never off-screen at the top of the page. With **Organization default** picked, the
+  section asks to pick a brand. The `set_publishing_schedule` agent tool follows the same rule (pubsetup.manage or
+  Calendar settings). Code: `features/promo-projects/calendar-access.ts` (`canCalendarSettings`),
+  `schedule-settings.ts` (loader), `schedule-settings-actions.ts` (save), `settings-redirect.ts` (`back`).
 - **All brands switch**: the `pc_cal_all` cookie (`/editorial/scope?all=1|0`). It includes only the brands the
   person may read (`editorial.read` for that brand: brand-scoped roles, brand memberships and exclusions count;
   `features/calendar/brand-scope.ts`) and shows only when more than one remains. Each item then shows its brand, and
@@ -298,7 +302,9 @@ planned them. Slots are computed, never stored, so nothing duplicates `calendar_
 - For people who can change Calendar settings (`canCalendarSettings`: `editorial.settings` or Settings management),
   each publication's name opens its schedule in Settings → Calendar → Publishing schedules
   (`/settings/calendar?brand=<id>&edit=<publication id>`), and the "no schedule yet" note and the note under the
-  table link to that section (`/settings/calendar?brand=<id>#schedules`).
+  table link to that section (`/settings/calendar?brand=<id>#schedules`). Otherwise Publication Setup managers
+  (`pubsetup.manage`, including people limited to one brand) get the same links to the publication's own schedule
+  page in Publication Setup.
 - The Planner shows the current brand.
 
 Code: `modules/editorial/schedule.ts` (schedule shape, form parsing, labels, `scheduledDays`, `nextSendDays`),

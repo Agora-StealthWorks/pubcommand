@@ -8,18 +8,10 @@ import { cleanColor, cleanStageName } from "../../../../../modules/editorial/pro
 import { calendarSettingsContext, settingsBrand, type CalendarSettingsViewer } from "./settings-context";
 import { saveStageList, adoptDefaultStageList, adoptOwnStageList } from "./stage-settings";
 import { raceMessage } from "./race";
-
-const PAGE = "/settings/calendar";
+import { back } from "./settings-redirect";
 
 function text(formData: FormData, key: string, max = 300): string {
   return String(formData.get(key) ?? "").trim().slice(0, max);
-}
-
-function back(brandId: string | null, hash: string, message: { error?: string; notice?: string }, extra: Record<string, string> = {}): never {
-  const params = new URLSearchParams({ brand: brandId ?? "default", ...extra });
-  if (message.error) params.set("error", message.error);
-  if (message.notice) params.set("notice", message.notice);
-  redirect(`${PAGE}?${params.toString()}${hash}`);
 }
 
 async function viewerFor(formData: FormData, need: "stages" | "email"): Promise<{ viewer: CalendarSettingsViewer; brandId: string | null }> {

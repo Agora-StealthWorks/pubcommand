@@ -26,11 +26,20 @@ const STATUS_STYLE: Record<string, { card: string; badge: string }> = {
   assigned: { card: "border-l-accent bg-white", badge: "bg-[#e0eaff] text-[#1d4ed8]" },
 };
 
-/** Settings → Calendar → Publishing schedules for a brand, or with one publication's schedule open for editing. */
-function schedulesHref(brandId: string, publicationId?: string): string {
+/**
+ * Where "edit the schedule" links go: Settings → Calendar → Publishing schedules for people with Calendar settings,
+ * else the publication's own schedule page in Publication Setup for its managers (people limited to one brand too).
+ */
+export type ScheduleLinks = "settings" | "pubsetup" | null;
+
+/** The schedules list (no publication) or one publication's schedule editor. */
+function scheduleHref(links: Exclude<ScheduleLinks, null>, brandId: string, publicationId?: string): string {
+  if (links === "pubsetup") return publicationId ? `/settings/publication-setup/publications/${publicationId}/schedule` : "/settings/publication-setup";
   const params = new URLSearchParams({ brand: brandId, ...(publicationId ? { edit: publicationId } : {}) });
   return `/settings/calendar?${params.toString()}#${publicationId ? `sched-${publicationId}` : "schedules"}`;
 }
+
+const SCHEDULES_PLACE = { settings: "Settings → Calendar → Publishing schedules", pubsetup: "Settings → Publication Setup → the publication → Publishing schedule" } as const;
 
 function dayLabel(day: string) {
   return `${WEEKDAY_SHORT[weekday(day)]} ${fmtDay(day)}`;
@@ -44,7 +53,7 @@ export function PlannerBoard({
   issueTypes,
   today,
   writable,
-  canEditSchedules,
+  scheduleLinks,
   brandId,
   from,
   to,
@@ -57,7 +66,7 @@ export function PlannerBoard({
   issueTypes: string[];
   today: string;
   writable: boolean;
-  canEditSchedules: boolean;
+  scheduleLinks: ScheduleLinks;
   brandId: string;
   from: string;
   to: string;
@@ -178,9 +187,9 @@ export function PlannerBoard({
       {!publications.some((p) => p.schedule) ? (
         <p className="rounded-xl border border-line bg-white p-4 text-sm text-muted">
           No publication has a publishing schedule yet.{" "}
-          {canEditSchedules ? (
-            <Link href={schedulesHref(brandId)} className="font-semibold text-accent hover:underline">
-              Set them in Settings → Calendar → Publishing schedules
+          {scheduleLinks ? (
+            <Link href={scheduleHref(scheduleLinks, brandId)} className="font-semibold text-accent hover:underline">
+              Set them in {SCHEDULES_PLACE[scheduleLinks]}
             </Link>
           ) : (
             "An admin sets them in Settings → Calendar → Publishing schedules"
@@ -244,8 +253,8 @@ export function PlannerBoard({
                       <tr key={row.publication.id} className="border-b border-line last:border-b-0">
                         <th scope="row" className="sticky left-0 z-10 bg-white px-3 py-2 text-left align-top font-normal md:static">
                           <Chip code={p.code} color={p.color} />
-                          {canEditSchedules ? (
-                            <Link href={schedulesHref(brandId, p.id)} title="Edit its publishing schedule" className="mt-1 block font-semibold hover:text-accent hover:underline">
+                          {scheduleLinks ? (
+                            <Link href={scheduleHref(scheduleLinks, brandId, p.id)} title="Edit its publishing schedule" className="mt-1 block font-semibold hover:text-accent hover:underline">
                               {p.name}
                             </Link>
                           ) : (
@@ -284,14 +293,14 @@ export function PlannerBoard({
       })}
 
       <p className="text-xs text-muted">
-        Slots come from each publication&apos;s publishing schedule ({canEditSchedules ? (
-          <Link href={schedulesHref(brandId)} className="text-accent hover:underline">
-            Settings → Calendar → Publishing schedules
+        Slots come from each publication&apos;s publishing schedule ({scheduleLinks ? (
+          <Link href={scheduleHref(scheduleLinks, brandId)} className="text-accent hover:underline">
+            {SCHEDULES_PLACE[scheduleLinks]}
           </Link>
         ) : (
-          "Settings → Calendar → Publishing schedules"
+          SCHEDULES_PLACE.settings
         )}
-        {canEditSchedules ? "; click a publication's name to edit it" : ""}). A day can hold more than one issue for a publication, for example a bonus issue.
+        {scheduleLinks ? "; click a publication's name to edit it" : ""}). A day can hold more than one issue for a publication, for example a bonus issue.
         Live events are calendar events of type Editorial event or Paid fulfillment. Market holidays follow the NYSE calendar.
       </p>
 
