@@ -106,7 +106,7 @@ export default async function CalendarSettingsPage({ params, searchParams }: { p
                       <th className="px-3 py-2 font-medium">Stage</th>
                       <th className="px-3 py-2 text-center font-medium">Launches the promo (only one)</th>
                       <th className="px-3 py-2 text-center font-medium">Opens the copy to the team</th>
-                      <th className="px-3 py-2 text-center font-medium">Closed</th>
+                      <th className="whitespace-nowrap px-3 py-2 text-center font-medium">Closed</th>
                       <th className="px-3 py-2 text-center font-medium">Analyze the newest draft automatically</th>
                       <th className="px-3 py-2 font-medium">Remove</th>
                     </tr>
@@ -138,13 +138,14 @@ export default async function CalendarSettingsPage({ params, searchParams }: { p
                         </td>
                         <td className="px-3 py-2">
                           {s ? (
-                            <div className="flex flex-col gap-1">
+                            <div className="group/remove flex flex-col gap-1">
+                              {/* The "move its projects to" picker appears only once Remove is ticked (CSS, no script). */}
                               <label className="inline-flex items-center gap-1.5 text-xs">
                                 <input type="checkbox" name={`remove_${i}`} value="1" className={check} /> Remove
                               </label>
                               {inUse.get(s.id) ? (
-                                <select name={`target_${i}`} aria-label={`Move the projects in ${s.name} to`} className="pc-control text-xs" defaultValue="">
-                                  <option value="">{inUse.get(s.id)} project(s): move to…</option>
+                                <select name={`target_${i}`} aria-label={`Move the projects in ${s.name} to`} className="pc-control hidden text-xs group-has-[input:checked]/remove:block" defaultValue="">
+                                  <option value="">Move its {inUse.get(s.id) === 1 ? "1 project" : `${inUse.get(s.id)} projects`} to…</option>
                                   {list
                                     .filter((o) => o.id !== s.id)
                                     .map((o) => (
@@ -163,7 +164,7 @@ export default async function CalendarSettingsPage({ params, searchParams }: { p
                 </table>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line p-4">
-                <p className="text-xs text-muted">Change the Order numbers to reorder. A stage that projects are in needs a stage to move them to before it can be removed.</p>
+                <p className="text-xs text-muted">Change the Order numbers to reorder. To remove a stage that has projects, tick Remove and pick where its projects go.</p>
                 <Button type="submit">Save stages</Button>
               </div>
             </form>

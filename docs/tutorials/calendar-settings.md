@@ -27,7 +27,7 @@ summary: Choose the stages your promo projects move through and who gets each co
 1. In **Promo project stages**, change a stage's name, color or **Order**.
 2. Tick **Launches the promo** for the one stage where the promo goes out, and **Closed** for stages that are finished (they drop off the board when "Upcoming only" is on).
 3. To add a stage, type its name in the empty **+ Add a stage** row.
-4. To remove a stage, tick **Remove**. If promo projects are in it, pick where they should go.
+4. To remove a stage, tick **Remove**. If promo projects are in it, a list appears: pick where they should go.
 5. Click **Save stages**.
 
 The first stage is the **Idea backlog** on the Promo projects board.

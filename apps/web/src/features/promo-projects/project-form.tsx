@@ -120,17 +120,23 @@ export function ProjectForm({
           <input type="checkbox" name="launchEstimated" value="1" defaultChecked={values?.launchEstimated} /> The launch date is an estimate
         </label>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Hotlist page">
-          <Input name="hotlistPageUrl" defaultValue={values?.hotlistPageUrl ?? ""} placeholder="https://" />
-        </Field>
-        <Field label="Promo file">
-          <Input name="promoFileUrl" defaultValue={values?.promoFileUrl ?? ""} placeholder="https://" />
-        </Field>
-      </div>
-      <Field label="Notes">
-        <Textarea name="notes" rows={4} defaultValue={values?.notes ?? ""} maxLength={10000} />
-      </Field>
+      {/* Rarely filled in at the start: folded away, open when the project already has any of them. */}
+      <details open={Boolean(values?.hotlistPageUrl || values?.promoFileUrl || values?.notes)} className="rounded-lg border border-line">
+        <summary className="flex min-h-11 cursor-pointer items-center px-3 text-sm font-semibold">More details: hotlist page, promo file, notes</summary>
+        <div className="space-y-4 border-t border-line p-3">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Hotlist page">
+              <Input name="hotlistPageUrl" defaultValue={values?.hotlistPageUrl ?? ""} placeholder="https://" />
+            </Field>
+            <Field label="Promo file">
+              <Input name="promoFileUrl" defaultValue={values?.promoFileUrl ?? ""} placeholder="https://" />
+            </Field>
+          </div>
+          <Field label="Notes">
+            <Textarea name="notes" rows={4} defaultValue={values?.notes ?? ""} maxLength={10000} />
+          </Field>
+        </div>
+      </details>
       <div className="flex justify-end">
         <Button type="submit">{submitLabel}</Button>
       </div>

@@ -52,8 +52,8 @@ export default async function ConsolePromoProjectsPage({ searchParams }: { searc
               <th className="px-3 py-2">Organization · brand</th>
               <th className="px-3 py-2">Stage</th>
               <th className="px-3 py-2">Launch date</th>
-              <th className="px-3 py-2">Copy platforms</th>
-              <th className="px-3 py-2">Drafts</th>
+              <th className="whitespace-nowrap px-3 py-2">Copy platforms</th>
+              <th className="whitespace-nowrap px-3 py-2">Drafts</th>
               <th className="px-3 py-2">
                 <span className="sr-only">Open</span>
               </th>
@@ -81,7 +81,7 @@ export default async function ConsolePromoProjectsPage({ searchParams }: { searc
                 <td className="px-3 py-2.5 tabular-nums">{r.platforms}</td>
                 <td className="px-3 py-2.5 tabular-nums">{r.drafts}</td>
                 <td className="px-3 py-2.5 text-right">
-                  <Link href={`/promo-projects/${r.id}`} className="inline-flex min-h-9 items-center rounded-md border border-line bg-white px-3 text-sm font-semibold hover:bg-canvas">
+                  <Link href={`/promo-projects/${r.id}`} className="inline-flex min-h-9 items-center whitespace-nowrap rounded-md border border-line bg-white px-3 text-sm font-semibold hover:bg-canvas">
                     Open
                   </Link>
                 </td>

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Denied, PageHeader } from "@/components/ui";
 import { consoleProjectStaff, loadConsoleProject } from "@/features/promo-projects/console";
+import { historyLine } from "@/features/promo-projects/history";
 import { fmtDayFull } from "../../../../../../../../modules/editorial/dates";
 
 export const metadata = { title: "Promo project" };
@@ -79,11 +80,7 @@ export default async function ConsolePromoProjectPage({ params }: { params: Prom
           {p.activity.map((a) => (
             <li key={a.id} className="grid grid-cols-[110px_minmax(0,1fr)] gap-2">
               <span className="text-muted">{fmtDayFull(a.createdAt.toISOString().slice(0, 10))}</span>
-              <span className="break-words [overflow-wrap:anywhere]">
-                {name(a.actorId)} · {a.kind.replace(/_/g, " ")}
-                {a.field ? ` · ${a.field}` : ""}
-                {a.fromValue || a.toValue ? `: ${a.fromValue ?? "—"} → ${a.toValue ?? "—"}` : ""}
-              </span>
+              <span className="break-words [overflow-wrap:anywhere]">{historyLine(a, name(a.actorId))}</span>
             </li>
           ))}
           {p.activity.length === 0 ? <li className="text-muted">No history yet.</li> : null}

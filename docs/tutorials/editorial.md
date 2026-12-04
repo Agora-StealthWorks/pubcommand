@@ -22,7 +22,7 @@ summary: See everything your brand sends (live events, editorial issues and prom
 
 *You'll see these views:* **List**, **Calendar**, **Timeline**, **Analytics**, **What's Working**, **Send stats**, **Promo projects**, **Tickers** and **Setup**. (Analytics, What's Working and Send stats show only if you can open **Reporting**.) The List view starts with **This week**, Monday to Friday. Use **‹** and **›** to move a week.
 
-**See every brand at once:** if you work in more than one brand, click **All brands in this organization** at the top. Each item then shows its brand. Click your brand's name next to it to go back. Opening an item from another brand switches you to that brand.
+**See every brand at once:** if you work in more than one brand, click **All brands in this organization** above the List, Calendar, Timeline or Promo projects tab. Each item then shows its brand. Click your brand's name next to it to go back. Opening an item from another brand switches you to that brand.
 
 ## Add an issue or event
 
@@ -49,7 +49,7 @@ summary: See everything your brand sends (live events, editorial issues and prom
 2. Type the promo's title, pick the **Publication** and tick its **Gurus**.
 3. Pick the **Stage**. Choose **Idea** to keep it in the Idea backlog.
 4. Tick the **Copywriters**. People with the Copywriter role are listed first.
-5. Add dates and notes if you have them, then click **Add promo project**.
+5. Add dates if you have them. The hotlist page, promo file and notes are under **More details**. Then click **Add promo project**.
    *You'll see:* the project's page.
 
 A promo that starts from a copy platform gets its project by itself when the platform is sent from **Copy tools**.

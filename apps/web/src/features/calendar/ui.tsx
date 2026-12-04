@@ -108,7 +108,7 @@ export function PromoSelect({ promos, value, name = "promoProjectId", label = "P
   return (
     <Field label={label} hint={hint ?? (promos.length ? undefined : "No promo projects yet. Add them under Promo projects.")}>
       <select name={name} className="pc-control w-full" defaultValue={value ?? ""}>
-        <option value="">No promo</option>
+        <option value="">None</option>
         {promos.map((p) => (
           <option key={p.id} value={p.id}>
             {p.name} · {p.stage}

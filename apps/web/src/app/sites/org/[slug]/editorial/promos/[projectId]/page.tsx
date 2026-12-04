@@ -6,35 +6,12 @@ import { calendarPage } from "@/features/calendar/context";
 import { LinkButton, PubChip, Section } from "@/features/calendar/ui";
 import { addProjectPersonAction, moveProjectStageAction, removeProjectAction, removeProjectPersonAction } from "@/features/promo-projects/actions";
 import { loadProject, projectForCalendarPromo, projectMembers } from "@/features/promo-projects/data";
-import { fmtDayFull, isDay, todayIn } from "../../../../../../../../../../modules/editorial/dates";
+import { historyLine } from "@/features/promo-projects/history";
+import { fmtDayFull, todayIn } from "../../../../../../../../../../modules/editorial/dates";
 import { projectDate } from "../../../../../../../../../../modules/editorial/projects";
 
 function when(d: Date): string {
   return fmtDayFull(todayIn("America/New_York", d));
-}
-
-const ROLE_LABEL: Record<string, string> = { copywriter: "Copywriter", editor: "Editor", viewer: "Shared with" };
-
-/** One line of a project's history, in plain words. */
-function historyLine(a: { kind: string; field: string | null; fromValue: string | null; toValue: string | null; note: string | null }, who: string): string {
-  const show = (v: string | null) => (v && isDay(v) ? fmtDayFull(v) : v);
-  switch (a.kind) {
-    case "created":
-      return `${who} created the project${a.toValue ? ` in ${a.toValue}` : ""}`;
-    case "imported":
-      return a.note ?? "Moved here from the old Calendar promo list.";
-    case "stage_changed":
-      return `${who} moved it from ${a.fromValue ?? "—"} to ${a.toValue ?? "—"}${a.note ? ` (${a.note})` : ""}`;
-    case "platform_sent":
-      return `${who} sent copy platform ${a.toValue ?? ""}`.trim();
-    case "shared":
-      return `${who} added ${a.toValue ?? "someone"} (${ROLE_LABEL[a.field ?? ""] ?? a.field})`;
-    case "unshared":
-      return `${who} took ${a.fromValue ?? "someone"} off the project`;
-    default:
-      if (a.note) return a.note;
-      return a.field ? `${who} changed ${a.field}${a.toValue ? ` to ${show(a.toValue)}` : ""}` : `${who} changed the project`;
-  }
 }
 
 /**
@@ -86,7 +63,6 @@ export default async function PromoProjectPage({ params, searchParams }: { param
             <span className="rounded-full px-2 py-0.5 text-xs font-semibold" style={{ background: `${stage.color}1f`, color: stage.color }}>
               {stage.name}
             </span>
-            {promo.lifecycle === "draft" ? <span className="rounded-full bg-canvas px-2 py-0.5 text-xs font-medium text-muted">Draft promo</span> : null}
           </p>
           <h2 className="mt-1 break-words text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]">{promo.title}</h2>
           <p className="mt-1 text-sm text-muted">{loaded.gurus.map((g) => g.name).join(", ") || "No guru yet"}</p>
@@ -188,7 +164,7 @@ export default async function PromoProjectPage({ params, searchParams }: { param
 
           <Section title="Calendar" action={<LinkButton href="/editorial/calendar">Open calendar</LinkButton>}>
             <ul className="divide-y divide-line text-sm">
-              {date.day ? (
+              {date.day && !loaded.events.some((e) => e.id === p.launchEventId) ? (
                 <li className="py-2">
                   <b>🚀 Launch</b>
                   <span className="block text-muted">
@@ -200,10 +176,11 @@ export default async function PromoProjectPage({ params, searchParams }: { param
               {loaded.events.map((e) => (
                 <li key={e.id} className="py-2">
                   <Link href={`/editorial/events/${e.id}`} className="font-medium text-accent hover:underline">
-                    {e.name}
+                    {e.id === p.launchEventId ? "🚀 Launch" : e.name}
                   </Link>
                   <span className="block text-muted">
-                    {e.eventType ?? "Event"} · {e.eventDate ? fmtDayFull(e.eventDate) : "no date"}
+                    {e.id === p.launchEventId ? "Promo launch" : (e.eventType ?? "Event")} · {e.eventDate ? fmtDayFull(e.eventDate) : "no date"}
+                    {e.id === p.launchEventId && date.estimated ? <span className="ml-1.5 rounded bg-[#fef0c7] px-1 text-[11px] font-semibold text-[#93370d]">est.</span> : null}
                   </span>
                 </li>
               ))}

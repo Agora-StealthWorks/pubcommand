@@ -13,13 +13,14 @@ import { boardSections, filterRows, parseSort, projectDate, type BoardSection, t
 
 type Query = { q?: string; pub?: string; upcoming?: string; f?: string; sort?: string; dir?: string; error?: string; notice?: string };
 
-const COLUMNS: { key: BoardSort["by"]; label: string }[] = [
-  { key: "pub", label: "Pub" },
-  { key: "stage", label: "Stage" },
-  { key: "date", label: "Launch date" },
+// Fixed widths (the Promo column takes the rest) so the columns line up across the sections.
+const COLUMNS: { key: BoardSort["by"]; label: string; width?: string }[] = [
+  { key: "pub", label: "Pub", width: "w-24" },
+  { key: "stage", label: "Stage", width: "w-32" },
+  { key: "date", label: "Launch date", width: "w-36" },
   { key: "promo", label: "Promo" },
-  { key: "copywriter", label: "Copywriter" },
-  { key: "guru", label: "Guru" },
+  { key: "copywriter", label: "Copywriter", width: "w-36" },
+  { key: "guru", label: "Guru", width: "w-36" },
 ];
 
 /**
@@ -60,18 +61,19 @@ export default async function PromoProjectsPage({ params, searchParams }: { para
       <h3 id={`sec-${section.key}`} className="flex items-center gap-2 px-4 py-3 font-semibold">
         {section.label} <span className="rounded-full bg-canvas px-2 py-0.5 text-xs font-medium text-muted">{section.rows.length}</span>
       </h3>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[760px] text-sm">
+      {/* relative: keeps the screen-reader-only "Open" header inside the scroll box on phones. */}
+      <div className="relative overflow-x-auto">
+        <table className="w-full min-w-[960px] table-fixed text-sm">
           <thead className="border-y border-line bg-canvas text-left text-xs uppercase tracking-wide text-muted">
             <tr>
               {COLUMNS.map((c) => (
-                <th key={c.key} className="px-3 py-2 font-semibold" aria-sort={sort.by === c.key ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}>
+                <th key={c.key} className={`${c.width ?? ""} px-3 py-2 font-semibold`} aria-sort={sort.by === c.key ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}>
                   <Link href={sortHref(c.key)} className={sort.by === c.key ? "text-accent" : "hover:text-ink"}>
                     {c.label} {sort.by === c.key ? (sort.dir === "asc" ? "▲" : "▼") : "↕"}
                   </Link>
                 </th>
               ))}
-              <th className="px-3 py-2">
+              <th className="w-32 px-3 py-2">
                 <span className="sr-only">Open</span>
               </th>
             </tr>
@@ -154,7 +156,7 @@ function ProjectRow({ row, color, href, brand }: { row: ProjectListRow; color?: 
   const date = projectDate(row);
   return (
     <tr className="border-b border-line last:border-0">
-      <td className="px-3 py-2.5">{row.pubCode ? <PubChip code={row.pubCode} color={color} /> : <span className="text-muted">{row.pubName ?? "—"}</span>}</td>
+      <td className="whitespace-nowrap px-3 py-2.5">{row.pubCode ? <PubChip code={row.pubCode} color={color} /> : <span className="text-muted">{row.pubName ?? "—"}</span>}</td>
       <td className="px-3 py-2.5">
         <span className="whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold" style={{ background: `${row.stage.color}1f`, color: row.stage.color }}>
           {row.stage.name}
@@ -164,14 +166,14 @@ function ProjectRow({ row, color, href, brand }: { row: ProjectListRow; color?: 
         {date.day ? fmtDayFull(date.day) : "—"}
         {date.day && date.estimated ? <span className="ml-1.5 rounded bg-[#fef0c7] px-1 text-[11px] font-semibold text-[#93370d]">est.</span> : null}
       </td>
-      <td className="px-3 py-2.5 font-medium">
+      <td className="break-words px-3 py-2.5 font-medium [overflow-wrap:anywhere]">
         {row.title}
         {brand ? <span className="ml-1.5 rounded-full bg-canvas px-2 py-0.5 text-xs font-medium text-muted">{brand}</span> : null}
       </td>
       <td className="px-3 py-2.5">{row.copywriters.join(", ") || "—"}</td>
       <td className="px-3 py-2.5">{row.gurus.join(", ") || "—"}</td>
       <td className="px-3 py-2.5 text-right">
-        <Link href={href} className="inline-flex min-h-9 items-center rounded-md border border-line bg-white px-3 text-sm font-semibold hover:bg-canvas">
+        <Link href={href} className="inline-flex min-h-9 items-center whitespace-nowrap rounded-md border border-line bg-white px-3 text-sm font-semibold hover:bg-canvas">
           See more
         </Link>
       </td>

@@ -25,7 +25,7 @@ export default async function NewPromoProjectPage({ params, searchParams }: { pa
       <div>
         <h2 className="text-xl font-semibold">New promo project</h2>
         <p className="text-sm text-muted">
-          For {ctx.brand.name}. Pick Idea to keep it in the Idea backlog. A promo that starts from a copy platform gets its project when the platform is sent from Copy tools.
+          For {ctx.brand.name}. Leave the stage on Idea to keep it in the Idea backlog. Sending a copy platform from Copy tools makes its project for you.
         </p>
       </div>
       <ProjectForm action={createProjectAction} values={null} publications={publications} gurus={gurus} stages={stages} members={members} submitLabel="Add promo project" />
